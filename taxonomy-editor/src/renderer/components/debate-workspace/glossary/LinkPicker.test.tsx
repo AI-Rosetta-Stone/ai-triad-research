@@ -6,9 +6,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { orderGroups, shownGroups, safePreselect, rowAccessibleName } from './linkPickerLogic';
-import { buildAdminEntry, buildRegistryAdd, EMPTY_ADD_FIELDS, formFromEntry } from './editorLogic';
+import { buildAdminEntry, buildRegistryAdd, EMPTY_ADD_FIELDS, formFromEntry, isDirty, validateForm } from './editorLogic';
 import { DefineTermDialog } from './DefineTermDialog';
-import { GlossaryProvider } from './GlossaryContext';
+import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import type { LinkTargetGroup, LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 
 const bridge = {
@@ -35,6 +35,16 @@ describe('linkPickerLogic', () => {
     expect(shown.map(s => s.rows.length)).toEqual([5, 5, 2]);
     expect(shown.map(s => s.hidden)).toEqual([3, 3, 6]);
     expect(shownGroups(g, new Set(['entity'])).find(s => s.kind === 'entity')?.rows.length).toBe(8);
+  });
+  it('does not hide a group because earlier small groups used up the 12: only the rows shown count', () => {
+    const g = orderGroups([{ kind: 'organization', rows: many('organization', 2) }, { kind: 'vocabulary', rows: many('vocabulary', 1) }, { kind: 'entity', rows: many('entity', 1) }, { kind: 'lineage', rows: many('lineage', 1) }]);
+    const shown = shownGroups(g, new Set());
+    expect(shown.map(s => s.rows.length)).toEqual([2, 1, 1, 1]);
+    expect(shown.every(s => s.hidden === 0)).toBe(true);
+  });
+  it('an expanded group does not use up the 12-row budget of the groups after it', () => {
+    const g = orderGroups([{ kind: 'organization', rows: many('organization', 8) }, { kind: 'entity', rows: many('entity', 8) }, { kind: 'vocabulary', rows: many('vocabulary', 8) }]);
+    expect(shownGroups(g, new Set(['organization'])).map(s => s.rows.length)).toEqual([8, 5, 5]);
   });
   it('preselects only an exact or alias hit', () => {
     const groups: LinkTargetGroup[] = [{ kind: 'entity', rows: [row('entity', 'e1', 'A', 'similar'), row('entity', 'e2', 'B', 'alias')] }];
@@ -95,6 +105,16 @@ describe('the picker in the dialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(bridge.saveDebateGlossary.mock.calls[0][1].entries[0]).toMatchObject({ kind: 'entity', link: { kind: 'organization', id: 'org-014' } });
     expect(bridge.saveDebateGlossary.mock.calls[0][3]).toBeUndefined();
+  });
+  it('labels the preview Preview for a link, and says what readers will see for a definition', async () => {
+    bridge.searchLinkTargets.mockResolvedValue({ groups: [{ kind: 'organization', rows: [nist] }], preselect: { kind: 'organization', id: 'org-014' } });
+    open();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'NIST, Organization, exact match' })).toBeChecked());
+    expect(screen.getByText('Preview', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Preview: this is what readers will see')).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: 'Write a definition' }));
+    expect(screen.getByText('Preview: this is what readers will see', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Preview', { exact: true })).toBeNull();
   });
   it('does not preselect a merely similar hit: Save stays disabled until one is chosen', async () => {
     bridge.searchLinkTargets.mockResolvedValue({ groups: [{ kind: 'entity', rows: [row('entity', 'ent-2', 'Nist Corp', 'similar')] }], preselect: { kind: 'entity', id: 'ent-2' } });
@@ -207,5 +227,37 @@ describe('live name check on Also add (aliasBlockReason)', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Also add it to Organizations' }));
     expect(screen.queryByText(/common word/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+});
+
+describe('editor gaps pinned (Quality, #6368 review)', () => {
+  const base = { ...formFromEntry(undefined, 'NIST'), choice: 'text' as const, definition: 'A body.' };
+  it("'Also add' needs the type of an entity or an organization, not of a vocabulary term", () => {
+    expect(validateForm({ ...base, termKind: 'entity', alsoAdd: true })).toMatchObject({ field: 'type' });
+    expect(validateForm({ ...base, termKind: 'organization', alsoAdd: true })).toMatchObject({ field: 'type' });
+    expect(validateForm({ ...base, termKind: 'vocabulary', alsoAdd: true })).toBeNull();
+    expect(validateForm({ ...base, termKind: 'entity', alsoAdd: true, addFields: { ...EMPTY_ADD_FIELDS, entityType: 'person' } })).toBeNull();
+  });
+  it('the dirty check sees a changed kind, link and Also add', () => {
+    expect(isDirty(base, base)).toBe(false);
+    expect(isDirty({ ...base, termKind: 'entity' }, base)).toBe(true);
+    expect(isDirty({ ...base, alsoAdd: true }, base)).toBe(true);
+    expect(isDirty({ ...base, link: { kind: 'organization', id: 'org-1' } }, base)).toBe(true);
+    expect(isDirty({ ...base, link: { kind: 'organization', id: 'org-2' } }, { ...base, link: { kind: 'organization', id: 'org-1' } })).toBe(true);
+  });
+  it('after a save that created an item the glossary reloads; after a plain save the admin layer is the saved entries and no reload happens', async () => {
+    let api: ReturnType<typeof useGlossary> = null;
+    const Probe = () => { api = useGlossary(); return <p data-testid="n">{api?.admin.length ?? -1}</p>; };
+    render(<GlossaryProvider debateId="d1" generated={[]} community={false}><Probe /></GlossaryProvider>);
+    await waitFor(() => expect(bridge.loadDebateGlossary).toHaveBeenCalledTimes(1));
+    const entry = { id: 'g-a', term: 'A', aliases: [], kind: 'text' as const, definition: 'd', origin: 'admin' as const, source_turns: [], updated_at: 'n' };
+    bridge.saveDebateGlossary.mockResolvedValueOnce({ newVersion: 'v2' });
+    await (await import('@testing-library/react')).act(async () => { await api!.saveAdmin([entry]); });
+    expect(screen.getByTestId('n').textContent).toBe('1');
+    expect(bridge.loadDebateGlossary).toHaveBeenCalledTimes(1);
+    bridge.saveDebateGlossary.mockResolvedValueOnce({ newVersion: 'v3', created: [{ entryId: 'g-a', link: { kind: 'organization', id: 'org-9' }, status: 'approved' }] });
+    await (await import('@testing-library/react')).act(async () => { await api!.saveAdmin([entry], { registryAdd: [{ entryId: 'g-a', kind: 'vocabulary' }] }); });
+    expect(bridge.loadDebateGlossary).toHaveBeenCalledTimes(2);
+    expect(bridge.saveDebateGlossary.mock.calls[1][3]).toEqual({ registryAdd: [{ entryId: 'g-a', kind: 'vocabulary' }] });
   });
 });
