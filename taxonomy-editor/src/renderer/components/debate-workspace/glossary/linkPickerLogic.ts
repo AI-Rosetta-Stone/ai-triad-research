@@ -34,8 +34,9 @@ export function shownGroups(ordered: readonly OkGroup[], expanded: ReadonlySet<G
   let budget = ROWS_IN_ALL;
   return ordered.map(g => {
     const cap = expanded.has(g.kind) ? g.rows.length : Math.max(0, Math.min(ROWS_PER_GROUP, budget));
-    if (!expanded.has(g.kind)) budget -= cap;
-    return { kind: g.kind, rows: g.rows.slice(0, cap), hidden: g.rows.length - cap };
+    const rows = g.rows.slice(0, cap);
+    if (!expanded.has(g.kind)) budget -= rows.length; // the rows actually shown, not the cap: a 2-row group must not eat 5 of the 12
+    return { kind: g.kind, rows, hidden: g.rows.length - rows.length };
   });
 }
 

@@ -36,6 +36,12 @@ describe('linkPickerLogic', () => {
     expect(shown.map(s => s.hidden)).toEqual([3, 3, 6]);
     expect(shownGroups(g, new Set(['entity'])).find(s => s.kind === 'entity')?.rows.length).toBe(8);
   });
+  it('does not hide a group because earlier small groups used up the 12: only the rows shown count', () => {
+    const g = orderGroups([{ kind: 'organization', rows: many('organization', 2) }, { kind: 'vocabulary', rows: many('vocabulary', 1) }, { kind: 'entity', rows: many('entity', 1) }, { kind: 'lineage', rows: many('lineage', 1) }]);
+    const shown = shownGroups(g, new Set());
+    expect(shown.map(s => s.rows.length)).toEqual([2, 1, 1, 1]);
+    expect(shown.every(s => s.hidden === 0)).toBe(true);
+  });
   it('preselects only an exact or alias hit', () => {
     const groups: LinkTargetGroup[] = [{ kind: 'entity', rows: [row('entity', 'e1', 'A', 'similar'), row('entity', 'e2', 'B', 'alias')] }];
     expect(safePreselect({ kind: 'entity', id: 'e1' }, groups)).toBeNull();
