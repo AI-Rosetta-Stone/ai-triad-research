@@ -29,6 +29,7 @@ import {
   mergeGroupEvidence, type EvidenceUnionMember, type GroupMemberKind, type LegacyChunkManifest,
 } from '../../../lib/sourceIndex/evidenceUnion.js';
 import { readLegacyChunkManifest } from './legacyChunkManifest.js';
+import { resolveSourcesRoot } from './sourcesRootResolver.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -221,14 +222,12 @@ const SOURCES_DIR_LEGACY = resolveDataPath(_config.sources_dir);
 export { PROJECT_ROOT, resolveDataPath, writeJsonFileAtomic };
 
 export function getSourcesDir(): string | null {
-  const config = loadDataConfig();
-  if (config.sources_root) {
-    const resolved = path.isAbsolute(config.sources_root)
-      ? config.sources_root
-      : path.resolve(PROJECT_ROOT, config.sources_root);
-    if (fs.existsSync(resolved)) return resolved;
-  }
-  return fs.existsSync(SOURCES_DIR_LEGACY) ? SOURCES_DIR_LEGACY : null;
+  return resolveSourcesRoot({
+    env: process.env.AI_TRIAD_SOURCES_ROOT,
+    configRoot: loadDataConfig().sources_root,
+    projectRoot: PROJECT_ROOT,
+    legacyDir: SOURCES_DIR_LEGACY,
+  });
 }
 export function getSummariesDir(): string { return SUMMARIES_DIR; }
 

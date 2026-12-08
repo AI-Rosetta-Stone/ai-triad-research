@@ -169,7 +169,7 @@ import { TopicPipeline } from './topicPipeline.js';
 import { ClaimExtractionPipeline } from './claimExtractionPipeline.js';
 import { SynthesisPipeline } from './synthesisPipeline.js';
 import type { DebateEngineInternals, DebateConfig, DebateProgress, LifecycleStage } from './debateEngine/internals.js';
-import { resolveStageModel, resolveModelForSpeaker, buildFailoverChain, recordRateLimit, clearRateLimitBackoff, isRateLimitError } from './debateEngine/modelResolution.js';
+import { resolveStageModel, resolveModelForSpeaker, buildFailoverChain, recordRateLimit, clearRateLimitBackoff, isRateLimitError, noteCallFailure } from './debateEngine/modelResolution.js';
 import { computePerturbationResult } from './debateEngine/perturbation.js';
 import { setupDoctrinalAnchoring } from './debateEngine/doctrinal.js';
 import { seedExplorationSummary, applyExplorationConfigDefaults } from './debateEngine/explorationSeeding.js';
@@ -273,6 +273,8 @@ export class DebateEngine {
   /** Whether any turn's over-gen coherence gate missed during this debate. */
   private _overgenCoherenceGateMiss = false;
   /** Adaptive backoff (ms) imposed after a 429 rate-limit error is detected. */
+  /** First billing failure seen (t/1551); checkAborted stops the debate with it. */
+  _billingFailure?: import('./billingFailure.js').BillingFailureError;
   private _rateLimitBackoffMs = 0;
   /** Timestamp of the last 429 detection — used with _rateLimitBackoffMs in throttle(). */
   private _lastRateLimitTime = 0;
@@ -368,7 +370,7 @@ export class DebateEngine {
       return text;
     } catch (err) {
       this.lastApiCallTime = Date.now();
-      if (isRateLimitError(err)) recordRateLimit(this._internal);
+      err = noteCallFailure(this._internal, err);
       throw err;
     }
   }
@@ -1145,7 +1147,7 @@ export class DebateEngine {
       return text;
     } catch (err) {
       this.lastApiCallTime = Date.now();
-      if (isRateLimitError(err)) recordRateLimit(this._internal);
+      err = noteCallFailure(this._internal, err);
       throw err;
     }
   }
@@ -1168,7 +1170,7 @@ export class DebateEngine {
       return text;
     } catch (err) {
       this.lastApiCallTime = Date.now();
-      if (isRateLimitError(err)) recordRateLimit(this._internal);
+      err = noteCallFailure(this._internal, err);
       throw err;
     }
   }
@@ -1189,7 +1191,7 @@ export class DebateEngine {
       return result.text;
     } catch (err) {
       this.lastApiCallTime = Date.now();
-      if (isRateLimitError(err)) recordRateLimit(this._internal);
+      err = noteCallFailure(this._internal, err);
       throw err;
     }
   }
@@ -1280,7 +1282,7 @@ export class DebateEngine {
       return text;
     } catch (err) {
       this.lastApiCallTime = Date.now();
-      if (isRateLimitError(err)) recordRateLimit(this._internal);
+      err = noteCallFailure(this._internal, err);
       throw err;
     }
   }
@@ -1328,6 +1330,7 @@ export class DebateEngine {
 
   /** Check if the debate has been cancelled via AbortSignal. Throws ActionableError if aborted. */
   private checkAborted(): void {
+    if (this._billingFailure) throw this._billingFailure; // t/1551: one clear error, no cascade
     if (this.config.signal?.aborted) {
       throw new ActionableError({
         goal: 'Continue debate execution',

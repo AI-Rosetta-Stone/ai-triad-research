@@ -59,13 +59,13 @@ export function parseArgs(argv) {
 }
 
 /** `gh` as a function; with `tokenEnv` set (and present in the environment) its calls carry that token as GH_TOKEN. The value is never read into a log. */
-export function makeGh(tokenEnv, env = process.env) {
+export function makeGh(tokenEnv, env = process.env, exec = execFileSync) {
   const token = tokenEnv ? env[tokenEnv] : null;
   // Security t/1503 (C): the token lives only in this closure from here on. Removing it from the environment means enqueue-pr.mjs and every
   // other child process (which inherit process.env) never see it; only the App-token gh calls below carry it, as GH_TOKEN.
   if (tokenEnv && token !== undefined) delete env[tokenEnv];
   return Object.assign(
-    (args) => execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env }),
+    (args) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env }),
     { usesApp: !!token },
   );
 }

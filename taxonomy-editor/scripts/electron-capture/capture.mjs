@@ -27,13 +27,25 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { request } from 'node:http';
 
 const teDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const repoRoot = resolve(teDir, '..');
+
+/** t/1541: the apps --dev may drive, by folder name under the repo root, each with the Vite port its main process hardcodes. An allowlist, not a
+ *  free path: the harness runs the app's own code, so it only launches a folder of THIS checkout that is named here. */
+export const CAPTURE_APPS = { 'taxonomy-editor': { port: 5173 }, 'summary-viewer': { port: 5175 } };
+
+/** `--app-dir` (a name in CAPTURE_APPS, or the path of that folder in this checkout) to { dir, port }, or { problem }. */
+export function resolveAppDir(value, root = repoRoot, defaultDir = teDir) {
+  if (value === undefined) return { dir: defaultDir, port: CAPTURE_APPS['taxonomy-editor'].port };
+  const name = Object.keys(CAPTURE_APPS).find((n) => value === n || resolve(value) === resolve(root, n));
+  if (!name) return { problem: `--app-dir ${value} is not one of ${Object.keys(CAPTURE_APPS).join(', ')} in this checkout (${root})` };
+  return { dir: resolve(root, name), port: CAPTURE_APPS[name].port };
+}
 
 /** Environment variables the launched app may see. Everything else (API keys, tokens) is withheld. */
 export const ENV_ALLOWLIST = [
@@ -42,6 +54,11 @@ export const ENV_ALLOWLIST = [
   'ProgramFiles', 'ProgramFiles(x86)', 'CommonProgramFiles', 'NUMBER_OF_PROCESSORS', 'PROCESSOR_ARCHITECTURE',
   'OS', 'LANG', 'LC_ALL', 'TZ', 'DISPLAY', 'XDG_RUNTIME_DIR',
 ];
+
+/** The app's environment: the allowlist plus the two scratch roots, so neither the real data nor the real sources tree is reachable by env (t/1550). */
+export function captureEnv(source, dataRoot, sourcesRoot) {
+  return { ...allowlistedEnv(source), AI_TRIAD_DATA_ROOT: dataRoot, AI_TRIAD_SOURCES_ROOT: sourcesRoot };
+}
 
 export function allowlistedEnv(source) {
   const env = {};
@@ -76,19 +93,28 @@ export function mainCheckoutOf(root = repoRoot, warn = console.warn) {
  *  worktree and the main checkout; protecting both is the safe side, and the main checkout's is the real one (t/743).
  *  WARNs through `warn` when the configured data_root exists in neither place, so a guard that protects nothing is visible. */
 export function protectedDataRoots(root = repoRoot, env = process.env, warn = console.warn, mainRoot = mainCheckoutOf(root, warn)) {
+  return protectedRootsFor('data_root', 'AI_TRIAD_DATA_ROOT', root, env, warn, mainRoot);
+}
+
+/** t/1541 (Security p/246#78): the real sources tree (.aitriad.json's sources_root, and this shell's AI_TRIAD_SOURCES_ROOT), by the same rules. */
+export function protectedSourcesRoots(root = repoRoot, env = process.env, warn = console.warn, mainRoot = mainCheckoutOf(root, warn)) {
+  return protectedRootsFor('sources_root', 'AI_TRIAD_SOURCES_ROOT', root, env, warn, mainRoot);
+}
+
+function protectedRootsFor(cfgKey, envVar, root, env, warn, mainRoot) {
   const roots = [];
   let cfgFound = false;
   for (const base of new Set([root, mainRoot])) {
     try {
       const cfg = JSON.parse(readFileSync(join(base, '.aitriad.json'), 'utf8'));
       cfgFound = true;
-      if (cfg.data_root) roots.push(resolve(base, cfg.data_root));
+      if (cfg[cfgKey]) roots.push(resolve(base, cfg[cfgKey]));
     } catch { /* no .aitriad.json here: nothing configured to protect beyond the env var */ }
   }
   if (cfgFound && roots.length > 0 && !roots.some((r) => existsSync(r))) {
-    warn(`WARN electron-capture: .aitriad.json data_root resolves to ${roots.join(' and ')}, which does not exist; the data-root guard protects nothing from it`);
+    warn(`WARN electron-capture: .aitriad.json ${cfgKey} resolves to ${roots.join(' and ')}, which does not exist; the guard for it protects nothing from it`);
   }
-  if (env.AI_TRIAD_DATA_ROOT) roots.push(resolve(env.AI_TRIAD_DATA_ROOT));
+  if (env[envVar]) roots.push(resolve(env[envVar]));
   return [...new Set(roots.map(real))];
 }
 
@@ -101,13 +127,13 @@ export function enclosingRepo(p) {
 }
 
 /** Why `dataRoot` is refused, or null when it is an acceptable scratch copy. */
-export function dataRootProblem(dataRoot, protectedRoots) {
+export function dataRootProblem(dataRoot, protectedRoots, flag = '--data-root') {
   const p = real(dataRoot);
-  if (!existsSync(p)) return `--data-root ${p} does not exist`;
+  if (!existsSync(p)) return `${flag} ${p} does not exist`;
   const hit = protectedRoots.find((r) => isWithin(p, r) || isWithin(r, p));
-  if (hit) return `--data-root ${p} overlaps the real data tree ${hit}; use a scratch copy`;
+  if (hit) return `${flag} ${p} overlaps the real data tree ${hit}; use a scratch copy`;
   const repo = enclosingRepo(p);
-  if (repo) return `--data-root ${p} is inside the git checkout ${repo}; use a plain scratch copy outside any repo so nothing can be pushed`;
+  if (repo) return `${flag} ${p} is inside the git checkout ${repo}; use a plain scratch copy outside any repo so nothing can be pushed`;
   return null;
 }
 
@@ -115,23 +141,31 @@ function main() {
   const { values: args } = parseArgs({
     options: {
       scenario: { type: 'string' }, out: { type: 'string' }, exe: { type: 'string' },
-      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' },
+      dev: { type: 'boolean', default: false }, 'data-root': { type: 'string' }, 'timeout-ms': { type: 'string' }, 'app-dir': { type: 'string' }, 'sources-root': { type: 'string' },
     },
   });
   const usage = (why) => {
     if (why) console.error(`capture: ${why}`);
-    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> [--exe <path> | --dev]');
+    console.error('usage: capture.mjs --scenario <file.mjs> --out <dir outside the repo> --data-root <scratch copy> --sources-root <scratch dir> [--exe <path> | --dev [--app-dir taxonomy-editor|summary-viewer]]');
     process.exit(2);
   };
   if (!args.scenario || !args.out || !args['data-root']) usage('--scenario, --out and --data-root are required');
+  if (args['app-dir'] !== undefined && !args.dev) usage('--app-dir only applies with --dev (a packed app is chosen with --exe)');
+  const app = resolveAppDir(args['app-dir']);
+  if (app.problem) usage(app.problem);
   const out = resolve(args.out);
   const repo = enclosingRepo(out);
   if (repo) usage(`--out ${out} is inside the git checkout ${repo}; write shots outside any repo`);
   const dataProblem = dataRootProblem(args['data-root'], protectedDataRoots());
   if (dataProblem) usage(dataProblem);
+  // t/1541, t/1550 (Security p/246#78, #80): both apps resolve their sources dir from AI_TRIAD_SOURCES_ROOT first, else .aitriad.json's sources_root
+  // (the real tree), and some features write there. So a scratch sources dir is always required, checked like --data-root.
+  if (args['sources-root'] === undefined) usage(`--sources-root <scratch dir> is required (${basename(app.dir)} would otherwise read and write the real sources tree)`);
+  const srcProblem = dataRootProblem(args['sources-root'], protectedSourcesRoots(), '--sources-root');
+  if (srcProblem) usage(srcProblem);
   const timeoutMs = args['timeout-ms'] === undefined ? 300_000 : Number(args['timeout-ms']);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) usage('--timeout-ms must be a positive number');
-  return { args, out, dataRoot: real(args['data-root']), timeoutMs };
+  return { args, out, dataRoot: real(args['data-root']), sourcesRoot: real(args['sources-root']), timeoutMs, app };
 }
 
 /** t/1373: the file package.json's "main" names must exist before Electron starts, or Electron shows its own
@@ -226,9 +260,9 @@ function defaultExe() {
   return join(dir, exe);
 }
 
-async function run({ args, out, dataRoot, timeoutMs }) {
+async function run({ args, out, dataRoot, sourcesRoot, timeoutMs, app: appInfo }) {
   // t/1373: refuse before anything is launched, so no Electron window can appear for an unlaunchable request.
-  const preflight = args.dev ? (unbuiltProblem(teDir) ?? await devServerProblem(teDir)) : (args.exe ? null : unbuiltPackProblem());
+  const preflight = args.dev ? (unbuiltProblem(appInfo.dir) ?? await devServerProblem(appInfo.dir, appInfo.port)) : (args.exe ? null : unbuiltPackProblem());
   if (preflight) { console.error(`capture: ${preflight}`); process.exit(2); }
   mkdirSync(out, { recursive: true });
   const { _electron: electron } = createRequire(join(teDir, 'package.json'))('@playwright/test');
@@ -237,10 +271,10 @@ async function run({ args, out, dataRoot, timeoutMs }) {
   const note = (m) => { const line = `${new Date().toISOString()} ${m}`; log.push(line); console.log(m); };
 
   const userDataDir = mkdtempSync(join(tmpdir(), 'electron-capture-profile-'));
-  const env = { ...allowlistedEnv(process.env), AI_TRIAD_DATA_ROOT: dataRoot };
+  const env = captureEnv(process.env, dataRoot, sourcesRoot);
   const appArgs = [`--user-data-dir=${userDataDir}`];
   const launch = args.dev
-    ? { args: [teDir, ...appArgs], cwd: teDir, env }
+    ? { args: [appInfo.dir, ...appArgs], cwd: appInfo.dir, env }
     : { executablePath: args.exe ? resolve(args.exe) : defaultExe(), args: appArgs, env };
   note(`launching ${args.dev ? 'dev build' : launch.executablePath}; data root ${dataRoot}; profile ${userDataDir}; env ${Object.keys(env).length} allowlisted vars`);
 

@@ -3,11 +3,11 @@
 
 /* t/1514 (Design t/1518 §1): the Ollama server row. Existing semantic text tokens only. */
 .ollama-row-line { margin: 0.3rem 0 0; font-size: 0.8125rem; line-height: 1.4; min-height: 1.1rem; }
-.ollama-row-help { color: var(--text-secondary); min-height: 0; }
-.ollama-tone-muted { color: var(--text-muted); }
-.ollama-tone-success { color: var(--success-text); }
-.ollama-tone-warning { color: var(--warning-text); }
-.ollama-tone-danger { color: var(--error-text); }
+.ollama-row-help, .dialog .ollama-row-help { color: var(--text-secondary); min-height: 0; } /* the .dialog twins beat `.dialog p` (DialogOverlay.css), which otherwise paints every line grey (Design #6221) */
+.ollama-tone-muted, .dialog .ollama-tone-muted { color: var(--text-muted); }
+.ollama-tone-success, .dialog .ollama-tone-success { color: var(--success-text); }
+.ollama-tone-warning, .dialog .ollama-tone-warning { color: var(--warning-text); }
+.ollama-tone-danger, .dialog .ollama-tone-danger { color: var(--error-text); }
 .ollama-row-link {
   background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text);
   text-decoration: underline; cursor: pointer;

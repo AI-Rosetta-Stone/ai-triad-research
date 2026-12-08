@@ -31,15 +31,18 @@ From `taxonomy-editor/`:
 
 ```sh
 env -u NoDefaultCurrentDirectoryInExePath npm run pack      # builds release/win-unpacked
-mkdir -p /c/tmp/capture-data      # a scratch copy of the data, outside any repo (no .git)
+mkdir -p /c/tmp/capture-data /c/tmp/capture-sources   # scratch copies, outside any repo (no .git); sources may start empty
 cp -r ../../ai-triad-data/taxonomy ../../ai-triad-data/dictionary /c/tmp/capture-data/
 CAPTURE_FIXTURES=/c/tmp/capture-fixtures \
   node scripts/electron-capture/capture.mjs \
     --scenario scripts/electron-capture/scenarios/oped-document.mjs \
-    --out /c/tmp/capture-shots --data-root /c/tmp/capture-data
+    --out /c/tmp/capture-shots --data-root /c/tmp/capture-data \
+    --sources-root /c/tmp/capture-sources
 ```
 
 - `--exe <path>`: launch a specific packed exe. The default is `release/win-unpacked/*.exe`.
+- `--app-dir <taxonomy-editor|summary-viewer>` (with `--dev` only; t/1541): drive that app of this checkout instead of taxonomy-editor. Only these two names are accepted (the harness runs the app's own code), each with the Vite port its main process hardcodes (5173, 5175); the same port check, isolated profile, data-root guard and env allowlist apply. Build and start that app's own `build:main` and `dev:vite` first.
+- `--sources-root <scratch dir>` (**required**; t/1550): sets `AI_TRIAD_SOURCES_ROOT` for the app. Both apps read their sources dir from that variable first, else `.aitriad.json`'s `sources_root` (the real `ai-triad-sources`), and some features write there. It is checked like `--data-root`: it must exist, sit outside any repo, and not overlap the real sources tree named by `.aitriad.json` or your shell.
 - `--dev`: launch the dev build (`electron .`). **Build first**: run `npm run build:main` in the same tree
   (without `dist/`, Electron would show an "Error launching app" dialog; the harness now refuses with exit 2 and starts
   nothing). The app loads http://localhost:5173 (hardcoded), so run `npm run dev:vite` in the same tree. The harness

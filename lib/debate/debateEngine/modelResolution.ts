@@ -3,6 +3,7 @@
 
 import type { DebateEngineInternals, DebateConfig } from './internals.js';
 import { isCompactModel } from '../prompts.js';
+import { BillingFailureError, detectBillingFailure } from '../billingFailure.js';
 
 export function modelTierRank(model: string): number {
   const m = model.toLowerCase();
@@ -24,6 +25,22 @@ export function recordRateLimit(engine: DebateEngineInternals): void {
     Math.max(engine._rateLimitBackoffMs * 2, 15_000),
     120_000,
   );
+}
+
+/**
+ * Bookkeeping for a failed model call; returns the error the caller should rethrow (t/1551). A rate limit starts the
+ * backoff. A billing failure is recorded ONCE on the engine and replaced by one clear BillingFailureError, so the
+ * next checkAborted stops the debate instead of issuing calls that cannot succeed.
+ */
+export function noteCallFailure(engine: DebateEngineInternals, err: unknown): unknown {
+  if (isRateLimitError(err)) recordRateLimit(engine);
+  const billing = detectBillingFailure(err);
+  if (!billing) return err;
+  const failure = new BillingFailureError(billing, err);
+  // With a fallback chain configured, failover to another model may still succeed: classify the error but do not
+  // stop the debate. Without one, nothing can succeed on this backend, so stop at the next checkAborted.
+  if (!engine.config.fallbackChain?.length) engine._billingFailure ??= failure;
+  return engine._billingFailure ?? failure;
 }
 
 export function clearRateLimitBackoff(engine: DebateEngineInternals): void {

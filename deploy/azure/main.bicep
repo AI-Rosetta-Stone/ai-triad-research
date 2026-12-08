@@ -874,6 +874,60 @@ var anonDebateIpCounterLifecycleRules = concat(
     : []
 )
 
+// ── Debate glossary draft-limit retention backstop (t/1538, t/1524, t/1529#3 section 3) ──
+// The glossary draft limits write small CAS records in the user-content container (staging's own container on staging):
+// glossary-draft-counter/<YYYY-MM-DD>/<hash>.json (per-visitor) and glossary-draft-spend/<YYYY-MM-DD>.json (the day's spend).
+// Both are useless after their UTC day, so each is deleted 2 days after last modification, like the anon-debate counters above.
+// The prefixes are LITERAL, top-level, end in '/', and the container name goes in front (so neither can reach users/, another
+// anon prefix or the other container). Blob soft delete (30 days) and versioning apply to what the rules delete. Appended LAST
+// so the existing rules' array positions do not move. Staging's rules are applied only by the prod apply (no Bicep on staging deploys).
+var glossaryDraftLifecyclePrefixes = [
+  'glossary-draft-counter/'
+  'glossary-draft-spend/'
+]
+@description('Apply the glossary draft-limit delete rules to staging-user-content (t/1538).')
+param glossaryDraftLifecycleStagingEnabled bool = true
+@description('Apply the glossary draft-limit delete rules to user-content (prod) (t/1538).')
+param glossaryDraftLifecycleProdEnabled bool = true
+@description('Age in days after last modification before a glossary draft-limit record is deleted (t/1538). Two days: a record is useless after its UTC day.')
+param glossaryDraftLifecycleAgeDays int = 2
+var glossaryDraftLifecycleRules = flatten(map(glossaryDraftLifecyclePrefixes, prefix => concat(
+  glossaryDraftLifecycleStagingEnabled ? [
+    {
+      name: 'delete-${replace(prefix, '/', '')}-staging'
+      enabled: true
+      type: 'Lifecycle'
+      definition: {
+        actions: {
+          baseBlob: { delete: { daysAfterModificationGreaterThan: glossaryDraftLifecycleAgeDays } }
+          version: { delete: { daysAfterCreationGreaterThan: glossaryDraftLifecycleAgeDays } }
+        }
+        filters: {
+          blobTypes: ['blockBlob']
+          prefixMatch: ['${azureUserContentContainerStaging}/${prefix}']
+        }
+      }
+    }
+  ] : [],
+  glossaryDraftLifecycleProdEnabled ? [
+    {
+      name: 'delete-${replace(prefix, '/', '')}-prod'
+      enabled: true
+      type: 'Lifecycle'
+      definition: {
+        actions: {
+          baseBlob: { delete: { daysAfterModificationGreaterThan: glossaryDraftLifecycleAgeDays } }
+          version: { delete: { daysAfterCreationGreaterThan: glossaryDraftLifecycleAgeDays } }
+        }
+        filters: {
+          blobTypes: ['blockBlob']
+          prefixMatch: ['user-content/${prefix}']
+        }
+      }
+    }
+  ] : []
+)))
+
 // t/838: non-current version retention (PI 2026-11-30, t/838#11). Versions only: no baseBlob action, so a current
 // blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
 // versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
@@ -965,7 +1019,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules)
     }
   }
 }
