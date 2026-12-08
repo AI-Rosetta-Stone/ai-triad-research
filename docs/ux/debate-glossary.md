@@ -224,3 +224,61 @@ Creating registry entities from debate text ("Propose as entity", HLD phase 2); 
 ## 10. Review at implementation
 
 On a desktop build and the website, anonymous and admin: terms marked in a transcript statement and in each synthesis section (b6fd58f0 after backfill: "merged design" at turns 30 and 35 and in every section), none inside links or `.ref-link`; preview and pinned card, text and entity, with loading, error and not-found states; the floating action on a selection, the Terms list and `Add term`; the editor with a candidate (CPPA preselects ent-467), with no candidate (Draft with AI offered), the draft states, each save outcome, edit, hide and revert; a term inside a find match and inside a camp span; keyboard-only pass for the whole flow; 1280 and 390 in the shell; four themes with text contrast measured.
+
+## 11. Addendum (t/1605, PI 2026-12-08): one marker for every defined term, a stronger mark, vocabulary terms
+
+The PI found the term mark too faint in running text, and that a vocabulary term in a statement looks different from a glossary term. One rule for all.
+
+### 11.1 One marker for glossary, entity and vocabulary terms
+
+Every defined term in running text (a coined glossary term, an entity-linked term, a Vocabulary term) is drawn the same way and opens the same kind of card. The card's content says which kind it is (section 3; vocabulary, 11.3). The old pale purple dotted mark on vocabulary terms goes away.
+
+### 11.2 The mark
+
+Keep the dotted underline (a reader already knows it from the app glossary) and make it **visible**: the underline becomes 2 px dotted in the accent text colour; the text keeps its own colour.
+
+```css
+.glossary-term-trigger {
+  text-decoration: underline dotted 2px var(--accent-text);
+  text-underline-offset: 3px;
+}
+.glossary-term-trigger:hover, .glossary-term-trigger[aria-expanded='true'] { text-decoration-style: solid; }
+```
+
+| Theme | `--accent-text` on page / secondary / panel (measured) |
+|---|---|
+| light | 6.18 / 5.91 / 5.01 |
+| dark | 9.84 / 8.14 / 6.86 |
+| bkc | 7.74 / 7.48 / 7.63 |
+| harvard | 7.05 / 6.58 / 5.65 |
+
+Every combination is above 3:1 for a graphical marker and above 4.5:1 as text. Why the underline and not the text colour (the PI's suggestion): running text already uses colour for **links** (accent colour, solid underline), **camp names** (camp colours) and **find hits** (a background). Colouring term text as well would make a term look like a link. A coloured 2 px dotted underline on unchanged text reads as a different thing from all three, and the dotted/solid difference keeps it apart from links; hover and open turn it solid. If the PI wants more, the next step is a faint tint behind the term (`--accent-bg`, never on find hits), not a text colour.
+
+Coexistence: inside a find match the match keeps its background and its solid 1 px underline; the term's coloured dotted underline stays on top (check at review); inside a camp span the text keeps the camp colour and the underline is still accent-coloured (the underline colour is explicit, not `currentColor`). Not drawn inside links or `.ref-link`, as in section 2.
+
+### 11.3 The vocabulary popup
+
+A Vocabulary term is defined **per perspective**: in the Accelerationist's statement, "frontier" means what the Accelerationist's vocabulary says. The card is the section 3 card (preview on hover or focus; pinned on click, tap, Enter, Space), with this content:
+
+```
+┌──────────────────────────────────────────┐
+│ frontier                                 │  the term, bold
+│ ● As the Accelerationist uses it         │  camp dot and name, muted
+│ The most capable AI systems at any time, │  that perspective's definition, as text
+│ the ones that push what models can do.   │
+│ ──────────────────────────────────────── │  pinned only:
+│ [See other perspectives]        [Close]  │
+└──────────────────────────────────────────┘
+```
+
+| Part | Spec |
+|---|---|
+| Title | The term as the vocabulary names it |
+| Perspective line | A camp dot (the camp colour as a shape beside the text, never colour alone) and `As the <camp> uses it`, muted (`--text-secondary`, `--text-xs`) |
+| Definition | The vocabulary entry's definition for the speaker of this statement, plain text |
+| `See other perspectives` | Pinned card only. Closes the card and switches this statement to its Vocabulary view (the view that lists every perspective's definition of the terms in it), scrolls it to this term's entry, and moves focus to that entry's heading; a polite live region announces `Showing the Vocabulary view`. Shown only when at least one other perspective defines the term; the count is in the name when there are others: `See other perspectives (2)` |
+| Only one perspective defines it | No button; a muted line `Only the <camp> defines this term here.` |
+| Same words also a glossary term | The glossary (coined) definition leads, with its section 3 content; the vocabulary block follows under a rule, titled as above. One card, never two |
+| Phone | As the section 3 card: `min(320px, 100vw - 16px)`, clamped, `Close` button, 44 px targets; `See other perspectives` is full width |
+
+Accessibility: same trigger (button, `aria-haspopup="dialog"`), preview `role="tooltip"`, pinned non-modal dialog named by the term; the button's name is its visible text.
