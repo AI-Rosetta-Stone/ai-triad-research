@@ -5,7 +5,7 @@
 // (already in the loaded session); the admin layer comes from the bridge (`loadDebateGlossary`, Rosetta Stone t/1531).
 // A failed load leaves the text unmarked and shows the reader nothing (WARN logged, spec §2). No provider = no marks.
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { mergeGlossaryLayers } from './matcher';
 import { glossaryBridge } from './glossaryBridge';
@@ -44,6 +44,9 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
 }) {
   const [admin, setAdmin] = useState<DebateGlossaryEntry[]>(EMPTY);
   const [version, setVersion] = useState('');
+  // A load for a debate that is no longer shown must not write its answer over the current debate's glossary (pre-merge fix 4).
+  const currentDebate = useRef(debateId);
+  currentDebate.current = debateId;
 
   const reload = useCallback(async () => {
     if (!debateId) return;
@@ -51,9 +54,11 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
     if (!bridge) { setAdmin(EMPTY); return; }
     try {
       const r = await bridge.loadDebateGlossary(debateId, community ? { community: true } : undefined);
+      if (currentDebate.current !== debateId) return;
       setAdmin(r.admin?.entries ?? EMPTY);
       setVersion(r.version);
     } catch (err) {
+      if (currentDebate.current !== debateId) return;
       setAdmin(EMPTY);
       const e = err instanceof Error ? err : new Error(String(err));
       getGlobalRecorder()?.record({
@@ -76,10 +81,12 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
     return r.newVersion;
   }, [debateId, version]);
 
-  const gen = generated ?? EMPTY;
+  // A community debate is marked from what the server sends (its filtered generated layer and the admin layer, already merged),
+  // never from the raw session.glossary the debate JSON carries (pre-merge fix 1, t/1524#26).
+  const gen = community ? EMPTY : (generated ?? EMPTY);
   const value = useMemo<GlossaryState | null>(() => {
     if (!debateId) return null;
-    return { entries: mergeGlossaryLayers(gen, admin), admin, generated: gen, version, debateId, community, reload, saveAdmin };
+    return { entries: community ? admin.filter(e => !e.suppressed) : mergeGlossaryLayers(gen, admin), admin, generated: gen, version, debateId, community, reload, saveAdmin };
   }, [debateId, gen, admin, version, community, reload, saveAdmin]);
 
   return <GlossaryContext.Provider value={value}>{children}</GlossaryContext.Provider>;

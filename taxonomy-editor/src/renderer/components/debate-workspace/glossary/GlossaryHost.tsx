@@ -45,8 +45,9 @@ export function GlossaryScope({ debate, community, children }: { debate: { id: s
 }
 
 function GlossaryHost({ children }: { children: ReactNode }) {
-  const isAdmin = useIsAdmin();
   const glossary = useGlossary();
+  // A community debate is read-only until the community PUT exists (t/1524#26, a follow-up): no Define this term, no Terms list, no Edit.
+  const isAdmin = useIsAdmin() && !glossary?.community;
   const transcript = useDebateStore(s => s.activeDebate?.transcript);
   const [editor, setEditor] = useState<Editor>(null);
   const [terms, setTerms] = useState(false);
