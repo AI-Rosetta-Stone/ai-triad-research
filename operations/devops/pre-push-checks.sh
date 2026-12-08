@@ -256,7 +256,14 @@ for_batches() {
 
 # Batch bodies (t/1009). They read $pkg, $tmp, $pybin, $CHECKYAML and $VITEST_WORKERS from the step loop.
 eslint_batch() { ( cd "$ROOT/$pkg" && run_clean pnpm exec eslint --no-warn-ignored "$@" ); }
-vitest_batch() { ( cd "$ROOT/$pkg" && run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" "$@" ); }
+vitest_batch() {
+  # t/1545: the output is also appended to $VT_LOG (the delta run's test count). The status goes through a file because a pipe
+  # would report tee's, not vitest's.
+  _vb_rc=$(mktemp)
+  ( cd "$ROOT/$pkg" && { run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" "$@"; echo $? >"$_vb_rc"; } 2>&1 | tee -a "${VT_LOG:-/dev/null}" >&2 )
+  _vb_st=$(cat "$_vb_rc" 2>/dev/null); rm -f "$_vb_rc"
+  return "${_vb_st:-1}"
+}
 pycompile_batch() { ( cd "$tmp" && run_clean "$pybin" -I -m py_compile "$@" ); }
 wfparse_batch() {
   git archive "$HEAD" -- "$@" | ( cd "$tmp" && tar -xf - ) &&
@@ -373,6 +380,112 @@ acquire_vitest_lock() {
   return 0
 }
 
+# t/1545 (TL conditions, t/1545#3): a PASS MARKER makes a retry after a lost push race cheap. On a shared feat/* branch another
+# push usually lands first, and the retry used to pay the full lock wait plus a full `vitest related` again. After a GREEN vitest
+# step the hook writes a marker; the next push of the same branch in the same worktree runs `vitest related` on the DELTA only.
+#   Bound to: the exact TREE hash that was tested, the hook's own version (hash of pre-push-checks.sh and .githooks/pre-push), and a
+#   config hash (the blob ids of every package.json, lockfile, workspace file, tsconfig, vitest config and test-setup file at that
+#   commit). A changed hook, config or lockfile makes the marker useless: FULL run, logged with a WARN.
+#   The delta is EVERY file that differs between the tested tree and the pushed tree (git diff between the two trees), including other
+#   owners' files that a rebase brought in; the files of it that the plan sends to vitest are what runs. A deleted file under
+#   taxonomy-editor/ or lib/ forces a full run (a test may import it, and `vitest related` cannot name a deleted file).
+#   The marker lives OUTSIDE the repo (never committed), per worktree + branch, and each use logs 'delta run: N files, M tests'.
+#   It is used and written only when the working tree IS the pushed commit and has no tracked changes (the tests run on the working tree).
+#   Off switch (visible in the command): AITRIAD_PREPUSH_MARKER=off.
+MARKER_DIR=${AITRIAD_PREPUSH_MARKER_DIR:-${LOCALAPPDATA:-${XDG_CACHE_HOME:-$HOME/.cache}}/aitriad/prepush-pass}
+MARKER_MAX_AGE=${AITRIAD_PREPUSH_MARKER_MAX_AGE:-86400}
+MARKER_MODE=${AITRIAD_PREPUSH_MARKER:-on}
+# Every input the hook's vitest run reads, taken from the real configs (not guessed): taxonomy-editor has NO vitest.config.ts; its test block,
+# aliases, defines and setup live in taxonomy-editor/vite.config.ts, which imports scripts/vite-asset-inline.ts and reads ../CHANGELOG.md; its
+# setupFiles are test-setup.ts, future-clock-setup.ts, lib-timeout-setup.ts (relative to src/renderer) and its globalSetup is
+# lib/test-support/dataRootGuardGlobalSetup.ts. pre-push-marker.test.mjs parses vite.config.ts and fails when a setupFiles/globalSetup entry is not covered.
+# Setup files are named exactly (a *setup*.test.ts is a test, not a config input). Alias targets are source files under taxonomy-editor/src and lib, which the delta covers.
+MARKER_CONFIG_RE="${TAB}(.*/)?(package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|CHANGELOG\\.md|tsconfig[^/]*\\.json|vite(st)?\\.(config|workspace)\\.[cm]?[jt]s|vitest\\.setup[^/]*|vite-asset-inline\\.[cm]?[jt]s|(test|future-clock|lib-timeout)-setup\\.[cm]?[jt]s|dataRootGuardGlobalSetup\\.[cm]?[jt]s)\$"
+DELTA_MODE=full
+DELTA_LIST=""
+VT_LOG=""
+
+marker_hook_version() {
+  { git hash-object "$ROOT/operations/devops/pre-push-checks.sh" 2>/dev/null
+    [ -f "$ROOT/.githooks/pre-push" ] && git hash-object "$ROOT/.githooks/pre-push" 2>/dev/null; } | tr '\n' ' '
+}
+marker_config_hash() {
+  git ls-tree -r "$HEAD" 2>/dev/null | grep -E "$MARKER_CONFIG_RE" | git hash-object --stdin 2>/dev/null
+}
+marker_file() {
+  _mf_branch=$(git symbolic-ref --short -q HEAD 2>/dev/null || echo detached)
+  _mf_key=$(printf '%s\n%s\n' "$ROOT" "$_mf_branch" | git hash-object --stdin 2>/dev/null)
+  echo "$MARKER_DIR/$_mf_key"
+}
+# The tests run on the WORKING TREE, so a marker is only meaningful when that tree is exactly the pushed commit.
+marker_tree_is_pushed() {
+  [ "$(git rev-parse HEAD 2>/dev/null)" = "$(git rev-parse "$HEAD^{commit}" 2>/dev/null)" ] &&
+    [ -z "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]
+}
+
+# marker_prepare: sets DELTA_MODE (full|delta) and DELTA_LIST (TAB-separated absolute paths) for the vitest step.
+marker_prepare() {
+  DELTA_MODE=full; DELTA_LIST=""
+  if [ "$MARKER_MODE" = off ]; then echo "pre-push: vitest: full run (the pass marker is off: AITRIAD_PREPUSH_MARKER=off)." >&2; return 0; fi
+  if ! marker_tree_is_pushed; then echo "pre-push: vitest: full run (the working tree is not exactly the pushed commit, so no pass marker is used)." >&2; return 0; fi
+  _mp_file=$(marker_file)
+  if [ ! -f "$_mp_file" ]; then echo "pre-push: vitest: full run (no pass marker for this worktree and branch yet)." >&2; return 0; fi
+  m_tree=""; m_hook=""; m_config=""; m_root=""; m_at=0
+  while IFS== read -r _mp_k _mp_v; do
+    case "$_mp_k" in tree) m_tree=$_mp_v ;; hook) m_hook=$_mp_v ;; config) m_config=$_mp_v ;; root) m_root=$_mp_v ;; at) m_at=$_mp_v ;; esac
+  done <"$_mp_file"
+  case "$m_at" in ''|*[!0-9]*) m_at=0 ;; esac
+  _mp_now=$(date +%s)
+  if [ "$m_root" != "$ROOT" ]; then echo "pre-push: WARN vitest: full run (the pass marker is from another worktree)." >&2; return 0; fi
+  if [ $(( _mp_now - m_at )) -gt "$MARKER_MAX_AGE" ]; then echo "pre-push: WARN vitest: full run (the pass marker is older than ${MARKER_MAX_AGE}s)." >&2; return 0; fi
+  if [ "$m_hook" != "$(marker_hook_version)" ]; then echo "pre-push: WARN vitest: full run (the pre-push hook changed since the marker was written)." >&2; return 0; fi
+  if [ "$m_config" != "$(marker_config_hash)" ]; then echo "pre-push: WARN vitest: full run (a package.json, lockfile, tsconfig, vite/vitest config, vitest setup file or CHANGELOG.md changed since the marker was written)." >&2; return 0; fi
+  if ! git cat-file -e "$m_tree^{tree}" 2>/dev/null; then echo "pre-push: WARN vitest: full run (the tested tree ${m_tree} is not in this repository any more)." >&2; return 0; fi
+  _mp_head=$(git rev-parse "$HEAD^{tree}" 2>/dev/null)
+  _mp_del=$(git diff --name-only --no-renames --diff-filter=D "$m_tree" "$_mp_head" -- taxonomy-editor lib 2>/dev/null | head -3)
+  if [ -n "$_mp_del" ]; then echo "pre-push: WARN vitest: full run (a file under taxonomy-editor/ or lib/ was deleted or renamed since the marker, e.g. $(echo "$_mp_del" | head -1); tests may import it)." >&2; return 0; fi
+  _mp_chg=$(mktemp) || { echo "pre-push: WARN vitest: full run (no temp file for the delta)." >&2; return 0; }
+  if ! git diff --name-only --no-renames --diff-filter=d "$m_tree" "$_mp_head" >"$_mp_chg" 2>/dev/null; then
+    rm -f "$_mp_chg"; echo "pre-push: WARN vitest: full run (could not diff the tested tree against the pushed tree)." >&2; return 0
+  fi
+  # EVERY differing TypeScript file the plan sends to vitest (taxonomy-editor/src and lib, the same filter plan_for uses), taken from the tree
+  # diff and NOT intersected with the branch's own changes: a file a rebase brought in from main is in the diff but not in base..head, and a
+  # branch test may import it (Lead, t/1545 review of 3e9e493e1).
+  while IFS= read -r _mp_rel; do
+    case "$_mp_rel" in
+      taxonomy-editor/src/*|lib/*) is_ts "$_mp_rel" && DELTA_LIST="$DELTA_LIST$TAB$ROOT/$_mp_rel" ;;
+    esac
+  done <"$_mp_chg"
+  rm -f "$_mp_chg"
+  DELTA_MODE=delta
+  return 0
+}
+
+marker_write() {
+  [ "$MARKER_MODE" = off ] && return 0
+  marker_tree_is_pushed || return 0
+  _mw_file=$(marker_file)
+  mkdir -p "$MARKER_DIR" 2>/dev/null || return 0
+  _mw_tmp="$_mw_file.$$.tmp"
+  {
+    echo "tree=$(git rev-parse "$HEAD^{tree}" 2>/dev/null)"
+    echo "hook=$(marker_hook_version)"
+    echo "config=$(marker_config_hash)"
+    echo "root=$ROOT"
+    echo "at=$(date +%s)"
+    echo "head=$HEAD"
+  } >"$_mw_tmp" 2>/dev/null && mv -f "$_mw_tmp" "$_mw_file" 2>/dev/null || rm -f "$_mw_tmp" 2>/dev/null
+  find "$MARKER_DIR" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
+  return 0
+}
+
+# M in 'delta run: N files, M tests': vitest's own summary line ('Tests  12 passed (12)'), summed over the batches; 'unknown' when absent.
+vitest_test_count() {
+  [ -s "${VT_LOG:-}" ] || { echo unknown; return 0; }
+  sed 's/\x1b\[[0-9;]*m//g' "$VT_LOG" | sed -n 's/^[[:space:]]*Tests[[:space:]].*(\([0-9][0-9]*\))[[:space:]]*$/\1/p' |
+    awk '{ s += $1; n++ } END { if (n) print s; else print "unknown" }'
+}
+
 echo "pre-push: running CI's fast checks on changed files (AITRIAD_PREPUSH=skip to bypass)..."
 FAILED=""
 EXACT_FAILED=""
@@ -392,15 +505,40 @@ for step in $PLAN; do
     script)         label="$pkg: pnpm run $arg";          ( cd "$ROOT/$pkg" && run_clean pnpm run --silent "$arg" ) ;;
     vitest-related)
       label="$pkg: vitest related (max ${VITEST_WORKERS} workers)"
-      if ! acquire_vitest_lock; then
-        IFS='
+      # t/1545: a pass marker from an earlier green run of this branch narrows a retry to the delta (see marker_prepare).
+      marker_prepare
+      VT_LOG=$(mktemp)
+      if [ "$DELTA_MODE" = delta ]; then
+        if [ -z "$DELTA_LIST" ]; then
+          echo "pre-push: delta run: 0 files, 0 tests (no vitest-related file differs from the tested tree)" >&2
+          rc=0
+        else
+          set -f; IFS=$TAB; set -- $DELTA_LIST; IFS=$OLDIFS; set +f
+          label="$pkg: vitest related, DELTA only (max ${VITEST_WORKERS} workers)"
+          dn=$#
+          if ! acquire_vitest_lock; then
+            IFS='
 '
-        continue
+            continue
+          fi
+          for_batches vitest_batch "$@"
+          rc=$?
+          release_vitest_lock
+          [ $rc -eq 0 ] && echo "pre-push: delta run: $dn files, $(vitest_test_count) tests" >&2
+        fi
+      else
+        if ! acquire_vitest_lock; then
+          IFS='
+'
+          continue
+        fi
+        # t/1009: the machine-wide lock is held across ALL batches, released once after the last.
+        for_batches vitest_batch "$@"
+        rc=$?
+        release_vitest_lock
       fi
-      # t/1009: the machine-wide lock is held across ALL batches, released once after the last.
-      for_batches vitest_batch "$@"
-      rc=$?
-      release_vitest_lock
+      [ $rc -eq 0 ] && marker_write
+      rm -f "$VT_LOG"; VT_LOG=""
       ( exit $rc ) ;;
     parse)
       label="PowerShell parse ($# file(s))"; exact=1

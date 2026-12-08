@@ -18,17 +18,75 @@ function Test-ReleaseInteractiveHost {
     return -not $nonInteractive
 }
 
+function Test-ReleaseOrphanRun {
+    # t/1543: the narrow, logged way past ONE orphaned prod run that holds D1 (a run GitHub left 'queued' with no jobs after an outage,
+    # which no one can cancel). Never a general skip of D1: only the run NAMED by -IgnoreOrphanRun, and only when ALL of
+    #   (c) it is a production deploy run ('Deploy to Azure (production, ...)'),
+    #   (b) it was created MORE than 30 minutes ago (a fixed floor, not policy: a policy file must not shorten it),
+    #   (a) it has 0 jobs (it never started anything), and
+    #   (d) the tool's own cancel and force-cancel of it did not clear it (a run the tool cancels is simply gone, and nothing is ignored).
+    # Each failed condition is a Stop that names the condition. Returns { Cleared } when the tool's cancel worked, else { Ignorable; Facts }.
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)]$Run)
+    $stop = { param($cond, $why) throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Ignore an orphaned prod run' -Problem "-IgnoreOrphanRun $($Run.id) refused, condition ($cond) not met: $why" `
+                -NextSteps @("Watch or cancel it: $($Run.html_url)", 'Without -IgnoreOrphanRun, D1 keeps waiting for any prod run in flight') -RunId "$($Run.id)" -RowId 'D1') }
+    if ([string]$Run.display_title -notmatch '^Deploy to Azure \(production,') { & $stop 'c: same environment' "run $($Run.id) is '$($Run.display_title)', not a production deploy" }
+    $minAge = 30
+    $ageMin = ((Get-ReleaseUtcNow) - (ConvertTo-ReleaseUtc $Run.created_at)).TotalMinutes
+    if (-not ($ageMin -gt $minAge)) { & $stop 'b: older than 30 minutes' "it was created $([int]$ageMin) minutes ago" }
+    $jobs = @(Get-ReleaseRunJobs -Ctx $Ctx -RunId "$($Run.id)")
+    if ($jobs.Count -ne 0) { & $stop 'a: 0 jobs' "it has $($jobs.Count) job(s), so it is a real run, not an orphan" }
+    # (d): the tool tries to cancel it itself, twice over (cancel, then force-cancel); every refusal is recorded.
+    $attempts = [System.Collections.Generic.List[string]]::new()
+    $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('run', 'cancel', "$($Run.id)", '--repo', $Ctx.Repo) -Mutating -Timeout ([timespan]::FromSeconds(60))
+    $attempts.Add("cancel exit $($x.ExitCode)")
+    if ($x.ExitCode -ne 0 -or (Get-ReleaseRun -Ctx $Ctx -RunId "$($Run.id)").status -ne 'completed') {
+        $x = Invoke-ReleaseCommand -Ctx $Ctx -Name gh -Arguments @('api', '-X', 'POST', "repos/$($Ctx.Repo)/actions/runs/$($Run.id)/force-cancel") -Mutating -Timeout ([timespan]::FromSeconds(60))
+        $attempts.Add("force-cancel exit $($x.ExitCode)")
+    }
+    $deadline = (Get-ReleaseUtcNow).AddSeconds([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'orphanCancelConfirmSec' -Default 30))
+    while ($true) {
+        $now = Get-ReleaseRun -Ctx $Ctx -RunId "$($Run.id)"
+        if ($now.status -eq 'completed') {
+            Write-ReleaseLog -Ctx $Ctx -Event 'D1-orphan' -Detail "the tool cancelled run $($Run.id) itself ($($attempts -join '; ')); it no longer holds D1, nothing is ignored" -RunId "$($Run.id)" -Warn
+            return [pscustomobject]@{ Cleared = $true; Ignorable = $false; Facts = $null }
+        }
+        if ((Get-ReleaseUtcNow) -ge $deadline) { break }
+        Start-ReleaseSleep -Seconds 10
+    }
+    $facts = [ordered]@{ runId = "$($Run.id)"; title = [string]$Run.display_title; createdAt = [string]$Run.created_at; ageMinutes = [int]$ageMin; jobs = 0; status = [string]$now.status; cancelAttempts = @($attempts); url = [string]$Run.html_url }
+    return [pscustomobject]@{ Cleared = $false; Ignorable = $true; Facts = $facts }
+}
+
 function Wait-ReleaseOtherDeploys {
     # D1: a prod run for a DIFFERENT SHA is in flight: wait for it, then the caller re-checks forward-deploy.
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$IgnoreOrphanRun)
     $budget = Get-ReleaseBudget -Ctx $Ctx -StepKey 'prod'
     $start = Get-ReleaseUtcNow
     $waited = $false
     while ($true) {
         $ex = Find-ReleaseExistingRun -Ctx $Ctx -Workflow 'deploy-azure.yml' -Sha $Sha
-        if ($ex.OtherInFlight.Count -eq 0) { return [pscustomobject]@{ Waited = $waited; Adoptable = $ex.Adoptable } }
-        $o = $ex.OtherInFlight[0]
+        $others = @($ex.OtherInFlight)
+        if ($IgnoreOrphanRun) {
+            # t/1543: ONLY the named run may be set aside, and only when Test-ReleaseOrphanRun passes every condition. Any other run still blocks.
+            $named = @($others | Where-Object { "$($_.id)" -eq $IgnoreOrphanRun })
+            $already = $Ctx.State.ContainsKey('orphanIgnored') -and ("$($Ctx.State['orphanIgnored']['runId'])" -eq $IgnoreOrphanRun)
+            if ($already) { $named = @() }   # checked and logged on an earlier pass of this wait: do not cancel or log again
+            elseif ($named.Count -eq 0) {
+                throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Ignore an orphaned prod run' -Problem "-IgnoreOrphanRun $IgnoreOrphanRun names no in-flight prod deploy for another commit (nothing to ignore)." `
+                        -NextSteps @('Drop -IgnoreOrphanRun, or name the run that D1 reports') -RunId $IgnoreOrphanRun -RowId 'D1')
+            }
+            $chk = if ($already) { $null } else { Test-ReleaseOrphanRun -Ctx $Ctx -Run $named[0] }
+            if ($chk -and $chk.Ignorable) {
+                $Ctx.State['orphanIgnored'] = $chk.Facts
+                Save-ReleaseState -Ctx $Ctx
+                Write-ReleaseLog -Ctx $Ctx -Event 'D1-orphan' -Detail "IGNORING orphaned prod run $IgnoreOrphanRun (-IgnoreOrphanRun): $($chk.Facts.title), created $($chk.Facts.createdAt) ($($chk.Facts.ageMinutes) min ago), 0 jobs, status $($chk.Facts.status); the tool's cancel attempts did not clear it ($($chk.Facts.cancelAttempts -join '; ')). Every other in-flight prod run still blocks D1." -RunId $IgnoreOrphanRun -Class 'Conflict' -Warn
+            }
+            $others = @($others | Where-Object { "$($_.id)" -ne $IgnoreOrphanRun })
+        }
+        if ($others.Count -eq 0) { return [pscustomobject]@{ Waited = $waited; Adoptable = $ex.Adoptable } }
+        $o = $others[0]
         if (((Get-ReleaseUtcNow) - $start).TotalSeconds -gt $budget.HardSec) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Conflict -Goal 'Production preflight' -Problem "Another prod deploy ($($o.display_title), run $($o.id)) is still in flight after $(Format-ReleaseDuration $budget.HardSec)." `
                     -NextSteps @("Watch it: $($o.html_url)", 'Re-run with -Resume when it finishes') -RunId "$($o.id)" -RowId 'D1')
@@ -177,9 +235,9 @@ function Confirm-ReleaseProductionGo {
 
 function Invoke-ReleaseProdPreflightStep {
     [CmdletBinding()]
-    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$VerdictPath, [string]$GoRef, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force)
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$VerdictPath, [string]$GoRef, [string]$ApprovedBy, [switch]$EnvBaselineTaken, [switch]$SerializeCanaryPassed, [switch]$Force, [string]$IgnoreOrphanRun)
     # D1: other prod runs in flight -> wait, then re-check. A run for THIS SHA is adopted later (no dispatch).
-    $o = Wait-ReleaseOtherDeploys -Ctx $Ctx -Sha $Sha
+    $o = Wait-ReleaseOtherDeploys -Ctx $Ctx -Sha $Sha -IgnoreOrphanRun $IgnoreOrphanRun
     $prd = Get-ReleaseHealth -Ctx $Ctx -BaseUrl $Ctx.Facts.ProdUrl
     if (-not $prd.BuildSha) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Incident -Goal 'Production preflight' -Problem "Prod /health returned no buildSha (HTTP $($prd.StatusCode))." `

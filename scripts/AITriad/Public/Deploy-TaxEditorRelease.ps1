@@ -66,6 +66,13 @@ function Deploy-TaxEditorRelease {
         stale (older than 24 h, or made against a prod SHA that is no longer serving), for another SHA, not a clean
         PASS, or not mode 'live'. The verdict file is UNSIGNED: anyone who can write that folder can write a PASS,
         so it guards against mistakes (a stale or wrong what-if), not against a hostile caller.
+    .PARAMETER IgnoreOrphanRun
+        Production only (t/1543). The id of ONE orphaned "Deploy to Azure" run that the production preflight (D1) would otherwise wait on
+        for ever: a run GitHub left queued with no jobs after an outage, which cannot be cancelled. It is accepted only when that run is a
+        production deploy run, was created more than 30 minutes ago, has 0 jobs, and the tool's own cancel and force-cancel of it did not
+        clear it (if the cancel works the run is simply gone and nothing is ignored). A run that fails a condition is a Stop naming the
+        condition. Every other in-flight prod run still blocks D1. The orphan is logged with a WARN and recorded in the result
+        (IgnoredOrphanRun), the report and the ticket comment. It is never a general skip of D1.
     .PARAMETER EnvBaselineTaken
         Confirms the guide §5.1 container env baseline was taken (needed when the release touches
         deploy/env wiring and the host is non-interactive). This is an ATTESTATION by a person (guide §5.1), not
@@ -157,6 +164,10 @@ function Deploy-TaxEditorRelease {
 
         [Parameter(ParameterSetName = 'Release')]
         [string]$VerdictPath,
+
+        [Parameter(ParameterSetName = 'Release')]
+        [ValidatePattern('^[0-9]{1,20}$')]
+        [string]$IgnoreOrphanRun,
 
         [Parameter(ParameterSetName = 'Release')]
         [switch]$EnvBaselineTaken,
@@ -353,7 +364,7 @@ function Deploy-TaxEditorRelease {
                             $st['result'] = 're-attaching to the dispatched prod run'
                             return @{ AlreadyServing = $false; Adopt = $prodState['runId'] }
                         }
-                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -GoRef $Go -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force
+                        Invoke-ReleaseProdPreflightStep -Ctx $ctx -Sha $sha -VerdictPath $VerdictPath -GoRef $Go -ApprovedBy $ApprovedBy -EnvBaselineTaken:$EnvBaselineTaken -SerializeCanaryPassed:$SerializeCanaryPassed -Force:$Force -IgnoreOrphanRun $IgnoreOrphanRun
                     }
                 }
                 if ($pp -and $pp['AlreadyServing']) {
