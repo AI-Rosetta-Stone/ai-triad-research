@@ -25,7 +25,9 @@ import { getDataRootPath, loadDataConfig, getSourcesDir, PROJECT_ROOT, readEntit
 import { readEntityEmbeddings } from '../entityEmbeddingsIO.js';
 import { generateText, computeQueryEmbedding } from '../embeddings.js';
 import crypto from 'crypto';
-import { draftGlossaryTerm } from '../glossaryDraft.js';
+import { draftTermForDebate } from '../glossaryDraft.js';
+import { generateViaGlossaryUsage, glossaryUsageModel } from '../glossaryUsage.js';
+import type { TranscriptEntry } from '../../../../lib/debate/types.js';
 import { findSimilarEntities } from '../glossarySimilarEntities.js';
 import type { GlossaryDraftRequest } from '../debateGlossaryTypes.js';
 import { getMainRegistry } from '../modelConfigCache.js';
@@ -80,8 +82,15 @@ export function registerDebateHandlers(): void {
   });
 
   trustedHandle('draft-glossary-term', async (_event, req: GlossaryDraftRequest) => {
-    const session = await loadDebateSession(req?.debateId) as { transcript?: Array<{ speaker?: unknown; content?: unknown }> };
-    return draftGlossaryTerm(session.transcript ?? [], req, (prompt, model) => generateText(prompt, model, undefined, { timeoutMs: 120_000, temperature: 0.2 }));
+    const session = await loadDebateSession(req?.debateId) as { transcript?: TranscriptEntry[] };
+    return draftTermForDebate(session.transcript ?? [], req, {
+      generate: generateViaGlossaryUsage,
+      model: glossaryUsageModel(),
+      warn: (operation, error, recovery) => getGlobalRecorder()?.record({
+        type: 'system.error', component: 'glossaryDraft', level: 'warn', message: `${operation}: ${recovery}`,
+        error: { name: (error as Error)?.name ?? 'Error', message: String(error) },
+      }),
+    });
   });
 
   trustedHandle('find-similar-entities', (_event, term: string) => {

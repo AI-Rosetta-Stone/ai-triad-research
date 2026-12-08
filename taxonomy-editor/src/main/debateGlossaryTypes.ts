@@ -43,6 +43,7 @@ export interface GlossaryDraftRequest {
   term: string;
   /** Transcript indexes to ground the draft in. Omitted = the turns that use the term. */
   turns?: number[];
+  /** Ignored: the synthesis.glossary usage id picks the model (t/1527). Kept so the bridge type stays stable. */
   model?: string;
 }
 
