@@ -5,9 +5,9 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { validateDebateGlossary } from './debateGlossary';
-import type { LinkRegistries } from './glossaryLinks';
-import { rollbackNonEntityLinks, runRollback } from './glossaryLinkRollback';
+import { validateDebateGlossary } from './debateGlossary.js';
+import type { LinkRegistries } from './glossaryLinks.js';
+import { rollbackNonEntityLinks, runRollback } from './glossaryLinkRollback.js';
 
 const NOW = '2026-12-08T12:00:00.000Z';
 const e = (id: string, over: Record<string, unknown>) => ({ id, term: id.slice(2), aliases: [], origin: 'admin', source_turns: [], updated_at: NOW, ...over });

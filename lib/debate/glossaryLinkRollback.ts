@@ -21,9 +21,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { validateDebateGlossary, type DebateGlossary, type DebateGlossaryEntry } from './debateGlossary';
-import { assertDurable } from './glossaryBackfillCli';
-import { entryLink, resolveLinkCard, makeLineageLookup, type LinkRegistries } from './glossaryLinks';
+import { validateDebateGlossary, type DebateGlossary, type DebateGlossaryEntry } from './debateGlossary.js';
+import { assertDurable } from './glossaryBackfillCli.js';
+import { entryLink, resolveLinkCard, makeLineageLookup, type LinkRegistries } from './glossaryLinks.js';
 
 export interface RollbackChange {
   id: string;

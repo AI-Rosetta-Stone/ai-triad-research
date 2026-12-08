@@ -7,7 +7,7 @@ import {
   validateDebateGlossary,
   type DebateGlossary,
   type DebateGlossaryEntry,
-} from './debateGlossary';
+} from './debateGlossary.js';
 import {
   LINK_CARD_FIELDS,
   checkGlossaryLinksExist,
@@ -17,7 +17,7 @@ import {
   makeLineageLookup,
   resolveLinkCard,
   type LinkRegistries,
-} from './glossaryLinks';
+} from './glossaryLinks.js';
 
 const NOW = '2026-12-08T12:00:00.000Z';
 

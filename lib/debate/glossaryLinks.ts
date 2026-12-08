@@ -16,7 +16,7 @@ import {
   type GlossaryIssue,
   type GlossaryLink,
   type GlossaryLinkKind,
-} from './debateGlossary';
+} from './debateGlossary.js';
 
 /**
  * GLOSSARY_LINK_KINDS (HLD §10.1): whether non-entity links may be written. Off unless the variable is exactly
