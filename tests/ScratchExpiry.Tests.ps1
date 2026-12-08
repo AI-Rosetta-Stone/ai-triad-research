@@ -10,6 +10,10 @@ BeforeAll {
     . $script:Script
     $script:Now = [datetime]::new(2026, 12, 8, 12, 0, 0, [DateTimeKind]::Utc)
     $script:LinkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
+    # A freshly written test file always has a NEW creation time (it cannot be set on Linux), so tests that mean 'old' make the reader ignore creation.
+    $script:OldReader = { param($Info) [datetime]::MinValue }
+    $script:RealReader = $script:ReadCreationUtc
+    $script:ReadCreationUtc = $script:OldReader
     function script:New-Scratch {
         $b = Join-Path ([IO.Path]::GetTempPath()) ('t1595-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
         $root = Join-Path $b 'tmp'; New-Item -ItemType Directory -Path $root -Force | Out-Null
@@ -135,6 +139,31 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         Test-Path (Split-Path $old -Parent) | Should -BeTrue -Because 'the role folder and its marker stay'
         @($r.Deleted).Count | Should -Be 1
         & $script:LogText $script:S | Should -Match 'mode=LIVE'
+    }
+    It 'a COPIED tree (old write times, NEW creation times) is kept; the same tree with old creation times is deleted (Security condition for -Remove)' {
+        $copy = New-Ticket $script:S -Ticket 'copied' -DaysOld 10
+        $script:ReadCreationUtc = $script:RealReader
+        try {
+            $r = Invoke-Expiry $script:S -Remove
+            Test-Path $copy | Should -BeTrue -Because 'the files were written 10 days ago by timestamp but created just now (a copy)'
+            @($r.Deleted).Count | Should -Be 0
+        } finally { $script:ReadCreationUtc = $script:OldReader }
+        $r2 = Invoke-Expiry $script:S -Remove
+        Test-Path $copy | Should -BeFalse -Because 'with creation times old as well, it is idle and is deleted'
+    }
+    It 'the creation time of the ticket FOLDER alone counts' {
+        $a = New-Ticket $script:S -Ticket 'a' -DaysOld 10
+        $script:NewCreation = $a
+        $script:ReadCreationUtc = { param($Info) if ($Info.FullName -eq $script:NewCreation) { [datetime]::UtcNow } else { [datetime]::MinValue } }
+        try { Invoke-Expiry $script:S -Remove | Out-Null; Test-Path $a | Should -BeTrue -Because 'the folder itself was created recently' } finally { $script:ReadCreationUtc = $script:OldReader }
+    }
+    It 'the creation time of a NESTED file alone counts' {
+        $a = New-Ticket $script:S -Ticket 'a' -DaysOld 10
+        New-Item -ItemType Directory -Path (Join-Path $a 'sub') | Out-Null
+        [IO.File]::WriteAllText((Join-Path $a 'sub/n.txt'), 'x'); [IO.File]::SetLastWriteTimeUtc((Join-Path $a 'sub/n.txt'), $script:Now.AddDays(-10)); [IO.Directory]::SetLastWriteTimeUtc((Join-Path $a 'sub'), $script:Now.AddDays(-10)); [IO.Directory]::SetLastWriteTimeUtc($a, $script:Now.AddDays(-10))
+        $script:NewCreation = (Get-Item -LiteralPath (Join-Path $a 'sub/n.txt')).FullName
+        $script:ReadCreationUtc = { param($Info) if ($Info.FullName -eq $script:NewCreation) { [datetime]::UtcNow } else { [datetime]::MinValue } }
+        try { Invoke-Expiry $script:S -Remove | Out-Null; Test-Path $a | Should -BeTrue -Because 'a nested file was created recently' } finally { $script:ReadCreationUtc = $script:OldReader }
     }
     It 'a KEEP file protects the folder (until in the future)' {
         $d = New-Ticket $script:S

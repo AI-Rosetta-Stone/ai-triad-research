@@ -53,6 +53,11 @@ function ConvertTo-Canon { param([string]$Path) ([IO.Path]::GetFullPath($Path.Re
 # A folder is "under" Root only by real path: the canonical form of the folder (not following links) starts with the canonical Root plus a separator.
 function Test-UnderRoot { param([string]$Path, [string]$Root) (ConvertTo-Canon $Path).StartsWith((ConvertTo-Canon $Root) + '/') }
 
+# Security's condition for -Remove (t/1595, review 6249289494): a COPIED tree keeps its old write times but gets a new creation time, so idle age uses the
+# newer of write and creation time for the folder and every file. Tests replace the reader (a test file cannot be given an old creation time on Linux).
+$script:ReadCreationUtc = { param($Info) $Info.CreationTimeUtc }
+function Get-NewestUtc { param($Info) $w = $Info.LastWriteTimeUtc; $c = & $script:ReadCreationUtc $Info; if ($c -gt $w) { $c } else { $w } }
+
 # Walks a folder without following links. { NewestUtc, Bytes, Links, NestedGit, Partial, Error }. Bounded by a deadline.
 function Get-ScratchFacts {
     param([string]$Path, [datetime]$Deadline)
@@ -64,12 +69,12 @@ function Get-ScratchFacts {
         $dir = $stack.Pop()
         try {
             $di = [IO.DirectoryInfo]::new($dir)
-            if ($di.LastWriteTimeUtc -gt $newest) { $newest = $di.LastWriteTimeUtc }
+            $t0 = Get-NewestUtc $di; if ($t0 -gt $newest) { $newest = $t0 }
             foreach ($f in $di.EnumerateFileSystemInfos()) {
                 if (Test-IsLink $f) { $links.Add($f.FullName); continue }
                 if ($f.Name -eq '.git') { $git.Add($f.FullName) }
                 if ($f -is [IO.DirectoryInfo]) { $stack.Push($f.FullName) }
-                else { $bytes += $f.Length; if ($f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+                else { $bytes += $f.Length; $t1 = Get-NewestUtc $f; if ($t1 -gt $newest) { $newest = $t1 } }
             }
         } catch { $err = "$dir`: $($_.Exception.Message)"; break }
     }
@@ -182,7 +187,7 @@ function Invoke-ScratchExpiry {
             $isLink = Test-IsLink $t
             if ($isLink) {
                 # The ticket folder IS a link: only the link may go (never its target), and only when the link itself is idle.
-                $age = $NowUtc - $t.LastWriteTimeUtc
+                $age = $NowUtc - (Get-NewestUtc $t)
                 if ($age.TotalDays -lt $IdleDays) { $result.Kept++; Log "skip ${path}: a link, touched $('{0:N1}' -f $age.TotalDays) days ago, under $IdleDays"; continue }
                 if ($null -eq $worktrees) { & $warn "skip ${path}: a link, but the worktree list was unreadable; fail closed"; continue }
                 if (-not $Remove) { $result.WouldDelete += $path; Log "WOULD delete the link $path (the target is not touched)"; continue }
