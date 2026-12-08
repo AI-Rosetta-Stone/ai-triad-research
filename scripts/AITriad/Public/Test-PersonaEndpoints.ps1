@@ -21,7 +21,12 @@ function Test-PersonaEndpoints {
             shouldn't).
 
         Persona auth model:
-          - anonymous     — no auth headers; always testable
+          - anonymous     — mints a guest session with POST /api/auth/anonymous and carries
+                            the cookie on its rows, as the SPA does (t/1613: since #6209 a
+                            cookie-less /api call that needs a session answers 401 no_session
+                            by design). A failed or non-200 mint is a FAIL, never a skip. One
+                            extra cookie-less row pins the other arm: GET /api/taxonomy/...
+                            with no cookie must answer 401 with X-Auth-Reason no_session.
           - authenticated — requires X-Test-Persona header support (server t/1125)
           - admin         — same; persona name must be in ADMIN_USERS
 
@@ -76,7 +81,7 @@ function Test-PersonaEndpoints {
         [ValidateSet('anonymous', 'authenticated', 'admin')]
         [string[]]$Persona = @('anonymous', 'authenticated', 'admin'),
 
-        [ValidateSet('AI', 'Data', 'Admin', 'Debug')]
+        [ValidateSet('AI', 'Data', 'Admin', 'Debug', 'Auth')]
         [string[]]$Category,
 
         [string]$PersonaSecret = $env:TEST_PERSONA_SECRET,
@@ -113,8 +118,10 @@ function Test-PersonaEndpoints {
         @{ Method = 'GET';  Path = '/api/taxonomy/accelerationist';               Cat = 'Data';
            Body = $null;
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
-        @{ Method = 'POST'; Path = '/api/debates';                                Cat = 'Data';
-           Body = @{ title = 'persona-matrix' };
+        # t/1613: was POST /api/debates, a route that does not exist (the save is PUT, the list is GET). It only
+        # passed while a cookie-less request fell through to the SPA shell (200 HTML); with a session the server answers 404.
+        @{ Method = 'GET';  Path = '/api/debates';                                Cat = 'Data';
+           Body = $null;
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
     )
 
@@ -129,6 +136,27 @@ function Test-PersonaEndpoints {
         $PersonaSkipNote = $null
         if ($NeedsPersonaSecret -and [string]::IsNullOrWhiteSpace($PersonaSecret)) {
             $PersonaSkipNote = 'skipped: no PersonaSecret — needs server t/1125 + $env:TEST_PERSONA_SECRET'
+        }
+
+        # t/1613: the anonymous persona is a guest session, like the SPA's. Mint it once per persona.
+        $AnonSession = $null
+        $MintFailure = $null
+        if ($Pers -eq 'anonymous') {
+            $AnonSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+            $Mint = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/anonymous' -Method POST -Body @{} `
+                -Session $AnonSession -TimeoutSec $TimeoutSec -AcceptableStatusCodes @(200)
+            $MintOk = ($Mint.StatusCode -eq 200)
+            if (-not $MintOk) {
+                $MintFailure = "anonymous session mint failed: POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
+            }
+            if (-not $Category -or 'Auth' -in $Category) {
+                $M = [PersonaEndpointTestResult]::new()
+                $M.Persona = 'anonymous'; $M.Method = 'POST'; $M.Endpoint = '/api/auth/anonymous'; $M.Category = 'Auth'
+                $M.ExpectedAccess = $true; $M.ActualAccess = $MintOk; $M.Pass = $MintOk
+                $M.StatusCode = [int]$Mint.StatusCode; $M.Ms = [int]$Mint.ResponseMs
+                if (-not $MintOk) { $M.Error = $MintFailure }
+                $Results.Add($M)
+            }
         }
 
         foreach ($Ep in $Endpoints) {
@@ -147,6 +175,14 @@ function Test-PersonaEndpoints {
                 continue
             }
 
+            if ($MintFailure) {
+                # No session, so the cell cannot be read: a FAIL (no Note, so it is not counted as skipped).
+                $R.Pass = $false
+                $R.Error = $MintFailure
+                $Results.Add($R)
+                continue
+            }
+
             Write-Verbose "[$Pers] $($Ep.Method) $($Ep.Path)"
 
             $Params = @{
@@ -157,6 +193,7 @@ function Test-PersonaEndpoints {
                 AcceptableStatusCodes = @(200, 201, 204, 401, 403)
             }
             if ($null -ne $Ep.Body) { $Params.Body = $Ep.Body }
+            if ($AnonSession) { $Params.Session = $AnonSession }
             if ($NeedsPersonaSecret) {
                 $Params.ExtraHeaders = @{
                     'X-Test-Persona'        = $Pers
@@ -205,6 +242,24 @@ function Test-PersonaEndpoints {
             $R.Error        = $Check.Error
             if ($ShellNote) { $R.Note = $ShellNote }
             $Results.Add($R)
+        }
+
+        # t/1613: pin the design both ways. A cookie-less call to a session-gated route must answer
+        # 401 with X-Auth-Reason no_session (authGatesHttp.test.ts); a 200 here means the gate opened.
+        if ($Pers -eq 'anonymous' -and (-not $Category -or 'Auth' -in $Category)) {
+            $N = [PersonaEndpointTestResult]::new()
+            $N.Persona = 'anonymous'; $N.Method = 'GET'; $N.Endpoint = '/api/taxonomy/accelerationist (no cookie)'; $N.Category = 'Auth'
+            $N.ExpectedAccess = $false
+            $NC = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/taxonomy/accelerationist' -Method GET `
+                -TimeoutSec $TimeoutSec -AcceptableStatusCodes @(200, 401, 403)
+            $Reason = if ($NC.PSObject.Properties['AuthReason']) { [string]$NC.AuthReason } else { '' }
+            $N.StatusCode = [int]$NC.StatusCode; $N.Ms = [int]$NC.ResponseMs
+            $N.ActualAccess = ($NC.StatusCode -ge 200 -and $NC.StatusCode -lt 300)
+            $N.Pass = ($NC.StatusCode -eq 401 -and $Reason -eq 'no_session')
+            if (-not $N.Pass) {
+                $N.Error = "expected 401 with X-Auth-Reason no_session, got $($NC.StatusCode) reason '$Reason'"
+            }
+            $Results.Add($N)
         }
     }
 
