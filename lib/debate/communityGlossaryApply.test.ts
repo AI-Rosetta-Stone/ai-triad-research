@@ -1,11 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyGlossaries, rollbackApplied, assertDurableDir, type ApplyDeps, type ApplyEntry, type FreshPlanRow, type SetResult } from './communityGlossaryApply.js';
+import { applyGlossaries, rollbackApplied, assertDurableDir, loadApplyRecords, type ApplyDeps, type ApplyEntry, type FreshPlanRow, type SetResult } from './communityGlossaryApply.js';
 
 /** In-memory community store with a version per item; set() mimics setCommunityDebateGlossary. */
 function makeStore(items: Record<string, Record<string, unknown>>) {
@@ -162,5 +162,130 @@ describe('rollbackApplied', () => {
     const s = makeStore({ a: {} });
     const out = await rollbackApplied([{ id: 'a', outcome: 'written', newVersion: 'v2' }], s.deps, dir);
     expect(out).toEqual([{ id: 'a', outcome: 'no_prior_file' }]);
+  });
+});
+
+// ── Quality's survivors on #6365 (p/132#218) ──
+
+describe('apply: failures the loop must stop on', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgs-')); });
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const o = () => ({ priorDir: dir, allowTempPriorDir: true });
+
+  it('a failing prior-bytes save stops the run, restores the item, and writes nothing further', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const before = s.files.get('a')!.raw;
+    const real = fs.writeFileSync.bind(fs);
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, d: string | NodeJS.ArrayBufferView, op?: fs.WriteFileOptions) => {
+      if (String(p).endsWith('a.prior.json')) throw new Error('disk full');
+      return real(p, d, op);
+    }) as typeof fs.writeFileSync);
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records[0]).toMatchObject({ id: 'a', outcome: 'stopped_prior_save_failed' });
+    expect(s.files.get('a')!.raw).toBe(before);       // restored
+    expect(s.calls.map(c => c.id)).toEqual(['a']);    // b never written
+  });
+  it('a prior file whose read-back differs also stops the run', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const real = fs.readFileSync.bind(fs);
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, op?: unknown) => {
+      const out = real(p as never, op as never) as string | Buffer;
+      return typeof out === 'string' && String(p).endsWith('a.prior.json') ? `${out} ` : out;
+    }) as typeof fs.readFileSync);
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records[0].outcome).toBe('stopped_prior_save_failed');
+    expect(s.calls.map(c => c.id)).toEqual(['a']);
+  });
+  it('a restore that returns but leaves the wrong bytes is a failed restore, not a success', async () => {
+    const s = makeStore({ a: { id: 'a' } });
+    s.behave.unverified = new Set(['a']);
+    const deps: ApplyDeps = { ...s.deps, restore: async (id) => { const f = s.files.get(id)!; f.v += 1; return { version: `v${f.v}` }; } }; // wrote nothing back
+    const rep = await applyGlossaries([entry('a')], [row('a', 'v1')], deps, o());
+    expect(rep.records[0].outcome).toBe('stopped_restore_failed');
+  });
+  it('a throw from deps.set stops the run, is recorded, and the records of items already written survive on disk for rollback', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' }, c: { id: 'c' } });
+    const orig = { a: s.files.get('a')!.raw };
+    const deps: ApplyDeps = { ...s.deps, set: async (id, g, op) => { if (id === 'b') throw new Error('storage down'); return s.deps.set(id, g, op); } };
+    const rep = await applyGlossaries([entry('a'), entry('b'), entry('c')], [row('a', 'v1'), row('b', 'v1'), row('c', 'v1')], deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records.map(r => `${r.id}:${r.outcome}`)).toEqual(['a:written', 'b:stopped_set_threw']);
+    expect(s.calls.map(c => c.id)).toEqual(['a']);
+    const persisted = loadApplyRecords(dir);
+    expect(persisted).toEqual(rep.records);
+    const back = await rollbackApplied(persisted, s.deps, dir);
+    expect(back).toEqual([{ id: 'a', outcome: 'restored' }]);
+    expect(s.files.get('a')!.raw).toBe(orig.a);
+  });
+  it('a throw from deps.read while restoring an unverified write is a failed restore, not a rejection', async () => {
+    const s = makeStore({ a: { id: 'a' } });
+    s.behave.unverified = new Set(['a']);
+    const deps: ApplyDeps = { ...s.deps, read: async () => { throw new Error('read failed'); } };
+    const rep = await applyGlossaries([entry('a')], [row('a', 'v1')], deps, o());
+    expect(rep.records[0].outcome).toBe('stopped_restore_failed');
+  });
+});
+
+describe('apply: the public read-back', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgp-')); });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+  const run = async (publicGlossary?: ApplyDeps['publicGlossary']) => {
+    const s = makeStore({ a: { id: 'a' } });
+    const deps: ApplyDeps = { ...s.deps, publicGlossary };
+    const rep = await applyGlossaries([entry('a')], [row('a', 'v1')], deps, { priorDir: dir, allowTempPriorDir: true });
+    return rep.records[0];
+  };
+  it('publicVerified is true only when every written entry id is in generated', async () => {
+    expect((await run(async () => ({ found: true, generated: [{ id: 'g-a' }, { id: 'g-extra' }], admin: [] }))).publicVerified).toBe(true);
+    expect((await run(async () => ({ found: true, generated: [{ id: 'g-other' }], admin: [] }))).publicVerified).toBe(false);
+    expect((await run(async () => ({ found: true, generated: [], admin: [{ id: 'g-a' }] }))).publicVerified).toBe(false); // the admin layer does not count
+    expect((await run(async () => ({ found: false, generated: [{ id: 'g-a' }] }))).publicVerified).toBe(false);
+    expect((await run(async () => { throw new Error('GET failed'); })).publicVerified).toBe(false);
+  });
+  it('is undefined (not checked) when no public read is supplied', async () => {
+    expect((await run(undefined)).publicVerified).toBeUndefined();
+  });
+});
+
+describe('rollbackApplied: which records it acts on', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgq-')); });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('acts only on records whose outcome is written, and lists an item that no longer exists', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    fs.writeFileSync(path.join(dir, 'a.prior.json'), s.files.get('a')!.raw);
+    fs.writeFileSync(path.join(dir, 'b.prior.json'), s.files.get('b')!.raw);
+    fs.writeFileSync(path.join(dir, 'x.prior.json'), '{}');
+    s.files.delete('b');
+    const out = await rollbackApplied([
+      { id: 'x', outcome: 'skipped_has_glossary', newVersion: 'v9' },   // not written: must be left alone even with a version
+      { id: 'a', outcome: 'written', newVersion: 'v1' },
+      { id: 'b', outcome: 'written', newVersion: 'v1' },
+    ], s.deps, dir);
+    expect(out.map(o => `${o.id}:${o.outcome}`)).toEqual(['a:restored', 'b:skipped_missing']);
+  });
+  it('a throw from deps.read stops the rollback as a failed restore', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    fs.writeFileSync(path.join(dir, 'a.prior.json'), '{}');
+    fs.writeFileSync(path.join(dir, 'b.prior.json'), '{}');
+    const deps: ApplyDeps = { ...s.deps, read: async () => { throw new Error('read failed'); } };
+    const out = await rollbackApplied([{ id: 'a', outcome: 'written', newVersion: 'v2' }, { id: 'b', outcome: 'written', newVersion: 'v2' }], deps, dir);
+    expect(out.map(o => o.outcome)).toEqual(['restore_failed', 'not_attempted']);
+  });
+});
+
+describe('apply: dry run', () => {
+  it('creates no directory and no records file', async () => {
+    const s = makeStore({ a: {} });
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cgd-'));
+    const priorDir = path.join(base, 'prior');
+    await applyGlossaries([entry('a')], [row('a', 'v1')], s.deps, { priorDir, allowTempPriorDir: true, dryRun: true });
+    expect(fs.existsSync(priorDir)).toBe(false);
+    fs.rmSync(base, { recursive: true, force: true });
   });
 });

@@ -66,7 +66,7 @@ export interface ApplyDeps {
 export type ApplyOutcome =
   | 'written' | 'dry_run'
   | 'skipped_not_in_plan' | 'skipped_transcript_changed' | 'skipped_has_glossary' | 'skipped_not_round_trip' | 'skipped_by_helper'
-  | 'stopped_unverified_restored' | 'stopped_unverified_changed_by_other' | 'stopped_prior_save_failed' | 'stopped_restore_failed';
+  | 'stopped_unverified_restored' | 'stopped_unverified_changed_by_other' | 'stopped_prior_save_failed' | 'stopped_restore_failed' | 'stopped_set_threw';
 
 export interface ApplyRecord {
   id: string;
@@ -124,7 +124,8 @@ async function checkPublic(deps: ApplyDeps, id: string, glossary: unknown): Prom
 async function restoreAfterUnverified(
   deps: ApplyDeps, id: string, written: Extract<SetResult, { outcome: 'written' }>,
 ): Promise<ApplyOutcome> {
-  const now = await deps.read(id);
+  let now: { raw: string; version: string } | null;
+  try { now = await deps.read(id); } catch { return 'stopped_restore_failed'; }
   if (now === null || now.version !== written.newVersion) return 'stopped_unverified_changed_by_other';
   try {
     const back = await deps.restore(id, written.priorRaw, written.newVersion);
@@ -133,35 +134,55 @@ async function restoreAfterUnverified(
   } catch { return 'stopped_restore_failed'; }
 }
 
+const RECORDS_FILE = 'apply-records.json';
+
+/** The records of an apply, as persisted after every item (so a crash or a throw never loses the written items). */
+export function loadApplyRecords(priorDir: string): ApplyRecord[] {
+  return (JSON.parse(fs.readFileSync(path.join(priorDir, RECORDS_FILE), 'utf8')) as { records: ApplyRecord[] }).records;
+}
+
 export async function applyGlossaries(entries: readonly ApplyEntry[], plan: readonly FreshPlanRow[], deps: ApplyDeps, opts: ApplyOptions): Promise<ApplyReport> {
   if (!opts.allowTempPriorDir) assertDurableDir(opts.priorDir);
   const byId = new Map(plan.map(r => [r.id, r]));
   const records: ApplyRecord[] = [];
   let stopped = false;
   if (!opts.dryRun) fs.mkdirSync(opts.priorDir, { recursive: true });
+  const push = (rec: ApplyRecord): void => {
+    records.push(rec);
+    // Persisted after every item, before the next write: if anything later throws, rollbackApplied still has the written items.
+    if (!opts.dryRun) fs.writeFileSync(path.join(opts.priorDir, RECORDS_FILE), JSON.stringify({ records }, null, 2));
+  };
   for (const e of entries) {
     const row = byId.get(e.id);
     const skipped = skipFor(e, row);
-    if (skipped) { records.push({ id: e.id, outcome: skipped }); continue; }
-    if (opts.dryRun) { records.push({ id: e.id, outcome: 'dry_run', priorVersion: row!.version }); continue; }
-    const r = await deps.set(e.id, e.glossary, { expectedVersion: row!.version, overwrite: false });
-    if (r.outcome === 'skipped') { records.push({ id: e.id, outcome: 'skipped_by_helper', reason: r.reason }); continue; }
+    if (skipped) { push({ id: e.id, outcome: skipped }); continue; }
+    if (opts.dryRun) { push({ id: e.id, outcome: 'dry_run', priorVersion: row!.version }); continue; }
+    let r: SetResult;
+    try {
+      r = await deps.set(e.id, e.glossary, { expectedVersion: row!.version, overwrite: false });
+    } catch (err) {
+      // The write may or may not have landed: the item's state is unknown. Stop, record it, and let the operator re-plan.
+      push({ id: e.id, outcome: 'stopped_set_threw', reason: String(err) });
+      stopped = true;
+      break;
+    }
+    if (r.outcome === 'skipped') { push({ id: e.id, outcome: 'skipped_by_helper', reason: r.reason }); continue; }
     try {
       fs.writeFileSync(priorFile(opts.priorDir, e.id), r.priorRaw);
       if (fs.readFileSync(priorFile(opts.priorDir, e.id), 'utf8') !== r.priorRaw) throw new Error('read-back differs');
     } catch (err) {
       const outcome = await restoreAfterUnverified(deps, e.id, r);
-      records.push({ id: e.id, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_prior_save_failed' : outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: r.verified, reason: String(err) });
+      push({ id: e.id, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_prior_save_failed' : outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: r.verified, reason: String(err) });
       stopped = true;
       break;
     }
     if (!r.verified) {
       const outcome = await restoreAfterUnverified(deps, e.id, r);
-      records.push({ id: e.id, outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: false });
+      push({ id: e.id, outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: false });
       stopped = true;
       break;
     }
-    records.push({ id: e.id, outcome: 'written', priorVersion: r.priorVersion, newVersion: r.newVersion, verified: true, publicVerified: await checkPublic(deps, e.id, e.glossary) });
+    push({ id: e.id, outcome: 'written', priorVersion: r.priorVersion, newVersion: r.newVersion, verified: true, publicVerified: await checkPublic(deps, e.id, e.glossary) });
   }
   const counts: Record<string, number> = {};
   for (const r of records) counts[r.outcome] = (counts[r.outcome] ?? 0) + 1;
@@ -185,7 +206,8 @@ export async function rollbackApplied(records: readonly ApplyRecord[], deps: App
     const file = priorFile(priorDir, r.id);
     if (!fs.existsSync(file)) { out.push({ id: r.id, outcome: 'no_prior_file' }); continue; }
     const prior = fs.readFileSync(file, 'utf8');
-    const now = await deps.read(r.id);
+    let now: { raw: string; version: string } | null;
+    try { now = await deps.read(r.id); } catch { out.push({ id: r.id, outcome: 'restore_failed' }); halted = true; continue; }
     if (now === null) { out.push({ id: r.id, outcome: 'skipped_missing' }); continue; }
     if (now.version !== r.newVersion) { out.push({ id: r.id, outcome: 'skipped_changed_since' }); continue; }
     try {
