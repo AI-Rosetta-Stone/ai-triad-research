@@ -282,3 +282,79 @@ A Vocabulary term is defined **per perspective**: in the Accelerationist's state
 | Phone | As the section 3 card: `min(320px, 100vw - 16px)`, clamped, `Close` button, 44 px targets; `See other perspectives` is full width |
 
 Accessibility: same trigger (button, `aria-haspopup="dialog"`), preview `role="tooltip"`, pinned non-modal dialog named by the term; the button's name is its visible text.
+
+## 12. Addendum (t/1617, PI 2026-12-08): "Link to an existing item" searches every registry
+
+The PI could not link NIST (an organization) because the editor searched entities only. The link search now covers **entities, organizations, vocabulary terms and intellectual lineage** in one search, and the admin picks the target. The stored shape is the TL's typed ref `{kind, id}` (t/1616); this section is the editor's UI. It replaces section 5.1.
+
+### 12.1 The choice and the search
+
+- **The radio** is renamed from `Link to an existing entity` to **`Link to an existing item`**, with the helper line `An entity, organization, vocabulary term or lineage category.`
+- **One search field** replaces the old list plus the separate `Search by another name` field. Label `Find an item to link`, placeholder `Search entities, organizations, vocabulary and lineage`. It is prefilled with the term; it also searches each alias (`NIST` finds the organization with no extra typing). Debounced 400 ms. If the admin has typed in it, changing the Term field does not overwrite it.
+- Results rank an **exact name, acronym or alias** first, then similar matches (the TL's resolver); the UI does not re-rank.
+
+### 12.2 Results: grouped, one choice across all groups
+
+```
+Find an item to link
+[ NIST                                         ]
+5 results
+
+Organizations
+ (•) NIST   [Organization]  Exact match
+     National Institute of Standards and Technology, a US agency that…
+Entities
+ ( ) NIST AI 800-4   [Entity · artifact]  Similar
+     A NIST publication on…
+Vocabulary
+ ( ) standards   [Vocabulary]  Similar
+Intellectual lineage
+ ( ) (none)
+```
+
+| Part | Spec |
+|---|---|
+| Groups | `h4` headings, only groups with results: **Organizations, Entities, Vocabulary, Intellectual lineage**. Group order follows the strength of each group's best hit (an exact match's group first); ties in the order listed |
+| Rows | A radio, the name (bold), a **kind badge in words** (`Organization`, `Entity` plus its type muted, `Vocabulary`, `Lineage`), a **match reason** (muted: `Exact match`, `Alias match`, `Similar`; no raw cosine score), and a one-line clipped description. Rows are at least 44 px high on touch |
+| Selection | One radio group across every group: choosing a row in one group clears any other. The best match is preselected when it is an exact or alias match; a merely similar top hit is not preselected (the admin chooses), and Save stays disabled until one is chosen |
+| Size | Up to 5 rows per group and 12 in all; a group with more shows `Show 4 more` (a button) |
+| Current link | When editing an entry that already links an item, that item is the first row, in a group `Current link`, preselected |
+
+### 12.3 Keyboard
+
+The results are a single `role="radiogroup"` inside a `fieldset` whose legend is `Choose what to link to`; group headings are not focusable. From the search field, **Down** moves focus to the first result; **Up/Down** move between results across groups (arrow keys select, as for any radio group); **Tab** leaves the list. `Enter` in the search field searches now (skips the debounce). Each row's accessible name includes the badge and reason (`NIST, Organization, exact match`). A polite live region announces the result count (`5 results`, `No results`).
+
+### 12.4 The preview card, per kind
+
+The preview below the form is the real reader card (section 3), updating as the admin moves between rows. All kinds share the section 3 shell (title, chips, body, turns line, action row); the body differs:
+
+| Kind | Card |
+|---|---|
+| Entity | As section 3.2 (name, entity type and provenance chips, description clamped to 4 lines with `Show more`, `Open entity`) |
+| Organization | Name, an `Organization` chip, the organization's description clamped to 4 lines with `Show more`, `Open organization` (opens the organization detail) |
+| Vocabulary | The term, a `Vocabulary` chip, then **each perspective's definition** as a short list (camp dot, `As the <camp> uses it`, the definition), up to 3, then `+N more`; no `See other perspectives` button is needed because the card already lists them; `Open vocabulary` opens the Vocabulary view of the term |
+| Lineage | The category name, an `Intellectual lineage` chip, its short description clamped to 4 lines, `Open lineage` |
+
+States are as section 3.2: loading (`Loading…`), error (`Couldn't load this item.` plus `Retry`), not found (`This <kind> no longer exists.`; admins see `Edit`). A merged or renamed item follows the registry's redirect as entities do.
+
+### 12.5 Empty, loading and error
+
+| State | Text |
+|---|---|
+| Searching | `Searching entities, organizations, vocabulary and lineage…` (`role="status"`) |
+| No results | `No match in entities, organizations, vocabulary or lineage.` and a link-style `Write a definition instead`; under it muted: `Try the full name or a short form, such as “NIST”.` |
+| One registry failed | The other groups still show; under them muted `Couldn't search organizations.` with `Try again`. A WARN is logged |
+| All failed | `Couldn't search the registries. Write a definition instead, or try again.` with `Try again` |
+
+### 12.6 Where a linked item lands in the reader Terms section and the Manage terms dialog
+
+- **Terms section** (`debate-terms-section.md`): an entry linked to an **organization** is a row in **Organizations**; to an **entity**, in its entity group as before; to a **vocabulary term or a lineage category**, in **Coined terms** (the debate coined the name; the card shows what it points to). One row per linked item, as for entities.
+- **Manage terms dialog**: the Definition column reads `Organization: NIST`, `Entity: METR`, `Vocabulary: standards`, `Lineage: <name>`; an unresolved target reads `<kind>: <id> (not available)`.
+
+### 12.7 Phone (390)
+
+The editor is the full-height sheet of section 5. The search field is 16 px and full width; each row stacks: radio and name on the first line, the badge and reason on the second, the clipped description on the third; groups keep their headings; `Show N more` is 44 px high. The preview collapses under `Show preview`. Nothing scrolls sideways.
+
+### 12.8 Review at implementation
+
+With a debate whose term is `National Institute of Standards and Technology` (alias `NIST`): the search finds org-014 in Organizations with `Exact match`, preselected; an entity-only term still finds its entity; a term that matches vocabulary and lineage shows those groups; the preview card for each of the four kinds; the empty, searching, one-registry-failed and all-failed states; keyboard-only pass (Down into the list, arrows across groups, Tab out); 1280 and 390 in the shell; four themes with badge and muted text contrast measured.
