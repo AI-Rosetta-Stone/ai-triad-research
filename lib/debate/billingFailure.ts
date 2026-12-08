@@ -7,6 +7,10 @@
  * debate engine used to log about 25 separate stage failures (turns, moderator selection, synthesis) with no
  * explanation. This module classifies the failure once and gives callers one typed error with a clear message.
  *
+ * Design note (v1): the engine stops on the first billing failure when no `fallbackChain` is configured, so in a
+ * mixed-backend debate one backend's 402 also stops the seats on other backends. With a chain it classifies the
+ * error but lets failover run. A per-seat check is the refinement if mixed debates turn out to be common (t/1558).
+ *
  * `BILLING_FAILURE_CODE` on `ActionableError.code` is the stable marker a UI uses to show "credits depleted: top up
  * or switch backend" and to offer resume. Pure, no I/O, safe in the renderer.
  */
@@ -28,7 +32,8 @@ const BILLING_PATTERNS: readonly RegExp[] = [
   /\berror 402\b/i,
   /\bstatus:? 402\b/i,
   /\bhttp 402\b/i,
-  /\b402:/,
+  /"code"\s*:\s*402\b/,
+  /\bcode:? 402\b/i,
   /payment required/i,
   /prepayment credits (?:are )?depleted/i,
   /credit balance is too low/i,
