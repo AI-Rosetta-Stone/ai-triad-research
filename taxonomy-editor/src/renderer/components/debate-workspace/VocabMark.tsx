@@ -8,7 +8,7 @@
 import { useMemo } from 'react';
 import { DebateTerm } from '../shared/DebateTerm';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import type { VocabMarkInfo } from '../../utils/vocabularyAnnotations';
+import type { VocabMark as VocabMarkInfo } from '../../utils/vocabularyAnnotations';
 import { POV_COLOR_VAR } from './utils';
 import './VocabularyPanel.css';
 import { buildDefLookup, buildDictLookup, splitSenses } from './vocabLookups';
