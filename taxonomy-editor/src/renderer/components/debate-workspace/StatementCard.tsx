@@ -13,8 +13,8 @@ import type { Pluggable } from 'unified';
 import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
-import { getDebateMarkdownComponents, type VocabMarkInfo, type VocabResolution } from '../../utils/vocabularyAnnotations';
-import { VocabMark } from './VocabMark';
+import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
+import { useVocabMarks } from './useVocabMarks';
 import {
   speakerLabel, speakerColor, pctFmt, focusMainWindowNode,
   fixMarkdownLinks, stripLeadingHeadings,
@@ -817,14 +817,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const turnSymbols = meta?.turn_symbols as { symbol: string; tooltip: string }[] | undefined;
   const vocabResolutions = meta?.vocabulary_resolutions as VocabResolution[] | undefined;
   const showTerms = useCallback(() => { setEntryDisplayTier(entry.id, 'terms'); }, [entry.id, setEntryDisplayTier]);
-  // t/1605: 'See other perspectives' on a vocabulary mark: the Vocabulary view, opened and focused at that term.
-  const [vocabFocus, setVocabFocus] = useState<{ term: string; nonce: number } | null>(null);
-  const seeOtherPerspectives = useCallback((term: string) => {
-    setVocabFocus(prev => ({ term, nonce: (prev?.nonce ?? 0) + 1 }));
-    setEntryDisplayTier(entry.id, 'terms');
-  }, [entry.id, setEntryDisplayTier]);
-  const speakerPov = povToCamp(entry.speaker) ? entry.speaker : undefined;
-  const renderVocabMark = useCallback((m: VocabMarkInfo) => <VocabMark key={m.key} info={m} speakerPov={speakerPov} onSeeOthers={seeOtherPerspectives} />, [speakerPov, seeOtherPerspectives]);
+  // t/1605: vocabulary marks open a card; 'See other perspectives' shows the Vocabulary view focused at that term.
+  const { vocabFocus, renderVocabMark } = useVocabMarks(entry.speaker, showTerms);
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
   const glossary = useGlossary();
   const remarkPlugins = useMemo(
