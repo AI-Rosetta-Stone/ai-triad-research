@@ -2604,6 +2604,11 @@ body {
   font-size: 0.78rem;
 }
 
+.settings-state-line--below-row {
+  margin: -6px 0 14px;
+  overflow-wrap: anywhere;
+}
+
 .settings-state-line--success { color: var(--success-text); }
 .settings-state-line--warning { color: var(--warning-text); }
 .settings-state-line--danger { color: var(--error-text); }
@@ -2612,10 +2617,14 @@ body {
   display: flex;
   gap: 6px;
   align-items: center;
+  flex: 1;
+  min-width: 0;
+  margin-left: 12px;
 }
 
 .settings-model-row .settings-select {
   flex: 1;
+  min-width: 0;
 }
 
 .settings-refresh-btn {

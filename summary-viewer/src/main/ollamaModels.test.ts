@@ -50,8 +50,9 @@ describe('listOllamaForUi: the real path, with a fake server', () => {
     const down: FetchFn = async () => { throw new Error('connection refused'); };
     const result = await listOllamaForUi(REMOTE, (b) => discoverOllamaModels(b, down));
     expect(result.models).toEqual([]);
-    expect(result.error).toContain(`Can't reach Ollama at ${REMOTE}`);
-    expect(result.error).toContain('connection refused');
+    // The one problem sentence, not lib's whole Goal/Error/Location/Resolve block (found by the real-app capture, t/1542).
+    expect(result.error).toBe(`Can't reach Ollama at ${REMOTE}: connection refused`);
+    expect(result.error).not.toMatch(/Goal:|Location:|Resolve:|\n/);
     expect(result.notOllama).toBeUndefined();
   });
 

@@ -40,8 +40,9 @@ export async function listOllamaForUi(baseUrl: string, discover: Discover = disc
   } catch (err) {
     const known = err instanceof ActionableError;
     // A reply that is not the Ollama model list (HTML, other JSON) surfaces from lib as a plain SyntaxError, not an ActionableError.
+    // ActionableError.message is the whole Goal/Error/Location/Resolve block; the screen needs only the problem sentence.
     const message = known
-      ? redactUserinfo(err.message)
+      ? redactUserinfo(err.problem)
       : `${hostPort(base)} answered, but it doesn't look like Ollama (no model list).`;
     getGlobalRecorder()?.record({
       type: 'system.error',
