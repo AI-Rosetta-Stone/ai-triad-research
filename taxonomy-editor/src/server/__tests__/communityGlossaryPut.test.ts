@@ -257,6 +257,16 @@ describe("PUT: the stored-entries rule for added_to_registry (t/1649, Quality #6
     expect(addedOf('g-nist')).toBe('organization'); // the stored file is untouched
   });
 
+  it('a stored entry that has the link but NOT the marker cannot gain it: the rule checks the stored entry, not just that the id exists (Quality p/17#174)', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    const { added_to_registry: _none, ...unmarked } = MARKED;
+    seedStored([{ ...unmarked, approved_by: 'github:admin-1' }]);
+    const res = await put('deb-1', { baseVersion: '1', entries: [MARKED] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { field: string }).field).toBe('entries[0].added_to_registry');
+    expect(addedOf('g-nist')).toBeUndefined(); // the stored file is untouched
+  });
+
   it('dropping the marker on save is allowed (the rule only blocks a claim the server did not make)', async () => {
     cfg.linkKinds = true; putDeps.readers = orgReaders();
     seedStored([{ ...MARKED, approved_by: 'github:admin-1' }]);
