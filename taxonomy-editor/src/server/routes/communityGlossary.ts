@@ -20,6 +20,7 @@ import { writeGlossaryFile, readGlossaryFile } from '../storage/debateStore.js';
 import { loadCommunityItem, communityDirAndPrefix } from '../community/community.js';
 import { validateGlossaryEntries, GLOSSARY_MAX_BODY_BYTES } from './glossaryValidation.js';
 import { checkGlossaryLinks } from './glossary.js';
+import { getConfig } from '../runtimeConfig.js';
 import type { LinkRegistryReaders } from '../ai/linkRegistries.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
@@ -99,7 +100,7 @@ function debateIdOrRefuse(req: IncomingMessage, res: ServerResponse): string | n
  * fail() answers 503), or null after the 400 has been written.
  */
 async function validatedEntries(
-  res: ServerResponse, id: string, payload: Payload, transcriptLength: number, deps: CommunityGlossaryPutDeps,
+  res: ServerResponse, id: string, payload: Payload, transcriptLength: number, deps: CommunityGlossaryPutDeps, linkKindsEnabled: boolean,
 ): Promise<Parameters<typeof checkGlossaryLinks>[0] | null> {
   const checked = validateGlossaryEntries(payload.entries, transcriptLength);
   if (!checked.ok) return fieldError(res, `${checked.problem.field} ${checked.problem.message}`, checked.problem.field);
@@ -107,7 +108,7 @@ async function validatedEntries(
   const badLink = await checkGlossaryLinks(checked.entries, {
     entityState, previous: stored.entries as never,
     ...(deps.readers ? { readers: deps.readers } : {}),
-    ...(deps.linkKindsEnabled !== undefined ? { linkKindsEnabled: deps.linkKindsEnabled } : {}),
+    linkKindsEnabled,
   });
   if (badLink) {
     error(res, `${badLink.field} ${badLink.message}`, 400, undefined, { field: badLink.field, ...(badLink.code ? { code: badLink.code } : {}) });
@@ -126,12 +127,14 @@ async function putCommunityGlossary(req: IncomingMessage, res: ServerResponse, b
     const item = await loadCommunityItem('debates', id) as { transcript?: unknown[] } | null;
     if (!item) { error(res, 'Debate not found', 404); return; }
     const turnCount = Array.isArray(item.transcript) ? item.transcript.length : undefined;
-    const entries = await validatedEntries(res, id, payload, turnCount ?? 0, deps);
+    // GLOSSARY_LINK_KINDS is read ONCE per request: the same value gates the link check and tells the store whether it may accept a non-entity link.
+    const linkKindsEnabled = deps.linkKindsEnabled ?? getConfig().glossary.linkKinds;
+    const entries = await validatedEntries(res, id, payload, turnCount ?? 0, deps, linkKindsEnabled);
     if (entries === null) return;
     const { newVersion, glossary } = await writeGlossaryFile(
       getUserContentBackend(), communityDirAndPrefix('debates').dir, id,
       { schema_version: 1, debate_id: id, entries },
-      { expectedVersion: payload.expectedVersion, actor: getStableId() ?? 'operator', turnCount },
+      { expectedVersion: payload.expectedVersion, actor: getStableId() ?? 'operator', turnCount, allowNonEntityLinks: linkKindsEnabled },
     );
     log.api.info({ component: 'community-glossary', op: 'put', debateId: id.slice(0, 64), entries: glossary.entries.length }, 'Community glossary saved by an admin');
     json(res, { ok: true, version: String(newVersion), glossary });
