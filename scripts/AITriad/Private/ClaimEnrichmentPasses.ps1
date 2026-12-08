@@ -163,7 +163,7 @@ function Get-ClaimRelationPairs {
         Returns objects { A; B; Cosine } sorted by A, B.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string[]]$Ids, [Parameter(Mandatory)][hashtable]$Vectors, [double]$Min = $script:ClaimRelationCosineMin, [int]$Nearest = $script:ClaimRelationNearest)
+    param([Parameter(Mandatory)][AllowEmptyCollection()][string[]]$Ids, [Parameter(Mandatory)][AllowEmptyCollection()][hashtable]$Vectors, [double]$Min = $script:ClaimRelationCosineMin, [int]$Nearest = $script:ClaimRelationNearest)
     Set-StrictMode -Version Latest
     $seen = @{}
     foreach ($a in $Ids) {
