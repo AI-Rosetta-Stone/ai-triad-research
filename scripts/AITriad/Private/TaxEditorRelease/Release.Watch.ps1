@@ -166,17 +166,23 @@ function Wait-ReleaseRun {
         if ($apv -and $apv.Read -and @($apv.Pending).Count -gt 0) {
             $envName = @($apv.Pending) -join ', '
             $review = if (@($apv.Urls).Count -gt 0) { @($apv.Urls)[0] } else { $runUrl }
+            # The run's identity, so whoever clicks Approve can tell the release they started from a stale or orphaned run (t/1543, run 47900394278):
+            # run id, the commit it deploys (from the run name 'Deploy to Azure (production, sha-<hex>)') and its dispatch time.
+            $runSha = Get-ReleaseRunNameSha -Ctx $Ctx -RunName ([string]$run.display_title)
+            $runWhen = if ($run.PSObject.Properties['created_at'] -and $run.created_at) { (ConvertTo-ReleaseUtc $run.created_at).ToString('yyyy-MM-dd HH:mm') + 'Z' } else { 'unknown time' }
+            $runId8 = "run $RunId, $(if ($runSha) { 'sha-' + $runSha.Substring(0, [math]::Min(7, $runSha.Length)) } else { 'sha unknown' }), dispatched $runWhen"
+            $approvers = if (@($apv.Reviewers).Count -gt 0) { "who can approve: $(@($apv.Reviewers) -join ', ')" } else { 'the environment reviewers can approve (GitHub did not list them)' }
             if (-not $approvalSince) {
                 $approvalSince = $now
-                Write-ReleaseLog -Ctx $Ctx -Event 'approval' -Detail "run $RunId is awaiting PI approval (environment $envName): $review. Not a stall; the approval clock is separate." -RunId $RunId -Class 'Conflict' -Warn
+                Write-ReleaseLog -Ctx $Ctx -Event 'approval' -Detail "$runId8 is awaiting approval by the environment's reviewer(s) (environment $envName; $approvers): $review. Not a stall; the approval clock is separate." -RunId $RunId
             }
             elseif ($prevPoll) { $start = $start.AddSeconds(($now - $prevPoll).TotalSeconds) }   # the time spent awaiting a person does not count against the hard budget
             $warned = $false   # the stall clock is not consulted while a person is the one being waited on (the loop continues below)
             $apprSec = [double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'approvalWaitSec' -Default 3600)
             $apprElapsed = ($now - $approvalSince).TotalSeconds
-            Update-ReleaseProgress -Ctx $Ctx -Level 2 -Activity $Workflow -Status "Awaiting PI approval (environment $envName), $(Format-ReleaseDuration $apprElapsed) of $(Format-ReleaseDuration $apprSec)" -CurrentOperation $review
+            Update-ReleaseProgress -Ctx $Ctx -Level 2 -Activity $Workflow -Status "Awaiting approval by the environment's reviewer(s) (environment $envName), $(Format-ReleaseDuration $apprElapsed) of $(Format-ReleaseDuration $apprSec)" -CurrentOperation $review
             if ($apprElapsed -gt $apprSec) {
-                throw (New-ReleaseStop -Ctx $Ctx -Class Stalled -Goal "Watch $Workflow run $RunId" -Problem "Run $RunId is still awaiting PI approval (environment $envName) after $(Format-ReleaseDuration $apprSec). The run is fine: it is waiting for a person." -NextSteps @("Approve (or reject) it: $review", 'The run keeps waiting; re-attach with -Resume, which never dispatches again') -Evidence @("pending approval: $envName", $review) -RunId $RunId)
+                throw (New-ReleaseStop -Ctx $Ctx -Class Stalled -Goal "Watch $Workflow run $RunId" -Problem "$runId8 is still awaiting approval by the environment's reviewer(s) (environment $envName; $approvers) after $(Format-ReleaseDuration $apprSec). The run is fine: it is waiting for a person." -NextSteps @("Approve it ONLY if this is the release you started ($runId8): $review", 'Reject it if it is not', 'The run keeps waiting; re-attach with -Resume, which never dispatches again') -Evidence @("pending approval: $envName", $review) -RunId $RunId)
             }
             Start-ReleaseSleep -Seconds ([double](Get-ReleasePolicyValue -Ctx $Ctx -Name 'pollQueuedSec' -Default 120))
             continue

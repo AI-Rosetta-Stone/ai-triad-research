@@ -1748,12 +1748,13 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
     Context 'a prod run waiting on the PI environment approval is not an S1 stall (t/1549)' {
         BeforeEach {
             $global:ApvUrl = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/deployments/activity_log?environments_filter=production'
-            New-RelRun -Id 700 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure (production, sha-x)' -Status 'waiting' -Jobs @((New-RelJob -Id 7 -Name 'deploy' -Status 'waiting' -Steps @('Approve')))
+            New-RelRun -Id 700 -Workflow 'deploy-azure.yml' -Title 'Deploy to Azure (production, sha-49e329f39a1b2c3d4e5f60718293a4b5c6d7e8f9)' -Status 'waiting' -Jobs @((New-RelJob -Id 7 -Name 'deploy' -Status 'waiting' -Steps @('Approve')))
             $global:RelFake.OrgRunning = 0   # an S1 classification would end in the 'outage' stop: any S1 is visible
             $global:ApvMode = 'pending'
             $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'actions/runs/700/pending_deployments'; Do = {
                         switch ($global:ApvMode) {
-                            'pending' { New-RelApi -Body @(@{ environment = @{ name = 'production'; html_url = $global:ApvUrl } }) }
+                            'pending' { New-RelApi -Body @(@{ environment = @{ name = 'production'; html_url = $global:ApvUrl }; reviewers = @(@{ type = 'User'; reviewer = @{ login = 'the-pi' } }, @{ type = 'Team'; reviewer = @{ slug = 'release-approvers' } }) }) }
+                            'noreviewers' { New-RelApi -Body @(@{ environment = @{ name = 'production'; html_url = $global:ApvUrl } }) }
                             'none' { New-RelApi -Body @() }
                             'fail' { New-RelApi -Status 403 -Body @{ message = 'Resource not accessible by integration' } }
                         } } })
@@ -1765,10 +1766,13 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
         It 'a pending environment review is reported as awaiting PI approval with the review URL, is NOT classified S1, and the run is watched to its end' {
             $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 20) { & $global:ApvComplete } }   # 21 x 120 s, far past the 900 s no-progress limit
             InModuleScope AITriad {
-                $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 3>&1
+                $VerbosePreference = 'Continue'
+                $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 4>&1 3>&1
                 @($out | Where-Object { $_ -is [pscustomobject] -and $_.PSObject.Properties['Run'] })[0].Run.conclusion | Should -Be 'success'
-                $w = (@($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | ForEach-Object { $_.Message }) -join "`n"
-                $w | Should -Match 'awaiting PI approval \(environment production\)'
+                $w = (@($out | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] }) | ForEach-Object { $_.Message }) -join "`n"
+                $warnings = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }) -join "`n"
+                $warnings | Should -Not -Match 'awaiting approval'   # an Info line, not a WARN (DeployAzure p/227#163 (1))
+                $w | Should -Match "run 700, sha-49e329f, dispatched 2026-12-01 12:00Z is awaiting approval by the environment's reviewer\(s\) \(environment production; who can approve: the-pi, team release-approvers\)"
                 $w | Should -Match ([regex]::Escape($global:ApvUrl))
                 $w | Should -Not -Match 'classified S1'
             }
@@ -1789,12 +1793,40 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 $e = $null
                 try { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production 3>$null } catch { $e = $_ }
                 $e | Should -Not -BeNullOrEmpty
-                $e.Exception.Message | Should -Match 'still awaiting PI approval \(environment production\)'
+                $e.Exception.Message | Should -Match "run 700, sha-49e329f, dispatched 2026-12-01 12:00Z is still awaiting approval by the environment's reviewer\(s\) \(environment production; who can approve: the-pi, team release-approvers\)"
+                $e.Exception.Message | Should -Not -Match 'PI approval'
+                $e.TargetObject['ReleaseClass'] | Should -Be 'Stalled'   # no neutral class exists in New-ReleaseStop's set (t/1549)
+                ($e.TargetObject['NextSteps'] -join ' ') | Should -Match 'Approve it ONLY if this is the release you started \(run 700, sha-49e329f'
                 $e.Exception.Message | Should -Not -Match 'outage|RUNAWAY'
                 ($e.TargetObject['NextSteps'] -join ' ') | Should -Match 'Resume'
             }
             $global:RelFake.Sleeps | Should -BeGreaterThan 28
             $global:RelFake.Sleeps | Should -BeLessThan 40
+        }
+        It 'when GitHub does not list the reviewers the message says the environment reviewers can approve, never an empty list' {
+            $global:ApvMode = 'noreviewers'
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 2) { & $global:ApvComplete } }
+            InModuleScope AITriad {
+                $VerbosePreference = 'Continue'
+                $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 4>&1 3>&1
+                $w = (@($out | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] }) | ForEach-Object { $_.Message }) -join "`n"
+                $w | Should -Match 'the environment reviewers can approve \(GitHub did not list them\)'
+                $w | Should -Not -Match 'who can approve: \)'
+            }
+        }
+        It 'the run id and the sha being deployed appear in BOTH texts, and the Stop says to approve only the release you started' {
+            $global:RelFake.OnSleep = { if ($global:RelFake.Sleeps -gt 100) { throw 'RUNAWAY' } }
+            InModuleScope AITriad {
+                $VerbosePreference = 'Continue'
+                $e = $null; $out = $null
+                try { $out = & { Wait-ReleaseRun -Ctx $script:TestCtx -RunId '700' -Workflow 'deploy-azure.yml' -StepKey 'prod' -Policy Production } 4>&1 3>$null } catch { $e = $_ }
+                $e | Should -Not -BeNullOrEmpty
+                $stop = $e.Exception.Message + ' ' + ($e.TargetObject['NextSteps'] -join ' ')
+                foreach ($needle in 'run 700', 'sha-49e329f', 'dispatched 2026-12-01 12:00Z') { $stop | Should -Match ([regex]::Escape($needle)) }
+                ($e.TargetObject['NextSteps'] -join ' ') | Should -Match 'Approve it ONLY if this is the release you started'
+                ($e.TargetObject['NextSteps'] -join ' ') | Should -Match 'Reject it if it is not'
+            }
+            $global:RelFake.Calls.Count | Should -BeGreaterThan 0
         }
         It 'an unreadable pending_deployments is today''s behaviour plus a WARN: the wait is classified S1 as before' {
             $global:ApvMode = 'fail'
