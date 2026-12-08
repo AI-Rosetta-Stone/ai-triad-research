@@ -65,15 +65,15 @@ export function stampAudit(previous: GlossaryFile | null, next: DebateGlossary, 
 /**
  * Validates a glossary about to be written with the shared validator and returns its known fields only. `updated_at` is
  * server-stamped, so an entry that arrives without one gets the time now before validation (a malformed one is still rejected).
- * `transcriptLength` bounds source_turns when the caller has the debate.
+ * `transcriptLength` bounds source_turns when the caller has the debate. `allowNonEntityLinks` is the caller's per-request flag (default off).
  */
 export function validateForWrite(
-  data: unknown, debateId: string, nowIso: string, opts?: { turnCount?: number },
+  data: unknown, debateId: string, nowIso: string, opts?: { turnCount?: number; allowNonEntityLinks?: boolean },
 ): { ok: true; glossary: DebateGlossary } | { ok: false; problems: string[] } {
   const filled = typeof data === 'object' && data !== null && Array.isArray((data as { entries?: unknown }).entries)
     ? { ...data, entries: (data as { entries: unknown[] }).entries.map(e => (typeof e === 'object' && e !== null && (e as { updated_at?: unknown }).updated_at === undefined ? { ...e, updated_at: nowIso } : e)) }
     : data;
-  const res = validateDebateGlossary(filled, { transcriptLength: opts?.turnCount });
+  const res = validateDebateGlossary(filled, { transcriptLength: opts?.turnCount, allowNonEntityLinks: opts?.allowNonEntityLinks === true });
   if (!res.ok) return { ok: false, problems: res.issues.map(i => (i.field ? `${i.field}: ${i.message}` : i.message)) };
   if (res.glossary.debate_id !== debateId) return { ok: false, problems: ['debate_id: must match the debate'] };
   return { ok: true, glossary: res.glossary };

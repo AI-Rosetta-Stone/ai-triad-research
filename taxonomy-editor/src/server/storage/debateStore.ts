@@ -735,6 +735,8 @@ export interface GlossaryWriteOpts {
   actor: string;
   /** The debate's transcript length, to bound source_turns when the caller has the debate. */
   turnCount?: number;
+  /** Accept organization, vocabulary and lineage links. Default false. The caller passes its per-request flag read; the store never reads config. */
+  allowNonEntityLinks?: boolean;
 }
 
 /**
@@ -758,7 +760,7 @@ export async function writeGlossaryFile(
   assertSafeId(debateId, 'debate id');
   if (typeof opts.actor !== 'string' || opts.actor === '') throw invalidGlossaryError(debateId, ['an admin actor is required to write a glossary']);
   const nowIso = new Date().toISOString();
-  const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount });
+  const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount, allowNonEntityLinks: opts.allowNonEntityLinks });
   if (!checked.ok) throw invalidGlossaryError(debateId, checked.problems);
   const filePath = path.join(dir, `debate-${debateId}-glossary.json`);
   const { existing, currentVersion } = await resolveVersionedWrite(backend, filePath, debateId, 'debate-glossary', { expectedVersion: opts.expectedVersion });
@@ -787,7 +789,7 @@ export async function saveDebateGlossary(debateId: string, data: unknown, opts: 
     const a = getAnonStore();
     if (!a) throw invalidGlossaryError(debateId, ['no anonymous session to write the glossary to']);
     const nowIso = new Date().toISOString();
-    const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount });
+    const checked = validateForWrite(data, debateId, nowIso, { turnCount: opts.turnCount, allowNonEntityLinks: opts.allowNonEntityLinks });
     if (!checked.ok) throw invalidGlossaryError(debateId, checked.problems);
     const stored = await a.store.loadDebateGlossary(a.sessionId, debateId) as GlossaryFile | null;
     const currentVersion = stored?._saveVersion ?? 0;
