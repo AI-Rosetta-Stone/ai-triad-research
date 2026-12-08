@@ -7,6 +7,7 @@
 // error mapping and the store's own actions all run for real.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearGlobalRecorder, setGlobalRecorder } from '@lib/flight-recorder/index';
 import { mapErrorToUserMessage } from '../utils/errorMessages';
 
 type Fn = ReturnType<typeof vi.fn>;
@@ -68,9 +69,17 @@ beforeEach(async () => {
 }, 60_000);
 
 afterEach(() => {
+  clearGlobalRecorder();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
+
+// The flight recorder is real; only its sink is replaced so a test can read what the store reported.
+function captureRecorder(): Fn {
+  const record = vi.fn();
+  setGlobalRecorder({ record } as unknown as Parameters<typeof setGlobalRecorder>[0]);
+  return record;
+}
 
 const store = () => useStore.getState();
 const steps = (id = NODE) => store().enrichment.get(id)?.steps ?? [];
@@ -119,6 +128,68 @@ describe('runEnrichmentPipeline: structure and step 0 (source linking)', () => {
   it('leaves no error on a step that did not fail', async () => {
     await run('accelerationist', 'Beliefs', 'doc-1');
     expect(steps()[0].error).toBeUndefined();
+  });
+});
+
+describe('runEnrichmentPipeline: progress and failure reporting', () => {
+  it('shows the running step with the rest still pending while a step is in flight', async () => {
+    let release!: () => void;
+    api.updateNodeFields.mockImplementation(() => new Promise<void>(r => { release = r; }));
+    const p = run('accelerationist', 'Beliefs', 'doc-1');
+    await vi.waitFor(() => expect(statuses()).toEqual(['running', 'pending', 'pending', 'pending']));
+    api.updateNodeFields.mockImplementation(async () => undefined);
+    release();
+    await p;
+  });
+
+  it('shows edge discovery as running while the model call is in flight', async () => {
+    let release!: (s: string) => void;
+    api.generateContent.mockImplementation((system: string) => system === 'edge-discovery-single'
+      ? new Promise<string>(r => { release = r; })
+      : Promise.resolve('{}'));
+    const p = run();
+    await vi.waitFor(() => expect(statuses()[3]).toBe('running'));
+    expect(statuses().slice(0, 3)).toEqual(['skipped', 'skipped', 'done']);
+    release('{"edges":[]}');
+    await p;
+    expect(statuses()[3]).toBe('done');
+  });
+
+  it('reports each failed step to the flight recorder with its own message and error level', async () => {
+    const record = captureRecorder();
+    api.updateNodeFields.mockRejectedValueOnce(new Error('e0'));
+    api.getNodesByPovCategory.mockRejectedValueOnce(new Error('e1'));
+    replies['attribute-extraction-single'] = new Error('e2');
+    replies['edge-discovery-single'] = new Error('e3');
+    await run('accelerationist', 'Beliefs', 'doc-1');
+    const reported = record.mock.calls.map(c => c[0] as { type: string; component: string; level: string; message: string; error: { name: string; message: string } });
+    expect(reported.map(r => r.message)).toEqual([
+      'Enrichment step 0 (source linking) failed',
+      'Enrichment step 1 (parent placement) failed',
+      'Enrichment attribute extraction failed',
+      'Enrichment edge discovery failed',
+    ]);
+    for (const [i, r] of reported.entries()) {
+      expect(r).toMatchObject({ type: 'system.error', component: 'store', level: 'error' });
+      expect(r.error).toEqual({ name: 'Error', message: `Error: e${i}` });
+    }
+  });
+
+  it('names the error "Error" when the thrown value has no name', async () => {
+    const record = captureRecorder();
+    api.getNodesByPovCategory.mockRejectedValueOnce({ message: 'plain object' });
+    await run();
+    expect((record.mock.calls[0][0] as { error: { name: string } }).error.name).toBe('Error');
+  });
+
+  it('logs each mapped failure to the console with the step name', async () => {
+    api.getNodesByPovCategory.mockRejectedValueOnce(new Error('x1'));
+    replies['attribute-extraction-single'] = new Error('x2');
+    replies['edge-discovery-single'] = new Error('x3');
+    await run();
+    expect(errorSpy).toHaveBeenCalledWith('[Enrichment] Parent placement failed:', expect.any(Error));
+    expect(errorSpy).toHaveBeenCalledWith('[Enrichment] Attribute extraction failed:', expect.any(Error));
+    expect(errorSpy).toHaveBeenCalledWith('[Enrichment] Edge discovery failed:', expect.any(Error));
   });
 });
 
@@ -353,6 +424,23 @@ describe('runEnrichmentPipeline: step 3 (edge discovery)', () => {
       expect(ids.length).toBe(47);
     });
 
+    it('adds nothing for povs the top 40 already cover well enough', async () => {
+      const taxonomy: Record<string, unknown> = { [NODE]: node('Self') };
+      const cache = new Map<string, number[]>([[NODE, [1, 0]]]);
+      const add = (id: string, score: number) => { taxonomy[id] = node(id); cache.set(id, [score, Math.sqrt(1 - score * score)]); };
+      const pad = (n: number) => String(n).padStart(3, '0');
+      for (let i = 1; i <= 35; i++) add(`acc-beliefs-${pad(i)}`, 0.99 - i * 0.001);
+      for (let i = 1; i <= 5; i++) add(`saf-beliefs-${pad(i)}`, 0.9 - i * 0.001);
+      for (let i = 36; i <= 40; i++) add(`acc-beliefs-${pad(i)}`, 0.8 - i * 0.001);
+      add('saf-beliefs-006', 0.1);
+      useStore.setState({ taxonomy: taxonomy as never, embeddingCache: cache });
+      replies['edge-discovery-single'] = '{"edges":[]}';
+      await run('skeptic', 'Beliefs', undefined, 'L', 'D');
+      const ids = candidateIds();
+      expect(ids.length).toBe(40);
+      expect(ids).not.toContain('saf-beliefs-006');
+    });
+
     it('counts a pov already covered by the top 40 and adds nothing for it', async () => {
       seed();
       useStore.setState({ embeddingCache: new Map([...store().embeddingCache].filter(([id]) => !id.startsWith('acc-') || id <= 'acc-beliefs-003')) });
@@ -527,6 +615,7 @@ describe('addToTaxonomy', () => {
       expect(line).toContain('"Existing"');
       expect(line).toContain('saf-beliefs-010');
       expect(line).toContain('score 1.000');
+      expect(line).toMatch(/\(saf-beliefs-010, score 1\.000\)\. Using existing node\.$/);
     });
 
     it('logs the id when the matched node is not in the taxonomy', async () => {
@@ -566,15 +655,22 @@ describe('addToTaxonomy', () => {
       await add();
       expect(api.computeQueryEmbedding).not.toHaveBeenCalled();
       expect(api.addTaxonomyNode).toHaveBeenCalledTimes(2);
+      expect(warnSpy).not.toHaveBeenCalled();
       await flush();
     });
 
     it('proceeds with creation, and warns, when the dedup check fails', async () => {
+      const record = captureRecorder();
       useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
       api.computeQueryEmbedding.mockRejectedValue(new Error('python missing'));
       const result = await add();
       expect(result).toEqual({ success: true, nodeId: NODE });
       expect(warnSpy).toHaveBeenCalledWith('[addToTaxonomy] Semantic dedup check failed, proceeding with creation:', expect.any(Error));
+      expect(record).toHaveBeenCalledWith({
+        type: 'system.error', component: 'store', level: 'warn',
+        message: 'Semantic dedup check failed, proceeding with taxonomy node creation',
+        error: { name: 'Error', message: 'Error: python missing' },
+      });
       await flush();
     });
 
