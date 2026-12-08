@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { extractLineageNames } from '../../utils/lineageMatcher';
@@ -9,6 +9,7 @@ import { getLineageInfo, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { POV_COLOR_VAR } from './utils';
+import { buildDefLookup, buildDictLookup, splitSenses, type VocabDefLookup, type VocabSense } from './vocabLookups';
 import './VocabularyPanel.css';
 
 function extractSentence(text: string, term: string, offset?: number): string | undefined {
@@ -39,8 +40,6 @@ function depluralize(s: string): string {
   return s;
 }
 
-type VocabSense = { standardized_term: string; when: string; default_for_camp?: string };
-type VocabDefLookup = Map<string, { display: string; definition: string }>;
 
 const POV_ORDER = ['accelerationist', 'safetyist', 'skeptic'];
 
@@ -148,15 +147,6 @@ function VocabOtherSenses({ label, senses, defLookup, navigateToLineage }: {
   );
 }
 
-/** The resolved sense (synthesised when the dictionary lacks it) and every other sense. */
-function splitSenses(senses: VocabSense[], resolved?: string): { ownSense?: VocabSense; otherSenses: VocabSense[] } {
-  if (!resolved) return { otherSenses: senses };
-  return {
-    ownSense: senses.find(rt => rt.standardized_term === resolved) ?? { standardized_term: resolved, when: '' },
-    otherSenses: senses.filter(rt => rt.standardized_term !== resolved),
-  };
-}
-
 /** The one muted line of a closed term row (t/1317): the speaker's resolved label, how many other views there are, and a
  *  note when the term is ambiguous. A term with candidate senses only says how many. */
 function termSummary(p: { ownLabel?: string; otherCount: number; ambiguous: boolean; hasOwn: boolean }): { chip?: string; text: string } {
@@ -227,7 +217,9 @@ function VocabTermDetails({ id, open, ownSense, otherSenses, ambiguousWhen, spea
   );
 }
 
-export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLineage, sourceSentence, speakerPov, open, onToggle }: TermCardProps & {
+export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLineage, sourceSentence, speakerPov, open, onToggle, dataKey }: TermCardProps & {
+  /** Lets the view find this card to focus it (t/1605). */
+  dataKey?: string;
   /** t/1317: the details show when the term is open. */
   open: boolean;
   onToggle: () => void;
@@ -240,7 +232,7 @@ export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLinea
     otherCount: otherSenses.length, ambiguous: ambiguousWhen.length > 0, hasOwn: !!ownSense,
   });
   return (
-    <div className={`vocab-term-card${open ? ' vocab-term-card-open' : ''}`}>
+    <div className={`vocab-term-card${open ? ' vocab-term-card-open' : ''}`} data-vocab-key={dataKey}>
       <VocabTermToggle bare={bare} sourceSentence={sourceSentence} summary={summary} open={open} onToggle={onToggle} detailsId={detailsId} />
       <VocabTermDetails
         id={detailsId} open={open} ownSense={ownSense} otherSenses={otherSenses} ambiguousWhen={ambiguousWhen}
@@ -250,7 +242,29 @@ export function VocabTermCard({ bare, dict, resolved, defLookup, navigateToLinea
   );
 }
 
-export function VocabTermsView({ resolutions, ambiguities, statementText, speakerPov }: {
+/** t/1605: open the requested term, scroll to it and focus its row. Returns the status text to announce. A new nonce re-runs it. */
+function useFocusVocabTerm(
+  viewRef: React.RefObject<HTMLDivElement | null>,
+  focusTerm: { term: string; nonce: number } | null | undefined,
+  entryKey: (bare: string) => string,
+  setOpenKeys: React.Dispatch<React.SetStateAction<ReadonlySet<string>>>,
+): string {
+  const [announce, setAnnounce] = useState('');
+  const key = focusTerm ? entryKey(focusTerm.term) : null;
+  useEffect(() => {
+    if (!key) return;
+    setOpenKeys(prev => (prev.has(key) ? prev : new Set(prev).add(key)));
+    setAnnounce('Showing the Vocabulary view');
+    const row = [...(viewRef.current?.querySelectorAll<HTMLElement>('[data-vocab-key]') ?? [])].find(el => el.dataset.vocabKey === key);
+    row?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    row?.querySelector<HTMLElement>('.vocab-term-toggle')?.focus({ preventScroll: true });
+  }, [focusTerm?.nonce]); // runs once per request; the key follows the term
+  return announce;
+}
+
+export function VocabTermsView({ resolutions, ambiguities, statementText, speakerPov, focusTerm }: {
+  /** t/1605: open this term, scroll to it and focus its row; announced as 'Showing the Vocabulary view'. A new nonce re-runs it. */
+  focusTerm?: { term: string; nonce: number } | null;
   resolutions: VocabResolution[];
   ambiguities?: { colloquial: string; offset?: number }[];
   statementText?: string;
@@ -274,32 +288,8 @@ export function VocabTermsView({ resolutions, ambiguities, statementText, speake
     if (!hasDictionary) void ensureVocabulary();
   }, [activeDebateId, hasDictionary, ensureVocabulary]);
 
-  // Build lookup from full dictionary (shared between entries and ambiguities)
-  const dictLookup = useMemo(() => {
-    const lookup = new Map<string, { resolves_to: VocabSense[]; ambiguous_when?: string[] }>();
-    if (vocabTerms) {
-      for (const ct of vocabTerms) {
-        const entry = ct as { colloquial_term: string; resolves_to: VocabSense[]; translation_ambiguous_when?: string[] };
-        lookup.set(entry.colloquial_term.toLowerCase(), { resolves_to: entry.resolves_to, ambiguous_when: entry.translation_ambiguous_when });
-      }
-    }
-    return lookup;
-  }, [vocabTerms]);
-
-  // Build canonical_form → definition lookup from standardized terms. Terms without a
-  // definition keep their display form; VocabDefRow marks the missing definition (t/38).
-  const defLookup = useMemo(() => {
-    const lookup: VocabDefLookup = new Map();
-    if (stdTerms) {
-      for (const st of stdTerms) {
-        const entry = st as { canonical_form: string; display_form?: string; definition?: string };
-        if (entry.canonical_form) {
-          lookup.set(entry.canonical_form, { display: entry.display_form || entry.canonical_form, definition: entry.definition ?? '' });
-        }
-      }
-    }
-    return lookup;
-  }, [stdTerms]);
+  const dictLookup = useMemo(() => buildDictLookup(vocabTerms), [vocabTerms]);
+  const defLookup = useMemo(() => buildDefLookup(stdTerms), [stdTerms]);
 
   // Build unique colloquial terms from this entry's resolutions, then enrich with full dictionary data
   const entries = useMemo(() => {
@@ -333,8 +323,12 @@ export function VocabTermsView({ resolutions, ambiguities, statementText, speake
   const allKeys = useMemo(() => [...entries.map(e => entryKey(e.bare)), ...ambiguousTerms.map(t => ambiguousKey(t.term))], [entries, ambiguousTerms]);
   const allOpen = allKeys.length > 0 && allKeys.every(k => openKeys.has(k));
 
+  const viewRef = useRef<HTMLDivElement>(null);
+  const announce = useFocusVocabTerm(viewRef, focusTerm, entryKey, setOpenKeys);
+
   return (
-    <div className="vocab-view">
+    <div className="vocab-view" ref={viewRef}>
+      {announce && <div role="status" className="sr-only">{announce}</div>}
       <div className="vocab-count">
         <span>
           {entries.length} term{entries.length !== 1 ? 's' : ''} resolved
@@ -350,7 +344,7 @@ export function VocabTermsView({ resolutions, ambiguities, statementText, speake
       </div>
       {entries.map((e, i) => (
         <VocabTermCard
-          key={i} bare={e.bare} dict={e.dict} resolved={e.resolved} defLookup={defLookup} navigateToLineage={navigateToLineage}
+          key={i} dataKey={entryKey(e.bare)} bare={e.bare} dict={e.dict} resolved={e.resolved} defLookup={defLookup} navigateToLineage={navigateToLineage}
           sourceSentence={e.sourceSentence} speakerPov={speakerPov}
           open={openKeys.has(entryKey(e.bare))} onToggle={() => toggleKey(entryKey(e.bare))}
         />
