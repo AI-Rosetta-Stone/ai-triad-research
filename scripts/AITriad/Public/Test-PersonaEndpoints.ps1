@@ -150,12 +150,24 @@ function Test-PersonaEndpoints {
         $AnonSession = $null
         $MintFailure = $null
         if ($Pers -eq 'anonymous') {
-            $AnonSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
-            $Mint = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/anonymous' -Method POST -Body @{} `
-                -Session $AnonSession -TimeoutSec $TimeoutSec -AcceptableStatusCodes @(200)
+            # t/1630 (TL p/37#891): the pre-traffic prod revision is freshly started, so the mint alone tolerates a cold
+            # start: a 30 s timeout and ONE retry on status 0 or 5xx only (a 4xx is an answer, never retried), with a WARN
+            # naming the attempt. Both attempts failing is still the FAIL of every anonymous cell. The matrix rows get no retries.
+            $MintTimeout = [Math]::Max($TimeoutSec, 30)
+            $MintAttempt = 0
+            do {
+                $MintAttempt++
+                $AnonSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+                $Mint = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/anonymous' -Method POST -Body @{} `
+                    -Session $AnonSession -TimeoutSec $MintTimeout -AcceptableStatusCodes @(200)
+                $Retry = ($MintAttempt -lt 2) -and ($Mint.StatusCode -eq 0 -or $Mint.StatusCode -ge 500)
+                if ($Retry) {
+                    Write-Warning "Test-PersonaEndpoints: anonymous mint attempt $MintAttempt of 2 failed (status $($Mint.StatusCode) $($Mint.Error)); retrying once (cold start tolerance, t/1630)."
+                }
+            } while ($Retry)
             $MintOk = ($Mint.StatusCode -eq 200)
             if (-not $MintOk) {
-                $MintFailure = "anonymous session mint failed: POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
+                $MintFailure = "anonymous session mint failed after $MintAttempt attempt(s): POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
             }
             if (-not $Category -or 'Auth' -in $Category) {
                 $M = [PersonaEndpointTestResult]::new()
