@@ -6,12 +6,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
-import { TermsRowsProvider } from './TermsRowsContext';
+import { TermsRowsProvider, resetTermsCaches } from './TermsRowsContext';
 import { DebateTermsSection } from './DebateTermsSection';
 import { TranscriptOutline } from '../TranscriptOutline';
 import type { DebateGlossaryEntry } from './types';
 
-const bridge = { loadDebateGlossary: vi.fn(), saveDebateGlossary: vi.fn(), entityInfo: vi.fn(), entityName: vi.fn() };
+const bridge = { loadDebateGlossary: vi.fn(), saveDebateGlossary: vi.fn(), entityInfo: vi.fn(), entityName: vi.fn(), listEntityRegistry: vi.fn() };
 vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
 
 const E = (id: string, term: string, over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
@@ -23,10 +23,10 @@ const texts = [
   { turn: 2, text: 'alpha third' },
 ];
 
-function view(entries: DebateGlossaryEntry[]) {
+function view(entries: DebateGlossaryEntry[], synthesis?: unknown, debateId = 'd1') {
   return (
-    <GlossaryProvider debateId="d1" generated={entries} community={false}>
-      <TermsRowsProvider turnTexts={texts}>
+    <GlossaryProvider debateId={debateId} generated={entries} community={false}>
+      <TermsRowsProvider turnTexts={texts} synthesis={synthesis}>
         <TranscriptOutline transcript={[{ id: 'o1', type: 'opening', speaker: 'acc' }]} />
         <DebateTermsSection />
       </TermsRowsProvider>
@@ -36,6 +36,7 @@ function view(entries: DebateGlossaryEntry[]) {
 const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
 
 beforeEach(() => {
+  resetTermsCaches();
   Object.values(bridge).forEach(f => f.mockReset());
   bridge.loadDebateGlossary.mockResolvedValue({ glossary: null, version: '' });
 });
@@ -121,5 +122,70 @@ describe('DebateTermsSection', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
       expect(rowsNow()).toBe(10);
     });
+  });
+});
+
+describe('registry entities the debate mentions (t/1601)', () => {
+  const registry = [
+    { id: 'ent-1', name: 'METR', aliases: [], entity_type: 'institution', status: 'approved' },
+    { id: 'ent-2', name: 'Beta Person', aliases: [], entity_type: 'person', status: 'approved' },
+    { id: 'ent-3', name: 'zeta act', aliases: [], entity_type: 'legislation', status: 'approved' },
+  ];
+  const withEntities = [...texts, { turn: 3, text: 'METR said so, and METR again; Beta Person agreed; the zeta act applies.' }];
+  const viewWith = (entries: DebateGlossaryEntry[], synthesis?: unknown) => (
+    <GlossaryProvider debateId="d1" generated={entries} community={false}>
+      <TermsRowsProvider turnTexts={withEntities} synthesis={synthesis}><DebateTermsSection /></TermsRowsProvider>
+    </GlossaryProvider>
+  );
+
+  it('adds organizations, people and other entities in their groups, with counts and turn links', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([E('g-a', 'alpha')]));
+    await settle(); await settle();
+    expect(screen.getByRole('heading', { level: 3, name: /Organizations/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /People/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /Other entities/ })).toBeInTheDocument();
+    const metr = screen.getByText('METR').closest('li') as HTMLElement;
+    expect(within(metr).getByText('2 mentions')).toBeInTheDocument();
+    expect(within(metr).getAllByRole('button', { name: 'Go to statement S4' }).length).toBeGreaterThan(0);
+  });
+
+  it('a glossary entry linked to the same entity is one row, the glossary card wins', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    bridge.entityInfo.mockResolvedValue({ name: 'METR', type: 'institution' });
+    render(viewWith([E('g-m', 'METR', { kind: 'entity', entity_ref: 'ent-1', definition: undefined })]));
+    await settle(); await settle();
+    expect(screen.getAllByText('METR')).toHaveLength(1);
+  });
+
+  it('a synthesis mention adds a Synthesis link and counts', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([], { where_it_landed: 'METR was cited here.' }));
+    await settle(); await settle();
+    const metr = screen.getByText('METR').closest('li') as HTMLElement;
+    expect(within(metr).getByText('3 mentions')).toBeInTheDocument();
+    expect(within(metr).getByRole('button', { name: 'Go to the synthesis' })).toBeInTheDocument();
+  });
+
+  it('a registry that cannot be read keeps the glossary rows and offers Try again', async () => {
+    bridge.listEntityRegistry.mockRejectedValueOnce(new Error('registry down'));
+    render(viewWith([E('g-a', 'alpha')]));
+    await settle();
+    expect(screen.getByRole('alert')).toHaveTextContent('Couldn’t look up organizations and people for this debate.');
+    expect(screen.getByText('alpha')).toBeInTheDocument();
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await settle(); await settle();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('METR')).toBeInTheDocument();
+  });
+
+  it('reads the registry once per debate, not on every render', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    const { rerender } = render(viewWith([E('g-a', 'alpha')]));
+    await settle(); await settle();
+    rerender(viewWith([E('g-a', 'alpha')]));
+    await settle();
+    expect(bridge.listEntityRegistry).toHaveBeenCalledTimes(1);
   });
 });

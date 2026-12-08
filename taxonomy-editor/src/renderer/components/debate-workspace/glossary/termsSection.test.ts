@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect } from 'vitest';
-import { buildTermRows, groupRows, filterRows, groupOf } from './termsSection';
+import { buildTermRows, groupRows, filterRows, groupOf, groupOfType, mentionRows, sortRows } from './termsSection';
 import type { DebateGlossaryEntry } from './types';
 
 const e = (id: string, term: string, over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
@@ -66,5 +66,29 @@ describe('filterRows', () => {
     expect(filterRows(rows, 'draft').map(r => r.entry.id)).toEqual(['g-a']);
     expect(filterRows(rows, 'xyz')).toEqual([]);
     expect(filterRows(rows, '  ').length).toBe(2);
+  });
+});
+
+describe('registry mentions (t/1601)', () => {
+  const m = (entityId: string, name: string, type: string, turns: number[], over: object = {}) => ({ entityId, name, type, turns, firstTurn: turns[0] ?? null, count: turns.length || 1, inSynthesis: false, synthesisSections: [], ...over });
+  it('maps the registry types: institution is an organization, person a person, the rest Other', () => {
+    expect(['institution', 'person', 'legislation', 'event', 'artifact', undefined].map(t => groupOfType(t))).toEqual(['organizations', 'people', 'other', 'other', 'other', 'other']);
+  });
+  it('drops an entity a glossary entry already links', () => {
+    const rows = mentionRows([m('ent-1', 'METR', 'institution', [3]), m('ent-2', 'Zed', 'person', [4])], new Set(['ent-1']));
+    expect(rows.map(r => r.name)).toEqual(['Zed']);
+    expect(rows[0].fromRegistry).toBe(true);
+    expect(rows[0].entry).toMatchObject({ kind: 'entity', entity_ref: 'ent-2' });
+  });
+  it('sorts transcript mentions by first turn, then synthesis-only rows, then rows that occur nowhere', () => {
+    const rows = [
+      ...mentionRows([m('ent-s', 'Syn Only', 'person', [], { inSynthesis: true }), m('ent-b', 'Later', 'person', [5]), m('ent-a', 'Early', 'person', [2])], new Set()),
+      ...buildTermRows([e('g-z', 'zzz')], texts, new Map()),
+    ];
+    expect(sortRows(rows).map(r => r.name)).toEqual(['Early', 'Later', 'Syn Only', 'zzz']);
+  });
+  it('counts a glossary term in the synthesis text and flags it', () => {
+    const [r] = buildTermRows([e('g-a', 'merged design')], texts, new Map(), ['The merged design won.']);
+    expect([r.inSynthesis, r.mentions]).toEqual([true, 4]);
   });
 });
