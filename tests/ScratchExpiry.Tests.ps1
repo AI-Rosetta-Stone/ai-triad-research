@@ -141,6 +141,9 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         & $script:LogText $script:S | Should -Match 'mode=LIVE'
     }
     It 'a COPIED tree (old write times, NEW creation times) is kept; the same tree with old creation times is deleted (Security condition for -Remove)' {
+        # The real reader needs a filesystem that reports a birth time (not WSL's /mnt/c, which falls back to the write time): probe, else skip.
+        $probe = Join-Path $script:S.Base 'birth.probe'; [IO.File]::WriteAllText($probe, 'x'); [IO.File]::SetLastWriteTimeUtc($probe, [datetime]::UtcNow.AddDays(-10))
+        if (([datetime]::UtcNow - [IO.FileInfo]::new($probe).CreationTimeUtc).TotalDays -gt 1) { Set-ItResult -Skipped -Because 'this filesystem does not report a birth time distinct from the write time'; return }
         $copy = New-Ticket $script:S -Ticket 'copied' -DaysOld 10
         $script:ReadCreationUtc = $script:RealReader
         try {
