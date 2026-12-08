@@ -656,7 +656,7 @@ export interface AppAPI {
    *  GET /api/community/debates/:id/glossary with `community: true`). An absent file is an empty glossary with version ''. */
   loadDebateGlossary: (debateId: string, opts?: { community?: boolean }) => Promise<LoadedDebateGlossary>;
   /** Admin only. Refused when `baseVersion` is stale (web 409, desktop version mismatch) and on an invalid entry (400, field named); 403 for a non-admin. */
-  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string) => Promise<SavedDebateGlossary>;
+  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { community?: boolean }) => Promise<SavedDebateGlossary>;
   /** Admin only. An AI draft of one term, grounded in the transcript turns that use it; the caller saves it with `drafted_by_ai: true`. */
   draftGlossaryTerm: (req: GlossaryDraftRequest) => Promise<GlossaryDraftResult>;
   /** Top 3 similar registry entities for 'Define this term' (alias first, then cosine; web: GET /api/entities/similar?q=). */

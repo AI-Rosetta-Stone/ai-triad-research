@@ -5,7 +5,7 @@
  * Web bridge — implements AppAPI via REST and WebSocket calls to the server when run in a browser served by the container. All renderer HTTP calls must route through this bridge — never a bare `fetch()` — except `analyticsEmitter.ts` (sendBeacon telemetry), `flightRecorderInit.ts` (must work when the bridge is broken), `trace.ts` (low-level perf tracing), `dumpToast.ts` (error dump upload), `healthProbe.ts` (bypasses retry/circuit-breaker), and `components/PublicPovView.tsx` (public read-only view; session-recovery would mint an anonymous session, violating the no-session invariant, t/1790, TL t/1787#2).
  * Centralizes timeout, retry, error normalization, and 429/503 handling (t/4763, moved from taxonomy-editor/AGENTS.md).
  */
-import { fromCommunityGlossaryResponse, type CommunityGlossaryResponse } from './communityGlossary';
+import { fromCommunityGlossaryResponse, saveGlossaryOverWeb, type CommunityGlossaryResponse } from './communityGlossary';
 import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
 import { submitAskToCommunityRest } from './communityAskSubmit';
@@ -1017,7 +1017,7 @@ const rawApi: AppAPI = {
     const res = await get<{ glossary: DebateGlossary | null; version: string | null }>(base);
     return { glossary: res.glossary ?? { schema_version: 1, debate_id: id, entries: [] }, version: res.version ?? '' };
   },
-  saveDebateGlossary: async (id, glossary, baseVersion) => ({ version: (await put<{ version: string }>(`/api/debates/${encodeURIComponent(id)}/glossary`, { baseVersion: baseVersion || null, entries: glossary.entries })).version }),
+  saveDebateGlossary: (id, glossary, baseVersion, opts) => saveGlossaryOverWeb(put, id, glossary, baseVersion, opts?.community === true),
   draftGlossaryTerm: ({ debateId, ...body }) => post(`/api/debates/${encodeURIComponent(debateId)}/glossary/draft`, body),
   findSimilarEntities: (term) => get(`/api/entities/similar?q=${encodeURIComponent(term)}`),
   // Inquiry (t/3582) — client of routes/inquiry.ts (t/3581); idempotency key rides a header, never the body.
