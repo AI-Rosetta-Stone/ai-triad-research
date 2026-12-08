@@ -5,7 +5,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { transcriptSha, matchPlanToFrozen, localSourceFromDisk, type PlanItem, type LocalSource } from './communityGlossaryMatch.js';
+import { transcriptSha, matchPlanToFrozen, localSourceFromDisk, assertBoundToDigest, type PlanItem, type LocalSource } from './communityGlossaryMatch.js';
+import { freezeDigest, lfSha } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
 
 // Golden vectors shared with Community's transcriptSha (communityGlossaryWrite.ts): both must produce these hashes.
@@ -98,5 +99,44 @@ describe('localSourceFromDisk', () => {
       expect(src.frozenGlossaryOf('nt')).toBeUndefined();
       expect(src.frozenGlossaryOf('nope')).toBeUndefined();
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe('assertBoundToDigest', () => {
+  function setup(): { dir: string; freeze: string; stage: string; digest: string } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgm-bind-'));
+    const stage = path.join(dir, 'stage');
+    fs.mkdirSync(stage);
+    const out = '{"glossary":{"entries":[]}}\n';
+    fs.writeFileSync(path.join(stage, 'debate-a.json'), out);
+    const items = [{ file: 'debate-a.json', status: 'ok', inputSha: 'in', outputSha: lfSha(out) }];
+    const digest = freezeDigest(items as never, []);
+    const freeze = path.join(dir, 'freeze.json');
+    fs.writeFileSync(freeze, JSON.stringify({ items, excluded: [], freeze_digest: digest }));
+    return { dir, freeze, stage, digest };
+  }
+  it('accepts the exact digest', () => {
+    const s = setup();
+    expect(() => assertBoundToDigest(s.freeze, s.stage, s.digest)).not.toThrow();
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+  it('refuses another digest, an edited freeze, and a staged file changed after the freeze', () => {
+    const s = setup();
+    expect(() => assertBoundToDigest(s.freeze, s.stage, 'a'.repeat(64))).toThrow(/not the required/);
+    const rec = JSON.parse(fs.readFileSync(s.freeze, 'utf8'));
+    rec.items[0].outputSha = 'b'.repeat(64);
+    fs.writeFileSync(s.freeze, JSON.stringify(rec));
+    expect(() => assertBoundToDigest(s.freeze, s.stage, s.digest)).toThrow(/edited after the digest/);
+    rec.items[0].outputSha = lfSha('{"glossary":{"entries":[]}}\n');
+    fs.writeFileSync(s.freeze, JSON.stringify(rec));
+    fs.writeFileSync(path.join(s.stage, 'debate-a.json'), '{"glossary":{"entries":[{"x":1}]}}\n');
+    expect(() => assertBoundToDigest(s.freeze, s.stage, s.digest)).toThrow(/staged output/);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+  it('treats CRLF in a staged file as the same bytes (LF-normalised sha)', () => {
+    const s = setup();
+    fs.writeFileSync(path.join(s.stage, 'debate-a.json'), '{"glossary":{"entries":[]}}\r\n');
+    expect(() => assertBoundToDigest(s.freeze, s.stage, s.digest)).not.toThrow();
+    fs.rmSync(s.dir, { recursive: true, force: true });
   });
 });

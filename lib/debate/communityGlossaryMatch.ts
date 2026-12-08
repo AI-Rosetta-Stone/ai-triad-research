@@ -13,7 +13,7 @@
  * transcriptSha is the same function as Community's (communityGlossaryWrite.ts, taxonomy-editor server) re-implemented here
  * because lib/debate must not import server code; both are pinned by the same golden vectors so they cannot drift.
  *
- *   tsx lib/debate/communityGlossaryMatch.ts match --plan plan.json --debates-dir D --freeze F --stage-dir S --out input.json
+ *   tsx lib/debate/communityGlossaryMatch.ts match --plan plan.json --debates-dir D --freeze F --stage-dir S --digest <freeze_digest> --out input.json
  */
 
 import fs from 'node:fs';
@@ -21,6 +21,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { validateDebateGlossary, type DebateGlossary } from './debateGlossary.js';
+import { freezeDigest, lfSha, type BackfillItem } from './glossaryBackfillCore.js';
 
 /** sha256 hex of JSON.stringify(transcript.map(e => [id, speaker, content])): strings or null, CRLF/CR in content to LF, no trim. */
 export function transcriptSha(transcript: unknown): string {
@@ -86,8 +87,26 @@ export function matchPlanToFrozen(plan: readonly PlanItem[], local: LocalSource)
 
 // ── CLI over files ──────────────────────────────────────────
 
-interface FrozenItem { file: string; status: string }
-interface FreezeFile { items: FrozenItem[]; excluded: string[] }
+interface FrozenItem { file: string; status: string; outputSha?: string }
+interface FreezeFile { items: FrozenItem[]; excluded: string[]; freeze_digest?: string }
+
+/**
+ * Binds the matcher to one frozen digest (TL ruling t/1607#5, PI: the backfill reads the t/1535 outputs as they are).
+ * Refuses unless the freeze records `expected`, the digest recomputed from its items equals it, and every staged output
+ * file still hashes (LF-normalised) to the sha the freeze holds, so a staged file edited after the freeze cannot flow on.
+ */
+export function assertBoundToDigest(freezePath: string, stageDir: string, expected: string): void {
+  const freeze = JSON.parse(fs.readFileSync(freezePath, 'utf8')) as FreezeFile;
+  if (freeze.freeze_digest !== expected) throw new Error(`freeze records digest ${freeze.freeze_digest ?? '(none)'}, not the required ${expected}`);
+  const recomputed = freezeDigest(freeze.items as BackfillItem[], freeze.excluded);
+  if (recomputed !== expected) throw new Error(`freeze items hash to ${recomputed}, not ${expected}: the freeze file was edited after the digest was recorded`);
+  const bad: string[] = [];
+  for (const i of freeze.items.filter(x => x.status === 'ok' && !freeze.excluded.includes(x.file))) {
+    const p = path.join(stageDir, i.file);
+    if (!fs.existsSync(p) || lfSha(fs.readFileSync(p, 'utf8')) !== i.outputSha) bad.push(i.file);
+  }
+  if (bad.length > 0) throw new Error(`${bad.length} staged output(s) differ from the frozen sha (first: ${bad[0]})`);
+}
 
 /** Local debates and frozen outputs read from disk: the debates directory, the freeze record and the stage directory. */
 export function localSourceFromDisk(debatesDir: string, freezePath: string, stageDir: string): LocalSource {
@@ -113,6 +132,7 @@ function main(argv: string[]): void {
   const [mode, ...rest] = argv;
   const get = (n: string): string => { const i = rest.indexOf(`--${n}`); const v = i >= 0 ? rest[i + 1] : undefined; if (!v) throw new Error(`Missing --${n}`); return v; };
   if (mode !== 'match') throw new Error('Mode must be match');
+  assertBoundToDigest(get('freeze'), get('stage-dir'), get('digest'));
   const raw = JSON.parse(fs.readFileSync(get('plan'), 'utf8')) as { items?: PlanItem[] } | PlanItem[];
   const plan = Array.isArray(raw) ? raw : (raw.items ?? []);
   const res = matchPlanToFrozen(plan, localSourceFromDisk(get('debates-dir'), get('freeze'), get('stage-dir')));
