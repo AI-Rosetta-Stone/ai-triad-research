@@ -6,9 +6,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { orderGroups, shownGroups, safePreselect, rowAccessibleName } from './linkPickerLogic';
-import { buildAdminEntry, buildRegistryAdd, EMPTY_ADD_FIELDS, formFromEntry } from './editorLogic';
+import { buildAdminEntry, buildRegistryAdd, EMPTY_ADD_FIELDS, formFromEntry, isDirty, validateForm } from './editorLogic';
 import { DefineTermDialog } from './DefineTermDialog';
-import { GlossaryProvider } from './GlossaryContext';
+import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import type { LinkTargetGroup, LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 
 const bridge = {
@@ -213,5 +213,37 @@ describe('live name check on Also add (aliasBlockReason)', () => {
     await userEvent.click(screen.getByRole('checkbox', { name: 'Also add it to Organizations' }));
     expect(screen.queryByText(/common word/)).toBeNull();
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+  });
+});
+
+describe('editor gaps pinned (Quality, #6368 review)', () => {
+  const base = { ...formFromEntry(undefined, 'NIST'), choice: 'text' as const, definition: 'A body.' };
+  it("'Also add' needs the type of an entity or an organization, not of a vocabulary term", () => {
+    expect(validateForm({ ...base, termKind: 'entity', alsoAdd: true })).toMatchObject({ field: 'type' });
+    expect(validateForm({ ...base, termKind: 'organization', alsoAdd: true })).toMatchObject({ field: 'type' });
+    expect(validateForm({ ...base, termKind: 'vocabulary', alsoAdd: true })).toBeNull();
+    expect(validateForm({ ...base, termKind: 'entity', alsoAdd: true, addFields: { ...EMPTY_ADD_FIELDS, entityType: 'person' } })).toBeNull();
+  });
+  it('the dirty check sees a changed kind, link and Also add', () => {
+    expect(isDirty(base, base)).toBe(false);
+    expect(isDirty({ ...base, termKind: 'entity' }, base)).toBe(true);
+    expect(isDirty({ ...base, alsoAdd: true }, base)).toBe(true);
+    expect(isDirty({ ...base, link: { kind: 'organization', id: 'org-1' } }, base)).toBe(true);
+    expect(isDirty({ ...base, link: { kind: 'organization', id: 'org-2' } }, { ...base, link: { kind: 'organization', id: 'org-1' } })).toBe(true);
+  });
+  it('after a save that created an item the glossary reloads; after a plain save the admin layer is the saved entries and no reload happens', async () => {
+    let api: ReturnType<typeof useGlossary> = null;
+    const Probe = () => { api = useGlossary(); return <p data-testid="n">{api?.admin.length ?? -1}</p>; };
+    render(<GlossaryProvider debateId="d1" generated={[]} community={false}><Probe /></GlossaryProvider>);
+    await waitFor(() => expect(bridge.loadDebateGlossary).toHaveBeenCalledTimes(1));
+    const entry = { id: 'g-a', term: 'A', aliases: [], kind: 'text' as const, definition: 'd', origin: 'admin' as const, source_turns: [], updated_at: 'n' };
+    bridge.saveDebateGlossary.mockResolvedValueOnce({ newVersion: 'v2' });
+    await (await import('@testing-library/react')).act(async () => { await api!.saveAdmin([entry]); });
+    expect(screen.getByTestId('n').textContent).toBe('1');
+    expect(bridge.loadDebateGlossary).toHaveBeenCalledTimes(1);
+    bridge.saveDebateGlossary.mockResolvedValueOnce({ newVersion: 'v3', created: [{ entryId: 'g-a', link: { kind: 'organization', id: 'org-9' }, status: 'approved' }] });
+    await (await import('@testing-library/react')).act(async () => { await api!.saveAdmin([entry], { registryAdd: [{ entryId: 'g-a', kind: 'vocabulary' }] }); });
+    expect(bridge.loadDebateGlossary).toHaveBeenCalledTimes(2);
+    expect(bridge.saveDebateGlossary.mock.calls[1][3]).toEqual({ registryAdd: [{ entryId: 'g-a', kind: 'vocabulary' }] });
   });
 });
