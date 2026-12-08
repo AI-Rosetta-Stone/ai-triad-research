@@ -114,11 +114,67 @@ describe('addEntity', () => {
     expect(good.created).toBe(true);
   });
 
-  it('reports a failing audit callback on the result instead of hiding the entry', async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const r = ok(await addEntity(t.paths, input(), { audit: () => { throw new Error('disk full'); } }));
-    expect(r).toMatchObject({ created: true, auditError: 'disk full' });
-    expect(entities().entities).toHaveLength(4);
+  it('fails the create when the audit callback throws: the registry write is rolled back byte for byte and a retry succeeds (SO t/1646)', async () => {
+    const bytes = t.read(t.paths.entitiesFile);
+    const boom = () => { throw new Error('disk full'); };
+    await expect(addEntity(t.paths, input(), { audit: boom })).rejects.toThrow(/audit write failed \(disk full\).*rolled back and NOT created/);
+    expect(t.read(t.paths.entitiesFile)).toBe(bytes);
+    expect(fs.existsSync(t.paths.lockFile)).toBe(false);
+    const retry = ok(await addEntity(t.paths, input(), { audit }));
+    expect(retry).toMatchObject({ id: 'ent-004', created: true }); // nothing was left behind, so the same id is free
+    expect(audits).toHaveLength(1);
+  });
+
+  it('rolls an organization back too when its audit fails', async () => {
+    const bytes = t.read(t.paths.organizationsFile);
+    await expect(addOrganization(t.paths, input({ term: 'Global Board', aliases: [], fields: { type: 'advocacy' } }), { audit: () => { throw new Error('x'); } })).rejects.toBeInstanceOf(ActionableError);
+    expect(t.read(t.paths.organizationsFile)).toBe(bytes);
+  });
+
+  it('reports an entry that could not be rolled back as existing WITHOUT an audit line, with its id and hash, and does not clobber the newer file', async () => {
+    let hash = '';
+    const err = await addEntity(t.paths, input(), {
+      audit: (e) => { hash = e.contentHash; fs.appendFileSync(t.paths.entitiesFile, ' '); throw new Error('audit down'); }, // another writer got in
+    }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ActionableError);
+    expect((err as ActionableError).problem).toContain('EXISTS WITHOUT an audit line');
+    expect((err as ActionableError).problem).toContain('ent-004');
+    expect((err as ActionableError).problem).toContain(hash);
+    expect(t.read(t.paths.entitiesFile).endsWith(' ')).toBe(true); // the foreign change is still there
+  });
+
+  it('refuses to roll back an organization whose registry another writer changed, leaves their bytes, and names its id and hash (Quality t/1646)', async () => {
+    let hash = '';
+    let foreign = '';
+    const err = await addOrganization(t.paths, input({ term: 'Global Board', aliases: [], fields: { type: 'advocacy' } }), {
+      audit: (e) => { hash = e.contentHash; fs.appendFileSync(t.paths.organizationsFile, ' '); foreign = t.read(t.paths.organizationsFile); throw new Error('audit down'); },
+    }).catch((e: unknown) => e);
+    const problem = (err as ActionableError).problem;
+    expect(problem).toContain('EXISTS WITHOUT an audit line');
+    expect(problem).toContain('org-015');
+    expect(problem).toContain(hash);
+    expect(t.read(t.paths.organizationsFile)).toBe(foreign);
+  });
+
+  it("re-hashes the registry file before the rename and refuses as a conflict when another writer changed it, leaving that writer's file", async () => {
+    const real = fs.writeFileSync;
+    let foreign = '';
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((file, data, o) => {
+      real(file, data, o as never);
+      if (String(file).endsWith('.tmp') && String(file).includes('entities.json')) { // an extraction CLI writes the registry meanwhile
+        const doc = JSON.parse(fs.readFileSync(t.paths.entitiesFile, 'utf-8'));
+        doc.entities[0].description = 'changed by the extraction run';
+        foreign = `${JSON.stringify(doc, null, 2)}\n`;
+        real(t.paths.entitiesFile, foreign);
+      }
+    });
+    const r = await addEntity(t.paths, input(), { audit });
+    vi.restoreAllMocks();
+    expect(r).toMatchObject({ refused: 'conflict' });
+    expect(t.read(t.paths.entitiesFile)).toBe(foreign);
+    expect(fs.readdirSync(t.taxonomyDir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
+    expect(audits).toHaveLength(0);
+    expect(fs.existsSync(t.paths.lockFile)).toBe(false);
   });
 
   it('leaves the file intact and no temp file when the rename fails, and audits nothing', async () => {
@@ -308,6 +364,49 @@ describe('addVocabularyTerm', () => {
   it('requires a camp from the term schema enum', async () => {
     expect(await addVocabularyTerm(t.paths, vocab({ fields: {} }))).toMatchObject({ refused: 'fields', field: 'primary_camp_origin' });
     expect(await addVocabularyTerm(t.paths, vocab({ fields: { primary_camp_origin: 'neutral' } }))).toMatchObject({ refused: 'fields' });
+  });
+
+  it('fails the create and restores the log and the term file when the audit callback throws (SO t/1646)', async () => {
+    const logBefore = t.read(t.paths.coinageLogFile);
+    await expect(addVocabularyTerm(t.paths, vocab(), { audit: () => { throw new Error('audit down'); } })).rejects.toThrow(/rolled back and NOT created/);
+    expect(t.read(t.paths.coinageLogFile)).toBe(logBefore);
+    expect(fs.existsSync(`${t.dictionaryDir}/standardized/frontier_stewardship.json`)).toBe(false);
+    expect(ok(await addVocabularyTerm(t.paths, vocab(), { audit })).created).toBe(true);
+  });
+
+  describe.each([
+    ['the coinage log', (p: TestRoot['paths'], _term: string) => { fs.appendFileSync(p.coinageLogFile, '\n- someone else\n'); return p.coinageLogFile; }],
+    ['the term file', (p: TestRoot['paths'], term: string) => { fs.appendFileSync(term, ' '); return term; }],
+  ] as const)('when %s changes between our write and the rollback', (_name, change) => {
+    it('refuses the rollback, leaves the foreign bytes, and says the term EXISTS WITHOUT an audit line with its id and hash (Quality t/1646)', async () => {
+      const termFile = `${t.dictionaryDir}/standardized/frontier_stewardship.json`;
+      let hash = '';
+      let changed = '';
+      let foreign = '';
+      const err = await addVocabularyTerm(t.paths, vocab(), {
+        audit: (e) => { hash = e.contentHash; changed = change(t.paths, termFile); foreign = t.read(changed); throw new Error('audit down'); },
+      }).catch((e: unknown) => e);
+      const problem = (err as ActionableError).problem;
+      expect(problem).toContain('EXISTS WITHOUT an audit line');
+      expect(problem).toContain('term:frontier_stewardship');
+      expect(problem).toContain(hash);
+      expect(t.read(changed)).toBe(foreign); // the foreign bytes are untouched
+      expect(fs.existsSync(termFile)).toBe(true); // nothing was unlinked
+    });
+  });
+
+  it('refuses as a conflict, removing the term file, when the coinage log changed while writing', async () => {
+    const real = fs.writeFileSync;
+    vi.spyOn(fs, 'writeFileSync').mockImplementation((file, data, o) => {
+      real(file, data, o as never);
+      if (String(file).endsWith('.tmp') && String(file).includes('coinage_log.md')) fs.appendFileSync(t.paths.coinageLogFile, '\n- log-entry-070: someone else\n');
+    });
+    const r = await addVocabularyTerm(t.paths, vocab(), { audit });
+    vi.restoreAllMocks();
+    expect(r).toMatchObject({ refused: 'conflict' });
+    expect(fs.existsSync(`${t.dictionaryDir}/standardized/frontier_stewardship.json`)).toBe(false);
+    expect(t.read(t.paths.coinageLogFile)).toContain('someone else');
+    expect(audits).toHaveLength(0);
   });
 
   it('removes the term file again when the coinage log cannot be written', async () => {

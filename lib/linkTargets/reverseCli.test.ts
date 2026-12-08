@@ -68,6 +68,20 @@ describe('runReverseCli', () => {
     expect(lines[0]).not.toContain(DEBATE);
   });
 
+  it.each([
+    ['edges.json', { edges: [{ source: 'acc-goals-001', target: 'ent-004', type: 'ABOUT' }] }],
+    ['organization_edges.json', { edges: [{ source: 'org-001', target: 'ent-004', type: 'x' }] }],
+    ['organization_stance_claims.json', { claims: [{ org: 'org-001', entity: 'ent-004' }] }],
+  ])('refuses while %s still names the entity, unless --force (SO t/1646: the scan covers edges)', async (file, body) => {
+    fs.writeFileSync(path.join(t.taxonomyDir, file), JSON.stringify(body));
+    const { code, json } = await run(['--execute', '--unlink', '--backup-dir', path.join(t.root, 'backups')]);
+    expect(code).toBe(2);
+    expect(json).toMatchObject({ refused: 'referenced', derived: [file] });
+    expect((JSON.parse(fs.readFileSync(t.paths.entitiesFile, 'utf-8')) as { entities: unknown[] }).entities).toHaveLength(4);
+    const forced = await run(['--execute', '--unlink', '--force', '--backup-dir', path.join(t.root, 'backups')]);
+    expect(forced.json).toMatchObject({ status: 'removed' });
+  });
+
   it('reports not found (exit 0) and a bad hash as refused (exit 2)', async () => {
     const lines: string[] = [];
     expect(await runReverseCli(['--data-root', t.root, '--id', 'ent-001', '--content-hash', 'x'], (s) => lines.push(s))).toBe(0);

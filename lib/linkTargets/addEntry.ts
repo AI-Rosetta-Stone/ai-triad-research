@@ -13,11 +13,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { ActionableError } from '../debate/errors.js';
+import { ActionableError, errorMessage } from '../debate/errors.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { normalizeName } from '../entities/nameResolver.js';
 import { DictionaryLoader } from '../dictionary/loader.js';
 import { entityToItem, lineageToItem, orgToItem, termToItem } from './items.js';
-import { atomicWrite, readJsonFile, sha256Hex, withLock } from './fileOps.js';
+import { atomicWrite, fileChangedError, isFileChanged, readJsonFile, sha256Hex, withLock } from './fileOps.js';
 import { checkNames } from '../entities/nameRules.js';
 import {
   assertEntityRecord, assertOrganizationRecord, assertTermRecord, checkGlossaryText, checkOrgFields, DOLCE_FOR_TYPE, ENTITY_TYPES, ORG_TYPES,
@@ -93,8 +94,6 @@ export interface AddResult {
   created: boolean;
   /** Each surface's matching mode by the rejection rule. NOT stored: new aliases match case-insensitively (TL ruling C). */
   modes?: { surface: string; mode: 'insensitive' | 'exact_case' }[];
-  /** Set when the audit callback threw: the entry exists and is not audited. */
-  auditError?: string;
 }
 
 /** The idempotency/reverse key. One-way, so the debate id never lands in a registry or term file. */
@@ -178,16 +177,39 @@ function findDuplicate(surfaces: string[], items: LinkItem[]): AddRefusal | unde
   return undefined;
 }
 
-function emitAudit(opts: AddOptions, event: AuditEvent, result: AddResult): void {
+const sameBytes = (file: string, text: string): boolean => sha256Hex(fs.readFileSync(file)) === sha256Hex(text);
+
+/**
+ * Write the audit line, and when it fails UNDO the write and throw: the create fails, so no entry exists without its audit line
+ * (the reverse script needs the line's content hash). `undo` puts back exactly what the write changed and refuses (throws) when a
+ * file no longer holds what this write wrote; then the entry is reported by id and hash so an operator can reverse it by hand.
+ */
+function auditOrUndo(opts: AddOptions, event: AuditEvent, undo: () => void): void {
   if (!opts.audit) return;
   try {
     opts.audit(event);
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    console.warn(`[linkTargets] WARN the audit callback failed after creating ${event.id}: ${message}`);
-    result.auditError = message;
+    return;
+  } catch (auditErr) {
+    let undoErr: unknown;
+    try { undo(); } catch (e) { undoErr = e; }
+    const undone = undoErr === undefined;
+    const problem = undone
+      ? `The audit write failed (${errorMessage(auditErr)}), so ${event.id} was rolled back and NOT created`
+      : `The audit write failed (${errorMessage(auditErr)}) and ${event.id} could not be rolled back (${errorMessage(undoErr)}): it EXISTS WITHOUT an audit line (content hash ${event.contentHash})`;
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'linkTargets', level: 'error', message: `${problem}`.slice(0, 400) });
+    throw new ActionableError({
+      goal: `Add ${event.id} to the ${event.kind} registry`,
+      problem,
+      location: 'lib/linkTargets/addEntry.ts auditOrUndo',
+      nextSteps: undone
+        ? ['Fix the audit log (disk space, permissions) and save again: nothing was created']
+        : [`Reverse it with the reverse CLI: --id ${event.id} --content-hash ${event.contentHash}`, 'Then fix the audit log and save again'],
+      innerError: auditErr,
+    });
   }
 }
+
+const conflictRefusal = (file: string): AddRefusal => ({ refused: 'conflict', message: `${path.basename(file)} changed while it was being written; reload and try again` });
 
 /** Append a block to the coinage log. Returns the new log-entry number text and the previous bytes' version. */
 function readCoinageLog(file: string): { text: string; eol: string; next: string } {
@@ -258,12 +280,19 @@ async function addEntityOrOrg(kind: 'entity' | 'organization', p: LinkPaths, inp
   if (kind === 'entity') loaded.data.entity_count = list.length; else loaded.data.org_count = list.length;
   loaded.data.last_modified = iso;
   const text = loaded.serialize(loaded.data);
-  atomicWrite(file, text);
+  try {
+    atomicWrite(file, text, { expectedHash: loaded.version }); // re-hash first: the extraction CLIs write this file without our lock
+  } catch (e) {
+    if (isFileChanged(e)) return conflictRefusal(file);
+    throw e;
+  }
   const result: AddResult = { kind, id: String(record.id), created: true, modes: checked.modes };
-  emitAudit(opts, {
+  auditOrUndo(opts, {
     file, op: 'create', kind, id: String(record.id), glossary_entry_id: input.origin.entry_id, debate_ref: debateRefOf(input.origin.debate_id),
     actor: input.actor, contentHash: sha256Hex(JSON.stringify(record)), versionBefore: loaded.version, versionAfter: sha256Hex(text),
-  }, result);
+  }, () => {
+    atomicWrite(file, loaded.text, { expectedHash: sha256Hex(text) });
+  });
   return result;
 }
 
@@ -318,16 +347,21 @@ async function addVocabulary(p: LinkPaths, input: AddInput, opts: AddOptions, ke
   const logText = lastHeading === heading ? `${trimmed}${eol}${bullet}${eol}` : `${trimmed}${eol}${eol}${heading}${eol}${eol}${bullet}${eol}`;
   atomicWrite(termFile, termText);
   try {
-    atomicWrite(p.coinageLogFile, logText);
+    atomicWrite(p.coinageLogFile, logText, { expectedHash: sha256Hex(log.text) });
   } catch (e) {
     try { fs.unlinkSync(termFile); } catch { /* nothing to undo */ }
+    if (isFileChanged(e)) return conflictRefusal(p.coinageLogFile);
     throw e;
   }
   const result: AddResult = { kind: 'vocabulary', id: `term:${canonical}`, created: true };
-  emitAudit(opts, {
+  auditOrUndo(opts, {
     file: termFile, op: 'create', kind: 'vocabulary', id: result.id, glossary_entry_id: input.origin.entry_id, debate_ref: debateRefOf(input.origin.debate_id),
     actor: input.actor, contentHash: sha256Hex(termText), versionBefore: '', versionAfter: sha256Hex(termText),
-  }, result);
+  }, () => {
+    if (!sameBytes(termFile, termText)) throw fileChangedError(termFile); // the log is guarded by atomicWrite's expectedHash below
+    atomicWrite(p.coinageLogFile, log.text, { expectedHash: sha256Hex(logText) });
+    fs.unlinkSync(termFile);
+  });
   return result;
 }
 

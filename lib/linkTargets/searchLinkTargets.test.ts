@@ -3,6 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fileLinkSources, loadLinkRegistries } from './loadLinkRegistries.js';
+import { lineageItemsFromFile, lineageRowDescription, lineageToItem } from './items.js';
 import { searchLinkTargets } from './searchLinkTargets.js';
 import type { LinkItem, LinkKind, RegistryResult } from './types.js';
 import { makeDataRoot, type TestRoot } from './__fixtures__/dataRoot.js';
@@ -70,6 +71,36 @@ describe('searchLinkTargets', () => {
   });
 });
 
+describe('lineage row description (t/1651: Design §12, HLD §10.3)', () => {
+  it("is 'Level 1: <name>. Level 2: <name>' and a level with no label is left out", () => {
+    expect(lineageRowDescription({ l1: 'AI & Machine Learning', l2: 'AI Safety & Alignment' })).toBe('Level 1: AI & Machine Learning. Level 2: AI Safety & Alignment');
+    expect(lineageRowDescription({ l1: 'AI & Machine Learning' })).toBe('Level 1: AI & Machine Learning');
+    expect(lineageRowDescription({ l2: 'X' })).toBe('Level 2: X');
+    expect(lineageRowDescription({})).toBeUndefined();
+    expect(lineageRowDescription({ l1: 'y'.repeat(300) })?.length).toBe(200);
+  });
+
+  it('a search row for a lineage item carries it as description; other kinds and unlabelled lineage items carry none', () => {
+    const groups = searchLinkTargets('ai alignment research', [], regs({
+      lineage: { kind: 'lineage', items: [lineageToItem('AI Alignment research', { l1: 'AI & Machine Learning', l2: 'AI Safety & Alignment' }), lineageToItem('AI Alignment research notes')] },
+    }));
+    const lineage = rowsOf(groups, 'lineage');
+    expect(lineage[0]).toMatchObject({ id: 'AI Alignment research', description: 'Level 1: AI & Machine Learning. Level 2: AI Safety & Alignment' });
+    expect(lineage[1]).not.toHaveProperty('description');
+    expect(rowsOf(searchLinkTargets('Anthropic', [], regs()), 'organization')[0]).not.toHaveProperty('description');
+  });
+
+  it('lineageItemsFromFile maps codes to labels, tolerates an unknown code, and leaves prototype-looking names as plain names', () => {
+    const items = lineageItemsFromFile({
+      categories: [{ id: 'a', label: 'AI' }], level2_categories: [{ id: 'b', label: 'Safety' }],
+      mapping: { 'Known': { l1: 'a', l2: 'b' }, 'Unknown codes': { l1: 'zz', l2: 'yy' }, 'No codes': {}, constructor: { l1: 'a' } },
+    });
+    expect(items.map((i) => [i.id, i.rowDescription])).toEqual([
+      ['Known', 'Level 1: AI. Level 2: Safety'], ['Unknown codes', undefined], ['No codes', undefined], ['constructor', 'Level 1: AI'],
+    ]);
+  });
+});
+
 describe('loadLinkRegistries and fileLinkSources', () => {
   let t: TestRoot;
   beforeEach(() => { t = makeDataRoot(); });
@@ -97,6 +128,9 @@ describe('loadLinkRegistries and fileLinkSources', () => {
     expect(r.organization && 'items' in r.organization && r.organization.items[1].acronym).toBe('NIST');
     expect(ids('vocabulary')).toEqual(['term:old_term']);
     expect(ids('lineage')).toEqual(['AI Alignment research', 'Cybernetics']);
+    const lineage = r.lineage && 'items' in r.lineage ? r.lineage.items : [];
+    expect(lineage[0].rowDescription).toBe('Level 1: AI & Machine Learning. Level 2: AI Safety & Alignment');
+    expect(lineage[1].rowDescription).toBe('Level 1: Systems Theory'); // its L2 code has no label
   });
 
   it('a file source over a missing taxonomy file fails alone', async () => {

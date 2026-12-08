@@ -3,7 +3,7 @@
 
 // Public surface of lib/linkTargets (t/1620): search, registry loaders, and the live registry writers.
 export * from './types.js';
-export { entityToItem, orgToItem, termToItem, lineageToItem } from './items.js';
+export { entityToItem, orgToItem, termToItem, lineageToItem, lineageItemsFromFile, lineageRowDescription } from './items.js';
 export { loadLinkRegistries, fileLinkSources } from './loadLinkRegistries.js';
 export { searchLinkTargets, LINK_SEARCH_LIMIT, type EntityVectorInputs } from './searchLinkTargets.js';
 export {

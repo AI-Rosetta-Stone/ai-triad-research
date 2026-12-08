@@ -50,7 +50,7 @@ function classify(item: LinkItem, primary: string, others: string[], allTerms: s
 }
 
 function rowOf(item: LinkItem, reason: MatchReason, score: number): LinkRow {
-  return { kind: item.kind, id: item.id, label: item.label, matchReason: reason, score };
+  return { kind: item.kind, id: item.id, label: item.label, matchReason: reason, score, ...(item.rowDescription ? { description: item.rowDescription } : {}) };
 }
 
 function searchOne(

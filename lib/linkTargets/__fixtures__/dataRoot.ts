@@ -53,7 +53,7 @@ export function makeDataRoot(): TestRoot {
     entities: [entity('ent-001', 'Apollo Project', 'approved', ['Apollo Program']), entity('ent-002', 'Pending Thing', 'proposed'), { ...entity('ent-003', 'Old Name', 'deprecated'), merged_into: 'ent-001' }],
   }));
   fs.writeFileSync(path.join(taxonomyDir, 'organizations.json'), json({ _schema_version: '1', org_count: 2, last_modified: '2026-01-01T00:00:00.000Z', organizations: [ORG_TEMPLATE, NIST] }, '\r\n'));
-  fs.writeFileSync(path.join(taxonomyDir, 'lineage_categories.json'), json({ description: 'x', mapping: { 'AI Alignment research': { l1: 'a', l2: 'b' }, 'Cybernetics': { l1: 'c', l2: 'd' } } }));
+  fs.writeFileSync(path.join(taxonomyDir, 'lineage_categories.json'), json({ description: 'x', categories: [{ id: 'a', label: 'AI & Machine Learning' }, { id: 'c', label: 'Systems Theory' }], level2_categories: [{ id: 'b', label: 'AI Safety & Alignment', l1_parent: 'a', member_count: 1 }], mapping: { 'AI Alignment research': { l1: 'a', l2: 'b' }, 'Cybernetics': { l1: 'c', l2: 'd' } } }));
   fs.writeFileSync(path.join(dictionaryDir, 'schema', 'version.json'), json({ schema_version: '1.0.0', created_at: '2026-04-27', updated_at: '2026-04-27' }));
   fs.copyFileSync(path.join(here, 'standardized_term.schema.json'), path.join(dictionaryDir, 'schema', 'standardized_term.schema.json'));
   fs.writeFileSync(path.join(dictionaryDir, 'standardized', 'old_term.json'), json({

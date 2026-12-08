@@ -76,6 +76,18 @@ export function parseCliArgs(argv: string[]): CliArgs | string {
   };
 }
 
+/**
+ * Data derived from a registry entry: its embedding, the mentions indexed for it, and the EDGES that name it (a taxonomy edge or
+ * an organization edge or stance claim would dangle once the entry is removed; Second Opinion t/1646). Scanned by id.
+ */
+export function derivedFilesFor(root: string): string[] {
+  const tax = path.join(root, 'taxonomy', 'Origin');
+  return [
+    path.join(tax, 'entity_embeddings.json'), path.join(tax, 'entity_mentions.json'), path.join(root, 'dictionary', 'sense_embeddings.json'),
+    path.join(tax, 'edges.json'), path.join(tax, 'organization_edges.json'), path.join(tax, 'organization_stance_claims.json'),
+  ];
+}
+
 export function pathsFromDataRoot(dataRoot: string): LinkPaths {
   const tax = path.join(dataRoot, 'taxonomy', 'Origin');
   return {
@@ -136,7 +148,7 @@ export async function runReverseCli(argv: string[], out: (s: string) => void = (
   try {
     const result = await reverseAdd(pathsFromDataRoot(root), args.selector, {
       contentHash: args.contentHash, deps: glossaryDeps(args), actor: args.actor, execute: args.execute, unlink: args.unlink, force: args.force,
-      derivedFiles: [path.join(root, 'taxonomy', 'Origin', 'entity_embeddings.json'), path.join(root, 'taxonomy', 'Origin', 'entity_mentions.json'), path.join(root, 'dictionary', 'sense_embeddings.json')],
+      derivedFiles: derivedFilesFor(root),
       audit: (e) => appendAudit(args.auditFile, e),
     });
     out(`${JSON.stringify({ dryRun: !args.execute, ...result }, null, 2)}\n`);
