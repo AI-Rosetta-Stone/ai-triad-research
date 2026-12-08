@@ -4,13 +4,13 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs'
+import { join, dirname } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   issueTitle, pathFromTitle, offendersFromBaseline, rankOffenders, violationsFromEslint,
   violationsFromPs, groupByPath, readReports, reportBody, newIssueBody, BASELINES, loadOffenders,
-  alreadyRecorded, fileViolations, sameReport,
+  alreadyRecorded, fileViolations, sameReport, report, isPowerShellRow, REFACTOR_LABEL, REPORT_TITLE,
 } from './complexity-tickets.mjs'
 
 const ROOT = '/repo'
@@ -248,4 +248,52 @@ test('t/965: a PR run on a different PR still reads and comments; a PR number be
 test('t/965: the job step passes no event override: the script reads the runner-provided GITHUB_EVENT_NAME (no ci.yml change needed)', () => {
   const script = readFileSync(new URL('./complexity-tickets.mjs', import.meta.url), 'utf8')
   assert.match(script, /env.GITHUB_EVENT_NAME === 'push'/)
+})
+
+// ── t/1570: the weekly report ignores PowerShell, and must not close open PowerShell issues ──
+function runReport(open) {
+  const repo = mkdtempSync(join(tmpdir(), 'cxr-'))
+  const put = (rel, obj) => { const f = join(repo, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, JSON.stringify(obj)) }
+  put('lib/eslint-rules/complexity-baseline.json', { __meta__: {}, 'src/a.ts': { max: 30, countOver: 2 }, 'src/b.ts': { max: 20, countOver: 1 } })
+  put('scripts/complexity-baseline.json', { __meta__: {}, 'x.ps1': { max: 99, countOver: 4 }, 'm.psm1': { max: 50, countOver: 1 } })
+  const writes = []
+  const run = args => {
+    const i = args.indexOf('--input')
+    if (i >= 0) writes.push({ method: args[args.indexOf('-X') + 1], path: args.find(a => a.startsWith('repos/')), payload: JSON.parse(readFileSync(args[i + 1], 'utf-8')) })
+    if (args.includes(`labels=${REFACTOR_LABEL}`)) return open.map(x => JSON.stringify(x)).join('\n')
+    return ''
+  }
+  const origLog = console.log
+  console.log = () => {}
+  try { report({ repoRoot: repo, top: 1, dryRun: false, run }) } finally { console.log = origLog; rmSync(repo, { recursive: true, force: true }) }
+  return writes
+}
+
+test('t/1570: PowerShell predicate matches the language and the extensions', () => {
+  assert.equal(isPowerShellRow({ lang: 'PowerShell', path: 'scripts/x' }), true)
+  assert.equal(isPowerShellRow({ lang: 'TypeScript', path: 'a/b.PSM1' }), true)
+  assert.equal(isPowerShellRow({ lang: 'TypeScript', path: 'a/b.ts' }), false)
+})
+
+test('t/1570: the report body has no PowerShell rows and says so; the TypeScript top-N is unchanged', () => {
+  const writes = runReport([])
+  const created = writes.find(w => w.method === 'POST' && /\/issues$/.test(w.path) && w.payload.title === REPORT_TITLE)
+  assert.ok(created, 'the report issue is created')
+  const body = created.payload.body
+  assert.doesNotMatch(body, /PowerShell: top|x\.ps1|m\.psm1|scripts\//)
+  assert.match(body, /\*\*2\*\* files over threshold: taxonomy-editor 2\. PowerShell excluded/)
+  assert.match(body, /### TypeScript: top 1 of 2[\s\S]*`taxonomy-editor\/src\/a\.ts`/)
+  assert.doesNotMatch(body, /b\.ts/)
+})
+
+test('t/1570: an open PowerShell refactor issue stays open; a resolved TypeScript one still closes', () => {
+  const writes = runReport([
+    { number: 1, title: issueTitle('scripts/x.ps1') },
+    { number: 2, title: issueTitle('scripts/m.psm1') },
+    { number: 3, title: issueTitle('taxonomy-editor/src/gone.ts') },
+    { number: 4, title: issueTitle('scripts/resolved.ps1') },
+    { number: 5, title: issueTitle('taxonomy-editor/src/a.ts') },
+  ])
+  const closed = writes.filter(w => w.method === 'PATCH' && w.payload.state === 'closed').map(w => Number(w.path.match(/issues\/(\d+)/)[1]))
+  assert.deepEqual(closed.sort(), [3, 4], 'baselined PS issues (1, 2) and the still-offending TS issue (5) stay open; files that left every baseline close')
 })

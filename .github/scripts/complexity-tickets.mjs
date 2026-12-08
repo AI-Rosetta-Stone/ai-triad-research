@@ -73,6 +73,11 @@ export function loadOffenders(repoRoot, baselines = BASELINES) {
   return rows
 }
 
+/** t/1570: PowerShell rows (a PowerShell baseline, or any .ps1/.psm1 path) are left out of the weekly report. */
+export function isPowerShellRow(r) {
+  return r.lang === 'PowerShell' || /\.(ps1|psm1)$/i.test(r.path)
+}
+
 export function rankOffenders(rows) {
   return [...rows].sort((a, b) => b.max - a.max || b.countOver - a.countOver || a.path.localeCompare(b.path))
 }
@@ -192,7 +197,7 @@ export function sameReport(a, b) {
   return norm(a) === norm(b)
 }
 
-export function reportBody(rows, { top, refactorIssues, date }) {
+export function reportBody(rows, { top, refactorIssues, date, powerShellExcluded = false }) {
   const issueFor = new Map(refactorIssues.map(i => [pathFromTitle(i.title), i.number]))
   const byArea = new Map()
   for (const r of rows) {
@@ -216,7 +221,7 @@ export function reportBody(rows, { top, refactorIssues, date }) {
   const lines = [
     `Weekly snapshot of every file over the complexity threshold (15), from the baselines on main. Updated ${date}.`,
     '',
-    `**${rows.length}** files over threshold: ${[...byArea].map(([a, n]) => `${a} ${n}`).join(', ')}.`,
+    `**${rows.length}** files over threshold: ${[...byArea].map(([a, n]) => `${a} ${n}`).join(', ')}.${powerShellExcluded ? ' PowerShell excluded (its ratchet still blocks regressions).' : ''}`,
     '',
     ...tables,
     `Pick from the top. Open \`${REFACTOR_LABEL}\` issues (filed when a PR trips the budget) are linked;`,
@@ -351,12 +356,15 @@ export function fileViolations({ dir, repoRoot, dryRun, run }) {
 }
 
 export function report({ repoRoot, top, dryRun, run }) {
-  const rows = loadOffenders(repoRoot)
+  const allRows = loadOffenders(repoRoot)
+  // t/1570: the report lists TypeScript only, but the close step still runs against the FULL
+  // baseline set, so an open PowerShell refactor issue stays open while its file is baselined.
+  const rows = allRows.filter(r => !isPowerShellRow(r))
   const gh = makeGh(dryRun, run)
   gh.ensureLabel(REPORT_LABEL, '5319E7', 'Weekly complexity-budget offender report')
   gh.ensureLabel(REFACTOR_LABEL, 'D93F0B', 'File is over its complexity budget; refactor it below baseline')
 
-  const offenderPaths = new Set(rows.map(r => r.path))
+  const offenderPaths = new Set(allRows.map(r => r.path))
   const refactorIssues = gh.list(REFACTOR_LABEL)
   for (const i of refactorIssues) {
     const path = pathFromTitle(i.title)
@@ -365,9 +373,10 @@ export function report({ repoRoot, top, dryRun, run }) {
       console.log(`${path}: closed #${i.number}`)
     }
   }
-  const stillOpen = refactorIssues.filter(i => offenderPaths.has(pathFromTitle(i.title)))
+  const reportPaths = new Set(rows.map(r => r.path))
+  const stillOpen = refactorIssues.filter(i => reportPaths.has(pathFromTitle(i.title)))
 
-  const body = reportBody(rows, { top, refactorIssues: stillOpen, date: new Date().toISOString().slice(0, 10) })
+  const body = reportBody(rows, { top, refactorIssues: stillOpen, date: new Date().toISOString().slice(0, 10), powerShellExcluded: true })
   const [existing] = gh.list(REPORT_LABEL, true)
   // t/892: skip the PATCH when nothing but the date line changed
   if (existing && sameReport(existing.body, body)) console.log(`Report: #${existing.number} already current; not rewriting`)
