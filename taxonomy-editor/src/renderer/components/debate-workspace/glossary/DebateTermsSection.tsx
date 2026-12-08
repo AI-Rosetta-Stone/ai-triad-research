@@ -26,10 +26,10 @@ function WhereLinks({ turns }: { turns: readonly number[] }) {
   return (
     <>
       {runs.map((r, i) => (
-        <span key={r.start}>
-          {i > 0 && ', '}
+        <span key={r.start} className="glossary-turn-item">
           <TurnButton turn={r.start} />
           {r.end !== r.start && <>{r.end === r.start + 1 ? ', ' : '-'}<TurnButton turn={r.end} /></>}
+          {i < runs.length - 1 && ', '}
         </span>
       ))}
       {more > 0 && <span className="glossary-muted"> +{more} more</span>}
