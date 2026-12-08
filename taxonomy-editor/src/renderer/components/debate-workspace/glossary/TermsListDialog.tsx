@@ -4,10 +4,11 @@
 // t/1532 (docs/ux/debate-glossary.md §6): the admin's Terms list for one debate. Edit opens the editor; Hide/Show toggles
 // `suppressed` on the admin layer.
 
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDialog } from '../../shared/useDialog';
 import { useGlossary } from './GlossaryContext';
+import { glossaryBridge } from './glossaryBridge';
 import { formatTurns, mapSaveError, sourceLabel } from './editorLogic';
 import { normTerm } from './matcher';
 import type { DebateGlossaryEntry } from './types';
@@ -26,6 +27,18 @@ export function termRows(generated: readonly DebateGlossaryEntry[], admin: reado
   for (const a of admin) rows.push({ entry: a, hidden: a.suppressed === true, generatedIsHidden: false });
   const first = (r: TermRow) => r.entry.first_turn ?? (r.entry.source_turns.length ? Math.min(...r.entry.source_turns) : Number.MAX_SAFE_INTEGER);
   return rows.sort((a, b) => first(a) - first(b) || a.entry.term.localeCompare(b.entry.term));
+}
+
+/** The linked entity's name (spec §6), the ref until it loads or when it no longer resolves. */
+function EntityName({ entityRef }: { entityRef: string | undefined }) {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    if (!entityRef) return;
+    let live = true;
+    void glossaryBridge()?.entityName(entityRef).then(n => { if (live) setName(n); });
+    return () => { live = false; };
+  }, [entityRef]);
+  return <>{name ?? entityRef ?? ''}</>;
 }
 
 export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
@@ -77,12 +90,14 @@ export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
                   <tr key={r.entry.id} className={r.hidden ? 'glossary-terms-row-hidden' : undefined}>
                     <td>{r.entry.term}{r.hidden && <span className="glossary-hidden-tag">Hidden</span>}
                       {r.entry.aliases.length > 0 && <div className="glossary-muted">{r.entry.aliases.join(', ')}</div>}</td>
-                    <td>{r.entry.kind === 'entity' ? `Entity: ${r.entry.entity_ref ?? ''}` : 'Definition'}</td>
+                    <td>{r.entry.kind === 'entity' ? <>Entity: <EntityName entityRef={r.entry.entity_ref} /></> : 'Definition'}</td>
                     <td>{sourceLabel(r.entry)}</td>
                     <td>{formatTurns(r.entry.source_turns)}</td>
-                    <td className="glossary-terms-actions">
-                      <button type="button" className="glossary-link" onClick={() => onEdit(r.entry)}>Edit</button>
-                      <button type="button" className="glossary-link" onClick={() => void toggleHidden(r)}>{r.hidden ? 'Show' : 'Hide'}</button>
+                    <td>
+                      <div className="glossary-terms-actions-row">
+                        <button type="button" className="glossary-link" onClick={() => onEdit(r.entry)}>Edit</button>
+                        <button type="button" className="glossary-link" onClick={() => void toggleHidden(r)}>{r.hidden ? 'Show' : 'Hide'}</button>
+                      </div>
                     </td>
                   </tr>
                 ))}

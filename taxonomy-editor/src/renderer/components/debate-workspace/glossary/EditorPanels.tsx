@@ -4,7 +4,7 @@
 // t/1532 (docs/ux/debate-glossary.md §5): the panels of the Define-this-term editor. Presentational; state lives in the dialog.
 // Everything user-written is a React text child, never HTML.
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { SimilarEntity } from './glossaryBridge';
 import type { DraftState, SearchState } from './useTermEditor';
 import { countWords, GLOSSARY_LIMITS } from './types';
@@ -39,12 +39,17 @@ export function AliasField({ aliases, onChange }: { aliases: string[]; onChange:
   );
 }
 
-export function ChoiceRadios({ choice, onChoose }: { choice: EditorForm['choice']; onChoose: (c: EditorForm['choice']) => void }) {
+/** The two ways to define a term; the chosen way's panel is nested under its radio (Design t/1532#6). */
+export function ChoiceRadios({ choice, onChoose, entityPanel, textPanel }: {
+  choice: EditorForm['choice']; onChoose: (c: EditorForm['choice']) => void; entityPanel: ReactNode; textPanel: ReactNode;
+}) {
   return (
     <fieldset className="glossary-field">
       <legend>How to define it</legend>
       <label><input type="radio" name="glossary-choice" checked={choice === 'entity'} onChange={() => onChoose('entity')} /> Link to an existing entity</label>
+      {choice === 'entity' && <div className="glossary-nested">{entityPanel}</div>}
       <label><input type="radio" name="glossary-choice" checked={choice === 'text'} onChange={() => onChoose('text')} /> Write a definition</label>
+      {choice === 'text' && <div className="glossary-nested">{textPanel}</div>}
     </fieldset>
   );
 }

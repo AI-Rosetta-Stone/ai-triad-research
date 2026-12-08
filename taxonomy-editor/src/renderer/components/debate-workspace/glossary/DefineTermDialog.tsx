@@ -96,7 +96,6 @@ function TermField({ inputRef, value, error, onChange }: { inputRef: RefObject<H
 function EditorTail(p: {
   turns: number[]; form: EditorForm; entity: SimilarEntity | undefined; existing?: DebateGlossaryEntry; adminOverGenerated: boolean;
   confirm: Confirm; failure: SaveFailure | null; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void; onReload: () => void;
-  saveDisabled: boolean; saving: boolean; onCancel: () => void; onSave: () => void;
 }) {
   const line = appearsInLine(p.turns);
   return (
@@ -108,11 +107,17 @@ function EditorTail(p: {
       {p.existing && <EditActions adminOverGenerated={p.adminOverGenerated} onAsk={p.onAsk} />}
       {p.confirm && <ConfirmLine confirm={p.confirm} onYes={() => p.onAnswer(true)} onNo={() => p.onAnswer(false)} />}
       {p.failure && <FailureLine failure={p.failure} onReload={p.onReload} />}
-      <div className="dialog-actions glossary-footer">
-        <button type="button" className="btn" onClick={p.onCancel}>Cancel</button>
-        <button type="button" className="btn btn-primary" disabled={p.saveDisabled} onClick={p.onSave}>{p.saving ? 'Saving…' : 'Save'}</button>
-      </div>
     </>
+  );
+}
+
+/** Outside the scrolling body, so it never covers the preview (Design t/1532#6). */
+function EditorFooter({ disabled, saving, onCancel, onSave }: { disabled: boolean; saving: boolean; onCancel: () => void; onSave: () => void }) {
+  return (
+    <div className="dialog-actions glossary-footer">
+      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn btn-primary" disabled={disabled} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</button>
+    </div>
   );
 }
 
@@ -148,27 +153,29 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
     <div className="dialog-overlay" onClick={requestClose}>
       <div ref={dialogRef} className="dialog glossary-dialog" role="dialog" aria-modal aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h3 id={titleId}>{existing ? 'Edit term' : 'Define this term'}</h3>
+        <div className="glossary-dialog-body">
         <p className="glossary-muted">{introLine(glossary, form, existing)}</p>
         {!canEdit && <p role="alert" className="glossary-error">Glossary editing is not available in this build.</p>}
 
         <TermField inputRef={termRef} value={form.term} error={fieldError('term')} onChange={(term) => setForm(f => ({ ...f, term }))} />
 
         <AliasField aliases={form.aliases} onChange={(aliases) => setForm(f => ({ ...f, aliases }))} />
-        <ChoiceRadios choice={form.choice} onChoose={choose} />
-
-        {form.choice === 'entity' ? (
-          <EntityPanel search={search} candidates={candidates} selected={form.entityRef} defaultQuery={form.term}
-            onSelect={(ref) => { choseByHand.current = true; setForm(f => ({ ...f, entityRef: ref })); }}
-            onSearch={(q) => void runSearch(q)} onWrite={() => choose('text')} />
-        ) : (
-          <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
-            onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
-            onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
-        )}
+        <ChoiceRadios choice={form.choice} onChoose={choose}
+          entityPanel={(
+            <EntityPanel search={search} candidates={candidates} selected={form.entityRef} defaultQuery={form.term}
+              onSelect={(ref) => { choseByHand.current = true; setForm(f => ({ ...f, entityRef: ref })); }}
+              onSearch={(q) => void runSearch(q)} onWrite={() => choose('text')} />
+          )}
+          textPanel={(
+            <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
+              onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
+              onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
+          )} />
 
         <EditorTail turns={turns} form={form} entity={candidates.find(c => c.ref === form.entityRef)} existing={existing} adminOverGenerated={adminOverGenerated}
-          confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))}
-          saveDisabled={!canEdit || !!problem || saving || failure?.kind === 'forbidden'} saving={saving} onCancel={requestClose} onSave={() => void save()} />
+          confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))} />
+        </div>
+        <EditorFooter disabled={!canEdit || !!problem || saving || failure?.kind === 'forbidden'} saving={saving} onCancel={requestClose} onSave={() => void save()} />
       </div>
     </div>
   );

@@ -15,6 +15,8 @@ export interface GlossaryBridge {
   saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string): Promise<{ newVersion: string }>;
   draftGlossaryDefinition(debateId: string, req: { term: string; turns?: number[] }): Promise<{ definition: string; source_turns: number[]; model?: string; prompt_version?: string }>;
   findSimilarEntities(query: string): Promise<SimilarEntity[]>;
+  /** The linked entity's name for the Terms list; null when it does not resolve. Never throws. */
+  entityName(ref: string): Promise<string | null>;
 }
 
 const bridge: GlossaryBridge = {
@@ -34,6 +36,12 @@ const bridge: GlossaryBridge = {
       ref: c.ref, name: c.name, type: c.entity_type, description: c.description, score: c.score ?? (c.via === 'alias' ? 1 : 0),
       best: i === 0 && r.preselect,
     }));
+  },
+  async entityName(ref) {
+    try {
+      const d = await api.getEntity(ref);
+      return d.kind === 'entity' ? d.record.name : null;
+    } catch { /* the Terms list shows the ref instead; the card reports the failure itself */ return null; }
   },
 };
 

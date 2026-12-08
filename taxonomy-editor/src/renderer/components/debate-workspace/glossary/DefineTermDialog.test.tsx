@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { formatTurns, appearsInLine, validateForm, mapSaveError, wordTone, buildAdminEntry, entryId } from './editorLogic';
 import { DefineTermDialog } from './DefineTermDialog';
 import { GlossaryProvider } from './GlossaryContext';
-import { termRows } from './TermsListDialog';
+import { termRows, TermsListDialog } from './TermsListDialog';
 import type { DebateGlossaryEntry } from './types';
 
 const bridge = {
@@ -17,6 +17,7 @@ const bridge = {
   saveDebateGlossary: vi.fn(),
   draftGlossaryDefinition: vi.fn(),
   findSimilarEntities: vi.fn(),
+  entityName: vi.fn(),
 };
 vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
 
@@ -158,5 +159,37 @@ describe('DefineTermDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Hide' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(bridge.saveDebateGlossary.mock.calls[0][1].entries[0]).toMatchObject({ id: 'g-merged', origin: 'admin', suppressed: true });
+  });
+});
+
+describe('layout and names (Design t/1532#6)', () => {
+  it('nests the candidate list under the Link radio, before the Write radio', async () => {
+    bridge.findSimilarEntities.mockResolvedValue([{ ref: 'ent-1', name: 'One', type: 'organization', description: 'd', score: 0.9, best: true }]);
+    open('One');
+    const group = await screen.findByRole('radiogroup', { name: 'Similar entities' });
+    const nested = group.closest('.glossary-nested')!;
+    const link = screen.getByRole('radio', { name: 'Link to an existing entity' }).closest('label')!;
+    const write = screen.getByRole('radio', { name: 'Write a definition' }).closest('label')!;
+    expect(link.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nested.compareDocumentPosition(write) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('keeps the footer outside the scrolling body', async () => {
+    open('x');
+    await screen.findByText('Define this term');
+    const footer = document.querySelector('.glossary-footer')!;
+    expect(footer.closest('.glossary-dialog-body')).toBeNull();
+    expect(footer.parentElement?.classList.contains('glossary-dialog')).toBe(true);
+  });
+  it('shows the linked entity name in the Terms list, and Edit and Hide in separate controls', async () => {
+    bridge.entityName.mockResolvedValue('METR');
+    const ent: DebateGlossaryEntry = { ...gen, id: 'g-e', term: 'evals', kind: 'entity', definition: undefined, entity_ref: 'ent-355', origin: 'admin' };
+    render(
+      <GlossaryProvider debateId="d1" generated={[ent]} community={false}>
+        <TermsListDialog onClose={() => {}} onEdit={() => {}} onAdd={() => {}} onDone={() => {}} />
+      </GlossaryProvider>,
+    );
+    expect(await screen.findByText(/Entity:\s*METR/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit' }).nextElementSibling).toBe(screen.getByRole('button', { name: 'Hide' }));
+    expect(screen.getByRole('button', { name: 'Edit' }).parentElement?.classList.contains('glossary-terms-actions-row')).toBe(true);
   });
 });

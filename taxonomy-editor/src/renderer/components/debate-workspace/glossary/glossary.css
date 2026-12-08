@@ -6,11 +6,14 @@
   width: 560px;
   max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 2rem);
-  overflow-y: auto;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
+/* The body scrolls; the footer is a sibling, so the sticky-over-content overlap cannot happen. */
+.glossary-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; }
+.glossary-nested { margin: 4px 0 8px 22px; }
 
 .glossary-field { display: flex; flex-direction: column; gap: 4px; border: none; padding: 0; margin: 0; }
 .glossary-field input[type='text'], .glossary-dialog textarea {
@@ -65,7 +68,7 @@
 .glossary-card-term { display: block; }
 .glossary-card-body { margin: 4px 0 0; white-space: pre-wrap; }
 
-.glossary-footer { position: sticky; bottom: 0; padding-top: 8px; background: var(--bg-secondary); border-top: 1px solid var(--border-color); }
+.glossary-footer { flex: 0 0 auto; padding-top: 8px; border-top: 1px solid var(--border-color); }
 
 /* Terms list */
 .glossary-terms-dialog { width: 720px; max-width: calc(100vw - 2rem); max-height: calc(100vh - 2rem); display: flex; flex-direction: column; gap: 8px; }
@@ -75,7 +78,8 @@
 .glossary-terms-table th, .glossary-terms-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
 .glossary-terms-row-hidden { opacity: 0.6; }
 .glossary-hidden-tag { margin-left: 6px; font-size: var(--text-xs); color: var(--text-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 0 6px; }
-.glossary-terms-actions { display: flex; gap: 8px; }
+.glossary-terms-actions-row { display: flex; gap: 16px; }
+.glossary-terms-actions-row .glossary-link { min-height: 32px; }
 
 /* Floating action on a selection */
 .glossary-select-btn {
@@ -113,5 +117,9 @@
   .glossary-terms-table thead { display: none; }
   .glossary-terms-table tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
   .glossary-terms-table td { display: block; border: none; padding: 2px 8px; }
+  .glossary-terms-head { flex-wrap: wrap; }
+  .glossary-terms-head h3 { flex: 1 1 100%; }
+  .glossary-terms-actions-row { gap: 8px; }
+  .glossary-terms-actions-row .glossary-link { min-height: 44px; min-width: 44px; padding: 0 12px; }
   .glossary-clip { max-width: 100%; white-space: normal; }
 }
