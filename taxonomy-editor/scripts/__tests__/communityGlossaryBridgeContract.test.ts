@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+// Lives in scripts/__tests__, not src/server/__tests__: it spans the server and the renderer bridge, which dependency-cruiser's server-not-to-renderer rule forbids inside src/ (no exception added).
 // t/1531 (TL p/10#808, #809; Quality p/8#375): the web bridge's community glossary mapping is fed the REAL loadCommunityGlossary output, wrapped the way
 // routes/community.ts does ({ found: false } when null, { found: true, ...glossary } otherwise) and sent through JSON, not a hand-written stub. Pins the
 // number version, found:false, the termless suppression markers passed through, and that the hidden term stays out of what a reader gets.
@@ -10,7 +11,7 @@ const files = new Map<string, string>();
 const normalize = (p: string) => p.replace(/\\/g, '/');
 const failReads = new Set<string>();
 
-vi.mock('../storage/fileIO.js', () => ({
+vi.mock('../../src/server/storage/fileIO.js', () => ({
   getUserContentBackend: () => ({
     readFile: vi.fn(async (p: string) => {
       if ([...failReads].some(f => normalize(p).endsWith(f))) throw new Error('blob unreachable');
@@ -26,11 +27,11 @@ vi.mock('../storage/fileIO.js', () => ({
     if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe ${label}: ${id}`);
   },
 }));
-vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
-vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
+vi.mock('../../src/server/config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
+vi.mock('../../src/server/logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn() } } }));
 
-import { approveSubmission, listCommunityDebates } from '../community/community.js';
-import { loadCommunityGlossary } from '../community/communityGlossary.js';
+import { approveSubmission, listCommunityDebates } from '../../src/server/community/community.js';
+import { loadCommunityGlossary } from '../../src/server/community/communityGlossary.js';
 
 const PUBLIC = ['id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at'];
 const ENTRY = {
@@ -51,7 +52,7 @@ function publishedKey(communityId: string): string {
 }
 const BASE = { id: 'deb-gl', title: 'T', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', topic: { original: 'Q', final: 'Q' }, phase: 'debate', transcript: [] };
 
-import { fromCommunityGlossaryResponse } from '../../renderer/bridge/communityGlossary';
+import { fromCommunityGlossaryResponse } from '../../src/renderer/bridge/communityGlossary';
 
 /** routes/community.ts:206-208, verbatim in effect: the route's response body for a community debate's glossary. */
 async function routeBody(id: string): Promise<unknown> {
