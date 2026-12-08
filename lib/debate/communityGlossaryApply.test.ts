@@ -289,3 +289,17 @@ describe('apply: dry run', () => {
     fs.rmSync(base, { recursive: true, force: true });
   });
 });
+
+describe('apply: a fresh prior-bytes directory', () => {
+  it('is created (with its parents) before the first write, and holds the prior file and the records', async () => {
+    const s = makeStore({ a: { id: 'a' } });
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'cgf-'));
+    const priorDir = path.join(base, 'does', 'not', 'exist');
+    expect(fs.existsSync(priorDir)).toBe(false);
+    const rep = await applyGlossaries([entry('a')], [row('a', 'v1')], s.deps, { priorDir, allowTempPriorDir: true });
+    expect(rep.records[0].outcome).toBe('written');
+    expect(fs.existsSync(path.join(priorDir, 'a.prior.json'))).toBe(true);
+    expect(loadApplyRecords(priorDir)).toEqual(rep.records);
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+});
