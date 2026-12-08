@@ -669,6 +669,9 @@ interface CompactRowProps {
   sit?: boolean;
   detailOpen: boolean;
   onOpenDetail: (anchor: HTMLElement) => void;
+  /** t/1615: the explanation is open. The panel owns it (so Expand all / Collapse all can reach every row). */
+  expanded: boolean;
+  onToggleExpanded: () => void;
   /** t/1443: true = the explanation is a disclosure under the title line, closed by default (the debate Why tab);
    *  false = the t/1308 layout, the sentence always shown (Chat's own replies). */
   collapsible?: boolean;
@@ -680,12 +683,12 @@ interface CompactRowProps {
  *  collapsible, a caret button at the row's start toggles the explanation under the title line, closed by default and
  *  hidden while closed; the two actions never share a target. Rows toggle independently and are not remembered. */
 function CompactRow(p: CompactRowProps) {
-  const [expanded, setExpanded] = useState(false);
+  const { expanded } = p;
   const bodyId = useId();
   const disclosure = !!p.collapsible && !!p.relevance;
   const toggle = () => {
     if (expanded && p.detailOpen) p.onCloseDetail?.();
-    setExpanded(e => !e);
+    p.onToggleExpanded();
   };
   return (
     <div className={`debate-why-row${p.detailOpen ? ' debate-reasoning-item--open' : ''}${p.sit && p.detailOpen ? ' taxrefs-item-sit' : ''}${disclosure && expanded ? ' debate-why-row--open' : ''}`}>
@@ -720,26 +723,28 @@ function CompactRow(p: CompactRowProps) {
   );
 }
 
-/** A group heading line (t/778, t/1308), used where the groups are not collapsible. */
-function WhyHeading({ label }: { label: string }) {
+/** A group heading line (t/778, t/1308), used where the groups are not collapsible. `action` sits at its right end (t/1615). */
+function WhyHeading({ label, action }: { label: string; action?: React.ReactNode }) {
   return (
     <div className="debate-why-head">
       <span className="taxrefs-bdi-group-label">{label}</span>
+      {action}
     </div>
   );
 }
 
 /** t/1443 (PI, Design t/1443#2; amends t/1369): a Why group (BDI, Situations, Policy actions) is a plain, always-open
  *  heading with its count ('BDI (4)'): no caret, no preview line. What collapses is each ROW (CompactRow). */
-function WhyGroup({ ariaLabel, className, plainLabel, children }: {
+function WhyGroup({ ariaLabel, className, plainLabel, action, children }: {
   ariaLabel: string;
   className: string;
   plainLabel: string;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className={className} role="group" aria-label={ariaLabel}>
-      <WhyHeading label={plainLabel} />
+      <WhyHeading label={plainLabel} action={action} />
       {children}
     </div>
   );
@@ -751,9 +756,16 @@ interface OpenNode { id: string; anchor: HTMLElement }
 interface CompactListProps {
   open: OpenNode | null;
   openNode: (nodeId: string, anchor: HTMLElement) => void;
+  /** t/1615: which rows' explanations are open, by row key, and the toggle. */
+  openRows: ReadonlySet<string>;
+  toggleRow: (key: string) => void;
 }
 
-function CompactBdiRef({ taxRef, open, openNode, closeNode, collapsible }: CompactListProps & { taxRef: TaxonomyRef; closeNode: () => void; collapsible: boolean }) {
+/** Row keys: a taxonomy node is its id; a policy action is its id and position (the same action can repeat). */
+const taxRowKey = (nodeId: string): string => `n:${nodeId}`;
+const polRowKey = (id: string, i: number): string => `p:${id}:${i}`;
+
+function CompactBdiRef({ taxRef, open, openNode, closeNode, collapsible, openRows, toggleRow }: CompactListProps & { taxRef: TaxonomyRef; closeNode: () => void; collapsible: boolean }) {
   const { text, missing } = useCompactLabel(taxRef);
   const { colorVar } = nodeIdToTab(taxRef.node_id);
   return (
@@ -762,32 +774,64 @@ function CompactBdiRef({ taxRef, open, openNode, closeNode, collapsible }: Compa
       sit={taxRef.node_id.startsWith('sit-')}
       detailOpen={open?.id === taxRef.node_id} onOpenDetail={anchor => openNode(taxRef.node_id, anchor)}
       collapsible={collapsible} onCloseDetail={closeNode}
+      expanded={openRows.has(taxRowKey(taxRef.node_id))} onToggleExpanded={() => toggleRow(taxRowKey(taxRef.node_id))}
     />
   );
 }
 
-function CompactPolicyRefs({ polRefs, open, openNode, closeNode, collapsible }: CompactListProps & { polRefs: PolicyRefEntry[]; closeNode: () => void; collapsible: boolean }) {
+function CompactPolicyRefs({ polRefs, open, openNode, closeNode, collapsible, openRows, toggleRow, action }: CompactListProps & { polRefs: PolicyRefEntry[]; closeNode: () => void; collapsible: boolean; action?: React.ReactNode }) {
   const resolved = polRefs.map(resolvePolRef);
   return (
     <WhyGroup
       className="taxrefs-policy-refs"
       ariaLabel={`Policy actions, ${polRefs.length} ${polRefs.length === 1 ? 'action' : 'actions'}`}
       plainLabel={`Policy actions (${polRefs.length})`}
+      action={action}
     >
       {resolved.map(({ id, relevance }, i) => (
         <CompactRow
           key={`${id}-${i}`} id={id} label={getPolicyAction(id)} relevance={relevance ?? "Policy action referenced by this debater's argument"} sit
           detailOpen={open?.id === id} onOpenDetail={anchor => openNode(id, anchor)}
           collapsible={collapsible} onCloseDetail={closeNode}
+          expanded={openRows.has(polRowKey(id, i))} onToggleExpanded={() => toggleRow(polRowKey(id, i))}
         />
       ))}
     </WhyGroup>
   );
 }
 
+/** t/1615 (PI; Design t/1615): which rows' explanations are open, lifted to the panel, and the one 'Expand all' / 'Collapse all' control that
+ *  reaches every group. It reads 'Collapse all' only when every row is open, shows only with two or more rows, and a collapse closes a popup
+ *  opened from a row the same way that row's own toggle does (the t/1369 rule). */
+function useExpandAll({ refs, polRefs, open, closeNode, listId, collapsible }: {
+  refs: TaxonomyRef[]; polRefs: PolicyRefEntry[]; open: OpenNode | null; closeNode: () => void; listId: string; collapsible: boolean;
+}): { openRows: ReadonlySet<string>; toggleRow: (key: string) => void; expandAction: React.ReactNode } {
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleRow = useCallback((key: string) => setOpenRows(prev => { const n = new Set(prev); if (n.has(key)) n.delete(key); else n.add(key); return n; }), []);
+  // Only a row with an explanation has a disclosure; policy rows always do (a default sentence stands in).
+  const rowKeys = useMemo(() => [
+    ...refs.filter(r => !!r.relevance).map(r => taxRowKey(r.node_id)),
+    ...polRefs.map((p, i) => polRowKey(resolvePolRef(p).id, i)),
+  ], [refs, polRefs]);
+  const allOpen = rowKeys.length > 0 && rowKeys.every(k => openRows.has(k));
+  const toggleAll = () => {
+    if (allOpen) {
+      // The open popup's row is among the expanded ones: closing it with the row's explanation matches the row's own toggle.
+      if (open) closeNode();
+      setOpenRows(new Set());
+    } else {
+      setOpenRows(new Set(rowKeys));
+    }
+  };
+  const expandAction = collapsible && rowKeys.length >= 2
+    ? <button type="button" className="debate-why-expand-all" aria-controls={listId} onClick={toggleAll}>{allOpen ? 'Collapse all' : 'Expand all'}</button>
+    : undefined;
+  return { openRows, toggleRow, expandAction };
+}
+
 /** t/778 §1: Desires, Intentions and Beliefs run as one list with no group headings (the id
  *  carries the category). Situations and policy actions keep theirs, as they are not BDI. */
-function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId, collapsible }: CompactListProps & {
+function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId, collapsible }: Omit<CompactListProps, 'openRows' | 'toggleRow'> & {
   collapsible: boolean;
   refs: TaxonomyRef[];
   polRefs: PolicyRefEntry[];
@@ -797,20 +841,23 @@ function CompactBdiBody({ refs, polRefs, open, openNode, closeNode, listId, coll
   const groups = useMemo(() => groupRefsByBdi(refs), [refs]);
   const bdiRefs = groups.filter(g => g.key !== 'situations').flatMap(g => g.refs);
   const sitRefs = groups.find(g => g.key === 'situations')?.refs ?? [];
-  const row = (taxRef: TaxonomyRef) => <CompactBdiRef key={taxRef.node_id} taxRef={taxRef} open={open} openNode={openNode} closeNode={closeNode} collapsible={collapsible} />;
+  const { openRows, toggleRow, expandAction } = useExpandAll({ refs, polRefs, open, closeNode, listId, collapsible });
+  const row = (taxRef: TaxonomyRef) => <CompactBdiRef key={taxRef.node_id} taxRef={taxRef} open={open} openNode={openNode} closeNode={closeNode} collapsible={collapsible} openRows={openRows} toggleRow={toggleRow} />;
+  // The control sits on the first group's heading line, whichever group that is.
+  const firstGroup = bdiRefs.length > 0 ? 'bdi' : sitRefs.length > 0 ? 'sit' : 'pol';
   return (
     <div className="debate-reasoning-section-body" id={listId}>
       {bdiRefs.length > 0 && (
-        <WhyGroup className="taxrefs-bdi-group" ariaLabel="BDI nodes" plainLabel={`BDI (${bdiRefs.length})`}>
+        <WhyGroup className="taxrefs-bdi-group" ariaLabel="BDI nodes" plainLabel={`BDI (${bdiRefs.length})`} action={firstGroup === 'bdi' ? expandAction : undefined}>
           {bdiRefs.map(row)}
         </WhyGroup>
       )}
       {sitRefs.length > 0 && (
-        <WhyGroup className="taxrefs-bdi-group" ariaLabel={`Situations, ${sitRefs.length} node${sitRefs.length === 1 ? '' : 's'}`} plainLabel={`Situations (${sitRefs.length})`}>
+        <WhyGroup className="taxrefs-bdi-group" ariaLabel={`Situations, ${sitRefs.length} node${sitRefs.length === 1 ? '' : 's'}`} plainLabel={`Situations (${sitRefs.length})`} action={firstGroup === 'sit' ? expandAction : undefined}>
           {sitRefs.map(row)}
         </WhyGroup>
       )}
-      {polRefs.length > 0 && <CompactPolicyRefs polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} collapsible={collapsible} />}
+      {polRefs.length > 0 && <CompactPolicyRefs polRefs={polRefs} open={open} openNode={openNode} closeNode={closeNode} collapsible={collapsible} openRows={openRows} toggleRow={toggleRow} action={firstGroup === 'pol' ? expandAction : undefined} />}
       {open && <WhyNodePopover key={open.id} nodeId={open.id} anchor={open.anchor} onClose={closeNode} />}
     </div>
   );

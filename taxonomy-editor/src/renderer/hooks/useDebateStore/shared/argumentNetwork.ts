@@ -44,6 +44,7 @@ import { pushWarning, recordDiagnostic } from './diagnostics';
 import { getConfiguredModel } from './modelConfig';
 import { buildFactCheckPrompt } from './prompts';
 import { phaseGuardedSet } from './generation';
+import { recomputeAnStrengths, refreshAnStrengths } from './anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRetry'; // t/916: short-429 retry
 import { skipForAnonymous } from '../../../utils/anonRouteGate';
 
@@ -709,19 +710,9 @@ async function runPostExtractionAnalytics(get: () => any, set: (partial: any) =>
       const patches: Partial<typeof baseDebate> = {};
 
       // 1. QBAF strength propagation — computed ONCE, reused by convergence signals and GC
-      const qNodes: QbafNode[] = an.nodes.map((n: ArgumentNetworkNode) => ({ id: n.id, base_strength: n.base_strength ?? 0.5 }));
-      const qEdges: QbafEdge[] = an.edges.map((e: ArgumentNetworkEdge) => ({
-        source: e.source, target: e.target,
-        type: e.type as 'attacks' | 'supports',
-        weight: e.weight ?? 0.5,
-        attack_type: e.attack_type,
-      }));
-      const qbafResult = computeQbafStrengths(qNodes, qEdges);
-      getGlobalRecorder()?.record({ type: 'an.qbaf', component: 'qbaf', level: 'info', debate_id: baseDebate.id, turn_id: entryId, message: `QBAF propagation: ${qbafResult.iterations} iterations`, data: { iterations: qbafResult.iterations, converged: qbafResult.converged, node_count: qNodes.length } });
-      let currentNodes = an.nodes.map((n: ArgumentNetworkNode) => ({
-        ...n,
-        computed_strength: qbafResult.strengths.get(n.id) ?? n.computed_strength,
-      }));
+      const { nodes: recomputedNodes, qbaf: qbafResult } = recomputeAnStrengths(baseDebate)!;
+      getGlobalRecorder()?.record({ type: 'an.qbaf', component: 'qbaf', level: 'info', debate_id: baseDebate.id, turn_id: entryId, message: `QBAF propagation: ${qbafResult.iterations} iterations`, data: { iterations: qbafResult.iterations, converged: qbafResult.converged, node_count: recomputedNodes.length } });
+      let currentNodes = recomputedNodes;
       let currentEdges = an.edges;
 
       // 2. Convergence tracker
@@ -1071,7 +1062,7 @@ export async function runInlineFactCheck(newNodes: NewAnNode[], get: () => any, 
         pNode.verification_status = 'pending';
       }
     }
-    void factCheckMutated; // preserved for future use
+    if (factCheckMutated) refreshAnStrengths(get, set, 'inline'); // t/1634: strengths follow the verdict at once
 }
 
 

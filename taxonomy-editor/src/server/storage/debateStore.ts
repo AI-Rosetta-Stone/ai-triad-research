@@ -783,7 +783,8 @@ export async function loadDebateGlossary(debateId: string, opts: { forAdmin: boo
   return readGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, opts);
 }
 
-export async function saveDebateGlossary(debateId: string, data: unknown, opts: GlossaryWriteOpts): Promise<{ newVersion: number }> {
+/** Returns the stamped file it wrote (the same object, in both branches), so a route needs no read-back that could fail after the write landed or be a later writer's file (t/1606). */
+export async function saveDebateGlossary(debateId: string, data: unknown, opts: GlossaryWriteOpts): Promise<{ newVersion: number; glossary: GlossaryFile }> {
   assertSafeId(debateId, 'debate id');
   if (isAnonymousUser()) {
     const a = getAnonStore();
@@ -795,11 +796,11 @@ export async function saveDebateGlossary(debateId: string, data: unknown, opts: 
     const currentVersion = stored?._saveVersion ?? 0;
     if (opts.expectedVersion !== currentVersion) throw debateVersionConflict(debateId, stored ? currentVersion : null);
     const newVersion = currentVersion + 1;
-    await a.store.saveDebateGlossary(a.sessionId, debateId, { ...stampAudit(stored, checked.glossary, opts.actor, nowIso), _saveVersion: newVersion });
-    return { newVersion };
+    const glossary: GlossaryFile = { ...stampAudit(stored, checked.glossary, opts.actor, nowIso), _saveVersion: newVersion };
+    await a.store.saveDebateGlossary(a.sessionId, debateId, glossary);
+    return { newVersion, glossary };
   }
-  const { newVersion } = await writeGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, data, opts);
-  return { newVersion };
+  return writeGlossaryFile(getUserContentBackend(), getDebatesDir(), debateId, data, opts);
 }
 
 // ── Chat sessions ──

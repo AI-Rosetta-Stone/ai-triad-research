@@ -6,7 +6,10 @@
 // Uses the real lib/ai-client estimateCost over a fake registry; Debate Engine's numbers (t/1527#4): synthesis.glossary runs
 // gemini-3.6-flash at $0.75 in / $3.75 out per 1M tokens, doubling on 2027-01-01.
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+const warnMock = vi.hoisted(() => vi.fn());
+vi.mock('../logger.js', () => ({ log: { api: { warn: warnMock, info: vi.fn(), error: vi.fn() } } }));
 import { glossaryPriceFrom, GLOSSARY_USAGE_ID, type GlossaryPriceSources } from '../ai/glossaryDraftPrice.js';
 import type { ModelRegistry } from '../../../../lib/ai-client/registry.js';
 
@@ -16,6 +19,7 @@ const registryAt = (inputPer1M: number, outputPer1M: number): ModelRegistry => (
 } as unknown as ModelRegistry);
 
 let current = registryAt(0.75, 3.75);
+beforeEach(() => warnMock.mockClear());
 const sources: GlossaryPriceSources = {
   modelFor: async (usageId) => { if (usageId !== GLOSSARY_USAGE_ID) throw new Error('unknown usage'); return 'gemini-3.6-flash'; },
   registry: async () => current,
@@ -62,6 +66,26 @@ describe('glossaryPriceFrom (t/1529, p/16#833)', () => {
     expect(await price.costMicroUsd(usage, 'mystery-model', 26_610)).toBe(26_610); // the reservation is larger
     expect(await price.costMicroUsd(usage, 'mystery-model', 500)).toBe(1125); // the usage id price is larger
     expect(await price.costMicroUsd(usage, 'mystery-model', Number.NaN)).toBe(1125);
+  });
+
+  it('the reservation floor is used only when it is a finite positive number, and is rounded DOWN to a whole micro-dollar (t/1571, Quality survivors)', async () => {
+    current = registryAt(0.75, 3.75);
+    const price = glossaryPriceFrom(sources);
+    const usage = { inputTokens: 1000, outputTokens: 100 }; // 1125 at the usage id model
+    for (const bad of [Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, Number.NaN, 0, -5, -26_610]) {
+      expect(await price.costMicroUsd(usage, 'mystery-model', bad)).toBe(1125);
+    }
+    expect(await price.costMicroUsd(usage, 'mystery-model', 26_610.9)).toBe(26_610); // whole micro-dollars, never 26610.9
+  });
+
+  it('the WARN for an unpriced served model carries the floor that applies', async () => {
+    current = registryAt(0.75, 3.75);
+    await glossaryPriceFrom(sources).costMicroUsd({ inputTokens: 1000, outputTokens: 100 }, 'mystery-model', 26_610);
+    const [fields] = warnMock.mock.calls[0];
+    expect(fields).toMatchObject({ component: 'glossary-price', servedModel: 'mystery-model', floorMicroUsd: 26_610 });
+    warnMock.mockClear();
+    await glossaryPriceFrom(sources).costMicroUsd({ inputTokens: 1000, outputTokens: 100 }, 'mystery-model', Number.NaN);
+    expect(warnMock.mock.calls[0][0].floorMicroUsd).toBe(0);
   });
 
   it('the reservation floor applies ONLY to an unpriced served model: a priced one, or none, settles at its own price', async () => {

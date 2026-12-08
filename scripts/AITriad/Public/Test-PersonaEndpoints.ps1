@@ -100,11 +100,19 @@ function Test-PersonaEndpoints {
     # Body shapes are minimal smoke payloads; we only care about the auth-gate
     # response, not the success-path data path.
     $Endpoints = @(
+        # t/1630: the AI rows prove the auth gate WITHOUT doing the work (a real model call timed out the prod deploy
+        # gate and spends the free pool on every deploy). Probe = 'handler': a request the HANDLER refuses before any
+        # provider call counts as access, because it got past the anonymous gate (which answers 401 no_session or
+        # 403 anon_route_blocked with X-Auth-Reason). A 2xx would mean the call ran, so it counts too.
+        #  - /api/ai/generate: search:true + debateId makes a free-pool caller hit enforceFreePoolSearchBlock (403 reason
+        #    free_pool_search_blocked, routes/freePoolSearchBlock.ts, before any key or provider call; or 403
+        #    anon_debates_disabled from enforceAnonDebateGate first). The handler has no 400 for a missing prompt.
+        #  - /api/embeddings/compute: texts:[1] gives 400 INVALID_EMBEDDING_INPUT before any compute (routes/ai.ts).
         @{ Method = 'POST'; Path = '/api/ai/generate';                            Cat = 'AI';
-           Body = @{ prompt = 'noop'; maxTokens = 1 };
+           Body = @{ prompt = 'noop'; search = $true; debateId = 'persona-matrix' }; Probe = 'handler';
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
         @{ Method = 'POST'; Path = '/api/embeddings/compute';                     Cat = 'AI';
-           Body = @{ texts = @('noop') };
+           Body = @{ texts = @(1) }; Probe = 'handler';
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
         @{ Method = 'GET';  Path = '/api/flight-recorder/download-merged/none';   Cat = 'Debug';
            Body = $null;
@@ -142,12 +150,24 @@ function Test-PersonaEndpoints {
         $AnonSession = $null
         $MintFailure = $null
         if ($Pers -eq 'anonymous') {
-            $AnonSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
-            $Mint = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/anonymous' -Method POST -Body @{} `
-                -Session $AnonSession -TimeoutSec $TimeoutSec -AcceptableStatusCodes @(200)
+            # t/1630 (TL p/37#891): the pre-traffic prod revision is freshly started, so the mint alone tolerates a cold
+            # start: a 30 s timeout and ONE retry on status 0 or 5xx only (a 4xx is an answer, never retried), with a WARN
+            # naming the attempt. Both attempts failing is still the FAIL of every anonymous cell. The matrix rows get no retries.
+            $MintTimeout = [Math]::Max($TimeoutSec, 30)
+            $MintAttempt = 0
+            do {
+                $MintAttempt++
+                $AnonSession = [Microsoft.PowerShell.Commands.WebRequestSession]::new()
+                $Mint = Invoke-RemoteCheck -BaseUrl $BaseUrl -Path '/api/auth/anonymous' -Method POST -Body @{} `
+                    -Session $AnonSession -TimeoutSec $MintTimeout -AcceptableStatusCodes @(200)
+                $Retry = ($MintAttempt -lt 2) -and ($Mint.StatusCode -eq 0 -or $Mint.StatusCode -ge 500)
+                if ($Retry) {
+                    Write-Warning "Test-PersonaEndpoints: anonymous mint attempt $MintAttempt of 2 failed (status $($Mint.StatusCode) $($Mint.Error)); retrying once (cold start tolerance, t/1630)."
+                }
+            } while ($Retry)
             $MintOk = ($Mint.StatusCode -eq 200)
             if (-not $MintOk) {
-                $MintFailure = "anonymous session mint failed: POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
+                $MintFailure = "anonymous session mint failed after $MintAttempt attempt(s): POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
             }
             if (-not $Category -or 'Auth' -in $Category) {
                 $M = [PersonaEndpointTestResult]::new()
@@ -228,6 +248,10 @@ function Test-PersonaEndpoints {
             # critical property this refinement must not break.
             $ActualAccess = $Http2xx
             $ShellNote = $null
+            if ($Ep.ContainsKey('Probe') -and $Ep.Probe -eq 'handler') {
+                # t/1630: status 0 (timeout or transport error) is never access: Test-PersonaHandlerReached returns false for it (one decision site).
+                $ActualAccess = (Test-PersonaHandlerReached -StatusCode $Check.StatusCode -AuthReason $(if ($Check.PSObject.Properties['AuthReason']) { [string]$Check.AuthReason } else { '' }) )
+            }
             if (-not $Expected -and $Http2xx -and $IsShell) {
                 $ActualAccess = $false
                 $ShellNote = '200-but-SPA-shell — request fell through to sign-in page, no data leak'

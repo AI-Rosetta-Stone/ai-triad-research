@@ -521,6 +521,20 @@ export function firstBadEmbeddingInput(texts: unknown[], ids: unknown): string |
   return badId >= 0 ? `ids[${badId}] must be a string` : null;
 }
 
+/** t/1631: the generate body as an object. A body that is not one (malformed JSON arrives as a raw string, or null) is treated as empty. */
+function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; debateId?: string } {
+  return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
+}
+
+/** t/1631: a prompt the provider may be called with: a string with something in it. */
+function isUsablePrompt(prompt: unknown): prompt is string {
+  return typeof prompt === 'string' && prompt.trim() !== '';
+}
+
+function rejectGenerateInput(res: http.ServerResponse): void {
+  error(res, 'prompt must be a non-empty string', 400, undefined, { code: 'INVALID_GENERATE_INPUT' });
+}
+
 export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   const { get, post } = r;
 
@@ -588,7 +602,10 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // ── AI generation ──
 
   post('/api/ai/generate', async (req, res, body) => {
-    const { prompt, model, timeout, apiKey: clientKey, search, debateId } = body as { prompt: string; model?: string; timeout?: number; apiKey?: string; search?: boolean; debateId?: string };
+    const { prompt, model, timeout, apiKey: clientKey, search, debateId } = generateBodyOf(body);
+    // t/1631: reject a missing, non-string or blank prompt BEFORE any access check, key choice, reservation or provider call, so an empty
+    // request can never spend the free pool. The auth and anonymous-route gates run before this handler, so the gate order is unchanged.
+    if (!isUsablePrompt(prompt)) { rejectGenerateInput(res); return; }
     // Capture synchronously before any await — ALS context is available here but not
     // guaranteed across the await boundary in all Node versions.
     const userId = getCurrentUserId();

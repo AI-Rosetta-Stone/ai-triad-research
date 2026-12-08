@@ -59,11 +59,27 @@ describe('discoverSources (t/1033)', () => {
   });
 
   it('fills defaults for absent metadata fields and falls back to source_time', async () => {
-    stub({ listDirectory: async () => ['d1', 'd2'], readFile: async (p: string) => (p.includes('d1') ? '{}' : JSON.stringify({ source_time: 'T' })) });
+    stub({ listDirectory: async () => ['d1', 'd2'], readFile: async (p: string) => (path.basename(path.dirname(p)) === 'd1' ? '{}' : JSON.stringify({ source_time: 'T' })) }); // the directory NAME, never a substring of the whole path (a temp root can contain 'd1')
     const out = await discoverSources();
     const d1 = out.find(s => s.id === 'd1')!;
     expect(d1).toEqual({ id: 'd1', title: 'd1', url: null, sourceType: 'unknown', datePublished: '', dateIngested: '', hasSummary: false, tags: [], authors: [] });
     expect(out.find(s => s.id === 'd2')!.datePublished).toBe('T');
+  });
+
+  it('does not depend on the temp root: a sources root whose own name contains d1 still serves d2 its own metadata (flaky-test fix, t/1033)', async () => {
+    const hostile = fs.mkdtempSync(path.join(os.tmpdir(), 'xd1d1d1-'));
+    const saved = process.env.AI_TRIAD_SOURCES_ROOT;
+    process.env.AI_TRIAD_SOURCES_ROOT = hostile;
+    try {
+      expect(hostile).toContain('d1');
+      stub({ listDirectory: async () => ['d1', 'd2'], readFile: async (p: string) => (path.basename(path.dirname(p)) === 'd1' ? '{}' : JSON.stringify({ source_time: 'T' })) });
+      const out = await discoverSources();
+      expect(out.find((x) => x.id === 'd2')!.datePublished).toBe('T');
+      expect(out.find((x) => x.id === 'd1')!.datePublished).toBe('');
+    } finally {
+      if (saved === undefined) delete process.env.AI_TRIAD_SOURCES_ROOT; else process.env.AI_TRIAD_SOURCES_ROOT = saved;
+      fs.rmSync(hostile, { recursive: true, force: true });
+    }
   });
 
   it('skips a directory with no metadata or bad metadata, keeping the rest, sorted by title', async () => {

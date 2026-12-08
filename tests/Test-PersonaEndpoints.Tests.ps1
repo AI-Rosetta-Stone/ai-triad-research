@@ -338,6 +338,164 @@ Describe 'Test-PersonaEndpoints anonymous session (t/1613)' -Tag 'health' {
     }
 }
 
+Describe 'Test-PersonaHandlerReached (t/1630)' -Tag 'health' {
+    It 'reached: 2xx, 400, 404, 413, 422, 429, and a 403 with NO X-Auth-Reason (the handler refused)' {
+        InModuleScope AITriad {
+            foreach ($sc in 200, 204, 400, 404, 413, 422, 429) { Test-PersonaHandlerReached -StatusCode $sc | Should -Be $true }
+            Test-PersonaHandlerReached -StatusCode 403 -AuthReason '' | Should -Be $true
+        }
+    }
+    It 'not reached: 401, a 403 that carries an auth reason (the gate refused), and status 0 (timeout or transport error)' {
+        InModuleScope AITriad {
+            Test-PersonaHandlerReached -StatusCode 401 | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 401 -AuthReason 'no_session' | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 403 -AuthReason 'anon_route_blocked' | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 403 -AuthReason 'no_session' | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 0 | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 0 -AuthReason '' | Should -Be $false
+        }
+    }
+    It 'a 5xx is not reached (the server failed, the gate was not proven)' {
+        InModuleScope AITriad {
+            Test-PersonaHandlerReached -StatusCode 500 | Should -Be $false
+            Test-PersonaHandlerReached -StatusCode 504 | Should -Be $false
+        }
+    }
+}
+
+Describe 'Test-PersonaEndpoints AI rows prove the gate without generating (t/1630)' -Tag 'health' {
+    BeforeAll {
+        # The AI rows answer what the test sets; every other path answers 200 (and the cookie-less probe 401 no_session).
+        $global:PE_AiStatus = 400; $global:PE_AiReason = ''
+        $global:PE_AiStub = {
+            param($Path, $Session, $Body)
+            if ($Path -in '/api/ai/generate', '/api/embeddings/compute') {
+                [PSCustomObject]@{ Success = $false; StatusCode = $global:PE_AiStatus; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = $global:PE_AiReason }
+            }
+            elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
+                [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = 'no_session' }
+            }
+            elseif ($Path -match '/api/(admin|flight-recorder)') {
+                [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
+            }
+            else { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
+        }
+    }
+
+    It 'sends bodies the handlers refuse (search+debateId; texts:[1]), never a prompt that would generate' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { & $global:PE_AiStub $Path $Session $Body }
+            $null = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/ai/generate' -and $Body.search -eq $true -and $Body.debateId -eq 'persona-matrix' }
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/embeddings/compute' -and @($Body.texts).Count -eq 1 -and $Body.texts[0] -isnot [string] }
+        }
+    }
+
+    It 'a 400 (embeddings) and a handler 403 with no auth reason (generate) PASS the expected-true AI rows' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { & $global:PE_AiStub $Path $Session $Body }
+            $global:PE_AiStatus = 403; $global:PE_AiReason = ''
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+            @($r | Where-Object { $_.Category -eq 'AI' -and -not $_.Pass }).Count | Should -Be 0
+            $global:PE_AiStatus = 400
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+            @($r | Where-Object { $_.Category -eq 'AI' -and -not $_.Pass }).Count | Should -Be 0
+        }
+    }
+
+    It 'a 401, a 403 carrying an auth reason, and status 0 FAIL the AI rows' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { & $global:PE_AiStub $Path $Session $Body }
+            foreach ($case in @(@{ S = 401; R = 'no_session' }, @{ S = 403; R = 'anon_route_blocked' }, @{ S = 403; R = 'no_session' }, @{ S = 0; R = '' })) {
+                $global:PE_AiStatus = $case.S; $global:PE_AiReason = $case.R
+                $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+                $ai = @($r | Where-Object { $_.Category -eq 'AI' })
+                $ai.Count | Should -Be 2
+                @($ai | Where-Object { $_.Pass }).Count | Should -Be 0
+            }
+        }
+    }
+}
+
+Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891)' -Tag 'health' {
+    BeforeAll {
+        # Mint answers come from $global:PE_MintSeq, one per call; everything else answers like a healthy server.
+        $global:PE_MintStub = {
+            param($Path, $Session, $TimeoutSec)
+            if ($Path -eq '/api/auth/anonymous') {
+                $global:PE_MintCalls += 1
+                $global:PE_MintTimeouts += $TimeoutSec
+                $st = if ($global:PE_MintCalls -le @($global:PE_MintSeq).Count) { @($global:PE_MintSeq)[$global:PE_MintCalls - 1] } else { @($global:PE_MintSeq)[-1] }
+                [PSCustomObject]@{ Success = ($st -eq 200); StatusCode = $st; ResponseMs = 1; Body = $null; Error = $(if ($st -eq 200) { $null } else { 'mint failed' }); AuthReason = '' }
+            }
+            elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) { [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = 'no_session' } }
+            elseif ($Path -match '/api/(admin|flight-recorder)') { [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' } }
+            else { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
+        }
+    }
+
+    It 'first mint 0, second 200: the matrix passes, one WARN names the attempt, the mint uses a 30 s timeout' {
+        InModuleScope AITriad {
+            $global:PE_MintSeq = @(0, 200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+            Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
+            $w = @()
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -WarningVariable w -WarningAction SilentlyContinue 6>$null)
+            @($r | Where-Object { -not $_.Pass }).Count | Should -Be 0
+            $global:PE_MintCalls | Should -Be 2
+            @($w | Where-Object { $_ -match 'mint attempt 1 of 2' }).Count | Should -Be 1
+            @($global:PE_MintTimeouts | Where-Object { $_ -ne 30 }).Count | Should -Be 0
+        }
+    }
+
+    It 'a 5xx first mint is retried too' {
+        InModuleScope AITriad {
+            $global:PE_MintSeq = @(503, 200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+            Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -WarningAction SilentlyContinue 6>$null)
+            @($r | Where-Object { -not $_.Pass }).Count | Should -Be 0
+            $global:PE_MintCalls | Should -Be 2
+        }
+    }
+
+    It 'both mints fail: still the FAIL of every anonymous cell, after exactly 2 attempts' {
+        InModuleScope AITriad {
+            $global:PE_MintSeq = @(0, 0); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+            Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -WarningAction SilentlyContinue 6>$null)
+            $global:PE_MintCalls | Should -Be 2
+            $rows = @($r | Where-Object { $_.Category -ne 'Auth' })
+            $rows.Count | Should -BeGreaterThan 0
+            @($rows | Where-Object { $_.Pass }).Count | Should -Be 0
+            @($rows | ForEach-Object { $_.Error } | Select-Object -Unique) | Should -Match '2 attempt'
+        }
+    }
+
+    It 'a 4xx mint (401, 429) is an answer: no retry, FAIL' {
+        InModuleScope AITriad {
+            foreach ($st in 401, 429) {
+                $global:PE_MintSeq = @($st, 200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+                Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
+                $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -WarningAction SilentlyContinue 6>$null)
+                $global:PE_MintCalls | Should -Be 1
+                @($r | Where-Object { $_.Endpoint -eq '/api/auth/anonymous' })[0].Pass | Should -Be $false
+            }
+        }
+    }
+
+    It 'the matrix rows get no retries: a row answering 0 fails after one call' {
+        InModuleScope AITriad {
+            $global:PE_MintSeq = @(200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+            Mock Invoke-RemoteCheck {
+                if ($Path -eq '/api/embeddings/compute') { [PSCustomObject]@{ Success = $false; StatusCode = 0; ResponseMs = 1; Body = $null; Error = 'timeout'; AuthReason = '' } }
+                else { & $global:PE_MintStub $Path $Session $TimeoutSec }
+            }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI -WarningAction SilentlyContinue 6>$null)
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/embeddings/compute' }
+            @($r | Where-Object { $_.Endpoint -eq '/api/embeddings/compute' })[0].Pass | Should -Be $false
+        }
+    }
+}
+
 Describe 'Test-PersonaEndpoints - manifest' -Tag 'health' {
     It 'FunctionsToExport includes Test-PersonaEndpoints' {
         $manifestPath = Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psd1'
