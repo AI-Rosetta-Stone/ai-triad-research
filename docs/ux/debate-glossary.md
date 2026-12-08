@@ -382,7 +382,7 @@ For any option other than `None`, a checkbox appears under the select: **`Also a
 | Organization | None (name = the Term, description = the definition) |
 | Entity | `Type` select: person, legislation, event, artifact (required) |
 | Vocabulary term | None (the dictionary takes one definition string: the term plus the definition) |
-| Intellectual lineage | `Level 1` and `Level 2` selects from the existing categories (required) |
+| Intellectual lineage | No checkbox in v1 (lineage cannot be created from here): under the select, muted: `Lineage items can't be added from here yet. Pick Link to an existing item to link one.`; the kind is a label only |
 
 **Approval state (D-80, default `proposed`).** A new entry may wait for approval. Show it in four places, always in words:
 
@@ -393,16 +393,16 @@ For any option other than `None`, a checkbox appears under the select: **`Also a
 | The reader card | The section 3 card shows the **definition the admin wrote** (a proposed entry is not public), the kind chip (`Organization`) and a muted chip `Awaiting approval` with the title `Proposed, not yet reviewed`. No `Open <kind>` button until it is approved. When it is approved the card becomes that kind's registry card (12.4) |
 | The Manage terms dialog | The Source column reads `Admin, added to Organizations (awaiting approval)` |
 
-In the reader Terms section a term linked to a proposed entry stays in **Coined terms** until it is approved, then moves to its kind's group (section 12.6).
+In the reader Terms section a term linked to a proposed entry stays in **Coined terms** until it is approved, then moves to its kind's group (section 12.6). A proposed item is visible **only in its own debate** (HLD 11): it does not appear in the link search, the Terms section or a card of any other debate.
 
 **Duplicate check.** When the box is ticked, the dialog first runs the link search (12.1) on the Term and its aliases. If an exact or alias match exists in that registry, a banner replaces the checkbox: `“NIST” is already in Organizations.` with a button `Link to it instead` that switches the radio to `Link to an existing item` with that item selected. A merely similar match shows no banner.
 
-**When the web cannot create entries.** The kind select stays, but the checkbox is **disabled** with its reason under it in muted text: `Adding to a registry isn't available on the website yet. Use the desktop app.` (TaxonomyServer's answer decides the wording; if creation is unavailable only for some kinds, only those get the disabled box).
+**When the web cannot create entries (v1: creating is desktop-only).** The kind select stays, but the checkbox is **disabled** with its reason under it in muted text: `Adding to the shared lists is available in the desktop app.`
 
 **Save outcomes** (add to 5.3): creation and linking are one step; if the create fails, **nothing is saved** and the dialog says `Couldn't add “NIST” to Organizations: <short reason>. Nothing was saved. Untick the box to save it as a debate term only.`; the admin's text is kept. A 403 reads `You don't have permission to add to this registry.`
 
 **Accessibility and phone.** The select and the checkbox are native controls with visible labels; the extra fields appear in DOM order directly after the checkbox, and a polite live region announces the approval sentence when it appears. At 390 the select and the extra selects are full width, 44 px high, 16 px text.
 
-**Review:** a term of each kind with the box unticked (kind chip only) and ticked (created, linked, `awaiting approval` on the card, in the toast and in Manage terms); the duplicate banner on `NIST`; the disabled box on the website; a failed create.
+**Review:** a term of each kind (lineage has no box) with the box unticked (kind chip only) and ticked (created, linked, `awaiting approval` on the card, in the toast and in Manage terms); the duplicate banner on `NIST`; the disabled box on the website with its reason; a proposed item absent from another debate; a failed create.
 
 **Card fields are an allowlist (HLD 10.3).** The registry cards in 12.4 show only: the name, the kind chip, the one definition or description, and for lineage the L1 and L2 labels (the entity card keeps the type and provenance chips it already has). Nothing else is designed for; a field outside that list is not shown.
