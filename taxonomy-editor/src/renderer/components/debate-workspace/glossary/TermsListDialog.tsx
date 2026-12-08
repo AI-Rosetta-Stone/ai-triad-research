@@ -60,9 +60,10 @@ function TurnLinks({ turns, onGo }: { turns: readonly number[]; onGo: (turn: num
   return (
     <>
       {sorted.map((t, i) => (
-        <span key={t}>
-          {i > 0 && ', '}
+        // The comma travels with its link, so a wrapped line never starts with one.
+        <span key={t} className="glossary-turn-item">
           <button type="button" className="glossary-link glossary-turn-btn" aria-label={`Go to statement ${turnLabel(t)}`} onClick={() => onGo(t)}>{turnLabel(t)}</button>
+          {i < sorted.length - 1 && ', '}
         </span>
       ))}
     </>

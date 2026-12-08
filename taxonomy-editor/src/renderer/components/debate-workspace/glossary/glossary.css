@@ -143,6 +143,7 @@
 .terms-name { overflow-wrap: anywhere; }
 .terms-where { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 2px; }
 .glossary-turn-btn { padding: 0 2px; }
+.glossary-turn-item { white-space: nowrap; }
 
 @media (max-width: 767px) {
   .terms-row { grid-template-columns: 1fr; gap: 2px; padding: 8px 0; }
