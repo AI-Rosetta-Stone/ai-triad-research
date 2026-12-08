@@ -47,6 +47,7 @@ import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
+import { refreshAnStrengths } from '../shared/anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 
@@ -1207,6 +1208,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
 
       // Generate AN nodes and edges from the fact-check points and commit them.
       applyFactCheckToArgumentNetwork(get, set, entryId, selectedText, result, validated);
+      refreshAnStrengths(get, set, 'manual'); // t/1634: strengths follow the fact check at once, no model call
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly (finally clears state); no toast.
       if (isCancellationError(err)) return;
