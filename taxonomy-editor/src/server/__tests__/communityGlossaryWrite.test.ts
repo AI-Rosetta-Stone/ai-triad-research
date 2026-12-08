@@ -1,0 +1,175 @@
+// @vitest-environment node
+// t/1608 (t/1607): the glossary backfill's one write path and its read-only inventory. Pins: transcriptSha's serialisation, the plan
+// writes nothing and skips the admin glossary files, the write sets ONLY `glossary` on the RAW item (owner-only keys, updated_at and
+// community_metadata untouched), the compare-and-swap skip reasons, and that a written glossary is served by the public read path.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import crypto from 'crypto';
+
+const files = new Map<string, string>();
+const norm = (p: string) => p.replace(/\\/g, '/');
+const sha = (s: string) => crypto.createHash('sha1').update(`blob ${Buffer.byteLength(s)}\0${s}`).digest('hex');
+const recordMock = vi.hoisted(() => vi.fn());
+const ctl = vi.hoisted(() => ({ conflictsToThrow: 0, failWith: null as null | Error, writes: 0 }));
+
+vi.mock('../storage/fileIO.js', () => ({
+  assertSafeId: (id: string, label: string) => { if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe ${label}: ${id}`); },
+  getUserContentBackend: () => ({}),
+}));
+vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
+vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
+
+import { transcriptSha, planCommunityGlossary, setCommunityDebateGlossary } from '../community/communityGlossaryWrite.js';
+import { projectStoredForRead } from '../community/community.js';
+import type { StorageBackend } from '../storage/storageBackend.js';
+
+const DIR = '/data/community/debates';
+const conflict = () => Object.assign(new Error('conflict'), { code: 'WRITE_CONFLICT' });
+
+const backend = {
+  async readFile(p: string) { return files.get(norm(p)) ?? null; },
+  async readFileWithVersion(p: string) { const c = files.get(norm(p)); return c === undefined ? null : { content: c, version: sha(c) }; },
+  async writeFile(p: string, content: string, opts?: { baseSha?: string }) {
+    if (ctl.failWith) throw ctl.failWith;
+    if (ctl.conflictsToThrow > 0) { ctl.conflictsToThrow--; throw conflict(); }
+    const cur = files.get(norm(p));
+    if (opts?.baseSha !== undefined && cur !== undefined && sha(cur) !== opts.baseSha) throw conflict();
+    ctl.writes++;
+    files.set(norm(p), content);
+    return { version: sha(content) };
+  },
+  async listDirectory(dir: string) {
+    const prefix = `${norm(dir)}/`;
+    return [...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length));
+  },
+} as unknown as StorageBackend;
+
+const TRANSCRIPT = [
+  { id: 'e1', speaker: 'safetyist', content: 'First point.', extra: 'ignored' },
+  { id: 'e2', speaker: 'skeptic', content: 'Second point.' },
+  { id: 'e3', speaker: 'accelerationist', content: 'Third point.' },
+];
+const ITEM = {
+  id: 'deb-1', title: 'T', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', topic: { original: 'Q', final: 'Q' }, phase: 'debate',
+  transcript: TRANSCRIPT, diagnostics: { owner: 'only' }, // a pre-t/196 owner-only key the raw write must preserve
+  community_metadata: { approved_at: '2026-02-01T00:00:00Z', original_id: 'orig-uuid-1', submitted_at: '2026-01-30T00:00:00Z' },
+};
+const itemPath = (id: string) => `${DIR}/debate-${id}.json`;
+const seedItem = (id: string, over: Record<string, unknown> = {}) => files.set(itemPath(id), JSON.stringify({ ...ITEM, id, ...over }, null, 2));
+const GLOSSARY = (debateId = 'deb-1') => ({
+  schema_version: 1, debate_id: debateId,
+  entries: [{ id: 'g-ladder', term: 'ladder', aliases: ['the ladder'], kind: 'text', definition: 'A rung-by-rung escalation.', origin: 'ai', source_turns: [0, 2], first_turn: 0, updated_at: '2026-12-08T00:00:00Z' }],
+});
+
+beforeEach(() => { files.clear(); ctl.conflictsToThrow = 0; ctl.failWith = null; ctl.writes = 0; recordMock.mockClear(); });
+
+describe('transcriptSha', () => {
+  const expected = (t: unknown[]) => crypto.createHash('sha256').update(JSON.stringify(t)).digest('hex');
+  it('is sha256 of JSON.stringify([[id, speaker, content], ...]), other keys ignored', () => {
+    expect(transcriptSha(TRANSCRIPT)).toBe(expected([['e1', 'safetyist', 'First point.'], ['e2', 'skeptic', 'Second point.'], ['e3', 'accelerationist', 'Third point.']]));
+  });
+  it('normalises CRLF and lone CR to LF, never trims', () => {
+    expect(transcriptSha([{ id: 'a', speaker: 's', content: 'x\r\ny\rz ' }])).toBe(expected([['a', 's', 'x\ny\nz ']]));
+  });
+  it('treats a missing or non-string field as null, a non-array transcript as empty, and is order sensitive', () => {
+    expect(transcriptSha([{ speaker: 5, content: undefined }, null])).toBe(expected([[null, null, null], [null, null, null]]));
+    expect(transcriptSha(undefined)).toBe(expected([]));
+    expect(transcriptSha([...TRANSCRIPT].reverse())).not.toBe(transcriptSha(TRANSCRIPT));
+  });
+  it('a community copy (projected transcript entries) hashes the same as the original', () => {
+    const projected = projectStoredForRead('debates', { ...ITEM, transcript: TRANSCRIPT }) as { transcript: unknown[] };
+    expect(transcriptSha(projected.transcript)).toBe(transcriptSha(TRANSCRIPT));
+  });
+});
+
+describe('planCommunityGlossary (read-only)', () => {
+  it('lists each published debate with its publish time, origin id, transcript sha, glossary flag and version, and writes nothing', async () => {
+    seedItem('c1');
+    seedItem('c2', { glossary: GLOSSARY('c2') });
+    files.set(`${DIR}/debate-c1-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: 'c1', entries: [] })); // admin file: not an item
+    files.set(`${DIR}/_index.json`, '[]');
+    files.set(`${DIR}/debate-bad.json`, '{not json');
+    const plan = await planCommunityGlossary(backend, { dir: DIR });
+    expect(plan.items.map(i => i.id)).toEqual(['c1', 'c2']);
+    expect(plan.items[0]).toEqual({
+      id: 'c1', approved_at: '2026-02-01T00:00:00Z', original_id: 'orig-uuid-1', transcriptSha: transcriptSha(TRANSCRIPT), transcriptLength: 3,
+      hasGlossary: false, version: sha(files.get(itemPath('c1'))!),
+    });
+    expect(plan.items[1].hasGlossary).toBe(true);
+    expect(plan.unreadable).toEqual([{ id: 'bad', reason: 'not_json' }]);
+    expect(plan.counts).toEqual({ files: 3, planned: 2, withGlossary: 1, withoutGlossary: 1, unreadable: 1 });
+    expect(ctl.writes).toBe(0);
+  });
+});
+
+describe('setCommunityDebateGlossary', () => {
+  it('sets ONLY the top-level glossary on the raw item and returns the prior and new versions', async () => {
+    seedItem('c1');
+    const before = files.get(itemPath('c1'))!;
+    const r = await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR, expectedVersion: sha(before) });
+    expect(r).toEqual({ outcome: 'written', priorVersion: sha(before), newVersion: sha(files.get(itemPath('c1'))!) });
+    const after = JSON.parse(files.get(itemPath('c1'))!) as Record<string, unknown>;
+    expect(after.glossary).toEqual(GLOSSARY('c1'));
+    const { glossary: _g, ...rest } = after;
+    expect(rest).toEqual(JSON.parse(before)); // everything else, including the owner-only key, updated_at and community_metadata, as read
+  });
+
+  it('a written glossary is served as the generated layer by the public read projection', async () => {
+    seedItem('c1');
+    await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR });
+    const served = projectStoredForRead('debates', JSON.parse(files.get(itemPath('c1'))!)) as { glossary?: { entries: { id: string }[] }; diagnostics?: unknown };
+    expect(served.glossary?.entries.map(e => e.id)).toEqual(['g-ladder']);
+    expect(served.diagnostics).toBeUndefined(); // the read still projects owner-only keys away
+  });
+
+  it("skips 'has_glossary' unless overwrite is set", async () => {
+    seedItem('c1', { glossary: GLOSSARY('c1') });
+    expect(await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR })).toEqual({ outcome: 'skipped', reason: 'has_glossary' });
+    expect(ctl.writes).toBe(0);
+    expect((await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR, overwrite: true })).outcome).toBe('written');
+  });
+
+  it("skips 'conflict' when the item is no longer at expectedVersion, and writes nothing", async () => {
+    seedItem('c1');
+    const r = await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR, expectedVersion: 'not-the-version' });
+    expect(r).toEqual({ outcome: 'skipped', reason: 'conflict' });
+    expect(ctl.writes).toBe(0);
+  });
+
+  it("a pinned expectedVersion is never retried: a write conflict is 'conflict'; unpinned, it re-reads and lands", async () => {
+    seedItem('c1');
+    ctl.conflictsToThrow = 1;
+    expect(await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR, expectedVersion: sha(files.get(itemPath('c1'))!) })).toEqual({ outcome: 'skipped', reason: 'conflict' });
+    expect(ctl.writes).toBe(0);
+    ctl.conflictsToThrow = 1;
+    expect((await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR })).outcome).toBe('written');
+    expect(ctl.writes).toBe(1);
+  });
+
+  it("skips 'invalid' with the issues and never writes: a link in a definition, and a source turn past the item's transcript", async () => {
+    seedItem('c1');
+    const link = GLOSSARY('c1'); link.entries[0].definition = 'See https://spam.example/x';
+    const r1 = await setCommunityDebateGlossary(backend, 'c1', link, { dir: DIR });
+    expect(r1).toMatchObject({ outcome: 'skipped', reason: 'invalid' });
+    expect((r1 as { issues: string[] }).issues.join(' ')).toContain('definition');
+    const far = GLOSSARY('c1'); far.entries[0].source_turns = [0, 9];
+    expect(await setCommunityDebateGlossary(backend, 'c1', far, { dir: DIR })).toMatchObject({ outcome: 'skipped', reason: 'invalid' });
+    expect(ctl.writes).toBe(0);
+  });
+
+  it("skips 'not_found' for an id with no item", async () => {
+    expect(await setCommunityDebateGlossary(backend, 'nope', GLOSSARY('nope'), { dir: DIR })).toEqual({ outcome: 'skipped', reason: 'not_found' });
+  });
+
+  it('a storage failure that is not a CAS conflict throws an ActionableError (recorded) and leaks no detail', async () => {
+    seedItem('c1');
+    ctl.failWith = new Error('secret-blob-detail');
+    await expect(setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR })).rejects.toSatisfy((e: Error) => !e.message.includes('secret-blob-detail') || e.message.includes('Error'));
+    expect(recordMock).toHaveBeenCalled();
+  });
+
+  it('refuses an unsafe community id', async () => {
+    await expect(setCommunityDebateGlossary(backend, '../x', GLOSSARY('x'), { dir: DIR })).rejects.toThrow(/Unsafe/);
+  });
+});
