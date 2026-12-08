@@ -138,4 +138,34 @@ describe('requestSynthesis runs the glossary pass (t/1637)', () => {
     expect(useDebateStore.getState().debateError).toBeNull();
     expect(useDebateStore.getState().activeDebate!.transcript.some(e => e.type === 'concluding')).toBe(true);
   });
+
+  it('the community skip is decided in the pass itself: with communityReadOnly set it makes no call and stores nothing', async () => {
+    const { runInteractiveGlossaryPass } = await import('../shared/glossaryRun');
+    setup();
+    useDebateStore.setState({ communityReadOnly: true });
+    route(async () => ({ text: GLOSSARY }));
+    await runInteractiveGlossaryPass(() => useDebateStore.getState(), (p: unknown) => useDebateStore.setState(p as never), 'm');
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(useDebateStore.getState().activeDebate!.glossary).toBeUndefined();
+    useDebateStore.setState({ communityReadOnly: false });
+    // and the same call on a personal debate does run (so the skip above is the community check, not an empty setup)
+    await runInteractiveGlossaryPass(() => useDebateStore.getState(), (p: unknown) => useDebateStore.setState(p as never), 'm');
+    expect(useDebateStore.getState().activeDebate!.glossary?.entries).toHaveLength(1);
+  });
+
+  it('a throw out of runGlossaryPass itself is caught in the wiring: a WARN, no glossary, no rejection', async () => {
+    vi.resetModules();
+    vi.doMock('@lib/debate/glossaryPass', () => ({ runGlossaryPass: vi.fn().mockRejectedValue(new Error('pass blew up')) }));
+    try {
+      const { runInteractiveGlossaryPass } = await import('../shared/glossaryRun');
+      const state = { communityReadOnly: false, activeDebate: { id: 'd1', topic: { final: 't' }, transcript: [{ id: 'e1' }] } as Record<string, unknown> };
+      const set = vi.fn();
+      await expect(runInteractiveGlossaryPass(() => state, set, 'm')).resolves.toBeUndefined();
+      expect(set).not.toHaveBeenCalled();
+      expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('Non-critical') }));
+    } finally {
+      vi.doUnmock('@lib/debate/glossaryPass');
+      vi.resetModules();
+    }
+  });
 });

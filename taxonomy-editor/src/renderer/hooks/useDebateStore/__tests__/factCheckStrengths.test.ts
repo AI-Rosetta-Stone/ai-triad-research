@@ -9,6 +9,7 @@ import { makeSession, mockApi } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { computeQbafStrengths } from '@lib/debate/qbaf'; // after the harness: it registers the mock of this module
 import { recomputeAnStrengths, refreshAnStrengths } from '../shared/anStrengths';
+import { runInlineFactCheck } from '../shared/argumentNetwork';
 import { factChecksSinceSynthesis } from '../shared/synthesisFreshness';
 
 // The shared harness stubs computeQbafStrengths to an empty result; these tests need the real propagation.
@@ -100,5 +101,45 @@ describe('after a fact check on a closed debate', () => {
     expect(after.transcript.filter(e => e.type === 'concluding')).toHaveLength(2);
     expect(after.phase).toBe('closed');
     expect(factChecksSinceSynthesis(after as never)).toBe(0);
+  });
+
+  describe('the inline fact-check path (runInlineFactCheck)', () => {
+    // AN-2 (strong) attacks AN-1 but AN-1's stored strength is stale (0.5): a recompute moves it down.
+    const staleDebate = () => makeSession({
+      phase: 'closed',
+      transcript: [entry('e1', 'statement'), concluding('c1')],
+      argument_network: { nodes: [node('AN-1'), node('AN-2', { base_strength: 0.9 })], edges: [{ id: 'AE-1', source: 'AN-2', target: 'AN-1', type: 'attacks', weight: 0.8 }] },
+    });
+    const pNode = () => ({ id: 'p1', text: 'The measure passed in twelve states.', bdi_category: 'belief', specificity: 'precise' });
+    const run = (nodes: unknown[]) => runInlineFactCheck(nodes as never, () => useDebateStore.getState() as never, (p: never) => useDebateStore.setState(p), 'e1', useDebateStore.getState().activeDebate as never);
+    const strengthOfAn1 = () => useDebateStore.getState().activeDebate!.argument_network!.nodes.find(n => n.id === 'AN-1')!.computed_strength;
+
+    it('a verified claim refreshes the strengths at once, with the phase left closed', async () => {
+      useDebateStore.setState({ activeDebate: staleDebate() as never, communityReadOnly: false });
+      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+      mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
+      await run([pNode()]);
+      expect(strengthOfAn1()).toBeLessThan(0.5);
+      expect(useDebateStore.getState().activeDebate!.phase).toBe('closed');
+    });
+
+    it('nothing verified (no precise belief, or a verdict-less answer) leaves the stored strengths alone', async () => {
+      useDebateStore.setState({ activeDebate: staleDebate() as never, communityReadOnly: false });
+      await run([{ id: 'p9', text: 'a policy', bdi_category: 'desire', specificity: 'precise' }]);
+      expect(strengthOfAn1()).toBe(0.5);
+      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+      mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ explanation: 'no verdict given' }) });
+      await run([pNode()]);
+      expect(strengthOfAn1()).toBe(0.5);
+    });
+
+    it('a published community copy keeps its strengths even when a claim is verified', async () => {
+      useDebateStore.setState({ activeDebate: staleDebate() as never, communityReadOnly: true });
+      mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+      mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
+      await run([pNode()]);
+      expect(strengthOfAn1()).toBe(0.5);
+      useDebateStore.setState({ communityReadOnly: false });
+    });
   });
 });
