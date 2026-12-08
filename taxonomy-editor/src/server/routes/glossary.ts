@@ -276,13 +276,23 @@ async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: numb
   }
 }
 
+/** Settle the reservation with what the call really cost and record that SETTLED amount on the flight recorder, as an ai.call_by_usage
+ *  event for synthesis.glossary, so the exact spend survives the 2-day glossary-draft-spend day file (t/1561, SO p/59#312). A BYOK draft
+ *  is recorded too (byok: true; it was not reserved, so nothing is settled). */
+async function settleAndRecord(d: Deps, admitted: Admitted | null, usage: GlossaryTokenUsage, servedModel: string | undefined, outcome: 'ok' | 'unusable'): Promise<void> {
+  const microUsd = await actualMicroUsd(d, usage, admitted?.reservation.estimateMicroUsd ?? 0, servedModel);
+  if (admitted) await settleGlossaryDraft(admitted.reservation, microUsd);
+  getGlobalRecorder()?.record({
+    type: 'ai.call_by_usage', component: 'glossary', level: 'info', message: 'generateTextByUsage settled: synthesis.glossary',
+    data: { usageId: 'synthesis.glossary', model: servedModel, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, microUsd, outcome, byok: admitted === null },
+  });
+}
+
 /** The pass found no usable draft: charge what any model call cost (nothing when none was made), then answer 502. */
 async function unusableDraft(d: Deps, res: ServerResponse, admitted: Admitted | null, usage: GlossaryTokenUsage, servedModel?: string): Promise<null> {
   const called = usage.inputTokens + usage.outputTokens > 0;
-  if (admitted) {
-    if (called) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, usage, admitted.reservation.estimateMicroUsd, servedModel));
-    else await settleGlossaryDraft(admitted.reservation, 0, true);
-  }
+  if (admitted && !called) await settleGlossaryDraft(admitted.reservation, 0, true);
+  if (called) await settleAndRecord(d, admitted, usage, servedModel, 'unusable');
   log.api.warn({ component: 'glossary', reason: 'draft_unusable', called }, 'Glossary AI draft produced nothing usable');
   error(res, 'The AI draft was not usable; try again or write the definition yourself', 502, undefined, { code: 'glossary_draft_unusable' });
   return null;
@@ -300,7 +310,7 @@ async function runDraft(d: Deps, res: ServerResponse, id: string, request: Draft
     if (admitted) await settleGlossaryDraft(admitted.reservation, 0, true);
     throw err;
   }
-  if (admitted) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, result.usage, admitted.reservation.estimateMicroUsd, result.model));
+  await settleAndRecord(d, admitted, result.usage, result.model, 'ok');
   const bad = definitionProblem(result.definition);
   if (!bad) return result;
   log.api.warn({ component: 'glossary', reason: 'draft_rejected', why: bad }, 'Glossary AI draft rejected: the model output is not an acceptable definition');

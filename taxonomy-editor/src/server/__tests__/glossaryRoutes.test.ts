@@ -396,6 +396,34 @@ describe('POST /api/debates/:id/glossary/draft', () => {
     expect(servedModels).toEqual(['served-model-x']);
   });
 
+  describe('the settled amount is on the flight recorder (t/1561)', () => {
+    const settledEvents = () => recordMock.mock.calls.map((c) => c[0]).filter((e) => e?.type === 'ai.call_by_usage');
+    it('a successful draft records an ai.call_by_usage event for synthesis.glossary with the settled tokens and micro-dollars', async () => {
+      draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'served-m', prompt_version: 'p', usage: { inputTokens: 1000, outputTokens: 100 } });
+      expect((await draft()).status).toBe(200);
+      const [event, ...rest] = settledEvents();
+      expect(rest).toEqual([]);
+      expect(event.data).toEqual({ usageId: 'synthesis.glossary', model: 'served-m', inputTokens: 1000, outputTokens: 100, microUsd: Math.ceil(1000 * h.price.inPer1M + 100 * h.price.outPer1M), outcome: 'ok', byok: false });
+    });
+
+    it('a 502 unusable reply that cost tokens records the settled amount with outcome "unusable"', async () => {
+      draftImpl = async () => { throw Object.assign(new Error('x'), { draftUnusable: true, servedModel: 'served-m', usage: { inputTokens: 2000, outputTokens: 50 } }); };
+      expect((await draft()).status).toBe(502);
+      const [event] = settledEvents();
+      expect(event.data).toMatchObject({ usageId: 'synthesis.glossary', model: 'served-m', inputTokens: 2000, outputTokens: 50, outcome: 'unusable', byok: false });
+      expect(event.data.microUsd).toBeGreaterThan(0);
+    });
+
+    it('an unusable reply that made no call records nothing, and a BYOK draft is recorded with byok: true', async () => {
+      draftImpl = async () => { throw Object.assign(new Error('x'), { draftUnusable: true, usage: { inputTokens: 0, outputTokens: 0 } }); };
+      expect((await draft()).status).toBe(502);
+      expect(settledEvents()).toEqual([]);
+      draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'm', prompt_version: 'p', usage: { inputTokens: 10, outputTokens: 1 } });
+      expect((await draft('t', { apiKey: 'k'.repeat(12) })).status).toBe(200);
+      expect(settledEvents()[0].data).toMatchObject({ byok: true, outcome: 'ok' });
+    });
+  });
+
   it('a failed AI call releases the reservation and the admin count', async () => {
     draftImpl = async () => { throw new Error('provider down'); };
     expect((await draft()).status).toBe(500);
