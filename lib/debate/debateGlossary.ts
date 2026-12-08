@@ -91,8 +91,31 @@ export function glossaryEntryId(term: string): string {
   return `g-${slug || 'term'}`;
 }
 
+/** Longest valid id: 'g-' plus the 60-char slug the id pattern allows. */
+const GLOSSARY_ID_MAX_CHARS = 62;
+
+/**
+ * A glossary id for `term` that is not in `used`: the term's id, else it with '-2', '-3'... The suffix is kept and the
+ * slug is cut to fit, so the result always passes the validator and always differs from every earlier candidate
+ * (cutting the whole `${base}-${n}` string would return the base again once the base is at the limit).
+ * Adds the id to `used`.
+ */
+export function uniqueGlossaryId(term: string, used: Set<string>): string {
+  const base = glossaryEntryId(term);
+  let id = base;
+  for (let n = 2; used.has(id); n++) {
+    const suffix = `-${n}`;
+    id = `${base.slice(0, GLOSSARY_ID_MAX_CHARS - suffix.length)}${suffix}`;
+  }
+  used.add(id);
+  return id;
+}
+
 const ENTITY_REF_RE = /^ent-[A-Za-z0-9_-]{1,60}$/;
 const ID_RE = /^g-[a-z0-9-]{1,60}$/;
+// A term or alias is a name shown inline: no control characters (incl. line breaks, U+2028/2029) and no HTML angle brackets.
+// eslint-disable-next-line no-control-regex
+const UNSAFE_NAME_RE = new RegExp(`[\\u0000-\\u001f\\u007f-\\u009f${String.fromCharCode(0x2028)}${String.fromCharCode(0x2029)}<>]`);
 // Text only: no HTML, Markdown emphasis/code/links, or bare URLs.
 const NON_PLAIN_RE = /[<>`]|\*\*|__|\]\(|\[[^\]]*\]|https?:\/\/|www\./i;
 
@@ -113,16 +136,16 @@ type Bad = (field: string, message: string) => void;
 type Obj = Record<string, unknown>;
 
 function isShortText(v: unknown): boolean {
-  return typeof v === 'string' && v.trim().length >= 1 && v.length <= GLOSSARY_MAX_TERM_CHARS;
+  return typeof v === 'string' && v.trim().length >= 1 && v.length <= GLOSSARY_MAX_TERM_CHARS && !UNSAFE_NAME_RE.test(v);
 }
 
 function checkNames(e: Obj, bad: Bad): void {
   if (typeof e.id !== 'string' || !ID_RE.test(e.id)) bad('id', "must be 'g-' followed by a lower-case slug");
-  if (!isShortText(e.term)) bad('term', `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
+  if (!isShortText(e.term)) bad('term', `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters, with no control characters or HTML`);
   if (!Array.isArray(e.aliases)) { bad('aliases', 'must be an array'); return; }
   if (e.aliases.length > GLOSSARY_MAX_ALIASES) bad('aliases', `at most ${GLOSSARY_MAX_ALIASES}`);
   e.aliases.forEach((a, i) => {
-    if (!isShortText(a)) bad(`aliases[${i}]`, `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters`);
+    if (!isShortText(a)) bad(`aliases[${i}]`, `must be 1-${GLOSSARY_MAX_TERM_CHARS} characters, with no control characters or HTML`);
   });
 }
 

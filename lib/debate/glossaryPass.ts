@@ -11,7 +11,7 @@
 
 import type { TranscriptEntry } from './types.js';
 import {
-  glossaryEntryId, validateDebateGlossary,
+  glossaryEntryId, uniqueGlossaryId, validateDebateGlossary,
   type DebateGlossary, type DebateGlossaryEntry,
 } from './debateGlossary.js';
 import { glossaryPrompt, glossaryTermDraftPrompt, GLOSSARY_PROMPT_VERSION, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
@@ -59,14 +59,6 @@ interface RawTerm {
   definition?: unknown;
   source_turns?: unknown;
   first_turn?: unknown;
-}
-
-function uniqueId(term: string, used: Set<string>): string {
-  const base = glossaryEntryId(term);
-  let id = base;
-  for (let n = 2; used.has(id); n++) id = `${base}-${n}`.slice(0, 63);
-  used.add(id);
-  return id;
 }
 
 function toEntry(raw: RawTerm, id: string, model: string, at: string): DebateGlossaryEntry {
@@ -179,7 +171,7 @@ export async function runGlossaryPass(input: GlossaryPassInput): Promise<DebateG
     const at = (input.now ?? (() => new Date().toISOString()))();
     const used = new Set<string>();
     const built = terms.slice(0, GLOSSARY_PASS_MAX_TERMS)
-      .map(raw => toEntry(raw ?? {}, uniqueId(String((raw ?? {}).term ?? 'term'), used), servedModel, at));
+      .map(raw => toEntry(raw ?? {}, uniqueGlossaryId(String((raw ?? {}).term ?? 'term'), used), servedModel, at));
     const glossary = validateDroppingBad(dropUngrounded(built, transcript, input), input.debateId, transcript.length, warn);
     if (!glossary && terms.length > 0) warn('Glossary pass', 'No term survived validation', 'The debate has no generated glossary');
     return glossary;
