@@ -15,8 +15,14 @@ describe('WhyNodePopover.css link colour', () => {
   it('has a .why-node-card-link rule', () => {
     expect(rule).not.toBe('');
   });
+  it('is not satisfied by a background-color of --link-color', () => {
+    const anchored = /(^|[\s;])color:\s*var\(--link-color\)/;
+    expect(anchored.test('background-color: var(--link-color);')).toBe(false);
+    expect(anchored.test('  color: var(--link-color);')).toBe(true);
+  });
   it('colours the link with --link-color, not --focus-ring', () => {
-    expect(rule).toMatch(/color:\s*var\(--link-color\)/);
-    expect(rule).not.toMatch(/color:\s*var\(--focus-ring\)/);
+    // Anchored to the `color` property: `background-color: var(--link-color)` must not satisfy it (Quality, #6244 review).
+    expect(rule).toMatch(/(^|[\s;])color:\s*var\(--link-color\)/);
+    expect(rule).not.toMatch(/(^|[\s;])color:\s*var\(--focus-ring\)/);
   });
 });
