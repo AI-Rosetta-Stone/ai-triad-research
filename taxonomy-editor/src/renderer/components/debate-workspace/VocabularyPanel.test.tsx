@@ -240,7 +240,7 @@ describe('VocabTermCard', () => {
       const { container } = renderCard();
       const own = container.querySelector('.vocab-section-own') as HTMLElement;
       expect(own).not.toBeNull();
-      expect(own.querySelector('.vocab-section-label')?.textContent).toBe('Accelerationist view');
+      expect(own.querySelector('.vocab-def-header .vocab-def-camp')?.textContent).toBe('Accelerationist');
       expect(within(own).getByText('Competitive deployment')).toBeInTheDocument();
       expect(within(own).getByText('Shipping to win the market.')).toBeInTheDocument();
       expect(within(own).queryByText('Staged deployment')).not.toBeInTheDocument();
@@ -251,7 +251,7 @@ describe('VocabTermCard', () => {
       const other = container.querySelector('.vocab-section-other') as HTMLElement;
       expect(other.querySelector('.vocab-section-label')?.textContent).toBe('Other POVs\u2019 views');
       const groups = [...other.querySelectorAll('.vocab-pov-group')] as HTMLElement[];
-      expect(groups.map(g => g.querySelector('.vocab-pov-group-label')?.textContent)).toEqual(['Safetyist', 'Skeptic', 'Other sense']);
+      expect(groups.map(g => g.querySelector('.vocab-def-header .vocab-def-camp')?.textContent)).toEqual(['Safetyist', 'Skeptic', 'Other sense']);
       expect(within(groups[0]).getByText('Staged deployment')).toBeInTheDocument();
       expect(within(groups[0]).getByText('Release in gated phases.')).toBeInTheDocument();
       expect(within(groups[1]).getByText('Rollout that shifts costs onto the public.')).toBeInTheDocument();
@@ -298,7 +298,7 @@ describe('VocabTermCard', () => {
         <VocabTermCard open onToggle={vi.fn()} bare="deployment" dict={dict} resolved="deployment_staged" defLookup={defLookup} navigateToLineage={mockNavigateToLineage} />,
       );
       const own = container.querySelector('.vocab-section-own') as HTMLElement;
-      expect(own.querySelector('.vocab-section-label')?.textContent).toBe('Safetyist view');
+      expect(own.querySelector('.vocab-def-header .vocab-def-camp')?.textContent).toBe('Safetyist');
     });
   });
 });
@@ -469,7 +469,7 @@ describe('VocabTermsView', () => {
     const { container } = render(
       <VocabTermsView resolutions={[{ colloquial: 'AGI', canonical: 'agi', offset: 0 }]} speakerPov="skeptic" />,
     );
-    expect(container.querySelector('.vocab-section-own .vocab-section-label')?.textContent).toBe('Skeptic view');
+    expect(container.querySelector('.vocab-section-own .vocab-def-header .vocab-def-camp')?.textContent).toBe('Skeptic');
   });
 });
 
