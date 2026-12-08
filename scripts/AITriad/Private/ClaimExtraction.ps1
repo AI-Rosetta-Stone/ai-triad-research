@@ -47,12 +47,35 @@ function Get-ClaimExtraEvidence {
     @(foreach ($id in @($Claim.evidence)) { if ($SegmentsById.ContainsKey([string]$id)) { foreach ($f in 'table_caption', 'table_header', 'lead_in') { $v = Get-CwField $SegmentsById[[string]$id] $f; if ($v) { [string]$v } } } })
 }
 
+function Test-ClaimBillingText {
+    # True for a provider error text that says the account's credits or billing are the problem (Gemini: 402 'prepayment credits are depleted').
+    param([string]$Text)
+    $Text -match '(?i)prepayment credits|credits? (are |is )?(depleted|exhausted)|insufficient (funds|credits?)|payment required|\bbilling\b.{0,40}(account|project)|"code":\s*402\b'
+}
+
 function Invoke-ClaimModelCall {
     # Default model caller. Returns { Text; FinishedByLength }. $Model must be an explicit registry id (pilot arms pin one).
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Prompt, [string]$System = '', [Parameter(Mandatory)][string]$Model, [hashtable]$Schema, [int]$MaxTokens = 4096)
-    $r = Invoke-AIApi -Prompt $Prompt -SystemInstruction $System -Model $Model -Temperature 0 -MaxTokens $MaxTokens -JsonMode -ResponseSchema $Schema
+    # Invoke-AIApi writes the provider's own error text to the host/warning streams and returns $null. Take those streams along with the result,
+    # so a billing failure can be named as billing (t/1555: a depleted-credits halt said "check the model id"); everything is re-emitted unchanged,
+    # except that the same billing text is shown once per process, not once per call.
+    $out = @(Invoke-AIApi -Prompt $Prompt -SystemInstruction $System -Model $Model -Temperature 0 -MaxTokens $MaxTokens -JsonMode -ResponseSchema $Schema 6>&1 3>&1)
+    $diag = [System.Collections.Generic.List[string]]::new()
+    $r = $null
+    foreach ($o in $out) {
+        if ($o -is [System.Management.Automation.InformationRecord]) { $t = [string]$o.MessageData; $diag.Add($t); if (-not (Test-ClaimBillingText $t) -or -not $script:ClaimBillingShown) { Write-Host $t } }
+        elseif ($o -is [System.Management.Automation.WarningRecord]) { $diag.Add([string]$o.Message); Write-Warning $o.Message }
+        else { $r = $o }
+    }
     if ($null -eq $r) {
+        $bill = @($diag | Where-Object { Test-ClaimBillingText $_ })
+        if ($bill.Count -gt 0) {
+            $script:ClaimBillingShown = $true
+            $msg = ($bill[0] -replace '\s+', ' ').Trim(); if ($msg.Length -gt 220) { $msg = $msg.Substring(0, 220) + '...' }
+            throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "Billing: the provider refused the call for '$Model' because the account's credits are depleted or payment is required ($msg)." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
+                -NextSteps @('Top up the provider account (billing), then rerun the same command with the same -LedgerPath and -RunId: finished work is not charged again'))
+        }
         throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "The model call for '$Model' returned nothing." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
             -NextSteps @('Check the model id against ai-models.json', 'Check the API key and quota'))
     }

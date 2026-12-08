@@ -256,6 +256,45 @@ Describe 'Invoke-ClaimModelCall' -Tag 'ingestion' {
             Should -Invoke Invoke-AIApi -Times 1 -Exactly -ParameterFilter { $Model -eq 'gemini-3.5-flash-lite' -and $Temperature -eq 0 -and $JsonMode -and $ResponseSchema.type -eq 'object' -and $SystemInstruction -eq 'S' }
         }
     }
+
+    It 'a null result with a depleted-credits provider text throws a BILLING error (not "check the model id"), and the provider text is shown once per process' {
+        InModuleScope AITriad {
+            $script:ClaimBillingShown = $false
+            Mock Invoke-AIApi { Write-Host '{ "error": { "code": 402, "message": "Your prepayment credits are depleted. Please go to AI Studio to manage your project and billing." } }'; $null }
+            $shown = [System.Collections.Generic.List[string]]::new(); $msgs = [System.Collections.Generic.List[string]]::new()
+            foreach ($n in 1..2) {
+                $o = @(& { try { Invoke-ClaimModelCall -Prompt 'P' -Model 'gemini-3.5-flash-lite' } catch { $msgs.Add($_.Exception.Message + ' ' + ($_ | Out-String)) } } 6>&1)
+                foreach ($x in $o) { if ($x -is [System.Management.Automation.InformationRecord]) { $shown.Add([string]$x.MessageData) } }
+            }
+            $msgs.Count | Should -Be 2
+            $msgs[0] | Should -Match 'Billing'
+            $msgs[0] | Should -Match 'prepayment credits'
+            $msgs[0] | Should -Match 'same -LedgerPath and -RunId'
+            $msgs[0] | Should -Not -Match 'Check the model id'
+            $msgs[1] | Should -Match 'Billing'
+            @($shown | Where-Object { $_ -like '*prepayment credits*' }).Count | Should -Be 1
+        }
+    }
+    It 'a null result without billing text keeps the old message (model id, key and quota)' {
+        InModuleScope AITriad {
+            $script:ClaimBillingShown = $false
+            Mock Invoke-AIApi { Write-Host 'HTTP 503 upstream unavailable'; $null }
+            $m = ''; try { Invoke-ClaimModelCall -Prompt 'P' -Model 'gemini-3.5-flash-lite' 6>$null } catch { $m = $_.Exception.Message + ' ' + ($_ | Out-String) }
+            $m | Should -Match 'returned nothing'
+            $m | Should -Match 'Check the model id'
+            $m | Should -Not -Match 'Billing'
+        }
+    }
+    It 'other provider diagnostics are passed through unchanged next to a good result' {
+        InModuleScope AITriad {
+            Mock Invoke-AIApi { Write-Host 'retrying after 429'; @{ Text = 'ok'; Truncated = $false; Usage = [pscustomobject]@{ InputTokens = 1; OutputTokens = 1; ThoughtsTokens = 0 } } }
+            $o = @(Invoke-ClaimModelCall -Prompt 'P' -Model 'gemini-3.5-flash-lite' 6>&1)
+            $info = @($o | Where-Object { $_ -is [System.Management.Automation.InformationRecord] })
+            $res = @($o | Where-Object { $_ -isnot [System.Management.Automation.InformationRecord] })[0]
+            $res.Text | Should -Be 'ok'
+            @($info | Where-Object { [string]$_.MessageData -eq 'retrying after 429' }).Count | Should -Be 1
+        }
+    }
 }
 
 Describe 'Invoke-ClaimFixtureSmoke.ps1 spend gate' -Tag 'ingestion' {
