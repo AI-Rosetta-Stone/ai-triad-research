@@ -185,7 +185,7 @@ describe('addOrganization', () => {
     expect(orgs().organizations.slice(0, 2)).toEqual(JSON.parse(before).organizations);
     expect(text.split('\n').every((l, i, a) => i === a.length - 1 || l.endsWith('\r'))).toBe(true);
     const rec = orgs().organizations[2];
-    expect(Object.keys(rec)).toEqual([...Object.keys(orgs().organizations[0]), 'created_via']);
+    expect(Object.keys(rec)).toEqual([...Object.keys(orgs().organizations[0]).filter((k) => k !== 'pov_alignment_derived'), 'created_via']); // derived field omitted
     expect(rec).toMatchObject({ short_name: 'Global Standards Board', type: 'standards_body', status: 'active', key_figures: [], founded: null, url: '' });
     expect(orgs().org_count).toBe(3);
     expect(audits[0]).toMatchObject({ kind: 'organization', id: 'org-015', debate_ref: debateRefOf(DEBATE) });

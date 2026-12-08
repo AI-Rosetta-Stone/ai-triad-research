@@ -78,7 +78,12 @@ export function assertOrganizationRecord(r: Record<string, unknown>, template: R
   if (!isStr(r.description)) invalid('organization', 'description is empty');
   if (r.status !== 'active') invalid('organization', "status must be 'active'");
   if (!isStr(r.created_at) || !isStr(r.last_modified)) invalid('organization', 'created_at and last_modified are required');
+  assertMatchesTemplate(r, template);
+}
+
+function assertMatchesTemplate(r: Record<string, unknown>, template: Record<string, unknown> | undefined): void {
   for (const [k, v] of Object.entries(template ?? {})) {
+    if (k === 'pov_alignment_derived') continue; // derived by a cmdlet; a new record omits it
     if (!(k in r)) invalid('organization', `missing field ${k}`);
     // null stands for "unset" and may take its own kind later; only a defined template value pins the kind
     if (v !== null && r[k] !== null && typeTag(r[k]) !== typeTag(v)) invalid('organization', `field ${k} must be ${typeTag(v)}`);

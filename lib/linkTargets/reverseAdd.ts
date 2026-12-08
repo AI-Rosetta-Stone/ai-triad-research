@@ -16,12 +16,13 @@ import path from 'node:path';
 import { atomicWrite, readJsonFile, sha256Hex, withLock } from './fileOps.js';
 import { COINED_BY, debateRefOf, glossaryAddKey, type AddKind, type AuditEvent, type LinkPaths } from './addEntry.js';
 
-export interface InboundLink { debate_id?: string; entry_id: string; where: 'local' | 'community' }
+export interface InboundLink { debate_id?: string; entry_id: string; where: 'local' | 'community'; /** Where the linking glossary file is, when the finder knows. */ file?: string }
 
 /** Injected because the glossary files live outside lib (ElectronMain and Community own them). */
 export interface ReverseDeps {
   findInboundLinks(kind: AddKind, id: string): InboundLink[] | Promise<InboundLink[]>;
-  unlinkEntry(link: InboundLink): void | Promise<void>;
+  /** Turn the linking glossary entry back into a text term; `replacement.definition` is the removed record's own definition. */
+  unlinkEntry(link: InboundLink, replacement: { definition: string }): void | Promise<void>;
 }
 
 export type ReverseSelector = { debateId: string; entryId: string } | { id: string };
@@ -50,6 +51,8 @@ interface Found {
   id: string;
   /** The text whose sha256 is the content hash. */
   hashText: string;
+  /** The record's own definition (entity/org description, term definition), for an unlinked glossary entry. */
+  definition: string;
   usedByNodes: number;
   remove(): { file: string; before: string; after: string };
 }
@@ -61,7 +64,7 @@ function findEntityOrOrg(kind: 'entity' | 'organization', file: string, match: (
   if (idx < 0) return undefined;
   const record = list[idx];
   return {
-    kind, id: String(record.id), hashText: JSON.stringify(record), usedByNodes: 0,
+    kind, id: String(record.id), hashText: JSON.stringify(record), definition: String(record.description ?? ''), usedByNodes: 0,
     remove: () => {
       list.splice(idx, 1);
       if (kind === 'entity') loaded.data.entity_count = list.length; else loaded.data.org_count = list.length;
@@ -81,9 +84,9 @@ function findTerm(p: LinkPaths, selector: ReverseSelector, key: string | undefin
   const termFile = path.join(p.dictionaryStandardizedDir, `${canonical}.json`);
   if (!fs.existsSync(termFile)) return undefined;
   const text = fs.readFileSync(termFile, 'utf-8');
-  const record = JSON.parse(text) as { used_by_nodes?: unknown[] };
+  const record = JSON.parse(text) as { used_by_nodes?: unknown[]; definition?: string };
   return {
-    kind: 'vocabulary', id: `term:${canonical}`, hashText: text, usedByNodes: record.used_by_nodes?.length ?? 0,
+    kind: 'vocabulary', id: `term:${canonical}`, hashText: text, definition: record.definition ?? '', usedByNodes: record.used_by_nodes?.length ?? 0,
     remove: () => {
       fs.unlinkSync(termFile);
       return { file: termFile, before: sha256Hex(text), after: '' };
@@ -122,7 +125,7 @@ export async function reverseAdd(p: LinkPaths, selector: ReverseSelector, opts: 
       return { refused: 'referenced', kind: found.kind, id: found.id, links, derived };
     }
     if (!opts.execute) return { status: 'dry_run', kind: found.kind, id: found.id, links, derived };
-    for (const l of links) await opts.deps.unlinkEntry(l);
+    for (const l of links) await opts.deps.unlinkEntry(l, { definition: found.definition });
     const removed = found.remove();
     if (found.kind === 'vocabulary') appendReversalNote(p, found, key, (opts.now ?? (() => new Date()))());
     opts.audit?.({

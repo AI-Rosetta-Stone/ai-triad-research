@@ -74,7 +74,8 @@ describe('reverseAdd', () => {
     const ev = await addedEntity();
     const links: InboundLink[] = [{ debate_id: 'd1', entry_id: 'g-ff', where: 'local' }, { entry_id: 'g-x', where: 'community' }];
     const unlinked: InboundLink[] = [];
-    const deps: ReverseDeps = { findInboundLinks: () => links, unlinkEntry: (l) => { unlinked.push(l); } };
+    const defs: string[] = [];
+    const deps: ReverseDeps = { findInboundLinks: () => links, unlinkEntry: (l, r) => { unlinked.push(l); defs.push(r.definition); } };
     const refused = await reverseAdd(t.paths, { id: 'ent-004' }, { contentHash: ev.contentHash, deps, actor: 'a', execute: true });
     expect(refused).toMatchObject({ refused: 'referenced', links });
     expect(unlinked).toEqual([]);
@@ -82,6 +83,7 @@ describe('reverseAdd', () => {
     const done = await reverseAdd(t.paths, { id: 'ent-004' }, { contentHash: ev.contentHash, deps, actor: 'a', execute: true, unlink: true });
     expect(done).toMatchObject({ status: 'removed' });
     expect(unlinked).toEqual(links);
+    expect(defs).toEqual(['A forum.', 'A forum.']); // the removed record's own definition
   });
 
   it('refuses while derived data names the id, unless force', async () => {

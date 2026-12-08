@@ -207,6 +207,9 @@ function buildEntityRecord(list: Record<string, unknown>[], input: AddInput, cre
   return record;
 }
 
+/** Organization fields a cmdlet computes. A new record omits them (Organization declares them optional). */
+const ORG_DERIVED_FIELDS = ['pov_alignment_derived'];
+
 function buildOrgRecord(list: Record<string, unknown>[], input: AddInput, createdVia: object, iso: string): Record<string, unknown> {
   const f = input.fields ?? {};
   const template = list[0];
@@ -217,7 +220,10 @@ function buildOrgRecord(list: Record<string, unknown>[], input: AddInput, create
     ...(f.founded !== undefined ? { founded: f.founded } : {}),
   };
   const record: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(template ?? {})) record[k] = k in given ? given[k] : emptyLike(v);
+  for (const [k, v] of Object.entries(template ?? {})) {
+    if (ORG_DERIVED_FIELDS.includes(k)) continue; // computed by a cmdlet; its type needs acc/saf/skp/provenance, so {} would break a reader
+    record[k] = k in given ? given[k] : emptyLike(v);
+  }
   for (const [k, v] of Object.entries(given)) if (!(k in record)) record[k] = v;
   record.created_via = createdVia;
   assertOrganizationRecord(record, template);
