@@ -143,73 +143,78 @@ export function loadApplyRecords(priorDir: string): ApplyRecord[] {
   return (JSON.parse(fs.readFileSync(path.join(priorDir, RECORDS_FILE), 'utf8')) as { records: ApplyRecord[] }).records;
 }
 
+/** One item's result and whether the run must stop after it. */
+interface Step { rec: ApplyRecord; stop: boolean }
+
+const cont = (rec: ApplyRecord): Step => ({ rec, stop: false });
+const halt = (rec: ApplyRecord): Step => ({ rec, stop: true });
+
+/**
+ * The bytes are read and saved BEFORE the set (TL/PI precondition, t/1607#23): the item is read, its exact bytes go to a durable file
+ * and are read back, and only then is the write attempted. Returns the saved read, or a Step to record (nothing has been written).
+ */
+async function preRead(e: ApplyEntry, row: FreshPlanRow, deps: ApplyDeps, priorDir: string): Promise<{ pre: { raw: string; version: string } } | { step: Step }> {
+  let pre: { raw: string; version: string } | null;
+  try { pre = await deps.read(e.id); } catch (err) { return { step: halt({ id: e.id, outcome: 'stopped_preread_failed', reason: String(err) }) }; }
+  if (pre === null) return { step: cont({ id: e.id, outcome: 'skipped_missing_before_write' }) };
+  if (pre.version !== row.version) return { step: cont({ id: e.id, outcome: 'skipped_changed_before_write', priorVersion: pre.version }) };
+  try {
+    fs.writeFileSync(prereadFile(priorDir, e.id), pre.raw);
+    if (fs.readFileSync(prereadFile(priorDir, e.id), 'utf8') !== pre.raw) throw new Error('read-back differs');
+  } catch (err) {
+    return { step: halt({ id: e.id, outcome: 'stopped_preread_save_failed', priorVersion: pre.version, reason: String(err) }) }; // nothing written yet
+  }
+  return { pre };
+}
+
+/** A write that landed: check the helper's prior bytes against ours, save them durably, and honour verified:false. */
+async function afterWrite(e: ApplyEntry, r: Extract<SetResult, { outcome: 'written' }>, pre: { raw: string }, deps: ApplyDeps, priorDir: string): Promise<Step> {
+  const base = { id: e.id, priorVersion: r.priorVersion, newVersion: r.newVersion };
+  if (r.priorRaw !== pre.raw) {
+    // The helper's idea of the prior bytes is not what we read and saved: restore from OUR saved bytes, never from the helper's.
+    const outcome = await restoreAfterUnverified(deps, e.id, { ...r, priorRaw: pre.raw });
+    return halt({ ...base, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_preread_mismatch' : outcome, verified: r.verified });
+  }
+  try {
+    fs.writeFileSync(priorFile(priorDir, e.id), r.priorRaw);
+    if (fs.readFileSync(priorFile(priorDir, e.id), 'utf8') !== r.priorRaw) throw new Error('read-back differs');
+  } catch (err) {
+    const outcome = await restoreAfterUnverified(deps, e.id, r);
+    return halt({ ...base, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_prior_save_failed' : outcome, verified: r.verified, reason: String(err) });
+  }
+  if (!r.verified) return halt({ ...base, outcome: await restoreAfterUnverified(deps, e.id, r), verified: false });
+  return cont({ ...base, outcome: 'written', verified: true, publicVerified: await checkPublic(deps, e.id, e.glossary) });
+}
+
+async function applyOne(e: ApplyEntry, row: FreshPlanRow | undefined, deps: ApplyDeps, opts: ApplyOptions): Promise<Step> {
+  const skipped = skipFor(e, row);
+  if (skipped) return cont({ id: e.id, outcome: skipped });
+  if (opts.dryRun) return cont({ id: e.id, outcome: 'dry_run', priorVersion: row!.version });
+  const got = await preRead(e, row!, deps, opts.priorDir);
+  if ('step' in got) return got.step;
+  let r: SetResult;
+  try {
+    r = await deps.set(e.id, e.glossary, { expectedVersion: row!.version, overwrite: false });
+  } catch (err) {
+    // The write may or may not have landed: the item's state is unknown. Stop, record it, and let the operator re-plan.
+    return halt({ id: e.id, outcome: 'stopped_set_threw', reason: String(err) });
+  }
+  if (r.outcome === 'skipped') return cont({ id: e.id, outcome: 'skipped_by_helper', reason: r.reason });
+  return afterWrite(e, r, got.pre, deps, opts.priorDir);
+}
+
 export async function applyGlossaries(entries: readonly ApplyEntry[], plan: readonly FreshPlanRow[], deps: ApplyDeps, opts: ApplyOptions): Promise<ApplyReport> {
   if (!opts.allowTempPriorDir) assertDurableDir(opts.priorDir);
   const byId = new Map(plan.map(r => [r.id, r]));
   const records: ApplyRecord[] = [];
   let stopped = false;
   if (!opts.dryRun) fs.mkdirSync(opts.priorDir, { recursive: true });
-  const push = (rec: ApplyRecord): void => {
-    records.push(rec);
+  for (const e of entries) {
+    const step = await applyOne(e, byId.get(e.id), deps, opts);
+    records.push(step.rec);
     // Persisted after every item, before the next write: if anything later throws, rollbackApplied still has the written items.
     if (!opts.dryRun) fs.writeFileSync(path.join(opts.priorDir, RECORDS_FILE), JSON.stringify({ records }, null, 2));
-  };
-  for (const e of entries) {
-    const row = byId.get(e.id);
-    const skipped = skipFor(e, row);
-    if (skipped) { push({ id: e.id, outcome: skipped }); continue; }
-    if (opts.dryRun) { push({ id: e.id, outcome: 'dry_run', priorVersion: row!.version }); continue; }
-    // The bytes are read and saved BEFORE the set (TL/PI precondition, t/1607#23): the item is read here, its exact bytes go to a
-    // durable file and are read back, and only then is the write attempted. A set that then reports different prior bytes is stopped.
-    let pre: { raw: string; version: string } | null;
-    try { pre = await deps.read(e.id); } catch (err) {
-      push({ id: e.id, outcome: 'stopped_preread_failed', reason: String(err) });
-      stopped = true;
-      break;
-    }
-    if (pre === null) { push({ id: e.id, outcome: 'skipped_missing_before_write' }); continue; }
-    if (pre.version !== row!.version) { push({ id: e.id, outcome: 'skipped_changed_before_write', priorVersion: pre.version }); continue; }
-    try {
-      fs.writeFileSync(prereadFile(opts.priorDir, e.id), pre.raw);
-      if (fs.readFileSync(prereadFile(opts.priorDir, e.id), 'utf8') !== pre.raw) throw new Error('read-back differs');
-    } catch (err) {
-      push({ id: e.id, outcome: 'stopped_preread_save_failed', priorVersion: pre.version, reason: String(err) }); // nothing was written yet
-      stopped = true;
-      break;
-    }
-    let r: SetResult;
-    try {
-      r = await deps.set(e.id, e.glossary, { expectedVersion: row!.version, overwrite: false });
-    } catch (err) {
-      // The write may or may not have landed: the item's state is unknown. Stop, record it, and let the operator re-plan.
-      push({ id: e.id, outcome: 'stopped_set_threw', reason: String(err) });
-      stopped = true;
-      break;
-    }
-    if (r.outcome === 'skipped') { push({ id: e.id, outcome: 'skipped_by_helper', reason: r.reason }); continue; }
-    if (r.priorRaw !== pre.raw) {
-      // The helper's idea of the prior bytes is not what we read and saved: restore from OUR saved bytes, never from the helper's.
-      const outcome = await restoreAfterUnverified(deps, e.id, { ...r, priorRaw: pre.raw });
-      push({ id: e.id, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_preread_mismatch' : outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: r.verified });
-      stopped = true;
-      break;
-    }
-    try {
-      fs.writeFileSync(priorFile(opts.priorDir, e.id), r.priorRaw);
-      if (fs.readFileSync(priorFile(opts.priorDir, e.id), 'utf8') !== r.priorRaw) throw new Error('read-back differs');
-    } catch (err) {
-      const outcome = await restoreAfterUnverified(deps, e.id, r);
-      push({ id: e.id, outcome: outcome === 'stopped_unverified_restored' ? 'stopped_prior_save_failed' : outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: r.verified, reason: String(err) });
-      stopped = true;
-      break;
-    }
-    if (!r.verified) {
-      const outcome = await restoreAfterUnverified(deps, e.id, r);
-      push({ id: e.id, outcome, priorVersion: r.priorVersion, newVersion: r.newVersion, verified: false });
-      stopped = true;
-      break;
-    }
-    push({ id: e.id, outcome: 'written', priorVersion: r.priorVersion, newVersion: r.newVersion, verified: true, publicVerified: await checkPublic(deps, e.id, e.glossary) });
+    if (step.stop) { stopped = true; break; }
   }
   const counts: Record<string, number> = {};
   for (const r of records) counts[r.outcome] = (counts[r.outcome] ?? 0) + 1;
