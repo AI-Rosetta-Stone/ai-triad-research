@@ -182,6 +182,8 @@ export interface RuntimeConfig {
     /** Tokens assumed per draft BEFORE the call, priced at the current registry rate and held until the real usage replaces it. Debate Engine t/1527#4: a 52k-character transcript is about 15k in. */
     draftEstimateInputTokens: number;
     draftEstimateOutputTokens: number;
+    /** t/1621 (t/1616 HLD §10.1, GLOSSARY_LINK_KINDS): may a glossary term link to an organization, vocabulary term or lineage item? Off until every reader carries the new validator; read per request. */
+    linkKinds: boolean;
   };
   /** t/1489 (t/1487 home redesign): the debates the home page shows. Delivered to the page by GET /api/config/client. */
   home: {
@@ -328,6 +330,7 @@ const DEFAULTS: RuntimeConfig = {
     draftDailyUsdCap: 1,
     draftEstimateInputTokens: 15_000, // Debate Engine t/1527#4
     draftEstimateOutputTokens: 4_096,
+    linkKinds: false, // t/1621: off by default (HLD §10.1)
   },
   home: {
     synthesisDebateId: '303ac15c-e15e-44d4-9d63-85a4859296eb', // t/1489: the debate the home page's synthesis section loads
@@ -618,6 +621,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       draftDailyUsdCap: vNum(gloss.draftDailyUsdCap, defaults.glossary.draftDailyUsdCap, { min: 0.01, max: 1_000 }, 'glossary.draftDailyUsdCap', errors),
       draftEstimateInputTokens: vNum(gloss.draftEstimateInputTokens, defaults.glossary.draftEstimateInputTokens, { min: 1_000, max: 1_000_000, integer: true }, 'glossary.draftEstimateInputTokens', errors),
       draftEstimateOutputTokens: vNum(gloss.draftEstimateOutputTokens, defaults.glossary.draftEstimateOutputTokens, { min: 256, max: 100_000, integer: true }, 'glossary.draftEstimateOutputTokens', errors),
+      linkKinds: vBool(gloss.linkKinds, defaults.glossary.linkKinds, 'glossary.linkKinds', errors),
     },
     home: {
       synthesisDebateId: vDebateId(home.synthesisDebateId, defaults.home.synthesisDebateId, true, 'home.synthesisDebateId', errors),
@@ -823,6 +827,8 @@ export interface ClientConfig {
   debate: RuntimeConfig['debate'];
   pollGate: RuntimeConfig['pollGate'];
   home: RuntimeConfig['home'];
+  /** t/1621: GLOSSARY_LINK_KINDS (glossary.linkKinds), so the editor offers only the kinds the server will accept (Rosetta Stone t/1623). */
+  glossaryLinkKinds: boolean;
 }
 
 /**
@@ -852,5 +858,6 @@ export function getClientConfig(): ClientConfig {
     debate: c.debate,
     pollGate: c.pollGate,
     home: { synthesisDebateId: c.home.synthesisDebateId, featuredDebateIds: [...c.home.featuredDebateIds] },
+    glossaryLinkKinds: c.glossary.linkKinds,
   };
 }
