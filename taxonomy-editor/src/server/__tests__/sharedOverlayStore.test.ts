@@ -13,7 +13,7 @@
  */
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
-import { freeAzuritePort, spawnOwnAzurite } from './azuriteFreePort.js';
+import { freeAzuritePort, spawnOwnAzurite, AZURITE_START_HOOK_TIMEOUT_MS } from './azuriteFreePort.js';
 import type { ChildProcess } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -62,7 +62,7 @@ describe('SharedOverlayStore (Azurite, t/4311 store-module PR)', () => {
     await waitForAzurite(service);
     await service.getContainerClient('user-content').createIfNotExists();
     await service.getContainerClient('staging-user-content').createIfNotExists();
-  }, 30000);
+  }, AZURITE_START_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (proc) proc.kill();

@@ -16,13 +16,15 @@
 import net from 'node:net';
 import { spawn, type ChildProcess } from 'node:child_process';
 
-/**
- * t/687 (TL p/50#203): start this file's own Azurite and resolve only once THAT child reports it is listening on
- * `port`. If the child exits first (for example it lost the port to another process between freeAzuritePort and the
- * bind), or never reports within `timeoutMs`, reject, so the suite fails fast instead of a readiness probe being
- * answered by someone else's emulator. stdout is read only for the listening line; stderr goes to the test output.
- */
-export function spawnOwnAzurite(azuriteMain: string, location: string, port: number, timeoutMs = 20_000): Promise<ChildProcess> {
+/** One start attempt's budget. A cold Azurite takes 2-5 s alone and over 20 s when several sessions run pre-push at once (t/1557). */
+export const AZURITE_START_BUDGET_MS = 60_000;
+/** The most a caller's `beforeAll` must allow: two full budgets (one retry on a timeout) plus slack. Every Azurite suite uses it. */
+export const AZURITE_START_HOOK_TIMEOUT_MS = 150_000;
+
+/** A start that did not report listening within its budget: the one failure worth a retry (a slow machine, not a taken port). */
+class AzuriteStartTimeout extends Error {}
+
+function startOnce(azuriteMain: string, location: string, port: number, timeoutMs: number): Promise<ChildProcess> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath,
       [azuriteMain, '--silent', '--skipApiVersionCheck', '--location', location, '--blobHost', '127.0.0.1', '--blobPort', String(port)],
@@ -30,7 +32,7 @@ export function spawnOwnAzurite(azuriteMain: string, location: string, port: num
     let output = '';
     const timer = setTimeout(() => {
       child.kill();
-      reject(new Error(`spawnOwnAzurite: Azurite did not report listening on 127.0.0.1:${port} within ${timeoutMs} ms. Output: ${output.slice(-500)}`));
+      reject(new AzuriteStartTimeout(`spawnOwnAzurite: Azurite did not report listening on 127.0.0.1:${port} within ${timeoutMs} ms. Output: ${output.slice(-500)}`));
     }, timeoutMs);
     const onExit = (code: number | null, signal: NodeJS.Signals | null): void => {
       clearTimeout(timer);
@@ -49,6 +51,25 @@ export function spawnOwnAzurite(azuriteMain: string, location: string, port: num
       }
     });
   });
+}
+
+/**
+ * t/687 (TL p/50#203): start this file's own Azurite and resolve only once THAT child reports it is listening on
+ * `port`. If the child exits first (for example it lost the port to another process between freeAzuritePort and the
+ * bind), reject at once: the suite fails fast instead of a readiness probe being answered by someone else's emulator.
+ *
+ * t/1557: a start that merely TIMES OUT (the machine is loaded; three pre-push runs failed at 20 s while it passes alone) is
+ * retried once on the same port, after the first child is killed, with `timeoutMs` per attempt. An exit is never retried, so a
+ * foreign listener still fails fast. The failure message names the budget.
+ */
+export async function spawnOwnAzurite(azuriteMain: string, location: string, port: number, timeoutMs = AZURITE_START_BUDGET_MS): Promise<ChildProcess> {
+  try {
+    return await startOnce(azuriteMain, location, port, timeoutMs);
+  } catch (err) {
+    if (!(err instanceof AzuriteStartTimeout)) throw err;
+    console.warn(`WARN spawnOwnAzurite: the start timed out after ${timeoutMs} ms on port ${port}; retrying once (machine under load)`);
+    return startOnce(azuriteMain, location, port, timeoutMs);
+  }
 }
 
 export function freeAzuritePort(): Promise<number> {
