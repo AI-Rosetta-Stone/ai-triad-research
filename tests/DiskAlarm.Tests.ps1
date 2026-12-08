@@ -22,6 +22,7 @@ BeforeAll {
         $send = { param($to, $body) $list.Add([pscustomobject]@{ To = $to; Body = $body }); if ($ok) { '{"ping":"p/1#1"}' } else { '' } }.GetNewClosure()
         Invoke-DiskAlarm -Drive 'C' -ThresholdGB $Threshold -WorseByGB 10 -ScanBudgetSeconds 5 -Repo 'C:\nope\repo' -LogPath $E.Log -StatePath $E.State -GetDrive $drive -GetFolders $folders -Send $send | Out-Null
     }
+    $script:LinkType = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
     $script:LogText = { param($E) Get-Content -Raw -LiteralPath $E.Log }
 }
 
@@ -137,7 +138,7 @@ Describe 'Get-FolderBytes / Get-TopFolders' {
         try {
             New-Item -ItemType Directory -Path (Join-Path $root 'a'), $outside -Force | Out-Null
             [IO.File]::WriteAllBytes((Join-Path $outside 'big.bin'), [byte[]]::new(9000))
-            New-Item -ItemType Junction -Path (Join-Path $root 'a/link') -Target $outside | Out-Null
+            New-Item -ItemType $script:LinkType -Path (Join-Path $root 'a/link') -Target $outside | Out-Null
             (Get-FolderBytes -Path (Join-Path $root 'a') -Deadline ([datetime]::UtcNow.AddMinutes(1))).Bytes | Should -Be 0
         } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $outside -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -226,7 +227,7 @@ Describe 'Get-TopFolders: roots (Quality p/262#27)' {
         try {
             New-Item -ItemType Directory -Path (Join-Path $root 'real'), $outside -Force | Out-Null
             [IO.File]::WriteAllBytes((Join-Path $outside 'big.bin'), [byte[]]::new(9000))
-            New-Item -ItemType Junction -Path (Join-Path $root 'link') -Target $outside | Out-Null
+            New-Item -ItemType $script:LinkType -Path (Join-Path $root 'link') -Target $outside | Out-Null
             $t = Get-TopFolders -Roots @($root) -BudgetSeconds 30
             ($t.Top.Path -join ';') | Should -Not -Match 'link'
             ($t.Top.Path -join ';') | Should -Match 'real'
@@ -255,5 +256,31 @@ Describe 'Get-TopFolders: roots (Quality p/262#27)' {
             $t.Top[0].Path | Should -BeLike '*(loose files in this folder)'
             $t.Top[0].Bytes | Should -Be 70000
         } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+Describe 'dot-sourcing and path defaults without LOCALAPPDATA (the Linux CI runner, #6330)' {
+    It 'dot-sourcing works with LOCALAPPDATA unset (param defaults must not call Join-Path on a null)' {
+        $out = & pwsh -NoProfile -Command "Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue; . '$script:Script'; 'LOADED ' + (Get-Command Invoke-DiskAlarm).Name" 2>&1 | Out-String
+        $out | Should -Match 'LOADED Invoke-DiskAlarm'
+        $out | Should -Not -Match 'Cannot bind argument'
+    }
+    It 'Resolve-DiskAlarmPaths: LOCALAPPDATA when set; otherwise the temp folder with a WARN; explicit paths win and need no base' {
+        $saved = $env:LOCALAPPDATA
+        try {
+            $env:LOCALAPPDATA = Join-Path ([IO.Path]::GetTempPath()) 'la-test'
+            $p = Resolve-DiskAlarmPaths -LogPath '' -StatePath ''
+            $p.LogPath | Should -BeLike (Join-Path $env:LOCALAPPDATA 'aitriad*disk-alarm.log')
+            $p.StatePath | Should -BeLike '*disk-alarm.state.json'
+            Remove-Item Env:LOCALAPPDATA
+            $w = $null
+            $p2 = Resolve-DiskAlarmPaths -LogPath '' -StatePath '' -WarningVariable w -WarningAction SilentlyContinue
+            $p2.LogPath | Should -BeLike (Join-Path ([IO.Path]::GetTempPath()) 'aitriad*disk-alarm.log')
+            "$w" | Should -Match 'LOCALAPPDATA is not set'
+            $w2 = $null
+            $p3 = Resolve-DiskAlarmPaths -LogPath 'x.log' -StatePath 'y.json' -WarningVariable w2 -WarningAction SilentlyContinue
+            @($p3.LogPath, $p3.StatePath) | Should -Be @('x.log', 'y.json')
+            "$w2" | Should -BeNullOrEmpty
+        } finally { if ($null -ne $saved) { $env:LOCALAPPDATA = $saved } }
     }
 }

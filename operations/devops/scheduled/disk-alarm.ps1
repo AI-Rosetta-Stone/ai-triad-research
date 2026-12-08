@@ -15,12 +15,30 @@ param(
     [double]$WorseByGB = 10,
     [int]$ScanBudgetSeconds = 300,
     [string]$Repo = 'C:\Users\jsnov\repos\ai-triad-research',
-    [string]$LogPath = (Join-Path $env:LOCALAPPDATA 'aitriad\disk-alarm.log'),
-    [string]$StatePath = (Join-Path $env:LOCALAPPDATA 'aitriad\disk-alarm.state.json')
+    [string]$LogPath = '',
+    [string]$StatePath = ''
 )
 $ErrorActionPreference = 'Stop'
 $script:Recipients = @('ad4e628f-977f-474e-ae78-f0600f1b1066', 'cad2074a-520d-414b-a665-d505a9d24de5')   # Tech Lead, DevOps Lead
 $script:Sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'                                                   # DevOps Worker (chat refuses a send to yourself)
+
+# Param defaults are evaluated even when the file is dot-sourced, and $env:LOCALAPPDATA is null on a Linux runner (Join-Path then throws, so a
+# dot-sourcing test run failed before any test ran: CI test-powershell, #6330). So LogPath and StatePath default to '' and are resolved here:
+# LOCALAPPDATA when set, else the temp folder with a WARN (never a silent fallback).
+function Resolve-DiskAlarmPaths {
+    [CmdletBinding()]
+    param([string]$LogPath, [string]$StatePath)
+    $base = $null
+    if ($env:LOCALAPPDATA) { $base = Join-Path $env:LOCALAPPDATA 'aitriad' }
+    elseif ($LogPath -eq '' -or $StatePath -eq '') {
+        $base = Join-Path ([IO.Path]::GetTempPath()) 'aitriad'
+        Write-Warning "disk-alarm: LOCALAPPDATA is not set; using $base for the log and state files"
+    }
+    [pscustomobject]@{
+        LogPath = $(if ($LogPath) { $LogPath } else { Join-Path $base 'disk-alarm.log' })
+        StatePath = $(if ($StatePath) { $StatePath } else { Join-Path $base 'disk-alarm.state.json' })
+    }
+}
 
 function Get-DiskScanRoots {
     param([string]$Repo)
@@ -169,5 +187,6 @@ function Invoke-DiskAlarmSafe {
 }
 
 if ($MyInvocation.InvocationName -ne '.') {
-    exit (Invoke-DiskAlarmSafe -Drive $Drive -ThresholdGB $ThresholdGB -WorseByGB $WorseByGB -ScanBudgetSeconds $ScanBudgetSeconds -Repo $Repo -LogPath $LogPath -StatePath $StatePath)
+    $paths = Resolve-DiskAlarmPaths -LogPath $LogPath -StatePath $StatePath
+    exit (Invoke-DiskAlarmSafe -Drive $Drive -ThresholdGB $ThresholdGB -WorseByGB $WorseByGB -ScanBudgetSeconds $ScanBudgetSeconds -Repo $Repo -LogPath $paths.LogPath -StatePath $paths.StatePath)
 }
