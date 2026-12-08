@@ -15,10 +15,16 @@ export type { DebateGlossary, DebateGlossaryEntry } from '../../../lib/debate/de
 export interface LoadedDebateGlossary {
   glossary: DebateGlossary;
   version: string;
+  /** Resolved cards for linked entries, by glossary entry id (t/1622). Absent for an entry whose link did not resolve. */
+  cards?: Record<string, GlossaryLinkCard>;
 }
 
 export interface SavedDebateGlossary {
   version: string;
+  /** Set when "also add" created the registry item (status is always 'approved', HLD §12). */
+  created?: CreatedRegistryEntry[];
+  /** Set when a guard refused the add; nothing was written and `version` is the unchanged one. */
+  refused?: RegistryRefusal[];
 }
 
 /** One suggestion in the "Define this term" editor. Name/type/description let the editor render the
@@ -54,3 +60,63 @@ export interface GlossaryDraftResult {
   model: string;
   prompt_version: string;
 }
+
+// ── Link kinds (t/1616 D, t/1622; Rosetta Stone's bridge contract t/1623#1) ──
+
+export type { SearchGroup, LinkKind } from '../../../lib/linkTargets/index.js';
+
+export interface LinkTargetSearchRequest {
+  term: string;
+  aliases?: string[];
+  limit?: number;
+}
+
+export interface LinkTargetSearchResult {
+  groups: import('../../../lib/linkTargets/index.js').SearchGroup[];
+  /** Set only when exactly one row across all groups is an exact or alias match. */
+  preselect?: { kind: import('../../../lib/linkTargets/index.js').LinkKind; id: string };
+}
+
+/** "Also add it to <registry>" for one glossary entry. The registry id is generated in main, never sent. */
+export interface RegistryAddRequest {
+  /** The glossary entry's id (g-…). */
+  entryId: string;
+  kind: 'entity' | 'organization' | 'vocabulary';
+  /** entity: {entity_type}; organization: {type, short_name?, url?, headquarters?, founded?}; vocabulary: none. */
+  fields?: Record<string, unknown>;
+}
+
+export interface SaveGlossaryRequestOptions {
+  /** At most one per save in v1 (one registry lock, one atomic outcome). */
+  registryAdd?: RegistryAddRequest[];
+}
+
+/** A guard rejection (nothing was written). It is a resolved value, never a throw: an IPC throw loses this detail. */
+export interface RegistryRefusal {
+  entryId: string;
+  kind: RegistryAddRequest['kind'];
+  reason: 'fields' | 'text' | 'name' | 'duplicate' | 'conflict';
+  message: string;
+  /** reason 'fields': the missing or invalid field. */
+  field?: string;
+  /** reason 'name' or 'duplicate': the offending name or alias. */
+  surface?: string;
+  /** reason 'duplicate': the existing item, for "link to it instead". */
+  existing?: { kind: string; id: string; label: string; matchReason: string };
+}
+
+export interface CreatedRegistryEntry {
+  entryId: string;
+  link: { kind: string; id: string };
+  status: 'approved';
+}
+
+export interface GlossaryLinkCapabilities {
+  /** The GLOSSARY_LINK_KINDS flag: non-entity links may be written. */
+  nonEntityLinks: boolean;
+  registryAdd: boolean;
+  registryAddReason?: string;
+}
+
+/** A resolved card for a linked entry (HLD §5), keyed by glossary entry id in `LoadedDebateGlossary.cards`. */
+export type GlossaryLinkCard = import('../../../lib/debate/glossaryLinks.js').LinkCard;

@@ -12,7 +12,7 @@ import type { ExportJobState, ExportErrorCode, BriefPreset, BriefArtifactName } 
 import type { Organization, OrganizationEdge } from '../../../lib/organizations/types.js';
 import type { EntityDetail, EntitySummary, EntityListQuery } from '../../../lib/entities/types.js';
 import type { ContainerMentions } from '../../../lib/entities/mentionTypes.js';
-import type { LoadedDebateGlossary, SavedDebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, SimilarEntitiesResult } from './debateGlossaryTypes.js';
+import type { LoadedDebateGlossary, SavedDebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, SimilarEntitiesResult, LinkTargetSearchResult, GlossaryLinkCapabilities } from './debateGlossaryTypes.js';
 import type { ANClaimInput, RelevantTaxonomyResult } from '../../../lib/debate/relevanceSelection.js';
 import type { ClaimAttributionResult } from '../../../lib/debate/argumentNetwork/attribution.js';
 import type { ClaimTaxonomyAttribution } from '../../../lib/debate/types.js';
@@ -720,8 +720,16 @@ function buildElectronApi() {
   loadDebateGlossary: (debateId: string): Promise<LoadedDebateGlossary> =>
     ipcRenderer.invoke('load-debate-glossary', debateId),
 
-  saveDebateGlossary: (debateId: string, glossary: unknown, baseVersion: string): Promise<SavedDebateGlossary> =>
-    ipcRenderer.invoke('save-debate-glossary', debateId, glossary, baseVersion),
+  // `opts` is validated in main (t/1622): {registryAdd?: [{entryId, kind, fields?}]}, at most one add per save.
+  saveDebateGlossary: (debateId: string, glossary: unknown, baseVersion: string, opts?: unknown): Promise<SavedDebateGlossary> =>
+    ipcRenderer.invoke('save-debate-glossary', debateId, glossary, baseVersion, opts),
+
+  // One search across entities, organizations, vocabulary and lineage (t/1622). The request is validated in main.
+  searchLinkTargets: (req: unknown): Promise<LinkTargetSearchResult> =>
+    ipcRenderer.invoke('search-link-targets', req),
+
+  getGlossaryLinkCapabilities: (): Promise<GlossaryLinkCapabilities> =>
+    ipcRenderer.invoke('get-glossary-link-capabilities'),
 
   draftGlossaryTerm: (req: GlossaryDraftRequest): Promise<GlossaryDraftResult> =>
     ipcRenderer.invoke('draft-glossary-term', req),

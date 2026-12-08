@@ -218,7 +218,10 @@ export interface ElectronAPI {
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
   // Debate glossary, admin layer (t/1530); sharpened to the bridge types by t/1531.
   loadDebateGlossary: (debateId: string) => Promise<{ glossary: unknown; version: string }>; // preload.cts types `glossary` unknown; bridge/electron-bridge.ts narrows it until ElectronMain sharpens preload (t/1531)
-  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string) => Promise<SavedDebateGlossary>;
+  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: unknown) => Promise<SavedDebateGlossary>;
+  // t/1622: Rosetta Stone (t/1623) sharpens these to the bridge types.
+  searchLinkTargets: (req: unknown) => Promise<unknown>;
+  getGlossaryLinkCapabilities: () => Promise<unknown>;
   draftGlossaryTerm: (req: GlossaryDraftRequest) => Promise<GlossaryDraftResult>;
   findSimilarEntities: (term: string) => Promise<SimilarEntitiesResult>;
   generateNewsReport: (debateId: string) => Promise<{ article: string }>;

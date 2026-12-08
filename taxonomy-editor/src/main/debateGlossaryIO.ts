@@ -38,8 +38,8 @@ function versionOf(text: string): string {
 
 /** Validate through the lib validator. Returns the cleaned glossary (unknown keys dropped); throws an
  *  ActionableError naming every failing field. `transcriptLength` bounds source_turns and first_turn. */
-export function checkDebateGlossary(g: unknown, debateId: string, transcriptLength: number): DebateGlossary {
-  const result = validateDebateGlossary(g, { transcriptLength });
+export function checkDebateGlossary(g: unknown, debateId: string, transcriptLength: number, allowNonEntityLinks = false): DebateGlossary {
+  const result = validateDebateGlossary(g, { transcriptLength, allowNonEntityLinks });
   if (!result.ok) {
     const list = result.issues.map((i) => (i.field ? `${i.field} ${i.message}` : i.message)).join('; ');
     refuse(`the glossary is invalid: ${list}`, ['Correct the named fields and save again']);
@@ -78,7 +78,7 @@ export function loadGlossaryFile(dir: string, debateId: string): LoadedDebateGlo
 
 /** An entry the renderer sent without updated_at gets the time now before validation, like the server's PUT:
  *  the stamp is the main process's, so the renderer need not (and cannot usefully) send one. */
-function fillUpdatedAt(g: unknown, nowIso: string): unknown {
+export function fillUpdatedAt(g: unknown, nowIso: string): unknown {
   const entries = (g as { entries?: unknown } | null)?.entries;
   if (!Array.isArray(entries)) return g;
   return {
@@ -87,11 +87,30 @@ function fillUpdatedAt(g: unknown, nowIso: string): unknown {
   };
 }
 
+/** The save's optimistic check (HLD §4a condition 8): another window saved since this one loaded. */
+export function assertBaseVersion(current: string, baseVersion: string): void {
+  if (current === baseVersion) return;
+  throw new ActionableError({
+    goal: 'Save the debate glossary',
+    problem: 'The glossary changed since it was loaded (another window saved it)',
+    location: LOCATION,
+    nextSteps: ['Reload the glossary, reapply your edit and save again'],
+  });
+}
+
+/** The version of the glossary file on disk now ('' when there is none). */
+export function currentGlossaryVersion(dir: string, debateId: string): string {
+  const filePath = path.join(dir, glossaryFileName(debateId));
+  return fs.existsSync(filePath) ? versionOf(fs.readFileSync(filePath, 'utf-8')) : '';
+}
+
 export interface SaveGlossaryOptions {
   /** Test seam: the time stamped on new and changed entries (ISO). */
   now?: string;
   /** Test seam: who approved (default: the local desktop admin). */
   actor?: string;
+  /** Accept a non-entity link (the GLOSSARY_LINK_KINDS flag, t/1616). Default false. */
+  allowNonEntityLinks?: boolean;
 }
 
 /** Validate, stamp who and when (main's, never the renderer's), check `baseVersion` against the file on disk,
@@ -107,18 +126,10 @@ export function saveGlossaryFile(
 ): SavedDebateGlossary {
   const fileName = glossaryFileName(debateId);
   const nowIso = opts.now ?? new Date().toISOString();
-  const clean = checkDebateGlossary(fillUpdatedAt(glossary, nowIso), debateId, transcriptLength);
+  const clean = checkDebateGlossary(fillUpdatedAt(glossary, nowIso), debateId, transcriptLength, opts.allowNonEntityLinks);
   const filePath = path.join(dir, fileName);
   const currentText = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null;
-  const current = currentText === null ? '' : versionOf(currentText);
-  if (current !== baseVersion) {
-    throw new ActionableError({
-      goal: 'Save the debate glossary',
-      problem: 'The glossary changed since it was loaded (another window saved it)',
-      location: LOCATION,
-      nextSteps: ['Reload the glossary, reapply your edit and save again'],
-    });
-  }
+  assertBaseVersion(currentText === null ? '' : versionOf(currentText), baseVersion);
   const previous = currentText === null ? null : loadGlossaryFile(dir, debateId).glossary;
   const text = JSON.stringify(stampDesktopAudit(previous, clean, opts.actor ?? DESKTOP_ADMIN_ACTOR, nowIso), null, 2);
   fs.mkdirSync(dir, { recursive: true });

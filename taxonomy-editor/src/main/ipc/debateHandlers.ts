@@ -17,8 +17,6 @@ import {
   deleteDebateSession,
   loadDebateComments,
   saveDebateComments,
-  loadDebateGlossary,
-  saveDebateGlossary,
 } from '../debateIO.js';
 import { debateToText, debateToMarkdown, debateToPdf, debateToPackage } from '../debateExport.js';
 import { getDataRootPath, loadDataConfig, getSourcesDir, PROJECT_ROOT, readEntities } from '../fileIO.js';
@@ -29,7 +27,8 @@ import { draftTermForDebate } from '../glossaryDraft.js';
 import { generateViaGlossaryUsage, glossaryUsageModel } from '../glossaryUsage.js';
 import type { TranscriptEntry } from '../../../../lib/debate/types.js';
 import { findSimilarEntities } from '../glossarySimilarEntities.js';
-import type { GlossaryDraftRequest } from '../debateGlossaryTypes.js';
+import type { GlossaryDraftRequest, SaveGlossaryRequestOptions } from '../debateGlossaryTypes.js';
+import { glossaryLinkCapabilities, loadGlossaryWithCards, saveGlossaryWithRegistry, searchLinkTargetsIpc } from '../glossaryLinkIpc.js';
 import { getMainRegistry } from '../modelConfigCache.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
@@ -74,12 +73,16 @@ export function registerDebateHandlers(): void {
 
   // ── Debate glossary, admin layer (t/1530, HLD t1524 §3.6) ──
   trustedHandle('load-debate-glossary', (_event, debateId: string) => {
-    return loadDebateGlossary(debateId);
+    return loadGlossaryWithCards(debateId);
   });
 
-  trustedHandle('save-debate-glossary', (_event, debateId: string, glossary: unknown, baseVersion: string) => {
-    return saveDebateGlossary(debateId, glossary, typeof baseVersion === 'string' ? baseVersion : '');
+  trustedHandle('save-debate-glossary', (_event, debateId: string, glossary: unknown, baseVersion: string, opts?: SaveGlossaryRequestOptions) => {
+    return saveGlossaryWithRegistry(debateId, glossary, typeof baseVersion === 'string' ? baseVersion : '', opts);
   });
+
+  trustedHandle('search-link-targets', (_event, req: unknown) => searchLinkTargetsIpc(req));
+
+  trustedHandle('get-glossary-link-capabilities', () => glossaryLinkCapabilities());
 
   trustedHandle('draft-glossary-term', async (_event, req: GlossaryDraftRequest) => {
     const session = await loadDebateSession(req?.debateId) as { transcript?: TranscriptEntry[] };
