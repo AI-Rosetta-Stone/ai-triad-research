@@ -928,6 +928,60 @@ var glossaryDraftLifecycleRules = flatten(map(glossaryDraftLifecyclePrefixes, pr
   ] : []
 )))
 
+// ── Community draft backstop (t/515, TL p/45#876; t/185, t/447) ──
+// DraftStore (server/community/draftStore.ts) keeps anonymous community drafts and their claim markers under the blob path
+// community/_drafts/<id>.json and community/_drafts/claims/<id>.json, and sweeps them in-process. With scale-to-zero the sweeper
+// does not run while the app is idle, so this lifecycle rule is the backstop: delete 2 days after last modification (the policy
+// runs daily, so a 24-hour expiry cannot be expressed; the drafts' own TTL is enforced by the app when it is up).
+// The blob name keeps the 'community/' path segment inside the community container (azureBlobBackend.containerFor routes
+// community/... to that container and uses the full path as the blob name), so the prefix is '<container>/community/_drafts/'.
+// Live check 2026-12-08: staging-community holds top-level community/{chats,debates,inquiries,opeds}/ and no other root.
+// LITERAL prefix ending in '/', container name in front: it cannot reach community/chats|debates|inquiries|opeds/ (published items).
+// Soft delete (30 days) and versioning apply. Appended LAST so earlier rules' array positions do not move.
+var communityDraftBlobPrefix = 'community/_drafts/'
+@description('Apply the community draft delete rule to staging-community (t/515).')
+param communityDraftLifecycleStagingEnabled bool = true
+@description('Apply the community draft delete rule to community (prod) (t/515).')
+param communityDraftLifecycleProdEnabled bool = true
+@description('Age in days after last modification before a community draft or claim marker is deleted (t/515).')
+param communityDraftLifecycleAgeDays int = 2
+var communityDraftLifecycleRules = concat(
+  communityDraftLifecycleStagingEnabled ? [
+    {
+      name: 'delete-community-drafts-staging'
+      enabled: true
+      type: 'Lifecycle'
+      definition: {
+        actions: {
+          baseBlob: { delete: { daysAfterModificationGreaterThan: communityDraftLifecycleAgeDays } }
+          version: { delete: { daysAfterCreationGreaterThan: communityDraftLifecycleAgeDays } }
+        }
+        filters: {
+          blobTypes: ['blockBlob']
+          prefixMatch: ['${azureCommunityContainerStaging}/${communityDraftBlobPrefix}']
+        }
+      }
+    }
+  ] : [],
+  communityDraftLifecycleProdEnabled ? [
+    {
+      name: 'delete-community-drafts-prod'
+      enabled: true
+      type: 'Lifecycle'
+      definition: {
+        actions: {
+          baseBlob: { delete: { daysAfterModificationGreaterThan: communityDraftLifecycleAgeDays } }
+          version: { delete: { daysAfterCreationGreaterThan: communityDraftLifecycleAgeDays } }
+        }
+        filters: {
+          blobTypes: ['blockBlob']
+          prefixMatch: ['community/${communityDraftBlobPrefix}']
+        }
+      }
+    }
+  ] : []
+)
+
 // t/838: non-current version retention (PI 2026-11-30, t/838#11). Versions only: no baseBlob action, so a current
 // blob is never deleted by these rules. Literal prefixes, container name first, trailing slash. Lifecycle deletes of
 // versions go through blob soft delete (30 days), so a version's real ceiling is its number plus 30 days.
@@ -1019,7 +1073,7 @@ resource briefExportsLifecyclePolicy 'Microsoft.Storage/storageAccounts/manageme
             }
           }
         }
-      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules)
+      ], anonOpEdLifecycleRules, anonDebateCounterLifecycleRules, versionRetentionRulesStaging, versionRetentionRulesProd, anonDebateIpCounterLifecycleRules, glossaryDraftLifecycleRules, communityDraftLifecycleRules)
     }
   }
 }
