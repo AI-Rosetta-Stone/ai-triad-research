@@ -1896,7 +1896,7 @@ body {
 .similar-threshold-value {
   font-size: 0.75rem;
   font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
-  color: var(--focus-ring);
+  color: var(--link-text);
   font-weight: 600;
   min-width: 36px;
   text-align: right;
@@ -1984,7 +1984,7 @@ body {
   font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--focus-ring);
+  color: var(--link-text);
   text-align: center;
   white-space: nowrap;
 }
@@ -2110,7 +2110,7 @@ body {
   font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
   font-size: 0.75rem;
   font-weight: 600;
-  color: var(--focus-ring);
+  color: var(--link-text);
 }
 
 .similar-detail-pov-cat {
@@ -2235,7 +2235,7 @@ body {
   background: var(--bg-secondary);
 }
 
-.strength-strong { color: var(--focus-ring); }
+.strength-strong { color: var(--link-text); }
 .strength-moderate { color: var(--text-secondary); }
 .strength-weak { color: var(--text-muted); }
 
