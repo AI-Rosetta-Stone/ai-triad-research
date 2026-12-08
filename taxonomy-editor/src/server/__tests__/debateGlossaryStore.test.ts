@@ -75,6 +75,16 @@ describe('glossary admin file, signed-in user dir (t/1528)', () => {
     await expect(asUser(() => saveDebateGlossary('d1', glossary('d1', [entry('g-b', { updated_at: 'yesterday' })]), { expectedVersion: 1, actor: 'github:42' }))).rejects.toMatchObject({ statusCode: 400 });
   });
 
+  it('saveDebateGlossary returns the stamped file it wrote: the same content a read-back gives, with the new version (t/1606)', async () => {
+    const res = await asUser(() => saveDebateGlossary('d1', glossary('d1', [entry('g-a')]), { expectedVersion: 0, actor: 'github:42' }));
+    expect(res.newVersion).toBe(1);
+    expect(res.glossary._saveVersion).toBe(1);
+    expect(res.glossary.updated_by).toBe('github:42');
+    expect(res.glossary.entries[0].approved_by).toBe('github:42');
+    expect(res.glossary).toEqual(await asUser(() => loadDebateGlossary('d1', { forAdmin: true })));
+    expect(res.glossary).toEqual(JSON.parse(uc.files.get(uc.glossaryKey()) as string));
+  });
+
   it('a non-admin read never carries approved_by or the file-level updated_by; an admin read does', async () => {
     await asUser(() => saveDebateGlossary('d1', glossary('d1', [entry('g-gizmo')]), { expectedVersion: 0, actor: 'github:42' }));
     const pub = await asUser(() => loadDebateGlossary('d1', { forAdmin: false }));
@@ -196,6 +206,13 @@ describe('glossary admin file, anonymous session (t/1528)', () => {
     expect((await anon(() => loadDebateGlossary('d1', { forAdmin: true }))).entries[0].approved_by).toBe('anon-admin');
     await expect(anon(() => saveDebateGlossary('d1', glossary('d1', [entry('g-b')]), { expectedVersion: 0, actor: 'anon-admin' }))).rejects.toMatchObject({ statusCode: 409 });
     await expect(anon(() => saveDebateGlossary('d1', glossary('d1', [entry('g-b', { term: '' })]), { expectedVersion: 1, actor: 'anon-admin' }))).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it('the anonymous save also returns the stamped file it wrote (t/1606)', async () => {
+    const res = await anon(() => saveDebateGlossary('d1', glossary('d1', [entry('g-a')]), { expectedVersion: 0, actor: 'anon-admin' }));
+    expect(res.newVersion).toBe(1);
+    expect(res.glossary).toEqual(await anon(() => loadDebateGlossary('d1', { forAdmin: true })));
+    expect(res.glossary.entries[0].approved_by).toBe('anon-admin');
   });
 
   it('deleting the debate removes the glossary file too', async () => {
