@@ -112,7 +112,7 @@
 /* Phone: the editor is a full-height sheet, inputs 16 px (no focus zoom), 44 px targets, stacked Terms rows. */
 @media (max-width: 600px) {
   .glossary-dialog, .glossary-terms-dialog { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
-  .glossary-dialog input[type='text'], .glossary-dialog textarea { font-size: 16px; min-height: 44px; }
+  .glossary-dialog input[type='text'], .glossary-dialog textarea { font-size: 1rem; min-height: 44px; }
   .glossary-dialog .btn, .glossary-terms-dialog .btn, .glossary-select-btn { min-height: 44px; }
   .glossary-terms-table thead { display: none; }
   .glossary-terms-table tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
