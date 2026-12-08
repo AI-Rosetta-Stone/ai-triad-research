@@ -202,6 +202,21 @@ export interface DraftGlossaryTermResult {
   prompt_version: string;
 }
 
+/** The model's draft, checked: the definition and cited turns, or the reason to refuse it. */
+function checkDraft(term: string, raw: unknown, transcriptLength: number): { definition: string; source_turns: number[] } | string {
+  const parsed = raw as { definition?: unknown; source_turns?: unknown } | null;
+  const definition = typeof parsed?.definition === 'string' ? parsed.definition.trim() : '';
+  if (definition === '') return 'the model could not define it from the debate';
+  const source_turns = Array.isArray(parsed?.source_turns) ? (parsed.source_turns as number[]) : [];
+  const probe = validateDebateGlossary({
+    schema_version: 1, debate_id: 'draft',
+    entries: [{ id: glossaryEntryId(term), term, aliases: [], kind: 'text', definition, origin: 'admin', drafted_by_ai: true, source_turns, updated_at: new Date().toISOString() }],
+  }, { transcriptLength });
+  if (!probe.ok) return 'the draft failed validation: ' + probe.issues.map(i => i.field + ': ' + i.message).join('; ');
+  if (source_turns.length === 0) return 'the draft cites no turn';
+  return { definition, source_turns };
+}
+
 /**
  * Draft a definition for ONE term (HLD §3.5 step 3). The one draft implementation for the desktop and the
  * server: same usage id (synthesis.glossary), same grounding rules, same validator. Returns undefined, with
@@ -219,17 +234,9 @@ export async function draftGlossaryTerm(input: DraftGlossaryTermInput): Promise<
   if (!inSynthesis && !turns.some(t => appearsIn(term, t))) return fail('the term does not appear in any turn or in the synthesis');
   try {
     const prompt = glossaryTermDraftPrompt(term, numberTranscript(transcript), transcript.length - 1, input.synthesis ?? '', input.turnHint ?? []);
-    const parsed = parseJsonRobust(await input.generate(prompt)) as { definition?: unknown; source_turns?: unknown } | null;
-    const definition = typeof parsed?.definition === 'string' ? parsed.definition.trim() : '';
-    if (definition === '') return fail('the model could not define it from the debate');
-    const source_turns = Array.isArray(parsed?.source_turns) ? (parsed!.source_turns as number[]) : [];
-    const probe = validateDebateGlossary({
-      schema_version: 1, debate_id: 'draft',
-      entries: [{ id: glossaryEntryId(term), term, aliases: [], kind: 'text', definition, origin: 'admin', drafted_by_ai: true, source_turns, updated_at: new Date().toISOString() }],
-    }, { transcriptLength: transcript.length });
-    if (!probe.ok) return fail(`the draft failed validation: ${probe.issues.map(i => `${i.field}: ${i.message}`).join('; ')}`);
-    if (source_turns.length === 0) return fail('the draft cites no turn');
-    return { definition, source_turns, model: input.model, prompt_version: GLOSSARY_PROMPT_VERSION };
+    const checked = checkDraft(term, parseJsonRobust(await input.generate(prompt)), transcript.length);
+    if (typeof checked === 'string') return fail(checked);
+    return { ...checked, model: input.model, prompt_version: GLOSSARY_PROMPT_VERSION };
   } catch (err) {
     warn('Glossary draft', err, 'No draft; the admin can write the definition');
     return undefined;
