@@ -20,6 +20,9 @@
 //   An idle worktree that is dirty or unpushed is NOT removed: it is REPORTED to its owner (the recorded orca-owner id, worktree-owner-core) once per
 //   state change, with --notify; without it the report is a log line.
 //   REPORT ARM (t/1597, TL-approved): an agent (owner id) with more than 2 worktrees is reported to the owner and the TL. Nothing is deleted for that.
+//   MAIN HOLDER (TL p/9#1501, t/1594#4): any worktree OTHER than the shared checkout whose branch is `main` is flagged (report only, a WARN): it stops the shared
+//   checkout from holding main, which caused the stray-branch drift of 2026-12-08. Its owner AND the DevOps Lead are pinged once per state change (its HEAD),
+//   with the commits it is ahead of origin/main. Nothing is changed.
 //   BRANCH PRUNE: a local branch merged into origin/main, or whose upstream is gone and whose tip is idle over N days, is deleted; never one checked
 //   out in any worktree, never main, never one ahead of its upstream or with no upstream and not merged (unpushed).
 //   RUNNING COPY: refuses unless this file equals origin/main's (running-copy-current.mjs), like run-worktree-sweep.mjs.
@@ -37,6 +40,7 @@ export const SELF = 'operations/devops/sweep-idle-worktrees.mjs';
 export const TAG = 'sweep-idle-worktrees:';
 export const DONE_LINE = `${TAG} done`;
 export const TECH_LEAD = 'ad4e628f-977f-474e-ae78-f0600f1b1066';
+export const DEVOPS_LEAD = 'cad2074a-520d-414b-a665-d505a9d24de5';
 export const SENDER = 'd6bbb177-724b-466d-8382-67dd16bb3bb9';
 /** The scheduled tasks' own worktrees (Lead t/1594): never removed or reported. Matched on the folder name. */
 export const PROTECTED_NAMES = Object.freeze(['budget-report', 'installation-snapshot', 'stuck-pr-ping', 'pr-doctor', 'pr-doctor-watchdog', 'main-tools', 'lead-tools']);
@@ -232,7 +236,7 @@ function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'i
  */
 export async function sweep({ remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
-  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], warns: 0, kept: 0 };
+  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0 };
   const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
   say(`${TAG} worktrees=${remove ? 'LIVE (--remove)' : 'report-only'} branches=${pruneBranches ? 'LIVE (--prune-branches)' : 'report-only'} idle-days=${idleDays} at ${new Date(nowMs).toISOString()}`);
   const wts = parseWorktrees(git(['worktree', 'list', '--porcelain'])).filter((w) => !w.bare);
@@ -250,6 +254,24 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
     }
     const owner = f.isMain || f.protectedName ? '' : ownerOf(wt);
     if (!f.isMain && !f.protectedName) owned.push({ path: wt.path, owner });
+    // A worktree other than the shared checkout that holds `main`: reported, never changed (the owner decides how to move it).
+    if (!f.isMain && wt.branch === 'main') {
+      let ahead = null;
+      try { const n = git(['rev-list', '--count', `origin/main..${(wt.head ?? '').trim() || 'HEAD'}`]).trim(); if (/^\d+$/.test(n)) ahead = Number(n); } catch { ahead = null; }
+      out.mainHolders.push({ path: wt.path, owner, ahead });
+      const aheadText = ahead === null ? 'its commits ahead of origin/main could not be read' : `${ahead} commit(s) ahead of origin/main`;
+      warn(`${wt.path} holds the branch main but is not the shared checkout (${aheadText}). The shared checkout can then never hold main (the 2026-12-08 stray-branch drift). Move it off main: git switch --detach origin/main, after saving any commits ahead.`);
+      const key = `mainholder:${wt.path}`;
+      const stamp = `${(wt.head ?? '').trim()}:${ahead}`;
+      if (notify && state[key] !== stamp) {
+        const text = `Worktree sweep (t/1594): ${wt.path} holds the branch MAIN but is not the shared checkout (${aheadText}). That keeps the shared checkout off main (the 2026-12-08 drift). Move it off: git switch --detach origin/main (save any commits ahead first). Nothing was changed.`;
+        let ok = true;
+        for (const to of [...new Set([owner, DEVOPS_LEAD].filter(Boolean))]) {
+          try { ok = (await notify(to, text)) && ok; } catch (err) { ok = false; warn(`notify ${to} about the main holder failed: ${err.message}`); }
+        }
+        if (ok) nextState[key] = stamp; else warn(`the main-holder report for ${wt.path} was not confirmed; will retry next run`);
+      }
+    } else if (!f.isMain) delete nextState[`mainholder:${wt.path}`];
     const ev = evaluateWorktree(f, { nowMs, idleDays });
     const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
     if (ev.action === 'remove') {
@@ -424,7 +446,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
     fs.appendFileSync(lp, `${res.lines.join('\n')}\n`);
     log(`${TAG} log ${lp}`);
   } catch (err) { errLog(`${TAG} WARN could not write the log file (${err.message}); the output above is the record.`); }
-  log(JSON.stringify({ ok: true, mode: { worktrees: o.remove ? 'live' : 'report-only', branches: o.pruneBranches ? 'live' : 'report-only' }, removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
+  log(JSON.stringify({ ok: true, mode: { worktrees: o.remove ? 'live' : 'report-only', branches: o.pruneBranches ? 'live' : 'report-only' }, removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, mainHolders: res.mainHolders.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
   return 0;
 }
 
