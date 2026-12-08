@@ -219,7 +219,12 @@ export async function setCommunityDebateGlossary(
     checked.item.glossary = checked.glossary;
     try {
       const written = await backend.writeFile(filePath, JSON.stringify(checked.item, null, 2), { baseSha: current.version });
-      const verified = await verifyWritten(backend, filePath, before, checked.glossary);
+      let verified = false;
+      try { verified = await verifyWritten(backend, filePath, before, checked.glossary); } catch (err) {
+        // The write landed: a failed read-back is reported as verified:false (so apply stops and restores from priorRaw after a re-read),
+        // never as a failed write that a retry would repeat.
+        log.server.warn({ id: communityId, err: String(err).slice(0, 120) }, 'Glossary backfill: the read-back after the write failed; reporting verified:false (t/1608)');
+      }
       if (!verified) log.server.warn({ id: communityId }, 'Glossary backfill: the written item did not verify equal-minus-glossary; restore from priorRaw (t/1608)');
       log.server.info({ id: communityId, entries: checked.entries, verified }, 'Community debate glossary written (t/1608)');
       return { outcome: 'written', priorVersion: current.version, newVersion: written.version, priorRaw: current.content, verified };

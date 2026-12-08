@@ -21,13 +21,18 @@
 import fs from 'fs';
 import path from 'path';
 import { AzureBlobBackend } from '../storage/azureBlobBackend.js';
+import { userContentContainer } from '../storage/userContentContainer.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { makeArgs } from './communityCleanupCliArgs.js';
 import { planCommunityGlossary, readRawCommunityDebates } from './communityGlossaryWrite.js';
 
 /** True when `dir` or any parent holds a `.git`: an export there could end up committed. */
 function insideAGitRepo(dir: string): boolean {
-  let cur = path.resolve(dir);
+  // Resolve symlinks on the deepest part that exists, so a link that points into a repo is caught.
+  let real = path.resolve(dir);
+  const tail: string[] = [];
+  while (!fs.existsSync(real) && path.dirname(real) !== real) { tail.unshift(path.basename(real)); real = path.dirname(real); }
+  let cur = path.join(fs.realpathSync(real), ...tail);
   for (;;) {
     if (fs.existsSync(path.join(cur, '.git'))) return true;
     const up = path.dirname(cur);
@@ -57,7 +62,7 @@ async function main(): Promise<void> {
   }
   const backend = new AzureBlobBackend({
     accountUrl: need('account-url'),
-    userContentContainer: arg('user-content-container') ?? 'user-content',
+    userContentContainer: arg('user-content-container') ?? userContentContainer(), // never read here; the helper keeps the prod name in one place (t/4733)
     communityContainer: arg('community-container') ?? 'community',
   });
   const plan = await planCommunityGlossary(backend, { dir: 'community/debates' });

@@ -180,6 +180,22 @@ describe('setCommunityDebateGlossary', () => {
     expect(await setCommunityDebateGlossary(altering, 'c1', GLOSSARY('c1'), { dir: DIR })).toMatchObject({ outcome: 'written', verified: false });
   });
 
+  it('a read-back that throws after a landed write is reported as written with verified:false, never as a failed write', async () => {
+    seedItem('c1');
+    let reads = 0;
+    const flaky = {
+      ...backend,
+      readFileWithVersion: async (p: string) => {
+        if (++reads > 1) throw new Error('read-back failed');
+        const c = files.get(norm(p));
+        return c === undefined ? null : { content: c, version: sha(c) };
+      },
+    } as unknown as StorageBackend;
+    const r = await setCommunityDebateGlossary(flaky, 'c1', GLOSSARY('c1'), { dir: DIR });
+    expect(r).toMatchObject({ outcome: 'written', verified: false });
+    expect(ctl.writes).toBe(1);
+  });
+
   it("skips 'has_glossary' unless overwrite is set", async () => {
     seedItem('c1', { glossary: GLOSSARY('c1') });
     expect(await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR })).toEqual({ outcome: 'skipped', reason: 'has_glossary' });
