@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  gatherFacts, SCAN_BUDGET_MS, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
+  gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
   PROTECTED_NAMES, TECH_LEAD, DONE_LINE, DAY_MS,
 } from './sweep-idle-worktrees.mjs';
 
@@ -90,21 +90,27 @@ test('groupOverTwo: more than 2 per owner is over; 2 is not; unowned worktrees a
   assert.equal(g.unowned.length, 4);
 });
 
-test('planBranchPrune: merged goes; gone goes only when idle; checked out, main, unpushed and unreadable stay', () => {
+test('planBranchPrune: merged goes; gone goes ONLY with a merged PR at the tip; gone without one is reported; checked out, main, unpushed and unreadable stay', () => {
   const b = (name, o = {}) => ({ name, sha: 'abc', track: '', hasUpstream: true, tipMs: ago(10), mergedIntoMain: false, ...o });
   const plan = planBranchPrune([
     b('merged', { mergedIntoMain: true }), b('main', { mergedIntoMain: true }), b('held', { mergedIntoMain: true }), b('ahead', { track: '[ahead 2]', mergedIntoMain: true }),
-    b('gone-old', { track: '[gone]' }), b('gone-new', { track: '[gone]', tipMs: ago(1) }), b('gone-unreadable', { track: '[gone]', tipMs: null }),
+    b('gone-pr-merged', { track: '[gone]', prMergedAtTip: true }), b('gone-pr-merged-fresh', { track: '[gone]', prMergedAtTip: true, tipMs: ago(0) }),
+    b('gone-no-pr', { track: '[gone]', prMergedAtTip: false }), b('gone-unreadable', { track: '[gone]', prMergedAtTip: null }), b('gone-unchecked', { track: '[gone]' }),
     b('no-upstream', { hasUpstream: false }), b('on-origin'), b('unreadable-merge', { mergedIntoMain: null }),
-  ], { checkedOut: new Set(['held']), nowMs: NOW, idleDays: 3 });
-  assert.deepEqual(plan.prune.map((p) => p.name), ['merged', 'gone-old']);
-  assert.equal(plan.keep.length, 8);
+  ], { checkedOut: new Set(['held']) });
+  assert.deepEqual(plan.prune.map((p) => p.name), ['merged', 'gone-pr-merged', 'gone-pr-merged-fresh']);
+  assert.equal(plan.keep.length, 9);
+  assert.deepEqual(plan.keep.filter((k) => k.report === 'gone-unmerged').map((k) => k.name), ['gone-no-pr']);
+  assert.ok(plan.keep.find((k) => k.name === 'gone-unreadable').warn, 'a failed PR read is a WARN, not a report to the owner');
+  assert.ok(plan.keep.find((k) => k.name === 'gone-unchecked').warn);
   assert.ok(plan.keep.find((k) => k.name === 'no-upstream').warn);
 });
 
 test('cliOptions: report-only is the default; --remove and --notify are explicit; bad input is an error', () => {
-  assert.deepEqual(cliOptions([], {}), { remove: false, notify: false, idleDays: 3 });
-  assert.deepEqual(cliOptions(['--remove', '--notify', '--idle-days', '5'], {}), { remove: true, notify: true, idleDays: 5 });
+  assert.deepEqual(cliOptions([], {}), { remove: false, pruneBranches: false, notify: false, idleDays: 3 });
+  assert.deepEqual(cliOptions(['--remove'], {}), { remove: true, pruneBranches: false, notify: false, idleDays: 3 }, '--remove does not prune branches');
+  assert.deepEqual(cliOptions(['--prune-branches'], {}), { remove: false, pruneBranches: true, notify: false, idleDays: 3 }, '--prune-branches does not remove worktrees');
+  assert.deepEqual(cliOptions(['--remove', '--prune-branches', '--notify', '--idle-days', '5'], {}), { remove: true, pruneBranches: true, notify: true, idleDays: 5 });
   assert.equal(cliOptions([], { SWEEP_IDLE_DAYS: '7' }).idleDays, 7);
   assert.equal(cliOptions([], { SWEEP_IDLE_DAYS: 'junk' }).idleDays, 3);
   assert.ok(cliOptions(['--force']).error);
@@ -143,10 +149,10 @@ function addWt(r, name, { days = 10, push = true, dirty = false, untracked = fal
   walk(wt); fs.utimesSync(path.join(wt, '.git'), t, t);
   return wt;
 }
-async function runSweep(r, { remove = false, owners = {}, notify = null, state = {}, idleDays = 3 } = {}) {
+async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3 } = {}) {
   let saved = null;
   const res = await sweep({
-    remove, notify, idleDays, git: r.git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(),
+    remove, pruneBranches, mergedAtTip, notify, idleDays, git: r.git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(),
     ownerOf: (wt) => owners[path.basename(wt.path)] ?? '', readState: () => state, writeState: (s) => { saved = s; },
   });
   return { res, saved };
@@ -162,7 +168,7 @@ test('whole sweep, report-only (the default): lists what it WOULD remove and rem
     assert.deepEqual(res.wouldRemove.map((p) => path.basename(p)), ['idle']);
     assert.deepEqual(res.removed, []);
     assert.ok(fs.existsSync(a), 'the worktree is still there');
-    assert.match(text(res), /mode=report-only/);
+    assert.match(text(res), /worktrees=report-only branches=report-only/);
     assert.match(text(res), /WOULD remove .*idle/);
     assert.match(text(res), /branches: 0 would be pruned/);
   } finally { rm(r.base); }
@@ -178,7 +184,7 @@ test('whole sweep, --remove: removes only the idle, clean, pushed worktree; neve
     assert.ok(!fs.existsSync(idle));
     for (const p of [dirty, unpushed, fresh, untr, ign]) assert.ok(fs.existsSync(p), `${path.basename(p)} kept`);
     assert.deepEqual(res.reports.map((x) => [path.basename(x.path), x.kind]).sort(), [['dirty', 'dirty'], ['ign', 'blocked'], ['unpushed', 'unpushed'], ['untr', 'dirty']]);
-    assert.match(text(res), /mode=LIVE/);
+    assert.match(text(res), /worktrees=LIVE .--remove. branches=report-only/);
     assert.ok(text(res).endsWith(DONE_LINE));
     assert.ok(fs.existsSync(path.join(r.repo, 'a.txt')), 'the shared checkout is untouched');
   } finally { rm(r.base); }
@@ -268,7 +274,7 @@ test('reports to the owner go out once per state change, only with a notify, and
   } finally { rm(r.base); }
 });
 
-test('branch prune: report-only lists, --remove deletes a merged branch and a gone one, keeps a checked-out and an unpushed one', async () => {
+test('branch prune: report-only lists, --prune-branches deletes a merged branch, keeps a checked-out and an unpushed one', async () => {
   const r = makeRepo();
   try {
     r.git(['branch', 'merged-b', 'origin/main']);
@@ -277,8 +283,12 @@ test('branch prune: report-only lists, --remove deletes a merged branch and a go
     const a = await runSweep(r);
     assert.deepEqual(a.res.wouldPrune, ['merged-b']);
     assert.ok(r.git(['branch', '--list', 'merged-b']).includes('merged-b'));
-    const b = await runSweep(r, { remove: true });
+    const noFlag = await runSweep(r, { remove: true });
+    assert.deepEqual(noFlag.res.pruned, [], '--remove alone prunes no branch');
+    assert.ok(r.git(['branch', '--list', 'merged-b']).includes('merged-b'));
+    const b = await runSweep(r, { pruneBranches: true });
     assert.deepEqual(b.res.pruned, ['merged-b']);
+    assert.deepEqual(b.res.removed, [], '--prune-branches alone removes no worktree');
     const left = r.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n').filter(Boolean);
     assert.ok(left.includes('unpushed-b') && left.includes('wip/held') && left.includes('main') && !left.includes('merged-b'));
     assert.ok(fs.existsSync(held));
@@ -353,4 +363,94 @@ test('the scan budget is per worktree (counted from the scan, not from the sweep
   } finally { rm(r.base); }
   assert.match(ev({ scanError: 'EACCES', newestMs: null }).reason, /file scan failed \(EACCES\)/);
   assert.match(ev({ scanPartial: true, newestMs: null }).reason, /time budget/);
+});
+
+// A branch whose upstream is gone: push it, then delete the remote branch and prune the tracking ref.
+function goneBranch(r, name) {
+  r.git(['checkout', '-q', '-b', name]); fs.writeFileSync(path.join(r.repo, `${name}.txt`), name); r.git(['add', '-A']); r.git(['commit', '-q', '-m', name]);
+  r.git(['push', '-q', '-u', 'origin', name]); r.git(['checkout', '-q', 'main']);
+  sh(r.origin, ['branch', '-D', name]); r.git(['fetch', '-q', '--prune', 'origin']);
+  return r.git(['rev-parse', name]).trim();
+}
+
+test('gone-upstream branches: deleted only when a PR at the exact tip is MERGED; otherwise kept and reported ONCE; a failed read fails closed', async () => {
+  const r = makeRepo();
+  try {
+    const shaMerged = goneBranch(r, 'gone-merged'); goneBranch(r, 'gone-lost'); goneBranch(r, 'gone-unread');
+    const sent = [];
+    const notify = async (to, body) => { sent.push({ to, body }); return true; };
+    const mergedAtTip = (branch, sha) => (branch === 'gone-merged' ? sha === shaMerged : branch === 'gone-lost' ? false : null);
+    const live = await runSweep(r, { pruneBranches: true, mergedAtTip, notify });
+    assert.deepEqual(live.res.pruned, ['gone-merged']);
+    const left = r.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n').filter(Boolean);
+    assert.ok(left.includes('gone-lost') && left.includes('gone-unread') && !left.includes('gone-merged'));
+    assert.match(text(live.res), /WARN branch gone-lost \(\w+\) kept: .*only copy of the work/);
+    assert.match(text(live.res), /WARN branch gone-unread kept: .*merged-PR check could not be read/);
+    const tl = sent.filter((s) => s.to === TECH_LEAD);
+    assert.equal(tl.length, 1); assert.match(tl[0].body, /gone-lost/); assert.doesNotMatch(tl[0].body, /gone-unread/);
+    sent.length = 0;
+    const again = await runSweep(r, { pruneBranches: true, mergedAtTip, notify, state: live.saved });
+    assert.equal(sent.filter((s) => /gone-lost/.test(s.body)).length, 0, 'reported once');
+    assert.match(text(again.res), /branch gone-lost kept \(reported earlier\)/);
+    assert.doesNotMatch(text(again.res), /WARN branch gone-lost/);
+    const dry = await runSweep(r, { mergedAtTip });
+    assert.deepEqual(dry.res.pruned, []);
+  } finally { rm(r.base); }
+});
+
+test('a squash-merged branch\'s false "unpushed": a MERGED PR at its exact HEAD makes it pushed (removable when clean and idle); dirty is still only reported; a failed read keeps it with a WARN, no owner ping', async () => {
+  const r = makeRepo();
+  try {
+    const clean = addWt(r, 'sq-clean', { push: false }); const dirty = addWt(r, 'sq-dirty', { push: false, dirty: true }); const unk = addWt(r, 'sq-unk', { push: false });
+    const real = addWt(r, 'sq-real', { push: false });
+    const mergedAtTip = (branch) => (branch === 'wip/sq-clean' || branch === 'wip/sq-dirty' ? true : branch === 'wip/sq-real' ? false : null);
+    const sent = [];
+    const notify = async (to, body) => { sent.push({ to, body }); return true; };
+    const owners = { 'sq-clean': 'o1', 'sq-dirty': 'o2', 'sq-unk': 'o3', 'sq-real': 'o4' };
+    const { res } = await runSweep(r, { remove: true, mergedAtTip, notify, owners });
+    assert.deepEqual(res.removed.map((p) => path.basename(p)), ['sq-clean']);
+    assert.match(text(res), /removed .*sq-clean.*a PR at its HEAD is MERGED/);
+    assert.ok(fs.existsSync(dirty) && fs.existsSync(unk) && fs.existsSync(real) && !fs.existsSync(clean));
+    assert.deepEqual(res.reports.map((x) => [path.basename(x.path), x.kind]).sort(), [['sq-dirty', 'dirty'], ['sq-real', 'unpushed']]);
+    assert.deepEqual(sent.filter((s) => s.to !== TECH_LEAD).map((s) => s.to).sort(), ['o2', 'o4'], 'no owner ping for the merged one or the unreadable one');
+    assert.match(text(res), /WARN skip .*sq-unk.*whether HEAD is on origin could not be read/);
+  } finally { rm(r.base); }
+});
+
+test('worktrees with no recorded owner are reported to the TL by name, once per state change (no owner is guessed)', async () => {
+  const r = makeRepo();
+  try {
+    addWt(r, 'noown-b', { days: 0 }); addWt(r, 'noown-a', { days: 0 }); addWt(r, 'owned', { days: 0 });
+    const sent = [];
+    const notify = async (to, body) => { sent.push({ to, body }); return true; };
+    const owners = { owned: 'someone' };
+    const first = await runSweep(r, { owners, notify });
+    assert.equal(sent.length, 1); assert.equal(sent[0].to, TECH_LEAD);
+    assert.match(sent[0].body, /2 worktree\(s\) have NO recorded owner.*noown-a, noown-b/);
+    assert.doesNotMatch(sent[0].body, /owned\b(?!,)/);
+    sent.length = 0;
+    await runSweep(r, { owners, notify, state: first.saved });
+    assert.equal(sent.length, 0, 'same set: no repeat');
+    addWt(r, 'noown-c', { days: 0 });
+    await runSweep(r, { owners, notify, state: first.saved });
+    assert.equal(sent.length, 1, 'a changed set reports again'); assert.match(sent[0].body, /noown-c/);
+    sent.length = 0;
+    const none = await runSweep(r, { owners });
+    assert.equal(sent.length, 0); assert.match(text(none.res), /no recorded owner.*noown-a/);
+    const unconfirmed = await runSweep(r, { owners, notify: async () => false });
+    assert.equal(unconfirmed.saved.unowned, undefined, 'an unconfirmed report is not recorded');
+    assert.match(text(unconfirmed.res), /WARN the unowned-worktree report to the TL was not confirmed/);
+  } finally { rm(r.base); }
+});
+
+test('mergedAtTipFn: true only for a merged PR whose head is exactly the sha; false otherwise; a gh failure or junk is null; cached', () => {
+  let calls = 0; const argsSeen = [];
+  const ok = mergedAtTipFn(null, { ghRun: (args) => { calls++; argsSeen.push(args); return JSON.stringify([{ headRefOid: 'aaa' }, { headRefOid: 'bbb' }]); } });
+  assert.equal(ok('b1', 'bbb'), true);
+  assert.equal(ok('b1', 'bbb'), true); assert.equal(calls, 1, 'cached');
+  assert.equal(ok('b1', 'ccc'), false);
+  assert.deepEqual(argsSeen[0].slice(0, 6), ['pr', 'list', '--head', 'b1', '--state', 'merged']);
+  assert.equal(mergedAtTipFn(null, { ghRun: () => { throw new Error('gh: not logged in'); } })('b', 'x'), null);
+  assert.equal(mergedAtTipFn(null, { ghRun: () => 'not json' })('b', 'x'), null);
+  assert.equal(mergedAtTipFn(null, { ghRun: () => '{}' })('b', 'x'), null);
 });

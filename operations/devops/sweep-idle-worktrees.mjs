@@ -129,7 +129,7 @@ export function groupOverTwo(entries) {
  * PURE. Local branches to delete. `branches`: [{ name, sha, track, hasUpstream, tipMs, mergedIntoMain }] where track is git's `%(upstream:track)`
  * ('', '[ahead 2]', '[gone]', ...). `checkedOut`: Set of branch names held by any worktree. Returns { prune: [{ name, sha, why }], keep: [{ name, why }] }.
  */
-export function planBranchPrune(branches, { checkedOut, nowMs, idleDays = 3 }) {
+export function planBranchPrune(branches, { checkedOut }) {
   const prune = []; const keep = [];
   for (const b of branches) {
     if (b.name === 'main') { keep.push({ name: b.name, why: 'main' }); continue; }
@@ -138,9 +138,10 @@ export function planBranchPrune(branches, { checkedOut, nowMs, idleDays = 3 }) {
     if (b.mergedIntoMain === null || b.mergedIntoMain === undefined) { keep.push({ name: b.name, why: 'merge state could not be read; fail closed', warn: true }); continue; }
     if (b.mergedIntoMain) { prune.push({ name: b.name, sha: b.sha, why: 'merged into origin/main' }); continue; }
     if (/gone/.test(b.track ?? '')) {
-      if (b.tipMs === null || b.tipMs === undefined) { keep.push({ name: b.name, why: 'tip time could not be read; fail closed', warn: true }); continue; }
-      if (nowMs - b.tipMs < idleDays * DAY_MS) { keep.push({ name: b.name, why: `upstream gone but tip under ${idleDays} days old` }); continue; }
-      prune.push({ name: b.name, sha: b.sha, why: `upstream gone on origin, tip ${days(nowMs - b.tipMs)} days old` });
+      // t/1594#3 (Lead): deleted only when a PR whose head is this exact tip is MERGED. A closed-unmerged or never-PR'd branch may hold the only copy.
+      if (b.prMergedAtTip === true) { prune.push({ name: b.name, sha: b.sha, why: 'upstream gone on origin and a PR at this exact tip is MERGED' }); continue; }
+      if (b.prMergedAtTip === null || b.prMergedAtTip === undefined) { keep.push({ name: b.name, why: 'upstream gone, but the merged-PR check could not be read; fail closed', warn: true }); continue; }
+      keep.push({ name: b.name, sha: b.sha, report: 'gone-unmerged', why: 'upstream gone on origin, not merged into origin/main and no merged PR at this tip: it may hold the only copy of the work' });
       continue;
     }
     keep.push({ name: b.name, why: b.hasUpstream ? 'on origin, not merged' : 'no upstream and not merged into origin/main: unpushed', warn: !b.hasUpstream });
@@ -229,26 +230,33 @@ function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'i
  * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
  * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
  */
-export async function sweep({ remove = false, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, log = () => {} } = {}) {
+export async function sweep({ remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
   const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], warns: 0, kept: 0 };
   const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
-  say(`${TAG} mode=${remove ? 'LIVE (--remove)' : 'report-only'} idle-days=${idleDays} at ${new Date(nowMs).toISOString()}`);
+  say(`${TAG} worktrees=${remove ? 'LIVE (--remove)' : 'report-only'} branches=${pruneBranches ? 'LIVE (--prune-branches)' : 'report-only'} idle-days=${idleDays} at ${new Date(nowMs).toISOString()}`);
   const wts = parseWorktrees(git(['worktree', 'list', '--porcelain'])).filter((w) => !w.bare);
   const state = (() => { try { return readState(); } catch { return {}; } })() ?? {};
   const nextState = { ...state };
   const owned = [];
   for (const wt of wts) {
     const f = factsOf ? factsOf(wt) : gatherFacts(wt, { git, mainRoot });
+    // t/1594#3: a squash-merged branch's HEAD is not on origin. A MERGED PR whose head is exactly this HEAD means it landed: pushed. A failed read is fail closed (unread).
+    let landed = false;
+    if (f.pushed === false && wt.branch && mergedAtTip && /^[0-9a-f]{40}$/.test((wt.head ?? '').trim())) {
+      let m = null;
+      try { m = await mergedAtTip(wt.branch, wt.head.trim()); } catch { m = null; }
+      if (m === true) { f.pushed = true; landed = true; } else if (m === null || m === undefined) f.pushed = null;
+    }
     const owner = f.isMain || f.protectedName ? '' : ownerOf(wt);
     if (!f.isMain && !f.protectedName) owned.push({ path: wt.path, owner });
     const ev = evaluateWorktree(f, { nowMs, idleDays });
     const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
     if (ev.action === 'remove') {
-      if (!remove) { out.wouldRemove.push(wt.path); say(`${TAG} WOULD remove ${label}: ${ev.reason}`); continue; }
+      if (!remove) { out.wouldRemove.push(wt.path); say(`${TAG} WOULD remove ${label}: ${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`); continue; }
       try {
         git(['worktree', 'remove', wt.path]);   // never --force
-        out.removed.push(wt.path); say(`${TAG} removed ${label}: ${ev.reason}`);
+        out.removed.push(wt.path); say(`${TAG} removed ${label}: ${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`);
       } catch (err) {
         warn(`could not remove ${label} (${String(err.stderr || err.message).trim().split('\n')[0]}); left in place`);
       }
@@ -273,7 +281,16 @@ export async function sweep({ remove = false, notify = null, idleDays = 3, git, 
   }
   // Report arm (t/1597): an agent over two worktrees.
   const g = groupOverTwo(owned);
-  if (g.unowned.length) say(`${TAG} ${g.unowned.length} worktree(s) have no recorded owner, so they are not counted against anyone`);
+  if (g.unowned.length) {
+    const names = g.unowned.map(baseName).sort();
+    say(`${TAG} ${names.length} worktree(s) have no recorded owner, so they are not counted against anyone (no owner is guessed from a folder name): ${names.join(', ')}`);
+    const key = names.join(',');
+    if (notify && state.unowned !== key) {
+      let ok = false;
+      try { ok = await notify(TECH_LEAD, `Worktree sweep (t/1594): ${names.length} worktree(s) have NO recorded owner, so the over-${MAX_PER_AGENT}-worktrees report cannot count them: ${names.join(', ')}. The owner is recorded by the post-checkout hook at worktree creation; these predate it or were made without it.`); } catch (err) { warn(`notify the TL about unowned worktrees failed: ${err.message}`); }
+      if (ok) nextState.unowned = key; else warn('the unowned-worktree report to the TL was not confirmed; will retry next run');
+    }
+  } else delete nextState.unowned;
   for (const o of g.over) {
     out.over.push(o);
     const msg = `${o.paths.length} worktrees (limit ${MAX_PER_AGENT}): ${o.paths.join('; ')}`;
@@ -293,16 +310,39 @@ export async function sweep({ remove = false, notify = null, idleDays = 3, git, 
     const fmt = '%(refname:short)\t%(objectname)\t%(upstream:track)\t%(upstream)\t%(committerdate:unix)';
     const rows = git(['for-each-ref', `--format=${fmt}`, 'refs/heads']).split('\n').filter(Boolean).map((l) => l.split('\t'));
     const merged = new Set(git(['for-each-ref', '--format=%(refname:short)', '--merged', 'origin/main', 'refs/heads']).split('\n').filter(Boolean));
-    const branches = rows.map(([name, sha, track, upstream, ct]) => ({ name, sha, track, hasUpstream: Boolean(upstream), tipMs: /^\d+$/.test(ct) ? Number(ct) * 1000 : null, mergedIntoMain: merged.has(name) }));
+    const branches = [];
+    for (const [name, sha, track, upstream, ct] of rows) {
+      const b = { name, sha, track, hasUpstream: Boolean(upstream), tipMs: /^\d+$/.test(ct) ? Number(ct) * 1000 : null, mergedIntoMain: merged.has(name), prMergedAtTip: undefined };
+      if (/gone/.test(track ?? '') && !b.mergedIntoMain) {
+        try { b.prMergedAtTip = mergedAtTip ? await mergedAtTip(name, sha) : null; } catch { b.prMergedAtTip = null; }
+      }
+      branches.push(b);
+    }
     const checkedOut = new Set(wts.map((w) => w.branch).filter(Boolean));
-    const plan = planBranchPrune(branches, { checkedOut, nowMs, idleDays });
+    const plan = planBranchPrune(branches, { checkedOut });
     for (const k of plan.keep.filter((x) => x.warn)) warn(`branch ${k.name} kept: ${k.why}`);
+    // A gone-upstream branch with no merged PR is reported ONCE per state (the branch name and tip sha), to the log and, with --notify, to the TL.
+    const goneNew = [];
+    for (const k of plan.keep.filter((x) => x.report === 'gone-unmerged')) {
+      const key = `branch:${k.name}`;
+      if (state[key] === k.sha) { nextState[key] = k.sha; say(`${TAG} branch ${k.name} kept (reported earlier): ${k.why}`); continue; }
+      warn(`branch ${k.name} (${k.sha}) kept: ${k.why}`);
+      goneNew.push(k);
+    }
+    for (const k of Object.keys(nextState)) if (k.startsWith('branch:') && !plan.keep.some((x) => x.report === 'gone-unmerged' && `branch:${x.name}` === k)) delete nextState[k];
+    if (goneNew.length) {
+      if (notify) {
+        let ok = false;
+        try { ok = await notify(TECH_LEAD, `Worktree sweep (t/1594): ${goneNew.length} local branch(es) lost their upstream but are NOT merged into origin/main and have no merged PR at their tip, so they are kept (they may hold the only copy of the work): ${goneNew.map((k) => k.name).join(', ')}`); } catch (err) { warn(`notify the TL about gone branches failed: ${err.message}`); }
+        if (ok) for (const k of goneNew) nextState[`branch:${k.name}`] = k.sha; else warn('the gone-branch report to the TL was not confirmed; will retry next run');
+      } else say(`${TAG} (report only: no --notify, the TL was not pinged about ${goneNew.length} gone unmerged branch(es))`);
+    }
     for (const p of plan.prune) {
-      if (!remove) { out.wouldPrune.push(p.name); say(`${TAG} WOULD delete local branch ${p.name} (${p.sha}): ${p.why}`); continue; }
+      if (!pruneBranches) { out.wouldPrune.push(p.name); say(`${TAG} WOULD delete local branch ${p.name} (${p.sha}): ${p.why}`); continue; }
       try { git(['branch', '-D', p.name]); out.pruned.push(p.name); say(`${TAG} deleted local branch ${p.name} (was ${p.sha}): ${p.why}`); }
       catch (err) { warn(`could not delete branch ${p.name} (${String(err.stderr || err.message).trim().split('\n')[0]})`); }
     }
-    say(`${TAG} branches: ${plan.prune.length} ${remove ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`);
+    say(`${TAG} branches: ${plan.prune.length} ${pruneBranches ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`);
   } catch (err) {
     warn(`the branch pass could not run (${String(err.stderr || err.message).trim().split('\n')[0]}); no branch was touched`);
   }
@@ -321,12 +361,32 @@ async function sendChat(to, body) {
   return /"ping"/.test(String(j?.result?.structuredContent?.result?.stdout ?? ''));
 }
 
+/**
+ * Is a PR whose head is exactly `sha` on `branch` MERGED? true | false | null (the gh read failed: fail closed). Cached per branch and sha.
+ * gh runs from the repo root (its default repository); the call is read-only.
+ */
+export function mergedAtTipFn(_git, { ghRun = (args) => execFileSync('gh', args, { cwd: REPO_ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 16 * 1024 * 1024 }) } = {}) {
+  const cache = new Map();
+  return (branch, sha) => {
+    const k = `${branch}@${sha}`;
+    if (cache.has(k)) return cache.get(k);
+    let v;
+    try {
+      const rows = JSON.parse(ghRun(['pr', 'list', '--head', branch, '--state', 'merged', '--limit', '30', '--json', 'headRefOid']));
+      v = Array.isArray(rows) ? rows.some((p) => p.headRefOid === sha) : null;
+    } catch { v = null; }
+    cache.set(k, v);
+    return v;
+  };
+}
+
 /** PURE. CLI args to options, or { error }. */
 export function cliOptions(args, env = process.env) {
-  const o = { remove: false, notify: false, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
+  const o = { remove: false, pruneBranches: false, notify: false, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--remove') o.remove = true;
+    else if (a === '--prune-branches') o.pruneBranches = true;
     else if (a === '--notify') o.notify = true;
     else if (a === '--idle-days') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--idle-days needs a whole number of days, 1 or more' }; o.idleDays = n; }
     else return { error: `unknown argument ${a}` };
@@ -336,7 +396,7 @@ export function cliOptions(args, env = process.env) {
 
 export async function main(args, { currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
   const o = cliOptions(args);
-  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--notify] [--idle-days N]`); return 1; }
+  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches] [--notify] [--idle-days N]`); return 1; }
   const cur = currency({ entries: [SELF] });
   if (!cur?.ok) { errLog(currencyRefusalMessage(cur ?? { reason: 'no_result', detail: 'the check returned nothing' })); log(JSON.stringify({ ok: false, refused: cur?.reason ?? 'no_result' })); return 1; }
   log(currencyOkLine(cur));
@@ -353,7 +413,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
   const mainRoot = path.resolve(commonDir, '..');
   const sf = stateFile(commonDir);
   const res = await sweep({
-    remove: o.remove, notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
+    remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
     ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
     readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),
     writeState: (s) => { fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(s)); },
@@ -364,7 +424,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
     fs.appendFileSync(lp, `${res.lines.join('\n')}\n`);
     log(`${TAG} log ${lp}`);
   } catch (err) { errLog(`${TAG} WARN could not write the log file (${err.message}); the output above is the record.`); }
-  log(JSON.stringify({ ok: true, mode: o.remove ? 'live' : 'report-only', removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
+  log(JSON.stringify({ ok: true, mode: { worktrees: o.remove ? 'live' : 'report-only', branches: o.pruneBranches ? 'live' : 'report-only' }, removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
   return 0;
 }
 
