@@ -44,10 +44,18 @@ describe('web-bridge glossary methods (t/1531)', () => {
     expect(JSON.parse(calls()[0].body!).baseVersion).toBeNull();
   });
 
-  it('loadDebateGlossary with community:true reads the public community route', async () => {
-    const calls = stubFetch({ glossary, version: '' });
-    await api.loadDebateGlossary('c1', { community: true });
+  // The body is the community route's own shape (routes/community.ts); the real loadCommunityGlossary output is pinned in
+  // server/__tests__/communityGlossaryBridgeContract.test.ts. This one checks the web bridge routes it through the mapping.
+  it('loadDebateGlossary with community:true reads the public community route and maps its own shape', async () => {
+    const calls = stubFetch({ found: true, debate_id: 'c1', version: 4, generated: [{ id: 'g-a', term: 'a' }], admin: [{ id: 'g-sup', suppressed: true }] });
+    const out = await api.loadDebateGlossary('c1', { community: true });
     expect(calls()[0].url).toMatch(/\/api\/community\/debates\/c1\/glossary$/);
+    expect(out).toEqual({ glossary: { schema_version: 1, debate_id: 'c1', entries: [{ id: 'g-sup', suppressed: true }] }, version: '4', generated: [{ id: 'g-a', term: 'a' }] });
+  });
+
+  it('loadDebateGlossary with community:true treats found:false (HTTP 200) as an empty glossary', async () => {
+    stubFetch({ found: false });
+    expect(await api.loadDebateGlossary('gone', { community: true })).toEqual({ glossary: { schema_version: 1, debate_id: 'gone', entries: [] }, version: '' });
   });
 
   it('saveDebateGlossary PUTs the glossary with baseVersion and returns the new version', async () => {
