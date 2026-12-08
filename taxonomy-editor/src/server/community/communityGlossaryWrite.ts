@@ -18,6 +18,7 @@
 
 import path from 'path';
 import crypto from 'crypto';
+import { isDeepStrictEqual } from 'util';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { assertSafeId } from '../storage/fileIO.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
@@ -25,6 +26,7 @@ import { validateDebateGlossary } from '../../../../lib/debate/debateGlossary.js
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { communityDirAndPrefix, readCommunityFileWithVersion } from './community.js';
+import { projectSessionGlossary } from './argumentNetworkProjection.js';
 
 const CAS_MAX_ATTEMPTS = 3;
 
@@ -56,6 +58,9 @@ export interface CommunityGlossaryPlanItem {
   transcriptSha: string;
   transcriptLength: number;
   hasGlossary: boolean;
+  /** True when the raw blob equals JSON.stringify(JSON.parse(raw), null, 2): the write re-serialises the whole object, so a false here
+   *  means the write would also reformat the blob (content is still checked equal-minus-glossary after the write). */
+  roundTrips: boolean;
   /** The blob version read: pass it back as `expectedVersion` so the write only lands on exactly this content. */
   version: string;
 }
@@ -64,7 +69,7 @@ export interface CommunityGlossaryPlan {
   items: CommunityGlossaryPlanItem[];
   /** Files that could not be used, by community id (never content). */
   unreadable: { id: string; reason: 'not_json' | 'no_id' | 'read_error' }[];
-  counts: { files: number; planned: number; withGlossary: number; withoutGlossary: number; unreadable: number };
+  counts: { files: number; planned: number; withGlossary: number; withoutGlossary: number; unreadable: number; nonRoundTrip: number };
 }
 
 function communityDebateIdFromFile(file: string): string | null {
@@ -100,15 +105,43 @@ export async function planCommunityGlossary(backend: StorageBackend, opts: { dir
       transcriptSha: transcriptSha(item.transcript),
       transcriptLength: Array.isArray(item.transcript) ? item.transcript.length : 0,
       hasGlossary: item.glossary !== undefined && item.glossary !== null,
+      roundTrips: JSON.stringify(item, null, 2) === read.content,
       version: read.version,
     });
   }
   const withGlossary = items.filter(i => i.hasGlossary).length;
-  return { items, unreadable, counts: { files: files.length, planned: items.length, withGlossary, withoutGlossary: items.length - withGlossary, unreadable: unreadable.length } };
+  return { items, unreadable, counts: { files: files.length, planned: items.length, withGlossary, withoutGlossary: items.length - withGlossary, unreadable: unreadable.length, nonRoundTrip: items.filter(i => !i.roundTrips).length } };
+}
+
+/**
+ * READ-ONLY. The raw stored items for the given community ids, exactly as read (so a pass that generates a glossary sees the same
+ * transcript and topic the write will be checked against). Ids that are unsafe or have no item are returned in `missing`, never
+ * thrown. Nothing is written.
+ */
+export async function readRawCommunityDebates(
+  backend: StorageBackend, ids: readonly string[], opts: { dir?: string } = {},
+): Promise<{ items: { id: string; raw: string; version: string }[]; missing: string[] }> {
+  const dir = opts.dir ?? communityDirAndPrefix('debates').dir;
+  const items: { id: string; raw: string; version: string }[] = [];
+  const missing: string[] = [];
+  for (const id of ids) {
+    try { assertSafeId(id, 'community id'); } catch (err) {
+      log.server.warn({ err: String(err).slice(0, 80) }, 'Glossary backfill export: an unsafe community id was skipped and listed as missing (t/1608)');
+      missing.push(id);
+      continue;
+    }
+    const read = await readCommunityFileWithVersion(backend, path.join(dir, `debate-${id}.json`));
+    if (read === null) missing.push(id); else items.push({ id, raw: read.content, version: read.version });
+  }
+  return { items, missing };
 }
 
 export type SetGlossaryResult =
-  | { outcome: 'written'; priorVersion: string; newVersion: string }
+  | { outcome: 'written'; priorVersion: string; newVersion: string;
+      /** The exact bytes the item held before the write: apply saves them per item (outside C:/tmp) as the rollback source. */
+      priorRaw: string;
+      /** After the write the item was re-read: true when everything except `glossary` is deep-equal to before and `glossary` is what was stored. */
+      verified: boolean }
   | { outcome: 'skipped'; reason: 'not_found' | 'conflict' | 'has_glossary' | 'invalid'; issues?: string[] };
 
 export interface SetGlossaryOptions {
@@ -135,7 +168,20 @@ function precheck(
   if (!opts.overwrite && item.glossary !== undefined && item.glossary !== null) return skip('has_glossary');
   const checked = validateDebateGlossary(glossary, { transcriptLength: Array.isArray(item.transcript) ? item.transcript.length : 0 });
   if (!checked.ok) return skip('invalid', checked.issues.map(i => `${i.field}: ${i.message}`));
-  return { item, glossary: checked.glossary, entries: checked.glossary.entries.length };
+  // The shape the submit path stores (projectSessionGlossary): schema_version, debate_id and the entries narrowed to the public
+  // keys (no approved_by, model, prompt_version, suppressed). debate_id is the COMMUNITY id, the value the public GET reports.
+  const stored = projectSessionGlossary({ ...checked.glossary, debate_id: id });
+  if (!stored) return skip('invalid', ['glossary: could not be narrowed to the public shape']);
+  return { item, glossary: stored, entries: stored.entries.length };
+}
+
+/** Re-read after the write: everything but `glossary` equals the item as it was, and `glossary` is what was stored. */
+async function verifyWritten(backend: StorageBackend, filePath: string, before: Record<string, unknown>, stored: unknown): Promise<boolean> {
+  const after = await readCommunityFileWithVersion(backend, filePath);
+  if (after === null) return false;
+  const { glossary: afterGlossary, ...afterRest } = JSON.parse(after.content) as Record<string, unknown>;
+  const { glossary: _beforeGlossary, ...beforeRest } = before;
+  return isDeepStrictEqual(afterRest, beforeRest) && isDeepStrictEqual(afterGlossary, stored);
 }
 
 /** A failed write that is not a CAS conflict: recorded, then an ActionableError with no storage detail. */
@@ -153,7 +199,8 @@ function writeFailed(id: string, err: unknown): ActionableError {
 }
 
 /**
- * Compare-and-swap write of a published community debate's top-level `glossary`. The four skip reasons are returned, never
+ * Compare-and-swap write of a published community debate's top-level `glossary`, stored in the submit path's narrowed public shape
+ * (see precheck) with debate_id = the community id. The four skip reasons are returned, never
  * thrown; a storage failure throws an ActionableError. Validates with the shared validateDebateGlossary against the item's own
  * transcript length. Sets ONLY `glossary`; the rest of the raw object is written back as read. Writes with { baseSha: version }.
  * Without `expectedVersion` a WRITE_CONFLICT re-reads and retries (up to 3 attempts); with it, a conflict is 'conflict'.
@@ -168,11 +215,14 @@ export async function setCommunityDebateGlossary(
     if (current === null) return skip('not_found');
     const checked = precheck(communityId, current, glossary, opts);
     if ('outcome' in checked) return checked;
+    const before = JSON.parse(current.content) as Record<string, unknown>;
     checked.item.glossary = checked.glossary;
     try {
       const written = await backend.writeFile(filePath, JSON.stringify(checked.item, null, 2), { baseSha: current.version });
-      log.server.info({ id: communityId, entries: checked.entries }, 'Community debate glossary written (t/1608)');
-      return { outcome: 'written', priorVersion: current.version, newVersion: written.version };
+      const verified = await verifyWritten(backend, filePath, before, checked.glossary);
+      if (!verified) log.server.warn({ id: communityId }, 'Glossary backfill: the written item did not verify equal-minus-glossary; restore from priorRaw (t/1608)');
+      log.server.info({ id: communityId, entries: checked.entries, verified }, 'Community debate glossary written (t/1608)');
+      return { outcome: 'written', priorVersion: current.version, newVersion: written.version, priorRaw: current.content, verified };
     } catch (err) {
       if ((err as { code?: string }).code !== 'WRITE_CONFLICT') throw writeFailed(communityId, err);
       if (opts.expectedVersion !== undefined) {

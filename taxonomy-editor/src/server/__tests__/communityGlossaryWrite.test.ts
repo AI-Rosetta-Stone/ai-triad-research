@@ -20,7 +20,7 @@ vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` })
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 
-import { transcriptSha, planCommunityGlossary, setCommunityDebateGlossary } from '../community/communityGlossaryWrite.js';
+import { transcriptSha, planCommunityGlossary, setCommunityDebateGlossary, readRawCommunityDebates } from '../community/communityGlossaryWrite.js';
 import { projectStoredForRead } from '../community/community.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
@@ -77,6 +77,15 @@ describe('transcriptSha', () => {
     expect(transcriptSha(undefined)).toBe(expected([]));
     expect(transcriptSha([...TRANSCRIPT].reverse())).not.toBe(transcriptSha(TRANSCRIPT));
   });
+  it('golden vectors, shared with lib/debate/communityGlossaryMatch.ts so the two implementations cannot drift (Debate Engine p/340#13)', () => {
+    const EMPTY = '4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945';
+    expect(transcriptSha([])).toBe(EMPTY);
+    expect(transcriptSha('x')).toBe(EMPTY);
+    const mixed = (content: string) => [{ id: 'a', speaker: 'safetyist', content }, { speaker: 'skeptic', content: 'x' }, { id: 3, content: null }];
+    const GOLD = '71c5032c02417dac6781f8c258a7aa92c76e36e5c4e049a728295a11142d9593';
+    expect(transcriptSha(mixed('Line one.\r\nLine two.\rLine three. '))).toBe(GOLD);
+    expect(transcriptSha(mixed('Line one.\nLine two.\nLine three. '))).toBe(GOLD); // the same entries with LF
+  });
   it('a community copy (projected transcript entries) hashes the same as the original', () => {
     const projected = projectStoredForRead('debates', { ...ITEM, transcript: TRANSCRIPT }) as { transcript: unknown[] };
     expect(transcriptSha(projected.transcript)).toBe(transcriptSha(TRANSCRIPT));
@@ -94,11 +103,31 @@ describe('planCommunityGlossary (read-only)', () => {
     expect(plan.items.map(i => i.id)).toEqual(['c1', 'c2']);
     expect(plan.items[0]).toEqual({
       id: 'c1', approved_at: '2026-02-01T00:00:00Z', original_id: 'orig-uuid-1', transcriptSha: transcriptSha(TRANSCRIPT), transcriptLength: 3,
-      hasGlossary: false, version: sha(files.get(itemPath('c1'))!),
+      hasGlossary: false, roundTrips: true, version: sha(files.get(itemPath('c1'))!),
     });
     expect(plan.items[1].hasGlossary).toBe(true);
     expect(plan.unreadable).toEqual([{ id: 'bad', reason: 'not_json' }]);
-    expect(plan.counts).toEqual({ files: 3, planned: 2, withGlossary: 1, withoutGlossary: 1, unreadable: 1 });
+    expect(plan.counts).toEqual({ files: 3, planned: 2, withGlossary: 1, withoutGlossary: 1, unreadable: 1, nonRoundTrip: 0 });
+    expect(ctl.writes).toBe(0);
+  });
+});
+
+describe('planCommunityGlossary: round trip', () => {
+  it('counts the blobs that do not round-trip through JSON.stringify(..., null, 2)', async () => {
+    seedItem('c1');
+    files.set(itemPath('c2'), JSON.stringify({ ...ITEM, id: 'c2' })); // compact, not 2-space indented
+    const plan = await planCommunityGlossary(backend, { dir: DIR });
+    expect(plan.items.map(i => [i.id, i.roundTrips])).toEqual([['c1', true], ['c2', false]]);
+    expect(plan.counts.nonRoundTrip).toBe(1);
+  });
+});
+
+describe('readRawCommunityDebates (read-only export)', () => {
+  it('returns the raw stored text and version for the ids that exist, lists the rest as missing, and writes nothing', async () => {
+    seedItem('c1');
+    const r = await readRawCommunityDebates(backend, ['c1', 'gone', '../evil'], { dir: DIR });
+    expect(r.items).toEqual([{ id: 'c1', raw: files.get(itemPath('c1')), version: sha(files.get(itemPath('c1'))!) }]);
+    expect(r.missing).toEqual(['gone', '../evil']);
     expect(ctl.writes).toBe(0);
   });
 });
@@ -108,7 +137,7 @@ describe('setCommunityDebateGlossary', () => {
     seedItem('c1');
     const before = files.get(itemPath('c1'))!;
     const r = await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR, expectedVersion: sha(before) });
-    expect(r).toEqual({ outcome: 'written', priorVersion: sha(before), newVersion: sha(files.get(itemPath('c1'))!) });
+    expect(r).toEqual({ outcome: 'written', priorVersion: sha(before), newVersion: sha(files.get(itemPath('c1'))!), priorRaw: before, verified: true });
     const after = JSON.parse(files.get(itemPath('c1'))!) as Record<string, unknown>;
     expect(after.glossary).toEqual(GLOSSARY('c1'));
     const { glossary: _g, ...rest } = after;
@@ -121,6 +150,34 @@ describe('setCommunityDebateGlossary', () => {
     const served = projectStoredForRead('debates', JSON.parse(files.get(itemPath('c1'))!)) as { glossary?: { entries: { id: string }[] }; diagnostics?: unknown };
     expect(served.glossary?.entries.map(e => e.id)).toEqual(['g-ladder']);
     expect(served.diagnostics).toBeUndefined(); // the read still projects owner-only keys away
+  });
+
+  it("stores the submit path's narrowed public shape: no approved_by, model, prompt_version or suppressed; debate_id is the community id", async () => {
+    seedItem('c1');
+    const g = GLOSSARY('local-debate-uuid');
+    Object.assign(g.entries[0], { approved_by: 'admin-stable-id', model: 'm-1', prompt_version: 'v9' });
+    expect((await setCommunityDebateGlossary(backend, 'c1', g, { dir: DIR })).outcome).toBe('written');
+    const stored = (JSON.parse(files.get(itemPath('c1'))!) as { glossary: { debate_id: string; entries: Record<string, unknown>[] } }).glossary;
+    expect(stored.debate_id).toBe('c1');
+    expect(Object.keys(stored.entries[0]).sort()).toEqual(['aliases', 'definition', 'first_turn', 'id', 'kind', 'origin', 'source_turns', 'term', 'updated_at']);
+    expect(files.get(itemPath('c1'))).not.toMatch(/admin-stable-id|m-1|v9/);
+  });
+
+  it('verified is false when the item does not read back equal-minus-glossary (a backend that alters content)', async () => {
+    seedItem('c1');
+    const altering = {
+      ...backend,
+      readFileWithVersion: async (p: string) => {
+        const c = files.get(norm(p));
+        if (c === undefined) return null;
+        const o = JSON.parse(c) as Record<string, unknown>;
+        if (!o.glossary) return { content: c, version: sha(c) }; // the first read is faithful; only the read-back after the write is altered
+        o.title = 'ALTERED';
+        const s = JSON.stringify(o);
+        return { content: s, version: sha(s) };
+      },
+    } as unknown as StorageBackend;
+    expect(await setCommunityDebateGlossary(altering, 'c1', GLOSSARY('c1'), { dir: DIR })).toMatchObject({ outcome: 'written', verified: false });
   });
 
   it("skips 'has_glossary' unless overwrite is set", async () => {
