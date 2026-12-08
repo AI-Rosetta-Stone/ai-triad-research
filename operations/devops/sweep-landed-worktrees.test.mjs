@@ -303,3 +303,15 @@ test('t/1559: the default floor is 24 h when SWEEP_MIN_AGE_HOURS is unset or not
   const off = s.run({ recentMinutes: 120, minAgeHours: 0 });
   assert.match(off.out, /removed .*dflt/);
 });
+
+test('t/1559: an unreadable tip commit time is a skip (fail closed): a git that cannot read the tip date keeps the worktree', opts, () => {
+  const s = setup();
+  const w = agedWorktree(s, 'nodate', 25);
+  const realGit = sh(s.repo, 'command -v git');
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'sweep-nodate-'));
+  writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" log -1 --format=%ct "*) exit 1 ;; esac\nexec "${realGit}" "$@"\n`);
+  chmodSync(path.join(bin, 'git'), 0o755);
+  const r = s.run({ recentMinutes: 120, minAgeHours: 24, env: { PATH: `${posix(bin)}:${process.env.PATH}` } });
+  assert.match(r.out, /skip .*nodate \(nodate\): the branch tip's commit time is unreadable; fail closed/);
+  assert.equal(existsSync(w.path), true);
+});
