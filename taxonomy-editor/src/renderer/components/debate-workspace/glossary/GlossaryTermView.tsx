@@ -11,6 +11,7 @@ import { Term } from '../../shared/Term';
 import { useDebateStore } from '../../../hooks/useDebateStore';
 import { useGlossaryActions } from './GlossaryHost';
 import { useGlossaryEntry } from './GlossaryContext';
+import { turnLabel } from './editorLogic';
 import type { DebateGlossaryEntry } from './types';
 
 /** Scroll the transcript to the entry at stored index `turn`. */
@@ -29,7 +30,7 @@ export function GlossaryTermView({ entryId, children }: { entryId: string; child
   }, []);
   if (!entry || (entry.kind === 'text' && !entry.definition)) return <>{children}</>;
   return (
-    <Term entry={entry} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn}>
+    <Term entry={entry} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>
       {children}
     </Term>
   );
