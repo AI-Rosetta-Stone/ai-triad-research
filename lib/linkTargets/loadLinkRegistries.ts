@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DictionaryLoader } from '../dictionary/loader.js';
-import { entityToItem, lineageToItem, orgToItem, termToItem } from './items.js';
+import { entityToItem, lineageItemsFromFile, orgToItem, termToItem } from './items.js';
 import type { LinkItem, LinkKind, LinkRegistrySources, RegistryResult } from './types.js';
 
 export async function loadLinkRegistries(
@@ -48,8 +48,7 @@ export function fileLinkSources(dirs: { taxonomyDir: string; dictionaryDir: stri
     },
     vocabulary: () => new DictionaryLoader(dirs.dictionaryDir).listStandardized().map(termToItem),
     lineage: () => {
-      const doc = readJson(path.join(dirs.taxonomyDir, 'lineage_categories.json')) as { mapping: Record<string, unknown> };
-      return Object.keys(doc.mapping).map(lineageToItem);
+      return lineageItemsFromFile(readJson(path.join(dirs.taxonomyDir, 'lineage_categories.json')) as Parameters<typeof lineageItemsFromFile>[0]);
     },
   };
 }

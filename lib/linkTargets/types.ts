@@ -16,6 +16,8 @@ export interface LinkItem {
   /** A short form such as an organization's `short_name` (NIST). */
   acronym?: string;
   description?: string;
+  /** One line shown under the row in the picker (a lineage item's 'Level 1: ... Level 2: ...'); set only where the kind has one. */
+  rowDescription?: string;
 }
 
 /** A registry that loaded, or the reason it did not. One failure never hides another registry. */
@@ -32,6 +34,8 @@ export interface LinkRow {
   label: string;
   matchReason: MatchReason;
   score: number;
+  /** The item's rowDescription, when it has one. */
+  description?: string;
 }
 
 export type SearchGroup = { kind: LinkKind; rows: LinkRow[] } | { kind: LinkKind; error: string };
