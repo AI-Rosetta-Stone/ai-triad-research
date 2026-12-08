@@ -201,3 +201,87 @@ describe('caret focus ring stays off the row text (CSS pin, Design t/1443#7)', (
     expect(css).toMatch(/@media \(max-width: 767px\)\s*\{[^@]*\.debate-why-head\s*\{\s*margin-bottom:\s*8px/);
   });
 });
+
+describe('Expand all / Collapse all (t/1615)', () => {
+  beforeEach(() => { vi.clearAllMocks(); });
+  const control = () => screen.queryByRole('button', { name: /^(Expand|Collapse) all$/ });
+  const open = (id: string) => caret(id).getAttribute('aria-expanded') === 'true';
+  const ALL = ['acc-beliefs-007', 'acc-desires-042', 'sit-003'];
+
+  it('one control, on the first group heading line, reading Expand all while any row is closed', () => {
+    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
+    expect(screen.getAllByRole('button', { name: /^(Expand|Collapse) all$/ })).toHaveLength(1);
+    const c = control()!;
+    expect(c.textContent).toBe('Expand all');
+    expect(c.closest('.debate-why-head')?.textContent).toContain('BDI (2)');
+    expect(c.getAttribute('aria-controls')).toBeTruthy();
+  });
+
+  it('Expand all opens every row in every group, and the label becomes Collapse all', () => {
+    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
+    fireEvent.click(control()!);
+    expect(ALL.every(open)).toBe(true);
+    expect(screen.getAllByRole('button', { name: /^Hide explanation: Some policy action$/ })).toHaveLength(2);
+    expect(control()!.textContent).toBe('Collapse all');
+  });
+
+  it('Collapse all closes every row and the label returns to Expand all', () => {
+    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
+    fireEvent.click(control()!);
+    fireEvent.click(control()!);
+    expect(ALL.some(open)).toBe(false);
+    expect(control()!.textContent).toBe('Expand all');
+  });
+
+  it('a mixed state reads Expand all; closing one row of an all-open panel flips Collapse all back to Expand all; opening the last flips it forward', () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    fireEvent.click(caret('acc-beliefs-007'));
+    expect(control()!.textContent).toBe('Expand all');
+    fireEvent.click(caret('acc-desires-042'));
+    fireEvent.click(caret('sit-003'));
+    expect(control()!.textContent).toBe('Collapse all');
+    fireEvent.click(caret('sit-003'));
+    expect(control()!.textContent).toBe('Expand all');
+  });
+
+  it('from a mixed state Expand all opens the closed rows and keeps the open ones open', () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    fireEvent.click(caret('sit-003'));
+    fireEvent.click(control()!);
+    expect(ALL.every(open)).toBe(true);
+  });
+
+  it('Collapse all closes a node popup opened from an expanded row, as that row\'s own toggle does', () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    fireEvent.click(control()!);
+    fireEvent.click(rowButton('sit-003')!);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(control()!);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('focus stays on the control after a click, and it comes before the rows in the tab order', () => {
+    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    const c = control()!;
+    c.focus();
+    fireEvent.click(c);
+    expect(document.activeElement).toBe(control());
+    expect(c.compareDocumentPosition(caret('acc-beliefs-007')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows nothing with fewer than two rows, and nothing where the groups are not collapsible', () => {
+    const { unmount } = render(<BdiGroundingView refs={[REFS[0]]} collapsibleGroups />);
+    expect(control()).toBeNull();
+    unmount();
+    render(<BdiGroundingView refs={REFS} />);
+    expect(control()).toBeNull();
+  });
+
+  it('sits on the Situations heading when there is no BDI group, and on Policy actions when it is the only group', () => {
+    const { unmount } = render(<BdiGroundingView refs={[REFS[2], { node_id: 'sit-004', relevance: 'another', relevance_score: 0.4 }]} collapsibleGroups />);
+    expect(control()!.closest('.debate-why-head')?.textContent).toContain('Situations (2)');
+    unmount();
+    render(<BdiGroundingView refs={[]} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
+    expect(control()!.closest('.debate-why-head')?.textContent).toContain('Policy actions (2)');
+  });
+});
