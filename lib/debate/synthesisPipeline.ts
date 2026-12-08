@@ -245,13 +245,20 @@ export class SynthesisPipeline {
    */
   async runGlossaryPass(): Promise<void> {
     const usageDeps = this.ctx.config.usageDeps;
+    if (!usageDeps) {
+      // Fallback taken: say so (the entries then name the debate model, not the synthesis.glossary usage's model).
+      this.ctx.warn('Glossary pass', 'no usage routing (usageDeps unset)', `Using the debate model ${this.ctx.config.model} instead of the synthesis.glossary usage id`);
+    }
     const glossary = await runGlossaryPass({
       debateId: this.ctx.session.id,
       topic: this.ctx.session.topic.final,
       transcript: this.ctx.session.transcript,
-      model: this.ctx.config.model,
+      model: usageDeps ? 'synthesis.glossary' : this.ctx.config.model,
       generate: usageDeps
-        ? async prompt => (await callByUsage('synthesis.glossary', { prompt }, usageDeps)).text
+        ? async prompt => {
+            const r = await callByUsage('synthesis.glossary', { prompt }, usageDeps);
+            return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) };
+          }
         : prompt => this.ctx.generate(prompt, 'Glossary pass', 180_000),
       warn: (op, err, recovery) => this.ctx.warn(op, err, recovery),
     });

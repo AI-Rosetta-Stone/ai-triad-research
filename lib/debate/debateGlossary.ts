@@ -77,9 +77,12 @@ export interface ValidateGlossaryOptions {
   transcriptLength?: number;
 }
 
-/** Normalise a term for matching, suppress and replace keys: trim, collapse whitespace, lower-case. */
+/**
+ * The ONE normaliser for comparing glossary forms (merge, replace, suppress and id uniqueness; SO t/1524#27): NFKC,
+ * trim, collapse whitespace, lower-case. For comparison only: the matcher keeps literal, offset-preserving matching.
+ */
 export function normalizeGlossaryTerm(term: string): string {
-  return term.trim().replace(/\s+/g, ' ').toLowerCase();
+  return term.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 /** 'g-' + slug of the term (lower-case, non-alphanumerics to '-', trimmed, at most 60 chars). */

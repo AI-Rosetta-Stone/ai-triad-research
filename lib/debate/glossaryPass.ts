@@ -19,13 +19,23 @@ import { parseJsonRobust } from './helpers.js';
 import { ActionableError } from './errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
+/**
+ * What one model call returns: the text, or the text plus the model that actually served it (the provider-reported id).
+ * The served model is recorded on each entry; a caller that cannot tell passes a plain string and the configured model is used.
+ */
+export type GlossaryGenerateResult = string | { text: string; model?: string };
+
+function unwrapGenerated(r: GlossaryGenerateResult): { text: string; model?: string } {
+  return typeof r === 'string' ? { text: r } : r;
+}
+
 export interface GlossaryPassInput {
   debateId: string;
   topic: string;
   transcript: readonly TranscriptEntry[];
   model: string;
-  /** One model call: prompt in, raw text out. */
-  generate: (prompt: string) => Promise<string>;
+  /** One model call: prompt in, raw text (or text plus the serving model) out. */
+  generate: (prompt: string) => Promise<GlossaryGenerateResult>;
   /**
    * Optional: true when a term (or alias) names a registry entity, so it is not a coined name. A matching
    * term is dropped with a WARN. Not wired to a registry in the engine yet (t/1527, CL note).
@@ -59,7 +69,7 @@ function uniqueId(term: string, used: Set<string>): string {
   return id;
 }
 
-function toEntry(raw: RawTerm, id: string, input: GlossaryPassInput, at: string): DebateGlossaryEntry {
+function toEntry(raw: RawTerm, id: string, model: string, at: string): DebateGlossaryEntry {
   const aliases = Array.isArray(raw.aliases) ? raw.aliases.filter((a): a is string => typeof a === 'string').slice(0, 10) : [];
   return {
     id,
@@ -70,7 +80,7 @@ function toEntry(raw: RawTerm, id: string, input: GlossaryPassInput, at: string)
     origin: 'ai',
     source_turns: Array.isArray(raw.source_turns) ? (raw.source_turns as number[]) : [],
     ...(typeof raw.first_turn === 'number' ? { first_turn: raw.first_turn } : {}),
-    model: input.model,
+    model,
     prompt_version: GLOSSARY_PROMPT_VERSION,
     updated_at: at,
   };
@@ -163,12 +173,13 @@ export async function runGlossaryPass(input: GlossaryPassInput): Promise<DebateG
   const { transcript, warn } = input;
   if (transcript.length === 0) return undefined;
   try {
-    const text = await input.generate(glossaryPrompt(input.topic, numberTranscript(transcript), transcript.length - 1));
-    const terms = parseTerms(text);
+    const generated = unwrapGenerated(await input.generate(glossaryPrompt(input.topic, numberTranscript(transcript), transcript.length - 1)));
+    const servedModel = generated.model ?? input.model;
+    const terms = parseTerms(generated.text);
     const at = (input.now ?? (() => new Date().toISOString()))();
     const used = new Set<string>();
     const built = terms.slice(0, GLOSSARY_PASS_MAX_TERMS)
-      .map(raw => toEntry(raw ?? {}, uniqueId(String((raw ?? {}).term ?? 'term'), used), input, at));
+      .map(raw => toEntry(raw ?? {}, uniqueId(String((raw ?? {}).term ?? 'term'), used), servedModel, at));
     const glossary = validateDroppingBad(dropUngrounded(built, transcript, input), input.debateId, transcript.length, warn);
     if (!glossary && terms.length > 0) warn('Glossary pass', 'No term survived validation', 'The debate has no generated glossary');
     return glossary;
@@ -190,8 +201,8 @@ export interface DraftGlossaryTermInput {
   turnHint?: readonly number[];
   topic?: string;
   model: string;
-  /** One model call: prompt in, raw text out. */
-  generate: (prompt: string) => Promise<string>;
+  /** One model call: prompt in, raw text (or text plus the serving model) out. Its errors propagate to the caller. */
+  generate: (prompt: string) => Promise<GlossaryGenerateResult>;
   warn: (operation: string, error: unknown, recovery: string) => void;
 }
 
@@ -220,9 +231,10 @@ function checkDraft(term: string, raw: unknown, transcriptLength: number): { def
 /**
  * Draft a definition for ONE term (HLD §3.5 step 3). The one draft implementation for the desktop and the
  * server: same usage id (synthesis.glossary), same grounding rules, same validator. Returns undefined, with
- * a WARN, when the term is not in the transcript or synthesis, the model call or JSON fails, the model says it
- * cannot define it, or the draft fails validation (definition at most 60 plain words, source_turns integers
- * inside the transcript, at least one). Never throws.
+ * a WARN, when the term is not in the transcript or synthesis, the model's answer is not parseable JSON, the model
+ * says it cannot define it, or the draft fails validation (definition at most 60 plain words, source_turns integers
+ * inside the transcript, at least one). An error from `generate` itself (a BYOK key problem, a 402 billing failure, no
+ * key) is NOT swallowed: it propagates as thrown so the caller can show it (TL, t/1524#26).
  */
 export async function draftGlossaryTerm(input: DraftGlossaryTermInput): Promise<DraftGlossaryTermResult | undefined> {
   const { transcript, warn } = input;
@@ -232,13 +244,16 @@ export async function draftGlossaryTerm(input: DraftGlossaryTermInput): Promise<
   const turns = transcript.map(e => squash(String(e.content ?? '')));
   const inSynthesis = appearsIn(term, squash(input.synthesis ?? ''));
   if (!inSynthesis && !turns.some(t => appearsIn(term, t))) return fail('the term does not appear in any turn or in the synthesis');
+  const prompt = glossaryTermDraftPrompt(term, numberTranscript(transcript), transcript.length - 1, input.synthesis ?? '', input.turnHint ?? []);
+  const generated = unwrapGenerated(await input.generate(prompt)); // errors propagate (BYOK, 402, no key)
+  let parsed: unknown;
   try {
-    const prompt = glossaryTermDraftPrompt(term, numberTranscript(transcript), transcript.length - 1, input.synthesis ?? '', input.turnHint ?? []);
-    const checked = checkDraft(term, parseJsonRobust(await input.generate(prompt)), transcript.length);
-    if (typeof checked === 'string') return fail(checked);
-    return { ...checked, model: input.model, prompt_version: GLOSSARY_PROMPT_VERSION };
+    parsed = parseJsonRobust(generated.text);
   } catch (err) {
     warn('Glossary draft', err, 'No draft; the admin can write the definition');
     return undefined;
   }
+  const checked = checkDraft(term, parsed, transcript.length);
+  if (typeof checked === 'string') return fail(checked);
+  return { ...checked, model: generated.model ?? input.model, prompt_version: GLOSSARY_PROMPT_VERSION };
 }

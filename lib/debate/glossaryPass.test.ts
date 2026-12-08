@@ -3,7 +3,15 @@
 
 // @vitest-environment node
 import { describe, it, expect, vi } from 'vitest';
+
+vi.mock('../ai-client/usageRegistry.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../ai-client/usageRegistry.js')>()),
+  callByUsage: vi.fn(async () => ({ text: JSON.stringify({ terms: [{ term: 'the merged design', aliases: [], definition: 'A plan.', source_turns: [1] }] }), providerReportedModel: 'gemini-3.6-flash-001' })),
+}));
 import { runGlossaryPass, numberTranscript, draftGlossaryTerm } from './glossaryPass.js';
+import { BillingFailureError } from './billingFailure.js';
+import { ActionableError } from './errors.js';
+import { SynthesisPipeline, type SynthesisContext } from './synthesisPipeline.js';
 import { glossaryPrompt, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
 import type { TranscriptEntry } from './types.js';
 
@@ -194,9 +202,8 @@ describe('draftGlossaryTerm (HLD 3.5 step 3)', () => {
     expect(r?.source_turns).toEqual([1]);
   });
 
-  it('failure WARN path: a model error, bad JSON, an empty answer, an invalid or uncited draft each warn and return undefined', async () => {
+  it('failure WARN path: bad JSON, an empty answer, an invalid or uncited draft each warn and return undefined', async () => {
     const cases: [string | Error, string][] = [
-      [new Error('429 quota'), 'Error'],
       ['not json at all', ''],
       [JSON.stringify({ definition: '', source_turns: [] }), 'could not define'],
       [JSON.stringify({ definition: 'See <b>x</b>.', source_turns: [1] }), 'failed validation'],
@@ -211,5 +218,72 @@ describe('draftGlossaryTerm (HLD 3.5 step 3)', () => {
     const { p, warn } = draftInput(JSON.stringify({ definition: 'Fine text.', source_turns: [] }));
     await p;
     expect(String(warn.mock.calls[0][1])).toContain('cites no turn');
+  });
+});
+
+describe('draftGlossaryTerm lets errors from generate propagate (TL t/1524#26)', () => {
+  const run = (generate: () => Promise<string | { text: string; model?: string }>) => {
+    const warn = vi.fn();
+    return { warn, p: draftGlossaryTerm({ transcript, term: 'merged design', model: 'm-1', generate, warn }) };
+  };
+
+  it.each([
+    ['a BYOK key problem', new ActionableError({ goal: 'g', problem: 'Your API key was rejected', location: 'l', nextSteps: ['Check the key'] })],
+    ['a 402 billing failure', new BillingFailureError({ backend: 'Gemini', detail: 'x' })],
+    ['no key', new ActionableError({ goal: 'g', problem: 'No API key for gemini', location: 'l', nextSteps: ['Set a key'] })],
+    ['a plain network error', new Error('fetch failed')],
+  ])('%s is rethrown unchanged, with no WARN swallowing it', async (_label, err) => {
+    const { p, warn } = run(async () => { throw err; });
+    await expect(p).rejects.toBe(err);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('only parse and validation failures return undefined', async () => {
+    const { p, warn } = run(async () => 'not json');
+    await expect(p).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('records the model that served the call when the caller reports it', async () => {
+    const r = await run(async () => ({ text: JSON.stringify({ definition: 'A thing.', source_turns: [1] }), model: 'gemini-3.6-flash-served' })).p;
+    expect(r?.model).toBe('gemini-3.6-flash-served');
+    const plain = await run(async () => JSON.stringify({ definition: 'A thing.', source_turns: [1] })).p;
+    expect(plain?.model).toBe('m-1');
+  });
+});
+
+describe('runGlossaryPass records the model that served the call (TL t/1524#26)', () => {
+  it('uses the served model on every entry, else the configured one', async () => {
+    const body = JSON.stringify({ terms: [term()] });
+    const served = await run({ text: body, model: 'served-model' } as never).p;
+    expect(served!.entries[0].model).toBe('served-model');
+    const plain = await run(body).p;
+    expect(plain!.entries[0].model).toBe('m-1');
+  });
+});
+
+describe('SynthesisPipeline.runGlossaryPass (TL t/1524#26)', () => {
+  const pipeline = (usageDeps: unknown) => {
+    const warn = vi.fn();
+    const generate = vi.fn(async () => JSON.stringify({ terms: [term()] }));
+    const session = { id: 'd1', topic: { final: 'Q?' }, transcript, glossary: undefined as unknown };
+    const ctx = { session, config: { model: 'debate-model', usageDeps }, generate, warn } as unknown as SynthesisContext;
+    return { p: new SynthesisPipeline(ctx), warn, generate, session };
+  };
+
+  it('with usage routing it records the model the provider reported, and does not WARN', async () => {
+    const { p, warn, generate, session } = pipeline({ repoRoot: 'x' });
+    await p.runGlossaryPass();
+    expect(generate).not.toHaveBeenCalled();
+    expect(warn).not.toHaveBeenCalled();
+    expect((session.glossary as { entries: { model: string }[] }).entries[0].model).toBe('gemini-3.6-flash-001');
+  });
+
+  it('WARNs when it falls back to ctx.generate (no usage routing) and records the debate model', async () => {
+    const { p, warn, generate, session } = pipeline(undefined);
+    await p.runGlossaryPass();
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.some(c => c[0] === 'Glossary pass' && String(c[1]).includes('no usage routing'))).toBe(true);
+    expect((session.glossary as { entries: { model: string }[] }).entries[0].model).toBe('debate-model');
   });
 });
