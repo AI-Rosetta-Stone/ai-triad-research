@@ -56,6 +56,9 @@ Describe 'Test-PersonaEndpoints' -Tag 'health' {
                 $isAdminEndpoint = $Path -match '/api/(admin|flight-recorder)'
                 if ($isAdminEndpoint) {
                     [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden' }
+                } elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
+                    # t/1613: a cookie-less session-gated call answers 401 no_session
+                    [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP 401'; AuthReason = 'no_session' }
                 } else {
                     [PSCustomObject]@{ Success = $true;  StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null }
                 }
@@ -205,6 +208,7 @@ Describe 'Test-PersonaEndpoints classifier lattice (t/1355)' -Tag 'health' {
     It 'Cell 4: 401 + ExpectedAccess=false → PASS (proper gate)' {
         InModuleScope AITriad {
             Mock Invoke-RemoteCheck {
+                if ($Path -eq '/api/auth/anonymous') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
                 [PSCustomObject]@{
                     Success     = $false
                     StatusCode  = 401
@@ -249,6 +253,87 @@ Describe 'Test-PersonaEndpoints classifier lattice (t/1355)' -Tag 'health' {
             } -ModuleName AITriad
             { Test-PersonaEndpoints -BaseUrl 'https://stub' -Persona anonymous -Detailed 6>$null } |
                 Should -Not -Throw
+        }
+    }
+}
+
+Describe 'Test-PersonaEndpoints anonymous session (t/1613)' -Tag 'health' {
+
+    # A stub of the server since #6209: the mint answers 200; a session-gated /api call with the session
+    # answers 200, without it 401 no_session. $Session is the -Session parameter Invoke-RemoteCheck received
+    # (the stub is a global scriptblock called from an inline mock: a mock block built elsewhere does not see the mocked parameters).
+    BeforeAll {
+        $global:PE_Stub = {
+            param($Path, $Session)
+            if ($Path -eq '/api/auth/anonymous') {
+                [PSCustomObject]@{ Success = $true; StatusCode = $global:PE_MintStatus; ResponseMs = 1; Body = $null; Error = $(if ($global:PE_MintStatus -eq 200) { $null } else { 'mint failed' }); AuthReason = '' }
+            }
+            elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
+                [PSCustomObject]@{ Success = $false; StatusCode = $global:PE_CookielessStatus; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = $global:PE_CookielessReason }
+            }
+            elseif ($Path -match '/api/(admin|flight-recorder)') {
+                [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
+            }
+            else {
+                [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' }
+            }
+        }
+    }
+
+    It 'mints once, carries the session on the anonymous rows, and the cookie-less row passes on 401 no_session: every row passes' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 200; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            Mock Invoke-RemoteCheck { & $global:PE_Stub $Path $Session }
+            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>$null
+            @($r | Where-Object { -not $_.Pass }).Count | Should -Be 0
+            @($r | Where-Object { $_.Endpoint -eq '/api/auth/anonymous' }).Count | Should -Be 1
+            @($r | Where-Object { $_.Endpoint -like '*(no cookie)' }).Count | Should -Be 1
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/auth/anonymous' -and $Method -eq 'POST' }
+            # every anonymous matrix row carried the session; only the cookie-less probe did not
+            Should -Invoke Invoke-RemoteCheck -Times 0 -ParameterFilter { $Path -ne '/api/auth/anonymous' -and -not $Session -and $Path -ne '/api/taxonomy/accelerationist' }
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/taxonomy/accelerationist' -and -not $Session }
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/taxonomy/accelerationist' -and $Session }
+        }
+    }
+
+    It 'a failed mint FAILS the matrix: the mint row and every anonymous row fail, none is skipped' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 500; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            Mock Invoke-RemoteCheck { & $global:PE_Stub $Path $Session }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>$null)
+            $mint = @($r | Where-Object { $_.Endpoint -eq '/api/auth/anonymous' })
+            $mint.Count | Should -Be 1
+            $mint[0].Pass | Should -Be $false
+            $mint[0].Error | Should -Match 'mint failed'
+            $rows = @($r | Where-Object { $_.Category -ne 'Auth' })
+            $rows.Count | Should -BeGreaterThan 0
+            @($rows | Where-Object { $_.Pass }).Count | Should -Be 0
+            @($rows | Where-Object { $_.Note }).Count | Should -Be 0     # a FAIL, never a skip
+            @($rows | ForEach-Object { $_.Error } | Select-Object -Unique) | Should -Match 'mint failed'
+        }
+    }
+
+    It 'the cookie-less row fails when the gate opens (200) or the reason is not no_session' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 200
+            Mock Invoke-RemoteCheck { & $global:PE_Stub $Path $Session }
+            foreach ($case in @(@{ S = 200; R = '' }, @{ S = 401; R = 'anon_route_blocked' }, @{ S = 401; R = '' })) {
+                $global:PE_CookielessStatus = $case.S; $global:PE_CookielessReason = $case.R
+                $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>$null)
+                $row = @($r | Where-Object { $_.Endpoint -like '*(no cookie)' })[0]
+                $row.Pass | Should -Be $false
+                $row.Error | Should -Match 'no_session'
+            }
+        }
+    }
+
+    It '-Category Data does not run the mint row or the cookie-less row, but the session is still carried' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 200; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            Mock Invoke-RemoteCheck { & $global:PE_Stub $Path $Session }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Data 6>$null)
+            @($r | Where-Object { $_.Category -eq 'Auth' }).Count | Should -Be 0
+            @($r | Where-Object { -not $_.Pass }).Count | Should -Be 0
         }
     }
 }
