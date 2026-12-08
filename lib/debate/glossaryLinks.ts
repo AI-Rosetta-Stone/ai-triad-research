@@ -49,8 +49,10 @@ export function linkFields(link: GlossaryLink): { link: GlossaryLink; entity_ref
  */
 export interface RegistryRecord {
   [key: string]: unknown;
-  /** Entities carry 'approved' or 'proposed'. A 'proposed' record never resolves (fail closed; the entity resolver already reads approved only). */
+  /** Entities carry 'approved', 'proposed', 'deprecated' ...; only 'approved' resolves for an entity. */
   status?: string;
+  /** Set on an entity merged into another: it never resolves. */
+  merged_into?: string;
 }
 
 export interface LineageRecord {
@@ -93,21 +95,40 @@ export const LINK_CARD_FIELDS: Readonly<Record<GlossaryLinkKind, readonly string
 
 type Warn = (message: string) => void;
 
-function str(v: unknown): string | undefined {
-  return typeof v === 'string' && v.trim() !== '' ? v : undefined;
+/**
+ * Length caps on every card string (Security, t/1619): a registry record can hold an arbitrarily long value, and a card is
+ * served to anonymous readers. Names, labels and short fields are cut at 120 characters; a description or definition at 600.
+ * A cut value ends in an ellipsis and is never longer than its cap.
+ */
+export const LINK_CARD_MAX_SHORT_CHARS = 120;
+export const LINK_CARD_MAX_TEXT_CHARS = 600;
+const LONG_TEXT_FIELDS: readonly string[] = ['description', 'definition'];
+
+function capText(v: string, max: number): string {
+  const t = v.trim();
+  return t.length <= max ? t : `${t.slice(0, max - 1).trimEnd()}…`;
+}
+
+function str(v: unknown, max: number): string | undefined {
+  return typeof v === 'string' && v.trim() !== '' ? capText(v, max) : undefined;
 }
 
 function pickFields(kind: GlossaryLinkKind, rec: Record<string, unknown>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const f of LINK_CARD_FIELDS[kind]) {
-    const v = str(rec[f]);
+    const v = str(rec[f], LONG_TEXT_FIELDS.includes(f) ? LINK_CARD_MAX_TEXT_CHARS : LINK_CARD_MAX_SHORT_CHARS);
     if (v !== undefined) out[f] = v;
   }
   return out;
 }
 
-/** A record still marked proposed (an entity from another workflow) never resolves. */
-function isApproved(rec: RegistryRecord): boolean {
+/**
+ * Whether a record may be served. An entity resolves only when its status is exactly 'approved' and it was not merged into
+ * another (a deprecated, proposed, rejected or merged entity is found:false on every read). Other registries have no approval
+ * state; a record they mark 'proposed' still never resolves.
+ */
+function isApproved(kind: GlossaryLinkKind, rec: RegistryRecord): boolean {
+  if (kind === 'entity') return rec.status === 'approved' && !rec.merged_into;
   return rec.status !== 'proposed';
 }
 
@@ -132,7 +153,7 @@ function lookup(link: GlossaryLink, registries: LinkRegistries): { rec?: Record<
     // exact key only: a lookup that returns a near-duplicate name must not resolve (HLD §10.4)
     return (rec as LineageRecord).name === link.id ? { rec: rec as unknown as Record<string, unknown> } : { why: 'lineage name is not an exact key' };
   }
-  if (!isApproved(rec as RegistryRecord)) return { why: 'item is not approved' };
+  if (!isApproved(link.kind, rec as RegistryRecord)) return { why: 'item is not approved or was merged' };
   return { rec: rec as Record<string, unknown> };
 }
 
