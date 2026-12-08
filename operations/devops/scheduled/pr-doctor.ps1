@@ -4,11 +4,11 @@
 # never the shared checkout). The t/1396 guard runs first: the worktree path must be its own git top level before any other git call on it.
 #
 # THE DEFAULT IS A DRY RUN: with no switch the sweep only logs what it WOULD do (pr-doctor-sweep.mjs's own default). Going live is a CHANGE OF THE TASK
-# COMMAND LINE, made by the DevOps Lead on the TL's go, one class at a time:  -SendPings  (the ping classes)  and/or  -ActClasses enqueue,rerun.
+# COMMAND LINE, made by the DevOps Lead on the TL's go, one class at a time:  -SendPings  (the ping classes, which include approved-green-not-queued: the doctor never enqueues, t/1611)  and/or  -ActClasses rerun (the only acting class; an old -ActClasses enqueue is ignored with a WARN).
 # -InitLedger is for the very first run only (a missing ledger is otherwise untrusted: the sweep acts on nothing and pings).
 # TOKENS (Security t/1495#5 (1)): the sweep's reads and comments use the REVIEWER-APP token. This wrapper mints it with Invoke-AsAgentApp (the token lives only
 # for the node run and is revoked after), hands it to node as $env:PR_DOCTOR_APP_TOKEN, and CLEARS GH_TOKEN inside the block, so the user's gh (the only thing
-# allowed to rerun a check or run enqueue-pr.mjs) never carries the App token. If the App token cannot be minted the sweep falls back to the user's gh
+# allowed to rerun a check) never carries the App token. If the App token cannot be minted the sweep falls back to the user's gh
 # for reads and comments (the fallback Security accepted) and this wrapper logs a WARN. Nothing here reads or prints a token.
 # ALERTS go to the DevOps Lead, once per NEW state (a state file; a clean run clears it): a node exit that is not 0, or a wrapper failure (the guard refusing,
 # a git failure). The watchdog (pr-doctor-watchdog.ps1) is a SEPARATE task that catches a dead schedule.
@@ -96,7 +96,7 @@ try {
             Import-Module $mod -Force
             $res = Invoke-AsAgentApp -Role reviewer -ScriptBlock {
                 # GH_TOKEN is the App token inside this block. Copy it for node's reads and comments, then CLEAR it so the user's gh calls
-                # (rerun, enqueue-pr.mjs) do not carry the App token. The value is never logged.
+                # (rerun) does not carry the App token. The value is never logged.
                 $ran.node = $true
                 $env:PR_DOCTOR_APP_TOKEN = $env:GH_TOKEN
                 $env:GH_TOKEN = $null

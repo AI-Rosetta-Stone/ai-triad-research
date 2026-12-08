@@ -7,9 +7,10 @@
 // through pr-doctor-gh-write.mjs (a fixed allowlist).
 //
 // Per class (t/1495#2 B.3):
-//  (a) approved-not-armed / armed-not-queued, an approval AT THE CURRENT HEAD, every required context green, not queued -> `enqueue`
-//      (ACTING; once per head). A second drop (the ledger already holds this head's enqueue) pings the owner instead. A PR touching a gate
-//      file is ping-only (TL); an approval only at an OLDER head is the stale-approval ping (d), never an enqueue.
+//  (a) approved-not-armed / armed-not-queued, an approval AT THE CURRENT HEAD, every required context green, not queued -> a PING to the PR's
+//      owner AND the Tech Lead, 'approved, green, not queued at head <sha7>', once per head (t/1611, TL ruling t/1495#11: the doctor NEVER enqueues,
+//      with or without a grace period: a hold kept in chat is invisible to it, and a timer would merge on silence). A gate-file PR carries its
+//      TL-review note in the same message. An approval only at an OLDER head is the stale-approval ping (d).
 //  (b) required-check-failed with an infra/rate-limit signature, on an allowlisted (non-deploy) workflow -> `rerun` once per head (ACTING).
 //  (c) stuck-required-run over 90 min -> `rerun` once per head (ACTING), then a ping to the DevOps Lead.
 //  (d) awaiting a reviewer over 2 h at the head, or approvals stale after a push -> ping that role once per head, again after 8 h.
@@ -29,7 +30,8 @@ export const MAX_ACTIONS_PER_DAY = 20;
 export const MAX_RERUN_ATTEMPTS = 2;        // a rerun GitHub refuses twice becomes a ping to the DevOps Lead
 
 export const HOLD_LABELS = Object.freeze(['consult-hold', 'joint-gv', 'awaiting-pi', 'no-auto-enqueue']);
-export const ACTING_CLASSES = Object.freeze(['enqueue', 'rerun']);
+// t/1611: `enqueue` is no longer an acting class (TL ruling t/1495#11). The only acting class left is the re-run of an infra-failed required check.
+export const ACTING_CLASSES = Object.freeze(['rerun']);
 /** Security t/1495#5 (4): the rerun is allowed ONLY on these workflows (the four required checks), never on a deploy or a writer. */
 export const RERUN_ALLOWED_PATHS = Object.freeze(Object.values(REQUIRED_CONTEXT_PATHS));
 
@@ -51,8 +53,8 @@ const episodeKeyOf = (pr, head, cls) => `#${pr}@${String(head).slice(0, 9)}:${cl
 
 /** Fixed message templates. Built ONLY from the PR number, the 7-char head, the class and a fixed sentence: never a PR title, body or review text. */
 export const TEMPLATES = Object.freeze({
-  'comment-enqueue': (a) => `**PR doctor** (automated, t/1495): this PR is approved at head \`${a.sha7}\`, every required check is green and it is not in the merge queue (class \`${a.class}\`), so it was enqueued through enqueue-pr.mjs, pinned to that head.\n${DOCTOR_MARKER}${a.key} -->`,
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
+  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.`,
   'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}`,
   'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
   'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}`,
@@ -137,8 +139,8 @@ export function waitingSince(item) {
 /**
  * PURE. What to do about every classified PR. `items`: [{ number, ok, blocker, healFinding, facts, meta, owner: { to, why }, infra: { [runId]: boolean },
  * gateFile: boolean, dequeueReason?: string }]. `ledger`: { keys: { [key]: { at, count } }, episodes: { [key]: iso } }.
- * `config`: { actClasses: Set<'enqueue'|'rerun'>, dryRun: boolean }.
- * Returns { actions, skipped }. An action is { pr, head, class, action: 'enqueue'|'rerun'|'ping', key, reason, acting, mode: 'act'|'would-act'|'ping', to?, template, runIds?, need? }.
+ * `config`: { actClasses: Set<'rerun'>, dryRun: boolean }.
+ * Returns { actions, skipped }. An action is { pr, head, class, action: 'rerun'|'ping', key, reason, acting, mode: 'act'|'would-act'|'ping', to?, template, runIds?, need? }.
  */
 export function decideActions(items, ledger, nowMs, config = {}) {
   const actClasses = config.actClasses ?? new Set();
@@ -197,12 +199,10 @@ export function decideActions(items, ledger, nowMs, config = {}) {
         continue;
       }
       if (!green || facts.inMergeQueue || facts.isConflicting) { skipped.push({ pr, reason: 'approved but not enqueueable now (a required check is not green, it is queued, or it conflicts)' }); continue; }
-      if (item.gateFile) { add({ action: 'ping', template: 'ping-tl', to: COLLABORATORS['Tech Lead'], need: 'it touches a gate file and needs the TL gate-change review before it can be enqueued.', reason: 'gate-file PR is ping-only without the TL review' }); continue; }
-      if (keys[keyOf(pr, head, cls, 'enqueue')]) {
-        pingOwner(`it was dropped from the merge queue again after the doctor enqueued it${item.dequeueReason ? ` (GitHub's reason: ${item.dequeueReason})` : ''}. Please look.`, 'second drop at the same head');
-        continue;
-      }
-      add({ action: 'enqueue', reason: `approved at head ${sha7}, all required contexts green, not queued` });
+      // t/1611: never an enqueue. The owner and the Tech Lead are told once per head (the ledger key carries the head, the template and the recipient).
+      const gateNote = item.gateFile ? 'It touches a gate file, so it also needs the TL gate-change review before it can be enqueued.' : '';
+      const recipients = [...new Set([item.owner?.to ?? COLLABORATORS['DevOps Lead'], COLLABORATORS['Tech Lead']])];
+      for (const to of recipients) add({ action: 'ping', template: 'ping-approved', to, need: gateNote, reason: `approved at head ${sha7}, all required contexts green, not queued` });
       continue;
     }
 
