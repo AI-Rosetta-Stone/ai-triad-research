@@ -12,7 +12,12 @@ const h = vi.hoisted(() => ({ anon: false, admin: true, stable: 'github:admin-1'
 const files = new Map<string, string>();
 const normalize = (p: string) => p.replace(/\\/g, '/');
 const recordMock = vi.hoisted(() => vi.fn());
+const cfg = vi.hoisted(() => ({ linkKinds: false })); // what getConfig().glossary.linkKinds answers (t/1649)
 
+vi.mock('../runtimeConfig.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../runtimeConfig.js')>();
+  return { ...actual, getConfig: () => { const c = actual.getConfig(); return { ...c, glossary: { ...c.glossary, linkKinds: cfg.linkKinds } }; } };
+});
 vi.mock('../logger.js', () => ({ log: { api: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }, server: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } }, getRequestId: () => 'r' }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 vi.mock('../security/userContext.js', () => ({
@@ -68,7 +73,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(() => new Promise<void>((r) => { server.close(() => r()); }));
-beforeEach(() => { _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; recordMock.mockClear(); });
+beforeEach(() => { cfg.linkKinds = false; _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; recordMock.mockClear(); });
 
 const ENTRY = { id: 'g-ladder', term: 'ladder', aliases: [], kind: 'text', definition: 'A rung-by-rung escalation.', origin: 'admin', source_turns: [1], updated_at: '2026-12-07T00:00:00Z' };
 const put = (id: string, body: unknown) => fetch(`${base}/api/community/debates/${id}/glossary`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -184,5 +189,89 @@ describe('PUT: the shared link rules (TaxonomyServer checkGlossaryLinks, t/1624)
   it('a plain text entry needs no registry at all (the readers are never touched)', async () => {
     putDeps.readers = readers({ organizations: async () => { throw new Error('must not be called'); } }); putDeps.linkKindsEnabled = false;
     expect((await put('deb-1', { baseVersion: null, entries: [ENTRY] })).status).toBe(200);
+  });
+});
+
+describe('PUT: the link flag comes from runtime config, not a constant (t/1649, Quality #6368)', () => {
+  const ORG = { id: 'g-nist', term: 'nist', aliases: [], kind: 'entity', link: { kind: 'organization', id: 'org-014' }, origin: 'admin', source_turns: [], updated_at: '2026-12-07T00:00:00Z' };
+  const orgReaders = () => ({
+    entities: async () => new Map(), organizations: async () => [{ id: 'org-014', name: 'NIST', status: 'active' }],
+    terms: async () => [], lineage: async () => ({ mapping: {} }),
+  }) as never;
+
+  it('with glossary.linkKinds ON in runtime config (no per-call override), an organization link is saved through the real store', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    const res = await put('deb-1', { baseVersion: null, entries: [ORG] });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(fileFor('deb-1')!).entries[0].link).toEqual({ kind: 'organization', id: 'org-014' });
+  });
+
+  it('with glossary.linkKinds OFF in runtime config, the same save is refused with link_kinds_disabled and nothing is written', async () => {
+    cfg.linkKinds = false; putDeps.readers = orgReaders();
+    const res = await put('deb-1', { baseVersion: null, entries: [ORG] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { code: string }).code).toBe('link_kinds_disabled');
+    expect(fileFor('deb-1')).toBeUndefined();
+  });
+
+  it('the value is read per request: flipping the config between two saves changes the answer', async () => {
+    putDeps.readers = orgReaders();
+    cfg.linkKinds = false;
+    expect((await put('deb-1', { baseVersion: null, entries: [ORG] })).status).toBe(400);
+    cfg.linkKinds = true;
+    expect((await put('deb-1', { baseVersion: null, entries: [ORG] })).status).toBe(200);
+  });
+});
+
+describe("PUT: the stored-entries rule for added_to_registry (t/1649, Quality #6368)", () => {
+  const MARKED = { id: 'g-nist', term: 'nist', aliases: [], kind: 'entity', link: { kind: 'organization', id: 'org-014' }, added_to_registry: 'organization', origin: 'admin', source_turns: [], updated_at: '2026-12-07T00:00:00Z' };
+  const orgReaders = () => ({
+    entities: async () => new Map(), organizations: async () => [{ id: 'org-014', name: 'NIST', status: 'active' }],
+    terms: async () => [], lineage: async () => ({ mapping: {} }),
+  }) as never;
+  const seedStored = (entries: unknown[]) => files.set(`${COMMUNITY_DIR}/debate-deb-1-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: 'deb-1', _saveVersion: 1, entries }));
+  const addedOf = (id: string) => (JSON.parse(fileFor('deb-1')!).entries as { id: string; added_to_registry?: string }[]).find(e => e.id === id)?.added_to_registry;
+
+  it('a client cannot CLAIM added_to_registry for an entry the stored glossary does not carry it on: 400 naming the field, nothing written', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    const res = await put('deb-1', { baseVersion: null, entries: [MARKED] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { field: string }).field).toBe('entries[0].added_to_registry');
+    expect(fileFor('deb-1')).toBeUndefined();
+  });
+
+  it('an entry that carries it UNCHANGED from the stored entry is saved, and the marker is kept (the PUT passes the stored entries as `previous`)', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    seedStored([{ ...MARKED, approved_by: 'github:admin-1' }]);
+    const res = await put('deb-1', { baseVersion: '1', entries: [MARKED] });
+    expect(res.status).toBe(200);
+    expect(addedOf('g-nist')).toBe('organization');
+  });
+
+  it('the rule is keyed by entry id: a NEW entry cannot borrow the marker another stored entry carries', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    seedStored([{ ...MARKED, approved_by: 'github:admin-1' }]);
+    const res = await put('deb-1', { baseVersion: '1', entries: [MARKED, { ...MARKED, id: 'g-other', term: 'other' }] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { field: string }).field).toBe('entries[1].added_to_registry');
+    expect(addedOf('g-nist')).toBe('organization'); // the stored file is untouched
+  });
+
+  it('a stored entry that has the link but NOT the marker cannot gain it: the rule checks the stored entry, not just that the id exists (Quality p/17#174)', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    const { added_to_registry: _none, ...unmarked } = MARKED;
+    seedStored([{ ...unmarked, approved_by: 'github:admin-1' }]);
+    const res = await put('deb-1', { baseVersion: '1', entries: [MARKED] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { field: string }).field).toBe('entries[0].added_to_registry');
+    expect(addedOf('g-nist')).toBeUndefined(); // the stored file is untouched
+  });
+
+  it('dropping the marker on save is allowed (the rule only blocks a claim the server did not make)', async () => {
+    cfg.linkKinds = true; putDeps.readers = orgReaders();
+    seedStored([{ ...MARKED, approved_by: 'github:admin-1' }]);
+    const { added_to_registry: _gone, ...unmarked } = MARKED;
+    expect((await put('deb-1', { baseVersion: '1', entries: [unmarked] })).status).toBe(200);
+    expect(addedOf('g-nist')).toBeUndefined();
   });
 });
