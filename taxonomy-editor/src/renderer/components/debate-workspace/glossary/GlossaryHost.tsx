@@ -8,6 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useIsAdmin } from '../../../hooks/useIsAdmin';
 import { useDebateStore } from '../../../hooks/useDebateStore';
+import { TermsRowsProvider } from './TermsRowsContext';
 import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import { DefineTermDialog, type TurnText } from './DefineTermDialog';
 import { TermsListDialog, termRows } from './TermsListDialog';
@@ -91,7 +92,7 @@ function GlossaryHost({ children }: { children: ReactNode }) {
 
   return (
     <ActionsContext.Provider value={actions}>
-      {children}
+      <TermsRowsProvider turnTexts={turnTexts}>{children}</TermsRowsProvider>
       {isAdmin && glossary && selection && !editor && (
         // eslint-disable-next-line local/no-inline-style -- placed at the selection's viewport rectangle
         <button type="button" className="glossary-select-btn" style={{ top: Math.max(8, selection.rect.top - 36), left: Math.max(8, selection.rect.left) }}
@@ -124,7 +125,7 @@ export function GlossaryTermsButton() {
   if (!a || !a.isAdmin) return null;
   return (
     <button type="button" className="btn" onClick={a.openTerms}>
-      Terms{a.count > 0 && <span className="glossary-muted"> {a.count}</span>}
+      Manage terms{a.count > 0 && <span className="glossary-muted"> {a.count}</span>}
     </button>
   );
 }

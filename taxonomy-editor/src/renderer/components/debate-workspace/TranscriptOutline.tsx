@@ -3,6 +3,8 @@
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import { findingOf, type FactCheckFindingFields } from './factCheckView';
+import { useTermsRows } from './glossary/TermsRowsContext';
+import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
 
 /**
@@ -22,6 +24,8 @@ type OutlineItem = {
   label: string;
   targetEntryId: string;
   kind: 'section' | 'round' | 'factcheck';
+  /** A DOM id to scroll to instead of a transcript entry (the Terms section). */
+  targetDomId?: string;
   /** Tooltip; the label when absent. */
   title?: string;
 };
@@ -139,7 +143,13 @@ export function TranscriptOutline({ transcript, synthesisFirst = true }: {
   /** True (default) when the synthesis panel leads the page; false when the debate has none (t/938). */
   synthesisFirst?: boolean;
 }) {
-  const items = useMemo(() => buildOutline(transcript, synthesisFirst), [transcript, synthesisFirst]);
+  const termsCount = useTermsRows()?.rows.length ?? 0;
+  const items = useMemo(() => {
+    const base = buildOutline(transcript, synthesisFirst);
+    // t/1602: the reader's Terms section is the last item, after Fact Check; omitted when there is nothing to index.
+    if (termsCount > 0) base.push({ key: 'sec-terms', label: `Terms (${termsCount})`, targetEntryId: '', targetDomId: TERMS_SECTION_ID, kind: 'section', title: 'Terms, organizations and people this debate refers to' });
+    return base;
+  }, [transcript, synthesisFirst, termsCount]);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -161,7 +171,7 @@ export function TranscriptOutline({ transcript, synthesisFirst = true }: {
             <button
               type="button"
               className="transcript-outline-link"
-              onClick={() => { scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
+              onClick={() => { if (item.targetDomId) document.getElementById(item.targetDomId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
               title={item.title ?? item.label}
             >
               {item.label}

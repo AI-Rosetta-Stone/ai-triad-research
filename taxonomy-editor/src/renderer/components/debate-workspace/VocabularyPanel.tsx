@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { extractLineageNames } from '../../utils/lineageMatcher';
@@ -60,9 +60,11 @@ function VocabPovLabel({ pov }: { pov: string }) {
   );
 }
 
-function VocabDefRow({ rt, active, defLookup, navigateToLineage }: {
+function VocabDefRow({ rt, active, camp, defLookup, navigateToLineage }: {
   rt: VocabSense;
   active?: boolean;
+  /** The sense's camp, on the term's own line and after it. */
+  camp?: ReactNode;
   defLookup?: VocabDefLookup;
   navigateToLineage: (value: string) => void;
 }) {
@@ -79,6 +81,7 @@ function VocabDefRow({ rt, active, defLookup, navigateToLineage }: {
         >
           {displayText}
         </a>
+        {camp}
         {rt.when && <span className="vocab-def-when">{rt.when}</span>}
       </div>
       {def?.definition ? (
@@ -119,10 +122,8 @@ function VocabOwnSense({ sense, pov, defLookup, navigateToLineage }: {
 }) {
   return (
     <div className="vocab-section vocab-section-own" role="group" aria-label={pov ? `${povLabel(pov)} view` : 'Speaker’s view'}>
-      <div className="vocab-section-label">
-        {pov ? <><VocabPovLabel pov={pov} /> view</> : 'Speaker’s view'}
-      </div>
-      <VocabDefRow rt={sense} active defLookup={defLookup} navigateToLineage={navigateToLineage} />
+      {!pov && <div className="vocab-section-label">Speaker’s view</div>}
+      <VocabDefRow rt={sense} active camp={pov ? <VocabPovLabel pov={pov} /> : undefined} defLookup={defLookup} navigateToLineage={navigateToLineage} />
     </div>
   );
 }
@@ -138,11 +139,8 @@ function VocabOtherSenses({ label, senses, defLookup, navigateToLineage }: {
       <div className="vocab-section-label">{label}</div>
       {groupSensesByPov(senses).map((g, gi) => (
         <div key={g.pov ?? `other-${gi}`} className="vocab-pov-group">
-          <div className="vocab-pov-group-label">
-            {g.pov ? <VocabPovLabel pov={g.pov} /> : <span className="vocab-def-camp vocab-def-camp-none">Other sense</span>}
-          </div>
           {g.senses.map((rt, j) => (
-            <VocabDefRow key={j} rt={rt} defLookup={defLookup} navigateToLineage={navigateToLineage} />
+            <VocabDefRow key={j} rt={rt} camp={g.pov ? <VocabPovLabel pov={g.pov} /> : <span className="vocab-def-camp vocab-def-camp-none">Other sense</span>} defLookup={defLookup} navigateToLineage={navigateToLineage} />
           ))}
         </div>
       ))}

@@ -9,7 +9,8 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useDialog } from '../../shared/useDialog';
 import { useGlossary } from './GlossaryContext';
 import { glossaryBridge } from './glossaryBridge';
-import { formatTurns, mapSaveError, sourceLabel } from './editorLogic';
+import { mapSaveError, sourceLabel, turnLabel } from './editorLogic';
+import { scrollToTurn } from './GlossaryTermView';
 import { normTerm } from './matcher';
 import type { DebateGlossaryEntry } from './types';
 import '../../shared/DialogOverlay.css';
@@ -29,16 +30,44 @@ export function termRows(generated: readonly DebateGlossaryEntry[], admin: reado
   return rows.sort((a, b) => first(a) - first(b) || a.entry.term.localeCompare(b.entry.term));
 }
 
-/** The linked entity's name (spec §6), the ref until it loads or when it no longer resolves. */
+/** The linked entity's name (spec §6). While it loads: an ellipsis. When it does not resolve: the ref, marked unavailable, so a bare 'ent-355' is not mistaken for a name (t/1603). */
 function EntityName({ entityRef }: { entityRef: string | undefined }) {
-  const [name, setName] = useState<string | null>(null);
+  const [state, setState] = useState<{ ref: string; name: string | null } | null>(null);
   useEffect(() => {
     if (!entityRef) return;
     let live = true;
-    void glossaryBridge()?.entityName(entityRef).then(n => { if (live) setName(n); });
+    void glossaryBridge()?.entityName(entityRef).then(n => { if (live) setState({ ref: entityRef, name: n }); });
     return () => { live = false; };
   }, [entityRef]);
-  return <>{name ?? entityRef ?? ''}</>;
+  if (!entityRef) return null;
+  if (!state || state.ref !== entityRef) return <>…</>;
+  return <>{state.name ?? `${entityRef} (not available)`}</>;
+}
+
+const PREVIEW_CHARS = 120;
+/** A text entry's definition as the Definition column shows it: the text, cut at a word near 120 characters. */
+export function definitionPreview(definition: string | undefined): string {
+  const t = (definition ?? '').trim();
+  if (t.length <= PREVIEW_CHARS) return t;
+  const cut = t.slice(0, PREVIEW_CHARS);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), 40))}…`;
+}
+
+/** Each turn is its own link (S23-S25 is S23, S24, S25): the dialog closes and the transcript scrolls to the statement (t/1603). */
+function TurnLinks({ turns, onGo }: { turns: readonly number[]; onGo: (turn: number) => void }) {
+  const sorted = [...new Set(turns)].sort((a, b) => a - b);
+  if (sorted.length === 0) return <span className="glossary-muted">–</span>;
+  return (
+    <>
+      {sorted.map((t, i) => (
+        // The comma travels with its link, so a wrapped line never starts with one.
+        <span key={t} className="glossary-turn-item">
+          <button type="button" className="glossary-link glossary-turn-btn" aria-label={`Go to statement ${turnLabel(t)}`} onClick={() => onGo(t)}>{turnLabel(t)}</button>
+          {i < sorted.length - 1 && ', '}
+        </span>
+      ))}
+    </>
+  );
 }
 
 export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
@@ -72,7 +101,7 @@ export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
     <div className="dialog-overlay" onClick={onClose}>
       <div ref={dialogRef} className="dialog glossary-terms-dialog" role="dialog" aria-modal aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="glossary-terms-head">
-          <h3 id={titleId}>Terms in this debate</h3>
+          <h3 id={titleId}>Manage terms</h3>
           <span>
             <button type="button" className="btn" onClick={onAdd}>Add term</button>{' '}
             <button ref={closeRef} type="button" className="btn" onClick={onClose}>Close</button>
@@ -90,9 +119,9 @@ export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
                   <tr key={r.entry.id} className={r.hidden ? 'glossary-terms-row-hidden' : undefined}>
                     <td>{r.entry.term}{r.hidden && <span className="glossary-hidden-tag">Hidden</span>}
                       {r.entry.aliases.length > 0 && <div className="glossary-muted">{r.entry.aliases.join(', ')}</div>}</td>
-                    <td>{r.entry.kind === 'entity' ? <>Entity: <EntityName entityRef={r.entry.entity_ref} /></> : 'Definition'}</td>
+                    <td title={r.entry.kind === 'text' ? r.entry.definition : undefined}>{r.entry.kind === 'entity' ? <>Entity: <EntityName entityRef={r.entry.entity_ref} /></> : definitionPreview(r.entry.definition)}</td>
                     <td>{sourceLabel(r.entry)}</td>
-                    <td>{formatTurns(r.entry.source_turns)}</td>
+                    <td><TurnLinks turns={r.entry.source_turns} onGo={(t) => { onClose(); scrollToTurn(t); }} /></td>
                     <td>
                       <div className="glossary-terms-actions-row">
                         <button type="button" className="glossary-link" onClick={() => onEdit(r.entry)}>Edit</button>

@@ -58,6 +58,7 @@ import { TranscriptOutline } from './TranscriptOutline';
 import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, GlossaryTermsButton } from './glossary/GlossaryHost';
+import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
 
 // ── Phase 7: Context menu state ──────────────────────────
@@ -1162,6 +1163,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           selectedDiagEntry={selectedDiagEntry}
           transcriptEndRef={transcriptEndRef}
         />
+        <DebateTermsSection />
         <DebateScrollPanels
           activeDebate={activeDebate}
           showEvaluation={showEvaluation}

@@ -1,0 +1,76 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1602 (parent t/1599; Design docs/ux/debate-terms-section.md): the reader's Terms index. Pure logic: one row per glossary entry (both
+// layers, already merged), where it is mentioned, its group, the filter. Entity and organization rows that the glossary does not link to come
+// with Debate Engine's t/1601; a glossary entry linked to an entity is grouped by that entity's type.
+
+import type { DebateGlossaryEntry } from './types';
+import { findGlossaryMatches } from './matcher';
+
+export type TermGroup = 'coined' | 'organizations' | 'people' | 'other';
+export const GROUP_ORDER: readonly TermGroup[] = ['coined', 'organizations', 'people', 'other'];
+export const GROUP_LABEL: Record<TermGroup, string> = { coined: 'Coined terms', organizations: 'Organizations', people: 'People', other: 'Other entities' };
+
+/** What the registry says about a linked entity. */
+export interface EntityInfo { name: string; type: string }
+
+export interface TermRow {
+  entry: DebateGlossaryEntry;
+  group: TermGroup;
+  /** The row's name: the entity's name for a linked entry, else the term. */
+  name: string;
+  /** The debate's own wording, when it differs from the entity's name (`as “the CPPA”`). */
+  asTerm: string | null;
+  /** Stored turn indexes where a form occurs, ascending. */
+  turns: number[];
+  mentions: number;
+}
+
+export function groupOf(entry: DebateGlossaryEntry, info: EntityInfo | undefined): TermGroup {
+  if (entry.kind !== 'entity') return 'coined';
+  const t = info?.type.toLowerCase();
+  // The registry's EntityType is 'person' | 'artifact' | 'event' | 'legislation' | 'institution' (lib/entities/types.ts): an institution is an organization;
+  // legislation, event and artifact are Other entities.
+  if (t === 'institution' || t === 'organization' || t === 'organisation') return 'organizations';
+  if (t === 'person') return 'people';
+  return 'other';
+}
+
+/** One row per entry. `texts` is one string per transcript turn; `info` maps an entity ref to its registry facts (absent until it loads). */
+export function buildTermRows(entries: readonly DebateGlossaryEntry[], texts: readonly { turn: number; text: string }[], info: ReadonlyMap<string, EntityInfo>): TermRow[] {
+  const rows = entries.map((entry): TermRow => {
+    const turns: number[] = [];
+    let mentions = 0;
+    for (const t of texts) {
+      const n = findGlossaryMatches(t.text, [entry]).length;
+      if (n > 0) { turns.push(t.turn); mentions += n; }
+    }
+    const i = entry.entity_ref ? info.get(entry.entity_ref) : undefined;
+    const name = i?.name ?? entry.term;
+    return { entry, group: groupOf(entry, i), name, asTerm: i && i.name.toLowerCase() !== entry.term.toLowerCase() ? entry.term : null, turns, mentions };
+  });
+  // First appearance, then the term; a row with no occurrence sorts by its stored first turn, after the ones that occur.
+  const first = (r: TermRow) => r.turns[0] ?? r.entry.first_turn ?? Number.MAX_SAFE_INTEGER;
+  return rows.sort((a, b) => first(a) - first(b) || a.name.localeCompare(b.name));
+}
+
+export interface TermGroupRows { group: TermGroup; label: string; rows: TermRow[] }
+
+/** The groups in the spec's order; an empty group is not returned. */
+export function groupRows(rows: readonly TermRow[]): TermGroupRows[] {
+  return GROUP_ORDER.map(group => ({ group, label: GROUP_LABEL[group], rows: rows.filter(r => r.group === group) })).filter(g => g.rows.length > 0);
+}
+
+/** Case-insensitive substring on the name, the debate's wording and the aliases. */
+export function filterRows(rows: readonly TermRow[], query: string): TermRow[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...rows];
+  return rows.filter(r => [r.name, r.entry.term, ...r.entry.aliases].some(s => s.toLowerCase().includes(q)));
+}
+
+/** More rows than this and the filter field shows. */
+export const FILTER_AFTER = 12;
+/** A group with more rows than this shows its first GROUP_SHOWN until 'Show all'. */
+export const GROUP_AFTER = 10;
+export const GROUP_SHOWN = 10;

@@ -1,0 +1,148 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1602: the reader's Terms section (docs/ux/debate-terms-section.md).
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { GlossaryProvider } from './GlossaryContext';
+import { TermsRowsProvider } from './TermsRowsContext';
+import { DebateTermsSection } from './DebateTermsSection';
+import { TranscriptOutline } from '../TranscriptOutline';
+import type { DebateGlossaryEntry } from './types';
+
+const bridge = { loadDebateGlossary: vi.fn(), saveDebateGlossary: vi.fn(), entityInfo: vi.fn(), entityName: vi.fn() };
+vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
+
+const E = (id: string, term: string, over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
+  id, term, aliases: [], kind: 'text', definition: 'D.', origin: 'ai', source_turns: [], updated_at: 'n', ...over,
+});
+const texts = [
+  { turn: 0, text: 'alpha opens' },
+  { turn: 1, text: 'alpha again, beta once' },
+  { turn: 2, text: 'alpha third' },
+];
+
+function view(entries: DebateGlossaryEntry[]) {
+  return (
+    <GlossaryProvider debateId="d1" generated={entries} community={false}>
+      <TermsRowsProvider turnTexts={texts}>
+        <TranscriptOutline transcript={[{ id: 'o1', type: 'opening', speaker: 'acc' }]} />
+        <DebateTermsSection />
+      </TermsRowsProvider>
+    </GlossaryProvider>
+  );
+}
+const settle = () => act(async () => { await new Promise(r => setTimeout(r, 0)); });
+
+beforeEach(() => {
+  Object.values(bridge).forEach(f => f.mockReset());
+  bridge.loadDebateGlossary.mockResolvedValue({ glossary: null, version: '' });
+});
+
+describe('DebateTermsSection', () => {
+  it('lists a coined term with its first turn, mention count and turn links', async () => {
+    render(view([E('g-a', 'alpha'), E('g-b', 'beta')]));
+    await settle();
+    const section = screen.getByRole('region', { name: /^Terms/ });
+    const rows = within(section).getAllByRole('listitem').filter(li => li.className.includes('terms-row') && !li.className.includes('terms-header'));
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText('alpha')).toBeInTheDocument();
+    expect(within(rows[0]).getByText('3 mentions')).toBeInTheDocument();
+    expect(within(rows[0]).getAllByRole('button', { name: 'Go to statement S1' }).length).toBeGreaterThan(0);
+    expect(within(rows[1]).getByText('1 mention')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: /Coined terms/ })).toBeInTheDocument();
+  });
+
+  it('adds Terms (N) as the last outline item', async () => {
+    render(view([E('g-a', 'alpha'), E('g-b', 'beta')]));
+    await settle();
+    const nav = screen.getByRole('navigation', { name: 'Transcript outline' });
+    const labels = within(nav).getAllByRole('button').map(b => b.textContent);
+    expect(labels[labels.length - 1]).toBe('Terms (2)');
+  });
+
+  it('draws nothing, and no outline item, when the debate has no terms', async () => {
+    render(view([]));
+    await settle();
+    expect(screen.queryByRole('region', { name: /^Terms/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Terms/ })).toBeNull();
+  });
+
+  it('a term that occurs nowhere still lists, with 0 mentions', async () => {
+    render(view([E('g-z', 'zzz')]));
+    await settle();
+    expect(screen.getByText('0 mentions')).toBeInTheDocument();
+  });
+
+  it('groups a linked entity by its registry type and names the row for the entity', async () => {
+    bridge.entityInfo.mockResolvedValue({ name: 'Alpha Institute', type: 'institution' });
+    render(view([E('g-a', 'alpha', { kind: 'entity', entity_ref: 'ent-1', definition: undefined })]));
+    await settle();
+    expect(screen.getByRole('heading', { level: 3, name: /Organizations/ })).toBeInTheDocument();
+    expect(screen.getByText('Alpha Institute')).toBeInTheDocument();
+    expect(screen.getByText(/as “alpha”/)).toBeInTheDocument();
+    expect(screen.queryByText(/Looking for organizations/)).toBeNull();
+  });
+
+  it('says it is looking while linked entities load', async () => {
+    let done!: (v: unknown) => void;
+    bridge.entityInfo.mockReturnValue(new Promise(r => { done = r; }));
+    render(view([E('g-a', 'alpha', { kind: 'entity', entity_ref: 'ent-1', definition: undefined })]));
+    await settle();
+    expect(screen.getByRole('status')).toHaveTextContent('Looking for organizations and people…');
+    await act(async () => { done(null); await Promise.resolve(); });
+    expect(screen.queryByText(/Looking for organizations/)).toBeNull();
+  });
+
+  describe('group size and the filter', () => {
+    const rowsNow = () => document.querySelectorAll('.terms-row:not(.terms-header)').length;
+    const n = (count: number) => Array.from({ length: count }, (_, i) => E(`g-${i}`, `term${String(i).padStart(2, '0')}`));
+    it('a group of exactly 10 rows shows no Show all; 11 shows ten and Show all 11', async () => {
+      const { unmount } = render(view(n(10)));
+      await settle();
+      expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+      unmount();
+      render(view(n(11)));
+      await settle();
+      expect(rowsNow()).toBe(10);
+      expect(screen.getByRole('button', { name: 'Show all 11' })).toBeInTheDocument();
+    });
+    it('filtering opens a collapsed group: 13 matches all show, with no Show all', async () => {
+      render(view(n(13)));
+      await settle();
+      expect(rowsNow()).toBe(10);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Filter terms' }), { target: { value: 'term' } });
+      expect(rowsNow()).toBe(13);
+      expect(screen.queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull();
+    });
+  });
+
+  describe('a long list', () => {
+    const many = Array.from({ length: 13 }, (_, i) => E(`g-${i}`, `term${String(i).padStart(2, '0')}`));
+    it('shows no filter up to 12 rows, a filter above, and the filtered count', async () => {
+      const { unmount } = render(view(many.slice(0, 12)));
+      await settle();
+      expect(screen.queryByRole('textbox', { name: 'Filter terms' })).toBeNull();
+      unmount();
+      render(view(many));
+      await settle();
+      fireEvent.change(screen.getByRole('textbox', { name: 'Filter terms' }), { target: { value: 'term0' } });
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Terms 10 of 13');
+      fireEvent.change(screen.getByRole('textbox', { name: 'Filter terms' }), { target: { value: 'nope' } });
+      expect(screen.getByText(/No term matches “nope”/)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
+      expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Terms 13');
+    });
+    it('a group over 10 rows shows ten and Show all', async () => {
+      render(view(many));
+      await settle();
+      const rowsNow = () => document.querySelectorAll('.terms-row:not(.terms-header)').length;
+      expect(rowsNow()).toBe(10);
+      fireEvent.click(screen.getByRole('button', { name: 'Show all 13' }));
+      expect(rowsNow()).toBe(13);
+      fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }));
+      expect(rowsNow()).toBe(10);
+    });
+  });
+});
