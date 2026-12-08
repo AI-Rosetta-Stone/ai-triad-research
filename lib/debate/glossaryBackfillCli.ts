@@ -16,13 +16,15 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { getUsage, callByUsage } from '../ai-client/usageRegistry.js';
 import { resolveRepoRoot } from './taxonomyLoader.js';
-import { runGlossaryPass } from './glossaryPass.js';
-import { validateDebateGlossary } from './debateGlossary.js';
+import { runGlossaryPass, checkGrounding, squash } from './glossaryPass.js';
+import { validateDebateGlossary, type DebateGlossary } from './debateGlossary.js';
 import {
   lfSha, HASH_FORM, PassFailure, isSystemicFailure, carryForward, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining,
   freezeDigest, pickFidelitySample,
@@ -34,7 +36,7 @@ const KNOWN_CASE = 'b6fd58f0';
 
 export interface Args {
   mode: string; debatesDir: string; freeze: string; stageDir?: string; capUsd: number; seed: number; digest?: string;
-  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string;
+  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string; backupDir?: string; allowTempBackup?: boolean; specFile?: string;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -44,7 +46,7 @@ function parseArgs(argv: string[]): Args {
   return {
     mode: mode ?? '', debatesDir: get('debates-dir') ?? '', freeze: need('freeze'), stageDir: get('stage-dir'), capUsd: Number(get('cap-usd') ?? 15),
     seed: Number(get('seed') ?? Date.now() % 1_000_000), digest: get('digest'), forceOverwrite: rest.includes('--force-overwrite'),
-    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'),
+    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'), backupDir: get('backup-dir'), specFile: get('spec'),
   };
 }
 
@@ -61,6 +63,8 @@ export interface FreezeRecord {
   fidelity_review: null | FidelityReview;
   /** Files a reviewer rejected: out of the digest and out of apply. */
   excluded: string[];
+  /** Reviewer removals and definition edits applied to the staged outputs (curate). */
+  curation?: { file: string; id: string; action: string; detail: string }[];
   freeze_digest?: string;
   spent_usd?: number;
   items: BackfillItem[];
@@ -137,23 +141,33 @@ function sumUsage(a: UsageTokens, u: UsageTokens): UsageTokens {
   return { promptTokens: add(a.promptTokens, u.promptTokens), completionTokens: add(a.completionTokens, u.completionTokens), cachedTokens: add(a.cachedTokens, u.cachedTokens), totalTokens: add(a.totalTokens, u.totalTokens) };
 }
 
+export interface PassWarnState { dropped: number; failure: string | undefined }
+
+/** A pass WARN: a dropped term is counted; a 'Non-critical' recovery is the pass swallowing an error (parse, billing, auth), i.e. a failure. */
+export function trackPassWarn(state: PassWarnState, err: unknown, recovery: string): void {
+  if (String(err).startsWith('Dropped')) state.dropped++;
+  if (recovery.startsWith('Non-critical')) state.failure = String(err);
+}
+
 /** The pass for one debate over the synthesis.glossary usage id, with the tokens it spends tracked in `state`. */
 function makePass(repoRoot: string, key: string): (t: BackfillTarget) => Promise<PassOutcome> {
-  const state = { usage: {} as UsageTokens, dropped: 0 };
+  const state = { usage: {} as UsageTokens, dropped: 0, failure: undefined as string | undefined };
   const deps = {
     repoRoot, fetch: globalThis.fetch as never, resolveApiKey: () => key,
     onUsage: (_b: string, _m: string, _l: number, u?: UsageTokens) => { if (u) state.usage = sumUsage(state.usage, u); },
   };
   return async t => {
-    state.usage = {}; state.dropped = 0;
+    state.usage = {}; state.dropped = 0; state.failure = undefined;
     try {
       const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
       let served: string | undefined;
       const glossary = await runGlossaryPass({
         debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
         generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
-        warn: (op, err, recovery) => { if (String(err).startsWith('Dropped')) state.dropped++; console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
+        warn: (op, err, recovery) => { trackPassWarn(state, err, recovery); console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
       });
+      // runGlossaryPass swallows its own errors (parse, billing, auth) and returns nothing: that is a failed attempt, not 'no terms'.
+      if (state.failure) throw new Error(state.failure);
       return { glossary, dropped: state.dropped, model: served, usage: state.usage, transcriptLength: doc.transcript.length };
     } catch (err) {
       throw new PassFailure(String(err instanceof Error ? err.message : err), state.usage, isSystemicFailure(err));
@@ -243,10 +257,16 @@ function checkBeforeApply(a: Args, frozen: FreezeRecord, stageDir: string): Back
   return ok;
 }
 
+/** Every completed debate whose current input sha no longer matches the freeze, each with a WARN: it must go to `exclude` or a re-run. */
+export function changedSinceFreeze(debatesDir: string, ok: readonly BackfillItem[]): string[] {
+  const changed = ok.filter(i => lfSha(fs.readFileSync(path.join(debatesDir, i.file), 'utf8')) !== i.inputSha).map(i => i.file);
+  for (const f of changed) console.error(`WARN ${f}: the debate changed since the freeze (input sha256 differs); refusing it`);
+  return changed;
+}
+
 function collectWrites(a: Args, ok: readonly BackfillItem[], stageDir: string): Write[] {
   return ok.map(i => {
     const old = fs.readFileSync(path.join(a.debatesDir, i.file), 'utf8');
-    if (lfSha(old) !== i.inputSha) fail(`${i.file}: the debate changed since the freeze (input sha256 differs); nothing written`);
     const next = fs.readFileSync(path.join(stageDir, i.file), 'utf8');
     if (lfSha(next) !== i.outputSha) fail(`${i.file}: the staged file differs from the freeze (output sha256); nothing written`);
     const c = verifyInsertion(old, next);
@@ -255,10 +275,25 @@ function collectWrites(a: Args, ok: readonly BackfillItem[], stageDir: string): 
   });
 }
 
+/** apply writes only when a byte-intact backup holds every file it will change, and each file still equals its backup (so a restore is exact). */
+function assertBackupCovers(a: Args, ok: readonly BackfillItem[]): void {
+  const dir = a.backupDir ?? fail('apply needs --backup-dir (run backup first)');
+  const m = checkBackup(dir);
+  const byFile = new Map(m.entries.map(e => [e.file, e]));
+  for (const i of ok) {
+    const e = byFile.get(i.file) ?? fail(`${i.file}: not in the backup; run backup first`);
+    if (rawSha(fs.readFileSync(path.join(a.debatesDir, i.file))) !== e.rawSha256) fail(`${i.file}: the debate no longer equals its backup (it changed); run refresh, run, backup again`);
+  }
+}
+
 export function apply(a: Args): void {
   const stageDir = a.stageDir ?? fail('Missing --stage-dir');
   const frozen = loadFreeze(a.freeze);
-  const writes = collectWrites(a, checkBeforeApply(a, frozen, stageDir), stageDir);
+  const ok = checkBeforeApply(a, frozen, stageDir);
+  const changed = changedSinceFreeze(a.debatesDir, ok);
+  if (changed.length > 0) fail(`${changed.length} debate(s) changed since the freeze (input sha256 differs): ${changed.join(', ')}. Nothing written: exclude them (new digest, new review and go) or refresh and re-run.`);
+  assertBackupCovers(a, ok);
+  const writes = collectWrites(a, ok, stageDir);
   for (const w of writes) fs.writeFileSync(path.join(a.debatesDir, w.file), w.next);
   for (const w of writes) { // the bytes actually on disk, not the staged copy
     if (lfSha(fs.readFileSync(path.join(a.debatesDir, w.file), 'utf8')) !== w.outputSha) fail(`${w.file}: written bytes differ from the freeze; revert the data branch`);
@@ -286,9 +321,164 @@ export function verify(a: Args): void {
   if (bad.length > 0) process.exitCode = 5;
 }
 
+// ── refresh, backup, restore (TL rulings, t/1535#19-#21) ───
+
+/** A debate saved by the live app after the freeze: its earlier outcome is superseded, its input sha re-read, its staged output removed. A re-run then processes it. */
+export function refresh(a: Args): void {
+  const stageDir = a.stageDir ?? fail('Missing --stage-dir');
+  const frozen = loadFreeze(a.freeze);
+  const ledger = fileLedger(ledgerFile(a.freeze));
+  const stale: string[] = [];
+  const items = frozen.items.map(i => {
+    const target = path.join(a.debatesDir, i.file);
+    if (!fs.existsSync(target)) return i;
+    const nowSha = lfSha(fs.readFileSync(target, 'utf8'));
+    if (nowSha === i.inputSha || (i.status !== 'ok' && i.status !== 'no_terms')) return i;
+    stale.push(i.file);
+    ledger.append({ file: i.file, ts: new Date().toISOString(), outcome: 'superseded', attempt: false, costUsd: 0, reason: `input changed after the freeze (${i.inputSha.slice(0, 8)} -> ${nowSha.slice(0, 8)})` });
+    fs.rmSync(path.join(stageDir, i.file), { force: true });
+    return { file: i.file, status: 'not_run' as const, inputSha: nowSha };
+  });
+  saveFreeze(a.freeze, { ...frozen, items, fidelity_review: null, freeze_digest: undefined });
+  console.log(JSON.stringify({ mode: 'refresh', stale, note: 'run again over this freeze: only these are processed; review cleared, digest recomputed by run' }, null, 1));
+}
+
+interface BackupEntry { file: string; rawSha256: string; lfSha: string }
+interface BackupManifest { created_at: string; freeze_digest?: string; entries: BackupEntry[] }
+
+const rawSha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+const MANIFEST = 'backup-manifest.json';
+
+function assertDurable(dir: string): void {
+  const resolved = path.resolve(dir).toLowerCase().replace(/\\/g, '/');
+  const tmp = os.tmpdir().toLowerCase().replace(/\\/g, '/');
+  if (resolved.startsWith(tmp) || resolved.startsWith('c:/tmp')) fail(`${dir} is a temp location; the backup must be outside temp (a rollback depends on it)`);
+}
+
+/** Dated byte copies of the originals that apply will change, with a manifest and a KEEP note. */
+export function backup(a: Args): void {
+  const dir = a.backupDir ?? fail('Missing --backup-dir');
+  if (!a.allowTempBackup) assertDurable(dir);
+  const frozen = loadFreeze(a.freeze);
+  const ok = frozen.items.filter(i => i.status === 'ok' && i.outputSha && !frozen.excluded.includes(i.file));
+  fs.mkdirSync(dir, { recursive: true });
+  const entries: BackupEntry[] = [];
+  for (const i of ok) {
+    const raw = fs.readFileSync(path.join(a.debatesDir, i.file));
+    if (lfSha(raw.toString('utf8')) !== i.inputSha) fail(`${i.file}: changed since the freeze; run refresh, then run, before backing up`);
+    fs.writeFileSync(path.join(dir, i.file), raw);
+    entries.push({ file: i.file, rawSha256: rawSha(raw), lfSha: i.inputSha });
+  }
+  const manifest: BackupManifest = { created_at: new Date().toISOString(), freeze_digest: frozen.freeze_digest, entries };
+  fs.writeFileSync(path.join(dir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.writeFileSync(path.join(dir, 'KEEP.txt'), `KEEP. Originals of ${entries.length} debates before the t/1535 glossary backfill (freeze digest ${frozen.freeze_digest}). Delete only after the PI says the backfill is accepted. Restore: glossaryBackfillCli restore --backup-dir <this dir> --debates-dir <debates>.\n`);
+  console.log(JSON.stringify({ mode: 'backup', dir, files: entries.length }));
+}
+
+function loadManifest(dir: string): BackupManifest { return JSON.parse(fs.readFileSync(path.join(dir, MANIFEST), 'utf8')) as BackupManifest; }
+
+/** Every backup entry must be byte-intact. Returns the manifest. */
+export function checkBackup(dir: string): BackupManifest {
+  const m = loadManifest(dir);
+  for (const e of m.entries) {
+    const raw = fs.readFileSync(path.join(dir, e.file));
+    if (rawSha(raw) !== e.rawSha256) fail(`${e.file}: the backup copy is damaged (sha256 differs from its manifest)`);
+  }
+  return m;
+}
+
+/** Put the backed-up originals back (all, or `--files`), re-checking each one's sha afterwards. Rollback. */
+export function restore(a: Args): void {
+  const dir = a.backupDir ?? fail('Missing --backup-dir');
+  const m = checkBackup(dir);
+  const pick = a.files.length > 0 ? m.entries.filter(e => a.files.includes(e.file)) : m.entries;
+  if (pick.length === 0) fail('No backup entry matches --files');
+  for (const e of pick) {
+    fs.writeFileSync(path.join(a.debatesDir, e.file), fs.readFileSync(path.join(dir, e.file)));
+    if (rawSha(fs.readFileSync(path.join(a.debatesDir, e.file))) !== e.rawSha256) fail(`${e.file}: restored bytes differ from the backup`);
+  }
+  console.log(JSON.stringify({ mode: 'restore', restored: pick.map(e => e.file) }));
+}
+
+// ── curate: reviewer removals and definition edits (CL t/1535#21) ───
+
+export interface CurationSpec {
+  remove: { file: string; id: string; reason?: string }[];
+  edit: { file: string; id: string; definition: string; reason?: string }[];
+  /** Aliases to drop from a term (an alias that means something else mis-links plain text). */
+  dropAlias?: { file: string; id: string; alias: string; reason?: string }[];
+}
+
+/**
+ * Apply a reviewer's removals and definition edits to the staged outputs: each affected staged file is rebuilt from the
+ * ORIGINAL debate text (same insertion rule), re-verified, and its output sha updated. A debate left with no terms drops out
+ * of the digest (status no_terms, staged file removed). The change is recorded in the freeze; the digest is recomputed and the
+ * review cleared, so a new review and a new go name the new digest.
+ */
+export function curate(a: Args): void {
+  const stageDir = a.stageDir ?? fail('Missing --stage-dir');
+  const spec = JSON.parse(fs.readFileSync(a.specFile ?? fail('Missing --spec'), 'utf8')) as CurationSpec;
+  const frozen = loadFreeze(a.freeze);
+  const files = [...new Set([...spec.remove, ...spec.edit, ...(spec.dropAlias ?? [])].map(x => x.file))];
+  const log: { file: string; id: string; action: string; detail: string }[] = [];
+  let items = frozen.items;
+  for (const file of files) {
+    const item = items.find(i => i.file === file && i.status === 'ok') ?? fail(`${file}: not a completed item of the freeze`);
+    const original = fs.readFileSync(path.join(a.debatesDir, file), 'utf8');
+    if (lfSha(original) !== item.inputSha) fail(`${file}: changed since the freeze; run refresh and run first`);
+    const g = (JSON.parse(fs.readFileSync(path.join(stageDir, file), 'utf8')) as { glossary: DebateGlossary }).glossary;
+    for (const r of spec.remove.filter(x => x.file === file)) {
+      if (!g.entries.some(e => e.id === r.id)) fail(`${file}: no term ${r.id} to remove`);
+      g.entries = g.entries.filter(e => e.id !== r.id);
+      log.push({ file, id: r.id, action: 'remove', detail: r.reason ?? '' });
+    }
+    for (const e of spec.edit.filter(x => x.file === file)) {
+      const entry = g.entries.find(x => x.id === e.id) ?? fail(`${file}: no term ${e.id} to edit`);
+      log.push({ file, id: e.id, action: 'edit', detail: `${entry.definition} => ${e.definition}` });
+      entry.definition = e.definition;
+    }
+    dropAliases(g, spec.dropAlias?.filter(x => x.file === file) ?? [], original, file, log);
+    items = items.map(i => (i.file === file ? reCurated(i, g, original, stageDir) : i));
+  }
+  const next: FreezeRecord = { ...frozen, items, fidelity_review: null, curation: [...(frozen.curation ?? []), ...log] };
+  next.freeze_digest = currentDigest(next);
+  saveFreeze(a.freeze, next);
+  console.log(JSON.stringify({ mode: 'curate', changed: files.length, log: log.length, freeze_digest: next.freeze_digest, note: 'review cleared; reviewer re-reads the changed set; new go names the new digest' }, null, 1));
+}
+
+/** Drop the named aliases, then re-ground each touched term (first_turn comes from the earliest surviving surface); a term no longer found in the transcript is removed. */
+function dropAliases(g: DebateGlossary, drops: NonNullable<CurationSpec['dropAlias']>, originalText: string, file: string, log: { file: string; id: string; action: string; detail: string }[]): void {
+  if (drops.length === 0) return;
+  const doc = JSON.parse(originalText) as { transcript: { content?: unknown }[] };
+  const turns = doc.transcript.map(e => squash(String(e.content ?? '')));
+  for (const x of drops) {
+    const entry = g.entries.find(e => e.id === x.id) ?? fail(`${file}: no term ${x.id} to drop an alias from`);
+    const before = entry.aliases.length;
+    entry.aliases = entry.aliases.filter(a => a.trim().toLowerCase() !== x.alias.trim().toLowerCase());
+    if (entry.aliases.length === before) fail(`${file}: ${x.id} has no alias '${x.alias}'`);
+    log.push({ file, id: x.id, action: 'drop-alias', detail: x.alias });
+    const reason = checkGrounding(entry, turns);
+    if (reason) { g.entries = g.entries.filter(e => e.id !== x.id); log.push({ file, id: x.id, action: 'remove', detail: `after dropping '${x.alias}': ${reason}` }); }
+  }
+}
+
+/** The item after curation: rebuilt staged output, or no_terms when nothing is left. */
+function reCurated(item: BackfillItem, g: DebateGlossary, original: string, stageDir: string): BackfillItem {
+  if (g.entries.length === 0) {
+    fs.rmSync(path.join(stageDir, item.file), { force: true });
+    return { file: item.file, status: 'no_terms', inputSha: item.inputSha, dropped: item.dropped, entries: 0 };
+  }
+  const ins = insertGlossary(original, g);
+  if (!ins.ok) fail(`${item.file}: ${ins.reason}`);
+  const check = verifyInsertion(original, ins.text);
+  if (!check.ok) fail(`${item.file}: ${check.problems.join(' | ')}`);
+  fs.writeFileSync(path.join(stageDir, item.file), ins.text);
+  return { ...item, outputSha: lfSha(ins.text), entries: g.entries.length };
+}
+
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
-  const needsDir = ['dry-run', 'run', 'apply', 'verify'].includes(a.mode);
+  const needsDir = ['dry-run', 'run', 'apply', 'verify', 'refresh', 'backup', 'restore', 'curate'].includes(a.mode);
   if (needsDir && !a.debatesDir) fail('Missing --debates-dir');
   if (a.mode === 'dry-run') dryRun(a);
   else if (a.mode === 'run') await run(a);
@@ -296,7 +486,11 @@ async function main(): Promise<void> {
   else if (a.mode === 'exclude') exclude(a);
   else if (a.mode === 'apply') apply(a);
   else if (a.mode === 'verify') verify(a);
-  else fail('Mode must be dry-run, run, review, exclude, apply or verify');
+  else if (a.mode === 'refresh') refresh(a);
+  else if (a.mode === 'curate') curate(a);
+  else if (a.mode === 'backup') backup(a);
+  else if (a.mode === 'restore') restore(a);
+  else fail('Mode must be dry-run, run, review, exclude, refresh, curate, backup, apply, verify or restore');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

@@ -78,10 +78,10 @@ function toEntry(raw: RawTerm, id: string, model: string, at: string): DebateGlo
   };
 }
 
-const squash = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ');
+export const squash = (t: string): string => t.toLowerCase().replace(/\s+/g, ' ');
 
 /** Does `surface` appear verbatim (case-insensitive) in `haystack`? */
-function appearsIn(surface: string, haystack: string): boolean {
+export function appearsIn(surface: string, haystack: string): boolean {
   const needle = squash(surface.trim());
   return needle !== '' && haystack.includes(needle);
 }
@@ -92,7 +92,7 @@ function appearsIn(surface: string, haystack: string): boolean {
  * differ from the turns that use the name, so the cited turns are not required to contain it. first_turn becomes
  * the earliest turn where the term or an alias appears. Returns the reason to drop, or undefined.
  */
-function checkGrounding(entry: DebateGlossaryEntry, turns: readonly string[]): string | undefined {
+export function checkGrounding(entry: DebateGlossaryEntry, turns: readonly string[]): string | undefined {
   const surfaces = [entry.term, ...entry.aliases];
   const first = turns.findIndex(t => surfaces.some(s => appearsIn(s, t)));
   if (first < 0) return 'neither the term nor an alias appears verbatim in any turn of the transcript';
