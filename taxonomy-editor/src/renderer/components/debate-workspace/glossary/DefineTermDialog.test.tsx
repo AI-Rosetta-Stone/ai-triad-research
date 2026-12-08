@@ -71,6 +71,11 @@ describe('editorLogic', () => {
     expect(buildAdminEntry(base, o).drafted_by_ai).toBeUndefined();
     expect(buildAdminEntry({ ...base, draftedByAi: true }, o).drafted_by_ai).toBe(true);
     expect(entryId('The Merged Design', new Set(['g-the-merged-design']))).toBe('g-the-merged-design-2');
+    const long = 'x'.repeat(80);
+    const first = entryId(long, new Set());
+    const second = entryId(long, new Set([first]));
+    expect(second).not.toBe(first);
+    expect(second).toMatch(/^g-[a-z0-9-]{1,60}$/);
   });
   it('lists a suppressed admin entry as hidden and drops the generated twin', () => {
     const hid = { ...gen, id: 'g-h', origin: 'admin' as const, suppressed: true };
