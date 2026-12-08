@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   scanTopLevel, insertGlossary, verifyInsertion, priceFor, costUsd, memoryLedger, ledgerSummary, runBackfill,
-  freezeDigest, pickFidelitySample, estimateRemaining, sha256, MAX_ATTEMPTS, PassFailure,
+  freezeDigest, pickFidelitySample, estimateRemaining, sha256, MAX_ATTEMPTS, PassFailure, carryForward, isSystemicFailure, CIRCUIT_BREAKER_FAILURES, lfSha,
   type BackfillTarget, type PassOutcome, type BackfillItem,
 } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
@@ -188,6 +188,120 @@ describe('estimateRemaining', () => {
     const before = estimateRemaining({ ...args, now: () => new Date('2026-12-20T00:00:00Z') });
     const after = estimateRemaining({ ...args, now: () => new Date('2027-01-02T00:00:00Z') });
     expect(after).toBeCloseTo(before * 2, 9);
+  });
+});
+
+describe('scanner escapes, verification and run edge cases (Quality t/1535 review)', () => {
+  it('skips an escaped quote and a trailing backslash pair inside a string', () => {
+    const text = String.raw`{"t": "he said \"glossary\": 1 and \\", "glossary_x": 2}`;
+    const r = scanTopLevel(text);
+    expect(r.ok && [...r.scan.keys]).toEqual(['t', 'glossary_x']);
+    const ins = insertGlossary(`${text}\n`, glossary());
+    expect(ins.ok).toBe(true);
+  });
+  it('verifyInsertion fails on a changed head, a changed tail and an unparsed document', () => {
+    const old = '{\n  "id": "d1"\n}\n';
+    const r = insertGlossary(old, glossary());
+    if (!r.ok) throw new Error('setup');
+    expect(verifyInsertion(old, `X${r.text}`).ok).toBe(false);
+    expect(verifyInsertion(old, r.text.replace(/\n$/, '')).ok).toBe(false);
+    expect(verifyInsertion(old, r.text.replace('}\n', '')).ok).toBe(false);
+    expect(verifyInsertion(old, r.text.replace('"id": "d1"', '"idx": "d1"')).ok).toBe(false);
+  });
+  const targets = [target('a.json')];
+  it('marks no_terms done: the next run does not call the model', async () => {
+    const ledger = memoryLedger();
+    let calls = 0;
+    const args = { ...base(), targets, ledger, stage: () => {}, runPass: async () => { calls++; return outcome({ glossary: undefined }); } };
+    await runBackfill(args);
+    expect((await runBackfill(args)).items[0].status).toBe('already_done');
+    expect(calls).toBe(1);
+  });
+  it('treats an empty glossary as no_terms and stages nothing', async () => {
+    const staged: string[] = [];
+    const empty = { schema_version: 1 as const, debate_id: 'd1', entries: [] };
+    const res = await runBackfill({ ...base(), targets, ledger: memoryLedger(), stage: f => { staged.push(f); }, runPass: async () => outcome({ glossary: empty }) });
+    expect(res.items[0].status).toBe('no_terms');
+    expect(staged).toEqual([]);
+  });
+  it('keeps the cap stop sticky: every later debate is skipped_cap, even a small one', async () => {
+    const big = `{"p":"${'x'.repeat(80_000)}"}`;
+    const calls: string[] = [];
+    const res = await runBackfill({
+      ...base({ capUsd: 0.02 }), ledger: memoryLedger(), stage: () => {},
+      targets: [{ file: 'a.json', text: big }, { file: 'b.json', text: '{"p":1}', promptChars: 10 }, { file: 'c.json', text: '{"p":1}', promptChars: 10 }],
+      runPass: async t => { calls.push(t.file); return outcome(); },
+    });
+    expect(res.stoppedByCap).toBe(true);
+    expect(res.items.map(i => i.status)).toEqual(['skipped_cap', 'skipped_cap', 'skipped_cap']);
+    expect(calls).toEqual([]);
+  });
+});
+
+describe('systemic failures, circuit breaker, hash form, resume (SO t/1535#9)', () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => target(`d${String(i).padStart(2, '0')}.json`));
+  it('aborts on a billing/auth failure without spending an attempt, and runs nothing after it', async () => {
+    const ledger = memoryLedger();
+    let calls = 0;
+    const res = await runBackfill({ ...base(), targets: many(4), ledger, stage: () => {}, runPass: async () => { calls++; throw new PassFailure('HTTP 402 credits are depleted', { promptTokens: 0 }, true); } });
+    expect(calls).toBe(1);
+    expect(res.items.map(i => i.status)).toEqual(['aborted', 'not_run', 'not_run', 'not_run']);
+    expect(res.abortedReason).toMatch(/systemic/);
+    expect(ledgerSummary(ledger.read()).attempts.size).toBe(0);
+  });
+  it('classifies billing, key and auth errors as systemic and an ordinary parse failure as not', () => {
+    for (const m of ['HTTP 402 Payment Required', 'No gemini API key configured', '401 Unauthorized', 'insufficient quota']) expect(isSystemicFailure(new Error(m)), m).toBe(true);
+    expect(isSystemicFailure(new Error('no "terms" list in the output'))).toBe(false);
+  });
+  it('treats an unmarked billing error thrown by the pass as systemic too', async () => {
+    const res = await runBackfill({ ...base(), targets: many(2), ledger: memoryLedger(), stage: () => {}, runPass: async () => { throw new Error('401 Unauthorized'); } });
+    expect(res.items[0].status).toBe('aborted');
+  });
+  it('stops after 5 consecutive failed calls (circuit breaker); a success resets the count', async () => {
+    let calls = 0;
+    const res = await runBackfill({ ...base(), targets: many(10), ledger: memoryLedger(), stage: () => {}, runPass: async () => { calls++; throw new Error('bad json'); } });
+    expect(calls).toBe(CIRCUIT_BREAKER_FAILURES);
+    expect(res.abortedReason).toMatch(/circuit breaker/);
+    expect(res.items.filter(i => i.status === 'not_run')).toHaveLength(5);
+    let n = 0;
+    const res2 = await runBackfill({ ...base(), targets: many(10), ledger: memoryLedger(), stage: () => {}, runPass: async () => { n++; if (n % 5 === 0) return outcome(); throw new Error('bad json'); } });
+    expect(res2.abortedReason).toBeUndefined();
+    expect(res2.items.filter(i => i.status === 'failed')).toHaveLength(8);
+  });
+  it('hashes CRLF text as its LF form', () => {
+    expect(lfSha('{\r\n"a": 1\r\n}\r\n')).toBe(lfSha('{\n"a": 1\n}\n'));
+    expect(lfSha('a')).not.toBe(lfSha('b'));
+  });
+  it('resume after a cap stop: the digest covers both runs', async () => {
+    const ledger = memoryLedger();
+    const big = (f: string) => ({ file: f, text: `{"p":"x"}`, promptChars: 90_000 });
+    const targets = [big('a.json'), big('b.json'), big('c.json')];
+    const staged = new Map<string, string>();
+    const args = (cap: number) => ({ ...base({ capUsd: cap }), targets, ledger, stage: (f: string, t: string) => { staged.set(f, t); }, runPass: async () => outcome() });
+    const first = await runBackfill(args(0.045));
+    expect(first.stoppedByCap).toBe(true);
+    const second = await runBackfill(args(15));
+    const merged = carryForward(second.items, first.items);
+    expect(merged.lost).toEqual([]);
+    expect(merged.items.filter(i => i.status === 'ok')).toHaveLength(3);
+    expect(freezeDigest(merged.items)).not.toBe(freezeDigest(second.items.filter(i => i.status === 'ok')));
+    expect(freezeDigest(merged.items, ['b.json'])).not.toBe(freezeDigest(merged.items));
+  });
+});
+
+describe('carryForward', () => {
+  const ok = (file: string, inputSha = 'i'): BackfillItem => ({ file, status: 'ok', inputSha, outputSha: `o-${file}` });
+  it('carries earlier completed and no_terms items over already_done, so the digest does not shrink', () => {
+    const first = [ok('a'), { file: 'b', status: 'no_terms' as const, inputSha: 'i' }, ok('c')];
+    const second: BackfillItem[] = [{ file: 'a', status: 'already_done', inputSha: 'i' }, { file: 'b', status: 'already_done', inputSha: 'i' }, ok('c')];
+    const merged = carryForward(second, first);
+    expect(merged.lost).toEqual([]);
+    expect(merged.items.map(i => i.status)).toEqual(['ok', 'no_terms', 'ok']);
+    expect(freezeDigest(merged.items)).toBe(freezeDigest(first));
+  });
+  it('reports an already_done with no matching earlier item, or a changed input sha, as lost', () => {
+    const merged = carryForward([{ file: 'a', status: 'already_done', inputSha: 'new' }, { file: 'z', status: 'already_done', inputSha: 'i' }], [ok('a', 'old')]);
+    expect(merged.lost).toEqual(['a', 'z']);
   });
 });
 

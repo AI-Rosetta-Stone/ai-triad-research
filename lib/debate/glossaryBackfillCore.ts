@@ -9,8 +9,13 @@
 
 import { createHash } from 'node:crypto';
 import { validateDebateGlossary, type DebateGlossary } from './debateGlossary.js';
+import { detectBillingFailure, isBillingFailureError } from './billingFailure.js';
 
 export const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+
+/** The one hash form of the freeze (`hash_form: lf-normalised-utf8`): CRLF read as LF, so a Windows working tree, a clean LF clone and the committed blob (index form under text=auto) agree. */
+export const HASH_FORM = 'lf-normalised-utf8';
+export const lfSha = (text: string): string => sha256(text.replace(/\r\n/g, '\n'));
 
 // ── Top-level scan and insertion (condition 1) ───────────────
 
@@ -175,7 +180,7 @@ export function costUsd(usage: UsageTokens, price: Price): number {
 
 // ── Ledger (conditions 1-2) ──────────────────────────────────
 
-export type LedgerOutcome = 'ok' | 'failed' | 'no_terms' | 'refused' | 'skipped_cap';
+export type LedgerOutcome = 'ok' | 'failed' | 'no_terms' | 'refused' | 'skipped_cap' | 'aborted';
 
 export interface LedgerLine {
   file: string;
@@ -253,7 +258,7 @@ export interface RunBackfillInput {
 
 export interface BackfillItem {
   file: string;
-  status: LedgerOutcome | 'already_done' | 'max_attempts';
+  status: LedgerOutcome | 'already_done' | 'max_attempts' | 'not_run';
   inputSha: string;
   outputSha?: string;
   dropped?: number;
@@ -264,6 +269,8 @@ export interface BackfillResult {
   items: BackfillItem[];
   spentUsd: number;
   stoppedByCap: boolean;
+  /** Set when the run aborted: a systemic failure (billing, auth, no key) or the circuit breaker. */
+  abortedReason?: string;
 }
 
 function worstCaseCost(target: BackfillTarget, input: RunBackfillInput, price: Price): number {
@@ -288,7 +295,19 @@ export function estimateRemaining(input: { targets: readonly BackfillTarget[]; m
 
 /** A failed pass that still spent tokens (a call that returned, then failed to parse): carries them so the ledger counts the spend. */
 export class PassFailure extends Error {
-  constructor(message: string, readonly usage: UsageTokens) { super(message); this.name = 'PassFailure'; }
+  /** `systemic`: the failure is not about this debate (billing, auth, no key), so the run must stop and no attempt is spent. */
+  constructor(message: string, readonly usage: UsageTokens, readonly systemic = false) { super(message); this.name = 'PassFailure'; }
+}
+
+/** Consecutive failed calls after which the run stops (a broken endpoint or prompt, not a bad debate). */
+export const CIRCUIT_BREAKER_FAILURES = 5;
+
+const SYSTEMIC_RE = /\b(401|402|403)\b|api[ _-]?key|unauthori[sz]ed|forbidden|permission denied|insufficient (credit|quota)|billing|quota exceeded|credits? (are )?(depleted|exhausted)/i;
+
+/** True for a failure that no retry on another debate can fix: billing (402), a bad or missing key, an auth refusal. */
+export function isSystemicFailure(err: unknown): boolean {
+  if (isBillingFailureError(err) || detectBillingFailure(err)) return true;
+  return SYSTEMIC_RE.test(String(err instanceof Error ? err.message : err));
 }
 
 type Ctx = { input: RunBackfillInput; target: BackfillTarget; inputSha: string };
@@ -298,19 +317,24 @@ function record(ctx: Ctx, line: Omit<LedgerLine, 'file' | 'ts'>, item: Omit<Back
   return { file: ctx.target.file, inputSha: ctx.inputSha, ...item };
 }
 
+/** The ledger line and item for a pass that threw: a systemic failure spends no attempt and aborts; any other is one failed attempt. */
+function recordThrown(ctx: Ctx, err: unknown): BackfillItem {
+  const failure = String(err instanceof Error ? err.message : err).slice(0, 300);
+  const usage = err instanceof PassFailure ? err.usage : {};
+  const systemic = err instanceof PassFailure ? err.systemic : isSystemicFailure(err);
+  const base = { costUsd: costUsd(usage, priceFor(ctx.input.model, ctx.input.now().toISOString())), inTokens: usage.promptTokens, outTokens: usage.completionTokens, model: ctx.input.model };
+  return systemic
+    ? record(ctx, { ...base, outcome: 'aborted', attempt: false, reason: failure }, { status: 'aborted' })
+    : record(ctx, { ...base, outcome: 'failed', attempt: true, reason: failure }, { status: 'failed' });
+}
+
 /** One model attempt for one debate: call the pass, insert the key, check it, stage it, record it. */
 async function attemptOne(ctx: Ctx): Promise<BackfillItem> {
   const { input, target } = ctx;
-  let outcome: PassOutcome | undefined;
-  let failure: string | undefined;
-  let failedUsage: UsageTokens = {};
-  try { outcome = await input.runPass(target); } catch (err) {
-    failure = String(err instanceof Error ? err.message : err).slice(0, 300);
-    if (err instanceof PassFailure) failedUsage = err.usage;
-  }
-  const usage = outcome?.usage ?? failedUsage;
-  const base = { attempt: true, costUsd: costUsd(usage, priceFor(input.model, input.now().toISOString())), inTokens: usage.promptTokens, outTokens: usage.completionTokens, model: outcome?.model ?? input.model };
-  if (!outcome) return record(ctx, { ...base, outcome: 'failed', reason: failure ?? 'no outcome' }, { status: 'failed' });
+  let outcome: PassOutcome;
+  try { outcome = await input.runPass(target); } catch (err) { return recordThrown(ctx, err); }
+  const usage = outcome.usage;
+  const base = { attempt: true, costUsd: costUsd(usage, priceFor(input.model, input.now().toISOString())), inTokens: usage.promptTokens, outTokens: usage.completionTokens, model: outcome.model ?? input.model };
   const glossary = outcome.glossary;
   if (!glossary || glossary.entries.length === 0) {
     return record(ctx, { ...base, outcome: 'no_terms', entries: 0, dropped: outcome.dropped }, { status: 'no_terms', dropped: outcome.dropped, entries: 0 });
@@ -322,14 +346,15 @@ async function attemptOne(ctx: Ctx): Promise<BackfillItem> {
   }
   input.stage(target.file, ins.text);
   return record(ctx, { ...base, outcome: 'ok', entries: glossary.entries.length, dropped: outcome.dropped },
-    { status: 'ok', outputSha: sha256(ins.text), dropped: outcome.dropped, entries: glossary.entries.length });
+    { status: 'ok', outputSha: lfSha(ins.text), dropped: outcome.dropped, entries: glossary.entries.length });
 }
 
 /** Everything decided before a model call: already done, out of attempts, over the cap, or a file that cannot take the key. */
-function skipReason(ctx: Ctx, summary: ReturnType<typeof ledgerSummary>): { item: BackfillItem; capStop?: boolean } | undefined {
+function skipReason(ctx: Ctx, summary: ReturnType<typeof ledgerSummary>, capStopped: boolean): { item: BackfillItem; capStop?: boolean } | undefined {
   const { input, target } = ctx;
   const plain = (status: BackfillItem['status']): { item: BackfillItem } => ({ item: { file: target.file, inputSha: ctx.inputSha, status } });
   if (summary.done.has(target.file)) return plain('already_done');
+  if (capStopped) return plain('skipped_cap');
   if ((summary.attempts.get(target.file) ?? 0) >= MAX_ATTEMPTS) return plain('max_attempts');
   const worst = worstCaseCost(target, input, priceFor(input.model, input.now().toISOString()));
   if (summary.spent + worst > input.capUsd) {
@@ -344,21 +369,46 @@ function skipReason(ctx: Ctx, summary: ReturnType<typeof ledgerSummary>): { item
 export async function runBackfill(input: RunBackfillInput): Promise<BackfillResult> {
   const items: BackfillItem[] = [];
   let stoppedByCap = false;
+  let abortedReason: string | undefined;
+  let consecutiveFailures = 0;
   for (const target of [...input.targets].sort((a, b) => a.file.localeCompare(b.file))) {
-    const ctx: Ctx = { input, target, inputSha: sha256(target.text) };
-    if (stoppedByCap) { items.push({ file: target.file, inputSha: ctx.inputSha, status: 'skipped_cap' }); continue; }
-    const skip = skipReason(ctx, ledgerSummary(input.ledger.read()));
+    const ctx: Ctx = { input, target, inputSha: lfSha(target.text) };
+    if (abortedReason) { items.push({ file: target.file, inputSha: ctx.inputSha, status: 'not_run' }); continue; }
+    const skip = skipReason(ctx, ledgerSummary(input.ledger.read()), stoppedByCap);
     if (skip?.capStop) stoppedByCap = true;
-    items.push(skip ? skip.item : await attemptOne(ctx));
+    const item = skip ? skip.item : await attemptOne(ctx);
+    items.push(item);
+    if (skip) continue;
+    consecutiveFailures = item.status === 'failed' ? consecutiveFailures + 1 : 0;
+    if (item.status === 'aborted') abortedReason = `systemic failure on ${target.file}; no attempt spent. See the ledger`;
+    else if (consecutiveFailures >= CIRCUIT_BREAKER_FAILURES) abortedReason = `${CIRCUIT_BREAKER_FAILURES} consecutive failed calls (last on ${target.file}); circuit breaker`;
   }
-  return { items, spentUsd: ledgerSummary(input.ledger.read()).spent, stoppedByCap };
+  return { items, spentUsd: ledgerSummary(input.ledger.read()).spent, stoppedByCap, ...(abortedReason ? { abortedReason } : {}) };
 }
 
 // ── Freeze record, digest, sample (condition 3, 5) ───────────
 
+/**
+ * A later run over the same freeze reports finished debates as `already_done` without their output sha. Carry the earlier
+ * completed item forward (same input sha only), so the digest never shrinks and apply still writes them.
+ * An `already_done` with no earlier completed item stays as it is and is listed in `lost`.
+ */
+export function carryForward(items: readonly BackfillItem[], previous: readonly BackfillItem[]): { items: BackfillItem[]; lost: string[] } {
+  const prev = new Map(previous.filter(p => (p.status === 'ok' && p.outputSha) || p.status === 'no_terms').map(p => [p.file, p]));
+  const lost: string[] = [];
+  const out = items.map(i => {
+    if (i.status !== 'already_done') return i;
+    const p = prev.get(i.file);
+    if (p && p.inputSha === i.inputSha) return p;
+    lost.push(i.file);
+    return i;
+  });
+  return { items: out, lost };
+}
+
 /** sha256 over the sorted `file:inputSha:outputSha` lines of the completed (status ok) debates only. */
-export function freezeDigest(items: readonly BackfillItem[]): string {
-  const lines = items.filter(i => i.status === 'ok' && i.outputSha).map(i => `${i.file}:${i.inputSha}:${i.outputSha}`).sort();
+export function freezeDigest(items: readonly BackfillItem[], excluded: readonly string[] = []): string {
+  const lines = items.filter(i => i.status === 'ok' && i.outputSha && !excluded.includes(i.file)).map(i => `${i.file}:${i.inputSha}:${i.outputSha}`).sort();
   return sha256(lines.join('\n'));
 }
 

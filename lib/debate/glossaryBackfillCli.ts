@@ -4,53 +4,71 @@
 /**
  * Glossary backfill CLI (t/1535; design lib/debate/design/t1535-glossary-backfill.md).
  *
- *   tsx lib/debate/glossaryBackfillCli.ts dry-run --debates-dir <dir> --freeze <freeze.json> [--cap-usd 15]
- *   tsx lib/debate/glossaryBackfillCli.ts run     --debates-dir <dir> --freeze <freeze.json> --stage-dir <dir> --cap-usd 15 [--seed N]
- *   tsx lib/debate/glossaryBackfillCli.ts apply   --debates-dir <dir> --freeze <freeze.json> --stage-dir <dir> --digest <freeze_digest>
- *   tsx lib/debate/glossaryBackfillCli.ts verify  --debates-dir <dir> --freeze <freeze.json>
+ *   dry-run  --debates-dir D --freeze F [--cap-usd 15]                         no spend, no data write
+ *   run      --debates-dir D --freeze F --stage-dir S --cap-usd 15 [--seed N]  spends; the TL's go and a t/1050 ledger line come first
+ *   review   --freeze F --reader NAME --verdict TEXT                            records the fidelity review for the CURRENT digest
+ *   exclude  --freeze F --files a.json,b.json                                   drops files the reviewer rejected; recomputes the digest, clears the review
+ *   apply    --debates-dir D --freeze F --stage-dir S --digest H                writes into the data directory
+ *   verify   --debates-dir D --freeze F [--ref GITREF]                          re-checks written files (and the committed blobs at GITREF)
  *
- * dry-run spends nothing. run spends (the TL's go and a ledger line on t/1050 come first). apply writes into the data
- * directory only when the digest argument equals the freeze's digest. API key: GEMINI_API_KEY or AI_API_KEY (never printed).
+ * All shas in the freeze are of the LF-normalised UTF-8 text (`hash_form`), the form git stores under text=auto, so a
+ * Windows working tree, a clean clone and the committed blob agree. API key: GEMINI_API_KEY or AI_API_KEY (never printed).
  */
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { getUsage, callByUsage } from '../ai-client/usageRegistry.js';
 import { resolveRepoRoot } from './taxonomyLoader.js';
 import { runGlossaryPass } from './glossaryPass.js';
 import { validateDebateGlossary } from './debateGlossary.js';
 import {
-  sha256, PassFailure, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining, freezeDigest, pickFidelitySample,
+  lfSha, HASH_FORM, PassFailure, isSystemicFailure, carryForward, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining,
+  freezeDigest, pickFidelitySample,
   type BackfillTarget, type BackfillItem, type PassOutcome, type LedgerLine, type LedgerStore, type UsageTokens,
 } from './glossaryBackfillCore.js';
 
 const USAGE_ID = 'synthesis.glossary';
 const KNOWN_CASE = 'b6fd58f0';
 
-interface Args { mode: string; debatesDir: string; freeze: string; stageDir?: string; capUsd: number; seed: number; digest?: string }
+export interface Args {
+  mode: string; debatesDir: string; freeze: string; stageDir?: string; capUsd: number; seed: number; digest?: string;
+  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string;
+}
 
 function parseArgs(argv: string[]): Args {
   const [mode, ...rest] = argv;
   const get = (name: string): string | undefined => { const i = rest.indexOf(`--${name}`); return i >= 0 ? rest[i + 1] : undefined; };
   const need = (name: string): string => { const v = get(name); if (!v) throw new Error(`Missing --${name}`); return v; };
-  return { mode: mode ?? '', debatesDir: need('debates-dir'), freeze: need('freeze'), stageDir: get('stage-dir'), capUsd: Number(get('cap-usd') ?? 15), seed: Number(get('seed') ?? Date.now() % 1_000_000), digest: get('digest') };
+  return {
+    mode: mode ?? '', debatesDir: get('debates-dir') ?? '', freeze: need('freeze'), stageDir: get('stage-dir'), capUsd: Number(get('cap-usd') ?? 15),
+    seed: Number(get('seed') ?? Date.now() % 1_000_000), digest: get('digest'), forceOverwrite: rest.includes('--force-overwrite'),
+    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'),
+  };
 }
 
-interface FreezeRecord {
+interface FidelityReview { reader: string; verdict: string; at: string; /** The freeze_digest that was reviewed. */ digest: string }
+
+export interface FreezeRecord {
   schema: 1;
+  hash_form: typeof HASH_FORM;
   created_at: string;
   model: string;
   cap_usd: number;
   seed?: number;
   fidelity_sample?: string[];
-  fidelity_review: null | { reader: string; verdict: string; at: string };
+  fidelity_review: null | FidelityReview;
+  /** Files a reviewer rejected: out of the digest and out of apply. */
+  excluded: string[];
   freeze_digest?: string;
   spent_usd?: number;
   items: BackfillItem[];
 }
 
-function ledgerFile(freezePath: string): string { return `${freezePath}.ledger.jsonl`; }
+function fail(message: string): never { throw new Error(message); }
+
+const ledgerFile = (freezePath: string): string => `${freezePath}.ledger.jsonl`;
 
 function fileLedger(p: string): LedgerStore {
   return {
@@ -59,148 +77,226 @@ function fileLedger(p: string): LedgerStore {
   };
 }
 
-function loadTargets(debatesDir: string): BackfillTarget[] {
-  const out: BackfillTarget[] = [];
+interface Loaded { targets: BackfillTarget[]; badBytes: string[] }
+
+/** Debates with a concluding entry. A file whose UTF-8 text does not re-encode to the same bytes is listed in badBytes, never targeted. */
+function loadTargets(debatesDir: string): Loaded {
+  const targets: BackfillTarget[] = [];
+  const badBytes: string[] = [];
   for (const file of fs.readdirSync(debatesDir).filter(f => /^debate-.*\.json$/.test(f) && !f.endsWith('-glossary.json')).sort()) {
-    const text = fs.readFileSync(path.join(debatesDir, file), 'utf8');
-    let doc: { transcript?: { type?: string; content?: unknown }[]; glossary?: unknown };
+    const raw = fs.readFileSync(path.join(debatesDir, file));
+    const text = raw.toString('utf8');
+    let doc: { transcript?: { type?: string; content?: unknown }[] };
     try { doc = JSON.parse(text); } catch { continue; }
     if (!Array.isArray(doc.transcript) || !doc.transcript.some(e => e.type === 'concluding')) continue;
-    out.push({ file, text, promptChars: doc.transcript.reduce((n, e) => n + String(e.content ?? '').length + 40, 0) });
+    if (!Buffer.from(text, 'utf8').equals(raw)) { badBytes.push(file); continue; }
+    targets.push({ file, text, promptChars: doc.transcript.reduce((n, e) => n + String(e.content ?? '').length + 40, 0) });
   }
-  return out;
+  return { targets, badBytes };
 }
 
 function apiKey(): string {
-  const k = process.env.GEMINI_API_KEY ?? process.env.AI_API_KEY;
-  if (!k) throw new Error('Set GEMINI_API_KEY (or AI_API_KEY) in the environment');
-  return k;
+  return process.env.GEMINI_API_KEY ?? process.env.AI_API_KEY ?? fail('Set GEMINI_API_KEY (or AI_API_KEY) in the environment');
 }
 
-function saveFreeze(p: string, rec: FreezeRecord): void { fs.writeFileSync(p, `${JSON.stringify(rec, null, 2)}\n`); }
+const saveFreeze = (p: string, rec: FreezeRecord): void => { fs.writeFileSync(p, `${JSON.stringify(rec, null, 2)}\n`); };
+const loadFreeze = (p: string): FreezeRecord => JSON.parse(fs.readFileSync(p, 'utf8')) as FreezeRecord;
+const here = (): string => resolveRepoRoot(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')));
+
+export function assertNoRunHere(a: Args): void {
+  if (!fs.existsSync(a.freeze) || a.forceOverwrite) return;
+  const old = loadFreeze(a.freeze);
+  if (old.freeze_digest || old.spent_usd !== undefined || old.fidelity_review || old.items.some(i => i.outputSha)) {
+    fail(`${a.freeze} already holds a run (outputs, digest, spend or review); a dry run would erase it. Use another --freeze path, or pass --force-overwrite.`);
+  }
+}
 
 function dryRun(a: Args): void {
-  const targets = loadTargets(a.debatesDir);
-  const repoRoot = resolveRepoRoot(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')));
-  const usage = getUsage(USAGE_ID, repoRoot);
-  const now = () => new Date();
+  const { targets, badBytes } = loadTargets(a.debatesDir);
+  const usage = getUsage(USAGE_ID, here());
   const items: BackfillItem[] = [];
-  const problems: string[] = [];
+  const problems = badBytes.map(f => `${f}: the file's bytes are not valid UTF-8 text (re-encoding would change them); refused`);
   for (const t of targets) {
     const stub = insertGlossary(t.text, { schema_version: 1, debate_id: 'dry-run', entries: [] });
-    const status = stub.ok ? 'ok' as const : 'refused' as const;
+    const scan = scanTopLevel(t.text);
+    const hasKey = scan.ok && scan.scan.keys.has('glossary');
     if (!stub.ok) problems.push(`${t.file}: ${stub.status}: ${stub.reason}`);
-    else { const c = verifyInsertion(t.text, stub.text); if (!c.ok) problems.push(`${t.file}: ${c.problems.join(' | ')}`); }
-    const hasKey = (() => { const s = scanTopLevel(t.text); return s.ok && s.scan.keys.has('glossary'); })();
-    items.push({ file: t.file, status: hasKey ? 'already_done' : status, inputSha: sha256(t.text) });
+    else problems.push(...verifyInsertion(t.text, stub.text).problems.map(p => `${t.file}: ${p}`));
+    items.push({ file: t.file, status: hasKey ? 'already_done' : stub.ok ? 'ok' : 'refused', inputSha: lfSha(t.text) });
   }
+  assertNoRunHere(a);
   const todo = targets.filter(t => items.find(i => i.file === t.file)?.status === 'ok');
-  const estimate = estimateRemaining({ targets: todo, model: usage.model, now, ledger: fileLedger(ledgerFile(a.freeze)), typicalOutputTokens: Math.round(usage.maxTokens ?? 4096) / 4 });
-  saveFreeze(a.freeze, { schema: 1, created_at: new Date().toISOString(), model: usage.model, cap_usd: a.capUsd, fidelity_review: null, items });
-  console.log(JSON.stringify({ mode: 'dry-run', model: usage.model, targets: targets.length, willRun: todo.length, refusedOrDone: targets.length - todo.length, estimateUsd: +estimate.toFixed(3), capUsd: a.capUsd, problems }, null, 1));
+  const estimate = estimateRemaining({ targets: todo, model: usage.model, now: () => new Date(), ledger: fileLedger(ledgerFile(a.freeze)), typicalOutputTokens: Math.round((usage.maxTokens ?? 4096) / 4) });
+  saveFreeze(a.freeze, { schema: 1, hash_form: HASH_FORM, created_at: new Date().toISOString(), model: usage.model, cap_usd: a.capUsd, fidelity_review: null, excluded: [], items });
+  console.log(JSON.stringify({ mode: 'dry-run', model: usage.model, targets: targets.length, willRun: todo.length, refusedOrDone: targets.length - todo.length, estimateUsd: +estimate.toFixed(3), capUsd: a.capUsd, hash_form: HASH_FORM, problems }, null, 1));
   if (estimate > a.capUsd) { console.error(`Estimate ${estimate.toFixed(2)} exceeds the cap ${a.capUsd}: the run would be refused. The TL must raise the cap explicitly.`); process.exitCode = 3; }
 }
 
+function sumUsage(a: UsageTokens, u: UsageTokens): UsageTokens {
+  const add = (x?: number, y?: number): number => (x ?? 0) + (y ?? 0);
+  return { promptTokens: add(a.promptTokens, u.promptTokens), completionTokens: add(a.completionTokens, u.completionTokens), cachedTokens: add(a.cachedTokens, u.cachedTokens), totalTokens: add(a.totalTokens, u.totalTokens) };
+}
+
+/** The pass for one debate over the synthesis.glossary usage id, with the tokens it spends tracked in `state`. */
+function makePass(repoRoot: string, key: string): (t: BackfillTarget) => Promise<PassOutcome> {
+  const state = { usage: {} as UsageTokens, dropped: 0 };
+  const deps = {
+    repoRoot, fetch: globalThis.fetch as never, resolveApiKey: () => key,
+    onUsage: (_b: string, _m: string, _l: number, u?: UsageTokens) => { if (u) state.usage = sumUsage(state.usage, u); },
+  };
+  return async t => {
+    state.usage = {}; state.dropped = 0;
+    try {
+      const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
+      let served: string | undefined;
+      const glossary = await runGlossaryPass({
+        debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
+        generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
+        warn: (op, err, recovery) => { if (String(err).startsWith('Dropped')) state.dropped++; console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
+      });
+      return { glossary, dropped: state.dropped, model: served, usage: state.usage, transcriptLength: doc.transcript.length };
+    } catch (err) {
+      throw new PassFailure(String(err instanceof Error ? err.message : err), state.usage, isSystemicFailure(err));
+    }
+  };
+}
+
+function assertStagedValid(stageDir: string, items: readonly BackfillItem[]): void {
+  for (const i of items.filter(x => x.status === 'ok')) {
+    const staged = fs.readFileSync(path.join(stageDir, i.file), 'utf8');
+    if (!validateDebateGlossary((JSON.parse(staged) as { glossary: unknown }).glossary).ok) fail(`Staged output ${i.file} failed validation`);
+  }
+}
+
 async function run(a: Args): Promise<void> {
-  if (!a.stageDir) throw new Error('Missing --stage-dir');
-  fs.mkdirSync(a.stageDir, { recursive: true });
-  const repoRoot = resolveRepoRoot(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')));
+  const stageDir = a.stageDir ?? fail('Missing --stage-dir');
+  fs.mkdirSync(stageDir, { recursive: true });
+  const repoRoot = here();
   const usage = getUsage(USAGE_ID, repoRoot);
   const key = apiKey();
   const ledger = fileLedger(ledgerFile(a.freeze));
-  const targets = loadTargets(a.debatesDir);
-  const frozen = JSON.parse(fs.readFileSync(a.freeze, 'utf8')) as FreezeRecord;
+  const { targets, badBytes } = loadTargets(a.debatesDir);
+  if (badBytes.length > 0) fail(`Files that do not round-trip as UTF-8: ${badBytes.slice(0, 3).join(', ')}`);
+  const frozen = loadFreeze(a.freeze);
   const frozenSha = new Map(frozen.items.map(i => [i.file, i.inputSha]));
   const now = () => new Date();
   const estimate = estimateRemaining({ targets, model: usage.model, now, ledger, typicalOutputTokens: Math.round((usage.maxTokens ?? 4096) / 4) });
-  if (estimate > a.capUsd) throw new Error(`Refusing to start: the estimate ${estimate.toFixed(2)} USD at today's price exceeds the cap ${a.capUsd}. The TL must raise the cap in the go.`);
-  const changed = targets.filter(t => frozenSha.has(t.file) && frozenSha.get(t.file) !== sha256(t.text)).map(t => t.file);
-  if (changed.length > 0) throw new Error(`Input changed since the freeze: ${changed.slice(0, 5).join(', ')}`);
+  if (estimate > a.capUsd) fail(`Refusing to start: the estimate ${estimate.toFixed(2)} USD at today's price exceeds the cap ${a.capUsd}. The TL must raise the cap in the go.`);
+  const changed = targets.filter(t => frozenSha.has(t.file) && frozenSha.get(t.file) !== lfSha(t.text)).map(t => t.file);
+  if (changed.length > 0) fail(`Input changed since the freeze: ${changed.slice(0, 5).join(', ')}`);
 
-  let usageNow: UsageTokens = {};
-  let droppedNow = 0;
-  const deps = {
-    repoRoot,
-    fetch: globalThis.fetch as never,
-    resolveApiKey: () => key,
-    onUsage: (_b: string, _m: string, _l: number, u?: UsageTokens) => { if (u) usageNow = { promptTokens: (usageNow.promptTokens ?? 0) + (u.promptTokens ?? 0), completionTokens: (usageNow.completionTokens ?? 0) + (u.completionTokens ?? 0), cachedTokens: (usageNow.cachedTokens ?? 0) + (u.cachedTokens ?? 0), totalTokens: (usageNow.totalTokens ?? 0) + (u.totalTokens ?? 0) }; },
-  };
-  async function passFor(t: BackfillTarget): Promise<PassOutcome> {
-    usageNow = {}; droppedNow = 0;
-    const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
-    let served: string | undefined;
-    const glossary = await runGlossaryPass({
-      debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
-      generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
-      warn: (op, err, recovery) => { if (String(err).startsWith('Dropped')) droppedNow++; console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
-    });
-    return { glossary, dropped: droppedNow, model: served, usage: usageNow, transcriptLength: doc.transcript.length };
-  }
   const result = await runBackfill({
     targets, model: usage.model, capUsd: a.capUsd, now, ledger, maxOutputTokens: usage.maxTokens ?? 4096,
-    stage: (file, text) => { fs.writeFileSync(path.join(a.stageDir!, file), text); },
-    // a throw keeps the tokens already spent, so the ledger counts them
-    runPass: async t => { try { return await passFor(t); } catch (err) { throw new PassFailure(String(err instanceof Error ? err.message : err), usageNow); } },
+    stage: (file, text) => { fs.writeFileSync(path.join(stageDir, file), text); },
+    runPass: makePass(repoRoot, key),
   });
-  // Every staged output is re-validated.
-  for (const i of result.items.filter(x => x.status === 'ok')) {
-    const staged = fs.readFileSync(path.join(a.stageDir, i.file), 'utf8');
-    const v = validateDebateGlossary((JSON.parse(staged) as { glossary: unknown }).glossary);
-    if (!v.ok) throw new Error(`Staged output ${i.file} failed validation`);
-  }
-  const sample = pickFidelitySample(result.items, a.seed, { include: [KNOWN_CASE] });
-  saveFreeze(a.freeze, { ...frozen, seed: a.seed, fidelity_sample: sample, freeze_digest: freezeDigest(result.items), spent_usd: +result.spentUsd.toFixed(4), items: result.items });
+  // A later run over the same freeze reports finished debates as already_done: carry their earlier output sha forward.
+  const merged = carryForward(result.items, frozen.items);
+  if (merged.lost.length > 0) fail(`The ledger holds finished debates the freeze has no output for (${merged.lost.slice(0, 3).join(', ')}); the freeze was not rewritten. Start a new freeze and ledger.`);
+  assertStagedValid(stageDir, merged.items);
+  const digest = freezeDigest(merged.items, frozen.excluded);
+  const sample = pickFidelitySample(merged.items, a.seed, { include: [KNOWN_CASE] });
+  // fidelity_review is cleared on every run: it is only valid for the digest it reviewed.
+  saveFreeze(a.freeze, { ...frozen, seed: a.seed, fidelity_sample: sample, fidelity_review: null, freeze_digest: digest, spent_usd: +result.spentUsd.toFixed(4), items: merged.items });
   const counts: Record<string, number> = {};
-  for (const i of result.items) counts[i.status] = (counts[i.status] ?? 0) + 1;
-  console.log(JSON.stringify({ mode: 'run', counts, spentUsd: +result.spentUsd.toFixed(4), stoppedByCap: result.stoppedByCap, freeze_digest: freezeDigest(result.items), sample: sample.length }, null, 1));
-  if (result.stoppedByCap) process.exitCode = 4;
+  for (const i of merged.items) counts[i.status] = (counts[i.status] ?? 0) + 1;
+  console.log(JSON.stringify({ mode: 'run', counts, spentUsd: +result.spentUsd.toFixed(4), stoppedByCap: result.stoppedByCap, abortedReason: result.abortedReason ?? null, freeze_digest: digest, sample: sample.length }, null, 1));
+  if (result.abortedReason) { console.error(`ABORTED: ${result.abortedReason}`); process.exitCode = 6; } else if (result.stoppedByCap) process.exitCode = 4;
 }
 
-function apply(a: Args): void {
-  if (!a.stageDir) throw new Error('Missing --stage-dir');
-  const frozen = JSON.parse(fs.readFileSync(a.freeze, 'utf8')) as FreezeRecord;
-  if (!a.digest || a.digest !== frozen.freeze_digest) throw new Error('--digest does not equal the freeze record\'s freeze_digest; refusing to write');
-  if (!frozen.fidelity_review || /^(wrong|fail)/i.test(frozen.fidelity_review.verdict)) throw new Error('The freeze has no passing fidelity_review; refusing to write');
-  const ok = frozen.items.filter(i => i.status === 'ok' && i.outputSha);
-  const writes: { file: string; old: string; next: string; outputSha: string }[] = [];
-  for (const i of ok) {
-    const target = path.join(a.debatesDir, i.file);
-    const old = fs.readFileSync(target, 'utf8');
-    if (sha256(old) !== i.inputSha) throw new Error(`${i.file}: the debate changed since the freeze (input sha256 differs); nothing written`);
-    const next = fs.readFileSync(path.join(a.stageDir, i.file), 'utf8');
-    if (sha256(next) !== i.outputSha) throw new Error(`${i.file}: the staged file differs from the freeze (output sha256); nothing written`);
+/** The digest the freeze really has: recomputed from its items and exclusions, never trusted from the stored field. */
+function currentDigest(frozen: FreezeRecord): string { return freezeDigest(frozen.items, frozen.excluded); }
+
+export function review(a: Args): void {
+  const frozen = loadFreeze(a.freeze);
+  const reader = a.reader ?? fail('Missing --reader');
+  if (/debate[ -]?engine/i.test(reader)) fail('The reader must not be the author of the pass');
+  const digest = currentDigest(frozen);
+  if (digest !== frozen.freeze_digest) fail('The stored freeze_digest does not match the items; re-run or re-freeze first');
+  saveFreeze(a.freeze, { ...frozen, fidelity_review: { reader, verdict: a.verdict ?? fail('Missing --verdict'), at: new Date().toISOString(), digest } });
+  console.log(JSON.stringify({ mode: 'review', digest, reader }));
+}
+
+export function exclude(a: Args): void {
+  const frozen = loadFreeze(a.freeze);
+  const known = new Set(frozen.items.filter(i => i.status === 'ok').map(i => i.file));
+  const unknown = a.files.filter(f => !known.has(f));
+  if (a.files.length === 0 || unknown.length > 0) fail(`--files must name completed debates in the freeze (unknown: ${unknown.join(', ') || 'none given'})`);
+  const excluded = [...new Set([...frozen.excluded, ...a.files])].sort();
+  const next: FreezeRecord = { ...frozen, excluded, fidelity_review: null };
+  next.freeze_digest = currentDigest(next);
+  saveFreeze(a.freeze, next);
+  console.log(JSON.stringify({ mode: 'exclude', excluded, freeze_digest: next.freeze_digest, note: 'review cleared; a new fidelity review and a new TL go name the new digest' }));
+}
+
+interface Write { file: string; next: string; outputSha: string }
+
+function checkBeforeApply(a: Args, frozen: FreezeRecord, stageDir: string): BackfillItem[] {
+  const digest = currentDigest(frozen);
+  if (!a.digest || a.digest !== digest || digest !== frozen.freeze_digest) fail('--digest, the digest recomputed from the freeze items and the stored freeze_digest are not all equal; refusing to write');
+  if (!frozen.fidelity_review || frozen.fidelity_review.digest !== digest) fail('The freeze has no fidelity_review for this digest; refusing to write');
+  if (/^(wrong|fail|reject)/i.test(frozen.fidelity_review.verdict)) fail('The fidelity_review verdict is a rejection; exclude the rejected files or fix them first');
+  const ok = frozen.items.filter(i => i.status === 'ok' && i.outputSha && !frozen.excluded.includes(i.file));
+  const allowed = new Set(frozen.items.filter(i => i.status === 'ok').map(i => i.file));
+  const stray = fs.readdirSync(stageDir).filter(f => !allowed.has(f));
+  if (stray.length > 0) fail(`The stage directory holds files that are not completed items of the freeze: ${stray.slice(0, 3).join(', ')}`);
+  return ok;
+}
+
+function collectWrites(a: Args, ok: readonly BackfillItem[], stageDir: string): Write[] {
+  return ok.map(i => {
+    const old = fs.readFileSync(path.join(a.debatesDir, i.file), 'utf8');
+    if (lfSha(old) !== i.inputSha) fail(`${i.file}: the debate changed since the freeze (input sha256 differs); nothing written`);
+    const next = fs.readFileSync(path.join(stageDir, i.file), 'utf8');
+    if (lfSha(next) !== i.outputSha) fail(`${i.file}: the staged file differs from the freeze (output sha256); nothing written`);
     const c = verifyInsertion(old, next);
-    if (!c.ok) throw new Error(`${i.file}: ${c.problems.join(' | ')}`);
-    writes.push({ file: i.file, old, next, outputSha: i.outputSha! });
-  }
+    if (!c.ok) fail(`${i.file}: ${c.problems.join(' | ')}`);
+    return { file: i.file, next, outputSha: i.outputSha! };
+  });
+}
+
+export function apply(a: Args): void {
+  const stageDir = a.stageDir ?? fail('Missing --stage-dir');
+  const frozen = loadFreeze(a.freeze);
+  const writes = collectWrites(a, checkBeforeApply(a, frozen, stageDir), stageDir);
   for (const w of writes) fs.writeFileSync(path.join(a.debatesDir, w.file), w.next);
   for (const w of writes) { // the bytes actually on disk, not the staged copy
-    if (sha256(fs.readFileSync(path.join(a.debatesDir, w.file), 'utf8')) !== w.outputSha) throw new Error(`${w.file}: written bytes differ from the freeze; revert the data branch`);
+    if (lfSha(fs.readFileSync(path.join(a.debatesDir, w.file), 'utf8')) !== w.outputSha) fail(`${w.file}: written bytes differ from the freeze; revert the data branch`);
   }
   console.log(JSON.stringify({ mode: 'apply', written: writes.length }));
 }
 
-function verify(a: Args): void {
-  const frozen = JSON.parse(fs.readFileSync(a.freeze, 'utf8')) as FreezeRecord;
+/** The committed blob of a debate at `ref` (LF as git stores it under text=auto), for the recount after the data PR is committed. */
+function committedBlob(dataRoot: string, ref: string, file: string): string {
+  return execFileSync('git', ['-C', dataRoot, 'show', `${ref}:debates/${file}`], { encoding: 'utf8', maxBuffer: 1 << 28, windowsHide: true });
+}
+
+export function verify(a: Args): void {
+  const frozen = loadFreeze(a.freeze);
   const bad: string[] = [];
-  for (const i of frozen.items.filter(x => x.status === 'ok' && x.outputSha)) {
+  const dataRoot = path.dirname(a.debatesDir);
+  for (const i of frozen.items.filter(x => x.status === 'ok' && x.outputSha && !frozen.excluded.includes(x.file))) {
     const text = fs.readFileSync(path.join(a.debatesDir, i.file), 'utf8');
-    if (sha256(text) !== i.outputSha) { bad.push(`${i.file}: sha256 differs from the freeze`); continue; }
-    const v = validateDebateGlossary((JSON.parse(text) as { glossary: unknown }).glossary);
-    if (!v.ok) bad.push(`${i.file}: glossary invalid`);
+    if (lfSha(text) !== i.outputSha) bad.push(`${i.file}: working-tree sha256 (LF form) differs from the freeze`);
+    else if (!validateDebateGlossary((JSON.parse(text) as { glossary: unknown }).glossary).ok) bad.push(`${i.file}: glossary invalid`);
+    if (a.ref && lfSha(committedBlob(dataRoot, a.ref, i.file)) !== i.outputSha) bad.push(`${i.file}: committed blob at ${a.ref} differs from the freeze`);
   }
-  if (freezeDigest(frozen.items) !== frozen.freeze_digest) bad.push('freeze_digest does not match the items');
-  console.log(JSON.stringify({ mode: 'verify', checked: frozen.items.filter(i => i.status === 'ok').length, problems: bad }, null, 1));
+  if (currentDigest(frozen) !== frozen.freeze_digest) bad.push('freeze_digest does not match the items');
+  console.log(JSON.stringify({ mode: 'verify', hash_form: frozen.hash_form, ref: a.ref ?? null, checked: frozen.items.filter(i => i.status === 'ok').length - frozen.excluded.length, problems: bad }, null, 1));
   if (bad.length > 0) process.exitCode = 5;
 }
 
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
+  const needsDir = ['dry-run', 'run', 'apply', 'verify'].includes(a.mode);
+  if (needsDir && !a.debatesDir) fail('Missing --debates-dir');
   if (a.mode === 'dry-run') dryRun(a);
   else if (a.mode === 'run') await run(a);
+  else if (a.mode === 'review') review(a);
+  else if (a.mode === 'exclude') exclude(a);
   else if (a.mode === 'apply') apply(a);
   else if (a.mode === 'verify') verify(a);
-  else throw new Error('Mode must be dry-run, run, apply or verify');
+  else fail('Mode must be dry-run, run, review, exclude, apply or verify');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
