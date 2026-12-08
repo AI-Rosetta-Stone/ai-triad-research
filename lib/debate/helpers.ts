@@ -509,6 +509,9 @@ export interface PoverResponseMeta {
   move_types?: (string | MoveAnnotation)[];
   disagreement_type?: string;
   key_assumptions?: { assumption: string; if_wrong: string }[];
+  /** t/1628: an opening records its plan under the same keys a statement uses, so the Plan tab has something to show. */
+  focus_point?: string;
+  anticipated_responses?: string[];
   my_claims?: { claim: string; targets: string[]; steelman_of?: string }[];
   /** Pre-CQ: bare string IDs. Post-CQ: objects with relevance. Consumers must check typeof. */
   policy_refs?: (string | { policy_id: string; relevance: string })[];

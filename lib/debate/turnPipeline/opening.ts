@@ -486,6 +486,17 @@ export async function runOpeningPipelineWithRepair(
   return result;
 }
 
+function firstText(...candidates: unknown[]): string | undefined {
+  for (const c of candidates) if (typeof c === 'string' && c.trim() !== '') return c.trim();
+  return undefined;
+}
+
+function planAnticipated(v: unknown): string[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v.filter((x): x is string => typeof x === 'string' && x.trim() !== '').map(x => x.trim());
+  return out.length > 0 ? out : undefined;
+}
+
 export function assembleOpeningPipelineResult(
   result: OpeningPipelineResult,
   validNodeIds?: Set<string>,
@@ -543,6 +554,10 @@ export function assembleOpeningPipelineResult(
     statement,
     taxonomyRefs,
     meta: {
+      // t/1628: the brief's plan, under the keys a statement's Plan tab reads. An opening has no moves (it answers no one),
+      // so move_types stays absent rather than being invented from the argument structure.
+      focus_point: firstText(result.plan?.strategic_goal, result.plan?.core_thesis),
+      anticipated_responses: planAnticipated(result.plan?.anticipated_challenges),
       key_assumptions: result.draft.key_assumptions?.length ? result.draft.key_assumptions : undefined,
       my_claims: allClaims?.length ? allClaims : undefined,
       policy_refs: result.cite.policy_refs?.length ? result.cite.policy_refs : undefined,
