@@ -142,7 +142,7 @@
 .terms-header { color: var(--text-secondary); font-size: var(--text-xs); text-transform: uppercase; }
 .terms-name { overflow-wrap: anywhere; }
 .terms-where { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 2px; }
-.glossary-turn-btn { padding: 0 2px; }
+.glossary-turn-btn { padding: 0; }
 .glossary-turn-item { white-space: nowrap; }
 
 @media (max-width: 767px) {
