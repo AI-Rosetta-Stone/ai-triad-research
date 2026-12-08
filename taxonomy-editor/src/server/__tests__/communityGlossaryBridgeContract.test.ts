@@ -39,6 +39,8 @@ const ENTRY = {
 };
 const PRIVATE = { approved_by: 'admin-stable-id', model: 'm', prompt_version: 'v1', updated_by: 'admin-stable-id' };
 
+const G = (entries: unknown[]) => ({ schema_version: 1, debate_id: 'deb-gl', entries }); // a submission's session.glossary must validate (t/1534, SO finding A)
+
 function seed(id: string, data: Record<string, unknown>) {
   files.set(normalize(`/data/community/_submissions/sub-${id}.json`), JSON.stringify({ id, type: 'debate', status: 'pending', submittedBy: 'alice', data }));
 }
@@ -63,7 +65,7 @@ describe('community glossary: the real server answer through the bridge mapping 
   it('maps found:true: the admin array (suppression markers untouched) as glossary, the NUMBER version as a string, the generated layer as generated', async () => {
     const other = { ...ENTRY, id: 'g-other', term: 'Other Term' };
     const third = { ...ENTRY, id: 'g-third', term: 'third', aliases: [] };
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY, other, third] } });
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY, other, third]) });
     const { communityId } = await approveSubmission('deb-gl');
     const key = publishedKey(communityId);
     files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({
@@ -88,7 +90,7 @@ describe('community glossary: the real server answer through the bridge mapping 
   });
 
   it('maps a debate with no admin file: version "0", the generated layer, an empty admin array', async () => {
-    seed('deb-gl', { ...BASE, glossary: { entries: [ENTRY] } });
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
     const { communityId } = await approveSubmission('deb-gl');
     const out = fromCommunityGlossaryResponse(communityId, await routeBody(communityId) as never);
     expect(out.version).toBe('0');
