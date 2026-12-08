@@ -88,4 +88,54 @@ describe('requestSynthesis runs the glossary pass (t/1637)', () => {
     expect(saveAdmin).not.toHaveBeenCalled();
     expect(loadAdmin).not.toHaveBeenCalled();
   });
+
+  it('a debate with an empty transcript gets no glossary call (the pass is skipped, not run on nothing)', async () => {
+    const { runInteractiveGlossaryPass } = await import('../shared/glossaryRun');
+    setup({ transcript: [] });
+    route(async () => ({ text: GLOSSARY }));
+    await runInteractiveGlossaryPass(() => useDebateStore.getState(), (p: unknown) => useDebateStore.setState(p as never), 'm');
+    expect(mockApi.generateText).not.toHaveBeenCalled();
+    expect(useDebateStore.getState().activeDebate!.glossary).toBeUndefined();
+  });
+
+  it('the glossary call carries the 180 s timeout, the debate model and the topic', async () => {
+    setup({ topic: { original: 'o', refined: null, final: 'Should labs self-regulate?' } });
+    route(async () => ({ text: GLOSSARY }));
+    await useDebateStore.getState().requestSynthesis();
+    const call = mockApi.generateText.mock.calls.find(c => String(c[0]).includes('[turn 0]'))!;
+    expect(call[1]).toBe('gemini-2.0-flash');
+    expect(call[2]).toBe(180_000);
+    expect(String(call[0])).toContain('Should labs self-regulate?');
+  });
+
+  it('is awaited before the closed transition: the glossary is already stored when the phase becomes closed', async () => {
+    setup();
+    route(async () => ({ text: GLOSSARY }));
+    const seen: boolean[] = [];
+    const unsub = useDebateStore.subscribe((st) => { if (st.activeDebate?.phase === 'closed') seen.push(!!st.activeDebate.glossary); });
+    await useDebateStore.getState().requestSynthesis();
+    unsub();
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+  });
+
+  it('a result for a debate that was replaced while the pass ran is dropped (the id guard)', async () => {
+    setup();
+    route(async () => {
+      useDebateStore.setState({ activeDebate: makeSession({ id: 'other-debate', phase: 'closed', transcript: [] }) as never });
+      return { text: GLOSSARY };
+    });
+    const { runInteractiveGlossaryPass } = await import('../shared/glossaryRun');
+    await runInteractiveGlossaryPass(() => useDebateStore.getState(), (p: unknown) => useDebateStore.setState(p as never), 'm');
+    expect(useDebateStore.getState().activeDebate!.id).toBe('other-debate');
+    expect(useDebateStore.getState().activeDebate!.glossary).toBeUndefined();
+  });
+
+  it('a throw inside the pass never fails the synthesis: no debateError, and the transcript keeps the synthesis entry', async () => {
+    setup();
+    mockApi.generateText.mockImplementation((prompt: string) => (prompt.includes('[turn 0]') ? Promise.reject(new Error('boom')) : Promise.resolve({ text: SYNTH })));
+    await useDebateStore.getState().requestSynthesis();
+    expect(useDebateStore.getState().debateError).toBeNull();
+    expect(useDebateStore.getState().activeDebate!.transcript.some(e => e.type === 'concluding')).toBe(true);
+  });
 });
