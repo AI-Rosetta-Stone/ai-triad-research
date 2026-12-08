@@ -30,6 +30,7 @@ Describe 'Get-DiskAlarmAction (the state-change rule)' {
         @{ Name = 'ok with no state is quiet'; Free = 150; Prev = $null; Want = 'quiet-ok' }
         @{ Name = 'low with no state pings'; Free = 90; Prev = $null; Want = 'ping' }
         @{ Name = 'low after ok pings'; Free = 90; Prev = @{ state = 'ok'; freeGB = 150 }; Want = 'ping' }
+        @{ Name = 'low after an ok at 105 GB pings (the ok state is read)'; Free = 99; Prev = @{ state = 'ok'; freeGB = 105 }; Want = 'ping' }
         @{ Name = 'low and 5 GB worse is quiet'; Free = 85; Prev = @{ state = 'low'; freeGB = 90 }; Want = 'quiet-low' }
         @{ Name = 'low and exactly 10 GB worse pings'; Free = 80; Prev = @{ state = 'low'; freeGB = 90 }; Want = 'ping' }
         @{ Name = 'low and better is quiet'; Free = 95; Prev = @{ state = 'low'; freeGB = 90 }; Want = 'quiet-low' }
@@ -89,6 +90,12 @@ Describe 'Invoke-DiskAlarm' {
         Invoke-Alarm $script:E 90 -Folders $f
         & $script:LogText $script:E | Should -Match 'WARN: scan time budget'
         $script:Sent[0].Body | Should -Match 'scan budget reached; 2 folder\(s\) not fully sized'
+    }
+    It 'unreadable folders are a WARN in the log and in the ping' {
+        $f = [pscustomobject]@{ Top = @(); Unscanned = @(); Skipped = 3; Missing = @() }
+        Invoke-Alarm $script:E 90 -Folders $f
+        & $script:LogText $script:E | Should -Match 'WARN: 3 folder(s) unreadable'
+        $script:Sent[0].Body | Should -Match '3 folder(s) were unreadable'
     }
     It 'a corrupt state file WARNs and pings as if there was no state' {
         Set-Content -LiteralPath $script:E.State -Value '{not json'
