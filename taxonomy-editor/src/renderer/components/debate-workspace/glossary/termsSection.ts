@@ -7,6 +7,7 @@
 
 import type { DebateGlossaryEntry } from './types';
 import { findGlossaryMatches } from './matcher';
+import { entryLink, type LinkCard } from '@lib/debate/glossaryLinks';
 
 export type TermGroup = 'coined' | 'organizations' | 'people' | 'other';
 export const GROUP_ORDER: readonly TermGroup[] = ['coined', 'organizations', 'people', 'other'];
@@ -29,6 +30,10 @@ export interface TermRow {
 
 export function groupOf(entry: DebateGlossaryEntry, info: EntityInfo | undefined): TermGroup {
   if (entry.kind !== 'entity') return 'coined';
+  // t/1625: an entry linked to an organization is an Organization; one linked to a vocabulary term or lineage item is a coined term.
+  const kind = entryLink(entry)?.kind;
+  if (kind === 'organization') return 'organizations';
+  if (kind === 'vocabulary' || kind === 'lineage') return 'coined';
   const t = info?.type.toLowerCase();
   // The registry's EntityType is 'person' | 'artifact' | 'event' | 'legislation' | 'institution' (lib/entities/types.ts): an institution is an organization;
   // legislation, event and artifact are Other entities.
@@ -38,7 +43,7 @@ export function groupOf(entry: DebateGlossaryEntry, info: EntityInfo | undefined
 }
 
 /** One row per entry. `texts` is one string per transcript turn; `info` maps an entity ref to its registry facts (absent until it loads). */
-export function buildTermRows(entries: readonly DebateGlossaryEntry[], texts: readonly { turn: number; text: string }[], info: ReadonlyMap<string, EntityInfo>): TermRow[] {
+export function buildTermRows(entries: readonly DebateGlossaryEntry[], texts: readonly { turn: number; text: string }[], info: ReadonlyMap<string, EntityInfo>, cards: Readonly<Record<string, LinkCard>> = {}): TermRow[] {
   const rows = entries.map((entry): TermRow => {
     const turns: number[] = [];
     let mentions = 0;
@@ -47,8 +52,11 @@ export function buildTermRows(entries: readonly DebateGlossaryEntry[], texts: re
       if (n > 0) { turns.push(t.turn); mentions += n; }
     }
     const i = entry.entity_ref ? info.get(entry.entity_ref) : undefined;
-    const name = i?.name ?? entry.term;
-    return { entry, group: groupOf(entry, i), name, asTerm: i && i.name.toLowerCase() !== entry.term.toLowerCase() ? entry.term : null, turns, mentions };
+    // A non-entity link names itself by its resolved card.
+    const cardName = entryLink(entry)?.kind !== 'entity' ? cards[entry.id]?.label : undefined;
+    const registryName = i?.name ?? cardName;
+    const name = registryName ?? entry.term;
+    return { entry, group: groupOf(entry, i), name, asTerm: registryName && registryName.toLowerCase() !== entry.term.toLowerCase() ? entry.term : null, turns, mentions };
   });
   // First appearance, then the term; a row with no occurrence sorts by its stored first turn, after the ones that occur.
   const first = (r: TermRow) => r.turns[0] ?? r.entry.first_turn ?? Number.MAX_SAFE_INTEGER;
