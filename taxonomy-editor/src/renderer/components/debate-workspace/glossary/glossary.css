@@ -67,6 +67,8 @@
 }
 .glossary-card-term { display: block; }
 .glossary-card-body { margin: 4px 0 0; white-space: pre-wrap; }
+/* t/1625 (Design t/1625 ruling d): a long organization description cannot push Save down; the full text is on the reader card. */
+.glossary-preview .glossary-card-body { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; line-clamp: 6; overflow: hidden; }
 
 .glossary-footer { flex: 0 0 auto; padding-top: 8px; border-top: 1px solid var(--border-color); }
 
