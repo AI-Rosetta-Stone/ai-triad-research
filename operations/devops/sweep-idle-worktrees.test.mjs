@@ -10,7 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
-  PROTECTED_NAMES, TECH_LEAD, DONE_LINE, DAY_MS,
+  PROTECTED_NAMES, TECH_LEAD, DEVOPS_LEAD, DONE_LINE, DAY_MS,
 } from './sweep-idle-worktrees.mjs';
 
 const NOW = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -495,5 +495,58 @@ test('the unowned-worktree names are reported sorted, whatever order git lists t
     const res = await sweep({ remove: false, notify: async (to, body) => { sent.push(body); return true; }, idleDays: 3, git: reversing, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {} });
     void res;
     assert.match(sent[0], /alpha, mid, zeta/);
+  } finally { rm(r.base); }
+});
+
+// The shared checkout is moved off main and a worktree takes main: the 2026-12-08 drift shape.
+function strayMain(r, { ahead = 0 } = {}) {
+  r.git(['checkout', '-q', '-b', 'shared-stray']);
+  const wt = path.join(r.repo, '.worktrees', 'holds-main');
+  r.git(['worktree', 'add', '-q', wt, 'main']);
+  for (let i = 0; i < ahead; i++) { fs.writeFileSync(path.join(wt, `ahead${i}.txt`), 'x'); sh(wt, ['add', '-A']); sh(wt, ['commit', '-q', '-m', `ahead ${i}`]); }
+  return wt;
+}
+
+test('main holder (TL p/9#1501): a worktree other than the shared checkout on the branch main is reported with its commits ahead, to the owner and the DevOps Lead once per state change; nothing is changed', async () => {
+  const r = makeRepo();
+  try {
+    const wt = strayMain(r, { ahead: 2 });
+    const sent = [];
+    const notify = async (to, body) => { sent.push({ to, body }); return true; };
+    const first = await runSweep(r, { owners: { 'holds-main': 'owner-1' }, notify, remove: true });
+    assert.deepEqual(first.res.mainHolders.map((m) => [path.basename(m.path), m.ahead, m.owner]), [['holds-main', 2, 'owner-1']]);
+    assert.match(text(first.res), /WARN .*holds-main holds the branch main but is not the shared checkout \(2 commit\(s\) ahead of origin\/main\)/);
+    assert.deepEqual(sent.map((s) => s.to).sort(), ['owner-1', DEVOPS_LEAD].sort());
+    assert.match(sent[0].body, /2 commit\(s\) ahead of origin\/main/);
+    assert.ok(fs.existsSync(wt), 'nothing is removed or moved');
+    assert.equal(r.git(['-C', wt, 'rev-parse', '--abbrev-ref', 'HEAD']).trim(), 'main');
+    sent.length = 0;
+    await runSweep(r, { owners: { 'holds-main': 'owner-1' }, notify, state: first.saved });
+    assert.equal(sent.length, 0, 'same state: not repeated');
+    sh(wt, ['commit', '-q', '--allow-empty', '-m', 'one more']);
+    const third = await runSweep(r, { owners: { 'holds-main': 'owner-1' }, notify, state: first.saved });
+    assert.equal(sent.length, 2, 'a changed HEAD is a state change');
+    assert.match(sent[0].body, /3 commit\(s\) ahead/);
+    assert.equal(third.res.mainHolders[0].ahead, 3);
+  } finally { rm(r.base); }
+});
+
+test('main holder: no owner means only the Lead is pinged; an unconfirmed report is retried; without --notify it is a WARN line only; the shared checkout on main is NOT flagged', async () => {
+  const r = makeRepo();
+  try {
+    const clean = await runSweep(r, { notify: async () => true });
+    assert.deepEqual(clean.res.mainHolders, [], 'the shared checkout itself on main is fine');
+    assert.doesNotMatch(text(clean.res), /holds the branch main/);
+    strayMain(r);
+    const sent = [];
+    const none = await runSweep(r, { owners: {}, notify: async (to, body) => { if (/holds the branch MAIN/.test(body)) sent.push(to); return true; } });
+    assert.deepEqual(sent, [DEVOPS_LEAD], 'no owner: only the Lead (the TL gets the separate unowned-worktrees report)');
+    const noPing = await runSweep(r, { owners: {} });
+    assert.equal(noPing.res.mainHolders.length, 1);
+    assert.match(text(noPing.res), /WARN .*holds the branch main/);
+    const bad = await runSweep(r, { owners: { 'holds-main': 'o' }, notify: async () => false });
+    assert.equal(bad.saved[Object.keys(bad.saved).find((k) => k.startsWith('mainholder:'))], undefined, 'unconfirmed: not recorded');
+    assert.match(text(bad.res), /main-holder report for .* was not confirmed/);
+    void none;
   } finally { rm(r.base); }
 });
