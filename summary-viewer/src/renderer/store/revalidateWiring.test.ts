@@ -6,7 +6,7 @@
 // suite green). This vitest setup is node-only with no DOM, so App cannot be rendered; instead:
 // a source guard fails if the call is removed from App.tsx's startup effect (or from SettingsDialog).
 // What revalidation does with a retired id is covered by aiModels.test.ts (getStoredModel); the store itself
-// cannot be imported here because this config has no @lib/debate alias.
+// is imported for real in useStoreImport.test.ts (t/1632), but rendering App still needs a DOM.
 
 import fs from 'node:fs';
 import path from 'node:path';
