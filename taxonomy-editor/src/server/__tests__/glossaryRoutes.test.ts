@@ -68,10 +68,11 @@ const linkData = {
   orgs: [{ id: 'org-014', name: 'National Institute of Standards and Technology', short_name: 'NIST', description: 'US standards body.', internal_notes: 'SECRET-ORG-NOTE' }] as Array<Record<string, unknown>>,
   terms: [{ canonical_form: 'accountability_algorithmic', display_form: 'Algorithmic accountability', definition: 'Answerability for what a system does.', review_state: 'SECRET-TERM-STATE' }] as Array<Record<string, unknown>>,
   lineage: { mapping: { 'AI Alignment research': { l1: 'c1', l2: 'c2' } }, categories: [{ id: 'c1', label: 'Safety' }], level2_categories: [{ id: 'c2', label: 'Alignment' }] } as Record<string, unknown> | null,
+  entities: null as Map<string, Record<string, unknown>> | null,
   failing: new Set<string>(),
 };
 const linkReaders: LinkRegistryReaders = {
-  entities: async () => { if (linkData.failing.has('entity')) throw new Error('entities down'); return null; },
+  entities: async () => { if (linkData.failing.has('entity')) throw new Error('entities down'); return linkData.entities as never; },
   organizations: async () => { if (linkData.failing.has('organization')) throw new Error('orgs down'); return linkData.orgs as never; },
   terms: async () => { if (linkData.failing.has('vocabulary')) throw new Error('dictionary down'); return linkData.terms as never; },
   lineage: async () => { if (linkData.failing.has('lineage')) throw new Error('lineage down'); return linkData.lineage as never; },
@@ -526,6 +527,7 @@ describe('glossary links (t/1621, t/1616 HLD §5 and §10)', () => {
     saved = cfg().linkKinds;
     _resetLinkRegistryCacheForTest(); _resetCardWarnThrottleForTest();
     linkData.failing.clear();
+    linkData.entities = null;
     linkData.lineage = { mapping: { 'AI Alignment research': { l1: 'c1', l2: 'c2' } }, categories: [{ id: 'c1', label: 'Safety' }], level2_categories: [{ id: 'c2', label: 'Alignment' }] };
   });
   afterEach(() => { cfg().linkKinds = saved; });
@@ -661,6 +663,34 @@ describe('glossary links (t/1621, t/1616 HLD §5 and §10)', () => {
       expect(text).not.toContain('SECRET-TERM-STATE');
       expect(text).not.toContain('internal_notes');
       expect(text).not.toContain('review_state');
+    });
+
+    it('LEAK TEST: a record carrying extra internal fields returns ONLY the allowlisted card fields, for every kind (t/1621, Security t/1626)', async () => {
+      const secret = (kind: string) => ({ internal_notes: 'SECRET-' + kind, review_state: 'SECRET-' + kind, provenance: 'SECRET-' + kind, approved_by: 'SECRET-' + kind, embedding: [0.1, 0.2], created_by: 'SECRET-' + kind });
+      linkData.entities = new Map([['ent-5', { id: 'ent-5', name: 'Acme', entity_type: 'organization', description: 'An entity.', status: 'approved', aliases: ['SECRET-alias'], ...secret('entity') }]]);
+      linkData.orgs = [{ id: 'org-014', name: 'NIST', short_name: 'NIST', type: 'government', description: 'US standards body.', ...secret('org') }];
+      linkData.terms = [{ canonical_form: 'accountability_algorithmic', display_form: 'Algorithmic accountability', definition: 'Answerability.', ...secret('term') }];
+      (linkData.lineage as { mapping: Record<string, unknown> }).mapping['AI Alignment research'] = { l1: 'c1', l2: 'c2', ...secret('lineage') };
+      storeWith([
+        { ...linked({ kind: 'entity', id: 'ent-5' }, { entity_ref: 'ent-5' }), updated_at: 'x' },
+        { ...linked(ORG, { id: 'g-o', term: 'o' }), updated_at: 'x' },
+        { ...linked({ kind: 'vocabulary', id: 'term:accountability_algorithmic' }, { id: 'g-v', term: 'v' }), updated_at: 'x' },
+        { ...linked({ kind: 'lineage', id: 'AI Alignment research' }, { id: 'g-l', term: 'l' }), updated_at: 'x' },
+      ]);
+      const allowed: Record<string, string[]> = { entity: ['name', 'entity_type', 'description'], organization: ['name', 'short_name', 'type', 'description'], vocabulary: ['canonical_form', 'display_form', 'definition'], lineage: ['name', 'l1_label', 'l2_label'] };
+      for (const admin of [true, false]) {
+        h.admin = admin;
+        const r = await get();
+        for (const e of r.body.glossary.entries) {
+          expect(e.card.found, e.card.kind).toBe(true);
+          const keys = Object.keys(e.card.fields ?? {});
+          expect(keys.length, e.card.kind).toBeGreaterThan(0);
+          for (const k of keys) expect(allowed[e.card.kind], `${e.card.kind} card carries ${k}`).toContain(k);
+        }
+        const text = JSON.stringify(r.body);
+        expect(text).not.toContain('SECRET-');
+        for (const field of ['internal_notes', 'review_state', 'provenance', 'embedding', 'created_by']) expect(text).not.toContain(field);
+      }
     });
 
     it('an unresolved link, and a link whose registry is down, answer 200 with found:false and a WARN, never an error', async () => {
