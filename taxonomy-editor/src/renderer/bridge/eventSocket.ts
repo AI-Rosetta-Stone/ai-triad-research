@@ -1,0 +1,135 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1652 (t/1650): the web bridge's live-events WebSocket (/ws/events), extracted from web-bridge.ts (at its max-lines ceiling) and made
+// session-aware. The server's upgrade accepts a signed-in principal or the guest cookie and refuses a visitor with neither (401, which Easy
+// Auth turns into a 500 on prod), and a WebSocket upgrade has no 401-then-mint-then-retry recovery like fetchWithSessionRecovery. So:
+//   1. nothing connects until a session exists (`ensureSession` resolves true: a signed-in user, or the guest mint done);
+//   2. a handshake that fails before it ever opened re-mints the guest session ONCE and reconnects ONCE, then stops quietly (the page works
+//      without live events), and logs a WARN, never an error storm;
+//   3. a socket that did open and later drops keeps the existing backoff reconnect, up to its cap.
+
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+
+const WS_HANDSHAKE_TIMEOUT_MS = 10_000;
+const WS_RECONNECT_BASE_MS = 2_000;
+const WS_RECONNECT_MAX_MS = 60_000;
+const WS_MAX_RECONNECT_ATTEMPTS = 10;
+
+export type EventCallback = (data: unknown) => void;
+
+export interface EventSocketLike {
+  readyState: number;
+  onopen: ((ev: Event) => unknown) | null;
+  onclose: ((ev: CloseEvent) => unknown) | null;
+  onmessage: ((ev: MessageEvent) => unknown) | null;
+  close(): void;
+}
+
+export interface EventBusDeps {
+  /** True once a session exists (signed in, or the guest session minted). False: do not connect. Never throws is not assumed. */
+  ensureSession: () => Promise<boolean>;
+  /** Re-mint the guest session after a handshake that never opened. True when it minted. */
+  remintSession: () => Promise<boolean>;
+  open: () => EventSocketLike;
+  setTimer: (fn: () => void, ms: number) => ReturnType<typeof setTimeout>;
+  clearTimer: (t: ReturnType<typeof setTimeout>) => void;
+  /** WebSocket.OPEN and WebSocket.CONNECTING (1 and 0), injected so tests need no global WebSocket. */
+  OPEN: number;
+  CONNECTING: number;
+}
+
+/** The recorder entry for a bridge event; the record() call itself stays literal at each catch (ADR-003). */
+function entry(level: 'debug' | 'warn' | 'error', message: string, err?: unknown) {
+  return {
+    type: 'system.error' as const, component: 'web-bridge', level, message,
+    ...(err ? { error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } } : {}),
+  };
+}
+
+export function createEventBus(deps: EventBusDeps) {
+  const listeners = new Map<string, Set<EventCallback>>();
+  let ws: EventSocketLike | null = null;
+  let starting = false;
+  let reconnectAttempts = 0;
+  let reminted = false; // one re-mint + retry per run of pre-open failures; reset by a socket that opens
+
+  const live = () => ws && (ws.readyState === deps.OPEN || ws.readyState === deps.CONNECTING);
+
+  function connect(): void {
+    if (live()) return;
+    const socket = deps.open();
+    ws = socket;
+    let opened = false;
+    const handshakeTimer = deps.setTimer(() => {
+      if (socket.readyState === deps.CONNECTING) {
+        getGlobalRecorder()?.record(entry('warn', `WebSocket /ws/events handshake timed out after ${WS_HANDSHAKE_TIMEOUT_MS / 1000}s`));
+        socket.close();
+      }
+    }, WS_HANDSHAKE_TIMEOUT_MS);
+
+    socket.onopen = () => {
+      opened = true;
+      reminted = false;
+      reconnectAttempts = 0;
+      deps.clearTimer(handshakeTimer);
+    };
+
+    socket.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(String(event.data)) as { type: string; data: unknown };
+        const set = listeners.get(msg.type);
+        if (set) for (const cb of set) cb(msg.data);
+      } catch (err) {
+        getGlobalRecorder()?.record(entry('debug', 'Failed to parse WebSocket event message', err));
+      }
+    };
+
+    socket.onclose = () => {
+      deps.clearTimer(handshakeTimer);
+      if (ws === socket) ws = null;
+      if (!opened) { retryAfterPreOpenFailure(); return; }
+      if (reconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
+        getGlobalRecorder()?.record(entry('error', `WebSocket /ws/events reconnect limit reached (${WS_MAX_RECONNECT_ATTEMPTS} attempts), giving up`));
+        return;
+      }
+      const delay = Math.min(WS_RECONNECT_BASE_MS * Math.pow(2, reconnectAttempts), WS_RECONNECT_MAX_MS);
+      reconnectAttempts++;
+      deps.setTimer(ensureEventSocket, delay);
+    };
+  }
+
+  function retryAfterPreOpenFailure(): void {
+    if (reminted) {
+      getGlobalRecorder()?.record(entry('warn', 'WebSocket /ws/events handshake failed again after a session re-mint; live events are off (the page works without them)'));
+      return;
+    }
+    reminted = true;
+    deps.remintSession().then((ok) => {
+      if (ok) connect();
+      else getGlobalRecorder()?.record(entry('warn', 'WebSocket /ws/events handshake failed and the guest session could not be re-minted; live events are off'));
+    }).catch((err) => { getGlobalRecorder()?.record(entry('warn', 'WebSocket /ws/events re-mint threw; live events are off', err)); });
+  }
+
+  function ensureEventSocket(): void {
+    if (live() || starting) return;
+    starting = true;
+    deps.ensureSession().then((ok) => {
+      starting = false;
+      if (!ok) { getGlobalRecorder()?.record(entry('warn', 'WebSocket /ws/events not opened: no session exists yet; live events are off')); return; }
+      connect();
+    }).catch((err) => {
+      starting = false;
+      getGlobalRecorder()?.record(entry('warn', 'WebSocket /ws/events not opened: the session check failed; live events are off', err));
+    });
+  }
+
+  function addEventListener(type: string, callback: EventCallback): () => void {
+    ensureEventSocket();
+    if (!listeners.has(type)) listeners.set(type, new Set());
+    listeners.get(type)!.add(callback);
+    return () => { listeners.get(type)?.delete(callback); };
+  }
+
+  return { addEventListener, ensureEventSocket, socket: () => ws };
+}

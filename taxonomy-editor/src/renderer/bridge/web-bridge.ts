@@ -17,6 +17,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ALL_API_KEY_BACKENDS } from '@lib/ai-client/types';
 import type { OpEdSet, OpEdSetSummary } from '../../../../lib/oped/types';
 import { encryptKeysForSharing, decryptKeysFromSharing } from '../utils/keyShareCrypto';
+import { createEventBus } from './eventSocket';
 import { resilientFetch, categorizeEndpoint, registerConnectionPoolProvider, type EndpointCategory } from './resilience';
 import { nextStepsForStatus } from './httpErrorSteps'; import { computeEmbeddingsChunked } from './embeddingsBatch';
 import { runChatStream, chatStreamBus } from './chatStream';
@@ -568,80 +569,26 @@ function bridgeWarn<T>(message: string, fallback: T) {
   };
 }
 
-// ── WebSocket event bus ──
+// ── WebSocket event bus (eventSocket.ts, t/1652) ──
 
-const WS_HANDSHAKE_TIMEOUT_MS = 10_000;
-const WS_RECONNECT_BASE_MS = 2_000;
-const WS_RECONNECT_MAX_MS = 60_000;
-const WS_MAX_RECONNECT_ATTEMPTS = 10;
+const WS_HANDSHAKE_TIMEOUT_MS = 10_000; // the terminal socket's; the event socket keeps its own in eventSocket.ts
 
 type EventCallback = (data: unknown) => void;
-const eventListeners = new Map<string, Set<EventCallback>>();
-let eventWs: WebSocket | null = null;
-let eventWsReconnectAttempts = 0;
-
-function ensureEventSocket(): void {
-  if (eventWs && (eventWs.readyState === WebSocket.OPEN || eventWs.readyState === WebSocket.CONNECTING)) return;
-
-  const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  eventWs = new WebSocket(`${protocol}//${location.host}/ws/events`);
-  const ws = eventWs;
-
-  const handshakeTimer = setTimeout(() => {
-    if (ws.readyState === WebSocket.CONNECTING) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'web-bridge', level: 'warn',
-        message: `WebSocket /ws/events handshake timed out after ${WS_HANDSHAKE_TIMEOUT_MS / 1000}s`,
-      });
-      ws.close();
-    }
-  }, WS_HANDSHAKE_TIMEOUT_MS);
-
-  eventWs.onopen = () => {
-    clearTimeout(handshakeTimer);
-    eventWsReconnectAttempts = 0;
-  };
-
-  eventWs.onmessage = (event) => {
-    try {
-      const msg = JSON.parse(event.data) as { type: string; data: unknown };
-      const listeners = eventListeners.get(msg.type);
-      if (listeners) {
-        for (const cb of listeners) cb(msg.data);
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'web-bridge',
-        level: 'debug',
-        message: 'Failed to parse WebSocket event message',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-    }
-  };
-
-  eventWs.onclose = () => {
-    clearTimeout(handshakeTimer);
-    eventWs = null;
-    if (eventWsReconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'web-bridge', level: 'error',
-        message: `WebSocket /ws/events reconnect limit reached (${WS_MAX_RECONNECT_ATTEMPTS} attempts), giving up`,
-      });
-      return;
-    }
-    const delay = Math.min(WS_RECONNECT_BASE_MS * Math.pow(2, eventWsReconnectAttempts), WS_RECONNECT_MAX_MS);
-    eventWsReconnectAttempts++;
-    setTimeout(ensureEventSocket, delay);
-  };
-}
-
-function addEventListener(type: string, callback: EventCallback): () => void {
-  ensureEventSocket();
-  if (!eventListeners.has(type)) eventListeners.set(type, new Set());
-  eventListeners.get(type)!.add(callback);
-  return () => { eventListeners.get(type)?.delete(callback); };
-}
+const eventBus = createEventBus({
+  // A session exists when the user is signed in, or after the guest mint: GET /api/auth/me through the session-recovery fetch mints one on a no_session 401.
+  ensureSession: async () => {
+    if (_authAnonymous === false) return true;
+    const res = await fetchWithSessionRecovery('/api/auth/me', withClientBuild({}), { timeoutMs: DEFAULT_READ_TIMEOUT_MS, maxRetries: 0, critical: false, category: categorizeEndpoint('/api/auth/me', 'GET') });
+    return res.ok;
+  },
+  remintSession: async () => (await recoverAnonymousSession()) === 'ok',
+  open: () => new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/events`),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (t) => clearTimeout(t),
+  OPEN: WebSocket.OPEN,
+  CONNECTING: WebSocket.CONNECTING,
+});
+const addEventListener = eventBus.addEventListener;
 
 // ── Terminal WebSocket ──
 
@@ -650,8 +597,8 @@ const terminalDataCallbacks = new Set<(data: string) => void>();
 const terminalExitCallbacks = new Set<() => void>();
 
 registerConnectionPoolProvider(() => ({
-  activeWebSockets: [eventWs, terminalWs].filter(ws => ws?.readyState === WebSocket.OPEN).length,
-  connectingWebSockets: [eventWs, terminalWs].filter(ws => ws?.readyState === WebSocket.CONNECTING).length,
+  activeWebSockets: [eventBus.socket(), terminalWs].filter(ws => ws?.readyState === WebSocket.OPEN).length,
+  connectingWebSockets: [eventBus.socket(), terminalWs].filter(ws => ws?.readyState === WebSocket.CONNECTING).length,
 }));
 
 function ensureTerminalSocket(): WebSocket {
@@ -738,8 +685,7 @@ diagChannel?.addEventListener('message', diagChannelHandler);
 if (import.meta.hot) {
   import.meta.hot.dispose(() => {
     diagChannel?.close();
-    eventWs?.close();
-    eventWs = null;
+    eventBus.socket()?.close();
     terminalWs?.close();
     terminalWs = null;
   });
