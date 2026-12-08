@@ -68,8 +68,8 @@ describe('OpEdReader — single voice', () => {
       grounding: [{ node_id: 'saf-belief-014', label: 'A belief', category: 'Belief', pov: 'safetyist', relevance: '0.82', how_reflected: 'Grounds the claim' }],
     })])} />);
     expect(screen.queryByText(/Written from voice alone/i)).toBeNull();
-    // t/1539: the id and the label are one popup trigger (accessible name `Show ${label}`).
-    const btn = screen.getByRole('button', { name: 'Show A belief' });
+    // t/1539: the id and the label are one popup trigger (its accessible name is its visible text, '<id> <label>': WCAG 2.5.3, label in name).
+    const btn = screen.getByRole('button', { name: 'saf-belief-014 A belief' });
     expect(btn.textContent).toBe('saf-belief-014 A belief');
     expect(btn.getAttribute('title')).toBe('saf-belief-014');
     expect(btn.getAttribute('aria-haspopup')).toBe('dialog');
@@ -89,14 +89,14 @@ describe('OpEdReader — single voice', () => {
     expect(screen.queryByRole('columnheader', { name: 'ID' })).toBeNull();
     expect(screen.getByRole('columnheader', { name: 'Element' })).toBeTruthy();
     // The used row shows; the 'not directly used' row is hidden by default.
-    expect(screen.getByRole('button', { name: 'Show Used' })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Show Unused' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'saf-belief-014 Used' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'acc-belief-001 Unused' })).toBeNull();
     // The toggle reveals the hidden row…
     fireEvent.click(screen.getByRole('button', { name: /show 1 unused element/i }));
-    expect(screen.getByRole('button', { name: 'Show Unused' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'acc-belief-001 Unused' })).toBeTruthy();
     // …and toggling again re-hides it.
     fireEvent.click(screen.getByRole('button', { name: /hide 1 unused element/i }));
-    expect(screen.queryByRole('button', { name: 'Show Unused' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'acc-belief-001 Unused' })).toBeNull();
   });
 
   it('shows no unused-toggle when every element is reflected (t/2703)', () => {
@@ -140,17 +140,17 @@ describe('OpEdReader — Why rows open the debate node popup (t/1539)', () => {
 
   it('opens the popup with the aphorism of that node, and switching rows shows the other node', () => {
     two();
-    fireEvent.click(screen.getByRole('button', { name: 'Show A belief' }));
+    fireEvent.click(screen.getByRole('button', { name: 'saf-belief-014 A belief' }));
     expect(screen.getByRole('dialog').textContent).toContain('“Trust, but verify.”');
-    fireEvent.mouseDown(screen.getByRole('button', { name: 'Show Other' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Show Other' }));
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'acc-belief-001 Other' }));
+    fireEvent.click(screen.getByRole('button', { name: 'acc-belief-001 Other' }));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     expect(screen.getByRole('dialog').textContent).toContain('“Build it.”');
   });
 
   it('Escape closes the popup and returns focus to the row trigger', () => {
     two();
-    const btn = screen.getByRole('button', { name: 'Show A belief' });
+    const btn = screen.getByRole('button', { name: 'saf-belief-014 A belief' });
     fireEvent.click(btn);
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -159,7 +159,7 @@ describe('OpEdReader — Why rows open the debate node popup (t/1539)', () => {
 
   it('a second press on the same trigger closes it', () => {
     two();
-    const btn = screen.getByRole('button', { name: 'Show A belief' });
+    const btn = screen.getByRole('button', { name: 'saf-belief-014 A belief' });
     fireEvent.click(btn);
     fireEvent.click(btn);
     expect(screen.queryByRole('dialog')).toBeNull();

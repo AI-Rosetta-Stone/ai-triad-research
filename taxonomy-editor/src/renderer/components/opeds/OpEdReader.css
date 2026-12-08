@@ -193,8 +193,10 @@
   vertical-align: top;
 }
 
+/* --bg-secondary, not --bg-hover: the camp-coloured id keeps AA on it in all four themes (Design t/1539: four combinations fall under 4.5 on --bg-hover). */
+/* --bg-secondary, not --bg-hover: the camp-coloured id keeps AA on it in all four themes (Design t/1539: four combinations fall under 4.5 on --bg-hover). */
 .oped-grounding-row-active {
-  background: var(--bg-hover);
+  background: var(--bg-secondary);
 }
 
 /* t/382: below 767px each element is a card (element on top, the reflection under it), so the

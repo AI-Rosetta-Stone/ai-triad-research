@@ -26,7 +26,7 @@ function setWith(member: Partial<OpEdMember>): OpEdSet {
   };
 }
 
-const rowIds = () => screen.getAllByRole('button', { name: /^Show Label/ }).map(b => b.querySelector('.oped-grounding-trigger-id')!.textContent);
+const rowIds = () => screen.getAllByRole('button', { name: /^\S+ Label / }).map(b => b.querySelector('.oped-grounding-trigger-id')!.textContent);
 
 describe('Why: top 4 by relevance + Other (N) (t/173)', () => {
   beforeAll(() => { Element.prototype.scrollIntoView = vi.fn(); });

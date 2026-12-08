@@ -39,7 +39,6 @@ function GroundingTrigger({ g, open, onToggle }: { g: OpEdGroundingRef; open: bo
       className="oped-grounding-trigger"
       aria-haspopup="dialog"
       aria-expanded={open}
-      aria-label={`Show ${g.label || g.node_id}`}
       title={g.node_id}
       onClick={e => onToggle(e.currentTarget)}
     >
