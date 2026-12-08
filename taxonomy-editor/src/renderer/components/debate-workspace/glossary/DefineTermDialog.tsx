@@ -1,0 +1,182 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1532 (docs/ux/debate-glossary.md §5): the 'Define this term' editor. Entity search first (best candidate preselected),
+// else write a definition or draft one with AI. Definitions are plain text everywhere, preview included (SO condition 6).
+
+import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
+import { useDialog } from '../../shared/useDialog';
+import { useGlossary, type GlossaryState } from './GlossaryContext';
+import { glossaryBridge, type SimilarEntity } from './glossaryBridge';
+import { GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
+import { normTerm, turnsMentioning } from './matcher';
+import { appearsInLine, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
+import { AliasField, ChoiceRadios, DefinitionPanel, EntityPanel, PreviewCard } from './EditorPanels';
+import { useTermDraft, useTermSave, useTermSearch } from './useTermEditor';
+import '../../shared/DialogOverlay.css';
+import './glossary.css';
+
+export interface TurnText { turn: number; text: string }
+
+interface Props {
+  /** Prefilled term (from a selection); empty from 'Add term'. */
+  initialTerm: string;
+  /** The entry being edited (admin or generated); undefined for a new term. */
+  existing?: DebateGlossaryEntry;
+  turnTexts: readonly TurnText[];
+  onClose: () => void;
+  onDone: (message: string) => void;
+}
+
+type Confirm = null | 'discard' | 'hide' | 'revert' | 'redraft';
+
+function initialForm(existing: DebateGlossaryEntry | undefined, term: string): EditorForm {
+  return {
+    term: existing?.term ?? term,
+    aliases: existing?.aliases ?? [],
+    // A new term starts on Link: the search decides (spec 5, 5.1); an empty result keeps the panel with its 'Write a definition instead'.
+    choice: !existing || existing.kind === 'entity' ? 'entity' : 'text',
+    entityRef: existing?.entity_ref ?? null,
+    definition: existing?.definition ?? '',
+    draftedByAi: existing?.drafted_by_ai === true,
+  };
+}
+
+/** The intro line, with 'This replaces the generated definition.' when an admin entry covers a generated one. */
+function introLine(glossary: GlossaryState | null, form: EditorForm, existing?: DebateGlossaryEntry): string {
+  const generatedTwin = !!glossary?.generated.some(g => normTerm(g.term) === normTerm(form.term));
+  const replaces = generatedTwin && existing?.origin !== 'ai';
+  return `Everyone who opens this debate will see this definition.${replaces ? ' This replaces the generated definition.' : ''}`;
+}
+
+const CONFIRM_TEXT = {
+  discard: 'Discard your changes?', hide: 'Readers will no longer see a popup for this term.',
+  revert: 'Remove your definition and show the generated one again?', redraft: 'Replace your edits with a new draft?',
+} as const;
+const CONFIRM_YES = { discard: 'Discard', hide: 'Hide', revert: 'Revert', redraft: 'Replace' } as const;
+
+function ConfirmLine({ confirm, onYes, onNo }: { confirm: Exclude<Confirm, null>; onYes: () => void; onNo: () => void }) {
+  return (
+    <p role="alert" className="glossary-confirm">{CONFIRM_TEXT[confirm]}{' '}
+      <button type="button" className={confirm === 'discard' ? 'btn btn-danger' : 'btn'} onClick={onYes}>{CONFIRM_YES[confirm]}</button>{' '}
+      <button type="button" className="btn" onClick={onNo}>{confirm === 'discard' ? 'Keep editing' : 'Keep'}</button></p>
+  );
+}
+
+function FailureLine({ failure, onReload }: { failure: SaveFailure; onReload: () => void }) {
+  return (
+    <p role="alert" className="glossary-error">{failure.message}{' '}
+      {failure.kind === 'conflict' && <button type="button" className="glossary-link" onClick={onReload}>Reload glossary</button>}</p>
+  );
+}
+
+function EditActions({ adminOverGenerated, onAsk }: { adminOverGenerated: boolean; onAsk: (c: 'hide' | 'revert') => void }) {
+  return (
+    <div className="glossary-row">
+      <button type="button" className="glossary-link" onClick={() => onAsk('hide')}>Hide this term</button>
+      {adminOverGenerated && <button type="button" className="glossary-link" onClick={() => onAsk('revert')}>Revert to the generated definition</button>}
+    </div>
+  );
+}
+
+function TermField({ inputRef, value, error, onChange }: { inputRef: RefObject<HTMLInputElement | null>; value: string; error: string | null; onChange: (v: string) => void }) {
+  const len = value.trim().length;
+  return (
+    <>
+      <label className="glossary-field">
+        <span>Term</span>
+        <input ref={inputRef} type="text" value={value} maxLength={200} aria-invalid={len > GLOSSARY_LIMITS.termMax || undefined} onChange={(e) => onChange(e.target.value)} />
+        <span className={`glossary-count glossary-tone-${len >= 70 ? 'warn' : 'muted'}`}>{len} / {GLOSSARY_LIMITS.termMax}</span>
+      </label>
+      {error && <p role="alert" className="glossary-error">{error}</p>}
+    </>
+  );
+}
+
+function EditorTail(p: {
+  turns: number[]; form: EditorForm; entity: SimilarEntity | undefined; existing?: DebateGlossaryEntry; adminOverGenerated: boolean;
+  confirm: Confirm; failure: SaveFailure | null; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void; onReload: () => void;
+}) {
+  const line = appearsInLine(p.turns);
+  return (
+    <>
+      {line && <p className="glossary-muted">{line}</p>}
+      <p className="glossary-muted">Preview: this is what readers will see</p>
+      <PreviewCard term={p.form.term} form={p.form} entity={p.entity} />
+      {p.existing && <p className="glossary-muted">{originLine(p.existing)}</p>}
+      {p.existing && <EditActions adminOverGenerated={p.adminOverGenerated} onAsk={p.onAsk} />}
+      {p.confirm && <ConfirmLine confirm={p.confirm} onYes={() => p.onAnswer(true)} onNo={() => p.onAnswer(false)} />}
+      {p.failure && <FailureLine failure={p.failure} onReload={p.onReload} />}
+    </>
+  );
+}
+
+/** Outside the scrolling body, so it never covers the preview (Design t/1532#6). */
+function EditorFooter({ disabled, saving, onCancel, onSave }: { disabled: boolean; saving: boolean; onCancel: () => void; onSave: () => void }) {
+  return (
+    <div className="dialog-actions glossary-footer">
+      <button type="button" className="btn" onClick={onCancel}>Cancel</button>
+      <button type="button" className="btn btn-primary" disabled={disabled} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</button>
+    </div>
+  );
+}
+
+export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, onDone }: Props) {
+  const glossary = useGlossary();
+  const bridge = useMemo(() => glossaryBridge(), []);
+  const initial = useMemo(() => initialForm(existing, initialTerm), [existing, initialTerm]);
+  const [form, setForm] = useState<EditorForm>(initial);
+  const [confirm, setConfirm] = useState<Confirm>(null);
+  const termRef = useRef<HTMLInputElement>(null);
+  const choseByHand = useRef(existing?.kind === 'entity');
+  const choose = (c: EditorForm['choice']) => { choseByHand.current = true; setForm(f => ({ ...f, choice: c })); };
+
+  const requestClose = useCallback(() => { if (isDirty(form, initial)) setConfirm('discard'); else onClose(); }, [form, initial, onClose]);
+  const { dialogRef, titleId } = useDialog({ onCancel: requestClose, initialFocusRef: termRef, closeOnEscape: confirm === null });
+
+  const turns = useMemo(() => turnsMentioning(turnTexts, form.term, form.aliases), [turnTexts, form.term, form.aliases]);
+  const problem = validateForm(form);
+  const { search, candidates, run: runSearch } = useTermSearch(bridge, form.term, existing?.kind === 'text', choseByHand, setForm);
+  const { draft, run: runDraft, edited, meta } = useTermDraft(bridge, glossary, form.term, turns, setForm);
+  const { saving, failure, setFailure, save, hide, revert } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
+
+  const canEdit = !!glossary && !!bridge;
+  const adminOverGenerated = existing?.origin === 'admin' && !!glossary?.generated.some(g => normTerm(g.term) === normTerm(existing.term));
+  const fieldError = (f: string) => (failure?.kind === 'field' && failure.field === f ? failure.message : null);
+  const answer = (yes: boolean) => {
+    const c = confirm; setConfirm(null);
+    if (!yes || !c) return;
+    if (c === 'discard') onClose(); else if (c === 'hide') hide(); else if (c === 'revert') revert(); else void runDraft();
+  };
+
+  return (
+    <div className="dialog-overlay" onClick={requestClose}>
+      <div ref={dialogRef} className="dialog glossary-dialog" role="dialog" aria-modal aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+        <h3 id={titleId}>{existing ? 'Edit term' : 'Define this term'}</h3>
+        <div className="glossary-dialog-body">
+        <p className="glossary-muted">{introLine(glossary, form, existing)}</p>
+        {!canEdit && <p role="alert" className="glossary-error">Glossary editing is not available in this build.</p>}
+
+        <TermField inputRef={termRef} value={form.term} error={fieldError('term')} onChange={(term) => setForm(f => ({ ...f, term }))} />
+
+        <AliasField aliases={form.aliases} onChange={(aliases) => setForm(f => ({ ...f, aliases }))} />
+        <ChoiceRadios choice={form.choice} onChoose={choose}
+          entityPanel={(
+            <EntityPanel search={search} candidates={candidates} selected={form.entityRef} defaultQuery={form.term}
+              onSelect={(ref) => { choseByHand.current = true; setForm(f => ({ ...f, entityRef: ref })); }}
+              onSearch={(q) => void runSearch(q)} onWrite={() => choose('text')} />
+          )}
+          textPanel={(
+            <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
+              onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
+              onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
+          )} />
+
+        <EditorTail turns={turns} form={form} entity={candidates.find(c => c.ref === form.entityRef)} existing={existing} adminOverGenerated={adminOverGenerated}
+          confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))} />
+        </div>
+        <EditorFooter disabled={!canEdit || !!problem || saving || failure?.kind === 'forbidden'} saving={saving} onCancel={requestClose} onSave={() => void save()} />
+      </div>
+    </div>
+  );
+}

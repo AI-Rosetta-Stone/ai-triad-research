@@ -4,6 +4,7 @@
 import type { Organization, OrganizationEdge } from '@lib/organizations/types';
 import type { EntityDetail, EntitySummary, EntityListQuery } from '@lib/entities/types';
 import type { ContainerMentions } from '@lib/entities/mentionTypes';
+import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, SavedDebateGlossary, SimilarEntitiesResult } from '../bridge/debateGlossaryTypes';
 import type { EdgesFile } from '@lib/debate/taxonomyTypes';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { UserPreferences, BriefExportRequest, BriefExportJobView, BriefExportRecord, FetchRelevantNodesPayload, RelevantTaxonomyResult, FetchClaimAttributionPayload, ClaimAttributionResponse, GenerateTextIpcPayload, StartInquiryRequest, InquiryStatusResponse, InquiryResult, InquiryResultSummary, NodeDeleteLogEntry, RefreshModelsRequest, RefreshModelsResponse } from '../bridge/types';
@@ -215,6 +216,11 @@ export interface ElectronAPI {
   printBriefToPdf: (html: string) => Promise<{ cancelled: boolean; filePath?: string }>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
+  // Debate glossary, admin layer (t/1530); sharpened to the bridge types by t/1531.
+  loadDebateGlossary: (debateId: string) => Promise<{ glossary: unknown; version: string }>; // preload.cts types `glossary` unknown; bridge/electron-bridge.ts narrows it until ElectronMain sharpens preload (t/1531)
+  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string) => Promise<SavedDebateGlossary>;
+  draftGlossaryTerm: (req: GlossaryDraftRequest) => Promise<GlossaryDraftResult>;
+  findSimilarEntities: (term: string) => Promise<SimilarEntitiesResult>;
   generateNewsReport: (debateId: string) => Promise<{ article: string }>;
 
   // Chat sessions

@@ -1,0 +1,35 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1529 (t/1524 C): the production GlossaryStore, over ServerStorage's debate store (t/1528). The route's baseVersion is the
+// opaque string of the store's numeric _saveVersion; null means "I loaded no file" (version 0). A stale version is the store's
+// 409 version_conflict, which the route reports in its own words. Reads pass forAdmin so approved_by/updated_by never leave
+// for a non-admin reader (HLD cond. 9).
+import { loadDebateGlossary, saveDebateGlossary } from '../storage/debateStore.js';
+import { getStableId } from '../security/userContext.js';
+import { log } from '../logger.js';
+import type { GlossaryStore } from './glossary.js';
+import type { DebateGlossary } from './glossaryValidation.js';
+
+export const debateStoreGlossary: GlossaryStore = {
+  async read(debateId, forAdmin) {
+    const file = await loadDebateGlossary(debateId, { forAdmin });
+    const version = file._saveVersion ?? 0;
+    if (version === 0 && file.entries.length === 0) return null;
+    return { glossary: file as DebateGlossary, version: String(version) };
+  },
+  async write(debateId, glossary, baseVersion, turnCount) {
+    const expectedVersion = baseVersion === null ? 0 : Number(baseVersion);
+    if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { ok: false, reason: 'conflict' };
+    try {
+      const { newVersion } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? '', turnCount });
+      return { ok: true, version: String(newVersion) };
+    } catch (err) {
+      if ((err as { code?: string }).code === 'version_conflict') {
+        log.api.warn({ component: 'glossary', op: 'put', debateId: debateId.slice(0, 64) }, 'Glossary write refused: stale version');
+        return { ok: false, reason: 'conflict' };
+      }
+      throw err;
+    }
+  },
+};

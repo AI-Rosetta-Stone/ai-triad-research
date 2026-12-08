@@ -12,6 +12,7 @@ import type { ExportJobState, ExportErrorCode, BriefPreset, BriefArtifactName } 
 import type { Organization, OrganizationEdge } from '../../../lib/organizations/types.js';
 import type { EntityDetail, EntitySummary, EntityListQuery } from '../../../lib/entities/types.js';
 import type { ContainerMentions } from '../../../lib/entities/mentionTypes.js';
+import type { LoadedDebateGlossary, SavedDebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, SimilarEntitiesResult } from './debateGlossaryTypes.js';
 import type { ANClaimInput, RelevantTaxonomyResult } from '../../../lib/debate/relevanceSelection.js';
 import type { ClaimAttributionResult } from '../../../lib/debate/argumentNetwork/attribution.js';
 import type { ClaimTaxonomyAttribution } from '../../../lib/debate/types.js';
@@ -714,6 +715,19 @@ function buildElectronApi() {
 
   saveDebateComments: (debateId: string, data: unknown): Promise<void> =>
     ipcRenderer.invoke('save-debate-comments', debateId, data),
+
+  // Debate glossary, admin layer (t/1530). `version` from load goes back as `baseVersion` on save.
+  loadDebateGlossary: (debateId: string): Promise<LoadedDebateGlossary> =>
+    ipcRenderer.invoke('load-debate-glossary', debateId),
+
+  saveDebateGlossary: (debateId: string, glossary: unknown, baseVersion: string): Promise<SavedDebateGlossary> =>
+    ipcRenderer.invoke('save-debate-glossary', debateId, glossary, baseVersion),
+
+  draftGlossaryTerm: (req: GlossaryDraftRequest): Promise<GlossaryDraftResult> =>
+    ipcRenderer.invoke('draft-glossary-term', req),
+
+  findSimilarEntities: (term: string): Promise<SimilarEntitiesResult> =>
+    ipcRenderer.invoke('find-similar-entities', term),
 
   generateNewsReport: (debateId: string): Promise<{ article: string }> =>
     ipcRenderer.invoke('generate-news-report', debateId),

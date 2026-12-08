@@ -9,6 +9,7 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
 import Markdown from 'react-markdown';
+import type { Pluggable } from 'unified';
 import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
@@ -22,6 +23,10 @@ import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
 import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
+import { useGlossary } from './glossary/GlossaryContext';
+import { remarkGlossary, GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
+import { GlossaryTermView } from './glossary/GlossaryTermView';
+import { useGlossarySlicer } from './glossary/glossarySlice';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
@@ -75,6 +80,10 @@ const DISCREPANCY_DIMENSION_LABEL: Record<FactDiscrepancy['dimension'], string> 
  * a data round-trip; a non-parsing token falls through to a plain span. (t/1776)
  */
 function RefLinkSpan({ node: _node, className, children, ...props }: HTMLAttributes<HTMLSpanElement> & { node?: unknown }) {
+  const glossaryId = (props as { 'data-glossary-id'?: string })['data-glossary-id'];
+  if (glossaryId && (className ?? '').split(/\s+/).includes(GLOSSARY_MATCH_CLASS)) {
+    return <GlossaryTermView entryId={glossaryId}>{children}</GlossaryTermView>;
+  }
   if ((className ?? '').split(/\s+/).includes(REF_LINK_CLASS) && typeof children === 'string') {
     const ref = parseEntityRef(children);
     if (ref) {
@@ -118,9 +127,12 @@ export function PhaseHairline({ label }: { label: string }) {
   );
 }
 
-export function HighlightedText({ text, query, matchOffset, currentIndex }: {
+export function HighlightedText({ text, query, matchOffset, currentIndex, glossary = false }: {
   text: string; query: string; matchOffset: number; currentIndex: number;
+  /** Mark the debate's glossary terms (t/1532); off where the text sits inside a button or link. */
+  glossary?: boolean;
 }) {
+  const slice = useGlossarySlicer(text, glossary);
   if (!query) return <>{text}</>;
   const lower = text.toLowerCase();
   const q = query.toLowerCase();
@@ -128,8 +140,8 @@ export function HighlightedText({ text, query, matchOffset, currentIndex }: {
   let pos = 0, n = 0;
   while (pos <= text.length) {
     const idx = lower.indexOf(q, pos);
-    if (idx === -1) { if (pos < text.length) parts.push(text.slice(pos)); break; }
-    if (idx > pos) parts.push(text.slice(pos, idx));
+    if (idx === -1) { if (pos < text.length) parts.push(...slice(pos, text.length, `t${pos}`)); break; }
+    if (idx > pos) parts.push(...slice(pos, idx, `t${pos}`));
     const gi = matchOffset + n;
     parts.push(
       <mark
@@ -137,7 +149,7 @@ export function HighlightedText({ text, query, matchOffset, currentIndex }: {
         className={`debate-find-match${gi === currentIndex ? ' debate-find-match-current' : ''}`}
         data-find-index={gi}
       >
-        {text.slice(idx, idx + query.length)}
+        {slice(idx, idx + query.length, `m${gi}`)}
       </mark>
     );
     n++; pos = idx + query.length;
@@ -803,6 +815,11 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const vocabResolutions = meta?.vocabulary_resolutions as VocabResolution[] | undefined;
   const showTerms = useCallback(() => { setEntryDisplayTier(entry.id, 'terms'); }, [entry.id, setEntryDisplayTier]);
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
+  const glossary = useGlossary();
+  const remarkPlugins = useMemo(
+    () => (glossary && glossary.entries.length ? [...DEBATE_REMARK_PLUGINS, [remarkGlossary, { entries: glossary.entries }]] as Pluggable[] : DEBATE_REMARK_PLUGINS),
+    [glossary],
+  );
   const mdComponents = useMemo(
     () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage), a: SafeLink, span: RefLinkSpan }),
     [vocabResolutions, showTerms, showLineage],
@@ -882,14 +899,14 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // CommentOverlay's sweep/normalize is only safe because of this memoization.
   const renderedStatementBody = useMemo(() => {
     if (findQuery) {
-      return <HighlightedText text={displayContent} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} />;
+      return <HighlightedText text={displayContent} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} glossary />;
     }
     if (entry.type === 'concluding') {
       return <ConcludingSections content={displayContent} mdComponents={mdComponents} />;
     }
     if (structured) return <StructuredBrief claim={structured.claim} points={structured.points} />;
-    return <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={mdComponents}>{fixMarkdownLinks(displayContent)}</Markdown>;
-  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, displayedTier, mdComponents, structured?.claim]);
+    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(displayContent)}</Markdown>;
+  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, displayedTier, mdComponents, remarkPlugins, structured?.claim]);
 
   return (
     <div

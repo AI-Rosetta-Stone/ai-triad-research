@@ -4,6 +4,9 @@
 // t/196 (Security p/102#112): structural projection of argument_network and topic for the community
 // copy. Used by the debate branch of projectAllowedValue in community.ts.
 
+import { log } from '../logger.js';
+import { GLOSSARY_PUBLIC_ENTRY_FIELDS, GLOSSARY_MAX_ENTRIES, validateDebateGlossary } from '../../../../lib/debate/debateGlossary.js';
+
 /** Argument-network node keys the community renderer reads. Excluded as owner-only: embedding and
  *  attribution_embedding (384-dim vectors, as Crux.embedding), verification_evidence (no community reader),
  *  and the item text and source_doc_id inside evidence_graph (projectArgumentNode keeps scores, ids,
@@ -160,4 +163,55 @@ export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefin
   const synthesis = projectSynthesis(meta.synthesis);
   if (synthesis !== undefined) out.synthesis = synthesis;
   return out;
+}
+
+/** Entry fields served publicly: the shared list in lib/debate/debateGlossary.ts (HLD t/1524 §4a, SO t/1526#2 condition 1).
+ *  `approved_by` is an admin stable id and is not in it; `suppressed`, `model` and `prompt_version` have no public reader. */
+const COMMUNITY_GLOSSARY_ENTRY_KEYS: ReadonlySet<string> = new Set<string>(GLOSSARY_PUBLIC_ENTRY_FIELDS);
+
+/** One glossary entry narrowed to the public keys, as plain JSON. An entry without a string `id` and `term` is dropped. */
+function projectGlossaryEntry(e: unknown): Record<string, unknown> | undefined {
+  if (!e || typeof e !== 'object' || Array.isArray(e)) return undefined;
+  const r = e as Record<string, unknown>;
+  if (typeof r.id !== 'string' || typeof r.term !== 'string') return undefined;
+  if (r.suppressed === true) return undefined; // a suppressed entry is hidden from readers
+  const out: Record<string, unknown> = {};
+  for (const k of COMMUNITY_GLOSSARY_ENTRY_KEYS) {
+    if (!Object.hasOwn(r, k)) continue;
+    const c = plainJson(r[k], 2);
+    if (c !== undefined) out[k] = c;
+  }
+  return out;
+}
+
+/** Structural projection of a glossary entry list (the generated `session.glossary` and the admin file's entries):
+ *  the allowlisted entry keys only, suppressed entries dropped, bounded in count. Anything that is not an array
+ *  yields undefined. */
+export function projectGlossaryEntries(value: unknown): Record<string, unknown>[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  return value.slice(0, GLOSSARY_MAX_ENTRIES).map(projectGlossaryEntry).filter((e): e is Record<string, unknown> => e !== undefined);
+}
+
+/** `session.glossary` (generated layer) as the community copy carries it. The whole object must pass the shared validator
+ *  (lib/debate/debateGlossary.ts: plain-text definitions with no URLs, bounds, ids): a submission is user-supplied and an admin
+ *  approves the debate without seeing the glossary, so an invalid one is dropped whole with a WARN, never published partially
+ *  (SO finding A, TL t/1534). The output keeps schema_version and debate_id (so the stored copy re-validates on read) and `entries` narrowed to the public keys; no file-level audit keys. */
+export function projectSessionGlossary(value: unknown): { schema_version: 1; debate_id: string; entries: Record<string, unknown>[] } | undefined {
+  if (value === undefined || value === null) return undefined;
+  const checked = validateDebateGlossary(value);
+  if (!checked.ok) {
+    const id = (value as { debate_id?: unknown } | null)?.debate_id;
+    log.server.warn(
+      { debateId: typeof id === 'string' ? id : undefined, reason: checked.issues.slice(0, 3).map(i => `${i.field}: ${i.message}`) },
+      'Community submission glossary failed validation; dropped, not published (t/1534)',
+    );
+    return undefined;
+  }
+  const entries = projectGlossaryEntries(checked.glossary.entries);
+  return entries ? { schema_version: 1, debate_id: checked.glossary.debate_id, entries } : undefined;
+}
+
+/** Per-key value projection for the debate keys that need one beyond the common ones (keeps projectAllowedValue small). */
+export function projectDebateExtraKey(key: 'context_summaries' | 'glossary', value: unknown): unknown {
+  return key === 'glossary' ? projectSessionGlossary(value) : projectContextSummaries(value);
 }

@@ -606,6 +606,9 @@ a.lineage-link,
   transition: height 200ms ease-out;
 }
 
+/* t/1532: an open glossary card hangs outside the text it explains; the body's clipping (for the flip animation) would cut it off. */
+.debate-statement-body:has(.glossary-term-tooltip) { overflow: visible; }
+
 .debate-flip-inner.flipping {
   animation: card-flip-h 350ms ease-in-out;
 }

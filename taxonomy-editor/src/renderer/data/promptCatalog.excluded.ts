@@ -63,4 +63,7 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
 
   // t/4828-C: backend-only PowerShell batch-classification prompt, not user-inspected.
   { name: 'issue-type-classification', reason: 'Backend-only batch issue-type classifier called by Invoke-IssueTypeClassification (t/4833/t/4828). Not exposed in taxonomy-editor UI.' },
+  // t/1524, t/1527: post-synthesis glossary pass, a background pass.
+  { name: 'glossaryPrompt', reason: 'Post-synthesis glossary pass (t/1524, t/1527): a background pass, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
+  { name: 'glossaryTermDraftPrompt', reason: 'Admin Define-this-term draft, scoped to one term (t/1524, t/1527): a background draft, not a user-editable prompt; CL decides if the prompt inspector should show it.' },
 ];

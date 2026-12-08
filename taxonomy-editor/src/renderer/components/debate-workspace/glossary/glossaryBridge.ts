@@ -1,0 +1,58 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1532: the glossary bridge (Rosetta Stone t/1531), seen through the shapes the editor wants: the entity search returns a flat list
+// with the preselect decision folded in, the draft takes the debate id from the caller. One place to adapt if the bridge shapes move.
+
+import { api } from '@bridge';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { DebateGlossary, DebateGlossaryEntry } from './types';
+
+/** `best` is true only for the candidate the server says is safe to preselect (HLD 3.5 step 2). */
+export interface SimilarEntity { ref: string; name: string; type: string; description: string; score: number; best?: boolean }
+
+export interface GlossaryBridge {
+  loadDebateGlossary(debateId: string, opts?: { community?: boolean }): Promise<{ admin: DebateGlossary | null; version: string; generated?: DebateGlossaryEntry[] }>;
+  saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string): Promise<{ newVersion: string }>;
+  draftGlossaryDefinition(debateId: string, req: { term: string; turns?: number[] }): Promise<{ definition: string; source_turns: number[]; model?: string; prompt_version?: string }>;
+  findSimilarEntities(query: string): Promise<SimilarEntity[]>;
+  /** The linked entity's name for the Terms list; null when it does not resolve. Never throws. */
+  entityName(ref: string): Promise<string | null>;
+}
+
+const bridge: GlossaryBridge = {
+  async loadDebateGlossary(debateId, opts) {
+    const r = await api.loadDebateGlossary(debateId, opts);
+    // `generated` is sent for a community debate only (the server's generated layer, admin replacements applied); own debates merge session.glossary.
+    return { admin: r.glossary, version: r.version, generated: r.generated };
+  },
+  async saveDebateGlossary(debateId, glossary, baseVersion) {
+    const r = await api.saveDebateGlossary(debateId, glossary, baseVersion);
+    return { newVersion: r.version };
+  },
+  draftGlossaryDefinition: (debateId, req) => api.draftGlossaryTerm({ debateId, ...req }),
+  async findSimilarEntities(query) {
+    const r = await api.findSimilarEntities(query);
+    return r.candidates.map((c, i) => ({
+      ref: c.ref, name: c.name, type: c.entity_type, description: c.description, score: c.score ?? (c.via === 'alias' ? 1 : 0),
+      best: i === 0 && r.preselect,
+    }));
+  },
+  async entityName(ref) {
+    try {
+      const d = await api.getEntity(ref);
+      return d.kind === 'entity' ? d.record.name : null;
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-glossary', level: 'warn',
+        message: `Entity name for ${ref} did not load; the Terms list shows the ref instead (WARN: fallback)`,
+        error: { name: e.name, message: e.message, stack: e.stack },
+      });
+      return null;
+    }
+  },
+};
+
+/** Always available now that the bridge methods exist; kept as a function so callers and tests have one seam. */
+export function glossaryBridge(): GlossaryBridge | null { return bridge; }

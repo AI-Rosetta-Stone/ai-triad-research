@@ -445,6 +445,20 @@
       "synthesis"
     ]
   },
+  "synthesis.glossary": {
+    "description": "Post-synthesis glossary pass: names the debaters coined, with short definitions grounded in cited turns (t/1524)",
+    "model": "gemini-3.6-flash",
+    "temperature": 0.2,
+    "maxTokens": 4096,
+    "timeoutMs": 180000,
+    "jsonMode": true,
+    "messageTemplate": "{{prompt}}",
+    "tags": [
+      "debate",
+      "synthesis",
+      "glossary"
+    ]
+  },
   "enrichment.edge-discovery.classify": {
     "description": "Classify edge relationships between batches of high-similarity taxonomy node pairs. Emits SUPPORTS/CONTRADICTS/etc per pair with confidence + rationale (t/1261)",
     "model": "gemini-3.6-flash",

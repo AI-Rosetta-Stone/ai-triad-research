@@ -1,0 +1,125 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1532 (docs/ux/debate-glossary.md §3.1, §5): the pure parts of the Define-this-term editor and the Terms list.
+
+import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
+import { glossaryEntryId } from '@lib/debate/debateGlossary';
+import { normTerm } from './matcher';
+
+/** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
+ *  stored 0-based index is always shown as S{index+1}, never raw (TL t/1532, p/11#250). */
+export const turnLabel = (index: number): string => `S${index + 1}`;
+
+/** Turn indexes as a short string of on-screen labels: runs collapse ('S23-S31'). */
+export function formatTurns(turns: readonly number[]): string {
+  const t = [...new Set(turns)].sort((a, b) => a - b);
+  const out: string[] = [];
+  for (let i = 0; i < t.length;) {
+    let j = i;
+    while (j + 1 < t.length && t[j + 1] === t[j] + 1) j++;
+    out.push(j - i >= 2 ? `${turnLabel(t[i])}-${turnLabel(t[j])}` : t.slice(i, j + 1).map(turnLabel).join(', '));
+    i = j + 1;
+  }
+  return out.join(', ');
+}
+
+/** The card's turn list: 'From turns 22, 25, 30'; more than 6 shows the first 5 and '+N more'. Empty when there are none. */
+export function fromTurnsParts(turns: readonly number[]): { shown: number[]; more: number } {
+  const t = [...new Set(turns)].sort((a, b) => a - b);
+  return t.length > 6 ? { shown: t.slice(0, 5), more: t.length - 5 } : { shown: t, more: 0 };
+}
+
+/** The editor's 'Appears in' line, or '' when the term appears nowhere. */
+export function appearsInLine(turns: readonly number[]): string {
+  const t = [...new Set(turns)].sort((a, b) => a - b);
+  if (t.length === 0) return '';
+  if (t.length <= 2) return `Appears in turn${t.length > 1 ? 's' : ''} ${t.map(turnLabel).join(' and ')}.`;
+  return `Appears in turns ${turnLabel(t[0])}, ${turnLabel(t[1])} and ${t.length - 2} more.`;
+}
+
+export type WordTone = 'muted' | 'warn' | 'danger';
+export function wordTone(words: number): WordTone {
+  return words > GLOSSARY_LIMITS.definitionWords ? 'danger' : words > 50 ? 'warn' : 'muted';
+}
+
+/** The origin line on a text card (spec §3.1). */
+export function originLine(e: DebateGlossaryEntry): string {
+  if (e.origin === 'ai') return 'Generated from this debate';
+  return e.drafted_by_ai ? 'Drafted by AI, edited by an admin' : 'Defined by an admin';
+}
+
+/** The Terms list's Source column. */
+export function sourceLabel(e: DebateGlossaryEntry): string {
+  if (e.origin === 'ai') return 'Generated';
+  return e.drafted_by_ai ? 'AI draft, edited' : 'Admin';
+}
+
+export function entryId(term: string, taken: ReadonlySet<string>): string {
+  const base = glossaryEntryId(term);
+  let id = base;
+  for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+  return id;
+}
+
+export interface EditorForm {
+  term: string;
+  aliases: string[];
+  choice: 'entity' | 'text';
+  entityRef: string | null;
+  definition: string;
+  /** The text began as an AI draft (and was not discarded for the admin's own). */
+  draftedByAi: boolean;
+}
+
+export interface FormProblem { field: 'term' | 'aliases' | 'definition' | 'entity'; message: string }
+
+export function validateForm(f: EditorForm): FormProblem | null {
+  const term = f.term.trim();
+  if (term.length < 1 || term.length > GLOSSARY_LIMITS.termMax) return { field: 'term', message: 'Term: must be 1 to 80 characters.' };
+  if (f.aliases.length > GLOSSARY_LIMITS.aliasMax) return { field: 'aliases', message: 'Up to 10 names.' };
+  if (f.choice === 'entity') return f.entityRef ? null : { field: 'entity', message: 'Choose an entity.' };
+  const words = countWords(f.definition);
+  if (words === 0) return { field: 'definition', message: 'Definition: write one, or draft one with AI.' };
+  if (words > GLOSSARY_LIMITS.definitionWords) return { field: 'definition', message: 'The limit is 60 words.' };
+  return null;
+}
+
+/** The admin entry this form saves. A save replaces the same-id entry; the caller removes the old one. */
+export function buildAdminEntry(f: EditorForm, o: { id: string; turns: number[]; now: string; model?: string; promptVersion?: string }): DebateGlossaryEntry {
+  const base = {
+    id: o.id, term: f.term.trim(), aliases: f.aliases, origin: 'admin' as const,
+    source_turns: o.turns, first_turn: o.turns.length ? Math.min(...o.turns) : undefined, updated_at: o.now,
+  };
+  if (f.choice === 'entity') return { ...base, kind: 'entity', entity_ref: f.entityRef ?? undefined };
+  return {
+    ...base, kind: 'text', definition: f.definition.trim(),
+    ...(f.draftedByAi ? { drafted_by_ai: true, model: o.model, prompt_version: o.promptVersion } : {}),
+  };
+}
+
+export type SaveFailure =
+  | { kind: 'conflict'; message: string }
+  | { kind: 'forbidden'; message: string }
+  | { kind: 'field'; field: string; message: string }
+  | { kind: 'network'; message: string };
+
+/** Map a bridge error (typed `.status`, `.field`) to the spec's §5.3 outcomes. */
+export function mapSaveError(err: unknown): SaveFailure {
+  const e = err as { status?: number; httpStatus?: number; field?: string; message?: string };
+  const status = e?.status ?? e?.httpStatus;
+  // The desktop signals a version mismatch with an ActionableError, not a status.
+  if (status === 409 || /changed since it was loaded/i.test(e?.message ?? '')) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
+  if (status === 403) return { kind: 'forbidden', message: 'You no longer have permission to edit this glossary.' };
+  if (status === 400) {
+    const msg = e.message?.trim();
+    return { kind: 'field', field: e.field ?? '', message: msg || "The server refused this entry." };
+  }
+  return { kind: 'network', message: "Couldn't save. Your text is still here. Try again." };
+}
+
+/** Whether the form differs from where it opened (Escape asks only then). */
+export function isDirty(a: EditorForm, b: EditorForm): boolean {
+  return a.term !== b.term || a.definition !== b.definition || a.choice !== b.choice
+    || a.entityRef !== b.entityRef || a.aliases.join('\n') !== b.aliases.join('\n');
+}

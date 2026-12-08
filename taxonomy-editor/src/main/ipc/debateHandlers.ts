@@ -17,10 +17,19 @@ import {
   deleteDebateSession,
   loadDebateComments,
   saveDebateComments,
+  loadDebateGlossary,
+  saveDebateGlossary,
 } from '../debateIO.js';
 import { debateToText, debateToMarkdown, debateToPdf, debateToPackage } from '../debateExport.js';
-import { getDataRootPath, loadDataConfig, getSourcesDir, PROJECT_ROOT } from '../fileIO.js';
-import { generateText } from '../embeddings.js';
+import { getDataRootPath, loadDataConfig, getSourcesDir, PROJECT_ROOT, readEntities } from '../fileIO.js';
+import { readEntityEmbeddings } from '../entityEmbeddingsIO.js';
+import { generateText, computeQueryEmbedding } from '../embeddings.js';
+import crypto from 'crypto';
+import { draftTermForDebate } from '../glossaryDraft.js';
+import { generateViaGlossaryUsage, glossaryUsageModel } from '../glossaryUsage.js';
+import type { TranscriptEntry } from '../../../../lib/debate/types.js';
+import { findSimilarEntities } from '../glossarySimilarEntities.js';
+import type { GlossaryDraftRequest } from '../debateGlossaryTypes.js';
 import { getMainRegistry } from '../modelConfigCache.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
@@ -61,6 +70,36 @@ export function registerDebateHandlers(): void {
 
   trustedHandle('save-debate-comments', (_event, debateId: string, data: unknown) => {
     saveDebateComments(debateId, data);
+  });
+
+  // ── Debate glossary, admin layer (t/1530, HLD t1524 §3.6) ──
+  trustedHandle('load-debate-glossary', (_event, debateId: string) => {
+    return loadDebateGlossary(debateId);
+  });
+
+  trustedHandle('save-debate-glossary', (_event, debateId: string, glossary: unknown, baseVersion: string) => {
+    return saveDebateGlossary(debateId, glossary, typeof baseVersion === 'string' ? baseVersion : '');
+  });
+
+  trustedHandle('draft-glossary-term', async (_event, req: GlossaryDraftRequest) => {
+    const session = await loadDebateSession(req?.debateId) as { transcript?: TranscriptEntry[] };
+    return draftTermForDebate(session.transcript ?? [], req, {
+      generate: generateViaGlossaryUsage,
+      model: glossaryUsageModel(),
+      warn: (operation, error, recovery) => getGlobalRecorder()?.record({
+        type: 'system.error', component: 'glossaryDraft', level: 'warn', message: `${operation}: ${recovery}`,
+        error: { name: (error as Error)?.name ?? 'Error', message: String(error) },
+      }),
+    });
+  });
+
+  trustedHandle('find-similar-entities', (_event, term: string) => {
+    return findSimilarEntities(term, {
+      entities: readEntities(),
+      embeddings: readEntityEmbeddings(),
+      embedQuery: computeQueryEmbedding,
+      digest: (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'),
+    });
   });
 
   trustedHandle('generate-news-report', async (_event, debateId: string) => {

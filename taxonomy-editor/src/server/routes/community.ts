@@ -20,6 +20,7 @@ import { rateLimitResponseBody } from '../security/rateLimitResponse.js';
 import * as rateLimiter from '../security/rateLimiter.js';
 import { getStorageUserId, isAnonymousUser, getStableId } from '../security/userContext.js';
 import * as community from '../community/community.js';
+import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { revokeCommunityOpedShare, getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
 import { deletePublicCommunityOpEd } from '../storage/communityOpedShareStore.js';
 
@@ -195,6 +196,29 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       error(res, String(err), 404);
+    }
+  });
+
+  // t/1534 (t/1524 H): public read of a community debate's glossary (generated and admin layers, public entry keys only).
+  get('/api/community/debates/:id/glossary', async (req, res) => {
+    try {
+      const id = param(req, 'id', '/api/community/debates/:id/glossary');
+      const glossary = await loadCommunityGlossary(id);
+      if (!glossary) { json(res, { found: false }, 200); return; }
+      json(res, { found: true, ...glossary });
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        component: 'server',
+        level: 'error',
+        message: 'Failed to load community debate glossary',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      // Generic body, detail only in the recorder above: 400 for a bad id, 503 when the admin layer is unreadable, else 500.
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 400) error(res, 'Invalid debate id', 400);
+      else if ((err as { code?: string }).code === 'glossary_unavailable') error(res, 'The glossary is temporarily unavailable', 503);
+      else error(res, 'Could not load the glossary', 500);
     }
   });
 

@@ -12,19 +12,28 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { findGlossaryEntry } from './glossary';
+import { HOVER_DELAY_MS } from './termConstants';
+import { DebateTerm, type DebateTermProps } from './DebateTerm';
 import './Term.css';
 
-interface TermProps {
+interface AppTermProps {
   /** The glossary term, e.g. 'Steelman'. */
   term: string;
   /** What to show in the text; defaults to the term itself (use it for a plural or a different case). */
   children?: ReactNode;
+  entry?: undefined;
 }
 
-/** Hover opens the card after this delay, so a pointer passing over text does not flash it. */
-export const HOVER_DELAY_MS = 300;
+/** t/1531: `<Term entry={…}>` is a term a debate coined (a text definition or an entity card; DebateTerm.tsx); `<Term term="Steelman">` is the app glossary. */
+export type TermProps = AppTermProps | (DebateTermProps & { term?: undefined });
 
-export function Term({ term, children }: TermProps) {
+export { HOVER_DELAY_MS };
+
+export function Term(props: TermProps) {
+  return props.entry ? <DebateTerm {...props} /> : <AppTerm term={props.term} children={props.children} />;
+}
+
+function AppTerm({ term, children }: { term: string; children?: ReactNode }) {
   const entry = findGlossaryEntry(term);
   const [open, setOpen] = useState(false);
   const [place, setPlace] = useState<{ dx: number; below: boolean }>({ dx: 0, below: false });

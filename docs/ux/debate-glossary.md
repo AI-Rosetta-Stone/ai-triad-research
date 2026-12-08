@@ -1,0 +1,226 @@
+# Debate glossary: term marking, popups, entity card, "Define this term" editor (t/1533, parent t/1524)
+
+**Author:** Design. **Status:** ready for DebateWorkspace (t/1532, HLD part F) once Rosetta Stone's bridge names (E) are published. HLD: `engineering/tech-lead/design/t1524-debate-glossary-hld.md` (§3.2 entry type, §3.5 admin flow, §3.6 surfaces). PI decisions in force: admin edits are visible to every reader; "Define this term" defaults to linking a similar entity.
+
+The problem in one line: a debate coins a name ("the merged design") and later sections use it as if the reader knew it. The fix reads as one thing to the reader: a marked term opens a short definition.
+
+## 1. Build against what exists
+
+| Existing piece | Reuse |
+|---|---|
+| `shared/Term.tsx` + `Term.css` (t/1191): the app glossary term, dotted underline, hover/focus/tap card, WCAG 1.4.13 behaviour, viewport clamp | The **look and the open/close behaviour** of a debate term. Extend `Term` to take an entry object (HLD part E); do not build a second popup |
+| Entity detail view and its provenance badge (`entity-mentions-detail.md` §5) | The entity card's provenance chip and the "Open entity" destination (DetailPane) |
+| `.debate-find-match` (background plus underline), camp spans (`.pov-name`) | Stay as they are; a glossary term must remain readable inside both (section 2) |
+| Semantic tint tokens, `--bg-panel`, `--border-color`, `--focus-ring` | All colours. No new tokens |
+
+## 2. Marking a term in running text
+
+**One marker: the app glossary's dotted underline** (`text-decoration: underline dotted; text-underline-offset: 2px`, colour inherited, `cursor: help`). A reader who has met "Steelman" in the app already knows it means "this has a definition". A generated, an admin and an entity-linked term all look the same; the origin is stated inside the popup, not in the text.
+
+- **Every occurrence** is marked (PI: "whenever that text is used"), in the transcript and in every synthesis section. The underline is 1 px and takes the surrounding text colour, so a term used ten times does not shout.
+- **Trigger is a `<button>`** (as `Term` already is), inheriting font and colour, no padding, so it flows in a sentence and wraps across lines.
+- **Next to find highlights:** the find match keeps its background and solid underline; a term inside it keeps its dotted underline on top. Both signals stay visible. Check at review in all four themes; if the two underlines collide badly, the find highlight wins and the term underline moves to `text-decoration-style: dotted` with thickness 2 px inside `.debate-find-match`.
+- **Inside camp spans** (`CampText`): the trigger inherits the camp colour (`color: inherit`).
+- **Never nested:** the matcher must skip text already inside a link, a `.ref-link` button, a heading anchor or another term (a button inside a button is invalid and breaks keyboard use).
+- **Loading:** the glossary arrives after the text. Marks appear without moving anything (an underline adds no width), so no layout shift. If the glossary fails to load, the text stays unmarked and nothing is shown to the reader (a WARN is logged).
+- **A suppressed entry** is not marked for anyone.
+
+## 3. The popup
+
+Same trigger behaviour as `Term` (hover after 300 ms, keyboard focus, tap), with one change: this card can hold controls, so it has two modes.
+
+| Mode | Opened by | Contains | Closes on |
+|---|---|---|---|
+| Preview | hover, or keyboard focus on the term | the content only, no buttons | pointer leaves the term and card, blur, Escape |
+| Pinned | click, tap, Enter or Space on the term | the content plus the action row | Escape (focus returns to the term), a tap or click outside, the card's Close button on phone |
+
+When pinned, the card follows the trigger in DOM order, so Tab from the term enters the card and Shift+Tab returns. A pinned card has `role="dialog"` (non-modal), `aria-label` = the term; a preview keeps `role="tooltip"` and `aria-describedby` as `Term` does. A second click on the term closes a pinned card. Escape on a nested card closes only the card, not the debate view.
+
+Position: above the term, flipping below when there is no room, clamped to the viewport with an 8 px margin (as `Term`). Width `min(320px, 100vw - 16px)`; max height `60vh`, content scrolls inside. Text is `--text-sm` in `--text-primary` (a 60-word definition at `--text-xs` secondary is too faint to read; do not copy that detail from `Term`).
+
+### 3.1 Text definition card
+
+```
+┌──────────────────────────────────────────┐
+│ the merged design                        │  term, bold
+│ A shared plan in which a fiduciary       │  definition, up to 60 words
+│ collective holds the assets, with        │
+│ reversion, custodian records and floor   │
+│ payments, as worked out in turns 22-30.  │
+│                                          │
+│ From turns 22, 25, 30                    │  muted; each number a link
+│ Generated from this debate               │  muted origin line
+│ ─────────────────────────────────────── │  pinned only:
+│ [Edit]                          [Close]  │  Edit is admin-only
+└──────────────────────────────────────────┘
+```
+
+| Part | Spec |
+|---|---|
+| Term | The entry's `term` (display form), bold |
+| Definition | Plain text only (Second Opinion condition 6, HLD §4a): always rendered as text, never as HTML or Markdown, in the card, the preview and the editor. Paragraph breaks are not supported (single block) |
+| Turns | `From turns 22, 25, 30`; runs collapse (`22-30`); more than 6 shows the first 5 and `+3 more`. Each number is a link-style button that scrolls the transcript to that turn and closes the card. Omitted when `source_turns` is empty |
+| Origin line | One of: `Generated from this debate` (origin `ai`); `Defined by an admin` (admin, not AI); `Drafted by AI, edited by an admin` (`drafted_by_ai`). Muted |
+| Actions (pinned) | `Edit` (admin only, opens the editor on this entry); `Close` (phone only; elsewhere Escape and outside-click are enough) |
+
+### 3.2 Entity card (`kind: 'entity'`)
+
+```
+┌──────────────────────────────────────────┐
+│ California Privacy Protection Agency     │  entity name, bold
+│ [Organization]  [AI-drafted]             │  type chip, provenance chip
+│ The state agency that enforces the CCPA  │  description, 4 lines then
+│ and runs rulemaking on automated…        │  "Show more"
+│ Linked from this debate as "the CPPA"    │  only when the term differs
+│ ─────────────────────────────────────── │
+│ [Open entity]                   [Edit]   │
+└──────────────────────────────────────────┘
+```
+
+- Data from the existing `GET /api/entity/:ref` through `resolveRef` (tombstones followed).
+- Type chip and provenance chip are the entity detail view's own components; provenance wording `AI-drafted`, `Human-edited`, `Human-authored`. A short title attribute on the provenance chip explains it (`Written by an AI and not yet reviewed`, etc.).
+- `Open entity` opens the entity in DetailPane and closes the card. `Edit` is admin-only and opens the editor.
+- **States** (the card keeps its width, so nothing jumps):
+
+| State | Body |
+|---|---|
+| Loading | The term in bold, then `Loading…` (muted, `role="status"`) |
+| Error | `Couldn't load this entity.` and a `Retry` link button; the term stays bold above. Admin also sees `Edit` |
+| Not found | `This entity no longer exists.` Admin also sees `Edit` (to relink or write a definition) |
+| Redirected (merged) | Show the target entity, with muted `Merged from <old name>` under the chips |
+
+## 4. "Define this term": admin entry points
+
+Admin only. On desktop everyone is admin (`useIsAdmin`), so desktop users see these too; that is intended.
+
+1. **Select text, then the floating action.** On selection end inside a statement or a synthesis section, a small button `Define this term` appears just above the selection (below it on touch, where the system menu sits above). Conditions: 2 to 80 characters after trimming, inside one block (not spanning statements). It disappears when the selection clears, on scroll past it, or on Escape. It is a normal `<button>` (44 px high on touch). It does not appear for a non-admin.
+2. **A term's card, `Edit`**, opens the editor on that entry.
+3. **The Terms list, `Add term`**, opens the editor with an empty term field. This is the keyboard path (select-and-click has no keyboard equivalent) and works without a selection.
+
+## 5. The editor dialog
+
+A modal dialog, title `Define this term` (`Edit term` when the term already has an entry). Width 560 px; on ≤600 px it is a full-height sheet with a sticky footer. Focus goes to the Term field on open (to the first radio when the term came from a selection and is prefilled); Escape asks to discard only if something changed.
+
+```
+Define this term
+Everyone who opens this debate will see this definition.
+
+Term             [ the merged design                    ]   12 / 80
+Also known as    [the merge plan ×] [ add another…      ]    (max 10)
+
+( ) Link to an existing entity
+( ) Write a definition
+
+ ...the panel of the chosen option...
+
+ Appears in turns 30, 35 and 4 more.
+ ┌ Preview: this is what readers will see ─────────┐
+ │ (the real card, section 3)                       │
+ └──────────────────────────────────────────────────┘
+
+                          [Cancel]  [Save]
+```
+
+| Part | Spec |
+|---|---|
+| Intro line | `Everyone who opens this debate will see this definition.` Always shown (PI decision 1). For an entry that replaces a generated one: add `This replaces the generated definition.` |
+| Term | Text field, prefilled from the selection, editable. 1-80 characters, counter `n / 80` (warning tone from 70). Label `Term` |
+| Also known as | Chip input for aliases, up to 10. Helper: `Other ways this debate refers to it. Matched ignoring case, whole words only.` Enter or comma adds a chip; each chip has a remove button named `Remove <alias>`. At 10: the input is disabled with `Up to 10 names.` |
+| Choice | Two radios, `Link to an existing entity` and `Write a definition`. Initial choice: Link when the search found a candidate (HLD §3.5 step 2), else Write |
+| Appears in | Read-only line from the matcher: `Appears in turns 30, 35 and 4 more.` These become `source_turns` for a manual definition |
+| Preview | The real card component (section 3, preview mode, text rendered as text) updating as the admin types. Labelled `Preview: this is what readers will see` |
+| Save | Primary, disabled until the form is valid. `Saving…` while the request runs |
+
+### 5.1 Link to an existing entity
+
+The search starts when the dialog opens with a term, and again (debounced 400 ms) when the term field changes. It uses `GET /api/entities/similar?q=` (top 3 with scores).
+
+| State | Panel |
+|---|---|
+| Searching | `Looking for a similar entity…` (`role="status"`) |
+| Candidates | A radio list of up to 3: **name**, type chip, one-line description clipped, and `similarity 0.78` (muted; it is a cosine score, not a probability, so it is not shown as a percentage). The top candidate is preselected. Selecting a row shows its full description in the preview card |
+| Search again | A text field `Search by another name` under the list; Enter searches that text instead of the term |
+| No candidate | `No similar entity found.` and a link-style button `Write a definition instead` that switches the choice |
+| Search failed | `Couldn't search the entity list. Write a definition instead, or try again.` with `Try again` |
+
+Save is enabled once a candidate is selected. The entry is saved `kind: 'entity'` with `entity_ref`.
+
+### 5.2 Write a definition
+
+```
+Definition
+[ textarea, 4 rows                                        ]
+12 / 60 words        Plain text, no formatting.        [Draft with AI]
+```
+
+- Counter counts words as the validator does. It shows muted up to 50, warning tone 51-60, danger tone above 60 (`64 / 60 words`); Save is disabled above 60, and the inline line reads `The limit is 60 words.` (never colour alone).
+- `Draft with AI` is offered here and is the first action when no entity candidate passed (HLD acceptance: "the merged design" gets `Draft with AI`).
+
+| Draft state | UI |
+|---|---|
+| Idle | Button `Draft with AI` |
+| Drafting | Button `Drafting from turns 22-30…`, disabled; a `Cancel` link beside it; the textarea keeps what was there and is `aria-busy` |
+| Drafted | Textarea filled; a muted line `AI draft: read it and edit before saving.`; the entry will carry `drafted_by_ai`. The button becomes `Draft again` (asks before replacing text the admin has edited: `Replace your edits with a new draft?`) |
+| Failed | `Couldn't draft this term: <short reason>. Write it yourself, or try again.` with `Try again` |
+
+An empty definition cannot be saved. An admin who clears an AI draft and types their own text keeps `drafted_by_ai` only if they started from the draft (HLD: "began as an AI draft").
+
+### 5.3 Save outcomes
+
+| Outcome | UI |
+|---|---|
+| Saved | The dialog closes; a toast `Defined “the merged design”. Everyone sees it now.` (`Updated` for an edit). The marks and card update in place |
+| Conflict (`baseVersion`) | Banner in the dialog: `Someone else changed this debate's glossary. Reload to see their changes.` with `Reload glossary`; the admin's text is kept, and Save works after reload |
+| 403 | `You no longer have permission to edit this glossary.` Save stays disabled |
+| 400, field named | The server's field named on the right input: `Definition: 64 words, the limit is 60.` / `Term: must be 1 to 80 characters.` The dialog stays open |
+| Network or 5xx | `Couldn't save. Your text is still here. Try again.` |
+
+### 5.4 Editing an existing entry
+
+When the term already has an entry the dialog opens on it, with two extra actions under the form, as link-style buttons:
+
+- **Hide this term** (generated entry, or any): saves an admin entry with `suppressed: true`. Confirmation line: `Readers will no longer see a popup for this term.`
+- **Revert to the generated definition** (only when an admin entry replaces a generated one): removes the admin entry. Asks `Remove your definition and show the generated one again?`
+
+## 6. The Terms list (admin)
+
+Entry: a `Terms` button in the debate's action bar (admin only), with the count as a muted number (`Terms 7`). DebateWorkspace places it in the existing action-bar slot per `debate-action-bar-redesign.md`; it opens a dialog `Terms in this debate`.
+
+| Column | Content |
+|---|---|
+| Term | The term and its aliases muted beneath |
+| Definition | `Definition` or `Entity: <name>` |
+| Source | `Generated`, `Admin`, or `AI draft, edited` |
+| Turns | `22-30` |
+| Actions | `Edit`; `Hide` or `Show` |
+
+- Hidden entries are listed dimmed with a `Hidden` tag and a `Show` button (the suppress flag removed).
+- Sorted by first turn; the list scrolls inside the dialog.
+- **Empty:** `No terms yet. Select a phrase in the debate and choose Define this term, or add one here.` with an `Add term` button. `Add term` is also in the dialog header at all times.
+- **Phone:** the table becomes stacked rows (term, then source and turns, then actions), 44 px targets.
+
+## 7. Accessibility
+
+- Terms are native buttons in the sentence; Enter and Space pin, Escape closes and returns focus to the term. Every control in the card and editor is reachable by Tab in reading order, with `--focus-ring` visible.
+- The preview card uses `role="tooltip"` with `aria-describedby`; the pinned card is a non-modal `role="dialog"` named by the term. The editor is a modal dialog with focus trapped and returned to the opener on close (the term or the floating button's anchor).
+- The word counter, the search status, the draft status and the save banners are `role="status"` / `aria-live="polite"`; errors that block (400, 403, network) are `role="alert"`.
+- Radios are a `fieldset` with a legend (`How to define it`). The candidate list is a radio group, not a listbox.
+- Colour is never the only signal: counters change wording at the limit, the origin and provenance are stated in words, find highlights keep their underline.
+- Reduced motion: the card appears with no animation.
+- Contrast: card text `--text-primary` on `--bg-panel`; muted lines `--text-secondary` (not `--text-muted` below 14 px); counter tones use the semantic text tokens. Measure in all four themes (the review does).
+- Touch: `Define this term`, turn links, the card's buttons and every editor control are at least 44 px high; the floating action never covers the selection handles.
+
+## 8. Phone (390 in the real shell, 326 px content)
+
+- Card: `min(320px, 100vw - 16px)`, `max-height: 60vh`, scrolls inside, `Close` button in the action row; outside tap closes.
+- Editor: full-height sheet, sticky footer with Cancel and Save, inputs 16 px (no focus zoom), the preview collapses under a `Show preview` disclosure.
+- Terms list: stacked rows.
+- Check with the shell present (rail 64 px), not a bare harness.
+
+## 9. Not specified
+
+Creating registry entities from debate text ("Propose as entity", HLD phase 2); share-link glossaries (phase 2); a reader-visible glossary list (v1 is admin only: if the PI wants readers to see all terms, it is the same dialog without the actions); per-term analytics.
+
+## 10. Review at implementation
+
+On a desktop build and the website, anonymous and admin: terms marked in a transcript statement and in each synthesis section (b6fd58f0 after backfill: "merged design" at turns 30 and 35 and in every section), none inside links or `.ref-link`; preview and pinned card, text and entity, with loading, error and not-found states; the floating action on a selection, the Terms list and `Add term`; the editor with a candidate (CPPA preselects ent-467), with no candidate (Draft with AI offered), the draft states, each save outcome, edit, hide and revert; a term inside a find match and inside a camp span; keyboard-only pass for the whole flow; 1280 and 390 in the shell; four themes with text contrast measured.

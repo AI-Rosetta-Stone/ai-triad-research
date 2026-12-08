@@ -29,9 +29,9 @@ export interface PanelFind { query: string; current: number; offsets: Map<string
 const FindContext = createContext<PanelFind | null>(null);
 
 /** One highlightable string; `k` is its key in synthesisFindTexts. Camp names are in the camp's colour (t/846, §13.8). */
-function Hl({ k, text }: { k: string; text: string }) {
+function Hl({ k, text, plain = false }: { k: string; text: string; plain?: boolean }) {
   const f = useContext(FindContext);
-  return <CampText text={text} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
+  return <CampText text={text} glossary={!plain} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
 }
 
 /** While a find is active every expander is open, so each counted match has an element. */
@@ -226,7 +226,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
         <button type="button" className="syn-dispute-toggle" aria-expanded={shown} aria-controls={bodyId} onClick={onToggle}>
           <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
           <span className="syn-dispute-n">{d.n}</span>
-          <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} /></span>
+          <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} plain /></span>
           <span className="syn-dispute-chips">
             {d.type && <span className="syn-type-chip" data-type={d.type.raw}>{d.type.label}</span>}
             {v.kind === 'camp' && v.camp
@@ -314,7 +314,7 @@ function OpenQuestions({ groups: allGroups, debateId }: { groups: SynthesisView[
         return (
           <li key={q.id} className="syn-question">
             <input id={id} type="checkbox" checked={checked.has(q.id)} onChange={() => toggle(q.id)} />
-            <label htmlFor={id}><Hl k={q.id} text={q.text} /></label>
+            <label htmlFor={id}><Hl k={q.id} text={q.text} plain /></label>
             <NoDisputeTag item={q} />
             <DebateThisQuestion text={q.text} />
           </li>

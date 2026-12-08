@@ -574,6 +574,7 @@ export class DebateEngine {
 
         // Phase 4b: Missing arguments pass (needs synthesis output, so runs after)
         await this._synthesisPipeline.runMissingArgumentsPass();
+        await this._synthesisPipeline.runGlossaryPass();
 
         // Phase 4c: Taxonomy refinement suggestions (needs synthesis + argument network)
         await this._synthesisPipeline.runTaxonomyRefinementPass();
@@ -916,6 +917,7 @@ export class DebateEngine {
       }
 
       await engine._synthesisPipeline.runMissingArgumentsPass();
+      await engine._synthesisPipeline.runGlossaryPass();
       if (stop === 'missing-arguments') return engine.earlyReturn(resumeStart);
 
       await engine._synthesisPipeline.runTaxonomyRefinementPass();

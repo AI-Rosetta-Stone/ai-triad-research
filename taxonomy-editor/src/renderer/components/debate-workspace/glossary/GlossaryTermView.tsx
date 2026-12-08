@@ -1,0 +1,37 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1532: one marked glossary term in running text: the shared `Term` with the debate's entry (Rosetta Stone, t/1531: preview and pinned
+// card, text definition as text, entity card). The workspace supplies the actions: Edit opens the editor (admin), Open entity opens the
+// DetailPane, a turn link scrolls the transcript to that entry. An entry that no longer resolves shows the term with no popup (SO condition 4).
+
+import { useCallback, type ReactNode } from 'react';
+import { parseEntityRef } from '@lib/entities/types';
+import { Term } from '../../shared/Term';
+import { useDebateStore } from '../../../hooks/useDebateStore';
+import { useGlossaryActions } from './GlossaryHost';
+import { useGlossaryEntry } from './GlossaryContext';
+import { turnLabel } from './editorLogic';
+import type { DebateGlossaryEntry } from './types';
+
+/** Scroll the transcript to the entry at stored index `turn`. */
+export function scrollToTurn(turn: number): void {
+  const entry = useDebateStore.getState().activeDebate?.transcript[turn];
+  if (entry) document.getElementById(`debate-entry-${entry.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+export function GlossaryTermView({ entryId, children }: { entryId: string; children: ReactNode }) {
+  const entry = useGlossaryEntry(entryId);
+  const actions = useGlossaryActions();
+  const onEdit = useCallback((e: DebateGlossaryEntry) => actions?.openEditor(e), [actions]);
+  const onOpenEntity = useCallback((ref: string) => {
+    const parsed = parseEntityRef(ref);
+    if (parsed) useDebateStore.getState().setSelectedRef(parsed);
+  }, []);
+  if (!entry || (entry.kind === 'text' && !entry.definition)) return <>{children}</>;
+  return (
+    <Term entry={entry} isAdmin={actions?.isAdmin} onEdit={actions?.isAdmin ? onEdit : undefined} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>
+      {children}
+    </Term>
+  );
+}

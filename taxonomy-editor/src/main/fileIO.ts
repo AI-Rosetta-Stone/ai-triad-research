@@ -253,6 +253,10 @@ export function getTaxonomyDirs(): string[] {
     .map(d => d.name);
 }
 
+export function getActiveTaxonomyDirPath(): string {
+  return activeTaxonomyDir;
+}
+
 export function getActiveTaxonomyDirName(): string {
   return path.basename(activeTaxonomyDir);
 }

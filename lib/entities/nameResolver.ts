@@ -120,7 +120,7 @@ function refsOf(entities: ApprovedEntityView[]): EntityRef[] {
  * own complexity within lib's ratchet (t/4458) — see that function's docstring for the
  * staleness contract and the accepted description-only over-skip.
  */
-function usableNameVector(
+export function usableNameVector(
   e: ApprovedEntityView,
   getVector: (id: string) => EntityVectorStored | undefined,
   getSrcHash: (id: string) => string | undefined,
