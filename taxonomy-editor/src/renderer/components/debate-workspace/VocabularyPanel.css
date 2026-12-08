@@ -370,3 +370,7 @@ a.vocab-term,
   overflow-wrap: anywhere;
 }
 .vocab-def-link { flex-shrink: 1; }
+
+/* t/1605: the camp line in a vocabulary mark's card. */
+.vocab-card-camp { display: inline-flex; align-items: center; gap: 6px; }
+.vocab-card-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
