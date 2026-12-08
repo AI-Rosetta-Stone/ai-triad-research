@@ -141,6 +141,10 @@ describe('flight recorder context provider characterization', () => {
     });
     expect(context.device.standalone).toBe(false);
     expect(context.windows.main).toEqual({ active_tab: 'safetyist', toolbar_panel: 'argument-network', selected_node_id: 'saf-b-001' });
+    expect(Object.keys(context.debate ?? {})).toEqual([
+      'id', 'source', 'phase', 'adaptive_phase', 'transcript_length', 'an_nodes', 'model', 'temperature',
+      'is_generating', 'convergence_signals_count', 'protocol', 'calibration_version',
+    ]);
     expect(context.debate).toMatchObject({
       id: 'debate-1',
       source: 'community',

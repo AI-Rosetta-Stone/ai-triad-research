@@ -795,7 +795,24 @@ function buildContextProvider(recorder: FlightRecorder): () => Record<string, un
         windows: {
           main: buildMainWindowContext(taxState),
         },
-        debate: buildDebateContext(debateState),
+        debate: (() => {
+          const context = buildDebateContext(debateState);
+          if (!context) return null;
+          return {
+            id: context.id,
+            source: context.source,
+            phase: context.phase,
+            adaptive_phase: context.adaptive_phase,
+            transcript_length: context.transcript_length,
+            an_nodes: context.an_nodes,
+            model: context.model,
+            temperature: context.temperature,
+            is_generating: context.is_generating,
+            convergence_signals_count: context.convergence_signals_count,
+            protocol: context.protocol,
+            calibration_version: context.calibration_version,
+          };
+        })(),
         taxonomy: buildTaxonomyContext(taxState),
         ai: buildAIContext(taxState),
         embeddings: buildEmbeddingsContext(),
