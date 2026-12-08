@@ -19,7 +19,8 @@ vi.mock('./docTitles', () => ({ getDocTitles: () => ({}) }));
 
 import { makeStageGenerate, generateTextWithProgress } from './generation';
 import { isPauseError, isBillingFailure, pauseMessageFor, DAILY_LIMIT_MESSAGE } from './guards';
-import { BillingFailureError } from '@lib/debate/billingFailure';
+import { BillingFailureError, BILLING_FAILURE_CODE } from '@lib/debate/billingFailure';
+import { ActionableError } from '@lib/debate/errors';
 
 const GEMINI_402 = new Error('Gemini API error 402: Your prepayment credits are depleted. Please go to AI Studio to manage your project.');
 
@@ -78,6 +79,22 @@ describe('the details of the pause (t/1560, Quality p/57#471)', () => {
     const already = new BillingFailureError({ backend: 'Gemini', detail: 'x' });
     generateText.mockRejectedValue(already);
     await expect(makeStageGenerate(pausing(), 'm')('p', 'm', {}, 'turn')).rejects.toBe(already);
+  });
+
+  it('an ActionableError that only carries the billing code (it crossed IPC) is rethrown as that same object, not wrapped', async () => {
+    const coded = new ActionableError({ goal: 'g', problem: 'credits depleted', location: 'l', nextSteps: ['top up'], code: BILLING_FAILURE_CODE });
+    generateText.mockRejectedValue(coded);
+    const set = pausing();
+    await expect(makeStageGenerate(set, 'm')('p', 'm', {}, 'turn')).rejects.toBe(coded);
+    expect(set.mock.calls.some(c => c[0].dailyLimitPaused === true)).toBe(true);
+  });
+
+  it('a plain 402 Error is rethrown as a BillingFailureError whose cause is the original error', async () => {
+    generateText.mockRejectedValue(GEMINI_402);
+    const err = await makeStageGenerate(pausing(), 'm')('p', 'm', {}, 'turn').catch((e) => e);
+    expect(err).toBeInstanceOf(BillingFailureError);
+    expect(err).not.toBe(GEMINI_402);
+    expect((err as BillingFailureError).innerError).toBe(GEMINI_402);
   });
 
   it('generateTextWithProgress (debateLoopSlice, debateReflectionSlice) pauses on a billing failure too', async () => {
