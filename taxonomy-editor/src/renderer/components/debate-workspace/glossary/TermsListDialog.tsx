@@ -72,7 +72,7 @@ export function TermsListDialog({ onClose, onEdit, onAdd, onDone }: {
     <div className="dialog-overlay" onClick={onClose}>
       <div ref={dialogRef} className="dialog glossary-terms-dialog" role="dialog" aria-modal aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <div className="glossary-terms-head">
-          <h3 id={titleId}>Terms in this debate</h3>
+          <h3 id={titleId}>Manage terms</h3>
           <span>
             <button type="button" className="btn" onClick={onAdd}>Add term</button>{' '}
             <button ref={closeRef} type="button" className="btn" onClick={onClose}>Close</button>
