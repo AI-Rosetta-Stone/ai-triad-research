@@ -78,6 +78,56 @@ interface SummaryViewerState {
   runEnrichmentPipeline: (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => Promise<void>;
 }
 
+type StoreSet = (partial: Partial<SummaryViewerState> | ((state: SummaryViewerState) => Partial<SummaryViewerState>)) => void;
+type StoreGet = () => SummaryViewerState;
+
+/** Loads embeddings.json into the store's cache when the cache is empty; returns the (possibly still empty) cache. */
+async function ensureEmbeddingCache(get: StoreGet, set: StoreSet): Promise<Map<string, number[]>> {
+  let cache = get().embeddingCache;
+  if (cache.size === 0) {
+    const loaded = await window.electronAPI.loadEmbeddings();
+    if (loaded && Object.keys(loaded).length > 0) {
+      cache = new Map<string, number[]>(Object.entries(loaded));
+      set({ embeddingCache: cache });
+    }
+  }
+  return cache;
+}
+
+/** Id of an existing node that is a near-duplicate of this concept, or null when there is none. */
+async function findNearDuplicateId(get: StoreGet, set: StoreSet, label: string, description: string): Promise<string | null> {
+  const cache = await ensureEmbeddingCache(get, set);
+  if (cache.size === 0) return null;
+  const queryText = `${label}: ${description}`;
+  const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
+  const matches = rankBySimilarity(queryVector, cache, SEMANTIC_DEDUP_THRESHOLD, 1);
+  if (matches.length === 0) return null;
+  const match = matches[0];
+  const taxonomy = get().taxonomy;
+  const matchNode = taxonomy[match.id];
+  const matchLabel = matchNode?.label ?? match.id;
+  console.log(`[addToTaxonomy] Semantic near-duplicate detected: "${label}" ≈ "${matchLabel}" (${match.id}, score ${match.score.toFixed(3)}). Using existing node.`);
+  return match.id;
+}
+
+/** Reloads the taxonomy (and the document's summary when there is one) into the store after a node was created. */
+async function reloadAfterCreation(set: StoreSet, docId: string | undefined): Promise<void> {
+  const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
+  if (docId) {
+    const summary = await window.electronAPI.loadSummary(docId) as PipelineSummary | null;
+    if (summary) {
+      set(state => ({
+        taxonomy,
+        summaries: { ...state.summaries, [docId]: summary },
+      }));
+    } else {
+      set({ taxonomy });
+    }
+  } else {
+    set({ taxonomy });
+  }
+}
+
 export const useStore = create<SummaryViewerState>((set, get) => ({
   sources: [],
   summaries: {},
@@ -246,27 +296,10 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
   addToTaxonomy: async (pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => {
     // Semantic dedup: check if a near-duplicate node already exists via embedding similarity
     try {
-      let cache = get().embeddingCache;
-      if (cache.size === 0) {
-        const loaded = await window.electronAPI.loadEmbeddings();
-        if (loaded && Object.keys(loaded).length > 0) {
-          cache = new Map<string, number[]>(Object.entries(loaded));
-          set({ embeddingCache: cache });
-        }
-      }
-      if (cache.size > 0) {
-        const queryText = `${label}: ${description}`;
-        const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
-        const matches = rankBySimilarity(queryVector, cache, SEMANTIC_DEDUP_THRESHOLD, 1);
-        if (matches.length > 0) {
-          const match = matches[0];
-          const taxonomy = get().taxonomy;
-          const matchNode = taxonomy[match.id];
-          const matchLabel = matchNode?.label ?? match.id;
-          console.log(`[addToTaxonomy] Semantic near-duplicate detected: "${label}" ≈ "${matchLabel}" (${match.id}, score ${match.score.toFixed(3)}). Using existing node.`);
-          // Return the existing node instead of creating a duplicate
-          return { success: true, nodeId: match.id };
-        }
+      const duplicateId = await findNearDuplicateId(get, set, label, description);
+      if (duplicateId !== null) {
+        // Return the existing node instead of creating a duplicate
+        return { success: true, nodeId: duplicateId };
       }
     } catch (err) {
       // Dedup check failed — proceed with creation (better to risk a duplicate than block the user)
@@ -283,20 +316,7 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     const result = await window.electronAPI.addTaxonomyNode({ pov, category, label, description, interpretations, docId, conceptIndex }) as { success: boolean; nodeId: string; error?: string };
     if (result.success) {
       // Reload taxonomy and summaries to reflect the resolved concept
-      const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
-      if (docId) {
-        const summary = await window.electronAPI.loadSummary(docId) as PipelineSummary | null;
-        if (summary) {
-          set(state => ({
-            taxonomy,
-            summaries: { ...state.summaries, [docId]: summary },
-          }));
-        } else {
-          set({ taxonomy });
-        }
-      } else {
-        set({ taxonomy });
-      }
+      await reloadAfterCreation(set, docId);
 
       // Invalidate embedding cache so next similar search reloads from file
       set({ embeddingCache: new Map() });
