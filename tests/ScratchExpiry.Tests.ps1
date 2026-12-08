@@ -250,6 +250,36 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         $script:Removed | Should -Contain "$link|True" -Because 'a link folder is removed as a link, never recursively'
         Test-Path (Join-Path $outside 'precious.bin') | Should -BeTrue -Because 'the target is never touched'
     }
+    It 'a REAL link ticket folder, removed with the DEFAULT RemoveFolder (not injected): the link is gone, the target and its file remain' {
+        $role = Join-Path $script:S.Root 'role-l'; New-Item -ItemType Directory -Path $role -Force | Out-Null
+        Set-Content (Join-Path $role '.scratch-role') 'role'
+        $outside = Join-Path $script:S.Base 'target'; New-Item -ItemType Directory -Path $outside -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $outside 'precious.bin'), [byte[]]::new(50))
+        $link = Join-Path $role 't9'
+        New-Item -ItemType $script:LinkType -Path $link -Target $outside | Out-Null
+        (Get-Item $link -Force).LastWriteTimeUtc = $script:Now.AddDays(-10)
+        Invoke-ScratchExpiry -Root $script:S.Root -Remove -Repo 'C:
+ope' -ScanBudgetSeconds 30 -LogPath $script:S.Log -StatePath $script:S.State -NowUtc $script:Now -GetWorktrees { param($r) @() } -Send { param($t, $b) '' } | Out-Null
+        Test-Path -LiteralPath $link | Should -BeFalse -Because 'the link was idle and the default remover deletes it'
+        Test-Path -LiteralPath (Join-Path $outside 'precious.bin') | Should -BeTrue -Because 'the target and its file are never touched (the default must not recurse through the link)'
+        & $script:LogText $script:S | Should -Match 'deleted the link'
+    }
+    It 'a link ticket folder with an UNREADABLE worktree list is skipped, not deleted (fail closed)' {
+        $role = Join-Path $script:S.Root 'role-l'; New-Item -ItemType Directory -Path $role -Force | Out-Null
+        Set-Content (Join-Path $role '.scratch-role') 'role'
+        $outside = Join-Path $script:S.Base 'target'; New-Item -ItemType Directory -Path $outside -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $outside 'precious.bin'), [byte[]]::new(50))
+        $link = Join-Path $role 't9'
+        New-Item -ItemType $script:LinkType -Path $link -Target $outside | Out-Null
+        (Get-Item $link -Force).LastWriteTimeUtc = $script:Now.AddDays(-10)
+        $r = Invoke-Expiry $script:S -Remove -WorktreesReadable $false
+        Test-Path -LiteralPath $link | Should -BeTrue
+        @($r.Deleted).Count | Should -Be 0
+        $script:Removed.Count | Should -Be 0
+        & $script:LogText $script:S | Should -Match 'WARN: skip [^
+]*t9: a link, but the worktree list was unreadable; fail closed'
+        Test-Path -LiteralPath (Join-Path $outside 'precious.bin') | Should -BeTrue
+    }
     It 'legacy flat folders are reported to the TL with sizes, once per state change, and never deleted' {
         $flat = Join-Path $script:S.Root 'oldexp'; New-Item -ItemType Directory -Path (Join-Path $flat 'data') -Force | Out-Null
         [IO.File]::WriteAllBytes((Join-Path $flat 'data/x.bin'), [byte[]]::new(4096))
