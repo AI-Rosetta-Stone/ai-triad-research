@@ -22,9 +22,11 @@ import { isAdmin } from '../community/community.js';
 import { getConfig } from '../runtimeConfig.js';
 import { admitGlossaryDraft, settleGlossaryDraft } from '../ai/glossaryDraftBudget.js';
 import { rankEntitiesForTerm, productionSimilarityDeps } from '../ai/entitySimilarity.js';
+import { glossaryPriceFrom, productionPriceSources, type GlossaryPrice, type GlossaryTokenUsage } from '../ai/glossaryDraftPrice.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
+import { debateStoreGlossary } from './glossaryStoreAdapter.js';
 import * as fileIO from '../storage/fileIO.js';
 import {
   validateGlossaryEntries, publicGlossaryEntry, definitionProblem, termProblem, GLOSSARY_MAX_BODY_BYTES, GLOSSARY_MAX_SOURCE_TURNS,
@@ -35,12 +37,12 @@ const DEBATE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
 /** What ServerStorage's (dir, id) glossary helper (t/1528) must offer; `version` is the opaque value baseVersion carries. */
 export interface GlossaryStore {
-  read(debateId: string): Promise<{ glossary: DebateGlossary; version: string } | null>;
-  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null): Promise<{ ok: true; version: string } | { ok: false; reason: 'conflict' }>;
+  read(debateId: string, forAdmin: boolean): Promise<{ glossary: DebateGlossary; version: string } | null>;
+  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number): Promise<{ ok: true; version: string } | { ok: false; reason: 'conflict' }>;
 }
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
-export interface GlossaryDraftResult { definition: string; source_turns: number[]; model: string; prompt_version: string; tokens: number }
+export interface GlossaryDraftResult { definition: string; source_turns: number[]; model: string; prompt_version: string; usage: GlossaryTokenUsage }
 /** One suggestion, in exactly the shape the desktop findSimilarEntities returns (ElectronMain t/1530, src/main/debateGlossaryTypes.ts), so
  *  the bridge hides which side answered. `ref` is the raw token ('ent-467'); `score` is absent when no cosine was computed. */
 export interface SimilarEntity { ref: string; via: 'alias' | 'embedding'; score?: number; name: string; entity_type: string; description: string }
@@ -55,6 +57,8 @@ export interface GlossaryRouteDeps {
   entityState?: (ref: string) => Promise<EntityState | null>;
   draftTerm?: (args: GlossaryDraftArgs) => Promise<GlossaryDraftResult>;
   rankSimilar?: (q: string) => Promise<SimilarEntitiesResult>;
+  /** What a draft costs, priced from the model registry at call time. */
+  draftPrice?: GlossaryPrice;
   now?: () => Date;
 }
 
@@ -94,6 +98,7 @@ function respondFailure(res: ServerResponse, op: string, err: unknown): void {
     error(res, `${what} is not available yet`, 503, undefined, { code: 'GLOSSARY_UNAVAILABLE' });
     return;
   }
+  if ((err as { code?: string }).code === 'invalid_glossary') { error(res, String((err as Error).message), 400, undefined, { code: 'invalid_glossary' }); return; }
   getGlobalRecorder()?.record({
     type: 'system.error', component: 'glossary', level: 'error', message: `Glossary ${op} failed`,
     error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
@@ -152,11 +157,12 @@ type Deps = Required<GlossaryRouteDeps>;
 
 function resolveDeps(deps: GlossaryRouteDeps): Deps {
   return {
-    store: deps.store ?? { read: unavailable('The glossary store'), write: unavailable('The glossary store') },
+    store: deps.store ?? debateStoreGlossary,
     transcriptLength: deps.transcriptLength ?? defaultTranscriptLength,
     entityState: deps.entityState ?? defaultEntityState,
     draftTerm: deps.draftTerm ?? unavailable('The glossary draft pass'),
     rankSimilar: deps.rankSimilar ?? ((q: string) => rankEntitiesForTerm(q, productionSimilarityDeps())), // t/1537's ranker over the registry and entity_embeddings.json
+    draftPrice: deps.draftPrice ?? glossaryPriceFrom(productionPriceSources()),
     now: deps.now ?? (() => new Date()),
   };
 }
@@ -195,7 +201,7 @@ async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, b
   try {
     const entries = await checkedEntries(res, d, id, payload);
     if (entries === null) return;
-    const existing = await d.store.read(id);
+    const existing = await d.store.read(id, true);
     const { stamped, added, changed, removed } = stampEntries(entries, existing?.glossary.entries ?? [], adminId(), d.now().toISOString());
     const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries: stamped }, payload.baseVersion);
     if (!written.ok) { error(res, 'The glossary changed since you loaded it; reload and apply your edit again', 409, undefined, { code: 'version_conflict' }); return; }
@@ -212,9 +218,9 @@ async function getGlossary(d: Deps, req: IncomingMessage, res: ServerResponse): 
   if (id === null) return;
   try {
     if (await d.transcriptLength(id) === null) { error(res, 'Debate not found', 404); return; }
-    const stored = await d.store.read(id);
-    res.setHeader('Cache-Control', 'no-store');
     const admin = isAuthDisabledMode() || isAdmin();
+    const stored = await d.store.read(id, admin);
+    res.setHeader('Cache-Control', 'no-store');
     json(res, stored ? { glossary: projectFor(stored.glossary, admin), version: stored.version } : { glossary: null, version: null });
   } catch (err) {
     log.api.warn({ component: 'glossary', op: 'get', err: String(err).slice(0, 200) }, 'Glossary read failed');
@@ -248,7 +254,9 @@ type Admitted = Extract<Awaited<ReturnType<typeof admitGlossaryDraft>>, { admitt
 /** Reserve the server-key budget for a draft; the reservation, or null after the 429 has been written. */
 async function reserveDraft(d: Deps, res: ServerResponse): Promise<Admitted | null> {
   const cfg = getConfig().glossary;
-  const admission = await admitGlossaryDraft(adminId(), { perAdminPerDay: cfg.draftPerAdminPerDay, dailyTokenCap: cfg.draftDailyTokenCap, estimateTokens: cfg.draftEstimateTokens }, d.now());
+  // The estimate is priced NOW from the registry, so a price change tightens the cap with no code change (TL p/16#833). An unpriced model throws (503).
+  const estimateMicroUsd = await d.draftPrice.estimateMicroUsd({ inputTokens: cfg.draftEstimateInputTokens, outputTokens: cfg.draftEstimateOutputTokens });
+  const admission = await admitGlossaryDraft(adminId(), { perAdminPerDay: cfg.draftPerAdminPerDay, dailyCapMicroUsd: Math.round(cfg.draftDailyUsdCap * 1_000_000), estimateMicroUsd }, d.now());
   if (admission.admitted) return admission;
   const retryAfter = Math.max(1, Math.ceil((Date.parse(admission.resetsAt) - d.now().getTime()) / 1000));
   log.api.warn({ component: 'glossary', reason: admission.reason, limit: admission.limit }, 'Glossary AI draft refused: a daily limit was reached');
@@ -256,8 +264,16 @@ async function reserveDraft(d: Deps, res: ServerResponse): Promise<Admitted | nu
   res.setHeader('Retry-After', String(retryAfter));
   const perAdmin = admission.reason === 'admin_daily';
   error(res, perAdmin ? 'You have used your AI drafts for today' : "Today's AI draft budget is used up", 429, undefined,
-    { code: perAdmin ? 'glossary_draft_limit' : 'glossary_draft_budget', limit: admission.limit, resetsAt: admission.resetsAt });
+    { code: perAdmin ? 'glossary_draft_limit' : 'glossary_draft_budget', limit: admission.reason === 'admin_daily' ? admission.limit : admission.limit / 1_000_000, resetsAt: admission.resetsAt });
   return null;
+}
+
+/** What the call really cost; the estimate when the price cannot be read now (the reservation then stands as the charge). */
+async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: number): Promise<number> {
+  try { return await d.draftPrice.costMicroUsd(usage); } catch (err) {
+    log.api.warn({ component: 'glossary', reason: 'cost_unreadable', err: String(err).slice(0, 200) }, 'Glossary draft: the price could not be read to settle; keeping the reserved estimate as the charge');
+    return fallback;
+  }
 }
 
 /** Run the pass under the reservation and settle it either way; the result, or null after the 502 has been written. */
@@ -270,7 +286,7 @@ async function runDraft(d: Deps, res: ServerResponse, id: string, request: Draft
     if (admitted) await settleGlossaryDraft(admitted.reservation, 0, true);
     throw err;
   }
-  if (admitted) await settleGlossaryDraft(admitted.reservation, result.tokens);
+  if (admitted) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, result.usage, admitted.reservation.estimateMicroUsd));
   const bad = definitionProblem(result.definition);
   if (!bad) return result;
   log.api.warn({ component: 'glossary', reason: 'draft_rejected', why: bad }, 'Glossary AI draft rejected: the model output is not an acceptable definition');

@@ -5,7 +5,7 @@
  * Web bridge — implements AppAPI via REST and WebSocket calls to the server when run in a browser served by the container. All renderer HTTP calls must route through this bridge — never a bare `fetch()` — except `analyticsEmitter.ts` (sendBeacon telemetry), `flightRecorderInit.ts` (must work when the bridge is broken), `trace.ts` (low-level perf tracing), `dumpToast.ts` (error dump upload), `healthProbe.ts` (bypasses retry/circuit-breaker), and `components/PublicPovView.tsx` (public read-only view; session-recovery would mint an anonymous session, violating the no-session invariant, t/1790, TL t/1787#2).
  * Centralizes timeout, retry, error normalization, and 429/503 handling (t/4763, moved from taxonomy-editor/AGENTS.md).
  */
-import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse } from './types';
+import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
 import { submitAskToCommunityRest } from './communityAskSubmit';
 import { createTaxonomyVersions } from './taxonomyVersions';
@@ -1010,6 +1010,14 @@ const rawApi: AppAPI = {
   deleteDebateSession: (id) => del(`/api/debates/${encodeURIComponent(id)}`).then(() => {}),
   loadDebateComments: (id) => get(`/api/debates/${encodeURIComponent(id)}/comments`),
   saveDebateComments: (id, data) => put(`/api/debates/${encodeURIComponent(id)}/comments`, data).then(() => {}),
+  // t/1531 (HLD 3.6): the PUT is admin-only, { baseVersion, entries }, '' (no file yet) sent as null; the server answers { glossary: null, version: null } for no file, the bridge returns an empty glossary and ''.
+  loadDebateGlossary: async (id, opts) => {
+    const res = await get<{ glossary: DebateGlossary | null; version: string | null }>(`/api/${opts?.community ? 'community/debates' : 'debates'}/${encodeURIComponent(id)}/glossary`);
+    return { glossary: res.glossary ?? { schema_version: 1, debate_id: id, entries: [] }, version: res.version ?? '' };
+  },
+  saveDebateGlossary: async (id, glossary, baseVersion) => ({ version: (await put<{ version: string }>(`/api/debates/${encodeURIComponent(id)}/glossary`, { baseVersion: baseVersion || null, entries: glossary.entries })).version }),
+  draftGlossaryTerm: ({ debateId, ...body }) => post(`/api/debates/${encodeURIComponent(debateId)}/glossary/draft`, body),
+  findSimilarEntities: (term) => get(`/api/entities/similar?q=${encodeURIComponent(term)}`),
   // Inquiry (t/3582) — client of routes/inquiry.ts (t/3581); idempotency key rides a header, never the body.
   startInquiry: (request: StartInquiryRequest, idempotencyKey?: string) => post<{ jobId: string }>('/api/inquiry', request, undefined, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined),
   getInquiry: (jobId: string) => get<InquiryStatusResponse>(`/api/inquiry/${encodeURIComponent(jobId)}`),

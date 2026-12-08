@@ -349,6 +349,8 @@ export type EdgesFile = _EdgesFile;
 // (resolveRef / DetailPane, t/1775) have a single import site alongside `api`,
 // without forking the shared union. Never redeclared here — pure re-export.
 import type { EntityRef as _EntityRef, EntityDetail as _EntityDetail, EntitySummary as _EntitySummary, EntityListQuery as _EntityListQuery } from '@lib/entities/types';
+import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, LoadedDebateGlossary, SavedDebateGlossary, SimilarEntitiesResult } from './debateGlossaryTypes';
+export type { DebateGlossary, DebateGlossaryEntry, GlossaryDraftRequest, GlossaryDraftResult, LoadedDebateGlossary, SavedDebateGlossary, SimilarEntitiesResult, SimilarEntitySuggestion } from './debateGlossaryTypes';
 export type EntityRef = _EntityRef;
 export type EntityDetail = _EntityDetail;
 export type EntitySummary = _EntitySummary;
@@ -648,6 +650,17 @@ export interface AppAPI {
   exportDebateToFile: (session: unknown, format?: 'json' | 'markdown' | 'text' | 'pdf' | 'package', exportOptions?: { includeTaxonomyRefs?: boolean; includeReasoning?: boolean }) => Promise<{ cancelled: boolean; filePath?: string }>;
   loadDebateComments: (debateId: string) => Promise<unknown>;
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
+
+  // --- Debate glossary (t/1531, parent t/1524; HLD §3.5-3.6). The ADMIN layer only: the generated layer is session.glossary in the loaded session. ---
+  /** The admin glossary file plus its version token (desktop: debate-<id>-glossary.json; web: GET /api/debates/:id/glossary, or the public
+   *  GET /api/community/debates/:id/glossary with `community: true`). An absent file is an empty glossary with version ''. */
+  loadDebateGlossary: (debateId: string, opts?: { community?: boolean }) => Promise<LoadedDebateGlossary>;
+  /** Admin only. Refused when `baseVersion` is stale (web 409, desktop version mismatch) and on an invalid entry (400, field named); 403 for a non-admin. */
+  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string) => Promise<SavedDebateGlossary>;
+  /** Admin only. An AI draft of one term, grounded in the transcript turns that use it; the caller saves it with `drafted_by_ai: true`. */
+  draftGlossaryTerm: (req: GlossaryDraftRequest) => Promise<GlossaryDraftResult>;
+  /** Top 3 similar registry entities for 'Define this term' (alias first, then cosine; web: GET /api/entities/similar?q=). */
+  findSimilarEntities: (term: string) => Promise<SimilarEntitiesResult>;
 
   // --- Inquiry (t/3582 — "Ask a question"; both builds) ---
   startInquiry: (request: StartInquiryRequest, idempotencyKey?: string) => Promise<{ jobId: string }>;

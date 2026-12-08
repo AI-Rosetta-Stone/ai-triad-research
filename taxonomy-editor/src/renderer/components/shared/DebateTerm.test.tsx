@@ -1,0 +1,154 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1531: <Term entry={…}>, the debate glossary popup (Design docs/ux/debate-glossary.md §3): preview vs pinned, text as text, turn links,
+// admin-only Edit, the entity card and its states.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
+
+const getEntity = vi.fn();
+vi.mock('@bridge', () => ({ api: { getEntity: (ref: string) => getEntity(ref) } }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => undefined }));
+
+import { Term } from './Term';
+import { collapseTurnRuns, turnsToShow, originLine } from './DebateTerm';
+
+const text = (over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
+  id: 'g-the-merged-design', term: 'the merged design', aliases: [], kind: 'text', definition: 'A shared plan with a fiduciary collective.',
+  origin: 'ai', source_turns: [22, 25, 30], updated_at: '2026-12-07T00:00:00Z', ...over,
+});
+const entity = (over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry =>
+  text({ id: 'g-cppa', term: 'the CPPA', kind: 'entity', definition: undefined, entity_ref: 'ent-467', origin: 'admin', source_turns: [], ...over });
+const ent = (extra: Record<string, unknown> = {}) => ({
+  kind: 'entity', ref: { kind: 'entity', id: 'ent-467' },
+  record: { id: 'ent-467', name: 'California Privacy Protection Agency', entity_type: 'organization', description: 'The state agency that enforces the CCPA.', description_provenance: 'ai-drafted', ...extra },
+});
+
+beforeEach(() => getEntity.mockReset());
+
+describe('collapseTurnRuns / turnsToShow / originLine', () => {
+  it('collapses runs and sorts', () => {
+    expect(collapseTurnRuns([30, 22, 23, 24, 22])).toEqual([{ start: 22, end: 24 }, { start: 30, end: 30 }]);
+  });
+  it('shows up to 6 numbers, else the first 5 and the rest as a count', () => {
+    expect(turnsToShow([1, 2, 3, 4, 5, 6])).toEqual({ runs: [{ start: 1, end: 6 }], more: 0 });
+    expect(turnsToShow([1, 3, 5, 7, 9, 11, 13, 15])).toEqual({ runs: [1, 3, 5, 7, 9].map(n => ({ start: n, end: n })), more: 3 });
+  });
+  it('words the origin', () => {
+    expect(originLine(text())).toBe('Generated from this debate');
+    expect(originLine(text({ origin: 'admin' }))).toBe('Defined by an admin');
+    expect(originLine(text({ origin: 'admin', drafted_by_ai: true }))).toBe('Drafted by AI, edited by an admin');
+  });
+});
+
+describe('Term entry (text)', () => {
+  it('previews on focus (tooltip, no buttons) and pins on click (dialog named by the term)', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.focus(trigger);
+    expect(screen.getByRole('tooltip').textContent).toContain('A shared plan with a fiduciary collective.');
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog', { name: 'the merged design' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    fireEvent.click(trigger);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('renders the definition as text, never as HTML', () => {
+    render(<Term entry={text({ definition: '<img src=x onerror=alert(1)> **bold**' })} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    expect(document.querySelector('img')).toBeNull();
+    expect(screen.getByRole('dialog').textContent).toContain('<img src=x onerror=alert(1)> **bold**');
+  });
+
+  it('turn numbers are buttons that call onTurnClick and close the card', () => {
+    const onTurnClick = vi.fn();
+    render(<Term entry={text()} onTurnClick={onTurnClick} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: '25' }));
+    expect(onTurnClick).toHaveBeenCalledWith(25);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Edit is admin-only', () => {
+    const onEdit = vi.fn();
+    const { unmount } = render(<Term entry={text()} onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    unmount();
+    render(<Term entry={text()} isAdmin onEdit={onEdit} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    expect(onEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'g-the-merged-design' }));
+  });
+
+  it('Escape closes a pinned card and returns focus to the term', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('an outside press closes the card', () => {
+    render(<Term entry={text()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('the app glossary Term is unchanged', () => {
+    render(<Term term="Steelman" />);
+    expect(screen.getByRole('button', { name: 'Steelman' })).toBeTruthy();
+  });
+});
+
+describe('Term entry (entity)', () => {
+  it('loads the entity card with chips and Open entity', async () => {
+    getEntity.mockResolvedValue(ent());
+    const onOpenEntity = vi.fn();
+    render(<Term entry={entity()} onOpenEntity={onOpenEntity} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the CPPA' }));
+    expect(screen.getByRole('status').textContent).toBe('Loading…');
+    await screen.findByText('California Privacy Protection Agency');
+    expect(getEntity).toHaveBeenCalledWith('ent-467');
+    expect(screen.getByText('organization')).toBeTruthy();
+    expect(screen.getByTitle('Written by an AI and not yet reviewed').textContent).toBe('AI-drafted');
+    expect(screen.getByText('Linked from this debate as “the CPPA”')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open entity' }));
+    expect(onOpenEntity).toHaveBeenCalledWith('ent-467');
+  });
+
+  it('an absent description_provenance reads as Human-authored (grandfathered)', async () => {
+    getEntity.mockResolvedValue(ent({ description_provenance: undefined }));
+    render(<Term entry={entity()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the CPPA' }));
+    await screen.findByText('Human-authored');
+  });
+
+  it('says so when the entity no longer exists, and offers Edit to an admin', async () => {
+    getEntity.mockResolvedValue({ kind: 'not_found', ref: { kind: 'entity', id: 'ent-467' } });
+    render(<Term entry={entity()} isAdmin onEdit={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the CPPA' }));
+    await screen.findByText('This entity no longer exists.');
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open entity' })).toBeNull();
+  });
+
+  it('shows a Retry on a load failure and loads on retry', async () => {
+    getEntity.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce(ent());
+    render(<Term entry={entity()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the CPPA' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Retry' }));
+    await waitFor(() => expect(screen.getByText('California Privacy Protection Agency')).toBeTruthy());
+  });
+
+  it('does not fetch until the card opens', () => {
+    render(<Term entry={entity()} />);
+    expect(getEntity).not.toHaveBeenCalled();
+  });
+});

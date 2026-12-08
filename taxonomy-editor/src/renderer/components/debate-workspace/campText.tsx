@@ -6,6 +6,9 @@
 
 import type { ReactNode } from 'react';
 import '../../utils/colorizePov.css';
+import { useGlossary } from './glossary/GlossaryContext';
+import { GlossaryTermView } from './glossary/GlossaryTermView';
+import { findGlossaryMatches, type GlossaryMatch } from './glossary/matcher';
 
 const CAMP_CLASS: Record<string, string> = { accelerationist: 'pov-acc', safetyist: 'pov-saf', skeptic: 'pov-skp' };
 
@@ -28,7 +31,7 @@ export function campRanges(text: string): CampRange[] {
 export interface CampTextFind { query: string; offset: number; current: number }
 
 /** `text[from, to)` with each camp name (clipped to the slice) wrapped in its colour span. */
-function colourSlice(text: string, from: number, to: number, ranges: CampRange[], key: string): ReactNode[] {
+function campSlice(text: string, from: number, to: number, ranges: CampRange[], key: string): ReactNode[] {
   const parts: ReactNode[] = [];
   let pos = from;
   for (const r of ranges) {
@@ -42,12 +45,32 @@ function colourSlice(text: string, from: number, to: number, ranges: CampRange[]
   return parts;
 }
 
+/** `colourSlice` plus the debate glossary (t/1532): each match overlapping the slice wraps its (clipped) camp-coloured text in
+ *  the term trigger, which inherits the camp colour. A find mark can clip a term; the two halves are then two triggers. */
+function colourSlice(text: string, from: number, to: number, ranges: CampRange[], key: string, gl: GlossaryMatch[] = []): ReactNode[] {
+  if (gl.length === 0) return campSlice(text, from, to, ranges, key);
+  const parts: ReactNode[] = [];
+  let pos = from;
+  for (const g of gl) {
+    if (g.end <= from || g.start >= to) continue;
+    const s = Math.max(g.start, from), e = Math.min(g.end, to);
+    if (s > pos) parts.push(...campSlice(text, pos, s, ranges, `${key}.p${pos}`));
+    parts.push(<GlossaryTermView key={`${key}.g${s}`} entryId={g.entryId}>{campSlice(text, s, e, ranges, `${key}.gi${s}`)}</GlossaryTermView>);
+    pos = e;
+  }
+  if (pos < to) parts.push(...campSlice(text, pos, to, ranges, `${key}.p${pos}`));
+  return parts;
+}
+
 /** Plain text with camp names coloured and, when a find is active, its matches marked. */
-export function CampText({ text, find }: { text: string; find?: CampTextFind }) {
+export function CampText({ text, find, glossary: markTerms = false }: { text: string; find?: CampTextFind; glossary?: boolean }) {
   const ranges = campRanges(text);
+  const glossary = useGlossary();
+  // Opt-in: text inside a button or link must not carry a second button (spec §2).
+  const gl = markTerms && glossary ? findGlossaryMatches(text, glossary.entries) : [];
   if (!find || !find.query) {
-    if (ranges.length === 0) return <>{text}</>;
-    return <>{colourSlice(text, 0, text.length, ranges, 'c')}</>;
+    if (ranges.length === 0 && gl.length === 0) return <>{text}</>;
+    return <>{colourSlice(text, 0, text.length, ranges, 'c', gl)}</>;
   }
   const lower = text.toLowerCase();
   const q = find.query.toLowerCase();
@@ -55,12 +78,12 @@ export function CampText({ text, find }: { text: string; find?: CampTextFind }) 
   let pos = 0, n = 0;
   while (pos <= text.length) {
     const idx = lower.indexOf(q, pos);
-    if (idx === -1) { if (pos < text.length) parts.push(...colourSlice(text, pos, text.length, ranges, `t${pos}`)); break; }
-    if (idx > pos) parts.push(...colourSlice(text, pos, idx, ranges, `t${pos}`));
+    if (idx === -1) { if (pos < text.length) parts.push(...colourSlice(text, pos, text.length, ranges, `t${pos}`, gl)); break; }
+    if (idx > pos) parts.push(...colourSlice(text, pos, idx, ranges, `t${pos}`, gl));
     const gi = find.offset + n;
     parts.push(
       <mark key={`m${gi}`} className={`debate-find-match${gi === find.current ? ' debate-find-match-current' : ''}`} data-find-index={gi}>
-        {colourSlice(text, idx, idx + q.length, ranges, `m${gi}`)}
+        {colourSlice(text, idx, idx + q.length, ranges, `m${gi}`, gl)}
       </mark>,
     );
     n++; pos = idx + q.length;
