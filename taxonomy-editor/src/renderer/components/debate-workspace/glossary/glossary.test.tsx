@@ -50,11 +50,14 @@ describe('findGlossaryMatches', () => {
 });
 
 describe('mergeGlossaryLayers', () => {
-  it('replaces a generated entry by normalised term, never via an admin alias', () => {
+  it('replaces a generated entry by normalised term; an admin alias only takes the surface form from it', () => {
     const admin = entry({ id: 'g-a', origin: 'admin', term: 'The  Merged Design', definition: 'Admin text.' });
     expect(mergeGlossaryLayers([E], [admin]).map(e => e.id)).toEqual(['g-a']);
+    const withAlias = entry({ id: 'g-gen', term: 'merge plan', aliases: ['the merged design', 'plan b'] });
     const viaAlias = entry({ id: 'g-b', origin: 'admin', term: 'other', aliases: ['the merged design'] });
-    expect(mergeGlossaryLayers([E], [viaAlias]).map(e => e.id)).toEqual(['g-merged-design', 'g-b']);
+    const merged = mergeGlossaryLayers([withAlias], [viaAlias]);
+    expect(merged.map(e => e.id)).toEqual(['g-gen', 'g-b']);
+    expect(merged[0].aliases).toEqual(['plan b']);
   });
   it('hides a generated entry when the admin entry is suppressed', () => {
     const hide = entry({ id: 'g-h', origin: 'admin', suppressed: true });
