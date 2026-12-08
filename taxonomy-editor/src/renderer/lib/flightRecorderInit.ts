@@ -783,106 +783,198 @@ function buildContextProvider(recorder: FlightRecorder): () => Record<string, un
       if (!stores) return {};
       const useDebateStore = stores.useDebateStore as { getState: () => any };
       const useTaxonomyStore = stores.useTaxonomyStore as { getState: () => any };
-
       const taxState = useTaxonomyStore.getState();
       const debateState = useDebateStore.getState();
-      const debate = debateState.activeDebate;
       const mem = (performance as unknown as { memory?: { usedJSHeapSize: number; totalJSHeapSize: number } }).memory;
       const eApi = getElectronAPI();
       const pv = eApi?.processVersions;
 
       return {
-        app: {
-          version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined,
-          build_date: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : undefined,
-          build_commit_sha: typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : undefined,
-          ...localRunContext(eApi),
-          build_fingerprint: `build-${(window as unknown as { __BUILD_FINGERPRINT?: string }).__BUILD_FINGERPRINT ?? 'unknown'}`,
-          deployment_mode: getDeploymentMode(),
-          vite_target: import.meta.env.VITE_TARGET ?? 'electron',
-          platform: eApi?.osPlatform ?? navigator.platform,
-          arch: eApi?.osArch ?? (navigator.userAgent.includes('arm64') ? 'arm64' : 'x64'),
-          os: eApi?.osPlatform ?? navigator.platform,
-          os_version: eApi?.osRelease ?? undefined,
-        },
-        device: {
-          platform: detectDevicePlatform(),
-          touchPoints: navigator.maxTouchPoints,
-          standalone: window.matchMedia('(display-mode: standalone)').matches,
-        },
+        app: buildAppContext(eApi),
+        device: buildDeviceContext(),
         windows: {
-          main: {
-            active_tab: taxState.activeTab,
-            toolbar_panel: taxState.toolbarPanel ?? null,
-            selected_node_id: taxState.selectedNodeId ?? null,
-          },
+          main: buildMainWindowContext(taxState),
         },
-        debate: debate ? {
-          id: debate.id,
-          // Community (read-only, viewing a shared debate) vs personal (editable). Lets
-          // triage read the source directly instead of inferring it from a comments-404
-          // error chain (t/2435). communityReadOnly is the store's durable representation
-          // of the `source=community` load path.
-          source: (debateState.communityReadOnly ? 'community' : 'personal') as 'community' | 'personal' | null,
-          phase: debate.phase,
-          adaptive_phase: getCurrentPhase(debate),
-          transcript_length: debate.transcript?.length ?? 0,
-          an_nodes: debate.argument_network?.nodes?.length ?? 0,
-          model: debateState.debateModel,
-          temperature: debateState.debateTemperature,
-          is_generating: !!debateState.debateGenerating,
-          convergence_signals_count: debate.convergence_signals?.length ?? 0,
-          protocol: debate.protocol_id ?? null,
-          calibration_version: _embeddingInfo?.calibration_version ?? undefined,
-        } : null,
-        taxonomy: {
-          loaded: {
-            accelerationist: taxState.accelerationist?.nodes?.length ?? 0,
-            safetyist: taxState.safetyist?.nodes?.length ?? 0,
-            skeptic: taxState.skeptic?.nodes?.length ?? 0,
-            situations: taxState.situations?.nodes?.length ?? 0,
-          },
-          dirty_files: [...(taxState.dirty ?? [])],
-          save_error: taxState.saveError ?? null,
-          edges_count: taxState.edgesFile?.edges?.length ?? 0,
-        },
-        ai: {
-          backend: taxState.aiBackend,
-          model: taxState.geminiModel,
-        },
-        embeddings: _embeddingInfo ? {
-          backend: _embeddingInfo.backend,
-          execution_provider: _embeddingInfo.execution_provider,
-        } : undefined,
-        diagnostics: {
-          enabled: !!debateState.diagnosticsEnabled,
-          selected_entry: debateState.selectedDiagEntry ?? null,
-        },
+        debate: buildDebateContext(debateState),
+        taxonomy: buildTaxonomyContext(taxState),
+        ai: buildAIContext(taxState),
+        embeddings: buildEmbeddingsContext(),
+        diagnostics: buildDiagnosticsContext(debateState),
         auth: _authState ?? { mode: 'unknown', user_type: 'unknown' },
-        network: {
-          online: navigator.onLine,
-          deployment_mode: getDeploymentMode(),
-          resilience: getOpenCircuits(),
-        },
-        performance: {
-          uptime_s: Math.round(performance.now() / 1000),
-          heap_used_mb: mem ? Math.round(mem.usedJSHeapSize / 1048576) : undefined,
-          heap_total_mb: mem ? Math.round(mem.totalJSHeapSize / 1048576) : undefined,
-          ring_buffer_utilization_pct: Math.round((recorder.buffer.retained / recorder.buffer.capacity) * 100),
-        },
-        sbom: {
-          node: pv?.node ?? undefined,
-          electron: pv?.electron ?? undefined,
-          chrome: pv?.chrome ?? undefined,
-          v8: pv?.v8 ?? undefined,
-          ...(typeof __COMPONENT_VERSIONS__ !== 'undefined' ? __COMPONENT_VERSIONS__ : {}),
-        },
+        network: buildNetworkContext(),
+        performance: buildPerformanceContext(recorder, mem),
+        sbom: buildSbomContext(pv),
       };
       // eslint-disable-next-line local/require-warn-on-degraded-catch-return -- flight-recorder init assembling its own dump metadata; cannot record to the recorder it is bootstrapping (self-reference) — Error Recording Rule FR-init exception (t/3222)
     } catch {
       /* flight recorder init — silent by design (can't log to itself) */
       return {};
     }
+  };
+}
+
+type ContextTaxonomyState = {
+  activeTab?: unknown;
+  toolbarPanel?: unknown;
+  selectedNodeId?: unknown;
+  accelerationist?: { nodes?: unknown[] | null } | null;
+  safetyist?: { nodes?: unknown[] | null } | null;
+  skeptic?: { nodes?: unknown[] | null } | null;
+  situations?: { nodes?: unknown[] | null } | null;
+  dirty?: Iterable<string> | null;
+  saveError?: unknown;
+  edgesFile?: { edges?: unknown[] | null } | null;
+  aiBackend?: unknown;
+  geminiModel?: unknown;
+};
+
+type ContextDebateState = {
+  activeDebate?: Parameters<typeof getCurrentPhase>[0] | null;
+  communityReadOnly?: boolean;
+  debateModel?: unknown;
+  debateTemperature?: unknown;
+  debateGenerating?: unknown;
+  diagnosticsEnabled?: unknown;
+  selectedDiagEntry?: unknown;
+};
+
+function buildAppBuildContext(eApi: ReturnType<typeof getElectronAPI>) {
+  return {
+    version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined,
+    build_date: typeof __BUILD_DATE__ !== 'undefined' ? __BUILD_DATE__ : undefined,
+    build_commit_sha: typeof __BUILD_SHA__ !== 'undefined' ? __BUILD_SHA__ : undefined,
+    ...localRunContext(eApi),
+    build_fingerprint: `build-${(window as unknown as { __BUILD_FINGERPRINT?: string }).__BUILD_FINGERPRINT ?? 'unknown'}`,
+  };
+}
+
+function buildAppPlatformContext(eApi: ReturnType<typeof getElectronAPI>) {
+  return {
+    platform: eApi?.osPlatform ?? navigator.platform,
+    arch: eApi?.osArch ?? (navigator.userAgent.includes('arm64') ? 'arm64' : 'x64'),
+    os: eApi?.osPlatform ?? navigator.platform,
+    os_version: eApi?.osRelease ?? undefined,
+  };
+}
+
+function buildAppContext(eApi: ReturnType<typeof getElectronAPI>) {
+  return {
+    ...buildAppBuildContext(eApi),
+    deployment_mode: getDeploymentMode(),
+    vite_target: import.meta.env.VITE_TARGET ?? 'electron',
+    ...buildAppPlatformContext(eApi),
+  };
+}
+
+function buildDeviceContext() {
+  return {
+    platform: detectDevicePlatform(),
+    touchPoints: navigator.maxTouchPoints,
+    standalone: window.matchMedia('(display-mode: standalone)').matches,
+  };
+}
+
+function buildMainWindowContext(taxState: ContextTaxonomyState) {
+  return {
+    active_tab: taxState.activeTab,
+    toolbar_panel: taxState.toolbarPanel ?? null,
+    selected_node_id: taxState.selectedNodeId ?? null,
+  };
+}
+
+function countLoadedTaxonomyNodes(camp: { nodes?: unknown[] } | null | undefined): number {
+  return camp?.nodes?.length ?? 0;
+}
+
+function buildLoadedTaxonomyContext(taxState: ContextTaxonomyState) {
+  return {
+    accelerationist: countLoadedTaxonomyNodes(taxState.accelerationist),
+    safetyist: countLoadedTaxonomyNodes(taxState.safetyist),
+    skeptic: countLoadedTaxonomyNodes(taxState.skeptic),
+    situations: countLoadedTaxonomyNodes(taxState.situations),
+  };
+}
+
+function buildTaxonomyContext(taxState: ContextTaxonomyState) {
+  return {
+    loaded: buildLoadedTaxonomyContext(taxState),
+    dirty_files: [...(taxState.dirty ?? [])],
+    save_error: taxState.saveError ?? null,
+    edges_count: taxState.edgesFile?.edges?.length ?? 0,
+  };
+}
+
+function buildDebateCounts(debate: Parameters<typeof getCurrentPhase>[0]) {
+  return {
+    transcript_length: debate.transcript?.length ?? 0,
+    an_nodes: debate.argument_network?.nodes?.length ?? 0,
+    convergence_signals_count: debate.convergence_signals?.length ?? 0,
+  };
+}
+
+function buildDebateContext(debateState: ContextDebateState) {
+  const debate = debateState.activeDebate;
+  if (!debate) return null;
+  return {
+    id: debate.id,
+    // Community (read-only, viewing a shared debate) vs personal (editable). Lets
+    // triage read the source directly instead of inferring it from a comments-404
+    // error chain (t/2435). communityReadOnly is the store's durable representation
+    // of the `source=community` load path.
+    source: (debateState.communityReadOnly ? 'community' : 'personal') as 'community' | 'personal' | null,
+    phase: debate.phase,
+    adaptive_phase: getCurrentPhase(debate),
+    ...buildDebateCounts(debate),
+    model: debateState.debateModel,
+    temperature: debateState.debateTemperature,
+    is_generating: !!debateState.debateGenerating,
+    protocol: debate.protocol_id ?? null,
+    calibration_version: _embeddingInfo?.calibration_version ?? undefined,
+  };
+}
+
+function buildAIContext(taxState: ContextTaxonomyState) {
+  return { backend: taxState.aiBackend, model: taxState.geminiModel };
+}
+
+function buildEmbeddingsContext() {
+  return _embeddingInfo ? {
+    backend: _embeddingInfo.backend,
+    execution_provider: _embeddingInfo.execution_provider,
+  } : undefined;
+}
+
+function buildDiagnosticsContext(debateState: ContextDebateState) {
+  return {
+    enabled: !!debateState.diagnosticsEnabled,
+    selected_entry: debateState.selectedDiagEntry ?? null,
+  };
+}
+
+function buildNetworkContext() {
+  return {
+    online: navigator.onLine,
+    deployment_mode: getDeploymentMode(),
+    resilience: getOpenCircuits(),
+  };
+}
+
+function buildPerformanceContext(recorder: FlightRecorder, mem: { usedJSHeapSize: number; totalJSHeapSize: number } | undefined) {
+  return {
+    uptime_s: Math.round(performance.now() / 1000),
+    heap_used_mb: mem ? Math.round(mem.usedJSHeapSize / 1048576) : undefined,
+    heap_total_mb: mem ? Math.round(mem.totalJSHeapSize / 1048576) : undefined,
+    ring_buffer_utilization_pct: Math.round((recorder.buffer.retained / recorder.buffer.capacity) * 100),
+  };
+}
+
+function buildSbomContext(pv: Record<string, string | undefined> | undefined) {
+  return {
+    node: pv?.node ?? undefined,
+    electron: pv?.electron ?? undefined,
+    chrome: pv?.chrome ?? undefined,
+    v8: pv?.v8 ?? undefined,
+    ...(typeof __COMPONENT_VERSIONS__ !== 'undefined' ? __COMPONENT_VERSIONS__ : {}),
   };
 }
 

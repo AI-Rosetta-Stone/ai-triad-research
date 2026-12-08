@@ -255,10 +255,6 @@
     "max": 55,
     "countOver": 5
   },
-  "src/renderer/lib/flightRecorderInit.ts": {
-    "max": 66,
-    "countOver": 2
-  },
   "src/renderer/utils/clustering.ts": {
     "max": 18,
     "countOver": 1
