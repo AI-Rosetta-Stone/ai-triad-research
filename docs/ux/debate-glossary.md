@@ -379,8 +379,8 @@ For any option other than `None`, a checkbox appears under the select: **`Also a
 
 | Kind | Extra fields |
 |---|---|
-| Organization | None (name = the Term, description = the definition) |
-| Entity | `Type` select: person, legislation, event, artifact (required) |
+| Organization | `Organization type` select (required, placeholder `Choose a type`): Corporate, Regulatory body, Advocacy group, Civil society, Research lab, Academic, Think tank, Intergovernmental, Standards body. A disclosure `More about this organization`, closed by default, holds four optional fields: `Short name` (for example NIST), `Website` (an http or https address), `Headquarters`, `Founded` (a four-digit year); an invalid website or year blocks Save with the reason under that field. Name = the Term, description = the definition |
+| Entity | `Type` select (required, placeholder `Choose a type`): Person, Legislation, Event, Artifact, Institution. Under `Institution`, muted: `Companies, agencies and institutions usually belong under Organization.` |
 | Vocabulary term | None (the dictionary takes one definition string: the term plus the definition) |
 | Intellectual lineage | No checkbox in v1 (lineage cannot be created from here): under the select, muted: `Lineage items can't be added from here yet. Pick Link to an existing item to link one.`; the kind is a label only |
 
