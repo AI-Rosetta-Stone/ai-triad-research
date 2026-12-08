@@ -78,7 +78,7 @@ function hook(r, e, base, head, extra = {}) {
     env: { ...cleanEnv, PATH: `${e.bin}${path.delimiter}${process.env.PATH}`, STUB_LOG: log, AITRIAD_PREPUSH_LOCK_DIR: e.lock, AITRIAD_PREPUSH_MARKER_DIR: e.marker, ...extra },
   });
   const calls = fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split(/\r?\n/).filter(Boolean).filter((c) => c.startsWith('vitest|')) : [];
-  const files = calls.flatMap((c) => c.split(/\s+/).filter((t) => t.endsWith('.ts'))).map((f) => f.replace(/\\/g, '/').replace(/^.*?(taxonomy-editor\/)/, '$1'));
+  const files = calls.flatMap((c) => c.split(/\s+/).filter((t) => t.endsWith('.ts'))).map((f) => f.replace(/\\/g, '/').replace(/^.*?\/(taxonomy-editor|lib)\//, '$1/'));
   return { res, out: `${res.stdout}${res.stderr}`, calls, files };
 }
 const cleanup = (...dirs) => { for (const d of dirs) fs.rmSync(d, { recursive: true, force: true }); };
@@ -391,5 +391,122 @@ test('t/1545: a setup-named TEST file or a vite-named source file changed since 
     assert.equal(x.res.status, 0, x.out.slice(-1200));
     assert.match(x.out, /delta run: 2 files/);
     assert.deepEqual([...x.files].sort(), [ts('lib-timeout-setup.test.ts'), ts('lib/vitePreloadRecovery.ts')].sort());
+  } finally { cleanup(r, e.bin); }
+});
+
+// ---- Quality's missing-test list for #6234 (p/262#18): one test per surviving mutant ----
+
+const withLibModules = (r) => fs.mkdirSync(path.join(r, 'lib', 'node_modules'), { recursive: true });   // a lib/ TS change makes lib's checks due
+const tamper = (e, edit) => { const p = path.join(e.marker, markerFiles(e)[0]); fs.writeFileSync(p, edit(fs.readFileSync(p, 'utf8'))); };
+
+test('t/1545 (Quality): a changed .githooks/pre-push (the hook wrapper) forces a full run, with the hook WARN', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    fs.mkdirSync(path.join(r, '.githooks'), { recursive: true });
+    fs.writeFileSync(path.join(r, '.githooks', 'pre-push'), '#!/bin/sh\nexit 0\n');
+    git(r, 'add', '-A'); git(r, 'commit', '-q', '-m', 'wrapper');
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n', [ts('b/B.ts')]: '2\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    fs.writeFileSync(path.join(r, '.githooks', 'pre-push'), '#!/bin/sh\n# changed wrapper\nexit 0\n');
+    const h2 = commitFiles(r, { [ts('c/C.ts')]: '3\n' });
+    const x = hook(r, e, base, h2);
+    assert.match(x.out, /WARN vitest: full run \(the pre-push hook changed/);
+    assert.deepEqual([...x.files].sort(), [ts('a/A.ts'), ts('b/B.ts'), ts('c/C.ts')]);
+  } finally { cleanup(r, e.bin); }
+});
+
+test('t/1545 (Quality): a deleted file under lib/ forces a full run (not only under taxonomy-editor/)', { skip }, () => {
+  const r = makeRepo(); const e = newEnv(); withLibModules(r);
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n', 'lib/util/U.ts': 'export const u = 1;\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    git(r, 'rm', '-q', 'lib/util/U.ts'); git(r, 'commit', '-q', '-m', 'delete lib file');
+    const h2 = commitFiles(r, { [ts('c/C.ts')]: '3\n' });
+    const x = hook(r, e, base, h2);
+    assert.match(x.out, /WARN vitest: full run \(a file under taxonomy-editor\/ or lib\/ was deleted or renamed since the marker, e\.g\. lib\/util\/U\.ts/);
+    assert.deepEqual([...x.files].sort(), [ts('a/A.ts'), ts('c/C.ts')]);
+  } finally { cleanup(r, e.bin); }
+});
+
+test('t/1545 (Quality): the lib/ arm of the delta: a changed lib/ TS file runs in the delta alongside a taxonomy-editor one', { skip }, () => {
+  const r = makeRepo(); const e = newEnv(); withLibModules(r);
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n', 'lib/util/U.ts': 'export const u = 1;\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    const h2 = commitFiles(r, { 'lib/util/U.ts': 'export const u = 2;\n', 'lib/other/O.ts': 'export const o = 1;\n', [ts('d/D.ts')]: '4\n' });
+    const x = hook(r, e, base, h2);
+    assert.equal(x.res.status, 0, x.out.slice(-1200));
+    assert.match(x.out, /delta run: 3 files, 3 tests/);
+    assert.deepEqual([...x.files].sort(), [ts('d/D.ts'), 'lib/other/O.ts', 'lib/util/U.ts'].sort());
+  } finally { cleanup(r, e.bin); }
+});
+
+test('t/1545 (Quality): a marker older than the age limit (24 h default, AITRIAD_PREPUSH_MARKER_MAX_AGE) forces a full run', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    const h2 = commitFiles(r, { [ts('b/B.ts')]: '2\n' });
+    // fresh: a delta
+    assert.match(hook(r, e, base, h2).out, /delta run: 1 files/);
+    // 25 h old: full
+    tamper(e, (t) => t.replace(/^at=.*$/m, `at=${Math.floor(Date.now() / 1000) - 25 * 3600}`));
+    const x = hook(r, e, base, h2);
+    assert.match(x.out, /WARN vitest: full run \(the pass marker is older than 86400s\)/);
+    assert.deepEqual([...x.files].sort(), [ts('a/A.ts'), ts('b/B.ts')]);
+    // the limit is configurable and exclusive of fresh markers
+    tamper(e, (t) => t.replace(/^at=.*$/m, `at=${Math.floor(Date.now() / 1000) - 2 * 3600}`));
+    assert.match(hook(r, e, base, h2, { AITRIAD_PREPUSH_MARKER_MAX_AGE: '3600' }).out, /older than 3600s/);
+  } finally { cleanup(r, e.bin); }
+});
+
+test('t/1545 (Quality): a marker whose tested tree is not in this repository forces a full run', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    tamper(e, (t) => t.replace(/^tree=.*$/m, `tree=${'1'.repeat(40)}`));
+    const h2 = commitFiles(r, { [ts('b/B.ts')]: '2\n' });
+    const x = hook(r, e, base, h2);
+    assert.match(x.out, /WARN vitest: full run \(the tested tree 1{40} is not in this repository any more\)/);
+    assert.deepEqual([...x.files].sort(), [ts('a/A.ts'), ts('b/B.ts')]);
+  } finally { cleanup(r, e.bin); }
+});
+
+test('t/1545 (Quality): the marker is used and written ONLY when the working tree is exactly the pushed commit: pushing another commit than the checked-out HEAD uses none and writes none', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n' });
+    const h2 = commitFiles(r, { [ts('b/B.ts')]: '2\n' });   // the checked-out HEAD is h2
+    const x = hook(r, e, base, h1);                         // ...but h1 is what is pushed
+    assert.equal(x.res.status, 0, x.out.slice(-1200));
+    assert.match(x.out, /full run \(the working tree is not exactly the pushed commit/);
+    assert.equal(markerFiles(e).length, 0, 'a green run on a tree that is not the pushed commit writes NO marker');
+    // and a marker that exists is not used for it
+    assert.equal(hook(r, e, base, h2).res.status, 0);
+    assert.equal(markerFiles(e).length, 1);
+    assert.match(hook(r, e, base, h1).out, /full run \(the working tree is not exactly the pushed commit/);
+  } finally { cleanup(r, e.bin); }
+});
+
+test('t/1545 (Quality): AITRIAD_PREPUSH_MARKER=off writes no marker, and a dirty tracked file writes none', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n' });
+    assert.equal(hook(r, e, base, h1, { AITRIAD_PREPUSH_MARKER: 'off' }).res.status, 0);
+    assert.equal(markerFiles(e).length, 0, 'off writes nothing');
+    fs.writeFileSync(path.join(r, ts('a/A.ts')), 'edited, not committed\n');
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    assert.equal(markerFiles(e).length, 0, 'a dirty tracked file writes nothing');
+    git(r, 'checkout', '-q', '--', ts('a/A.ts'));
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    assert.equal(markerFiles(e).length, 1, 'clean again: written');
   } finally { cleanup(r, e.bin); }
 });
