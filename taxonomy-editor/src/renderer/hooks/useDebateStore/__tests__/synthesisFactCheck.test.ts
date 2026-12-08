@@ -13,6 +13,12 @@ import { performFactCheckVerdict, runInlineFactCheck } from '../shared/argumentN
 import { vi } from 'vitest';
 import { factCheckPrompt } from '../../../prompts/debate';
 
+const recorderMock = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('@lib/flight-recorder/index', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@lib/flight-recorder/index')>();
+  return { ...actual, getGlobalRecorder: () => ({ record: recorderMock.record }) };
+});
+
 function setupDebate(content = 'The measure passed in 12 states across the country last year.') {
   const entry = {
     id: 'entry-1', timestamp: '2026-05-01T00:00:00.000Z', type: 'statement',
@@ -203,4 +209,95 @@ describe('fact-check card fields (t/766)', () => {
     if (expected) expect(fc).toMatchObject({ web_search_grounding: 'none' });
     else expect(fc).not.toHaveProperty('web_search_grounding');
   });
+  it('only checks precise belief nodes and caps the batch at two', async () => {
+    setupDebate();
+    mockApi.generateTextWithSearch.mockResolvedValue({ text: 'evidence', searchQueries: [], citations: [] });
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
+    const nodes = [
+      { id: 'p4', text: 'precise policy', bdi_category: 'desire', specificity: 'precise' },
+      { id: 'p5', text: 'vague belief', bdi_category: 'belief', specificity: 'vague' },
+      { id: 'p1', text: 'first claim', bdi_category: 'belief', specificity: 'precise' },
+      { id: 'p2', text: 'second claim', bdi_category: 'belief', specificity: 'precise' },
+      { id: 'p3', text: 'third claim', bdi_category: 'belief', specificity: 'precise' },
+    ];
+    await runInlineFactCheck(nodes as never, () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
+    expect(mockApi.generateTextWithSearch).toHaveBeenCalledTimes(2);
+    expect(mockApi.generateText).toHaveBeenCalledTimes(2);
+    expect(mockApi.generateTextWithSearch.mock.calls[0]?.[0]).toContain('Claim: "first claim"');
+    expect(mockApi.generateTextWithSearch.mock.calls[1]?.[0]).toContain('Claim: "second claim"');
+  });
+
+  it('uses the successful search evidence in the prompt and records the retry label', async () => {
+    setupDebate();
+    vi.mocked(factCheckPrompt).mockClear();
+    const rateLimit = Object.assign(new Error('limited'), { httpStatus: 429, retryAfterS: 0 });
+    mockApi.generateTextWithSearch.mockRejectedValueOnce(rateLimit).mockResolvedValueOnce({
+      text: 'Recent official evidence.', searchQueries: ['policy evidence'], citations: [], grounding: 'google',
+    });
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
+    const node = { id: 'p1', text: 'Ten states passed the measure.', bdi_category: 'belief', specificity: 'precise' } as never;
+    await runInlineFactCheck([node], () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
+    expect(mockApi.generateTextWithSearch).toHaveBeenCalledTimes(2);
+    expect(mockApi.generateTextWithSearch.mock.calls[0]?.[0]).toContain('Find recent, authoritative sources that support or contradict it.');
+    const args = vi.mocked(factCheckPrompt).mock.calls.at(-1) as unknown[];
+    expect(args[3]).toContain('=== WEB SEARCH RESULTS ===\nRecent official evidence.');
+    expect(args[5]).toBe(true);
+    expect(factCheckMeta()).toMatchObject({ web_search_used: true, web_search_evidence: 'Recent official evidence.', web_search_grounding: 'google' });
+    expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'ai.retry',
+      message: expect.stringContaining('during "fact check (web search)"'),
+    }));
+  });
+
+  it('defaults missing search arrays and still records the verdict', async () => {
+    setupDebate();
+    mockApi.generateTextWithSearch.mockResolvedValueOnce({ text: 'Evidence without optional arrays.' });
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
+    const node = { id: 'p1', text: 'Ten states passed the measure.', bdi_category: 'belief', specificity: 'precise', verification_status: '' } as { id: string; text: string; bdi_category: string; specificity: string; verification_status: string };
+    await runInlineFactCheck([node as never], () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
+    expect(node.verification_status).toBe('supported');
+    expect(factCheckMeta()).toMatchObject({ verdict: 'supported', web_search_used: true });
+    expect(useDebateStore.getState().debateWarnings).toEqual([]);
+  });
+
+  it('continues without search evidence after a web-search failure and records the warning', async () => {
+    setupDebate();
+    vi.mocked(factCheckPrompt).mockClear();
+    const failure = new Error('search down');
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockApi.generateTextWithSearch.mockRejectedValueOnce(failure);
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ verdict: 'supported', explanation: 'confirmed' }) });
+    const node = { id: 'p1', text: 'Ten states passed the measure.', bdi_category: 'belief', specificity: 'precise' } as never;
+    await runInlineFactCheck([node], () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
+    const args = vi.mocked(factCheckPrompt).mock.calls.at(-1) as unknown[];
+    expect(args[3]).toBe('');
+    expect(args[5]).toBe(false);
+    expect(useDebateStore.getState().debateWarnings).toContain('Web verification unavailable for some claims');
+    expect(warning).toHaveBeenCalledWith('[Verify] Web search failed for p1, proceeding without:', failure);
+    expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'system.error', component: 'debate-store', level: 'warn',
+      message: 'Inline verify web search failed for p1',
+      error: expect.objectContaining({ name: 'Error', message: 'Error: search down' }),
+    }));
+    warning.mockRestore();
+  });
+
+  it('marks a claim pending and warns when verdict generation fails', async () => {
+    setupDebate();
+    const failure = new Error('verdict down');
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockApi.generateTextWithSearch.mockResolvedValueOnce({ text: 'Evidence.', searchQueries: [], citations: [] });
+    mockApi.generateText.mockRejectedValueOnce(failure);
+    const node = { id: 'p1', text: 'Ten states passed the measure.', bdi_category: 'belief', specificity: 'precise', verification_status: '' } as { id: string; text: string; bdi_category: string; specificity: string; verification_status: string };
+    await runInlineFactCheck([node as never], () => useDebateStore.getState() as never, (partial: never) => useDebateStore.setState(partial), 'entry-1', useDebateStore.getState().activeDebate as never);
+    expect(node.verification_status).toBe('pending');
+    expect(useDebateStore.getState().debateWarnings).toContain('Claim verification skipped');
+    expect(warning).toHaveBeenCalledWith('[Verify] Inline verification failed for p1 (non-blocking):', failure);
+    expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'system.error', component: 'debate-store', level: 'warn', message: 'Inline verification failed for p1',
+      error: expect.objectContaining({ name: 'Error', message: 'Error: verdict down' }),
+    }));
+    warning.mockRestore();
+  });
+
 });
