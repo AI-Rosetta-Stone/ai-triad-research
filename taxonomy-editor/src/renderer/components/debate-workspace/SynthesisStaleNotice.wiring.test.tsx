@@ -1,0 +1,92 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1635 (Quality survivors on #6372): the notice is wired into the synthesis panel (SynthesisTop -> SynthesisPanelView -> PanelHeader), sits
+// between the heading and the section links, and its Go to fact checks, busy and focus behaviour.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { buildSynthesisView } from '@lib/debate/synthesisView';
+import { SynthesisPanelView } from './SynthesisPanel';
+import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
+
+const mockStore: Record<string, any> = { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn() };
+vi.mock('../../hooks/useDebateStore', () => ({
+  useDebateStore: Object.assign((selector: any) => selector(mockStore), { getState: () => mockStore }),
+}));
+vi.mock('./anonReadOnly', () => ({ useAnonReadOnly: () => false, ANON_READ_ONLY_LINE: 'Sign in to continue.' }));
+
+const e = (id: string, type: string) => ({ id, type, speaker: 'x', content: '' }) as any;
+const debate = (checks = 2) => ({ id: 'd1', transcript: [e('a', 'opening'), e('s', 'concluding'), ...Array.from({ length: checks }, (_, i) => e(`f${i}`, 'fact-check'))] }) as any;
+const view = buildSynthesisView({
+  synthesis: { topic_resolution: { restated_question: 'Q', where_it_landed: 'L', what_would_resolve_it: 'R' }, argument_map: [], areas_of_agreement: [{ point: 'a', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: ['Who?'] },
+  debaters: ['skeptic'],
+});
+const top: SynthesisTopData = { entry: e('s', 'concluding'), view };
+
+beforeEach(() => {
+  localStorage.clear();
+  Object.assign(mockStore, { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn(async () => {}) });
+});
+
+describe('the notice is wired into the panel', () => {
+  it('SynthesisTop passes the debate down: the notice shows in the panel, between the heading and the section links', () => {
+    const { container } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
+    const notice = container.querySelector('[data-testid="synthesis-stale"]');
+    expect(notice).not.toBeNull();
+    const header = container.querySelector('.syn-header')!;
+    expect(header.contains(notice)).toBe(true);
+    const heading = header.querySelector('h2')!;
+    const nav = header.querySelector('nav')!;
+    expect(heading.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notice!.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('SynthesisTop without a debate shows no notice', () => {
+    const { container } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
+    expect(container.querySelector('[data-testid="synthesis-stale"]')).toBeNull();
+  });
+  it('SynthesisPanelView draws the notice it is given', () => {
+    render(<SynthesisPanelView debateId="d1" view={view} notice={<p data-testid="given">hello</p>} />);
+    expect(screen.getByTestId('given')).toBeTruthy();
+  });
+});
+
+describe('Go to fact checks, busy and focus', () => {
+  it('Go to fact checks scrolls to the FIRST fact check after the synthesis and focuses it', () => {
+    const target = document.createElement('div');
+    target.id = 'debate-entry-f0';
+    const scroll = vi.fn();
+    target.scrollIntoView = scroll;
+    const other = document.createElement('div'); other.id = 'debate-entry-f1'; other.scrollIntoView = vi.fn();
+    document.body.append(target, other);
+    render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Go to fact checks' }));
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(target);
+    expect(other.scrollIntoView).not.toHaveBeenCalled();
+    target.remove(); other.remove();
+  });
+  it('while the request runs the button is disabled and reads Regenerating…; it comes back after', async () => {
+    let finish: () => void = () => {};
+    mockStore.requestSynthesis = vi.fn(() => new Promise<void>(r => { finish = r; }));
+    mockStore.activeDebate = debate();
+    render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
+    const busy = await screen.findByRole('button', { name: 'Regenerating…' });
+    expect((busy as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { finish(); });
+    await waitFor(() => expect((screen.getByRole('button', { name: /Regenerat/ }) as HTMLButtonElement).disabled).toBe(false));
+  });
+  it('the button is disabled while another model call is generating', () => {
+    mockStore.debateGenerating = { kind: 'turn' };
+    render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
+    expect((screen.getByRole('button', { name: 'Regenerate synthesis' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('after a successful regenerate focus moves to the Debate synthesis heading', async () => {
+    mockStore.activeDebate = debate();
+    mockStore.requestSynthesis = vi.fn(async () => { mockStore.activeDebate = debate(0); });
+    render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
+    expect(document.activeElement?.textContent).toContain('Debate synthesis');
+  });
+});
