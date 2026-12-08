@@ -472,7 +472,7 @@ function renameFieldFor(type: CommunityType): 'title' | 'topic' {
  *  `readFileWithVersion` is optional on StorageBackend (test doubles may omit it); every
  *  production backend implements it. Falls back to an empty version, matching
  *  `readFileWithVersionOrFallback` in fileIO.ts (a different module-scoped backend, so not reused directly). */
-async function readCommunityFileWithVersion(
+export async function readCommunityFileWithVersion(
   backend: StorageBackend, filePath: string,
 ): Promise<{ content: string; version: string } | null> {
   if (backend.readFileWithVersion) return backend.readFileWithVersion(filePath);
