@@ -21,13 +21,22 @@ export function mapErrorToUserMessage(err: unknown, opts?: MapErrorOptions): str
   const msg = err instanceof Error ? err.message : String(err);
   const errorCode = (err as Record<string, unknown> | null)?.errorCode;
 
+  return classifyPrimaryError(msg, errorCode, opts) ?? classifyRemainingError(msg, err, opts);
+}
+
+function classifyPrimaryError(msg: string, errorCode: unknown, opts: MapErrorOptions | undefined): string | null {
   return (
     classifyContextLengthError(msg, errorCode) ??
     classifyRateLimitError(msg, opts) ??
     classifyServiceOverloadError(msg, opts) ??
     classifyPythonError(msg) ??
     classifyFileNotFoundError(msg) ??
-    classifyApiKeyError(msg) ??
+    classifyApiKeyError(msg)
+  );
+}
+
+function classifyRemainingError(msg: string, err: unknown, opts: MapErrorOptions | undefined): string {
+  return (
     classifyJsonError(msg, opts) ??
     classifyPermissionError(msg) ??
     classifyDiskError(msg) ??
