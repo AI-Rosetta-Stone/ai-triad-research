@@ -96,7 +96,7 @@ export function PreviewCard({ term, form, row }: { term: string; form: EditorFor
     ? <LinkPreviewBody row={row} />
     : <p className="glossary-card-body">{form.definition || <span className="glossary-muted">Your definition appears here.</span>}</p>;
   return (
-    <div className="glossary-preview" aria-label="Preview: this is what readers will see">
+    <div className="glossary-preview" aria-label={form.choice === 'link' ? 'Preview' : 'Preview: this is what readers will see'}>
       <strong className="glossary-card-term">{term.trim() || 'Term'}</strong>
       {body}
     </div>
