@@ -21,6 +21,8 @@
 // Pure core: classifyBranch, ticketTableFacts, vehicleVerdict, vehicleOkLine, vehicleRefusalMessage.
 // Impure: checkLandingVehicle (gh and the ticket reader injectable).
 
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { exemptionVerdict, exemptLogLine, fetchExemptReview, gh as ghDefault, isDependabotAuthor, readPrFacts } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 
@@ -290,4 +292,74 @@ export async function checkLandingVehicle(repo, prNumber, { gh: ghFn, exemptRevi
 
 function firstLine(err) {
   return String(err?.stderr || err?.message || err).trim().split('\n')[0];
+}
+
+// t/1568 (TL incident, #6313): a PR opened from train/community-20261208 is not a landing vehicle, and the CI check is
+// advisory (t/1126), so only the enqueue refused it and the fix cost a replacement PR and two re-stamps. The pre-push hook
+// now refuses such a name before it reaches GitHub. Pure core: suggestTrainArea, branchRefusalMessage. The CLI is
+// `node operations/devops/landing-vehicle.mjs --classify <branch> [--paths-stdin]` (paths from stdin, one per line).
+
+/** The path-to-area map, from docs/pr-landing.md's area list (first matching prefix wins; src/main and src/renderer ride train/renderer, t/735). */
+export const PATH_AREAS = Object.freeze([
+  ['operations/devops/', 'devops'],
+  ['.github/', 'devops'],
+  ['taxonomy-editor/src/server/', 'server'],
+  ['taxonomy-editor/src/renderer/', 'renderer'],
+  ['taxonomy-editor/src/main/', 'renderer'],
+  ['lib/debate/', 'debate'],
+  ['lib/ai-client/', 'debate'],
+  ['lib/', 'lib'],
+  ['scripts/AITriad/', 'powershell'],
+  ['ai-models.json', 'config'],
+]);
+
+/** PURE. { area, prefix } covering the most of `paths` (ties go to the earlier PATH_AREAS entry), or null when none matches. */
+export function suggestTrainArea(paths) {
+  const counts = new Map();
+  for (const raw of paths ?? []) {
+    const p = String(raw).replaceAll('\\', '/');
+    const hit = PATH_AREAS.find(([prefix]) => p.startsWith(prefix));
+    if (hit) counts.set(hit[0], (counts.get(hit[0]) ?? 0) + 1);
+  }
+  let best = null;
+  for (const [prefix, area] of PATH_AREAS) {
+    const n = counts.get(prefix) ?? 0;
+    if (n > 0 && (!best || n > best.n)) best = { prefix, area, n };
+  }
+  return best ? { area: best.area, prefix: best.prefix } : null;
+}
+
+export const GUARDED_PREFIXES = Object.freeze(['train/', 'feat/', 'incident/']);
+
+/** PURE. The refusal text for a pushed branch under train/, feat/ or incident/ that is not a vehicle, or null (valid, or another prefix). */
+export function branchRefusalMessage(branch, paths = []) {
+  const b = String(branch ?? '');
+  if (!GUARDED_PREFIXES.some((p) => b.startsWith(p)) || classifyBranch(b).kind !== 'none') return null;
+  const lines = [
+    `Goal: push ${b} to GitHub as a landing vehicle.`,
+    `Problem: ${b} is not a landing vehicle (docs/pr-landing.md), so its PR could not be enqueued and a renamed head closes the PR.`,
+    `Location: branch name ${b}`,
+    `Next Steps: rename the branch to one of ${TRAIN_LIST}, feat/t<N>-<slug> (3+ tickets or 2+ owners) or incident/t<N>-<slug>. The train suffix is a date and at most ONE lowercase letter (train/debate-20261204b, not -pm).`,
+  ];
+  const s = b.startsWith('train/') ? suggestTrainArea(paths) : null;
+  if (s) lines.push(`Your pushed paths are mostly under ${s.prefix}: use train/${s.area}-YYYYMMDD.`);
+  return lines.join('\n');
+}
+
+export const BRANCH_REFUSED_EXIT = 3;
+
+function runBranchGuardCli(argv, { readStdin = () => readFileSync(0, 'utf8'), out = console.error } = {}) {
+  const i = argv.indexOf('--classify');
+  const branch = i >= 0 ? argv[i + 1] : undefined;
+  if (!branch) { out('Usage: node operations/devops/landing-vehicle.mjs --classify <branch> [--paths-stdin]'); return 2; }
+  const paths = argv.includes('--paths-stdin') ? readStdin().split(/\r?\n/).filter(Boolean) : [];
+  const msg = branchRefusalMessage(branch, paths);
+  if (!msg) return 0;
+  out(`pre-push: BLOCKED ${branch} is not a landing vehicle (t/1568).\n${msg}`);
+  return BRANCH_REFUSED_EXIT;
+}
+export { runBranchGuardCli };
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv[2] === '--classify') {
+  process.exitCode = runBranchGuardCli(process.argv.slice(2));
 }

@@ -22,6 +22,7 @@ fi
 if [ ! -f "$CHECKS" ] && [ "$SKIP_TS" != "skip" ]; then
   echo "pre-push: WARN $CHECKS not found (branch predates it?); skipping the TypeScript, PowerShell and Python checks." >&2
 fi
+VEHICLE="$ROOT/operations/devops/landing-vehicle.mjs"
 CTRL_LINT="$ROOT/.github/scripts/check-control-chars.mjs"
 ZERO=0000000000000000000000000000000000000000
 # The checks read the working tree, so they only describe a pushed commit that is the
@@ -34,6 +35,23 @@ status=0
 while read -r local_ref local_sha remote_ref remote_sha; do
   [ "$local_sha" = "$ZERO" ] && continue            # deleting a remote ref
   case "$remote_ref" in refs/tags/*) continue ;; esac
+  # t/1568: a train/, feat/ or incident/ name that is not a landing vehicle is refused before it reaches GitHub (a renamed
+  # head closes the PR). Not skipped by AITRIAD_PREPUSH=skip; AITRIAD_LANDING_VEHICLE=skip is its own visible override.
+  # Node or the script missing: WARN and pass (CI's landing-vehicle-check still says so).
+  case "$remote_ref" in
+    refs/heads/train/*|refs/heads/feat/*|refs/heads/incident/*)
+      if [ "${AITRIAD_LANDING_VEHICLE:-}" = "skip" ]; then
+        echo "pre-push: WARN landing-vehicle name check skipped by AITRIAD_LANDING_VEHICLE=skip; enqueue-pr still refuses a non-vehicle." >&2
+      elif [ ! -f "$VEHICLE" ] || ! command -v node >/dev/null 2>&1; then
+        echo "pre-push: WARN landing-vehicle name check unavailable (no node or no $VEHICLE); CI still checks it." >&2
+      else
+        git diff --name-only origin/main..."$local_sha" 2>/dev/null | node "$VEHICLE" --classify "${remote_ref#refs/heads/}" --paths-stdin >&2
+        rc=$?
+        if [ "$rc" = "3" ]; then status=1; continue
+        elif [ "$rc" != "0" ]; then echo "pre-push: WARN landing-vehicle name check failed to run (exit $rc); not blocking." >&2; fi
+      fi
+      ;;
+  esac
   if [ "$local_sha" != "$HEAD_SHA" ]; then
     echo "pre-push: WARN $local_ref is not the checked-out commit; skipping checks for it (they read the working tree)." >&2
     continue
