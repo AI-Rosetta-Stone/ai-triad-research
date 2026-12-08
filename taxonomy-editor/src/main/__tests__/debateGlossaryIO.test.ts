@@ -113,3 +113,34 @@ describe('debate glossary file IO (t/1530)', () => {
     });
   });
 });
+
+describe('the audit stamp is stamped by main, not taken from the renderer (t/1565)', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'glossary-audit-')); });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+  const T1 = '2026-12-08T10:00:00.000Z';
+  const T2 = '2026-12-08T11:00:00.000Z';
+
+  it('overwrites a forged approved_by and updated_at on a new entry', () => {
+    saveGlossaryFile(dir, ID, glossary([entry({ approved_by: 'someone-else', updated_at: '2001-01-01T00:00:00.000Z' })]), '', TURNS, { now: T1 });
+    const saved = loadGlossaryFile(dir, ID).glossary.entries[0];
+    expect(saved.approved_by).toBe('desktop-admin');
+    expect(saved.updated_at).toBe(T1);
+  });
+
+  it('fills updated_at when the renderer omits it', () => {
+    const e = entry();
+    delete (e as Partial<DebateGlossaryEntry>).updated_at;
+    saveGlossaryFile(dir, ID, glossary([e]), '', TURNS, { now: T1 });
+    expect(loadGlossaryFile(dir, ID).glossary.entries[0].updated_at).toBe(T1);
+  });
+
+  it('keeps the earlier stamp on an unchanged entry (even if the renderer forges a new one) and restamps a changed one', () => {
+    const first = saveGlossaryFile(dir, ID, glossary([entry(), entry({ id: 'g-other', term: 'other' })]), '', TURNS, { now: T1, actor: 'first-admin' });
+    const forged = glossary([entry({ approved_by: 'forged', updated_at: T2 }), entry({ id: 'g-other', term: 'other', definition: 'Changed.' })]);
+    saveGlossaryFile(dir, ID, forged, first.version, TURNS, { now: T2, actor: 'second-admin' });
+    const [kept, changed] = loadGlossaryFile(dir, ID).glossary.entries;
+    expect(kept).toMatchObject({ approved_by: 'first-admin', updated_at: T1 });
+    expect(changed).toMatchObject({ approved_by: 'second-admin', updated_at: T2, definition: 'Changed.' });
+  });
+});

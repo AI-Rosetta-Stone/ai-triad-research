@@ -18,6 +18,7 @@ import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { renameSyncWithRetry } from '../../../lib/debate/persistence.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
 import { validateDebateGlossary } from '../../../lib/debate/debateGlossary.js';
+import { DESKTOP_ADMIN_ACTOR, stampDesktopAudit } from './glossaryAudit.js';
 import type { DebateGlossary, LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes.js';
 
 const LOCATION = 'debateGlossaryIO';
@@ -75,20 +76,41 @@ export function loadGlossaryFile(dir: string, debateId: string): LoadedDebateGlo
   }
 }
 
-/** Validate, check `baseVersion` against the file on disk, write atomically. A mismatch means
- *  another window saved since this one loaded: refuse so the caller reloads (HLD §4a condition 8). */
+/** An entry the renderer sent without updated_at gets the time now before validation, like the server's PUT:
+ *  the stamp is the main process's, so the renderer need not (and cannot usefully) send one. */
+function fillUpdatedAt(g: unknown, nowIso: string): unknown {
+  const entries = (g as { entries?: unknown } | null)?.entries;
+  if (!Array.isArray(entries)) return g;
+  return {
+    ...(g as object),
+    entries: entries.map((e) => (typeof e === 'object' && e !== null && (e as { updated_at?: unknown }).updated_at === undefined ? { ...e, updated_at: nowIso } : e)),
+  };
+}
+
+export interface SaveGlossaryOptions {
+  /** Test seam: the time stamped on new and changed entries (ISO). */
+  now?: string;
+  /** Test seam: who approved (default: the local desktop admin). */
+  actor?: string;
+}
+
+/** Validate, stamp who and when (main's, never the renderer's), check `baseVersion` against the file on disk,
+ *  write atomically. A mismatch means another window saved since this one loaded: refuse so the caller
+ *  reloads (HLD §4a condition 8). */
 export function saveGlossaryFile(
   dir: string,
   debateId: string,
   glossary: unknown,
   baseVersion: string,
   transcriptLength: number,
+  opts: SaveGlossaryOptions = {},
 ): SavedDebateGlossary {
   const fileName = glossaryFileName(debateId);
-  const clean = checkDebateGlossary(glossary, debateId, transcriptLength);
-  const text = JSON.stringify(clean, null, 2);
+  const nowIso = opts.now ?? new Date().toISOString();
+  const clean = checkDebateGlossary(fillUpdatedAt(glossary, nowIso), debateId, transcriptLength);
   const filePath = path.join(dir, fileName);
-  const current = fs.existsSync(filePath) ? versionOf(fs.readFileSync(filePath, 'utf-8')) : '';
+  const currentText = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf-8') : null;
+  const current = currentText === null ? '' : versionOf(currentText);
   if (current !== baseVersion) {
     throw new ActionableError({
       goal: 'Save the debate glossary',
@@ -97,6 +119,8 @@ export function saveGlossaryFile(
       nextSteps: ['Reload the glossary, reapply your edit and save again'],
     });
   }
+  const previous = currentText === null ? null : loadGlossaryFile(dir, debateId).glossary;
+  const text = JSON.stringify(stampDesktopAudit(previous, clean, opts.actor ?? DESKTOP_ADMIN_ACTOR, nowIso), null, 2);
   fs.mkdirSync(dir, { recursive: true });
   const tmpPath = `${filePath}.tmp`;
   fs.writeFileSync(tmpPath, text, 'utf-8');
