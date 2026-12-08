@@ -22,11 +22,11 @@ export const debateStoreGlossary: GlossaryStore = {
     if (version === 0 && file.entries.length === 0) return null;
     return { glossary: file as DebateGlossary, version: String(version) };
   },
-  async write(debateId, glossary, baseVersion, turnCount) {
+  async write(debateId, glossary, baseVersion, turnCount, allowNonEntityLinks) {
     const expectedVersion = baseVersion === null ? 0 : Number(baseVersion);
     if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { ok: false, reason: 'conflict' };
     try {
-      const { newVersion } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? GLOSSARY_OPERATOR_ACTOR, turnCount });
+      const { newVersion } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? GLOSSARY_OPERATOR_ACTOR, turnCount, allowNonEntityLinks: allowNonEntityLinks === true });
       const stamped = await loadDebateGlossary(debateId, { forAdmin: true }); // the file the store stamped and wrote
       return { ok: true, version: String(newVersion), glossary: stamped as DebateGlossary };
     } catch (err) {

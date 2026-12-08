@@ -47,10 +47,12 @@ const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: vi.
 let stored: { glossary: DebateGlossary; version: string } | null = null;
 let writes = 0;
 let lastWrite: DebateGlossary | null = null;
+let lastAllow: boolean | undefined;
 let nextVersion = 1;
 const store: GlossaryStore = {
   async read() { return stored; },
-  async write(debateId, glossary, baseVersion) {
+  async write(debateId, glossary, baseVersion, _turns, allowNonEntityLinks) {
+    lastAllow = allowNonEntityLinks;
     if ((stored?.version ?? null) !== baseVersion) return { ok: false, reason: 'conflict' };
     writes++; lastWrite = glossary;
     // The real store stamps with glossaryFile.stampAudit (t/1562: the one stamp); the fake uses the same function.
@@ -547,6 +549,16 @@ describe('glossary links (t/1621, t/1616 HLD §5 and §10)', () => {
       entities['ent-467'] = 'approved';
       expect((await put([linked({ kind: 'entity', id: 'ent-467' }, { entity_ref: 'ent-467' })])).status).toBe(200);
       expect((await put([entry({ id: 'g-old', term: 'old', aliases: [], kind: 'entity', definition: undefined, entity_ref: 'ent-467' })], 'v1')).status).toBe(200);
+    });
+
+    it('the route hands the SAME per-request flag value to the store (allowNonEntityLinks), on and off (t/1641)', async () => {
+      entities['ent-467'] = 'approved';
+      cfg().linkKinds = false;
+      expect((await put([linked({ kind: 'entity', id: 'ent-467' }, { entity_ref: 'ent-467' })])).status).toBe(200);
+      expect(lastAllow).toBe(false);
+      cfg().linkKinds = true;
+      expect((await put([linked(ORG)], 'v1')).status).toBe(200);
+      expect(lastAllow).toBe(true);
     });
 
     it('turning the flag on takes effect on the next request with no restart', async () => {

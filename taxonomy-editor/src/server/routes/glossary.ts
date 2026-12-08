@@ -43,7 +43,7 @@ const DEBATE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 /** What ServerStorage's (dir, id) glossary helper (t/1528) must offer; `version` is the opaque value baseVersion carries. */
 export interface GlossaryStore {
   read(debateId: string, forAdmin: boolean): Promise<{ glossary: DebateGlossary; version: string } | null>;
-  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number): Promise<{ ok: true; version: string; glossary: DebateGlossary } | { ok: false; reason: 'conflict' }>;
+  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number, allowNonEntityLinks?: boolean): Promise<{ ok: true; version: string; glossary: DebateGlossary } | { ok: false; reason: 'conflict' }>;
 }
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
@@ -240,12 +240,12 @@ function readPutPayload(res: ServerResponse, body: unknown): PutPayload | null {
 }
 
 /** The entries that passed the validator and the entity-ref check, or null after the 400/404 has been written. */
-async function checkedEntries(res: ServerResponse, d: Deps, id: string, payload: PutPayload, previous: readonly DebateGlossaryEntry[]): Promise<DebateGlossaryEntry[] | null> {
+async function checkedEntries(res: ServerResponse, d: Deps, id: string, payload: PutPayload, previous: readonly DebateGlossaryEntry[], linkKindsEnabled: boolean): Promise<DebateGlossaryEntry[] | null> {
   const turns = await d.transcriptLength(id);
   if (turns === null) { error(res, 'Debate not found', 404); return null; }
   const checked = validateGlossaryEntries(payload.entries, turns);
   if (!checked.ok) return bodyError(res, `${checked.problem.field} ${checked.problem.message}`, checked.problem.field);
-  const badLink = await checkGlossaryLinks(checked.entries, { entityState: d.entityState, readers: d.linkReaders, previous });
+  const badLink = await checkGlossaryLinks(checked.entries, { entityState: d.entityState, readers: d.linkReaders, previous, linkKindsEnabled });
   if (badLink) { error(res, `${badLink.field} ${badLink.message}`, 400, undefined, { field: badLink.field, ...(badLink.code ? { code: badLink.code } : {}) }); return null; }
   return checked.entries;
 }
@@ -257,11 +257,13 @@ async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, b
   const payload = id === null ? null : readPutPayload(res, body);
   if (id === null || payload === null) return;
   try {
+    // glossary.linkKinds is read ONCE per request: the same value drives the route's check and the store's validator (t/1641).
+    const linkKinds = getConfig().glossary.linkKinds;
     const existing = await d.store.read(id, true);
-    const entries = await checkedEntries(res, d, id, payload, existing?.glossary.entries ?? []);
+    const entries = await checkedEntries(res, d, id, payload, existing?.glossary.entries ?? [], linkKinds);
     if (entries === null) return;
     // The STORE stamps approved_by/updated_at (glossaryFile.stampAudit, the one stamp, which Community's PUT shares); the route passes the checked entries on untouched.
-    const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries }, payload.baseVersion);
+    const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries }, payload.baseVersion, undefined, linkKinds);
     if (!written.ok) { error(res, 'The glossary changed since you loaded it; reload and apply your edit again', 409, undefined, { code: 'version_conflict' }); return; }
     const { added, changed, removed } = countChanges(existing?.glossary.entries ?? [], written.glossary.entries);
     log.api.info({ component: 'glossary', op: 'put', debateId: id.slice(0, 64), entries: written.glossary.entries.length, added, changed, removed }, 'Glossary saved by an admin');
