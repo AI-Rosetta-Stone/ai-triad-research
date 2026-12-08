@@ -63,6 +63,18 @@ describe('community debates', () => {
     await act(async () => { await save([entry('g-a', 'alpha')]); });
     expect(bridge.saveDebateGlossary).toHaveBeenCalledWith('d1', expect.anything(), '3', undefined);
   });
+  it('a community flag that changes between renders is used by the next save (saveAdmin deps)', async () => {
+    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: '5' });
+    bridge.loadDebateGlossary.mockResolvedValue({ admin: { schema_version: 1, debate_id: 'd1', entries: [] }, version: '', generated: [] });
+    let save!: (e: DebateGlossaryEntry[]) => Promise<string>;
+    const Grab = () => { save = useGlossary()!.saveAdmin; return null; };
+    const { rerender } = render(<GlossaryProvider debateId="d1" generated={[]} community={false}><Grab /></GlossaryProvider>);
+    await act(async () => { await Promise.resolve(); });
+    rerender(<GlossaryProvider debateId="d1" generated={[]} community><Grab /></GlossaryProvider>);
+    await act(async () => { await Promise.resolve(); });
+    await act(async () => { await save([entry('g-a', 'alpha')]); });
+    expect(bridge.saveDebateGlossary).toHaveBeenLastCalledWith('d1', expect.anything(), expect.anything(), { community: true });
+  });
   it('asks the bridge for the community read', async () => {
     bridge.loadDebateGlossary.mockResolvedValue({ admin: { schema_version: 1, debate_id: 'd1', entries: [] }, version: '' });
     render(view(true));
