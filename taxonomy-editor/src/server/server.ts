@@ -74,6 +74,7 @@ import { json, error, param, query, createRouter, withEndpointTimeout, normalize
 import { computeIsPublicPath } from './publicPaths.js';
 import { resolveAllowedOrigins, corsOriginFor, resolveBindHost, isNonLoopbackDevBind, enforceCrossOriginMutationGuard, isWebSocketOriginAllowed } from './networkSecurity.js';
 import { parseCookies } from './httpCookies.js';
+import { webSocketAuthVerdict } from './wsAuth.js';
 import { registerAllRoutes } from './routes/all.js';
 import { invalidateConflictsCache, warmConflictsCache } from './routes/conflicts.js';
 import { handleAnonAuthEndpoints } from './anonAuthEndpoints.js';
@@ -897,27 +898,15 @@ async function broadcastTaxonomyUpdate(
 }
 
 function isWebSocketAuthorized(req: http.IncomingMessage): boolean {
-  if (process.env.AUTH_DISABLED === '1') return true;
-
   // S-WS-AUTH: principalName sourced via getWebSocketUserId (single header-read path
-  // shared with the /ws/events registration handler — t/2443 condition 3).
-  const principalName = getWebSocketUserId(req) ?? '';
-  const idp = AZURE_AUTH_ENABLED
-    ? (req.headers['x-ms-client-principal-idp'] as string) || ''
-    : '';
-  const authOptional = process.env.AUTH_OPTIONAL === '1';
-
-  if (authOptional) {
-    if (principalName) return true;
-    const cookies = parseCookies(req);
-    return cookies.get('auth_anonymous') === '1';
-  }
-
-  if (getAuthorizedUsers()) {
-    return !!principalName && isUserAuthorized(principalName, idp);
-  }
-
-  return true;
+  // shared with the /ws/events registration handler — t/2443 condition 3). The decision itself is wsAuth.ts (t/1650).
+  return webSocketAuthVerdict(req, {
+    env: process.env,
+    principalName: getWebSocketUserId(req),
+    idp: AZURE_AUTH_ENABLED ? (req.headers['x-ms-client-principal-idp'] as string) || '' : '',
+    hasAllowlist: !!getAuthorizedUsers(),
+    isUserAuthorized,
+  }) === 'allowed';
 }
 
 // L6 (t/720): the terminal WS spawns a server-side shell, so restrict it to
