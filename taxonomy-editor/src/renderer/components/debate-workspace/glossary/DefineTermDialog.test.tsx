@@ -28,7 +28,7 @@ const turnTexts = [{ turn: 30, text: 'the merged design is good' }, { turn: 35, 
 
 beforeEach(() => {
   Object.values(bridge).forEach(f => f.mockReset());
-  bridge.loadDebateGlossary.mockResolvedValue({ admin: null, version: 3 });
+  bridge.loadDebateGlossary.mockResolvedValue({ admin: null, version: 'v3' });
   bridge.findSimilarEntities.mockResolvedValue([]);
 });
 
@@ -82,10 +82,10 @@ describe('editorLogic', () => {
 describe('DefineTermDialog', () => {
   it('preselects the best entity and saves it as kind entity', async () => {
     bridge.findSimilarEntities.mockResolvedValue([
-      { ref: 'ent-467', name: 'California Privacy Protection Agency', type: 'Organization', description: 'The state agency.', score: 0.91 },
+      { ref: 'ent-467', name: 'California Privacy Protection Agency', type: 'Organization', description: 'The state agency.', score: 0.91, best: true },
       { ref: 'ent-9', name: 'Other', type: 'Organization', description: 'x', score: 0.7 },
     ]);
-    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 4 });
+    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v4' });
     const { onDone, onClose } = open('California Privacy Protection Agency');
     const radio = await screen.findByRole('radio', { name: /California Privacy Protection Agency/ });
     await waitFor(() => expect(radio).toBeChecked());
@@ -93,14 +93,14 @@ describe('DefineTermDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const [id, glossary, base] = bridge.saveDebateGlossary.mock.calls[0];
-    expect(id).toBe('d1'); expect(base).toBe(3);
+    expect(id).toBe('d1'); expect(base).toBe('v3');
     expect(glossary.entries[0]).toMatchObject({ kind: 'entity', entity_ref: 'ent-467', origin: 'admin' });
     expect(onDone.mock.calls[0][0]).toContain('Defined');
   });
 
   it('offers Draft with AI when no entity passes, and marks a kept draft drafted_by_ai', async () => {
     bridge.draftGlossaryDefinition.mockResolvedValue({ definition: 'A shared plan.', source_turns: [22, 30], model: 'm', prompt_version: 'v1' });
-    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 4 });
+    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v4' });
     const { onClose } = open('the merged design');
     expect(await screen.findByText('No similar entity found.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Write a definition instead' }));
@@ -151,7 +151,7 @@ describe('DefineTermDialog', () => {
   });
 
   it('hides a generated term by saving a suppressed admin entry', async () => {
-    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 4 });
+    bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v4' });
     const { onClose } = open('the merged design', { existing: gen, generated: [gen] });
     await userEvent.click(screen.getByRole('button', { name: 'Hide this term' }));
     expect(screen.getByText('Readers will no longer see a popup for this term.')).toBeInTheDocument();

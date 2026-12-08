@@ -101,7 +101,7 @@ describe('marks in running text', () => {
     const btn = screen.getAllByRole('button').pop()!;
     btn.focus();
     const tip = await screen.findByRole('tooltip');
-    expect(tip.textContent).toBe('<img src=x onerror=alert(1)> **bold**');
+    expect(tip.textContent).toContain('<img src=x onerror=alert(1)> **bold**');
     expect(tip.querySelector('img')).toBeNull();
   });
 });

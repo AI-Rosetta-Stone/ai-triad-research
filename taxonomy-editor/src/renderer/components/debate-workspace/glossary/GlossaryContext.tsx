@@ -17,12 +17,12 @@ export interface GlossaryState {
   /** The admin layer as stored, including suppressed entries (the Terms list and the editor work on it). */
   admin: DebateGlossaryEntry[];
   generated: DebateGlossaryEntry[];
-  version: number;
+  version: string;
   debateId: string;
   community: boolean;
   reload: () => Promise<void>;
   /** Replace the admin layer's entries. Resolves to the new version; rejects with the bridge's typed error. */
-  saveAdmin: (entries: DebateGlossaryEntry[]) => Promise<number>;
+  saveAdmin: (entries: DebateGlossaryEntry[]) => Promise<string>;
 }
 
 const EMPTY: DebateGlossaryEntry[] = [];
@@ -43,7 +43,7 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
   children: ReactNode;
 }) {
   const [admin, setAdmin] = useState<DebateGlossaryEntry[]>(EMPTY);
-  const [version, setVersion] = useState(0);
+  const [version, setVersion] = useState('');
 
   const reload = useCallback(async () => {
     if (!debateId) return;
@@ -64,7 +64,7 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
     }
   }, [debateId, community]);
 
-  useEffect(() => { setAdmin(EMPTY); setVersion(0); void reload(); }, [reload]);
+  useEffect(() => { setAdmin(EMPTY); setVersion(''); void reload(); }, [reload]);
 
   const saveAdmin = useCallback(async (entries: DebateGlossaryEntry[]) => {
     const bridge = glossaryBridge();

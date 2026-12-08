@@ -36,8 +36,9 @@ export function useTermSearch(bridge: GlossaryBridge | null, term: string, skipA
       if (mine !== seq.current) return;
       setCandidates(items);
       setSearch({ kind: 'done' });
-      if (!choseByHand.current && items.length > 0) {
-        setForm(f => (items.some(i => i.ref === f.entityRef) ? f : { ...f, choice: 'entity', entityRef: items[0].ref }));
+      const best = items.find(i => i.best);
+      if (!choseByHand.current && best) {
+        setForm(f => (items.some(i => i.ref === f.entityRef) ? f : { ...f, choice: 'entity', entityRef: best.ref }));
       }
     } catch (err) {
       const e = asError(err);

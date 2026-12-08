@@ -14,7 +14,7 @@ import { TermsListDialog, termRows } from './TermsListDialog';
 import type { DebateGlossaryEntry } from './types';
 import './glossary.css';
 
-interface Actions { openTerms: () => void; count: number; isAdmin: boolean }
+interface Actions { openTerms: () => void; openEditor: (entry: DebateGlossaryEntry) => void; count: number; isAdmin: boolean }
 const ActionsContext = createContext<Actions | null>(null);
 
 type Editor = { term: string; existing?: DebateGlossaryEntry } | null;
@@ -84,7 +84,8 @@ function GlossaryHost({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const openTerms = useCallback(() => setTerms(true), []);
-  const actions = useMemo<Actions>(() => ({ openTerms, count: glossary ? termRows(glossary.generated, glossary.admin).length : 0, isAdmin }), [openTerms, glossary, isAdmin]);
+  const openEditor = useCallback((e: DebateGlossaryEntry) => setEditor({ term: e.term, existing: e }), []);
+  const actions = useMemo<Actions>(() => ({ openTerms, openEditor, count: glossary ? termRows(glossary.generated, glossary.admin).length : 0, isAdmin }), [openTerms, openEditor, glossary, isAdmin]);
 
   return (
     <ActionsContext.Provider value={actions}>
@@ -112,6 +113,8 @@ function GlossaryHost({ children }: { children: ReactNode }) {
     </ActionsContext.Provider>
   );
 }
+
+export function useGlossaryActions(): Actions | null { return useContext(ActionsContext); }
 
 /** The action bar's 'Terms' button (admin only), with the count as a muted number. */
 export function GlossaryTermsButton() {

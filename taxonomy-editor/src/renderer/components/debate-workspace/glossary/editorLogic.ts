@@ -106,10 +106,12 @@ export type SaveFailure =
 
 /** Map a bridge error (typed `.status`, `.field`) to the spec's §5.3 outcomes. */
 export function mapSaveError(err: unknown): SaveFailure {
-  const e = err as { status?: number; field?: string; message?: string };
-  if (e?.status === 409) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
-  if (e?.status === 403) return { kind: 'forbidden', message: 'You no longer have permission to edit this glossary.' };
-  if (e?.status === 400) {
+  const e = err as { status?: number; httpStatus?: number; field?: string; message?: string };
+  const status = e?.status ?? e?.httpStatus;
+  // The desktop signals a version mismatch with an ActionableError, not a status.
+  if (status === 409 || /changed since it was loaded/i.test(e?.message ?? '')) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
+  if (status === 403) return { kind: 'forbidden', message: 'You no longer have permission to edit this glossary.' };
+  if (status === 400) {
     const msg = e.message?.trim();
     return { kind: 'field', field: e.field ?? '', message: msg || "The server refused this entry." };
   }
