@@ -109,3 +109,11 @@ describe('marks in running text', () => {
     expect(tip.querySelector('img')).toBeNull();
   });
 });
+
+describe('GlossaryTermView edge spaces (t/1609)', () => {
+  it('keeps the spaces at the edges of a clipped term outside the trigger', () => {
+    const { container } = render(<GlossaryProvider debateId="d1" generated={[E]} community={false}><p>The<GlossaryTermView entryId="g-merged-design"> merged </GlossaryTermView>design</p></GlossaryProvider>);
+    expect(container.querySelector('p')?.textContent).toBe('The merged design');
+    expect(screen.getByRole('button', { name: 'merged' }).textContent).toBe('merged');
+  });
+});
