@@ -26,7 +26,7 @@ import { glossaryPriceFrom, productionPriceSources, type GlossaryPrice, type Glo
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
-import { debateStoreGlossary } from './glossaryStoreAdapter.js';
+import { debateStoreGlossary, GLOSSARY_OPERATOR_ACTOR } from './glossaryStoreAdapter.js';
 import { draftViaSharedPass } from '../ai/glossaryDraftPass.js';
 import * as fileIO from '../storage/fileIO.js';
 import {
@@ -167,7 +167,7 @@ function resolveDeps(deps: GlossaryRouteDeps): Deps {
   };
 }
 
-const adminId = (): string => getStableId() ?? 'operator';
+const adminId = (): string => getStableId() ?? GLOSSARY_OPERATOR_ACTOR;
 const bodyError = (res: ServerResponse, message: string, field: string, status = 400): null => { error(res, message, status, undefined, { field }); return null; };
 
 type PutPayload = { baseVersion: string | null; entries: unknown };
@@ -269,20 +269,30 @@ async function reserveDraft(d: Deps, res: ServerResponse): Promise<Admitted | nu
 }
 
 /** What the call really cost; the estimate when the price cannot be read now (the reservation then stands as the charge). */
-async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: number): Promise<number> {
-  try { return await d.draftPrice.costMicroUsd(usage); } catch (err) {
+async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: number, servedModel?: string): Promise<number> {
+  try { return await d.draftPrice.costMicroUsd(usage, servedModel); } catch (err) {
     log.api.warn({ component: 'glossary', reason: 'cost_unreadable', err: String(err).slice(0, 200) }, 'Glossary draft: the price could not be read to settle; keeping the reserved estimate as the charge');
     return fallback;
   }
 }
 
+/** Settle the reservation with what the call really cost and record that SETTLED amount on the flight recorder, as an ai.call_by_usage
+ *  event for synthesis.glossary, so the exact spend survives the 2-day glossary-draft-spend day file (t/1561, SO p/59#312). A BYOK draft
+ *  is recorded too (byok: true; it was not reserved, so nothing is settled). */
+async function settleAndRecord(d: Deps, admitted: Admitted | null, usage: GlossaryTokenUsage, servedModel: string | undefined, outcome: 'ok' | 'unusable'): Promise<void> {
+  const microUsd = await actualMicroUsd(d, usage, admitted?.reservation.estimateMicroUsd ?? 0, servedModel);
+  if (admitted) await settleGlossaryDraft(admitted.reservation, microUsd);
+  getGlobalRecorder()?.record({
+    type: 'ai.call_by_usage', component: 'glossary', level: 'info', message: 'generateTextByUsage settled: synthesis.glossary',
+    data: { usageId: 'synthesis.glossary', model: servedModel, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, microUsd, outcome, byok: admitted === null },
+  });
+}
+
 /** The pass found no usable draft: charge what any model call cost (nothing when none was made), then answer 502. */
-async function unusableDraft(d: Deps, res: ServerResponse, admitted: Admitted | null, usage: GlossaryTokenUsage): Promise<null> {
+async function unusableDraft(d: Deps, res: ServerResponse, admitted: Admitted | null, usage: GlossaryTokenUsage, servedModel?: string): Promise<null> {
   const called = usage.inputTokens + usage.outputTokens > 0;
-  if (admitted) {
-    if (called) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, usage, admitted.reservation.estimateMicroUsd));
-    else await settleGlossaryDraft(admitted.reservation, 0, true);
-  }
+  if (admitted && !called) await settleGlossaryDraft(admitted.reservation, 0, true);
+  if (called) await settleAndRecord(d, admitted, usage, servedModel, 'unusable');
   log.api.warn({ component: 'glossary', reason: 'draft_unusable', called }, 'Glossary AI draft produced nothing usable');
   error(res, 'The AI draft was not usable; try again or write the definition yourself', 502, undefined, { code: 'glossary_draft_unusable' });
   return null;
@@ -294,13 +304,13 @@ async function runDraft(d: Deps, res: ServerResponse, id: string, request: Draft
   try {
     result = await d.draftTerm({ debateId: id, term: request.term, turns: request.turns, ...(request.apiKey ? { apiKey: request.apiKey } : {}) });
   } catch (err) {
-    const unusable = (err as { draftUnusable?: boolean; usage?: GlossaryTokenUsage }).draftUnusable ? (err as { usage: GlossaryTokenUsage }).usage : null;
-    if (unusable) return unusableDraft(d, res, admitted, unusable);
+    const flagged = err as { draftUnusable?: boolean; usage?: GlossaryTokenUsage; servedModel?: string };
+    if (flagged.draftUnusable && flagged.usage) return unusableDraft(d, res, admitted, flagged.usage, flagged.servedModel);
     log.api.warn({ component: 'glossary', op: 'draft', err: String(err).slice(0, 200) }, 'Glossary AI pass failed; releasing the reservation');
     if (admitted) await settleGlossaryDraft(admitted.reservation, 0, true);
     throw err;
   }
-  if (admitted) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, result.usage, admitted.reservation.estimateMicroUsd));
+  await settleAndRecord(d, admitted, result.usage, result.model, 'ok');
   const bad = definitionProblem(result.definition);
   if (!bad) return result;
   log.api.warn({ component: 'glossary', reason: 'draft_rejected', why: bad }, 'Glossary AI draft rejected: the model output is not an acceptable definition');

@@ -11,6 +11,10 @@ import { log } from '../logger.js';
 import type { GlossaryStore } from './glossary.js';
 import type { DebateGlossary } from './glossaryValidation.js';
 
+/** The actor recorded when there is no signed-in admin (the local operator, auth disabled). The store refuses an empty actor, so
+ *  the adapter must never pass ''. The route stamps the same id (t/1562). */
+export const GLOSSARY_OPERATOR_ACTOR = 'operator';
+
 export const debateStoreGlossary: GlossaryStore = {
   async read(debateId, forAdmin) {
     const file = await loadDebateGlossary(debateId, { forAdmin });
@@ -22,7 +26,7 @@ export const debateStoreGlossary: GlossaryStore = {
     const expectedVersion = baseVersion === null ? 0 : Number(baseVersion);
     if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { ok: false, reason: 'conflict' };
     try {
-      const { newVersion } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? '', turnCount });
+      const { newVersion } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? GLOSSARY_OPERATOR_ACTOR, turnCount });
       return { ok: true, version: String(newVersion) };
     } catch (err) {
       if ((err as { code?: string }).code === 'version_conflict') {

@@ -44,6 +44,21 @@ describe('glossaryPriceFrom (t/1529, p/16#833)', () => {
     expect(await glossaryPriceFrom(sources).costMicroUsd({ inputTokens: 1000, outputTokens: 100 })).toBe(1125);
   });
 
+  it('settles at the model that ANSWERED when it is priced (a failover to a pricier model must not slip under the cap), t/1562', async () => {
+    current = { models: [{ id: 'gemini-3.6-flash', apiModelId: 'gemini-3.6-flash', backend: 'gemini' }, { id: 'big-model', apiModelId: 'big-model', backend: 'gemini' }],
+      pricing: { 'gemini-3.6-flash': { inputPer1M: 0.75, outputPer1M: 3.75, cachedInputPer1M: 0.075 }, 'big-model': { inputPer1M: 7.5, outputPer1M: 37.5, cachedInputPer1M: 0.75 } } } as unknown as ModelRegistry;
+    const usage = { inputTokens: 1000, outputTokens: 100 };
+    const price = glossaryPriceFrom(sources);
+    expect(await price.costMicroUsd(usage, 'gemini-3.6-flash')).toBe(1125);
+    expect(await price.costMicroUsd(usage, 'big-model')).toBe(11250); // ten times the usage id's model
+    expect(await price.costMicroUsd(usage)).toBe(1125); // no served model reported: the usage id's model
+  });
+
+  it('a served model with no price settles at the usage id model price instead of failing the draft', async () => {
+    current = registryAt(0.75, 3.75);
+    expect(await glossaryPriceFrom(sources).costMicroUsd({ inputTokens: 1000, outputTokens: 100 }, 'mystery-model')).toBe(1125);
+  });
+
   it('a model with no price in the registry is a refusal, never $0 (503 GLOSSARY_UNAVAILABLE)', async () => {
     current = { models: [{ id: 'gemini-3.6-flash', apiModelId: 'gemini-3.6-flash', backend: 'gemini' }], pricing: {} } as unknown as ModelRegistry;
     await expect(glossaryPriceFrom(sources).estimateMicroUsd(estimate)).rejects.toMatchObject({ glossaryUnavailable: 'The glossary draft price' });
