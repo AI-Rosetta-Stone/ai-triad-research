@@ -76,7 +76,7 @@ describe('DebateTermsSection', () => {
   });
 
   it('groups a linked entity by its registry type and names the row for the entity', async () => {
-    bridge.entityInfo.mockResolvedValue({ name: 'Alpha Institute', type: 'organization' });
+    bridge.entityInfo.mockResolvedValue({ name: 'Alpha Institute', type: 'institution' });
     render(view([E('g-a', 'alpha', { kind: 'entity', entity_ref: 'ent-1', definition: undefined })]));
     await settle();
     expect(screen.getByRole('heading', { level: 3, name: /Organizations/ })).toBeInTheDocument();
@@ -93,6 +93,29 @@ describe('DebateTermsSection', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Looking for organizations and people…');
     await act(async () => { done(null); await Promise.resolve(); });
     expect(screen.queryByText(/Looking for organizations/)).toBeNull();
+  });
+
+  describe('group size and the filter', () => {
+    const rowsNow = () => document.querySelectorAll('.terms-row:not(.terms-header)').length;
+    const n = (count: number) => Array.from({ length: count }, (_, i) => E(`g-${i}`, `term${String(i).padStart(2, '0')}`));
+    it('a group of exactly 10 rows shows no Show all; 11 shows ten and Show all 11', async () => {
+      const { unmount } = render(view(n(10)));
+      await settle();
+      expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
+      unmount();
+      render(view(n(11)));
+      await settle();
+      expect(rowsNow()).toBe(10);
+      expect(screen.getByRole('button', { name: 'Show all 11' })).toBeInTheDocument();
+    });
+    it('filtering opens a collapsed group: 13 matches all show, with no Show all', async () => {
+      render(view(n(13)));
+      await settle();
+      expect(rowsNow()).toBe(10);
+      fireEvent.change(screen.getByRole('textbox', { name: 'Filter terms' }), { target: { value: 'term' } });
+      expect(rowsNow()).toBe(13);
+      expect(screen.queryByRole('button', { name: /Show all|Show fewer/ })).toBeNull();
+    });
   });
 
   describe('a long list', () => {

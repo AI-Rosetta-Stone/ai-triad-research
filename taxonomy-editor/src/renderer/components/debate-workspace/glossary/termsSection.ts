@@ -30,7 +30,9 @@ export interface TermRow {
 export function groupOf(entry: DebateGlossaryEntry, info: EntityInfo | undefined): TermGroup {
   if (entry.kind !== 'entity') return 'coined';
   const t = info?.type.toLowerCase();
-  if (t === 'organization' || t === 'organisation') return 'organizations';
+  // The registry's EntityType is 'person' | 'artifact' | 'event' | 'legislation' | 'institution' (lib/entities/types.ts): an institution is an organization;
+  // legislation, event and artifact are Other entities.
+  if (t === 'institution' || t === 'organization' || t === 'organisation') return 'organizations';
   if (t === 'person') return 'people';
   return 'other';
 }

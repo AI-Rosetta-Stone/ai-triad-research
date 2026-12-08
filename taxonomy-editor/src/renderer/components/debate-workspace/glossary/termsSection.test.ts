@@ -35,19 +35,19 @@ describe('buildTermRows', () => {
   });
   it('an entity-linked entry is one row named for the entity, with the debate wording as "as"', () => {
     const entry = e('g-cppa', 'the CPPA', { kind: 'entity', entity_ref: 'ent-1', definition: undefined });
-    const [r] = buildTermRows([entry], texts, new Map([['ent-1', { name: 'California Privacy Protection Agency', type: 'organization' }]]));
+    const [r] = buildTermRows([entry], texts, new Map([['ent-1', { name: 'California Privacy Protection Agency', type: 'institution' }]]));
     expect([r.name, r.asTerm, r.group]).toEqual(['California Privacy Protection Agency', 'the CPPA', 'organizations']);
   });
   it('no "as" when the debate used the entity\'s own name', () => {
     const entry = e('g-m', 'METR', { kind: 'entity', entity_ref: 'ent-2' });
-    const [r] = buildTermRows([entry], texts, new Map([['ent-2', { name: 'METR', type: 'organization' }]]));
+    const [r] = buildTermRows([entry], texts, new Map([['ent-2', { name: 'METR', type: 'institution' }]]));
     expect(r.asTerm).toBeNull();
   });
 });
 
 describe('groups', () => {
   it('orders coined, organizations, people, other, and leaves an empty group out', () => {
-    const info = new Map([['o', { name: 'O', type: 'organization' }], ['p', { name: 'P', type: 'person' }], ['l', { name: 'L', type: 'law' }]]);
+    const info = new Map([['o', { name: 'O', type: 'institution' }], ['p', { name: 'P', type: 'person' }], ['l', { name: 'L', type: 'legislation' }]]);
     const rows = buildTermRows([
       e('g-l', 'L', { kind: 'entity', entity_ref: 'l' }), e('g-p', 'P', { kind: 'entity', entity_ref: 'p' }), e('g-o', 'O', { kind: 'entity', entity_ref: 'o' }), e('g-t', 'T'),
     ], texts, info);
@@ -66,5 +66,24 @@ describe('filterRows', () => {
     expect(filterRows(rows, 'draft').map(r => r.entry.id)).toEqual(['g-a']);
     expect(filterRows(rows, 'xyz')).toEqual([]);
     expect(filterRows(rows, '  ').length).toBe(2);
+  });
+});
+
+describe('groups and order, pinned (Quality, #6334)', () => {
+  const linked = (type: string) => groupOf(e('g', 'x', { kind: 'entity', entity_ref: 'r' }), { name: 'X', type });
+  it('maps every registry EntityType: institution is Organizations, person People, legislation/event/artifact Other', () => {
+    expect(['institution', 'person', 'legislation', 'event', 'artifact'].map(linked)).toEqual(['organizations', 'people', 'other', 'other', 'other']);
+  });
+  it('an entity the registry could not resolve (info absent) is Other, named for the term', () => {
+    const [r] = buildTermRows([e('g-x', 'METR', { kind: 'entity', entity_ref: 'ent-9' })], texts, new Map());
+    expect([r.group, r.name, r.asTerm]).toEqual(['other', 'METR', null]);
+  });
+  it('a row with no mention sorts by its stored first turn, after the rows that occur', () => {
+    const rows = buildTermRows([e('g-late', 'zzz', { first_turn: 9 }), e('g-early', 'yyy', { first_turn: 2 }), e('g-m', 'merged design')], texts, new Map());
+    expect(rows.map(r => r.entry.id)).toEqual(['g-m', 'g-early', 'g-late']);
+  });
+  it('ties on the first turn fall back to the name', () => {
+    const rows = buildTermRows([e('g-b', 'beta'), e('g-a', 'alpha')], [{ turn: 1, text: 'alpha and beta together' }], new Map());
+    expect(rows.map(r => r.name)).toEqual(['alpha', 'beta']);
   });
 });
