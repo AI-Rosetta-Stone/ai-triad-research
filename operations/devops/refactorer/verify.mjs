@@ -221,11 +221,36 @@ export function runShell(command, { cwd, timeoutMs, env = process.env, sh = proc
   });
 }
 
-/** The lint command for a file, run from the repo root, or null for an unknown type. */
-export function lintCommandFor(file, listFile) {
+export const ESLINT_CONFIG_NAMES = Object.freeze(['eslint.config.mjs', 'eslint.config.js', 'eslint.config.cjs', 'eslint.config.ts']);
+
+/**
+ * t/1656. The nearest ancestor folder of `file` (repo-relative, posix) that holds an eslint.config.*, walking up and stopping BEFORE the repo root; else null.
+ * Read from the real repo, not a hard-coded package list: a package's own flat config (its complexity baseline path is relative to its own cwd) must lint its files.
+ */
+export function nearestEslintPackage(repoRoot, file, exists = fs.existsSync) {
+  let dir = path.posix.dirname(file.split(path.sep).join('/'));
+  while (dir && dir !== '.' && dir !== '/') {
+    if (ESLINT_CONFIG_NAMES.some((n) => exists(path.join(repoRoot, dir, n)))) return dir;
+    dir = path.posix.dirname(dir);
+  }
+  return null;
+}
+
+/**
+ * The lint command for a file, run from the repo root, or null for an unknown type. A TS file is linted from its nearest package that has an eslint.config.*
+ * (needs `repoRoot`); with none it keeps the taxonomy-editor route and says so with a WARN. Without `repoRoot` it is the taxonomy-editor route (the old behaviour).
+ */
+export function lintCommandFor(file, listFile, repoRoot = null, warn = console.warn) {
   if (isTsFile(file)) {
-    const rel = path.posix.relative('taxonomy-editor', file.split(path.sep).join('/'));
-    return `cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ${rel}`;
+    const posixFile = file.split(path.sep).join('/');
+    let pkg = 'taxonomy-editor';
+    if (repoRoot) {
+      const near = nearestEslintPackage(repoRoot, posixFile);
+      if (near) pkg = near;
+      else warn(`WARN: verify: ${posixFile} is under no folder with an eslint.config.*; linting it with taxonomy-editor's config (the old route), which may not fit it.`);
+    }
+    const rel = path.posix.relative(pkg, posixFile);
+    return `cd ${pkg} && pnpm exec eslint --no-warn-ignored ${rel}`;
   }
   if (isPsFile(file)) return `pwsh -NoProfile -NonInteractive -File operations/devops/Test-PowerShellSyntax.ps1 -PathsFile "${listFile}"`;
   return null;
@@ -324,7 +349,7 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
     let cmd = lint;
     if (cmd === null) {
       if (isPsFile(packet.file)) { listFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't1069-')), 'paths.txt'); fs.writeFileSync(listFile, `${packet.file}\n`); }
-      cmd = lintCommandFor(packet.file, listFile ? listFile.split(path.sep).join('/') : null);
+      cmd = lintCommandFor(packet.file, listFile ? listFile.split(path.sep).join('/') : null, repoRoot);
     }
     const r = await run(cmd, { cwd: repoRoot, timeoutMs });
     if (r.timedOut) lintStatus = 'timeout';

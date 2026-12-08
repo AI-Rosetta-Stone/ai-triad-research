@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { diffStringLiterals, measureTs } from './measure.mjs';
-import { defaultMaxCommandChars, findFunction, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
+import { defaultMaxCommandChars, findFunction, nearestEslintPackage, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -146,6 +146,50 @@ test('lintCommandFor: ESLint from taxonomy-editor for TS (path relative to it), 
   assert.equal(lintCommandFor('taxonomy-editor/src/server/a.ts', null), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored src/server/a.ts');
   assert.match(lintCommandFor('scripts/x/A.ps1', '/tmp/l.txt'), /Test-PowerShellSyntax\.ps1 -PathsFile "\/tmp\/l\.txt"/);
   assert.equal(lintCommandFor('README.md', null), null);
+});
+
+// ---- t/1656: a TS file is linted from its NEAREST package with an eslint.config.* (the complexity baseline path is relative to the package's cwd) ----
+const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+test('t/1656: lib, poviewer, summary-viewer, workflow-app and taxonomy-editor files each route to their own package, path relative to it (read from the real repo)', () => {
+  const none = () => { throw new Error('no WARN expected'); };
+  for (const [file, pkg, rel] of [
+    ['summary-viewer/src/renderer/store/useStore.ts', 'summary-viewer', 'src/renderer/store/useStore.ts'],
+    ['lib/debate/x.ts', 'lib', 'debate/x.ts'],
+    ['poviewer/src/a.ts', 'poviewer', 'src/a.ts'],
+    ['workflow-app/src/b.ts', 'workflow-app', 'src/b.ts'],
+    ['taxonomy-editor/src/server/a.ts', 'taxonomy-editor', 'src/server/a.ts'],
+  ]) assert.equal(lintCommandFor(file, null, REAL_ROOT, none), `cd ${pkg} && pnpm exec eslint --no-warn-ignored ${rel}`, file);
+});
+
+test('t/1656: nearest ancestor wins (nested config), the repo root itself is never a package, none = the taxonomy-editor route with a WARN naming the file; no repoRoot = the old route, silent', () => {
+  const { r, put, done } = scratch();
+  try {
+    put('a/eslint.config.mjs', ''); put('a/b/eslint.config.js', ''); put('a/b/c/d.ts', ''); put('a/x/y.ts', ''); put('eslint.config.mjs', ''); put('top/z.ts', '');
+    assert.equal(nearestEslintPackage(r, 'a/b/c/d.ts'), 'a/b', 'the nearest, not the farthest');
+    assert.equal(nearestEslintPackage(r, 'a/x/y.ts'), 'a');
+    assert.equal(nearestEslintPackage(r, 'top/z.ts'), null, 'a config at the repo root does not count');
+    assert.equal(nearestEslintPackage(r, 'z.ts'), null);
+    for (const n of ['eslint.config.cjs', 'eslint.config.ts']) { put(`q/${n}`, ''); assert.equal(nearestEslintPackage(r, 'q/k/m.ts'), 'q', n); }
+    assert.equal(lintCommandFor('a/b/c/d.ts', null, r, () => { throw new Error('no WARN'); }), 'cd a/b && pnpm exec eslint --no-warn-ignored c/d.ts');
+    const warns = [];
+    assert.equal(lintCommandFor('top/z.ts', null, r, (m) => warns.push(m)), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ../top/z.ts');
+    assert.equal(warns.length, 1); assert.match(warns[0], /^WARN: .*top\/z\.ts.*no folder with an eslint\.config/);
+    const quiet = [];
+    assert.equal(lintCommandFor('top/z.ts', null, null, (m) => quiet.push(m)), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ../top/z.ts');
+    assert.deepEqual(quiet, []);
+  } finally { done(); }
+});
+
+test('t/1656: verifyPacket hands its repoRoot to the router: a summary-viewer packet is linted from summary-viewer', needEslint, async () => {
+  const { r, put, done } = scratch();
+  try {
+    put('summary-viewer/eslint.config.mjs', ''); put('summary-viewer/src/a.ts', tsFn('big', 7));
+    const cmds = [];
+    const run = async (cmd, o) => { cmds.push(cmd); return runShell(cmd.startsWith('cd ') ? 'node -e "process.exit(0)"' : cmd, o); };
+    const res = await V(r, packet({ file: 'summary-viewer/src/a.ts' }), { lint: null, run });
+    assert.ok(cmds.includes('cd summary-viewer && pnpm exec eslint --no-warn-ignored src/a.ts'), cmds.join(' | '));
+    assert.equal(res.line, 'PASS cc=7/10 tests=ok lint=ok');
+  } finally { done(); }
 });
 
 test('PASS: cc at the target, tests ran and passed, lint clean -> one PASS line and no detail', needEslint, async () => {
