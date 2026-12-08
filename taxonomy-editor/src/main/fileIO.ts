@@ -30,6 +30,7 @@ import {
 } from '../../../lib/sourceIndex/evidenceUnion.js';
 import { readLegacyChunkManifest } from './legacyChunkManifest.js';
 import { resolveSourcesRoot } from './sourcesRootResolver.js';
+import { createDataRootResolver, dataRootTrialNote } from './dataRootResolver.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -107,13 +108,13 @@ export function loadDataConfig(): AiTriadConfig {
   return _dataConfigCache;
 }
 
+/** The data root with the worktree fallback (t/1610): cached, the WARN is logged once, when first taken. */
+const currentDataRoot = createDataRootResolver(() => ({
+  env: process.env.AI_TRIAD_DATA_ROOT, configDataRoot: loadDataConfig().data_root, projectRoot: PROJECT_ROOT, isPackaged: IS_PACKAGED,
+}));
+
 function resolveDataPath(subPath: string): string {
-  const config = loadDataConfig();
-  const envRoot = process.env.AI_TRIAD_DATA_ROOT;
-  const dataRoot = envRoot || (path.isAbsolute(config.data_root)
-    ? config.data_root
-    : path.resolve(PROJECT_ROOT, config.data_root));
-  return path.isAbsolute(subPath) ? subPath : path.resolve(dataRoot, subPath);
+  return path.isAbsolute(subPath) ? subPath : path.resolve(currentDataRoot().dataRoot, subPath);
 }
 
 /** Check if data directory exists and has taxonomy files */
@@ -145,17 +146,15 @@ export function getDataRootPath(): string {
  * instead of showing silent-empty panels (t/3296, prevention for t/3290).
  */
 export function validateDataRoot(): void {
-  const config = loadDataConfig();
   const envRoot = process.env.AI_TRIAD_DATA_ROOT;
-  const dataRoot = envRoot
-    ? path.resolve(envRoot)
-    : path.isAbsolute(config.data_root)
-      ? config.data_root
-      : path.resolve(PROJECT_ROOT, config.data_root);
+  const resolution = currentDataRoot();
+  const dataRoot = resolution.dataRoot;
 
   let method: string;
   if (envRoot) {
     method = 'AI_TRIAD_DATA_ROOT env var';
+  } else if (resolution.fallback) {
+    method = "the main checkout's .aitriad.json data_root (worktree fallback)";
   } else if (fs.existsSync(path.join(PROJECT_ROOT, '.aitriad.json'))) {
     method = '.aitriad.json data_root field';
   } else if (IS_PACKAGED) {
@@ -163,6 +162,7 @@ export function validateDataRoot(): void {
   } else {
     method = 'PROJECT_ROOT fallback (dev mode, no .aitriad.json found)';
   }
+  const triedNote = dataRootTrialNote(resolution); // names the main checkout's path too when a worktree fell back (t/1610)
 
   const REQUIRED_DIRS = ['taxonomy', 'dictionary'] as const;
   for (const dir of REQUIRED_DIRS) {
@@ -183,7 +183,7 @@ export function validateDataRoot(): void {
     if (entryCount === 0) {
       throw new ActionableError({
         goal: 'Load application data',
-        problem: `Data root resolved to "${dataRoot}" (via ${method}) but "${dir}/" is missing or empty`,
+        problem: `Data root resolved to "${dataRoot}" (via ${method}) but "${dir}/" is missing or empty${triedNote}`,
         location: 'main/fileIO.ts → validateDataRoot',
         nextSteps: [
           `Set AI_TRIAD_DATA_ROOT to your ai-triad-data clone root (e.g. set AI_TRIAD_DATA_ROOT=C:\\path\\to\\ai-triad-data)`,
@@ -208,6 +208,7 @@ export function setDataRootPath(newRoot: string): void {
   existing.data_root = newRoot;
   fs.writeFileSync(configPath, JSON.stringify(existing, null, 2) + '\n', 'utf-8');
   _dataConfigCache = null; // invalidate — caller should relaunch
+  currentDataRoot.reset();
   console.log(`[fileIO] Updated .aitriad.json data_root → ${newRoot}`);
 }
 
