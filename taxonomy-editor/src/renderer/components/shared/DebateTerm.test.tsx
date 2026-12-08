@@ -5,7 +5,7 @@
 // admin-only Edit, the entity card and its states.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
 const getEntity = vi.fn();
@@ -160,5 +160,50 @@ describe('Term entry (entity)', () => {
   it('does not fetch until the card opens', () => {
     render(<Term entry={entity()} />);
     expect(getEntity).not.toHaveBeenCalled();
+  });
+});
+
+describe('Term entry placement in a scroll container (t/1531, Design blocker 1)', () => {
+  // jsdom has no layout: the container, the term and the card get the rectangles of the real case, 390 wide in the shell (rail 64 px, content 326 px).
+  const rect = (left: number, right: number, top = 100): DOMRect => ({ left, right, top, bottom: top + 20, width: right - left, height: 20, x: left, y: top, toJSON: () => ({}) });
+  const withRects = (container: [number, number], tipLeft: number) => vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    if (this.classList.contains('debate-scroll-content')) return rect(container[0], container[1]);
+    if (this.classList.contains('debate-term-tooltip')) return rect(tipLeft, tipLeft + 120);
+    return rect(0, 0);
+  });
+  const open = () => {
+    render(<div className="debate-scroll-content"><Term entry={text()} /></div>);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    return screen.getByRole('dialog') as HTMLElement;
+  };
+
+  it('sizes the card to the container (326 -> 310) and shifts it so its right edge is 8 px inside the container', () => {
+    const spy = withRects([64, 390], 300);
+    const card = open();
+    expect(card.style.getPropertyValue('--debate-term-max')).toBe('310px');
+    expect(card.style.transform).toBe('translateX(-228px)'); // 390 - 8 - (300 + 310)
+    spy.mockRestore();
+  });
+
+  it('never slides the card under the rail: its left edge stays 8 px inside the container', () => {
+    const spy = withRects([64, 390], 66);
+    const card = open();
+    expect(card.style.transform).toBe('translateX(6px)'); // 64 + 8 - 66
+    spy.mockRestore();
+  });
+
+  it('keeps the 320 px width and no shift on a wide container, and falls back to the window without one', () => {
+    let spy = withRects([64, 1280], 300);
+    let card = open();
+    expect(card.style.getPropertyValue('--debate-term-max')).toBe('320px');
+    expect(card.style.transform).toBe('translateX(0px)');
+    spy.mockRestore();
+    cleanup();
+    spy = withRects([0, 0], 300);
+    render(<Term entry={text()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    card = screen.getByRole('dialog') as HTMLElement;
+    expect(card.style.getPropertyValue('--debate-term-max')).toBe(`${Math.min(320, window.innerWidth - 16)}px`);
+    spy.mockRestore();
   });
 });

@@ -178,18 +178,29 @@ function useOutsideClose(open: boolean, wrapRef: React.RefObject<HTMLElement | n
 }
 
 /** Clamp the card into the viewport (8 px margin) and flip it below the term when it would run off the top (as Term). */
-function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | null>, deps: unknown[]): { dx: number; below: boolean } {
-  const [place, setPlace] = useState<{ dx: number; below: boolean }>({ dx: 0, below: false });
+/** The card's bounds: its scroll container when it has one (DebateWorkspace's `.debate-scroll-content` clips horizontally and starts right of the rail),
+ *  else the window. A card clamped to the window at 390 was still cut by the container (t/1531, Design blocker 1). */
+const SCROLL_CONTAINER = '.debate-scroll-content';
+const CARD_MAX_WIDTH = 320;
+const CARD_MARGIN = 8;
+
+interface Placement { dx: number; below: boolean; maxWidth: number | null }
+const NO_PLACEMENT: Placement = { dx: 0, below: false, maxWidth: null };
+
+function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | null>, deps: unknown[]): Placement {
+  const [place, setPlace] = useState<Placement>(NO_PLACEMENT);
   useLayoutEffect(() => {
-    if (!open) { setPlace({ dx: 0, below: false }); return; }
+    if (!open) { setPlace(NO_PLACEMENT); return; }
     const tip = tipRef.current;
     if (!tip) return;
     const r = tip.getBoundingClientRect();
-    const margin = 8;
+    const box = tip.closest(SCROLL_CONTAINER)?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth, width: window.innerWidth };
+    // The card is min(320, container width - 16) wide (the CSS reads --debate-term-max); measured against that width, not the one before it applies.
+    const width = Math.min(CARD_MAX_WIDTH, box.width - 2 * CARD_MARGIN);
     let dx = 0;
-    if (r.right > window.innerWidth - margin) dx = window.innerWidth - margin - r.right;
-    if (r.left + dx < margin) dx = margin - r.left;
-    setPlace({ dx, below: r.top < margin });
+    if (r.left + width > box.right - CARD_MARGIN) dx = box.right - CARD_MARGIN - (r.left + width);
+    if (r.left + dx < box.left + CARD_MARGIN) dx = box.left + CARD_MARGIN - r.left;
+    setPlace({ dx, below: r.top < CARD_MARGIN, maxWidth: width });
   }, [open, tipRef, ...deps]);
   return place;
 }
@@ -236,8 +247,8 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
       {open && (
         <span ref={tipRef} id={tipId} role={pinned ? 'dialog' : 'tooltip'} aria-label={pinned ? entry.term : undefined}
           className={`glossary-term-tooltip debate-term-tooltip${place.below ? ' glossary-term-tooltip--below' : ''}`}
-          // eslint-disable-next-line local/no-inline-style -- the horizontal shift is computed from the viewport
-          style={{ transform: `translateX(${place.dx}px)` }}
+          // eslint-disable-next-line local/no-inline-style -- the horizontal shift and the card width are computed from its scroll container
+          style={{ transform: `translateX(${place.dx}px)`, ...(place.maxWidth === null ? {} : { '--debate-term-max': `${place.maxWidth}px` } as React.CSSProperties) }}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }}>
           <span className="glossary-term-card debate-term-card">
             <CardBody entry={entry} entity={entity} retry={retry} onTurn={turnClick} label={turnLabel ?? String} />

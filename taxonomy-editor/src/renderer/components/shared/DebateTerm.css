@@ -7,7 +7,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: min(320px, calc(100vw - 16px));
+  width: min(320px, var(--debate-term-max, calc(100vw - 16px))); /* --debate-term-max: the scroll container's width less margins, set by DebateTerm */
   max-height: 60vh;
   overflow-y: auto;
   padding: 10px 12px;
