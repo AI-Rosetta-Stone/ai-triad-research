@@ -19,7 +19,7 @@ export interface DraftPassResult { definition: string; source_turns: number[]; m
 /** The pass produced no usable draft (the term is not in the debate, the model could not define it, or the draft failed validation). `usage` is what any model call cost. */
 export class GlossaryDraftUnusable extends Error {
   readonly draftUnusable = true;
-  constructor(readonly usage: GlossaryTokenUsage) { super('The AI draft was not usable'); this.name = 'GlossaryDraftUnusable'; }
+  constructor(readonly usage: GlossaryTokenUsage, readonly servedModel?: string) { super('The AI draft was not usable'); this.name = 'GlossaryDraftUnusable'; }
 }
 
 export async function draftViaSharedPass(args: DraftPassArgs): Promise<DraftPassResult> {
@@ -41,6 +41,6 @@ export async function draftViaSharedPass(args: DraftPassArgs): Promise<DraftPass
     },
     warn: (operation, error, recovery) => log.api.warn({ component: 'glossary', op: 'draft', operation, err: String(error).slice(0, 200), recovery }, 'Glossary draft pass warning'),
   });
-  if (!drafted) throw new GlossaryDraftUnusable(usage);
+  if (!drafted) throw new GlossaryDraftUnusable(usage, servedModel || undefined);
   return { ...drafted, model: servedModel || drafted.model, usage };
 }

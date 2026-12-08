@@ -7,12 +7,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const load = vi.fn();
 const save = vi.fn();
 vi.mock('../storage/debateStore.js', () => ({ loadDebateGlossary: (...a: unknown[]) => load(...a), saveDebateGlossary: (...a: unknown[]) => save(...a) }));
-vi.mock('../security/userContext.js', () => ({ getStableId: () => 'admin-1' }));
+let stableId: string | undefined = 'admin-1';
+vi.mock('../security/userContext.js', () => ({ getStableId: () => stableId }));
 
 import { debateStoreGlossary } from '../routes/glossaryStoreAdapter.js';
 
 const g = { schema_version: 1 as const, debate_id: 'd1', entries: [] };
-beforeEach(() => { load.mockReset(); save.mockReset(); });
+beforeEach(() => { load.mockReset(); save.mockReset(); stableId = 'admin-1'; });
 
 describe('debateStoreGlossary', () => {
   it('reads an absent file as null and passes forAdmin through', async () => {
@@ -46,5 +47,12 @@ describe('debateStoreGlossary', () => {
     expect(await debateStoreGlossary.write('d1', g, '1')).toEqual({ ok: false, reason: 'conflict' });
     save.mockRejectedValueOnce(Object.assign(new Error('bad'), { code: 'invalid_glossary' }));
     await expect(debateStoreGlossary.write('d1', g, '1')).rejects.toThrow('bad');
+  });
+
+  it('operator mode (auth disabled, no stable id): the actor is "operator", never the empty string the store refuses (t/1562)', async () => {
+    stableId = undefined;
+    save.mockResolvedValue({ newVersion: 1 });
+    expect(await debateStoreGlossary.write('d1', g, null)).toEqual({ ok: true, version: '1' });
+    expect(save.mock.calls[0][2].actor).toBe('operator');
   });
 });

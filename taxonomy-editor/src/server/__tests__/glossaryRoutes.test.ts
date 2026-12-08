@@ -56,6 +56,7 @@ const TURNS = 40;
 let debates: Record<string, number> = {};
 let entities: Record<string, 'approved' | 'proposed' | 'deprecated' | 'merged'> = {};
 let draftCalls = 0;
+const servedModels: Array<string | undefined> = [];
 let draftImpl: () => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string; usage: { inputTokens: number; outputTokens: number } }>;
 const FIXED_NOW = new Date('2026-12-07T15:00:00Z');
 let nowValue = FIXED_NOW;
@@ -68,7 +69,7 @@ beforeAll(async () => {
     draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
     draftPrice: {
       estimateMicroUsd: async (e) => { if (Number.isNaN(h.price.inPer1M)) throw Object.assign(new Error('unpriced'), { glossaryUnavailable: 'The glossary draft price' }); return Math.ceil(e.inputTokens * h.price.inPer1M + e.outputTokens * h.price.outPer1M); },
-      costMicroUsd: async (u) => Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M),
+      costMicroUsd: async (u, servedModel) => { servedModels.push(servedModel); return Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M); },
     },
     now: () => nowValue,
   });
@@ -218,6 +219,15 @@ describe('PUT /api/debates/:id/glossary', () => {
       const r = await put([entry({ id: 'g-a', term: 'final plan', aliases: [] }), entry({ id: 'g-b', term: 'ﬁnal plan', aliases: [] })]);
       expect(r.status).toBe(400);
       expect(r.body.field).toBe('entries[1].term');
+    });
+
+    it('the entries cap (t/1562): exactly 200 save, 201 is 400 from the ROUTE check (its own "has 201 entries" message)', async () => {
+      const many = (n: number) => Array.from({ length: n }, (_, i) => entry({ id: `g-n${i}`, term: `term ${i}`, aliases: [] }));
+      expect((await put(many(200))).status).toBe(200);
+      const over = await put(many(201));
+      expect(over.status).toBe(400);
+      expect(over.body.field).toBe('entries');
+      expect(JSON.stringify(over.body)).toContain('has 201 entries, at most 200');
     });
 
     it('an entry may repeat its own term as its own alias (the uniqueness check is between entries)', async () => {
@@ -377,6 +387,13 @@ describe('POST /api/debates/:id/glossary/draft', () => {
     expect(draftCalls).toBe(0);
     const spend = setGlossaryDraftStoresForTest.spend as InMemoryJsonDocStore;
     expect(spend._namesForTest()).toEqual([]);
+  });
+
+  it('settlement is priced at the model that answered (result.model), t/1562', async () => {
+    servedModels.length = 0;
+    draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'served-model-x', prompt_version: 'p', usage: { inputTokens: 100, outputTokens: 10 } });
+    expect((await draft()).status).toBe(200);
+    expect(servedModels).toEqual(['served-model-x']);
   });
 
   it('a failed AI call releases the reservation and the admin count', async () => {
