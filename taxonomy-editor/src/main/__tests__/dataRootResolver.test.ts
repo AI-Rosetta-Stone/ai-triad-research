@@ -106,6 +106,29 @@ describe('data root resolution from a worktree (t/1610)', () => {
     expect(resolve().dataRoot).toBe(data);
   });
 
+  it('resolves a relative AI_TRIAD_DATA_ROOT to an absolute path (it is used as given, but absolute)', () => {
+    expect(resolve({ env: 'some/relative/data' }).dataRoot).toBe(path.resolve('some/relative/data'));
+  });
+
+  it('refuses to guess when the common git dir is not a .git folder', () => {
+    write(path.join(main, '.git', 'worktrees', 'feat-x', 'commondir'), '../../other-folder\n');
+    const r = resolve();
+    expect(r.worktreeNote).toMatch(/is not a '\.git' folder/);
+    expect(r.fallback).toBeUndefined();
+  });
+
+  it('follows a RELATIVE gitdir pointer in the worktree .git file', () => {
+    makeData(data);
+    const rel = path.relative(worktree, path.join(main, '.git', 'worktrees', 'feat-x'));
+    write(path.join(worktree, '.git'), `gitdir: ${rel}\n`);
+    expect(resolve().dataRoot).toBe(data);
+  });
+
+  it('a relative commondir is read against the git dir, not the process folder', () => {
+    makeData(data);
+    expect(findMainCheckout(worktree, nodeDataRootFs)).toEqual({ main });
+  });
+
   describe('the cached resolver logs the WARN once, naming both paths', () => {
     const record = vi.fn();
     beforeEach(() => { record.mockReset(); setGlobalRecorder({ record } as unknown as FlightRecorder); });
@@ -127,6 +150,23 @@ describe('data root resolution from a worktree (t/1610)', () => {
       current();
       expect(record.mock.calls.filter(([e]) => e.level === 'warn')).toHaveLength(2);
       warn.mockRestore();
+    });
+
+    it('recomputes when AI_TRIAD_DATA_ROOT or data_root changes (the cache key covers both)', () => {
+      makeData(data);
+      const other = path.join(tmp, 'other-data');
+      fs.mkdirSync(other);
+      let env: string | undefined;
+      let configDataRoot = '../ai-triad-data';
+      const current = createDataRootResolver(() => ({ env, configDataRoot, projectRoot: worktree, isPackaged: false }));
+      vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      expect(current().dataRoot).toBe(data); // fallback to the main checkout's
+      env = other;
+      expect(current().dataRoot).toBe(path.resolve(other)); // the env var set later wins at once
+      env = undefined;
+      configDataRoot = path.relative(worktree, data);
+      expect(current().dataRoot).toBe(path.resolve(worktree, configDataRoot)); // a changed data_root is not served from the old cache
+      vi.restoreAllMocks();
     });
 
     it('does not warn when AI_TRIAD_DATA_ROOT is set or the configured root has data', () => {
