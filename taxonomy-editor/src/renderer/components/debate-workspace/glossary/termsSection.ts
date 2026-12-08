@@ -55,7 +55,7 @@ export function groupOfType(type: string | undefined): TermGroup {
 /** One row per entry. `texts` is one string per transcript turn; `info` maps an entity ref to its registry facts (absent until it loads). */
 export function buildTermRows(
   entries: readonly DebateGlossaryEntry[], texts: readonly { turn: number; text: string }[], info: ReadonlyMap<string, EntityInfo>,
-  synthesisTexts: readonly string[] = [], cards: Readonly<Record<string, LinkCard>> = {},
+  cards: Readonly<Record<string, LinkCard>> = {}, synthesisTexts: readonly string[] = [],
 ): TermRow[] {
   return sortRows(entries.map((entry): TermRow => {
     const turns: number[] = [];

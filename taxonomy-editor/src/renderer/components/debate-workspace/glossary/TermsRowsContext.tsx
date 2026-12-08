@@ -123,7 +123,7 @@ export function TermsRowsProvider({ turnTexts, synthesis, children }: { turnText
   const value = useMemo<TermsRowsState | null>(() => {
     if (!entries) return null;
     const glossaryRefs = new Set(entries.flatMap(e => (e.entity_ref ? [e.entity_ref] : [])));
-    const rows = sortRows([...buildTermRows(entries, turnTexts, info, synthTexts, glossary?.cards), ...mentionRows(scan.mentions, glossaryRefs)]);
+    const rows = sortRows([...buildTermRows(entries, turnTexts, info, glossary?.cards, synthTexts), ...mentionRows(scan.mentions, glossaryRefs)]);
     return { rows, looking: pending || scan.scanning, lookupFailed: scan.failed, retry: scan.retry };
   }, [entries, turnTexts, info, synthTexts, scan.mentions, scan.scanning, scan.failed, scan.retry, pending, glossary?.cards]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

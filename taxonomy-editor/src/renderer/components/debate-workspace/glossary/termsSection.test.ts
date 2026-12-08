@@ -107,7 +107,7 @@ describe('registry mentions (t/1601)', () => {
     expect(sortRows(rows).map(r => r.name)).toEqual(['Early', 'Later', 'Syn Only', 'zzz']);
   });
   it('counts a glossary term in the synthesis text and flags it', () => {
-    const [r] = buildTermRows([e('g-a', 'merged design')], texts, new Map(), ['The merged design won.']);
+    const [r] = buildTermRows([e('g-a', 'merged design')], texts, new Map(), {}, ['The merged design won.']);
     expect([r.inSynthesis, r.mentions]).toEqual([true, 4]);
   });
 });
