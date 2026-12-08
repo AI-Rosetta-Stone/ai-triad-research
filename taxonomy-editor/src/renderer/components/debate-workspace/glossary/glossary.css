@@ -162,7 +162,7 @@
 .glossary-link-group { margin-top: var(--sp-2); }
 .glossary-link-heading { margin: 0 0 var(--sp-1); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
 .glossary-link-row { display: flex; gap: var(--sp-2); align-items: flex-start; }
-.glossary-link-main { display: flex; flex-direction: column; min-width: 0; }
+.glossary-link-main { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .glossary-show-more { margin-top: var(--sp-1); }
 .glossary-more { margin-top: var(--sp-2); }
 .glossary-banner { padding: var(--sp-2) var(--sp-3); background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: var(--radius-md, 6px); margin: var(--sp-2) 0; }
