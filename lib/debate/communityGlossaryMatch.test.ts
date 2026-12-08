@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { transcriptSha, matchPlanToFrozen, localSourceFromDisk, assertBoundToDigest, type PlanItem, type LocalSource } from './communityGlossaryMatch.js';
+import { transcriptSha, matchPlanToFrozen, localSourceFromDisk, assertBoundToDigest, main, type PlanItem, type LocalSource } from './communityGlossaryMatch.js';
 import { freezeDigest, lfSha } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
 
@@ -138,5 +138,64 @@ describe('assertBoundToDigest', () => {
     fs.writeFileSync(path.join(s.stage, 'debate-a.json'), '{"glossary":{"entries":[]}}\r\n');
     expect(() => assertBoundToDigest(s.freeze, s.stage, s.digest)).not.toThrow();
     fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+});
+
+describe('match CLI is bound to the digest (Quality survivors on #6363)', () => {
+  function setupFreeze(): { dir: string; freeze: string; stage: string; digest: string } {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgm-cli-'));
+    const stage = path.join(dir, 'stage');
+    fs.mkdirSync(stage);
+    const out = '{"glossary":{"entries":[]}}\n';
+    fs.writeFileSync(path.join(stage, 'debate-a.json'), out);
+    const items = [{ file: 'debate-a.json', status: 'ok', inputSha: 'in', outputSha: lfSha(out) }];
+    const digest = freezeDigest(items as never, []);
+    const freeze = path.join(dir, 'freeze.json');
+    fs.writeFileSync(freeze, JSON.stringify({ items, excluded: [], freeze_digest: digest }));
+    return { dir, freeze, stage, digest };
+  }
+  const argv = (s: { freeze: string; stage: string; dir: string }, digest?: string): string[] => [
+    'match', '--plan', path.join(s.dir, 'NO-SUCH-PLAN.json'), '--debates-dir', s.dir, '--freeze', s.freeze, '--stage-dir', s.stage,
+    ...(digest === undefined ? [] : ['--digest', digest]), '--out', path.join(s.dir, 'out.json'),
+  ];
+  it('refuses a wrong --digest before it reads the plan (the plan path does not exist, so reaching it would be a different error)', () => {
+    const s = setupFreeze();
+    expect(() => main(argv(s, 'f'.repeat(64)))).toThrow(/not the required/);
+    expect(fs.existsSync(path.join(s.dir, 'out.json'))).toBe(false);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+  it('refuses a missing --digest before it reads the plan', () => {
+    const s = setupFreeze();
+    expect(() => main(argv(s))).toThrow(/Missing --digest/);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+  it('with the right --digest it gets past the binding (and fails only on the missing plan)', () => {
+    const s = setupFreeze();
+    expect(() => main(argv(s, s.digest))).toThrow(/NO-SUCH-PLAN/);
+    fs.rmSync(s.dir, { recursive: true, force: true });
+  });
+});
+
+describe('assertBoundToDigest honours the excluded list', () => {
+  it('an excluded item whose staged file is missing or different must not refuse, and the digest counts only the non-excluded items', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgm-excl-'));
+    const stage = path.join(dir, 'stage');
+    fs.mkdirSync(stage);
+    const outA = '{"glossary":{"entries":[]}}\n';
+    fs.writeFileSync(path.join(stage, 'debate-a.json'), outA);
+    fs.writeFileSync(path.join(stage, 'debate-c.json'), 'DIFFERENT BYTES'); // excluded and not equal to its frozen sha
+    // debate-b.json is excluded and has no staged file at all
+    const items = [
+      { file: 'debate-a.json', status: 'ok', inputSha: 'in-a', outputSha: lfSha(outA) },
+      { file: 'debate-b.json', status: 'ok', inputSha: 'in-b', outputSha: 'b'.repeat(64) },
+      { file: 'debate-c.json', status: 'ok', inputSha: 'in-c', outputSha: 'c'.repeat(64) },
+    ];
+    const excluded = ['debate-b.json', 'debate-c.json'];
+    const digest = freezeDigest(items as never, excluded);
+    expect(digest).not.toBe(freezeDigest(items as never, [])); // the digest only matches when excluded is honoured
+    const freeze = path.join(dir, 'freeze.json');
+    fs.writeFileSync(freeze, JSON.stringify({ items, excluded, freeze_digest: digest }));
+    expect(() => assertBoundToDigest(freeze, stage, digest)).not.toThrow();
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

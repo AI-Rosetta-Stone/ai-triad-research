@@ -128,7 +128,7 @@ export function localSourceFromDisk(debatesDir: string, freezePath: string, stag
   };
 }
 
-function main(argv: string[]): void {
+export function main(argv: string[]): void {
   const [mode, ...rest] = argv;
   const get = (n: string): string => { const i = rest.indexOf(`--${n}`); const v = i >= 0 ? rest[i + 1] : undefined; if (!v) throw new Error(`Missing --${n}`); return v; };
   if (mode !== 'match') throw new Error('Mode must be match');
