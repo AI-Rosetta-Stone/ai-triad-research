@@ -7,18 +7,10 @@ import { readGlossaryFile } from '../storage/debateStore.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { loadCommunityItem, communityDirAndPrefix } from './community.js';
-import { normalizeGlossaryTerm } from '../../../../lib/debate/debateGlossary.js';
+import type { DebateGlossaryEntry } from '../../../../lib/debate/debateGlossary.js';
+import { mergeGlossaryLayers, type GlossaryLayerEntry } from '../../../../lib/debate/glossaryLayers.js';
+import { log } from '../logger.js';
 import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetworkProjection.js';
-
-function normTerm(t: unknown): string {
-  return typeof t === 'string' ? normalizeGlossaryTerm(t) : '';
-}
-
-function names(e: unknown): string[] {
-  if (!e || typeof e !== 'object') return [];
-  const r = e as Record<string, unknown>;
-  return [r.term, ...(Array.isArray(r.aliases) ? r.aliases : [])].map(normTerm).filter(n => n !== '');
-}
 
 /** The admin layer as served: public entries, plus { id, suppressed: true } for each suppressed entry. The marker carries
  *  no term, alias or text: the hidden wording never reaches the public response (Security t/1534). */
@@ -34,7 +26,11 @@ function projectAdminLayer(entries: unknown): Record<string, unknown>[] {
  *  a missing file (which reads as an empty glossary and would publish suppressed entries). */
 function strictReader(backend: StorageBackend): StorageBackend {
   const strict = backend.readFileStrict?.bind(backend);
-  return strict ? Object.assign(Object.create(backend) as StorageBackend, { readFile: strict }) : backend;
+  if (!strict) {
+    log.server.warn('Storage backend has no readFileStrict; the community glossary read falls back to the lenient readFile (t/1534)');
+    return backend;
+  }
+  return Object.assign(Object.create(backend) as StorageBackend, { readFile: strict });
 }
 
 function glossaryUnavailable(id: string): ActionableError {
@@ -49,8 +45,8 @@ function glossaryUnavailable(id: string): ActionableError {
 /** t/1534: the public glossary for a community debate: the generated layer (`glossary` in the stored community copy,
  *  already projected) and the admin layer (`debate-<id>-glossary.json` in the community debates dir), both narrowed to
  *  the public entry keys here, so an admin stable id (`approved_by`) is never served whatever the file holds.
- *  Suppress and replace are applied here, on the normalised term or alias (SO t/1534): a generated entry whose term or
- *  alias any admin entry (suppressed ones included) carries is dropped, and a suppressed entry is served as { id, suppressed }.
+ *  Suppress and replace are applied here by lib mergeGlossaryLayers (SO's rule): a generated entry whose term, or whose id,
+ *  an admin entry claims is dropped, a claimed alias is stripped from a surviving entry, and a suppressed entry is served as { id, suppressed }.
  *  Fails closed: an unreadable admin file throws a 503 instead of serving the generated layer alone. Null when the debate
  *  is not in the community. */
 export async function loadCommunityGlossary(id: string): Promise<{ debate_id: string; version: number; generated: unknown[]; admin: unknown[] } | null> {
@@ -69,9 +65,13 @@ export async function loadCommunityGlossary(id: string): Promise<{ debate_id: st
     });
     throw glossaryUnavailable(id);
   }
-  const rawEntries = Array.isArray(file.entries) ? file.entries : [];
-  const claimed = new Set(rawEntries.flatMap(names));
-  const generated = (projectSessionGlossary(item.glossary)?.entries ?? []).filter(e => !names(e).some(n => claimed.has(n)));
+  const rawEntries = (Array.isArray(file.entries) ? file.entries : []) as GlossaryLayerEntry[];
+  const generatedIn = (projectSessionGlossary(item.glossary)?.entries ?? []) as unknown as DebateGlossaryEntry[];
+  // mergeGlossaryLayers (lib, SO's rule): generated survivors first (a term the admin claims drops the entry; a claimed alias is
+  // stripped), then the admin entries that are not suppressed. The survivors are the leading part of the result.
+  const merged = mergeGlossaryLayers(generatedIn, rawEntries);
+  const adminShown = rawEntries.filter(a => typeof a.term === 'string' && a.term.trim() !== '' && a.suppressed !== true).length;
+  const generated = projectGlossaryEntries(merged.slice(0, merged.length - adminShown)) ?? [];
   return {
     debate_id: id,
     version: typeof file._saveVersion === 'number' ? file._saveVersion : 0,

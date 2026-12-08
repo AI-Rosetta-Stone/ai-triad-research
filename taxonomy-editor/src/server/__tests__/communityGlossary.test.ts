@@ -124,7 +124,9 @@ describe('glossary projection (t/1534)', () => {
       ],
     }));
     const out = await loadCommunityGlossary(communityId);
-    expect((out!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-third']);
+    // lib mergeGlossaryLayers: a claimed TERM drops the entry; a claimed ALIAS is stripped and the entry kept (SO p/59#318).
+    expect((out!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-third', 'g-alias']);
+    expect((out!.generated as { id: string; aliases: string[] }[]).find(e => e.id === 'g-alias')!.aliases).toEqual([]);
     const admin = out!.admin as Record<string, unknown>[];
     expect(admin.find(e => e.id === 'g-rep')!.definition).toBe('replacement');
     expect(admin.find(e => e.id === 'g-sup')).toEqual({ id: 'g-sup', suppressed: true });

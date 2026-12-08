@@ -214,7 +214,11 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
         message: 'Failed to load community debate glossary',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, String(err), (err as { statusCode?: number }).statusCode ?? 404);
+      // Generic body, detail only in the recorder above: 400 for a bad id, 503 when the admin layer is unreadable, else 500.
+      const status = (err as { statusCode?: number }).statusCode;
+      if (status === 400) error(res, 'Invalid debate id', 400);
+      else if ((err as { code?: string }).code === 'glossary_unavailable') error(res, 'The glossary is temporarily unavailable', 503);
+      else error(res, 'Could not load the glossary', 500);
     }
   });
 
