@@ -109,7 +109,7 @@ function Test-PersonaEndpoints {
         #    anon_debates_disabled from enforceAnonDebateGate first). The handler has no 400 for a missing prompt.
         #  - /api/embeddings/compute: texts:[1] gives 400 INVALID_EMBEDDING_INPUT before any compute (routes/ai.ts).
         @{ Method = 'POST'; Path = '/api/ai/generate';                            Cat = 'AI';
-           Body = @{ prompt = 'noop'; search = $true; debateId = 'persona-matrix' }; Probe = 'handler';
+           Body = @{ prompt = 'noop'; search = $true; debateId = 'persona-matrix' }; Probe = 'handler'; AnonymousOnly = $true;
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
         @{ Method = 'POST'; Path = '/api/embeddings/compute';                     Cat = 'AI';
            Body = @{ texts = @(1) }; Probe = 'handler';
@@ -151,9 +151,9 @@ function Test-PersonaEndpoints {
         $MintFailure = $null
         if ($Pers -eq 'anonymous') {
             # t/1630 (TL p/37#891): the pre-traffic prod revision is freshly started, so the mint alone tolerates a cold
-            # start: a 30 s timeout and ONE retry on status 0 or 5xx only (a 4xx is an answer, never retried), with a WARN
+            # start: a 45 s timeout (a cold staging mint measured 27 s, p/37#903) and ONE retry on status 0 or 5xx only (a 4xx is an answer, never retried), with a WARN
             # naming the attempt. Both attempts failing is still the FAIL of every anonymous cell. The matrix rows get no retries.
-            $MintTimeout = [Math]::Max($TimeoutSec, 30)
+            $MintTimeout = [Math]::Max($TimeoutSec, 45)
             $MintAttempt = 0
             do {
                 $MintAttempt++
@@ -165,6 +165,8 @@ function Test-PersonaEndpoints {
                     Write-Warning "Test-PersonaEndpoints: anonymous mint attempt $MintAttempt of 2 failed (status $($Mint.StatusCode) $($Mint.Error)); retrying once (cold start tolerance, t/1630)."
                 }
             } while ($Retry)
+            # The measured mint time on every run, so the cold-start trend can be watched (TL p/37#903).
+            Write-Host ("mint answered in {0:N1} s (status {1}, attempt {2})" -f ([double]$Mint.ResponseMs / 1000), $Mint.StatusCode, $MintAttempt)
             $MintOk = ($Mint.StatusCode -eq 200)
             if (-not $MintOk) {
                 $MintFailure = "anonymous session mint failed after $MintAttempt attempt(s): POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
@@ -187,6 +189,15 @@ function Test-PersonaEndpoints {
             $R.Endpoint       = $Ep.Path
             $R.Category       = $Ep.Cat
             $R.ExpectedAccess = $Expected
+
+            # t/1630 follow-up: search:true is refused for the FREE pool only. For a signed-in tier it would be a real paid
+            # web-search call, so the generate probe runs for the anonymous persona only. A row marked skipped, never a call.
+            if ($Ep.ContainsKey('AnonymousOnly') -and $Ep.AnonymousOnly -and $Pers -ne 'anonymous') {
+                $R.Pass = $false
+                $R.Note = 'skipped: the generate probe sends search:true (a paid search for a signed-in tier); anonymous only until the server 400 on an empty prompt (t/1631, #6360) is on every target (t/1630)'
+                $Results.Add($R)
+                continue
+            }
 
             if ($PersonaSkipNote) {
                 $R.Pass = $false
@@ -265,6 +276,12 @@ function Test-PersonaEndpoints {
             $R.Ms           = $Check.ResponseMs
             $R.Error        = $Check.Error
             if ($ShellNote) { $R.Note = $ShellNote }
+            # t/1630 follow-up (Quality's residual risk): a 2xx on a handler probe means the handler RAN the call (the
+            # refusal the probe relies on, e.g. the free-pool search block, stopped answering): a FAIL, never a pass.
+            if ($Ep.ContainsKey('Probe') -and $Http2xx) {
+                $R.Pass  = $false
+                $R.Error = "probe reached the provider: $($Ep.Method) $($Ep.Path) answered $($Check.StatusCode); the request the handler should refuse was served"
+            }
             $Results.Add($R)
         }
 
@@ -318,6 +335,21 @@ function Test-PersonaEndpoints {
             Write-Host $Line -ForegroundColor $Color
         }
         Write-Host ''
+    }
+
+    # t/1638: an empty or all-skipped matrix is not a verdict. When the anonymous persona was requested, at least one
+    # anonymous row that EXPECTS access must have PASSED (a gated 401/403 row alone proves nothing about the anonymous path); otherwise one FAIL row says so (the workflows' accept step reads Failed > 0).
+    if ('anonymous' -in $Persona) {
+        $AnonRows = @($Results | Where-Object { $_.Persona -eq 'anonymous' })
+        $AnonPassed = @($AnonRows | Where-Object { $_.Pass -and $_.ExpectedAccess }).Count
+        # Silent only when a -Category filter left no row that expects access (an all-gated Admin/Debug run is legitimate).
+        if ($AnonPassed -eq 0 -and @($AnonRows | Where-Object { $_.ExpectedAccess }).Count -gt 0) {
+            $G = [PersonaEndpointTestResult]::new()
+            $G.Persona = 'anonymous'; $G.Method = '-'; $G.Endpoint = '(matrix guard: no passed anonymous row)'; $G.Category = 'Auth'
+            $G.ExpectedAccess = $true; $G.ActualAccess = $false; $G.Pass = $false
+            $G.Error = 'no anonymous row passed: an empty or all-skipped matrix is not a verdict (t/1638)'
+            $Results.Add($G)
+        }
     }
 
     $Total = @($Results).Count

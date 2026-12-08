@@ -56,6 +56,9 @@ Describe 'Test-PersonaEndpoints' -Tag 'health' {
                 $isAdminEndpoint = $Path -match '/api/(admin|flight-recorder)'
                 if ($isAdminEndpoint) {
                     [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden' }
+                } elseif ($Path -in '/api/ai/generate', '/api/embeddings/compute') {
+                    # t/1630: the AI probes are refused by the handler (a 2xx there is a FAIL)
+                    [PSCustomObject]@{ Success = $false; StatusCode = 400; ResponseMs = 1; Body = $null; Error = 'HTTP 400'; AuthReason = '' }
                 } elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
                     # t/1613: a cookie-less session-gated call answers 401 no_session
                     [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP 401'; AuthReason = 'no_session' }
@@ -101,10 +104,12 @@ Describe 'Test-PersonaEndpoints' -Tag 'health' {
     It '-Category filter limits the endpoints tested' {
         InModuleScope AITriad {
             Mock Invoke-RemoteCheck {
-                [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null }
+                if ($Path -eq '/api/auth/anonymous') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null } }
+                [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
             }
             $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Admin 6>$null
             @($r | Where-Object { $_.Category -ne 'Admin' }).Count | Should -Be 0
+            @($r).Count | Should -BeGreaterThan 0
         }
     }
 
@@ -274,6 +279,9 @@ Describe 'Test-PersonaEndpoints anonymous session (t/1613)' -Tag 'health' {
             elseif ($Path -match '/api/(admin|flight-recorder)') {
                 [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
             }
+            elseif ($Path -in '/api/ai/generate', '/api/embeddings/compute') {
+                [PSCustomObject]@{ Success = $false; StatusCode = 400; ResponseMs = 1; Body = $null; Error = 'HTTP 400'; AuthReason = '' }
+            }
             else {
                 [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' }
             }
@@ -430,11 +438,12 @@ Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891
             }
             elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) { [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = 'no_session' } }
             elseif ($Path -match '/api/(admin|flight-recorder)') { [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' } }
+            elseif ($Path -in '/api/ai/generate', '/api/embeddings/compute') { [PSCustomObject]@{ Success = $false; StatusCode = 400; ResponseMs = 1; Body = $null; Error = 'HTTP 400'; AuthReason = '' } }
             else { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
         }
     }
 
-    It 'first mint 0, second 200: the matrix passes, one WARN names the attempt, the mint uses a 30 s timeout' {
+    It 'first mint 0, second 200: the matrix passes, one WARN names the attempt, the mint uses a 45 s timeout' {
         InModuleScope AITriad {
             $global:PE_MintSeq = @(0, 200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
             Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
@@ -443,7 +452,17 @@ Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891
             @($r | Where-Object { -not $_.Pass }).Count | Should -Be 0
             $global:PE_MintCalls | Should -Be 2
             @($w | Where-Object { $_ -match 'mint attempt 1 of 2' }).Count | Should -Be 1
-            @($global:PE_MintTimeouts | Where-Object { $_ -ne 30 }).Count | Should -Be 0
+            @($global:PE_MintTimeouts | Where-Object { $_ -ne 45 }).Count | Should -Be 0
+            @($global:PE_MintTimeouts).Count | Should -Be 2   # exactly one retry
+        }
+    }
+
+    It 'logs the measured mint time on every run (mint answered in N s)' {
+        InModuleScope AITriad {
+            $global:PE_MintSeq = @(200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+            Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
+            $out = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>&1 | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { [string]$_.MessageData })
+            @($out | Where-Object { $_ -match '^mint answered in \d+\.\d s \(status 200, attempt 1\)$' }).Count | Should -Be 1
         }
     }
 
@@ -492,6 +511,85 @@ Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891
             $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI -WarningAction SilentlyContinue 6>$null)
             Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/embeddings/compute' }
             @($r | Where-Object { $_.Endpoint -eq '/api/embeddings/compute' })[0].Pass | Should -Be $false
+        }
+    }
+}
+
+Describe 'Test-PersonaEndpoints follow-up: -Session on the mint, 2xx probe = FAIL, anonymous-only generate probe, empty-matrix guard (t/1630, t/1638)' -Tag 'health' {
+
+    It 'the mint call passes -Session, and the SAME session object is carried by the matrix rows (a mint without it gets no cookie)' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 200; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            $global:PE_Sessions = [System.Collections.Generic.List[object]]::new()
+            Mock Invoke-RemoteCheck { if ($Session) { $global:PE_Sessions.Add(@{ Path = $Path; S = $Session }) }; & $global:PE_Stub $Path $Session }
+            $null = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>$null
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/auth/anonymous' -and $null -ne $Session -and $Session -is [Microsoft.PowerShell.Commands.WebRequestSession] }
+            $mint = @($global:PE_Sessions | Where-Object { $_.Path -eq '/api/auth/anonymous' })[0].S
+            $rows = @($global:PE_Sessions | Where-Object { $_.Path -ne '/api/auth/anonymous' })
+            $rows.Count | Should -BeGreaterThan 0
+            @($rows | Where-Object { -not [object]::ReferenceEquals($_.S, $mint) }).Count | Should -Be 0
+        }
+    }
+
+    It 'a 2xx on a handler probe FAILS the row (probe reached the provider), for generate and for embeddings' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck {
+                if ($Path -in '/api/ai/generate', '/api/embeddings/compute') { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
+                else { & $global:PE_Stub $Path $Session }
+            }
+            $global:PE_MintStatus = 200; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category AI 6>$null)
+            $ai = @($r | Where-Object { $_.Category -eq 'AI' })
+            $ai.Count | Should -Be 2
+            @($ai | Where-Object { $_.Pass }).Count | Should -Be 0
+            @($ai | ForEach-Object { $_.Error }) | Should -Match 'probe reached the provider'
+        }
+    }
+
+    It 'the generate probe (search:true) runs for the anonymous persona only: authenticated and admin rows are skipped with a note and never call it' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 200; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            Mock Invoke-RemoteCheck { & $global:PE_Stub $Path $Session }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -PersonaSecret 'x' -Category AI 6>$null)
+            foreach ($pers in 'authenticated', 'admin') {
+                $g = @($r | Where-Object { $_.Persona -eq $pers -and $_.Endpoint -eq '/api/ai/generate' })
+                $g.Count | Should -Be 1
+                $g[0].Note | Should -Match 'search:true'
+                @($r | Where-Object { $_.Persona -eq $pers -and $_.Endpoint -eq '/api/embeddings/compute' -and $_.Note }).Count | Should -Be 0
+            }
+            Should -Invoke Invoke-RemoteCheck -Times 1 -Exactly -ParameterFilter { $Path -eq '/api/ai/generate' }
+        }
+    }
+
+    It 'empty-matrix guard: with the anonymous persona requested and no passed anonymous row, one FAIL row says so' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP 401'; AuthReason = 'no_session' } }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>$null)
+            @($r | Where-Object { $_.Pass -and $_.ExpectedAccess }).Count | Should -Be 0   # the cookie-less 401 row passes, but expects no access
+            $g = @($r | Where-Object { $_.Endpoint -like '*matrix guard*' })
+            $g.Count | Should -Be 1
+            $g[0].Pass | Should -Be $false
+            $g[0].Error | Should -Match 'no anonymous row passed'
+        }
+    }
+
+    It 'an all-gated -Category run (no row expects access) is not an empty matrix: no guard row' {
+        InModuleScope AITriad {
+            Mock Invoke-RemoteCheck { if ($Path -eq '/api/auth/anonymous') { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null } } else { [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' } } }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Debug 6>$null)
+            @($r | Where-Object { $_.Endpoint -like '*matrix guard*' }).Count | Should -Be 0
+            @($r | Where-Object { $_.Pass }).Count | Should -BeGreaterThan 0
+        }
+    }
+
+    It 'no guard row on a healthy matrix, and none when the anonymous persona was not requested' {
+        InModuleScope AITriad {
+            $global:PE_MintStatus = 200; $global:PE_CookielessStatus = 401; $global:PE_CookielessReason = 'no_session'
+            Mock Invoke-RemoteCheck { & $global:PE_Stub $Path $Session }
+            $r = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>$null)
+            @($r | Where-Object { $_.Endpoint -like '*matrix guard*' }).Count | Should -Be 0
+            $r2 = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona admin -PersonaSecret '' 6>$null)
+            @($r2 | Where-Object { $_.Endpoint -like '*matrix guard*' }).Count | Should -Be 0
         }
     }
 }
