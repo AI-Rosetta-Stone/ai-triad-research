@@ -10,7 +10,7 @@
 // Anonymous callers are refused in the HANDLER, not only by the allowlist (which reports until the t/590 flip).
 // The community debate's admin PUT is Community's (t/1534). Storage is ServerStorage's (t/1528) and the AI pass and the
 // shared validator are Debate Engine's (t/1527), and the entity ranker is Shared Lib's (t/1537): each arrives as a dependency
-// with an "unavailable" default (503), so nothing here pretends a missing piece exists.
+// (an unwired collaborator throws glossaryUnavailable, which answers 503), so nothing here pretends a missing piece exists.
 
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
@@ -27,6 +27,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
 import { debateStoreGlossary } from './glossaryStoreAdapter.js';
+import { draftViaSharedPass } from '../ai/glossaryDraftPass.js';
 import * as fileIO from '../storage/fileIO.js';
 import {
   validateGlossaryEntries, publicGlossaryEntry, definitionProblem, termProblem, GLOSSARY_MAX_BODY_BYTES, GLOSSARY_MAX_SOURCE_TURNS,
@@ -62,7 +63,6 @@ export interface GlossaryRouteDeps {
   now?: () => Date;
 }
 
-const unavailable = (what: string) => async (): Promise<never> => { throw Object.assign(new Error(`${what} is not available yet`), { glossaryUnavailable: what }); };
 
 async function defaultTranscriptLength(debateId: string): Promise<number | null> {
   try {
@@ -160,7 +160,7 @@ function resolveDeps(deps: GlossaryRouteDeps): Deps {
     store: deps.store ?? debateStoreGlossary,
     transcriptLength: deps.transcriptLength ?? defaultTranscriptLength,
     entityState: deps.entityState ?? defaultEntityState,
-    draftTerm: deps.draftTerm ?? unavailable('The glossary draft pass'),
+    draftTerm: deps.draftTerm ?? draftViaSharedPass, // Debate Engine's draftGlossaryTerm (t/1527), through generateTextByUsage('synthesis.glossary')
     rankSimilar: deps.rankSimilar ?? ((q: string) => rankEntitiesForTerm(q, productionSimilarityDeps())), // t/1537's ranker over the registry and entity_embeddings.json
     draftPrice: deps.draftPrice ?? glossaryPriceFrom(productionPriceSources()),
     now: deps.now ?? (() => new Date()),
@@ -276,12 +276,26 @@ async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: numb
   }
 }
 
+/** The pass found no usable draft: charge what any model call cost (nothing when none was made), then answer 502. */
+async function unusableDraft(d: Deps, res: ServerResponse, admitted: Admitted | null, usage: GlossaryTokenUsage): Promise<null> {
+  const called = usage.inputTokens + usage.outputTokens > 0;
+  if (admitted) {
+    if (called) await settleGlossaryDraft(admitted.reservation, await actualMicroUsd(d, usage, admitted.reservation.estimateMicroUsd));
+    else await settleGlossaryDraft(admitted.reservation, 0, true);
+  }
+  log.api.warn({ component: 'glossary', reason: 'draft_unusable', called }, 'Glossary AI draft produced nothing usable');
+  error(res, 'The AI draft was not usable; try again or write the definition yourself', 502, undefined, { code: 'glossary_draft_unusable' });
+  return null;
+}
+
 /** Run the pass under the reservation and settle it either way; the result, or null after the 502 has been written. */
 async function runDraft(d: Deps, res: ServerResponse, id: string, request: DraftRequest, admitted: Admitted | null): Promise<GlossaryDraftResult | null> {
   let result: GlossaryDraftResult;
   try {
     result = await d.draftTerm({ debateId: id, term: request.term, turns: request.turns, ...(request.apiKey ? { apiKey: request.apiKey } : {}) });
   } catch (err) {
+    const unusable = (err as { draftUnusable?: boolean; usage?: GlossaryTokenUsage }).draftUnusable ? (err as { usage: GlossaryTokenUsage }).usage : null;
+    if (unusable) return unusableDraft(d, res, admitted, unusable);
     log.api.warn({ component: 'glossary', op: 'draft', err: String(err).slice(0, 200) }, 'Glossary AI pass failed; releasing the reservation');
     if (admitted) await settleGlossaryDraft(admitted.reservation, 0, true);
     throw err;

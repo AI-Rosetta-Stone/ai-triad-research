@@ -355,6 +355,20 @@ describe('POST /api/debates/:id/glossary/draft', () => {
     expect(r.body.code).toBe('glossary_draft_unusable');
   });
 
+  it('the shared pass finding nothing usable is 502; a call that cost tokens is charged, one that made no call is released', async () => {
+    const unusable = (inputTokens: number, outputTokens: number) => async () => { throw Object.assign(new Error('x'), { draftUnusable: true, usage: { inputTokens, outputTokens } }); };
+    const spend = setGlossaryDraftStoresForTest.spend as InMemoryJsonDocStore;
+    const microUsd = async () => (await spend.read<{ microUsd: number }>('glossary-draft-spend/2026-12-07.json'))!.doc.microUsd;
+    draftImpl = unusable(0, 0);
+    const none = await draft();
+    expect(none.status).toBe(502);
+    expect(none.body.code).toBe('glossary_draft_unusable');
+    expect(await microUsd()).toBe(0);
+    draftImpl = unusable(2000, 100);
+    expect((await draft()).status).toBe(502);
+    expect(await microUsd()).toBeGreaterThan(0);
+  });
+
   it('a budget store failure is 503 and the AI is not called (fail closed)', async () => {
     setGlossaryDraftStores({ counter: { rmw: async () => { throw new Error('blob down'); } } as never, spend: new InMemoryJsonDocStore({ prefix: 'glossary-draft-spend' }) });
     const r = await draft();
