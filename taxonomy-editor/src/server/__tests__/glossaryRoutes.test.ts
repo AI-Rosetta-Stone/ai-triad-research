@@ -181,6 +181,51 @@ describe('PUT /api/debates/:id/glossary', () => {
     expect(writes).toBe(0);
   });
 
+  // t/1529, TL ruling t/1524#34 (Quality's mutation sweep, p/8#376): each ROUTE-ONLY rule (routes/glossaryValidation.ts) pinned on its
+  // own. Every input below passes Debate Engine's shared validator (lib/debate/debateGlossary.ts), so only the route rule rejects it:
+  // that validator already rejects <, >, ](, [..] and URLs inside a definition, which is why those cases use a term, an alias, "![" or ftp://.
+  describe('route-only plain-text and size rules, one case per rule', () => {
+    const ctl = String.fromCharCode(7); // BEL, a control character
+    it.each([
+      ['a control character in the definition', entry({ definition: 'Has a bell' + ctl + ' inside.' }), 'entries[0].definition'],
+      ['a control character in the term', entry({ term: 'merged' + ctl + 'design' }), 'entries[0].term'],
+      ['a control character in an alias', entry({ aliases: ['the' + ctl + 'plan'] }), 'entries[0].aliases[0]'],
+      ['an HTML tag in the term', entry({ term: 'merged <b>design</b>' }), 'entries[0].term'],
+      ['an HTML tag in an alias', entry({ aliases: ['the <i>plan</i>'] }), 'entries[0].aliases[0]'],
+      ['a Markdown link in the term', entry({ term: 'merged](http://x.example' }), 'entries[0].term'],
+      ['a Markdown link in an alias', entry({ aliases: ['see](x'] }), 'entries[0].aliases[0]'],
+      ['a Markdown image opener in the definition', entry({ definition: 'An image ![ without a closing bracket.' }), 'entries[0].definition'],
+      ['an ftp link in the definition', entry({ definition: 'Fetch it from ftp://files.example/plan now.' }), 'entries[0].definition'],
+      ['a www link in the term', entry({ term: 'www.example.org' }), 'entries[0].term'],
+      ['a link in an alias', entry({ aliases: ['https://x.example/plan'] }), 'entries[0].aliases[0]'],
+    ])('400 naming the field: %s', async (_label, bad, field) => {
+      const r = await put([bad]);
+      expect(r.status).toBe(400);
+      expect(r.body.field).toBe(field);
+      expect(writes).toBe(0);
+    });
+
+    it('source_turns: 51 valid turn indexes is 400 naming source_turns, exactly 50 saves', async () => {
+      const turns = (n: number) => Array.from({ length: n }, (_, i) => i % TURNS);
+      const over = await put([entry({ source_turns: turns(51) })]);
+      expect(over.status).toBe(400);
+      expect(over.body.field).toBe('entries[0].source_turns');
+      expect(writes).toBe(0);
+      expect((await put([entry({ source_turns: turns(50) })])).status).toBe(200);
+    });
+
+    it('two entries whose terms differ only by Unicode compatibility form (ﬁ ligature vs fi) are one term: 400 on the second', async () => {
+      const r = await put([entry({ id: 'g-a', term: 'final plan', aliases: [] }), entry({ id: 'g-b', term: 'ﬁnal plan', aliases: [] })]);
+      expect(r.status).toBe(400);
+      expect(r.body.field).toBe('entries[1].term');
+    });
+
+    it('an entry may repeat its own term as its own alias (the uniqueness check is between entries)', async () => {
+      const r = await put([entry({ term: 'merged design', aliases: ['Merged Design'] })]);
+      expect(r.status).toBe(200);
+    });
+  });
+
   it('400 for a duplicate id, a term used by another entry, and more than 200 entries', async () => {
     expect((await put([entry(), entry()])).body.field).toBe('entries[1].id');
     expect((await put([entry(), entry({ id: 'g-two', term: 'The Merged Design', aliases: [] })])).body.field).toBe('entries[1].term');
