@@ -23,7 +23,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { transcriptSha } from '../community/communityGlossaryWrite.js';
-import { parseApplyFile, runApply, runRollback, insideAGitRepo } from '../community/communityGlossaryApplyRun.js';
+import { parseApplyFile, runApply, runRollback, insideAGitRepo, assertConfirmed, accountNameOf } from '../community/communityGlossaryApplyRun.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
 const DIR = '/data/community/debates';
@@ -164,5 +164,64 @@ describe('runRollback', () => {
     await expect(runRollback(backend, { resultsFile: path.join(work, 'x.json'), priorDir: path.join(process.cwd(), '..', 'p'), dir: DIR })).rejects.toThrow(/git repository/);
     await expect(runRollback(backend, { resultsFile: writeJson('r.json', { nope: 1 }), priorDir: work, dir: DIR })).rejects.toThrow(/records/);
     expect(ctl.writes).toBe(0);
+  });
+});
+
+describe('t/1654: guards before a prod apply (Security p/238#102, Second Opinion p/259#44)', () => {
+  it('apply refuses a prior directory that already holds apply-records.json, so a re-run cannot drop earlier items from the rollback', async () => {
+    seed('c1'); seed('c2');
+    await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    const records = fs.readFileSync(path.join(work, 'prior', 'apply-records.json'), 'utf8');
+    const writes = ctl.writes;
+    await expect(runApply(backend, opts(writeJson('b.json', [entry('c2')])))).rejects.toThrow(/already holds apply-records/);
+    expect(ctl.writes).toBe(writes);
+    expect(fs.readFileSync(path.join(work, 'prior', 'apply-records.json'), 'utf8')).toBe(records);
+  });
+
+  it('a dry run into a prior directory that has records is allowed (it writes nothing)', async () => {
+    seed('c1'); seed('c2');
+    await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    const r = await runApply(backend, opts(writeJson('b.json', [entry('c2')]), { dryRun: true }));
+    expect(r.counts).toEqual({ dry_run: 1 });
+  });
+
+  it('the summary carries the count of written items the public read did not show (0 when all are visible)', async () => {
+    seed('c1');
+    expect((await runApply(backend, opts(writeJson('a.json', [entry('c1')])))).publicUnverified).toBe(0);
+  });
+
+  it('rollback reports failed:true when an item could not be restored, and failed:false on a clean rollback', async () => {
+    seed('c1');
+    await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    const results = path.join(work, 'prior', 'apply-records.json');
+    const broken = { ...backend, readFileWithVersion: async () => { throw new Error('boom'); } } as unknown as StorageBackend;
+    const bad = await runRollback(broken, { resultsFile: results, priorDir: path.join(work, 'prior'), dir: DIR });
+    expect(bad).toMatchObject({ failed: true, counts: { restore_failed: 1 } });
+    const ok = await runRollback(backend, { resultsFile: results, priorDir: path.join(work, 'prior'), dir: DIR });
+    expect(ok.failed).toBe(false);
+  });
+
+  it('rollback refuses a results file with an unsafe id before any prior-file path is built', async () => {
+    const f = writeJson('r.json', { records: [{ id: '../../etc/x', outcome: 'written', newVersion: 'v' }] });
+    await expect(runRollback(backend, { resultsFile: f, priorDir: work, dir: DIR })).rejects.toThrow(/Unsafe/);
+    expect(ctl.writes).toBe(0);
+  });
+});
+
+describe('t/1654: --confirm <storage account name>', () => {
+  const URL_ = 'https://acctprod.blob.core.windows.net';
+  it('takes the account name from the URL host', () => {
+    expect(accountNameOf(URL_)).toBe('acctprod');
+    expect(accountNameOf('not a url')).toBe('');
+  });
+  it('passes only when --confirm matches (case and whitespace ignored)', () => {
+    expect(() => assertConfirmed(URL_, 'acctprod')).not.toThrow();
+    expect(() => assertConfirmed(URL_, ' AcctProd ')).not.toThrow();
+  });
+  it.each([[undefined], [''], ['acctstaging'], ['https://acctprod.blob.core.windows.net']])('refuses %s', (c) => {
+    expect(() => assertConfirmed(URL_, c)).toThrow(/--confirm/);
+  });
+  it('refuses when the account URL has no usable name, even with a matching-looking confirm', () => {
+    expect(() => assertConfirmed('not a url', '')).toThrow(/--confirm/);
   });
 });
