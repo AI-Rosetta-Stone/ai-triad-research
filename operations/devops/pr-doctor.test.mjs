@@ -145,6 +145,13 @@ test('NEVER ping approved-green unless an approval is AT THE CURRENT HEAD and it
   assert.ok(!decide([withReviews([old])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'));
 });
 
+test('an approved-green PR with no resolved owner: the DevOps Lead stands in for the owner, plus the TL; an owner who IS the TL is pinged once', async () => {
+  const noOwner = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: undefined });
+  assert.deepEqual(approvedPings(decide([noOwner], EMPTY(), T6196)).map((a) => a.to), [LEAD, TL]);
+  const tlOwns = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: TL, why: 'test' } });
+  assert.deepEqual(approvedPings(decide([tlOwns], EMPTY(), T6196)).map((a) => a.to), [TL]);
+});
+
 test('the #6234 shape (Security approved at the head, Quality holding in chat, every check green, not queued): a PING to the owner and the TL, never an action (derived from the #6196 fixture: a recorded #6234 replay was not captured)', async () => {
   const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   const head = base.meta.headSha;
