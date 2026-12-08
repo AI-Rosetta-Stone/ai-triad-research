@@ -2,8 +2,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * t/1608 (t/1607): READ-ONLY inventory of the published community debates, for the glossary backfill. This runner has no write
- * mode: the write is communityGlossaryWrite.ts's setCommunityDebateGlossary, called by Debate Engine's apply step.
+ * t/1608 (t/1607): the community glossary backfill runner. `plan` is a READ-ONLY inventory of the published community debates.
+ * t/1639: `apply` and `rollback` run Debate Engine's loop (lib/debate/communityGlossaryApply.ts) over communityGlossaryWrite.ts's
+ * setCommunityDebateGlossary, via communityGlossaryApplyRun.ts. THEY WRITE prod blobs (apply, unless --dry-run; rollback always):
+ * only on the PI's and the Tech Lead's go for that environment.
+ *   apply --account-url URL --apply-file F --prior-dir D [--dry-run]   F: JSON array of { id, transcriptSha, glossary, source }
+ *   rollback --account-url URL --results D/apply-records.json --prior-dir D
+ * D and the results file must be OUTSIDE every git repo (refused otherwise) and not temp (apply refuses); stdout is counts and
+ * community ids only; exit code 2 when an apply stopped early.
  *
  *   cd taxonomy-editor
  *   npx tsx src/server/community/communityGlossaryBackfillCli.ts plan --account-url https://<account>.blob.core.windows.net --out plan.json
@@ -25,21 +31,7 @@ import { userContentContainer } from '../storage/userContentContainer.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { makeArgs } from './communityCleanupCliArgs.js';
 import { planCommunityGlossary, readRawCommunityDebates } from './communityGlossaryWrite.js';
-
-/** True when `dir` or any parent holds a `.git`: an export there could end up committed. */
-function insideAGitRepo(dir: string): boolean {
-  // Resolve symlinks on the deepest part that exists, so a link that points into a repo is caught.
-  let real = path.resolve(dir);
-  const tail: string[] = [];
-  while (!fs.existsSync(real) && path.dirname(real) !== real) { tail.unshift(path.basename(real)); real = path.dirname(real); }
-  let cur = path.join(fs.realpathSync(real), ...tail);
-  for (;;) {
-    if (fs.existsSync(path.join(cur, '.git'))) return true;
-    const up = path.dirname(cur);
-    if (up === cur) return false;
-    cur = up;
-  }
-}
+import { insideAGitRepo, runApply, runRollback } from './communityGlossaryApplyRun.js';
 
 function readIds(file: string): string[] {
   const text = fs.readFileSync(file, 'utf8').trim();
@@ -50,21 +42,7 @@ function readIds(file: string): string[] {
 const args = makeArgs(process.argv);
 const { arg, need } = args;
 
-async function main(): Promise<void> {
-  const mode = process.argv[2];
-  if (mode !== 'plan') {
-    throw new ActionableError({
-      goal: 'Inventory the published community debates for the glossary backfill',
-      problem: `Unknown mode "${mode ?? ''}"; this runner is read-only and has only "plan"`,
-      location: 'communityGlossaryBackfillCli',
-      nextSteps: ['Run: communityGlossaryBackfillCli.ts plan --account-url URL --out plan.json'],
-    });
-  }
-  const backend = new AzureBlobBackend({
-    accountUrl: need('account-url'),
-    userContentContainer: arg('user-content-container') ?? userContentContainer(), // never read here; the helper keeps the prod name in one place (t/4733)
-    communityContainer: arg('community-container') ?? 'community',
-  });
+async function runPlan(backend: AzureBlobBackend): Promise<void> {
   const plan = await planCommunityGlossary(backend, { dir: 'community/debates' });
   if (arg('out')) fs.writeFileSync(need('out'), JSON.stringify({ generatedAt: new Date().toISOString(), ...plan }, null, 2), 'utf8');
   let exported: { exported: number; missing: string[] } | undefined;
@@ -84,6 +62,33 @@ async function main(): Promise<void> {
     exported = { exported: items.length, missing };
   }
   console.log(JSON.stringify({ counts: plan.counts, ids: plan.items.map(i => i.id), unreadable: plan.unreadable, ...(exported ? { export: exported } : {}) }, null, 2));
+}
+
+async function main(): Promise<void> {
+  const mode = process.argv[2];
+  if (mode !== 'plan' && mode !== 'apply' && mode !== 'rollback') {
+    throw new ActionableError({
+      goal: 'Inventory, apply or roll back the community glossary backfill',
+      problem: `Unknown mode "${mode ?? ''}"`,
+      location: 'communityGlossaryBackfillCli',
+      nextSteps: ['Run: communityGlossaryBackfillCli.ts plan|apply|rollback --account-url URL ...'],
+    });
+  }
+  const backend = new AzureBlobBackend({
+    accountUrl: need('account-url'),
+    userContentContainer: arg('user-content-container') ?? userContentContainer(), // never read here; the helper keeps the prod name in one place (t/4733)
+    communityContainer: arg('community-container') ?? 'community',
+  });
+  if (mode === 'apply' || mode === 'rollback') {
+    // WRITES prod blobs unless --dry-run: run only on the PI's and the Tech Lead's go for that environment.
+    const summary = mode === 'apply'
+      ? await runApply(backend, { applyFile: need('apply-file'), priorDir: need('prior-dir'), dryRun: process.argv.includes('--dry-run') })
+      : await runRollback(backend, { resultsFile: need('results'), priorDir: need('prior-dir') });
+    console.log(JSON.stringify(summary, null, 2));
+    if (summary.stopped) process.exitCode = 2;
+    return;
+  }
+  await runPlan(backend);
 }
 
 main().catch((err) => {

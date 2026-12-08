@@ -1,0 +1,110 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/1639 step 2 (t/1607): the CLI's apply and rollback runs, as functions so they are testable (the CLI file runs main on import).
+ * The loop itself is Debate Engine's (lib/debate/communityGlossaryApply.ts); this wires it to one backend:
+ *   - runApply: a FRESH plan (planCommunityGlossary) in the same run, then applyGlossaries with the server deps. Dry-run writes nothing.
+ *   - runRollback: rollbackApplied over the records an apply saved.
+ * Files that can carry stored bytes (the prior-bytes directory, the records file) must be OUTSIDE every git repo. Output is counts and
+ * community ids only: no original_id, and no error text (a storage error can carry a blob name; it stays in the records file).
+ */
+
+import fs from 'fs';
+import path from 'path';
+import type { StorageBackend } from '../storage/storageBackend.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
+import {
+  applyGlossaries, rollbackApplied, type ApplyEntry, type ApplyRecord
+} from '../../../../lib/debate/communityGlossaryApply.js';
+import { log } from '../logger.js';
+import { planCommunityGlossary } from './communityGlossaryWrite.js';
+import { buildGlossaryApplyDeps } from './communityGlossaryApplyDeps.js';
+
+const LOCATION = 'communityGlossaryApplyRun';
+
+/** True when `dir` or any parent holds a `.git`: a file there could end up committed. */
+export function insideAGitRepo(dir: string): boolean {
+  // Resolve symlinks on the deepest part that exists, so a link that points into a repo is caught.
+  let real = path.resolve(dir);
+  const tail: string[] = [];
+  while (!fs.existsSync(real) && path.dirname(real) !== real) { tail.unshift(path.basename(real)); real = path.dirname(real); }
+  let cur = path.join(fs.realpathSync(real), ...tail);
+  for (;;) {
+    if (fs.existsSync(path.join(cur, '.git'))) return true;
+    const up = path.dirname(cur);
+    if (up === cur) return false;
+    cur = up;
+  }
+}
+
+function assertOutsideRepo(p: string, what: string): void {
+  if (!insideAGitRepo(p)) return;
+  throw new ActionableError({
+    goal: `Use ${what} for the glossary apply`,
+    problem: `${what} is inside a git repository; it holds stored debate bytes (original_id) and must not be committable`,
+    location: LOCATION,
+    nextSteps: ['Choose a path outside every repo, and delete the files after the run is verified'],
+  });
+}
+
+/** Apply file: a JSON array of { id, transcriptSha, glossary, source }. Anything else is refused whole (no partial run). */
+export function parseApplyFile(file: string): ApplyEntry[] {
+  let parsed: unknown;
+  try { parsed = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {
+    log.server.warn('glossary apply: the apply file is missing or not JSON'); // no path or error text: either can carry a name
+    throw new ActionableError({ goal: 'Read the apply file', problem: 'The file is missing or not JSON', location: LOCATION, nextSteps: ['Pass --apply-file with a JSON array of { id, transcriptSha, glossary, source }'] });
+  }
+  const bad = (why: string): never => { throw new ActionableError({ goal: 'Read the apply file', problem: why, location: LOCATION, nextSteps: ['Each entry needs string id, transcriptSha, source and a glossary object'] }); };
+  if (!Array.isArray(parsed)) return bad('The apply file is not a JSON array');
+  const seen = new Set<string>();
+  parsed.forEach((e: unknown, i) => {
+    const o = e as Record<string, unknown> | null;
+    if (!o || typeof o !== 'object') return bad(`Entry ${i} is not an object`);
+    for (const k of ['id', 'transcriptSha', 'source']) if (typeof o[k] !== 'string' || o[k] === '') bad(`Entry ${i} has no string ${k}`);
+    if (o.glossary === null || typeof o.glossary !== 'object') bad(`Entry ${i} has no glossary object`);
+    if (seen.has(o.id as string)) bad(`Entry ${i} repeats an id`);
+    seen.add(o.id as string);
+  });
+  return parsed as ApplyEntry[];
+}
+
+export interface RunSummary { counts: Record<string, number>; ids: Record<string, string[]>; stopped?: boolean }
+
+function idsByOutcome(rows: { id: string; outcome: string }[]): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const r of rows) (out[r.outcome] ??= []).push(r.id);
+  return out;
+}
+
+export interface ApplyRunOptions { applyFile: string; priorDir: string; dryRun?: boolean; dir?: string; allowTempPriorDir?: boolean }
+
+export async function runApply(backend: StorageBackend, opts: ApplyRunOptions): Promise<RunSummary> {
+  assertOutsideRepo(opts.priorDir, 'the prior-bytes directory');
+  const entries = parseApplyFile(opts.applyFile);
+  const dir = opts.dir ?? 'community/debates';
+  const plan = await planCommunityGlossary(backend, { dir }); // fresh, read-only, this run
+  const deps = buildGlossaryApplyDeps(backend, { dir });
+  const report = await applyGlossaries(entries, plan.items, deps, { priorDir: opts.priorDir, dryRun: opts.dryRun, allowTempPriorDir: opts.allowTempPriorDir });
+  return { counts: report.counts, ids: idsByOutcome(report.records), stopped: report.stopped };
+}
+
+export interface RollbackRunOptions { resultsFile: string; priorDir: string; dir?: string }
+
+export async function runRollback(backend: StorageBackend, opts: RollbackRunOptions): Promise<RunSummary> {
+  assertOutsideRepo(opts.priorDir, 'the prior-bytes directory');
+  assertOutsideRepo(opts.resultsFile, 'the results file');
+  let records: ApplyRecord[];
+  try { records = (JSON.parse(fs.readFileSync(opts.resultsFile, 'utf8')) as { records: ApplyRecord[] }).records; } catch {
+    log.server.warn('glossary rollback: the results file is missing or not an apply-records file');
+    throw new ActionableError({ goal: 'Read the apply results', problem: 'The results file is missing or not an apply-records file', location: LOCATION, nextSteps: ['Pass --results with the apply-records.json an apply wrote in its prior directory'] });
+  }
+  if (!Array.isArray(records)) {
+    throw new ActionableError({ goal: 'Read the apply results', problem: 'The results file has no records array', location: LOCATION, nextSteps: ['Pass --results with the apply-records.json an apply wrote'] });
+  }
+  const deps = buildGlossaryApplyDeps(backend, { dir: opts.dir ?? 'community/debates' });
+  const out = await rollbackApplied(records, deps, opts.priorDir);
+  const counts: Record<string, number> = {};
+  for (const r of out) counts[r.outcome] = (counts[r.outcome] ?? 0) + 1;
+  return { counts, ids: idsByOutcome(out) };
+}

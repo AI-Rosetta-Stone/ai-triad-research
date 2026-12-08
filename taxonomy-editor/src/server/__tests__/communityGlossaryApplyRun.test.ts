@@ -1,0 +1,168 @@
+// @vitest-environment node
+// t/1639 step 2 (t/1607): the CLI's apply and rollback runs over an in-memory backend. Pins: the plan is fresh and in the same run, a
+// dry run writes nothing, a stale transcript hash is skipped, the prior bytes are saved and a rollback restores them exactly, files
+// that hold stored bytes are refused inside a git repo, the apply file is validated whole, and the output carries no original_id.
+
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import crypto from 'crypto';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+const files = new Map<string, string>();
+const norm = (p: string) => p.replace(/\\/g, '/');
+const sha = (s: string) => crypto.createHash('sha1').update(`blob ${Buffer.byteLength(s)}\0${s}`).digest('hex');
+const ctl = vi.hoisted(() => ({ writes: 0 }));
+
+vi.mock('../storage/fileIO.js', () => ({
+  assertSafeId: (id: string, label: string) => { if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe ${label}: ${id}`); },
+  getUserContentBackend: () => ({}),
+}));
+vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
+vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+
+import { transcriptSha } from '../community/communityGlossaryWrite.js';
+import { parseApplyFile, runApply, runRollback, insideAGitRepo } from '../community/communityGlossaryApplyRun.js';
+import type { StorageBackend } from '../storage/storageBackend.js';
+
+const DIR = '/data/community/debates';
+const backend = {
+  async readFile(p: string) { return files.get(norm(p)) ?? null; },
+  async readFileWithVersion(p: string) { const c = files.get(norm(p)); return c === undefined ? null : { content: c, version: sha(c) }; },
+  async writeFile(p: string, content: string, opts?: { baseSha?: string }) {
+    const cur = files.get(norm(p));
+    if (opts?.baseSha !== undefined && cur !== undefined && sha(cur) !== opts.baseSha) throw Object.assign(new Error('conflict'), { code: 'WRITE_CONFLICT' });
+    ctl.writes++;
+    files.set(norm(p), content);
+    return { version: sha(content) };
+  },
+  async listDirectory(dir: string) {
+    const prefix = `${norm(dir)}/`;
+    return [...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length));
+  },
+} as unknown as StorageBackend;
+
+const TRANSCRIPT = [{ id: 'e1', speaker: 'safetyist', content: 'First.' }, { id: 'e2', speaker: 'skeptic', content: 'Second.' }];
+const itemPath = (id: string) => `${DIR}/debate-${id}.json`;
+const seed = (id: string) => files.set(itemPath(id), JSON.stringify({
+  id, title: 'T', created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-02T00:00:00Z', topic: { original: 'Q', final: 'Q' }, phase: 'debate',
+  transcript: TRANSCRIPT, community_metadata: { approved_at: '2026-02-01T00:00:00Z', original_id: 'SECRET-orig-uuid', submitted_at: '2026-01-30T00:00:00Z' },
+}, null, 2));
+const GLOSSARY = (debateId: string) => ({
+  schema_version: 1, debate_id: debateId,
+  entries: [{ id: 'g-ladder', term: 'ladder', aliases: [], kind: 'text', definition: 'A rung-by-rung escalation.', origin: 'ai', source_turns: [0, 1], first_turn: 0, updated_at: '2026-12-08T00:00:00Z' }],
+});
+const entry = (id: string, over: Record<string, unknown> = {}) => ({ id, transcriptSha: transcriptSha(TRANSCRIPT), glossary: GLOSSARY(id), source: 'test', ...over });
+
+let work: string;
+const writeJson = (name: string, v: unknown) => { const f = path.join(work, name); fs.writeFileSync(f, JSON.stringify(v), 'utf8'); return f; };
+
+beforeEach(() => { files.clear(); ctl.writes = 0; work = fs.mkdtempSync(path.join(os.tmpdir(), 'glossary-apply-run-')); });
+afterEach(() => { fs.rmSync(work, { recursive: true, force: true }); });
+
+const opts = (applyFile: string, extra: Record<string, unknown> = {}) => ({ applyFile, priorDir: path.join(work, 'prior'), dir: DIR, allowTempPriorDir: true, ...extra });
+
+describe('parseApplyFile', () => {
+  it('accepts an array of complete entries', () => {
+    expect(parseApplyFile(writeJson('ok.json', [entry('c1')]))).toHaveLength(1);
+  });
+  it.each([
+    ['not an array', { id: 'c1' }],
+    ['an entry that is not an object', ['c1']],
+    ['a missing transcriptSha', [{ id: 'c1', glossary: {}, source: 's' }]],
+    ['an empty id', [entry('')]],
+    ['a glossary that is not an object', [entry('c1', { glossary: 'x' })]],
+    ['a repeated id', [entry('c1'), entry('c1')]],
+  ])('refuses the whole file for %s', (_n, v) => {
+    expect(() => parseApplyFile(writeJson('bad.json', v))).toThrow();
+  });
+  it('refuses a file that is missing or not JSON', () => {
+    expect(() => parseApplyFile(path.join(work, 'nope.json'))).toThrow();
+    const f = path.join(work, 'txt.json'); fs.writeFileSync(f, 'not json');
+    expect(() => parseApplyFile(f)).toThrow();
+  });
+});
+
+describe('runApply', () => {
+  it('dry run writes nothing: no blob write, no prior directory', async () => {
+    seed('c1');
+    const r = await runApply(backend, opts(writeJson('a.json', [entry('c1')]), { dryRun: true }));
+    expect(r.counts).toEqual({ dry_run: 1 });
+    expect(ctl.writes).toBe(0);
+    expect(fs.existsSync(path.join(work, 'prior'))).toBe(false);
+  });
+
+  it('writes the glossary, saves the prior bytes exactly, records the item, and prints no original_id', async () => {
+    seed('c1');
+    const before = files.get(itemPath('c1'))!;
+    const r = await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    expect(r).toMatchObject({ counts: { written: 1 }, ids: { written: ['c1'] }, stopped: false });
+    expect(JSON.parse(files.get(itemPath('c1'))!).glossary.entries[0].id).toBe('g-ladder');
+    expect(fs.readFileSync(path.join(work, 'prior', 'c1.prior.json'), 'utf8')).toBe(before);
+    expect(fs.existsSync(path.join(work, 'prior', 'apply-records.json'))).toBe(true);
+    expect(JSON.stringify(r)).not.toContain('SECRET-orig-uuid');
+  });
+
+  it('skips an entry whose transcript hash no longer matches the fresh plan, and one that is not in the plan', async () => {
+    seed('c1');
+    const r = await runApply(backend, opts(writeJson('a.json', [entry('c1', { transcriptSha: 'stale' }), entry('ghost')])));
+    expect(r.counts).toEqual({ skipped_transcript_changed: 1, skipped_not_in_plan: 1 });
+    expect(ctl.writes).toBe(0);
+  });
+
+  it('plans fresh in the run: an item that gained a glossary since the apply file was made is skipped', async () => {
+    seed('c1');
+    const raw = JSON.parse(files.get(itemPath('c1'))!);
+    files.set(itemPath('c1'), JSON.stringify({ ...raw, glossary: GLOSSARY('c1') }, null, 2));
+    const r = await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    expect(r.counts).toEqual({ skipped_has_glossary: 1 });
+    expect(ctl.writes).toBe(0);
+  });
+
+  it('refuses a prior directory inside a git repository before any read or write', async () => {
+    seed('c1');
+    const inRepo = path.join(process.cwd(), '..', 'never-created-prior');
+    expect(insideAGitRepo(inRepo)).toBe(true);
+    await expect(runApply(backend, { ...opts(writeJson('a.json', [entry('c1')])), priorDir: inRepo })).rejects.toThrow(/git repository/);
+    expect(ctl.writes).toBe(0);
+    expect(fs.existsSync(inRepo)).toBe(false);
+  });
+
+  it('refuses a temp prior directory unless the test seam is set (the rollback depends on it being durable)', async () => {
+    seed('c1');
+    await expect(runApply(backend, { ...opts(writeJson('a.json', [entry('c1')])), allowTempPriorDir: false })).rejects.toThrow(/temp location/);
+    expect(ctl.writes).toBe(0);
+  });
+});
+
+describe('runRollback', () => {
+  it('restores the exact prior bytes of every written item', async () => {
+    seed('c1'); seed('c2');
+    const before = [files.get(itemPath('c1')), files.get(itemPath('c2'))];
+    await runApply(backend, opts(writeJson('a.json', [entry('c1'), entry('c2')])));
+    expect(files.get(itemPath('c1'))).not.toBe(before[0]);
+    const r = await runRollback(backend, { resultsFile: path.join(work, 'prior', 'apply-records.json'), priorDir: path.join(work, 'prior'), dir: DIR });
+    expect(r.counts).toEqual({ restored: 2 });
+    expect([files.get(itemPath('c1')), files.get(itemPath('c2'))]).toEqual(before);
+    expect(JSON.stringify(r)).not.toContain('SECRET-orig-uuid');
+  });
+
+  it('leaves an item someone edited after the apply alone', async () => {
+    seed('c1');
+    await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    const edited = JSON.stringify({ ...JSON.parse(files.get(itemPath('c1'))!), title: 'edited later' }, null, 2);
+    files.set(itemPath('c1'), edited);
+    const r = await runRollback(backend, { resultsFile: path.join(work, 'prior', 'apply-records.json'), priorDir: path.join(work, 'prior'), dir: DIR });
+    expect(r.counts).toEqual({ skipped_changed_since: 1 });
+    expect(files.get(itemPath('c1'))).toBe(edited);
+  });
+
+  it('refuses a results file or prior directory inside a git repository, and a results file that is not an apply-records file', async () => {
+    const inRepo = path.join(process.cwd(), '..', 'never-created-results.json');
+    await expect(runRollback(backend, { resultsFile: inRepo, priorDir: work, dir: DIR })).rejects.toThrow(/git repository/);
+    await expect(runRollback(backend, { resultsFile: path.join(work, 'x.json'), priorDir: path.join(process.cwd(), '..', 'p'), dir: DIR })).rejects.toThrow(/git repository/);
+    await expect(runRollback(backend, { resultsFile: writeJson('r.json', { nope: 1 }), priorDir: work, dir: DIR })).rejects.toThrow(/records/);
+    expect(ctl.writes).toBe(0);
+  });
+});
