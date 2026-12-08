@@ -20,7 +20,7 @@ import { entityToItem, lineageToItem, orgToItem, termToItem } from './items.js';
 import { atomicWrite, readJsonFile, sha256Hex, withLock } from './fileOps.js';
 import { checkNames } from '../entities/nameRules.js';
 import {
-  assertEntityRecord, assertOrganizationRecord, assertTermRecord, checkGlossaryText, DOLCE_FOR_TYPE, ENTITY_TYPES, ORG_TYPES,
+  assertEntityRecord, assertOrganizationRecord, assertTermRecord, checkGlossaryText, checkOrgFields, DOLCE_FOR_TYPE, ENTITY_TYPES, ORG_TYPES,
   type TextIssue,
 } from './recordValidation.js';
 import type { EntityType } from '../entities/types.js';
@@ -145,7 +145,8 @@ function requiredFields(kind: AddKind, input: AddInput): AddRefusal | undefined 
     return refuseFields('primary_camp_origin', 'primary_camp_origin is required, one of safetyist, accelerationist, skeptic');
   }
   if (!input.origin.debate_id || !input.origin.entry_id || !input.actor) return refuseFields('origin', 'origin.debate_id, origin.entry_id and actor are required');
-  return undefined;
+  const bad = kind === 'organization' ? checkOrgFields(f, input.origin.debate_id) : undefined;
+  return bad ? refuseFields(bad.field, bad.message) : undefined;
 }
 
 /** Every linkable item across the four registries, for the duplicate check. Read inside the lock. */

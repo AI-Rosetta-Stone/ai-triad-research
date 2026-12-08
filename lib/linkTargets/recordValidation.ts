@@ -28,6 +28,50 @@ export function checkGlossaryText(input: { term: string; aliases: string[]; defi
   return result.issues.map((i) => ({ field: i.field.replace(/^entries\[0\]\./, ''), message: i.message }));
 }
 
+export const ORG_URL_MAX_CHARS = 300;
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
+/** A refusal for one optional organization field: the field name and why. */
+export interface FieldIssue { field: string; message: string }
+
+/**
+ * The optional organization fields reach a live record and short_name is served on the public card (Security t/1626), so
+ * they get the glossary plain-text rule (length, control characters, HTML) and, for url, an http/https parse with no
+ * credentials. Returns the first problem, or undefined.
+ */
+export function checkOrgFields(f: {
+  short_name?: unknown; url?: unknown; headquarters?: unknown; founded?: unknown;
+}, debateId: string): FieldIssue | undefined {
+  for (const field of ['short_name', 'headquarters'] as const) {
+    const v = f[field];
+    if (v === undefined) continue;
+    if (typeof v !== 'string') return { field, message: `${field} must be text` };
+    const issue = checkGlossaryText({ term: v, aliases: [], definition: 'placeholder' })[0];
+    if (issue) return { field, message: `${field} ${issue.message}` };
+    if (debateId && v.includes(debateId)) return { field, message: `${field} must not contain the debate id` };
+  }
+  if (f.url !== undefined) {
+    const message = urlProblem(f.url);
+    if (message) return { field: 'url', message };
+  }
+  if (f.founded !== undefined && (!Number.isInteger(f.founded) || (f.founded as number) < 1000 || (f.founded as number) > 2100)) {
+    return { field: 'founded', message: 'founded must be a year between 1000 and 2100' };
+  }
+  return undefined;
+}
+
+function urlProblem(v: unknown): string | undefined {
+  if (typeof v !== 'string' || v.trim() === '') return 'url must be text';
+  if (v.length > ORG_URL_MAX_CHARS) return `url must be at most ${ORG_URL_MAX_CHARS} characters`;
+  if (CONTROL_RE.test(v) || /\s/.test(v)) return 'url must not contain spaces or control characters';
+  let u: URL;
+  try { u = new URL(v); } catch { return 'url must be a full http or https address'; }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') return 'url must start with http:// or https://';
+  if (u.username !== '' || u.password !== '') return 'url must not contain a user name or password';
+  if (u.hostname === '') return 'url must name a host';
+  return undefined;
+}
+
 export const ENTITY_TYPES: readonly EntityType[] = ['person', 'artifact', 'event', 'legislation', 'institution'];
 /** The corpus's 1:1 entity_type -> dolce_category mapping (467 entities, no exception). */
 export const DOLCE_FOR_TYPE: Record<EntityType, DolceCategory> = {

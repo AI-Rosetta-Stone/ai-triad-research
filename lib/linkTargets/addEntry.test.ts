@@ -171,6 +171,70 @@ describe('withLock', () => {
     await expect(withLock(t.paths.lockFile, () => 1, { waitMs: 80 })).rejects.toBeInstanceOf(ActionableError);
     expect(fs.existsSync(t.paths.lockFile)).toBe(true); // not ours: left alone
   });
+
+  it('lets only one of many waiters take over a stale lock: the critical sections never overlap (Security t/1626)', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    fs.writeFileSync(t.paths.lockFile, 'dead 2020-01-01');
+    const old = new Date(Date.now() - 120_000);
+    fs.utimesSync(t.paths.lockFile, old, old);
+    let active = 0;
+    let maxActive = 0;
+    let ran = 0;
+    await Promise.all(Array.from({ length: 8 }, () => withLock(t.paths.lockFile, async () => {
+      active++; maxActive = Math.max(maxActive, active); ran++;
+      await new Promise((r) => setTimeout(r, 15));
+      active--;
+    })));
+    expect(ran).toBe(8);
+    expect(maxActive).toBe(1);
+    expect(fs.existsSync(t.paths.lockFile)).toBe(false);
+    expect(fs.readdirSync(t.root).filter((f) => f.includes('.stale.'))).toEqual([]);
+  });
+
+  it('releases only its own lock: a lock someone else holds after a takeover is left alone', async () => {
+    await withLock(t.paths.lockFile, () => { fs.writeFileSync(t.paths.lockFile, 'someone-else-now'); });
+    expect(t.read(t.paths.lockFile)).toBe('someone-else-now');
+  });
+});
+
+describe('optional organization fields (Security t/1626)', () => {
+  const org = (fields: Record<string, unknown>) => input({ term: 'Global Standards Board', aliases: [], fields: { type: 'standards_body', ...fields } as AddInput['fields'] });
+  const refused = async (fields: Record<string, unknown>) => {
+    const bytes = t.read(t.paths.organizationsFile);
+    const r = await addOrganization(t.paths, org(fields));
+    expect(t.read(t.paths.organizationsFile)).toBe(bytes); // nothing written
+    return r;
+  };
+
+  it.each([
+    ['short_name', '<b>GSB</b>'], ['short_name', 'GS\u0007B'], ['short_name', 'x'.repeat(81)], ['short_name', ''], ['short_name', 5],
+    ['short_name', 'from debate-7f3a9c2e-secret'],
+    ['headquarters', '<img src=x>'], ['headquarters', 'Geneva\u0000'], ['headquarters', 'y'.repeat(81)], ['headquarters', 7],
+  ])('refuses %s = %j, naming the field', async (field, value) => {
+    expect(await refused({ [field]: value })).toMatchObject({ refused: 'fields', field });
+  });
+
+  it.each([
+    'javascript:alert(1)', 'ftp://example.com', 'data:text/html,x', 'example.com', 'https://user:pw@example.com', 'https://user@example.com',
+    'https://exa mple.com', 'https://example.com/\u0001', `https://example.com/${'a'.repeat(300)}`, 'https://', '', 5,
+  ])('refuses url %j', async (url) => {
+    expect(await refused({ url })).toMatchObject({ refused: 'fields', field: 'url' });
+  });
+
+  it.each([1999.5, 999, 2101, '2001'])('refuses founded %j', async (founded) => {
+    expect(await refused({ founded })).toMatchObject({ refused: 'fields', field: 'founded' });
+  });
+
+  it('accepts clean values and stores them', async () => {
+    const r = ok(await addOrganization(t.paths, org({ short_name: 'GSB', url: 'https://www.example.org/about?x=1', headquarters: 'Geneva, Switzerland', founded: 1999 })));
+    expect(r.created).toBe(true);
+    const rec = orgs().organizations[2];
+    expect(rec).toMatchObject({ short_name: 'GSB', url: 'https://www.example.org/about?x=1', headquarters: 'Geneva, Switzerland', founded: 1999 });
+  });
+
+  it('does not check these fields for an entity or a term (they are not used)', async () => {
+    expect(ok(await addEntity(t.paths, input({ fields: { entity_type: 'institution', url: 'javascript:x' } as AddInput['fields'] }))).created).toBe(true);
+  });
 });
 
 describe('addOrganization', () => {

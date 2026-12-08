@@ -6,7 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { ActionableError } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
@@ -29,21 +29,16 @@ export async function withLock<T>(lockFile: string, fn: () => Promise<T> | T, op
   const waitMs = opts.waitMs ?? 5000;
   const staleMs = opts.staleMs ?? 30_000;
   const deadline = Date.now() + waitMs;
+  // The nonce identifies THIS holder: only the holder's own lock is released, and a takeover can tell whose lock it removed.
+  const mine = `${process.pid} ${randomBytes(8).toString('hex')} ${new Date().toISOString()}\n`;
   fs.mkdirSync(path.dirname(lockFile), { recursive: true });
   for (;;) {
     try {
-      fs.writeFileSync(lockFile, `${process.pid} ${new Date().toISOString()}\n`, { flag: 'wx' });
+      fs.writeFileSync(lockFile, mine, { flag: 'wx' });
       break;
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      let ageMs = 0;
-      try { ageMs = Date.now() - fs.statSync(lockFile).mtimeMs; } catch { continue; } // released meanwhile: retry at once
-      if (ageMs > staleMs) {
-        console.warn(`[linkTargets] WARN taking over a stale lock (${Math.round(ageMs / 1000)} s old): ${lockFile}`);
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'linkTargets', level: 'warn', message: `stale lock taken over: ${lockFile}` });
-        try { fs.unlinkSync(lockFile); } catch { /* another process took it over first */ }
-        continue;
-      }
+      if (takeOverIfStale(lockFile, staleMs)) continue;
       if (Date.now() >= deadline) {
         throw new ActionableError({
           goal: 'Add a glossary entry to a registry',
@@ -58,8 +53,53 @@ export async function withLock<T>(lockFile: string, fn: () => Promise<T> | T, op
   try {
     return await fn();
   } finally {
+    releaseIfMine(lockFile, mine);
+  }
+}
+
+type LockRead = { released: false; text: string; ageMs: number } | { released: true };
+
+function readLock(lockFile: string): LockRead {
+  try {
+    return { released: false, text: fs.readFileSync(lockFile, 'utf-8'), ageMs: Date.now() - fs.statSync(lockFile).mtimeMs };
+  } catch {
+    return { released: true }; // the holder released it between our attempt and this read
+  }
+}
+
+/** Unlink the lock only when it is still ours: after a takeover it may belong to someone else. */
+function releaseIfMine(lockFile: string, mine: string): void {
+  const now = readLock(lockFile);
+  if (!now.released && now.text === mine) {
     try { fs.unlinkSync(lockFile); } catch { /* already gone */ }
   }
+}
+
+/**
+ * Remove a lock older than `staleMs`. Returns true when the caller should retry at once (the lock was released, or was
+ * taken over). The lock is moved aside with a rename, which only ONE waiter can win (the source disappears); the moved file is
+ * then checked to be the stale lock this waiter judged, and if it is not (a live lock replaced it in between), it is put back.
+ */
+function takeOverIfStale(lockFile: string, staleMs: number): boolean {
+  const seen = readLock(lockFile);
+  if (seen.released) return true;
+  if (seen.ageMs <= staleMs) return false;
+  const aside = `${lockFile}.stale.${process.pid}.${randomBytes(4).toString('hex')}`;
+  try {
+    fs.renameSync(lockFile, aside);
+  } catch {
+    return true; // another waiter took it over first
+  }
+  let moved: string | undefined;
+  try { moved = fs.readFileSync(aside, 'utf-8'); } catch { moved = undefined; }
+  if (moved === seen.text) {
+    console.warn(`[linkTargets] WARN taking over a stale lock (${Math.round(seen.ageMs / 1000)} s old): ${lockFile}`);
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'linkTargets', level: 'warn', message: `stale lock taken over: ${lockFile}` });
+  } else {
+    try { fs.linkSync(aside, lockFile); } catch { /* a newer lock already exists; the live holder keeps writing and releases only its own */ }
+  }
+  try { fs.unlinkSync(aside); } catch { /* nothing to clean */ }
+  return true;
 }
 
 /** Write `text` to `file` through a temp file in the same directory and a rename, so a reader never sees a partial file. */
