@@ -653,6 +653,27 @@ test('t/1611#4: a gate-file PR whose gate-change review (TL or Security, reviewe
   assert.equal(gateReviewAtHead(files, [rev('Tech Lead', head, { login: 'someone' })], head).has, false);
   assert.equal(gateReviewAtHead(files, [rev('Tech Lead', head, { state: 'COMMENTED' })], head).has, false);
   assert.equal(gateReviewAtHead(files, [rev('Quality', head)], head).has, false);
+  assert.equal(gateReviewAtHead(files, [rev('Tech Lead', 'f'.repeat(40))], head).has, false, 'a lone review at an older head');
+});
+
+test('t/1611#4: the sweep reads the gate-change review at the current head from the PR reviews: with it, a gate-file PR gets the plain ping; with it only at an older head, the note', async () => {
+  const gatePath = '.github/workflows/ci.yml';
+  const mkFacts = async (tlHead) => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const { owner, infra, gateFile, ...result } = it;
+    const head = result.meta.headSha;
+    result.facts = { ...result.facts, files: [gatePath] };
+    result.facts.roleReview = { ...result.facts.roleReview, reviews: [...result.facts.roleReview.reviews, { state: 'APPROVED', commitId: tlHead ?? head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: '2026-12-07T04:50:00Z', body: 'Approved (Tech Lead): ok' }] };
+    return async () => ({ results: [result], calls: { total: 7 } });
+  };
+  for (const [tlHead, note] of [[null, false], ['f'.repeat(40), true]]) {
+    const t = tmpEnv(); const s = spy();
+    try {
+      await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await mkFacts(tlHead) }));
+      assert.equal(s.pings.length, 2);
+      assert.ok(s.pings.every((p) => /gate file/.test(p.body) === note && !/SLA/.test(p.body)), JSON.stringify(s.pings.map((p) => p.body)));
+    } finally { t.done(); }
+  }
 });
 
 test('t/1611#4: no ping text carries SLA unless it is the class (f) escalation to the Tech Lead', async () => {
