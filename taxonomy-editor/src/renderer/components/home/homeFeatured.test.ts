@@ -45,3 +45,14 @@ describe('pickFeatured', () => {
     expect(shuffled([1, 2, 3, 4]).sort()).toEqual([1, 2, 3, 4]);
   });
 });
+
+describe('pickFeatured edges (t/1504)', () => {
+  it('a row with no numeric turn_count has turns null on its card', () => {
+    const [card] = pickFeatured([row('a', { turn_count: undefined })], ['a'], first);
+    expect(card.turns).toBeNull();
+  });
+  it('rows with an empty or non-string id are skipped', () => {
+    const rows = [row(''), { ...row('b'), id: 7 as unknown as string }, row('ok')];
+    expect(pickFeatured(rows, ['', 'ok'], first).map(p => p.id)).toEqual(['ok']);
+  });
+});

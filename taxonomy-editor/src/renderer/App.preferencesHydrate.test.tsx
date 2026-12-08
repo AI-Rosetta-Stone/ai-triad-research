@@ -77,3 +77,20 @@ describe('App preferences hydration (t/4863)', () => {
     await waitFor(() => expect(hydrateMock).toHaveBeenCalledTimes(1));
   });
 });
+
+describe('App bootstrap tells the bridge whether the session is anonymous (t/1504, Quality survivor from #6217)', () => {
+  it('after bootstrap the session reads as signed in when checkAnonymousSession says false', async () => {
+    const { isSessionAnonymous, setSessionAnonymous } = await import('./bridge/sessionAnonymity');
+    setSessionAnonymous(true); // the module default: a guest until the bootstrap says otherwise
+    (window as unknown as { electronAPI?: unknown }).electronAPI = {};
+    window.location.hash = '';
+    window.matchMedia = window.matchMedia ?? vi.fn().mockReturnValue({
+      matches: false, media: '', onchange: null, addListener: vi.fn(), removeListener: vi.fn(),
+      addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
+    });
+    try {
+      render(<App />);
+      await waitFor(() => expect(isSessionAnonymous()).toBe(false));
+    } finally { setSessionAnonymous(true); delete (window as Record<string, unknown>).electronAPI; }
+  });
+});

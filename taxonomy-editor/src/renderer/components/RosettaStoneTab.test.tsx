@@ -215,3 +215,32 @@ describe('Home synthesis and featured debates (t/1491)', () => {
     expect(screen.queryByText('Featured debates')).toBeNull();
   });
 });
+
+describe('Home hero error and debate-box focus (t/1504, Quality survivors)', () => {
+  it('typing clears the inline error and its aria wiring', () => {
+    render(<RosettaStoneTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start the debate' }));
+    const box = screen.getByLabelText(HOME_HERO_LABEL);
+    expect(box).toHaveAttribute('aria-invalid', 'true');
+    expect(box).toHaveAttribute('aria-describedby', 'home-hero-missing');
+    fireEvent.change(box, { target: { value: 'x' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(box).not.toHaveAttribute('aria-invalid');
+    expect(box).not.toHaveAttribute('aria-describedby');
+  });
+  it('a starter chip clears the inline error too', () => {
+    render(<RosettaStoneTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'Start the debate' }));
+    fireEvent.click(screen.getByRole('button', { name: HOME_STARTER_CHIPS[0] }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+  it("the strip's Debate link scrolls the debate box to the centre and focuses it", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    render(<RosettaStoneTab />);
+    expect(screen.getByLabelText(HOME_HERO_LABEL)).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Debate' }));
+    expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });
+    expect(screen.getByLabelText(HOME_HERO_LABEL)).toHaveFocus();
+  });
+});

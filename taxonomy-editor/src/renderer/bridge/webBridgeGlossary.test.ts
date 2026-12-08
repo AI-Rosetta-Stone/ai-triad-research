@@ -75,6 +75,14 @@ describe('web-bridge glossary methods (t/1531)', () => {
     expect(JSON.parse(calls()[0].body!)).toEqual({ baseVersion: '4', entries }); // the loaded admin entries, a suppression as a full entry
   });
 
+  it('saveDebateGlossary encodes the debate id in both routes (t/1504)', async () => {
+    const calls = stubFetch({ version: '1' });
+    await api.saveDebateGlossary('a/b c', glossary, '1', { community: true });
+    await api.saveDebateGlossary('a/b c', glossary, '1', { community: false });
+    expect(calls()[0].url).toMatch(/\/api\/community\/debates\/a%2Fb%20c\/glossary$/);
+    expect(calls()[1].url).toMatch(/\/api\/debates\/a%2Fb%20c\/glossary$/);
+  });
+
   it('saveDebateGlossary without the community option still uses the own-debate route, and sends null when nothing was loaded', async () => {
     const calls = stubFetch({ version: '1' });
     await api.saveDebateGlossary('d1', glossary, '', { community: false });
