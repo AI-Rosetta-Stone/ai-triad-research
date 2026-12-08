@@ -7,7 +7,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { TranscriptEntry } from '../../../../lib/debate/types.js';
-import { draftTermForDebate, synthesisTextOf } from '../glossaryDraft.js';
+import { checkDraftRequest, draftTermForDebate, MAX_DRAFT_TURN_HINTS, synthesisTextOf } from '../glossaryDraft.js';
 
 const entry = (type: string, speaker: string, content: string) => ({ type, speaker, content }) as unknown as TranscriptEntry;
 const transcript: TranscriptEntry[] = [
@@ -63,5 +63,33 @@ describe('draftTermForDebate (t/1530)', () => {
 
   it('passes the concluding entries as the synthesis text', () => {
     expect(synthesisTextOf(transcript)).toBe('The merged design: a fiduciary collective with custodian records.');
+  });
+});
+
+describe('the draft request is validated in main (t/1565)', () => {
+  const n = transcript.length;
+  it.each([
+    ['a non-object', null, /must be an object/],
+    ['no debateId', { term: 'x' }, /debateId/],
+    ['a blank term', { debateId: 'd', term: '  ' }, /term must be/],
+    ['an over-long term', { debateId: 'd', term: 'x'.repeat(81) }, /term must be/],
+    ['turns that is not an array', { debateId: 'd', term: 'x', turns: '1' }, /turns must be an array/],
+    ['too many turns', { debateId: 'd', term: 'x', turns: Array.from({ length: MAX_DRAFT_TURN_HINTS + 1 }, () => 0) }, /at most 20/],
+    ['a turn past the transcript', { debateId: 'd', term: 'x', turns: [n] }, /turns has 4/],
+    ['a negative turn', { debateId: 'd', term: 'x', turns: [-1] }, /turns has -1/],
+    ['a fractional turn', { debateId: 'd', term: 'x', turns: [1.5] }, /turns has 1.5/],
+    ['a string turn', { debateId: 'd', term: 'x', turns: ['1'] }, /turns has 1/],
+  ])('refuses %s', (_name, req, message) => {
+    expect(() => checkDraftRequest(req, n)).toThrow(message);
+  });
+
+  it('accepts valid turns', () => {
+    expect(() => checkDraftRequest({ debateId: 'd', term: 'merged design', turns: [0, 2] }, n)).not.toThrow();
+  });
+
+  it('refuses a bad request before any model call', async () => {
+    const generate = vi.fn(async () => '{}');
+    await expect(draftTermForDebate(transcript, { debateId: 'd', term: 'merged design', turns: [99] }, { generate, model, warn: vi.fn() })).rejects.toThrow(/turns has 99/);
+    expect(generate).not.toHaveBeenCalled();
   });
 });

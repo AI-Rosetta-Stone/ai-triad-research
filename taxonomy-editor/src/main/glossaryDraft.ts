@@ -29,11 +29,38 @@ export function synthesisTextOf(transcript: readonly TranscriptEntry[]): string 
     .join('\n\n');
 }
 
+/** At most this many turn hints: the lib sends them to the model, so an unbounded list is a prompt-size lever. */
+export const MAX_DRAFT_TURN_HINTS = 20;
+
+function refuseDraftRequest(problem: string): never {
+  throw new ActionableError({
+    goal: 'Draft a glossary definition',
+    problem,
+    location: 'glossaryDraft',
+    nextSteps: ['Select the term in the transcript again and retry'],
+  });
+}
+
+/** The IPC request comes from the renderer: refuse a malformed one before any model call (t/1565). */
+export function checkDraftRequest(req: unknown, transcriptLength: number): GlossaryDraftRequest {
+  if (typeof req !== 'object' || req === null) refuseDraftRequest('the draft request must be an object');
+  const r = req as Partial<GlossaryDraftRequest>;
+  if (typeof r.debateId !== 'string' || r.debateId === '') refuseDraftRequest('debateId must be a non-empty string');
+  if (typeof r.term !== 'string' || r.term.trim() === '' || r.term.length > 80) refuseDraftRequest('term must be a string of 1-80 characters');
+  if (r.turns !== undefined) {
+    if (!Array.isArray(r.turns) || r.turns.length > MAX_DRAFT_TURN_HINTS) refuseDraftRequest(`turns must be an array of at most ${MAX_DRAFT_TURN_HINTS} transcript indexes`);
+    const bad = r.turns.find((n) => !Number.isInteger(n) || n < 0 || n >= transcriptLength);
+    if (bad !== undefined) refuseDraftRequest(`turns has ${String(bad)}, which is not a transcript index in 0-${transcriptLength - 1}`);
+  }
+  return r as GlossaryDraftRequest;
+}
+
 export async function draftTermForDebate(
   transcript: readonly TranscriptEntry[],
   req: GlossaryDraftRequest,
   deps: DraftDeps,
 ): Promise<GlossaryDraftResult> {
+  checkDraftRequest(req, transcript.length);
   const draft = await draftGlossaryTerm({
     transcript,
     synthesis: synthesisTextOf(transcript),
