@@ -19,6 +19,15 @@ export function redactUserinfo(text: string): string {
   return text.replace(/(\bhttps?:\/\/)[^\s/@]+@/gi, '$1');
 }
 
+/** `scheme://host:port` of a server URL (no credentials, no path). */
+function originOf(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).origin;
+  } catch { /* telemetry — silent by design: display-only fallback for a URL that does not parse */
+    return redactUserinfo(baseUrl);
+  }
+}
+
 /** `host:port` of a server URL, for messages (Design: never a path or credentials). */
 export function hostPort(baseUrl: string): string {
   try {
@@ -43,7 +52,7 @@ export async function listOllamaForUi(baseUrl: string, discover: Discover = disc
     // ActionableError.message is the whole Goal/Error/Location/Resolve block; the screen needs only the problem sentence.
     const message = known
       ? redactUserinfo(err.problem)
-      : `${hostPort(base)} answered, but it doesn't look like Ollama (no model list).`;
+      : `${originOf(base)} answered, but it doesn't look like Ollama (no model list).`;
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'ollama-models',

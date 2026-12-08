@@ -2625,6 +2625,27 @@ body {
 .settings-model-row .settings-select {
   flex: 1;
   min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+/* Narrow window (Design, p/426#8): label, then select, then Refresh below; nothing leaves the dialog. */
+@media (max-width: 480px) {
+  .settings-row--model {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .settings-row--model .settings-model-row {
+    flex-direction: column;
+    align-items: stretch;
+    margin-left: 0;
+  }
+
+  .settings-row--model .settings-refresh-btn {
+    align-self: flex-start;
+  }
 }
 
 .settings-refresh-btn {

@@ -55,7 +55,7 @@ describe('describeTestResult (Design §1)', () => {
   });
   it('not Ollama', () => {
     expect(describeTestResult({ baseUrl: HOST, models: [], error: 'x', notOllama: true }))
-      .toEqual({ tone: 'danger', text: "192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list)." });
+      .toEqual({ tone: 'danger', text: "http://192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list)." });
   });
   it('any other error (an HTTP status) is shown as it is', () => {
     expect(describeTestResult({ baseUrl: HOST, models: [], error: `Ollama at ${HOST} answered /api/tags with HTTP 404` }).text).toBe(`Ollama at ${HOST} answered /api/tags with HTTP 404`);
@@ -80,6 +80,26 @@ describe('ollamaPickerView (Design §2)', () => {
     const v = ollamaPickerView({ ...base, status: 'error', error: `Can't reach Ollama at ${HOST}: connection refused` });
     expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: "Ollama isn't reachable" }], offerSetUrl: true, line: { text: "Can't reach Ollama at 192.168.1.20:11434: connection refused.", role: 'alert' } });
   });
+  it('the error line takes the danger tone (Design, p/426#8); Loading, Empty and the stale-model line stay muted', () => {
+    expect(ollamaPickerView({ ...base, status: 'error', error: `Can't reach Ollama at ${HOST}: refused` }).line?.tone).toBe('danger');
+    expect(ollamaPickerView({ ...base, status: 'loading' }).line?.tone).toBe('muted');
+    expect(ollamaPickerView({ ...base, status: 'empty', live: [] }).line?.tone).toBe('muted');
+    expect(ollamaPickerView({ ...base, current: 'ollama:aaaaaaaa:gone:1b' }).line?.tone).toBe('muted');
+  });
+  it('a server that answers but is not Ollama reads "Not an Ollama server", with the scheme in the line (Design, p/426#8)', () => {
+    const v = ollamaPickerView({ ...base, status: 'error', error: 'x', notOllama: true });
+    expect(v).toMatchObject({
+      disabled: true,
+      options: [{ value: '', label: 'Not an Ollama server' }],
+      offerSetUrl: true,
+      line: { text: "http://192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).", role: 'alert', tone: 'danger' },
+    });
+  });
+  it("'Ollama isn't reachable' stays for refused, timeout and not-found", () => {
+    for (const error of [`Can't reach Ollama at ${HOST}: connection refused`, `Can't reach Ollama at ${HOST}: The operation was aborted due to timeout`, `Ollama at ${HOST} answered /api/tags with HTTP 404`]) {
+      expect(ollamaPickerView({ ...base, status: 'error', error }).options[0].label, error).toBe("Ollama isn't reachable");
+    }
+  });
   it('Empty: disabled, tells how to pull a model', () => {
     const v = ollamaPickerView({ ...base, status: 'empty', live: [] });
     expect(v).toMatchObject({ disabled: true, options: [{ value: '', label: 'No models installed' }], line: { text: 'No models on 192.168.1.20:11434. Pull one with “ollama pull <name>” on that machine, then refresh.', role: 'status' } });
@@ -93,7 +113,7 @@ describe('ollamaPickerView (Design §2)', () => {
     const v = ollamaPickerView({ ...base, current: 'ollama:aaaaaaaa:gone:1b' });
     expect(v.options[0]).toEqual({ value: 'ollama:aaaaaaaa:gone:1b', label: 'gone:1b (not on this server)' });
     expect(v.value).toBe('ollama:aaaaaaaa:gone:1b');
-    expect(v.line).toEqual({ text: "That model isn't on 192.168.1.20:11434. Pick another.", role: 'status' });
+    expect(v.line).toEqual({ text: "That model isn't on 192.168.1.20:11434. Pick another.", role: 'status', tone: 'muted' });
     expect(v.options).toHaveLength(4);
   });
 });
