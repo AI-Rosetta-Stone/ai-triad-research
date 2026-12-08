@@ -8,7 +8,7 @@
 import { useId, useMemo, useState } from 'react';
 import { turnsToShow } from '../../shared/DebateTerm';
 import { useGlossaryActions } from './GlossaryHost';
-import { GlossaryTermView, scrollToTurn } from './GlossaryTermView';
+import { EntityMentionTerm, GlossaryTermView, scrollToTurn } from './GlossaryTermView';
 import { turnLabel } from './editorLogic';
 import { useTermsRows } from './TermsRowsContext';
 import { FILTER_AFTER, GROUP_AFTER, GROUP_SHOWN, filterRows, groupRows, type TermRow } from './termsSection';
@@ -37,20 +37,34 @@ function WhereLinks({ turns }: { turns: readonly number[] }) {
   );
 }
 
+/** The synthesis panel (or, without one, nothing to scroll to). */
+function scrollToSynthesis(): void {
+  document.getElementById('synthesis-v2-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function SynthesisButton() {
+  return <button type="button" className="glossary-link glossary-turn-btn" aria-label="Go to the synthesis" onClick={scrollToSynthesis}>Synthesis</button>;
+}
+
 function Row({ row }: { row: TermRow }) {
   const first = row.turns[0];
   return (
     <li className="terms-row">
       <span className="terms-name">
-        <GlossaryTermView entryId={row.entry.id}>{row.name}</GlossaryTermView>
+        {row.fromRegistry
+          ? <EntityMentionTerm entry={row.entry}>{row.name}</EntityMentionTerm>
+          : <GlossaryTermView entryId={row.entry.id}>{row.name}</GlossaryTermView>}
         {row.asTerm && <span className="glossary-muted"> as “{row.asTerm}”</span>}
       </span>
-      <span className="terms-first" data-label="First">{first !== undefined ? <TurnButton turn={first} /> : <span className="glossary-muted">–</span>}</span>
+      <span className="terms-first" data-label="First">{first !== undefined ? <TurnButton turn={first} /> : row.inSynthesis ? <SynthesisButton /> : <span className="glossary-muted">–</span>}</span>
       <span className="terms-count" data-label="Mentions">
         <span aria-hidden>{row.mentions}</span>
         <span className="sr-only">{row.mentions === 1 ? '1 mention' : `${row.mentions} mentions`}</span>
       </span>
-      <span className="terms-where" data-label="Where"><WhereLinks turns={row.turns} /></span>
+      <span className="terms-where" data-label="Where">
+        <WhereLinks turns={row.turns} />
+        {row.inSynthesis && <>{row.turns.length > 0 && ', '}<SynthesisButton /></>}
+      </span>
     </li>
   );
 }
@@ -104,6 +118,9 @@ export function DebateTermsSection() {
         );
       })}
       {state?.looking && <p className="glossary-muted" role="status">Looking for organizations and people…</p>}
+      {state?.lookupFailed && (
+        <p className="glossary-muted" role="alert">Couldn’t look up organizations and people for this debate. <button type="button" className="glossary-link" onClick={state.retry}>Try again</button></p>
+      )}
     </section>
   );
 }

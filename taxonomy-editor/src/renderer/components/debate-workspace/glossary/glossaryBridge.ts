@@ -6,6 +6,7 @@
 
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 import type { DebateGlossary, DebateGlossaryEntry } from './types';
 import type { GlossaryLinkCapabilities, LinkCards, LinkTargetSearchRequest, LinkTargetSearchResult, RegistryAddRequest, SavedDebateGlossary } from '../../../bridge/debateGlossaryTypes';
 
@@ -23,6 +24,8 @@ export interface GlossaryBridge {
   findSimilarEntities(query: string): Promise<SimilarEntity[]>;
   /** The linked entity's name for the Terms list; null when it does not resolve. Never throws. */
   entityName(ref: string): Promise<string | null>;
+  /** The approved-entity registry rows the Terms section scans the debate for (t/1601); rejects when the registry cannot be read. */
+  listEntityRegistry(): Promise<EntityRegistryRow[]>;
   /** The linked entity's name and type for the Terms section's grouping (t/1602); null when it does not resolve. Never throws. */
   entityInfo(ref: string): Promise<{ name: string; type: string } | null>;
 }
@@ -48,6 +51,7 @@ const bridge: GlossaryBridge = {
       best: i === 0 && r.preselect,
     }));
   },
+  async listEntityRegistry() { return (await api.listEntities()) as EntityRegistryRow[]; },
   async entityInfo(ref) {
     try {
       const d = await api.getEntity(ref);
