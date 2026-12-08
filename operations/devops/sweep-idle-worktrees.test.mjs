@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
+  gatherFacts, SCAN_BUDGET_MS, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
   PROTECTED_NAMES, TECH_LEAD, DONE_LINE, DAY_MS,
 } from './sweep-idle-worktrees.mjs';
 
@@ -337,4 +337,20 @@ test('removal is plain `git worktree remove <path>`: never --force, and no other
     assert.ok(calls.some((c) => slash(c) === slash(`worktree remove ${idle}`)), calls.join('\n'));
     assert.ok(!calls.some((c) => /--force|\s-f(\s|$)|reset|clean|stash|checkout/.test(c)), 'no force or other destructive call');
   } finally { rm(r.base); }
+});
+
+test('the scan budget is per worktree (counted from the scan, not from the sweep start), and a scan failure is named as such', () => {
+  const r = makeRepo();
+  try {
+    const wt = addWt(r, 'budget');
+    const seen = [];
+    const scan = (p, { deadlineMs }) => { seen.push(deadlineMs); return { newestMs: Date.now(), nested: [], links: [], partial: false, error: null }; };
+    const entry = parseWorktrees(r.git(['worktree', 'list', '--porcelain'])).find((w) => w.path.replace(/\\/g, '/').endsWith('/budget'));
+    gatherFacts(entry, { git: r.git, mainRoot: r.repo, scan });
+    gatherFacts(entry, { git: r.git, mainRoot: r.repo, scan });
+    assert.ok(seen.every((d) => d > Date.now() + SCAN_BUDGET_MS - 60_000), 'each scan gets a fresh budget');
+    void wt;
+  } finally { rm(r.base); }
+  assert.match(ev({ scanError: 'EACCES', newestMs: null }).reason, /file scan failed \(EACCES\)/);
+  assert.match(ev({ scanPartial: true, newestMs: null }).reason, /time budget/);
 });
