@@ -12,6 +12,7 @@ import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
 import { readCollapsed, writeCollapsed } from './synthesisStorage';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 
 const TOP_ID = 'synthesis-v2-top';
 
@@ -71,8 +72,10 @@ function skipToTranscript(): void {
   first.focus({ preventScroll: true });
 }
 
-export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrentIndex, onDebateTopic }: {
-  top: SynthesisTopData; debateId: string; findQuery: string; findCurrentIndex: number;
+export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrentIndex, onDebateTopic, debate }: {
+  top: SynthesisTopData; debateId: string;
+  /** t/1635: the debate, for the out-of-date notice (fact checks since the synthesis). */
+  debate?: DebateLike; findQuery: string; findCurrentIndex: number;
   /** The debate's transcript, for the 'What this drew on' drawer (t/1201). */
   transcript?: readonly TranscriptEntry[];
   /** Opens the New Debate dialog on a question (t/824); the buttons are hidden without it. */
@@ -95,6 +98,7 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         onToggleCollapsed={toggle}
         onSkip={skipToTranscript}
         onDebateTopic={onDebateTopic}
+        notice={debate ? <SynthesisStaleNotice debate={debate} /> : undefined}
       />
     </div>
   );

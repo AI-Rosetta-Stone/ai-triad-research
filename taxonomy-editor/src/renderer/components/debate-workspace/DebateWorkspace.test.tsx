@@ -99,6 +99,7 @@ vi.mock('../../hooks/useCommunityStore', () => ({
 
 vi.mock('../../hooks/useAuthStatus', () => ({
   useUserProfile: () => null,
+  useAuthStatus: () => null, // t/1635: the synthesis out-of-date notice reads it (anonymous read-only)
 }));
 
 vi.mock('../../hooks/useTierInfo', () => ({

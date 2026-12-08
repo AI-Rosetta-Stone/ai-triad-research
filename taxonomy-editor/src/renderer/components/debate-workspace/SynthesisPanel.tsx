@@ -352,13 +352,13 @@ export function collapsedSummary(view: SynthesisView): string {
 
 /** t/1325 (Design): the title is the collapse/expand control, a heading with one button (caret + title). The Collapse synthesis and
  *  Export brief buttons are gone from this row (Export brief is More > Export > Markdown, and stays at the foot of the synthesis). */
-function PanelHeader({ view, ids, collapsed, bodyId, onJump, onSkip, onToggle }: {
-  view: SynthesisView; ids: Record<SectionKey, string>; collapsed: boolean; bodyId: string;
+function PanelHeader({ view, ids, collapsed, bodyId, onJump, onSkip, onToggle, notice }: {
+  view: SynthesisView; ids: Record<SectionKey, string>; collapsed: boolean; bodyId: string; notice?: React.ReactNode;
   onJump: (k: SectionKey) => void; onSkip?: () => void; onToggle?: () => void;
 }) {
   return (
     <header className="syn-header">
-      <h2 className="syn-heading">
+      <h2 className="syn-heading" data-syn-title="" tabIndex={-1}>
         {onToggle ? (
           <button type="button" className="syn-title-toggle" aria-expanded={!collapsed} aria-controls={bodyId} onClick={onToggle}>
             <span className="syn-title-caret" aria-hidden="true">▸</span>
@@ -367,6 +367,7 @@ function PanelHeader({ view, ids, collapsed, bodyId, onJump, onSkip, onToggle }:
         ) : 'Debate synthesis'}
       </h2>
       {collapsed && <p className="syn-collapsed-summary">{collapsedSummary(view)}</p>}
+      {notice}
       {(view.nav.length > 0 || onSkip) && (
         <nav className="syn-nav" aria-label="Synthesis sections">
           {onSkip && (
@@ -801,6 +802,8 @@ export interface SynthesisPanelViewProps {
   onSkip?: () => void;
   /** Opens the New Debate dialog on a question; the "Debate this question" buttons are hidden without it. */
   onDebateTopic?: (topic: string) => void;
+  /** t/1635: the out-of-date notice, shown between the heading and the section links. */
+  notice?: React.ReactNode;
 }
 
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
@@ -896,7 +899,7 @@ function useDrewOn(transcript: readonly TranscriptEntry[] | undefined): { api: D
   return { api, drawer: refs ? <SynthesisSourcesDrawer key={refs.entryId} refs={refs} onClose={close} onCloseForProfile={closeForProfile} /> : null };
 }
 
-export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onDebateTopic }: SynthesisPanelViewProps) {
+export function SynthesisPanelView({ view, debateId, transcript, find = null, collapsed = false, onToggleCollapsed, onSkip, onDebateTopic, notice }: SynthesisPanelViewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const ids: Record<SectionKey, string> = {
@@ -915,7 +918,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
      <DisputeFilterContext.Provider value={disputeFilter}>
      <DrewOnContext.Provider value={drewOn.api}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2" data-collapsed={isCollapsed || undefined}>
-        <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} />
+        <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} notice={notice} />
         <div id={bodyId} className="syn-body">
           {hasBottomLine && !isCollapsed && <BottomLineCard view={view} collapsed={false} />}
           {!isCollapsed && (

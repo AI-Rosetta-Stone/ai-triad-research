@@ -351,4 +351,11 @@ describe('the Plan tab is never a bare header (t/1465)', () => {
     expect(screen.getByText('Audits can be staffed')).toBeTruthy();
     expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
   });
+
+  it('anticipated responses alone still show (a plan with only responses is not empty)', () => {
+    const e = { ...(ENTRY as object), id: 'e9', metadata: { anticipated_responses: ['Labs will argue X. I counter Y.'] } };
+    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    expect(screen.getByText(/Labs will argue X/)).toBeTruthy();
+    expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
+  });
 });
