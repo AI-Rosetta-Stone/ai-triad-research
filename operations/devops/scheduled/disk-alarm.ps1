@@ -61,10 +61,10 @@ function Get-TopFolders {
             $r = Get-FolderBytes -Path $c.FullName -Deadline $deadline
             $skipped += $r.Skipped
             if ($r.Partial) { $unscanned.Add($c.FullName + ' (partial)') }
-            $rows.Add([pscustomobject]@{ Path = $c.FullName; GB = [math]::Round($r.Bytes / 1GB, 1) })
+            $rows.Add([pscustomobject]@{ Path = $c.FullName; GB = [math]::Round($r.Bytes / 1GB, 1); Bytes = $r.Bytes })
         }
     }
-    [pscustomobject]@{ Top = @($rows | Sort-Object GB -Descending | Select-Object -First $Top); Unscanned = @($unscanned); Skipped = $skipped; Missing = $missing }
+    [pscustomobject]@{ Top = @($rows | Sort-Object Bytes -Descending | Select-Object -First $Top); Unscanned = @($unscanned); Skipped = $skipped; Missing = $missing }
 }
 
 function Send-DiskAlarmPing {
