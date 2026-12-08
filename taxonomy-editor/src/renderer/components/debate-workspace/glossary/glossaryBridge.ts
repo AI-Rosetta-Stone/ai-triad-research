@@ -5,13 +5,13 @@
 // with the preselect decision folded in, the draft takes the debate id from the caller. One place to adapt if the bridge shapes move.
 
 import { api } from '@bridge';
-import type { DebateGlossary } from './types';
+import type { DebateGlossary, DebateGlossaryEntry } from './types';
 
 /** `best` is true only for the candidate the server says is safe to preselect (HLD 3.5 step 2). */
 export interface SimilarEntity { ref: string; name: string; type: string; description: string; score: number; best?: boolean }
 
 export interface GlossaryBridge {
-  loadDebateGlossary(debateId: string, opts?: { community?: boolean }): Promise<{ admin: DebateGlossary | null; version: string }>;
+  loadDebateGlossary(debateId: string, opts?: { community?: boolean }): Promise<{ admin: DebateGlossary | null; version: string; generated?: DebateGlossaryEntry[] }>;
   saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string): Promise<{ newVersion: string }>;
   draftGlossaryDefinition(debateId: string, req: { term: string; turns?: number[] }): Promise<{ definition: string; source_turns: number[]; model?: string; prompt_version?: string }>;
   findSimilarEntities(query: string): Promise<SimilarEntity[]>;
@@ -20,7 +20,8 @@ export interface GlossaryBridge {
 const bridge: GlossaryBridge = {
   async loadDebateGlossary(debateId, opts) {
     const r = await api.loadDebateGlossary(debateId, opts);
-    return { admin: r.glossary, version: r.version };
+    // `generated` is sent for a community debate only (the server's generated layer, admin replacements applied); own debates merge session.glossary.
+    return { admin: r.glossary, version: r.version, generated: (r as { generated?: DebateGlossaryEntry[] }).generated };
   },
   async saveDebateGlossary(debateId, glossary, baseVersion) {
     const r = await api.saveDebateGlossary(debateId, glossary, baseVersion);

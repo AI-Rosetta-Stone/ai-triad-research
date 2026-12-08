@@ -64,15 +64,19 @@ describe('stale-response guard', () => {
 });
 
 describe('community marks come from the server layers, not session.glossary', () => {
-  it('ignores the raw session.glossary and marks the loaded entries', async () => {
-    bridge.loadDebateGlossary.mockResolvedValue({ admin: { schema_version: 1, debate_id: 'd1', entries: [entry('g-pub', 'beta')] }, version: '' });
+  it('uses the served generated layer plus the admin array (termless marker hides by id), ignoring session.glossary', async () => {
+    bridge.loadDebateGlossary.mockResolvedValue({
+      admin: { schema_version: 1, debate_id: 'd1', entries: [entry('g-adm', 'gamma'), { id: 'g-hide', suppressed: true } as never] },
+      generated: [{ ...entry('g-pub', 'beta'), origin: 'ai' }, { ...entry('g-hide', 'delta'), origin: 'ai' }],
+      version: '',
+    });
     const { container } = render(
       <GlossaryScope debate={{ id: 'd1', glossary: { entries: [entry('g-raw', 'alpha')] } } as never} community>
-        <p><CampText glossary text="alpha and beta" /></p>
+        <p><CampText glossary text="alpha beta gamma delta" /></p>
       </GlossaryScope>,
     );
     await act(async () => { await new Promise(r => setTimeout(r, 0)); });
     const marked = [...container.querySelectorAll('button.glossary-term-trigger')].map(b => b.textContent);
-    expect(marked).toEqual(['beta']);
+    expect(marked).toEqual(['beta', 'gamma']);
   });
 });

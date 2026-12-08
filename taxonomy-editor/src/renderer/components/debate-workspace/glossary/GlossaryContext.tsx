@@ -44,6 +44,7 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
 }) {
   const [admin, setAdmin] = useState<DebateGlossaryEntry[]>(EMPTY);
   const [version, setVersion] = useState('');
+  const [served, setServed] = useState<DebateGlossaryEntry[]>(EMPTY);
   // A load for a debate that is no longer shown must not write its answer over the current debate's glossary (pre-merge fix 4).
   const currentDebate = useRef(debateId);
   currentDebate.current = debateId;
@@ -56,6 +57,7 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
       const r = await bridge.loadDebateGlossary(debateId, community ? { community: true } : undefined);
       if (currentDebate.current !== debateId) return;
       setAdmin(r.admin?.entries ?? EMPTY);
+      setServed(r.generated ?? EMPTY);
       setVersion(r.version);
     } catch (err) {
       if (currentDebate.current !== debateId) return;
@@ -69,7 +71,7 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
     }
   }, [debateId, community]);
 
-  useEffect(() => { setAdmin(EMPTY); setVersion(''); void reload(); }, [reload]);
+  useEffect(() => { setAdmin(EMPTY); setServed(EMPTY); setVersion(''); void reload(); }, [reload]);
 
   const saveAdmin = useCallback(async (entries: DebateGlossaryEntry[]) => {
     const bridge = glossaryBridge();
@@ -81,12 +83,12 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
     return r.newVersion;
   }, [debateId, version]);
 
-  // A community debate is marked from what the server sends (its filtered generated layer and the admin layer, already merged),
-  // never from the raw session.glossary the debate JSON carries (pre-merge fix 1, t/1524#26).
-  const gen = community ? EMPTY : (generated ?? EMPTY);
+  // A community debate's generated layer is the server's filtered one (from the bridge), never the raw session.glossary the debate JSON
+  // carries (pre-merge fix 1, t/1524#26); the admin array comes untouched, and both go through the same merge as an own debate.
+  const gen = community ? served : (generated ?? EMPTY);
   const value = useMemo<GlossaryState | null>(() => {
     if (!debateId) return null;
-    return { entries: community ? admin.filter(e => !e.suppressed) : mergeGlossaryLayers(gen, admin), admin, generated: gen, version, debateId, community, reload, saveAdmin };
+    return { entries: mergeGlossaryLayers(gen, admin), admin, generated: gen, version, debateId, community, reload, saveAdmin };
   }, [debateId, gen, admin, version, community, reload, saveAdmin]);
 
   return <GlossaryContext.Provider value={value}>{children}</GlossaryContext.Provider>;

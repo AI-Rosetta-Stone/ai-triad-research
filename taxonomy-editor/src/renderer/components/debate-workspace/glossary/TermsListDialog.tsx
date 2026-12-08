@@ -18,6 +18,8 @@ export interface TermRow { entry: DebateGlossaryEntry; hidden: boolean; generate
 
 /** Every term the debate has: merged entries plus hidden ones (a suppressed admin entry hides its generated twin). */
 export function termRows(generated: readonly DebateGlossaryEntry[], admin: readonly DebateGlossaryEntry[]): TermRow[] {
+  // A termless { id, suppressed } marker (a community debate's admin array) is not a row.
+  admin = admin.filter(a => typeof a.term === 'string');
   const adminTerms = new Set(admin.map(a => normTerm(a.term)));
   const rows: TermRow[] = [];
   for (const g of generated) if (!adminTerms.has(normTerm(g.term))) rows.push({ entry: g, hidden: false, generatedIsHidden: false });

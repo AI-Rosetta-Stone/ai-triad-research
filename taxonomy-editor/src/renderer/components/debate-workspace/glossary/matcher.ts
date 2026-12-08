@@ -22,10 +22,12 @@ export function mergeGlossaryLayers(
   admin: readonly DebateGlossaryEntry[] | undefined,
 ): DebateGlossaryEntry[] {
   const adminList = admin ?? [];
-  const replaced = new Set(adminList.map(a => normTerm(a.term)));
-  const out = (generated ?? []).filter(g => !replaced.has(normTerm(g.term)));
-  for (const a of adminList) if (!a.suppressed) out.push(a);
-  return out.filter(e => !e.suppressed);
+  // A suppress marker may be termless ({ id, suppressed: true }, the public projection): it hides the generated entry with that id.
+  const replaced = new Set(adminList.filter(a => typeof a.term === 'string').map(a => normTerm(a.term)));
+  const hiddenIds = new Set(adminList.filter(a => a.suppressed && typeof a.term !== 'string').map(a => a.id));
+  const out = (generated ?? []).filter(g => !replaced.has(normTerm(g.term)) && !hiddenIds.has(g.id));
+  for (const a of adminList) if (!a.suppressed && typeof a.term === 'string') out.push(a);
+  return out;
 }
 
 /** The turns where an entry's forms occur, for the editor's 'Appears in' line. `texts` is one string per turn index. */
