@@ -682,3 +682,130 @@ describe('addToTaxonomy', () => {
     });
   });
 });
+
+// Review of t/1643 (RefactorerComplex, t/1643#5): what a caller or a store subscriber can see BEFORE the first await,
+// the order of IPC calls, and the exact sequence of store notifications. Pinned on the original code.
+describe('observable timing and ordering', () => {
+  const stepStates = (): string => statuses().join(',');
+
+  describe('before the first await (synchronous prefix)', () => {
+    it('without docId and pov, steps 0 and 1 are already skipped and step 2 is running, with its prompt requested', async () => {
+      const p = run('');
+      expect(stepStates()).toBe('skipped,skipped,running,pending');
+      expect(api.loadPrompt).toHaveBeenCalledWith('attribute-extraction-single');
+      expect(api.getNodesByPovCategory).not.toHaveBeenCalled();
+      await p;
+    });
+
+    it('with a docId, step 0 is running with the update already sent and nothing else has started', async () => {
+      const p = run('accelerationist', 'Beliefs', 'doc-1');
+      expect(stepStates()).toBe('running,pending,pending,pending');
+      expect(api.updateNodeFields).toHaveBeenCalledWith(NODE, { source_refs: ['doc-1'] });
+      expect(api.getNodesByPovCategory).not.toHaveBeenCalled();
+      await p;
+    });
+
+    it('with a pov but no docId, step 0 is skipped and step 1 is running with the sibling request already sent', async () => {
+      const p = run('accelerationist');
+      expect(stepStates()).toBe('skipped,running,pending,pending');
+      expect(api.getNodesByPovCategory).toHaveBeenCalledWith('accelerationist', 'Beliefs');
+      await p;
+    });
+
+    it('the enrichment entry exists, all pending, as soon as the call starts', async () => {
+      const seen: string[] = [];
+      const unsubscribe = useStore.subscribe(s => { const e = s.enrichment.get(NODE); if (e && seen.length === 0) seen.push(e.steps.map(x => x.status).join(',')); });
+      const p = run('accelerationist', 'Beliefs', 'doc-1');
+      unsubscribe();
+      expect(seen).toEqual(['pending,pending,pending,pending']);
+      await p;
+    });
+
+    it('addToTaxonomy asks for the query embedding at once when the cache is already loaded', async () => {
+      useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [0, 1]]]) });
+      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+      expect(api.computeQueryEmbedding).toHaveBeenCalledWith('My Label: My Desc');
+      expect(api.loadEmbeddings).not.toHaveBeenCalled();
+      await p;
+      await vi.waitFor(() => expect(statuses().length).toBe(4));
+      await vi.waitFor(() => expect(statuses().every(s => s !== 'pending' && s !== 'running')).toBe(true));
+    });
+
+    it('addToTaxonomy loads the embeddings file at once, and asks for no query embedding yet, when the cache is empty', async () => {
+      let release!: (v: unknown) => void;
+      api.loadEmbeddings.mockImplementation(() => new Promise(r => { release = r; }));
+      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+      expect(api.loadEmbeddings).toHaveBeenCalledTimes(1);
+      expect(api.computeQueryEmbedding).not.toHaveBeenCalled();
+      api.loadEmbeddings.mockImplementation(async () => ({}));
+      release({});
+      await p;
+      await vi.waitFor(() => expect(statuses().length).toBe(4));
+      await vi.waitFor(() => expect(statuses().every(s => s !== 'pending' && s !== 'running')).toBe(true));
+    });
+  });
+
+  describe('order of IPC calls', () => {
+    it('a full run with a docId, a pov, siblings and embeddings calls the IPC in the original order', async () => {
+      useStore.setState({ taxonomy: { [NODE]: node('Self'), 'saf-beliefs-001': node('Safe') } as never });
+      api.getNodesByPovCategory.mockResolvedValue([{ id: NODE, label: 'n', description: 'n', category: 'Beliefs' }, { id: 'acc-beliefs-001', label: 'P', description: 'p', category: 'Beliefs' }]);
+      api.loadEmbeddings.mockResolvedValue({ 'saf-beliefs-001': [1, 0] });
+      api.loadTaxonomy.mockResolvedValue({ [NODE]: node('Self'), 'saf-beliefs-001': node('Safe') });
+      const order: string[] = [];
+      for (const name of ['updateNodeFields', 'getNodesByPovCategory', 'loadPrompt', 'generateContent', 'loadTaxonomy', 'loadEmbeddings', 'computeQueryEmbedding', 'persistEdges'] as const) {
+        const inner = api[name].getMockImplementation()!;
+        api[name].mockImplementation((...args: unknown[]) => { order.push(name === 'loadPrompt' || name === 'generateContent' ? `${name}:${String(args[0]).slice(0, 10)}` : name); return inner(...args); });
+      }
+      replies['hierarchy-placement-single'] = '{"action":"place","parent_id":"acc-beliefs-001"}';
+      replies['attribute-extraction-single'] = `{"${NODE}":{"a":1}}`;
+      replies['edge-discovery-single'] = '{"edges":[{"type":"supports","target":"saf-beliefs-001","bidirectional":false,"confidence":0.9,"rationale":"r"}]}';
+      await run('accelerationist', 'Beliefs', 'doc-1', 'L', 'D');
+      expect(order).toEqual([
+        'updateNodeFields',
+        'getNodesByPovCategory', 'loadPrompt:hierarchy-', 'generateContent:hierarchy-', 'updateNodeFields', 'loadTaxonomy',
+        'loadPrompt:attribute-', 'generateContent:attribute-', 'updateNodeFields', 'loadTaxonomy',
+        'loadEmbeddings', 'computeQueryEmbedding', 'loadPrompt:edge-disco', 'generateContent:edge-disco', 'persistEdges',
+      ]);
+    });
+  });
+
+  describe('store notifications', () => {
+    const snapshot = (): string => {
+      const s = store();
+      return `tax=${NODE in s.taxonomy} sum=${'doc-1' in s.summaries} cache=${s.embeddingCache.size} enr=${s.enrichment.has(NODE) ? statuses().join('/') : 'none'}`;
+    };
+
+    it('the enrichment progress notifies once per step transition, starting with every step pending', async () => {
+      const seen: string[] = [];
+      const unsubscribe = useStore.subscribe(s => { const e = s.enrichment.get(NODE); const line = e?.steps.map(x => x.status).join(','); if (line && seen[seen.length - 1] !== line) seen.push(line); });
+      replies['attribute-extraction-single'] = `{"${NODE}":{"a":1}}`;
+      await run('accelerationist', 'Beliefs', 'doc-1');
+      unsubscribe();
+      expect(seen).toEqual([
+        'pending,pending,pending,pending',
+        'running,pending,pending,pending', 'done,pending,pending,pending',
+        'done,running,pending,pending', 'done,skipped,pending,pending',
+        'done,skipped,running,pending', 'done,skipped,done,pending',
+        'done,skipped,done,running', 'done,skipped,done,done',
+      ]);
+    });
+
+    it('creating a node notifies in order: taxonomy and summary, cache reset, enrichment start, then steps', async () => {
+      useStore.setState({ embeddingCache: new Map([['x', [0, 1]]]) });
+      api.computeQueryEmbedding.mockResolvedValue([1, 0]);
+      api.loadTaxonomy.mockResolvedValue({ [NODE]: node('Created') });
+      api.loadSummary.mockResolvedValue({ id: 'doc-1' });
+      const seen: string[] = [];
+      const unsubscribe = useStore.subscribe(() => { const line = snapshot(); if (seen[seen.length - 1] !== line) seen.push(line); });
+      await store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc', undefined, 'doc-1');
+      await vi.waitFor(() => expect(statuses().every(s => s !== 'pending' && s !== 'running')).toBe(true));
+      unsubscribe();
+      expect(seen.slice(0, 4)).toEqual([
+        'tax=true sum=true cache=1 enr=none',
+        'tax=true sum=true cache=0 enr=none',
+        'tax=true sum=true cache=0 enr=pending/pending/pending/pending',
+        'tax=true sum=true cache=0 enr=running/pending/pending/pending',
+      ]);
+    });
+  });
+});
