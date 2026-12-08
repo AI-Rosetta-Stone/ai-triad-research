@@ -97,6 +97,18 @@ Describe 'Remove-ScratchDataWorktree' {
         Test-Path (Split-Path $script:Made.Path -Parent) | Should -BeFalse
         Test-Path (Join-Path $script:E.Data 'taxonomy.json') | Should -BeTrue
         Test-Path (Join-Path $script:E.Scratch 'devops-worker') | Should -BeTrue
+        (G $script:E.Data @('branch', '--list', 'wip/t1596-x')) | Should -Match 'wip/t1596-x' -Because 'the branch is kept unless -DeleteBranch is given'
+    }
+    It '-DeleteBranch deletes a merged branch (the safe delete)' {
+        & $script:Rem -Role 'devops-worker' -Ticket 't1596' -DataRepo $script:E.Data -ScratchRoot $script:E.Scratch -DeleteBranch 6>$null
+        (G $script:E.Data @('branch', '--list', 'wip/t1596-x')) | Should -BeNullOrEmpty
+    }
+    It 'the ticket folder is removed only when empty: anything else in it stays' {
+        $note = Join-Path (Split-Path $script:Made.Path -Parent) 'notes.txt'
+        Set-Content $note 'keep me'
+        & $script:Rem -Role 'devops-worker' -Ticket 't1596' -DataRepo $script:E.Data -ScratchRoot $script:E.Scratch 6>$null
+        Test-Path $script:Made.Path | Should -BeFalse
+        Test-Path $note | Should -BeTrue
     }
     It 'never forces: a dirty worktree is refused and kept, with the next step named' {
         Set-Content (Join-Path $script:Made.Path 'taxonomy.json') '{"changed":true}'
