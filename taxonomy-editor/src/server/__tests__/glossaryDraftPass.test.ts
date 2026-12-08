@@ -45,4 +45,11 @@ describe('draftViaSharedPass', () => {
     expect(err).toBeInstanceOf(GlossaryDraftUnusable);
     expect((err as GlossaryDraftUnusable).usage).toEqual({ inputTokens: 500, outputTokens: 20 });
   });
+
+  it('an unusable draft after a call carries the model that answered, so the route prices it at that model (t/1571, Quality survivor)', async () => {
+    generateTextByUsage.mockResolvedValue({ text: JSON.stringify({ definition: 'See https://x.example', source_turns: [0] }), servedModel: 'failover-model', tokenUsage: { inputTokens: 500, outputTokens: 20, totalTokens: 520 } });
+    const err = await draftViaSharedPass({ debateId: 'd1', term: 'merged design', turns: [] }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GlossaryDraftUnusable);
+    expect((err as GlossaryDraftUnusable).servedModel).toBe('failover-model');
+  });
 });

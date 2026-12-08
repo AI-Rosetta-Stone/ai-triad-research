@@ -20,8 +20,9 @@ export interface GlossaryPrice {
   /** What a draft is assumed to cost before it runs: the configured input and output token estimates, at the current price. */
   estimateMicroUsd(estimate: GlossaryTokenUsage): Promise<number>;
   /** What a draft really cost, from the tokens the pass reported, at the current price. `servedModel` is the model that actually answered
-   *  (a failover can serve a pricier one than the usage id names): it is priced when the registry has a price for it, else the usage id's model (WARN). */
-  costMicroUsd(usage: GlossaryTokenUsage, servedModel?: string): Promise<number>;
+   *  (a failover can serve a pricier one than the usage id names): it is priced when the registry has a price for it. When it has none the charge is the LARGER of the usage id model's price and
+   *  `floorMicroUsd` (the reservation), with a WARN, so an unpriced failover model can never settle cheaper than it was reserved (t/1571). */
+  costMicroUsd(usage: GlossaryTokenUsage, servedModel?: string, floorMicroUsd?: number): Promise<number>;
 }
 
 export interface GlossaryPriceSources {
@@ -35,7 +36,7 @@ export function priceUnavailable(problem: string): Error {
   return Object.assign(new Error(problem), { glossaryUnavailable: 'The glossary draft price' });
 }
 
-async function microUsdOf(sources: GlossaryPriceSources, usage: GlossaryTokenUsage, servedModel?: string): Promise<number> {
+async function microUsdOf(sources: GlossaryPriceSources, usage: GlossaryTokenUsage, servedModel?: string, floorMicroUsd = 0): Promise<number> {
   const { estimateCost, resolvePricingKey } = await import('../../../../lib/ai-client/registry.js');
   let model: string;
   try { model = await sources.modelFor(GLOSSARY_USAGE_ID); } catch (err) {
@@ -43,20 +44,24 @@ async function microUsdOf(sources: GlossaryPriceSources, usage: GlossaryTokenUsa
     throw priceUnavailable(`The usage id ${GLOSSARY_USAGE_ID} is not defined (${String(err).slice(0, 120)})`);
   }
   const registry = await sources.registry();
+  let floor = 0;
   if (servedModel && servedModel !== model) {
     if (resolvePricingKey(registry, servedModel)) model = servedModel;
-    else log.api.warn({ component: 'glossary-price', usageId: GLOSSARY_USAGE_ID, servedModel: servedModel.slice(0, 80) }, 'Glossary draft price: the model that answered has no price; settling at the usage-id model price');
+    else {
+      floor = Number.isFinite(floorMicroUsd) && floorMicroUsd > 0 ? Math.floor(floorMicroUsd) : 0;
+      log.api.warn({ component: 'glossary-price', usageId: GLOSSARY_USAGE_ID, servedModel: servedModel.slice(0, 80), floorMicroUsd: floor }, 'Glossary draft price: the model that answered has no price; settling at the larger of the usage-id model price and the reservation');
+    }
   }
   if (!resolvePricingKey(registry, model)) throw priceUnavailable(`The model ${model} has no price in ai-models.json`);
   const usd = estimateCost(registry, model, { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens });
   if (usd === undefined || !Number.isFinite(usd) || usd < 0) throw priceUnavailable(`The model ${model} could not be priced`);
-  return Math.max(1, Math.round(usd * 1_000_000)); // rounded, not ceiled: float noise must not add a micro-dollar
+  return Math.max(1, floor, Math.round(usd * 1_000_000)); // rounded, not ceiled: float noise must not add a micro-dollar
 }
 
 export function glossaryPriceFrom(sources: GlossaryPriceSources): GlossaryPrice {
   return {
     estimateMicroUsd: (estimate) => microUsdOf(sources, estimate),
-    costMicroUsd: (usage, servedModel) => microUsdOf(sources, usage, servedModel),
+    costMicroUsd: (usage, servedModel, floorMicroUsd) => microUsdOf(sources, usage, servedModel, floorMicroUsd),
   };
 }
 

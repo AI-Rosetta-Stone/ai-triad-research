@@ -30,7 +30,10 @@ describe('debateStoreGlossary', () => {
 
   it('writes with the numeric expected version, the admin actor and the turn count', async () => {
     save.mockResolvedValue({ newVersion: 4 });
-    expect(await debateStoreGlossary.write('d1', g, '3', 9)).toEqual({ ok: true, version: '4' });
+    const stamped = { ...g, entries: [{ id: 'g-a', approved_by: 'admin-1' }], _saveVersion: 4 };
+    load.mockResolvedValue(stamped);
+    expect(await debateStoreGlossary.write('d1', g, '3', 9)).toEqual({ ok: true, version: '4', glossary: stamped }); // the file the store stamped, read back for the admin
+    expect(load).toHaveBeenCalledWith('d1', { forAdmin: true });
     expect(save).toHaveBeenCalledWith('d1', g, { expectedVersion: 3, actor: 'admin-1', turnCount: 9 });
   });
 
@@ -52,7 +55,8 @@ describe('debateStoreGlossary', () => {
   it('operator mode (auth disabled, no stable id): the actor is "operator", never the empty string the store refuses (t/1562)', async () => {
     stableId = undefined;
     save.mockResolvedValue({ newVersion: 1 });
-    expect(await debateStoreGlossary.write('d1', g, null)).toEqual({ ok: true, version: '1' });
+    load.mockResolvedValue({ ...g, _saveVersion: 1 });
+    expect(await debateStoreGlossary.write('d1', g, null)).toMatchObject({ ok: true, version: '1' });
     expect(save.mock.calls[0][2].actor).toBe('operator');
   });
 });

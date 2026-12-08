@@ -33,6 +33,7 @@ import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 import { getConfig } from '../runtimeConfig.js';
 import { ANON_GET_ROUTES } from '../security/anonGetAllowlist.js';
 import type { DebateGlossary } from '../routes/glossaryValidation.js';
+import { stampAudit, type GlossaryFile } from '../storage/glossaryFile.js';
 import type { ServerCtx } from '../routes/context.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
@@ -43,13 +44,17 @@ const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: vi.
 // ── fakes ──
 let stored: { glossary: DebateGlossary; version: string } | null = null;
 let writes = 0;
+let lastWrite: DebateGlossary | null = null;
 let nextVersion = 1;
 const store: GlossaryStore = {
   async read() { return stored; },
   async write(debateId, glossary, baseVersion) {
     if ((stored?.version ?? null) !== baseVersion) return { ok: false, reason: 'conflict' };
-    writes++; stored = { glossary, version: `v${nextVersion++}` };
-    return { ok: true, version: stored.version };
+    writes++; lastWrite = glossary;
+    // The real store stamps with glossaryFile.stampAudit (t/1562: the one stamp); the fake uses the same function.
+    const stamped = stampAudit((stored?.glossary ?? null) as GlossaryFile | null, glossary, h.stable ?? 'operator', nowValue.toISOString());
+    stored = { glossary: stamped, version: `v${nextVersion++}` };
+    return { ok: true, version: stored.version, glossary: stamped };
   },
 };
 const TURNS = 40;
@@ -57,6 +62,7 @@ let debates: Record<string, number> = {};
 let entities: Record<string, 'approved' | 'proposed' | 'deprecated' | 'merged'> = {};
 let draftCalls = 0;
 const servedModels: Array<string | undefined> = [];
+const floors: Array<number | undefined> = [];
 let draftImpl: () => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string; usage: { inputTokens: number; outputTokens: number } }>;
 const FIXED_NOW = new Date('2026-12-07T15:00:00Z');
 let nowValue = FIXED_NOW;
@@ -69,7 +75,7 @@ beforeAll(async () => {
     draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
     draftPrice: {
       estimateMicroUsd: async (e) => { if (Number.isNaN(h.price.inPer1M)) throw Object.assign(new Error('unpriced'), { glossaryUnavailable: 'The glossary draft price' }); return Math.ceil(e.inputTokens * h.price.inPer1M + e.outputTokens * h.price.outPer1M); },
-      costMicroUsd: async (u, servedModel) => { servedModels.push(servedModel); return Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M); },
+      costMicroUsd: async (u, servedModel, floor) => { servedModels.push(servedModel); floors.push(floor); return Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M); },
     },
     now: () => nowValue,
   });
@@ -124,6 +130,13 @@ describe('PUT /api/debates/:id/glossary', () => {
     expect(r.body.version).toBe('v1');
     expect(r.body.glossary.entries[0]).toMatchObject({ id: 'g-merged-design', approved_by: 'github:admin-1', updated_at: FIXED_NOW.toISOString() });
     expect(stored!.glossary.entries[0].approved_by).toBe('github:admin-1');
+  });
+
+  it('the route passes the entries on UNSTAMPED: the client-sent approved_by and updated_at reach the store as sent, and the store stamp is what comes back (t/1562, one stamp)', async () => {
+    const r = await put([entry({ approved_by: 'someone-else', updated_at: '1999-01-01T00:00:00Z' })]);
+    expect(r.status).toBe(200);
+    expect(lastWrite!.entries[0]).toMatchObject({ approved_by: 'someone-else', updated_at: '1999-01-01T00:00:00Z' }); // untouched by the route
+    expect(r.body.glossary.entries[0]).toMatchObject({ approved_by: 'github:admin-1', updated_at: FIXED_NOW.toISOString() }); // stamped by the store
   });
 
   it('the local operator (auth disabled, no stable id) is recorded as "operator"', async () => {
@@ -390,10 +403,12 @@ describe('POST /api/debates/:id/glossary/draft', () => {
   });
 
   it('settlement is priced at the model that answered (result.model), t/1562', async () => {
-    servedModels.length = 0;
+    servedModels.length = 0; floors.length = 0;
     draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'served-model-x', prompt_version: 'p', usage: { inputTokens: 100, outputTokens: 10 } });
     expect((await draft()).status).toBe(200);
     expect(servedModels).toEqual(['served-model-x']);
+    expect(floors).toHaveLength(1);
+    expect(floors[0]).toBeGreaterThan(0); // the reservation estimate is passed as the floor for an unpriced served model (t/1571)
   });
 
   describe('the settled amount is on the flight recorder (t/1561)', () => {
