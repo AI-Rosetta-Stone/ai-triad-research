@@ -51,6 +51,10 @@ describe('Turns column', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(scroll).toHaveBeenCalledTimes(1);
   });
+  it('turn links are sorted and de-duplicated', () => {
+    open([{ ...text, source_turns: [24, 3, 9, 3, 23, 9] }]);
+    expect(screen.getAllByRole('button', { name: /^Go to statement/ }).map(b => b.textContent)).toEqual(['S4', 'S10', 'S24', 'S25']);
+  });
   it('a term with no turns shows a dash and no links', () => {
     open([{ ...text, source_turns: [] }]);
     expect(screen.queryByRole('button', { name: /^Go to statement/ })).toBeNull();
@@ -67,6 +71,16 @@ describe('Definition column', () => {
     const p = definitionPreview(long);
     expect(p.endsWith('…')).toBe(true);
     expect(p.length).toBeLessThanOrEqual(121);
+  });
+  it('definitionPreview: short text unchanged, long text cut at a word, never past the limit', () => {
+    expect(definitionPreview('A short one.')).toBe('A short one.');
+    expect(definitionPreview(undefined)).toBe('');
+    const words = Array.from({ length: 40 }, (_, i) => `word${i}`).join(' ');
+    const p = definitionPreview(words);
+    expect(p.endsWith('…')).toBe(true);
+    expect(p.length).toBeLessThanOrEqual(121);
+    expect(words.startsWith(p.slice(0, -1))).toBe(true);
+    expect(words.charAt(p.length - 1)).toBe(' ');
   });
   it('an entity row shows the name once it resolves', async () => {
     bridge.entityName.mockResolvedValue('METR');
