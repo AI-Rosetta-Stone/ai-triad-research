@@ -56,6 +56,15 @@
 
 .oped-tab-active { font-weight: 700; }
 
+/* t/1553: at 390 (a 318 px column in the shell) the three camp tabs, with their padding, were 10 px wider than the column: Skeptic clipped and the
+   shell scrolled sideways. The tabs may shrink (min-width 0) and take tighter padding on a narrow window, so all three fit with no horizontal scroll. */
+.oped-tab { min-width: 0; }
+
+@media (max-width: 480px) {
+  .oped-tabstrip { gap: 0.1rem; padding: 0 0.5rem; }
+  .oped-tab { padding: 0.5rem 0.4rem; }
+}
+
 /* Article */
 .oped-article {
   padding: 1.25rem 1.5rem 2.5rem;
