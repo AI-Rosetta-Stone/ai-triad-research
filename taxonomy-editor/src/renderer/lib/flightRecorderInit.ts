@@ -882,7 +882,7 @@ function buildMainWindowContext(taxState: ContextTaxonomyState) {
   };
 }
 
-function countLoadedTaxonomyNodes(camp: { nodes?: unknown[] } | null | undefined): number {
+function countLoadedTaxonomyNodes(camp: { nodes?: unknown[] | null } | null | undefined): number {
   return camp?.nodes?.length ?? 0;
 }
 
