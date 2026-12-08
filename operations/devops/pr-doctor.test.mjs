@@ -19,7 +19,7 @@ import {
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
 import { execFileSync } from 'node:child_process';
-import { run, parseArgs, loadLedger, summaryLine, makeGh, infraSignatureOf } from './pr-doctor-sweep.mjs';
+import { run, parseArgs, loadLedger, summaryLine, makeGh, infraSignatureOf, gateReviewAtHead } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEAD = COLLABORATORS['DevOps Lead'];
@@ -126,7 +126,7 @@ test('a gate-file PR: the same ping to the owner and the TL, carrying the TL-rev
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
   const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
   assert.deepEqual(r.actions.map((a) => [a.action, a.to, a.template]), [['ping', 'owner-id', 'ping-approved'], ['ping', TL, 'ping-approved']]);
-  for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), /gate file, so it also needs the TL gate-change review/);
+  for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), /gate file, so it also needs the TL or Security gate-change review/);
   const plain = decide([await itemOf('pr-6196-approved-green-dropped-from-queue', T6196)], EMPTY(), T6196);
   for (const a of plain.actions) assert.doesNotMatch(TEMPLATES['ping-approved'](a), /gate file/, 'the failing arm: no gate file, no note');
 });
@@ -558,7 +558,7 @@ test('t/1503 (2) / t/1611: the sweep wires gateFile from the PR files: a gate-fi
     await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await mkFacts([gatePath, 'README.md']) }));
     assert.deepEqual(s.writes, [], 'nothing is enqueued or commented');
     assert.deepEqual(s.pings.map((p) => p.to).sort(), ['owner-id', TL].sort());
-    assert.ok(s.pings.every((p) => /gate file, so it also needs the TL gate-change review/.test(p.body)));
+    assert.ok(s.pings.every((p) => /gate file, so it also needs the TL or Security gate-change review/.test(p.body)));
     s = spy();
     fs.rmSync(t.ledger);   // a fresh ledger: the same head would otherwise be 'already pinged'
     await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: true }), deps(s, { facts: await mkFacts(['README.md']) }));
@@ -624,4 +624,45 @@ test('t/1505: the App gh passes the token as GH_TOKEN in the env of EACH call; t
   assert.equal(seen[1].env.GH_TOKEN, 'user-token-sentinel', 'user gh keeps the user\'s own environment');
   assert.notEqual(seen[1].env.GH_TOKEN, 'sentinel-not-a-secret', 'the user gh never carries the App token');
   assert.equal(seen[1].env[NAME], undefined);
+});
+
+// ---------------- t/1611#4 (#6359 false positive): the gate note comes from gateFileChangeVerdict; SLA words only in class (f) ----------------
+
+test('t/1611#4: a gate-file PR whose gate-change review (TL or Security, reviewer App, APPROVED, at the CURRENT head) exists gets no gate note; one with none gets the note and never the SLA words; a review at an OLDER head counts as none', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
+  const head = base.meta.headSha;
+  const files = ['.github/workflows/ci.yml'];
+  const rev = (role, commitId, extra = {}) => ({ state: 'APPROVED', commitId, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: '2026-12-07T04:46:28Z', body: `Approved (${role}): ok`, ...extra });
+  const withReview = (reviews) => { const it = structuredClone(base); it.facts.roleReview.reviews = reviews; it.gateReview = gateReviewAtHead(files, reviews, head); return it; };
+  const texts = (it) => decide([it], EMPTY(), T6196).actions.map((a) => TEMPLATES[a.template](a));
+  // #6359 shape: TL review at head, Quality not yet approved -> the Quality approval is what the doctor reads; the gate note disappears
+  const withTl = withReview([rev('Quality', head), rev('Tech Lead', head)]);
+  assert.equal(withTl.gateReview.has, true);
+  const t1 = texts(withTl); assert.equal(t1.length, 2);
+  for (const t of t1) { assert.doesNotMatch(t, /gate file/); assert.doesNotMatch(t, /SLA/); }
+  // no gate review: the note is there, and still no SLA words
+  const none = withReview([rev('Quality', head)]);
+  assert.equal(none.gateReview.has, false);
+  for (const t of texts(none)) { assert.match(t, /gate file, so it also needs the TL or Security gate-change review/); assert.doesNotMatch(t, /SLA/); }
+  // a gate review at an OLDER head counts as none
+  const old = withReview([rev('Quality', head), rev('Tech Lead', 'f'.repeat(40))]);
+  assert.equal(old.gateReview.has, false);
+  for (const t of texts(old)) assert.match(t, /gate file/);
+  // Security counts too; a review by another login, a non-APPROVED state or a non-gate role does not
+  assert.equal(gateReviewAtHead(files, [rev('Security', head)], head).role, 'Security');
+  assert.equal(gateReviewAtHead(files, [rev('Tech Lead', head, { login: 'someone' })], head).has, false);
+  assert.equal(gateReviewAtHead(files, [rev('Tech Lead', head, { state: 'COMMENTED' })], head).has, false);
+  assert.equal(gateReviewAtHead(files, [rev('Quality', head)], head).has, false);
+});
+
+test('t/1611#4: no ping text carries SLA unless it is the class (f) escalation to the Tech Lead', async () => {
+  const it = await itemOf('pr-6205-waiting-on-review', T6205);
+  const first = decide([it], EMPTY(), T6205);
+  for (const a of first.actions) assert.doesNotMatch(TEMPLATES[a.template](a), /SLA/, a.template);
+  const ledger = recordResults(EMPTY(), { done: first.actions, seen: episodesToSee([it]) }, T6205);
+  const later = decide([it], ledger, T6205 + 7 * 3600000).actions;
+  for (const a of later) assert.equal(/SLA/.test(TEMPLATES[a.template](a)), a.template === 'ping-tl', a.template);
+  assert.ok(later.some((a) => a.template === 'ping-tl'));
+  const gate = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
+  for (const a of decide([gate], EMPTY(), T6196).actions) assert.doesNotMatch(TEMPLATES[a.template](a), /SLA/);
 });
