@@ -36,24 +36,46 @@ beforeAll(async () => { fileIO = await import('../fileIO.js'); });
 afterAll(() => { fs.rmSync(h.tmp, { recursive: true, force: true }); });
 
 describe('fileIO from a worktree (t/1610)', () => {
+  it('keeps getDataRootPath on the configured location while nothing has data (unchanged behaviour)', () => {
+    expect(path.resolve(fileIO.getDataRootPath())).toBe(path.resolve(h.worktree, '..', 'ai-triad-data'));
+  });
   it('names both paths when neither data root exists (today\'s error, with the main checkout\'s path added)', () => {
     expect(() => fileIO.validateDataRoot()).toThrow(new RegExp(h.data.replace(/[\\/]/g, '[\\\\/]')));
     expect(() => fileIO.validateDataRoot()).toThrow(/has no taxonomy\/ either/);
   });
 
-  it('uses the main checkout data root once it exists, and validates it', () => {
+  it('uses the main checkout data root once it exists, labels it as the worktree fallback, and validates it', () => {
     put(path.join(h.data, 'taxonomy', 'Origin', 'accelerationist.json'), '{}');
-    put(path.join(h.data, 'dictionary', 'terms.json'), '{}');
-    // fileIO caches the resolution per (env, data_root); the resolver was first asked above, before the data
-    // existed, so reload the module for a fresh process-like start.
+    // fileIO resolves the data root once; the module above was loaded before the data existed, so reload it
+    // for a fresh process-like start. First with taxonomy/ only: the error must say how the root was chosen.
     vi.resetModules();
     return import('../fileIO.js').then((fresh) => {
       expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(h.data));
+      expect(() => fresh.validateDataRoot()).toThrow(/via the main checkout's \.aitriad\.json data_root \(worktree fallback\)/);
+      put(path.join(h.data, 'dictionary', 'terms.json'), '{}');
       expect(() => fresh.validateDataRoot()).not.toThrow();
     });
   });
 
-  it('keeps getDataRootPath on the configured location while nothing has data (unchanged behaviour)', () => {
-    expect(path.resolve(fileIO.getDataRootPath())).toBe(path.resolve(h.worktree, '..', 'ai-triad-data'));
+  it('setDataRootPath makes the next lookup use the new root (the cached resolution is dropped)', async () => {
+    const elsewhere = path.join(h.tmp, 'elsewhere-data');
+    put(path.join(elsewhere, 'taxonomy', 'Origin', 'a.json'), '{}');
+    vi.resetModules();
+    const fresh = await import('../fileIO.js');
+    expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(h.data));
+    fresh.setDataRootPath(elsewhere);
+    expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(elsewhere));
+  });
+
+  it('setDataRootPath to the SAME value still re-resolves, because the disk changed (reset(), not just the cache key)', async () => {
+    // The previous test left data_root = <h.tmp>/elsewhere-data, which has data. Resolve it, then remove it and
+    // "set" the same value: only an explicit reset sees that the configured root is gone and falls back.
+    const elsewhere = path.join(h.tmp, 'elsewhere-data');
+    vi.resetModules();
+    const fresh = await import('../fileIO.js');
+    expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(elsewhere));
+    fs.rmSync(elsewhere, { recursive: true, force: true });
+    fresh.setDataRootPath(elsewhere);
+    expect(path.resolve(fresh.getDataRootPath())).toBe(path.resolve(h.data));
   });
 });

@@ -129,6 +129,8 @@ async function run(h) {
   await pickerSettled();
   caption = '03 picker: saved model not on this server (server :11505 has other models)';
   await shots('03_picker_model_not_on_server');
+  caption = '03b picker: saved model not on this server, narrow';
+  await shots('03b_picker_model_not_on_server_narrow', THEMES, 390);
   await clickTest();
   caption = '04 Test: Connected: 1 model (:11505)';
   await shots('04_test_connected_one', ['light']);
@@ -148,6 +150,8 @@ async function run(h) {
   await clickTest();
   caption = '07 Test and picker: JSON answer is not Ollama (:11502)';
   await shots('07_not_ollama_json');
+  caption = '07b Test and picker: JSON answer is not Ollama, narrow';
+  await shots('07b_not_ollama_json_narrow', THEMES, 390);
   await setUrl(11503);
   await pickerSettled();
   await clickTest();

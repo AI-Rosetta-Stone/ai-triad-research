@@ -15,7 +15,7 @@ let list: ReturnType<typeof vi.fn>;
 let getUrl: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
-  useOllamaModels.setState({ status: 'idle', baseUrl: '', models: [], error: null });
+  useOllamaModels.setState({ status: 'idle', baseUrl: '', models: [], error: null, notOllama: false });
   list = vi.fn();
   getUrl = vi.fn().mockResolvedValue(BASE);
   vi.stubGlobal('window', { electronAPI: { listOllamaModels: list, getOllamaBaseUrl: getUrl } });
@@ -53,6 +53,14 @@ describe('useOllamaModels', () => {
     list.mockResolvedValue({ baseUrl: BASE, models: [], error: `Can't reach Ollama at ${BASE}: connection refused` });
     await useOllamaModels.getState().refresh();
     expect(useOllamaModels.getState()).toMatchObject({ status: 'error', models: [], error: `Can't reach Ollama at ${BASE}: connection refused` });
+  });
+
+  it('a server that is not Ollama sets the notOllama flag, and the next listing clears it', async () => {
+    list.mockResolvedValueOnce({ baseUrl: BASE, models: [], error: 'x', notOllama: true }).mockResolvedValueOnce({ baseUrl: BASE, models: [model('a')] });
+    await useOllamaModels.getState().refresh();
+    expect(useOllamaModels.getState()).toMatchObject({ status: 'error', notOllama: true });
+    await useOllamaModels.getState().refresh();
+    expect(useOllamaModels.getState()).toMatchObject({ status: 'loaded', notOllama: false });
   });
 
   it('an IPC rejection is the error state too', async () => {

@@ -19,6 +19,15 @@ export function redactUserinfo(text: string): string {
   return text.replace(/(\bhttps?:\/\/)[^\s/@]+@/gi, '$1');
 }
 
+/** `scheme://host:port` of a server URL (no credentials, no path). */
+function originOf(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).origin;
+  } catch { /* telemetry — silent by design: display-only fallback for a URL that does not parse */
+    return redactUserinfo(baseUrl);
+  }
+}
+
 /** `host:port` of a server URL, for messages (Design: never a path or credentials). */
 export function hostPort(baseUrl: string): string {
   try {
@@ -40,9 +49,10 @@ export async function listOllamaForUi(baseUrl: string, discover: Discover = disc
   } catch (err) {
     const known = err instanceof ActionableError;
     // A reply that is not the Ollama model list (HTML, other JSON) surfaces from lib as a plain SyntaxError, not an ActionableError.
+    // ActionableError.message is the whole Goal/Error/Location/Resolve block; the screen needs only the problem sentence.
     const message = known
-      ? redactUserinfo(err.message)
-      : `${hostPort(base)} answered, but it doesn't look like Ollama (no model list).`;
+      ? redactUserinfo(err.problem)
+      : `${originOf(base)} answered, but it doesn't look like Ollama (no model list).`;
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'ollama-models',

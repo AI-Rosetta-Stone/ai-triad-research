@@ -2604,6 +2604,11 @@ body {
   font-size: 0.78rem;
 }
 
+.settings-state-line--below-row {
+  margin: -6px 0 14px;
+  overflow-wrap: anywhere;
+}
+
 .settings-state-line--success { color: var(--success-text); }
 .settings-state-line--warning { color: var(--warning-text); }
 .settings-state-line--danger { color: var(--error-text); }
@@ -2612,10 +2617,35 @@ body {
   display: flex;
   gap: 6px;
   align-items: center;
+  flex: 1;
+  min-width: 0;
+  margin-left: 12px;
 }
 
 .settings-model-row .settings-select {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+/* Narrow window (Design, p/426#8): label, then select, then Refresh below; nothing leaves the dialog. */
+@media (max-width: 480px) {
+  .settings-row--model {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .settings-row--model .settings-model-row {
+    flex-direction: column;
+    align-items: stretch;
+    margin-left: 0;
+  }
+
+  .settings-row--model .settings-refresh-btn {
+    align-self: flex-start;
+  }
 }
 
 .settings-refresh-btn {

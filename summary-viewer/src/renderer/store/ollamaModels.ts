@@ -16,6 +16,8 @@ export interface OllamaModelsState {
   baseUrl: string;
   models: OllamaUiModel[];
   error: string | null;
+  /** The server answered, but not with an Ollama model list. */
+  notOllama: boolean;
   /** List now, whatever the cache says. */
   refresh: () => Promise<void>;
   /** List only if nothing has been asked yet this session. */
@@ -30,17 +32,18 @@ export const useOllamaModels = create<OllamaModelsState>()((set, get) => ({
   baseUrl: '',
   models: [],
   error: null,
+  notOllama: false,
 
   refresh: async () => {
     const seq = ++requestSeq;
-    set({ status: 'loading', error: null });
+    set({ status: 'loading', error: null, notOllama: false });
     try {
       // So the Loading line can name the server before it has answered (Design: "Reading models from <host:port>…").
       void window.electronAPI.getOllamaBaseUrl().then((url) => { if (seq === requestSeq && get().status === 'loading') set({ baseUrl: url }); }).catch(() => { /* the answer below carries the URL; only the Loading line loses the host */ });
       const result = await window.electronAPI.listOllamaModels();
       if (seq !== requestSeq) return;
       if (result.error !== undefined) {
-        set({ status: 'error', baseUrl: result.baseUrl, models: [], error: result.error });
+        set({ status: 'error', baseUrl: result.baseUrl, models: [], error: result.error, notOllama: result.notOllama === true });
       } else {
         set({ status: result.models.length === 0 ? 'empty' : 'loaded', baseUrl: result.baseUrl, models: result.models, error: null });
       }

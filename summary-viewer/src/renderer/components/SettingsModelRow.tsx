@@ -30,37 +30,39 @@ export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, re
 
   const view = ollamaPickerView({
     status: ollama.status, baseUrl: ollama.baseUrl, live: ollama.models, error: ollama.error,
-    staticModels: MODELS_BY_BACKEND.ollama || [], current: aiModel,
+    notOllama: ollama.notOllama, staticModels: MODELS_BY_BACKEND.ollama || [], current: aiModel,
   });
   const options = isOllama ? view.options : (MODELS_BY_BACKEND[aiBackend] || []);
   const busy = isOllama ? ollama.status === 'loading' : refreshing;
 
   return (
-    <div className="settings-row">
-      <label className="settings-label">Model</label>
-      <div className="settings-model-row">
-        <select
-          className="settings-select"
-          value={isOllama ? view.value : aiModel}
-          disabled={isOllama && view.disabled}
-          aria-describedby={isOllama && view.line ? 'ollama-state-line' : undefined}
-          onChange={(e) => onModelChange(e.target.value as AIModel)}
-        >
-          {options.map((m) => (
-            <option key={m.value} value={m.value}>{m.label}</option>
-          ))}
-        </select>
-        <button
-          className="btn btn-sm settings-refresh-btn"
-          onClick={onRefresh}
-          disabled={busy}
-          title={isOllama ? 'Read the model list again from the Ollama server' : 'Query provider APIs for available models and update ai-models.json'}
-        >
-          {busy ? 'Refreshing...' : 'Refresh Models'}
-        </button>
+    <>
+      <div className="settings-row settings-row--model">
+        <label className="settings-label">Model</label>
+        <div className="settings-model-row">
+          <select
+            className="settings-select"
+            value={isOllama ? view.value : aiModel}
+            disabled={isOllama && view.disabled}
+            aria-describedby={isOllama && view.line ? 'ollama-state-line' : undefined}
+            onChange={(e) => onModelChange(e.target.value as AIModel)}
+          >
+            {options.map((m) => (
+              <option key={m.value} value={m.value}>{m.label}</option>
+            ))}
+          </select>
+          <button
+            className="btn btn-sm settings-refresh-btn"
+            onClick={onRefresh}
+            disabled={busy}
+            title={isOllama ? 'Read the model list again from the Ollama server' : 'Query provider APIs for available models and update ai-models.json'}
+          >
+            {busy ? 'Refreshing...' : 'Refresh Models'}
+          </button>
+        </div>
       </div>
       {isOllama && view.line && (
-        <div id="ollama-state-line" className="settings-state-line" role={view.line.role}>
+        <div id="ollama-state-line" className={`settings-state-line settings-state-line--below-row settings-state-line--${view.line.tone}`} role={view.line.role}>
           {view.line.text}
           {view.offerSetUrl && (
             <>
@@ -75,6 +77,6 @@ export default function SettingsModelRow({ aiBackend, aiModel, onModelChange, re
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }

@@ -18,6 +18,15 @@ export function hostPort(baseUrl: string): string {
   }
 }
 
+/** `scheme://host:port` of a server URL (no credentials, no path), as Design's not-Ollama sentence names it. */
+export function origin(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).origin;
+  } catch { /* telemetry — silent by design: display-only fallback for a URL that does not parse */
+    return hostPort(baseUrl);
+  }
+}
+
 /** The Ollama model name inside an overlay id (`ollama:<hash>:<name>`); any other id is returned as it is. */
 export function modelNameFromId(id: string): string {
   const m = /^ollama:[0-9a-f]{8}:(.+)$/.exec(id);
@@ -36,12 +45,17 @@ function unreachableReason(error: string): string | undefined {
 }
 
 export type Tone = 'muted' | 'success' | 'warning' | 'danger';
+
+/** Design (p/426#8): a server that answers but is not Ollama is named with its scheme, in the Test line and the picker. */
+export function notOllamaSentence(baseUrl: string): string {
+  return `${origin(baseUrl)} answered, but it doesn't look like Ollama (no model list).`;
+}
 export interface ResultLine { tone: Tone; text: string }
 
 /** The line under the URL row after Test (Design §1 "Result line"). */
 export function describeTestResult(result: OllamaListResult): ResultLine {
   const host = hostPort(result.baseUrl);
-  if (result.notOllama) return { tone: 'danger', text: `${host} answered, but it doesn't look like Ollama (no model list).` };
+  if (result.notOllama) return { tone: 'danger', text: notOllamaSentence(result.baseUrl) };
   if (result.error !== undefined) {
     const reason = unreachableReason(result.error);
     if (reason === undefined) return { tone: 'danger', text: result.error };
@@ -59,7 +73,7 @@ export interface PickerView {
   /** The select is disabled in every state but Loaded. */
   disabled: boolean;
   /** The state line under the select; `alert` for an error, `status` otherwise. */
-  line: { text: string; role: 'status' | 'alert' } | null;
+  line: { text: string; role: 'status' | 'alert'; tone: 'muted' | 'danger' } | null;
   /** True when the error line offers "Set the server URL". */
   offerSetUrl: boolean;
   /** The value the select should show. */
@@ -71,6 +85,8 @@ export interface PickerInput {
   baseUrl: string;
   live: OllamaUiModel[];
   error: string | null;
+  /** The server answered, but not with an Ollama model list. */
+  notOllama?: boolean;
   /** The registry's own ollama entries (legacy, default URL), shown first when loaded. */
   staticModels: AIModelEntry[];
   /** The saved model. */
@@ -78,19 +94,22 @@ export interface PickerInput {
 }
 
 export function ollamaPickerView(input: PickerInput): PickerView {
-  const { status, baseUrl, live, error, staticModels, current } = input;
+  const { status, baseUrl, live, error, notOllama, staticModels, current } = input;
   const host = baseUrl === '' ? 'the Ollama server' : hostPort(baseUrl);
   const none = (label: string, line: PickerView['line'], offerSetUrl = false): PickerView => ({
     options: [{ value: '', label }], disabled: true, line, offerSetUrl, value: '',
   });
-  if (status === 'idle' || status === 'loading') return none('Loading models…', { text: `Reading models from ${host}…`, role: 'status' });
+  if (status === 'idle' || status === 'loading') return none('Loading models…', { text: `Reading models from ${host}…`, role: 'status', tone: 'muted' });
+  if (status === 'error' && notOllama) {
+    return none('Not an Ollama server', { text: notOllamaSentence(baseUrl), role: 'alert', tone: 'danger' }, true);
+  }
   if (status === 'error') {
     const reason = error === null ? undefined : unreachableReason(error);
     const text = reason !== undefined ? `Can't reach Ollama at ${host}: ${reason}.` : (error ?? `Can't reach Ollama at ${host}.`);
-    return none("Ollama isn't reachable", { text, role: 'alert' }, true);
+    return none("Ollama isn't reachable", { text, role: 'alert', tone: 'danger' }, true);
   }
   if (status === 'empty') {
-    return none('No models installed', { text: `No models on ${host}. Pull one with “ollama pull <name>” on that machine, then refresh.`, role: 'status' });
+    return none('No models installed', { text: `No models on ${host}. Pull one with “ollama pull <name>” on that machine, then refresh.`, role: 'status', tone: 'muted' });
   }
   const options: PickerOption[] = [
     ...staticModels.map((m) => ({ value: m.value, label: m.label })),
@@ -101,7 +120,7 @@ export function ollamaPickerView(input: PickerInput): PickerView {
   return {
     options: [{ value: current, label: `${modelNameFromId(current)} (not on this server)` }, ...options],
     disabled: false,
-    line: { text: `That model isn't on ${host}. Pick another.`, role: 'status' },
+    line: { text: `That model isn't on ${host}. Pick another.`, role: 'status', tone: 'muted' },
     offerSetUrl: false,
     value: current,
   };

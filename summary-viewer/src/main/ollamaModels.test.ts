@@ -50,8 +50,9 @@ describe('listOllamaForUi: the real path, with a fake server', () => {
     const down: FetchFn = async () => { throw new Error('connection refused'); };
     const result = await listOllamaForUi(REMOTE, (b) => discoverOllamaModels(b, down));
     expect(result.models).toEqual([]);
-    expect(result.error).toContain(`Can't reach Ollama at ${REMOTE}`);
-    expect(result.error).toContain('connection refused');
+    // The one problem sentence, not lib's whole Goal/Error/Location/Resolve block (found by the real-app capture, t/1542).
+    expect(result.error).toBe(`Can't reach Ollama at ${REMOTE}: connection refused`);
+    expect(result.error).not.toMatch(/Goal:|Location:|Resolve:|\n/);
     expect(result.notOllama).toBeUndefined();
   });
 
@@ -59,14 +60,14 @@ describe('listOllamaForUi: the real path, with a fake server', () => {
     const html: FetchFn = async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('Unexpected token <'); } }) as unknown as Response;
     const result = await listOllamaForUi(REMOTE, (b) => discoverOllamaModels(b, html));
     expect(result).toMatchObject({ models: [], notOllama: true });
-    expect(result.error).toBe("192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).");
+    expect(result.error).toBe("http://192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).");
   });
 
   it('JSON with no models array (another server answering {}) is flagged notOllama, not "connected, no models" (t/1512, lib b6f5d89ac)', async () => {
     const other: FetchFn = async () => ({ ok: true, status: 200, json: async () => ({ hello: 'world' }) }) as unknown as Response;
     const result = await listOllamaForUi(REMOTE, (b) => discoverOllamaModels(b, other));
     expect(result).toMatchObject({ models: [], notOllama: true });
-    expect(result.error).toBe("192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).");
+    expect(result.error).toBe("http://192.168.1.20:11434 answered, but it doesn't look like Ollama (no model list).");
   });
 
   it('an HTTP error status comes back as the lib message', async () => {
