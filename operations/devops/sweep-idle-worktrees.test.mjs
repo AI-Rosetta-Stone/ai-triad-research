@@ -550,3 +550,30 @@ test('main holder: no owner means only the Lead is pinged; an unconfirmed report
     void none;
   } finally { rm(r.base); }
 });
+
+test('main holder: no --notify means no send attempt and no failure noise; an unreadable ahead count is said so; once the worktree is off main the state clears and a return pings again', async () => {
+  const r = makeRepo();
+  try {
+    const wt = strayMain(r, { ahead: 1 });
+    const quiet = await runSweep(r, { owners: { 'holds-main': 'o' } });
+    assert.doesNotMatch(text(quiet.res), /notify .* failed|not confirmed/, 'no notify function: nothing is attempted');
+    const unreadable = await sweep({
+      remove: false, notify: null, idleDays: 3, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {},
+      git: (args) => { if (args[0] === 'rev-list' && args[1] === '--count') throw new Error('bad object'); return r.git(args); },
+    });
+    assert.equal(unreadable.mainHolders[0].ahead, null);
+    assert.match(unreadable.lines.join('\n'), /its commits ahead of origin\/main could not be read/);
+    const sent = [];
+    const notify = async (to, body) => { sent.push(body); return true; };
+    const first = await runSweep(r, { owners: { 'holds-main': 'o' }, notify });
+    assert.ok(Object.keys(first.saved).some((k) => k.startsWith('mainholder:')));
+    sh(wt, ['switch', '--detach', 'origin/main']);   // the owner moves it off main
+    const fixed = await runSweep(r, { owners: { 'holds-main': 'o' }, notify, state: first.saved });
+    assert.ok(!Object.keys(fixed.saved).some((k) => k.startsWith('mainholder:')), 'the state clears once it is off main');
+    assert.equal(fixed.res.mainHolders.length, 0);
+    sent.length = 0;
+    sh(wt, ['switch', 'main']);   // it goes back on main with the SAME head: a new episode
+    await runSweep(r, { owners: { 'holds-main': 'o' }, notify, state: fixed.saved });
+    assert.equal(sent.length, 2, 'a return to main pings again, even at the same head');
+  } finally { rm(r.base); }
+});
