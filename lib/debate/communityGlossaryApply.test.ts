@@ -115,7 +115,8 @@ describe('applyGlossaries', () => {
   it('refuses a temp prior-bytes directory unless the test seam is on', async () => {
     const s = makeStore({ a: {} });
     expect(() => assertDurableDir(path.join(os.tmpdir(), 'x'))).toThrow(/temp location/);
-    expect(() => assertDurableDir('C:/tmp/x')).toThrow(/temp location/);
+    // 'C:/tmp' is a drive path only on Windows; on Linux it resolves under the cwd and is not a temp location.
+    if (process.platform === 'win32') expect(() => assertDurableDir('C:/tmp/x')).toThrow(/temp location/);
     await expect(applyGlossaries([entry('a')], [row('a', 'v1')], s.deps, { priorDir: path.join(os.tmpdir(), 'x') })).rejects.toThrow(/temp location/);
     expect(s.calls).toEqual([]);
   });
