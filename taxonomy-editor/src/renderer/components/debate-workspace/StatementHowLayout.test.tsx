@@ -317,6 +317,21 @@ describe('the Plan tab is never a bare header (t/1465)', () => {
     expect(screen.queryByText(/STATEMENT$/)).toBeNull();
   });
 
+  it("an opening with claims and no plan fields says 'No plan was recorded', not a bare header with the claims count (t/1629)", () => {
+    const e = { ...(ENTRY as object), type: 'opening', metadata: { my_claims: [{ claim: 'Claim one' }] } }; // e2 owns the network's AN-1
+    const { container } = render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    expect(screen.getByText('No plan was recorded for this statement')).toBeTruthy();
+    expect(container.querySelector('.sh-header')).toBeNull();
+    expect(screen.queryByText(/STATEMENT$/)).toBeNull();
+  });
+
+  it('with claims and a plan field the plan still shows (the claims count is no longer what decides)', () => {
+    const e = { ...(ENTRY as object), type: 'opening', metadata: { focus_point: 'Answer the audit point' } };
+    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    expect(screen.getByText('Answer the audit point')).toBeTruthy();
+    expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
+  });
+
   it('the plan does not depend on the argument network: with no network the focus and moves still show', () => {
     const e = { ...(ENTRY as object), metadata: { focus_point: 'Answer the audit point', move_types: [{ move: 'DISTINGUISH', target: 'none' }] } };
     render(<StatementHowLayout part="plan" entry={e as never} debate={{ transcript: [e] } as never} />);
