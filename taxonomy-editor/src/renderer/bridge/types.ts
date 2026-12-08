@@ -349,8 +349,8 @@ export type EdgesFile = _EdgesFile;
 // (resolveRef / DetailPane, t/1775) have a single import site alongside `api`,
 // without forking the shared union. Never redeclared here — pure re-export.
 import type { EntityRef as _EntityRef, EntityDetail as _EntityDetail, EntitySummary as _EntitySummary, EntityListQuery as _EntityListQuery } from '@lib/entities/types';
-import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, LoadedDebateGlossary, SavedDebateGlossary, SimilarEntitiesResult } from './debateGlossaryTypes';
-export type { DebateGlossary, DebateGlossaryEntry, GlossaryDraftRequest, GlossaryDraftResult, LoadedDebateGlossary, SavedDebateGlossary, SimilarEntitiesResult, SimilarEntitySuggestion } from './debateGlossaryTypes';
+import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, GlossaryLinkCapabilities, LinkTargetSearchRequest, LinkTargetSearchResult, LoadedDebateGlossary, RegistryAddRequest, SavedDebateGlossary, SimilarEntitiesResult } from './debateGlossaryTypes';
+export type { DebateGlossary, DebateGlossaryEntry, EntityType, GlossaryDraftRequest, GlossaryDraftResult, GlossaryLinkCapabilities, GlossaryLinkKind, LinkCards, LinkTargetGroup, LinkTargetRow, LinkTargetSearchRequest, LinkTargetSearchResult, LoadedDebateGlossary, OrganizationType, RegistryAddRequest, RegistryRefusal, SavedDebateGlossary, SimilarEntitiesResult, SimilarEntitySuggestion } from './debateGlossaryTypes';
 export type EntityRef = _EntityRef;
 export type EntityDetail = _EntityDetail;
 export type EntitySummary = _EntitySummary;
@@ -655,12 +655,16 @@ export interface AppAPI {
   /** The admin glossary file plus its version token (desktop: debate-<id>-glossary.json; web: GET /api/debates/:id/glossary, or the public
    *  GET /api/community/debates/:id/glossary with `community: true`). An absent file is an empty glossary with version ''. */
   loadDebateGlossary: (debateId: string, opts?: { community?: boolean }) => Promise<LoadedDebateGlossary>;
-  /** Admin only. Refused when `baseVersion` is stale (web 409, desktop version mismatch) and on an invalid entry (400, field named); 403 for a non-admin. */
-  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { community?: boolean }) => Promise<SavedDebateGlossary>;
+  /** Admin only. Refused when `baseVersion` is stale (web 409, desktop version mismatch) and on an invalid entry (400, field named); 403 for a non-admin. With `registryAdd` (desktop only, at most one) the answer may carry `created` (the entry is already linked) or `refused` (a guard rejection: RESOLVED, nothing written, never thrown). */
+  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { community?: boolean; registryAdd?: RegistryAddRequest[] }) => Promise<SavedDebateGlossary>;
   /** Admin only. An AI draft of one term, grounded in the transcript turns that use it; the caller saves it with `drafted_by_ai: true`. */
   draftGlossaryTerm: (req: GlossaryDraftRequest) => Promise<GlossaryDraftResult>;
   /** Top 3 similar registry entities for 'Define this term' (alias first, then cosine; web: GET /api/entities/similar?q=). */
   findSimilarEntities: (term: string) => Promise<SimilarEntitiesResult>;
+  /** Admin only (t/1623). Searches every linkable registry (entities, organizations, vocabulary, lineage) for the term and its aliases; web: GET /api/link-targets/search. A registry that fails to load is a per-group `error`. */
+  searchLinkTargets: (req: LinkTargetSearchRequest) => Promise<LinkTargetSearchResult>;
+  /** What the glossary editor may offer: non-entity links (the GLOSSARY_LINK_KINDS flag) and 'also add to a registry' (desktop only in v1; web says why not). */
+  getGlossaryLinkCapabilities: () => Promise<GlossaryLinkCapabilities>;
 
   // --- Inquiry (t/3582 — "Ask a question"; both builds) ---
   startInquiry: (request: StartInquiryRequest, idempotencyKey?: string) => Promise<{ jobId: string }>;

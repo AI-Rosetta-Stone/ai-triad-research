@@ -4,7 +4,7 @@
 import type { Organization, OrganizationEdge } from '@lib/organizations/types';
 import type { EntityDetail, EntitySummary, EntityListQuery } from '@lib/entities/types';
 import type { ContainerMentions } from '@lib/entities/mentionTypes';
-import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, SavedDebateGlossary, SimilarEntitiesResult } from '../bridge/debateGlossaryTypes';
+import type { DebateGlossary, GlossaryDraftRequest, GlossaryDraftResult, RegistryAddRequest, SavedDebateGlossary, SimilarEntitiesResult } from '../bridge/debateGlossaryTypes';
 import type { EdgesFile } from '@lib/debate/taxonomyTypes';
 import type { DynamicModelEntry } from '@lib/ai-client/registry';
 import type { UserPreferences, BriefExportRequest, BriefExportJobView, BriefExportRecord, FetchRelevantNodesPayload, RelevantTaxonomyResult, FetchClaimAttributionPayload, ClaimAttributionResponse, GenerateTextIpcPayload, StartInquiryRequest, InquiryStatusResponse, InquiryResult, InquiryResultSummary, NodeDeleteLogEntry, RefreshModelsRequest, RefreshModelsResponse } from '../bridge/types';
@@ -218,12 +218,12 @@ export interface ElectronAPI {
   saveDebateComments: (debateId: string, data: unknown) => Promise<void>;
   // Debate glossary, admin layer (t/1530); sharpened to the bridge types by t/1531.
   loadDebateGlossary: (debateId: string) => Promise<{ glossary: unknown; version: string }>; // preload.cts types `glossary` unknown; bridge/electron-bridge.ts narrows it until ElectronMain sharpens preload (t/1531)
-  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: unknown) => Promise<SavedDebateGlossary>;
-  // t/1622: Rosetta Stone (t/1623) sharpens these to the bridge types.
-  searchLinkTargets: (req: unknown) => Promise<unknown>;
-  getGlossaryLinkCapabilities: () => Promise<unknown>;
+  saveDebateGlossary: (debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { registryAdd?: RegistryAddRequest[] }) => Promise<unknown>; // preload types created/refused with string kinds; electron-bridge.ts narrows to SavedDebateGlossary (t/1623)
   draftGlossaryTerm: (req: GlossaryDraftRequest) => Promise<GlossaryDraftResult>;
   findSimilarEntities: (term: string) => Promise<SimilarEntitiesResult>;
+  // t/1622 / t/1623: preload.cts types these two as unknown; bridge/electron-bridge.ts narrows them to LinkTargetSearchResult and GlossaryLinkCapabilities until ElectronMain sharpens preload.
+  searchLinkTargets: (req: unknown) => Promise<unknown>;
+  getGlossaryLinkCapabilities: () => Promise<unknown>;
   generateNewsReport: (debateId: string) => Promise<{ article: string }>;
 
   // Chat sessions

@@ -5,7 +5,7 @@
  * Electron bridge — delegates every AppAPI method to window.electronAPI (IPC).
  * Used when the app runs inside Electron (desktop mode).
  */
-import type { AppAPI, UserPreferences, LoadedDebateGlossary } from './types';
+import type { AppAPI, UserPreferences, LoadedDebateGlossary, LinkTargetSearchResult, GlossaryLinkCapabilities, SavedDebateGlossary } from './types';
 import { makeCancellationError } from './cancellation';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { ALL_API_KEY_BACKENDS } from '@lib/ai-client/types';
@@ -17,6 +17,7 @@ import {
   localComputeEmbeddings,
 } from '../utils/localEmbedding';
 import { ActionableError } from '@lib/debate/errors';
+import { assertSingleRegistryAdd, prepareLinkSearch } from './linkTargets';
 import type { OpEdSet } from '../../../../lib/oped/types';
 
 // Fire-and-forget: start local embedding init on module load.
@@ -353,9 +354,18 @@ export const api: AppAPI = {
   saveDebateComments: (id, data) => window.electronAPI.saveDebateComments(id, data),
   // t/1531: the desktop is its own admin and has no community read (community debates load through loadCommunityDebateSession).
   loadDebateGlossary: async (id) => (await window.electronAPI.loadDebateGlossary(id)) as LoadedDebateGlossary,
-  saveDebateGlossary: (id, glossary, baseVersion) => window.electronAPI.saveDebateGlossary(id, glossary, baseVersion),
+  saveDebateGlossary: async (id, glossary, baseVersion, opts) => {
+    assertSingleRegistryAdd(opts?.registryAdd); // one per save, refused here so web and desktop give the same plain error
+    return window.electronAPI.saveDebateGlossary(id, glossary, baseVersion, opts?.registryAdd ? { registryAdd: opts.registryAdd } : undefined) as Promise<SavedDebateGlossary>;
+  },
   draftGlossaryTerm: (req) => window.electronAPI.draftGlossaryTerm(req),
   findSimilarEntities: (term) => window.electronAPI.findSimilarEntities(term),
+  // t/1623: the desktop answers over IPC (ElectronMain t/1622); same shapes as the web route. The term is checked first so both builds refuse the same input.
+  searchLinkTargets: async (req) => {
+    const { q, aliases, limit } = prepareLinkSearch(req);
+    return window.electronAPI.searchLinkTargets({ term: q, aliases, ...(limit ? { limit } : {}) }) as Promise<LinkTargetSearchResult>;
+  },
+  getGlossaryLinkCapabilities: () => window.electronAPI.getGlossaryLinkCapabilities() as Promise<GlossaryLinkCapabilities>,
 
   // Inquiry (t/3582/t/3579) — desktop IPC handler landed (ElectronMain, PR #2345).
   startInquiry: (request, idempotencyKey) => window.electronAPI.startInquiry(request, idempotencyKey),
