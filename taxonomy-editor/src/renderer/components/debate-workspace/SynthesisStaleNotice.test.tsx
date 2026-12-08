@@ -12,7 +12,7 @@ vi.mock('../../hooks/useDebateStore', () => ({
 let anon = false;
 vi.mock('./anonReadOnly', () => ({ useAnonReadOnly: () => anon, ANON_READ_ONLY_LINE: 'Sign in to continue.' }));
 
-import { SynthesisStaleNotice, staleNoticeText } from './SynthesisStaleNotice';
+import { SynthesisStaleNotice, staleNoticeText, shortReason } from './SynthesisStaleNotice';
 
 const e = (id: string, type: string) => ({ id, type, speaker: 'x', content: '' }) as any;
 const debate = (extra: object = {}, checks = 2) => ({
@@ -65,5 +65,13 @@ describe('SynthesisStaleNotice', () => {
     render(<SynthesisStaleNotice debate={debate()} />);
     expect((screen.getByRole('button', { name: 'Regenerate synthesis' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Sign in to continue.')).toBeTruthy();
+  });
+
+  it('shortens an ActionableError dump to its innermost reason', () => {
+    const raw = "Synthesis failed: Error invoking remote method 'generate-text': ActionableError: Goal: Generate text via AI backend Error: AI generation failed: No Gemini API key configured. Inner error: Goal: x Error: No Gemini API key configured. Location: embeddings.generateText Resolve: 1. Set a key.";
+    expect(shortReason(raw)).toBe('AI generation failed: No Gemini API key configured');
+    expect(shortReason('rate limited')).toBe('rate limited');
+    expect(shortReason('')).toBe('the synthesis did not finish');
+    expect(shortReason('x'.repeat(300)).length).toBe(120);
   });
 });
