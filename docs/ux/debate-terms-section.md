@@ -27,9 +27,9 @@ It is for **readers first**: signed out, community, desktop, web. It is read-onl
 Four groups, always in this order, each with an `h3` and its count; an empty group is not drawn:
 
 1. **Coined terms**: glossary entries of `kind: 'text'` (both layers merged, suppressed ones left out).
-2. **Organizations**: entities of type organization, plus glossary entries linked to one.
+2. **Organizations**: entities of registry type `institution`, plus glossary entries linked to one.
 3. **People**: entities of type person, plus glossary entries linked to one.
-4. **Other entities**: every other approved entity type (concepts, laws, products, datasets, standards).
+4. **Other entities**: every other approved entity type (`legislation`, `event`, `artifact`).
 
 Rules:
 - A glossary entry with `entity_ref` is **one row** in its entity's group, not two (TL plan). Its card is the entity card, the row's name is the entity's name; if the debate's term differs, the row shows `as “the CPPA”` in muted text.
