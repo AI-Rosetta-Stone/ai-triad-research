@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import {
-  validateDebateGlossary, normalizeGlossaryTerm, glossaryEntryId, GLOSSARY_PUBLIC_ENTRY_FIELDS,
+  validateDebateGlossary, normalizeGlossaryTerm, glossaryEntryId, uniqueGlossaryId, GLOSSARY_PUBLIC_ENTRY_FIELDS,
   GLOSSARY_MAX_ENTRIES, GLOSSARY_MAX_BYTES, type DebateGlossary, type DebateGlossaryEntry,
 } from './debateGlossary.js';
 
@@ -141,5 +141,34 @@ describe('glossary helpers', () => {
     expect(normalizeGlossaryTerm('  The  Merged\nDesign ')).toBe('the merged design');
     expect(glossaryEntryId('The merged design!')).toBe('g-the-merged-design');
     expect(glossaryEntryId('???')).toBe('g-term');
+  });
+  it('refuses control characters and HTML in a term or alias (t/1564)', () => {
+    for (const bad of ['a\u0000b', 'a\nb', 'a b\u2028', 'x<b>y', 'x>y', 'a\u007fb', 'a\u0085b']) {
+      expect(fields(validateDebateGlossary(glossary([entry({ term: bad })]))), JSON.stringify(bad)).toContain('entries[0].term');
+      expect(fields(validateDebateGlossary(glossary([entry({ aliases: [bad] })]))), JSON.stringify(bad)).toContain('entries[0].aliases[0]');
+    }
+    expect(validateDebateGlossary(glossary([entry({ term: "Anthropic's RSP (v2) – tier-1" })])).ok).toBe(true);
+  });
+});
+
+describe('uniqueGlossaryId', () => {
+  it('returns the plain id first, then -2, -3, and records each', () => {
+    const used = new Set<string>();
+    expect(uniqueGlossaryId('Merged design', used)).toBe('g-merged-design');
+    expect(uniqueGlossaryId('merged design', used)).toBe('g-merged-design-2');
+    expect(uniqueGlossaryId('Merged  Design!', used)).toBe('g-merged-design-3');
+    expect([...used]).toHaveLength(3);
+  });
+  it('keeps every id valid and distinct when the slug is at its limit', () => {
+    const used = new Set<string>();
+    const long = 'a'.repeat(100);
+    const ids = Array.from({ length: 12 }, () => uniqueGlossaryId(long, used));
+    expect(new Set(ids).size).toBe(12);
+    for (const id of ids) {
+      expect(id.length).toBeLessThanOrEqual(62);
+      expect(validateDebateGlossary(glossary([entry({ id })])).ok, id).toBe(true);
+    }
+    expect(ids[1].endsWith('-2')).toBe(true);
+    expect(ids[10].endsWith('-11')).toBe(true);
   });
 });
