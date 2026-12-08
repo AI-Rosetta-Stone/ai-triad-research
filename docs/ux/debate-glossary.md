@@ -359,7 +359,7 @@ The editor is the full-height sheet of section 5. The search field is 16 px and 
 
 With a debate whose term is `National Institute of Standards and Technology` (alias `NIST`): the search finds org-014 in Organizations with `Exact match`, preselected; an entity-only term still finds its entity; a term that matches vocabulary and lineage shows those groups; the preview card for each of the four kinds; the empty, searching, one-registry-failed and all-failed states; keyboard-only pass (Down into the list, arrows across groups, Tab out); 1280 and 390 in the shell; four themes with badge and muted text contrast measured.
 
-### 12.9 Write a definition: kind, and "Also add it to the registry" (t/1617 extension, PI; HLD section 9; D-80)
+### 12.9 Write a definition: kind, and "Also add it to the registry" (t/1617 extension, PI; HLD section 9; D-80 = live at once)
 
 On `Write a definition` the admin can say what kind of thing the term is and, optionally, add it to that registry so it is linked and reusable.
 
@@ -384,16 +384,18 @@ For any option other than `None`, a checkbox appears under the select: **`Also a
 | Vocabulary term | None (the dictionary takes one definition string: the term plus the definition) |
 | Intellectual lineage | No checkbox in v1 (lineage cannot be created from here): under the select, muted: `Lineage items can't be added from here yet. Pick Link to an existing item to link one.`; the kind is a label only |
 
-**Approval state (D-80, default `proposed`).** A new entry may wait for approval. Show it in four places, always in words:
+**Live at once (D-80 = (b)).** A new entry is added to the registry and linked immediately; there is no approval state, so no `Awaiting approval` chip, toast variant or Source variant exists. The words:
 
 | Where | Text |
 |---|---|
-| Under the checkbox, before saving | `This adds “NIST” to Organizations. It will be reviewed before other debates can use it.` (`...and is available at once.` if the registry approves immediately) |
-| The toast after saving | `Defined “NIST”. Added to Organizations, awaiting approval.` (`Added to Organizations.` when approved) |
-| The reader card | The section 3 card shows the **definition the admin wrote** (a proposed entry is not public), the kind chip (`Organization`) and a muted chip `Awaiting approval` with the title `Proposed, not yet reviewed`. No `Open <kind>` button until it is approved. When it is approved the card becomes that kind's registry card (12.4) |
-| The Manage terms dialog | The Source column reads `Admin, added to Organizations (awaiting approval)` |
+| Under the checkbox, before saving | `This adds “NIST” to Organizations and is available at once.` |
+| The toast after saving | `Defined “NIST”. Added to Organizations.` |
+| The reader card | The registry card for the kind (12.4); the admin's definition becomes the new entry's description |
+| The Manage terms dialog | The Source column reads `Admin, added to Organizations` |
 
-In the reader Terms section a term linked to a proposed entry stays in **Coined terms** until it is approved, then moves to its kind's group (section 12.6). A proposed item is visible **only in its own debate** (HLD 11): it does not appear in the link search, the Terms section or a card of any other debate.
+In the reader Terms section the term lands in its kind's group at once (12.6).
+
+**Alias policy (HLD 12).** If the alias policy rejects the Term or one of the aliases, **Save is blocked** and the reason is shown **next to the offending chip** (or under the Term field for the Term): an `aria-invalid` chip with a danger-tone border and, beneath the chip row, `“a” can't be used as a name: <short reason>.` (for example `too short`, `already used for another item`, `a common word`). Several rejected names list one line each. The reason updates as the admin edits or removes the chip; Save enables when none remain. The line is `role="alert"` when it first appears, and the chip keeps its remove button. This applies whether the box is ticked or not when the policy governs the name.
 
 **Duplicate check.** When the box is ticked, the dialog first runs the link search (12.1) on the Term and its aliases. If an exact or alias match exists in that registry, a banner replaces the checkbox: `“NIST” is already in Organizations.` with a button `Link to it instead` that switches the radio to `Link to an existing item` with that item selected. A merely similar match shows no banner.
 
@@ -401,8 +403,8 @@ In the reader Terms section a term linked to a proposed entry stays in **Coined 
 
 **Save outcomes** (add to 5.3): creation and linking are one step; if the create fails, **nothing is saved** and the dialog says `Couldn't add “NIST” to Organizations: <short reason>. Nothing was saved. Untick the box to save it as a debate term only.`; the admin's text is kept. A 403 reads `You don't have permission to add to this registry.`
 
-**Accessibility and phone.** The select and the checkbox are native controls with visible labels; the extra fields appear in DOM order directly after the checkbox, and a polite live region announces the approval sentence when it appears. At 390 the select and the extra selects are full width, 44 px high, 16 px text.
+**Accessibility and phone.** The select and the checkbox are native controls with visible labels; the extra fields appear in DOM order directly after the checkbox, and a polite live region announces the "adds ... available at once" sentence when it appears. At 390 the select and the extra selects are full width, 44 px high, 16 px text.
 
-**Review:** a term of each kind (lineage has no box) with the box unticked (kind chip only) and ticked (created, linked, `awaiting approval` on the card, in the toast and in Manage terms); the duplicate banner on `NIST`; the disabled box on the website with its reason; a proposed item absent from another debate; a failed create.
+**Review:** a term of each kind (lineage has no box) with the box unticked (kind chip only) and ticked (created, linked, live at once on the card, in the toast and in Manage terms); an alias the policy rejects (Save blocked, reason next to the chip); the duplicate banner on `NIST`; the disabled box on the website with its reason; a proposed item absent from another debate; a failed create.
 
 **Card fields are an allowlist (HLD 10.3).** The registry cards in 12.4 show only: the name, the kind chip, the one definition or description, and for lineage the L1 and L2 labels (the entity card keeps the type and provenance chips it already has). Nothing else is designed for; a field outside that list is not shown.
