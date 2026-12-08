@@ -36,7 +36,7 @@ describe('Azurite harness (t/687)', () => {
       child.kill();
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* emulator may still hold a handle */ }
     }
-  }, 30_000);
+  }, AZURITE_START_HOOK_TIMEOUT_MS);
 
   it('spawnOwnAzurite rejects when another process holds the port (never resolves on a foreign listener)', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azurite-harness-taken-'));
@@ -49,7 +49,7 @@ describe('Azurite harness (t/687)', () => {
       await new Promise<void>(resolve => squatter.close(() => resolve()));
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* nothing to clean if it never started */ }
     }
-  }, 30_000);
+  }, AZURITE_START_HOOK_TIMEOUT_MS);
 
   // t/1557: a start that only times out (a loaded machine) is retried once; a taken port is not.
   describe('start budget under load (t/1557)', () => {
@@ -80,6 +80,23 @@ describe('Azurite harness (t/687)', () => {
         expect(fs.existsSync(path.join(dir, 'started-once'))).toBe(true); // the first attempt ran and hung
       } finally {
         child.kill();
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* a child may still hold a handle */ }
+      }
+    }, 20_000);
+
+    it('an exit before listening is NOT retried: a fake Azurite that exits at once is spawned exactly once and rejects naming the port (t/1557, Quality survivor)', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azurite-harness-exit-'));
+      const port = await freeAzuritePort();
+      const counter = path.join(dir, 'spawns.txt');
+      const exiting = path.join(dir, 'exit.js');
+      fs.writeFileSync(exiting, 'require("node:fs").appendFileSync(' + JSON.stringify(counter) + ', "x"); process.exit(3);');
+      try {
+        const err = await spawnOwnAzurite(exiting, dir, port, 5_000).catch((e: unknown) => e as Error);
+        expect(err).toBeInstanceOf(Error);
+        expect((err as Error).message).toContain('exited (code 3');
+        expect((err as Error).message).toContain(`port ${port}`);
+        expect(fs.readFileSync(counter, 'utf8')).toBe('x'); // one spawn: no retry on an exit
+      } finally {
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* a child may still hold a handle */ }
       }
     }, 20_000);
