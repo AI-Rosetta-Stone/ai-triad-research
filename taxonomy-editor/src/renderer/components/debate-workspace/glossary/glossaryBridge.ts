@@ -5,6 +5,7 @@
 // with the preselect decision folded in, the draft takes the debate id from the caller. One place to adapt if the bridge shapes move.
 
 import { api } from '@bridge';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateGlossary, DebateGlossaryEntry } from './types';
 
 /** `best` is true only for the candidate the server says is safe to preselect (HLD 3.5 step 2). */
@@ -41,7 +42,15 @@ const bridge: GlossaryBridge = {
     try {
       const d = await api.getEntity(ref);
       return d.kind === 'entity' ? d.record.name : null;
-    } catch { /* the Terms list shows the ref instead; the card reports the failure itself */ return null; }
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-glossary', level: 'warn',
+        message: `Entity name for ${ref} did not load; the Terms list shows the ref instead (WARN: fallback)`,
+        error: { name: e.name, message: e.message, stack: e.stack },
+      });
+      return null;
+    }
   },
 };
 
