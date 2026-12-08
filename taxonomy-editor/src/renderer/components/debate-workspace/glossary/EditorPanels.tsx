@@ -5,13 +5,14 @@
 // Everything user-written is a React text child, never HTML.
 
 import { useState, type ReactNode } from 'react';
-import type { SimilarEntity } from './glossaryBridge';
-import type { DraftState, SearchState } from './useTermEditor';
+import type { LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
+import { LinkPreviewBody } from './LinkPicker';
+import type { DraftState } from './useTermEditor';
 import { countWords, GLOSSARY_LIMITS } from './types';
 import { normTerm } from './matcher';
 import { formatTurns, wordTone, type EditorForm } from './editorLogic';
 
-export function AliasField({ aliases, onChange }: { aliases: string[]; onChange: (next: string[]) => void }) {
+export function AliasField({ aliases, rejected = [], onChange }: { aliases: string[]; rejected?: readonly string[]; onChange: (next: string[]) => void }) {
   const [input, setInput] = useState('');
   const full = aliases.length >= GLOSSARY_LIMITS.aliasMax;
   const add = (raw: string) => {
@@ -25,7 +26,7 @@ export function AliasField({ aliases, onChange }: { aliases: string[]; onChange:
       <label htmlFor="glossary-alias">Also known as</label>
       <div className="glossary-chips">
         {aliases.map(a => (
-          <span key={a} className="glossary-chip">{a}
+          <span key={a} className={`glossary-chip${rejected.includes(a) ? ' glossary-chip-invalid' : ''}`} aria-invalid={rejected.includes(a) || undefined}>{a}
             <button type="button" aria-label={`Remove ${a}`} onClick={() => onChange(aliases.filter(x => x !== a))}>×</button>
           </span>
         ))}
@@ -40,60 +41,17 @@ export function AliasField({ aliases, onChange }: { aliases: string[]; onChange:
 }
 
 /** The two ways to define a term; the chosen way's panel is nested under its radio (Design t/1532#6). */
-export function ChoiceRadios({ choice, onChoose, entityPanel, textPanel }: {
-  choice: EditorForm['choice']; onChoose: (c: EditorForm['choice']) => void; entityPanel: ReactNode; textPanel: ReactNode;
+export function ChoiceRadios({ choice, onChoose, linkPanel, textPanel }: {
+  choice: EditorForm['choice']; onChoose: (c: EditorForm['choice']) => void; linkPanel: ReactNode; textPanel: ReactNode;
 }) {
   return (
     <fieldset className="glossary-field">
       <legend>How to define it</legend>
-      <label><input type="radio" name="glossary-choice" checked={choice === 'entity'} onChange={() => onChoose('entity')} /> Link to an existing entity</label>
-      {choice === 'entity' && <div className="glossary-nested">{entityPanel}</div>}
+      <label><input type="radio" name="glossary-choice" checked={choice === 'link'} onChange={() => onChoose('link')} /> Link to an existing item</label>
+      {choice === 'link' && <div className="glossary-nested">{linkPanel}</div>}
       <label><input type="radio" name="glossary-choice" checked={choice === 'text'} onChange={() => onChoose('text')} /> Write a definition</label>
       {choice === 'text' && <div className="glossary-nested">{textPanel}</div>}
     </fieldset>
-  );
-}
-
-function SearchNotice({ state, empty, onRetry, onWrite }: { state: SearchState; empty: boolean; onRetry: () => void; onWrite: () => void }) {
-  if (state.kind === 'searching') return <p role="status" className="glossary-muted">Looking for a similar entity…</p>;
-  if (state.kind === 'failed') {
-    return (
-      <p role="alert" className="glossary-error">Couldn&rsquo;t search the entity list. Write a definition instead, or try again.{' '}
-        <button type="button" className="glossary-link" onClick={onRetry}>Try again</button></p>
-    );
-  }
-  if (state.kind === 'done' && empty) {
-    return <p>No similar entity found. <button type="button" className="glossary-link" onClick={onWrite}>Write a definition instead</button></p>;
-  }
-  return null;
-}
-
-export function EntityPanel({ search, candidates, selected, onSelect, onSearch, onWrite, defaultQuery }: {
-  search: SearchState; candidates: SimilarEntity[]; selected: string | null;
-  onSelect: (ref: string) => void; onSearch: (q: string) => void; onWrite: () => void; defaultQuery: string;
-}) {
-  const [other, setOther] = useState('');
-  return (
-    <div className="glossary-panel">
-      <SearchNotice state={search} empty={candidates.length === 0} onRetry={() => onSearch(other || defaultQuery)} onWrite={onWrite} />
-      {candidates.length > 0 && (
-        <div role="radiogroup" aria-label="Similar entities" className="glossary-candidates">
-          {candidates.map(c => (
-            <label key={c.ref} className="glossary-candidate">
-              <input type="radio" name="glossary-entity" checked={selected === c.ref} onChange={() => onSelect(c.ref)} />
-              <span><strong>{c.name}</strong> <span className="glossary-chip">{c.type}</span>
-                <span className="glossary-clip">{c.description}</span>
-                <span className="glossary-muted">similarity {c.score.toFixed(2)}</span></span>
-            </label>
-          ))}
-        </div>
-      )}
-      <label className="glossary-field">
-        <span>Search by another name</span>
-        <input type="text" value={other} onChange={(e) => setOther(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); onSearch(other); } }} />
-      </label>
-    </div>
   );
 }
 
@@ -132,15 +90,10 @@ export function DefinitionPanel({ value, draft, turns, canDraft, fieldError, onC
 }
 
 /** A card-shaped preview of what readers will see. Text only: the strings are React children, never HTML. */
-export function PreviewCard({ term, form, entity }: { term: string; form: EditorForm; entity: SimilarEntity | undefined }) {
-  let body;
-  if (form.choice === 'entity') {
-    body = entity
-      ? <><span className="glossary-chip">{entity.type}</span><p className="glossary-card-body">{entity.description}</p></>
-      : <p className="glossary-muted">Choose an entity to preview it.</p>;
-  } else {
-    body = <p className="glossary-card-body">{form.definition || <span className="glossary-muted">Your definition appears here.</span>}</p>;
-  }
+export function PreviewCard({ term, form, row }: { term: string; form: EditorForm; row: LinkTargetRow | undefined }) {
+  const body = form.choice === 'link'
+    ? <LinkPreviewBody row={row} />
+    : <p className="glossary-card-body">{form.definition || <span className="glossary-muted">Your definition appears here.</span>}</p>;
   return (
     <div className="glossary-preview" aria-label="Preview: this is what readers will see">
       <strong className="glossary-card-term">{term.trim() || 'Term'}</strong>

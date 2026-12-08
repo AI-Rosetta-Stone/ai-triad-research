@@ -7,12 +7,16 @@
 import { useCallback, useMemo, useRef, useState, type RefObject } from 'react';
 import { useDialog } from '../../shared/useDialog';
 import { useGlossary, type GlossaryState } from './GlossaryContext';
-import { glossaryBridge, type SimilarEntity } from './glossaryBridge';
+import { glossaryBridge } from './glossaryBridge';
+import type { LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 import { GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { normTerm, turnsMentioning } from './matcher';
-import { appearsInLine, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
-import { AliasField, ChoiceRadios, DefinitionPanel, EntityPanel, PreviewCard } from './EditorPanels';
-import { useTermDraft, useTermSave, useTermSearch } from './useTermEditor';
+import { appearsInLine, formFromEntry, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
+import { AliasField, ChoiceRadios, DefinitionPanel, PreviewCard } from './EditorPanels';
+import { LinkPicker } from './LinkPicker';
+import { useLinkEditor } from './useLinkEditor';
+import { AlsoAddPanel, RefusalList } from './AlsoAddPanel';
+import { useTermDraft, useTermSave } from './useTermEditor';
 import '../../shared/DialogOverlay.css';
 import './glossary.css';
 
@@ -29,18 +33,6 @@ interface Props {
 }
 
 type Confirm = null | 'discard' | 'hide' | 'revert' | 'redraft';
-
-function initialForm(existing: DebateGlossaryEntry | undefined, term: string): EditorForm {
-  return {
-    term: existing?.term ?? term,
-    aliases: existing?.aliases ?? [],
-    // A new term starts on Link: the search decides (spec 5, 5.1); an empty result keeps the panel with its 'Write a definition instead'.
-    choice: !existing || existing.kind === 'entity' ? 'entity' : 'text',
-    entityRef: existing?.entity_ref ?? null,
-    definition: existing?.definition ?? '',
-    draftedByAi: existing?.drafted_by_ai === true,
-  };
-}
 
 /** The intro line, with 'This replaces the generated definition.' when an admin entry covers a generated one. */
 function introLine(glossary: GlossaryState | null, form: EditorForm, existing?: DebateGlossaryEntry): string {
@@ -94,7 +86,7 @@ function TermField({ inputRef, value, error, onChange }: { inputRef: RefObject<H
 }
 
 function EditorTail(p: {
-  turns: number[]; form: EditorForm; entity: SimilarEntity | undefined; existing?: DebateGlossaryEntry; adminOverGenerated: boolean;
+  turns: number[]; form: EditorForm; row: LinkTargetRow | undefined; existing?: DebateGlossaryEntry; adminOverGenerated: boolean;
   confirm: Confirm; failure: SaveFailure | null; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void; onReload: () => void;
 }) {
   const line = appearsInLine(p.turns);
@@ -102,7 +94,7 @@ function EditorTail(p: {
     <>
       {line && <p className="glossary-muted">{line}</p>}
       <p className="glossary-muted">Preview: this is what readers will see</p>
-      <PreviewCard term={p.form.term} form={p.form} entity={p.entity} />
+      <PreviewCard term={p.form.term} form={p.form} row={p.row} />
       {p.existing && <p className="glossary-muted">{originLine(p.existing)}</p>}
       {p.existing && <EditActions adminOverGenerated={p.adminOverGenerated} onAsk={p.onAsk} />}
       {p.confirm && <ConfirmLine confirm={p.confirm} onYes={() => p.onAnswer(true)} onNo={() => p.onAnswer(false)} />}
@@ -124,21 +116,20 @@ function EditorFooter({ disabled, saving, onCancel, onSave }: { disabled: boolea
 export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, onDone }: Props) {
   const glossary = useGlossary();
   const bridge = useMemo(() => glossaryBridge(), []);
-  const initial = useMemo(() => initialForm(existing, initialTerm), [existing, initialTerm]);
+  const initial = useMemo(() => formFromEntry(existing, initialTerm), [existing, initialTerm]);
   const [form, setForm] = useState<EditorForm>(initial);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const termRef = useRef<HTMLInputElement>(null);
-  const choseByHand = useRef(existing?.kind === 'entity');
-  const choose = (c: EditorForm['choice']) => { choseByHand.current = true; setForm(f => ({ ...f, choice: c })); };
+  const le = useLinkEditor({ bridge, glossary, form, setForm, existing });
+  const choose = (c: EditorForm['choice']) => { le.choseByHand.current = true; setForm(f => ({ ...f, choice: c })); };
 
   const requestClose = useCallback(() => { if (isDirty(form, initial)) setConfirm('discard'); else onClose(); }, [form, initial, onClose]);
   const { dialogRef, titleId } = useDialog({ onCancel: requestClose, initialFocusRef: termRef, closeOnEscape: confirm === null });
 
   const turns = useMemo(() => turnsMentioning(turnTexts, form.term, form.aliases), [turnTexts, form.term, form.aliases]);
   const problem = validateForm(form);
-  const { search, candidates, run: runSearch } = useTermSearch(bridge, form.term, existing?.kind === 'text', choseByHand, setForm);
   const { draft, run: runDraft, edited, meta } = useTermDraft(bridge, glossary, form.term, turns, setForm);
-  const { saving, failure, setFailure, save, hide, revert } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
+  const { saving, failure, setFailure, save, hide, revert, refusals } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
 
   const canEdit = !!glossary && !!bridge;
   const adminOverGenerated = existing?.origin === 'admin' && !!glossary?.generated.some(g => normTerm(g.term) === normTerm(existing.term));
@@ -159,20 +150,26 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
 
         <TermField inputRef={termRef} value={form.term} error={fieldError('term')} onChange={(term) => setForm(f => ({ ...f, term }))} />
 
-        <AliasField aliases={form.aliases} onChange={(aliases) => setForm(f => ({ ...f, aliases }))} />
+        <AliasField aliases={form.aliases} rejected={refusals.flatMap(r => r.rejectedAliases ?? [])} onChange={(aliases) => setForm(f => ({ ...f, aliases }))} />
         <ChoiceRadios choice={form.choice} onChoose={choose}
-          entityPanel={(
-            <EntityPanel search={search} candidates={candidates} selected={form.entityRef} defaultQuery={form.term}
-              onSelect={(ref) => { choseByHand.current = true; setForm(f => ({ ...f, entityRef: ref })); }}
-              onSearch={(q) => void runSearch(q)} onWrite={() => choose('text')} />
+          linkPanel={(
+            <LinkPicker state={le.search.state} groups={le.search.groups} query={le.search.query} onQuery={le.search.setQuery} onRun={(q) => void le.search.run(q)} selected={form.link} current={le.current}
+              onSelect={le.choose}
+              onWrite={() => choose('text')} />
           )}
           textPanel={(
-            <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
-              onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
-              onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
+            <>
+              <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
+                onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
+                onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
+              <AlsoAddPanel form={form} caps={le.caps} duplicate={le.duplicate} typeError={problem?.field === 'type' ? problem.message : null}
+                onForm={(p) => setForm(f => ({ ...f, ...p }))}
+                onLinkInstead={(row) => le.linkTo(row.kind, row.id, row)} />
+            </>
           )} />
+        <RefusalList refusals={refusals} onLinkInstead={(kind, id) => le.linkTo(kind, id)} />
 
-        <EditorTail turns={turns} form={form} entity={candidates.find(c => c.ref === form.entityRef)} existing={existing} adminOverGenerated={adminOverGenerated}
+        <EditorTail turns={turns} form={form} row={le.selectedRow} existing={existing} adminOverGenerated={adminOverGenerated}
           confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))} />
         </div>
         <EditorFooter disabled={!canEdit || !!problem || saving || failure?.kind === 'forbidden'} saving={saving} onCancel={requestClose} onSave={() => void save()} />
