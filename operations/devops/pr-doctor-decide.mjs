@@ -200,7 +200,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       }
       if (!green || facts.inMergeQueue || facts.isConflicting) { skipped.push({ pr, reason: 'approved but not enqueueable now (a required check is not green, it is queued, or it conflicts)' }); continue; }
       // t/1611: never an enqueue. The owner and the Tech Lead are told once per head (the ledger key carries the head, the template and the recipient).
-      const gateNote = item.gateFile ? 'It touches a gate file, so it also needs the TL gate-change review before it can be enqueued.' : '';
+      // A gate file with no gate-change review at this head (item.gateReview, from gateFileChangeVerdict) gets the note; with one, only the plain ping.
+      const gateNote = item.gateFile && !item.gateReview?.has ? 'It touches a gate file, so it also needs the TL or Security gate-change review before it can be enqueued.' : '';
       const recipients = [...new Set([item.owner?.to ?? COLLABORATORS['DevOps Lead'], COLLABORATORS['Tech Lead']])];
       for (const to of recipients) add({ action: 'ping', template: 'ping-approved', to, need: gateNote, reason: `approved at head ${sha7}, all required contexts green, not queued` });
       continue;

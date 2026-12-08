@@ -27,7 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { checkBudget, readRateLimit, refusalError } from './gh-budget.mjs';
 import { sweepFacts, DEFAULT_REPO } from './pr-facts.mjs';
-import { isGateFile } from './gate-file-change.mjs';
+import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
 import {
@@ -107,6 +107,22 @@ export function summaryLine({ nowMs, mode, scanned, classes, wanted, taken, erro
  * The run. `deps` (all optional, for tests): { ghRead, ghApp, ghUser, writer, appRun, facts, ownerOf, infraOf, now, budget, fsx, out }.
  * Returns the exit code.
  */
+/**
+ * PURE (t/1611#4, #6359 false positive). Is there already a gate-change review on this head? Decided by gateFileChangeVerdict, the function enqueue-pr uses:
+ * a reviewer-App APPROVED review bound to the CURRENT head whose body starts `Approved (Tech Lead):` or `Approved (Security):`. Returns { has, role }.
+ * The package.json `scripts` arm of the verdict is not read here (no base/head file reads in the doctor); a miss only leaves the gate note on the ping.
+ */
+export function gateReviewAtHead(files, reviews, headSha) {
+  for (const r of reviews ?? []) {
+    const v = gateFileChangeVerdict({
+      files: { paths: files, expectedCount: files.length, listedCount: files.length }, headSha,
+      override: { review: { id: r.id ?? null, user: { login: r.login }, state: r.state, commit_id: r.commitId, body: r.body } },
+    });
+    if (v.reason === 'gate_files_overridden') return { has: true, role: v.role };
+  }
+  return { has: false, role: null };
+}
+
 export async function run(o, deps = {}) {
   const out = deps.out ?? ((l) => console.log(l));
   const fsx = deps.fsx ?? fs;
@@ -176,7 +192,10 @@ export async function run(o, deps = {}) {
       const run1 = (it.facts.runs ?? []).find((r) => r.status === 'completed' && r.conclusion === 'failure');
       it.infra = run1 ? { [run1.id]: await infraOf(run1.id) } : {};
     }
-    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) it.gateFile = it.facts.files.some((f) => isGateFile(f));
+    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) {
+      it.gateFile = it.facts.files.some((f) => isGateFile(f));
+      if (it.gateFile) it.gateReview = gateReviewAtHead(it.facts.files, it.facts.roleReview?.reviews, it.meta.headSha);
+    }
   }
 
   // ---- decide, cap, carry out ----
