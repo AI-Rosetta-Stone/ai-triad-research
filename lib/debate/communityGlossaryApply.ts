@@ -43,6 +43,14 @@ export type SetResult =
   | { outcome: 'written'; priorVersion: string; newVersion: string; priorRaw: string; verified: boolean }
   | { outcome: 'skipped'; reason: string; issues?: string[] };
 
+/** The part of the public GET body the loop reads: every written entry id must appear in `generated` (the admin layer may add more). */
+export interface PublicGlossaryBody {
+  found?: boolean;
+  version?: string;
+  generated?: { id?: string }[];
+  admin?: { id?: string }[];
+}
+
 export interface ApplyDeps {
   /** setCommunityDebateGlossary bound to a backend. */
   set: (id: string, glossary: unknown, opts: { expectedVersion: string; overwrite: false }) => Promise<SetResult>;
@@ -50,8 +58,8 @@ export interface ApplyDeps {
   read: (id: string) => Promise<{ raw: string; version: string } | null>;
   /** Compare-and-swap put of exact bytes (the restore). Throws on a version mismatch. */
   restore: (id: string, raw: string, expectedVersion: string) => Promise<{ version: string }>;
-  /** Optional public read-back (the public glossary GET): the glossary the world sees, or null. */
-  publicGlossary?: (id: string) => Promise<{ entries?: { id?: string; term?: string }[] } | null>;
+  /** Optional public read-back: the public glossary GET's body for the id (found, version, generated[], admin[]). */
+  publicGlossary?: (id: string) => Promise<PublicGlossaryBody>;
 }
 
 export type ApplyOutcome =
@@ -105,8 +113,9 @@ async function checkPublic(deps: ApplyDeps, id: string, glossary: unknown): Prom
   if (!deps.publicGlossary) return undefined;
   try {
     const got = await deps.publicGlossary(id);
-    const want = (glossary as { entries?: { id?: string }[] }).entries?.map(x => x.id).sort().join('|');
-    return !!got && (got.entries ?? []).map(x => x.id).sort().join('|') === want;
+    const want = (glossary as { entries?: { id?: string }[] }).entries?.map(x => x.id) ?? [];
+    const have = new Set((got.generated ?? []).map(x => x.id));
+    return got.found !== false && want.length > 0 && want.every(w => have.has(w));
   } catch { return false; }
 }
 

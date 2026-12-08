@@ -36,7 +36,7 @@ function makeStore(items: Record<string, Record<string, unknown>>) {
       f.raw = raw; f.v += 1;
       return { version: ver(id) };
     },
-    publicGlossary: async id => { const g = JSON.parse(files.get(id)!.raw).glossary; return g ?? null; },
+    publicGlossary: async id => { const g = JSON.parse(files.get(id)!.raw).glossary; return g ? { found: true, version: ver(id), generated: g.entries, admin: [] } : { found: true, version: ver(id), generated: [], admin: [] }; },
   };
   return { files, calls, behave, deps, ver };
 }
