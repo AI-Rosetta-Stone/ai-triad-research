@@ -21,8 +21,8 @@ import { resolveRepoRoot } from './taxonomyLoader.js';
 import { runGlossaryPass } from './glossaryPass.js';
 import { validateDebateGlossary } from './debateGlossary.js';
 import {
-  sha256, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining, freezeDigest, pickFidelitySample,
-  type BackfillTarget, type BackfillItem, type LedgerLine, type LedgerStore, type UsageTokens,
+  sha256, PassFailure, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining, freezeDigest, pickFidelitySample,
+  type BackfillTarget, type BackfillItem, type PassOutcome, type LedgerLine, type LedgerStore, type UsageTokens,
 } from './glossaryBackfillCore.js';
 
 const USAGE_ID = 'synthesis.glossary';
@@ -125,20 +125,22 @@ async function run(a: Args): Promise<void> {
     resolveApiKey: () => key,
     onUsage: (_b: string, _m: string, _l: number, u?: UsageTokens) => { if (u) usageNow = { promptTokens: (usageNow.promptTokens ?? 0) + (u.promptTokens ?? 0), completionTokens: (usageNow.completionTokens ?? 0) + (u.completionTokens ?? 0), cachedTokens: (usageNow.cachedTokens ?? 0) + (u.cachedTokens ?? 0), totalTokens: (usageNow.totalTokens ?? 0) + (u.totalTokens ?? 0) }; },
   };
+  async function passFor(t: BackfillTarget): Promise<PassOutcome> {
+    usageNow = {}; droppedNow = 0;
+    const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
+    let served: string | undefined;
+    const glossary = await runGlossaryPass({
+      debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
+      generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
+      warn: (op, err, recovery) => { if (String(err).startsWith('Dropped')) droppedNow++; console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
+    });
+    return { glossary, dropped: droppedNow, model: served, usage: usageNow, transcriptLength: doc.transcript.length };
+  }
   const result = await runBackfill({
     targets, model: usage.model, capUsd: a.capUsd, now, ledger, maxOutputTokens: usage.maxTokens ?? 4096,
     stage: (file, text) => { fs.writeFileSync(path.join(a.stageDir!, file), text); },
-    runPass: async t => {
-      usageNow = {}; droppedNow = 0;
-      const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
-      let served: string | undefined;
-      const glossary = await runGlossaryPass({
-        debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
-        generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
-        warn: (op, err, recovery) => { if (String(err).startsWith('Dropped')) droppedNow++; console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
-      });
-      return { glossary, dropped: droppedNow, model: served, usage: usageNow, transcriptLength: doc.transcript.length };
-    },
+    // a throw keeps the tokens already spent, so the ledger counts them
+    runPass: async t => { try { return await passFor(t); } catch (err) { throw new PassFailure(String(err instanceof Error ? err.message : err), usageNow); } },
   });
   // Every staged output is re-validated.
   for (const i of result.items.filter(x => x.status === 'ok')) {

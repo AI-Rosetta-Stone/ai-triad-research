@@ -24,45 +24,62 @@ export interface TopLevelScan {
 export type ScanResult = { ok: true; scan: TopLevelScan } | { ok: false; reason: string };
 
 /** String- and escape-aware scan of a JSON document whose root is one object. Not a regex on text. */
+const WS = ' \t\r\n';
+
+function skipWhitespace(text: string, from: number): number {
+  let i = from;
+  while (i < text.length && WS.includes(text[i])) i++;
+  return i;
+}
+
+/** Index of the closing quote of the string that opens at `start`, or -1 when it never closes. */
+function endOfString(text: string, start: number): number {
+  let i = start + 1;
+  while (i < text.length && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
+  return i < text.length ? i : -1;
+}
+
+/** The key whose string spans [start, end], when a colon follows it; null when it is a value; undefined when unreadable. */
+function keyIfFollowedByColon(text: string, start: number, end: number): string | null | undefined {
+  if (text[skipWhitespace(text, end + 1)] !== ':') return null;
+  try { return JSON.parse(text.slice(start, end + 1)) as string; } catch { return undefined; }
+}
+
+/** The string that opens at `start`: where it ends and, when it sits where a top-level key can, the key it names (else null). */
+function readString(text: string, start: number, keyPosition: boolean): { end: number; key: string | null } | { reason: string } {
+  const end = endOfString(text, start);
+  if (end < 0) return { reason: 'unterminated string' };
+  if (!keyPosition) return { end, key: null };
+  const key = keyIfFollowedByColon(text, start, end);
+  return key === undefined ? { reason: 'unreadable key' } : { end, key };
+}
+
 export function scanTopLevel(text: string): ScanResult {
-  let i = 0;
-  const n = text.length;
-  const skipWs = () => { while (i < n && ' \t\r\n'.includes(text[i])) i++; };
-  skipWs();
+  let i = skipWhitespace(text, 0);
   if (text[i] !== '{') return { ok: false, reason: 'the root is not an object' };
   let depth = 0;
   let prevSig = '';
   const keys = new Set<string>();
-  let closeIndex = -1;
-  for (; i < n; i++) {
+  for (; i < text.length; i++) {
     const c = text[i];
+    if (WS.includes(c)) continue;
     if (c === '"') {
-      const start = i;
-      i++;
-      while (i < n && text[i] !== '"') i += text[i] === '\\' ? 2 : 1;
-      if (i >= n) return { ok: false, reason: 'unterminated string' };
-      if (depth === 1 && (prevSig === '{' || prevSig === ',')) {
-        let j = i + 1;
-        while (j < n && ' \t\r\n'.includes(text[j])) j++;
-        if (text[j] === ':') {
-          try { keys.add(JSON.parse(text.slice(start, i + 1)) as string); } catch { return { ok: false, reason: 'unreadable key' }; }
-        }
-      }
+      const s = readString(text, i, depth === 1 && (prevSig === '{' || prevSig === ','));
+      if ('reason' in s) return { ok: false, reason: s.reason };
+      if (s.key !== null) keys.add(s.key);
+      i = s.end;
       prevSig = '"';
       continue;
     }
-    if (' \t\r\n'.includes(c)) continue;
     if (c === '{' || c === '[') depth++;
-    else if (c === '}' || c === ']') {
-      depth--;
-      if (depth === 0) { closeIndex = i; i++; break; }
+    else if (c === '}' || c === ']') depth--;
+    if (depth === 0) {
+      if (skipWhitespace(text, i + 1) < text.length) return { ok: false, reason: 'trailing content after the root object' };
+      return { ok: true, scan: { keys, closeIndex: i } };
     }
     prevSig = c;
   }
-  if (closeIndex < 0) return { ok: false, reason: 'the root object is not closed' };
-  skipWs();
-  if (i < n) return { ok: false, reason: 'trailing content after the root object' };
-  return { ok: true, scan: { keys, closeIndex } };
+  return { ok: false, reason: 'the root object is not closed' };
 }
 
 export type InsertResult = { ok: true; text: string } | { ok: false; status: 'mixed_eol' | 'already_has_glossary' | 'unscannable'; reason: string };
@@ -269,60 +286,70 @@ export function estimateRemaining(input: { targets: readonly BackfillTarget[]; m
   }, 0);
 }
 
+/** A failed pass that still spent tokens (a call that returned, then failed to parse): carries them so the ledger counts the spend. */
+export class PassFailure extends Error {
+  constructor(message: string, readonly usage: UsageTokens) { super(message); this.name = 'PassFailure'; }
+}
+
+type Ctx = { input: RunBackfillInput; target: BackfillTarget; inputSha: string };
+
+function record(ctx: Ctx, line: Omit<LedgerLine, 'file' | 'ts'>, item: Omit<BackfillItem, 'file' | 'inputSha'>): BackfillItem {
+  ctx.input.ledger.append({ file: ctx.target.file, ts: ctx.input.now().toISOString(), ...line });
+  return { file: ctx.target.file, inputSha: ctx.inputSha, ...item };
+}
+
+/** One model attempt for one debate: call the pass, insert the key, check it, stage it, record it. */
+async function attemptOne(ctx: Ctx): Promise<BackfillItem> {
+  const { input, target } = ctx;
+  let outcome: PassOutcome | undefined;
+  let failure: string | undefined;
+  let failedUsage: UsageTokens = {};
+  try { outcome = await input.runPass(target); } catch (err) {
+    failure = String(err instanceof Error ? err.message : err).slice(0, 300);
+    if (err instanceof PassFailure) failedUsage = err.usage;
+  }
+  const usage = outcome?.usage ?? failedUsage;
+  const base = { attempt: true, costUsd: costUsd(usage, priceFor(input.model, input.now().toISOString())), inTokens: usage.promptTokens, outTokens: usage.completionTokens, model: outcome?.model ?? input.model };
+  if (!outcome) return record(ctx, { ...base, outcome: 'failed', reason: failure ?? 'no outcome' }, { status: 'failed' });
+  const glossary = outcome.glossary;
+  if (!glossary || glossary.entries.length === 0) {
+    return record(ctx, { ...base, outcome: 'no_terms', entries: 0, dropped: outcome.dropped }, { status: 'no_terms', dropped: outcome.dropped, entries: 0 });
+  }
+  const ins = insertGlossary(target.text, glossary);
+  const problems = ins.ok ? verifyInsertion(target.text, ins.text, outcome.transcriptLength).problems : [ins.reason];
+  if (!ins.ok || problems.length > 0) {
+    return record(ctx, { ...base, outcome: 'failed', reason: `insertion check failed: ${problems.join(' | ').slice(0, 300)}` }, { status: 'failed' });
+  }
+  input.stage(target.file, ins.text);
+  return record(ctx, { ...base, outcome: 'ok', entries: glossary.entries.length, dropped: outcome.dropped },
+    { status: 'ok', outputSha: sha256(ins.text), dropped: outcome.dropped, entries: glossary.entries.length });
+}
+
+/** Everything decided before a model call: already done, out of attempts, over the cap, or a file that cannot take the key. */
+function skipReason(ctx: Ctx, summary: ReturnType<typeof ledgerSummary>): { item: BackfillItem; capStop?: boolean } | undefined {
+  const { input, target } = ctx;
+  const plain = (status: BackfillItem['status']): { item: BackfillItem } => ({ item: { file: target.file, inputSha: ctx.inputSha, status } });
+  if (summary.done.has(target.file)) return plain('already_done');
+  if ((summary.attempts.get(target.file) ?? 0) >= MAX_ATTEMPTS) return plain('max_attempts');
+  const worst = worstCaseCost(target, input, priceFor(input.model, input.now().toISOString()));
+  if (summary.spent + worst > input.capUsd) {
+    const reason = `spent ${summary.spent.toFixed(4)} + worst case ${worst.toFixed(4)} would exceed the cap ${input.capUsd}`;
+    return { item: record(ctx, { outcome: 'skipped_cap', attempt: false, costUsd: 0, reason }, { status: 'skipped_cap' }), capStop: true };
+  }
+  const probe = insertGlossary(target.text, { schema_version: 1, debate_id: 'probe', entries: [] });
+  if (!probe.ok) return { item: record(ctx, { outcome: 'refused', attempt: false, costUsd: 0, reason: `${probe.status}: ${probe.reason}` }, { status: 'refused' }) };
+  return undefined;
+}
+
 export async function runBackfill(input: RunBackfillInput): Promise<BackfillResult> {
   const items: BackfillItem[] = [];
   let stoppedByCap = false;
   for (const target of [...input.targets].sort((a, b) => a.file.localeCompare(b.file))) {
-    const inputSha = sha256(target.text);
-    const summary = ledgerSummary(input.ledger.read());
-    if (summary.done.has(target.file)) { items.push({ file: target.file, status: 'already_done', inputSha }); continue; }
-    if ((summary.attempts.get(target.file) ?? 0) >= MAX_ATTEMPTS) { items.push({ file: target.file, status: 'max_attempts', inputSha }); continue; }
-    if (stoppedByCap) {
-      items.push({ file: target.file, status: 'skipped_cap', inputSha });
-      continue;
-    }
-    const at = input.now();
-    const price = priceFor(input.model, at.toISOString());
-    const worst = worstCaseCost(target, input, price);
-    if (summary.spent + worst > input.capUsd) {
-      stoppedByCap = true;
-      input.ledger.append({ file: target.file, ts: at.toISOString(), outcome: 'skipped_cap', attempt: false, costUsd: 0, reason: `spent ${summary.spent.toFixed(4)} + worst case ${worst.toFixed(4)} would exceed the cap ${input.capUsd}` });
-      items.push({ file: target.file, status: 'skipped_cap', inputSha });
-      continue;
-    }
-    // Refuse before the call when the file cannot take the insertion.
-    const probe = insertGlossary(target.text, { schema_version: 1, debate_id: 'probe', entries: [] });
-    if (!probe.ok) {
-      input.ledger.append({ file: target.file, ts: at.toISOString(), outcome: 'refused', attempt: false, costUsd: 0, reason: `${probe.status}: ${probe.reason}` });
-      items.push({ file: target.file, status: 'refused', inputSha });
-      continue;
-    }
-    let outcome: PassOutcome | undefined;
-    let failure: string | undefined;
-    try { outcome = await input.runPass(target); } catch (err) { failure = String(err instanceof Error ? err.message : err).slice(0, 300); }
-    const usage = outcome?.usage ?? {};
-    const spent = costUsd(usage, priceFor(input.model, input.now().toISOString()));
-    const base = { file: target.file, ts: input.now().toISOString(), attempt: true, costUsd: spent, inTokens: usage.promptTokens, outTokens: usage.completionTokens, model: outcome?.model ?? input.model };
-    if (!outcome || failure) {
-      input.ledger.append({ ...base, outcome: 'failed', reason: failure ?? 'no outcome' });
-      items.push({ file: target.file, status: 'failed', inputSha });
-      continue;
-    }
-    if (!outcome.glossary || outcome.glossary.entries.length === 0) {
-      input.ledger.append({ ...base, outcome: 'no_terms', entries: 0, dropped: outcome.dropped });
-      items.push({ file: target.file, status: 'no_terms', inputSha, dropped: outcome.dropped, entries: 0 });
-      continue;
-    }
-    const ins = insertGlossary(target.text, outcome.glossary);
-    const check = ins.ok ? verifyInsertion(target.text, ins.text, outcome.transcriptLength) : { ok: false, problems: [ins.reason] };
-    if (!ins.ok || !check.ok) {
-      input.ledger.append({ ...base, outcome: 'failed', reason: `insertion check failed: ${check.problems.join(' | ').slice(0, 300)}` });
-      items.push({ file: target.file, status: 'failed', inputSha });
-      continue;
-    }
-    input.stage(target.file, ins.text);
-    input.ledger.append({ ...base, outcome: 'ok', entries: outcome.glossary.entries.length, dropped: outcome.dropped });
-    items.push({ file: target.file, status: 'ok', inputSha, outputSha: sha256(ins.text), dropped: outcome.dropped, entries: outcome.glossary.entries.length });
+    const ctx: Ctx = { input, target, inputSha: sha256(target.text) };
+    if (stoppedByCap) { items.push({ file: target.file, inputSha: ctx.inputSha, status: 'skipped_cap' }); continue; }
+    const skip = skipReason(ctx, ledgerSummary(input.ledger.read()));
+    if (skip?.capStop) stoppedByCap = true;
+    items.push(skip ? skip.item : await attemptOne(ctx));
   }
   return { items, spentUsd: ledgerSummary(input.ledger.read()).spent, stoppedByCap };
 }

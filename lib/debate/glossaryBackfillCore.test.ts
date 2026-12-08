@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   scanTopLevel, insertGlossary, verifyInsertion, priceFor, costUsd, memoryLedger, ledgerSummary, runBackfill,
-  freezeDigest, pickFidelitySample, estimateRemaining, sha256, MAX_ATTEMPTS,
+  freezeDigest, pickFidelitySample, estimateRemaining, sha256, MAX_ATTEMPTS, PassFailure,
   type BackfillTarget, type PassOutcome, type BackfillItem,
 } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
@@ -139,6 +139,12 @@ describe('runBackfill', () => {
     const again = memoryLedger(ledger.read());
     expect((await runBackfill({ ...base(), targets: [target('a.json')], ledger: again, stage: () => {}, runPass: async () => { calls++; return outcome(); } })).items[0].status).toBe('max_attempts');
     expect(calls).toBe(MAX_ATTEMPTS);
+  });
+
+  it('counts the tokens a failed pass already spent', async () => {
+    const ledger = memoryLedger();
+    await runBackfill({ ...base(), targets: [target('a.json')], ledger, stage: () => {}, runPass: async () => { throw new PassFailure('bad json', { promptTokens: 1_000_000, completionTokens: 0 }); } });
+    expect(ledgerSummary(ledger.read()).spent).toBeCloseTo(0.75, 6);
   });
 
   it('does not call the model again for a debate already done', async () => {
