@@ -168,15 +168,20 @@ export async function applyGlossaries(entries: readonly ApplyEntry[], plan: read
   return { records, stopped, counts };
 }
 
-export interface RollbackRecord { id: string; outcome: 'restored' | 'skipped_changed_since' | 'skipped_missing' | 'no_prior_file' | 'restore_failed' }
+export interface RollbackRecord { id: string; outcome: 'restored' | 'skipped_changed_since' | 'skipped_missing' | 'no_prior_file' | 'restore_failed' | 'not_attempted' }
 
 /**
  * Per-item rollback of a finished (or stopped) apply: for each record with outcome 'written', re-read the item and restore the saved
  * prior bytes only if it is still at the version the apply produced. An item someone has edited since is left alone and listed.
+ * Only bytes read back from the saved prior file are passed to restore, with that item's OWN recorded newVersion. After each restore the
+ * item is re-read and byte-compared. A restore that throws or does not compare equal STOPS the rollback with no retry; the items not yet
+ * reached are listed as not_attempted.
  */
 export async function rollbackApplied(records: readonly ApplyRecord[], deps: ApplyDeps, priorDir: string): Promise<RollbackRecord[]> {
   const out: RollbackRecord[] = [];
+  let halted = false;
   for (const r of records.filter(x => x.outcome === 'written' && x.newVersion)) {
+    if (halted) { out.push({ id: r.id, outcome: 'not_attempted' }); continue; }
     const file = priorFile(priorDir, r.id);
     if (!fs.existsSync(file)) { out.push({ id: r.id, outcome: 'no_prior_file' }); continue; }
     const prior = fs.readFileSync(file, 'utf8');
@@ -186,8 +191,10 @@ export async function rollbackApplied(records: readonly ApplyRecord[], deps: App
     try {
       await deps.restore(r.id, prior, r.newVersion!);
       const check = await deps.read(r.id);
-      out.push({ id: r.id, outcome: check !== null && check.raw === prior ? 'restored' : 'restore_failed' });
-    } catch { out.push({ id: r.id, outcome: 'restore_failed' }); }
+      const ok = check !== null && check.raw === prior;
+      out.push({ id: r.id, outcome: ok ? 'restored' : 'restore_failed' });
+      if (!ok) halted = true;
+    } catch { out.push({ id: r.id, outcome: 'restore_failed' }); halted = true; }
   }
   return out;
 }

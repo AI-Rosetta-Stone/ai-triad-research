@@ -137,6 +137,26 @@ describe('rollbackApplied', () => {
     expect(s.files.get('c')!.raw).toBe(orig.c);
     expect(JSON.parse(s.files.get('b')!.raw).glossary).toBeDefined();
   });
+  it('stops at the first failed restore (no retry, later items not attempted), and passes restore only the saved bytes and its own newVersion', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' }, c: { id: 'c' } });
+    const rep = await applyGlossaries([entry('a'), entry('b'), entry('c')], [row('a', 'v1'), row('b', 'v1'), row('c', 'v1')], s.deps, { priorDir: dir, allowTempPriorDir: true });
+    const seen: { id: string; raw: string; expected: string }[] = [];
+    const deps: ApplyDeps = { ...s.deps, restore: async (id, raw, expected) => { seen.push({ id, raw, expected }); if (id === 'b') throw new Error('restore_conflict'); return s.deps.restore(id, raw, expected); } };
+    const out = await rollbackApplied(rep.records, deps, dir);
+    expect(out.map(o => `${o.id}:${o.outcome}`)).toEqual(['a:restored', 'b:restore_failed', 'c:not_attempted']);
+    expect(seen.map(x => x.id)).toEqual(['a', 'b']); // no retry of b, c never touched
+    for (const x of seen) {
+      expect(x.raw).toBe(fs.readFileSync(path.join(dir, `${x.id}.prior.json`), 'utf8')); // the saved bytes
+      expect(x.expected).toBe(rep.records.find(r => r.id === x.id)!.newVersion);        // its own set() result
+    }
+  });
+  it('a restore that does not compare equal on re-read also stops the rollback', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, { priorDir: dir, allowTempPriorDir: true });
+    const deps: ApplyDeps = { ...s.deps, restore: async (id, _raw, expected) => { const f = s.files.get(id)!; f.v += 1; return { version: `v${f.v}` }; } };
+    const out = await rollbackApplied(rep.records, deps, dir);
+    expect(out.map(o => o.outcome)).toEqual(['restore_failed', 'not_attempted']);
+  });
   it('lists an item with no saved prior file instead of guessing', async () => {
     const s = makeStore({ a: {} });
     const out = await rollbackApplied([{ id: 'a', outcome: 'written', newVersion: 'v2' }], s.deps, dir);
