@@ -150,7 +150,7 @@ export function trackPassWarn(state: PassWarnState, err: unknown, recovery: stri
 }
 
 /** The pass for one debate over the synthesis.glossary usage id, with the tokens it spends tracked in `state`. */
-function makePass(repoRoot: string, key: string): (t: BackfillTarget) => Promise<PassOutcome> {
+export function makePass(repoRoot: string, key: string): (t: BackfillTarget) => Promise<PassOutcome> {
   const state = { usage: {} as UsageTokens, dropped: 0, failure: undefined as string | undefined };
   const deps = {
     repoRoot, fetch: globalThis.fetch as never, resolveApiKey: () => key,
