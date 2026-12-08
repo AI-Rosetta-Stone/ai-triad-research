@@ -46,7 +46,8 @@ export type SetResult =
 /** The part of the public GET body the loop reads: every written entry id must appear in `generated` (the admin layer may add more). */
 export interface PublicGlossaryBody {
   found?: boolean;
-  version?: string;
+  /** The admin file's _saveVersion is numeric; an item version is a string. */
+  version?: number | string;
   generated?: { id?: string }[];
   admin?: { id?: string }[];
 }
