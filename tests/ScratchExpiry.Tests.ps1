@@ -40,7 +40,7 @@ BeforeAll {
         $script:Removed = [System.Collections.Generic.List[string]]::new(); $rl = $script:Removed
         $gw = if ($WorktreesReadable) { { param($r) $w }.GetNewClosure() } else { { param($r) throw 'git is gone' } }
         $send = { param($to, $body) $pl.Add([pscustomobject]@{ To = $to; Body = $body }); $a }.GetNewClosure()
-        $rm = { param($p, $isLink) $rl.Add($p); if ($isLink) { [IO.Directory]::Delete($p) } else { Remove-Item -LiteralPath $p -Recurse -Force } }.GetNewClosure()
+        $rm = { param($p, $isLink) $rl.Add("$p|$isLink"); if ($isLink) { [IO.Directory]::Delete($p) } else { Remove-Item -LiteralPath $p -Recurse -Force } }.GetNewClosure()
         Invoke-ScratchExpiry -Root $S.Root -IdleDays $IdleDays -Remove:$Remove -Notify:$Notify -Repo 'C:\nope' -ScanBudgetSeconds 30 -LogPath $S.Log -StatePath $S.State -NowUtc $script:Now -GetWorktrees $gw -Send $send -RemoveFolder $rm
     }
     $script:LogText = { param($S) Get-Content -Raw -LiteralPath $S.Log }
@@ -178,6 +178,7 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         $b = New-Ticket $script:S -Ticket 't2'
         $c = New-Ticket $script:S -Ticket 't3'
         Invoke-Expiry $script:S -Remove -Worktrees @($b) | Out-Null
+        & $script:LogText $script:S | Should -Match 'skip [^\r\n]*t1: is a git worktree' -Because 'a .git entry is named a worktree, not just a nested repo'
         Test-Path $a | Should -BeTrue; Test-Path $b | Should -BeTrue
         Test-Path $c | Should -BeFalse
     }
@@ -212,6 +213,7 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         Test-Path $link | Should -BeTrue -Because 'report-only'
         Invoke-Expiry $script:S -Remove | Out-Null
         Test-Path $link | Should -BeFalse
+        $script:Removed | Should -Contain "$link|True" -Because 'a link folder is removed as a link, never recursively'
         Test-Path (Join-Path $outside 'precious.bin') | Should -BeTrue -Because 'the target is never touched'
     }
     It 'legacy flat folders are reported to the TL with sizes, once per state change, and never deleted' {
@@ -225,6 +227,7 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         $script:Pings.Count | Should -Be 1
         $script:Pings[0].Body | Should -Match 'legacy flat folder'
         $script:Pings[0].Body | Should -Match 'oldexp'
+        $script:Pings[0].Body | Should -Match '\d+\.\d\d GB .*oldexp' -Because 'the size is in the report'
         Invoke-Expiry $script:S -Remove -Notify | Out-Null
         $script:Pings.Count | Should -Be 0 -Because 'same set, not repeated'
         New-Item -ItemType Directory -Path (Join-Path $script:S.Root 'another') | Out-Null
@@ -237,7 +240,7 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         [IO.File]::WriteAllBytes((Join-Path $deep 'f.bin'), [byte[]]::new(10)); (Get-Item (Join-Path $deep 'f.bin')).LastWriteTimeUtc = $script:Now.AddDays(-20)
         $looseRoot = Join-Path $script:S.Root 'loose.txt'; Set-Content $looseRoot 'x'; (Get-Item $looseRoot).LastWriteTimeUtc = $script:Now.AddDays(-20)
         Invoke-Expiry $script:S -Remove | Out-Null
-        $script:Removed | ForEach-Object { $_ | Should -Be $d }
+        $script:Removed | ForEach-Object { ($_ -split '[|]')[0] | Should -Be $d }
         Test-Path $looseRoot | Should -BeTrue
         Test-Path $script:S.Root | Should -BeTrue
     }
