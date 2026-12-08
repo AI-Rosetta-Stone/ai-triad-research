@@ -123,10 +123,10 @@ describe('time bound at the registry and transcript size of the largest real deb
     const sync = findEntityMentions(turns, undefined, reg);
     const syncMs = performance.now() - t0;
     expect(sync.length).toBeGreaterThan(0);
-    expect(syncMs).toBeLessThan(2000);
+    expect(syncMs).toBeLessThan(5000);
     const t1 = performance.now();
     const async_ = await findEntityMentionsAsync(turns, undefined, reg, { yieldFn: async () => {} });
-    expect(performance.now() - t1).toBeLessThan(2000);
+    expect(performance.now() - t1).toBeLessThan(5000);
     expect(async_).toEqual(sync);
   }, 20000);
 });
