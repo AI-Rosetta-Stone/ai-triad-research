@@ -22,7 +22,7 @@ import { runTurnPipeline, assemblePipelineResult } from '@lib/debate/turnPipelin
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { cosineSimilarity } from '../../../utils/taxonomyRelevance';
-import { isCancellationError, isDailyLimitError, DAILY_LIMIT_MESSAGE, releaseDebateDriver } from '../shared/guards';
+import { isCancellationError, isPauseError, pauseMessageFor, releaseDebateDriver } from '../shared/guards';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { routeTurnValidatorHintsIntoSuggestions, summarizeTranscriptEntry, makeStageGenerate } from '../shared/generation';
@@ -304,10 +304,10 @@ export function handleTurnPipelineError(
   err: unknown,
 ): void {
   getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: activeDebate.id, message: `Pipeline failed for ${responderPover} R${crossRespondRound}`, data: { round: crossRespondRound, speaker: responderPover, error: String(err), stack: (err as Error).stack?.slice(0, 500), transcript_length: get().activeDebate?.transcript.length } });
-  if (isDailyLimitError(err)) {
-    addTranscriptEntry({ type: 'system', speaker: 'system', content: DAILY_LIMIT_MESSAGE, taxonomy_refs: [] });
+  if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
+    addTranscriptEntry({ type: 'system', speaker: 'system', content: pauseMessageFor(err), taxonomy_refs: [] });
     releaseDebateDriver();
-    set({ debateGenerating: null, debateActivity: null, debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+    set({ debateGenerating: null, debateActivity: null, debateError: pauseMessageFor(err), dailyLimitPaused: true });
     getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'debate.paused', data: { reason: 'daily_token_limit', round: crossRespondRound, speaker: responderPover } });
     return;
   }

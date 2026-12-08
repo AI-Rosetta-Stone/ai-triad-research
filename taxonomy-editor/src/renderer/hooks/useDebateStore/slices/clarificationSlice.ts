@@ -45,7 +45,7 @@ import { stopLineOr } from '../shared/structuredStop';
 import { isLineageDataLoaded } from '../../../data/lineageCategories';
 import { getConfiguredModel, getSpeakerModel, resolveBriefModel } from '../shared/modelConfig';
 import { generateTextWithProgress, summarizeTranscriptEntry, makeStageGenerate, servedTurnRecorder } from '../shared/generation';
-import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isDailyLimitError, DAILY_LIMIT_MESSAGE, isCancellationError } from '../shared/guards';
+import { createDebateGuard, newAbortController, _abortController, claimDebateDriver, releaseDebateDriver, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
 import type { RunLease } from '../shared/debateRunLease';
 import { isCompressionDue } from '../shared/compressionTrigger';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
@@ -799,11 +799,11 @@ async function settleOpeningError(
   slotId: string, label: string, err: unknown, isRetryable: boolean,
   retryReason: Parameters<typeof retryReasonLabel>[0], retryInMs: number | undefined, openingRetryPass: number,
 ): Promise<OpeningResult> {
-  if (isDailyLimitError(err)) {
-    get().updateTranscriptEntry(slotId, { status: 'error', errorMessage: DAILY_LIMIT_MESSAGE });
-    addTranscriptEntry({ type: 'system', speaker: 'system', content: DAILY_LIMIT_MESSAGE, taxonomy_refs: [] });
+  if (isPauseError(err)) { // the daily limit or a billing failure (t/1554): one message, the debate pauses
+    get().updateTranscriptEntry(slotId, { status: 'error', errorMessage: pauseMessageFor(err) });
+    addTranscriptEntry({ type: 'system', speaker: 'system', content: pauseMessageFor(err), taxonomy_refs: [] });
     releaseDebateDriver();
-    set({ debateGenerating: null, debateActivity: null, debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+    set({ debateGenerating: null, debateActivity: null, debateError: pauseMessageFor(err), dailyLimitPaused: true });
     await saveDebate('runOpeningStatements:dailyLimit');
     return { kind: 'daily_limit' };
   }
@@ -1009,8 +1009,8 @@ async function processAdaptiveIteration(
 }
 
 function adaptiveFailureOutcome(set: (partial: any) => void, loopErr: unknown): { result: AdaptiveIterResult; loopExitReason: string } {
-  if (isDailyLimitError(loopErr)) {
-    set({ debateError: DAILY_LIMIT_MESSAGE, dailyLimitPaused: true });
+  if (isPauseError(loopErr)) {
+    set({ debateError: pauseMessageFor(loopErr), dailyLimitPaused: true });
     return { result: { kind: 'daily_limit' }, loopExitReason: 'daily_token_limit' };
   }
   set({ debateError: stopLineOr(loopErr, 'cross-response', `Cross-respond failed: ${(loopErr as Error).message?.slice(0, 200) ?? String(loopErr)}`) }); // t/1514

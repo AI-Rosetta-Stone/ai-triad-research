@@ -3,6 +3,7 @@
 
 import { useDebateStore } from '../store';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { BillingFailureError, detectBillingFailure, isBillingFailureError } from '@lib/debate/billingFailure';
 import { setDebateAbortSignal } from './debateAbortSignal';
 import { getRemoteRunLeaseHolder, getRunLeaseWindowId, isRunLeaseHeldLocally, subscribeRunLease } from './debateRunLease';
 
@@ -12,6 +13,24 @@ export function isDailyLimitError(err: unknown): boolean {
 }
 
 export const DAILY_LIMIT_MESSAGE = 'Daily AI usage limit reached (resets at midnight UTC). Resume tomorrow, or add your own API key in Settings to continue now.';
+
+/** t/1554: an account-level billing failure (Gemini 402 'prepayment credits are depleted', Claude 'credit balance is too low'). Every later call to that
+ *  backend fails the same way until it is topped up, so it is a pause, never a per-stage error. Detection is lib/debate/billingFailure.ts's. */
+export function isBillingFailure(err: unknown): boolean {
+  return isBillingFailureError(err) || detectBillingFailure(err) !== null;
+}
+
+/** The failures that stop the whole debate and pause it with a message (rather than failing one step): the daily token limit and a billing failure. */
+export function isPauseError(err: unknown): boolean {
+  return isDailyLimitError(err) || isBillingFailure(err);
+}
+
+/** The one message a pause shows: the daily-limit text, or the billing error's problem and next steps. */
+export function pauseMessageFor(err: unknown): string {
+  if (isDailyLimitError(err)) return DAILY_LIMIT_MESSAGE;
+  const e = isBillingFailureError(err) ? err : new BillingFailureError(detectBillingFailure(err) ?? { backend: 'the AI provider', detail: String(err) }, err);
+  return `${e.problem} ${e.nextSteps.join('. ')}.`;
+}
 
 export let _abortController: AbortController | null = null;
 
