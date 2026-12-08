@@ -45,6 +45,7 @@
   --text-bright: #0d1117;
 
   --focus-ring: #60a5fa;
+  --link-text: #1d4ed8;
   --success: #22c55e;
   --danger: #ef4444;
   --color-warning: #b45309;
@@ -84,6 +85,7 @@
   --text-bright: #f8fafc;
 
   --focus-ring: #60a5fa;
+  --link-text: #60a5fa;
   --success: #22c55e;
   --danger: #ef4444;
   --color-warning: #fbbf24;
@@ -122,6 +124,7 @@
   --text-bright: #f5f0f5;
 
   --focus-ring: #4d7a8b;
+  --link-text: #8fb8c8;
   --success: #00ff4c;
   --danger: #fb2c36;
   --color-warning: #f59e0b;
@@ -2589,7 +2592,7 @@ body {
   background: none;
   border: none;
   padding: 0;
-  color: var(--focus-ring);
+  color: var(--link-text);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
