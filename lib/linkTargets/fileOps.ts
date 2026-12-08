@@ -102,11 +102,33 @@ function takeOverIfStale(lockFile: string, staleMs: number): boolean {
   return true;
 }
 
-/** Write `text` to `file` through a temp file in the same directory and a rename, so a reader never sees a partial file. */
-export function atomicWrite(file: string, text: string): void {
+/** The target file changed after it was read: another writer got in (the extraction CLIs write registry files without our lock). */
+export const FILE_CHANGED_CODE = 'FILE_CHANGED';
+
+/** (ActionableError resets its prototype, so a subclass would lose instanceof: callers test `code` through {@link isFileChanged}.) */
+export function fileChangedError(file: string): ActionableError {
+  return new ActionableError({
+    goal: 'Write a registry file',
+    problem: `${file} changed after this write read it, so it was not overwritten`,
+    location: 'lib/linkTargets/fileOps.ts atomicWrite',
+    nextSteps: ['Try the save again: it re-reads the file', 'If an extraction run is writing registry files, wait for it to finish'],
+    code: FILE_CHANGED_CODE,
+  });
+}
+
+export const isFileChanged = (e: unknown): boolean => e instanceof ActionableError && e.code === FILE_CHANGED_CODE;
+
+/**
+ * Write `text` to `file` through a temp file in the same directory and a rename, so a reader never sees a partial file.
+ * With `expectedHash` the current file is re-hashed AFTER the temp file is written and BEFORE the rename, and a mismatch
+ * throws a {@link fileChangedError} (the extraction CLIs write the registry files without our lock). The window between that
+ * check and the rename remains: the OS gives no compare-and-swap for a rename, so this narrows the race, it does not close it.
+ */
+export function atomicWrite(file: string, text: string, opts: { expectedHash?: string } = {}): void {
   const tmp = `${file}.${process.pid}.tmp`;
   try {
     fs.writeFileSync(tmp, text, 'utf-8');
+    if (opts.expectedHash !== undefined && sha256Hex(fs.readFileSync(file)) !== opts.expectedHash) throw fileChangedError(file);
     fs.renameSync(tmp, file);
   } catch (e) {
     try { fs.unlinkSync(tmp); } catch { /* nothing to clean */ }
@@ -117,6 +139,8 @@ export function atomicWrite(file: string, text: string): void {
 /** A parsed JSON file plus what is needed to write it back unchanged apart from the edit. */
 export interface JsonFile<T> {
   data: T;
+  /** The bytes as read (the file's own layout): what a rollback writes back. */
+  text: string;
   /** sha256 of the bytes as read: the optimistic-concurrency token. */
   version: string;
   serialize(data: T): string;
@@ -142,5 +166,5 @@ export function readJsonFile<T>(file: string): JsonFile<T> {
       nextSteps: ['Reformat the file in its own change first (same content, canonical layout)', 'Then repeat the save'],
     });
   }
-  return { data, version: sha256Hex(text), serialize };
+  return { data, text, version: sha256Hex(text), serialize };
 }
