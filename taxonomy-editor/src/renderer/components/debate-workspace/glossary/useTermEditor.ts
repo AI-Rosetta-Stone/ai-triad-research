@@ -4,59 +4,20 @@
 // t/1532: the three async parts of the Define-this-term editor as hooks (search, draft, save). Each catch records its error
 // literally (ADR-003).
 
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import type { GlossaryBridge, SimilarEntity } from './glossaryBridge';
+import type { GlossaryBridge } from './glossaryBridge';
+import type { RegistryRefusal } from '../../../bridge/debateGlossaryTypes';
+import { GROUP_LABEL } from './linkPickerLogic';
 import type { GlossaryState } from './GlossaryContext';
-import { buildAdminEntry, entryId, mapSaveError, type EditorForm, type SaveFailure } from './editorLogic';
+import { buildAdminEntry, buildRegistryAdd, entryId, mapSaveError, type EditorForm, type SaveFailure } from './editorLogic';
 import { normTerm } from './matcher';
 import type { DebateGlossaryEntry } from './types';
 
 type FormSetter = Dispatch<SetStateAction<EditorForm>>;
-export type SearchState = { kind: 'idle' } | { kind: 'searching' } | { kind: 'done' } | { kind: 'failed' };
 export type DraftState = { kind: 'idle' } | { kind: 'drafting' } | { kind: 'drafted' } | { kind: 'failed'; reason: string };
 
 const asError = (err: unknown): Error => (err instanceof Error ? err : new Error(String(err)));
-
-/** Entity search: on open with a term, and again (debounced 400 ms) when the term changes. The best candidate is preselected
- *  until the admin chooses by hand. */
-export function useTermSearch(bridge: GlossaryBridge | null, term: string, skipAuto: boolean, choseByHand: { current: boolean }, setForm: FormSetter) {
-  const [search, setSearch] = useState<SearchState>({ kind: 'idle' });
-  const [candidates, setCandidates] = useState<SimilarEntity[]>([]);
-  const seq = useRef(0);
-  const first = useRef(true);
-
-  const run = useCallback(async (q: string) => {
-    const query = q.trim();
-    if (!query || !bridge) { setCandidates([]); setSearch({ kind: 'done' }); return; }
-    const mine = ++seq.current;
-    setSearch({ kind: 'searching' });
-    try {
-      const items = await bridge.findSimilarEntities(query);
-      if (mine !== seq.current) return;
-      setCandidates(items);
-      setSearch({ kind: 'done' });
-      const best = items.find(i => i.best);
-      if (!choseByHand.current && best) {
-        setForm(f => (items.some(i => i.ref === f.entityRef) ? f : { ...f, choice: 'entity', entityRef: best.ref }));
-      }
-    } catch (err) {
-      const e = asError(err);
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-glossary-editor', level: 'error', message: 'Entity search failed in the glossary editor', error: { name: e.name, message: e.message, stack: e.stack } });
-      if (mine === seq.current) setSearch({ kind: 'failed' });
-    }
-  }, [bridge, choseByHand, setForm]);
-
-  useEffect(() => {
-    if (skipAuto) return;
-    const delay = first.current ? 0 : 400;
-    first.current = false;
-    const t = setTimeout(() => { void run(term); }, delay);
-    return () => clearTimeout(t);
-  }, [term, run, skipAuto]);
-
-  return { search, candidates, run };
-}
 
 export function useTermDraft(bridge: GlossaryBridge | null, glossary: GlossaryState | null, term: string, turns: number[], setForm: FormSetter) {
   const [draft, setDraft] = useState<DraftState>({ kind: 'idle' });
@@ -82,6 +43,18 @@ export function useTermDraft(bridge: GlossaryBridge | null, glossary: GlossarySt
   return { draft, run, edited, meta };
 }
 
+/** A failed registry-add names the registry and says nothing was saved (the admin's text is kept); other failures map as before. */
+function registryAwareFailure(err: unknown, add: ReturnType<typeof buildRegistryAdd>, addName: string): SaveFailure {
+  const f = mapSaveError(err);
+  if (!add) return f;
+  if (f.kind === 'forbidden') return { kind: 'forbidden', message: "You don't have permission to add to this registry." };
+  if (f.kind !== 'network') return f;
+  const reason = asError(err).message || 'the save failed';
+  return { kind: 'network', message: `Couldn't add “${addName}” to ${GROUP_LABEL[add.kind]}: ${reason}. Nothing was saved. Untick the box to save it as a debate term only.` };
+}
+
+const REGISTRY_WORD = { entity: 'Entities', organization: 'Organizations', vocabulary: 'Vocabulary' } as const;
+
 export function useTermSave(o: {
   glossary: GlossaryState | null; form: EditorForm; existing?: DebateGlossaryEntry; turns: number[];
   draftMeta: { current: { model?: string; promptVersion?: string } }; valid: boolean;
@@ -90,18 +63,22 @@ export function useTermSave(o: {
   const { glossary, form, existing, turns, draftMeta, valid, onDone, onClose } = o;
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<SaveFailure | null>(null);
+  const [refusals, setRefusals] = useState<RegistryRefusal[]>([]);
 
-  const write = async (next: DebateGlossaryEntry[], message: string) => {
+  const write = async (next: DebateGlossaryEntry[], message: string, add: ReturnType<typeof buildRegistryAdd> = null, addName = '') => {
     if (!glossary) return;
-    setSaving(true); setFailure(null);
+    setSaving(true); setFailure(null); setRefusals([]);
     try {
-      await glossary.saveAdmin(next);
-      onDone(message);
+      const r = await glossary.saveAdmin(next, add ? { registryAdd: [add] } : undefined);
+      // A guard refusal resolves with nothing written: stay open and show each one in place.
+      if (r.refused?.length) { setRefusals(r.refused); return; }
+      const word = add ? REGISTRY_WORD[add.kind] : '';
+      onDone(r.created?.length ? `${message} Added to ${word}.` : message);
       onClose();
     } catch (err) {
       const e = asError(err);
       getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-glossary-editor', level: 'error', message: 'Glossary save failed', error: { name: e.name, message: e.message, stack: e.stack } });
-      setFailure(mapSaveError(err));
+      setFailure(registryAwareFailure(err, add, addName));
     } finally { setSaving(false); }
   };
 
@@ -111,7 +88,8 @@ export function useTermSave(o: {
     const reuse = existing?.origin === 'admin' ? existing.id : sameTerm?.id;
     const id = reuse ?? entryId(form.term, new Set(glossary.admin.map(e => e.id)));
     const next = buildAdminEntry(form, { id, turns: turns.length ? turns : existing?.source_turns ?? [], now: new Date().toISOString(), ...draftMeta.current });
-    await write([...glossary.admin.filter(e => e.id !== id), next], `${existing ? 'Updated' : 'Defined'} “${next.term}”.${existing ? '' : ' Everyone sees it now.'}`);
+    const add = buildRegistryAdd(form, id);
+    await write([...glossary.admin.filter(e => e.id !== id), next], `${existing ? 'Updated' : 'Defined'} “${next.term}”.${existing || add ? '' : ' Everyone sees it now.'}`, add, next.term);
   };
 
   const hide = () => {
@@ -124,5 +102,5 @@ export function useTermSave(o: {
     void write(glossary.admin.filter(e => e.id !== existing.id), `Showing the generated definition of “${existing.term}” again.`);
   };
 
-  return { saving, failure, setFailure, save, hide, revert };
+  return { saving, failure, setFailure, save, hide, revert, refusals, setRefusals };
 }

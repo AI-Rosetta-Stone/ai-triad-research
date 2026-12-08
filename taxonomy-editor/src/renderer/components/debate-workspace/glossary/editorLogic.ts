@@ -6,6 +6,8 @@
 import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { uniqueGlossaryId } from '@lib/debate/debateGlossary';
 import { normTerm } from './matcher';
+import { entryLink } from '@lib/debate/glossaryLinks';
+import type { EntityType, GlossaryLinkKind, OrganizationType, RegistryAddRequest } from '../../../bridge/debateGlossaryTypes';
 
 /** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
  *  stored 0-based index is always shown as S{index+1}, never raw (TL t/1532, p/11#250). */
@@ -59,26 +61,51 @@ export function entryId(term: string, taken: ReadonlySet<string>): string {
   return uniqueGlossaryId(term, new Set(taken));
 }
 
+/** The fields "Also add it to <registry>" needs besides the term (Design §12.9; the contract's closed lists). */
+export interface AddFields { entityType: EntityType | ''; orgType: OrganizationType | ''; shortName: string; url: string; headquarters: string; founded: string }
+export const EMPTY_ADD_FIELDS: AddFields = { entityType: '', orgType: '', shortName: '', url: '', headquarters: '', founded: '' };
+
 export interface EditorForm {
   term: string;
   aliases: string[];
-  choice: 'entity' | 'text';
-  entityRef: string | null;
+  /** 'link': the entry points at a registry item (entity, organization, vocabulary term, lineage item). 'text': the admin's own definition. */
+  choice: 'link' | 'text';
+  link: { kind: GlossaryLinkKind; id: string } | null;
   definition: string;
   /** The text began as an AI draft (and was not discarded for the admin's own). */
   draftedByAi: boolean;
+  /** 'Write a definition': what kind of thing it is (a label only; null = none). */
+  termKind: GlossaryLinkKind | null;
+  /** Tick of 'Also add it to <registry>'; the fields it needs. */
+  alsoAdd: boolean;
+  addFields: AddFields;
 }
 
-export interface FormProblem { field: 'term' | 'aliases' | 'definition' | 'entity'; message: string }
+export const formFromEntry = (e: DebateGlossaryEntry | undefined, term: string): EditorForm => ({
+  term: e?.term ?? term,
+  aliases: e?.aliases ?? [],
+  // A new term starts on Link: the search decides (spec 5, 5.1); an empty result keeps the panel with its 'Write a definition instead'.
+  choice: !e || e.kind === 'entity' ? 'link' : 'text',
+  link: e ? entryLink(e) ?? null : null,
+  definition: e?.definition ?? '',
+  draftedByAi: e?.drafted_by_ai === true,
+  termKind: e?.term_kind ?? null,
+  alsoAdd: false,
+  addFields: EMPTY_ADD_FIELDS,
+});
+
+export interface FormProblem { field: 'term' | 'aliases' | 'definition' | 'link' | 'type'; message: string }
 
 export function validateForm(f: EditorForm): FormProblem | null {
   const term = f.term.trim();
   if (term.length < 1 || term.length > GLOSSARY_LIMITS.termMax) return { field: 'term', message: 'Term: must be 1 to 80 characters.' };
   if (f.aliases.length > GLOSSARY_LIMITS.aliasMax) return { field: 'aliases', message: 'Up to 10 names.' };
-  if (f.choice === 'entity') return f.entityRef ? null : { field: 'entity', message: 'Choose an entity.' };
+  if (f.choice === 'link') return f.link ? null : { field: 'link', message: 'Choose what to link to.' };
   const words = countWords(f.definition);
   if (words === 0) return { field: 'definition', message: 'Definition: write one, or draft one with AI.' };
   if (words > GLOSSARY_LIMITS.definitionWords) return { field: 'definition', message: 'The limit is 60 words.' };
+  if (f.alsoAdd && f.termKind === 'entity' && !f.addFields.entityType) return { field: 'type', message: 'Type: choose what kind of entity it is.' };
+  if (f.alsoAdd && f.termKind === 'organization' && !f.addFields.orgType) return { field: 'type', message: 'Type: choose what kind of organization it is.' };
   return null;
 }
 
@@ -88,11 +115,31 @@ export function buildAdminEntry(f: EditorForm, o: { id: string; turns: number[];
     id: o.id, term: f.term.trim(), aliases: f.aliases, origin: 'admin' as const,
     source_turns: o.turns, first_turn: o.turns.length ? Math.min(...o.turns) : undefined, updated_at: o.now,
   };
-  if (f.choice === 'entity') return { ...base, kind: 'entity', entity_ref: f.entityRef ?? undefined };
+  if (f.choice === 'link' && f.link) {
+    return { ...base, kind: 'entity', link: f.link, ...(f.link.kind === 'entity' ? { entity_ref: f.link.id } : {}) };
+  }
   return {
     ...base, kind: 'text', definition: f.definition.trim(),
+    ...(f.termKind ? { term_kind: f.termKind } : {}),
     ...(f.draftedByAi ? { drafted_by_ai: true, model: o.model, prompt_version: o.promptVersion } : {}),
   };
+}
+
+/** The registry-add this form asks for, or null (ticked on 'Write a definition' with a kind that has a registry). At most one per save. */
+export function buildRegistryAdd(f: EditorForm, entryId: string): RegistryAddRequest | null {
+  if (f.choice !== 'text' || !f.alsoAdd || !f.termKind) return null;
+  const a = f.addFields;
+  if (f.termKind === 'vocabulary') return { entryId, kind: 'vocabulary' };
+  if (f.termKind === 'entity') return a.entityType ? { entryId, kind: 'entity', fields: { entity_type: a.entityType } } : null;
+  if (f.termKind === 'organization') {
+    if (!a.orgType) return null;
+    const founded = Number.parseInt(a.founded, 10);
+    return {
+      entryId, kind: 'organization',
+      fields: { type: a.orgType, ...(a.shortName.trim() ? { short_name: a.shortName.trim() } : {}), ...(a.url.trim() ? { url: a.url.trim() } : {}), ...(a.headquarters.trim() ? { headquarters: a.headquarters.trim() } : {}), ...(Number.isFinite(founded) ? { founded } : {}) },
+    };
+  }
+  return null;
 }
 
 export type SaveFailure =
@@ -118,5 +165,5 @@ export function mapSaveError(err: unknown): SaveFailure {
 /** Whether the form differs from where it opened (Escape asks only then). */
 export function isDirty(a: EditorForm, b: EditorForm): boolean {
   return a.term !== b.term || a.definition !== b.definition || a.choice !== b.choice
-    || a.entityRef !== b.entityRef || a.aliases.join('\n') !== b.aliases.join('\n');
+    || a.termKind !== b.termKind || a.alsoAdd !== b.alsoAdd || a.link?.kind !== b.link?.kind || a.link?.id !== b.link?.id || a.aliases.join('\n') !== b.aliases.join('\n');
 }

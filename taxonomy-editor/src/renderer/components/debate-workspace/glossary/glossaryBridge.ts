@@ -7,13 +7,18 @@
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateGlossary, DebateGlossaryEntry } from './types';
+import type { GlossaryLinkCapabilities, LinkCards, LinkTargetSearchRequest, LinkTargetSearchResult, RegistryAddRequest, SavedDebateGlossary } from '../../../bridge/debateGlossaryTypes';
 
 /** `best` is true only for the candidate the server says is safe to preselect (HLD 3.5 step 2). */
 export interface SimilarEntity { ref: string; name: string; type: string; description: string; score: number; best?: boolean }
 
 export interface GlossaryBridge {
-  loadDebateGlossary(debateId: string, opts?: { community?: boolean }): Promise<{ admin: DebateGlossary | null; version: string; generated?: DebateGlossaryEntry[] }>;
-  saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { community?: boolean }): Promise<{ newVersion: string }>;
+  loadDebateGlossary(debateId: string, opts?: { community?: boolean }): Promise<{ admin: DebateGlossary | null; version: string; generated?: DebateGlossaryEntry[]; cards?: LinkCards }>;
+  saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { community?: boolean; registryAdd?: RegistryAddRequest[] }): Promise<{ newVersion: string; created?: SavedDebateGlossary['created']; refused?: SavedDebateGlossary['refused'] }>;
+  /** t/1625: one search over every linkable registry. */
+  searchLinkTargets(req: LinkTargetSearchRequest): Promise<LinkTargetSearchResult>;
+  /** t/1625: what this server or desktop lets a save do (link kinds, registry add). */
+  getLinkCapabilities(): Promise<GlossaryLinkCapabilities>;
   draftGlossaryDefinition(debateId: string, req: { term: string; turns?: number[] }): Promise<{ definition: string; source_turns: number[]; model?: string; prompt_version?: string }>;
   findSimilarEntities(query: string): Promise<SimilarEntity[]>;
   /** The linked entity's name for the Terms list; null when it does not resolve. Never throws. */
@@ -26,13 +31,15 @@ const bridge: GlossaryBridge = {
   async loadDebateGlossary(debateId, opts) {
     const r = await api.loadDebateGlossary(debateId, opts);
     // `generated` is sent for a community debate only (the server's generated layer, admin replacements applied); own debates merge session.glossary.
-    return { admin: r.glossary, version: r.version, generated: r.generated };
+    return { admin: r.glossary, version: r.version, generated: r.generated, cards: r.cards };
   },
   async saveDebateGlossary(debateId, glossary, baseVersion, opts) {
     // A community debate's admin file is saved through the community route (t/1563); an own debate passes no option.
     const r = await api.saveDebateGlossary(debateId, glossary, baseVersion, opts);
-    return { newVersion: r.version };
+    return { newVersion: r.version, created: r.created, refused: r.refused };
   },
+  searchLinkTargets: (req) => api.searchLinkTargets(req),
+  getLinkCapabilities: () => api.getGlossaryLinkCapabilities(),
   draftGlossaryDefinition: (debateId, req) => api.draftGlossaryTerm({ debateId, ...req }),
   async findSimilarEntities(query) {
     const r = await api.findSimilarEntities(query);
