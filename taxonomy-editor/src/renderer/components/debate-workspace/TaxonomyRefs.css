@@ -949,3 +949,22 @@
   line-height: 1.4;
   color: var(--text-secondary);
 }
+
+/* t/1615: 'Expand all' / 'Collapse all' on the first Why group's heading line, styled like the Vocabulary tab's. Stays on the line at 390. */
+.debate-why-expand-all {
+  flex: 0 0 auto;
+  margin-left: auto;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--focus-ring);
+  text-decoration: underline;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.debate-why-expand-all:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 600px) {
+  .debate-why-expand-all { min-height: 44px; min-width: 44px; padding: 0 4px; }
+}
