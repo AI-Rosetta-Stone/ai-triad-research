@@ -153,3 +153,17 @@
   .terms-section .glossary-turn-btn, .terms-section .btn { min-height: 44px; min-width: 44px; }
   .terms-filter input[type='text'] { font-size: 1rem; min-height: 44px; max-width: none; }
 }
+
+/* t/1625: the link picker (groups, rows), the kind select and Also add, refusals. */
+.glossary-picker { border: 0; padding: 0; margin: 0; min-width: 0; }
+.glossary-picker legend { font-weight: 600; padding: 0; margin-bottom: var(--sp-2); }
+.glossary-link-group { margin-top: var(--sp-2); }
+.glossary-link-heading { margin: 0 0 var(--sp-1); font-size: var(--text-sm); font-weight: 600; color: var(--text-secondary); }
+.glossary-link-row { display: flex; gap: var(--sp-2); align-items: flex-start; }
+.glossary-link-main { display: flex; flex-direction: column; min-width: 0; }
+.glossary-show-more { margin-top: var(--sp-1); }
+.glossary-more { margin-top: var(--sp-2); }
+.glossary-banner { padding: var(--sp-2) var(--sp-3); background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: var(--radius-md, 6px); margin: var(--sp-2) 0; }
+.glossary-chip-invalid { border-color: var(--danger-fill); }
+.glossary-refusals { margin-top: var(--sp-2); }
+@media (max-width: 767px) { .glossary-link-row { min-height: 44px; } .glossary-show-more { min-height: 44px; } .glossary-picker input[type=text] { font-size: 1rem; } }

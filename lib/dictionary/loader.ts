@@ -6,7 +6,7 @@ import type {
   DictionaryVersion,
   StandardizedTermFilter,
   ColloquialTermFilter,
-} from './types';
+} from './types.js';
 
 const EXPECTED_SCHEMA_VERSION = '1.0.0';
 

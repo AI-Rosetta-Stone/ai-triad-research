@@ -186,6 +186,36 @@ describe('the helper by (dir, id), used for the community variant (t/1528, t/153
   });
 });
 
+describe('non-entity links through the real store (t/1641, no mock)', () => {
+  const orgEntry = () => entry('g-nist', { kind: 'entity', definition: undefined, link: { kind: 'organization', id: 'org-014' } });
+
+  it('an organization link is written and read back when allowNonEntityLinks is on', async () => {
+    const b = new MemoryBackend();
+    const r = await writeGlossaryFile(b, 'community/debates', 'c1', glossary('c1', [orgEntry()]), { expectedVersion: 0, actor: 'github:42', allowNonEntityLinks: true });
+    expect(r.glossary.entries[0].link).toEqual({ kind: 'organization', id: 'org-014' });
+    expect((await readGlossaryFile(b, 'community/debates', 'c1', { forAdmin: true })).entries[0].link).toEqual({ kind: 'organization', id: 'org-014' });
+  });
+
+  it('is refused with invalid_glossary when the flag is off or omitted, and nothing is written', async () => {
+    const b = new MemoryBackend();
+    for (const opts of [{ expectedVersion: 0, actor: 'github:42' }, { expectedVersion: 0, actor: 'github:42', allowNonEntityLinks: false }]) {
+      await expect(writeGlossaryFile(b, 'community/debates', 'c1', glossary('c1', [orgEntry()]), opts))
+        .rejects.toMatchObject({ statusCode: 400, code: 'invalid_glossary', problems: ['entries[0].link: a organization link is not enabled'] });
+    }
+    expect(b.files.size).toBe(0);
+  });
+
+  it('saveDebateGlossary (the own-debate path) honours the same flag', async () => {
+    const uc = new MemoryBackend();
+    fileIO.setUserContentBackend(uc);
+    await expect(asUser(() => saveDebateGlossary('d1', glossary('d1', [orgEntry()]), { expectedVersion: 0, actor: 'github:42' })))
+      .rejects.toMatchObject({ code: 'invalid_glossary' });
+    expect(uc.files.size).toBe(0);
+    const r = await asUser(() => saveDebateGlossary('d1', glossary('d1', [orgEntry()]), { expectedVersion: 0, actor: 'github:42', allowNonEntityLinks: true }));
+    expect(r.newVersion).toBe(1);
+  });
+});
+
 describe('glossary admin file, anonymous session (t/1528)', () => {
   let dir: string;
   let store: AnonymousSessionStore;

@@ -11,6 +11,8 @@ import type { DebateGlossaryEntry } from '../../../../lib/debate/debateGlossary.
 import { mergeGlossaryLayers, type GlossaryLayerEntry } from '../../../../lib/debate/glossaryLayers.js';
 import { log } from '../logger.js';
 import { projectSessionGlossary, projectGlossaryEntries } from './argumentNetworkProjection.js';
+import { cardsFor } from '../ai/linkCards.js';
+import type { LinkRegistryReaders } from '../ai/linkRegistries.js';
 
 /** The admin layer as served: public entries, plus { id, suppressed: true } for each suppressed entry. The marker carries
  *  no term, alias or text: the hidden wording never reaches the public response (Security t/1534). */
@@ -50,7 +52,7 @@ function glossaryUnavailable(id: string): ActionableError {
  *  Fails closed: an unreadable admin file throws a 503 instead of serving the generated layer alone. Null when the debate
  *  is not in the community. With `forAdmin` (the signed-in admin's editor read) both layers come back unmerged and the admin file
  *  as stored, so the editor can show and re-save suppressions; the route must then answer no-store. */
-export async function loadCommunityGlossary(id: string, opts: { forAdmin?: boolean } = {}): Promise<CommunityGlossaryBody | null> {
+async function loadCommunityGlossaryLayers(id: string, opts: { forAdmin?: boolean } = {}): Promise<CommunityGlossaryBody | null> {
   assertSafeId(id, 'debate id');
   const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
   if (!item) return null;
@@ -93,4 +95,26 @@ export function composeCommunityGlossary(
   const adminShown = rawEntries.filter(a => typeof a.term === 'string' && a.term.trim() !== '' && a.suppressed !== true).length;
   const generated = projectGlossaryEntries(merged.slice(0, merged.length - adminShown)) ?? [];
   return { debate_id: id, version, generated, admin: projectAdminLayer(file.entries) };
+}
+
+/**
+ * t/1624 (t/1616 F, HLD §5, §10.3): the public community glossary GET's body with the resolved link card beside each linked entry.
+ * TaxonomyServer's cardsFor is the ONE card path for both GETs: it loads only the registries the served links use, resolves each
+ * link with Debate Engine's resolveLinkCard (a positive per-kind field allowlist, never a copy of a registry record), and never
+ * throws: a link that does not resolve, or a registry that failed to load, is a found:false card with one WARN per ref per minute.
+ * The card is computed per request and never stored in the blob. It is added to both layers and to the admin editor read, so the
+ * editor shows what a link resolves to; an entry without a link, and a { id, suppressed } marker, come back unchanged. The merge,
+ * suppress and fail-closed rules above are untouched: an unreadable admin file is still the 503. `readers` is the test seam.
+ */
+export async function loadCommunityGlossary(
+  id: string, opts: { forAdmin?: boolean } = {}, readers?: LinkRegistryReaders,
+): Promise<CommunityGlossaryBody | null> {
+  const body = await loadCommunityGlossaryLayers(id, opts);
+  if (!body) return null;
+  type Carrier = Parameters<typeof cardsFor>[0][number];
+  const [generated, admin] = await Promise.all([
+    cardsFor(body.generated as Carrier[], readers),
+    cardsFor(body.admin as Carrier[], readers),
+  ]);
+  return { ...body, generated, admin };
 }

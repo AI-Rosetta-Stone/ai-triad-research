@@ -9,7 +9,7 @@
 // The bridge hands back the desktop's LoadedDebateGlossary shape: the admin layer as `glossary`, the version as a string, and, for the community
 // only, `generated` (a reader sees the server's layer, not the stored session's, so a hidden term stays hidden).
 
-import type { DebateGlossary, DebateGlossaryEntry, LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes';
+import type { DebateGlossary, DebateGlossaryEntry, LinkCards, LoadedDebateGlossary, SavedDebateGlossary } from './debateGlossaryTypes';
 
 // An ADMIN reader gets the unmerged answer (Cache-Control: no-store; Community p/239#9): `generated` is the stored generated layer and `admin` the admin file as
 // stored, a suppressed entry as a FULL entry (term, suppressed: true, approved_by). The mapping is the same and passes both through untouched; the editor
@@ -21,6 +21,8 @@ export interface CommunityGlossaryResponse {
   version?: number;
   generated?: unknown[];
   admin?: unknown[];
+  /** t/1623: resolved link cards by entry id (HLD §5), when the server sends them. */
+  cards?: LinkCards;
 }
 
 export function fromCommunityGlossaryResponse(debateId: string, res: CommunityGlossaryResponse): LoadedDebateGlossary {
@@ -29,6 +31,7 @@ export function fromCommunityGlossaryResponse(debateId: string, res: CommunityGl
     glossary: { schema_version: 1, debate_id: res.debate_id ?? debateId, entries: (res.admin ?? []) as DebateGlossaryEntry[] },
     version: String(res.version ?? 0),
     generated: (res.generated ?? []) as DebateGlossaryEntry[],
+    ...(res.cards ? { cards: res.cards } : {}),
   };
 }
 
@@ -40,6 +43,6 @@ type Put = <T>(path: string, body?: unknown) => Promise<T>;
 
 export async function saveGlossaryOverWeb(put: Put, debateId: string, glossary: DebateGlossary, baseVersion: string, community: boolean): Promise<SavedDebateGlossary> {
   const path = `/api/${community ? 'community/debates' : 'debates'}/${encodeURIComponent(debateId)}/glossary`;
-  const res = await put<{ version: string }>(path, { baseVersion: baseVersion || null, entries: glossary.entries });
-  return { version: res.version };
+  const res = await put<SavedDebateGlossary>(path, { baseVersion: baseVersion || null, entries: glossary.entries });
+  return { version: res.version, ...(res.created ? { created: res.created } : {}), ...(res.refused ? { refused: res.refused } : {}) };
 }

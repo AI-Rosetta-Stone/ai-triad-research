@@ -22,12 +22,13 @@ export const debateStoreGlossary: GlossaryStore = {
     if (version === 0 && file.entries.length === 0) return null;
     return { glossary: file as DebateGlossary, version: String(version) };
   },
-  async write(debateId, glossary, baseVersion, turnCount) {
+  async write(debateId, glossary, baseVersion, turnCount, allowNonEntityLinks) {
     const expectedVersion = baseVersion === null ? 0 : Number(baseVersion);
     if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { ok: false, reason: 'conflict' };
     try {
       // The store returns the stamped file it WROTE (t/1606): no read-back that could fail after the write landed or return a later writer's file.
-      const { newVersion, glossary: written } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? GLOSSARY_OPERATOR_ACTOR, turnCount });
+      // allowNonEntityLinks is the route's per-request glossary.linkKinds, passed only when exactly true (t/1641).
+      const { newVersion, glossary: written } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? GLOSSARY_OPERATOR_ACTOR, turnCount, allowNonEntityLinks: allowNonEntityLinks === true });
       return { ok: true, version: String(newVersion), glossary: written as DebateGlossary };
     } catch (err) {
       if ((err as { code?: string }).code === 'version_conflict') {

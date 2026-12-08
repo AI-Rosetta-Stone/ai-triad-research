@@ -34,7 +34,7 @@ describe('debateStoreGlossary', () => {
     save.mockResolvedValue({ newVersion: 4, glossary: stamped });
     expect(await debateStoreGlossary.write('d1', g, '3', 9)).toEqual({ ok: true, version: '4', glossary: stamped }); // the file the store wrote, not a re-read
     expect(load).not.toHaveBeenCalled(); // t/1606: no read-back, so a failing or later read cannot turn a saved edit into a 500
-    expect(save).toHaveBeenCalledWith('d1', g, { expectedVersion: 3, actor: 'admin-1', turnCount: 9 });
+    expect(save).toHaveBeenCalledWith('d1', g, { expectedVersion: 3, actor: 'admin-1', turnCount: 9, allowNonEntityLinks: false });
   });
 
   it('treats a null base as version 0, and a non-numeric base as a conflict without writing', async () => {
@@ -50,6 +50,14 @@ describe('debateStoreGlossary', () => {
     expect(await debateStoreGlossary.write('d1', g, '1')).toEqual({ ok: false, reason: 'conflict' });
     save.mockRejectedValueOnce(Object.assign(new Error('bad'), { code: 'invalid_glossary' }));
     await expect(debateStoreGlossary.write('d1', g, '1')).rejects.toThrow('bad');
+  });
+
+  it('forwards the live flag to the store as allowNonEntityLinks: true only when it is exactly true (t/1641)', async () => {
+    save.mockResolvedValue({ newVersion: 1, glossary: g });
+    await debateStoreGlossary.write('d1', g, null, undefined, true);
+    await debateStoreGlossary.write('d1', g, null, undefined, false);
+    await debateStoreGlossary.write('d1', g, null);
+    expect(save.mock.calls.map((c) => c[2].allowNonEntityLinks)).toEqual([true, false, false]);
   });
 
   it('operator mode (auth disabled, no stable id): the actor is "operator", never the empty string the store refuses (t/1562)', async () => {

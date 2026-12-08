@@ -4,7 +4,7 @@
 // an approved entity on PUT (4), handler-level anonymous refusal (5), the draft's 20-a-day and token-cap limits (5), 409 on a stale
 // baseVersion (8), one count-only log line per write (9).
 
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import http from 'http';
 import { createHash } from 'crypto';
 import type { AddressInfo } from 'net';
@@ -35,6 +35,8 @@ import { ANON_GET_ROUTES } from '../security/anonGetAllowlist.js';
 import type { DebateGlossary } from '../routes/glossaryValidation.js';
 import { stampAudit, type GlossaryFile } from '../storage/glossaryFile.js';
 import type { ServerCtx } from '../routes/context.js';
+import { _resetLinkRegistryCacheForTest, type LinkRegistryReaders } from '../ai/linkRegistries.js';
+import { _resetCardWarnThrottleForTest } from '../ai/linkCards.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
 const handlers: { method: string; re: RegExp; h: Handler }[] = [];
@@ -45,10 +47,12 @@ const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: vi.
 let stored: { glossary: DebateGlossary; version: string } | null = null;
 let writes = 0;
 let lastWrite: DebateGlossary | null = null;
+let lastAllow: boolean | undefined;
 let nextVersion = 1;
 const store: GlossaryStore = {
   async read() { return stored; },
-  async write(debateId, glossary, baseVersion) {
+  async write(debateId, glossary, baseVersion, _turns, allowNonEntityLinks) {
+    lastAllow = allowNonEntityLinks;
     if ((stored?.version ?? null) !== baseVersion) return { ok: false, reason: 'conflict' };
     writes++; lastWrite = glossary;
     // The real store stamps with glossaryFile.stampAudit (t/1562: the one stamp); the fake uses the same function.
@@ -61,6 +65,20 @@ const TURNS = 40;
 let debates: Record<string, number> = {};
 let entities: Record<string, 'approved' | 'proposed' | 'deprecated' | 'merged'> = {};
 let draftCalls = 0;
+// t/1621: the link registries behind link existence checks and cards. A reader that throws makes that registry unavailable.
+const linkData = {
+  orgs: [{ id: 'org-014', name: 'National Institute of Standards and Technology', short_name: 'NIST', description: 'US standards body.', internal_notes: 'SECRET-ORG-NOTE' }] as Array<Record<string, unknown>>,
+  terms: [{ canonical_form: 'accountability_algorithmic', display_form: 'Algorithmic accountability', definition: 'Answerability for what a system does.', review_state: 'SECRET-TERM-STATE' }] as Array<Record<string, unknown>>,
+  lineage: { mapping: { 'AI Alignment research': { l1: 'c1', l2: 'c2' } }, categories: [{ id: 'c1', label: 'Safety' }], level2_categories: [{ id: 'c2', label: 'Alignment' }] } as Record<string, unknown> | null,
+  entities: null as Map<string, Record<string, unknown>> | null,
+  failing: new Set<string>(),
+};
+const linkReaders: LinkRegistryReaders = {
+  entities: async () => { if (linkData.failing.has('entity')) throw new Error('entities down'); return linkData.entities as never; },
+  organizations: async () => { if (linkData.failing.has('organization')) throw new Error('orgs down'); return linkData.orgs as never; },
+  terms: async () => { if (linkData.failing.has('vocabulary')) throw new Error('dictionary down'); return linkData.terms as never; },
+  lineage: async () => { if (linkData.failing.has('lineage')) throw new Error('lineage down'); return linkData.lineage as never; },
+};
 const servedModels: Array<string | undefined> = [];
 const floors: Array<number | undefined> = [];
 let draftImpl: () => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string; usage: { inputTokens: number; outputTokens: number } }>;
@@ -71,7 +89,7 @@ let server: http.Server;
 let base: string;
 beforeAll(async () => {
   registerGlossaryRoutes(router as never, {} as ServerCtx, {
-    store, transcriptLength: async (id) => debates[id] ?? null, entityState: async (ref) => entities[ref] ?? null,
+    store, linkReaders, transcriptLength: async (id) => debates[id] ?? null, entityState: async (ref) => entities[ref] ?? null,
     draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
     draftPrice: {
       estimateMicroUsd: async (e) => { if (Number.isNaN(h.price.inPer1M)) throw Object.assign(new Error('unpriced'), { glossaryUnavailable: 'The glossary draft price' }); return Math.ceil(e.inputTokens * h.price.inPer1M + e.outputTokens * h.price.outPer1M); },
@@ -507,6 +525,231 @@ describe('GET /api/entities/similar', () => {
     expect(Object.keys(r.body).sort()).toEqual(['candidates', 'preselect']);
     expect((await call('GET', '/api/entities/similar')).status).toBe(400);
     expect((await call('GET', `/api/entities/similar?q=${'x'.repeat(201)}`)).status).toBe(400);
+  });
+});
+
+describe('glossary links (t/1621, t/1616 HLD §5 and §10)', () => {
+  const ORG = { kind: 'organization', id: 'org-014' };
+  const linked = (link: Record<string, unknown>, over: Record<string, unknown> = {}) =>
+    entry({ id: 'g-nist', term: 'NIST', aliases: [], kind: 'entity', definition: undefined, link, ...over });
+  const cfg = () => getConfig().glossary as { linkKinds: boolean };
+  let saved = false;
+  beforeEach(() => {
+    saved = cfg().linkKinds;
+    _resetLinkRegistryCacheForTest(); _resetCardWarnThrottleForTest();
+    linkData.failing.clear();
+    linkData.entities = null;
+    linkData.lineage = { mapping: { 'AI Alignment research': { l1: 'c1', l2: 'c2' } }, categories: [{ id: 'c1', label: 'Safety' }], level2_categories: [{ id: 'c2', label: 'Alignment' }] };
+  });
+  afterEach(() => { cfg().linkKinds = saved; });
+
+  describe('GLOSSARY_LINK_KINDS (glossary.linkKinds), read per request', () => {
+    it('off by default; a non-entity link is 400 code link_kinds_disabled naming link.kind, and nothing is written', async () => {
+      cfg().linkKinds = false;
+      const r = await put([linked(ORG)]);
+      expect(r.status).toBe(400);
+      expect(r.body.code).toBe('link_kinds_disabled');
+      expect(r.body.field).toBe('entries[0].link.kind');
+      expect(writes).toBe(0);
+    });
+
+    it('off: an entity link still saves (with link and entity_ref, and with entity_ref alone)', async () => {
+      cfg().linkKinds = false;
+      entities['ent-467'] = 'approved';
+      expect((await put([linked({ kind: 'entity', id: 'ent-467' }, { entity_ref: 'ent-467' })])).status).toBe(200);
+      expect((await put([entry({ id: 'g-old', term: 'old', aliases: [], kind: 'entity', definition: undefined, entity_ref: 'ent-467' })], 'v1')).status).toBe(200);
+    });
+
+    it('the route hands the SAME per-request flag value to the store (allowNonEntityLinks), on and off (t/1641)', async () => {
+      entities['ent-467'] = 'approved';
+      cfg().linkKinds = false;
+      expect((await put([linked({ kind: 'entity', id: 'ent-467' }, { entity_ref: 'ent-467' })])).status).toBe(200);
+      expect(lastAllow).toBe(false);
+      cfg().linkKinds = true;
+      expect((await put([linked(ORG)], 'v1')).status).toBe(200);
+      expect(lastAllow).toBe(true);
+    });
+
+    it('turning the flag on takes effect on the next request with no restart', async () => {
+      cfg().linkKinds = false;
+      expect((await put([linked(ORG)])).status).toBe(400);
+      cfg().linkKinds = true;
+      expect((await put([linked(ORG)])).status).toBe(200);
+    });
+  });
+
+  describe('existence per kind on PUT (flag on)', () => {
+    beforeEach(() => { cfg().linkKinds = true; });
+
+    it('an organization that exists saves; an unknown one is 400 naming entries[i].link.id', async () => {
+      expect((await put([linked(ORG)])).status).toBe(200);
+      const r = await put([linked({ kind: 'organization', id: 'org-999' })], 'v1');
+      expect(r.status).toBe(400);
+      expect(r.body.field).toBe('entries[0].link.id');
+    });
+
+    it('vocabulary: term:<canonical_form> must exist in the standardized dictionary', async () => {
+      expect((await put([linked({ kind: 'vocabulary', id: 'term:accountability_algorithmic' })])).status).toBe(200);
+      const r = await put([linked({ kind: 'vocabulary', id: 'term:no_such_term' })], 'v1');
+      expect(r.status).toBe(400);
+      expect(r.body.field).toBe('entries[0].link.id');
+    });
+
+    it('lineage: the exact key saves; a case or spelling variant and a prototype key are 400 (own property, no fuzzy match)', async () => {
+      expect((await put([linked({ kind: 'lineage', id: 'AI Alignment research' })])).status).toBe(200);
+      for (const id of ['ai alignment research', 'AI Alignment Research', 'AI Alignment research ', 'constructor', '__proto__', 'toString']) {
+        const r = await put([linked({ kind: 'lineage', id })], 'v1');
+        expect(r.status, id).toBe(400);
+        expect(r.body.field, id).toBe('entries[0].link.id');
+      }
+    });
+
+    it('an entity link is checked with the existing rule: only an approved entity', async () => {
+      entities['ent-9'] = 'proposed';
+      const r = await put([linked({ kind: 'entity', id: 'ent-9' }, { entity_ref: 'ent-9' })]);
+      expect(r.status).toBe(400);
+      expect(r.body.field).toBe('entries[0].entity_ref');
+    });
+
+    it('a registry that will not load is 503 GLOSSARY_UNAVAILABLE (fail closed), never "does not exist", and nothing is written', async () => {
+      linkData.failing.add('organization');
+      const r = await put([linked(ORG)]);
+      expect(r.status).toBe(503);
+      expect(r.body.code).toBe('GLOSSARY_UNAVAILABLE');
+      expect(writes).toBe(0);
+      linkData.failing.delete('organization');
+      linkData.lineage = null; // a missing lineage file is unavailable too
+      _resetLinkRegistryCacheForTest();
+      expect((await put([linked({ kind: 'lineage', id: 'AI Alignment research' })])).status).toBe(503);
+    });
+
+    it('only the kinds the entries use are loaded: an org link does not need the dictionary', async () => {
+      linkData.failing.add('vocabulary');
+      expect((await put([linked(ORG)])).status).toBe(200);
+    });
+  });
+
+  describe('added_to_registry is set only by the desktop (v1: no web registry creation)', () => {
+    beforeEach(() => { cfg().linkKinds = true; });
+
+    it('a web write that claims it is 400 naming the field', async () => {
+      const r = await put([linked(ORG, { added_to_registry: 'organization' })]);
+      expect(r.status).toBe(400);
+      expect(r.body.field).toBe('entries[0].added_to_registry');
+    });
+
+    it('an entry that already has it keeps it unchanged; changing or adding it elsewhere is 400', async () => {
+      stored = { version: 'v7', glossary: { schema_version: 1, debate_id: 'd1', entries: [{ ...linked(ORG, { added_to_registry: 'organization' }), updated_at: FIXED_NOW.toISOString() } as never] } };
+      nextVersion = 8;
+      expect((await put([linked(ORG, { added_to_registry: 'organization' })], 'v7')).status).toBe(200);
+      const other = await put([linked(ORG, { added_to_registry: 'organization' }), linked({ kind: 'organization', id: 'org-014' }, { id: 'g-other', term: 'other', added_to_registry: 'organization' })], 'v8');
+      expect(other.status).toBe(400);
+      expect(other.body.field).toBe('entries[1].added_to_registry');
+    });
+
+    it('term_kind (a label on an unlinked text term) is accepted as written', async () => {
+      const r = await put([entry({ term_kind: 'organization' })]);
+      expect(r.status).toBe(200);
+      expect(r.body.glossary.entries[0].term_kind).toBe('organization');
+    });
+  });
+
+  describe('resolved cards on GET /api/debates/:id/glossary', () => {
+    const storeWith = (entries: unknown[]) => { stored = { version: 'v3', glossary: { schema_version: 1, debate_id: 'd1', entries: entries as never } }; };
+    const get = () => call('GET', '/api/debates/d1/glossary');
+
+    it('a linked entry carries its card next to it, for an admin and for a non-admin alike; an unlinked entry carries none', async () => {
+      storeWith([
+        { ...linked(ORG), updated_at: 'x', approved_by: 'github:admin-1' },
+        { ...linked({ kind: 'vocabulary', id: 'term:accountability_algorithmic' }, { id: 'g-v', term: 'accountability' }), updated_at: 'x' },
+        { ...linked({ kind: 'lineage', id: 'AI Alignment research' }, { id: 'g-l', term: 'alignment' }), updated_at: 'x' },
+        { ...entry(), updated_at: 'x' },
+      ]);
+      for (const admin of [true, false]) {
+        h.admin = admin;
+        const r = await get();
+        const [org, voc, lin, plain] = r.body.glossary.entries;
+        expect(org.card).toMatchObject({ kind: 'organization', id: 'org-014', found: true, label: 'National Institute of Standards and Technology' });
+        expect(voc.card).toMatchObject({ kind: 'vocabulary', found: true, label: 'Algorithmic accountability', summary: 'Answerability for what a system does.' });
+        expect(lin.card).toMatchObject({ kind: 'lineage', id: 'AI Alignment research', found: true });
+        expect(plain.card).toBeUndefined();
+      }
+    });
+
+    it('a card never carries a registry record\'s internal fields (positive allowlist)', async () => {
+      storeWith([{ ...linked(ORG), updated_at: 'x' }, { ...linked({ kind: 'vocabulary', id: 'term:accountability_algorithmic' }, { id: 'g-v', term: 'a' }), updated_at: 'x' }]);
+      h.admin = false;
+      const text = JSON.stringify((await get()).body);
+      expect(text).not.toContain('SECRET-ORG-NOTE');
+      expect(text).not.toContain('SECRET-TERM-STATE');
+      expect(text).not.toContain('internal_notes');
+      expect(text).not.toContain('review_state');
+    });
+
+    it('LEAK TEST: a record carrying extra internal fields returns ONLY the allowlisted card fields, for every kind (t/1621, Security t/1626)', async () => {
+      const secret = (kind: string) => ({ internal_notes: 'SECRET-' + kind, review_state: 'SECRET-' + kind, provenance: 'SECRET-' + kind, approved_by: 'SECRET-' + kind, embedding: [0.1, 0.2], created_by: 'SECRET-' + kind });
+      linkData.entities = new Map([['ent-5', { id: 'ent-5', name: 'Acme', entity_type: 'organization', description: 'An entity.', status: 'approved', aliases: ['SECRET-alias'], ...secret('entity') }]]);
+      linkData.orgs = [{ id: 'org-014', name: 'NIST', short_name: 'NIST', type: 'government', description: 'US standards body.', ...secret('org') }];
+      linkData.terms = [{ canonical_form: 'accountability_algorithmic', display_form: 'Algorithmic accountability', definition: 'Answerability.', ...secret('term') }];
+      (linkData.lineage as { mapping: Record<string, unknown> }).mapping['AI Alignment research'] = { l1: 'c1', l2: 'c2', ...secret('lineage') };
+      storeWith([
+        { ...linked({ kind: 'entity', id: 'ent-5' }, { entity_ref: 'ent-5' }), updated_at: 'x' },
+        { ...linked(ORG, { id: 'g-o', term: 'o' }), updated_at: 'x' },
+        { ...linked({ kind: 'vocabulary', id: 'term:accountability_algorithmic' }, { id: 'g-v', term: 'v' }), updated_at: 'x' },
+        { ...linked({ kind: 'lineage', id: 'AI Alignment research' }, { id: 'g-l', term: 'l' }), updated_at: 'x' },
+      ]);
+      const allowed: Record<string, string[]> = { entity: ['name', 'entity_type', 'description'], organization: ['name', 'short_name', 'type', 'description'], vocabulary: ['canonical_form', 'display_form', 'definition'], lineage: ['name', 'l1_label', 'l2_label'] };
+      for (const admin of [true, false]) {
+        h.admin = admin;
+        const r = await get();
+        for (const e of r.body.glossary.entries) {
+          expect(e.card.found, e.card.kind).toBe(true);
+          const keys = Object.keys(e.card.fields ?? {});
+          expect(keys.length, e.card.kind).toBeGreaterThan(0);
+          for (const k of keys) expect(allowed[e.card.kind], `${e.card.kind} card carries ${k}`).toContain(k);
+        }
+        const text = JSON.stringify(r.body);
+        expect(text).not.toContain('SECRET-');
+        for (const field of ['internal_notes', 'review_state', 'provenance', 'embedding', 'created_by']) expect(text).not.toContain(field);
+      }
+    });
+
+    it('an unresolved link, and a link whose registry is down, answer 200 with found:false and a WARN, never an error', async () => {
+      storeWith([{ ...linked({ kind: 'organization', id: 'org-999' }), updated_at: 'x' }, { ...linked({ kind: 'vocabulary', id: 'term:accountability_algorithmic' }, { id: 'g-v', term: 'a' }), updated_at: 'x' }]);
+      linkData.failing.add('vocabulary');
+      warnMock.mockClear();
+      const r = await get();
+      expect(r.status).toBe(200);
+      expect(r.body.glossary.entries[0].card).toMatchObject({ found: false, id: 'org-999' });
+      expect(r.body.glossary.entries[1].card).toMatchObject({ found: false });
+      expect(warnMock.mock.calls.some((c) => String(c[1] ?? c[0]?.msg ?? JSON.stringify(c)).includes('org-999') || JSON.stringify(c).includes('org-999'))).toBe(true);
+    });
+
+    it('the WARN for a broken ref is throttled: the same ref twice in a minute logs once', async () => {
+      storeWith([{ ...linked({ kind: 'organization', id: 'org-999' }), updated_at: 'x' }]);
+      warnMock.mockClear();
+      await get(); await get();
+      const lines = warnMock.mock.calls.filter((c) => JSON.stringify(c).includes('org-999'));
+      expect(lines).toHaveLength(1);
+    });
+
+    it('an older entry with only entity_ref still resolves to an entity card', async () => {
+      storeWith([{ ...entry({ id: 'g-old', term: 'old', aliases: [], kind: 'entity', definition: undefined, entity_ref: 'ent-1' }), updated_at: 'x' }]);
+      const r = await get();
+      expect(r.body.glossary.entries[0].card).toMatchObject({ kind: 'entity', id: 'ent-1' });
+    });
+
+    it('the non-admin projection still drops approved_by and file-level audit fields, and keeps link, term_kind and added_to_registry', async () => {
+      storeWith([{ ...linked(ORG, { added_to_registry: 'organization' }), updated_at: 'x', approved_by: 'github:admin-1' }]);
+      (stored!.glossary as unknown as Record<string, unknown>).updated_by = 'github:admin-1';
+      h.admin = false;
+      const r = await get();
+      const e = r.body.glossary.entries[0];
+      expect(e.approved_by).toBeUndefined();
+      expect(r.body.glossary.updated_by).toBeUndefined();
+      expect(e.link).toEqual(ORG);
+      expect(e.added_to_registry).toBe('organization');
+    });
   });
 });
 

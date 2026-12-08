@@ -21,6 +21,7 @@ export const GLOSSARY_MAX_BODY_BYTES = GLOSSARY_MAX_BYTES;
 const CLIENT_KEYS: ReadonlySet<string> = new Set([
   'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin', 'drafted_by_ai', 'source_turns', 'first_turn',
   'suppressed', 'model', 'prompt_version', 'approved_by', 'updated_at',
+  'link', 'term_kind', 'added_to_registry', // t/1616: the typed link, the kind label of an unlinked term, the registry-add marker
 ]);
 
 export interface GlossaryProblem { field: string; message: string }
@@ -80,7 +81,7 @@ export function validateGlossaryEntries(raw: unknown, transcriptLength: number):
   }
   // The client need not send aliases or updated_at: the route stamps them. The shared validator wants both.
   const filled = raw.map((e) => ({ aliases: [], updated_at: new Date(0).toISOString(), ...(e as Obj) }));
-  const checked = validateDebateGlossary({ schema_version: 1, debate_id: 'put', entries: filled }, { transcriptLength });
+  const checked = validateDebateGlossary({ schema_version: 1, debate_id: 'put', entries: filled }, { transcriptLength, allowNonEntityLinks: true }); // the flag is enforced by checkGlossaryLinks (a clear link_kinds_disabled code)
   if (!checked.ok) {
     const first = checked.issues[0];
     return bad(first.field, first.message);

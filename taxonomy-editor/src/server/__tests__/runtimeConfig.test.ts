@@ -296,9 +296,9 @@ describe('REST-endpoint support — file round-trip (t/927)', () => {
     expect(diffFromDefaults()).toEqual([{ path: 'resilience.circuitThreshold', current: 9, default: 5 }]);
   });
 
-  it('getClientConfig exposes only resilience + flightRecorder subset + analytics + debate + pollGate + home (AC#5, t/1489)', () => {
+  it('getClientConfig exposes only resilience + flightRecorder subset + analytics + debate + pollGate + home + glossaryLinkKinds (AC#5, t/1489, t/1621)', () => {
     const client = getClientConfig();
-    expect(Object.keys(client).sort()).toEqual(['analytics', 'debate', 'flightRecorder', 'home', 'pollGate', 'resilience']);
+    expect(Object.keys(client).sort()).toEqual(['analytics', 'debate', 'flightRecorder', 'glossaryLinkKinds', 'home', 'pollGate', 'resilience']);
     expect(Object.keys(client.flightRecorder).sort()).toEqual(['dumpWindowMs', 'maxDumpsPerWindow', 'minDumpIntervalMs']);
     expect(Object.keys(client.analytics)).toEqual(['bufferRequeueLimit', 'IDLE_TIMEOUT_MS', 'MAX_ENGAGED_MS', 'ENGAGED_MIN_MS', 'MIN_VISIT_MS', 'PULSE_THROTTLE_MS', 'IDLE_GRACE_MS', 'CREDIT_WINDOW_MS']);
     expect(client.resilience.circuitThreshold).toBe(5);

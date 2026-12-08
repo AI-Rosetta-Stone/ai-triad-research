@@ -40,7 +40,8 @@ vi.mock('../storage/fileIO.js', () => ({
   readEntityRegistry: async () => new Map([['ent-1', { status: 'approved' }], ['ent-2', { status: 'proposed' }]]),
 }));
 
-import { registerCommunityGlossaryRoutes } from '../routes/communityGlossary.js';
+import { registerCommunityGlossaryRoutes, type CommunityGlossaryPutDeps } from '../routes/communityGlossary.js';
+import { _resetLinkRegistryCacheForTest } from '../ai/linkRegistries.js';
 import type { ServerCtx } from '../routes/context.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
@@ -48,10 +49,11 @@ const handlers: { method: string; re: RegExp; h: Handler }[] = [];
 const reg = (method: string) => (p: string, fn: Handler) => handlers.push({ method, re: new RegExp(`^${p.replace(/:[^/]+/g, '[^/]+')}$`), h: fn });
 const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: vi.fn(), del: vi.fn() };
 
+const putDeps: CommunityGlossaryPutDeps = {}; // read per request, so a test sets the readers and the flag here
 let server: http.Server;
 let base: string;
 beforeAll(async () => {
-  registerCommunityGlossaryRoutes(router as never, {} as ServerCtx);
+  registerCommunityGlossaryRoutes(router as never, {} as ServerCtx, putDeps);
   server = http.createServer((req, res) => {
     const path = new URL(req.url!, 'http://x').pathname;
     const m = handlers.find((x) => x.method === req.method && x.re.test(path));
@@ -66,7 +68,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(() => new Promise<void>((r) => { server.close(() => r()); }));
-beforeEach(() => { files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; recordMock.mockClear(); });
+beforeEach(() => { _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; recordMock.mockClear(); });
 
 const ENTRY = { id: 'g-ladder', term: 'ladder', aliases: [], kind: 'text', definition: 'A rung-by-rung escalation.', origin: 'admin', source_turns: [1], updated_at: '2026-12-07T00:00:00Z' };
 const put = (id: string, body: unknown) => fetch(`${base}/api/community/debates/${id}/glossary`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -134,5 +136,53 @@ describe('PUT /api/community/debates/:id/glossary (t/1563)', () => {
     expect(res.status).toBe(500);
     expect(await res.text()).not.toContain('secret-internal-detail');
     expect(recordMock).toHaveBeenCalled();
+  });
+});
+
+describe('PUT: the shared link rules (TaxonomyServer checkGlossaryLinks, t/1624)', () => {
+  const ORG_LINK = { id: 'g-nist', term: 'nist', aliases: [], kind: 'entity', link: { kind: 'organization', id: 'org-014' }, origin: 'admin', source_turns: [], updated_at: '2026-12-07T00:00:00Z' };
+  const readers = (over: Record<string, () => Promise<unknown>> = {}) => ({
+    entities: async () => new Map(),
+    organizations: async () => [{ id: 'org-014', name: 'NIST', status: 'active' }],
+    terms: async () => [],
+    lineage: async () => ({ mapping: {} }),
+    ...over,
+  }) as never;
+
+  it('refuses a non-entity link while GLOSSARY_LINK_KINDS is off, with code link_kinds_disabled, and writes nothing', async () => {
+    putDeps.readers = readers(); putDeps.linkKindsEnabled = false;
+    const res = await put('deb-1', { baseVersion: null, entries: [ORG_LINK] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { code: string }).code).toBe('link_kinds_disabled');
+    expect(fileFor('deb-1')).toBeUndefined();
+  });
+
+  it('with the flag on, a link to an existing organization is saved', async () => {
+    putDeps.readers = readers(); putDeps.linkKindsEnabled = true;
+    const res = await put('deb-1', { baseVersion: null, entries: [ORG_LINK] });
+    expect(res.status).toBe(200);
+    expect(JSON.parse(fileFor('deb-1')!).entries[0].link).toEqual({ kind: 'organization', id: 'org-014' });
+  });
+
+  it('with the flag on, a link to an organization that is not in the registry is a 400 naming the link, and nothing is written', async () => {
+    putDeps.readers = readers(); putDeps.linkKindsEnabled = true;
+    const res = await put('deb-1', { baseVersion: null, entries: [{ ...ORG_LINK, link: { kind: 'organization', id: 'org-999' } }] });
+    expect(res.status).toBe(400);
+    expect((await res.json() as { field: string }).field).toMatch(/entries\[0\]/);
+    expect(fileFor('deb-1')).toBeUndefined();
+  });
+
+  it('fails CLOSED: a registry that will not load is a 503 with Retry-After, never "does not exist", and nothing is written', async () => {
+    putDeps.readers = readers({ organizations: async () => { throw new Error('registry down'); } }); putDeps.linkKindsEnabled = true;
+    const res = await put('deb-1', { baseVersion: null, entries: [ORG_LINK] });
+    expect(res.status).toBe(503);
+    expect(res.headers.get('retry-after')).toBe('60');
+    expect(await res.text()).not.toContain('registry down');
+    expect(fileFor('deb-1')).toBeUndefined();
+  });
+
+  it('a plain text entry needs no registry at all (the readers are never touched)', async () => {
+    putDeps.readers = readers({ organizations: async () => { throw new Error('must not be called'); } }); putDeps.linkKindsEnabled = false;
+    expect((await put('deb-1', { baseVersion: null, entries: [ENTRY] })).status).toBe(200);
   });
 });

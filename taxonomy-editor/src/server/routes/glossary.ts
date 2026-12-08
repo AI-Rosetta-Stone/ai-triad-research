@@ -28,6 +28,10 @@ import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { log } from '../logger.js';
 import { debateStoreGlossary, GLOSSARY_OPERATOR_ACTOR } from './glossaryStoreAdapter.js';
 import { draftViaSharedPass } from '../ai/glossaryDraftPass.js';
+import { entryLink, resolveLinkCard } from '../../../../lib/debate/glossaryLinks.js';
+import { loadServerRegistries, productionLinkRegistryReaders, type LinkRegistryReaders } from '../ai/linkRegistries.js';
+import { cardsFor } from '../ai/linkCards.js';
+import type { LinkKind } from '../../../../lib/linkTargets/types.js';
 import * as fileIO from '../storage/fileIO.js';
 import {
   validateGlossaryEntries, publicGlossaryEntry, definitionProblem, termProblem, GLOSSARY_MAX_BODY_BYTES, GLOSSARY_MAX_SOURCE_TURNS,
@@ -39,7 +43,7 @@ const DEBATE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 /** What ServerStorage's (dir, id) glossary helper (t/1528) must offer; `version` is the opaque value baseVersion carries. */
 export interface GlossaryStore {
   read(debateId: string, forAdmin: boolean): Promise<{ glossary: DebateGlossary; version: string } | null>;
-  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number): Promise<{ ok: true; version: string; glossary: DebateGlossary } | { ok: false; reason: 'conflict' }>;
+  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number, allowNonEntityLinks?: boolean): Promise<{ ok: true; version: string; glossary: DebateGlossary } | { ok: false; reason: 'conflict' }>;
 }
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
@@ -58,6 +62,8 @@ export interface GlossaryRouteDeps {
   entityState?: (ref: string) => Promise<EntityState | null>;
   draftTerm?: (args: GlossaryDraftArgs) => Promise<GlossaryDraftResult>;
   rankSimilar?: (q: string) => Promise<SimilarEntitiesResult>;
+  /** The registry readers behind link existence checks and cards (t/1621); the storage-backend readers by default. */
+  linkReaders?: LinkRegistryReaders;
   /** What a draft costs, priced from the model registry at call time. */
   draftPrice?: GlossaryPrice;
   now?: () => Date;
@@ -83,7 +89,7 @@ async function defaultEntityState(ref: string): Promise<EntityState | null> {
 }
 
 /** 403 for a hosted anonymous caller, in the shape of the gate's anon_route_blocked, written by the handler itself. */
-function refuseAnonymous(res: ServerResponse): boolean {
+export function refuseAnonymous(res: ServerResponse): boolean {
   if (!isHostedAnonymousRequest()) return false;
   res.writeHead(403, { 'Content-Type': 'application/json', 'X-Auth-Reason': 'anon_route_blocked' });
   res.end(JSON.stringify({ error: 'Sign in required', reason: 'anon_route_blocked', detail: 'The debate glossary editor is for signed-in administrators.' }));
@@ -117,6 +123,13 @@ function validId(req: IncomingMessage, res: ServerResponse): string | null {
   return id;
 }
 
+/** The projected glossary with a resolved card beside each linked entry (t/1621, HLD §5). The cards come from Debate Engine's allowlisted resolver, so they are public data for admin and non-admin alike. */
+async function withCards(projected: unknown, readers: LinkRegistryReaders): Promise<unknown> {
+  const g = projected as { entries?: DebateGlossaryEntry[] };
+  if (!Array.isArray(g.entries)) return projected;
+  return { ...g, entries: await cardsFor(g.entries, readers) };
+}
+
 /** What a reader is allowed to see of the stored glossary: everything for an admin, the public field allowlist for others. */
 function projectFor(glossary: DebateGlossary, admin: boolean): unknown {
   // An allowlist for the file as well as the entries: file-level audit fields (updated_by, _saveVersion) never reach a non-admin, even if a store forgot to strip them.
@@ -135,14 +148,64 @@ function countChanges(previous: DebateGlossaryEntry[], written: DebateGlossaryEn
   return { added, changed, removed: previous.filter((e) => !kept.has(e.id)).length };
 }
 
-async function checkEntityRefs(entries: DebateGlossaryEntry[], entityState: NonNullable<GlossaryRouteDeps['entityState']>): Promise<{ field: string; message: string } | null> {
+/** A refusal of one entry, for a 400. `code` names the reason when the client should branch on it. */
+export interface GlossaryLinkProblem { field: string; message: string; code?: string }
+
+export interface GlossaryLinkDeps {
+  /** The registry state of an entity ref (existing rule: only an approved entity may be linked). */
+  entityState: NonNullable<GlossaryRouteDeps['entityState']>;
+  readers?: LinkRegistryReaders;
+  /** glossary.linkKinds; defaults to the live runtime config, read per request (GLOSSARY_LINK_KINDS, t/1616 HLD §10.1). */
+  linkKindsEnabled?: boolean;
+  /** The entries as stored now, so a client cannot claim an `added_to_registry` the desktop did not set. */
+  previous?: readonly DebateGlossaryEntry[];
+}
+
+/**
+ * The ONE implementation of the glossary link rules on a write (t/1621, TL p/16#868): Community's admin PUT calls it too.
+ * (1) GLOSSARY_LINK_KINDS, read per request: a link to an organization, vocabulary term or lineage item is refused with code
+ * link_kinds_disabled while it is off (an entity link, with or without `link`, is always fine). (2) Existence per kind: an entity
+ * must be approved; the other kinds must resolve in their registry (lineage by exact key). (3) `added_to_registry` is set only by the
+ * desktop when it creates a registry item (v1: no web creation), so the web write may carry it only unchanged from the stored entry.
+ * Fails CLOSED: a registry that will not load throws glossaryUnavailable (503), never "does not exist".
+ */
+export async function checkGlossaryLinks(entries: readonly DebateGlossaryEntry[], deps: GlossaryLinkDeps): Promise<GlossaryLinkProblem | null> {
+  const enabled = deps.linkKindsEnabled ?? getConfig().glossary.linkKinds;
+  const stored = new Map((deps.previous ?? []).map((e) => [e.id, e]));
+  const needed = new Set<LinkKind>();
   for (let i = 0; i < entries.length; i++) {
-    const e = entries[i];
-    if (e.kind !== 'entity') continue;
-    const ref = e.entity_ref as string;
-    const parsed = parseEntityRef(ref);
-    const state = parsed?.kind === 'entity' ? await entityState(ref) : null;
-    if (state !== 'approved') return { field: `entries[${i}].entity_ref`, message: state === null ? 'does not name an entity in the registry' : `names an entity that is ${state}, not approved` };
+    const problem = await entryProblem(entries[i], i, enabled, stored, deps);
+    if (problem) return problem;
+    const link = entryLink(entries[i]);
+    if (link && link.kind !== 'entity') needed.add(link.kind);
+  }
+  return needed.size === 0 ? null : unresolvedLink(entries, needed, deps);
+}
+
+/** The rules that need no registry load: the registry-add marker, the flag, and the entity check (an approved entity only). */
+async function entryProblem(e: DebateGlossaryEntry, i: number, enabled: boolean, stored: Map<string, DebateGlossaryEntry>, deps: GlossaryLinkDeps): Promise<GlossaryLinkProblem | null> {
+  if (e.added_to_registry !== undefined && stored.get(e.id)?.added_to_registry !== e.added_to_registry) {
+    return { field: `entries[${i}].added_to_registry`, message: 'can only be set when the desktop adds the item to a registry' };
+  }
+  const link = entryLink(e);
+  if (!link) return null;
+  if (link.kind !== 'entity') {
+    return enabled ? null : { field: `entries[${i}].link.kind`, message: 'links to organizations, vocabulary terms and lineage items are not enabled yet', code: 'link_kinds_disabled' };
+  }
+  const parsed = parseEntityRef(link.id);
+  const state = parsed?.kind === 'entity' ? await deps.entityState(link.id) : null;
+  if (state === 'approved') return null;
+  return { field: e.entity_ref ? `entries[${i}].entity_ref` : `entries[${i}].link.id`, message: state === null ? 'does not name an entity in the registry' : `names an entity that is ${state}, not approved` };
+}
+
+/** The non-entity links must resolve in their registry. A registry that will not load is a 503 (fail closed), never "does not exist". */
+async function unresolvedLink(entries: readonly DebateGlossaryEntry[], needed: Set<LinkKind>, deps: GlossaryLinkDeps): Promise<GlossaryLinkProblem | null> {
+  const loaded = await loadServerRegistries(deps.readers ?? productionLinkRegistryReaders(), [...needed]);
+  const down = Object.keys(loaded.failed)[0];
+  if (down) throw Object.assign(new Error(`The ${down} registry could not be loaded`), { glossaryUnavailable: 'The link registry' });
+  for (let i = 0; i < entries.length; i++) {
+    const link = entryLink(entries[i]);
+    if (link && link.kind !== 'entity' && !resolveLinkCard(link, loaded.lookups).found) return { field: `entries[${i}].link.id`, message: `does not name a ${link.kind} in the registry` };
   }
   return null;
 }
@@ -157,6 +220,7 @@ function resolveDeps(deps: GlossaryRouteDeps): Deps {
     draftTerm: deps.draftTerm ?? draftViaSharedPass, // Debate Engine's draftGlossaryTerm (t/1527), through generateTextByUsage('synthesis.glossary')
     rankSimilar: deps.rankSimilar ?? ((q: string) => rankEntitiesForTerm(q, productionSimilarityDeps())), // t/1537's ranker over the registry and entity_embeddings.json
     draftPrice: deps.draftPrice ?? glossaryPriceFrom(productionPriceSources()),
+    linkReaders: deps.linkReaders ?? productionLinkRegistryReaders(),
     now: deps.now ?? (() => new Date()),
   };
 }
@@ -176,13 +240,13 @@ function readPutPayload(res: ServerResponse, body: unknown): PutPayload | null {
 }
 
 /** The entries that passed the validator and the entity-ref check, or null after the 400/404 has been written. */
-async function checkedEntries(res: ServerResponse, d: Deps, id: string, payload: PutPayload): Promise<DebateGlossaryEntry[] | null> {
+async function checkedEntries(res: ServerResponse, d: Deps, id: string, payload: PutPayload, previous: readonly DebateGlossaryEntry[], linkKindsEnabled: boolean): Promise<DebateGlossaryEntry[] | null> {
   const turns = await d.transcriptLength(id);
   if (turns === null) { error(res, 'Debate not found', 404); return null; }
   const checked = validateGlossaryEntries(payload.entries, turns);
   if (!checked.ok) return bodyError(res, `${checked.problem.field} ${checked.problem.message}`, checked.problem.field);
-  const badRef = await checkEntityRefs(checked.entries, d.entityState);
-  if (badRef) return bodyError(res, `${badRef.field} ${badRef.message}`, badRef.field);
+  const badLink = await checkGlossaryLinks(checked.entries, { entityState: d.entityState, readers: d.linkReaders, previous, linkKindsEnabled });
+  if (badLink) { error(res, `${badLink.field} ${badLink.message}`, 400, undefined, { field: badLink.field, ...(badLink.code ? { code: badLink.code } : {}) }); return null; }
   return checked.entries;
 }
 
@@ -193,11 +257,13 @@ async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, b
   const payload = id === null ? null : readPutPayload(res, body);
   if (id === null || payload === null) return;
   try {
-    const entries = await checkedEntries(res, d, id, payload);
-    if (entries === null) return;
+    // glossary.linkKinds is read ONCE per request: the same value drives the route's check and the store's validator (t/1641).
+    const linkKinds = getConfig().glossary.linkKinds;
     const existing = await d.store.read(id, true);
+    const entries = await checkedEntries(res, d, id, payload, existing?.glossary.entries ?? [], linkKinds);
+    if (entries === null) return;
     // The STORE stamps approved_by/updated_at (glossaryFile.stampAudit, the one stamp, which Community's PUT shares); the route passes the checked entries on untouched.
-    const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries }, payload.baseVersion);
+    const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries }, payload.baseVersion, undefined, linkKinds);
     if (!written.ok) { error(res, 'The glossary changed since you loaded it; reload and apply your edit again', 409, undefined, { code: 'version_conflict' }); return; }
     const { added, changed, removed } = countChanges(existing?.glossary.entries ?? [], written.glossary.entries);
     log.api.info({ component: 'glossary', op: 'put', debateId: id.slice(0, 64), entries: written.glossary.entries.length, added, changed, removed }, 'Glossary saved by an admin');
@@ -216,7 +282,7 @@ async function getGlossary(d: Deps, req: IncomingMessage, res: ServerResponse): 
     const admin = isAuthDisabledMode() || isAdmin();
     const stored = await d.store.read(id, admin);
     res.setHeader('Cache-Control', 'no-store');
-    json(res, stored ? { glossary: projectFor(stored.glossary, admin), version: stored.version } : { glossary: null, version: null });
+    json(res, stored ? { glossary: await withCards(projectFor(stored.glossary, admin), d.linkReaders), version: stored.version } : { glossary: null, version: null });
   } catch (err) {
     log.api.warn({ component: 'glossary', op: 'get', err: String(err).slice(0, 200) }, 'Glossary read failed');
     respondFailure(res, 'read', err);

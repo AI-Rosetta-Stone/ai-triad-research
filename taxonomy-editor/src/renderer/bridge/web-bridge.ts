@@ -5,7 +5,7 @@
  * Web bridge — implements AppAPI via REST and WebSocket calls to the server when run in a browser served by the container. All renderer HTTP calls must route through this bridge — never a bare `fetch()` — except `analyticsEmitter.ts` (sendBeacon telemetry), `flightRecorderInit.ts` (must work when the bridge is broken), `trace.ts` (low-level perf tracing), `dumpToast.ts` (error dump upload), `healthProbe.ts` (bypasses retry/circuit-breaker), and `components/PublicPovView.tsx` (public read-only view; session-recovery would mint an anonymous session, violating the no-session invariant, t/1790, TL t/1787#2).
  * Centralizes timeout, retry, error normalization, and 429/503 handling (t/4763, moved from taxonomy-editor/AGENTS.md).
  */
-import { fromCommunityGlossaryResponse, saveGlossaryOverWeb, type CommunityGlossaryResponse } from './communityGlossary';
+import { webGlossaryMethods } from './webGlossary';
 import type { AppAPI, SourceDocumentResolution, DebateDelta, UserPreferences, BriefExportJobView, BriefExportRecord, StartInquiryRequest, InquiryStatusResponse, InquiryResultSummary, InquiryResult, RefreshModelsResponse, DebateGlossary } from './types';
 import { pullDataUpdatesRest } from './dataUpdatesPull'; import { sessionForUpload, deltaForUpload } from './anonUpload'; // t/725
 import { submitAskToCommunityRest } from './communityAskSubmit';
@@ -747,6 +747,7 @@ if (import.meta.hot) {
 
 // ── The bridge ──
 
+const glossaryApi = webGlossaryMethods({ get, put, post });
 const rawApi: AppAPI = {
   // User preferences
   getPreferences: () => get<UserPreferences | null>('/api/preferences').catch(() => null),
@@ -1011,15 +1012,13 @@ const rawApi: AppAPI = {
   deleteDebateSession: (id) => del(`/api/debates/${encodeURIComponent(id)}`).then(() => {}),
   loadDebateComments: (id) => get(`/api/debates/${encodeURIComponent(id)}/comments`),
   saveDebateComments: (id, data) => put(`/api/debates/${encodeURIComponent(id)}/comments`, data).then(() => {}),
-  loadDebateGlossary: async (id, opts) => {
-    const base = `/api/${opts?.community ? 'community/debates' : 'debates'}/${encodeURIComponent(id)}/glossary`;
-    if (opts?.community) return fromCommunityGlossaryResponse(id, await get<CommunityGlossaryResponse>(base)); // its own shape (communityGlossary.ts)
-    const res = await get<{ glossary: DebateGlossary | null; version: string | null }>(base);
-    return { glossary: res.glossary ?? { schema_version: 1, debate_id: id, entries: [] }, version: res.version ?? '' };
-  },
-  saveDebateGlossary: (id, glossary, baseVersion, opts) => saveGlossaryOverWeb(put, id, glossary, baseVersion, opts?.community === true),
-  draftGlossaryTerm: ({ debateId, ...body }) => post(`/api/debates/${encodeURIComponent(debateId)}/glossary/draft`, body),
-  findSimilarEntities: (term) => get(`/api/entities/similar?q=${encodeURIComponent(term)}`),
+  // t/1623: the glossary methods live in webGlossary.ts (this file is at its max-lines ceiling); named here so the AppAPI completeness guard sees them.
+  loadDebateGlossary: (id, opts) => glossaryApi.loadDebateGlossary(id, opts),
+  saveDebateGlossary: (id, glossary, baseVersion, opts) => glossaryApi.saveDebateGlossary(id, glossary, baseVersion, opts),
+  draftGlossaryTerm: (req) => glossaryApi.draftGlossaryTerm(req),
+  findSimilarEntities: (term) => glossaryApi.findSimilarEntities(term),
+  searchLinkTargets: (req) => glossaryApi.searchLinkTargets(req),
+  getGlossaryLinkCapabilities: () => glossaryApi.getGlossaryLinkCapabilities(),
   // Inquiry (t/3582) — client of routes/inquiry.ts (t/3581); idempotency key rides a header, never the body.
   startInquiry: (request: StartInquiryRequest, idempotencyKey?: string) => post<{ jobId: string }>('/api/inquiry', request, undefined, idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : undefined),
   getInquiry: (jobId: string) => get<InquiryStatusResponse>(`/api/inquiry/${encodeURIComponent(jobId)}`),

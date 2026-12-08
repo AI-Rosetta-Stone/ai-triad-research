@@ -16,7 +16,8 @@ const bridge = {
   loadDebateGlossary: vi.fn(),
   saveDebateGlossary: vi.fn(),
   draftGlossaryDefinition: vi.fn(),
-  findSimilarEntities: vi.fn(),
+  searchLinkTargets: vi.fn(),
+  getLinkCapabilities: vi.fn(),
   entityName: vi.fn(),
 };
 vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
@@ -30,7 +31,8 @@ const turnTexts = [{ turn: 30, text: 'the merged design is good' }, { turn: 35, 
 beforeEach(() => {
   Object.values(bridge).forEach(f => f.mockReset());
   bridge.loadDebateGlossary.mockResolvedValue({ admin: null, version: 'v3' });
-  bridge.findSimilarEntities.mockResolvedValue([]);
+  bridge.searchLinkTargets.mockResolvedValue({ groups: [], preselect: null });
+  bridge.getLinkCapabilities.mockResolvedValue({ nonEntityLinks: true, registryAdd: true });
 });
 
 function open(initialTerm: string, over: { existing?: DebateGlossaryEntry; generated?: DebateGlossaryEntry[] } = {}) {
@@ -51,12 +53,12 @@ describe('editorLogic', () => {
     expect(appearsInLine([])).toBe('');
   });
   it('validates term length, entity choice and the 60-word limit', () => {
-    const f = { term: 'x', aliases: [], choice: 'text' as const, entityRef: null, definition: 'one two', draftedByAi: false };
+    const f = { term: 'x', aliases: [], choice: 'text' as const, link: null, termKind: null, alsoAdd: false, addFields: { entityType: '' as const, orgType: '' as const, shortName: '', url: '', headquarters: '', founded: '' }, definition: 'one two', draftedByAi: false };
     expect(validateForm(f)).toBeNull();
     expect(validateForm({ ...f, term: ' ' })?.field).toBe('term');
     expect(validateForm({ ...f, definition: Array(61).fill('w').join(' ') })?.message).toBe('The limit is 60 words.');
     expect(validateForm({ ...f, definition: '' })?.field).toBe('definition');
-    expect(validateForm({ ...f, choice: 'entity' })?.field).toBe('entity');
+    expect(validateForm({ ...f, choice: 'link' })?.field).toBe('link');
     expect(wordTone(50)).toBe('muted'); expect(wordTone(51)).toBe('warn'); expect(wordTone(61)).toBe('danger');
   });
   it('maps save errors to the spec outcomes', () => {
@@ -66,7 +68,7 @@ describe('editorLogic', () => {
     expect(mapSaveError(new Error('boom')).message).toContain('Your text is still here');
   });
   it('keeps drafted_by_ai only for a draft, and gives unique ids', () => {
-    const base = { term: 'T', aliases: [], choice: 'text' as const, entityRef: null, definition: 'd', draftedByAi: false };
+    const base = { term: 'T', aliases: [], choice: 'text' as const, link: null, termKind: null, alsoAdd: false, addFields: { entityType: '' as const, orgType: '' as const, shortName: '', url: '', headquarters: '', founded: '' }, definition: 'd', draftedByAi: false };
     const o = { id: 'g-t', turns: [3], now: 'n' };
     expect(buildAdminEntry(base, o).drafted_by_ai).toBeUndefined();
     expect(buildAdminEntry({ ...base, draftedByAi: true }, o).drafted_by_ai).toBe(true);
@@ -87,20 +89,23 @@ describe('editorLogic', () => {
 
 describe('DefineTermDialog', () => {
   it('preselects the best entity and saves it as kind entity', async () => {
-    bridge.findSimilarEntities.mockResolvedValue([
-      { ref: 'ent-467', name: 'California Privacy Protection Agency', type: 'Organization', description: 'The state agency.', score: 0.91, best: true },
-      { ref: 'ent-9', name: 'Other', type: 'Organization', description: 'x', score: 0.7 },
-    ]);
+    bridge.searchLinkTargets.mockResolvedValue({
+      groups: [{ kind: 'entity', rows: [
+        { kind: 'entity', id: 'ent-467', label: 'California Privacy Protection Agency', matchReason: 'exact', entityType: 'institution', description: 'The state agency.' },
+        { kind: 'entity', id: 'ent-9', label: 'Other', matchReason: 'similar' },
+      ] }],
+      preselect: { kind: 'entity', id: 'ent-467' },
+    });
     bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v4' });
     const { onDone, onClose } = open('California Privacy Protection Agency');
-    const radio = await screen.findByRole('radio', { name: /California Privacy Protection Agency/ });
+    const radio = await screen.findByRole('radio', { name: /California Privacy Protection Agency, Entity/ });
     await waitFor(() => expect(radio).toBeChecked());
-    expect(screen.getByRole('radio', { name: 'Link to an existing entity' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Link to an existing item' })).toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     const [id, glossary, base] = bridge.saveDebateGlossary.mock.calls[0];
     expect(id).toBe('d1'); expect(base).toBe('v3');
-    expect(glossary.entries[0]).toMatchObject({ kind: 'entity', entity_ref: 'ent-467', origin: 'admin' });
+    expect(glossary.entries[0]).toMatchObject({ kind: 'entity', entity_ref: 'ent-467', link: { kind: 'entity', id: 'ent-467' }, origin: 'admin' });
     expect(onDone.mock.calls[0][0]).toContain('Defined');
   });
 
@@ -108,7 +113,7 @@ describe('DefineTermDialog', () => {
     bridge.draftGlossaryDefinition.mockResolvedValue({ definition: 'A shared plan.', source_turns: [22, 30], model: 'm', prompt_version: 'v1' });
     bridge.saveDebateGlossary.mockResolvedValue({ newVersion: 'v4' });
     const { onClose } = open('the merged design');
-    expect(await screen.findByText('No similar entity found.')).toBeInTheDocument();
+    expect(await screen.findByText('No match.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Write a definition instead' }));
     expect(screen.getByText('Appears in turns S31 and S36.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Draft with AI' }));
@@ -123,7 +128,7 @@ describe('DefineTermDialog', () => {
     const err = Object.assign(new Error('conflict'), { status: 409 });
     bridge.saveDebateGlossary.mockRejectedValueOnce(err);
     open('x term');
-    await screen.findByText('No similar entity found.');
+    await screen.findByText('No match.');
     await userEvent.click(screen.getByRole('button', { name: 'Write a definition instead' }));
     await userEvent.type(screen.getByLabelText('Definition'), 'my text');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
@@ -138,7 +143,7 @@ describe('DefineTermDialog', () => {
 
   it('renders the definition preview as text, never HTML', async () => {
     open('t');
-    await screen.findByText('No similar entity found.');
+    await screen.findByText('No match.');
     await userEvent.click(screen.getByRole('button', { name: 'Write a definition instead' }));
     await userEvent.type(screen.getByLabelText('Definition'), '<b>bold</b> **x**');
     const preview = screen.getByLabelText('Preview: this is what readers will see');
@@ -148,7 +153,7 @@ describe('DefineTermDialog', () => {
 
   it('blocks Save above 60 words and says why', async () => {
     open('t');
-    await screen.findByText('No similar entity found.');
+    await screen.findByText('No match.');
     await userEvent.click(screen.getByRole('button', { name: 'Write a definition instead' }));
     await userEvent.click(screen.getByLabelText('Definition'));
     await userEvent.paste(Array(61).fill('w').join(' '));
@@ -169,11 +174,11 @@ describe('DefineTermDialog', () => {
 
 describe('layout and names (Design t/1532#6)', () => {
   it('nests the candidate list under the Link radio, before the Write radio', async () => {
-    bridge.findSimilarEntities.mockResolvedValue([{ ref: 'ent-1', name: 'One', type: 'organization', description: 'd', score: 0.9, best: true }]);
+    bridge.searchLinkTargets.mockResolvedValue({ groups: [{ kind: 'organization', rows: [{ kind: 'organization', id: 'org-1', label: 'One', matchReason: 'exact' }] }], preselect: { kind: 'organization', id: 'org-1' } });
     open('One');
-    const group = await screen.findByRole('radiogroup', { name: 'Similar entities' });
+    const group = await screen.findByRole('radiogroup', { name: 'Link targets' });
     const nested = group.closest('.glossary-nested')!;
-    const link = screen.getByRole('radio', { name: 'Link to an existing entity' }).closest('label')!;
+    const link = screen.getByRole('radio', { name: 'Link to an existing item' }).closest('label')!;
     const write = screen.getByRole('radio', { name: 'Write a definition' }).closest('label')!;
     expect(link.compareDocumentPosition(nested) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(nested.compareDocumentPosition(write) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
