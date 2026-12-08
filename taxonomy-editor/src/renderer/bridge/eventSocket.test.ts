@@ -173,4 +173,30 @@ describe('a socket that opened', () => {
     FakeSocket.instances[0].message({ type: 'a', data: 1 });
     expect(a).not.toHaveBeenCalled();
   });
+
+  it('a session check that throws is logged and does not block a later listener from trying again', async () => {
+    let calls = 0;
+    const { bus, ensureSession } = makeBus({ ensureSession: async () => { calls++; if (calls === 1) throw new Error('boom'); return true; } });
+    bus.addEventListener('a', () => {});
+    await flush();
+    expect(FakeSocket.instances).toHaveLength(0);
+    expect(logged('warn').some((m) => m.includes('the session check failed'))).toBe(true);
+    bus.addEventListener('b', () => {});
+    await flush();
+    expect(ensureSession).toHaveBeenCalledTimes(2);
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
+
+  it('a session check that says no session yet is logged and a later listener tries again', async () => {
+    let calls = 0;
+    const { bus, ensureSession } = makeBus({ ensureSession: async () => ++calls > 1 });
+    bus.addEventListener('a', () => {});
+    await flush();
+    expect(FakeSocket.instances).toHaveLength(0);
+    expect(logged('warn').some((m) => m.includes('no session exists yet'))).toBe(true);
+    bus.addEventListener('b', () => {});
+    await flush();
+    expect(ensureSession).toHaveBeenCalledTimes(2);
+    expect(FakeSocket.instances).toHaveLength(1);
+  });
 });
