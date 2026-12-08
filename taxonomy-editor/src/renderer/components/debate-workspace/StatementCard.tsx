@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
+import { useVocabMarks } from './useVocabMarks';
 import {
   speakerLabel, speakerColor, pctFmt, focusMainWindowNode,
   fixMarkdownLinks, stripLeadingHeadings,
@@ -592,7 +593,7 @@ function HowPanel({ entryId, tier, children }: { entryId: string; tier: string; 
 
 function StatementBody({
   entry, activeDebate, displayedTier, isMetaView, flipKey, flipping, handleFlipEnd,
-  bodyRef, innerRef, contentRef, vocabResolutions, meta, renderedStatementBody, readMore, setEntryDisplayTier,
+  bodyRef, innerRef, contentRef, vocabResolutions, meta, renderedStatementBody, readMore, setEntryDisplayTier, vocabFocus,
 }: {
   entry: TranscriptEntry;
   activeDebate: ActiveDebateT;
@@ -610,6 +611,8 @@ function StatementBody({
   /** t/701 §3: the Read full statement / Show brief link, or null when the card has no shorter Brief. */
   readMore: ReactNode;
   setEntryDisplayTier: SetEntryDisplayTier;
+  /** t/1605: the term to open and focus in the Vocabulary view (set by 'See other perspectives'). */
+  vocabFocus: { term: string; nonce: number } | null;
 }) {
   const hasVocab = !!vocabResolutions && vocabResolutions.length > 0;
   const claimCount = claimCountOf(activeDebate, entry.id);
@@ -623,7 +626,7 @@ function StatementBody({
       )}
       {displayedTier === 'terms' && hasVocab ? (
         <div className="debate-statement-content">
-          <VocabTermsView resolutions={vocabResolutions} ambiguities={meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined} statementText={entry.content} speakerPov={povToCamp(entry.speaker) ? entry.speaker : undefined} />
+          <VocabTermsView resolutions={vocabResolutions} ambiguities={meta?.vocabulary_ambiguities as { colloquial: string; offset?: number }[] | undefined} statementText={entry.content} speakerPov={povToCamp(entry.speaker) ? entry.speaker : undefined} focusTerm={vocabFocus} />
         </div>
       ) : displayedTier === 'lineage' ? (
         <div className="debate-statement-content">
@@ -814,6 +817,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const turnSymbols = meta?.turn_symbols as { symbol: string; tooltip: string }[] | undefined;
   const vocabResolutions = meta?.vocabulary_resolutions as VocabResolution[] | undefined;
   const showTerms = useCallback(() => { setEntryDisplayTier(entry.id, 'terms'); }, [entry.id, setEntryDisplayTier]);
+  // t/1605: vocabulary marks open a card; 'See other perspectives' shows the Vocabulary view focused at that term.
+  const { vocabFocus, renderVocabMark } = useVocabMarks(entry.speaker, showTerms);
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
   const glossary = useGlossary();
   const remarkPlugins = useMemo(
@@ -821,8 +826,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
     [glossary],
   );
   const mdComponents = useMemo(
-    () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage), a: SafeLink, span: RefLinkSpan }),
-    [vocabResolutions, showTerms, showLineage],
+    () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark), a: SafeLink, span: RefLinkSpan }),
+    [vocabResolutions, showTerms, showLineage, renderVocabMark],
   );
 
   const isSubstantive = SUBSTANTIVE_TYPES.has(entry.type);
@@ -966,6 +971,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
             vocabResolutions={vocabResolutions}
             meta={meta}
             renderedStatementBody={renderedStatementBody}
+            vocabFocus={vocabFocus}
             readMore={readMore}
             setEntryDisplayTier={setEntryDisplayTier}
           />
