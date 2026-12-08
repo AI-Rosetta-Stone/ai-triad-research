@@ -45,7 +45,6 @@ describe('draftTermForDebate (t/1530)', () => {
   });
 
   it.each([
-    ['a model that throws', async () => { throw new Error('quota'); }],
     ['no JSON', async () => 'I cannot.'],
     ['markup in the definition', async () => JSON.stringify({ definition: 'a <b>bold</b> claim', source_turns: [1] })],
     ['no cited turn', async () => JSON.stringify({ definition: 'Fine text.', source_turns: [] })],
@@ -53,6 +52,13 @@ describe('draftTermForDebate (t/1530)', () => {
     const d = deps(generate);
     await expect(draftTermForDebate(transcript, { debateId: 'd', term: 'merged design' }, d)).rejects.toThrow(/No draft could be made/);
     expect(d.warn).toHaveBeenCalled();
+  });
+
+  it('a model error propagates unchanged (BYOK, 402, no key), not swallowed into a WARN (TL t/1524#26)', async () => {
+    const err = new Error('quota');
+    const d = deps(async () => { throw err; });
+    await expect(draftTermForDebate(transcript, { debateId: 'd', term: 'merged design' }, d)).rejects.toBe(err);
+    expect(d.warn).not.toHaveBeenCalled();
   });
 
   it('passes the concluding entries as the synthesis text', () => {
