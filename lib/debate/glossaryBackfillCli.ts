@@ -23,7 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { getUsage, callByUsage } from '../ai-client/usageRegistry.js';
 import { resolveRepoRoot } from './taxonomyLoader.js';
-import { runGlossaryPass } from './glossaryPass.js';
+import { runGlossaryPass, checkGrounding, squash } from './glossaryPass.js';
 import { validateDebateGlossary, type DebateGlossary } from './debateGlossary.js';
 import {
   lfSha, HASH_FORM, PassFailure, isSystemicFailure, carryForward, insertGlossary, verifyInsertion, scanTopLevel, runBackfill, estimateRemaining,
@@ -405,6 +405,8 @@ export function restore(a: Args): void {
 export interface CurationSpec {
   remove: { file: string; id: string; reason?: string }[];
   edit: { file: string; id: string; definition: string; reason?: string }[];
+  /** Aliases to drop from a term (an alias that means something else mis-links plain text). */
+  dropAlias?: { file: string; id: string; alias: string; reason?: string }[];
 }
 
 /**
@@ -417,7 +419,7 @@ export function curate(a: Args): void {
   const stageDir = a.stageDir ?? fail('Missing --stage-dir');
   const spec = JSON.parse(fs.readFileSync(a.specFile ?? fail('Missing --spec'), 'utf8')) as CurationSpec;
   const frozen = loadFreeze(a.freeze);
-  const files = [...new Set([...spec.remove, ...spec.edit].map(x => x.file))];
+  const files = [...new Set([...spec.remove, ...spec.edit, ...(spec.dropAlias ?? [])].map(x => x.file))];
   const log: { file: string; id: string; action: string; detail: string }[] = [];
   let items = frozen.items;
   for (const file of files) {
@@ -435,12 +437,29 @@ export function curate(a: Args): void {
       log.push({ file, id: e.id, action: 'edit', detail: `${entry.definition} => ${e.definition}` });
       entry.definition = e.definition;
     }
+    dropAliases(g, spec.dropAlias?.filter(x => x.file === file) ?? [], original, file, log);
     items = items.map(i => (i.file === file ? reCurated(i, g, original, stageDir) : i));
   }
   const next: FreezeRecord = { ...frozen, items, fidelity_review: null, curation: [...(frozen.curation ?? []), ...log] };
   next.freeze_digest = currentDigest(next);
   saveFreeze(a.freeze, next);
   console.log(JSON.stringify({ mode: 'curate', changed: files.length, log: log.length, freeze_digest: next.freeze_digest, note: 'review cleared; reviewer re-reads the changed set; new go names the new digest' }, null, 1));
+}
+
+/** Drop the named aliases, then re-ground each touched term (first_turn comes from the earliest surviving surface); a term no longer found in the transcript is removed. */
+function dropAliases(g: DebateGlossary, drops: NonNullable<CurationSpec['dropAlias']>, originalText: string, file: string, log: { file: string; id: string; action: string; detail: string }[]): void {
+  if (drops.length === 0) return;
+  const doc = JSON.parse(originalText) as { transcript: { content?: unknown }[] };
+  const turns = doc.transcript.map(e => squash(String(e.content ?? '')));
+  for (const x of drops) {
+    const entry = g.entries.find(e => e.id === x.id) ?? fail(`${file}: no term ${x.id} to drop an alias from`);
+    const before = entry.aliases.length;
+    entry.aliases = entry.aliases.filter(a => a.trim().toLowerCase() !== x.alias.trim().toLowerCase());
+    if (entry.aliases.length === before) fail(`${file}: ${x.id} has no alias '${x.alias}'`);
+    log.push({ file, id: x.id, action: 'drop-alias', detail: x.alias });
+    const reason = checkGrounding(entry, turns);
+    if (reason) { g.entries = g.entries.filter(e => e.id !== x.id); log.push({ file, id: x.id, action: 'remove', detail: `after dropping '${x.alias}': ${reason}` }); }
+  }
 }
 
 /** The item after curation: rebuilt staged output, or no_terms when nothing is left. */

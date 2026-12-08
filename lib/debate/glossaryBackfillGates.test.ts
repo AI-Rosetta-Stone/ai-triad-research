@@ -285,3 +285,38 @@ describe('curate (reviewer removals and edits)', () => {
     expect(() => curate(args({ mode: 'curate', specFile }))).toThrow(/changed since the freeze/);
   });
 });
+
+describe('curate: dropping aliases (CL t/1535#33)', () => {
+  /** A debate whose term has two aliases, so the grounding / first_turn recomputation is visible. */
+  function setupAliases(): FreezeRecord {
+    const file = 'debate-a.json';
+    const old = `{\n  "id": "a",\n  "transcript": [{"content": "we call it LED here"}, {"content": "later the Latent Entropy Divergence returns"}]\n}\n`;
+    fs.writeFileSync(path.join(debates, file), old);
+    const g: DebateGlossary = { schema_version: 1, debate_id: 'a', entries: [{ id: 'g-led', term: 'Latent Entropy Divergence', aliases: ['LED', 'divergence'], kind: 'text', definition: 'A measure.', origin: 'ai', source_turns: [0, 1], first_turn: 0, updated_at: '2026-12-08T00:00:00.000Z' }] };
+    const ins = insertGlossary(old, g);
+    if (!ins.ok) throw new Error('setup');
+    fs.writeFileSync(path.join(stage, file), ins.text);
+    const items: BackfillItem[] = [{ file, status: 'ok', inputSha: lfSha(old), outputSha: lfSha(ins.text), entries: 1, dropped: 0 }];
+    const rec: FreezeRecord = { schema: 1, hash_form: HASH_FORM, created_at: 'x', model: 'm', cap_usd: 15, fidelity_review: null, excluded: [], items, freeze_digest: freezeDigest(items) };
+    save(rec);
+    return rec;
+  }
+  it('drops the alias, re-grounds first_turn on the surviving surfaces, logs it and changes the digest', () => {
+    const rec = setupAliases();
+    const specFile = path.join(dir, 'spec.json');
+    fs.writeFileSync(specFile, JSON.stringify({ remove: [], edit: [], dropAlias: [{ file: 'debate-a.json', id: 'g-led', alias: 'LED' }] }));
+    quiet(() => curate(args({ mode: 'curate', specFile })));
+    const after = load();
+    const g = (JSON.parse(fs.readFileSync(path.join(stage, 'debate-a.json'), 'utf8')) as { glossary: { entries: { aliases: string[]; first_turn: number }[] } }).glossary.entries[0];
+    expect(g.aliases).toEqual(['divergence']);
+    expect(g.first_turn).toBe(1); // 'LED' (turn 0) is gone; the full name first appears in turn 1
+    expect(after.freeze_digest).not.toBe(rec.freeze_digest);
+    expect(after.curation?.[0]).toMatchObject({ action: 'drop-alias', detail: 'LED' });
+  });
+  it('removes the term when no surface is left in the transcript, and refuses an alias that is not there', () => {
+    setupAliases();
+    const specFile = path.join(dir, 'spec.json');
+    fs.writeFileSync(specFile, JSON.stringify({ remove: [], edit: [], dropAlias: [{ file: 'debate-a.json', id: 'g-led', alias: 'nope' }] }));
+    expect(() => curate(args({ mode: 'curate', specFile }))).toThrow(/no alias 'nope'/);
+  });
+});
