@@ -25,12 +25,18 @@
 #
 # Usage: sh operations/devops/sweep-landed-worktrees.sh [--dry-run]
 # Non-blocking by design (errors logged, exit 0). Every removal, WARN and skip is logged with its reason.
-# Test seams: SWEEP_GH overrides the gh command; SWEEP_RECENT_MINUTES overrides the 120-minute idle window (operations/devops/sweep-landed-worktrees.test.mjs).
+# Test seams: SWEEP_GH overrides the gh command; SWEEP_RECENT_MINUTES overrides the 120-minute idle window; SWEEP_MIN_AGE_HOURS the 24 h age floor (operations/devops/sweep-landed-worktrees.test.mjs).
 
 DRY=0
 [ "$1" = "--dry-run" ] && DRY=1
 GH=${SWEEP_GH:-gh}
 RECENT_MIN=${SWEEP_RECENT_MINUTES:-120}   # Security p/278#9: no file modified in the last 2 hours
+# t/1559 (Lead p/233#724): an AGE FLOOR on top of the 2 h idle window. The idle window alone removed .worktrees/ps-aph2 about 5 h after its owner's last
+# push while the owner was still mid-task. A merged, clean worktree is now also kept until ALL of these are older than SWEEP_MIN_AGE_HOURS (default 24):
+# the branch tip's commit time, the worktree's creation time (the mtime of its .git file, written once when it is made) and every file in it. A time
+# that cannot be read is a skip (fail closed). A value that is not a whole number of hours is ignored in favour of 24.
+MIN_AGE_H=${SWEEP_MIN_AGE_HOURS:-24}
+case "$MIN_AGE_H" in ''|*[!0-9]*) MIN_AGE_H=24 ;; esac
 
 ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$ROOT" || exit 0
@@ -129,6 +135,20 @@ while IFS="$(printf '	')" read -r path ref locked; do
   recent=$(find "$path" \( -name node_modules -o -name .git \) -prune -o -type f -mmin "-$RECENT_MIN" -print -quit 2>/dev/null) \
     || { skip "file-age scan failed; fail closed"; continue; }
   [ -n "$recent" ] && { skip "a file was modified in the last $RECENT_MIN minutes ($recent)"; continue; }
+
+  # 3b. t/1559: the age floor (see MIN_AGE_H above). Fail closed on any unreadable time.
+  if [ "$MIN_AGE_H" -gt 0 ]; then
+    floor_s=$(( MIN_AGE_H * 3600 )); now_s=$(date +%s)
+    tip_s=$(git -C "$path" log -1 --format=%ct HEAD 2>/dev/null)
+    case "$tip_s" in ''|*[!0-9]*) skip "the branch tip's commit time is unreadable; fail closed (age floor, t/1559)"; continue ;; esac
+    if [ $(( now_s - tip_s )) -lt "$floor_s" ]; then skip "the branch tip is newer than ${MIN_AGE_H} h ($(( (now_s - tip_s) / 3600 )) h old; age floor, t/1559)"; continue; fi
+    born_s=$(stat -c %Y "$path/.git" 2>/dev/null)
+    case "$born_s" in ''|*[!0-9]*) skip "the worktree's creation time is unreadable; fail closed (age floor, t/1559)"; continue ;; esac
+    if [ $(( now_s - born_s )) -lt "$floor_s" ]; then skip "the worktree is newer than ${MIN_AGE_H} h ($(( (now_s - born_s) / 3600 )) h old; age floor, t/1559)"; continue; fi
+    touched=$(find "$path" \( -name node_modules -o -name .git \) -prune -o -type f -mmin "-$(( MIN_AGE_H * 60 ))" -print -quit 2>/dev/null) \
+      || { skip "file-age scan failed; fail closed (age floor, t/1559)"; continue; }
+    [ -n "$touched" ] && { skip "a file was modified in the last ${MIN_AGE_H} h ($touched; age floor, t/1559)"; continue; }
+  fi
 
   # 4. Merged, clean and idle: remove (never --force) and delete the local branch (never a remote one).
   if [ "$DRY" = 1 ]; then

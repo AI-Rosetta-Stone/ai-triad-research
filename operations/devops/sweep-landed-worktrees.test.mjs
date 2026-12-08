@@ -12,7 +12,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, chmodSync, readdirSync, utimesSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -50,9 +50,9 @@ function setup() {
     return { path: p, head: sh(p, 'git rev-parse HEAD') };
   };
   const pr = (branch, state, sha) => sh(tmp, `echo "${branch}|${state}|${sha}" >> "${posix(prMap)}"`);
-  // recentMinutes 0 = no idle window, so a worktree made seconds ago can be swept in a test.
-  const run = ({ recentMinutes = 0 } = {}) => {
-    const r = spawnSync(bash, [posix(SCRIPT)], { cwd: repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(fakeGh), SWEEP_RECENT_MINUTES: String(recentMinutes) } });
+  // recentMinutes 0 = no idle window, and minAgeHours 0 = no age floor (t/1559), so a worktree made seconds ago can be swept in a test.
+  const run = ({ recentMinutes = 0, minAgeHours = 0, env = {} } = {}) => {
+    const r = spawnSync(bash, [posix(SCRIPT)], { cwd: repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(fakeGh), SWEEP_RECENT_MINUTES: String(recentMinutes), SWEEP_MIN_AGE_HOURS: String(minAgeHours), ...env } });
     return { code: r.status, out: `${r.stdout}${r.stderr}` };
   };
   const branchExists = (b) => spawnSync(bash, ['-c', `git rev-parse -q --verify refs/heads/${b}`], { cwd: repo }).status === 0;
@@ -159,7 +159,7 @@ test('--dry-run reports WOULD remove and removes nothing', opts, () => {
   const s = setup();
   const w = s.wt('dry', { commit: true });
   s.pr('dry', 'MERGED', w.head);
-  const r = spawnSync(bash, [posix(SCRIPT), '--dry-run'], { cwd: s.repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(path.join(path.dirname(s.repo), 'gh')), SWEEP_RECENT_MINUTES: '0' } });
+  const r = spawnSync(bash, [posix(SCRIPT), '--dry-run'], { cwd: s.repo, encoding: 'utf8', env: { ...process.env, SWEEP_GH: posix(path.join(path.dirname(s.repo), 'gh')), SWEEP_RECENT_MINUTES: '0', SWEEP_MIN_AGE_HOURS: '0' } });
   assert.match(`${r.stdout}${r.stderr}`, /WOULD remove .*dry/);
   assert.equal(existsSync(w.path), true);
 });
@@ -235,4 +235,83 @@ test('an UNTRACKED dir holding only cache is reported collapsed (lib/) and block
   const r = s.run();
   assert.match(r.out, /WARN .*collapsed \(collapsed\) has merged but holds 1 ignored path\(s\) outside the cache allowlist \(first: lib\/\)/);
   assert.equal(existsSync(path.join(w.path, 'lib', 'build', 'b.js')), true);
+});
+
+// ---- t/1559: the 24 h age floor (Lead p/233#724; evidence: .worktrees/ps-aph2 removed ~5 h after its owner's last push) ----
+const HOUR = 3600;
+/** Makes a merged, clean worktree whose tip commit, creation (.git file) and files are all `hoursOld` hours old. */
+function agedWorktree(s, name, hoursOld, { fileHours = hoursOld, tipHours = hoursOld, bornHours = hoursOld } = {}) {
+  const w = s.wt(name, { commit: false });
+  const tipDate = `${Math.floor(Date.now() / 1000) - tipHours * HOUR} +0000`;
+  sh(w.path, `echo ${name} > ${name}.txt && git add ${name}.txt && GIT_AUTHOR_DATE="${tipDate}" GIT_COMMITTER_DATE="${tipDate}" git commit -qm ${name}`);
+  const head = sh(w.path, 'git rev-parse HEAD');
+  s.pr(name, 'MERGED', head);
+  const at = (h) => new Date(Date.now() - h * HOUR * 1000);
+  for (const f of readdirSync(w.path)) if (f !== '.git') utimesSync(path.join(w.path, f), at(fileHours), at(fileHours));
+  utimesSync(path.join(w.path, '.git'), at(bornHours), at(bornHours));
+  return { ...w, head };
+}
+
+test('t/1559: a merged, clean worktree whose tip is 5 h old is KEPT by the 24 h floor (the ps-aph2 case)', opts, () => {
+  const s = setup();
+  const w = agedWorktree(s, 'young', 5);
+  const r = s.run({ recentMinutes: 120, minAgeHours: 24 });
+  assert.match(r.out, /skip .*young \(young\): the branch tip is newer than 24 h \(5 h old; age floor, t\/1559\)/);
+  assert.equal(existsSync(w.path), true);
+  assert.equal(s.branchExists('young'), true);
+});
+
+test('t/1559: the same worktree at 25 h old (tip, creation and files) IS removed', opts, () => {
+  const s = setup();
+  const w = agedWorktree(s, 'old', 25);
+  const r = s.run({ recentMinutes: 120, minAgeHours: 24 });
+  assert.match(r.out, /removed .*old \(old, PR MERGED at its head\)/);
+  assert.equal(existsSync(w.path), false);
+});
+
+test('t/1559: the floor is MORE than N hours on each of the three clocks: tip, creation, files', opts, () => {
+  const s = setup();
+  const tip = agedWorktree(s, 'tipnew', 25, { tipHours: 5 });
+  const born = agedWorktree(s, 'bornnew', 25, { bornHours: 5 });
+  const file = agedWorktree(s, 'filenew', 25, { fileHours: 5 });
+  const r = s.run({ recentMinutes: 120, minAgeHours: 24 });
+  assert.match(r.out, /skip .*tipnew \(tipnew\): the branch tip is newer than 24 h/);
+  assert.match(r.out, /skip .*bornnew \(bornnew\): the worktree is newer than 24 h/);
+  assert.match(r.out, /skip .*filenew \(filenew\): a file was modified in the last 24 h/);
+  for (const w of [tip, born, file]) assert.equal(existsSync(w.path), true);
+});
+
+test('t/1559: an unreadable time is a skip (fail closed): a failing stat keeps the worktree', opts, () => {
+  const s = setup();
+  const w = agedWorktree(s, 'nostat', 25);
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'sweep-nostat-'));
+  writeFileSync(path.join(bin, 'stat'), '#!/bin/sh\nexit 1\n'); chmodSync(path.join(bin, 'stat'), 0o755);
+  const r = s.run({ recentMinutes: 120, minAgeHours: 24, env: { PATH: `${posix(bin)}:${process.env.PATH}` } });
+  assert.match(r.out, /skip .*nostat \(nostat\): the worktree's creation time is unreadable; fail closed/);
+  assert.equal(existsSync(w.path), true);
+});
+
+test('t/1559: the default floor is 24 h when SWEEP_MIN_AGE_HOURS is unset or not a number; 0 turns it off', opts, () => {
+  const s = setup();
+  const w = agedWorktree(s, 'dflt', 5);
+  const unsetEnv = { ...process.env, SWEEP_GH: posix(path.join(path.dirname(s.repo), 'gh')), SWEEP_RECENT_MINUTES: '120' }; delete unsetEnv.SWEEP_MIN_AGE_HOURS;
+  const unset = spawnSync(bash, [posix(SCRIPT)], { cwd: s.repo, encoding: 'utf8', env: unsetEnv });
+  assert.match(`${unset.stdout}${unset.stderr}`, /skip .*dflt \(dflt\): the branch tip is newer than 24 h/);
+  const junk = s.run({ recentMinutes: 120, env: { SWEEP_MIN_AGE_HOURS: 'abc' } });
+  assert.match(junk.out, /skip .*dflt \(dflt\): the branch tip is newer than 24 h/);
+  assert.equal(existsSync(w.path), true);
+  const off = s.run({ recentMinutes: 120, minAgeHours: 0 });
+  assert.match(off.out, /removed .*dflt/);
+});
+
+test('t/1559: an unreadable tip commit time is a skip (fail closed): a git that cannot read the tip date keeps the worktree', opts, () => {
+  const s = setup();
+  const w = agedWorktree(s, 'nodate', 25);
+  const realGit = sh(s.repo, 'command -v git');
+  const bin = mkdtempSync(path.join(os.tmpdir(), 'sweep-nodate-'));
+  writeFileSync(path.join(bin, 'git'), `#!/bin/sh\ncase " $* " in *" log -1 --format=%ct "*) exit 1 ;; esac\nexec "${realGit}" "$@"\n`);
+  chmodSync(path.join(bin, 'git'), 0o755);
+  const r = s.run({ recentMinutes: 120, minAgeHours: 24, env: { PATH: `${posix(bin)}:${process.env.PATH}` } });
+  assert.match(r.out, /skip .*nodate \(nodate\): the branch tip's commit time is unreadable; fail closed/);
+  assert.equal(existsSync(w.path), true);
 });
