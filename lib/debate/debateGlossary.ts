@@ -21,6 +21,16 @@ export const GLOSSARY_MAX_DEFINITION_WORDS = 60;
 /** Total serialised size of one glossary file or PUT body, in bytes (UTF-8 JSON). */
 export const GLOSSARY_MAX_BYTES = 262_144;
 
+/** The registries a glossary term can link to (t/1616 HLD §2). A closed list: the validator rejects any other kind. */
+export const GLOSSARY_LINK_KIND_LIST = ['entity', 'organization', 'vocabulary', 'lineage'] as const;
+export type GlossaryLinkKind = (typeof GLOSSARY_LINK_KIND_LIST)[number];
+
+/** A typed reference to one registry item. Lineage ids are the exact lineage name (lineage has no ids). */
+export interface GlossaryLink {
+  kind: GlossaryLinkKind;
+  id: string;
+}
+
 export interface DebateGlossaryEntry {
   /** 'g-' + slug of the term; unique within a debate. */
   id: string;
@@ -33,6 +43,11 @@ export interface DebateGlossaryEntry {
   definition?: string;
   /** e.g. 'ent-467'; required when kind === 'entity'. */
   entity_ref?: string;
+  /**
+   * The linked registry item (t/1616). Read it only through `entryLink`, which also understands an `entity_ref`-only
+   * entry. Writers set `entity_ref` as well for kind 'entity' so readers from before this field keep working.
+   */
+  link?: GlossaryLink;
   origin: 'ai' | 'admin';
   /** Admin entry whose text began as an AI draft. */
   drafted_by_ai?: boolean;
@@ -58,7 +73,7 @@ export interface DebateGlossary {
 
 /** The fields a public projection may serve (condition 1). `approved_by` is deliberately absent. */
 export const GLOSSARY_PUBLIC_ENTRY_FIELDS = [
-  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'origin',
+  'id', 'term', 'aliases', 'kind', 'definition', 'entity_ref', 'link', 'origin',
   'drafted_by_ai', 'source_turns', 'first_turn', 'updated_at',
 ] as const satisfies readonly (keyof DebateGlossaryEntry)[];
 
@@ -75,6 +90,12 @@ export type GlossaryValidation =
 export interface ValidateGlossaryOptions {
   /** Number of transcript entries. When given, source_turns and first_turn must be integers in [0, n). */
   transcriptLength?: number;
+  /**
+   * Accept a `link` whose kind is not 'entity' (t/1616 HLD §10.1). Default false: a reader from before the feature
+   * rejects those, and nothing writes them until the GLOSSARY_LINK_KINDS flag is on, so callers pass
+   * `glossaryLinkKindsEnabled(process.env)`.
+   */
+  allowNonEntityLinks?: boolean;
 }
 
 /**
@@ -154,12 +175,46 @@ function checkKindFields(e: Obj, bad: Bad): void {
   if (e.origin !== 'ai' && e.origin !== 'admin') bad('origin', "must be 'ai' or 'admin'");
   const hasDef = e.definition !== undefined;
   const hasRef = e.entity_ref !== undefined;
+  const hasLink = e.link !== undefined;
   if (e.kind === 'text') {
     if (!hasDef) bad('definition', "required when kind is 'text'");
     if (hasRef) bad('entity_ref', "not allowed when kind is 'text'");
+    if (hasLink) bad('link', "not allowed when kind is 'text'");
   } else if (e.kind === 'entity') {
-    if (!hasRef) bad('entity_ref', "required when kind is 'entity'");
+    if (!hasRef && !hasLink) bad('entity_ref', "required when kind is 'entity' (as entity_ref or link)");
     if (hasDef) bad('definition', "not allowed when kind is 'entity'");
+  }
+}
+
+/** The id form of each link kind (t/1616 HLD §2). Lineage ids are free text, checked separately. */
+const LINK_ID_RE: Record<Exclude<GlossaryLinkKind, 'lineage'>, RegExp> = {
+  entity: ENTITY_REF_RE,
+  organization: /^org-[A-Za-z0-9_-]{1,60}$/,
+  vocabulary: /^term:[a-z0-9_]{1,120}$/,
+};
+const LINEAGE_NAME_MAX_CHARS = 200;
+
+function linkIdOk(kind: GlossaryLinkKind, id: unknown): boolean {
+  if (typeof id !== 'string') return false;
+  if (kind === 'lineage') return id.length >= 1 && id.length <= LINEAGE_NAME_MAX_CHARS && !UNSAFE_NAME_RE.test(id);
+  return LINK_ID_RE[kind].test(id);
+}
+
+function checkLink(e: Obj, bad: Bad, opts: ValidateGlossaryOptions): void {
+  if (e.link === undefined) return;
+  if (!isObject(e.link)) { bad('link', 'must be an object { kind, id }'); return; }
+  const kind = e.link.kind;
+  if (typeof kind !== 'string' || !(GLOSSARY_LINK_KIND_LIST as readonly string[]).includes(kind)) {
+    bad('link.kind', `must be one of ${GLOSSARY_LINK_KIND_LIST.join(', ')}`);
+    return;
+  }
+  const k = kind as GlossaryLinkKind;
+  if (!linkIdOk(k, e.link.id)) { bad('link.id', `is not a valid ${k} reference`); return; }
+  if (k !== 'entity') {
+    if (!opts.allowNonEntityLinks) bad('link', `a ${k} link is not enabled`);
+    if (e.entity_ref !== undefined) bad('entity_ref', `not allowed with a ${k} link`);
+  } else if (e.entity_ref !== undefined && e.entity_ref !== e.link.id) {
+    bad('entity_ref', 'must equal link.id when both are given');
   }
 }
 
@@ -210,6 +265,7 @@ function validateEntry(raw: unknown, at: string, opts: ValidateGlossaryOptions, 
   const bad: Bad = (field, message) => issues.push({ field: `${at}.${field}`, message });
   checkNames(raw, bad);
   checkKindFields(raw, bad);
+  checkLink(raw, bad, opts);
   checkDefinition(raw, bad);
   checkTurns(raw, bad, opts);
   checkFlagsAndProvenance(raw, bad);
@@ -227,6 +283,8 @@ function pickKnown(g: DebateGlossary): DebateGlossary {
     entries: g.entries.map(e => {
       const out: Record<string, unknown> = {};
       for (const f of KNOWN_ENTRY_FIELDS) if (e[f] !== undefined) out[f] = e[f];
+      // link is an object: copy only its two known keys so an unknown key inside it never travels on
+      if (e.link !== undefined) out.link = { kind: e.link.kind, id: e.link.id };
       return out as unknown as DebateGlossaryEntry;
     }),
   };

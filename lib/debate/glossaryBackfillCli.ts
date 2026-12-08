@@ -349,7 +349,7 @@ interface BackupManifest { created_at: string; freeze_digest?: string; entries: 
 const rawSha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
 const MANIFEST = 'backup-manifest.json';
 
-function assertDurable(dir: string): void {
+export function assertDurable(dir: string): void {
   const resolved = path.resolve(dir).toLowerCase().replace(/\\/g, '/');
   const tmp = os.tmpdir().toLowerCase().replace(/\\/g, '/');
   if (resolved.startsWith(tmp) || resolved.startsWith('c:/tmp')) fail(`${dir} is a temp location; the backup must be outside temp (a rollback depends on it)`);
