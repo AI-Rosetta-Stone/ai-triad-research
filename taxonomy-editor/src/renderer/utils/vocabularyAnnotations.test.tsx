@@ -31,6 +31,16 @@ describe('getDebateMarkdownComponents vocabulary marks', () => {
     expect(new Set(seen.map(m => m.key)).size).toBe(2);
   });
 
+  it('renderMark also reaches words nested in other elements (a term inside <strong> is not left as the pale anchor), and gets the resolution colloquial form', () => {
+    const seen: VocabMark[] = [];
+    const renderMark = (m: VocabMark) => { seen.push(m); return <mark key={m.key}>{m.text}</mark>; };
+    const { container } = para(getDebateMarkdownComponents(RES, undefined, undefined, renderMark), <>x <strong>Alignment matters</strong></>);
+    expect(container.querySelector('a.vocab-term')).toBeNull();
+    expect(container.querySelector('strong mark')).toHaveTextContent('Alignment');
+    expect(seen[0].text).toBe('Alignment'); // the text as written
+    expect(seen[0].colloquial).toBe('alignment'); // the resolution's form, not the written case
+  });
+
   it('an element with a glossary-match class is skipped: its words get no vocabulary mark', () => {
     const { container } = para(
       getDebateMarkdownComponents(RES),
