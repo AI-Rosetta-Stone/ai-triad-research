@@ -826,12 +826,46 @@ function handleSteelmanDivergence(
   }
 }
 
+function getSteelmanAssertions(sNode: NewAnNode, get: () => any, speaker: SpeakerId) {
+  const targetPover = normalizeSteelmanTarget(sNode.steelman_of, speaker).target;
+  const asserted = targetPover
+    ? ((get().activeDebate?.commitments?.[targetPover] as CommitmentStore | undefined)?.asserted ?? []).slice(-10)
+    : [];
+  return { targetPover, asserted };
+}
+
+async function validateSteelmanNode(sNode: NewAnNode, get: () => any, set: (partial: any) => void, speaker: SpeakerId): Promise<void> {
+  const { targetPover, asserted } = getSteelmanAssertions(sNode, get, speaker);
+  if (!targetPover || asserted.length === 0) {
+    sNode.steelman_check = { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` };
+    return;
+  }
+
+  const pairs = asserted.map(assertion => ({ text_a: sNode.text, text_b: assertion }));
+  const nliResult = await api.nliClassify(pairs);
+  sNode.steelman_check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
+  const maxEntailment = sNode.steelman_check.max_entailment ?? 0;
+
+  if (sNode.steelman_check.verdict === 'diverges') {
+    handleSteelmanDivergence(sNode, speaker, targetPover, asserted, maxEntailment, get, set);
+  }
+}
+
+function recordSteelmanValidationFailure(nliErr: unknown, steelmanNodes: NewAnNode[], get: () => any, set: (partial: any) => void): void {
+  console.warn('[Steelman] NLI validation failed (non-blocking):', nliErr);
+  for (const sNode of steelmanNodes) {
+    sNode.steelman_check ??= { verdict: 'unchecked', reason: 'NLI check failed this turn' };
+  }
+  pushWarning(get, set, 'Steelman validation skipped this turn');
+}
+
 export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => any, set: (partial: any) => void, speaker: SpeakerId, debate: DebateSession): Promise<void> {
     // Steelman validation (non-blocking). t/3514: the target is normalized first — label values
     // ("Safetyist") used to miss the id-keyed commitments lookup and skip every steelman silently.
     // Every steelman now gets a persisted verdict (faithful / diverges / unchecked + reason).
     const steelmanNodes = newNodes.filter(n => n.steelman_of);
-    if (steelmanNodes.length > 0 && await skipForAnonymous('/api/nli/classify', 'argument-network')) {
+    if (steelmanNodes.length === 0) return;
+    if (await skipForAnonymous('/api/nli/classify', 'argument-network')) {
       // t/723: the server blocks the whole /api/nli/ prefix for anonymous callers, so a request is a wasted 403 and
       // console noise (about 15 per Quick Take). Record an honest verdict instead.
       for (const sNode of steelmanNodes) {
@@ -840,45 +874,22 @@ export async function runSteelmanValidation(newNodes: NewAnNode[], get: () => an
       phaseGuardedSet(get, set, {});
       return;
     }
-    if (steelmanNodes.length > 0) {
-      try {
-        for (const sNode of steelmanNodes) {
-          const targetPover = normalizeSteelmanTarget(sNode.steelman_of, speaker).target;
-          const asserted = targetPover
-            ? ((get().activeDebate?.commitments?.[targetPover] as CommitmentStore | undefined)?.asserted ?? []).slice(-10)
-            : [];
-          if (!targetPover || asserted.length === 0) {
-            sNode.steelman_check = { verdict: 'unchecked', reason: targetPover ? 'Target has no recorded assertions yet' : `"${sNode.steelman_of}" is not a steelman target` };
-            continue;
-          }
-
-          const pairs = asserted.map(assertion => ({ text_a: sNode.text, text_b: assertion }));
-          const nliResult = await api.nliClassify(pairs);
-          sNode.steelman_check = steelmanVerdict(asserted, nliResult.results.map(r => r.nli_entailment));
-          const maxEntailment = sNode.steelman_check.max_entailment ?? 0;
-
-          if (sNode.steelman_check.verdict === 'diverges') {
-            handleSteelmanDivergence(sNode, speaker, targetPover, asserted, maxEntailment, get, set);
-          }
-        }
-      } catch (nliErr) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          debate_id: debate.id,
-          component: 'debate-store',
-          level: 'warn',
-          message: 'Steelman NLI validation failed',
-          error: { name: (nliErr as Error).name ?? 'Error', message: String(nliErr), stack: (nliErr as Error).stack },
-        });
-        console.warn('[Steelman] NLI validation failed (non-blocking):', nliErr);
-        for (const sNode of steelmanNodes) {
-          sNode.steelman_check ??= { verdict: 'unchecked', reason: 'NLI check failed this turn' };
-        }
-        pushWarning(get, set, 'Steelman validation skipped this turn');
-      }
-      phaseGuardedSet(get, set, {}); // re-render: verdicts were written onto committed nodes
+    try {
+      for (const sNode of steelmanNodes) await validateSteelmanNode(sNode, get, set, speaker);
+    } catch (nliErr) {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        debate_id: debate.id,
+        component: 'debate-store',
+        level: 'warn',
+        message: 'Steelman NLI validation failed',
+        error: { name: (nliErr as Error).name ?? 'Error', message: String(nliErr), stack: (nliErr as Error).stack },
+      });
+      recordSteelmanValidationFailure(nliErr, steelmanNodes, get, set);
     }
+    phaseGuardedSet(get, set, {}); // re-render: verdicts were written onto committed nodes
 }
+
 
 // ── Inline fact-check helpers ─────────────────────────────────────────────────
 
