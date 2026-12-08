@@ -137,23 +137,33 @@ function sumUsage(a: UsageTokens, u: UsageTokens): UsageTokens {
   return { promptTokens: add(a.promptTokens, u.promptTokens), completionTokens: add(a.completionTokens, u.completionTokens), cachedTokens: add(a.cachedTokens, u.cachedTokens), totalTokens: add(a.totalTokens, u.totalTokens) };
 }
 
+export interface PassWarnState { dropped: number; failure: string | undefined }
+
+/** A pass WARN: a dropped term is counted; a 'Non-critical' recovery is the pass swallowing an error (parse, billing, auth), i.e. a failure. */
+export function trackPassWarn(state: PassWarnState, err: unknown, recovery: string): void {
+  if (String(err).startsWith('Dropped')) state.dropped++;
+  if (recovery.startsWith('Non-critical')) state.failure = String(err);
+}
+
 /** The pass for one debate over the synthesis.glossary usage id, with the tokens it spends tracked in `state`. */
 function makePass(repoRoot: string, key: string): (t: BackfillTarget) => Promise<PassOutcome> {
-  const state = { usage: {} as UsageTokens, dropped: 0 };
+  const state = { usage: {} as UsageTokens, dropped: 0, failure: undefined as string | undefined };
   const deps = {
     repoRoot, fetch: globalThis.fetch as never, resolveApiKey: () => key,
     onUsage: (_b: string, _m: string, _l: number, u?: UsageTokens) => { if (u) state.usage = sumUsage(state.usage, u); },
   };
   return async t => {
-    state.usage = {}; state.dropped = 0;
+    state.usage = {}; state.dropped = 0; state.failure = undefined;
     try {
       const doc = JSON.parse(t.text) as { id: string; topic?: { final?: string } | string; transcript: never[] };
       let served: string | undefined;
       const glossary = await runGlossaryPass({
         debateId: doc.id, topic: typeof doc.topic === 'string' ? doc.topic : (doc.topic?.final ?? ''), transcript: doc.transcript, model: USAGE_ID,
         generate: async prompt => { const r = await callByUsage(USAGE_ID, { prompt }, deps); served = r.providerReportedModel; return { text: r.text, ...(r.providerReportedModel ? { model: r.providerReportedModel } : {}) }; },
-        warn: (op, err, recovery) => { if (String(err).startsWith('Dropped')) state.dropped++; console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
+        warn: (op, err, recovery) => { trackPassWarn(state, err, recovery); console.error(`WARN ${t.file} ${op}: ${String(err).slice(0, 160)} (${recovery})`); },
       });
+      // runGlossaryPass swallows its own errors (parse, billing, auth) and returns nothing: that is a failed attempt, not 'no terms'.
+      if (state.failure) throw new Error(state.failure);
       return { glossary, dropped: state.dropped, model: served, usage: state.usage, transcriptLength: doc.transcript.length };
     } catch (err) {
       throw new PassFailure(String(err instanceof Error ? err.message : err), state.usage, isSystemicFailure(err));
@@ -243,10 +253,18 @@ function checkBeforeApply(a: Args, frozen: FreezeRecord, stageDir: string): Back
   return ok;
 }
 
+/** Every completed debate whose current input sha no longer matches the freeze, each with a WARN: it must go to `exclude` or a re-run. */
+export function changedSinceFreeze(debatesDir: string, ok: readonly BackfillItem[]): string[] {
+  const changed = ok.filter(i => lfSha(fs.readFileSync(path.join(debatesDir, i.file), 'utf8')) !== i.inputSha).map(i => i.file);
+  for (const f of changed) console.error(`WARN ${f}: the debate changed since the freeze (input sha256 differs); refusing it`);
+  return changed;
+}
+
 function collectWrites(a: Args, ok: readonly BackfillItem[], stageDir: string): Write[] {
+  const changed = changedSinceFreeze(a.debatesDir, ok);
+  if (changed.length > 0) fail(`${changed.length} debate(s) changed since the freeze (input sha256 differs): ${changed.join(', ')}. Nothing written: exclude them (new digest, new review and go) or re-run.`);
   return ok.map(i => {
     const old = fs.readFileSync(path.join(a.debatesDir, i.file), 'utf8');
-    if (lfSha(old) !== i.inputSha) fail(`${i.file}: the debate changed since the freeze (input sha256 differs); nothing written`);
     const next = fs.readFileSync(path.join(stageDir, i.file), 'utf8');
     if (lfSha(next) !== i.outputSha) fail(`${i.file}: the staged file differs from the freeze (output sha256); nothing written`);
     const c = verifyInsertion(old, next);

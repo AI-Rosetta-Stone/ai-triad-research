@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { review, apply, verify, assertNoRunHere, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
+import { review, apply, verify, assertNoRunHere, trackPassWarn, changedSinceFreeze, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
 import {
   insertGlossary, lfSha, freezeDigest, HASH_FORM, isSystemicFailure, runBackfill, memoryLedger, CIRCUIT_BREAKER_FAILURES,
   type BackfillItem, type LedgerLine,
@@ -87,6 +87,17 @@ describe('apply gates', () => {
     save({ ...rec, items, freeze_digest: digest, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest } });
     expect(() => apply(args({ digest }))).toThrow(/differ beyond the glossary key|does not start with/);
     expect(fs.readFileSync(path.join(debates, 'debate-a.json'), 'utf8')).not.toContain('glossary');
+  });
+  it('warns about and lists EVERY debate that changed since the freeze, not just the first', () => {
+    const rec = setup();
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+    fs.appendFileSync(path.join(debates, 'debate-a.json'), ' ');
+    fs.appendFileSync(path.join(debates, 'debate-b.json'), ' ');
+    const warn = vi.spyOn(console, 'error').mockImplementation(() => {});
+    expect(changedSinceFreeze(debates, rec.items)).toEqual(['debate-a.json', 'debate-b.json']);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(() => apply(args({ digest: rec.freeze_digest }))).toThrow('2 debate(s) changed since the freeze (input sha256 differs): debate-a.json, debate-b.json');
+    expect(fs.readFileSync(path.join(debates, 'debate-a.json'), 'utf8')).not.toContain('"glossary"');
   });
   it('fails when the bytes read back after writing are not the staged bytes', () => {
     const rec = setup();
@@ -181,5 +192,17 @@ describe('systemic classification and the breaker', () => {
     expect(CIRCUIT_BREAKER_FAILURES).toBe(5);
     expect(calls).toBe(5); // f1-f4, skip f5 (already done), f6 is the fifth failure
     expect(res.abortedReason).toMatch(/circuit breaker/);
+  });
+});
+
+describe('trackPassWarn (the pass swallows its own errors)', () => {
+  it('counts dropped terms, treats a Non-critical recovery as a failure, and ignores the no-term-survived WARN', () => {
+    const st = { dropped: 0, failure: undefined as string | undefined };
+    trackPassWarn(st, 'Dropped "x": not grounded', 'The term is left out; the rest of the glossary is kept');
+    trackPassWarn(st, 'No term survived validation', 'The debate has no generated glossary');
+    expect(st).toEqual({ dropped: 1, failure: undefined });
+    trackPassWarn(st, new Error('HTTP 402 credits depleted'), 'Non-critical - the synthesis is unaffected and the debate has no generated glossary');
+    expect(st.failure).toMatch(/402/);
+    expect(isSystemicFailure(st.failure)).toBe(true);
   });
 });
