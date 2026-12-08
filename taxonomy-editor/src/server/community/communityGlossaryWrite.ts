@@ -136,6 +136,37 @@ export async function readRawCommunityDebates(
   return { items, missing };
 }
 
+/**
+ * Rollback write: puts the EXACT prior bytes of a community debate back, compare-and-swap. `expectedVersion` is the version the item
+ * must be at now (the version the apply wrote); if the item is gone, or is at any other version (a later edit, a re-publish), this
+ * throws an ActionableError with code 'restore_conflict' and writes nothing, so a rollback can never overwrite a later edit. Returns
+ * the version of the restored blob. The bytes are written as given: no parse, no re-serialisation.
+ */
+export async function restoreCommunityDebateRaw(
+  backend: StorageBackend, communityId: string, raw: string, expectedVersion: string, opts: { dir?: string } = {},
+): Promise<{ version: string }> {
+  assertSafeId(communityId, 'community id');
+  const filePath = path.join(opts.dir ?? communityDirAndPrefix('debates').dir, `debate-${communityId}.json`);
+  const refuse = (problem: string): ActionableError => Object.assign(new ActionableError({
+    goal: 'Restore a community debate to its prior bytes',
+    problem: `${problem} (community debate ${communityId})`,
+    location: 'server/community/communityGlossaryWrite.ts -> restoreCommunityDebateRaw',
+    nextSteps: ['Re-read the item; if a later edit is intended, leave it and record that this item was not restored'],
+  }), { code: 'restore_conflict' });
+  const current = await readCommunityFileWithVersion(backend, filePath);
+  if (current === null) throw refuse('The item no longer exists');
+  if (current.version !== expectedVersion) throw refuse('The item is no longer at the version the apply wrote');
+  try {
+    const written = await backend.writeFile(filePath, raw, { baseSha: expectedVersion });
+    log.server.info({ id: communityId }, 'Community debate restored to its prior bytes (t/1639)');
+    return { version: written.version };
+  } catch (err) {
+    log.server.warn({ id: communityId, code: (err as { code?: string }).code }, 'Community debate restore did not land (t/1639)');
+    if ((err as { code?: string }).code === 'WRITE_CONFLICT') throw refuse('A concurrent write moved the item');
+    throw writeFailed(communityId, err);
+  }
+}
+
 export type SetGlossaryResult =
   | { outcome: 'written'; priorVersion: string; newVersion: string;
       /** The exact bytes the item held before the write: apply saves them per item (outside C:/tmp) as the rollback source. */

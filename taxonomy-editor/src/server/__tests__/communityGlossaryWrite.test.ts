@@ -20,7 +20,9 @@ vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` })
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: recordMock }) }));
 
-import { transcriptSha, planCommunityGlossary, setCommunityDebateGlossary, readRawCommunityDebates } from '../community/communityGlossaryWrite.js';
+import { transcriptSha, planCommunityGlossary, setCommunityDebateGlossary, readRawCommunityDebates, restoreCommunityDebateRaw } from '../community/communityGlossaryWrite.js';
+import { buildGlossaryApplyDeps } from '../community/communityGlossaryApplyDeps.js';
+import { composeCommunityGlossary } from '../community/communityGlossary.js';
 import { projectStoredForRead } from '../community/community.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
@@ -244,5 +246,86 @@ describe('setCommunityDebateGlossary', () => {
 
   it('refuses an unsafe community id', async () => {
     await expect(setCommunityDebateGlossary(backend, '../x', GLOSSARY('x'), { dir: DIR })).rejects.toThrow(/Unsafe/);
+  });
+});
+
+describe('restoreCommunityDebateRaw (rollback write, t/1639)', () => {
+  const ODD = '{"id":"c1",   "title":"odd spacing", "transcript":[],\n\n"community_metadata":{"approved_at":"x"}}  ';
+
+  it('puts the EXACT prior bytes back when the item is at the expected version, and returns the restored version', async () => {
+    files.set(itemPath('c1'), ODD);
+    const written = await setCommunityDebateGlossary(backend, 'c1', { ...GLOSSARY('c1'), entries: [] }, { dir: DIR, expectedVersion: sha(ODD) });
+    expect(written.outcome).toBe('written');
+    const r = await restoreCommunityDebateRaw(backend, 'c1', ODD, (written as { newVersion: string }).newVersion, { dir: DIR });
+    expect(files.get(itemPath('c1'))).toBe(ODD); // byte-identical: no parse, no re-serialisation
+    expect(r).toEqual({ version: sha(ODD) });
+  });
+
+  it("refuses with code 'restore_conflict' and writes nothing when the item moved on (a later edit must survive a rollback)", async () => {
+    seedItem('c1');
+    const written = await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR }) as { newVersion: string; priorRaw: string };
+    const later = JSON.stringify({ ...JSON.parse(files.get(itemPath('c1'))!), title: 'edited later' }, null, 2);
+    files.set(itemPath('c1'), later);
+    const writesBefore = ctl.writes;
+    await expect(restoreCommunityDebateRaw(backend, 'c1', written.priorRaw, written.newVersion, { dir: DIR })).rejects.toMatchObject({ code: 'restore_conflict' });
+    expect(files.get(itemPath('c1'))).toBe(later);
+    expect(ctl.writes).toBe(writesBefore);
+  });
+
+  it("refuses with 'restore_conflict' when the item is gone, and when a concurrent write wins the CAS", async () => {
+    await expect(restoreCommunityDebateRaw(backend, 'nope', ODD, 'v', { dir: DIR })).rejects.toMatchObject({ code: 'restore_conflict' });
+    files.set(itemPath('c1'), ODD);
+    ctl.conflictsToThrow = 1;
+    await expect(restoreCommunityDebateRaw(backend, 'c1', ODD, sha(ODD), { dir: DIR })).rejects.toMatchObject({ code: 'restore_conflict' });
+  });
+
+  it('a storage failure that is not a CAS conflict throws an ActionableError, and an unsafe id is refused', async () => {
+    files.set(itemPath('c1'), ODD);
+    ctl.failWith = new Error('secret-blob-detail');
+    await expect(restoreCommunityDebateRaw(backend, 'c1', ODD, sha(ODD), { dir: DIR })).rejects.toBeInstanceOf(Error);
+    ctl.failWith = null;
+    await expect(restoreCommunityDebateRaw(backend, '../x', ODD, 'v', { dir: DIR })).rejects.toThrow(/Unsafe/);
+  });
+});
+
+describe('buildGlossaryApplyDeps (the server entry point for the apply loop, t/1639)', () => {
+  const deps = () => buildGlossaryApplyDeps(backend, { dir: DIR });
+
+  it('set, read and restore round-trip an item byte for byte', async () => {
+    seedItem('c1');
+    const d = deps();
+    const before = await d.read('c1');
+    expect(before).toEqual({ raw: files.get(itemPath('c1')), version: sha(files.get(itemPath('c1'))!) });
+    const r = await d.set('c1', GLOSSARY('c1'), { expectedVersion: before!.version, overwrite: false });
+    expect(r).toMatchObject({ outcome: 'written', verified: true, priorRaw: before!.raw });
+    const after = await d.read('c1');
+    expect(JSON.parse(after!.raw).glossary.entries).toHaveLength(1);
+    await d.restore('c1', before!.raw, after!.version);
+    expect(files.get(itemPath('c1'))).toBe(before!.raw);
+    expect(await d.read('nope')).toBeNull();
+  });
+
+  it('set with a stale pinned version is skipped as conflict, never retried', async () => {
+    seedItem('c1');
+    expect(await deps().set('c1', GLOSSARY('c1'), { expectedVersion: 'stale', overwrite: false })).toEqual({ outcome: 'skipped', reason: 'conflict' });
+    expect(ctl.writes).toBe(0);
+  });
+
+  it("publicGlossary is what an anonymous reader gets: the written entry appears in generated, an admin suppression hides it, and it equals the route's own compose", async () => {
+    seedItem('c1');
+    const d = deps();
+    expect(await d.publicGlossary('nope')).toMatchObject({ found: false, generated: [], admin: [] });
+    await d.set('c1', GLOSSARY('c1'), { expectedVersion: sha(files.get(itemPath('c1'))!), overwrite: false });
+    const pub = await d.publicGlossary('c1');
+    expect(pub.found).toBe(true);
+    expect((pub.generated as { id: string }[]).map(e => e.id)).toEqual(['g-ladder']);
+    const stored = JSON.parse(files.get(itemPath('c1'))!) as { glossary: unknown };
+    expect(pub).toEqual({ found: true, ...composeCommunityGlossary('c1', projectStoredForRead('debates', JSON.parse(files.get(itemPath('c1'))!)).glossary, { entries: [], _saveVersion: 0 }, false) });
+    expect(stored.glossary).toBeTruthy();
+    // an admin file suppressing the term hides the generated entry from the public body
+    files.set(`${DIR}/debate-c1-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: 'c1', _saveVersion: 1, entries: [{ id: 'g-sup', term: 'ladder', aliases: [], kind: 'text', origin: 'admin', source_turns: [], suppressed: true, updated_at: '2026-12-08T00:00:00Z' }] }));
+    const hidden = await d.publicGlossary('c1');
+    expect(hidden.generated).toEqual([]);
+    expect(hidden.admin).toEqual([{ id: 'g-sup', suppressed: true }]);
   });
 });
