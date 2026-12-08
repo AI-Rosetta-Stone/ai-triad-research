@@ -15,7 +15,7 @@ import { glossaryLinkKindsEnabled, checkGlossaryLinksExist, entryLink, resolveLi
 import type { DebateGlossary } from '../../../lib/debate/debateGlossary.js';
 import type { TranscriptEntry } from '../../../lib/debate/types.js';
 import type { AuditEvent } from '../../../lib/linkTargets/index.js';
-import { appendDataWrite } from './dataWriteLog.js';
+import { appendDataWriteStrict, appendOrphan } from './dataWriteLog.js';
 import {
   assertBaseVersion, checkDebateGlossary, currentGlossaryVersion, fillUpdatedAt, loadGlossaryFile, saveGlossaryFile,
 } from './debateGlossaryIO.js';
@@ -80,26 +80,37 @@ export async function saveGlossary(
   const clean = checkDebateGlossary(fillUpdatedAt(glossary, nowIso), debateId, transcript.length, nonEntityLinks);
   assertBaseVersion(currentGlossaryVersion(deps.debatesDir, debateId), baseVersion);
 
+  // The audit append must succeed or the create fails (t/1646): the strict writer throws and Shared Lib rolls the add back.
+  let createdEvent: AuditEvent | undefined;
   const outcome = await applyRegistryAdd(clean, transcript, opts?.registryAdd, {
     paths: linkPathsOf(deps.dirs, deps.dataRoot),
     actor: actorOf(),
-    audit: (event: AuditEvent) => appendDataWrite(deps.dataRoot, event),
+    audit: (event: AuditEvent) => { appendDataWriteStrict(deps.dataRoot, event); createdEvent = event; },
     nonEntityLinks,
     add: deps.add,
   });
   if (outcome.refused) return { version: baseVersion, refused: outcome.refused };
 
-  const issues = checkGlossaryLinksExist(outcome.glossary, buildLinkRegistries(deps.dirs));
-  if (issues.length > 0) {
-    throw new ActionableError({
-      goal: 'Save the debate glossary',
-      problem: `a link does not resolve: ${issues.map((i) => `${i.field} ${i.message}`).join('; ')}`,
-      location: 'glossarySave',
-      nextSteps: ['Pick the link target again from the search results, or write the definition instead'],
+  try {
+    const issues = checkGlossaryLinksExist(outcome.glossary, buildLinkRegistries(deps.dirs));
+    if (issues.length > 0) {
+      throw new ActionableError({
+        goal: 'Save the debate glossary',
+        problem: `a link does not resolve: ${issues.map((i) => `${i.field} ${i.message}`).join('; ')}`,
+        location: 'glossarySave',
+        nextSteps: ['Pick the link target again from the search results, or write the definition instead'],
+      });
+    }
+    const saved = saveGlossaryFile(deps.debatesDir, debateId, outcome.glossary, baseVersion, transcript.length, {
+      now: nowIso, allowNonEntityLinks: nonEntityLinks,
     });
+    return { ...saved, ...(outcome.created ? { created: outcome.created } : {}) };
+  } catch (err) {
+    // The registry entry exists but the glossary never got its link: name it so the reverse script can find it.
+    if (createdEvent) {
+      deps.warn(`glossary save failed after creating ${createdEvent.kind} ${createdEvent.id} (entry ${createdEvent.glossary_entry_id}); it is orphaned until a retry links it or the reverse script removes it: ${(err as Error).message}`);
+      appendOrphan(deps.dataRoot, createdEvent);
+    }
+    throw err;
   }
-  const saved = saveGlossaryFile(deps.debatesDir, debateId, outcome.glossary, baseVersion, transcript.length, {
-    now: nowIso, allowNonEntityLinks: nonEntityLinks,
-  });
-  return { ...saved, ...(outcome.created ? { created: outcome.created } : {}) };
 }

@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearGlobalRecorder, setGlobalRecorder, type FlightRecorder } from '../../../../lib/flight-recorder/index.js';
 import type { AuditEvent } from '../../../../lib/linkTargets/index.js';
-import { appendDataWrite, dataWriteRecord, DATA_WRITES_FILE } from '../dataWriteLog.js';
+import { appendDataWrite, appendDataWriteStrict, appendOrphan, dataWriteRecord, orphanRecord, DATA_WRITES_FILE } from '../dataWriteLog.js';
 
 const event: AuditEvent = {
   file: '/data/taxonomy/Origin/entities.json', op: 'create', kind: 'entity', id: 'ent-468', glossary_entry_id: 'g-x',
@@ -51,5 +51,28 @@ describe('data-writes.jsonl record (t/1622)', () => {
     fs.writeFileSync(blocker, 'x');
     expect(() => appendDataWrite(blocker, event)).not.toThrow();
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('ent-468') }));
+  });
+});
+
+describe('strict and orphan writers (t/1646)', () => {
+  it('appendDataWriteStrict throws when the line cannot be written, while appendDataWrite still does not', () => {
+    fs.mkdirSync(path.join(dir, DATA_WRITES_FILE));
+    expect(() => appendDataWriteStrict(dir, event)).toThrow();
+    expect(() => appendDataWrite(dir, event)).not.toThrow();
+  });
+
+  it('appendDataWriteStrict writes the same line appendDataWrite does', () => {
+    appendDataWriteStrict(dir, event);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, DATA_WRITES_FILE), 'utf-8'))).toMatchObject({ op: 'create', id: 'ent-468', contentHash: event.contentHash });
+  });
+
+  it('the orphan record names kind, id, entry, debate_ref and contentHash and no text', () => {
+    const r = orphanRecord(event, 'c', new Date('2026-12-08T12:00:00.000Z'));
+    expect(r).toMatchObject({ event: 'orphan', kind: 'entity', id: 'ent-468', glossary_entry_id: 'g-x', debate_ref: '0123456789abcdef', contentHash: event.contentHash });
+  });
+
+  it('appendOrphan never throws', () => {
+    fs.mkdirSync(path.join(dir, DATA_WRITES_FILE));
+    expect(() => appendOrphan(dir, event)).not.toThrow();
   });
 });
