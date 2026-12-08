@@ -143,6 +143,19 @@ describe('addEntity', () => {
     expect(t.read(t.paths.entitiesFile).endsWith(' ')).toBe(true); // the foreign change is still there
   });
 
+  it('refuses to roll back an organization whose registry another writer changed, leaves their bytes, and names its id and hash (Quality t/1646)', async () => {
+    let hash = '';
+    let foreign = '';
+    const err = await addOrganization(t.paths, input({ term: 'Global Board', aliases: [], fields: { type: 'advocacy' } }), {
+      audit: (e) => { hash = e.contentHash; fs.appendFileSync(t.paths.organizationsFile, ' '); foreign = t.read(t.paths.organizationsFile); throw new Error('audit down'); },
+    }).catch((e: unknown) => e);
+    const problem = (err as ActionableError).problem;
+    expect(problem).toContain('EXISTS WITHOUT an audit line');
+    expect(problem).toContain('org-015');
+    expect(problem).toContain(hash);
+    expect(t.read(t.paths.organizationsFile)).toBe(foreign);
+  });
+
   it("re-hashes the registry file before the rename and refuses as a conflict when another writer changed it, leaving that writer's file", async () => {
     const real = fs.writeFileSync;
     let foreign = '';
@@ -359,6 +372,27 @@ describe('addVocabularyTerm', () => {
     expect(t.read(t.paths.coinageLogFile)).toBe(logBefore);
     expect(fs.existsSync(`${t.dictionaryDir}/standardized/frontier_stewardship.json`)).toBe(false);
     expect(ok(await addVocabularyTerm(t.paths, vocab(), { audit })).created).toBe(true);
+  });
+
+  describe.each([
+    ['the coinage log', (p: TestRoot['paths'], _term: string) => { fs.appendFileSync(p.coinageLogFile, '\n- someone else\n'); return p.coinageLogFile; }],
+    ['the term file', (p: TestRoot['paths'], term: string) => { fs.appendFileSync(term, ' '); return term; }],
+  ] as const)('when %s changes between our write and the rollback', (_name, change) => {
+    it('refuses the rollback, leaves the foreign bytes, and says the term EXISTS WITHOUT an audit line with its id and hash (Quality t/1646)', async () => {
+      const termFile = `${t.dictionaryDir}/standardized/frontier_stewardship.json`;
+      let hash = '';
+      let changed = '';
+      let foreign = '';
+      const err = await addVocabularyTerm(t.paths, vocab(), {
+        audit: (e) => { hash = e.contentHash; changed = change(t.paths, termFile); foreign = t.read(changed); throw new Error('audit down'); },
+      }).catch((e: unknown) => e);
+      const problem = (err as ActionableError).problem;
+      expect(problem).toContain('EXISTS WITHOUT an audit line');
+      expect(problem).toContain('term:frontier_stewardship');
+      expect(problem).toContain(hash);
+      expect(t.read(changed)).toBe(foreign); // the foreign bytes are untouched
+      expect(fs.existsSync(termFile)).toBe(true); // nothing was unlinked
+    });
   });
 
   it('refuses as a conflict, removing the term file, when the coinage log changed while writing', async () => {

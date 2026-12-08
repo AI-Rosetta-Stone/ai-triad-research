@@ -291,7 +291,6 @@ async function addEntityOrOrg(kind: 'entity' | 'organization', p: LinkPaths, inp
     file, op: 'create', kind, id: String(record.id), glossary_entry_id: input.origin.entry_id, debate_ref: debateRefOf(input.origin.debate_id),
     actor: input.actor, contentHash: sha256Hex(JSON.stringify(record)), versionBefore: loaded.version, versionAfter: sha256Hex(text),
   }, () => {
-    if (!sameBytes(file, text)) throw fileChangedError(file);
     atomicWrite(file, loaded.text, { expectedHash: sha256Hex(text) });
   });
   return result;
@@ -359,7 +358,7 @@ async function addVocabulary(p: LinkPaths, input: AddInput, opts: AddOptions, ke
     file: termFile, op: 'create', kind: 'vocabulary', id: result.id, glossary_entry_id: input.origin.entry_id, debate_ref: debateRefOf(input.origin.debate_id),
     actor: input.actor, contentHash: sha256Hex(termText), versionBefore: '', versionAfter: sha256Hex(termText),
   }, () => {
-    if (!sameBytes(p.coinageLogFile, logText) || !sameBytes(termFile, termText)) throw fileChangedError(p.coinageLogFile);
+    if (!sameBytes(termFile, termText)) throw fileChangedError(termFile); // the log is guarded by atomicWrite's expectedHash below
     atomicWrite(p.coinageLogFile, log.text, { expectedHash: sha256Hex(logText) });
     fs.unlinkSync(termFile);
   });
