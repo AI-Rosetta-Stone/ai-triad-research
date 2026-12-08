@@ -9,19 +9,32 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const files = new Map<string, string>();
 const normalize = (p: string) => p.replace(/\\/g, '/');
 const failReads = new Set<string>();
+/** Paths where the lenient readFile answers 'missing' (null) but readFileStrict throws: a transient storage failure. */
+const transientStrictFail = new Set<string>();
+
+/** A backend whose strict read touches a private field: calling it unbound (or on a copy) throws, so dropping the `.bind` in the
+ *  loader's strictReader is caught (t/1524#34). */
+class MockBackend {
+  #ready = true;
+  async readFile(p: string): Promise<string | null> {
+    if ([...failReads].some(f => normalize(p).endsWith(f))) throw new Error('blob unreachable');
+    return files.get(normalize(p)) ?? null;
+  }
+  async readFileStrict(p: string): Promise<string | null> {
+    if (!this.#ready) throw new Error('unreachable');
+    if ([...failReads].some(f => normalize(p).endsWith(f))) throw new Error('blob unreachable');
+    if ([...transientStrictFail].some(f => normalize(p).endsWith(f))) throw new Error('transient storage failure');
+    return files.get(normalize(p)) ?? null;
+  }
+  async writeFile(p: string, content: string): Promise<void> { files.set(normalize(p), content); }
+  async listDirectory(dir: string): Promise<string[]> {
+    const prefix = `${normalize(dir)}/`;
+    return [...new Set([...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)))];
+  }
+}
 
 vi.mock('../storage/fileIO.js', () => ({
-  getUserContentBackend: () => ({
-    readFile: vi.fn(async (p: string) => {
-      if ([...failReads].some(f => normalize(p).endsWith(f))) throw new Error('blob unreachable');
-      return files.get(normalize(p)) ?? null;
-    }),
-    writeFile: vi.fn(async (p: string, content: string) => { files.set(normalize(p), content); }),
-    listDirectory: vi.fn(async (dir: string) => {
-      const prefix = `${normalize(dir)}/`;
-      return [...new Set([...files.keys()].filter(k => k.startsWith(prefix)).map(k => k.slice(prefix.length)))];
-    }),
-  }),
+  getUserContentBackend: () => new MockBackend(),
   assertSafeId: (id: string, label: string) => {
     if (!id || id.includes('..') || id.includes('/')) throw new Error(`Unsafe ${label}: ${id}`);
   },
@@ -151,6 +164,25 @@ describe('glossary projection (t/1534)', () => {
     failReads.add(`debate-${communityId}-glossary.json`);
     await expect(loadCommunityGlossary(communityId)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
     failReads.clear();
+  });
+
+  it('refuses a TRANSIENT read failure of the admin file: lenient read says missing, strict read throws, GET loader answers 503 (t/1524#34)', async () => {
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
+    const { communityId } = await approveSubmission('deb-gl');
+    const key = publishedKey(communityId);
+    const adminPath = `${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`;
+    // The admin file exists and suppresses the generated entry; only the strict read can see the failure.
+    files.set(adminPath, JSON.stringify({ schema_version: 1, debate_id: communityId, entries: [{ ...ENTRY, id: 'g-sup', origin: 'admin', suppressed: true }] }));
+    transientStrictFail.add(`debate-${communityId}-glossary.json`);
+    try {
+      await expect(loadCommunityGlossary(communityId)).rejects.toMatchObject({ statusCode: 503, code: 'glossary_unavailable' });
+    } finally {
+      transientStrictFail.clear();
+    }
+    // Control: once the strict read works, the suppression applies and nothing of the term is served.
+    const ok = await loadCommunityGlossary(communityId);
+    expect(ok!.generated).toEqual([]);
+    expect(JSON.stringify(ok)).not.toMatch(/ladder/i);
   });
 
   it('returns null for an unknown debate and an empty admin layer when there is no file', async () => {
