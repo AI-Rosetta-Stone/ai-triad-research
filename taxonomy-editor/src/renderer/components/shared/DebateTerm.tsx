@@ -24,8 +24,10 @@ export interface DebateTermProps {
   onEdit?: (entry: DebateGlossaryEntry) => void;
   /** 'Open entity' on an entity card; the card closes after. */
   onOpenEntity?: (ref: string) => void;
-  /** A turn number in 'From turns …'; the card closes after. */
+  /** A turn number in 'From turns …'; the card closes after. Receives the raw stored index, whatever turnLabel shows. */
   onTurnClick?: (turn: number) => void;
+  /** The text of a turn button, from the stored 0-based index (readers see the on-screen statement label, e.g. `S${n + 1}`, TL ruling p/11#250). Default: the number. */
+  turnLabel?: (turn: number) => string;
 }
 
 const TURNS_SHOWN = 6;
@@ -89,10 +91,10 @@ function useEntity(ref: string | undefined, active: boolean): { state: EntitySta
   return { state, retry: () => setAttempt((n) => n + 1) };
 }
 
-function Turns({ turns, onTurn }: { turns: number[]; onTurn: (turn: number) => void }) {
+function Turns({ turns, onTurn, label }: { turns: number[]; onTurn: (turn: number) => void; label: (turn: number) => string }) {
   if (turns.length === 0) return null;
   const { runs, more } = turnsToShow(turns);
-  const btn = (n: number) => <button type="button" className="debate-term-turn" onClick={() => onTurn(n)}>{n}</button>;
+  const btn = (n: number) => <button type="button" className="debate-term-turn" onClick={() => onTurn(n)}>{label(n)}</button>;
   return (
     <span className="debate-term-meta">
       From turns{' '}
@@ -132,7 +134,7 @@ function EntityBody({ entry, state, retry }: { entry: DebateGlossaryEntry; state
   );
 }
 
-function CardBody({ entry, entity, retry, onTurn }: { entry: DebateGlossaryEntry; entity: EntityState; retry: () => void; onTurn: (turn: number) => void }) {
+function CardBody({ entry, entity, retry, onTurn, label }: { entry: DebateGlossaryEntry; entity: EntityState; retry: () => void; onTurn: (turn: number) => void; label: (turn: number) => string }) {
   return (
     <>
       {entry.kind === 'entity'
@@ -143,7 +145,7 @@ function CardBody({ entry, entity, retry, onTurn }: { entry: DebateGlossaryEntry
             <span className="debate-term-desc">{entry.definition ?? ''}</span>
           </>
         )}
-      <Turns turns={entry.source_turns} onTurn={onTurn} />
+      <Turns turns={entry.source_turns} onTurn={onTurn} label={label} />
       {entry.kind === 'text' && <span className="debate-term-meta">{originLine(entry)}</span>}
     </>
   );
@@ -192,7 +194,7 @@ function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | n
   return place;
 }
 
-export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onTurnClick }: DebateTermProps) {
+export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onTurnClick, turnLabel }: DebateTermProps) {
   const [mode, setMode] = useState<null | 'preview' | 'pinned'>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -238,7 +240,7 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
           style={{ transform: `translateX(${place.dx}px)` }}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }}>
           <span className="glossary-term-card debate-term-card">
-            <CardBody entry={entry} entity={entity} retry={retry} onTurn={turnClick} />
+            <CardBody entry={entry} entity={entity} retry={retry} onTurn={turnClick} label={turnLabel ?? String} />
             {pinned && <CardActions entry={entry} entity={entity} canEdit={canEdit} onEdit={onEdit} onOpenEntity={onOpenEntity} close={close} />}
           </span>
         </span>

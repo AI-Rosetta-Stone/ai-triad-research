@@ -73,6 +73,16 @@ describe('Term entry (text)', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('turnLabel sets the button text (and the run ends) while onTurnClick still gets the raw index', () => {
+    const onTurnClick = vi.fn();
+    render(<Term entry={text({ source_turns: [22, 23, 24, 25] })} onTurnClick={onTurnClick} turnLabel={(n) => `S${n + 1}`} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    expect(screen.queryByRole('button', { name: '22' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'S23' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'S26' }));
+    expect(onTurnClick).toHaveBeenCalledWith(25);
+  });
+
   it('Edit is admin-only', () => {
     const onEdit = vi.fn();
     const { unmount } = render(<Term entry={text()} onEdit={onEdit} />);
