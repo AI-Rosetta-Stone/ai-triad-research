@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import { findGlossaryMatches, mergeGlossaryLayers } from './matcher';
 import { remarkGlossary } from './remarkGlossary';
 import { GlossaryTermView } from './GlossaryTermView';
@@ -74,7 +75,7 @@ describe('marks in running text', () => {
     const { container } = render(
       <Wrap>
         <Markdown
-          remarkPlugins={[[remarkGlossary, { entries: [E] }]]}
+          remarkPlugins={[remarkGfm, [remarkGlossary, { entries: [E] }]]}
           components={{ span: ({ node: _n, className, children, ...p }) => (p as Record<string, string>)['data-glossary-id']
             ? <GlossaryTermView entryId={(p as Record<string, string>)['data-glossary-id']}>{children}</GlossaryTermView>
             : <span className={className}>{children}</span> }}
