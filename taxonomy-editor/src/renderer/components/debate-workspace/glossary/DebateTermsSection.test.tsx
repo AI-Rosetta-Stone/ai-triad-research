@@ -180,6 +180,14 @@ describe('registry entities the debate mentions (t/1601)', () => {
     expect(screen.getByText('METR')).toBeInTheDocument();
   });
 
+  it('the comma before Synthesis belongs to the link before it', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([], { where_it_landed: 'METR was cited here.' }));
+    await settle(); await settle();
+    const where = (screen.getByText('METR').closest('li') as HTMLElement).querySelector('.terms-where') as HTMLElement;
+    const syn = within(where).getByRole('button', { name: 'Go to the synthesis' });
+    expect((syn.previousElementSibling?.textContent ?? '').trim()).toMatch(/,$/);
+  });
   it('reads the registry once per debate, not on every render', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);
     const { rerender } = render(viewWith([E('g-a', 'alpha')]));
