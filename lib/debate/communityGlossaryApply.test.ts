@@ -334,6 +334,19 @@ describe('apply: the pre-read bytes are saved before each set (TL/PI preconditio
     expect(s.calls).toEqual([]); // no set at all
     expect(JSON.parse(s.files.get('a')!.raw).glossary).toBeUndefined();
   });
+  it('a pre-read file that does not read back equal stops the run with no set', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const real = fs.readFileSync.bind(fs);
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, op?: unknown) => {
+      const out = real(p as never, op as never) as string | Buffer;
+      return typeof out === 'string' && String(p).endsWith('a.preread.json') ? `${out} ` : out;
+    }) as typeof fs.readFileSync);
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records[0].outcome).toBe('stopped_preread_save_failed');
+    expect(s.calls).toEqual([]); // no set for a, none for b
+    expect(JSON.parse(s.files.get('a')!.raw).glossary).toBeUndefined();
+  });
   it('a pre-read that throws stops the run; a missing item is skipped', async () => {
     const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
     s.files.delete('a');
