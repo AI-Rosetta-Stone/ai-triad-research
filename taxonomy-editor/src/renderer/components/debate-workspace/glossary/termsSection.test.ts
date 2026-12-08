@@ -102,9 +102,9 @@ describe('registry mentions (t/1601)', () => {
   it('sorts transcript mentions by first turn, then synthesis-only rows, then rows that occur nowhere', () => {
     const rows = [
       ...mentionRows([m('ent-s', 'Syn Only', 'person', [], { inSynthesis: true }), m('ent-b', 'Later', 'person', [5]), m('ent-a', 'Early', 'person', [2])], new Set()),
-      ...buildTermRows([e('g-z', 'zzz')], texts, new Map()),
+      ...buildTermRows([e('g-z', 'abc nowhere')], texts, new Map()),
     ];
-    expect(sortRows(rows).map(r => r.name)).toEqual(['Early', 'Later', 'Syn Only', 'zzz']);
+    expect(sortRows(rows).map(r => r.name)).toEqual(['Early', 'Later', 'Syn Only', 'abc nowhere']);
   });
   it('counts a glossary term in the synthesis text and flags it', () => {
     const [r] = buildTermRows([e('g-a', 'merged design')], texts, new Map(), {}, ['The merged design won.']);

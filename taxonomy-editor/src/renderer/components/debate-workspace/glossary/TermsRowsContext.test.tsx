@@ -114,6 +114,15 @@ describe('useTermsRows scan', () => {
     expect(result.current?.rows.map(r => r.name)).toEqual(['Zzz', 'Aaa']);
   });
 
+  it('reports looking while the scan runs and not after it settles', async () => {
+    let finish: (m: unknown[]) => void = () => {};
+    findMentions.mockReturnValue(new Promise<unknown[]>(res => { finish = res; }));
+    const { result } = await mountAndSettle('d1');
+    expect(result.current?.looking).toBe(true);
+    await act(async () => { finish([]); await new Promise(r => setTimeout(r, 0)); });
+    expect(result.current?.looking).toBe(false);
+  });
+
   it('a failed scan sets lookupFailed, and retry fetches the registry again', async () => {
     findMentions.mockRejectedValueOnce(new Error('scan broke'));
     const { result } = await mountAndSettle('d1');
