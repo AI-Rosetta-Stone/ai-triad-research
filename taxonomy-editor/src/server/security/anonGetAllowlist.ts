@@ -70,7 +70,7 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/community/chats/:id': { class: 'shared', why: 'published community content' },
   '/api/community/debates': { class: 'shared', why: 'published community content' },
   '/api/community/debates/:id': { class: 'shared', why: 'published community content' },
-  '/api/community/debates/:id/glossary': { class: 'shared', why: 'published community content' },
+  '/api/community/debates/:id/glossary': { class: 'shared', why: 'published community content; the same merged public view for every non-admin caller (an admin gets the unmerged editor read, no-store, behind isAdmin)' },
   '/api/community/opeds': { class: 'shared', why: 'published community content' },
   '/api/community/opeds/:id': { class: 'shared', why: 'published community content' },
   '/api/community/inquiries': { class: 'shared', why: 'published community content' },

@@ -18,7 +18,7 @@ import { log } from '../logger.js';
 import { getUserContentBackend } from '../storage/fileIO.js';
 import { rateLimitResponseBody } from '../security/rateLimitResponse.js';
 import * as rateLimiter from '../security/rateLimiter.js';
-import { getStorageUserId, isAnonymousUser, getStableId } from '../security/userContext.js';
+import { getStorageUserId, isAnonymousUser, getStableId, isAuthDisabledMode } from '../security/userContext.js';
 import * as community from '../community/community.js';
 import { loadCommunityGlossary } from '../community/communityGlossary.js';
 import { revokeCommunityOpedShare, getCommunityOpedShareEntry } from '../community/communityOpedShares.js';
@@ -203,7 +203,10 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
   get('/api/community/debates/:id/glossary', async (req, res) => {
     try {
       const id = param(req, 'id', '/api/community/debates/:id/glossary');
-      const glossary = await loadCommunityGlossary(id);
+      // An admin gets the editor's unmerged layers and the admin file as stored (no-store); everyone else the merged public view.
+      const forAdmin = isAuthDisabledMode() || community.isAdmin();
+      const glossary = await loadCommunityGlossary(id, { forAdmin });
+      if (forAdmin) res.setHeader('Cache-Control', 'no-store');
       if (!glossary) { json(res, { found: false }, 200); return; }
       json(res, { found: true, ...glossary });
     } catch (err) {
