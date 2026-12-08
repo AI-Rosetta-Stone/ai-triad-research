@@ -54,9 +54,22 @@ describe('glossaryPriceFrom (t/1529, p/16#833)', () => {
     expect(await price.costMicroUsd(usage)).toBe(1125); // no served model reported: the usage id's model
   });
 
-  it('a served model with no price settles at the usage id model price instead of failing the draft', async () => {
+  it('a served model with no price settles at the LARGER of the usage id model price and the reservation, never cheaper (t/1571)', async () => {
     current = registryAt(0.75, 3.75);
-    expect(await glossaryPriceFrom(sources).costMicroUsd({ inputTokens: 1000, outputTokens: 100 }, 'mystery-model')).toBe(1125);
+    const price = glossaryPriceFrom(sources);
+    const usage = { inputTokens: 1000, outputTokens: 100 }; // 1125 at the usage id model
+    expect(await price.costMicroUsd(usage, 'mystery-model')).toBe(1125); // no reservation known: the usage id price
+    expect(await price.costMicroUsd(usage, 'mystery-model', 26_610)).toBe(26_610); // the reservation is larger
+    expect(await price.costMicroUsd(usage, 'mystery-model', 500)).toBe(1125); // the usage id price is larger
+    expect(await price.costMicroUsd(usage, 'mystery-model', Number.NaN)).toBe(1125);
+  });
+
+  it('the reservation floor applies ONLY to an unpriced served model: a priced one, or none, settles at its own price', async () => {
+    current = registryAt(0.75, 3.75);
+    const price = glossaryPriceFrom(sources);
+    const usage = { inputTokens: 1000, outputTokens: 100 };
+    expect(await price.costMicroUsd(usage, 'gemini-3.6-flash', 26_610)).toBe(1125);
+    expect(await price.costMicroUsd(usage, undefined, 26_610)).toBe(1125);
   });
 
   it('a model with no price in the registry is a refusal, never $0 (503 GLOSSARY_UNAVAILABLE)', async () => {

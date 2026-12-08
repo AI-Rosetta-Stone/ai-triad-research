@@ -270,7 +270,7 @@ async function reserveDraft(d: Deps, res: ServerResponse): Promise<Admitted | nu
 
 /** What the call really cost; the estimate when the price cannot be read now (the reservation then stands as the charge). */
 async function actualMicroUsd(d: Deps, usage: GlossaryTokenUsage, fallback: number, servedModel?: string): Promise<number> {
-  try { return await d.draftPrice.costMicroUsd(usage, servedModel); } catch (err) {
+  try { return await d.draftPrice.costMicroUsd(usage, servedModel, fallback); } catch (err) {
     log.api.warn({ component: 'glossary', reason: 'cost_unreadable', err: String(err).slice(0, 200) }, 'Glossary draft: the price could not be read to settle; keeping the reserved estimate as the charge');
     return fallback;
   }

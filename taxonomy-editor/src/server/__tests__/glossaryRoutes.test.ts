@@ -57,6 +57,7 @@ let debates: Record<string, number> = {};
 let entities: Record<string, 'approved' | 'proposed' | 'deprecated' | 'merged'> = {};
 let draftCalls = 0;
 const servedModels: Array<string | undefined> = [];
+const floors: Array<number | undefined> = [];
 let draftImpl: () => Promise<{ definition: string; source_turns: number[]; model: string; prompt_version: string; usage: { inputTokens: number; outputTokens: number } }>;
 const FIXED_NOW = new Date('2026-12-07T15:00:00Z');
 let nowValue = FIXED_NOW;
@@ -69,7 +70,7 @@ beforeAll(async () => {
     draftTerm: async () => { draftCalls++; return draftImpl(); }, rankSimilar: async (q) => ({ preselect: true, candidates: [{ ref: 'ent-1', via: 'alias', name: q, entity_type: 'organization', description: 'd1' }, { ref: 'ent-2', via: 'embedding', score: 0.7, name: 'b', entity_type: 'organization', description: 'd2' }, { ref: 'ent-3', via: 'embedding', score: 0.65, name: 'c', entity_type: 'person', description: 'd3' }, { ref: 'ent-4', via: 'embedding', score: 0.61, name: 'd', entity_type: 'person', description: 'd4' }] }),
     draftPrice: {
       estimateMicroUsd: async (e) => { if (Number.isNaN(h.price.inPer1M)) throw Object.assign(new Error('unpriced'), { glossaryUnavailable: 'The glossary draft price' }); return Math.ceil(e.inputTokens * h.price.inPer1M + e.outputTokens * h.price.outPer1M); },
-      costMicroUsd: async (u, servedModel) => { servedModels.push(servedModel); return Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M); },
+      costMicroUsd: async (u, servedModel, floor) => { servedModels.push(servedModel); floors.push(floor); return Math.ceil(u.inputTokens * h.price.inPer1M + u.outputTokens * h.price.outPer1M); },
     },
     now: () => nowValue,
   });
@@ -390,10 +391,12 @@ describe('POST /api/debates/:id/glossary/draft', () => {
   });
 
   it('settlement is priced at the model that answered (result.model), t/1562', async () => {
-    servedModels.length = 0;
+    servedModels.length = 0; floors.length = 0;
     draftImpl = async () => ({ definition: 'Ok.', source_turns: [], model: 'served-model-x', prompt_version: 'p', usage: { inputTokens: 100, outputTokens: 10 } });
     expect((await draft()).status).toBe(200);
     expect(servedModels).toEqual(['served-model-x']);
+    expect(floors).toHaveLength(1);
+    expect(floors[0]).toBeGreaterThan(0); // the reservation estimate is passed as the floor for an unpriced served model (t/1571)
   });
 
   describe('the settled amount is on the flight recorder (t/1561)', () => {
