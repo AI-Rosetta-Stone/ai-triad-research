@@ -129,7 +129,7 @@
 .terms-section { margin: 24px 0 16px; }
 .terms-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .terms-section h2 { font-size: var(--text-xl, 1.25rem); margin: 0 0 8px; }
-.terms-section h3 { font-size: var(--text-base); margin: 12px 0 4px; }
+.terms-section h3 { font-size: var(--text-md); margin: 12px 0 4px; }
 .terms-section .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .terms-filter { margin: 4px 0 8px; }
 .terms-filter input[type='text'] {
