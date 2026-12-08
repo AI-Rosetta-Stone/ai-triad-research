@@ -34,18 +34,18 @@ describe('community debates', () => {
     const { container, unmount } = render(view(true));
     await act(async () => { await Promise.resolve(); });
     expect(container.querySelector('button.glossary-term-trigger')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: /^Terms/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Manage terms/ })).toBeNull();
     unmount();
     admin.on = true;
     render(view(false));
     await act(async () => { await Promise.resolve(); });
-    expect(screen.getByRole('button', { name: /^Terms/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Manage terms/ })).toBeInTheDocument();
   });
   it('an admin gets the Terms button on a community debate too', async () => {
     bridge.loadDebateGlossary.mockResolvedValue({ admin: { schema_version: 1, debate_id: 'd1', entries: [entry('g-a', 'alpha')] }, version: '3', generated: [] });
     render(view(true));
     await act(async () => { await Promise.resolve(); });
-    expect(screen.getByRole('button', { name: /^Terms/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Manage terms/ })).toBeInTheDocument();
   });
   it('saves a community admin edit with { community: true }, and an own debate with no option', async () => {
     bridge.saveDebateGlossary.mockResolvedValue({ newVersion: '4' });

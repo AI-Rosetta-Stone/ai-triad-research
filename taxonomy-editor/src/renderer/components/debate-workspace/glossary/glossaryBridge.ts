@@ -18,6 +18,8 @@ export interface GlossaryBridge {
   findSimilarEntities(query: string): Promise<SimilarEntity[]>;
   /** The linked entity's name for the Terms list; null when it does not resolve. Never throws. */
   entityName(ref: string): Promise<string | null>;
+  /** The linked entity's name and type for the Terms section's grouping (t/1602); null when it does not resolve. Never throws. */
+  entityInfo(ref: string): Promise<{ name: string; type: string } | null>;
 }
 
 const bridge: GlossaryBridge = {
@@ -38,6 +40,20 @@ const bridge: GlossaryBridge = {
       ref: c.ref, name: c.name, type: c.entity_type, description: c.description, score: c.score ?? (c.via === 'alias' ? 1 : 0),
       best: i === 0 && r.preselect,
     }));
+  },
+  async entityInfo(ref) {
+    try {
+      const d = await api.getEntity(ref);
+      return d.kind === 'entity' ? { name: d.record.name, type: String(d.record.entity_type ?? '') } : null;
+    } catch (err) {
+      const e = err instanceof Error ? err : new Error(String(err));
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-glossary', level: 'warn',
+        message: `Entity ${ref} did not load; the Terms section lists it under Other entities by its term (WARN: fallback)`,
+        error: { name: e.name, message: e.message, stack: e.stack },
+      });
+      return null;
+    }
   },
   async entityName(ref) {
     try {

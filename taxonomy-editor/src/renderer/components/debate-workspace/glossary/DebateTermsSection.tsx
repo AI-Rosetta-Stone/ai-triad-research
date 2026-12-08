@@ -1,0 +1,109 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1602 (parent t/1599; Design docs/ux/debate-terms-section.md): the reader's Terms section at the end of the debate page. Everything the
+// glossary lists for the debate (both layers), grouped, each name a DebateTerm trigger that opens its card, each turn a link to the
+// statement. Read-only; administration stays in 'Manage terms'. Mentions are counted in the transcript.
+
+import { useId, useMemo, useState } from 'react';
+import { turnsToShow } from '../../shared/DebateTerm';
+import { useGlossaryActions } from './GlossaryHost';
+import { GlossaryTermView, scrollToTurn } from './GlossaryTermView';
+import { turnLabel } from './editorLogic';
+import { useTermsRows } from './TermsRowsContext';
+import { FILTER_AFTER, GROUP_AFTER, GROUP_SHOWN, filterRows, groupRows, type TermRow } from './termsSection';
+import './glossary.css';
+
+export const TERMS_SECTION_ID = 'debate-terms-section';
+
+function TurnButton({ turn }: { turn: number }) {
+  return <button type="button" className="glossary-link glossary-turn-btn" aria-label={`Go to statement ${turnLabel(turn)}`} onClick={() => scrollToTurn(turn)}>{turnLabel(turn)}</button>;
+}
+
+function WhereLinks({ turns }: { turns: readonly number[] }) {
+  const { runs, more } = turnsToShow(turns);
+  if (runs.length === 0) return null;
+  return (
+    <>
+      {runs.map((r, i) => (
+        <span key={r.start}>
+          {i > 0 && ', '}
+          <TurnButton turn={r.start} />
+          {r.end !== r.start && <>{r.end === r.start + 1 ? ', ' : '-'}<TurnButton turn={r.end} /></>}
+        </span>
+      ))}
+      {more > 0 && <span className="glossary-muted"> +{more} more</span>}
+    </>
+  );
+}
+
+function Row({ row }: { row: TermRow }) {
+  const first = row.turns[0];
+  return (
+    <li className="terms-row">
+      <span className="terms-name">
+        <GlossaryTermView entryId={row.entry.id}>{row.name}</GlossaryTermView>
+        {row.asTerm && <span className="glossary-muted"> as “{row.asTerm}”</span>}
+      </span>
+      <span className="terms-first" data-label="First">{first !== undefined ? <TurnButton turn={first} /> : <span className="glossary-muted">–</span>}</span>
+      <span className="terms-count" data-label="Mentions">
+        <span aria-hidden>{row.mentions}</span>
+        <span className="sr-only">{row.mentions === 1 ? '1 mention' : `${row.mentions} mentions`}</span>
+      </span>
+      <span className="terms-where" data-label="Where"><WhereLinks turns={row.turns} /></span>
+    </li>
+  );
+}
+
+export function DebateTermsSection() {
+  const state = useTermsRows();
+  const actions = useGlossaryActions();
+  const headingId = useId();
+  const [query, setQuery] = useState('');
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const all = state?.rows ?? [];
+  const filtering = query.trim().length > 0;
+  const shown = useMemo(() => filterRows(all, query), [all, query]);
+  const groups = useMemo(() => groupRows(shown), [shown]);
+  if (all.length === 0) return null;
+  const countText = filtering ? `${shown.length} of ${all.length}` : String(all.length);
+
+  return (
+    <section id={TERMS_SECTION_ID} className="terms-section" aria-labelledby={headingId}>
+      <div className="terms-head">
+        <h2 id={headingId}>Terms <span className="glossary-muted">{countText}</span></h2>
+        {actions?.isAdmin && <button type="button" className="glossary-link" onClick={actions.openTerms}>Manage terms</button>}
+      </div>
+      {all.length > FILTER_AFTER && (
+        <div className="terms-filter">
+          <input type="text" aria-label="Filter terms" placeholder="Filter terms" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <span className="sr-only" role="status" aria-live="polite">{filtering ? `${shown.length} of ${all.length} terms` : ''}</span>
+        </div>
+      )}
+      {filtering && shown.length === 0 && (
+        <p className="glossary-muted">No term matches “{query.trim()}”. <button type="button" className="glossary-link" onClick={() => setQuery('')}>Clear filter</button></p>
+      )}
+      {groups.map(g => {
+        const open = filtering || expanded.has(g.group) || g.rows.length <= GROUP_AFTER;
+        const rows = open ? g.rows : g.rows.slice(0, GROUP_SHOWN);
+        return (
+          <div key={g.group} className="terms-group">
+            <h3>{g.label} <span className="glossary-muted">{g.rows.length}</span></h3>
+            <ul className="terms-list">
+              <li className="terms-row terms-header" aria-hidden>
+                <span>Term</span><span>First</span><span>Mentions</span><span>Where</span>
+              </li>
+              {rows.map(r => <Row key={r.entry.id} row={r} />)}
+            </ul>
+            {!filtering && g.rows.length > GROUP_AFTER && (
+              <button type="button" className="btn btn-sm" onClick={() => setExpanded(s => { const n = new Set(s); if (n.has(g.group)) n.delete(g.group); else n.add(g.group); return n; })}>
+                {open ? 'Show fewer' : `Show all ${g.rows.length}`}
+              </button>
+            )}
+          </div>
+        );
+      })}
+      {state?.looking && <p className="glossary-muted" role="status">Looking for organizations and people…</p>}
+    </section>
+  );
+}
