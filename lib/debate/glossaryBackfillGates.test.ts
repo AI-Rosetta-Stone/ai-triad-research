@@ -1,0 +1,185 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// Pins the apply/verify gates and the guards Quality named as surviving mutants (t/1535, #6325 review).
+
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { review, apply, verify, assertNoRunHere, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
+import {
+  insertGlossary, lfSha, freezeDigest, HASH_FORM, isSystemicFailure, runBackfill, memoryLedger, CIRCUIT_BREAKER_FAILURES,
+  type BackfillItem, type LedgerLine,
+} from './glossaryBackfillCore.js';
+import type { DebateGlossary } from './debateGlossary.js';
+
+let dir: string;
+let debates: string;
+let stage: string;
+let freeze: string;
+
+const glossary = (id: string): DebateGlossary => ({
+  schema_version: 1, debate_id: id,
+  entries: [{ id: 'g-x', term: 'x design', aliases: [], kind: 'text', definition: 'A shared design.', origin: 'ai', source_turns: [0], first_turn: 0, updated_at: '2026-12-08T00:00:00.000Z' }],
+});
+
+function setup(): FreezeRecord {
+  const items: BackfillItem[] = [];
+  for (const file of ['debate-a.json', 'debate-b.json']) {
+    const old = `{\n  "id": "${file}"\n}\n`;
+    fs.writeFileSync(path.join(debates, file), old);
+    const ins = insertGlossary(old, glossary(file));
+    if (!ins.ok) throw new Error('setup');
+    fs.writeFileSync(path.join(stage, file), ins.text);
+    items.push({ file, status: 'ok', inputSha: lfSha(old), outputSha: lfSha(ins.text), entries: 1, dropped: 0 });
+  }
+  const rec: FreezeRecord = { schema: 1, hash_form: HASH_FORM, created_at: 'x', model: 'm', cap_usd: 15, fidelity_review: null, excluded: [], items, freeze_digest: freezeDigest(items) };
+  fs.writeFileSync(freeze, JSON.stringify(rec));
+  return rec;
+}
+
+const args = (over: Partial<Args> = {}): Args => ({ mode: 'apply', debatesDir: debates, freeze, stageDir: stage, capUsd: 15, seed: 1, forceOverwrite: false, files: [], ...over });
+const load = (): FreezeRecord => JSON.parse(fs.readFileSync(freeze, 'utf8')) as FreezeRecord;
+const save = (r: unknown): void => { fs.writeFileSync(freeze, JSON.stringify(r)); };
+const quiet = <T>(f: () => T): T => { const o = console.log; console.log = (() => {}) as typeof console.log; try { return f(); } finally { console.log = o; } };
+
+beforeEach(() => {
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-gates-'));
+  debates = path.join(dir, 'debates'); stage = path.join(dir, 'stage'); freeze = path.join(dir, 'freeze.json');
+  fs.mkdirSync(debates); fs.mkdirSync(stage);
+});
+afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+describe('apply gates', () => {
+  it('refuses a review that was made for another digest', () => {
+    const rec = setup();
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: 'an-older-digest' } });
+    expect(() => apply(args({ digest: rec.freeze_digest }))).toThrow(/no fidelity_review for this digest/);
+  });
+  it('refuses every rejection verdict and accepts an approving one', () => {
+    const rec = setup();
+    for (const verdict of ['wrong definition', 'Fail: thin', 'rejected b.json']) {
+      save({ ...rec, fidelity_review: { reader: 'PI', verdict, at: 'x', digest: rec.freeze_digest } });
+      expect(() => apply(args({ digest: rec.freeze_digest })), verdict).toThrow(/rejection/);
+    }
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'all fine', at: 'x', digest: rec.freeze_digest } });
+    expect(() => quiet(() => apply(args({ digest: rec.freeze_digest })))).not.toThrow();
+  });
+  it('refuses when the stored digest differs even though the argument equals the recomputed one', () => {
+    const rec = setup();
+    save({ ...rec, freeze_digest: 'stale', fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+    expect(() => apply(args({ digest: rec.freeze_digest }))).toThrow(/not all equal/);
+  });
+  it('refuses a staged file whose bytes differ from the freeze output sha', () => {
+    const rec = setup();
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+    fs.appendFileSync(path.join(stage, 'debate-a.json'), ' ');
+    expect(() => apply(args({ digest: rec.freeze_digest }))).toThrow(/staged file differs from the freeze/);
+  });
+  it('refuses a staged file that is not "the old text plus one glossary key" even when its sha matches the freeze', () => {
+    const rec = setup();
+    const evil = '{\n  "id": "changed",\n  "glossary": ' + JSON.stringify(glossary('debate-a.json')) + '\n}\n';
+    fs.writeFileSync(path.join(stage, 'debate-a.json'), evil);
+    const items = rec.items.map(i => (i.file === 'debate-a.json' ? { ...i, outputSha: lfSha(evil) } : i));
+    const digest = freezeDigest(items);
+    save({ ...rec, items, freeze_digest: digest, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest } });
+    expect(() => apply(args({ digest }))).toThrow(/differ beyond the glossary key|does not start with/);
+    expect(fs.readFileSync(path.join(debates, 'debate-a.json'), 'utf8')).not.toContain('glossary');
+  });
+  it('fails when the bytes read back after writing are not the staged bytes', () => {
+    const rec = setup();
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+    const real = fs.writeFileSync.bind(fs);
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, data: string | NodeJS.ArrayBufferView, o?: fs.WriteFileOptions) => {
+      real(p, String(p).includes('debates') ? `${String(data)} ` : data, o);
+    }) as typeof fs.writeFileSync);
+    expect(() => apply(args({ digest: rec.freeze_digest }))).toThrow(/written bytes differ/);
+  });
+});
+
+describe('verify gates', () => {
+  function applied(): FreezeRecord {
+    const rec = setup();
+    save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+    quiet(() => apply(args({ digest: rec.freeze_digest })));
+    return load();
+  }
+  const run = (over: Partial<Args> = {}): { problems: string[]; code: number | string | undefined } => {
+    const logs: string[] = [];
+    const o = console.log; console.log = ((s: unknown) => { logs.push(String(s)); }) as typeof console.log;
+    process.exitCode = undefined;
+    try { verify(args({ mode: 'verify', ...over })); } finally { console.log = o; }
+    const code = process.exitCode;
+    process.exitCode = undefined;
+    return { problems: (JSON.parse(logs[0]) as { problems: string[] }).problems, code };
+  };
+  it('passes clean, then flags a changed file, but skips a file the freeze excluded', () => {
+    const rec = applied();
+    expect(run().problems).toEqual([]);
+    fs.appendFileSync(path.join(debates, 'debate-b.json'), ' ');
+    expect(run().problems.join()).toMatch(/debate-b.json: working-tree sha256/);
+    expect(run().code).toBe(5);
+    const excluded = { ...rec, excluded: ['debate-b.json'] };
+    excluded.freeze_digest = freezeDigest(excluded.items, excluded.excluded);
+    save(excluded);
+    expect(run().problems).toEqual([]);
+  });
+  it('flags a stored digest that does not match the items', () => {
+    const rec = applied();
+    save({ ...rec, freeze_digest: 'tampered' });
+    expect(run().problems).toContain('freeze_digest does not match the items');
+  });
+  it('--ref re-hashes the committed blob and flags a mismatch', () => {
+    applied();
+    const git = (...a: string[]) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', windowsHide: true });
+    git('init', '-q');
+    git('config', 'user.email', 'a@b.c'); git('config', 'user.name', 'a'); git('config', 'core.autocrlf', 'false');
+    git('add', '-A'); git('commit', '-q', '-m', 'applied');
+    expect(run({ ref: 'HEAD' }).problems).toEqual([]);
+    fs.appendFileSync(path.join(debates, 'debate-a.json'), ' ');
+    git('add', '-A'); git('commit', '-q', '-m', 'drift');
+    const after = run({ ref: 'HEAD' }).problems.join();
+    expect(after).toMatch(/debate-a.json: committed blob at HEAD differs/);
+  });
+});
+
+describe('dry-run guard, each condition alone', () => {
+  const base = { schema: 1, items: [{ file: 'a', status: 'ok', inputSha: 'i' }], excluded: [], fidelity_review: null };
+  it.each([
+    ['freeze_digest', { freeze_digest: 'd' }],
+    ['spent_usd', { spent_usd: 0 }],
+    ['fidelity_review', { fidelity_review: { reader: 'x', verdict: 'ok', at: 'a', digest: 'd' } }],
+    ['an output sha on an item', { items: [{ file: 'a', status: 'ok', inputSha: 'i', outputSha: 'o' }] }],
+  ])('refuses on %s alone', (_n, extra) => {
+    save({ ...base, ...extra });
+    expect(() => assertNoRunHere(args())).toThrow(/already holds a run/);
+  });
+  it('allows a bare dry-run freeze', () => {
+    save(base);
+    expect(() => assertNoRunHere(args())).not.toThrow();
+  });
+});
+
+describe('systemic classification and the breaker', () => {
+  it('flags each status code and each billing text on its own', () => {
+    for (const m of ['status 401', 'status 402', 'status 403', 'billing problem', 'quota exceeded', 'credits depleted', 'invalid API key', 'permission denied', 'forbidden', 'unauthorised']) {
+      expect(isSystemicFailure(new Error(m)), m).toBe(true);
+    }
+    expect(isSystemicFailure(new Error('status 500 server error'))).toBe(false);
+    expect(isSystemicFailure(new Error('model returned 4012 tokens'))).toBe(false);
+  });
+  it('skipped debates neither add to nor reset the consecutive-failure count', async () => {
+    const files = ['f1', 'f2', 'f3', 'f4', 'f5', 'f6'].map(f => ({ file: `${f}.json`, text: '{\n  "id": "x"\n}\n' }));
+    const seeded: LedgerLine[] = [{ file: 'f5.json', ts: 't', outcome: 'ok', attempt: true, costUsd: 0 }];
+    let calls = 0;
+    const res = await runBackfill({
+      targets: files, model: 'gemini-3.6-flash', capUsd: 15, now: () => new Date('2026-12-10T12:00:00Z'), maxOutputTokens: 4096,
+      ledger: memoryLedger(seeded), stage: () => {}, runPass: async () => { calls++; throw new Error('bad json'); },
+    });
+    expect(CIRCUIT_BREAKER_FAILURES).toBe(5);
+    expect(calls).toBe(5); // f1-f4, skip f5 (already done), f6 is the fifth failure
+    expect(res.abortedReason).toMatch(/circuit breaker/);
+  });
+});
