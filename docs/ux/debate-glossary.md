@@ -358,3 +358,49 @@ The editor is the full-height sheet of section 5. The search field is 16 px and 
 ### 12.8 Review at implementation
 
 With a debate whose term is `National Institute of Standards and Technology` (alias `NIST`): the search finds org-014 in Organizations with `Exact match`, preselected; an entity-only term still finds its entity; a term that matches vocabulary and lineage shows those groups; the preview card for each of the four kinds; the empty, searching, one-registry-failed and all-failed states; keyboard-only pass (Down into the list, arrows across groups, Tab out); 1280 and 390 in the shell; four themes with badge and muted text contrast measured.
+
+### 12.9 Write a definition: kind, and "Also add it to the registry" (t/1617 extension, PI; HLD section 9; D-80)
+
+On `Write a definition` the admin can say what kind of thing the term is and, optionally, add it to that registry so it is linked and reusable.
+
+**The kind field.** Under the definition, a select labelled `What kind of thing is it?` with these options, default `None`:
+
+| Option | Meaning |
+|---|---|
+| `None: a term only this debate uses` (default) | Today's behaviour: a debate-only glossary entry |
+| `Organization` | A company, agency or institution |
+| `Entity` | A person, legislation, event or artifact |
+| `Vocabulary term` | A term in the shared vocabulary |
+| `Intellectual lineage` | A lineage category |
+
+For any option other than `None`, a checkbox appears under the select: **`Also add it to Organizations`** (the registry's name: `Organizations`, `Entities`, `Vocabulary`, `Intellectual lineage`). Unticked, the kind is only a label on the entry (the card shows the kind chip); ticked, Save creates a new registry entry and links the term to it.
+
+**Fields a new entry needs.** Only what the registry requires, shown when the box is ticked, none when it is unticked:
+
+| Kind | Extra fields |
+|---|---|
+| Organization | None (name = the Term, description = the definition) |
+| Entity | `Type` select: person, legislation, event, artifact (required) |
+| Vocabulary term | None if the registry takes one general definition; if it needs per-perspective definitions, the option is disabled with `This registry needs a definition per perspective. Add it from the Vocabulary view.` (TL to confirm) |
+| Intellectual lineage | `Level 1` and `Level 2` selects from the existing categories (required) |
+
+**Approval state (D-80, default `proposed`).** A new entry may wait for approval. Show it in four places, always in words:
+
+| Where | Text |
+|---|---|
+| Under the checkbox, before saving | `This adds “NIST” to Organizations. It will be reviewed before other debates can use it.` (`...and is available at once.` if the registry approves immediately) |
+| The toast after saving | `Defined “NIST”. Added to Organizations, awaiting approval.` (`Added to Organizations.` when approved) |
+| The reader card | The section 3 card shows the **definition the admin wrote** (a proposed entry is not public), the kind chip (`Organization`) and a muted chip `Awaiting approval` with the title `Proposed, not yet reviewed`. No `Open <kind>` button until it is approved. When it is approved the card becomes that kind's registry card (12.4) |
+| The Manage terms dialog | The Source column reads `Admin, added to Organizations (awaiting approval)` |
+
+In the reader Terms section a term linked to a proposed entry stays in **Coined terms** until it is approved, then moves to its kind's group (section 12.6).
+
+**Duplicate check.** When the box is ticked, the dialog first runs the link search (12.1) on the Term and its aliases. If an exact or alias match exists in that registry, a banner replaces the checkbox: `“NIST” is already in Organizations.` with a button `Link to it instead` that switches the radio to `Link to an existing item` with that item selected. A merely similar match shows no banner.
+
+**When the web cannot create entries.** The kind select stays, but the checkbox is **disabled** with its reason under it in muted text: `Adding to a registry isn't available on the website yet. Use the desktop app.` (TaxonomyServer's answer decides the wording; if creation is unavailable only for some kinds, only those get the disabled box).
+
+**Save outcomes** (add to 5.3): creation and linking are one step; if the create fails, **nothing is saved** and the dialog says `Couldn't add “NIST” to Organizations: <short reason>. Nothing was saved. Untick the box to save it as a debate term only.`; the admin's text is kept. A 403 reads `You don't have permission to add to this registry.`
+
+**Accessibility and phone.** The select and the checkbox are native controls with visible labels; the extra fields appear in DOM order directly after the checkbox, and a polite live region announces the approval sentence when it appears. At 390 the select and the extra selects are full width, 44 px high, 16 px text.
+
+**Review:** a term of each kind with the box unticked (kind chip only) and ticked (created, linked, `awaiting approval` on the card, in the toast and in Manage terms); the duplicate banner on `NIST`; the disabled box on the website; a failed create.
