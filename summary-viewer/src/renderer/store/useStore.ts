@@ -128,6 +128,319 @@ async function reloadAfterCreation(set: StoreSet, docId: string | undefined): Pr
   }
 }
 
+interface PlacementReply {
+  action: string;
+  parent_id?: string;
+  relationship?: string;
+  rationale?: string;
+  reason?: string;
+}
+
+interface EdgeDiscoveryReply {
+  source_node_id: string;
+  edges: Array<{
+    type: string; target: string; bidirectional: boolean;
+    confidence: number; rationale: string; strength?: string;
+  }>;
+}
+
+interface CandidateNode { id: string; label: string; description: string; pov: string; category: string }
+
+type EnrichmentStatus = EnrichmentProgress extends { status: infer S } ? S : never;
+
+/** Everything one enrichment step needs; built once by runEnrichmentPipeline. */
+interface EnrichmentContext {
+  nodeId: string;
+  pov: string;
+  category: string;
+  docId?: string;
+  label?: string;
+  description?: string;
+  model: AIModel;
+  get: StoreGet;
+  set: StoreSet;
+  updateStep: (index: number, status: EnrichmentStatus, error?: string) => void;
+  cleanJson: (raw: string) => string;
+  reloadTaxonomy: () => Promise<void>;
+}
+
+/** Step 1 reply handling: moves the node under the model's chosen parent when that parent is one of the siblings. */
+async function applyParentPlacement(ctx: EnrichmentContext, parsed: PlacementReply, otherNodes: FullTaxonomyNode[]): Promise<void> {
+  const { nodeId, reloadTaxonomy } = ctx;
+  if (parsed.action === 'place' && parsed.parent_id) {
+    // Validate parent exists in siblings
+    const parentExists = otherNodes.some(n => n.id === parsed.parent_id);
+    if (parentExists) {
+      await window.electronAPI.updateNodeFields(nodeId, {
+        parent_id: parsed.parent_id,
+        parent_relationship: parsed.relationship || 'is_a',
+        parent_rationale: parsed.rationale || '',
+      });
+      await reloadTaxonomy();
+    }
+  }
+}
+
+/** Step 1 body, once there is a pov: asks the model where the node belongs among its siblings. */
+async function placeUnderParent(ctx: EnrichmentContext): Promise<void> {
+  const { nodeId, pov, category, label, description, model, updateStep, cleanJson } = ctx;
+  const isCrossCutting = pov === 'situations';
+  const siblingNodes = await window.electronAPI.getNodesByPovCategory(pov, isCrossCutting ? undefined : category) as FullTaxonomyNode[];
+
+  // Need at least one other node to place under
+  const otherNodes = siblingNodes.filter(n => n.id !== nodeId);
+  if (otherNodes.length === 0) {
+    updateStep(1, 'skipped');
+  } else {
+    const newNode = siblingNodes.find(n => n.id === nodeId);
+    const systemPrompt = await window.electronAPI.loadPrompt('hierarchy-placement-single');
+    const userPrompt = buildHierarchyPlacementUserPrompt(
+      { id: nodeId, label: label || '', description: description || '', category },
+      otherNodes.map(n => ({
+        id: n.id,
+        label: n.label,
+        description: n.description,
+        category: n.category,
+        parent_id: n.parent_id,
+        children: n.children,
+      })),
+    );
+
+    const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
+  const parsed = JSON.parse(cleanJson(raw)) as PlacementReply;
+
+    await applyParentPlacement(ctx, parsed, otherNodes);
+    updateStep(1, 'done');
+  }
+}
+
+/** Step 0: links the source document. */
+async function enrichSourceLinking(ctx: EnrichmentContext): Promise<void> {
+  const { nodeId, docId, updateStep } = ctx;
+  // ── Step 0: Source linking ────────────────────────────────────────────
+  updateStep(0, 'running');
+  try {
+    if (docId) {
+      await window.electronAPI.updateNodeFields(nodeId, { source_refs: [docId] });
+      updateStep(0, 'done');
+    } else {
+      updateStep(0, 'skipped');
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment step 0 (source linking) failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    updateStep(0, 'failed', String(err));
+  }
+}
+
+/** Step 1: parent placement. */
+async function enrichParentPlacement(ctx: EnrichmentContext): Promise<void> {
+  const { pov, updateStep } = ctx;
+  // ── Step 1: Parent placement ─────────────────────────────────────────
+  updateStep(1, 'running');
+  try {
+    if (!pov) { updateStep(1, 'skipped'); } else {
+      await placeUnderParent(ctx);
+    } // end else (!pov guard)
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment step 1 (parent placement) failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Parent placement failed:', err);
+    updateStep(1, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
+/** Step 2: attribute extraction. */
+async function enrichAttributes(ctx: EnrichmentContext): Promise<void> {
+  const { nodeId, pov, category, label, description, model, updateStep, cleanJson, reloadTaxonomy } = ctx;
+  // ── Step 2: Attribute extraction ─────────────────────────────────────
+  updateStep(2, 'running');
+  try {
+    const systemPrompt = await window.electronAPI.loadPrompt('attribute-extraction-single');
+    const userPrompt = buildAttributeExtractionUserPrompt({
+      id: nodeId,
+      label: label || '',
+      description: description || '',
+      pov,
+      category,
+    });
+
+    const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
+    const parsed = JSON.parse(cleanJson(raw)) as Record<string, Record<string, unknown>>;
+    const attrs = parsed[nodeId];
+    if (attrs) {
+      await window.electronAPI.updateNodeFields(nodeId, { graph_attributes: attrs });
+      await reloadTaxonomy();
+    }
+    updateStep(2, 'done');
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment attribute extraction failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Attribute extraction failed:', err);
+    updateStep(2, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
+/** The ranked nodes of one POV that are not selected yet. */
+function unselectedPovNodes(ranked: SemanticResult[], allNodes: CandidateNode[], otherPov: string, selected: string[]): SemanticResult[] {
+  return ranked
+    .filter(r => {
+      const rPov = allNodes.find(n => n.id === r.id)?.pov;
+      return rPov === otherPov && !selected.includes(r.id);
+    });
+}
+
+function ensurePovDiversity(
+  ranked: SemanticResult[], allNodes: CandidateNode[], selected: string[], povCounts: Record<string, number>,
+  sourcePov: string, minPerPov: number,
+): void {
+  // Second pass: ensure cross-POV diversity
+  for (const otherPov of ['accelerationist', 'safetyist', 'skeptic', 'situations']) {
+    if (otherPov === sourcePov) continue;
+    const count = povCounts[otherPov] || 0;
+    if (count >= minPerPov) continue;
+    const povNodes = unselectedPovNodes(ranked, allNodes, otherPov, selected);
+    for (const r of povNodes) {
+      if ((povCounts[otherPov] || 0) >= minPerPov) break;
+      selected.push(r.id);
+      povCounts[otherPov] = (povCounts[otherPov] || 0) + 1;
+    }
+  }
+}
+
+/** Ids of the candidates the model is shown: the top K by similarity, topped up so each other POV has a few. */
+function chooseCandidateIds(ranked: SemanticResult[], allNodes: CandidateNode[], nodeId: string, sourcePov: string): string[] {
+  // Take top 40 with cross-POV floor (min 4 per non-source POV)
+  const TOP_K = 40;
+  const MIN_PER_POV = 4;
+  const rankedIds = new Set(ranked.map(r => r.id));
+  const selected: string[] = [];
+  const povCounts: Record<string, number> = {};
+
+  // First pass: take top-K by similarity
+  for (const r of ranked) {
+    if (selected.length >= TOP_K) break;
+    if (r.id === nodeId) continue;
+    selected.push(r.id);
+    const rPov = allNodes.find(n => n.id === r.id)?.pov || '';
+    povCounts[rPov] = (povCounts[rPov] || 0) + 1;
+  }
+
+  ensurePovDiversity(ranked, allNodes, selected, povCounts, sourcePov, MIN_PER_POV);
+  return selected;
+}
+
+/** Step 3 input: the nodes to compare against, narrowed by embedding similarity when embeddings exist. */
+async function selectEdgeCandidates(ctx: EnrichmentContext, allNodes: CandidateNode[]): Promise<CandidateNode[]> {
+  const { nodeId, pov, label, description, get, set } = ctx;
+  // Embedding-based pre-filtering
+  let candidates = allNodes;
+  try {
+    const cache = await ensureEmbeddingCache(get, set);
+
+    if (cache.size > 0) {
+      const queryText = `${label || ''}: ${description || ''}`;
+      const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
+      const ranked = rankBySimilarity(queryVector, cache, 0.0, 200);
+
+      const selected = chooseCandidateIds(ranked, allNodes, nodeId, pov);
+      const selectedSet = new Set(selected);
+      candidates = allNodes.filter(n => selectedSet.has(n.id));
+    }
+  } catch {
+    /* telemetry — silent by design */
+    candidates = allNodes.slice(0, 80);
+  }
+  return candidates;
+}
+
+/** Step 3 reply handling: keeps edges to real nodes (not the node itself) at confidence 0.5 or more. */
+function toValidEdges(parsed: EdgeDiscoveryReply, taxonomy: Record<string, TaxonomyNode>, nodeId: string, model: AIModel) {
+  // Validate edges
+  const validIds = new Set(Object.keys(taxonomy));
+  const validEdges = (parsed.edges || [])
+    .filter(e => validIds.has(e.target) && e.target !== nodeId && e.confidence >= 0.5)
+    .map(e => ({
+      source: nodeId,
+      target: e.target,
+      type: e.type,
+      bidirectional: e.bidirectional,
+      confidence: e.confidence,
+      rationale: e.rationale,
+      model,
+      strength: e.strength,
+    }));
+  return validEdges;
+}
+
+/** Step 3: edge discovery. */
+async function enrichEdges(ctx: EnrichmentContext): Promise<void> {
+  const { nodeId, pov, category, label, description, model, get, updateStep, cleanJson } = ctx;
+  // ── Step 3: Edge discovery ───────────────────────────────────────────
+  updateStep(3, 'running');
+  try {
+    const taxonomy = get().taxonomy;
+    const allNodes = Object.entries(taxonomy)
+      .filter(([id]) => id !== nodeId)
+      .map(([id, node]) => {
+        const nodePov = nodePovFromId(id) ?? 'situations';
+        return { id, label: node.label, description: node.description, pov: nodePov, category: node.category };
+      });
+
+    const candidates = await selectEdgeCandidates(ctx, allNodes);
+
+    // Get source node's graph_attributes for richer context
+    const sourceNodeFull = get().taxonomy[nodeId];
+    const sourceNode = {
+      id: nodeId,
+      label: label || '',
+      description: description || '',
+      pov,
+      category,
+      graph_attributes: sourceNodeFull?.graph_attributes as Record<string, unknown> | undefined,
+    };
+
+    const systemPrompt = await window.electronAPI.loadPrompt('edge-discovery-single');
+    const userPrompt = buildEdgeDiscoveryUserPrompt(sourceNode, candidates);
+
+    const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
+    const parsed = JSON.parse(cleanJson(raw)) as EdgeDiscoveryReply;
+
+    const validEdges = toValidEdges(parsed, taxonomy, nodeId, model);
+
+
+    if (validEdges.length > 0) {
+      await window.electronAPI.persistEdges(validEdges);
+    }
+    updateStep(3, 'done');
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment edge discovery failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Edge discovery failed:', err);
+    updateStep(3, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
 export const useStore = create<SummaryViewerState>((set, get) => ({
   sources: [],
   summaries: {},
@@ -465,242 +778,10 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
       set({ taxonomy });
     };
 
-    // ── Step 0: Source linking ────────────────────────────────────────────
-    updateStep(0, 'running');
-    try {
-      if (docId) {
-        await window.electronAPI.updateNodeFields(nodeId, { source_refs: [docId] });
-        updateStep(0, 'done');
-      } else {
-        updateStep(0, 'skipped');
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment step 0 (source linking) failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      updateStep(0, 'failed', String(err));
-    }
-
-    // ── Step 1: Parent placement ─────────────────────────────────────────
-    updateStep(1, 'running');
-    try {
-      if (!pov) { updateStep(1, 'skipped'); } else {
-      const isCrossCutting = pov === 'situations';
-      const siblingNodes = await window.electronAPI.getNodesByPovCategory(pov, isCrossCutting ? undefined : category) as FullTaxonomyNode[];
-
-      // Need at least one other node to place under
-      const otherNodes = siblingNodes.filter(n => n.id !== nodeId);
-      if (otherNodes.length === 0) {
-        updateStep(1, 'skipped');
-      } else {
-        const newNode = siblingNodes.find(n => n.id === nodeId);
-        const systemPrompt = await window.electronAPI.loadPrompt('hierarchy-placement-single');
-        const userPrompt = buildHierarchyPlacementUserPrompt(
-          { id: nodeId, label: label || '', description: description || '', category },
-          otherNodes.map(n => ({
-            id: n.id,
-            label: n.label,
-            description: n.description,
-            category: n.category,
-            parent_id: n.parent_id,
-            children: n.children,
-          })),
-        );
-
-        const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-        const parsed = JSON.parse(cleanJson(raw)) as {
-          action: string;
-          parent_id?: string;
-          relationship?: string;
-          rationale?: string;
-          reason?: string;
-        };
-
-        if (parsed.action === 'place' && parsed.parent_id) {
-          // Validate parent exists in siblings
-          const parentExists = otherNodes.some(n => n.id === parsed.parent_id);
-          if (parentExists) {
-            await window.electronAPI.updateNodeFields(nodeId, {
-              parent_id: parsed.parent_id,
-              parent_relationship: parsed.relationship || 'is_a',
-              parent_rationale: parsed.rationale || '',
-            });
-            await reloadTaxonomy();
-          }
-        }
-        updateStep(1, 'done');
-      }
-      } // end else (!pov guard)
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment step 1 (parent placement) failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.error('[Enrichment] Parent placement failed:', err);
-      updateStep(1, 'failed', mapErrorToUserMessage(err));
-    }
-
-    // ── Step 2: Attribute extraction ─────────────────────────────────────
-    updateStep(2, 'running');
-    try {
-      const systemPrompt = await window.electronAPI.loadPrompt('attribute-extraction-single');
-      const userPrompt = buildAttributeExtractionUserPrompt({
-        id: nodeId,
-        label: label || '',
-        description: description || '',
-        pov,
-        category,
-      });
-
-      const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-      const parsed = JSON.parse(cleanJson(raw)) as Record<string, Record<string, unknown>>;
-      const attrs = parsed[nodeId];
-      if (attrs) {
-        await window.electronAPI.updateNodeFields(nodeId, { graph_attributes: attrs });
-        await reloadTaxonomy();
-      }
-      updateStep(2, 'done');
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment attribute extraction failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.error('[Enrichment] Attribute extraction failed:', err);
-      updateStep(2, 'failed', mapErrorToUserMessage(err));
-    }
-
-    // ── Step 3: Edge discovery ───────────────────────────────────────────
-    updateStep(3, 'running');
-    try {
-      const taxonomy = get().taxonomy;
-      const allNodes = Object.entries(taxonomy)
-        .filter(([id]) => id !== nodeId)
-        .map(([id, node]) => {
-          const nodePov = nodePovFromId(id) ?? 'situations';
-          return { id, label: node.label, description: node.description, pov: nodePov, category: node.category };
-        });
-
-      // Embedding-based pre-filtering
-      let candidates = allNodes;
-      try {
-        let cache = get().embeddingCache;
-        if (cache.size === 0) {
-          const loaded = await window.electronAPI.loadEmbeddings();
-          if (loaded && Object.keys(loaded).length > 0) {
-            cache = new Map<string, number[]>(Object.entries(loaded));
-            set({ embeddingCache: cache });
-          }
-        }
-
-        if (cache.size > 0) {
-          const queryText = `${label || ''}: ${description || ''}`;
-          const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
-          const ranked = rankBySimilarity(queryVector, cache, 0.0, 200);
-
-          // Take top 40 with cross-POV floor (min 4 per non-source POV)
-          const TOP_K = 40;
-          const MIN_PER_POV = 4;
-          const rankedIds = new Set(ranked.map(r => r.id));
-          const selected: string[] = [];
-          const povCounts: Record<string, number> = {};
-
-          // First pass: take top-K by similarity
-          for (const r of ranked) {
-            if (selected.length >= TOP_K) break;
-            if (r.id === nodeId) continue;
-            selected.push(r.id);
-            const rPov = allNodes.find(n => n.id === r.id)?.pov || '';
-            povCounts[rPov] = (povCounts[rPov] || 0) + 1;
-          }
-
-          // Second pass: ensure cross-POV diversity
-          const sourcePov = pov;
-          for (const otherPov of ['accelerationist', 'safetyist', 'skeptic', 'situations']) {
-            if (otherPov === sourcePov) continue;
-            const count = povCounts[otherPov] || 0;
-            if (count >= MIN_PER_POV) continue;
-            const povNodes = ranked
-              .filter(r => {
-                const rPov = allNodes.find(n => n.id === r.id)?.pov;
-                return rPov === otherPov && !selected.includes(r.id);
-              });
-            for (const r of povNodes) {
-              if ((povCounts[otherPov] || 0) >= MIN_PER_POV) break;
-              selected.push(r.id);
-              povCounts[otherPov] = (povCounts[otherPov] || 0) + 1;
-            }
-          }
-
-          const selectedSet = new Set(selected);
-          candidates = allNodes.filter(n => selectedSet.has(n.id));
-        }
-      } catch {
-        /* telemetry — silent by design */
-        candidates = allNodes.slice(0, 80);
-      }
-
-      // Get source node's graph_attributes for richer context
-      const sourceNodeFull = get().taxonomy[nodeId];
-      const sourceNode = {
-        id: nodeId,
-        label: label || '',
-        description: description || '',
-        pov,
-        category,
-        graph_attributes: sourceNodeFull?.graph_attributes as Record<string, unknown> | undefined,
-      };
-
-      const systemPrompt = await window.electronAPI.loadPrompt('edge-discovery-single');
-      const userPrompt = buildEdgeDiscoveryUserPrompt(sourceNode, candidates);
-
-      const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-      const parsed = JSON.parse(cleanJson(raw)) as {
-        source_node_id: string;
-        edges: Array<{
-          type: string; target: string; bidirectional: boolean;
-          confidence: number; rationale: string; strength?: string;
-        }>;
-      };
-
-      // Validate edges
-      const validIds = new Set(Object.keys(taxonomy));
-      const validEdges = (parsed.edges || [])
-        .filter(e => validIds.has(e.target) && e.target !== nodeId && e.confidence >= 0.5)
-        .map(e => ({
-          source: nodeId,
-          target: e.target,
-          type: e.type,
-          bidirectional: e.bidirectional,
-          confidence: e.confidence,
-          rationale: e.rationale,
-          model,
-          strength: e.strength,
-        }));
-
-      if (validEdges.length > 0) {
-        await window.electronAPI.persistEdges(validEdges);
-      }
-      updateStep(3, 'done');
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment edge discovery failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.error('[Enrichment] Edge discovery failed:', err);
-      updateStep(3, 'failed', mapErrorToUserMessage(err));
-    }
+    const ctx: EnrichmentContext = { nodeId, pov, category, docId, label, description, model, get, set, updateStep, cleanJson, reloadTaxonomy };
+    await enrichSourceLinking(ctx);
+    await enrichParentPlacement(ctx);
+    await enrichAttributes(ctx);
+    await enrichEdges(ctx);
   },
 }));
