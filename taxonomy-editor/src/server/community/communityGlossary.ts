@@ -48,15 +48,16 @@ function glossaryUnavailable(id: string): ActionableError {
  *  Suppress and replace are applied here by lib mergeGlossaryLayers (SO's rule): a generated entry whose term, or whose id,
  *  an admin entry claims is dropped, a claimed alias is stripped from a surviving entry, and a suppressed entry is served as { id, suppressed }.
  *  Fails closed: an unreadable admin file throws a 503 instead of serving the generated layer alone. Null when the debate
- *  is not in the community. */
-export async function loadCommunityGlossary(id: string): Promise<{ debate_id: string; version: number; generated: unknown[]; admin: unknown[] } | null> {
+ *  is not in the community. With `forAdmin` (the signed-in admin's editor read) both layers come back unmerged and the admin file
+ *  as stored, so the editor can show and re-save suppressions; the route must then answer no-store. */
+export async function loadCommunityGlossary(id: string, opts: { forAdmin?: boolean } = {}): Promise<{ debate_id: string; version: number; generated: unknown[]; admin: unknown[] } | null> {
   assertSafeId(id, 'debate id');
   const item = await loadCommunityItem('debates', id) as Record<string, unknown> | null;
   if (!item) return null;
   let file: { entries?: unknown; _saveVersion?: number };
   try {
     // forAdmin: false strips approved_by and updated_by at the store; the projection below narrows again (defence in depth).
-    file = await readGlossaryFile(strictReader(getUserContentBackend()), communityDirAndPrefix('debates').dir, id, { forAdmin: false });
+    file = await readGlossaryFile(strictReader(getUserContentBackend()), communityDirAndPrefix('debates').dir, id, { forAdmin: opts.forAdmin === true });
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'community', level: 'error',
@@ -66,6 +67,11 @@ export async function loadCommunityGlossary(id: string): Promise<{ debate_id: st
     throw glossaryUnavailable(id);
   }
   const rawEntries = (Array.isArray(file.entries) ? file.entries : []) as GlossaryLayerEntry[];
+  if (opts.forAdmin === true) {
+    // The editor's read (t/1563): both layers unmerged, the admin file exactly as stored (suppressed entries with their terms,
+    // approved_by), so a save can send the admin layer back intact. The route sets no-store; never reachable for a non-admin.
+    return { debate_id: id, version: typeof file._saveVersion === 'number' ? file._saveVersion : 0, generated: projectSessionGlossary(item.glossary)?.entries ?? [], admin: rawEntries };
+  }
   const generatedIn = (projectSessionGlossary(item.glossary)?.entries ?? []) as unknown as DebateGlossaryEntry[];
   // mergeGlossaryLayers (lib, SO's rule): generated survivors first (a term the admin claims drops the entry; a claimed alias is
   // stripped), then the admin entries that are not suppressed. The survivors are the leading part of the result.

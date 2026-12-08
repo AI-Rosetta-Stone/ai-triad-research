@@ -185,6 +185,21 @@ describe('glossary projection (t/1534)', () => {
     expect(JSON.stringify(ok)).not.toMatch(/ladder/i);
   });
 
+  it('the admin editor read returns both layers unmerged and the admin file as stored, so suppressions can be re-saved (t/1563)', async () => {
+    seed('deb-gl', { ...BASE, glossary: G([ENTRY]) });
+    const { communityId } = await approveSubmission('deb-gl');
+    const key = publishedKey(communityId);
+    const sup = { ...ENTRY, id: 'g-sup', term: 'ladder', origin: 'admin', source_turns: [], suppressed: true, approved_by: 'admin-stable-id' };
+    files.set(`${key.slice(0, key.lastIndexOf('/'))}/debate-${communityId}-glossary.json`, JSON.stringify({ schema_version: 1, debate_id: communityId, _saveVersion: 2, entries: [sup] }));
+    const pub = await loadCommunityGlossary(communityId);
+    expect(pub!.generated).toEqual([]); // merged: the suppressed term hides its generated twin
+    expect(pub!.admin).toEqual([{ id: 'g-sup', suppressed: true }]);
+    const admin = await loadCommunityGlossary(communityId, { forAdmin: true });
+    expect((admin!.generated as { id: string }[]).map(e => e.id)).toEqual(['g-ladder']); // unmerged
+    expect(admin!.admin).toEqual([sup]); // the suppressed entry with its term and approved_by
+    expect(admin!.version).toBe(2);
+  });
+
   it('returns null for an unknown debate and an empty admin layer when there is no file', async () => {
     expect(await loadCommunityGlossary('nope')).toBeNull();
   });
