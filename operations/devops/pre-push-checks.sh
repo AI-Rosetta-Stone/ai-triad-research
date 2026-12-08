@@ -260,7 +260,7 @@ vitest_batch() {
   # t/1545: the output is also appended to $VT_LOG (the delta run's test count). The status goes through a file because a pipe
   # would report tee's, not vitest's.
   _vb_rc=$(mktemp)
-  ( cd "$ROOT/$pkg" && { run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" "$@"; echo $? >"$_vb_rc"; } 2>&1 | tee -a "${VT_LOG:-/dev/null}" >&2 )
+  ( cd "$ROOT/$pkg" && { run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" --testTimeout="$TEST_TIMEOUT_MS" --hookTimeout="$HOOK_TIMEOUT_MS" "$@"; echo $? >"$_vb_rc"; } 2>&1 | tee -a "${VT_LOG:-/dev/null}" >&2 )
   _vb_st=$(cat "$_vb_rc" 2>/dev/null); rm -f "$_vb_rc"
   return "${_vb_st:-1}"
 }
@@ -486,6 +486,62 @@ vitest_test_count() {
     awk '{ s += $1; n++ } END { if (n) print s; else print "unknown" }'
 }
 
+# t/1556 (1): the pre-push vitest run gets longer test and hook timeouts than vitest's 5 s / 10 s defaults: with other agents' runs and Azurite on the
+# same box, 5 s server tests (adminHandlersAccess, opedHttpAnonKeyless) failed a push that passes alone. Start 30000 / 60000 ms (CI keeps its own settings).
+# AITRIAD_PREPUSH_TEST_TIMEOUT_MS sets the test timeout (the hook timeout follows at twice that unless AITRIAD_PREPUSH_HOOK_TIMEOUT_MS is set).
+# A value that is not a positive integer is ignored with a WARN. The values used are logged at the vitest step.
+_pos_int() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; [ "$1" -gt 0 ] 2>/dev/null; }
+TEST_TIMEOUT_MS=30000
+HOOK_TIMEOUT_MS=60000
+TIMEOUT_WARN=""
+if [ -n "${AITRIAD_PREPUSH_TEST_TIMEOUT_MS:-}" ]; then
+  if _pos_int "$AITRIAD_PREPUSH_TEST_TIMEOUT_MS"; then
+    TEST_TIMEOUT_MS=$AITRIAD_PREPUSH_TEST_TIMEOUT_MS; HOOK_TIMEOUT_MS=$(( TEST_TIMEOUT_MS * 2 ))
+  else
+    TIMEOUT_WARN="AITRIAD_PREPUSH_TEST_TIMEOUT_MS='$AITRIAD_PREPUSH_TEST_TIMEOUT_MS' is not a positive integer; using the default ${TEST_TIMEOUT_MS} ms."
+  fi
+fi
+if [ -n "${AITRIAD_PREPUSH_HOOK_TIMEOUT_MS:-}" ]; then
+  if _pos_int "$AITRIAD_PREPUSH_HOOK_TIMEOUT_MS"; then HOOK_TIMEOUT_MS=$AITRIAD_PREPUSH_HOOK_TIMEOUT_MS
+  else TIMEOUT_WARN="$TIMEOUT_WARN AITRIAD_PREPUSH_HOOK_TIMEOUT_MS='$AITRIAD_PREPUSH_HOOK_TIMEOUT_MS' is not a positive integer; using ${HOOK_TIMEOUT_MS} ms."; fi
+fi
+log_vitest_settings() {
+  [ -n "$TIMEOUT_WARN" ] && echo "pre-push: WARN $TIMEOUT_WARN" >&2
+  echo "pre-push: vitest timeouts: test ${TEST_TIMEOUT_MS} ms, hook ${HOOK_TIMEOUT_MS} ms (AITRIAD_PREPUSH_TEST_TIMEOUT_MS to change; CI keeps its own)." >&2
+}
+
+# t/1556 (2): from a .worktrees/<name> worktree with AI_TRIAD_DATA_ROOT unset, .aitriad.json's data_root ('../ai-triad-data') resolves relative to the
+# WORKTREE (.worktrees/ai-triad-data), which does not exist, so tests that read the data (validation.data.test) failed the push. Resolve it from the MAIN
+# checkout instead (git rev-parse --git-common-dir, then data_root from the main checkout's .aitriad.json, relative to that checkout), export it for the
+# run and log it. If it cannot be resolved or the directory is missing, WARN naming the cause: never a silent pass. An AI_TRIAD_DATA_ROOT you set wins.
+resolve_worktree_data_root() {
+  if [ -n "${AI_TRIAD_DATA_ROOT:-}" ]; then return 0; fi
+  _dr_git=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)
+  _dr_common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  if [ -z "$_dr_git" ] || [ -z "$_dr_common" ] || [ "$_dr_git" = "$_dr_common" ]; then return 0; fi   # the main checkout: .aitriad.json resolves as usual
+  case "$_dr_common" in
+    */.git) _dr_main=${_dr_common%/.git} ;;
+    *) echo "pre-push: WARN this is a worktree of a repository whose common git dir ($_dr_common) is not a '.git' folder, so the main checkout cannot be found; AI_TRIAD_DATA_ROOT is unset and tests that read the data may fail. Set AI_TRIAD_DATA_ROOT." >&2; return 0 ;;
+  esac
+  _dr_cfg="$_dr_main/.aitriad.json"
+  if [ ! -f "$_dr_cfg" ]; then
+    echo "pre-push: WARN worktree with AI_TRIAD_DATA_ROOT unset, and the main checkout has no $_dr_cfg to read data_root from; tests that read the data may fail. Set AI_TRIAD_DATA_ROOT." >&2; return 0
+  fi
+  _dr_rel=$(sed -n 's/^[[:space:]]*"data_root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$_dr_cfg" | head -1)
+  if [ -z "$_dr_rel" ]; then
+    echo "pre-push: WARN $_dr_cfg has no data_root; tests that read the data may fail in this worktree. Set AI_TRIAD_DATA_ROOT." >&2; return 0
+  fi
+  case "$_dr_rel" in /*|[A-Za-z]:*) _dr_abs=$_dr_rel ;; *) _dr_abs="$_dr_main/$_dr_rel" ;; esac
+  if [ -d "$_dr_abs" ]; then
+    # pwd -W: a Windows-style path where the shell has one (Git Bash); node (vitest) does not understand /c/Users/... and would not find the data
+    AI_TRIAD_DATA_ROOT=$(cd "$_dr_abs" && { pwd -W 2>/dev/null || pwd; }); export AI_TRIAD_DATA_ROOT
+    echo "pre-push: worktree: AI_TRIAD_DATA_ROOT unset, so the data root is taken from the main checkout: $AI_TRIAD_DATA_ROOT (data_root '$_dr_rel' in $_dr_cfg)." >&2
+  else
+    echo "pre-push: WARN worktree with AI_TRIAD_DATA_ROOT unset: the data root $_dr_abs (data_root '$_dr_rel' in $_dr_cfg, relative to the main checkout $_dr_main) does not exist, so tests that read the data (validation.data.test) will fail or skip. Clone ai-triad-data there or set AI_TRIAD_DATA_ROOT." >&2
+  fi
+  return 0
+}
+
 echo "pre-push: running CI's fast checks on changed files (AITRIAD_PREPUSH=skip to bypass)..."
 FAILED=""
 EXACT_FAILED=""
@@ -506,6 +562,8 @@ for step in $PLAN; do
     vitest-related)
       label="$pkg: vitest related (max ${VITEST_WORKERS} workers)"
       # t/1545: a pass marker from an earlier green run of this branch narrows a retry to the delta (see marker_prepare).
+      log_vitest_settings
+      resolve_worktree_data_root
       marker_prepare
       VT_LOG=$(mktemp)
       if [ "$DELTA_MODE" = delta ]; then
