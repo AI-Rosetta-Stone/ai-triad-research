@@ -95,7 +95,7 @@ function EditorTail(p: {
   return (
     <>
       {line && <p className="glossary-muted">{line}</p>}
-      <p className="glossary-muted">Preview: this is what readers will see</p>
+      <p className="glossary-muted">{p.form.choice === 'link' ? 'Preview' : 'Preview: this is what readers will see'}</p>
       <PreviewCard term={p.form.term} form={p.form} row={p.row} />
       {p.existing && <p className="glossary-muted">{originLine(p.existing)}</p>}
       {p.existing && <EditActions adminOverGenerated={p.adminOverGenerated} onAsk={p.onAsk} />}
