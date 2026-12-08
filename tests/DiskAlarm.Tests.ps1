@@ -1,6 +1,6 @@
 # t/1593: operations/devops/scheduled/disk-alarm.ps1, with a stub drive, a stub folder scan and a stub chat endpoint. Nothing here touches the real disk
 # state, the daemon or the real scan roots (the folder-size test uses a temp tree).
-# Run: Invoke-Pester -Path tests/DiskAlarm.Tests.ps1
+# Run (Pester 5.7.1 only: Pester 6.x fails every test, t/859; CI pins it): Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/DiskAlarm.Tests.ps1
 
 BeforeAll {
     $script:Script = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled/disk-alarm.ps1')).Path
@@ -140,5 +140,120 @@ Describe 'Get-FolderBytes / Get-TopFolders' {
             New-Item -ItemType Junction -Path (Join-Path $root 'a/link') -Target $outside | Out-Null
             (Get-FolderBytes -Path (Join-Path $root 'a') -Deadline ([datetime]::UtcNow.AddMinutes(1))).Bytes | Should -Be 0
         } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $outside -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+Describe 'Invoke-DiskAlarm: cases where a full disk must not go unreported (Quality p/262#27)' {
+    BeforeEach { $script:E = New-Env }
+    AfterEach { Remove-Item -LiteralPath $script:E.Dir -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'state is NOT recorded when only one of the two pings is confirmed' {
+        $list = [System.Collections.Generic.List[string]]::new()
+        $send = { param($to, $body) $list.Add($to); if ($list.Count -eq 1) { '{"ping":"p/1#1"}' } else { '' } }.GetNewClosure()
+        $fb = [long](90 * 1GB); $tb = [long](1000 * 1GB)
+        Invoke-DiskAlarm -ThresholdGB 100 -WorseByGB 10 -Repo 'C:\nope' -LogPath $script:E.Log -StatePath $script:E.State -GetDrive { param($d) @{ FreeBytes = $fb; TotalBytes = $tb } }.GetNewClosure() -GetFolders { param($r, $b) [pscustomobject]@{ Top = @(); Unscanned = @(); Skipped = 0; Missing = @() } } -Send $send | Out-Null
+        Test-Path $script:E.State | Should -BeFalse
+        & $script:LogText $script:E | Should -Match 'only 1 of 2 pings confirmed'
+    }
+    It 'a ping is confirmed only when the daemon answered with a ping id' {
+        foreach ($answer in @('{"error":{"code":"x"}}', 'ok', '{}')) {
+            Remove-Item -LiteralPath $script:E.State -ErrorAction SilentlyContinue
+            $fb = [long](90 * 1GB); $tb = [long](1000 * 1GB); $a = $answer
+            Invoke-DiskAlarm -ThresholdGB 100 -WorseByGB 10 -Repo 'C:\nope' -LogPath $script:E.Log -StatePath $script:E.State -GetDrive { param($d) @{ FreeBytes = $fb; TotalBytes = $tb } }.GetNewClosure() -GetFolders { param($r, $b) [pscustomobject]@{ Top = @(); Unscanned = @(); Skipped = 0; Missing = @() } } -Send { param($to, $body) $a }.GetNewClosure() | Out-Null
+            Test-Path $script:E.State | Should -BeFalse -Because "an answer of $answer is not a confirmed ping"
+        }
+    }
+    It 'a scan that throws is a WARN, and the ping still goes out saying there is no folder list' {
+        $list = [System.Collections.Generic.List[string]]::new(); $bodies = [System.Collections.Generic.List[string]]::new()
+        $send = { param($to, $body) $list.Add($to); $bodies.Add($body); '{"ping":"p/1#1"}' }.GetNewClosure()
+        $fb = [long](90 * 1GB); $tb = [long](1000 * 1GB)
+        Invoke-DiskAlarm -ThresholdGB 100 -WorseByGB 10 -Repo 'C:\nope' -LogPath $script:E.Log -StatePath $script:E.State -GetDrive { param($d) @{ FreeBytes = $fb; TotalBytes = $tb } }.GetNewClosure() -GetFolders { param($r, $b) throw 'scan boom' } -Send $send | Out-Null
+        $list.Count | Should -Be 2
+        $bodies[0] | Should -Match 'no folder list'
+        & $script:LogText $script:E | Should -Match 'WARN: the folder scan failed \(scan boom\)'
+        (Get-Content -Raw $script:E.State | ConvertFrom-Json).state | Should -Be 'low'
+    }
+}
+
+Describe 'Invoke-DiskAlarmSafe: a dead alarm is not silent (Lead review of #6330)' {
+    BeforeEach { $script:E = New-Env }
+    AfterEach { Remove-Item -LiteralPath $script:E.Dir -Recurse -Force -ErrorAction SilentlyContinue }
+    # A drive read that throws. $Answer is what the stub chat returns.
+    function script:Invoke-Dead {
+        param($E, [string]$Today = '2026-12-08', [string]$Answer = '{"ping":"p/1#1"}')
+        $script:Pings = [System.Collections.Generic.List[object]]::new(); $pl = $script:Pings; $a = $Answer
+        $send = { param($to, $body) $pl.Add([pscustomobject]@{ To = $to; Body = $body }); $a }.GetNewClosure()
+        Invoke-DiskAlarmSafe -ThresholdGB 100 -Repo 'C:\nope' -LogPath $E.Log -StatePath $E.State -GetDrive { param($d) throw 'drive boom' } -Send $send -Today $Today
+    }
+    It 'an exception logs ERROR, pings the DevOps Lead (only) with the cause, exits 1' {
+        (Invoke-Dead $script:E) | Should -Be 1
+        $script:Pings.Count | Should -Be 1
+        $script:Pings[0].To | Should -Be 'cad2074a-520d-414b-a665-d505a9d24de5'
+        $script:Pings[0].Body | Should -Match 'drive boom'
+        & $script:LogText $script:E | Should -Match 'ERROR: drive boom'
+    }
+    It 'the same day does not ping twice; the next day pings again' {
+        Invoke-Dead $script:E | Out-Null
+        Invoke-Dead $script:E | Out-Null
+        $script:Pings.Count | Should -Be 0
+        & $script:LogText $script:E | Should -Match 'already reported'
+        Invoke-Dead $script:E -Today '2026-12-09' | Out-Null
+        $script:Pings.Count | Should -Be 1
+    }
+    It 'an unconfirmed failure ping is not recorded, so the next run retries' {
+        Invoke-Dead $script:E -Answer '' | Out-Null
+        Test-Path "$($script:E.State).failure" | Should -BeFalse
+        Invoke-Dead $script:E | Out-Null
+        $script:Pings.Count | Should -Be 1
+    }
+    It 'a failing chat endpoint does not throw out of the handler' {
+        $send = { param($to, $body) throw 'chat down' }
+        { Invoke-DiskAlarmSafe -Repo 'C:\nope' -LogPath $script:E.Log -StatePath $script:E.State -GetDrive { param($d) throw 'drive boom' } -Send $send -Today '2026-12-08' } | Should -Not -Throw
+        & $script:LogText $script:E | Should -Match 'WARN: failure ping failed \(chat down\)'
+    }
+    It 'a healthy run is passed through unchanged (exit 0, no failure ping)' {
+        $fb = [long](150 * 1GB); $tb = [long](1000 * 1GB)
+        $script:Pings = [System.Collections.Generic.List[object]]::new()
+        (Invoke-DiskAlarmSafe -Repo 'C:\nope' -LogPath $script:E.Log -StatePath $script:E.State -GetDrive { param($d) @{ FreeBytes = $fb; TotalBytes = $tb } }.GetNewClosure() -GetFolders { param($r, $b) $null } -Send { param($to, $body) 'x' }) | Should -Be 0
+        $script:Pings.Count | Should -Be 0
+    }
+}
+
+Describe 'Get-TopFolders: roots (Quality p/262#27)' {
+    It 'a junction child of a root is not followed or listed' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) ('t1593-rj-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $outside = Join-Path ([IO.Path]::GetTempPath()) ('t1593-ro-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $root 'real'), $outside -Force | Out-Null
+            [IO.File]::WriteAllBytes((Join-Path $outside 'big.bin'), [byte[]]::new(9000))
+            New-Item -ItemType Junction -Path (Join-Path $root 'link') -Target $outside | Out-Null
+            $t = Get-TopFolders -Roots @($root) -BudgetSeconds 30
+            ($t.Top.Path -join ';') | Should -Not -Match 'link'
+            ($t.Top.Path -join ';') | Should -Match 'real'
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $outside -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a budget already spent lists every child as unscanned (the outer deadline), none as partial' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) ('t1593-od-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $root 'a'), (Join-Path $root 'b') -Force | Out-Null
+            $t = Get-TopFolders -Roots @($root) -BudgetSeconds -1
+            $t.Unscanned.Count | Should -Be 2
+            ($t.Unscanned -join ';') | Should -Not -Match 'partial'
+            $t.Top.Count | Should -Be 0
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'an unreadable folder is counted in Skipped, never silent' {
+        (Get-FolderBytes -Path (Join-Path ([IO.Path]::GetTempPath()) ('t1593-absent-' + [guid]::NewGuid().ToString('N'))) -Deadline ([datetime]::UtcNow.AddMinutes(1))).Skipped | Should -Be 1
+    }
+    It 'a big loose file directly in a root is counted' {
+        $root = Join-Path ([IO.Path]::GetTempPath()) ('t1593-lf-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        try {
+            New-Item -ItemType Directory -Path (Join-Path $root 'sub') -Force | Out-Null
+            [IO.File]::WriteAllBytes((Join-Path $root 'huge.bin'), [byte[]]::new(70000))
+            [IO.File]::WriteAllBytes((Join-Path $root 'sub/a.bin'), [byte[]]::new(10))
+            $t = Get-TopFolders -Roots @($root) -BudgetSeconds 30
+            $t.Top[0].Path | Should -BeLike '*(loose files in this folder)'
+            $t.Top[0].Bytes | Should -Be 70000
+        } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
     }
 }

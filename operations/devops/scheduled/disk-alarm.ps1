@@ -56,6 +56,9 @@ function Get-TopFolders {
     foreach ($root in $Roots) {
         if (-not (Test-Path -LiteralPath $root)) { $missing += $root; continue }
         $children = @(Get-ChildItem -LiteralPath $root -Force -Directory -ErrorAction SilentlyContinue | Where-Object { -not $_.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint) })
+        $loose = [long]0
+        foreach ($lf in @(Get-ChildItem -LiteralPath $root -Force -File -ErrorAction SilentlyContinue)) { if (-not $lf.Attributes.HasFlag([IO.FileAttributes]::ReparsePoint)) { $loose += $lf.Length } }
+        if ($loose -gt 0) { $rows.Add([pscustomobject]@{ Path = (Join-Path $root '(loose files in this folder)'); GB = [math]::Round($loose / 1GB, 1); Bytes = $loose }) }
         foreach ($c in $children) {
             if ([datetime]::UtcNow -gt $deadline) { $unscanned.Add($c.FullName); continue }
             $r = Get-FolderBytes -Path $c.FullName -Deadline $deadline
@@ -134,7 +137,37 @@ function Invoke-DiskAlarm {
     return 0
 }
 
+# A dead alarm must not be silent (Lead review of #6330): any exception from the run is logged as ERROR and pinged to the DevOps Lead ONCE PER DAY.
+# The day is recorded in a sibling file (<StatePath>.failure), not the state file, because a corrupt or locked state file may be the failure itself.
+# A failed or unconfirmed ping is not recorded, so the next run retries. Exit 1 either way.
+function Invoke-DiskAlarmSafe {
+    param(
+        [string]$Drive = 'C', [double]$ThresholdGB = 100, [double]$WorseByGB = 10, [int]$ScanBudgetSeconds = 300,
+        [string]$Repo, [string]$LogPath, [string]$StatePath,
+        [scriptblock]$GetDrive, [scriptblock]$GetFolders, [scriptblock]$Send,
+        [string]$Today = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd')
+    )
+    $p = @{}
+    foreach ($k in $PSBoundParameters.Keys) { if ($k -ne 'Today') { $p[$k] = $PSBoundParameters[$k] } }
+    try { return (Invoke-DiskAlarm @p) }
+    catch {
+        $msg = $_.Exception.Message
+        $stamp = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        $logIt = { param($m) try { New-Item -ItemType Directory -Force -Path (Split-Path $LogPath -Parent) | Out-Null; Add-Content -Path $LogPath -Value "$stamp $m" } catch { } }
+        & $logIt "ERROR: $msg"
+        $marker = "$StatePath.failure"
+        $last = try { (Get-Content -Raw -LiteralPath $marker -ErrorAction Stop).Trim() } catch { '' }
+        if ($last -eq $Today) { & $logIt "WARN: failure already reported to the DevOps Lead today ($Today); not pinging again"; return 1 }
+        $send = if ($Send) { $Send } else { { param($to, $body) Send-DiskAlarmPing -To $to -Body $body } }
+        try {
+            $out = & $send $script:Recipients[1] "Disk alarm FAILED (automated, t/1593): the daily check could not run: $msg. Nobody is being warned about low disk until this is fixed. Log: $LogPath"
+            if ($out -and $out -match '"ping"') { Set-Content -LiteralPath $marker -Value $Today; & $logIt "pinged the DevOps Lead about the failure: $out" }
+            else { & $logIt "WARN: failure ping not confirmed ($out); will retry next run" }
+        } catch { & $logIt "WARN: failure ping failed ($($_.Exception.Message)); will retry next run" }
+        return 1
+    }
+}
+
 if ($MyInvocation.InvocationName -ne '.') {
-    try { exit (Invoke-DiskAlarm -Drive $Drive -ThresholdGB $ThresholdGB -WorseByGB $WorseByGB -ScanBudgetSeconds $ScanBudgetSeconds -Repo $Repo -LogPath $LogPath -StatePath $StatePath) }
-    catch { try { Add-Content -Path $LogPath -Value ("{0} ERROR: {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $_.Exception.Message) } catch { }; exit 1 }
+    exit (Invoke-DiskAlarmSafe -Drive $Drive -ThresholdGB $ThresholdGB -WorseByGB $WorseByGB -ScanBudgetSeconds $ScanBudgetSeconds -Repo $Repo -LogPath $LogPath -StatePath $StatePath)
 }
