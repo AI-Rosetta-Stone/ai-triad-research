@@ -111,9 +111,31 @@ describe('marks in running text', () => {
 });
 
 describe('GlossaryTermView edge spaces (t/1609)', () => {
+  const view = (before: string, term: React.ReactNode, after: string) => render(
+    <GlossaryProvider debateId="d1" generated={[E]} community={false}>
+      <p>{before}<GlossaryTermView entryId="g-merged-design">{term}</GlossaryTermView>{after}</p>
+    </GlossaryProvider>,
+  );
   it('keeps the spaces at the edges of a clipped term outside the trigger', () => {
-    const { container } = render(<GlossaryProvider debateId="d1" generated={[E]} community={false}><p>The<GlossaryTermView entryId="g-merged-design"> merged </GlossaryTermView>design</p></GlossaryProvider>);
+    const { container } = view('The', ' merged ', 'design');
     expect(container.querySelector('p')?.textContent).toBe('The merged design');
     expect(screen.getByRole('button', { name: 'merged' }).textContent).toBe('merged');
+  });
+  it('a space on one side only stays on that side', () => {
+    const lead = view('The', ' merged', 'design');
+    expect(lead.container.querySelector('p')?.textContent).toBe('The mergeddesign');
+    lead.unmount();
+    const trail = view('The', 'merged ', 'design');
+    expect(trail.container.querySelector('p')?.textContent).toBe('Themerged design');
+  });
+  it('treats a tab or a newline at the edge as whitespace too', () => {
+    const { container } = view('The', '\tmerged\n', 'design');
+    expect(container.querySelector('p')?.textContent).toBe('The\tmerged\ndesign');
+    expect(screen.getByRole('button', { name: 'merged' }).textContent).toBe('merged');
+  });
+  it('a non-string child is passed through unchanged', () => {
+    const { container } = view('The ', <em>merged</em>, ' design');
+    expect(container.querySelector('p button em')?.textContent).toBe('merged');
+    expect(container.querySelector('p')?.textContent).toBe('The merged design');
   });
 });
