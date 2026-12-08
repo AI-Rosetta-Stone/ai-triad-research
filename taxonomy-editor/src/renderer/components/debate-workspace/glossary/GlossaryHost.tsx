@@ -8,7 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useIsAdmin } from '../../../hooks/useIsAdmin';
 import { useDebateStore } from '../../../hooks/useDebateStore';
-import { TermsRowsProvider } from './TermsRowsContext';
+import { TermsRowsProvider, synthesisOf } from './TermsRowsContext';
 import { GlossaryProvider, useGlossary } from './GlossaryContext';
 import { DefineTermDialog, type TurnText } from './DefineTermDialog';
 import { TermsListDialog, termRows } from './TermsListDialog';
@@ -51,6 +51,7 @@ function GlossaryHost({ children }: { children: ReactNode }) {
   // A non-admin never reaches the editor: no Define this term, no Terms list, no Edit.
   const isAdmin = useIsAdmin();
   const transcript = useDebateStore(s => s.activeDebate?.transcript);
+  const synthesis = useMemo(() => synthesisOf(transcript as never), [transcript]);
   const [editor, setEditor] = useState<Editor>(null);
   const [terms, setTerms] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -92,7 +93,7 @@ function GlossaryHost({ children }: { children: ReactNode }) {
 
   return (
     <ActionsContext.Provider value={actions}>
-      <TermsRowsProvider turnTexts={turnTexts}>{children}</TermsRowsProvider>
+      <TermsRowsProvider turnTexts={turnTexts} synthesis={synthesis}>{children}</TermsRowsProvider>
       {isAdmin && glossary && selection && !editor && (
         // eslint-disable-next-line local/no-inline-style -- placed at the selection's viewport rectangle
         <button type="button" className="glossary-select-btn" style={{ top: Math.max(8, selection.rect.top - 36), left: Math.max(8, selection.rect.left) }}

@@ -20,6 +20,15 @@ export function scrollToTurn(turn: number): void {
   if (entry) document.getElementById(`debate-entry-${entry.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
+/** A registry entity the debate mentions (no glossary entry): the same entity card, with Open entity and the turn links (t/1602). */
+export function EntityMentionTerm({ entry, children }: { entry: DebateGlossaryEntry; children: ReactNode }) {
+  const onOpenEntity = useCallback((ref: string) => {
+    const parsed = parseEntityRef(ref);
+    if (parsed) useDebateStore.getState().setSelectedRef(parsed);
+  }, []);
+  return <Term entry={entry} onOpenEntity={onOpenEntity} onTurnClick={scrollToTurn} turnLabel={turnLabel}>{children}</Term>;
+}
+
 export function GlossaryTermView({ entryId, children }: { entryId: string; children: ReactNode }) {
   const entry = useGlossaryEntry(entryId);
   const actions = useGlossaryActions();
