@@ -1,0 +1,88 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1635 (t/1633; Design ruling t/1636#1): the synthesis was written before some fact checks. One notice row at the top of the
+// synthesis panel says so, with a Regenerate synthesis button (one model call, stated before the click). Nothing here on a
+// published community copy. The count is factChecksSinceSynthesis (t/1634, Rosetta Stone).
+import { useState } from 'react';
+import { useDebateStore } from '../../hooks/useDebateStore';
+import { factChecksSinceSynthesis } from '../../hooks/useDebateStore/shared/synthesisFreshness';
+import { isPublishedCommunityCopy } from '../../hooks/useDebateStore/shared/compressionTrigger';
+import { useAnonReadOnly, ANON_READ_ONLY_LINE } from './anonReadOnly';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { TranscriptEntry } from '@lib/debate/types';
+import './SynthesisStaleNotice.css';
+
+export const SYNTHESIS_HEADING_ATTR = 'data-syn-title';
+
+export function staleNoticeText(n: number): string {
+  return `Out of date: ${n} fact check${n === 1 ? '' : 's'} since it was written.`;
+}
+
+/** The id of the first fact check after the latest synthesis, or null. */
+export function firstFactCheckAfterSynthesis(transcript: readonly TranscriptEntry[]): string | null {
+  let last = -1;
+  for (let i = transcript.length - 1; i >= 0; i--) if (transcript[i].type === 'concluding') { last = i; break; }
+  if (last === -1) return null;
+  for (let i = last + 1; i < transcript.length; i++) if (transcript[i].type === 'fact-check') return transcript[i].id;
+  return null;
+}
+
+function goToFactChecks(id: string | null): void {
+  const el = id ? document.getElementById(`debate-entry-${id}`) : null;
+  if (!el) return;
+  el.scrollIntoView({ block: 'start' });
+  el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+
+function focusHeading(): void {
+  document.querySelector<HTMLElement>(`[${SYNTHESIS_HEADING_ATTR}]`)?.focus();
+}
+
+interface Debate { transcript: readonly TranscriptEntry[]; id?: string }
+
+const countFor = (d: Debate | null | undefined): number => factChecksSinceSynthesis(d as Parameters<typeof factChecksSinceSynthesis>[0]);
+
+export function SynthesisStaleNotice({ debate }: { debate: Debate }) {
+  const requestSynthesis = useDebateStore(s => s.requestSynthesis);
+  const generating = useDebateStore(s => !!s.debateGenerating);
+  const anonReadOnly = useAnonReadOnly(debate as never);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const n = countFor(debate);
+  const live = <span className="syn-stale-live" role="status" aria-live="polite">{announce}</span>;
+  if (n < 1 || isPublishedCommunityCopy(debate)) return announce ? live : null;
+
+  const reason = anonReadOnly ? ANON_READ_ONLY_LINE : null;
+  const regenerate = async (): Promise<void> => {
+    setBusy(true); setFailure(null);
+    try {
+      await requestSynthesis();
+      const st = useDebateStore.getState();
+      if (countFor(st.activeDebate) === 0) { setAnnounce('Synthesis regenerated'); focusHeading(); }
+      else setFailure(st.debateError || 'the synthesis did not finish');
+    } catch (e) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'SynthesisStaleNotice', level: 'error', message: 'regenerate synthesis failed', error: { name: e instanceof Error ? e.name : 'Error', message: e instanceof Error ? e.message : String(e), stack: e instanceof Error ? e.stack : undefined } });
+      setFailure(e instanceof Error ? e.message : String(e));
+    } finally { setBusy(false); }
+  };
+  return (
+    <>{live}<div className="syn-stale" role="status" data-testid="synthesis-stale">
+      <div className="syn-stale-text">
+        <p className="syn-stale-line">
+          {staleNoticeText(n)}{' '}
+          <button type="button" className="syn-stale-link" onClick={() => goToFactChecks(firstFactCheckAfterSynthesis(debate.transcript))}>Go to fact checks</button>
+        </p>
+        <p className="syn-stale-note">Regenerating makes one new model call.</p>
+        {reason && <p className="syn-stale-note" id="syn-stale-reason">{reason}</p>}
+        {failure && <p className="syn-stale-fail">Couldn't regenerate: {failure}. Try again.</p>}
+      </div>
+      <button type="button" className="syn-stale-btn" onClick={() => void regenerate()}
+        disabled={busy || generating || !!reason} aria-describedby={reason ? 'syn-stale-reason' : undefined}>
+        {busy ? 'Regenerating…' : 'Regenerate synthesis'}
+      </button>
+    </div></>
+  );
+}

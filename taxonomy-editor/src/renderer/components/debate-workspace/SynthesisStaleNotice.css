@@ -1,0 +1,16 @@
+/* t/1635 (Design t/1636#1): the out-of-date notice row at the top of the synthesis panel. */
+.syn-stale { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); margin-top: var(--sp-3); padding: var(--sp-3); background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: var(--radius-md, 6px); color: var(--text-primary); }
+.syn-stale-text { flex: 1; min-width: 0; }
+.syn-stale p { margin: 0; }
+.syn-stale-note { margin-top: var(--sp-1); font-size: var(--text-sm); color: var(--text-secondary); }
+.syn-stale-fail { margin-top: var(--sp-1); font-size: var(--text-sm); color: var(--danger-fill); font-weight: 600; }
+.syn-stale-link { background: none; border: 0; padding: 0; font: inherit; color: var(--text-primary); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.syn-stale-btn { flex-shrink: 0; padding: var(--sp-2) var(--sp-3); background: var(--bg-primary); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md, 6px); cursor: pointer; font: inherit; }
+.syn-stale-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.syn-stale-btn:focus-visible, .syn-stale-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.syn-stale-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 767px) {
+  .syn-stale { flex-direction: column; align-items: stretch; }
+  .syn-stale-btn { width: 100%; min-height: 44px; }
+  .syn-stale-link { min-height: 44px; display: inline-flex; align-items: center; }
+}
