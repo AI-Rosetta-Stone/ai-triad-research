@@ -42,18 +42,15 @@ export function linkFields(link: GlossaryLink): { link: GlossaryLink; entity_ref
   return link.kind === 'entity' ? { link: l, entity_ref: link.id } : { link: l };
 }
 
-/** Which debate a lookup is for. A proposed registry item resolves only inside its own debate (HLD §11.5). */
-export interface LinkScope {
-  debateId?: string;
-}
-
-/** Minimal shape of a registry record the resolver reads. Extra fields on the real record are ignored, never copied. */
+/**
+ * Minimal shape of a registry record the resolver reads. Extra fields on the real record are ignored, never copied.
+ * (PI D-80, HLD §12: an item created from a glossary is a normal registry item, live at once. Nothing is proposed,
+ * so there is no per-debate scoping.)
+ */
 export interface RegistryRecord {
   [key: string]: unknown;
-  /** 'proposed' marks a not-yet-approved item; absent or 'approved' is approved. */
+  /** Entities carry 'approved' or 'proposed'. A 'proposed' record never resolves (fail closed; the entity resolver already reads approved only). */
   status?: string;
-  proposal_state?: string;
-  proposed_for_debate?: string;
 }
 
 export interface LineageRecord {
@@ -68,11 +65,11 @@ export interface LineageRecord {
  * its links resolve found:false with a WARN, never an error.
  */
 export interface LinkRegistries {
-  entity?: (id: string, scope: LinkScope) => RegistryRecord | undefined;
-  organization?: (id: string, scope: LinkScope) => RegistryRecord | undefined;
+  entity?: (id: string) => RegistryRecord | undefined;
+  organization?: (id: string) => RegistryRecord | undefined;
   /** Keyed by canonical_form (the id without its 'term:' prefix). */
-  vocabulary?: (canonicalForm: string, scope: LinkScope) => RegistryRecord | undefined;
-  lineage?: (name: string, scope: LinkScope) => LineageRecord | undefined;
+  vocabulary?: (canonicalForm: string) => RegistryRecord | undefined;
+  lineage?: (name: string) => LineageRecord | undefined;
 }
 
 /** The card a reader renders. `fields` holds only the allowlisted keys for the kind. */
@@ -109,11 +106,9 @@ function pickFields(kind: GlossaryLinkKind, rec: Record<string, unknown>): Recor
   return out;
 }
 
-/** A proposed item is visible only to a reader that names its own debate. */
-function visibleInScope(rec: RegistryRecord, scope: LinkScope): boolean {
-  const proposed = rec.status === 'proposed' || rec.proposal_state === 'proposed';
-  if (!proposed) return true;
-  return typeof scope.debateId === 'string' && scope.debateId !== '' && rec.proposed_for_debate === scope.debateId;
+/** A record still marked proposed (an entity from another workflow) never resolves. */
+function isApproved(rec: RegistryRecord): boolean {
+  return rec.status !== 'proposed';
 }
 
 function notFound(link: GlossaryLink, warn: Warn | undefined, why: string): LinkCard {
@@ -121,14 +116,14 @@ function notFound(link: GlossaryLink, warn: Warn | undefined, why: string): Link
   return { kind: link.kind, id: link.id, label: link.id, found: false };
 }
 
-function lookup(link: GlossaryLink, registries: LinkRegistries, scope: LinkScope): { rec?: Record<string, unknown>; why?: string } {
+function lookup(link: GlossaryLink, registries: LinkRegistries): { rec?: Record<string, unknown>; why?: string } {
   const fn = registries[link.kind];
   if (!fn) return { why: `the ${link.kind} registry is not loaded` };
   let rec: RegistryRecord | LineageRecord | undefined;
   try {
     rec = link.kind === 'vocabulary'
-      ? registries.vocabulary?.(link.id.replace(/^term:/, ''), scope)
-      : (fn as (id: string, s: LinkScope) => RegistryRecord | LineageRecord | undefined)(link.id, scope);
+      ? registries.vocabulary?.(link.id.replace(/^term:/, ''))
+      : (fn as (id: string) => RegistryRecord | LineageRecord | undefined)(link.id);
   } catch (err) {
     return { why: `lookup failed: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -137,7 +132,7 @@ function lookup(link: GlossaryLink, registries: LinkRegistries, scope: LinkScope
     // exact key only: a lookup that returns a near-duplicate name must not resolve (HLD §10.4)
     return (rec as LineageRecord).name === link.id ? { rec: rec as unknown as Record<string, unknown> } : { why: 'lineage name is not an exact key' };
   }
-  if (!visibleInScope(rec as RegistryRecord, scope)) return { why: 'proposed item outside its own debate' };
+  if (!isApproved(rec as RegistryRecord)) return { why: 'item is not approved' };
   return { rec: rec as Record<string, unknown> };
 }
 
@@ -154,27 +149,26 @@ function summaryOf(kind: GlossaryLinkKind, fields: Record<string, string>): stri
 
 /**
  * Resolves a link to a card. Never throws. An unresolved link is `found:false` with a WARN naming the ref.
- * A proposed item resolves only when `scope.debateId` equals the debate it was proposed for (checked here,
- * not in the UI); public reads pass no scope, so they never see one.
+ * An item that is not approved (an entity still marked proposed) does not resolve.
  */
-export function resolveLinkCard(link: GlossaryLink, registries: LinkRegistries, scope: LinkScope = {}, warn?: Warn): LinkCard {
+export function resolveLinkCard(link: GlossaryLink, registries: LinkRegistries, warn?: Warn): LinkCard {
   if (!(GLOSSARY_LINK_KIND_LIST as readonly string[]).includes(link.kind)) return notFound(link, warn, 'unknown kind');
-  const { rec, why } = lookup(link, registries, scope);
+  const { rec, why } = lookup(link, registries);
   if (!rec) return notFound(link, warn, why ?? 'unresolved');
   const fields = pickFields(link.kind, rec);
   return { kind: link.kind, id: link.id, label: labelOf(link.kind, fields, link.id), summary: summaryOf(link.kind, fields), found: true, fields };
 }
 
 /**
- * Write-time existence check (HLD §10.2): one issue per entry whose link does not resolve (approved, or proposed
- * for `scope.debateId`). Run it after `validateDebateGlossary` on the server PUT and the desktop save.
+ * Write-time existence check (HLD §10.2): one issue per entry whose link does not resolve (a registry item that exists and is approved).
+ * Run it after `validateDebateGlossary` on the server PUT and the desktop save.
  */
-export function checkGlossaryLinksExist(glossary: DebateGlossary, registries: LinkRegistries, scope: LinkScope = {}): GlossaryIssue[] {
+export function checkGlossaryLinksExist(glossary: DebateGlossary, registries: LinkRegistries): GlossaryIssue[] {
   const issues: GlossaryIssue[] = [];
   glossary.entries.forEach((e, i) => {
     const link = entryLink(e);
     if (!link) return;
-    const { rec, why } = lookup(link, registries, scope);
+    const { rec, why } = lookup(link, registries);
     if (!rec) issues.push({ field: `entries[${i}].link`, message: `${link.kind} '${link.id}' does not exist (${why ?? 'unresolved'})` });
   });
   return issues;

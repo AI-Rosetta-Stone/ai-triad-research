@@ -54,7 +54,7 @@ export function rollbackNonEntityLinks(g: DebateGlossary, registries: LinkRegist
     const link = entryLink(e);
     if (!link || link.kind === 'entity') { entries.push(e); continue; }
     const from = `${link.kind}:${link.id}`;
-    const card = resolveLinkCard(link, registries, { debateId: g.debate_id });
+    const card = resolveLinkCard(link, registries);
     const definition = card.found ? asDefinition(card.label, card.summary, link.kind) : undefined;
     if (!definition) { changes.push({ id: e.id, term: e.term, from, action: 'dropped_unresolved' }); continue; }
     const { link: _link, entity_ref: _ref, ...rest } = e;
@@ -72,9 +72,9 @@ const MANIFEST = 'link-rollback-manifest.json';
 function fail(message: string): never { throw new Error(message); }
 const readJson = (p: string): unknown => JSON.parse(fs.readFileSync(p, 'utf8'));
 
-function loadOrgs(dataRoot: string, debateScope: boolean): Record<string, unknown>[] {
+function loadOrgs(dataRoot: string): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
-  for (const f of ['organizations.json', ...(debateScope ? ['organizations.proposals.json'] : [])]) {
+  for (const f of ['organizations.json']) {
     const p = path.join(dataRoot, 'taxonomy', 'Origin', f);
     if (!fs.existsSync(p)) continue;
     const j = readJson(p) as { organizations?: Record<string, unknown>[] };
@@ -83,9 +83,9 @@ function loadOrgs(dataRoot: string, debateScope: boolean): Record<string, unknow
   return out;
 }
 
-/** Registries over the local data root (organizations incl. proposals, dictionary, lineage). Entity links are never rolled back. */
+/** Registries over the local data root (organizations, dictionary, lineage). Entity links are never rolled back. */
 export function registriesFromDataRoot(dataRoot: string): LinkRegistries {
-  const orgs = new Map(loadOrgs(dataRoot, true).map(o => [String(o.id), o]));
+  const orgs = new Map(loadOrgs(dataRoot).map(o => [String(o.id), o]));
   const dictDir = path.join(dataRoot, 'dictionary', 'standardized');
   const dict = new Map<string, Record<string, unknown>>();
   if (fs.existsSync(dictDir)) {

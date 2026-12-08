@@ -108,9 +108,10 @@ describe('entryLink and linkFields', () => {
 const ORG = { id: 'org-014', name: 'NIST', short_name: 'NIST', type: 'government', description: 'US standards body.', url: 'https://x', headquarters: 'MD', notes: 'INTERNAL', pov_alignment: { a: 1 }, status: 'active' };
 const regs: LinkRegistries = {
   entity: (id) => (id === 'ent-1' ? { id, name: 'Apollo', entity_type: 'event', description: 'A program.', source_refs: ['s'], approved_by: 'admin-7', status: 'approved' } : undefined),
-  organization: (id, scope) => {
+entity2: undefined,
+  organization: (id) => {
     if (id === 'org-014') return ORG;
-    if (id === 'org-900') return { id, name: 'Draft Org', description: 'Not yet approved.', proposal_state: 'proposed', proposed_for_debate: 'd1' };
+    if (id === 'org-900') return { id, name: 'New Org', description: 'Created from a glossary term, live at once.' };
     return undefined;
   },
   vocabulary: (c) => (c === 'accountability_market'
@@ -154,20 +155,18 @@ describe('resolveLinkCard', () => {
     const sloppy: LinkRegistries = { lineage: () => ({ name: 'AI alignment research' }) };
     expect(resolveLinkCard({ kind: 'lineage', id: 'AI Alignment research' }, sloppy).found).toBe(false);
   });
-  it('a proposed item resolves only inside its own debate, never on a public read', () => {
+  it('an item created from a glossary term is a normal registry item and resolves everywhere (D-80)', () => {
     const link = { kind: 'organization', id: 'org-900' } as const;
-    expect(resolveLinkCard(link, regs).found).toBe(false);
-    expect(resolveLinkCard(link, regs, { debateId: 'other' }).found).toBe(false);
-    expect(resolveLinkCard(link, regs, { debateId: 'd1' }).found).toBe(true);
+    expect(resolveLinkCard(link, regs).found).toBe(true);
   });
   it('an unresolved or unloaded link is found:false with a WARN, and never throws', () => {
     const warn = vi.fn();
-    const c = resolveLinkCard({ kind: 'organization', id: 'org-404' }, regs, {}, warn);
+    const c = resolveLinkCard({ kind: 'organization', id: 'org-404' }, regs, warn);
     expect(c).toMatchObject({ found: false, label: 'org-404' });
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('organization:org-404'));
-    expect(resolveLinkCard({ kind: 'organization', id: 'org-014' }, {}, {}, warn).found).toBe(false);
+    expect(resolveLinkCard({ kind: 'organization', id: 'org-014' }, {}, warn).found).toBe(false);
     const boom: LinkRegistries = { entity: () => { throw new Error('disk gone'); } };
-    expect(resolveLinkCard({ kind: 'entity', id: 'ent-1' }, boom, {}, warn).found).toBe(false);
+    expect(resolveLinkCard({ kind: 'entity', id: 'ent-1' }, boom, warn).found).toBe(false);
   });
 });
 
@@ -182,9 +181,15 @@ describe('checkGlossaryLinksExist', () => {
     const issues = checkGlossaryLinksExist(g, regs);
     expect(issues.map(i => i.field)).toEqual(['entries[1].link', 'entries[2].link']);
   });
-  it('accepts a proposed item for its own debate only', () => {
+  it('accepts a link to an item created by a glossary term', () => {
     const g = glossary(entry({ link: { kind: 'organization', id: 'org-900' } })) as DebateGlossary;
-    expect(checkGlossaryLinksExist(g, regs, { debateId: 'd1' })).toEqual([]);
-    expect(checkGlossaryLinksExist(g, regs, { debateId: 'd2' })).toHaveLength(1);
+    expect(checkGlossaryLinksExist(g, regs)).toEqual([]);
+  });
+});
+
+describe('an entity still marked proposed', () => {
+  it('does not resolve (fail closed)', () => {
+    const r: LinkRegistries = { entity: (id) => ({ id, name: 'Draft', status: 'proposed' }) };
+    expect(resolveLinkCard({ kind: 'entity', id: 'ent-9' }, r).found).toBe(false);
   });
 });
