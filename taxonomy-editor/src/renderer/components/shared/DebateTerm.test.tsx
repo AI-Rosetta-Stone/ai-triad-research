@@ -207,3 +207,22 @@ describe('Term entry placement in a scroll container (t/1531, Design blocker 1)'
     spy.mockRestore();
   });
 });
+
+describe('DebateTerm card prop (t/1605)', () => {
+  it('replaces the card body and puts its actions before Close in the pinned card; the preview has no actions', () => {
+    const closeSpy = vi.fn();
+    render(<Term entry={text()} card={{ body: <span>Custom body</span>, actions: (close) => <button type="button" onClick={() => { closeSpy(); close(); }}>Custom action</button> }} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.focus(trigger);
+    expect(screen.getByText('Custom body')).toBeInTheDocument();
+    expect(screen.queryByText('A shared plan with a fiduciary collective.')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Custom action' })).toBeNull();
+    fireEvent.click(trigger);
+    const action = screen.getByRole('button', { name: 'Custom action' });
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(action.compareDocumentPosition(close) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    fireEvent.click(action);
+    expect(closeSpy).toHaveBeenCalled();
+    expect(screen.queryByText('Custom body')).toBeNull();
+  });
+});

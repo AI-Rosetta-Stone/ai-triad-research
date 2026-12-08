@@ -10,6 +10,9 @@
 import React from 'react';
 import { injectLineageLinks } from './lineageMatcher';
 
+/** t/1605: what a caller's renderMark receives for one matched vocabulary term. */
+export interface VocabMark { key: string; text: string; colloquial: string; canonical?: string; confidence: string }
+
 export interface VocabResolution {
   colloquial: string;
   canonical: string;
@@ -45,11 +48,36 @@ function buildVocabMatcher(resolutions: VocabResolution[]): {
 // Elements whose children should NOT be processed
 const SKIP_ELEMENTS = new Set(['code', 'pre', 'a', 'script', 'style']);
 
+/** One matched vocabulary term as a node: the caller's renderMark when given (t/1605), else the pale anchor. */
+function vocabMarkNode({ key, matchedText, info, onVocabClick, renderMark }: {
+  key: string;
+  matchedText: string;
+  info: { colloquial: string; canonical: string; confidence: string } | undefined;
+  onVocabClick?: () => void;
+  renderMark?: (m: VocabMark) => React.ReactNode;
+}): React.ReactNode {
+  const confidence = info?.confidence ?? 'medium';
+  const colloquial = info?.colloquial ?? matchedText;
+  if (renderMark) return renderMark({ key, text: matchedText, colloquial, canonical: info?.canonical, confidence });
+  return React.createElement('a', {
+    key,
+    className: `vocab-term vocab-confidence-${confidence}`,
+    href: '#',
+    'data-vocab-colloquial': colloquial,
+    'data-vocab-canonical': info?.canonical,
+    onClick: (e: React.MouseEvent) => {
+      e.preventDefault();
+      onVocabClick?.();
+    },
+  }, matchedText);
+}
+
 function linkifyVocabText(
   text: string,
   matcher: { regex: RegExp; lookup: Map<string, { colloquial: string; canonical: string; confidence: string }> },
   keyPrefix: string,
   onVocabClick?: () => void,
+  renderMark?: (m: VocabMark) => React.ReactNode,
 ): React.ReactNode {
   const { regex, lookup } = matcher;
   regex.lastIndex = 0;
@@ -66,19 +94,7 @@ function linkifyVocabText(
     const matchedText = match[0];
     const info = lookup.get(matchedText.toLowerCase());
 
-    parts.push(
-      React.createElement('a', {
-        key: `${keyPrefix}-v${matchCount++}`,
-        className: `vocab-term vocab-confidence-${info?.confidence ?? 'medium'}`,
-        href: '#',
-        'data-vocab-colloquial': info?.colloquial ?? matchedText,
-        'data-vocab-canonical': info?.canonical,
-        onClick: (e: React.MouseEvent) => {
-          e.preventDefault();
-          onVocabClick?.();
-        },
-      }, matchedText),
-    );
+    parts.push(vocabMarkNode({ key: `${keyPrefix}-v${matchCount++}`, matchedText, info, onVocabClick, renderMark }));
     lastIndex = regex.lastIndex;
   }
 
@@ -97,13 +113,14 @@ function injectVocabLinks(
   matcher: { regex: RegExp; lookup: Map<string, { colloquial: string; canonical: string; confidence: string }> },
   keyPrefix = 'vb',
   onVocabClick?: () => void,
+  renderMark?: (m: VocabMark) => React.ReactNode,
 ): React.ReactNode {
   return React.Children.map(children, (child, i) => {
     if (typeof child === 'string') {
-      return linkifyVocabText(child, matcher, `${keyPrefix}-${i}`, onVocabClick);
+      return linkifyVocabText(child, matcher, `${keyPrefix}-${i}`, onVocabClick, renderMark);
     }
     if (typeof child === 'number') {
-      return linkifyVocabText(String(child), matcher, `${keyPrefix}-${i}`, onVocabClick);
+      return linkifyVocabText(String(child), matcher, `${keyPrefix}-${i}`, onVocabClick, renderMark);
     }
     if (!React.isValidElement(child)) return child;
 
@@ -111,11 +128,13 @@ function injectVocabLinks(
     if (SKIP_ELEMENTS.has(elementType)) return child;
 
     const props = child.props as Record<string, unknown>;
+    // t/1605: a glossary mark wins over a vocabulary mark on the same words (and a button never nests in a button).
+    if (typeof props.className === 'string' && props.className.includes('glossary-match')) return child;
     if (props.children != null) {
       return React.cloneElement(
         child,
         {},
-        injectVocabLinks(props.children as React.ReactNode, matcher, `${keyPrefix}-${i}`, onVocabClick),
+        injectVocabLinks(props.children as React.ReactNode, matcher, `${keyPrefix}-${i}`, onVocabClick, renderMark),
       );
     }
     return child;
@@ -132,6 +151,7 @@ export function getDebateMarkdownComponents(
   vocabResolutions: VocabResolution[] | null | undefined,
   onVocabClick?: () => void,
   onLineageClick?: () => void,
+  renderMark?: (m: VocabMark) => React.ReactNode,
 ): Record<string, React.ComponentType<{ children?: React.ReactNode; node?: unknown }>> {
   const matcher = vocabResolutions && vocabResolutions.length > 0
     ? buildVocabMatcher(vocabResolutions)
@@ -148,7 +168,7 @@ export function getDebateMarkdownComponents(
   }
 
   // Chain: vocab first, then lineage
-  const inject = (children: React.ReactNode) => injectLineageLinks(injectVocabLinks(children, matcher, 'vb', onVocabClick), 'lg', onLineageClick);
+  const inject = (children: React.ReactNode) => injectLineageLinks(injectVocabLinks(children, matcher, 'vb', onVocabClick, renderMark), 'lg', onLineageClick);
 
   return {
     p: ({ children, node: _, ...props }) => React.createElement('p', props, inject(children)),

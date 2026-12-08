@@ -13,8 +13,16 @@
   border: none;
   padding: 0;
   cursor: help;
+  /* t/1605: the one marker for every defined term. The underline colour is explicit so a camp-coloured span keeps it. */
   text-decoration: underline dotted;
-  text-underline-offset: 2px;
+  text-decoration-thickness: 2px;
+  text-decoration-color: var(--accent-text);
+  text-underline-offset: 3px;
+}
+
+.glossary-term-trigger:hover,
+.glossary-term-trigger[aria-expanded='true'] {
+  text-decoration-style: solid;
 }
 
 .glossary-term-trigger:focus-visible {

@@ -28,6 +28,8 @@ export interface DebateTermProps {
   onTurnClick?: (turn: number) => void;
   /** The text of a turn button, from the stored 0-based index (readers see the on-screen statement label, e.g. `S${n + 1}`, TL ruling p/11#250). Default: the number. */
   turnLabel?: (turn: number) => string;
+  /** t/1605: replaces the card body (title, turns, origin line); `actions` render in the pinned action row, before Close. `entry` stays required: it names the trigger and the dialog. */
+  card?: { body: React.ReactNode; actions?: (close: (refocus?: boolean) => void) => React.ReactNode };
 }
 
 const TURNS_SHOWN = 6;
@@ -151,12 +153,13 @@ function CardBody({ entry, entity, retry, onTurn, label }: { entry: DebateGlossa
   );
 }
 
-function CardActions({ entry, entity, canEdit, onEdit, onOpenEntity, close }: {
+function CardActions({ entry, entity, canEdit, onEdit, onOpenEntity, close, extra }: {
   entry: DebateGlossaryEntry; entity: EntityState; canEdit: boolean; onEdit?: (entry: DebateGlossaryEntry) => void;
-  onOpenEntity?: (ref: string) => void; close: (refocus?: boolean) => void;
+  onOpenEntity?: (ref: string) => void; close: (refocus?: boolean) => void; extra?: React.ReactNode;
 }) {
   return (
     <span className="debate-term-actions">
+      {extra}
       {entry.kind === 'entity' && entity.kind === 'loaded' && onOpenEntity && (
         <button type="button" className="debate-term-btn" onClick={() => { close(); onOpenEntity(entry.entity_ref!); }}>Open entity</button>
       )}
@@ -205,7 +208,7 @@ function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | n
   return place;
 }
 
-export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onTurnClick, turnLabel }: DebateTermProps) {
+export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onTurnClick, turnLabel, card }: DebateTermProps) {
   const [mode, setMode] = useState<null | 'preview' | 'pinned'>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -251,8 +254,8 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
           style={{ transform: `translateX(${place.dx}px)`, ...(place.maxWidth === null ? {} : { '--debate-term-max': `${place.maxWidth}px` } as React.CSSProperties) }}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }}>
           <span className="glossary-term-card debate-term-card">
-            <CardBody entry={entry} entity={entity} retry={retry} onTurn={turnClick} label={turnLabel ?? String} />
-            {pinned && <CardActions entry={entry} entity={entity} canEdit={canEdit} onEdit={onEdit} onOpenEntity={onOpenEntity} close={close} />}
+            {card ? card.body : <CardBody entry={entry} entity={entity} retry={retry} onTurn={turnClick} label={turnLabel ?? String} />}
+            {pinned && <CardActions entry={entry} entity={entity} canEdit={canEdit} onEdit={onEdit} onOpenEntity={onOpenEntity} close={close} extra={card?.actions?.(close)} />}
           </span>
         </span>
       )}
