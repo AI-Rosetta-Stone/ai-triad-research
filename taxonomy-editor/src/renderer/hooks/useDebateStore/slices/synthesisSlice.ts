@@ -47,6 +47,7 @@ import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
+import { runInteractiveGlossaryPass } from '../shared/glossaryRun';
 import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 
@@ -1019,6 +1020,9 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       runTaxonomyGapAnalysis(get, set, activeDebate);
 
       await runEvidenceQbafPass(get, set, activeDebate, model, isStillValid);
+
+      // t/1637: the glossary pass (coined terms), awaited like the passes above, before the closed transition; it never fails the synthesis.
+      await runInteractiveGlossaryPass(get, set, model);
 
       // Neutral evaluation: final checkpoint (after synthesis) — awaited to prevent
       // phase regression race (t/301): void-ing this allowed updatePhase('closed')
