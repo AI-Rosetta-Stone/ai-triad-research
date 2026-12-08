@@ -28,6 +28,16 @@ export function firstFactCheckAfterSynthesis(transcript: readonly TranscriptEntr
   return null;
 }
 
+/** A short reason for the failure line (Design t/1636: 'Couldn't regenerate: <short reason>'). An ActionableError arrives as one long string with Goal / Inner error /
+ *  Location / Resolve parts: keep the innermost 'Error: ...' sentence before the first Location or Resolve, and cap it. */
+export function shortReason(raw: string): string {
+  const head = raw.split(/\s(?:Location|Resolve):/)[0].split(/\sInner error:/)[0];
+  const parts = head.split(/(?:^|\s)Error:\s/);
+  const last = (parts[parts.length - 1] || head).replace(/^Synthesis failed:\s*/, '').replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '');
+  const text = last || 'the synthesis did not finish';
+  return text.length > 120 ? `${text.slice(0, 117)}...` : text;
+}
+
 function goToFactChecks(id: string | null): void {
   const el = id ? document.getElementById(`debate-entry-${id}`) : null;
   if (!el) return;
@@ -62,10 +72,10 @@ export function SynthesisStaleNotice({ debate }: { debate: Debate }) {
       await requestSynthesis();
       const st = useDebateStore.getState();
       if (countFor(st.activeDebate) === 0) { setAnnounce('Synthesis regenerated'); focusHeading(); }
-      else setFailure(st.debateError || 'the synthesis did not finish');
+      else setFailure(shortReason(st.debateError || ''));
     } catch (e) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'SynthesisStaleNotice', level: 'error', message: 'regenerate synthesis failed', error: { name: e instanceof Error ? e.name : 'Error', message: e instanceof Error ? e.message : String(e), stack: e instanceof Error ? e.stack : undefined } });
-      setFailure(e instanceof Error ? e.message : String(e));
+      setFailure(shortReason(e instanceof Error ? e.message : String(e)));
     } finally { setBusy(false); }
   };
   return (

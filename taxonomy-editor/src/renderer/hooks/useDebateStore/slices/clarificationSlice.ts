@@ -719,7 +719,7 @@ async function deliverOpeningResult(
   get().updateTranscriptEntry(slotId, {
     status: 'done', errorMessage: undefined, content: statement, taxonomy_refs: taxonomyRefs,
     policy_refs: meta.policy_refs,
-    metadata: { key_assumptions: meta.key_assumptions, my_claims: meta.my_claims, turn_symbols: meta.turn_symbols, relevance_sources: relevanceSources, injection_manifest: ctx.injectionManifest },
+    metadata: { key_assumptions: meta.key_assumptions, my_claims: meta.my_claims, turn_symbols: meta.turn_symbols, focus_point: meta.focus_point, anticipated_responses: meta.anticipated_responses, relevance_sources: relevanceSources, injection_manifest: ctx.injectionManifest },
   });
   getGlobalRecorder()?.record({
     type: 'debate.opening_added', component: 'debate-store', level: 'info', debate_id: activeDebate.id,

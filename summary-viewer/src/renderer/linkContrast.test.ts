@@ -48,6 +48,35 @@ describe('settings link colour meets AA in every theme (t/1644)', () => {
     });
   }
 
+  // t/1645: the same defect on accent TEXT elsewhere (match scores, threshold value, strong edge strength).
+  // Rows sit on the app or pane background, plain or under the selected-row overlay.
+  const overlays = { light: [0, 0, 0, 0.06], dark: [255, 255, 255, 0.08], bkc: [163, 73, 164, 0.16] } as const;
+  const rgb = (hex: string): number[] => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  const mixed = (bg: string, o: readonly number[]): string =>
+    '#' + rgb(bg).map((v, i) => Math.round(v * (1 - o[3]) + o[i] * o[3]).toString(16).padStart(2, '0')).join('');
+  for (const [theme, selector] of [['light', ':root'], ['dark', '[data-theme="dark"]'], ['bkc', '[data-theme="bkc"]']] as const) {
+    it(`${theme}: --link-text is at least 4.5:1 on app and pane backgrounds, also under the selected overlay`, () => {
+      const b = block(selector);
+      const link = token(b, '--link-text');
+      for (const name of ['--bg-app', '--bg-pane']) {
+        const bg = token(b, name);
+        expect(contrast(link, bg), `${name}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(link, mixed(bg, overlays[theme])), `${name} selected`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  it.each(['.similar-threshold-value', '.similar-table-match', '.similar-detail-match', '.strength-strong'])(
+    '%s text colour uses --link-text, not --focus-ring',
+    (selector) => {
+      const start = css.indexOf(`${selector} {`);
+      expect(start).toBeGreaterThanOrEqual(0);
+      const rule = css.slice(start, css.indexOf('}', start));
+      expect(rule).toContain('color: var(--link-text)');
+      expect(rule).not.toMatch(/(^|[^-])color: var\(--focus-ring/);
+    },
+  );
+
   it('.settings-link-btn uses --link-text, not --focus-ring', () => {
     const rule = block('.settings-link-btn');
     expect(rule).toContain('color: var(--link-text);');
