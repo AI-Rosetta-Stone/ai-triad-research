@@ -13,7 +13,7 @@ export interface SimilarEntity { ref: string; name: string; type: string; descri
 
 export interface GlossaryBridge {
   loadDebateGlossary(debateId: string, opts?: { community?: boolean }): Promise<{ admin: DebateGlossary | null; version: string; generated?: DebateGlossaryEntry[] }>;
-  saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string): Promise<{ newVersion: string }>;
+  saveDebateGlossary(debateId: string, glossary: DebateGlossary, baseVersion: string, opts?: { community?: boolean }): Promise<{ newVersion: string }>;
   draftGlossaryDefinition(debateId: string, req: { term: string; turns?: number[] }): Promise<{ definition: string; source_turns: number[]; model?: string; prompt_version?: string }>;
   findSimilarEntities(query: string): Promise<SimilarEntity[]>;
   /** The linked entity's name for the Terms list; null when it does not resolve. Never throws. */
@@ -26,8 +26,9 @@ const bridge: GlossaryBridge = {
     // `generated` is sent for a community debate only (the server's generated layer, admin replacements applied); own debates merge session.glossary.
     return { admin: r.glossary, version: r.version, generated: r.generated };
   },
-  async saveDebateGlossary(debateId, glossary, baseVersion) {
-    const r = await api.saveDebateGlossary(debateId, glossary, baseVersion);
+  async saveDebateGlossary(debateId, glossary, baseVersion, opts) {
+    // A community debate's admin file is saved through the community route (t/1563); an own debate passes no option.
+    const r = await api.saveDebateGlossary(debateId, glossary, baseVersion, opts);
     return { newVersion: r.version };
   },
   draftGlossaryDefinition: (debateId, req) => api.draftGlossaryTerm({ debateId, ...req }),
