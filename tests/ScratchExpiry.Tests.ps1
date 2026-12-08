@@ -238,6 +238,8 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         Invoke-Expiry $script:S -Remove | Out-Null
         Test-Path $link | Should -BeTrue -Because 'the link itself is recent'
         (Get-Item $link -Force).LastWriteTimeUtc = $script:Now.AddDays(-10)
+        $script:ReadCreationUtc = { param($Info) if ($Info.FullName -eq $script:NewCreation) { [datetime]::UtcNow } else { [datetime]::MinValue } }; $script:NewCreation = (Get-Item $link -Force).FullName
+        try { Invoke-Expiry $script:S -Remove | Out-Null; Test-Path $link | Should -BeTrue -Because 'the link was created recently (old write time, new creation time)' } finally { $script:ReadCreationUtc = $script:OldReader }
         Invoke-Expiry $script:S | Out-Null
         Test-Path $link | Should -BeTrue -Because 'report-only'
         Invoke-Expiry $script:S -Remove | Out-Null
