@@ -395,7 +395,12 @@ acquire_vitest_lock() {
 MARKER_DIR=${AITRIAD_PREPUSH_MARKER_DIR:-${LOCALAPPDATA:-${XDG_CACHE_HOME:-$HOME/.cache}}/aitriad/prepush-pass}
 MARKER_MAX_AGE=${AITRIAD_PREPUSH_MARKER_MAX_AGE:-86400}
 MARKER_MODE=${AITRIAD_PREPUSH_MARKER:-on}
-MARKER_CONFIG_RE="${TAB}(.*/)?(package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|tsconfig[^/]*\\.json|vitest[^/]*|[^/]*[sS]etup[^/]*)\$"
+# Every input the hook's vitest run reads, taken from the real configs (not guessed): taxonomy-editor has NO vitest.config.ts; its test block,
+# aliases, defines and setup live in taxonomy-editor/vite.config.ts, which imports scripts/vite-asset-inline.ts and reads ../CHANGELOG.md; its
+# setupFiles are test-setup.ts, future-clock-setup.ts, lib-timeout-setup.ts (relative to src/renderer) and its globalSetup is
+# lib/test-support/dataRootGuardGlobalSetup.ts. pre-push-marker.test.mjs parses vite.config.ts and fails when a setupFiles/globalSetup entry is not covered.
+# Setup files are named exactly (a *setup*.test.ts is a test, not a config input). Alias targets are source files under taxonomy-editor/src and lib, which the delta covers.
+MARKER_CONFIG_RE="${TAB}(.*/)?(package\\.json|pnpm-lock\\.yaml|pnpm-workspace\\.yaml|CHANGELOG\\.md|tsconfig[^/]*\\.json|vite(st)?\\.(config|workspace)\\.[cm]?[jt]s|vitest\\.setup[^/]*|vite-asset-inline\\.[cm]?[jt]s|(test|future-clock|lib-timeout)-setup\\.[cm]?[jt]s|dataRootGuardGlobalSetup\\.[cm]?[jt]s)\$"
 DELTA_MODE=full
 DELTA_LIST=""
 VT_LOG=""
@@ -434,7 +439,7 @@ marker_prepare() {
   if [ "$m_root" != "$ROOT" ]; then echo "pre-push: WARN vitest: full run (the pass marker is from another worktree)." >&2; return 0; fi
   if [ $(( _mp_now - m_at )) -gt "$MARKER_MAX_AGE" ]; then echo "pre-push: WARN vitest: full run (the pass marker is older than ${MARKER_MAX_AGE}s)." >&2; return 0; fi
   if [ "$m_hook" != "$(marker_hook_version)" ]; then echo "pre-push: WARN vitest: full run (the pre-push hook changed since the marker was written)." >&2; return 0; fi
-  if [ "$m_config" != "$(marker_config_hash)" ]; then echo "pre-push: WARN vitest: full run (a package.json, lockfile, tsconfig, vitest config or test setup changed since the marker was written)." >&2; return 0; fi
+  if [ "$m_config" != "$(marker_config_hash)" ]; then echo "pre-push: WARN vitest: full run (a package.json, lockfile, tsconfig, vite/vitest config, vitest setup file or CHANGELOG.md changed since the marker was written)." >&2; return 0; fi
   if ! git cat-file -e "$m_tree^{tree}" 2>/dev/null; then echo "pre-push: WARN vitest: full run (the tested tree ${m_tree} is not in this repository any more)." >&2; return 0; fi
   _mp_head=$(git rev-parse "$HEAD^{tree}" 2>/dev/null)
   _mp_del=$(git diff --name-only --no-renames --diff-filter=D "$m_tree" "$_mp_head" -- taxonomy-editor lib 2>/dev/null | head -3)

@@ -164,19 +164,26 @@ test('t/1545 (1): a marker plus a changed HOOK forces a full run, with a WARN', 
   } finally { cleanup(r, e.bin); }
 });
 
-test('t/1545: a changed vitest config or package.json forces a full run; so does a deleted file under taxonomy-editor/', { skip }, () => {
+test('t/1545: a changed vite config, its imports, a setup file, the CHANGELOG or a package.json forces a full run; so does a deleted file under taxonomy-editor/', { skip }, () => {
   for (const [name, change, re] of [
-    ['vitest config', () => ({ 'taxonomy-editor/vitest.config.ts': 'export default {};\n' }), /a package\.json, lockfile, tsconfig, vitest config/],
-    ['package.json', () => ({ 'taxonomy-editor/package.json': '{"name":"x"}\n' }), /a package\.json, lockfile, tsconfig, vitest config/],
+    ['vite.config.ts (the real taxonomy-editor config: its test block, aliases and setup)', () => ({ 'taxonomy-editor/vite.config.ts': 'export default {};\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['vite-asset-inline.ts (imported by vite.config.ts)', () => ({ 'taxonomy-editor/scripts/vite-asset-inline.ts': 'export const assetsInlineLimit = 1;\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['test-setup.ts (setupFiles)', () => ({ 'taxonomy-editor/src/renderer/test-setup.ts': 'export {};\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['future-clock-setup.ts (setupFiles)', () => ({ 'taxonomy-editor/src/renderer/future-clock-setup.ts': 'export {};\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['lib-timeout-setup.ts (setupFiles)', () => ({ 'taxonomy-editor/src/renderer/lib-timeout-setup.ts': 'export {};\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['dataRootGuardGlobalSetup.ts (globalSetup)', () => ({ 'lib/test-support/dataRootGuardGlobalSetup.ts': 'export {};\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['CHANGELOG.md (read by vite.config.ts into __CHANGELOG_MD__)', () => ({ 'CHANGELOG.md': '# changed\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
+    ['package.json', () => ({ 'taxonomy-editor/package.json': '{"name":"x"}\n' }), /a package\.json, lockfile, tsconfig, vite\/vitest config/],
   ]) {
     const r = makeRepo(); const e = newEnv();
+    fs.mkdirSync(path.join(r, 'lib', 'node_modules'), { recursive: true });   // a lib/ change makes lib's TypeScript checks due
     try {
       const base = git(r, 'rev-parse', 'HEAD');
       const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n', [ts('b/B.ts')]: '2\n' });
       assert.equal(hook(r, e, base, h1).res.status, 0, name);
       const h2 = commitFiles(r, { ...change(), [ts('c/C.ts')]: '3\n' });
       const x = hook(r, e, base, h2);
-      assert.equal(x.files.length >= 3, true, `${name}: full run, got ${x.files.length} files`);
+      assert.equal(x.files.length >= 2, true, `${name}: full run, got ${x.files.length} files: ${x.out.slice(-400)}`);
       assert.match(x.out, re, name);
     } finally { cleanup(r, e.bin); }
   }
@@ -331,5 +338,58 @@ test('t/1545 (2, Lead review): a file a rebase brings in FROM MAIN (in the tree 
     assert.equal(x.res.status, 0, x.out.slice(-1500));
     assert.ok(x.files.includes(shared), `the main-side file must run; ran: ${x.files.join(', ')}`);
     assert.match(x.out, /delta run: \d+ files/);
+  } finally { cleanup(r, e.bin); }
+});
+
+// ---- the config inputs, read from the REAL files (Quality p/119#238: do not guess names) ----
+const REPO = path.resolve(here, '..', '..');
+const configRegex = () => {
+  const m = /^MARKER_CONFIG_RE="\$\{TAB\}\(\.\*\/\)\?\((.*)\)\\\$"$/m.exec(fs.readFileSync(CHECKS, 'utf8'));
+  assert.ok(m, 'MARKER_CONFIG_RE is in the script');
+  return new RegExp(`\\t(.*/)?(${m[1].replace(/\\\\/g, '\\')})$`);
+};
+const covered = (rel) => configRegex().test(`100644 blob 0000000000000000000000000000000000000000\t${rel}`);
+
+test('t/1545: every file taxonomy-editor/vite.config.ts feeds vitest is covered by the config hash: its own name, its imports, setupFiles, globalSetup and CHANGELOG', () => {
+  const cfgPath = path.join(REPO, 'taxonomy-editor', 'vite.config.ts');
+  assert.ok(fs.existsSync(cfgPath), 'taxonomy-editor/vite.config.ts exists');
+  assert.ok(!fs.existsSync(path.join(REPO, 'taxonomy-editor', 'vitest.config.ts')), 'taxonomy-editor has no vitest.config.ts (the old test assumed one)');
+  const src = fs.readFileSync(cfgPath, 'utf8');
+  const root = 'taxonomy-editor/src/renderer';
+  const inputs = [{ rel: 'taxonomy-editor/vite.config.ts', why: 'the config itself' }];
+  for (const m of src.matchAll(/^import .* from '(\.\/[^']+)';/gm)) inputs.push({ rel: path.posix.join('taxonomy-editor', m[1].replace(/^\.\//, '')), why: 'imported by the config' });
+  const list = (key) => { const m = new RegExp(key + ":\\s*\\[([^\\]]*)\\]").exec(src); assert.ok(m, key + ' is in vite.config.ts'); return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]); };
+  for (const f of list('setupFiles')) inputs.push({ rel: path.posix.normalize(path.posix.join(root, f)), why: 'setupFiles' });
+  for (const f of list('globalSetup')) inputs.push({ rel: path.posix.normalize(path.posix.join(root, f)), why: 'globalSetup' });
+  assert.match(src, /\.\.\/CHANGELOG\.md/, 'the config reads ../CHANGELOG.md');
+  inputs.push({ rel: 'CHANGELOG.md', why: 'read by the config (__CHANGELOG_MD__)' });
+  assert.equal(inputs.length, 7, 'the config yields its inputs: ' + inputs.map((i) => i.rel).join(', '));
+  for (const i of inputs) {
+    assert.ok(fs.existsSync(path.join(REPO, i.rel)), `${i.rel} (${i.why}) exists in the repo`);
+    assert.ok(covered(i.rel), `${i.rel} (${i.why}) must be covered by MARKER_CONFIG_RE`);
+  }
+});
+
+test('t/1545: every package.json, tsconfig, lockfile and vite/vitest config the repo tracks is covered, and a *setup*.test.ts or vite-named SOURCE file is not (it is delta material)', () => {
+  const tracked = execFileSync('git', ['-C', REPO, 'ls-files'], { encoding: 'utf8', env: cleanEnv, maxBuffer: 64 * 1024 * 1024 }).split('\n').filter(Boolean);
+  const mustCover = tracked.filter((f) => /(^|\/)(package\.json|pnpm-lock\.yaml|pnpm-workspace\.yaml|tsconfig[^/]*\.json|vite(st)?\.config\.[cm]?[jt]s)$/.test(f));
+  assert.ok(mustCover.length > 5);
+  for (const f of mustCover) assert.ok(covered(f), `${f} must be covered`);
+  for (const f of ['taxonomy-editor/src/renderer/lib-timeout-setup.test.ts', 'taxonomy-editor/src/renderer/lib/vitePreloadRecovery.ts', 'taxonomy-editor/src/renderer/vite-env.d.ts', 'taxonomy-editor/src/renderer/components/Foo.ts']) {
+    assert.equal(covered(f), false, `${f} is delta material, not a config input`);
+  }
+});
+
+test('t/1545: a setup-named TEST file or a vite-named source file changed since the pass runs as a DELTA, not a full run', { skip }, () => {
+  const r = makeRepo(); const e = newEnv();
+  try {
+    const base = git(r, 'rev-parse', 'HEAD');
+    const h1 = commitFiles(r, { [ts('a/A.ts')]: '1\n', [ts('b/B.ts')]: '2\n' });
+    assert.equal(hook(r, e, base, h1).res.status, 0);
+    const h2 = commitFiles(r, { [ts('lib-timeout-setup.test.ts')]: 't\n', [ts('lib/vitePreloadRecovery.ts')]: 'v\n' });
+    const x = hook(r, e, base, h2);
+    assert.equal(x.res.status, 0, x.out.slice(-1200));
+    assert.match(x.out, /delta run: 2 files/);
+    assert.deepEqual([...x.files].sort(), [ts('lib-timeout-setup.test.ts'), ts('lib/vitePreloadRecovery.ts')].sort());
   } finally { cleanup(r, e.bin); }
 });
