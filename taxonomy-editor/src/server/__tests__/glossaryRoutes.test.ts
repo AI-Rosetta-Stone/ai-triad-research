@@ -139,6 +139,15 @@ describe('PUT /api/debates/:id/glossary', () => {
     expect(r.body.glossary.entries[0]).toMatchObject({ approved_by: 'github:admin-1', updated_at: FIXED_NOW.toISOString() }); // stamped by the store
   });
 
+  it('the log counts removed entries (t/1562)', async () => {
+    await put([entry(), entry({ id: 'g-other', term: 'other', aliases: [] }), entry({ id: 'g-third', term: 'third', aliases: [] })]);
+    infoMock.mockClear();
+    const r = await put([entry()], 'v1'); // two entries dropped
+    expect(r.status).toBe(200);
+    const line = infoMock.mock.calls.find((c) => c[0]?.op === 'put');
+    expect(line?.[0]).toMatchObject({ entries: 1, added: 0, changed: 0, removed: 2 });
+  });
+
   it('the local operator (auth disabled, no stable id) is recorded as "operator"', async () => {
     h.authDisabled = true; h.admin = false; h.stable = undefined;
     const r = await put([entry()]);
