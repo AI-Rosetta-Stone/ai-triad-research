@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { freeAzuritePort, spawnOwnAzurite } from './azuriteFreePort.js';
+import { freeAzuritePort, spawnOwnAzurite, AZURITE_START_BUDGET_MS, AZURITE_START_HOOK_TIMEOUT_MS } from './azuriteFreePort.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const AZURITE_MAIN = path.resolve(here, '../../../node_modules/azurite/dist/src/blob/main.js');
@@ -50,4 +50,50 @@ describe('Azurite harness (t/687)', () => {
       try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* nothing to clean if it never started */ }
     }
   }, 30_000);
+
+  // t/1557: a start that only times out (a loaded machine) is retried once; a taken port is not.
+  describe('start budget under load (t/1557)', () => {
+    /** A stand-in for Azurite's main.js: the first run (no marker file yet) hangs silently; later runs report listening at once. */
+    function fakeMain(dir: string, port: number, hangFirst: boolean): string {
+      const marker = path.join(dir, 'started-once');
+      const file = path.join(dir, 'fake-main.js');
+      fs.writeFileSync(file, [
+        "const fs = require('node:fs');",
+        `const marker = ${JSON.stringify(marker)};`,
+        `if (${hangFirst} && !fs.existsSync(marker)) { fs.writeFileSync(marker, '1'); setInterval(() => {}, 1000); }`,
+        `else { console.log('Azurite Blob service successfully listens on http://127.0.0.1:${port}'); setInterval(() => {}, 1000); }`,
+      ].join(String.fromCharCode(10)));
+      return file;
+    }
+
+    it('the default budget is 60 s and a beforeAll can hold two of them', () => {
+      expect(AZURITE_START_BUDGET_MS).toBe(60_000);
+      expect(AZURITE_START_HOOK_TIMEOUT_MS).toBeGreaterThanOrEqual(2 * AZURITE_START_BUDGET_MS);
+    });
+
+    it('retries once when the first start exceeds the budget, and resolves on the second', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azurite-harness-slow-'));
+      const port = await freeAzuritePort();
+      const child = await spawnOwnAzurite(fakeMain(dir, port, true), dir, port, 1_500);
+      try {
+        expect(child.exitCode).toBeNull();
+        expect(fs.existsSync(path.join(dir, 'started-once'))).toBe(true); // the first attempt ran and hung
+      } finally {
+        child.kill();
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* a child may still hold a handle */ }
+      }
+    }, 20_000);
+
+    it('rejects naming the budget when both starts time out', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'azurite-harness-hang-'));
+      const port = await freeAzuritePort();
+      const hang = path.join(dir, 'hang.js');
+      fs.writeFileSync(hang, 'setInterval(() => {}, 1000);');
+      try {
+        await expect(spawnOwnAzurite(hang, dir, port, 700)).rejects.toThrow(/within 700 ms/);
+      } finally {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* a child may still hold a handle */ }
+      }
+    }, 20_000);
+  });
 });

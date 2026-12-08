@@ -8,7 +8,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
-import { freeAzuritePort, spawnOwnAzurite } from './azuriteFreePort.js';
+import { freeAzuritePort, spawnOwnAzurite, AZURITE_START_HOOK_TIMEOUT_MS } from './azuriteFreePort.js';
 import type { ChildProcess } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -56,7 +56,7 @@ describe('BlobLease (Azurite)', () => {
     service = BlobServiceClient.fromConnectionString(CONN);
     await waitForAzurite(service);
     await service.getContainerClient(CONTAINER).createIfNotExists();
-  }, 30000);
+  }, AZURITE_START_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (proc) proc.kill();

@@ -17,7 +17,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { BlobServiceClient } from '@azure/storage-blob';
 import { ActionableError } from '../../../../lib/debate/errors.js';
-import { freeAzuritePort } from './azuriteFreePort.js';
+import { freeAzuritePort, AZURITE_START_HOOK_TIMEOUT_MS } from './azuriteFreePort.js';
 import {
   BlobJsonDocStore, InMemoryJsonDocStore, createJsonDocStore, type JsonDocStore,
   JSON_DOC_READ_FAILED, JSON_DOC_WRITE_FAILED, JSON_DOC_CORRUPT, JSON_DOC_CAS_EXHAUSTED, JSON_DOC_NAME_REFUSED,
@@ -71,7 +71,7 @@ beforeAll(async () => {
   service = BlobServiceClient.fromConnectionString(conn(PORT));
   await waitForAzurite(service);
   await service.getContainerClient(CONTAINER).createIfNotExists();
-}, 30000);
+}, AZURITE_START_HOOK_TIMEOUT_MS);
 
 afterAll(async () => {
   if (proc) proc.kill();

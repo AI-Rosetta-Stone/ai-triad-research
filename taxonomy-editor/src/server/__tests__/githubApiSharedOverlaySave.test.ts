@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
-import { freeAzuritePort, spawnOwnAzurite } from './azuriteFreePort.js';
+import { freeAzuritePort, spawnOwnAzurite, AZURITE_START_HOOK_TIMEOUT_MS } from './azuriteFreePort.js';
 import type { ChildProcess } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -132,7 +132,7 @@ describe.skipIf(SKIP_LOCAL_SKEW)('GitHubAPIBackend — shared overlay saves are 
       }
     }
     await service.getContainerClient(CONTAINER).createIfNotExists();
-  }, 30_000);
+  }, AZURITE_START_HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (proc) proc.kill();
