@@ -229,6 +229,8 @@ export interface DebateEngineInternals {
   _overgenCoherenceGateMiss: boolean;
 
   // ── rate-limit state ──
+  /** First billing failure seen (t/1551). While set, checkAborted stops the debate with it. */
+  _billingFailure?: import('../billingFailure.js').BillingFailureError;
   _rateLimitBackoffMs: number;
   _lastRateLimitTime: number;
 
