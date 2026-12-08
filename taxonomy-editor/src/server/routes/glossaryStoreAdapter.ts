@@ -27,7 +27,8 @@ export const debateStoreGlossary: GlossaryStore = {
     if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return { ok: false, reason: 'conflict' };
     try {
       const { newVersion } = await saveDebateGlossary(debateId, glossary, { expectedVersion, actor: getStableId() ?? GLOSSARY_OPERATOR_ACTOR, turnCount });
-      return { ok: true, version: String(newVersion) };
+      const stamped = await loadDebateGlossary(debateId, { forAdmin: true }); // the file the store stamped and wrote
+      return { ok: true, version: String(newVersion), glossary: stamped as DebateGlossary };
     } catch (err) {
       if ((err as { code?: string }).code === 'version_conflict') {
         log.api.warn({ component: 'glossary', op: 'put', debateId: debateId.slice(0, 64) }, 'Glossary write refused: stale version');

@@ -33,6 +33,7 @@ import { InMemoryJsonDocStore } from '../storage/jsonDocStore.js';
 import { getConfig } from '../runtimeConfig.js';
 import { ANON_GET_ROUTES } from '../security/anonGetAllowlist.js';
 import type { DebateGlossary } from '../routes/glossaryValidation.js';
+import { stampAudit, type GlossaryFile } from '../storage/glossaryFile.js';
 import type { ServerCtx } from '../routes/context.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
@@ -43,13 +44,17 @@ const router = { get: reg('GET'), put: reg('PUT'), post: reg('POST'), patch: vi.
 // ── fakes ──
 let stored: { glossary: DebateGlossary; version: string } | null = null;
 let writes = 0;
+let lastWrite: DebateGlossary | null = null;
 let nextVersion = 1;
 const store: GlossaryStore = {
   async read() { return stored; },
   async write(debateId, glossary, baseVersion) {
     if ((stored?.version ?? null) !== baseVersion) return { ok: false, reason: 'conflict' };
-    writes++; stored = { glossary, version: `v${nextVersion++}` };
-    return { ok: true, version: stored.version };
+    writes++; lastWrite = glossary;
+    // The real store stamps with glossaryFile.stampAudit (t/1562: the one stamp); the fake uses the same function.
+    const stamped = stampAudit((stored?.glossary ?? null) as GlossaryFile | null, glossary, h.stable ?? 'operator', nowValue.toISOString());
+    stored = { glossary: stamped, version: `v${nextVersion++}` };
+    return { ok: true, version: stored.version, glossary: stamped };
   },
 };
 const TURNS = 40;
@@ -125,6 +130,13 @@ describe('PUT /api/debates/:id/glossary', () => {
     expect(r.body.version).toBe('v1');
     expect(r.body.glossary.entries[0]).toMatchObject({ id: 'g-merged-design', approved_by: 'github:admin-1', updated_at: FIXED_NOW.toISOString() });
     expect(stored!.glossary.entries[0].approved_by).toBe('github:admin-1');
+  });
+
+  it('the route passes the entries on UNSTAMPED: the client-sent approved_by and updated_at reach the store as sent, and the store stamp is what comes back (t/1562, one stamp)', async () => {
+    const r = await put([entry({ approved_by: 'someone-else', updated_at: '1999-01-01T00:00:00Z' })]);
+    expect(r.status).toBe(200);
+    expect(lastWrite!.entries[0]).toMatchObject({ approved_by: 'someone-else', updated_at: '1999-01-01T00:00:00Z' }); // untouched by the route
+    expect(r.body.glossary.entries[0]).toMatchObject({ approved_by: 'github:admin-1', updated_at: FIXED_NOW.toISOString() }); // stamped by the store
   });
 
   it('the local operator (auth disabled, no stable id) is recorded as "operator"', async () => {

@@ -39,7 +39,7 @@ const DEBATE_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 /** What ServerStorage's (dir, id) glossary helper (t/1528) must offer; `version` is the opaque value baseVersion carries. */
 export interface GlossaryStore {
   read(debateId: string, forAdmin: boolean): Promise<{ glossary: DebateGlossary; version: string } | null>;
-  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number): Promise<{ ok: true; version: string } | { ok: false; reason: 'conflict' }>;
+  write(debateId: string, glossary: DebateGlossary, baseVersion: string | null, turnCount?: number): Promise<{ ok: true; version: string; glossary: DebateGlossary } | { ok: false; reason: 'conflict' }>;
 }
 
 export interface GlossaryDraftArgs { debateId: string; term: string; turns: number[]; apiKey?: string }
@@ -119,26 +119,20 @@ function validId(req: IncomingMessage, res: ServerResponse): string | null {
 
 /** What a reader is allowed to see of the stored glossary: everything for an admin, the public field allowlist for others. */
 function projectFor(glossary: DebateGlossary, admin: boolean): unknown {
-  return admin ? glossary : { ...glossary, entries: glossary.entries.map(publicGlossaryEntry) };
+  // An allowlist for the file as well as the entries: file-level audit fields (updated_by, _saveVersion) never reach a non-admin, even if a store forgot to strip them.
+  return admin ? glossary : { schema_version: glossary.schema_version, debate_id: glossary.debate_id, entries: glossary.entries.map(publicGlossaryEntry) };
 }
 
-const sameContent = (a: DebateGlossaryEntry, b: DebateGlossaryEntry): boolean => {
-  const strip = ({ approved_by: _a, updated_at: _u, ...rest }: DebateGlossaryEntry) => JSON.stringify(rest, Object.keys(rest).sort());
-  return strip(a) === strip(b);
-};
-
-/** The entries as stored: unchanged ones keep their audit fields; new or changed ones get the caller's id and the time. */
-function stampEntries(entries: DebateGlossaryEntry[], previous: DebateGlossaryEntry[], adminId: string, nowIso: string): { stamped: DebateGlossaryEntry[]; added: number; changed: number; removed: number } {
+/** What changed, for the log only: ids added, ids removed, and ids whose stored stamp moved (the STORE stamps, not this route). */
+function countChanges(previous: DebateGlossaryEntry[], written: DebateGlossaryEntry[]): { added: number; changed: number; removed: number } {
   const before = new Map(previous.map((e) => [e.id, e]));
+  const kept = new Set(written.map((e) => e.id));
   let added = 0; let changed = 0;
-  const stamped = entries.map((e) => {
+  for (const e of written) {
     const prior = before.get(e.id);
-    if (prior && sameContent(e, prior) && prior.approved_by && prior.updated_at) return { ...e, approved_by: prior.approved_by, updated_at: prior.updated_at };
-    if (prior) changed++; else added++;
-    return { ...e, approved_by: adminId, updated_at: nowIso };
-  });
-  const kept = new Set(entries.map((e) => e.id));
-  return { stamped, added, changed, removed: previous.filter((e) => !kept.has(e.id)).length };
+    if (!prior) added++; else if (prior.updated_at !== e.updated_at) changed++;
+  }
+  return { added, changed, removed: previous.filter((e) => !kept.has(e.id)).length };
 }
 
 async function checkEntityRefs(entries: DebateGlossaryEntry[], entityState: NonNullable<GlossaryRouteDeps['entityState']>): Promise<{ field: string; message: string } | null> {
@@ -202,11 +196,12 @@ async function putGlossary(d: Deps, req: IncomingMessage, res: ServerResponse, b
     const entries = await checkedEntries(res, d, id, payload);
     if (entries === null) return;
     const existing = await d.store.read(id, true);
-    const { stamped, added, changed, removed } = stampEntries(entries, existing?.glossary.entries ?? [], adminId(), d.now().toISOString());
-    const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries: stamped }, payload.baseVersion);
+    // The STORE stamps approved_by/updated_at (glossaryFile.stampAudit, the one stamp, which Community's PUT shares); the route passes the checked entries on untouched.
+    const written = await d.store.write(id, { schema_version: 1, debate_id: id, entries }, payload.baseVersion);
     if (!written.ok) { error(res, 'The glossary changed since you loaded it; reload and apply your edit again', 409, undefined, { code: 'version_conflict' }); return; }
-    log.api.info({ component: 'glossary', op: 'put', debateId: id.slice(0, 64), entries: stamped.length, added, changed, removed }, 'Glossary saved by an admin');
-    json(res, { ok: true, version: written.version, glossary: { schema_version: 1, debate_id: id, entries: stamped } });
+    const { added, changed, removed } = countChanges(existing?.glossary.entries ?? [], written.glossary.entries);
+    log.api.info({ component: 'glossary', op: 'put', debateId: id.slice(0, 64), entries: written.glossary.entries.length, added, changed, removed }, 'Glossary saved by an admin');
+    json(res, { ok: true, version: written.version, glossary: written.glossary });
   } catch (err) {
     log.api.warn({ component: 'glossary', op: 'put', err: String(err).slice(0, 200) }, 'Glossary write failed');
     respondFailure(res, 'write', err);
