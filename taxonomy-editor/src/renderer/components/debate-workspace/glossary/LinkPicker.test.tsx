@@ -42,6 +42,10 @@ describe('linkPickerLogic', () => {
     expect(shown.map(s => s.rows.length)).toEqual([2, 1, 1, 1]);
     expect(shown.every(s => s.hidden === 0)).toBe(true);
   });
+  it('an expanded group does not use up the 12-row budget of the groups after it', () => {
+    const g = orderGroups([{ kind: 'organization', rows: many('organization', 8) }, { kind: 'entity', rows: many('entity', 8) }, { kind: 'vocabulary', rows: many('vocabulary', 8) }]);
+    expect(shownGroups(g, new Set(['organization'])).map(s => s.rows.length)).toEqual([8, 5, 5]);
+  });
   it('preselects only an exact or alias hit', () => {
     const groups: LinkTargetGroup[] = [{ kind: 'entity', rows: [row('entity', 'e1', 'A', 'similar'), row('entity', 'e2', 'B', 'alias')] }];
     expect(safePreselect({ kind: 'entity', id: 'e1' }, groups)).toBeNull();
@@ -101,6 +105,16 @@ describe('the picker in the dialog', () => {
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(bridge.saveDebateGlossary.mock.calls[0][1].entries[0]).toMatchObject({ kind: 'entity', link: { kind: 'organization', id: 'org-014' } });
     expect(bridge.saveDebateGlossary.mock.calls[0][3]).toBeUndefined();
+  });
+  it('labels the preview Preview for a link, and says what readers will see for a definition', async () => {
+    bridge.searchLinkTargets.mockResolvedValue({ groups: [{ kind: 'organization', rows: [nist] }], preselect: { kind: 'organization', id: 'org-014' } });
+    open();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'NIST, Organization, exact match' })).toBeChecked());
+    expect(screen.getByText('Preview', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Preview: this is what readers will see')).toBeNull();
+    await userEvent.click(screen.getByRole('radio', { name: 'Write a definition' }));
+    expect(screen.getByText('Preview: this is what readers will see', { exact: true })).toBeInTheDocument();
+    expect(screen.queryByText('Preview', { exact: true })).toBeNull();
   });
   it('does not preselect a merely similar hit: Save stays disabled until one is chosen', async () => {
     bridge.searchLinkTargets.mockResolvedValue({ groups: [{ kind: 'entity', rows: [row('entity', 'ent-2', 'Nist Corp', 'similar')] }], preselect: { kind: 'entity', id: 'ent-2' } });
