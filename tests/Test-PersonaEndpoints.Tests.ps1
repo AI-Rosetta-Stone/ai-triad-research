@@ -443,7 +443,7 @@ Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891
         }
     }
 
-    It 'first mint 0, second 200: the matrix passes, one WARN names the attempt, the mint uses a 30 s timeout' {
+    It 'first mint 0, second 200: the matrix passes, one WARN names the attempt, the mint uses a 45 s timeout' {
         InModuleScope AITriad {
             $global:PE_MintSeq = @(0, 200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
             Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
@@ -452,7 +452,17 @@ Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891
             @($r | Where-Object { -not $_.Pass }).Count | Should -Be 0
             $global:PE_MintCalls | Should -Be 2
             @($w | Where-Object { $_ -match 'mint attempt 1 of 2' }).Count | Should -Be 1
-            @($global:PE_MintTimeouts | Where-Object { $_ -ne 30 }).Count | Should -Be 0
+            @($global:PE_MintTimeouts | Where-Object { $_ -ne 45 }).Count | Should -Be 0
+            @($global:PE_MintTimeouts).Count | Should -Be 2   # exactly one retry
+        }
+    }
+
+    It 'logs the measured mint time on every run (mint answered in N s)' {
+        InModuleScope AITriad {
+            $global:PE_MintSeq = @(200); $global:PE_MintCalls = 0; $global:PE_MintTimeouts = @()
+            Mock Invoke-RemoteCheck { & $global:PE_MintStub $Path $Session $TimeoutSec }
+            $out = @(Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous 6>&1 | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { [string]$_.MessageData })
+            @($out | Where-Object { $_ -match '^mint answered in \d+\.\d s \(status 200, attempt 1\)$' }).Count | Should -Be 1
         }
     }
 

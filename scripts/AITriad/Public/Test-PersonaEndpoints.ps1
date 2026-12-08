@@ -151,9 +151,9 @@ function Test-PersonaEndpoints {
         $MintFailure = $null
         if ($Pers -eq 'anonymous') {
             # t/1630 (TL p/37#891): the pre-traffic prod revision is freshly started, so the mint alone tolerates a cold
-            # start: a 30 s timeout and ONE retry on status 0 or 5xx only (a 4xx is an answer, never retried), with a WARN
+            # start: a 45 s timeout (a cold staging mint measured 27 s, p/37#903) and ONE retry on status 0 or 5xx only (a 4xx is an answer, never retried), with a WARN
             # naming the attempt. Both attempts failing is still the FAIL of every anonymous cell. The matrix rows get no retries.
-            $MintTimeout = [Math]::Max($TimeoutSec, 30)
+            $MintTimeout = [Math]::Max($TimeoutSec, 45)
             $MintAttempt = 0
             do {
                 $MintAttempt++
@@ -165,6 +165,8 @@ function Test-PersonaEndpoints {
                     Write-Warning "Test-PersonaEndpoints: anonymous mint attempt $MintAttempt of 2 failed (status $($Mint.StatusCode) $($Mint.Error)); retrying once (cold start tolerance, t/1630)."
                 }
             } while ($Retry)
+            # The measured mint time on every run, so the cold-start trend can be watched (TL p/37#903).
+            Write-Host ("mint answered in {0:N1} s (status {1}, attempt {2})" -f ([double]$Mint.ResponseMs / 1000), $Mint.StatusCode, $MintAttempt)
             $MintOk = ($Mint.StatusCode -eq 200)
             if (-not $MintOk) {
                 $MintFailure = "anonymous session mint failed after $MintAttempt attempt(s): POST /api/auth/anonymous answered $($Mint.StatusCode) $($Mint.Error)".Trim()
