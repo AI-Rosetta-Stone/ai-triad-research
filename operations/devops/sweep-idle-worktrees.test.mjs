@@ -325,3 +325,15 @@ test('main: refuses when the running copy is not origin/main\'s, and when the fe
   assert.equal(noFetch, 1); assert.match(err.join('\n'), /fetch of origin failed/); assert.match(out.join('\n'), /"fetch_failed"/);
   assert.equal(await main(['--force'], { log: () => {}, errLog: () => {} }), 1);
 });
+
+test('removal is plain `git worktree remove <path>`: never --force, and no other destructive git call is made', async () => {
+  const r = makeRepo();
+  try {
+    const idle = addWt(r, 'idle');
+    const calls = [];
+    const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
+    await sweep({ remove: true, idleDays: 3, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {} });
+    assert.ok(calls.includes(`worktree remove ${idle}`), calls.join('\n'));
+    assert.ok(!calls.some((c) => /--force|\s-f(\s|$)|reset|clean|stash|checkout/.test(c)), 'no force or other destructive call');
+  } finally { rm(r.base); }
+});
