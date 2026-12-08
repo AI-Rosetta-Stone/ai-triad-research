@@ -180,7 +180,7 @@ export function costUsd(usage: UsageTokens, price: Price): number {
 
 // ── Ledger (conditions 1-2) ──────────────────────────────────
 
-export type LedgerOutcome = 'ok' | 'failed' | 'no_terms' | 'refused' | 'skipped_cap' | 'aborted';
+export type LedgerOutcome = 'ok' | 'failed' | 'no_terms' | 'refused' | 'skipped_cap' | 'aborted' | 'superseded';
 
 export interface LedgerLine {
   file: string;
@@ -217,6 +217,7 @@ export function ledgerSummary(lines: readonly LedgerLine[]): { spent: number; at
     spent += l.costUsd;
     if (l.attempt) attempts.set(l.file, (attempts.get(l.file) ?? 0) + 1);
     if (l.outcome === 'ok' || l.outcome === 'no_terms') done.add(l.file);
+    if (l.outcome === 'superseded') done.delete(l.file); // the debate changed after the freeze: its earlier outcome no longer counts
   }
   return { spent, attempts, done };
 }

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { review, exclude, apply, verify, assertNoRunHere, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
+import { backup, review, exclude, apply, verify, assertNoRunHere, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
 import { insertGlossary, lfSha, freezeDigest, HASH_FORM, type BackfillItem } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
 
@@ -13,6 +13,7 @@ let dir: string;
 let debates: string;
 let stage: string;
 let freeze: string;
+let backupDir: string;
 
 const glossary = (id: string): DebateGlossary => ({
   schema_version: 1, debate_id: id,
@@ -32,15 +33,16 @@ function setup(): FreezeRecord {
   }
   const rec: FreezeRecord = { schema: 1, hash_form: HASH_FORM, created_at: 'x', model: 'm', cap_usd: 15, fidelity_review: null, excluded: [], items, freeze_digest: freezeDigest(items) };
   fs.writeFileSync(freeze, JSON.stringify(rec));
+  backup({ mode: 'backup', debatesDir: debates, freeze, backupDir, allowTempBackup: true, capUsd: 15, seed: 1, forceOverwrite: false, files: [] });
   return rec;
 }
 
-const args = (over: Partial<Args> = {}): Args => ({ mode: 'apply', debatesDir: debates, freeze, stageDir: stage, capUsd: 15, seed: 1, forceOverwrite: false, files: [], ...over });
+const args = (over: Partial<Args> = {}): Args => ({ mode: 'apply', debatesDir: debates, freeze, stageDir: stage, backupDir, allowTempBackup: true, capUsd: 15, seed: 1, forceOverwrite: false, files: [], ...over });
 const load = (): FreezeRecord => JSON.parse(fs.readFileSync(freeze, 'utf8')) as FreezeRecord;
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-'));
-  debates = path.join(dir, 'debates'); stage = path.join(dir, 'stage'); freeze = path.join(dir, 'freeze.json');
+  debates = path.join(dir, 'debates'); stage = path.join(dir, 'stage'); freeze = path.join(dir, 'freeze.json'); backupDir = path.join(dir, 'backup');
   fs.mkdirSync(debates); fs.mkdirSync(stage);
 });
 afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });

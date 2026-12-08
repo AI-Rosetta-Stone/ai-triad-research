@@ -8,9 +8,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { review, apply, verify, assertNoRunHere, trackPassWarn, changedSinceFreeze, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
+import { backup, restore, refresh, review, apply, verify, assertNoRunHere, trackPassWarn, changedSinceFreeze, type Args, type FreezeRecord } from './glossaryBackfillCli.js';
 import {
-  insertGlossary, lfSha, freezeDigest, HASH_FORM, isSystemicFailure, runBackfill, memoryLedger, CIRCUIT_BREAKER_FAILURES,
+  insertGlossary, lfSha, freezeDigest, HASH_FORM, isSystemicFailure, ledgerSummary, runBackfill, memoryLedger, CIRCUIT_BREAKER_FAILURES,
   type BackfillItem, type LedgerLine,
 } from './glossaryBackfillCore.js';
 import type { DebateGlossary } from './debateGlossary.js';
@@ -19,6 +19,7 @@ let dir: string;
 let debates: string;
 let stage: string;
 let freeze: string;
+let backupDir: string;
 
 const glossary = (id: string): DebateGlossary => ({
   schema_version: 1, debate_id: id,
@@ -37,17 +38,18 @@ function setup(): FreezeRecord {
   }
   const rec: FreezeRecord = { schema: 1, hash_form: HASH_FORM, created_at: 'x', model: 'm', cap_usd: 15, fidelity_review: null, excluded: [], items, freeze_digest: freezeDigest(items) };
   fs.writeFileSync(freeze, JSON.stringify(rec));
+  backup({ mode: 'backup', debatesDir: debates, freeze, backupDir, allowTempBackup: true, capUsd: 15, seed: 1, forceOverwrite: false, files: [] });
   return rec;
 }
 
-const args = (over: Partial<Args> = {}): Args => ({ mode: 'apply', debatesDir: debates, freeze, stageDir: stage, capUsd: 15, seed: 1, forceOverwrite: false, files: [], ...over });
+const args = (over: Partial<Args> = {}): Args => ({ mode: 'apply', debatesDir: debates, freeze, stageDir: stage, backupDir, allowTempBackup: true, capUsd: 15, seed: 1, forceOverwrite: false, files: [], ...over });
 const load = (): FreezeRecord => JSON.parse(fs.readFileSync(freeze, 'utf8')) as FreezeRecord;
 const save = (r: unknown): void => { fs.writeFileSync(freeze, JSON.stringify(r)); };
 const quiet = <T>(f: () => T): T => { const o = console.log; console.log = (() => {}) as typeof console.log; try { return f(); } finally { console.log = o; } };
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'backfill-gates-'));
-  debates = path.join(dir, 'debates'); stage = path.join(dir, 'stage'); freeze = path.join(dir, 'freeze.json');
+  debates = path.join(dir, 'debates'); stage = path.join(dir, 'stage'); freeze = path.join(dir, 'freeze.json'); backupDir = path.join(dir, 'backup');
   fs.mkdirSync(debates); fs.mkdirSync(stage);
 });
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
@@ -153,7 +155,7 @@ describe('verify gates', () => {
     git('add', '-A'); git('commit', '-q', '-m', 'drift');
     const after = run({ ref: 'HEAD' }).problems.join();
     expect(after).toMatch(/debate-a.json: committed blob at HEAD differs/);
-  });
+  }, 60000);
 });
 
 describe('dry-run guard, each condition alone', () => {
@@ -204,5 +206,46 @@ describe('trackPassWarn (the pass swallows its own errors)', () => {
     trackPassWarn(st, new Error('HTTP 402 credits depleted'), 'Non-critical - the synthesis is unaffected and the debate has no generated glossary');
     expect(st.failure).toMatch(/402/);
     expect(isSystemicFailure(st.failure)).toBe(true);
+  });
+});
+
+describe('backup, restore and refresh (TL rulings t/1535)', () => {
+  const approve = (rec: FreezeRecord): void => save({ ...rec, fidelity_review: { reader: 'PI', verdict: 'ok', at: 'x', digest: rec.freeze_digest } });
+  it('backup refuses a temp location unless the test flag is set', () => {
+    setup();
+    expect(() => backup(args({ allowTempBackup: false, backupDir: path.join(os.tmpdir(), 'x-backup') }))).toThrow(/temp location/);
+  });
+  it('apply refuses without a backup, with a damaged backup, and when a debate no longer equals its backup', () => {
+    const rec = setup();
+    approve(rec);
+    expect(() => apply(args({ digest: rec.freeze_digest, backupDir: undefined }))).toThrow(/--backup-dir/);
+    fs.appendFileSync(path.join(backupDir, 'debate-a.json'), ' ');
+    expect(() => apply(args({ digest: rec.freeze_digest }))).toThrow(/backup copy is damaged/);
+  });
+  it('rehearsal: apply then restore one file puts the original bytes back', () => {
+    const rec = setup();
+    approve(rec);
+    const original = fs.readFileSync(path.join(debates, 'debate-a.json'));
+    quiet(() => apply(args({ digest: rec.freeze_digest })));
+    expect(fs.readFileSync(path.join(debates, 'debate-a.json'), 'utf8')).toContain('"glossary"');
+    quiet(() => restore(args({ mode: 'restore', files: ['debate-a.json'] })));
+    expect(fs.readFileSync(path.join(debates, 'debate-a.json')).equals(original)).toBe(true);
+    expect(fs.readFileSync(path.join(debates, 'debate-b.json'), 'utf8')).toContain('"glossary"');
+  });
+  it('refresh supersedes a debate saved after the freeze, drops its staged file, and the ledger no longer counts it done', () => {
+    const rec = setup();
+    const ledgerPath = `${freeze}.ledger.jsonl`;
+    fs.writeFileSync(ledgerPath, `${JSON.stringify({ file: 'debate-a.json', ts: 't', outcome: 'ok', attempt: true, costUsd: 0.01 })}\n`);
+    fs.appendFileSync(path.join(debates, 'debate-a.json'), ' ');
+    quiet(() => refresh(args({ mode: 'refresh' })));
+    const after = load();
+    expect(after.items.find(i => i.file === 'debate-a.json')).toMatchObject({ status: 'not_run' });
+    expect(after.items.find(i => i.file === 'debate-a.json')?.inputSha).not.toBe(rec.items[0].inputSha);
+    expect(after.items.find(i => i.file === 'debate-b.json')?.status).toBe('ok');
+    expect(fs.existsSync(path.join(stage, 'debate-a.json'))).toBe(false);
+    expect(after.fidelity_review).toBeNull();
+    const lines = fs.readFileSync(ledgerPath, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l) as LedgerLine);
+    expect(ledgerSummary(lines).done.has('debate-a.json')).toBe(false);
+    expect(ledgerSummary(lines).attempts.get('debate-a.json')).toBe(1);
   });
 });

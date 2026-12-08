@@ -16,6 +16,8 @@
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -34,7 +36,7 @@ const KNOWN_CASE = 'b6fd58f0';
 
 export interface Args {
   mode: string; debatesDir: string; freeze: string; stageDir?: string; capUsd: number; seed: number; digest?: string;
-  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string;
+  forceOverwrite: boolean; reader?: string; verdict?: string; files: string[]; ref?: string; backupDir?: string; allowTempBackup?: boolean;
 }
 
 function parseArgs(argv: string[]): Args {
@@ -44,7 +46,7 @@ function parseArgs(argv: string[]): Args {
   return {
     mode: mode ?? '', debatesDir: get('debates-dir') ?? '', freeze: need('freeze'), stageDir: get('stage-dir'), capUsd: Number(get('cap-usd') ?? 15),
     seed: Number(get('seed') ?? Date.now() % 1_000_000), digest: get('digest'), forceOverwrite: rest.includes('--force-overwrite'),
-    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'),
+    reader: get('reader'), verdict: get('verdict'), files: (get('files') ?? '').split(',').filter(Boolean), ref: get('ref'), backupDir: get('backup-dir'),
   };
 }
 
@@ -261,8 +263,6 @@ export function changedSinceFreeze(debatesDir: string, ok: readonly BackfillItem
 }
 
 function collectWrites(a: Args, ok: readonly BackfillItem[], stageDir: string): Write[] {
-  const changed = changedSinceFreeze(a.debatesDir, ok);
-  if (changed.length > 0) fail(`${changed.length} debate(s) changed since the freeze (input sha256 differs): ${changed.join(', ')}. Nothing written: exclude them (new digest, new review and go) or re-run.`);
   return ok.map(i => {
     const old = fs.readFileSync(path.join(a.debatesDir, i.file), 'utf8');
     const next = fs.readFileSync(path.join(stageDir, i.file), 'utf8');
@@ -273,10 +273,25 @@ function collectWrites(a: Args, ok: readonly BackfillItem[], stageDir: string): 
   });
 }
 
+/** apply writes only when a byte-intact backup holds every file it will change, and each file still equals its backup (so a restore is exact). */
+function assertBackupCovers(a: Args, ok: readonly BackfillItem[]): void {
+  const dir = a.backupDir ?? fail('apply needs --backup-dir (run backup first)');
+  const m = checkBackup(dir);
+  const byFile = new Map(m.entries.map(e => [e.file, e]));
+  for (const i of ok) {
+    const e = byFile.get(i.file) ?? fail(`${i.file}: not in the backup; run backup first`);
+    if (rawSha(fs.readFileSync(path.join(a.debatesDir, i.file))) !== e.rawSha256) fail(`${i.file}: the debate no longer equals its backup (it changed); run refresh, run, backup again`);
+  }
+}
+
 export function apply(a: Args): void {
   const stageDir = a.stageDir ?? fail('Missing --stage-dir');
   const frozen = loadFreeze(a.freeze);
-  const writes = collectWrites(a, checkBeforeApply(a, frozen, stageDir), stageDir);
+  const ok = checkBeforeApply(a, frozen, stageDir);
+  const changed = changedSinceFreeze(a.debatesDir, ok);
+  if (changed.length > 0) fail(`${changed.length} debate(s) changed since the freeze (input sha256 differs): ${changed.join(', ')}. Nothing written: exclude them (new digest, new review and go) or refresh and re-run.`);
+  assertBackupCovers(a, ok);
+  const writes = collectWrites(a, ok, stageDir);
   for (const w of writes) fs.writeFileSync(path.join(a.debatesDir, w.file), w.next);
   for (const w of writes) { // the bytes actually on disk, not the staged copy
     if (lfSha(fs.readFileSync(path.join(a.debatesDir, w.file), 'utf8')) !== w.outputSha) fail(`${w.file}: written bytes differ from the freeze; revert the data branch`);
@@ -304,9 +319,88 @@ export function verify(a: Args): void {
   if (bad.length > 0) process.exitCode = 5;
 }
 
+// ── refresh, backup, restore (TL rulings, t/1535#19-#21) ───
+
+/** A debate saved by the live app after the freeze: its earlier outcome is superseded, its input sha re-read, its staged output removed. A re-run then processes it. */
+export function refresh(a: Args): void {
+  const stageDir = a.stageDir ?? fail('Missing --stage-dir');
+  const frozen = loadFreeze(a.freeze);
+  const ledger = fileLedger(ledgerFile(a.freeze));
+  const stale: string[] = [];
+  const items = frozen.items.map(i => {
+    const target = path.join(a.debatesDir, i.file);
+    if (!fs.existsSync(target)) return i;
+    const nowSha = lfSha(fs.readFileSync(target, 'utf8'));
+    if (nowSha === i.inputSha || (i.status !== 'ok' && i.status !== 'no_terms')) return i;
+    stale.push(i.file);
+    ledger.append({ file: i.file, ts: new Date().toISOString(), outcome: 'superseded', attempt: false, costUsd: 0, reason: `input changed after the freeze (${i.inputSha.slice(0, 8)} -> ${nowSha.slice(0, 8)})` });
+    fs.rmSync(path.join(stageDir, i.file), { force: true });
+    return { file: i.file, status: 'not_run' as const, inputSha: nowSha };
+  });
+  saveFreeze(a.freeze, { ...frozen, items, fidelity_review: null, freeze_digest: undefined });
+  console.log(JSON.stringify({ mode: 'refresh', stale, note: 'run again over this freeze: only these are processed; review cleared, digest recomputed by run' }, null, 1));
+}
+
+interface BackupEntry { file: string; rawSha256: string; lfSha: string }
+interface BackupManifest { created_at: string; freeze_digest?: string; entries: BackupEntry[] }
+
+const rawSha = (b: Buffer): string => createHash('sha256').update(b).digest('hex');
+const MANIFEST = 'backup-manifest.json';
+
+function assertDurable(dir: string): void {
+  const resolved = path.resolve(dir).toLowerCase().replace(/\\/g, '/');
+  const tmp = os.tmpdir().toLowerCase().replace(/\\/g, '/');
+  if (resolved.startsWith(tmp) || resolved.startsWith('c:/tmp')) fail(`${dir} is a temp location; the backup must be outside temp (a rollback depends on it)`);
+}
+
+/** Dated byte copies of the originals that apply will change, with a manifest and a KEEP note. */
+export function backup(a: Args): void {
+  const dir = a.backupDir ?? fail('Missing --backup-dir');
+  if (!a.allowTempBackup) assertDurable(dir);
+  const frozen = loadFreeze(a.freeze);
+  const ok = frozen.items.filter(i => i.status === 'ok' && i.outputSha && !frozen.excluded.includes(i.file));
+  fs.mkdirSync(dir, { recursive: true });
+  const entries: BackupEntry[] = [];
+  for (const i of ok) {
+    const raw = fs.readFileSync(path.join(a.debatesDir, i.file));
+    if (lfSha(raw.toString('utf8')) !== i.inputSha) fail(`${i.file}: changed since the freeze; run refresh, then run, before backing up`);
+    fs.writeFileSync(path.join(dir, i.file), raw);
+    entries.push({ file: i.file, rawSha256: rawSha(raw), lfSha: i.inputSha });
+  }
+  const manifest: BackupManifest = { created_at: new Date().toISOString(), freeze_digest: frozen.freeze_digest, entries };
+  fs.writeFileSync(path.join(dir, MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
+  fs.writeFileSync(path.join(dir, 'KEEP.txt'), `KEEP. Originals of ${entries.length} debates before the t/1535 glossary backfill (freeze digest ${frozen.freeze_digest}). Delete only after the PI says the backfill is accepted. Restore: glossaryBackfillCli restore --backup-dir <this dir> --debates-dir <debates>.\n`);
+  console.log(JSON.stringify({ mode: 'backup', dir, files: entries.length }));
+}
+
+function loadManifest(dir: string): BackupManifest { return JSON.parse(fs.readFileSync(path.join(dir, MANIFEST), 'utf8')) as BackupManifest; }
+
+/** Every backup entry must be byte-intact. Returns the manifest. */
+export function checkBackup(dir: string): BackupManifest {
+  const m = loadManifest(dir);
+  for (const e of m.entries) {
+    const raw = fs.readFileSync(path.join(dir, e.file));
+    if (rawSha(raw) !== e.rawSha256) fail(`${e.file}: the backup copy is damaged (sha256 differs from its manifest)`);
+  }
+  return m;
+}
+
+/** Put the backed-up originals back (all, or `--files`), re-checking each one's sha afterwards. Rollback. */
+export function restore(a: Args): void {
+  const dir = a.backupDir ?? fail('Missing --backup-dir');
+  const m = checkBackup(dir);
+  const pick = a.files.length > 0 ? m.entries.filter(e => a.files.includes(e.file)) : m.entries;
+  if (pick.length === 0) fail('No backup entry matches --files');
+  for (const e of pick) {
+    fs.writeFileSync(path.join(a.debatesDir, e.file), fs.readFileSync(path.join(dir, e.file)));
+    if (rawSha(fs.readFileSync(path.join(a.debatesDir, e.file))) !== e.rawSha256) fail(`${e.file}: restored bytes differ from the backup`);
+  }
+  console.log(JSON.stringify({ mode: 'restore', restored: pick.map(e => e.file) }));
+}
+
 async function main(): Promise<void> {
   const a = parseArgs(process.argv.slice(2));
-  const needsDir = ['dry-run', 'run', 'apply', 'verify'].includes(a.mode);
+  const needsDir = ['dry-run', 'run', 'apply', 'verify', 'refresh', 'backup', 'restore'].includes(a.mode);
   if (needsDir && !a.debatesDir) fail('Missing --debates-dir');
   if (a.mode === 'dry-run') dryRun(a);
   else if (a.mode === 'run') await run(a);
@@ -314,7 +408,10 @@ async function main(): Promise<void> {
   else if (a.mode === 'exclude') exclude(a);
   else if (a.mode === 'apply') apply(a);
   else if (a.mode === 'verify') verify(a);
-  else fail('Mode must be dry-run, run, review, exclude, apply or verify');
+  else if (a.mode === 'refresh') refresh(a);
+  else if (a.mode === 'backup') backup(a);
+  else if (a.mode === 'restore') restore(a);
+  else fail('Mode must be dry-run, run, review, exclude, refresh, backup, apply, verify or restore');
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
