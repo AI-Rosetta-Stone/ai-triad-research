@@ -12,7 +12,7 @@ import { countWords, GLOSSARY_LIMITS } from './types';
 import { normTerm } from './matcher';
 import { formatTurns, wordTone, type EditorForm } from './editorLogic';
 
-export function AliasField({ aliases, rejected = [], onChange }: { aliases: string[]; rejected?: readonly string[]; onChange: (next: string[]) => void }) {
+export function AliasField({ aliases, rejected = [], reasons = {}, onChange }: { aliases: string[]; rejected?: readonly string[]; reasons?: Record<string, string>; onChange: (next: string[]) => void }) {
   const [input, setInput] = useState('');
   const full = aliases.length >= GLOSSARY_LIMITS.aliasMax;
   const add = (raw: string) => {
@@ -26,7 +26,7 @@ export function AliasField({ aliases, rejected = [], onChange }: { aliases: stri
       <label htmlFor="glossary-alias">Also known as</label>
       <div className="glossary-chips">
         {aliases.map(a => (
-          <span key={a} className={`glossary-chip${rejected.includes(a) ? ' glossary-chip-invalid' : ''}`} aria-invalid={rejected.includes(a) || undefined}>{a}
+          <span key={a} className={`glossary-chip${rejected.includes(a) || reasons[a] ? ' glossary-chip-invalid' : ''}`} aria-invalid={rejected.includes(a) || !!reasons[a] || undefined}>{a}
             <button type="button" aria-label={`Remove ${a}`} onClick={() => onChange(aliases.filter(x => x !== a))}>×</button>
           </span>
         ))}
@@ -35,6 +35,7 @@ export function AliasField({ aliases, rejected = [], onChange }: { aliases: stri
           onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ',') { e.preventDefault(); add(input); } }}
           onBlur={() => add(input)} />
       </div>
+      {aliases.filter(a => reasons[a]).map(a => <p key={a} role="alert" className="glossary-error">{reasons[a]}</p>)}
       <p className="glossary-muted">{full ? 'Up to 10 names.' : 'Other ways this debate refers to it. Matched ignoring case, whole words only.'}</p>
     </div>
   );
