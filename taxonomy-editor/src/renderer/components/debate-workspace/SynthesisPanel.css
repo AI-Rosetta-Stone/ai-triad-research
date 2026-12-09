@@ -60,6 +60,7 @@
 .syn-inline { min-height: 0; padding: 0 var(--sp-1); text-decoration: underline; }
 
 /* Outcome strip */
+.syn-disputes-label { margin: var(--sp-3) 0 var(--sp-1); font-size: var(--text-md); font-weight: 600; }
 .syn-strip-heading { margin: 0 0 var(--sp-2); font-size: var(--text-sm); font-weight: 600; }
 .syn-strip-bar { display: flex; gap: 4px; }
 .syn-seg {

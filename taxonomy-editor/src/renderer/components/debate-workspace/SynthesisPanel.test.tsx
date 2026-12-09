@@ -153,7 +153,7 @@ describe('SynthesisPanelView', () => {
     ]);
     vi.mocked(scrollWithin).mockClear();
     fireEvent.click(within(nav).getByRole('link', { name: /Disputes/ }));
-    expect(document.activeElement?.textContent).toBe('What is still contested (2)');
+    expect(document.activeElement?.textContent).toBe('What is disputed (2)');
     expect(scrollWithin).toHaveBeenCalledWith(document.activeElement, { block: 'start' });
   });
 
@@ -194,7 +194,7 @@ describe('SynthesisPanelView', () => {
     expect(screen.queryByText('Should we pause?')).toBeNull(); // the page header above already shows the motion and the debaters
     expect(screen.queryByText('It landed here.')).toBeNull();
     const summary = document.querySelector('.syn-collapsed-summary')?.textContent ?? '';
-    expect(summary).toMatch(/^Bottom line, /);
+    expect(summary).toMatch(/^Conclusions, /);
     expect(summary).toMatch(/Disputes \(\d+\)/);
     for (const h of ['Disputes', 'Cruxes', 'Common ground', 'Open questions', 'Next moves']) {
       expect(screen.queryByRole('heading', { name: h })).toBeNull();
@@ -216,7 +216,7 @@ describe('SynthesisPanelView', () => {
   });
 
   it('collapsedSummary lists the bottom line and the jump links\u2019 counts', () => {
-    expect(collapsedSummary(viewOf())).toMatch(/^Bottom line, .*\d/);
+    expect(collapsedSummary(viewOf())).toMatch(/^Conclusions, .*\d/);
   });
 
   it('the collapsed one-line summary is not shown while expanded, nor while a find forces it open (t/1325, Quality)', () => {
@@ -278,7 +278,7 @@ describe('D# links (spec §13.1, t/823)', () => {
   it('each strip segment is a link to its dispute, with the full question as its tooltip', () => {
     mount();
     const nav = screen.getByRole('group', { name: /D1:/ });
-    const link = within(nav).getByRole('link', { name: 'D1' });
+    const link = within(nav).getByRole('link', { name: 'Dispute D1' });
     expect(link.getAttribute('href')).toBe('#syn-dispute-D1');
     const tip = document.getElementById(link.getAttribute('aria-describedby') as string) as HTMLElement;
     expect(tip.getAttribute('role')).toBe('tooltip');
@@ -288,7 +288,7 @@ describe('D# links (spec §13.1, t/823)', () => {
   it('clicking a D# scrolls to the dispute card and focuses its heading', () => {
     mount();
     vi.mocked(scrollWithin).mockClear();
-    fireEvent.click(within(screen.getByRole('group', { name: /D1:/ })).getByRole('link', { name: 'D2' }));
+    fireEvent.click(within(screen.getByRole('group', { name: /D1:/ })).getByRole('link', { name: 'Dispute D2' }));
     expect(document.activeElement?.id).toBe('syn-dispute-D2');
     expect(document.activeElement?.textContent).toContain('Is it fair?');
     expect(document.querySelector('[data-dispute="D2"] .syn-dispute-toggle')?.getAttribute('aria-expanded')).toBe('true'); // the link opens its row
@@ -298,8 +298,8 @@ describe('D# links (spec §13.1, t/823)', () => {
   it('the D# references in settle rows and next-move chips are links too', () => {
     mount();
     openTab(/^Next moves/);
-    expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(3); // strip, settle row, Answers D1
-    expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(3);
+    expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(2); // settle row, Answers D1 (the strip's own link reads 'Dispute D1')
+    expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(2);
   });
 });
 
@@ -333,14 +333,14 @@ describe('SynthesisTop placement (spec §12)', () => {
   it('collapse is remembered per debate and defaults to expanded', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
     const { unmount } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
-    expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /What is disputed/ })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Debate synthesis' }));
-    expect(screen.queryByRole('heading', { name: /What is still contested/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /What is disputed/ })).toBeNull();
     unmount();
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
-    expect(screen.queryByRole('heading', { name: /What is still contested/ })).toBeNull();
+    expect(screen.queryByRole('heading', { name: /What is disputed/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Debate synthesis' }));
-    expect(screen.getByRole('heading', { name: /What is still contested/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /What is disputed/ })).toBeTruthy();
   });
 
   it('Skip to transcript moves focus to the Transcript heading when there is one (t/1195)', () => {
@@ -406,5 +406,26 @@ describe('SynthesisTop placement (spec §12)', () => {
     expect(panelFindOffsets(top, 'fair').total).toBe(2);
     expect(panelFindOffsets(null, 'fair').total).toBe(0);
     expect(findSynthesisEntry([entry('concluding') as never])).toBeNull();
+  });
+});
+
+describe('synthesis card wording (t/1759, PI request t/1757)', () => {
+  it('the card is Conclusions, with a Disputes label above the strip and strip segments reading Dispute D1', () => {
+    mount();
+    expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Conclusions' }).tagName).toBe('H3');
+    expect(screen.queryByText('Bottom line')).toBeNull();
+    const label = screen.getByRole('heading', { name: 'Disputes' });
+    expect(label.tagName).toBe('H4');
+    const strip = document.querySelector('.syn-strip') as HTMLElement;
+    expect(label.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // the label sits above the strip
+    expect(label.nextElementSibling).toBe(strip);
+    expect([...strip.querySelectorAll('.syn-seg .syn-ref-link')].map(a => a.textContent)).toEqual(['Dispute D1', 'Dispute D2']);
+  });
+  it('the dispute section is What is disputed (N) and the dispute rows keep D1', () => {
+    mount();
+    expect(screen.getByRole('heading', { name: /^What is disputed \(2\)$/ })).toBeTruthy();
+    expect(screen.queryByText(/still contested/)).toBeNull();
+    expect(document.querySelector('[data-dispute="D1"]')?.textContent).toContain('D1');
   });
 });

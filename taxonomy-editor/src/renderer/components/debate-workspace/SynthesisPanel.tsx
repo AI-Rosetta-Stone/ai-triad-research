@@ -104,12 +104,12 @@ function FilterBar({ n, note }: { n: string; note?: string }) {
 interface DisputeLinks { points: Map<string, string>; jump: (n: string) => void }
 const DisputeLinksContext = createContext<DisputeLinks | null>(null);
 
-/** A D# as a link. `block` fills its parent (a strip segment); otherwise it sits inline in text. */
-function DisputeRef({ n, block = false }: { n: string; block?: boolean }) {
+/** A D# as a link. `block` fills its parent (a strip segment); otherwise it sits inline in text. `label` replaces the visible text (the strip says 'Dispute D1', t/1759). */
+function DisputeRef({ n, block = false, label }: { n: string; block?: boolean; label?: string }) {
   const ctx = useContext(DisputeLinksContext);
   const tipId = useId();
   const point = ctx?.points.get(n);
-  if (!ctx || !point) return <>{n}</>;
+  if (!ctx || !point) return <>{label ?? n}</>;
   return (
     <span className={block ? 'syn-ref syn-ref-block' : 'syn-ref'}>
       <a
@@ -117,7 +117,7 @@ function DisputeRef({ n, block = false }: { n: string; block?: boolean }) {
         className="syn-ref-link"
         aria-describedby={tipId}
         onClick={e => { e.preventDefault(); ctx.jump(n); }}
-      >{n}</a>
+      >{label ?? n}</a>
       <span id={tipId} role="tooltip" className="syn-tip">{point}</span>
     </span>
   );
@@ -199,7 +199,7 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
       key={s.n}
       className={`syn-seg ${s.outcome === 'camp' && s.camp ? `syn-seg-camp ${campClass(s.camp.id)}` : 'syn-seg-unresolved'}`}
       data-no-verdict={s.noVerdict || undefined}
-    ><DisputeRef n={s.n} block /></li>
+    ><DisputeRef n={s.n} block label={`Dispute ${s.n}`} /></li>
   );
   const dot = (l: StripLegendItem) => (
     <li key={l.key} className="syn-legend-item">
@@ -298,7 +298,7 @@ function DisputeLinkChips({ n }: { n: string }) {
   );
 }
 
-/** "What is still contested (N)": the dispute rows, under the bottom line and above the tab bar. */
+/** "What is disputed (N)": the dispute rows, under the bottom line and above the tab bar. */
 function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
   disputes: DisputeCardView[]; id: string; open: Set<string>; onToggle: (n: string) => void; onSetAll: (all: boolean) => void;
 }) {
@@ -306,7 +306,7 @@ function ContestedRows({ disputes, id, open, onToggle, onSetAll }: {
   return (
     <section aria-labelledby={id}>
       <div className="syn-contested-head">
-        <h3 id={id} data-syn-heading="disputes" tabIndex={-1} className="syn-h">What is still contested ({disputes.length})</h3>
+        <h3 id={id} data-syn-heading="disputes" tabIndex={-1} className="syn-h">What is disputed ({disputes.length})</h3>
         <button type="button" className="btn btn-ghost syn-inline" onClick={() => onSetAll(!allOpen)}>{allOpen ? 'Collapse all' : 'Expand all'}</button>
       </div>
       <div className="syn-disputes">{disputes.map(d => <DisputeRow key={d.n} d={d} open={open.has(d.n)} onToggle={() => onToggle(d.n)} />)}</div>
@@ -368,9 +368,9 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
-/** What the closed synthesis hides, in the jump links' own counts: "Bottom line, Common ground (3), Disputes (4)" (t/1325). */
+/** What the closed synthesis hides, in the jump links' own counts: "Conclusions, Common ground (3), Disputes (4)" (t/1325). */
 export function collapsedSummary(view: SynthesisView): string {
-  const parts = [...(view.bottomLine.paragraph ? ['Bottom line'] : []), ...view.nav.map(n => `${n.label} (${n.count})`)];
+  const parts = [...(view.bottomLine.paragraph ? ['Conclusions'] : []), ...view.nav.map(n => `${n.label} (${n.count})`)];
   return parts.join(', ');
 }
 
@@ -438,10 +438,11 @@ function BottomLineText({ view, collapsed }: { view: SynthesisView; collapsed: b
 function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: boolean }) {
   const bl = view.bottomLine;
   return (
-    <section className="syn-card" aria-label="Bottom line">
-      <h3 className="syn-h">Bottom line</h3>
+    <section className="syn-card" aria-label="Conclusions">
+      <h3 className="syn-h">Conclusions</h3>
       <BottomLineText view={view} collapsed={collapsed} />
       {!collapsed && bl.decisiveCrux && <p className="syn-crux-line"><strong>Decisive crux.</strong> <Hl k="crux" text={bl.decisiveCrux} /></p>}
+      {!collapsed && view.strip && <h4 className="syn-disputes-label">Disputes</h4>}
       {!collapsed && view.strip && <OutcomeStrip strip={view.strip} />}
       {!collapsed && bl.settle.length > 0 && (
         <div className="syn-settle">
