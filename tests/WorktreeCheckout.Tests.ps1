@@ -25,18 +25,18 @@ BeforeAll {
     }
     function script:Log([string]$m) { $script:Logged.Add($m) }
     # A scripted runner: each call is matched on its first git argument and returns the next canned { Out, Code } for it; every call is recorded.
-    function script:New-Plan { param([hashtable]$Answers) $script:Answers = $Answers; $script:Calls = [System.Collections.Generic.List[string]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
+    function script:New-Plan { param([hashtable]$Answers) if (-not $Answers.ContainsKey('gitdir')) { $Answers['gitdir'] = (A '/repo/.git/worktrees/w' 0) }; if (-not $Answers.ContainsKey('commondir')) { $Answers['commondir'] = (A '/repo/.git' 0) }; if (-not $Answers.ContainsKey('added')) { $Answers['added'] = (A '' 0) }; $script:Answers = $Answers; $script:Calls = [System.Collections.Generic.List[string]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
     $script:Runner = {
         param($d, $a)
         $line = $a -join ' '
         $script:Calls.Add($line)
-        if ($script:Calls.Count -gt 12) { throw 'runaway' }
-        $key = if ($line -match '^checkout -f') { 'checkout-f' } else { $a[0] }
+        if ($script:Calls.Count -gt 16) { throw 'runaway' }
+        $key = if ($line -match '^checkout -f') { 'checkout-f' } elseif ($line -match '^rev-parse --git-dir$') { 'gitdir' } elseif ($line -match '^rev-parse --git-common-dir$') { 'commondir' } elseif ($line -match 'diff --name-only') { 'added' } else { $a[0] }
         $r = $script:Answers[$key]
         if ($null -eq $r) { throw "unplanned git call: $line" }
         $r
     }
-    function script:A([string]$text, [int]$code) { [pscustomobject]@{ Out = @($text | Where-Object { $_ }); Code = $code } }
+    function script:A([string]$text, [int]$code) { [pscustomobject]@{ Out = @(([string]$text) -split "`n" | Where-Object { $_ }); Code = $code } }
     $script:Overwritten = "error: Your local changes to the following files would be overwritten by checkout:`ttests/x.ps1`nPlease commit your changes or stash them before you switch branches.`nAborting"
     function script:Invoke-TestGit { param([string]$Dir, [string[]]$GitArgs) & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') failed in $Dir" } }
     # origin with two commits on main; a worktree detached at the FIRST one, so checking out origin/main must rewrite f.txt.
@@ -49,10 +49,11 @@ BeforeAll {
         [IO.File]::WriteAllText((Join-Path $seed 'f.txt'), "a`nb`n")
         Invoke-TestGit $seed @('add', '-A'); Invoke-TestGit $seed @('commit', '-q', '-m', 'one'); Invoke-TestGit $seed @('remote', 'add', 'origin', $origin); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
         $first = (& git -C $seed rev-parse HEAD).Trim()
-        [IO.File]::WriteAllText((Join-Path $seed 'f.txt'), "a`nb`nc`n"); Invoke-TestGit $seed @('commit', '-q', '-am', 'two'); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
-        & git clone -q -c core.autocrlf=false $origin $wt 2>&1 | Out-Null
-        Invoke-TestGit $wt @('checkout', '-q', '--detach', $first)
-        [pscustomobject]@{ Base = $b; Wt = $wt; Origin = $origin }
+        [IO.File]::WriteAllText((Join-Path $seed 'f.txt'), "a`nb`nc`n"); New-Item -ItemType Directory -Path (Join-Path $seed 'docs') | Out-Null; [IO.File]::WriteAllText((Join-Path $seed 'docs/new.md'), "new`n"); Invoke-TestGit $seed @('add', '-A'); Invoke-TestGit $seed @('commit', '-q', '-am', 'two'); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
+        $main = Join-Path $b 'main-clone'
+        & git clone -q -c core.autocrlf=false $origin $main 2>&1 | Out-Null
+        Invoke-TestGit $main @('worktree', 'add', '-q', '--detach', $wt, $first)   # a LINKED worktree: this is what a task owns
+        [pscustomobject]@{ Base = $b; Wt = $wt; Main = $main; First = $first; Origin = $origin }
     }
 }
 
@@ -68,7 +69,7 @@ Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach
     It "'would be overwritten' with a content-clean phantom: healed with a forced checkout and a WARN naming the file" {
         New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); 'checkout-f' = (A '' 0) }
         Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner
-        ($script:Calls -join ' | ') | Should -Be 'checkout -q --detach origin/main | status --porcelain --untracked-files=no | diff HEAD --ignore-cr-at-eol --ignore-all-space --quiet | checkout -f --detach origin/main'
+        ($script:Calls -join ' | ') | Should -Be 'checkout -q --detach origin/main | status --porcelain --untracked-files=no | diff HEAD --ignore-cr-at-eol --ignore-all-space --quiet | rev-parse --git-dir | rev-parse --git-common-dir | -c core.quotepath=false diff --name-only --diff-filter=A HEAD origin/main | checkout -f --detach origin/main'
         @($script:Logged | Where-Object { $_ -match '^WARN: healing 1 modified file\(s\) in x that differ from HEAD only in line endings or whitespace \( M tests/x\.ps1\); forcing the checkout$' }).Count | Should -Be 1
     }
     It "'would be overwritten' with a REAL content change: throws, never forces, names the file" {
@@ -92,6 +93,40 @@ Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach
         { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*failed (exit 128)*invalid reference: origin/main*'
         $script:Calls.Count | Should -Be 1
     }
+    It 'the guard (Security p/275#32 a): in the MAIN working tree (git-dir == git-common-dir) a content-clean phantom is NEVER forced; it throws and runs no checkout -f' {
+        foreach ($pair in @(@('.git', '.git'), @('/repo/.git', '/repo/.git/'), @('/repo/.git/', '/repo/.git'))) {
+            New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); gitdir = (A $pair[0] 0); commondir = (A $pair[1] 0) }
+            { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*is not a linked worktree*never in the main working tree*'
+            @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 0
+        }
+        if ($IsWindows) {
+            New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); gitdir = (A '/Repo/.git' 0); commondir = (A '/repo/.git' 0) }
+            { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*is not a linked worktree*' -Because 'Windows paths compare case-insensitively'
+        }
+    }
+    It 'the guard fails closed: an unreadable git-dir or common dir is a refusal, not a pass' {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); gitdir = (A 'fatal: not a repo' 128) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*is not a linked worktree*'
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); commondir = (A '' 0) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*is not a linked worktree*'
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 0
+    }
+    It 'a RELATIVE git-dir and common dir are resolved against the worktree: a linked one passes, a main one is refused' {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); gitdir = (A '../main/.git/worktrees/w' 0); commondir = (A '../main/.git' 0); 'checkout-f' = (A '' 0) }
+        { Invoke-WorktreeCheckout -Dir 'C:/work/w' -Runner $script:Runner -Exists { $false } } | Should -Not -Throw
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 1
+    }
+    It 'untracked or ignored files where origin/main ADDS a path (Security p/275#32 c): refused and listed; with none present the heal goes ahead; an unreadable list refuses' {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); added = (A "docs/new.md`nlib/a.ts" 0) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner -Exists { param($p) $p -match 'new\.md$' } } | Should -Throw '*holds 1 untracked or ignored file(s) a forced checkout would overwrite (docs/new.md); not forcing*'
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 0
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); added = (A "docs/new.md`nlib/a.ts" 0); 'checkout-f' = (A '' 0) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner -Exists { $false } } | Should -Not -Throw
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 1
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); added = (A 'fatal: bad revision' 128) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner -Exists { $false } } | Should -Throw '*could not read the files origin/main adds*not forcing*'
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 0
+    }
     It 'REAL git: a CRLF-only phantom on the very file origin/main changes is healed: HEAD == origin/main, status clean, the new content is there' {
         $r = New-Repo
         try {
@@ -113,6 +148,32 @@ Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach
             New-Plan @{}
             { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Throw '*more than line endings*f.txt*'
             ([IO.File]::ReadAllText((Join-Path $r.Wt 'f.txt')) -replace "`r`n", "`n") | Should -Be "a`nCHANGED`n"
+            (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be $before
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'REAL git: the same phantom in the MAIN working tree of a clone is refused: the file is untouched and HEAD does not move' {
+        $r = New-Repo
+        try {
+            Invoke-TestGit $r.Main @('checkout', '-q', '--detach', $r.First)
+            [IO.File]::WriteAllText((Join-Path $r.Main 'f.txt'), "a`r`nb`r`n")
+            $before = (& git -C $r.Main rev-parse HEAD).Trim()
+            New-Plan @{}
+            { Invoke-WorktreeCheckout -Dir $r.Main } | Should -Throw '*is not a linked worktree*'
+            ([IO.File]::ReadAllText((Join-Path $r.Main 'f.txt'))) | Should -Be "a`r`nb`r`n"
+            (& git -C $r.Main rev-parse HEAD).Trim() | Should -Be $before
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'REAL git: a phantom plus an UNTRACKED file where origin/main adds one is refused: both files are kept, HEAD does not move' {
+        $r = New-Repo
+        try {
+            [IO.File]::WriteAllText((Join-Path $r.Wt 'f.txt'), "a`r`nb`r`n")
+            New-Item -ItemType Directory -Path (Join-Path $r.Wt 'docs') | Out-Null
+            [IO.File]::WriteAllText((Join-Path $r.Wt 'docs/new.md'), 'my own notes')
+            $before = (& git -C $r.Wt rev-parse HEAD).Trim()
+            New-Plan @{}
+            { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Throw '*holds 1 untracked or ignored file(s) a forced checkout would overwrite (docs/new.md)*'
+            [IO.File]::ReadAllText((Join-Path $r.Wt 'docs/new.md')) | Should -Be 'my own notes'
+            [IO.File]::ReadAllText((Join-Path $r.Wt 'f.txt')) | Should -Be "a`r`nb`r`n"
             (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be $before
         } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
