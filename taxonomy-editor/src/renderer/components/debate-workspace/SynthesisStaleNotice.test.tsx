@@ -143,3 +143,28 @@ describe('the failure line survives a remount (t/1675)', () => {
     expect(screen.queryByText(/Couldn't regenerate/)).toBeNull();
   });
 });
+
+describe('the kept failure line, more (t/1675 Quality notes)', () => {
+  it('a mounted notice handed another debate drops the line of the previous debate, and comes back to its own', async () => {
+    mockStore.activeDebate = debate();
+    mockStore.requestSynthesis = vi.fn(async () => { mockStore.debateError = 'rate limited'; });
+    const view = render(<SynthesisStaleNotice debate={debate()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
+    await waitFor(() => expect(screen.getByText(/Couldn't regenerate: rate limited/)).toBeTruthy());
+    view.rerender(<SynthesisStaleNotice debate={debate({ id: 'd2' })} />);
+    expect(screen.queryByText(/Couldn't regenerate/)).toBeNull();
+    view.rerender(<SynthesisStaleNotice debate={debate()} />);
+    expect(screen.getByText(/Couldn't regenerate: rate limited/)).toBeTruthy();
+  });
+  it('resetStaleFailures forgets every kept line', async () => {
+    mockStore.activeDebate = debate();
+    mockStore.requestSynthesis = vi.fn(async () => { mockStore.debateError = 'rate limited'; });
+    const view = render(<SynthesisStaleNotice debate={debate()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
+    await waitFor(() => expect(screen.getByText(/Couldn't regenerate/)).toBeTruthy());
+    view.unmount(); cleanup();
+    resetStaleFailures();
+    render(<SynthesisStaleNotice debate={debate()} />);
+    expect(screen.queryByText(/Couldn't regenerate/)).toBeNull();
+  });
+});
