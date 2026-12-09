@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import fixtures from './aliasPolicyFixtures.json' with { type: 'json' };
-import { ALIAS_POLICY, matchMode, type AliasPolicy } from './aliasPolicy.js';
+import { ALIAS_POLICY, hasRequiredContext, MASK_CHAR, maskText, matchMode, type AliasPolicy } from './aliasPolicy.js';
 import { buildAliasMatchers, resolveOverlaps, scanAliases, scanCandidates, type AliasSource } from './aliasScan.js';
 
 const policy = (p: Partial<AliasPolicy>): AliasPolicy => ({ version: 1, commonWords: [], exactCase: [], stop: [], ...p });
@@ -123,5 +123,75 @@ describe('scanAliases: pins for the leading boundary, regex escaping, adjacency 
     expect(buildAliasMatchers([{ id: 'e', name: 'Zed' }])).toHaveLength(0);
     expect(buildAliasMatchers([{ id: 'e', name: 'Zed', status: 'approved' }])).toHaveLength(1);
     expect(buildAliasMatchers([{ id: 'e', name: 'Zed', status: 'proposed' }], { statuses: ['proposed'] })).toHaveLength(1);
+  });
+});
+
+describe('maskText and hasRequiredContext (t/1721)', () => {
+  it('blanks every node id and situation id, keeping the length and everything else', () => {
+    const ids = ['saf-beliefs-039', 'ACC-desires-001', 'skp-intentions-12345', 'cc-beliefs-007', 'sit-003'];
+    const t = `a ${ids.join(', ')} b`;
+    const m = maskText(t);
+    expect(m.length).toBe(t.length);
+    expect(m.split(MASK_CHAR).length - 1).toBe(ids.join('').length); // exactly the id characters, one mask char each
+    expect(m.replace(new RegExp(MASK_CHAR, 'g'), '')).toBe('a , , , ,  b');
+  });
+
+  it('leaves text that is not an id: a missing number, a too-short number, glued letters, other pov prefixes', () => {
+    for (const t of ['saf-beliefs', 'saf-beliefs-39', 'xsaf-beliefs-039', 'saf-beliefs-039x', 'sit-03', 'pol-desires-001', 'safe-beliefs-039']) expect(maskText(t), t).toBe(t);
+  });
+
+  it('is the identity for a policy without maskPatterns', () => {
+    expect(maskText('saf-beliefs-039', policy({}))).toBe('saf-beliefs-039');
+    expect(maskText('saf-beliefs-039', policy({ maskPatterns: [] }))).toBe('saf-beliefs-039');
+  });
+
+  it('needsContext: a surface with a rule needs a word within the window on either side; others need nothing', () => {
+    const pol = policy({ needsContext: [{ surface: 'C4', window: 10, words: ['dataset'] }] });
+    const at = (t: string): boolean => hasRequiredContext('C4', t.toLowerCase(), t.indexOf('C4'), 2, pol);
+    expect(at('the DATASET C4')).toBe(true); // before, any case
+    expect(at('C4 dataset')).toBe(true); // after
+    expect(at('C4 and a dataset')).toBe(false); // the word ends outside the window
+    expect(at('C4 only')).toBe(false);
+    expect(hasRequiredContext('Other', 'other only', 0, 5, pol)).toBe(true);
+  });
+
+  it('the window counts from the edge of the hit: a word that starts exactly at the window edge counts, one character less does not', () => {
+    const at = (window: number, t: string, offset: number): boolean => hasRequiredContext('C4', t, offset, 2, policy({ needsContext: [{ surface: 'C4', window, words: ['dataset'] }] }));
+    expect(at(7, 'datasetC4', 7)).toBe(true);
+    expect(at(6, 'datasetC4', 7)).toBe(false);
+    expect(at(7, 'C4dataset', 0)).toBe(true);
+    expect(at(6, 'C4dataset', 0)).toBe(false);
+  });
+
+  describe('the shipped C4 rule, through the real policy', () => {
+    const c4 = buildAliasMatchers([{ id: 'ent-411', name: 'C4', aliases: [], status: 'approved' }]);
+    const WORDS = ['dataset', 'corpus', 'corpora', 'crawl', 'pretraining', 'pre-training', 'training data', 'the pile', 'refinedweb', 'dolma', 'openwebtext', 'colossal', 'token', 'web'];
+
+    it('has exactly this window and these context words (changing the list is a deliberate edit of this test)', () => {
+      expect(ALIAS_POLICY.needsContext).toEqual([{ surface: 'C4', window: 100, words: WORDS }]);
+    });
+
+    it.each(WORDS)('the context word "%s" next to C4 keeps the hit', (word) => {
+      expect(scanAliases(`C4 ${word}`, c4)).toHaveLength(1);
+      expect(scanAliases(`${word.toUpperCase()} C4`, c4)).toHaveLength(1);
+    });
+
+    it('a claim id with no context word has no hit', () => {
+      expect(scanAliases('Supported by C4 (argument from consequences)', c4)).toHaveLength(0);
+    });
+
+    it('the 100-character window: a word ending exactly at the window edge counts, one character further does not (before and after)', () => {
+      const pad = (n: number): string => '.'.repeat(n);
+      expect(scanAliases(`dataset${pad(93)}C4`, c4)).toHaveLength(1);
+      expect(scanAliases(`dataset${pad(94)}C4`, c4)).toHaveLength(0);
+      expect(scanAliases(`C4${pad(93)}dataset`, c4)).toHaveLength(1);
+      expect(scanAliases(`C4${pad(94)}dataset`, c4)).toHaveLength(0);
+    });
+  });
+
+  it('the shipped policy: C4 and SAF are exact-case and the policy masks ids', () => {
+    expect(matchMode('C4')).toBe('exact_case');
+    expect(matchMode('SAF')).toBe('exact_case');
+    expect(ALIAS_POLICY.maskPatterns?.length).toBe(2);
   });
 });
