@@ -5,6 +5,7 @@ import { VIEW_MODE_HINTS } from './viewModeHints';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { DebateWorkspace, computeSelectionAnchor } from './DebateWorkspace';
+import { turnLabel } from './glossary/editorLogic';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { api } from '@bridge';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
@@ -195,7 +196,7 @@ vi.mock('@lib/debate/types', async (importOriginal) => {
 // ── Local workspace sub-component mocks ──────────────────────
 
 vi.mock('./StatementCard', () => ({
-  StatementCard: ({ entry }: any) => <div data-testid={`statement-${entry.id}`} />,
+  StatementCard: ({ entry, statementId }: any) => <div data-testid={`statement-${entry.id}`} data-statement-id={statementId} />,
   ProbingCard: ({ entry }: any) => <div data-testid={`probing-${entry.id}`} />,
   FactCheckCard: ({ entry }: any) => <div data-testid={`factcheck-${entry.id}`} />,
   PhaseHairline: ({ label }: any) => <div data-testid={`hairline-${label}`} />,
@@ -1043,6 +1044,30 @@ describe('transcript rendering', () => {
     render(<DebateWorkspace />);
     expect(screen.queryByTestId('statement-e5')).toBeNull();
     expect(screen.queryByText('[Phase transition] confrontation → argumentation')).toBeNull();
+  });
+
+  it('t/1678: a card is labelled with the same S number its links use (stored index + 1), and a hidden turn skips its number', () => {
+    mockStore.activeDebate = makeDebate({
+      transcript: [
+        { id: 'e1', type: 'opening', content: 'a', speaker: 'skeptic' },
+        { id: 'e2', type: 'system', content: 'hidden', speaker: 'system' },
+        { id: 'e3', type: 'statement', content: 'b', speaker: 'safetyist' },
+      ],
+    });
+    render(<DebateWorkspace />);
+    expect(screen.getByTestId('statement-e1').getAttribute('data-statement-id')).toBe('S1');
+    expect(screen.getByTestId('statement-e3').getAttribute('data-statement-id')).toBe('S3'); // S2 is the hidden turn: labels may jump, links use the same index
+    expect(turnLabel(2)).toBe('S3');
+  });
+
+  it.each([['generating', 'thinking…'], ['retrying', 'retrying…'], ['error', 'failed']])('t/1678: an opening slot that is %s shows its label first, before the speaker', (status, text) => {
+    mockStore.activeDebate = makeDebate({
+      transcript: [{ id: 'e1', type: 'opening', status, content: '', speaker: 'skeptic', errorMessage: 'x' }],
+    });
+    render(<DebateWorkspace />);
+    const header = screen.getByText(text).closest('.debate-statement-header') as HTMLElement;
+    expect(header.firstElementChild?.classList.contains('stmt-label')).toBe(true);
+    expect(header.firstElementChild?.textContent).toBe('Statement S1');
   });
 
   it('shows generating indicator with speaker label and "thinking..." when debateGenerating is set', () => {

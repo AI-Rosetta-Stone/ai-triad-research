@@ -232,11 +232,15 @@ describe('§5 plain header', () => {
     const kind = container.querySelector('.debate-statement-kind') as HTMLElement;
     expect(container.querySelector('.debate-statement-speaker')?.textContent).toBe('Accelerationist');
     expect(kind.textContent).toBe('· Opening statement');
-    expect(kind.getAttribute('title')).toBe('Statement S2 · argument node ACC-AN-1'); // the entry's camp in front of the stored AN-1 (anLabel)
+    expect(kind.getAttribute('title')).toBe('Statement 2 · Opening statement · argument node ACC-AN-1'); // the entry's camp in front of the stored AN-1 (anLabel)
     expect(kind.id).toBe('stmt-S2');
-    // The ids are not visible text anywhere in the header.
+    // t/1678: the statement label is the first item of the header (with a screen-reader 'Statement ' prefix); the argument-node id is still not visible text.
     const header = container.querySelector('.debate-statement-header') as HTMLElement;
-    expect(header.textContent).not.toMatch(/S2|AN-1/);
+    const label = container.querySelector('.stmt-label') as HTMLElement;
+    expect(label.textContent).toBe('Statement S2');
+    expect(label.querySelector('.stmt-label-sr')?.textContent).toBe('Statement ');
+    expect(header.querySelector(':scope > .stmt-label, :scope > :first-child')).toBe(label);
+    expect(header.textContent).not.toMatch(/AN-1/);
     debateState.activeDebate = { transcript: [], speaker_models: {} };
   });
 

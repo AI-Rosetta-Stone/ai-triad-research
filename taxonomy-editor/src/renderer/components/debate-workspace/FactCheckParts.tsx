@@ -9,10 +9,13 @@ import type { FactDiscrepancy } from '@lib/debate/types';
 import { pillTextOf, quotedClaim, sourceLinksOf, type SourceLink } from './factCheckView';
 import './FactCheckCard.css';
 import { scrollWithin } from './scrollWithin';
+import { statementTitle, goToTitle } from './StatementLabel';
 
 export interface FactCheckTarget {
   /** The checked entry's card id: the link scrolls to and highlights `[data-entry-id]`. */
   entryId: string;
+  /** The checked statement's on-screen label (S3), for the link's tooltip. */
+  label?: string;
   speaker: string;
   kind: string;
 }
@@ -37,7 +40,7 @@ function jumpToEntry(entryId: string): void {
 export function FactCheckTargetLink({ target, statementId, asLink }: {
   target: FactCheckTarget | null; statementId?: string; asLink: boolean;
 }) {
-  const title = statementId ? `Statement ${statementId}` : undefined;
+  const title = statementTitle(statementId, 'Fact check');
   if (!target) return statementId ? <span className="debate-fact-check-target" title={title} id={`stmt-${statementId}`} /> : null;
   const text = <>of {target.speaker} · {target.kind}</>;
   const anchor = statementId ? `stmt-${statementId}` : undefined;
@@ -48,7 +51,7 @@ export function FactCheckTargetLink({ target, statementId, asLink }: {
     <button
       type="button"
       className="debate-fact-check-target debate-fact-check-target-link"
-      title={title ? `${title} · go to the checked statement` : 'Go to the checked statement'}
+      title={target.label ? goToTitle(target.label, target.speaker, target.kind) : 'Go to the checked statement'}
       id={anchor}
       onClick={() => jumpToEntry(target.entryId)}
     >
