@@ -9,6 +9,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import nodeOs from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
   classify, classifyVuln, cveSection, fixedVulns, missingOutputKeys, outputLines, parseRuntimeRemovals, scanBoth, scanFailure,
@@ -256,4 +259,96 @@ test('workflow: issue only on a SUCCESSFUL cves job with route=issue; repin on a
   // One issue: both writers use the same stable title, and check closes it on PASS.
   for (const j of ['issue', 'repin']) assert.match(jobs[j], /--title "Base image pin drift: taxonomy-editor runtime base is stale"/);
   assert.match(jobs.check, /Close drift issue when the pin is current/);
+});
+
+// ---- t/1733 (Security t/1732#2; TL p/9#1541): report steps ignore unfixed; only an unfixed COUNT is kept ----
+// No report file outlives the job (the repo is public), so there is no artifact. The count is an inline
+// `node -e` step, identical in both workflows, so these tests extract the SHIPPED snippet and run it.
+// They ride in this file because CI runs it (ci.yml `node --test ... base-pin-cves.test.mjs`).
+const WF = (name) => fs.readFileSync(fileURLToPath(new URL(`../../../.github/workflows/${name}`, import.meta.url)), 'utf8');
+const steps = (yml) => yml.split(/\n(?=      - (?:name|uses): )/).map((b) => ({ name: /^ {6}- name: (.+)$/m.exec(b)?.[1] ?? '', body: b }));
+const step = (yml, re) => { const s = steps(yml).filter((x) => re.test(x.name)); assert.equal(s.length, 1, `exactly one step matching ${re}`); return s[0]; };
+const countScript = (yml) => {
+  const m = /node -e '\n([\s\S]*?)\n {10}' trivy-full\.json "\$\{REGISTRY\}\/\$\{IMAGE_NAME\}"/.exec(step(yml, /^Unfixed count per image/).body);
+  assert.ok(m, 'the inline count snippet is present');
+  return m[1].replace(/^ {10}/gm, '');
+};
+const runCount = (script, reportJson, label = 'ghcr.io/o/img') => {
+  const dir = fs.mkdtempSync(path.join(nodeOs.tmpdir(), 't1733-'));
+  try {
+    const file = path.join(dir, 'trivy-full.json');
+    fs.writeFileSync(file, typeof reportJson === 'string' ? reportJson : JSON.stringify(reportJson));
+    return spawnSync(process.execPath, ['-e', script, file, label], { encoding: 'utf8', env: { ...process.env, IMAGE_REF: 'ghcr.io/o/img:tag' } });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+};
+const fv = (id, severity, fixed) => ({ VulnerabilityID: id, PkgName: 'curl', Severity: severity, ...(fixed === undefined ? {} : { FixedVersion: fixed }) });
+const full = (...v) => ({ SchemaVersion: 2, Results: [{ Target: 't', Class: 'os-pkgs', Vulnerabilities: v }] });
+const WORKFLOWS = [['container.yml', 'taxonomy-editor'], ['base-image.yml', 'ai-triad-base']];
+
+test('t/1733: the inline count is identical in both workflows (one implementation, no fetched script)', () => {
+  const [a, b] = WORKFLOWS.map(([f]) => countScript(WF(f)));
+  assert.equal(a, b);
+  assert.doesNotMatch(a, /'/, 'no single quote can end the shell string early');
+});
+
+test('t/1733: the count lists unfixed findings by severity, the label, the re-run command, and ignores fixable ones', () => {
+  const script = countScript(WF('container.yml'));
+  const r = runCount(script, full(
+    fv('CVE-1', 'HIGH', '1.2'), fv('CVE-2', 'LOW'), fv('CVE-2', 'LOW'), fv('CVE-3', 'HIGH', ''), fv('CVE-4', 'WEIRD', '  '), fv('CVE-5', 'CRITICAL'),
+  ));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /### Trivy unfixed findings: ghcr\.io\/o\/img/);
+  assert.match(r.stdout, /Unfixed \(no upstream fix, so not on the Security tab\): 5\*\*; by severity: CRITICAL 1, HIGH 1, LOW 2, UNKNOWN 1\./);
+  assert.match(r.stdout, /re-run: `trivy image --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL ghcr\.io\/o\/img:tag`/);
+  assert.doesNotMatch(r.stdout, /CVE-\d/, 'the summary names no CVE or package: counts only');
+});
+
+test('t/1733: a clean report counts zero; a non-report or unparseable file makes the snippet fail (the step then warns, never reds)', () => {
+  const script = countScript(WF('base-image.yml'));
+  const clean = runCount(script, { SchemaVersion: 2 });
+  assert.equal(clean.status, 0);
+  assert.match(clean.stdout, /: 0\*\*; by severity: none\./);
+  assert.notEqual(runCount(script, { Results: [] }).status, 0);
+  assert.notEqual(runCount(script, 'not json').status, 0);
+});
+
+for (const [file, imageName] of WORKFLOWS) {
+  test(`t/1733: ${file}: the report step ignores unfixed and keeps .trivyignore; the full report is read, never uploaded`, () => {
+    const yml = WF(file);
+    const report = step(yml, /^Scan image with Trivy$/);
+    assert.match(report.body, /format: 'sarif'/);
+    assert.match(report.body, /^ +ignore-unfixed: true$/m, 'an option line, not a comment');
+    assert.match(report.body, /trivyignores: '\.trivyignore'/);
+    const fullStep = step(yml, /^Full Trivy report, unfixed included \(t\/1733\)$/);
+    assert.match(fullStep.body, /id: trivy_full/);
+    assert.match(fullStep.body, /format: 'json'/);
+    assert.match(fullStep.body, /output: 'trivy-full\.json'/);
+    assert.doesNotMatch(fullStep.body, /^ +ignore-unfixed: true$|^ +trivyignores:/m, 'no unfixed filter and no ignore file');
+    assert.match(fullStep.body, /UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL/);
+    assert.match(fullStep.body, /^ +continue-on-error: true/m);
+    const summary = step(yml, /^Unfixed count per image/);
+    assert.match(summary.body, /^ +continue-on-error: true/m);
+    assert.match(summary.body, /if: always\(\) && steps\.trivy_full\.outcome != 'skipped'/, 'runs when the report step failed, so the WARN shows');
+    assert.match(summary.body, /::warning::WARN: no Trivy report/);
+    assert.match(summary.body, /::warning::WARN: could not read the Trivy report/);
+    assert.match(summary.body, /GITHUB_STEP_SUMMARY/);
+    assert.match(summary.body, /IMAGE_REF: \$\{\{ env\.REGISTRY \}\}\/\$\{\{ env\.IMAGE_NAME \}\}:/);
+    assert.match(yml, new RegExp(`^  IMAGE_NAME: ai-rosetta-stone/${imageName}$`, 'm'));
+    // Public repo: nothing is uploaded from the report, and nothing is fetched from main to read it.
+    assert.doesNotMatch(yml, /trivy-full-report|path: trivy-full\.json|trivy-report-summary|ci-tools/);
+    const order = steps(yml).map((x) => x.name);
+    assert.ok(order.indexOf(report.name) < order.indexOf(fullStep.name) && order.indexOf(fullStep.name) < order.indexOf(summary.name));
+  });
+}
+
+test('t/1733: container.yml: the count runs BEFORE the blocking gate, and the gate is unchanged', () => {
+  const yml = WF('container.yml');
+  const order = steps(yml).map((x) => x.name);
+  const at = order.findIndex((n) => /^Unfixed count per image/.test(n));
+  const gateAt = order.findIndex((n) => /^Trivy blocking gate/.test(n));
+  assert.ok(at >= 0 && gateAt >= 0 && at < gateAt);
+  const gate = step(yml, /^Trivy blocking gate/).body;
+  assert.match(gate, /^ +ignore-unfixed: true$/m, 'an option line, not a comment');
+  assert.match(gate, /^ +severity: 'CRITICAL,HIGH'$/m);
+  assert.match(gate, /^ +exit-code: '1'$/m);
 });
