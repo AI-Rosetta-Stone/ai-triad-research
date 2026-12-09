@@ -299,10 +299,10 @@ test('t/1495: whyOf never lets a token or an Authorization value through (stderr
 });
 
 test('t/1495: whyOf is one line and bounded', () => {
-  const e = Object.assign(new Error('Command failed: gh api ' + 'x'.repeat(2000)), { stderr: ('line one ' + 'y'.repeat(3000) + '\n').repeat(50), status: 1 });
+  const e = Object.assign(new Error('Command failed: gh api ' + 'x'.repeat(2000)), { stderr: ('first\there\rline one ' + 'y'.repeat(3000) + '\nHTTP 429 ' + 'z'.repeat(3000) + '\n').repeat(50), status: 1 });
   const w = whyOf(e);
   assert.ok(w.length <= 400);
-  assert.ok(!w.includes('\n'));
+  assert.ok(!/[\n\r\t]/.test(w), 'one line: no newline, return or tab');
 });
 
 test('t/1495: fetchPrFacts puts the cause of a failed gh call in the facts-failed reason, for each step', async () => {
