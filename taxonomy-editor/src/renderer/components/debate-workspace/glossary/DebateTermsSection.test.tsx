@@ -249,6 +249,22 @@ describe('registry entities the debate mentions (t/1601)', () => {
       expect(screen.getByRole('button', { name: `About ${g}` })).toBeInTheDocument();
     }
   });
+  it('t/1690: "+N more," is one nowrap unit and carries the space before Synthesis', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ turn: i, text: 'alpha is here' }));
+    render(
+      <GlossaryProvider debateId="d1" generated={[E('g-a', 'alpha')]} community={false}>
+        <TermsRowsProvider turnTexts={many} synthesis={{ topic_resolution: { where_it_landed: 'alpha won.' } }}>
+          <DebateTermsSection />
+        </TermsRowsProvider>
+      </GlossaryProvider>,
+    );
+    await settle(); await settle();
+    const where = document.querySelector('.terms-where') as HTMLElement;
+    const more = [...where.querySelectorAll('.glossary-muted')].find(el => /more/.test(el.textContent ?? '')) as HTMLElement;
+    expect(more.textContent).toMatch(/^ \+4 more, $/);
+    expect(more.classList.contains('glossary-turn-item')).toBe(true); // white-space: nowrap
+    expect((where.textContent ?? '').replace(/\s+/g, ' ')).toMatch(/\+4 more, Synthesis$/);
+  });
   it('reads the registry once per debate, not on every render', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);
     const { rerender } = render(viewWith([E('g-a', 'alpha')]));
