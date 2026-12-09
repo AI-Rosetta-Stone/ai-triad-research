@@ -374,3 +374,12 @@ test('t/1495 (Quality p/262#78): an exit status of 0 on a failed call is printed
   const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { status: 0, stderr: 'gh: odd\n' }));
   assert.match(w, /exit 0/);
 });
+
+test('t/1495 (Quality p/262#78): a fine-grained token has the REAL shape github_pat_<22>_<59> and none of its second part is left behind', () => {
+  const second = 'Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBaAbCdEfGhIjKlMnOpQrStUvWx'.slice(0, 59);
+  const tok = 'github_pat_' + alnum(22) + '_' + second;
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: bad credential ' + tok + ' (HTTP 401)\n', status: 1 }));
+  assert.ok(!w.includes(tok));
+  assert.ok(!w.includes(second.slice(0, 12)), 'the second part of the token leaked');
+  assert.match(w, /stderr: gh: bad credential \[redacted\] \(HTTP 401\)/);
+});
