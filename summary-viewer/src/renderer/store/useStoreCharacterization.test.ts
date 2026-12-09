@@ -753,7 +753,7 @@ describe('observable timing and ordering', () => {
       api.loadTaxonomy.mockResolvedValue({ [NODE]: node('Self'), 'saf-beliefs-001': node('Safe') });
       const order: string[] = [];
       for (const name of ['updateNodeFields', 'getNodesByPovCategory', 'loadPrompt', 'generateContent', 'loadTaxonomy', 'loadEmbeddings', 'computeQueryEmbedding', 'persistEdges'] as const) {
-        const inner = api[name].getMockImplementation()!;
+        const inner = api[name].getMockImplementation() as (...a: unknown[]) => unknown;
         api[name].mockImplementation((...args: unknown[]) => { order.push(name === 'loadPrompt' || name === 'generateContent' ? `${name}:${String(args[0]).slice(0, 10)}` : name); return inner(...args); });
       }
       replies['hierarchy-placement-single'] = '{"action":"place","parent_id":"acc-beliefs-001"}';
