@@ -221,7 +221,7 @@ export async function applyGlossaries(entries: readonly ApplyEntry[], plan: read
   return { records, stopped, counts };
 }
 
-export interface RollbackRecord { id: string; outcome: 'restored' | 'skipped_changed_since' | 'skipped_missing' | 'no_prior_file' | 'restore_failed' | 'not_attempted' }
+export interface RollbackRecord { id: string; outcome: 'restored' | 'skipped_changed_since' | 'skipped_missing' | 'no_prior_file' | 'restore_failed' | 'not_attempted' | 'would_restore' | 'read_failed' }
 
 /**
  * Per-item rollback of a finished (or stopped) apply: for each record with outcome 'written', re-read the item and restore the saved
@@ -230,7 +230,15 @@ export interface RollbackRecord { id: string; outcome: 'restored' | 'skipped_cha
  * item is re-read and byte-compared. A restore that throws or does not compare equal STOPS the rollback with no retry; the items not yet
  * reached are listed as not_attempted.
  */
-export async function rollbackApplied(records: readonly ApplyRecord[], deps: ApplyDeps, priorDir: string): Promise<RollbackRecord[]> {
+export interface RollbackOptions {
+  /**
+   * Report what a rollback would do, per item, with no writes: 'would_restore' (still at its recorded newVersion, prior file present),
+   * 'skipped_changed_since', 'skipped_missing', 'no_prior_file', or 'read_failed' (the read threw). Reads only; restore is never called.
+   */
+  dryRun?: boolean;
+}
+
+export async function rollbackApplied(records: readonly ApplyRecord[], deps: ApplyDeps, priorDir: string, opts: RollbackOptions = {}): Promise<RollbackRecord[]> {
   const out: RollbackRecord[] = [];
   let halted = false;
   for (const r of records.filter(x => x.outcome === 'written' && x.newVersion)) {
@@ -239,9 +247,13 @@ export async function rollbackApplied(records: readonly ApplyRecord[], deps: App
     if (!fs.existsSync(file)) { out.push({ id: r.id, outcome: 'no_prior_file' }); continue; }
     const prior = fs.readFileSync(file, 'utf8');
     let now: { raw: string; version: string } | null;
-    try { now = await deps.read(r.id); } catch { out.push({ id: r.id, outcome: 'restore_failed' }); halted = true; continue; }
+    try { now = await deps.read(r.id); } catch {
+      if (opts.dryRun) { out.push({ id: r.id, outcome: 'read_failed' }); continue; }
+      out.push({ id: r.id, outcome: 'restore_failed' }); halted = true; continue;
+    }
     if (now === null) { out.push({ id: r.id, outcome: 'skipped_missing' }); continue; }
     if (now.version !== r.newVersion) { out.push({ id: r.id, outcome: 'skipped_changed_since' }); continue; }
+    if (opts.dryRun) { out.push({ id: r.id, outcome: 'would_restore' }); continue; }
     try {
       await deps.restore(r.id, prior, r.newVersion!);
       const check = await deps.read(r.id);

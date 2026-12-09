@@ -368,3 +368,36 @@ describe('apply: the pre-read bytes are saved before each set (TL/PI preconditio
     expect(s.calls.map(c => c.id)).toEqual(['a']);
   });
 });
+
+describe('rollbackApplied dry run', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgy-')); });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
+
+  it('reports would_restore, skipped_changed_since, skipped_missing, no_prior_file and read_failed per item, and writes nothing', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' }, c: { id: 'c' }, d: { id: 'd' }, e: { id: 'e' } });
+    const rep = await applyGlossaries([entry('a'), entry('b'), entry('c'), entry('d'), entry('e')], ['a', 'b', 'c', 'd', 'e'].map(i => row(i, 'v1')), s.deps, { priorDir: dir, allowTempPriorDir: true });
+    s.files.get('b')!.v += 1;                       // edited since
+    s.files.delete('c');                            // gone
+    fs.rmSync(path.join(dir, 'd.prior.json'));      // prior file lost
+    const snapshot = [...s.files.entries()].map(([k, v]) => `${k}:${v.v}:${v.raw}`).join('|');
+    const reads: string[] = [];
+    let restores = 0;
+    const deps: ApplyDeps = {
+      ...s.deps,
+      read: async id => { reads.push(id); if (id === 'e') throw new Error('read failed'); return s.deps.read(id); },
+      restore: async (...a) => { restores += 1; return s.deps.restore(...a); },
+    };
+    const out = await rollbackApplied(rep.records, deps, dir, { dryRun: true });
+    expect(out.map(o => `${o.id}:${o.outcome}`)).toEqual(['a:would_restore', 'b:skipped_changed_since', 'c:skipped_missing', 'd:no_prior_file', 'e:read_failed']);
+    expect(restores).toBe(0);
+    expect([...s.files.entries()].map(([k, v]) => `${k}:${v.v}:${v.raw}`).join('|')).toBe(snapshot); // nothing written
+  });
+  it('a read failure in a dry run does not stop the report, and a real run still halts on it', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, { priorDir: dir, allowTempPriorDir: true });
+    const deps: ApplyDeps = { ...s.deps, read: async id => { if (id === 'a') throw new Error('read failed'); return s.deps.read(id); } };
+    expect((await rollbackApplied(rep.records, deps, dir, { dryRun: true })).map(o => o.outcome)).toEqual(['read_failed', 'would_restore']);
+    expect((await rollbackApplied(rep.records, deps, dir)).map(o => o.outcome)).toEqual(['restore_failed', 'not_attempted']);
+  });
+});
