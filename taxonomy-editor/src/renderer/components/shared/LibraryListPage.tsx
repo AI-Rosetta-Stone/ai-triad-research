@@ -26,7 +26,9 @@ import { SubmitToCommunityProvider, SubmitToCommunityControl, useSubmitToCommuni
 import { newestFirst } from './libraryDefaultOrder'; // t/1741
 import './LibraryListPage.css';
 
-const ACTIONS_COL_WIDTH = '150px'; // every page's spec table uses 150 for the actions column
+// t/1761: the actions column is at least the spec's 150px and grows to its widest row's buttons (open-in-window, Export, 'Submit to Community', admin
+// actions), so a hovered row's buttons never spill over the date cell. The rows share one grid (display: contents), so the column is one width for all.
+export const ACTIONS_COL_WIDTH = 'minmax(150px, max-content)';
 const CHECKBOX_COL_WIDTH = '28px';
 const TOAST_MS = 1800;
 // t/49: an error or a bulk-delete summary has to stay up long enough to read.
@@ -651,7 +653,7 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
         );
       })}
       {/* eslint-disable-next-line local/no-inline-style -- fixed actions-column width, same value as every page's spec table */}
-      <div className="lib-cell lib-header-cell lib-align-right" role="columnheader" style={{ width: ACTIONS_COL_WIDTH } as React.CSSProperties} />
+      <div className="lib-cell lib-header-cell lib-align-right" role="columnheader" />
     </div>
   );
 }
