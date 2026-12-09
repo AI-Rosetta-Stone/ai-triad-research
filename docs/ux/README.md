@@ -54,6 +54,7 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-inline-entity-mark.md` | Registry entity mentions marked inline in statement text: same mark as glossary terms, card, keyboard, 390 (t/1697) |
 | `debate-outline-scroll-spy.md` | Debate outline highlights the section being read: rule, look, 390 button label, behaviour (human request, DW files the ticket) |
 | `debate-why-tab.md` | Synthesis Why tab: what each camps case is grounded in (BDI nodes by POV, reasoning per statement), data source, 390, empty states (t/1683) |
+| `fact-source-card.md` | Facts tab: source details card (title, authors, date, summary), Open document / Search for it, 390 (t/1746) |
 | `debate-statement-label.md` | Every debate statement shows its own label (S3) so S-links say where they land; landing highlight; reverses the hidden-id parts of the density and fact-check specs (t/1678) |
 | `debate-dispute-row-layout.md` | Dispute row: qualifier beside the type chip, the verdict on the winning position pill, the reason as a popover from it (t/1679) |
 | `design-system.md` | Design system reference (living document) |
