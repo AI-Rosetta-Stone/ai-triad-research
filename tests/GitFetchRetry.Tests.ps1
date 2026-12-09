@@ -20,7 +20,7 @@ BeforeAll {
     # A scripted runner: each call returns the next { Out, Code } of the plan; the last one repeats.
     function script:New-Plan { param([object[]]$Steps) $script:Plan = $Steps; $script:Calls = 0; $script:Slept = [System.Collections.Generic.List[int]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
     function script:Log([string]$m) { $script:Logged.Add($m) }
-    $script:Runner = { param($d) $i = [Math]::Min($script:Calls, $script:Plan.Count - 1); $script:Calls++; $script:Plan[$i] }
+    $script:Runner = { param($d) if ($script:Calls -ge 10) { throw 'the retry loop did not stop after 10 fetches' }; $i = [Math]::Min($script:Calls, $script:Plan.Count - 1); $script:Calls++; $script:Plan[$i] }
     $script:Sleeper = { param($s) $script:Slept.Add([int]$s) }
     function script:Out([string]$text, [int]$code) { [pscustomobject]@{ Out = @($text); Code = $code } }
 }
