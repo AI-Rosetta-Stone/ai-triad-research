@@ -1383,6 +1383,7 @@ jobs:
               # Every PR that adds/changes a Bicep env var MUST update this table in the same PR.
               # Drift here = false-red OR silently missed config check (t/2631).
               NODE_ENV                           = 'production'
+              NODE_OPTIONS                       = '--max-old-space-size=2304'  # t/1715 — 75% of prodMemory (3Gi); must match main.bicep baseEnv
               WEBSITE_AUTH_ENABLED               = 'true'
               HOME                               = '/home/aitriad'
               AI_TRIAD_DATA_ROOT                 = '/mnt/shared'

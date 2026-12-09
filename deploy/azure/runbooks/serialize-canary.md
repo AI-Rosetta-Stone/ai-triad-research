@@ -32,6 +32,7 @@ Post-t/3259 the corpus GET is **auth-only** (never anon-reachable); anon debates
     ENABLE_TEST_PERSONA_HEADER = '1'
     TEST_PERSONA_SECRET        = '<throwaway secret; never paste it into a ticket or ping>'
     TAXONOMY_CACHE_DIR         = '/tmp/canary-cache'
+    NODE_OPTIONS               = '--max-old-space-size=2304'  # t/1715: staging's own value is 768 (1Gi); the canary runs at prod size (3Gi), so set prod's
   }
   ```
 
