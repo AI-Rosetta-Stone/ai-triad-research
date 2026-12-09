@@ -157,6 +157,13 @@ describe('which boxes count as scrollers (t/1667)', () => {
     expect(paneTo).toHaveBeenCalledWith({ top: 700, behavior: 'auto' }); // 'start', not the 'nearest' an outer scroller would get
     expect(wrapTo).not.toHaveBeenCalled();
   });
+  it('a visible-overflow box with a taller child is not a scroller: overflow-y must be auto or scroll', () => {
+    const pane = document.createElement('div'); pane.className = 'debate-scroll-content'; dims(pane, 2000, 400);
+    const visible = document.createElement('div'); visible.style.overflowY = 'visible'; dims(visible, 900, 100); // content spills out, but the box does not scroll
+    const target = document.createElement('div'); visible.append(target); pane.append(visible); document.body.append(pane);
+    expect(scrollersOf(target)).toEqual([pane]);
+    expect(scrollerOf(target)).toBe(pane);
+  });
   it('adds the current scrollTop of the scroller to the offset of the element', () => {
     const l = layout(500, 100, 0);
     l.scroller.scrollTop = 200;
