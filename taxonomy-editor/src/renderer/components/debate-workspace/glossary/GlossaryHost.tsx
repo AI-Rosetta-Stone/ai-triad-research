@@ -39,7 +39,7 @@ export function selectionTerm(sel: Selection | null, root: Element | null): { te
 export function GlossaryScope({ debate, community, children }: { debate: { id: string }; community: boolean; children: ReactNode }) {
   const generated = (debate as { glossary?: { entries?: DebateGlossaryEntry[] } }).glossary?.entries;
   return (
-    <GlossaryProvider debateId={debate.id} generated={generated} community={community}>
+    <GlossaryProvider debateId={debate.id} generated={generated} community={community} entityMarks>
       <GlossaryHost>{children}</GlossaryHost>
     </GlossaryProvider>
   );

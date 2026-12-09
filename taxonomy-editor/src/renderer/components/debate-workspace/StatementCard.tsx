@@ -825,7 +825,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
   const glossary = useGlossary();
   const remarkPlugins = useMemo(
-    () => (glossary && glossary.entries.length ? [...DEBATE_REMARK_PLUGINS, [remarkGlossary, { entries: glossary.entries }]] as Pluggable[] : DEBATE_REMARK_PLUGINS),
+    () => (glossary && (glossary.entries.length || glossary.entityRows.size) ? [...DEBATE_REMARK_PLUGINS, [remarkGlossary, { entries: glossary.entries, markMatches: glossary.markMatches }]] as Pluggable[] : DEBATE_REMARK_PLUGINS),
     [glossary],
   );
   const mdComponents = useMemo(
