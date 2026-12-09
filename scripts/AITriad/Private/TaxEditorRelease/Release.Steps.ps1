@@ -454,8 +454,10 @@ function Get-ReleaseCiState {
     if ($judged -ne $Sha) {
         $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $judged -Head $Sha
         # t/1687: capped at the API's 300 files AND the local git listing failed; a capped list that git completed is a full list
-        if ($cmp.FilesCapped -and $cmp.FilesIncomplete) {
-            return [pscustomobject]@{ Verdict = 'None'; RunId = $null; JudgedSha = $judged; Reason = "the compare $judged...$Sha lists 300 files (GitHub's cap), so it cannot prove a docs-only change"; FailedJobs = @() }
+        # t/1738: an incomplete list that was not capped (empty although the head is ahead, git also failed) fails closed too: an empty list must not read as docs-only
+        if ($cmp.FilesIncomplete) {
+            $why = if ($cmp.FilesCapped) { "lists 300 files (GitHub's cap)" } else { 'has no readable file list' }
+            return [pscustomobject]@{ Verdict = 'None'; RunId = $null; JudgedSha = $judged; Reason = "the compare $judged...$Sha $why, so it cannot prove a docs-only change"; FailedJobs = @() }
         }
         $ignore = Get-ReleaseCiPathsIgnore -ScriptPath (Join-Path $Ctx.RepoRoot 'operations' 'devops' 'verify-deploy-ci.sh')
         $docs = Test-ReleaseDocsOnlyChange -Files $cmp.Files -PathsIgnore $ignore
