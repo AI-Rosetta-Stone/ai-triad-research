@@ -49,6 +49,7 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-statement-how.md` | Per-statement HOW (Layout A): claim grid with per-claim collapse, Focus, planned moves, assumption cards, anticipated responses and convergence, in the Openings card style (t/469) |
 | `debate-glossary.md` | Debate glossary: term marking, text and entity popups, Define-this-term editor, Terms list (t/1533, t/1524) |
 | `debate-terms-section.md` | Debate outline Terms section: placement, grouping, rows, filter, states, relation to the admin Manage terms dialog (t/1600, t/1599) |
+| `home-featured-debates-editor.md` | Home Featured debates: admin Edit button, picker dialog (3 max, search, missing ids, over-3 pool), save and concurrent edit, 390, web-only default (t/1708, D-95) |
 | `debate-inline-entity-mark.md` | Registry entity mentions marked inline in statement text: same mark as glossary terms, card, keyboard, 390 (t/1697) |
 | `debate-outline-scroll-spy.md` | Debate outline highlights the section being read: rule, look, 390 button label, behaviour (human request, DW files the ticket) |
 | `debate-why-tab.md` | Synthesis Why tab: what each camps case is grounded in (BDI nodes by POV, reasoning per statement), data source, 390, empty states (t/1683) |
