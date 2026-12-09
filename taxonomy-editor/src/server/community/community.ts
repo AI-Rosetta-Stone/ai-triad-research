@@ -13,7 +13,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import path from 'path';
 import { getConfig } from '../runtimeConfig.js';
 import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOpedShare } from './communityOpedShares.js';
-import { assertNotDuplicateSubmission } from './duplicateSubmission.js';
+import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
@@ -652,16 +652,17 @@ export async function submitToCommunity(type: 'chat' | 'debate' | 'oped' | 'inqu
   }
 
   const item = dataToStore as { id: string };
+  const sourceId = sourceIdOf(type, dataToStore); // op-eds: set_id (an op-ed set has no `id`), else id (t/1743)
 
   // t/1204: refuse a duplicate source (already a community item, or already submitted).
   const { dir: itemDir, prefix: itemPrefix } = submissionDirAndPrefix(type);
-  await assertNotDuplicateSubmission(allSubmissions, type, item?.id, (id) => path.join(itemDir, `${itemPrefix}${id}.json`), (p) => backend.readFile(p), assertSafeId);
+  await assertNotDuplicateSubmission(allSubmissions, type, sourceId, (id) => path.join(itemDir, `${itemPrefix}${id}.json`), (p) => backend.readFile(p), assertSafeId);
 
   const submissionId = crypto.randomUUID();
   const submission: Submission = {
     id: submissionId,
     type,
-    originalId: item.id,
+    originalId: sourceId ?? item.id,
     submittedBy: userId,
     submittedAt: new Date().toISOString(),
     status: 'pending',
