@@ -11,6 +11,7 @@
 // (debate id, entry id) and returns the same registry id.
 
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { glossaryLinkKindsEnabled, checkGlossaryLinksExist, entryLink, resolveLinkCard } from '../../../lib/debate/glossaryLinks.js';
 import type { DebateGlossary } from '../../../lib/debate/debateGlossary.js';
 import type { TranscriptEntry } from '../../../lib/debate/types.js';
@@ -111,6 +112,11 @@ export async function saveGlossary(
       deps.warn(`glossary save failed after creating ${createdEvent.kind} ${createdEvent.id} (entry ${createdEvent.glossary_entry_id}); it is orphaned until a retry links it or the reverse script removes it: ${(err as Error).message}`);
       appendOrphan(deps.dataRoot, createdEvent);
     }
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'glossarySave', level: 'error',
+      message: `glossary save failed after the registry create${createdEvent ? ` of ${createdEvent.kind} ${createdEvent.id}` : ''}`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
     throw err;
   }
 }
