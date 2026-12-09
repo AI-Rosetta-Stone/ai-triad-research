@@ -103,6 +103,8 @@ describe('assertMayWriteBaseline', () => {
 
   it('checks every target: a shared checkout among several refuses', () => {
     expect(() => assertMayWriteBaseline([linked, shared], { env: {} })).toThrow(/shared checkout/);
+    expect(() => assertMayWriteBaseline([shared, linked], { env: {} })).toThrow(/shared checkout/);
+    expect(() => assertMayWriteBaseline([linked, plain, shared], { env: {} })).toThrow(/shared checkout/);
     expect(() => assertMayWriteBaseline([linked, plain], { env: {} })).not.toThrow();
   });
 
@@ -171,8 +173,10 @@ describe('generate-complexity-baseline.mjs (the CLI)', () => {
     expect(existsSync(out)).toBe(true);
   });
 
-  it('--drift-check is not refused in the shared checkout', () => {
-    const r = generate(shared, ['--drift-check', '--scan', 'src']);
-    expect(r.stderr).not.toMatch(/shared checkout/);
+  it('--drift-check is not refused in the shared checkout, even with a --baseline inside it, and writes nothing', () => {
+    const out = path.join(shared, 'baseline-drift.json');
+    const r = generate(shared, ['--drift-check', '--baseline', out, '--scan', 'src'], {}, shared); // cwd and baseline both in the primary tree on main
+    expect(r.stderr).not.toMatch(/Goal:|shared checkout/);
+    expect(existsSync(out)).toBe(false);
   });
 });
