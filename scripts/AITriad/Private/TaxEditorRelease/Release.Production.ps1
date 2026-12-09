@@ -230,7 +230,8 @@ function Confirm-ReleaseGoComment {
         Also requires that the go was the ticket's LAST write when read (ticket lastChange is this comment and updatedBy, which a writer cannot set, is a go
         author): a go that is not the last write is refused with 're-post the go, then dispatch at once'. -MaxAgeHours may only lower the 24 h ceiling.
         Honest limit: the comment is an audit trail, not a signature; the real control is who can dispatch. This stops honest mistakes, a naive direct dispatch and
-        a comment written for the Tech Lead by another session; a deliberate bypass (another client, the human) is not stopped by it.
+        a comment written for the Tech Lead by another session through the MCP route; a deliberate bypass (another client, the human) is not stopped by it.
+        Author and updatedBy are set from the caller's session only on the MCP route; a plain HTTP write to the daemon (the route this cmdlet reads through) can set them, so this is an audit trail.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$GoRef, [double]$MaxAgeHours = 24)
