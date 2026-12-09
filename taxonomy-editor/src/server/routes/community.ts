@@ -423,7 +423,9 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
         respondRateLimited(res);
         return;
       }
-      json(res, { error: String(err) }, status ?? 500);
+      // t/1743: a stable machine code (e.g. 'already-submitted', 'already-community-item') rides along when the error carries a string one, so the UI can say why.
+      const code = (err as { code?: unknown }).code;
+      json(res, typeof code === 'string' ? { error: String(err), code } : { error: String(err) }, status ?? 500);
     }
   });
 
