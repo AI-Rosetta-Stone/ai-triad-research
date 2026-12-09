@@ -23,6 +23,7 @@ import { bandColor, BUDGET_BANDS } from '../../lib/bandColor';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { ANON_SAVE_FAILED_LINE } from '../../bridge/anonLimit';
 import { ExportMenuButton } from './ExportMenuButton';
+import { shortReason, SHORT_REASON_FALLBACK } from './SynthesisStaleNotice';
 import './DebateActionBar.css';
 
 export function ProgressIndicator() {
@@ -344,6 +345,13 @@ async function runAdaptiveCrossRespond(
   }
 }
 
+/** t/1653: an ActionableError arrives as one long string (Goal / Error / Location / Resolve); the bar shows its short reason and keeps the whole text in its tooltip. Any other text is shown as it is. */
+export function readableDebateError(raw: string): string {
+  if (!/\s(?:Location|Resolve|Inner error):/.test(raw)) return raw;
+  const short = shortReason(raw);
+  return short === SHORT_REASON_FALLBACK ? raw : short; // nothing readable left: show the text itself, not the synthesis wording
+}
+
 function DebateErrorBanner({
   debateError,
   dailyLimitPaused,
@@ -377,7 +385,7 @@ function DebateErrorBanner({
   }
   return (
     <div className={dailyLimitPaused ? 'debate-daily-limit' : 'debate-error'}>
-      <span className={dailyLimitPaused ? 'debate-daily-limit-text' : 'debate-error-text'}>{debateError}</span>
+      <span className={dailyLimitPaused ? 'debate-daily-limit-text' : 'debate-error-text'} title={debateError}>{readableDebateError(debateError)}</span>
       {dailyLimitPaused ? (
         // "Continue now" path for the daily cap is registering a BYOK key (t/3190).
         <button className="debate-daily-limit-action" onClick={() => openSettings('apiKeys')}>Add API key</button>

@@ -4,7 +4,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { useRef } from 'react';
 import { render, screen, act, fireEvent } from '@testing-library/react';
-import { ProgressIndicator, PhaseProgressBar, TokenBudgetIndicator, DebateActions } from './DebateActionBar';
+import { ProgressIndicator, PhaseProgressBar, TokenBudgetIndicator, DebateActions, readableDebateError } from './DebateActionBar';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -409,6 +409,23 @@ describe('DebateActions — exhaustion error banner', () => {
     expect(screen.getByText(/Opening statements failed for Skeptic after 2 attempts/)).toBeInTheDocument();
     expect(screen.queryByText(/Click Retry/i)).toBeNull();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+  });
+
+  it('shows the short reason of an ActionableError dump and keeps the whole text in the tooltip (t/1653)', () => {
+    const raw = 'Synthesis failed: ActionableError: Goal: Regenerate the synthesis Error: The provider refused the request. Location: synthesis.generate Resolve: 1. Try again later.';
+    mockStore.debateError = raw;
+    render(<DebateActions {...actionsProps} />);
+    const text = screen.getByText('The provider refused the request');
+    expect(text).toHaveAttribute('title', raw);
+    expect(screen.queryByText(/Location:/)).toBeNull();
+    expect(readableDebateError('Error: boom. Resolve: do x')).toBe('boom');
+    expect(readableDebateError('Error: boom. Inner error: Error: deeper')).toBe('boom');
+    expect(readableDebateError('Error: boom. Location: a.b')).toBe('boom');
+    expect(readableDebateError('Location: label only.')).toBe('Location: label only.');
+    // nothing readable left after the cut: the text itself, not the synthesis wording
+    expect(readableDebateError(' Resolve: do x')).toBe(' Resolve: do x');
+    expect(readableDebateError('plain message')).toBe('plain message');
+    expect(readableDebateError(ANON_SAVE_FAILED_LINE)).toBe(ANON_SAVE_FAILED_LINE);
   });
 
   it('shows no error banner when debateError is null', () => {
