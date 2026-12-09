@@ -33,7 +33,12 @@ Four groups, always in this order, each with an `h3` and its count; an empty gro
 
 Rules:
 - A glossary entry with `entity_ref` is **one row** in its entity's group, not two (TL plan). Its card is the entity card, the row's name is the entity's name; if the debate's term differs, the row shows `as “the CPPA”` in muted text.
-- Within a group, rows sort by **first appearance** (first turn, then position), as TL planned. The group has no other sort.
+- Within a group, rows sort **A-Z** (amended 2026-12-09, human request, t/1684; this replaces the earlier first-appearance order): case-insensitive, plain compare with no stripping of `the` or `a` (so `the shield` sits under T), numbers natural (`Order 14110` before `Order 14365`). `Show all N` caps at the first 10 in that order. The First, Mentions and Where columns are unchanged, so First is no longer ascending down the list. The group has no other sort.
+- **Group tooltips (t/1684):** each group heading (Coined terms, Organizations, People, Other entities) is followed by a small info button, a native button with a 24 px icon and a 44 px touch target, named `About Coined terms` and so on. Click, Enter or Space opens a one-sentence popover under it (the app popover: click outside or Esc closes, focus returns to the button; no bottom sheet); the text is also its `aria-describedby`. Texts:
+  - Coined terms: `Words or phrases this debate coined or gave a special meaning. Each has a short definition written for this debate.`
+  - Organizations: `Organizations this debate names. They come from the shared registry, not from the debate.`
+  - People: `People this debate names. They come from the shared registry, not from the debate.`
+  - Other entities: `Laws, events and documents this debate names. They come from the shared registry, not from the debate.`
 - Only **approved** entities appear (TL plan); an unapproved or merged-away one is not listed.
 - A term that matches nothing in the text (an admin entry with no occurrences) still lists, with count `0 mentions` and no turn links, so an admin sees it.
 
@@ -69,7 +74,7 @@ Nothing else per row: no type chip (the group says it), no origin line (that is 
 
 | State | Behaviour |
 |---|---|
-| Loading | The glossary rows are known at once and draw first. Entity mentions arrive later (the registry lookup, a time-bounded lib call): the section is drawn with the glossary rows and a muted line `Looking for organizations and people…` (`role="status"`) under the last group. When they arrive the rows are added in place (the groups re-sort by first appearance) and the outline count updates. No layout shift above the rows; a spinner is not used |
+| Loading | The glossary rows are known at once and draw first. Entity mentions arrive later (the registry lookup, a time-bounded lib call): the section is drawn with the glossary rows and a muted line `Looking for organizations and people…` (`role="status"`) under the last group. When they arrive the rows are added in place (the groups re-sort A-Z) and the outline count updates. No layout shift above the rows; a spinner is not used |
 | Nothing at all | The section and the outline item are not drawn (nothing to index) |
 | Only glossary rows (no registry, e.g. anonymous with no public registry read) | Just the Coined terms group; no message (the absence of entities is not an error the reader can act on) |
 | Entity lookup failed or timed out | Glossary rows stay; under them, muted: `Couldn’t look up organizations and people for this debate.` and a `Try again` button. A WARN is logged. The count shows what is listed |
