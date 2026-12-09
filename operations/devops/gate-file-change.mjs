@@ -206,11 +206,13 @@ export const VERDICT_SCRIPTS = [
   'taxonomy-editor/eslint-rules/no-inline-style.js', // lint rule
   'taxonomy-editor/eslint-rules/no-raw-data-root-read.js', // lint rule
   'taxonomy-editor/eslint-rules/no-unmanaged-module-resources.js', // lint rule
+  'taxonomy-editor/eslint-rules/no-scroll-ancestors.js', // lint rule
   // Lint baselines (per-file allowlists). Read by path string from the ESLint configs and the
   // PowerShell complexity steps, so the import walk does not see them; listed by hand.
   'lib/eslint-rules/complexity-baseline.json', // taxonomy-editor complexity-budget baseline
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
+  'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline
   'poviewer/complexity-baseline.json', // poviewer complexity-budget baseline
   'summary-viewer/complexity-baseline.json', // summary-viewer complexity-budget baseline
   'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
