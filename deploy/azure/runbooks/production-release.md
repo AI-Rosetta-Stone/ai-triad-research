@@ -59,6 +59,14 @@ If this release touches the **serialize path specifically** — the synthetic-em
    ```
    `sha` is the SAME sha passed to Invoke-ContainerBuild.ps1 in Step 2, and production needs the FULL sha (t/949). `go_ref` is REQUIRED for production: the preflight refuses an empty or non-matching one. By hand, `go_ref` is the ticket comment that records the go, then the full sha: for example `t/946#9 go sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83`. Since D-92 (PI, 2026-12-09, t/1703) the per-release go is the Tech Lead's ticket comment (`t/N#M <sha>`, approved by `TL (PI delegation D-92)`), and the `production` GitHub environment has no required reviewers, so the deploy job no longer waits for a click; every automated gate (staging smoke, persona matrix, what-ifs, serialize canary, preflight, automatic rollback) is unchanged. If someone re-adds required reviewers, the deploy job again waits for approval and the release tool's approval-wait handling (t/1549) applies. `Deploy-TaxEditorRelease -Go` checks the same rule and sends it for you.
 
+   **Who verifies the go (t/1726, t/1727):** the pipeline (`deploy-azure.yml`) checks only the FORMAT of `go_ref`; it does not read the ticket. The release cmdlet does, before any production dispatch, through the tickets app (loopback daemon only). It refuses unless ALL of these hold:
+   - the comment named by `go_ref` exists on that ticket and is the ticket's LAST write (`lastChange` is that comment and `updatedBy` is a go author), so a later comment, or closing the ticket, voids the go until it is posted again;
+   - the comment's author is in `goAuthorCollaboratorIds` in `release-policy.json` (the Tech Lead);
+   - it names exactly the release sha and no other full 40-hex sha;
+   - it says `production go` or `go production`, and none of `no-go`, `do not deploy`, `on hold`, `hold off`, `not approved`;
+   - it is at most 24 hours old (a hard ceiling; `-GoMaxAgeHours` can only lower it) and not dated in the future.
+   If the tickets app is unreachable, `INTERWEAVE_DAEMON_URL` is not a loopback address, or the answer is an error, the cmdlet refuses: there is no skip and no override. **Honest limit:** the comment is an audit trail, not a signature. `author` and `updatedBy` are set from the session only on the MCP route; a plain HTTP write to the daemon can set them. A forged go is therefore stopped by the `updatedBy` check and by the narrow set of people who can dispatch, not by cryptography. The real control is who can dispatch production: do not dispatch it by hand, and do not paste a `go_ref` the Tech Lead did not post.
+
 2. Monitor the deploy:
    ```bash
    gh run list --workflow=deploy-azure.yml --limit=1
