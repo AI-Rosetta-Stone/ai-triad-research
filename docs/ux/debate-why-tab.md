@@ -7,14 +7,14 @@ Problem: the synthesis says which arguments were strongest. It does not say what
 ## 1. Placement
 
 - A new tab **`Why`** in the synthesis tab bar, **after `Strongest arguments`**: `Common ground · Strongest arguments · Why · Next moves` (the bar in t6, with Why inserted; if the bar also carries other tabs, Why goes right after Strongest arguments). Same pattern as the other tabs: label, count, underline on the active one.
-- The count is the number of BDI nodes referenced across the debate (`53` in the screenshot's example), `--text-secondary` as the other counts: `Why (53)`.
+- The count is the number of **distinct** BDI nodes referenced by the camps' statements across the debate, Situations included, `--text-secondary` as the other counts: `Why (53)`. (Amended 2026-12-09, t/1683#2: a camp's own count is its distinct nodes, so the camp counts can add up to more than the tab count when two camps share a node.)
 - Hidden when the debate has no grounding data (§6).
 
 ## 2. Layout (the Strongest arguments pattern)
 
 ```
 Why
-What each camp's case is grounded in: the taxonomy nodes its statements rely on. Contested / Well-tested is the node's historical testing level.
+What each camp's case is grounded in: the taxonomy nodes its statements rely on. Contested, Well-tested and Cited are the node's historical testing level.
 
 [ ● Accelerationist (18) ] [ ● Safetyist (20) ] [ ● Skeptic (15) ]      <- sub-tabs, as t6
 
@@ -27,11 +27,11 @@ Intentions (3)
   ...
 ```
 
-- Intro line: `--text-sm`, `--text-secondary`, one sentence: `What each camp's case is grounded in: the taxonomy nodes its statements rely on.` followed by `Contested and Well-tested are the node's historical testing level.`
+- Intro line: `--text-sm`, `--text-secondary`, one sentence: `What each camp's case is grounded in: the taxonomy nodes its statements rely on.` followed by `Contested, Well-tested and Cited are the node's historical testing level.`
 - **Sub-tabs:** the same control and look as Strongest arguments (camp dot, name, count; no-fill pill style), one per camp that has any nodes. The count is that camp's node count.
 - **Groups:** under each sub-tab the nodes are grouped by BDI category in the taxonomy's order: **Beliefs, Desires, Intentions**. A group with no nodes is omitted. Node types that are not B/D/I (for example `sit-…` situation nodes) go in a final group **Situations**. Headings `--text-sm`, weight 600, with the count.
 - **Rows:** one row per node, sorted by reference count descending, then id: `id` (mono, `--text-xs`, `--text-secondary`), **label**, testing chip, and `N references` as `--text-secondary` at the right.
-  - The chip is text, not colour alone: `Contested` and `Well-tested` (the Grounding panel's own chips and colours); no chip when the node has no testing level.
+  - The chip is text, not colour alone: `Contested`, `Well-tested` or `Cited` (the Grounding panel's three levels, its own chips and colours; amended 2026-12-09, t/1683#2); no chip when the node has no testing level.
 - A row is a disclosure button (`aria-expanded`, caret). Opening it shows, for this camp only, the references, one per statement:
 
 ```
@@ -67,13 +67,15 @@ Intentions (3)
 
 - **No grounding data** (debate has no extraction or no refs): the `Why` tab is not shown.
 - **Data still loading:** the tab shows `Why` with no count, and its panel reads `Loading what each camp's case is grounded in…`.
-- **A camp with some nodes whose taxonomy label can't be found:** the id shows in place of the label (plain text), never a blank.
+- **A node whose taxonomy label can't be found:** the id shows with the label `unknown node` (plain text, never a blank) and the build logs a WARN (Tech Lead ruling on t/1683: missing node ids render `unknown node` with a WARN). If the taxonomy files fail to load at all, ids show without labels or chips.
 - **Failure to load:** the panel reads `Couldn't load the grounding for this debate. Try again.` with a `Retry` button; the tab stays.
 
-## 7. Data (to confirm with Debate Diagnostics and Rosetta Stone)
+## 7. Data (answered, t/1683)
 
-- Grounding today is computed in `debate-diagnostics/` (the panel in t7). The workspace should not import from the diagnostics folder. The preferred route: a small pure function in the shared lib (per node: id, label, category, testing level, and references with statement index, speaker and reasoning) that both panels use, so the two can never disagree. Which role owns that helper is a question for the Tech Lead.
-- Published community copies need the same data on the read path; check that the grounding fields are in the stored debate, not only in the live diagnostics state. If they are not, community copies show no Why tab (§6) and that is named in the PR.
+- Grounding today is computed inline (a `useMemo` over `debate.transcript`) in `analysis/GroundingPanel.tsx`; the diagnostics window imports that panel. The shared pure function is new work, owned by Debate Engine: `groundingFor(transcript, taxonomyLookup)` in `lib/debate`, with label and testing tier injected. `GroundingPanel` and the Why tab both adopt it, so the two can never disagree. Interface first.
+- References are stored: each entry's `taxonomy_refs[]` has `node_id` and `relevance` (the reasoning), so published community copies get the tab.
+- Node label and testing tier are not stored: they are read from the four taxonomy files at render time (tier from `graph_attributes.debate_tested.tier`; `/api/taxonomy/:pov` is anonymous-readable), so labels reflect today's taxonomy.
+- Scope: the Why tab counts camp statements only (Moderator and system turns excluded, §3); the Grounding panel keeps counting every speaker. This is deliberate.
 
 ## 8. Not in this spec
 
