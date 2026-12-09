@@ -20,9 +20,9 @@
 .syn-reason-body { margin: 0; }
 
 /* Under 640px: a bottom sheet with a backdrop, not an anchored popover. */
-.syn-sheet-backdrop { position: fixed; inset: 0; z-index: 19; background: var(--dialog-shadow); }
+.syn-sheet-backdrop { position: fixed; inset: 0; z-index: 202; /* with the dialogs, above the rail (201) */ background: var(--dialog-shadow); }
 .syn-reason.syn-reason-sheet {
-  position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 20; margin: 0; width: auto; max-width: none;
+  position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 203; margin: 0; width: auto; max-width: none;
   border-radius: var(--radius-md) var(--radius-md) 0 0; padding: var(--sp-4);
 }
 .syn-reason-close { margin-top: var(--sp-3); min-height: 44px; }

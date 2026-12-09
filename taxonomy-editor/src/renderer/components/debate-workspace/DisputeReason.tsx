@@ -6,6 +6,7 @@
 // says Stronger but is plain text. A find match inside the reason opens it.
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { CampText } from './campText';
 import { reasonHeading } from './disputeReasonText';
 import './DisputeReason.css';
@@ -38,6 +39,7 @@ export function StrongerPill({ camp, campClass, hasReason, findHit, children }: 
   const id = useId();
   const headingId = `${id}-h`;
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const close = (refocus: boolean): void => { setPicked(false); if (refocus) buttonRef.current?.focus(); };
 
@@ -50,7 +52,7 @@ export function StrongerPill({ camp, campClass, hasReason, findHit, children }: 
 
   if (!hasReason) return <span className={`syn-camp-chip syn-stronger-pill ${campClass}`}>{camp} · Stronger</span>;
   const card = (
-    <div id={id} role="dialog" aria-labelledby={headingId} tabIndex={-1} className={`syn-reason${narrow ? ' syn-reason-sheet' : ''}`}>
+    <div ref={narrow ? sheetRef : undefined} id={id} role="dialog" aria-labelledby={headingId} tabIndex={-1} className={`syn-reason${narrow ? ' syn-reason-sheet' : ''}`}>
       <p id={headingId} className="syn-reason-heading"><CampText text={reasonHeading(camp)} /></p>
       <p className="syn-reason-body">{children}</p>
       {narrow && <button type="button" className="btn btn-ghost syn-reason-close" onClick={() => close(true)}>Close</button>}
@@ -59,12 +61,13 @@ export function StrongerPill({ camp, campClass, hasReason, findHit, children }: 
   return (
     <span className="syn-stronger-wrap" ref={wrapRef}
       onKeyDown={e => { if (e.key === 'Escape' && picked) { e.stopPropagation(); close(true); } }}
-      onBlur={e => { if (!wrapRef.current?.contains(e.relatedTarget as Node | null)) setPicked(false); }}>
+      onBlur={e => { const to = e.relatedTarget as Node | null; if (!wrapRef.current?.contains(to) && !sheetRef.current?.contains(to)) setPicked(false); }}>
       <button ref={buttonRef} type="button" className={`syn-camp-chip syn-stronger-pill syn-stronger-btn ${campClass}`}
         aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? id : undefined} onClick={() => setPicked(o => !o)}>
         {camp} · Stronger ▾
       </button>
-      {open && (narrow ? <><div className="syn-sheet-backdrop" onClick={() => close(true)} />{card}</> : card)}
+      {/* The sheet is portalled to <body>: the synthesis panel is a size container, which makes `position: fixed` relative to the pane (the nav rail then covers the sheet's left edge). React events still bubble through the portal. */}
+      {open && (narrow ? createPortal(<><div className="syn-sheet-backdrop" onClick={() => close(true)} />{card}</>, document.body) : card)}
     </span>
   );
 }
