@@ -31,11 +31,12 @@ export function firstFactCheckAfterSynthesis(transcript: readonly TranscriptEntr
 
 /** A short reason for the failure line (Design t/1636: 'Couldn't regenerate: <short reason>'). An ActionableError arrives as one long string with Goal / Inner error /
  *  Location / Resolve parts: keep the innermost 'Error: ...' sentence before the first Location or Resolve, and cap it. */
+export const SHORT_REASON_FALLBACK = 'the synthesis did not finish';
 export function shortReason(raw: string): string {
   const head = raw.split(/\s(?:Location|Resolve):/)[0].split(/\sInner error:/)[0];
   const parts = head.split(/(?:^|\s)Error:\s/);
   const last = (parts[parts.length - 1] || head).replace(/^Synthesis failed:\s*/, '').replace(/\s+/g, ' ').trim().replace(/[.\s]+$/, '');
-  const text = last || 'the synthesis did not finish';
+  const text = last || SHORT_REASON_FALLBACK;
   return text.length > 120 ? `${text.slice(0, 117)}...` : text;
 }
 

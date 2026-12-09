@@ -418,6 +418,12 @@ describe('DebateActions — exhaustion error banner', () => {
     const text = screen.getByText('The provider refused the request');
     expect(text).toHaveAttribute('title', raw);
     expect(screen.queryByText(/Location:/)).toBeNull();
+    expect(readableDebateError('Error: boom. Resolve: do x')).toBe('boom');
+    expect(readableDebateError('Error: boom. Inner error: Error: deeper')).toBe('boom');
+    expect(readableDebateError('Error: boom. Location: a.b')).toBe('boom');
+    expect(readableDebateError('Location: label only.')).toBe('Location: label only.');
+    // nothing readable left after the cut: the text itself, not the synthesis wording
+    expect(readableDebateError(' Resolve: do x')).toBe(' Resolve: do x');
     expect(readableDebateError('plain message')).toBe('plain message');
     expect(readableDebateError(ANON_SAVE_FAILED_LINE)).toBe(ANON_SAVE_FAILED_LINE);
   });
