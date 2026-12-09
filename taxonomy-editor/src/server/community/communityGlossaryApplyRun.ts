@@ -18,10 +18,12 @@ import {
   applyGlossaries, rollbackApplied, type ApplyEntry, type ApplyRecord
 } from '../../../../lib/debate/communityGlossaryApply.js';
 import { log } from '../logger.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import { planCommunityGlossary } from './communityGlossaryWrite.js';
 import { buildGlossaryApplyDeps } from './communityGlossaryApplyDeps.js';
 
 const LOCATION = 'communityGlossaryApplyRun';
+const RECORDS_FILE = 'apply-records.json'; // Debate Engine's loop writes this name into the prior dir
 
 /** True when `dir` or any parent holds a `.git`: a file there could end up committed. */
 export function insideAGitRepo(dir: string): boolean {
@@ -69,7 +71,28 @@ export function parseApplyFile(file: string): ApplyEntry[] {
   return parsed as ApplyEntry[];
 }
 
-export interface RunSummary { counts: Record<string, number>; ids: Record<string, string[]>; stopped?: boolean }
+/** `stopped`: an apply stopped early. `failed`: a rollback left an item unrestored. `publicUnverified`: written items the public read did not show. */
+export interface RunSummary { counts: Record<string, number>; ids: Record<string, string[]>; stopped?: boolean; failed?: boolean; publicUnverified?: number }
+
+/** Rollback outcomes that mean an item was NOT put back (or not looked at): the run must exit non-zero. */
+const ROLLBACK_FAILED = new Set(['restore_failed', 'not_attempted']);
+
+/** The storage account name an account URL points at: https://<account>.blob.core.windows.net -> <account>. */
+export function accountNameOf(accountUrl: string): string {
+  try { return new URL(accountUrl).hostname.split('.')[0].toLowerCase(); } catch { log.server.warn('glossary apply: --account-url is not a URL'); return ''; }
+}
+
+/** apply and rollback write prod blobs: the operator must retype the account they mean (--confirm), so a pasted URL alone cannot do it. */
+export function assertConfirmed(accountUrl: string, confirm: string | undefined): void {
+  const name = accountNameOf(accountUrl);
+  if (name !== '' && confirm?.trim().toLowerCase() === name) return;
+  throw new ActionableError({
+    goal: 'Confirm the storage account for a glossary apply or rollback',
+    problem: '--confirm is missing or does not match the account in --account-url; apply and rollback write production blobs',
+    location: LOCATION,
+    nextSteps: ['Re-run with --confirm <the storage account name from --account-url>, after checking it is the environment you have the go for'],
+  });
+}
 
 function idsByOutcome(rows: { id: string; outcome: string }[]): Record<string, string[]> {
   const out: Record<string, string[]> = {};
@@ -82,11 +105,20 @@ export interface ApplyRunOptions { applyFile: string; priorDir: string; dryRun?:
 export async function runApply(backend: StorageBackend, opts: ApplyRunOptions): Promise<RunSummary> {
   assertOutsideRepo(opts.priorDir, 'the prior-bytes directory');
   const entries = parseApplyFile(opts.applyFile);
+  if (!opts.dryRun && fs.existsSync(path.join(opts.priorDir, RECORDS_FILE))) {
+    // A re-run would overwrite the records, so earlier written items would drop out of the rollback.
+    throw new ActionableError({
+      goal: 'Start a glossary apply',
+      problem: 'The prior directory already holds apply-records.json from an earlier apply',
+      location: LOCATION,
+      nextSteps: ['Use a new, empty prior directory for each apply (keep the old one until its rollback window has passed)'],
+    });
+  }
   const dir = opts.dir ?? 'community/debates';
   const plan = await planCommunityGlossary(backend, { dir }); // fresh, read-only, this run
   const deps = buildGlossaryApplyDeps(backend, { dir });
   const report = await applyGlossaries(entries, plan.items, deps, { priorDir: opts.priorDir, dryRun: opts.dryRun, allowTempPriorDir: opts.allowTempPriorDir });
-  return { counts: report.counts, ids: idsByOutcome(report.records), stopped: report.stopped };
+  return { counts: report.counts, ids: idsByOutcome(report.records), stopped: report.stopped, publicUnverified: report.records.filter(r => r.publicVerified === false).length };
 }
 
 export interface RollbackRunOptions { resultsFile: string; priorDir: string; dir?: string }
@@ -102,9 +134,10 @@ export async function runRollback(backend: StorageBackend, opts: RollbackRunOpti
   if (!Array.isArray(records)) {
     throw new ActionableError({ goal: 'Read the apply results', problem: 'The results file has no records array', location: LOCATION, nextSteps: ['Pass --results with the apply-records.json an apply wrote'] });
   }
+  for (const r of records) assertSafeId(String(r?.id), 'record id'); // before any id builds a file path
   const deps = buildGlossaryApplyDeps(backend, { dir: opts.dir ?? 'community/debates' });
   const out = await rollbackApplied(records, deps, opts.priorDir);
   const counts: Record<string, number> = {};
   for (const r of out) counts[r.outcome] = (counts[r.outcome] ?? 0) + 1;
-  return { counts, ids: idsByOutcome(out) };
+  return { counts, ids: idsByOutcome(out), failed: out.some(r => ROLLBACK_FAILED.has(r.outcome)) };
 }

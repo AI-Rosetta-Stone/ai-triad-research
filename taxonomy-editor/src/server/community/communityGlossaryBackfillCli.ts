@@ -9,7 +9,8 @@
  *   apply --account-url URL --apply-file F --prior-dir D [--dry-run]   F: JSON array of { id, transcriptSha, glossary, source }
  *   rollback --account-url URL --results D/apply-records.json --prior-dir D
  * D and the results file must be OUTSIDE every git repo (refused otherwise) and not temp (apply refuses); stdout is counts and
- * community ids only; exit code 2 when an apply stopped early.
+ * community ids only; exit code 2 when an apply stopped early or a rollback left an item unrestored.
+ * Both modes need --confirm <storage account name> matching --account-url; apply refuses a prior dir that already holds apply-records.json.
  *
  *   cd taxonomy-editor
  *   npx tsx src/server/community/communityGlossaryBackfillCli.ts plan --account-url https://<account>.blob.core.windows.net --out plan.json
@@ -31,7 +32,7 @@ import { userContentContainer } from '../storage/userContentContainer.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { makeArgs } from './communityCleanupCliArgs.js';
 import { planCommunityGlossary, readRawCommunityDebates } from './communityGlossaryWrite.js';
-import { insideAGitRepo, runApply, runRollback } from './communityGlossaryApplyRun.js';
+import { insideAGitRepo, runApply, runRollback, assertConfirmed } from './communityGlossaryApplyRun.js';
 
 function readIds(file: string): string[] {
   const text = fs.readFileSync(file, 'utf8').trim();
@@ -81,11 +82,12 @@ async function main(): Promise<void> {
   });
   if (mode === 'apply' || mode === 'rollback') {
     // WRITES prod blobs unless --dry-run: run only on the PI's and the Tech Lead's go for that environment.
+    assertConfirmed(need('account-url'), arg('confirm'));
     const summary = mode === 'apply'
       ? await runApply(backend, { applyFile: need('apply-file'), priorDir: need('prior-dir'), dryRun: process.argv.includes('--dry-run') })
       : await runRollback(backend, { resultsFile: need('results'), priorDir: need('prior-dir') });
     console.log(JSON.stringify(summary, null, 2));
-    if (summary.stopped) process.exitCode = 2;
+    if (summary.stopped || summary.failed) process.exitCode = 2;
     return;
   }
   await runPlan(backend);
