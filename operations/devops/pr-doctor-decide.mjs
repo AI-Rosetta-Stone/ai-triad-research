@@ -98,6 +98,33 @@ export function roleOfReview(review) {
   return ROLE_NAMES.includes(name) ? name : null;
 }
 
+/**
+ * PURE (t/1611#2, Security p/131#268). A reviewer COMMENT or a CHANGES_REQUESTED/DISMISSED review NEWER than the latest approval at the current head contests the PR:
+ * it is not ready, so no "approved, green, not queued" ping. Returns { contested, by } (by = the first such item, for the log).
+ * What counts (the filter, read from how pr-facts shapes roleReview): roleReview.reviews and roleReview.comments carry only `login`, `body` and times (no user type),
+ * so a "bot" is a login ending in `[bot]`, which is how GitHub names every App. EXCLUDED: the PR author's own comments (item.meta.authorLogin, the shared human login);
+ * any `[bot]` login other than the reviewer App (CI and other Apps); the doctor's own comments (DOCTOR_MARKER); and the reviewer App's verdict RELAY comments, whose first
+ * line is `Approved (<Role>)` (a relay of an approval is not a contest; every role reviews through the one App login, so a free-text App comment such as "holding" DOES count).
+ * A comment's time is updatedAt if edited, else createdAt (the t1-approval-guard-predicate convention); a comment has no head binding, so only time orders it.
+ */
+export function contestedAfterApproval({ reviews, comments, headSha, reviewerAppLogin, authorLogin }) {
+  const approvals = approvalsAtHead(reviews, headSha);
+  if (!approvals.length) return { contested: false, by: null };
+  const approvedAt = Math.max(...approvals.map((r) => Date.parse(r.submittedAt ?? 0)));
+  const isBot = (login) => /\[bot\]$/i.test(String(login ?? ''));
+  const relay = (body) => /^\s*[*_]*\s*Approved \(/i.test(String(body ?? '').split('\n')[0]);
+  const counts = (login, body) => !String(body ?? '').includes(DOCTOR_MARKER) && login !== authorLogin && (!isBot(login) || login === reviewerAppLogin) && !relay(body);
+  for (const r of reviews ?? []) {
+    if (r.commitId !== headSha || Date.parse(r.submittedAt ?? 0) <= approvedAt) continue;
+    if (['CHANGES_REQUESTED', 'DISMISSED'].includes(r.state) || (r.state === 'COMMENTED' && counts(r.login, r.body))) return { contested: true, by: `${r.state} review by ${r.login ?? 'unknown'}` };
+  }
+  for (const c of comments ?? []) {
+    if (Date.parse(c.updatedAt ?? c.createdAt ?? 0) <= approvedAt) continue;
+    if (counts(c.login, c.body)) return { contested: true, by: `comment by ${c.login ?? 'unknown'}` };
+  }
+  return { contested: false, by: null };
+}
+
 /** PURE. Roles whose approval exists only at an OLDER head (approved before a push, not re-approved at the head). */
 export function staleApprovalRoles(reviews, headSha) {
   const at = new Set(approvalsAtHead(reviews, headSha).map(roleOfReview).filter(Boolean));
@@ -199,6 +226,8 @@ export function decideActions(items, ledger, nowMs, config = {}) {
         continue;
       }
       if (!green || facts.inMergeQueue || facts.isConflicting) { skipped.push({ pr, reason: 'approved but not enqueueable now (a required check is not green, it is queued, or it conflicts)' }); continue; }
+      const contest = contestedAfterApproval({ reviews, comments: facts.roleReview?.comments, headSha: head, reviewerAppLogin: facts.roleReview?.reviewerAppLogin, authorLogin: item.meta?.authorLogin });
+      if (contest.contested) { skipped.push({ pr, reason: `approved at the current head, but contested after the approval (${contest.by}); no ready ping` }); continue; }
       // t/1611: never an enqueue. The owner and the Tech Lead are told once per head (the ledger key carries the head, the template and the recipient).
       // A gate file with no gate-change review at this head (item.gateReview, from gateFileChangeVerdict) gets the note; with one, only the plain ping.
       const gateNote = item.gateFile && !item.gateReview?.has ? 'It touches a gate file, so it also needs the TL or Security gate-change review before it can be enqueued.' : '';

@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyPr } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
-  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
@@ -686,4 +686,52 @@ test('t/1611#4: no ping text carries SLA unless it is the class (f) escalation t
   assert.ok(later.some((a) => a.template === 'ping-tl'));
   const gate = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
   for (const a of decide([gate], EMPTY(), T6196).actions) assert.doesNotMatch(TEMPLATES[a.template](a), /SLA/);
+});
+
+// ---------------- t/1611#2 (Security p/131#268): a reviewer comment or change request NEWER than the approval at the current head contests the PR ----------------
+
+test('t/1611#2: Security approves at T, Quality comments "holding" at T+10 min at the same head: NO ready ping; a comment older than the approval does not cancel it', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const head = base.meta.headSha;
+  const APP = 'ai-triad-reviewer-jpsnover[bot]';
+  const T = '2026-12-07T05:00:00Z';
+  const at = (min) => new Date(Date.parse(T) + min * 60000).toISOString();
+  const withFacts = (reviews, comments, authorLogin = 'the-author') => { const it = structuredClone(base); it.meta.authorLogin = authorLogin; it.facts.roleReview = { ...it.facts.roleReview, reviewerAppLogin: APP, headSha: head, reviews, comments }; return it; };
+  const approval = { state: 'APPROVED', commitId: head, login: APP, submittedAt: T, body: 'Approved (Security): ok' };
+  const comment = (min, body, login = APP, extra = {}) => ({ login, body, createdAt: at(min), updatedAt: at(min), ...extra });
+  const pings = (it) => approvedPings(decide([it], EMPTY(), T6196, { actClasses: ACT_ALL })).length;
+  assert.equal(pings(withFacts([approval], [])), 2, 'control: an approval with nothing after it pings');
+  assert.equal(pings(withFacts([approval], [comment(10, 'Quality: holding, do not enqueue yet')])), 0, 'the fixture: a reviewer comment 10 min after the approval');
+  assert.equal(pings(withFacts([approval], [comment(-10, 'Quality: holding')])), 2, 'a comment OLDER than the approval does not cancel');
+  assert.equal(pings(withFacts([approval], [comment(0, 'Quality: holding')])), 2, 'a comment at the same instant is not newer');
+  assert.equal(pings(withFacts([approval], [comment(10, 'pushed the fix', 'the-author')])), 2, 'the sweep passes the PR author through: the author\'s own newer comment does not contest');
+  assert.equal(pings(withFacts([approval], [comment(-30, 'old', APP, { updatedAt: at(10) })])), 0, 'an EDITED comment counts at its edit time');
+  const r = decide([withFacts([approval], [comment(10, 'holding')])], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.ok(r.skipped.some((x) => /contested after the approval \(comment by ai-triad-reviewer/.test(x.reason)), JSON.stringify(r.skipped));
+});
+
+test('t/1611#2: what does NOT contest: the PR author\'s own comments, other bots, the App\'s approval-relay comments, the doctor\'s own comments; what DOES: a free-text App comment, a human reviewer comment, a COMMENTED review, a CHANGES_REQUESTED review', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const head = base.meta.headSha;
+  const APP = 'ai-triad-reviewer-jpsnover[bot]';
+  const T = '2026-12-07T05:00:00Z';
+  const later = '2026-12-07T05:10:00Z';
+  const approval = { state: 'APPROVED', commitId: head, login: APP, submittedAt: T, body: 'Approved (Security): ok' };
+  const contested = (reviews, comments) => contestedAfterApproval({ reviews: [approval, ...reviews], comments, headSha: head, reviewerAppLogin: APP, authorLogin: 'the-author' }).contested;
+  const cm = (login, body) => [{ login, body, createdAt: later, updatedAt: later }];
+  assert.equal(contested([], cm('the-author', 'pushed the fix, please look')), false, 'the PR author\'s own comment');
+  assert.equal(contested([], cm('github-actions[bot]', 'CI summary')), false, 'another bot');
+  assert.equal(contested([], cm(APP, 'Approved (Quality): ok')), false, 'the App relaying an approval');
+  assert.equal(contested([], cm(APP, '**Approved (Design):** ok')), false, 'a relay with leading bold');
+  assert.equal(contested([], cm(APP, `**PR doctor** pinged ${DOCTOR_MARKER}x -->`)), false, 'the doctor\'s own comment');
+  assert.equal(contested([], cm(APP, 'Holding: waiting for the staging run')), true, 'a free-text App comment');
+  assert.equal(contested([], cm('some-human', 'wait, one question')), true, 'a human reviewer\'s comment');
+  const rv = (state, login = APP, body = 'x', commitId = head, submittedAt = later) => ({ state, commitId, login, submittedAt, body });
+  assert.equal(contested([rv('COMMENTED')], []), true, 'a COMMENTED review with text');
+  assert.equal(contested([rv('COMMENTED', APP, 'Approved (Quality): ok')], []), false, 'a COMMENTED relay');
+  assert.equal(contested([rv('CHANGES_REQUESTED', 'other-reviewer')], []), true, 'a change request by another login');
+  assert.equal(contested([rv('DISMISSED', 'other-reviewer')], []), true, 'a dismissal');
+  assert.equal(contested([rv('CHANGES_REQUESTED', 'other-reviewer', 'x', 'f'.repeat(40))], []), false, 'a change request at an OLDER head is not about this head');
+  assert.equal(contested([rv('CHANGES_REQUESTED', 'other-reviewer', 'x', head, '2026-12-07T04:00:00Z')], []), false, 'a change request older than the approval');
+  assert.equal(contestedAfterApproval({ reviews: [], comments: cm(APP, 'holding'), headSha: head, reviewerAppLogin: APP, authorLogin: 'a' }).contested, false, 'no approval at the head: not this rule (the no-approval ping handles it)');
 });
