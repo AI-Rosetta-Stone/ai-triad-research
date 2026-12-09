@@ -1,0 +1,132 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1731 (docs/ux/debate-why-tab.md §2a): a group shows its top three nodes until asked for more, and each node opens its card from its own button.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import type { TranscriptEntry } from '@lib/debate/types';
+import { buildSynthesisView } from '@lib/debate/synthesisView';
+
+const loadTaxonomyFile = vi.fn();
+vi.mock('@bridge', () => ({ api: { loadTaxonomyFile: (n: string) => loadTaxonomyFile(n), getNodeSources: vi.fn() } }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
+vi.mock('../../hooks/useTaxonomyStore', () => ({
+  useTaxonomyStore: (sel: (s: Record<string, unknown>) => unknown) => sel({
+    getLabelForId: () => '',
+    lookupPinnedData: (id: string) => ({ type: 'pov', pov: 'skeptic', node: { id, label: 'Card title', category: 'Beliefs', description: 'Desc' } }),
+  }),
+}));
+vi.mock('../../navigation/restore', () => ({ goToPath: vi.fn() }));
+
+import { SynthesisPanelView } from './SynthesisPanel';
+import { synthesisFindOffsets } from './synthesisFind';
+import { resetWhyLookup, WHY_CAMPS, type WhyState, type GroundingLookup } from './whyGrounding';
+import { groundingFor } from '@lib/debate/grounding';
+
+// Five skeptic beliefs (skp-beliefs-001 cited most so it sorts first), one desire, one belief the taxonomy does not know.
+const entry = (id: string, refs: [string, string][]): TranscriptEntry =>
+  ({ id, timestamp: 't', type: 'statement', speaker: 'skeptic', content: 'x', taxonomy_refs: refs.map(([node_id, relevance]) => ({ node_id, relevance })) }) as unknown as TranscriptEntry;
+const transcript: TranscriptEntry[] = [
+  entry('e0', [['skp-beliefs-001', 'first reason'], ['skp-beliefs-002', 'second'], ['skp-beliefs-003', 'third'], ['skp-beliefs-004', 'fourth reason hidden'], ['skp-beliefs-005', 'fifth'], ['skp-desires-001', 'a desire'], ['skp-beliefs-999', 'unlisted']]),
+  entry('e1', [['skp-beliefs-001', 'again']]),
+];
+const LABELS: Record<string, string> = { 'skp-beliefs-001': 'Belief one', 'skp-beliefs-002': 'Belief two', 'skp-beliefs-003': 'Belief three', 'skp-beliefs-004': 'Belief four', 'skp-beliefs-005': 'Belief five', 'skp-desires-001': 'Desire one' };
+const TAXONOMY = { skeptic: { nodes: Object.entries(LABELS).map(([id, label]) => ({ id, label })) }, accelerationist: { nodes: [] }, safetyist: { nodes: [] }, situations: { nodes: [] } };
+const view = buildSynthesisView({
+  synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [], areas_of_disagreement: [], preferences: [], cruxes: [], unresolved_questions: [] },
+  debaters: ['accelerationist', 'safetyist', 'skeptic'],
+});
+
+const mount = (find?: { query: string; current: number }) => {
+  let f;
+  if (find) {
+    const lookup: GroundingLookup = { label: id => LABELS[id], tier: () => undefined };
+    const why: WhyState = { status: 'ready', taxonomyLoaded: true, total: 7, camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0) };
+    f = { ...find, offsets: synthesisFindOffsets(view, find.query, why).offsets };
+  }
+  return render(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);
+};
+const openWhy = async () => { fireEvent.click(await screen.findByRole('tab', { name: /^Why/ })); await screen.findByRole('tablist', { name: 'Why by camp' }); };
+const beliefs = () => screen.getByRole('region', { name: 'Beliefs: Skeptic' });
+const rowIds = () => within(beliefs()).getAllByRole('listitem').filter(li => li.classList.contains('why-node')).map(li => li.querySelector('.why-node-id')?.textContent);
+
+beforeEach(() => {
+  vi.clearAllMocks(); resetWhyLookup(); localStorage.clear();
+  loadTaxonomyFile.mockImplementation((n: string) => Promise.resolve((TAXONOMY as Record<string, unknown>)[n]));
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1000 });
+});
+
+describe('Why tab: top three per group', () => {
+  it('shows three rows of a six-node group with the heading note and a Show 3 more button; the counts stay whole', async () => {
+    mount(); await openWhy();
+    expect(rowIds()).toEqual(['skp-beliefs-001', 'skp-beliefs-002', 'skp-beliefs-003']);
+    expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (6) · top 3 shown');
+    expect(within(beliefs()).getByRole('button', { name: 'Show 3 more' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('tab', { name: /^Why/ }).getAttribute('aria-label')).toBe('Why (7)');
+    expect(screen.getByRole('tab', { name: /^Skeptic/ }).textContent).toContain('(7)');
+    // the desire group has one node: no button, no note
+    const desires = screen.getByRole('region', { name: 'Desires: Skeptic' });
+    expect(within(desires).queryByRole('button', { name: /Show/ })).toBeNull();
+    expect(within(desires).getByRole('heading').textContent).toBe('Desires (1)');
+  });
+  it('Show N more shows the whole group in place and becomes Show fewer, keeping focus on the button', async () => {
+    mount(); await openWhy();
+    const more = within(beliefs()).getByRole('button', { name: 'Show 3 more' });
+    more.focus();
+    fireEvent.click(more);
+    expect(rowIds()).toHaveLength(6);
+    expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (6)');
+    const fewer = within(beliefs()).getByRole('button', { name: 'Show fewer' });
+    expect(fewer.getAttribute('aria-expanded')).toBe('true');
+    expect(fewer).toHaveFocus();
+    fireEvent.click(fewer);
+    expect(rowIds()).toHaveLength(3);
+  });
+  it('Expand all shows the hidden rows too and Collapse all puts the group back to three', async () => {
+    mount(); await openWhy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(rowIds()).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
+    expect(rowIds()).toHaveLength(3);
+  });
+  it('a find match inside a hidden row shows its group in full and opens the row', async () => {
+    mount({ query: 'fourth reason', current: 0 });
+    await waitFor(() => expect(screen.getByRole('tab', { name: /^Why/ }).getAttribute('aria-selected')).toBe('true'));
+    await waitFor(() => expect(rowIds()).toHaveLength(6));
+    expect(within(beliefs()).getByRole('button', { name: /skp-beliefs-004/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[data-find-index="0"]')?.textContent).toBe('fourth reason');
+  });
+});
+
+describe('Why tab: the node card', () => {
+  it('opens from its own Card button, a sibling of the toggle with the name Open card for {label}', async () => {
+    mount(); await openWhy();
+    const card = within(beliefs()).getByRole('button', { name: 'Open card for Belief one' });
+    expect(card.textContent).toBe('Card');
+    const toggle = within(beliefs()).getByRole('button', { name: /skp-beliefs-001/ });
+    expect(toggle.contains(card)).toBe(false);
+    expect(card.parentElement).toBe(toggle.parentElement);
+    expect(card.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy(); // toggle first in tab order
+    fireEvent.click(card);
+    expect(await screen.findByTestId('why-node-card')).toBeTruthy();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false'); // the card did not toggle the references
+  });
+  it('pressing the toggle (the id or label) does not open the card', async () => {
+    mount(); await openWhy();
+    fireEvent.click(within(beliefs()).getByRole('button', { name: /skp-beliefs-001/ }));
+    expect(screen.queryByTestId('why-node-card')).toBeNull();
+  });
+  it('a node the taxonomy cannot find has no Card button', async () => {
+    mount(); await openWhy();
+    fireEvent.click(within(beliefs()).getByRole('button', { name: 'Show 3 more' }));
+    expect(within(beliefs()).getByText('unknown node')).toBeTruthy();
+    expect(within(beliefs()).getAllByRole('button', { name: /^Open card for/ })).toHaveLength(5);
+  });
+  it('the Card button is at least 44 px high (CSS)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
+    expect(/\.why-node-card-btn\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(true);
+  });
+});
