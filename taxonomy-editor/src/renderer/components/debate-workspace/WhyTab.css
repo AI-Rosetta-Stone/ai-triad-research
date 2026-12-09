@@ -41,3 +41,13 @@
   .why-ref { flex-direction: column; gap: 0; }
   .why-ref-link { min-height: 44px; }
 }
+
+/* 640 and wider (Design p/14#471): Card, the testing chip and the count sit in fixed right-aligned columns so the chips line up down the page. A missing
+   one leaves its cell empty (grid-column is set per item). */
+@media (min-width: 640px) {
+  .why-node-line { display: grid; grid-template-columns: minmax(0, 1fr) 3rem 6.5rem 7.5rem; align-items: baseline; column-gap: var(--sp-2); }
+  .why-node-line > .why-node-toggle { grid-column: 1; }
+  .why-node-line > .why-node-card-btn { grid-column: 2; justify-self: end; }
+  .why-node-line > .why-tier { grid-column: 3; justify-self: end; }
+  .why-node-line > .why-node-count { grid-column: 4; margin-left: 0; text-align: right; }
+}
