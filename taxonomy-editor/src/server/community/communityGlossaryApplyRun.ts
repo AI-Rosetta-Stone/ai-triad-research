@@ -74,8 +74,13 @@ export function parseApplyFile(file: string): ApplyEntry[] {
 /** `stopped`: an apply stopped early. `failed`: a rollback left an item unrestored. `publicUnverified`: written items the public read did not show. */
 export interface RunSummary { counts: Record<string, number>; ids: Record<string, string[]>; stopped?: boolean; failed?: boolean; publicUnverified?: number }
 
+/** The CLI's exit code: 2 when an apply stopped, a written item is not shown by the public read, or a rollback left an item unrestored. */
+export function exitCodeFor(s: RunSummary): 0 | 2 {
+  return s.stopped || s.failed || (s.publicUnverified ?? 0) > 0 ? 2 : 0;
+}
+
 /** Rollback outcomes that mean an item was NOT put back (or not looked at): the run must exit non-zero. */
-const ROLLBACK_FAILED = new Set(['restore_failed', 'not_attempted']);
+const ROLLBACK_FAILED = new Set(['restore_failed', 'not_attempted', 'read_failed']);
 
 /** The storage account name an account URL points at: https://<account>.blob.core.windows.net -> <account>. */
 export function accountNameOf(accountUrl: string): string {
@@ -100,16 +105,22 @@ function idsByOutcome(rows: { id: string; outcome: string }[]): Record<string, s
   return out;
 }
 
+/** An earlier apply (or one that crashed before its first record) left files here: a new run would overwrite or mix with them. */
+function priorDirHasLeftovers(dir: string): boolean {
+  if (!fs.existsSync(dir)) return false;
+  return fs.readdirSync(dir).some(f => f === RECORDS_FILE || f.endsWith('.prior.json'));
+}
+
 export interface ApplyRunOptions { applyFile: string; priorDir: string; dryRun?: boolean; dir?: string; allowTempPriorDir?: boolean }
 
 export async function runApply(backend: StorageBackend, opts: ApplyRunOptions): Promise<RunSummary> {
   assertOutsideRepo(opts.priorDir, 'the prior-bytes directory');
   const entries = parseApplyFile(opts.applyFile);
-  if (!opts.dryRun && fs.existsSync(path.join(opts.priorDir, RECORDS_FILE))) {
+  if (!opts.dryRun && priorDirHasLeftovers(opts.priorDir)) {
     // A re-run would overwrite the records, so earlier written items would drop out of the rollback.
     throw new ActionableError({
       goal: 'Start a glossary apply',
-      problem: 'The prior directory already holds apply-records.json from an earlier apply',
+      problem: 'The prior directory already holds apply-records.json or *.prior.json files from an earlier or crashed apply',
       location: LOCATION,
       nextSteps: ['Use a new, empty prior directory for each apply (keep the old one until its rollback window has passed)'],
     });
@@ -121,7 +132,8 @@ export async function runApply(backend: StorageBackend, opts: ApplyRunOptions): 
   return { counts: report.counts, ids: idsByOutcome(report.records), stopped: report.stopped, publicUnverified: report.records.filter(r => r.publicVerified === false).length };
 }
 
-export interface RollbackRunOptions { resultsFile: string; priorDir: string; dir?: string }
+/** dryRun: reads only; per item would_restore | skipped_changed_since | skipped_missing | no_prior_file | read_failed. */
+export interface RollbackRunOptions { resultsFile: string; priorDir: string; dir?: string; dryRun?: boolean }
 
 export async function runRollback(backend: StorageBackend, opts: RollbackRunOptions): Promise<RunSummary> {
   assertOutsideRepo(opts.priorDir, 'the prior-bytes directory');
@@ -136,7 +148,7 @@ export async function runRollback(backend: StorageBackend, opts: RollbackRunOpti
   }
   for (const r of records) assertSafeId(String(r?.id), 'record id'); // before any id builds a file path
   const deps = buildGlossaryApplyDeps(backend, { dir: opts.dir ?? 'community/debates' });
-  const out = await rollbackApplied(records, deps, opts.priorDir);
+  const out = await rollbackApplied(records, deps, opts.priorDir, { dryRun: opts.dryRun });
   const counts: Record<string, number> = {};
   for (const r of out) counts[r.outcome] = (counts[r.outcome] ?? 0) + 1;
   return { counts, ids: idsByOutcome(out), failed: out.some(r => ROLLBACK_FAILED.has(r.outcome)) };
