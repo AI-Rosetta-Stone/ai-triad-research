@@ -111,6 +111,12 @@ export function roleOfReview(review) {
   return ROLE_NAMES.includes(name) ? name : null;
 }
 
+// t/1725: who may contest an approval. GitHub's author_association for a commenter; the same three the merge-approval verdict calls blocking
+// (merge-approval-verdict.mjs BLOCKING_REVIEW_ASSOCIATIONS; a test pins that they are equal). A stranger's comment on a public PR must not hide the ready ping.
+export const CONTEST_ASSOCIATIONS = Object.freeze(['OWNER', 'MEMBER', 'COLLABORATOR']);
+// t/1725: a timestamp as ms, or null when it is missing or not a date. (`Date.parse(x ?? 0)` read a missing time as the year 2000.)
+const msOf = (v) => { const n = typeof v === 'string' ? Date.parse(v) : NaN; return Number.isFinite(n) ? n : null; };
+
 /**
  * PURE (t/1611#2, Security p/131#268). A reviewer COMMENT or a CHANGES_REQUESTED/DISMISSED review NEWER than the latest approval at the current head contests the PR:
  * it is not ready, so no "approved, green, not queued" ping. Returns { contested, by } (by = the first such item, for the log).
@@ -119,23 +125,36 @@ export function roleOfReview(review) {
  * any `[bot]` login other than the reviewer App (CI and other Apps); the doctor's own comments (DOCTOR_MARKER); and the reviewer App's verdict RELAY comments, whose first
  * line is `Approved (<Role>)` (a relay of an approval is not a contest; every role reviews through the one App login, so a free-text App comment such as "holding" DOES count).
  * A comment's time is updatedAt if edited, else createdAt (the t1-approval-guard-predicate convention); a comment has no head binding, so only time orders it.
+ * t/1725: (a) an approval with no usable submittedAt cannot order anything, so NOTHING is contested (no quiet suppression) and `unparsable` says so; an item (review or
+ * comment) with no usable time cannot be placed after the approval, so it does not contest and is named in `unparsable` (the caller logs both). (b) Only a commenter or
+ * reviewer whose authorAssociation is OWNER, MEMBER or COLLABORATOR, or the reviewer App itself, can contest; a missing association does not (a ping is the safe side).
+ * Returns { contested, by, unparsable: string[] }.
  */
 export function contestedAfterApproval({ reviews, comments, headSha, reviewerAppLogin, authorLogin }) {
   const approvals = approvalsAtHead(reviews, headSha);
-  if (!approvals.length) return { contested: false, by: null };
-  const approvedAt = Math.max(...approvals.map((r) => Date.parse(r.submittedAt ?? 0)));
+  if (!approvals.length) return { contested: false, by: null, unparsable: [] };
+  const unparsable = [];
+  const approvalTimes = approvals.map((r) => msOf(r.submittedAt));
+  if (approvalTimes.includes(null)) return { contested: false, by: null, unparsable: ['an approval at the head has no usable submittedAt, so nothing can be ordered after it'] };
+  const approvedAt = Math.max(...approvalTimes);
   const isBot = (login) => /\[bot\]$/i.test(String(login ?? ''));
   const relay = (body) => /^\s*[*_]*\s*Approved \(/i.test(String(body ?? '').split('\n')[0]);
-  const counts = (login, body) => !String(body ?? '').includes(DOCTOR_MARKER) && login !== authorLogin && (!isBot(login) || login === reviewerAppLogin) && !relay(body);
+  const standing = (login, association) => login === reviewerAppLogin || CONTEST_ASSOCIATIONS.includes(association);
+  const counts = (login, body, association) => !String(body ?? '').includes(DOCTOR_MARKER) && login !== authorLogin && (!isBot(login) || login === reviewerAppLogin) && !relay(body) && standing(login, association);
   for (const r of reviews ?? []) {
-    if (r.commitId !== headSha || Date.parse(r.submittedAt ?? 0) <= approvedAt) continue;
-    if (['CHANGES_REQUESTED', 'DISMISSED'].includes(r.state) || (r.state === 'COMMENTED' && counts(r.login, r.body))) return { contested: true, by: `${r.state} review by ${r.login ?? 'unknown'}` };
+    if (r.commitId !== headSha) continue;
+    const at = msOf(r.submittedAt);
+    if (at === null) { unparsable.push(`a review by ${r.login ?? 'unknown'} has no usable submittedAt`); continue; }
+    if (at <= approvedAt) continue;
+    if ((['CHANGES_REQUESTED', 'DISMISSED'].includes(r.state) && standing(r.login, r.authorAssociation)) || (r.state === 'COMMENTED' && counts(r.login, r.body, r.authorAssociation))) return { contested: true, by: `${r.state} review by ${r.login ?? 'unknown'}`, unparsable };
   }
   for (const c of comments ?? []) {
-    if (Date.parse(c.updatedAt ?? c.createdAt ?? 0) <= approvedAt) continue;
-    if (counts(c.login, c.body)) return { contested: true, by: `comment by ${c.login ?? 'unknown'}` };
+    const at = msOf(c.updatedAt) ?? msOf(c.createdAt);
+    if (at === null) { unparsable.push(`a comment by ${c.login ?? 'unknown'} has no usable time`); continue; }
+    if (at <= approvedAt) continue;
+    if (counts(c.login, c.body, c.authorAssociation)) return { contested: true, by: `comment by ${c.login ?? 'unknown'}`, unparsable };
   }
-  return { contested: false, by: null };
+  return { contested: false, by: null, unparsable };
 }
 
 /** PURE. Roles whose approval exists only at an OLDER head (approved before a push, not re-approved at the head). */
@@ -188,6 +207,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
   const episodes = ledger?.episodes ?? {};
   const actions = [];
   const skipped = [];
+  const notes = [];
 
   for (const item of items) {
     if (!item.ok) { skipped.push({ pr: item.number, reason: `facts-failed: ${item.reason ?? ''}`.trim() }); continue; }
@@ -240,6 +260,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       }
       if (!green || facts.inMergeQueue || facts.isConflicting) { skipped.push({ pr, reason: 'approved but not enqueueable now (a required check is not green, it is queued, or it conflicts)' }); continue; }
       const contest = contestedAfterApproval({ reviews, comments: facts.roleReview?.comments, headSha: head, reviewerAppLogin: facts.roleReview?.reviewerAppLogin, authorLogin: item.meta?.authorLogin });
+      for (const note of contest.unparsable ?? []) notes.push({ pr, note: `contested-after-approval: ${note}; treated as no contest` });
       if (contest.contested) { skipped.push({ pr, reason: `approved at the current head, but contested after the approval (${contest.by}); no ready ping` }); continue; }
       // t/1611: never an enqueue. The owner and the Tech Lead are told once per head (the ledger key carries the head, the template and the recipient).
       // A gate file with no gate-change review at this head (item.gateReview, from gateFileChangeVerdict) gets the note; with one, only the plain ping.
@@ -307,7 +328,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     if (keys[key]) continue;
     actions.push({ pr: item.number, head: item.meta.headSha, class: cls, action: 'ping', key, reason: 'unresolved past the TL SLA', acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-tl', ownerWhy: ownerWhyOf(item.owner), need: `still unresolved (${Math.round(ageH)} h). Owner and reviewers were already pinged.`, sha7: shortSha(item.meta.headSha) });
   }
-  return { actions, skipped };
+  return { actions, skipped, notes };
 }
 
 /**

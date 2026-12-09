@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyPr } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
-  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  decideActions, CONTEST_ASSOCIATIONS, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
@@ -721,7 +721,7 @@ test('t/1611#2: what does NOT contest: the PR author\'s own comments, other bots
   const later = '2026-12-07T05:10:00Z';
   const approval = { state: 'APPROVED', commitId: head, login: APP, submittedAt: T, body: 'Approved (Security): ok' };
   const contested = (reviews, comments) => contestedAfterApproval({ reviews: [approval, ...reviews], comments, headSha: head, reviewerAppLogin: APP, authorLogin: 'the-author' }).contested;
-  const cm = (login, body) => [{ login, body, createdAt: later, updatedAt: later }];
+  const cm = (login, body, authorAssociation = 'COLLABORATOR') => [{ login, body, createdAt: later, updatedAt: later, authorAssociation }];
   assert.equal(contested([], cm('the-author', 'pushed the fix, please look')), false, 'the PR author\'s own comment');
   assert.equal(contested([], cm('github-actions[bot]', 'CI summary')), false, 'another bot');
   assert.equal(contested([], cm(APP, 'Approved (Quality): ok')), false, 'the App relaying an approval');
@@ -729,7 +729,7 @@ test('t/1611#2: what does NOT contest: the PR author\'s own comments, other bots
   assert.equal(contested([], cm(APP, `**PR doctor** pinged ${DOCTOR_MARKER}x -->`)), false, 'the doctor\'s own comment');
   assert.equal(contested([], cm(APP, 'Holding: waiting for the staging run')), true, 'a free-text App comment');
   assert.equal(contested([], cm('some-human', 'wait, one question')), true, 'a human reviewer\'s comment');
-  const rv = (state, login = APP, body = 'x', commitId = head, submittedAt = later) => ({ state, commitId, login, submittedAt, body });
+  const rv = (state, login = APP, body = 'x', commitId = head, submittedAt = later) => ({ state, commitId, login, submittedAt, body, authorAssociation: 'COLLABORATOR' });
   assert.equal(contested([rv('COMMENTED')], []), true, 'a COMMENTED review with text');
   assert.equal(contested([rv('COMMENTED', APP, 'Approved (Quality): ok')], []), false, 'a COMMENTED relay');
   assert.equal(contested([rv('CHANGES_REQUESTED', 'other-reviewer')], []), true, 'a change request by another login');
@@ -855,8 +855,8 @@ const APPR = 'ai-triad-reviewer-jpsnover[bot]';
 const HEADX = 'a'.repeat(40);
 const CT = '2026-12-07T05:00:00Z';
 const tmin = (min) => new Date(Date.parse(CT) + min * 60000).toISOString();
-const rvw = (state, login, body, min, commitId = HEADX) => ({ state, commitId, login, submittedAt: tmin(min), body });
-const cmt = (login, body, min) => ({ login, body, createdAt: tmin(min), updatedAt: tmin(min) });
+const rvw = (state, login, body, min, commitId = HEADX, authorAssociation = 'COLLABORATOR') => ({ state, commitId, login, submittedAt: tmin(min), body, authorAssociation });
+const cmt = (login, body, min, authorAssociation = 'COLLABORATOR') => ({ login, body, createdAt: tmin(min), updatedAt: tmin(min), authorAssociation });
 const contestedX = (reviews, comments, over = {}) => contestedAfterApproval({ reviews, comments, headSha: HEADX, reviewerAppLogin: APPR, authorLogin: 'the-author', ...over });
 
 test('t/1611#8 (1): the LATEST approval at the head is the one a comment is measured against: a re-approval after the comment un-contests it (the earliest would not)', () => {
@@ -1085,4 +1085,100 @@ test('t/1495 (Quality p/262#78): the sweep log keeps up to 400 characters of a f
       assert.equal(inner.length, kept, 'the reason is kept to ' + kept + ' characters');
     } finally { t.done(); }
   }
+});
+
+// ---------------- t/1725: an unusable timestamp never suppresses or fails open silently; only OWNER / MEMBER / COLLABORATOR (or the reviewer App) can contest ----------------
+
+test('t/1725 (2): CONTEST_ASSOCIATIONS is OWNER, MEMBER, COLLABORATOR, frozen, and equal to the merge-approval verdict\'s blocking set', async () => {
+  const { BLOCKING_REVIEW_ASSOCIATIONS } = await import('./merge-approval-verdict.mjs');
+  assert.deepEqual([...CONTEST_ASSOCIATIONS], ['OWNER', 'MEMBER', 'COLLABORATOR']);
+  assert.deepEqual([...CONTEST_ASSOCIATIONS], [...BLOCKING_REVIEW_ASSOCIATIONS]);
+  assert.ok(Object.isFrozen(CONTEST_ASSOCIATIONS));
+});
+
+test('t/1725 (2): a comment or review from a stranger (NONE, CONTRIBUTOR, FIRST_TIMER, FIRST_TIME_CONTRIBUTOR, MANNEQUIN, or no association at all) does NOT contest; OWNER, MEMBER and COLLABORATOR do', () => {
+  const a = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
+  // 'MISSING' is replaced by an item with NO authorAssociation key at all (a default parameter would turn undefined into COLLABORATOR)
+  const noKey = (o) => { const { authorAssociation, ...rest } = o; return rest; };
+  for (const assoc of ['NONE', 'CONTRIBUTOR', 'FIRST_TIMER', 'FIRST_TIME_CONTRIBUTOR', 'MANNEQUIN', null, '', 'collaborator', 'MISSING']) {
+    const fix = (o) => (assoc === 'MISSING' ? noKey(o) : o);
+    assert.equal(contestedX([a], [fix(cmt('stranger', 'holding', 10, assoc))]).contested, false, 'comment, association ' + String(assoc));
+    assert.equal(contestedX([a, fix(rvw('CHANGES_REQUESTED', 'stranger', 'no', 10, HEADX, assoc))], []).contested, false, 'change request, association ' + String(assoc));
+    assert.equal(contestedX([a, fix(rvw('COMMENTED', 'stranger', 'hm', 10, HEADX, assoc))], []).contested, false, 'COMMENTED review, association ' + String(assoc));
+  }
+  for (const assoc of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+    assert.equal(contestedX([a], [cmt('teammate', 'holding', 10, assoc)]).contested, true, 'comment, ' + assoc);
+    assert.equal(contestedX([a, rvw('CHANGES_REQUESTED', 'teammate', 'no', 10, HEADX, assoc)], []).contested, true, 'change request, ' + assoc);
+    assert.equal(contestedX([a, rvw('DISMISSED', 'teammate', '', 10, HEADX, assoc)], []).contested, true, 'dismissal, ' + assoc);
+  }
+  // the reviewer App contests by its login, whatever association GitHub reports for it
+  assert.equal(contestedX([a], [cmt(APPR, 'Holding: staging', 10, 'NONE')]).contested, true);
+  assert.equal(contestedX([a, noKey(rvw('COMMENTED', APPR, 'Holding: staging', 10))], []).contested, true);
+});
+
+test('t/1725 (2): pr-facts carries author_association into roleReview comments and reviews (as authorAssociation)', async () => {
+  const { fetchPrFacts } = await import('./pr-facts.mjs');
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  const real = stubGh([fx]).gh;
+  const gh = (args) => {
+    const line = args.join(' ');
+    if (/issues\/\d+\/comments/.test(line)) return JSON.stringify(JSON.parse(real(args)).map((c) => ({ ...c, author_association: 'MEMBER' })));
+    if (/pulls\/\d+\/reviews/.test(line)) return JSON.stringify(JSON.parse(real(args)).map((r) => ({ ...r, author_association: 'COLLABORATOR' })));
+    return real(args);
+  };
+  const r = await fetchPrFacts(REPO, fx.meta.pr, { gh, sleep: async () => {} });
+  assert.equal(r.ok, true);
+  assert.ok(r.facts.roleReview.comments.length > 0 && r.facts.roleReview.comments.every((c) => c.authorAssociation === 'MEMBER'));
+  assert.ok(r.facts.roleReview.reviews.length > 0 && r.facts.roleReview.reviews.every((x) => x.authorAssociation === 'COLLABORATOR'));
+});
+
+test('t/1725 (1): an approval with a missing or unparsable submittedAt contests NOTHING (no quiet suppression) and says so; before, it read as the year 2000 or NaN', () => {
+  for (const bad of [undefined, null, '', 'not a date', '2026-13-45T99:99:99Z', 0, {}]) {
+    const a = { ...rvw('APPROVED', APPR, 'Approved (Security): ok', 0), submittedAt: bad };
+    const r = contestedX([a], [cmt('teammate', 'holding', 10)]);
+    assert.equal(r.contested, false, 'bad approval time ' + JSON.stringify(bad));
+    assert.match(r.unparsable.join(' '), /approval at the head has no usable submittedAt/);
+  }
+  const ok = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
+  const bad = { ...rvw('APPROVED', APPR, 'Approved (Quality): ok', 0), submittedAt: 'nope' };
+  assert.equal(contestedX([ok, bad], [cmt('teammate', 'holding', 10)]).contested, false, 'one unusable approval time among two: still no suppression');
+});
+
+test('t/1725 (1): a comment or review with no usable time cannot be placed after the approval: it does not contest and is NAMED (never a silent pass, never year 2000)', () => {
+  const a = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
+  for (const bad of [undefined, null, '', 'garbage']) {
+    const r = contestedX([a], [{ login: 'teammate', body: 'holding', createdAt: bad, updatedAt: bad, authorAssociation: 'MEMBER' }]);
+    assert.equal(r.contested, false, 'comment time ' + JSON.stringify(bad));
+    assert.match(r.unparsable.join(' '), /a comment by teammate has no usable time/);
+    const rr = contestedX([a, { ...rvw('CHANGES_REQUESTED', 'teammate', 'no', 10), submittedAt: bad }], []);
+    assert.equal(rr.contested, false, 'review time ' + JSON.stringify(bad));
+    assert.match(rr.unparsable.join(' '), /a review by teammate has no usable submittedAt/);
+  }
+  // an edited comment's updatedAt wins; a missing updatedAt falls back to createdAt (not to a note)
+  const fall = contestedX([a], [{ login: 'teammate', body: 'holding', createdAt: tmin(10), updatedAt: undefined, authorAssociation: 'MEMBER' }]);
+  assert.equal(fall.contested, true);
+  assert.deepEqual(fall.unparsable, []);
+  // a review at an older head with a bad time is not about this head: no note
+  assert.deepEqual(contestedX([a, { ...rvw('CHANGES_REQUESTED', 'teammate', 'no', 10, 'f'.repeat(40)), submittedAt: 'x' }], []).unparsable, []);
+});
+
+test('t/1725 (1): decideActions returns the unparsable notes, the ready ping still goes out (no suppression), and run() logs each as a WARN', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const { owner, infra, gateFile, ...result } = it;
+  const head = result.meta.headSha;
+  const mk = () => {
+    const c = structuredClone(result);
+    c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => (r.state === 'APPROVED' ? { ...r, submittedAt: 'garbage' } : r));
+    c.facts.roleReview.comments = [{ login: 'teammate', body: 'wait', createdAt: new Date(T6196).toISOString(), updatedAt: new Date(T6196).toISOString(), authorAssociation: 'MEMBER' }];
+    return { ...c, owner, infra, gateFile };
+  };
+  const d = decideActions([mk()], EMPTY(), T6196, { actClasses: new Set(), dryRun: false });
+  assert.ok(Array.isArray(d.notes));
+  assert.ok(d.notes.some((n) => n.pr === result.number && /approval at the head has no usable submittedAt/.test(n.note)), JSON.stringify(d.notes));
+  const t = tmpEnv(); const s = spy();
+  try {
+    const f = async () => ({ results: [mk()], calls: { total: 1 } });
+    await run(base(t, { sendPings: false }), deps(s, { facts: f }));
+    assert.ok(s.lines.some((l) => /^WARN: #\d+ contested-after-approval: an approval at the head has no usable submittedAt/.test(l)), s.lines.join('\n'));
+  } finally { t.done(); }
 });
