@@ -25,7 +25,7 @@ From turns S26, S36
                           Open entity    Edit    Close
 ```
 
-- **Row:** one link whose visible text is `More info: {label} ↗`, where `{label}` is the ref's own label verbatim (`Wikipedia`, `Wikidata`, or whatever the registry gives). The whole phrase is the link, so the target is the full phrase, not just the label. `--text-sm`, `--link-text` (the link token; not `--focus-ring`), underlined. The `↗` is a decorative glyph (`aria-hidden`) in the same colour.
+- **Row:** one link whose visible text is `More info: {label} ↗`, where `{label}` is the ref's own label verbatim (`Wikipedia`, `Wikidata`, or whatever the registry gives). The whole phrase is the link, so the target is the full phrase, not just the label. `--text-sm`, `--accent-text` (the link token as built; not `--link-text`, not `--focus-ring`), underlined. The `↗` is a decorative glyph (`aria-hidden`) in the same colour.
 - **Which ref:** exactly one, the one `moreInfoRef(entity)` returns. The card never lists several; the full list is in the entity detail (§2).
 - **Nothing to show:** if `moreInfoRef` returns nothing (no refs, or none with a valid http or https url), the row is not rendered: no placeholder, no empty line, no gap. The card is as today.
 - **Label rule:** the label is shown as stored. A label longer than 28 characters is cut with an ellipsis on screen (`text-overflow` on an inline-block, the full text in the accessible name); a missing label can't happen (the validator requires one) but if it does, the row shows `More info ↗` with the hostname in the accessible name.
@@ -43,7 +43,7 @@ From turns S26, S36
 - The same single link row sits **directly under the description** (the hero), above the existing References section.
 - The **References** section keeps listing every `external_refs` entry (favicon, label, domain, `↗`, via `ExternalLinkRow`), including the one the More info link shows. The duplication is deliberate: the link under the description is the quick path, References is the full list.
 - No References section and no link when there are no refs (as today).
-- The provenance chip and the AI note (§3) show in the detail too, above the description: today the detail shows the description with no provenance cue.
+- The provenance chip and the AI note (§3) show in the detail too (as built, accepted t/1695): the chip sits beside the status pill, and the AI note sits directly under the description. Today the detail shows the description with no provenance cue.
 
 ## 3. Marking an AI-drafted description
 
