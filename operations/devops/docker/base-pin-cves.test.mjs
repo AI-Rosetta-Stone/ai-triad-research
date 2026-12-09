@@ -314,6 +314,8 @@ for (const [file, imageName, artifact] of [['container.yml', 'taxonomy-editor', 
     const upload = step(yml, /^Upload full Trivy report artifact \(t\/1733\)$/);
     assert.match(upload.body, new RegExp(`name: ${artifact}$`, 'm'));
     assert.match(upload.body, /retention-days: 30/);
+    // Every new reporting step is non-blocking, the upload too (SO on #6481): a red upload would fail the job.
+    for (const st of [fullStep, summary, upload]) assert.match(st.body, /^ +continue-on-error: true/m, `${st.name} is continue-on-error`);
     assert.match(upload.body, /path: trivy-full\.json/);
     const order = steps(yml).map((x) => x.name);
     assert.ok(order.indexOf(report.name) < order.indexOf(fullStep.name) && order.indexOf(fullStep.name) < order.indexOf(summary.name) && order.indexOf(summary.name) < order.indexOf(upload.name));
@@ -333,6 +335,7 @@ test('t/1733: container.yml: the full report is written BEFORE the blocking gate
   assert.match(fetch, /path: ci-tools/);
   assert.match(fetch, /sparse-checkout: operations\/devops\/docker\/trivy-report-summary\.mjs/);
   assert.match(fetch, /persist-credentials: false/);
+  assert.match(fetch, /^ +continue-on-error: true/m, 'the script fetch is non-blocking too');
   assert.match(step(yml, /^Unfixed count per image/).body, /node ci-tools\/operations\/devops\/docker\/trivy-report-summary\.mjs/);
   const gate = step(yml, /^Trivy blocking gate/).body;
   assert.match(gate, /^ +ignore-unfixed: true$/m, 'an option line, not a comment');
