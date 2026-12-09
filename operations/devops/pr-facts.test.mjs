@@ -343,7 +343,7 @@ test('t/1495 (Security p/275#56): a credential on the FIRST stderr line is shown
 });
 
 test('t/1495 (Security p/275#56): a very long stderr line does not stall whyOf (each line is cut at 2000 characters before the regexes run)', () => {
-  const e = Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: ' + '404 '.repeat(200000) + '\n', status: 1 });
+  const e = Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: first line\n' + '404 '.repeat(200000) + '\n', status: 1 });   // the long line is the SECOND one: SIGNAL_RE runs only on lines after the first
   const t0 = Date.now();
   const w = whyOf(e);
   assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
