@@ -53,6 +53,7 @@ import { log } from '../logger.js';
 import { getChatReplyParseCounts } from './chatReplyParseCheck.js';
 import { LLMS_TXT } from '../llmsTxt.js';
 import { getLastEventLoopSample } from '../eventLoopMonitor.js';
+import { readHeapGauge } from '../heapGauge.js';
 import { findUnreachableAllowlistEntries } from '../identityAllowlistCheck.js';
 import { getReadOnlyPrincipalEntries } from '../readOnlyGuard.js';
 import { getNodeSourceIndexStatus } from '../storage/nodeSourceIndex.js';
@@ -274,6 +275,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
       json(res, {
         status: 'ok', buildSha: process.env.BUILD_SHA ?? null,
         ai: { geminiKeyConfigured: geminiReady, freeTierKeyPoolSize: freeKeyPoolSize },
+        heap: readHeapGauge(), // t/1715: used-heap share of the V8 cap (a number, public like eventLoopLagMs; WARN at 80 % on the monitor tick)
         eventLoopLagMs: getLastEventLoopSample()?.maxMs ?? null, identityAllowlistUnreachable, nodeSourceIndexComplete, nodeSourceIndexEmpty, nodeSourceIndexEntryCount,
         githubRateLimitRemaining, githubRateLimitResetsAt, githubRateLimitObservedAt, githubCircuitOpen, entityRegistryDegraded, organizationsRegistryDegraded,
         freePoolBudget: freePoolBudgetHealth(),

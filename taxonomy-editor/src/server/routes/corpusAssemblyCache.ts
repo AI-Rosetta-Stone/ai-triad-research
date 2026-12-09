@@ -57,6 +57,18 @@ function synthVectorsForAssembly(
   return out;
 }
 
+// t/1715: the synthetic-vector load is the heavy step of an assemble (measured: 135 MB retained, 168 MB peak per load; three
+// concurrent loads about 570 MB peak) and it reads ALL three povs' files whichever pov is being assembled. Three povs assembling at
+// once (three guest debates, or one debate's first relevance calls) each started their own full load. One shared promise while a load
+// is running means they share one copy; it is dropped when the load ends, so nothing is held beyond the per-pov memo.
+let synthLoadInFlight: Promise<Record<string, { pov: string; vectors: number[][] }> | null> | null = null;
+function loadSyntheticOnce(): ReturnType<typeof fileIO.loadSyntheticEmbeddings> {
+  if (!synthLoadInFlight) {
+    synthLoadInFlight = fileIO.loadSyntheticEmbeddings().finally(() => { synthLoadInFlight = null; });
+  }
+  return synthLoadInFlight;
+}
+
 // Per-pov process-lifetime memo (≤3 entries: accelerationist/safetyist/skeptic). The main corpus is
 // immutable at runtime, so an entry is never invalidated. In-flight de-dup: a second concurrent caller
 // for the same pov awaits the same promise instead of assembling twice.
@@ -91,7 +103,7 @@ async function assemble(pov: string): Promise<AssembledCorpus> {
   const povNodes = allPovNodes.filter(n => !isSuperseded(n.id));
   const situationNodes = allSituationNodes.filter(n => !isSuperseded(n.id));
   // loadSyntheticEmbeddings already reads with { ref: 'main' } internally (fileIO).
-  const synth = synthVectorsForAssembly(await fileIO.loadSyntheticEmbeddings());
+  const synth = synthVectorsForAssembly(await loadSyntheticOnce());
   const { nodeEmbeddings, allNodeIds } = await assembleNodeEmbeddings(pov, povNodes, situationNodes, corpusEmbed, synth);
   return { nodeEmbeddings, allNodeIds, povNodes, situationNodes };
 }
@@ -99,4 +111,5 @@ async function assemble(pov: string): Promise<AssembledCorpus> {
 /** Test-only: drop the memo so a test can re-assemble with fresh mocks. */
 export function __resetCorpusCacheForTest(): void {
   cache.clear();
+  synthLoadInFlight = null;
 }

@@ -22,6 +22,7 @@ import { getGlobalRecorder, setGlobalRecorder } from '../../../lib/flight-record
 import { warmup as warmupEmbeddings } from '../../../lib/embeddings/onnxEmbedding.js';
 import { prewarmEmbeddingsCache, getEmbeddingsCacheStatus } from './ai/aiBackends.js';
 import { startEventLoopMonitor } from './eventLoopMonitor.js';
+import { trackRequest, endRequest, slowRequestHeap } from './inflightRequests.js';
 import { startEmbedQueueDepthMonitor } from './embedQueueDepthMonitor.js';
 import { startGroundingSweep } from './groundingSweepScheduler.js';
 import { enforceReadOnlyGuard, getReadOnlyPrincipalEntries } from './readOnlyGuard.js';
@@ -605,8 +606,24 @@ async function handleRequestInner(
 // auth-gate extraction (p/135#8-9): exact `===` matches stay exact, `.startsWith`
 // prefixes stay prefixes — never promote one to the other.
 
+/** t/1715: register the request in the in-flight table (the heap WARN names the oldest) and, when a request ran past SLOW_REQUEST_MS, log its heap delta as it ends. */
+function trackInflight(req: http.IncomingMessage, res: http.ServerResponse, requestId: string): void {
+  const urlPath = req.url?.split('?')[0] || '';
+  if (urlPath.startsWith('/assets/') || urlPath === '/health' || urlPath === '/healthz') return;
+  const method = req.method ?? '';
+  trackRequest(requestId, method, urlPath, process.memoryUsage().heapUsed);
+  const done = (): void => {
+    const entry = endRequest(requestId);
+    const slow = entry ? slowRequestHeap(Date.now() - entry.startedAt, entry.heapAtStartMb, process.memoryUsage().heapUsed) : null;
+    if (entry && slow) log.server.warn({ component: 'heap', requestId, method, path: urlPath, duration_ms: Date.now() - entry.startedAt, heap_start_mb: slow.heapAtStartMb, heap_end_mb: slow.heapAtEndMb, heap_delta_mb: slow.deltaMb }, 'slow request heap delta');
+  };
+  res.once('finish', done);
+  res.once('close', done);
+}
+
 /** Request-completion logging: registers the res.on('finish') handler (t/1022 anomaly warn). */
 function logRequestCompletionOnFinish(req: http.IncomingMessage, res: http.ServerResponse, requestId: string, requestStart: number): void {
+  trackInflight(req, res, requestId);
   // Log request completion when response finishes
   res.on('finish', () => {
     const duration = Date.now() - requestStart;
@@ -620,6 +637,7 @@ function logRequestCompletionOnFinish(req: http.IncomingMessage, res: http.Serve
         path: urlPath,
         status: res.statusCode,
         duration_ms: duration,
+        heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576), // t/1715: a heap series per request, so the next growth can be placed on a route
       }, 'Request completed');
       // t/1022: a 404 on /api/*/assets/*.js means index.html was served for an API
       // path (service-worker navigateFallback or SPA catch-all) — this should never

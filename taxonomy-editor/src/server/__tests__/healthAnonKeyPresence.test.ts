@@ -110,3 +110,15 @@ describe('t/516: AUTH_DISABLED single-operator mode on /health', () => {
     expect(body.ai).toMatchObject({ geminiKeyConfigured: true });
   });
 });
+
+// t/1715: the heap gauge is on the public /health (a number only, like eventLoopLagMs), for the unauthenticated alert and the deploy smoke.
+describe('t/1715: GET /health heap gauge', () => {
+  it('an anonymous probe sees heap { usedMb, limitMb, ratio } with a sane share', async () => {
+    const body = await probe(ANON);
+    const heap = body.heap as { usedMb: number; limitMb: number; ratio: number };
+    expect(heap.limitMb).toBeGreaterThan(0);
+    expect(heap.usedMb).toBeGreaterThan(0);
+    expect(heap.ratio).toBeGreaterThan(0);
+    expect(heap.ratio).toBeLessThan(1);
+  });
+});
