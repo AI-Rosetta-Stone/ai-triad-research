@@ -7,10 +7,11 @@
  * setCommunityDebateGlossary, via communityGlossaryApplyRun.ts. THEY WRITE prod blobs (apply, unless --dry-run; rollback always):
  * only on the PI's and the Tech Lead's go for that environment.
  *   apply --account-url URL --apply-file F --prior-dir D [--dry-run]   F: JSON array of { id, transcriptSha, glossary, source }
- *   rollback --account-url URL --results D/apply-records.json --prior-dir D
+ *   rollback --account-url URL --results D/apply-records.json --prior-dir D [--dry-run]   --dry-run only reads: lists would_restore etc. per item
  * D and the results file must be OUTSIDE every git repo (refused otherwise) and not temp (apply refuses); stdout is counts and
- * community ids only; exit code 2 when an apply stopped early or a rollback left an item unrestored.
- * Both modes need --confirm <storage account name> matching --account-url; apply refuses a prior dir that already holds apply-records.json.
+ * community ids only; exit code 2 when an apply stopped early, a written item is not shown by the public read (publicUnverified > 0),
+ * or a rollback left an item unrestored. A rollback item skipped_changed_since or skipped_missing was NOT restored but exits 0: read the id list.
+ * Both modes need --confirm <storage account name> matching --account-url; apply refuses a prior dir that already holds apply-records.json or *.prior.json (use a new empty one per apply).
  *
  *   cd taxonomy-editor
  *   npx tsx src/server/community/communityGlossaryBackfillCli.ts plan --account-url https://<account>.blob.core.windows.net --out plan.json
@@ -32,7 +33,7 @@ import { userContentContainer } from '../storage/userContentContainer.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { makeArgs } from './communityCleanupCliArgs.js';
 import { planCommunityGlossary, readRawCommunityDebates } from './communityGlossaryWrite.js';
-import { insideAGitRepo, runApply, runRollback, assertConfirmed } from './communityGlossaryApplyRun.js';
+import { insideAGitRepo, runApply, runRollback, assertConfirmed, exitCodeFor } from './communityGlossaryApplyRun.js';
 
 function readIds(file: string): string[] {
   const text = fs.readFileSync(file, 'utf8').trim();
@@ -85,9 +86,9 @@ async function main(): Promise<void> {
     assertConfirmed(need('account-url'), arg('confirm'));
     const summary = mode === 'apply'
       ? await runApply(backend, { applyFile: need('apply-file'), priorDir: need('prior-dir'), dryRun: process.argv.includes('--dry-run') })
-      : await runRollback(backend, { resultsFile: need('results'), priorDir: need('prior-dir') });
+      : await runRollback(backend, { resultsFile: need('results'), priorDir: need('prior-dir'), dryRun: process.argv.includes('--dry-run') });
     console.log(JSON.stringify(summary, null, 2));
-    if (summary.stopped || summary.failed) process.exitCode = 2;
+    process.exitCode = exitCodeFor(summary);
     return;
   }
   await runPlan(backend);

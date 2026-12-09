@@ -23,7 +23,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { transcriptSha } from '../community/communityGlossaryWrite.js';
-import { parseApplyFile, runApply, runRollback, insideAGitRepo, assertConfirmed, accountNameOf } from '../community/communityGlossaryApplyRun.js';
+import { parseApplyFile, runApply, runRollback, insideAGitRepo, assertConfirmed, accountNameOf, exitCodeFor } from '../community/communityGlossaryApplyRun.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
 const DIR = '/data/community/debates';
@@ -223,5 +223,58 @@ describe('t/1654: --confirm <storage account name>', () => {
   });
   it('refuses when the account URL has no usable name, even with a matching-looking confirm', () => {
     expect(() => assertConfirmed('not a url', '')).toThrow(/--confirm/);
+  });
+});
+
+describe('t/1654 follow-up: leftovers in the prior dir, and the exit code', () => {
+  it('apply refuses a prior dir that holds a *.prior.json left by a run that crashed before its first record', async () => {
+    seed('c1');
+    fs.mkdirSync(path.join(work, 'prior'));
+    fs.writeFileSync(path.join(work, 'prior', 'c9.prior.json'), '{}');
+    await expect(runApply(backend, opts(writeJson('a.json', [entry('c1')])))).rejects.toThrow(/prior\.json|already holds/);
+    expect(ctl.writes).toBe(0);
+  });
+
+  it('apply accepts an existing EMPTY prior dir and an unrelated file in it', async () => {
+    seed('c1');
+    fs.mkdirSync(path.join(work, 'prior'));
+    fs.writeFileSync(path.join(work, 'prior', 'notes.txt'), 'x');
+    expect((await runApply(backend, opts(writeJson('a.json', [entry('c1')])))).counts).toEqual({ written: 1 });
+  });
+
+  it.each([
+    ['clean apply', { counts: {}, ids: {}, stopped: false, publicUnverified: 0 }, 0],
+    ['stopped apply', { counts: {}, ids: {}, stopped: true }, 2],
+    ['a written item the public read does not show', { counts: {}, ids: {}, stopped: false, publicUnverified: 1 }, 2],
+    ['unrestored rollback', { counts: {}, ids: {}, failed: true }, 2],
+    ['clean rollback', { counts: {}, ids: {}, failed: false }, 0],
+  ])('exit code for %s', (_n, summary, code) => {
+    expect(exitCodeFor(summary as never)).toBe(code);
+  });
+});
+
+describe('t/1654: rollback --dry-run (Debate Engine #6385)', () => {
+  const rb = (b: StorageBackend, dryRun: boolean) => runRollback(b, { resultsFile: path.join(work, 'prior', 'apply-records.json'), priorDir: path.join(work, 'prior'), dir: DIR, dryRun });
+
+  it('lists what would be restored and writes nothing', async () => {
+    seed('c1');
+    await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    const applied = files.get(itemPath('c1'));
+    const writes = ctl.writes;
+    const r = await rb(backend, true);
+    expect(r).toMatchObject({ counts: { would_restore: 1 }, ids: { would_restore: ['c1'] }, failed: false });
+    expect(ctl.writes).toBe(writes);
+    expect(files.get(itemPath('c1'))).toBe(applied);
+  });
+
+  it('reports an item changed since the apply, and one whose read fails counts as failed (exit 2)', async () => {
+    seed('c1');
+    await runApply(backend, opts(writeJson('a.json', [entry('c1')])));
+    files.set(itemPath('c1'), JSON.stringify({ ...JSON.parse(files.get(itemPath('c1'))!), title: 'later' }, null, 2));
+    expect((await rb(backend, true)).counts).toEqual({ skipped_changed_since: 1 });
+    const broken = { ...backend, readFileWithVersion: async () => { throw new Error('boom'); } } as unknown as StorageBackend;
+    const bad = await rb(broken, true);
+    expect(bad).toMatchObject({ failed: true, counts: { read_failed: 1 } });
+    expect(exitCodeFor(bad)).toBe(2);
   });
 });
