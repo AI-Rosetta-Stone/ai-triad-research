@@ -196,6 +196,10 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             if ($global:RelFake.OnSleep) { & $global:RelFake.OnSleep }
         }
         Mock Write-ReleaseProgressRecord -ModuleName AITriad { }
+        # t/1727: the tickets app. By default every t/N#M names a fresh production go on the release sha written by the Tech Lead; the go-comment tests override it.
+        $global:RelTl = 'ad4e628f-977f-474e-ae78-f0600f1b1066'
+        $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(1..99 | ForEach-Object { @{ id = "$($Arguments.id)#$_"; kind = 'comment'; author = @{ id = $global:RelTl }; body = "$($Arguments.id)#$_ production go $($global:RelSha), approved by TL (PI delegation D-92)"; createdAt = $global:RelFake.Now.AddHours(-1).ToString('o') } }) } }
+        Mock Invoke-ReleaseTicketsApp -ModuleName AITriad { (& $global:RelTickets $Arguments) | ConvertTo-Json -Depth 8 | ConvertFrom-Json }      # objects, as the real app's parsed JSON
         $script:TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "relflow-$([guid]::NewGuid())"
         $null = New-Item -ItemType Directory -Path $script:TmpDir
         $global:RelTmp = $script:TmpDir
@@ -1208,6 +1212,65 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $($global:RelSha.Substring(0, 12))" } | Should -Throw '*does not name a full 40-character SHA*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelOld)" } | Should -Throw '*never carries over*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go $($global:RelOld) and $($global:RelSha)" } | Should -Throw '*never carries over*'
+            }
+        }
+        Context 'the production go comment is verified through the tickets app (t/1727)' {
+            BeforeEach { $global:RelGo = "t/1727#5 production go $($global:RelSha)" }
+            It 'a valid go (Tech Lead, same sha, production, fresh) passes and the log names ids only' {
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Not -Throw }
+                Should -Invoke Write-ReleaseLog -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $EventName -eq 'go-verified' -and $Detail -match 't/1727#5' -and $Detail -match $global:RelTl -and $Detail -notmatch 'approved by TL' }
+            }
+            It 'a go_ref that is not t/N#M first is refused (nothing to read)' {
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelSha)" } | Should -Throw '*no comment to verify*' }
+            }
+            It 'a missing comment is refused' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @() } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*does not exist*' }
+            }
+            It 'a comment by someone other than the Tech Lead is refused' {
+                $global:RelTl = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af'
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af' }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not by the Tech Lead*' }
+            }
+            It 'a comment that names a different sha is refused, and so is one that names the right sha plus another' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelOld)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*does not name the release sha*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha) and $($global:RelOld)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*another full sha*' }
+            }
+            It 'a stale comment (older than the window) is refused, a fresh one inside a narrower window too' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(-25).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*h old*' }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours 48 } | Should -Not -Throw }
+            }
+            It 'a comment that is not for production is refused' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "staging go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not a go for production*' }
+            }
+            It 'the go_ref sha differs from the dispatched sha: refused before the tickets app is asked' {
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/1727#5 production go $($global:RelOld)" } | Should -Throw '*does not name exactly the release sha*' }
+                Should -Invoke Invoke-ReleaseTicketsApp -ModuleName AITriad -Times 0 -Exactly
+            }
+            It 'an unreachable tickets app is a refusal, never a skip (and the policy author list is the config, not a literal)' {
+                $global:RelTickets = { param($Arguments) throw 'connection refused' }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*never accepted*' }
+                (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Data' 'release-policy.json') | ConvertFrom-Json).goAuthorCollaboratorIds | Should -Contain 'ad4e628f-977f-474e-ae78-f0600f1b1066'
+                (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'TaxEditorRelease' 'Release.Production.ps1')) | Should -Not -Match 'ad4e628f'
+            }
+            It 'the production step refuses at the dispatch when the verification fails: nothing is dispatched, there is no skip' {
+                $global:RelTickets = { param($Arguments) throw 'connection refused' }
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'workflow run'; Do = { throw 'a dispatch happened' } })
+                InModuleScope AITriad {
+                    $st = @{}
+                    { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st -GoRef $global:RelGo } | Should -Throw '*never accepted*'
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'gh' -and $_.Args -match 'workflow run' }).Count | Should -Be 0
+            }
+            It 'there is no override: the cmdlet has -GoMaxAgeHours (default 24) and no switch that skips the check' {
+                $p = (Get-Command Deploy-TaxEditorRelease).Parameters
+                $p.ContainsKey('GoMaxAgeHours') | Should -BeTrue
+                @($p.Keys | Where-Object { $_ -match 'SkipGo|NoGo|NoVerify|SkipVerif|IgnoreGo' }).Count | Should -Be 0
             }
         }
         It '-BudgetScale is refused with -Target Production (and still works for staging)' {
