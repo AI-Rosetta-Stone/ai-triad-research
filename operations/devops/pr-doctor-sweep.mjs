@@ -4,15 +4,16 @@
 // t/1498 (PR doctor 2/3, design t/1495#2, Security t/1495#5): the runner. Reads every open PR (pr-facts.mjs), decides (pr-doctor-decide.mjs, pure),
 // and carries out only what the mode allows. The 30-minute Windows task that runs it is t/1499 and is NOT registered by this change.
 //
-//   node operations/devops/pr-doctor-sweep.mjs [--dry-run] [--send-pings] [--act-classes=enqueue,rerun] [--repo owner/repo]
+//   node operations/devops/pr-doctor-sweep.mjs [--dry-run] [--send-pings] [--act-classes=rerun] [--repo owner/repo]
 //        [--ledger <path>] [--log <path>] [--init-ledger] [--app-token-env NAME] [--daemon http://127.0.0.1:7420]
 //
 // MODES. Default (no flag) is a dry run: nothing is sent, commented or changed; every would-be action is logged. `--send-pings` sends the ping
-// classes (d, e, f) through the local Interweave chat. An ACTING class (`enqueue`, `rerun`) runs ONLY when named in `--act-classes` (the TL's go,
-// per class); otherwise it is logged as `would act`. `--dry-run` overrides both flags (nothing happens).
+// classes (d, e, f) through the local Interweave chat. The one ACTING class left (`rerun`) runs ONLY when named in `--act-classes` (the TL's go);
+// otherwise it is logged as `would act`. `enqueue` is NOT a class any more (t/1611, TL ruling t/1495#11): approved-green-not-queued is a ping to the author and the TL.
+// `--act-classes=enqueue` is accepted and IGNORED with a WARN line, so an old command line keeps running without enqueuing anything. `--dry-run` overrides both flags (nothing happens).
 // TOKENS (Security (1)): reads and comments use the reviewer-App token named by `--app-token-env` (the env var must be set by the caller; this file
-// never prints its value; makeGh reads it once and then DELETES it from process.env, so no child process (enqueue-pr.mjs, the user's gh) inherits it,
-// t/1503 C). Only `gh run rerun --failed` and enqueue-pr.mjs use the signed-in user's gh. With no App token the sweep falls
+// never prints its value; makeGh reads it once and then DELETES it from process.env, so no child process (the user's gh) inherits it,
+// t/1503 C). Only `gh run rerun --failed` uses the signed-in user's gh. With no App token the sweep falls
 // back to the user's gh for reads and comments and WARNs in the log (the fallback Security accepted). The log says which token each kind used.
 // LEDGER (Security (5)): %LOCALAPPDATA%/aitriad/pr-doctor.json, keyed (PR, head, class, action); a failed send or action is not recorded. It is
 // NOT trusted input: missing (without --init-ledger), unparsable or the wrong shape makes the sweep act on NOTHING and ping the DevOps Lead.
@@ -26,7 +27,7 @@ import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { checkBudget, readRateLimit, refusalError } from './gh-budget.mjs';
 import { sweepFacts, DEFAULT_REPO } from './pr-facts.mjs';
-import { isGateFile } from './gate-file-change.mjs';
+import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
 import {
@@ -39,7 +40,7 @@ export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
 export const DEFAULT_LOG = () => path.join(appData(), 'pr-doctor.log');
 
 export function parseArgs(argv) {
-  const o = { dryRun: false, sendPings: false, actClasses: new Set(), repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
+  const o = { dryRun: false, sendPings: false, actClasses: new Set(), ignoredActClasses: [], repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
   const bad = [];
   for (const a of argv) {
     let m;
@@ -47,7 +48,7 @@ export function parseArgs(argv) {
     else if (a === '--send-pings') o.sendPings = true;
     else if (a === '--init-ledger') o.initLedger = true;
     else if ((m = /^--act-classes=(.*)$/.exec(a))) {
-      for (const c of m[1].split(',').map((s) => s.trim()).filter(Boolean)) { if (ACTING_CLASSES.includes(c)) o.actClasses.add(c); else bad.push(`--act-classes: unknown class ${JSON.stringify(c)} (acting classes: ${ACTING_CLASSES.join(', ')})`); }
+      for (const c of m[1].split(',').map((s) => s.trim()).filter(Boolean)) { if (ACTING_CLASSES.includes(c)) o.actClasses.add(c); else if (c === 'enqueue') o.ignoredActClasses.push(c); else bad.push(`--act-classes: unknown class ${JSON.stringify(c)} (acting classes: ${ACTING_CLASSES.join(', ')})`); }
     } else if ((m = /^--repo=([\w.-]+\/[\w.-]+)$/.exec(a))) o.repo = m[1];
     else if ((m = /^--ledger=(.+)$/.exec(a))) o.ledger = m[1];
     else if ((m = /^--log=(.+)$/.exec(a))) o.log = m[1];
@@ -99,13 +100,29 @@ const LOG_CLASS_RE = /^[a-z-]+$/;
 /** PURE. The one-line summary of a run for the log: counts and PR numbers only. */
 export function summaryLine({ nowMs, mode, scanned, classes, wanted, taken, errors, calls, tokens, valve, ledgerNote }) {
   const cls = Object.entries(classes).map(([c, n]) => `${LOG_CLASS_RE.test(c) ? c : 'other'}:${n}`).join(',') || 'none';
-  return `${new Date(nowMs).toISOString()} mode=${mode} scanned=${scanned} classes=${cls} wanted=${wanted} taken=${taken} errors=${errors} calls=${calls} tokens=[reads=${tokens.reads} comment=${tokens.comment} rerun=${tokens.rerun} enqueue=${tokens.enqueue}]${valve ? ` valve=HIT(${valve})` : ''}${ledgerNote ? ` ledger=${ledgerNote}` : ''}`;
+  return `${new Date(nowMs).toISOString()} mode=${mode} scanned=${scanned} classes=${cls} wanted=${wanted} taken=${taken} errors=${errors} calls=${calls} tokens=[reads=${tokens.reads} comment=${tokens.comment} rerun=${tokens.rerun}]${valve ? ` valve=HIT(${valve})` : ''}${ledgerNote ? ` ledger=${ledgerNote}` : ''}`;
 }
 
 /**
- * The run. `deps` (all optional, for tests): { ghRead, ghApp, ghUser, writer, appRun, facts, ownerOf, infraOf, dequeueReasonOf, now, budget, fsx, out }.
+ * The run. `deps` (all optional, for tests): { ghRead, ghApp, ghUser, writer, appRun, facts, ownerOf, infraOf, now, budget, fsx, out }.
  * Returns the exit code.
  */
+/**
+ * PURE (t/1611#4, #6359 false positive). Is there already a gate-change review on this head? Decided by gateFileChangeVerdict, the function enqueue-pr uses:
+ * a reviewer-App APPROVED review bound to the CURRENT head whose body starts `Approved (Tech Lead):` or `Approved (Security):`. Returns { has, role }.
+ * The package.json `scripts` arm of the verdict is not read here (no base/head file reads in the doctor); a miss only leaves the gate note on the ping.
+ */
+export function gateReviewAtHead(files, reviews, headSha) {
+  for (const r of reviews ?? []) {
+    const v = gateFileChangeVerdict({
+      files: { paths: files, expectedCount: files.length, listedCount: files.length }, headSha,
+      override: { review: { id: r.id ?? null, user: { login: r.login }, state: r.state, commit_id: r.commitId, body: r.body } },
+    });
+    if (v.reason === 'gate_files_overridden') return { has: true, role: v.role };
+  }
+  return { has: false, role: null };
+}
+
 export async function run(o, deps = {}) {
   const out = deps.out ?? ((l) => console.log(l));
   const fsx = deps.fsx ?? fs;
@@ -120,9 +137,10 @@ export async function run(o, deps = {}) {
   const logLines = [];
   const append = (line) => { logLines.push(line); out(line); };
   const flushLog = () => { try { fsx.mkdirSync(path.dirname(o.log), { recursive: true }); fsx.appendFileSync(o.log, `${logLines.join('\n')}\n`); } catch (e) { out(`WARN: could not append to ${o.log} (${String(e.message).split('\n')[0]})`); } };
-  const tokens = { ...(writer.tokens ?? { reads: appIsUser ? 'user' : 'app', comment: appIsUser ? 'user' : 'app', rerun: 'user', enqueue: 'user' }) };
+  const tokens = { ...(writer.tokens ?? { reads: appIsUser ? 'user' : 'app', comment: appIsUser ? 'user' : 'app', rerun: 'user' }) };
   if (appIsUser) append(`${new Date(nowMs).toISOString()} WARN: no reviewer-App token (${o.appTokenEnv ? `env ${o.appTokenEnv} is unset` : 'no --app-token-env'}); reads and comments use the user's gh (the fallback Security accepted, t/1495#5).`);
 
+  for (const c of o.ignoredActClasses ?? []) append(`${new Date(nowMs).toISOString()} WARN: --act-classes=${c} is ignored: ${c} is no longer an acting class (t/1611, TL ruling t/1495#11). An approved, green PR that is not queued is a PING to its author and the Tech Lead; nothing is enqueued by the doctor.`);
   const ping = async (to, template, a) => {
     if (o.dryRun || !o.sendPings) { append(`WOULD ping ${to} (${template}): #${a.pr ?? '-'} ${a.class ?? ''}`.trim()); return { ok: true, sent: false }; }
     if (to === SENDER) { append(`skip ping to the sender itself (${template}); chat refuses a send to yourself`); return { ok: true, sent: false }; }
@@ -167,7 +185,6 @@ export async function run(o, deps = {}) {
       return resolveOwner({ number: it.number, title: '', body: it.facts.body, branch: it.meta.headRef, author: it.meta.authorLogin ?? '', labels: it.facts.labels }, { ticketAssignee, fileOwners: null, known: knownRef.set });
     } catch { return { to: DEVOPS_LEAD, why: 'owner lookup failed', fallback: true }; }
   });
-  const dequeueReasonOf = deps.dequeueReasonOf ?? ((n) => readDequeueReason(n, o.repo, ghRead));
   for (const it of items.filter((x) => x.ok)) {
     const cls = it.blocker?.class;
     if (['merge-conflict', 'required-check-failed', 'changes-requested-stale', 'approved-not-armed', 'armed-not-queued'].includes(cls)) it.owner = await ownerOf(it);
@@ -175,8 +192,10 @@ export async function run(o, deps = {}) {
       const run1 = (it.facts.runs ?? []).find((r) => r.status === 'completed' && r.conclusion === 'failure');
       it.infra = run1 ? { [run1.id]: await infraOf(run1.id) } : {};
     }
-    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) it.gateFile = it.facts.files.some((f) => isGateFile(f));
-    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && ledger.keys[keyOf(it.number, it.meta.headSha, cls, 'enqueue')]) it.dequeueReason = await dequeueReasonOf(it.number);
+    if ((cls === 'approved-not-armed' || cls === 'armed-not-queued') && it.facts.files) {
+      it.gateFile = it.facts.files.some((f) => isGateFile(f));
+      if (it.gateFile) it.gateReview = gateReviewAtHead(it.facts.files, it.facts.roleReview?.reviews, it.meta.headSha);
+    }
   }
 
   // ---- decide, cap, carry out ----
@@ -193,10 +212,10 @@ export async function run(o, deps = {}) {
       continue;
     }
     if (a.mode !== 'act') { append(`WOULD ${a.action} ${tag} (${a.reason}) [would act: ${o.dryRun ? 'dry-run' : `${a.action} is not in --act-classes`}] token=${tokens[a.action]}`); continue; }
-    const call = a.action === 'enqueue' ? { kind: 'enqueue', pr: a.pr, expectedHead: a.head } : { kind: 'rerun', runId: a.runIds[0], path: (items.find((i) => i.number === a.pr).facts.runs.find((r) => r.id === a.runIds[0]) ?? {}).path };
+    const call = { kind: 'rerun', runId: a.runIds[0], path: (items.find((i) => i.number === a.pr).facts.runs.find((r) => r.id === a.runIds[0]) ?? {}).path };
     let r;
     try { r = writer.write(call); } catch (e) { r = { ok: false, reason: `NOT ALLOWED: ${e.message}` }; }
-    if (!r.ok) { errors += 1; if (a.action === 'rerun') attempted.push(a); append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})${r.headMoved ? '' : r.refused ? ' [enqueue-pr refused: final, not retried this head]' : ''}`); if (r.refused) done.push({ ...a, key: a.key }); continue; }
+    if (!r.ok) { errors += 1; if (a.action === 'rerun') attempted.push(a); append(`WARN: ${tag} failed (${String(r.reason).slice(0, 200)})`); continue; }
     done.push(a);
     append(`ACTED ${a.action} ${tag} token=${tokens[a.action]}`);
     const body = TEMPLATES[`comment-${a.action}`](a);
@@ -231,17 +250,6 @@ async function liveCollaborators(appRun) {
     if (members.some((c) => c.id === SENDER)) return new Set(members.filter((c) => !c.archived).map((c) => c.id));
   }
   throw new Error('the sender is in no local team');
-}
-
-/** GitHub's own reason for the last removal from the merge queue (an enum such as MERGE_CONFLICT), or undefined. Only an upper-case enum is returned, never free text. */
-export function readDequeueReason(number, repo, ghRead) {
-  try {
-    const [owner, name] = repo.split('/');
-    const q = 'query($owner:String!,$repo:String!,$number:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$number){timelineItems(last:5,itemTypes:[REMOVED_FROM_MERGE_QUEUE_EVENT]){nodes{... on RemovedFromMergeQueueEvent{reason}}}}}}';
-    const r = JSON.parse(ghRead(['api', 'graphql', '-f', `query=${q}`, '-F', `owner=${owner}`, '-F', `repo=${name}`, '-F', `number=${number}`]));
-    const reason = r?.data?.repository?.pullRequest?.timelineItems?.nodes?.filter(Boolean).at(-1)?.reason;
-    return /^[A-Z_]{2,40}$/.test(String(reason ?? '')) ? reason : undefined;
-  } catch { return undefined; }
 }
 
 const isCliEntry = process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url;

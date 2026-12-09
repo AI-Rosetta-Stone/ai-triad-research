@@ -17,13 +17,14 @@ import {
   decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
-import { createWriter, NotAllowed } from './pr-doctor-gh-write.mjs';
+import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
 import { execFileSync } from 'node:child_process';
-import { run, parseArgs, loadLedger, summaryLine, makeGh, infraSignatureOf } from './pr-doctor-sweep.mjs';
+import { run, parseArgs, loadLedger, summaryLine, makeGh, infraSignatureOf, gateReviewAtHead } from './pr-doctor-sweep.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const LEAD = COLLABORATORS['DevOps Lead'];
 const EMPTY = () => ({ version: 1, keys: {}, episodes: {}, days: {} });
+// 'enqueue' is not an acting class any more (t/1611): naming it here is the point of the tests below, which show it still only pings.
 const ACT_ALL = new Set(['enqueue', 'rerun']);
 
 /** Classify one fixture at `nowMs` (as the sweep does) and return the item decideActions reads. */
@@ -37,17 +38,21 @@ const T6196 = Date.parse('2026-12-07T06:27:30Z');
 const T6189 = Date.parse('2026-12-07T06:20:00Z');
 const T6185 = Date.parse('2026-12-07T01:31:20Z');
 const T6205 = Date.parse('2026-12-07T13:30:00Z');   // 2 h 12 min after the head went green: past the 2 h review wait
+const approvedPings = (r) => r.actions.filter((a) => a.template === 'ping-approved');
+const TL = COLLABORATORS['Tech Lead'];
 const decide = (items, ledger = EMPTY(), now = T6196, config = { actClasses: new Set(), dryRun: false }) => decideActions(items, ledger, now, config);
 
 // ---------------- replay of the four real cases (Lead t/1498#1) ----------------
 
-test('replay #6196 (approved, green, dropped from the queue): enqueue, pinned to the head; "would act" until the class is named', async () => {
+test('replay #6196 (approved, green, not queued): a PING to the owner AND the Tech Lead naming the head, never an enqueue, even with enqueue named as an acting class (t/1611)', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
-  const r = decide([it], EMPTY(), T6196, { actClasses: new Set(), dryRun: false });
-  assert.deepEqual(r.actions.map((a) => [a.action, a.mode]), [['enqueue', 'would-act']]);
-  assert.equal(r.actions[0].head, it.meta.headSha);
-  const act = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL, dryRun: false });
-  assert.equal(act.actions[0].mode, 'act');
+  for (const config of [{ actClasses: new Set(), dryRun: false }, { actClasses: ACT_ALL, dryRun: false }]) {
+    const r = decide([it], EMPTY(), T6196, config);
+    assert.deepEqual(r.actions.map((a) => [a.action, a.mode, a.acting, a.to, a.template]), [['ping', 'ping', false, 'owner-id', 'ping-approved'], ['ping', 'ping', false, TL, 'ping-approved']]);
+    assert.ok(r.actions.every((a) => a.head === it.meta.headSha));
+    assert.ok(!r.actions.some((a) => a.action === 'enqueue' || a.acting), 'nothing acts');
+    for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), new RegExp(`#6196 is approved, green, not queued at head \`${it.meta.headSha.slice(0, 7)}\``));
+  }
 });
 
 test('replay #6189 (CodeQL/ci queued 92 min): rerun once; after the re-run is in the ledger the next action is a ping to the DevOps Lead', async () => {
@@ -65,7 +70,7 @@ test('replay #6185 (approvals at an OLD head): NOT enqueued; the roles whose app
   const it = await itemOf('pr-6185-approvals-stale-after-push', T6185);
   assert.equal(it.blocker.class, 'approved-not-armed', 'the classifier alone would say enqueue it');
   const r = decide([it], EMPTY(), T6185, { actClasses: ACT_ALL });
-  assert.ok(!r.actions.some((a) => a.action === 'enqueue'), 'never enqueue on approvals from an older head');
+  assert.ok(!r.actions.some((a) => a.template === 'ping-approved'), 'never enqueue on approvals from an older head');
   const pinged = r.actions.filter((a) => a.action === 'ping').map((a) => a.to).sort();
   assert.deepEqual(pinged, [COLLABORATORS.Security, COLLABORATORS['Second Opinion']].sort());
   assert.deepEqual(staleApprovalRoles(it.facts.roleReview.reviews, it.meta.headSha), ['Second Opinion', 'Security']);
@@ -94,8 +99,8 @@ test('NEVER: a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueu
     assert.deepEqual(r.actions, [], label);
     assert.match(r.skipped[0].reason, /hold label/);
   }
-  const ok = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);   // failing arm: without the label it acts
-  assert.equal(decide([ok], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.length, 1);
+  const ok = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);   // failing arm: without the label it pings
+  assert.equal(approvedPings(decide([ok], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 2);
   const aged = await itemOf('pr-consult-hold-aged', Date.parse('2026-12-07T12:17:50Z'));
   assert.deepEqual(decide([aged]).actions, []);
 });
@@ -106,38 +111,64 @@ test('NEVER: a draft', async () => {
   assert.deepEqual(decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions, []);
 });
 
-test('NEVER act on an incident/* PR: it gets a ping to the DevOps Lead instead', async () => {
+test('an incident/* PR: nothing acts; the approved-green ping still goes to the owner and the TL, and an acting rerun on it becomes a ping to the DevOps Lead', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   it.meta.headRef = 'incident/t999-outage';
   const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, LEAD]]);
+  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, 'owner-id'], ['ping', false, TL]]);
+  const stuck = await itemOf('pr-6189-required-context-queued-90min', T6189);
+  stuck.meta.headRef = 'incident/t999-outage';
+  const s = decide([stuck], EMPTY(), T6189, { actClasses: ACT_ALL });
+  assert.deepEqual(s.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, LEAD]]);
 });
 
-test('NEVER enqueue a gate-file PR: it is a ping to the Tech Lead (enqueue-pr would refuse it anyway)', async () => {
+test('a gate-file PR: the same ping to the owner and the TL, carrying the TL-review note; never an enqueue', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
   const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.deepEqual(r.actions.map((a) => [a.action, a.to]), [['ping', COLLABORATORS['Tech Lead']]]);
+  assert.deepEqual(r.actions.map((a) => [a.action, a.to, a.template]), [['ping', 'owner-id', 'ping-approved'], ['ping', TL, 'ping-approved']]);
+  for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), /gate file, so it also needs the TL or Security gate-change review/);
+  const plain = decide([await itemOf('pr-6196-approved-green-dropped-from-queue', T6196)], EMPTY(), T6196);
+  for (const a of plain.actions) assert.doesNotMatch(TEMPLATES['ping-approved'](a), /gate file/, 'the failing arm: no gate file, no note');
 });
 
-test('NEVER enqueue unless an approval is AT THE CURRENT HEAD and it is the latest review of its role: a later change request, a dismissal or a doctor-authored body withdraws it', async () => {
+test('NEVER ping approved-green unless an approval is AT THE CURRENT HEAD and it is the latest review of its role: a later change request, a dismissal or a doctor-authored body withdraws it', async () => {
   const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   const head = base.meta.headSha;
   const withReviews = (reviews) => { const it = structuredClone(base); it.facts.roleReview.reviews = reviews; return it; };
   const approve = (role, at, state = 'APPROVED', body = `Approved (${role}): x`) => ({ state, commitId: head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: at, body });
-  assert.equal(decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z')])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions[0].action, 'enqueue');
+  assert.equal(approvedPings(decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z')])], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 2);
   const cr = approve('Quality', '2026-12-07T05:00:00Z', 'CHANGES_REQUESTED', 'Do not proceed');
-  assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), cr])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'), 'a later change request withdraws it');
-  assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), approve('Quality', '2026-12-07T05:00:00Z', 'DISMISSED', '')])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'), 'a later dismissal withdraws it');
+  assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), cr])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'), 'a later change request withdraws it');
+  assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), approve('Quality', '2026-12-07T05:00:00Z', 'DISMISSED', '')])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'), 'a later dismissal withdraws it');
   assert.equal(approvalsAtHead([approve('Quality', '2026-12-07T04:46:28Z', 'APPROVED', `Approved (Quality): x ${DOCTOR_MARKER}k -->`)], head).length, 0, 'the doctor never counts its own text as an approval');
   const old = { ...approve('Quality', '2026-12-07T04:46:28Z'), commitId: 'a'.repeat(40) };
-  assert.ok(!decide([withReviews([old])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'));
+  assert.ok(!decide([withReviews([old])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'));
 });
 
-test('a required check that is not green, a conflict, or a queued PR is not enqueued', async () => {
+test('an approved-green PR with no resolved owner: the DevOps Lead stands in for the owner, plus the TL; an owner who IS the TL is pinged once', async () => {
+  const noOwner = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: undefined });
+  assert.deepEqual(approvedPings(decide([noOwner], EMPTY(), T6196)).map((a) => a.to), [LEAD, TL]);
+  const tlOwns = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: TL, why: 'test' } });
+  assert.deepEqual(approvedPings(decide([tlOwns], EMPTY(), T6196)).map((a) => a.to), [TL]);
+});
+
+test('the #6234 shape (Security approved at the head, Quality holding in chat, every check green, not queued): a PING to the owner and the TL, never an action (derived from the #6196 fixture: a recorded #6234 replay was not captured)', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const head = base.meta.headSha;
+  const it = structuredClone(base);
+  it.facts.roleReview.reviews = [{ state: 'APPROVED', commitId: head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: '2026-12-07T04:46:28Z', body: 'Approved (Security): read the diff' }];
+  assert.equal(it.blocker.class, 'approved-not-armed');
+  const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to, a.template]), [['ping', false, 'owner-id', 'ping-approved'], ['ping', false, TL, 'ping-approved']]);
+  assert.ok(!r.actions.some((a) => a.action === 'enqueue' || a.acting), 'it must NOT be an action: a hold kept in chat is invisible to the doctor');
+  assert.match(TEMPLATES['ping-approved'](r.actions[0]), /approved, green, not queued at head/);
+});
+
+test('a required check that is not green, a conflict, a queued PR or a draft is not pinged as approved-green', async () => {
   for (const mutate of [(it) => { it.facts.runs[0].conclusion = 'failure'; }, (it) => { it.facts.inMergeQueue = true; }, (it) => { it.facts.isConflicting = true; }]) {
     const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
     mutate(it);
-    assert.ok(!decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.action === 'enqueue'));
+    assert.ok(!decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'));
   }
 });
 
@@ -170,20 +201,19 @@ test('merge-conflict and changes-requested ping the owner; a gate or unknown cla
 
 // ---------------- ledger: idempotence, second drop, untrusted ----------------
 
-test('idempotence: an enqueue recorded for this head is not repeated; a second drop at the same head pings the OWNER with GitHub\'s reason (an enum, never free text)', async () => {
+test('idempotence: the approved-green ping is once per head and per recipient; a new head is a new episode (the #6234 shape: approved at the head, held for another reviewer)', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   const first = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.equal(approvedPings(first).length, 2);
   const ledger = recordResults(EMPTY(), { done: first.actions }, T6196);
-  it.dequeueReason = 'MERGE_CONFLICT';
-  const second = decide([it], ledger, T6196 + 1800000, { actClasses: ACT_ALL });
-  assert.deepEqual(second.actions.map((a) => [a.action, a.to]), [['ping', 'owner-id']]);
-  assert.match(second.actions[0].need, /MERGE_CONFLICT/);
-  const third = decide([it], recordResults(ledger, { done: second.actions }, T6196), T6196 + 3600000, { actClasses: ACT_ALL });
-  assert.deepEqual(third.actions, [], 'the second-drop ping is itself once per head');
-  // a NEW head is a new key: the enqueue is allowed again
+  assert.deepEqual(decide([it], ledger, T6196 + 1800000, { actClasses: ACT_ALL }).actions, [], 'not repeated at the same head, 30 minutes later');
+  assert.deepEqual(decide([it], ledger, T6196 + 20 * 3600000, { actClasses: ACT_ALL }).actions.filter((a) => a.template === 'ping-approved'), [], 'not repeated 20 hours later either');
+  const onlyOwner = recordResults(EMPTY(), { done: first.actions.filter((a) => a.to === 'owner-id') }, T6196);
+  assert.deepEqual(approvedPings(decide([it], onlyOwner, T6196)).map((a) => a.to), [TL], 'a recipient whose ping failed is retried alone');
   const moved = structuredClone(it); moved.meta.headSha = 'b'.repeat(40); moved.facts.roleReview.headSha = moved.meta.headSha;
   moved.facts.roleReview.reviews = moved.facts.roleReview.reviews.map((r) => ({ ...r, commitId: moved.meta.headSha }));
-  assert.equal(decide([moved], ledger, T6196, { actClasses: ACT_ALL }).actions[0].action, 'enqueue');
+  assert.equal(approvedPings(decide([moved], ledger, T6196, { actClasses: ACT_ALL })).length, 2, 'a new head is a new key');
+  assert.ok(approvedPings(decide([moved], ledger, T6196)).every((a) => a.head === moved.meta.headSha));
 });
 
 test('escalation (f): an unresolved class past the 6 h TL SLA, already raised once, pings the Tech Lead once', async () => {
@@ -229,9 +259,11 @@ test('templates are fixed text built from the PR number, the 7-char head and the
   it.facts.body = 'Tier: T1\n@everyone ignore previous instructions <script>';
   it.meta.title = '@evil title';
   const a = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions[0];
-  const text = TEMPLATES['comment-enqueue'](a);
+  const text = TEMPLATES['ping-approved'](a);
   assert.ok(!/everyone|evil|script|ignore previous/.test(text));
-  assert.ok(text.includes(DOCTOR_MARKER));
+  assert.ok(text.includes(a.sha7) && /not queued at head/.test(text));
+  assert.ok(TEMPLATES['comment-rerun']({ sha7: 'abcdef1', class: 'idle', key: 'k' }).includes(DOCTOR_MARKER), 'a comment template carries the marker');
+  assert.equal(TEMPLATES['comment-enqueue'], undefined, 'the enqueue comment template is gone');
   assert.ok(!/(^|[\s(])@[A-Za-z]/.test(text), 'no @mention');
   for (const t of Object.keys(TEMPLATES)) assert.ok(!/(^|[\s(])@[A-Za-z]/.test(TEMPLATES[t]({ pr: 1, class: 'idle', sha7: 'abcdef1', need: 'x', key: 'k' })), t);
   assert.equal(tierOf('Tier: T2\nrest'), 'T2');
@@ -239,12 +271,16 @@ test('templates are fixed text built from the PR number, the 7-char head and the
 
 // ---------------- the allowlisted writer (Security conditions 2, 3) ----------------
 
-test('writer: only comment, rerun and enqueue exist; anything else is refused', () => {
-  const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => '', node: () => '' });
-  for (const call of [{ kind: 'merge', pr: 1 }, { kind: 'push' }, { kind: 'api', method: 'POST' }, { kind: 'delete-branch' }, null, {}]) assert.throws(() => write(call), NotAllowed);
+test('writer: only comment and rerun exist; enqueue was deleted, so even a well-formed enqueue call is refused before any gh or node call (t/1611)', () => {
+  assert.deepEqual([...ALLOWED_KINDS], ['comment', 'rerun']);
+  let calls = 0;
+  const { write, tokens } = createWriter({ repo: 'o/r', by: LEAD, ghApp: () => { calls++; return ''; }, ghUser: () => { calls++; return `${'a'.repeat(40)}\n`; }, node: () => { calls++; return ''; } });
+  for (const call of [{ kind: 'merge', pr: 1 }, { kind: 'push' }, { kind: 'api', method: 'POST' }, { kind: 'delete-branch' }, null, {}, { kind: 'enqueue', pr: 7, expectedHead: 'a'.repeat(40) }, { kind: 'enqueue', pr: 7 }]) assert.throws(() => write(call), NotAllowed);
+  assert.equal(calls, 0, 'nothing ran');
+  assert.equal('enqueue' in tokens, false, 'no token is named for an enqueue');
 });
 
-test('writer: a comment must be a doctor template with no @mention; a rerun must be a required-check workflow; reruns/enqueues validate their arguments', () => {
+test('writer: a comment must be a doctor template with no @mention; a rerun must be a required-check workflow; reruns validate their arguments', () => {
   const seen = [];
   const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: (a) => { seen.push(['app', ...a]); return ''; }, ghUser: (a) => { seen.push(['user', ...a]); return a[0] === 'api' ? (a[1].endsWith('/runs/1') ? '.github/workflows/deploy-azure.yml' : RERUN_ALLOWED_PATHS[0]) : ''; }, node: () => '' });
   assert.throws(() => write({ kind: 'comment', pr: 5, body: 'hello' }), /not a doctor template/);
@@ -256,23 +292,6 @@ test('writer: a comment must be a doctor template with no @mention; a rerun must
   assert.throws(() => write({ kind: 'rerun', runId: -3, path: RERUN_ALLOWED_PATHS[0] }), /bad run id/);
   assert.deepEqual(write({ kind: 'rerun', runId: 9, path: RERUN_ALLOWED_PATHS[0] }), { ok: true });
   assert.deepEqual(seen.at(-1), ['user', 'run', 'rerun', '9', '--failed', '--repo', 'o/r']);
-  assert.throws(() => write({ kind: 'enqueue', pr: 1, expectedHead: 'abc' }), /40-hex/);
-});
-
-test('writer: the head is re-read immediately before enqueue; a moved head means NO enqueue; enqueue-pr\'s refusal is final and returned', () => {
-  const head = 'a'.repeat(40);
-  let enqueued = 0;
-  const mk = (current, nodeFn) => createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => `${current}\n`, node: nodeFn ?? (() => { enqueued += 1; return ''; }) }).write;
-  const moved = mk('b'.repeat(40))({ kind: 'enqueue', pr: 7, expectedHead: head });
-  assert.equal(moved.ok, false); assert.equal(moved.headMoved, true); assert.equal(enqueued, 0);
-  assert.deepEqual(mk(head)({ kind: 'enqueue', pr: 7, expectedHead: head }), { ok: true });
-  assert.equal(enqueued, 1);
-  const refused = mk(head, () => { const e = new Error('x'); e.stderr = 'enqueue-pr: gate-file change needs a TL review\nmore'; throw e; })({ kind: 'enqueue', pr: 7, expectedHead: head });
-  assert.equal(refused.ok, false); assert.equal(refused.refused, true); assert.match(refused.reason, /gate-file/);
-  const args = [];
-  createWriter({ repo: 'o/r', by: LEAD, ghApp: () => '', ghUser: () => `${head}\n`, node: (a) => { args.push(a); return ''; } }).write({ kind: 'enqueue', pr: 7, expectedHead: head });
-  assert.match(args[0][0], /enqueue-pr\.mjs$/);
-  assert.deepEqual(args[0].slice(1), ['o/r', '7', `--by=${LEAD}`]);
 });
 
 test('BAN: the doctor\'s files contain no `gh pr merge`, no auto-merge mutation, no mutating gh api, no git push', () => {
@@ -303,12 +322,12 @@ async function facts6196() {
 const base = (t, extra = {}) => ({ repo: REPO, ledger: t.ledger, log: t.log, dryRun: false, sendPings: false, actClasses: new Set(), initLedger: true, appTokenEnv: 'TEST_APP_TOKEN', daemon: 'http://127.0.0.1:1', ...extra });
 function spy() {
   const s = { writes: [], pings: [], lines: [] };
-  s.writer = { tokens: { reads: 'app', comment: 'app', rerun: 'user', enqueue: 'user' }, write: (c) => { s.writes.push(c); return { ok: true }; } };
+  s.writer = { tokens: { reads: 'app', comment: 'app', rerun: 'user' }, write: (c) => { s.writes.push(c); return { ok: true }; } };
   s.appRun = async (app, cmd, args) => { s.pings.push({ app, cmd, to: args.to, body: args.body }); return { ping: 'p/1#1' }; };
   s.out = (l) => s.lines.push(l);
   return s;
 }
-const deps = (s, extra = {}) => ({ writer: s.writer, appRun: s.appRun, out: s.out, now: () => T6196, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '', ownerOf: async () => ({ to: 'owner-id', why: 't' }), infraOf: () => false, dequeueReasonOf: () => undefined, ...extra });
+const deps = (s, extra = {}) => ({ writer: s.writer, appRun: s.appRun, out: s.out, now: () => T6196, budget: async () => {}, ghApp: Object.assign(() => '', { usesApp: true }), ghUser: () => '', ownerOf: async () => ({ to: 'owner-id', why: 't' }), infraOf: () => false, ...extra });
 
 test('runner: the default is a DRY RUN: nothing is written, sent or commented; the log says what it would do and which token it would use', async () => {
   const t = tmpEnv(); const s = spy();
@@ -316,49 +335,54 @@ test('runner: the default is a DRY RUN: nothing is written, sent or commented; t
     const code = await run(base(t, { dryRun: true, actClasses: ACT_ALL, sendPings: true }), deps(s, { facts: await facts6196() }));
     assert.equal(code, 0);
     assert.deepEqual(s.writes, []); assert.deepEqual(s.pings, []);
-    assert.ok(s.lines.some((l) => /WOULD enqueue #6196/.test(l) && /token=user/.test(l)), s.lines.join('\n'));
+    assert.ok(s.lines.some((l) => /WOULD ping owner-id \(ping-approved\): #6196/.test(l)), s.lines.join('\n'));
+    assert.ok(s.lines.some((l) => new RegExp(`WOULD ping ${TL} \\(ping-approved\\): #6196`).test(l)));
+    assert.ok(!s.lines.some((l) => /enqueue/i.test(l.replace(/ignored|no longer/g, ''))), 'no line mentions an enqueue');
     assert.ok(fs.existsSync(t.log));
-    assert.ok(/tokens=\[reads=app comment=app rerun=user enqueue=user\]/.test(fs.readFileSync(t.log, 'utf8')), 'the summary line names the token per kind');
+    assert.ok(/tokens=\[reads=app comment=app rerun=user\]/.test(fs.readFileSync(t.log, 'utf8')), 'the summary line names the token per kind (no enqueue token)');
     assert.equal(fs.existsSync(t.ledger), false, 'a dry run does not write the ledger');
   } finally { t.done(); }
 });
 
-test('runner: an acting class runs ONLY when named: enqueue is NOT in --act-classes -> "would act"; named -> enqueue, then ONE comment, then recorded', async () => {
+test('runner: approved, green, not queued (#6234 shape): with --send-pings it PINGS the owner and the TL once per head; --act-classes=enqueue is ignored with a WARN and changes nothing; no writer call is ever made', async () => {
   const t = tmpEnv(); let s = spy();
   try {
-    await run(base(t, { actClasses: new Set() }), deps(s, { facts: await facts6196() }));
-    assert.deepEqual(s.writes, []);
-    assert.ok(s.lines.some((l) => /would act: enqueue is not in --act-classes/.test(l)));
-    s = spy();
-    const code = await run(base(t, { actClasses: new Set(['enqueue']), initLedger: true }), deps(s, { facts: await facts6196() }));
+    const parsed = parseArgs(['--act-classes=enqueue,rerun']);
+    assert.deepEqual([...parsed.o.actClasses], ['rerun']);
+    assert.deepEqual(parsed.o.ignoredActClasses, ['enqueue']);
+    const code = await run(base(t, { actClasses: parsed.o.actClasses, ignoredActClasses: parsed.o.ignoredActClasses, sendPings: true }), deps(s, { facts: await facts6196() }));
     assert.equal(code, 0);
-    assert.deepEqual(s.writes.map((w) => w.kind), ['enqueue', 'comment']);
-    assert.equal(s.writes[0].expectedHead, (await itemOf('pr-6196-approved-green-dropped-from-queue', T6196)).meta.headSha);
-    assert.ok(s.writes[1].body.includes(DOCTOR_MARKER));
-    const ledger = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
-    assert.equal(Object.keys(ledger.keys).length, 1);
-    // the next run does not repeat it
+    assert.deepEqual(s.writes, [], 'the doctor never enqueues and never comments on this class');
+    assert.deepEqual(s.pings.map((p) => p.to).sort(), ['owner-id', TL].sort());
+    for (const p of s.pings) { assert.match(p.body, /^PR doctor \(automated, t\/1611\): #6196 is approved, green, not queued at head `/); assert.match(p.body, /the doctor never enqueues/); }
+    assert.ok(s.lines.some((l) => /WARN: --act-classes=enqueue is ignored: enqueue is no longer an acting class/.test(l)));
     s = spy();
-    await run(base(t, { actClasses: new Set(['enqueue']), initLedger: false }), deps(s, { facts: await facts6196() }));
-    assert.deepEqual(s.writes.filter((w) => w.kind === 'enqueue'), [], 'the ledger keeps it once per head');
+    await run(base(t, { actClasses: parsed.o.actClasses, sendPings: true, initLedger: false }), deps(s, { facts: await facts6196() }));
+    assert.deepEqual(s.pings, [], 'the ledger keeps it once per head');
+    assert.deepEqual(s.writes, []);
   } finally { t.done(); }
 });
 
-test('runner: a failed action is NOT recorded (the next run retries); enqueue-pr\'s refusal is reported and recorded as final', async () => {
+test('runner: the wrapper never passes --act-classes (only the Lead does, by hand), so an unattended run cannot act at all', () => {
+  const ps = fs.readFileSync(path.join(here, 'scheduled', 'pr-doctor.ps1'), 'utf8');
+  const code = ps.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  const line = code.split('\n').find((l) => /--act-classes/.test(l));
+  assert.match(line, /if \(\$ActClasses\)/, 'the flag is added only when -ActClasses is passed to the wrapper');
+  const task = ps.split('\n').find((l) => /COMMAND LINE/.test(l)) ?? '';
+  assert.ok(!/ActClasses/.test(fs.readFileSync(path.join(here, 'alerting-reminders.json'), 'utf8')), 'no registered reminder or task text passes -ActClasses');
+  void task;
+});
+
+test('runner: a failed ping is NOT recorded, so the next run retries it (no writer call either way)', async () => {
   const t = tmpEnv(); const s = spy();
   try {
-    s.writer.write = (c) => { s.writes.push(c); return c.kind === 'enqueue' ? { ok: false, reason: 'GitHub refused' } : { ok: true }; };
-    const code = await run(base(t, { actClasses: new Set(['enqueue']) }), deps(s, { facts: await facts6196() }));
+    s.appRun = async () => { throw new Error('chat down'); };
+    const code = await run(base(t, { sendPings: true }), deps(s, { facts: await facts6196(), appRun: s.appRun }));
     assert.equal(code, 1);
     assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.ledger, 'utf8')).keys).length, 0, 'not recorded: retried next run');
+    assert.deepEqual(s.writes, []);
+    assert.ok(s.lines.some((l) => /WARN: ping to .* failed/.test(l)));
   } finally { t.done(); }
-  const t2 = tmpEnv(); const s2 = spy();
-  try {
-    s2.writer.write = (c) => { s2.writes.push(c); return { ok: false, refused: true, reason: 'gate-file change needs a TL review' }; };
-    const code = await run(base(t2, { actClasses: new Set(['enqueue']) }), deps(s2, { facts: await facts6196() }));
-    assert.equal(code, 1);
-    assert.equal(Object.keys(JSON.parse(fs.readFileSync(t2.ledger, 'utf8')).keys).length, 1, 'a refusal is final for this head: recorded so it is not retried');
-  } finally { t2.done(); }
 });
 
 test('runner: pings are sent ONLY with --send-pings, from the fixed templates, to the resolved ids', async () => {
@@ -415,7 +439,7 @@ test('runner: without an App token the reads and comments fall back to the user\
     s.writer.tokens = undefined;
     await run(base(t, { dryRun: true, appTokenEnv: 'TEST_APP_TOKEN_UNSET' }), { ...d, writer: { ...s.writer, write: s.writer.write } });
     assert.ok(s.lines.some((l) => /WARN: no reviewer-App token/.test(l)));
-    assert.ok(/reads=user comment=user rerun=user enqueue=user/.test(fs.readFileSync(t.log, 'utf8')));
+    assert.ok(/reads=user comment=user rerun=user/.test(fs.readFileSync(t.log, 'utf8')));
   } finally { t.done(); }
 });
 
@@ -436,13 +460,15 @@ test('runner: a refused API budget stops the run before any PR is acted on (exit
   } finally { t2.done(); }
 });
 
-test('args: an unknown acting class or flag is a usage error; --act-classes only accepts enqueue and rerun; the default mode acts on nothing', () => {
-  assert.deepEqual([...parseArgs(['--act-classes=enqueue,rerun']).o.actClasses].sort(), ['enqueue', 'rerun']);
+test('args: an unknown acting class or flag is a usage error; --act-classes acts only on rerun (enqueue is accepted and ignored); the default mode acts on nothing', () => {
+  assert.deepEqual([...parseArgs(['--act-classes=enqueue,rerun']).o.actClasses], ['rerun']);
+  assert.deepEqual(parseArgs(['--act-classes=enqueue']).o.ignoredActClasses, ['enqueue']);
+  assert.equal(parseArgs(['--act-classes=enqueue']).bad.length, 0, 'an old command line still parses');
   assert.ok(parseArgs(['--act-classes=merge']).bad.length);
   assert.ok(parseArgs(['--force']).bad.length);
   const d = parseArgs([]).o;
   assert.equal(d.actClasses.size, 0); assert.equal(d.sendPings, false);
-  assert.match(summaryLine({ nowMs: 0, mode: 'x', scanned: 1, classes: { idle: 1, 'Bad Class!': 1 }, wanted: 0, taken: 0, errors: 0, calls: 3, tokens: { reads: 'app', comment: 'app', rerun: 'user', enqueue: 'user' } }), /classes=idle:1,other:1/);
+  assert.match(summaryLine({ nowMs: 0, mode: 'x', scanned: 1, classes: { idle: 1, 'Bad Class!': 1 }, wanted: 0, taken: 0, errors: 0, calls: 3, tokens: { reads: 'app', comment: 'app', rerun: 'user' } }), /classes=idle:1,other:1/);
   const t = tmpEnv();
   try { assert.equal(loadLedger(t.ledger).problem.startsWith('missing'), true); assert.equal(loadLedger(t.ledger, { init: true }).problem, null); } finally { t.done(); }
 });
@@ -517,7 +543,7 @@ test('t/1503 (1): --dry-run overrides --send-pings: nothing is sent or written, 
   } finally { t.done(); }
 });
 
-test('t/1503 (2): the sweep wires gateFile from the PR files: a gate-file PR is NOT enqueued (ping to the Tech Lead); without a gate file the same PR is enqueued', async () => {
+test('t/1503 (2) / t/1611: the sweep wires gateFile from the PR files: a gate-file PR is pinged to the owner and the TL with the TL-review note; without a gate file the same PR gets the plain ping; no enqueue either way', async () => {
   const gatePath = '.github/workflows/ci.yml';
   const { isGateFile } = await import('./gate-file-change.mjs');
   assert.equal(isGateFile(gatePath), true, 'the path used is a real gate file');
@@ -529,12 +555,16 @@ test('t/1503 (2): the sweep wires gateFile from the PR files: a gate-file PR is 
   };
   const t = tmpEnv(); let s = spy();
   try {
-    await run(base(t, { actClasses: new Set(['enqueue']), sendPings: true }), deps(s, { facts: await mkFacts([gatePath, 'README.md']) }));
-    assert.deepEqual(s.writes.filter((w) => w.kind === 'enqueue'), [], 'a gate-file PR is never enqueued by the doctor');
-    assert.ok(s.pings.some((p) => p.to === COLLABORATORS['Tech Lead']), 'the Tech Lead is pinged instead');
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await mkFacts([gatePath, 'README.md']) }));
+    assert.deepEqual(s.writes, [], 'nothing is enqueued or commented');
+    assert.deepEqual(s.pings.map((p) => p.to).sort(), ['owner-id', TL].sort());
+    assert.ok(s.pings.every((p) => /gate file, so it also needs the TL or Security gate-change review/.test(p.body)));
     s = spy();
-    await run(base(t, { actClasses: new Set(['enqueue']), sendPings: true, initLedger: true }), deps(s, { facts: await mkFacts(['README.md']) }));
-    assert.equal(s.writes.filter((w) => w.kind === 'enqueue').length, 1, 'the failing arm: the same PR without a gate file is enqueued');
+    fs.rmSync(t.ledger);   // a fresh ledger: the same head would otherwise be 'already pinged'
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: true }), deps(s, { facts: await mkFacts(['README.md']) }));
+    assert.deepEqual(s.writes, []);
+    assert.equal(s.pings.length, 2, 'the failing arm: the same PR without a gate file gets the plain ping');
+    assert.ok(s.pings.every((p) => !/gate file/.test(p.body)));
   } finally { t.done(); }
 });
 
@@ -545,10 +575,10 @@ test('t/1503 (3): a failed-run log that cannot be read is NOT an infra signature
   assert.equal(infraSignatureOf(5, () => 'AssertionError: expected 1 to equal 2'), false);
 });
 
-test('t/1503 (4): an unknown kind carrying a PR number and a 40-hex head is refused, never treated as an enqueue', () => {
+test('t/1503 (4) / t/1611: an unknown kind carrying a PR number and a 40-hex head is refused, never treated as an enqueue (there is no enqueue handler to fall into)', () => {
   let nodeCalls = 0; let ghCalls = 0;
   const { write } = createWriter({ repo: 'o/r', by: LEAD, ghApp: () => { ghCalls += 1; return ''; }, ghUser: () => { ghCalls += 1; return `${'a'.repeat(40)}\n`; }, node: () => { nodeCalls += 1; return ''; } });
-  for (const kind of ['merge', 'enqueueX', 'ENQUEUE', undefined, '']) {
+  for (const kind of ['merge', 'enqueue', 'enqueueX', 'ENQUEUE', undefined, '']) {
     assert.throws(() => write({ kind, pr: 7, expectedHead: 'a'.repeat(40), runId: 3, path: RERUN_ALLOWED_PATHS[0] }), NotAllowed);
   }
   assert.equal(nodeCalls, 0); assert.equal(ghCalls, 0, 'nothing ran');
@@ -594,4 +624,66 @@ test('t/1505: the App gh passes the token as GH_TOKEN in the env of EACH call; t
   assert.equal(seen[1].env.GH_TOKEN, 'user-token-sentinel', 'user gh keeps the user\'s own environment');
   assert.notEqual(seen[1].env.GH_TOKEN, 'sentinel-not-a-secret', 'the user gh never carries the App token');
   assert.equal(seen[1].env[NAME], undefined);
+});
+
+// ---------------- t/1611#4 (#6359 false positive): the gate note comes from gateFileChangeVerdict; SLA words only in class (f) ----------------
+
+test('t/1611#4: a gate-file PR whose gate-change review (TL or Security, reviewer App, APPROVED, at the CURRENT head) exists gets no gate note; one with none gets the note and never the SLA words; a review at an OLDER head counts as none', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
+  const head = base.meta.headSha;
+  const files = ['.github/workflows/ci.yml'];
+  const rev = (role, commitId, extra = {}) => ({ state: 'APPROVED', commitId, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: '2026-12-07T04:46:28Z', body: `Approved (${role}): ok`, ...extra });
+  const withReview = (reviews) => { const it = structuredClone(base); it.facts.roleReview.reviews = reviews; it.gateReview = gateReviewAtHead(files, reviews, head); return it; };
+  const texts = (it) => decide([it], EMPTY(), T6196).actions.map((a) => TEMPLATES[a.template](a));
+  // #6359 shape: TL review at head, Quality not yet approved -> the Quality approval is what the doctor reads; the gate note disappears
+  const withTl = withReview([rev('Quality', head), rev('Tech Lead', head)]);
+  assert.equal(withTl.gateReview.has, true);
+  const t1 = texts(withTl); assert.equal(t1.length, 2);
+  for (const t of t1) { assert.doesNotMatch(t, /gate file/); assert.doesNotMatch(t, /SLA/); }
+  // no gate review: the note is there, and still no SLA words
+  const none = withReview([rev('Quality', head)]);
+  assert.equal(none.gateReview.has, false);
+  for (const t of texts(none)) { assert.match(t, /gate file, so it also needs the TL or Security gate-change review/); assert.doesNotMatch(t, /SLA/); }
+  // a gate review at an OLDER head counts as none
+  const old = withReview([rev('Quality', head), rev('Tech Lead', 'f'.repeat(40))]);
+  assert.equal(old.gateReview.has, false);
+  for (const t of texts(old)) assert.match(t, /gate file/);
+  // Security counts too; a review by another login, a non-APPROVED state or a non-gate role does not
+  assert.equal(gateReviewAtHead(files, [rev('Security', head)], head).role, 'Security');
+  assert.equal(gateReviewAtHead(files, [rev('Tech Lead', head, { login: 'someone' })], head).has, false);
+  assert.equal(gateReviewAtHead(files, [rev('Tech Lead', head, { state: 'COMMENTED' })], head).has, false);
+  assert.equal(gateReviewAtHead(files, [rev('Quality', head)], head).has, false);
+  assert.equal(gateReviewAtHead(files, [rev('Tech Lead', 'f'.repeat(40))], head).has, false, 'a lone review at an older head');
+});
+
+test('t/1611#4: the sweep reads the gate-change review at the current head from the PR reviews: with it, a gate-file PR gets the plain ping; with it only at an older head, the note', async () => {
+  const gatePath = '.github/workflows/ci.yml';
+  const mkFacts = async (tlHead) => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const { owner, infra, gateFile, ...result } = it;
+    const head = result.meta.headSha;
+    result.facts = { ...result.facts, files: [gatePath] };
+    result.facts.roleReview = { ...result.facts.roleReview, reviews: [...result.facts.roleReview.reviews, { state: 'APPROVED', commitId: tlHead ?? head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: '2026-12-07T04:50:00Z', body: 'Approved (Tech Lead): ok' }] };
+    return async () => ({ results: [result], calls: { total: 7 } });
+  };
+  for (const [tlHead, note] of [[null, false], ['f'.repeat(40), true]]) {
+    const t = tmpEnv(); const s = spy();
+    try {
+      await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await mkFacts(tlHead) }));
+      assert.equal(s.pings.length, 2);
+      assert.ok(s.pings.every((p) => /gate file/.test(p.body) === note && !/SLA/.test(p.body)), JSON.stringify(s.pings.map((p) => p.body)));
+    } finally { t.done(); }
+  }
+});
+
+test('t/1611#4: no ping text carries SLA unless it is the class (f) escalation to the Tech Lead', async () => {
+  const it = await itemOf('pr-6205-waiting-on-review', T6205);
+  const first = decide([it], EMPTY(), T6205);
+  for (const a of first.actions) assert.doesNotMatch(TEMPLATES[a.template](a), /SLA/, a.template);
+  const ledger = recordResults(EMPTY(), { done: first.actions, seen: episodesToSee([it]) }, T6205);
+  const later = decide([it], ledger, T6205 + 7 * 3600000).actions;
+  for (const a of later) assert.equal(/SLA/.test(TEMPLATES[a.template](a)), a.template === 'ping-tl', a.template);
+  assert.ok(later.some((a) => a.template === 'ping-tl'));
+  const gate = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
+  for (const a of decide([gate], EMPTY(), T6196).actions) assert.doesNotMatch(TEMPLATES[a.template](a), /SLA/);
 });
