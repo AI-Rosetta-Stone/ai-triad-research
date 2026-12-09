@@ -38,7 +38,8 @@ function WhereLinks({ turns, synthesisFollows }: { turns: readonly number[]; syn
           <wbr />
         </Fragment>
       ))}
-      {more > 0 && <span className="glossary-muted"> +{more} more{synthesisFollows && ','}</span>}
+      {/* t/1690: '+14 more' is one unit that never breaks inside, and its comma carries the space before Synthesis (the cell is a block at 390, so no flex gap supplies it). */}
+      {more > 0 && <span className="glossary-muted glossary-turn-item"> +{more} more{synthesisFollows && ', '}</span>}
     </>
   );
 }
