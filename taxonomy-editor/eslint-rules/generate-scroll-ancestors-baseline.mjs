@@ -11,7 +11,9 @@ import tseslint from 'typescript-eslint';
 import { PACKAGE_ROOT, scrollAncestorKind } from './no-scroll-ancestors.js';
 
 const SCAN_DIR = 'src/renderer';
-const OUT = join(PACKAGE_ROOT, 'eslint-rules/scroll-ancestors-baseline.json');
+// `--baseline=<path>` points --check (or the write) at another file; the test uses it to prove a stale baseline fails.
+const baselineArg = process.argv.find((a) => a.startsWith('--baseline='));
+const OUT = baselineArg ? baselineArg.slice('--baseline='.length) : join(PACKAGE_ROOT, 'eslint-rules/scroll-ancestors-baseline.json');
 const TEST_FILE = /(\.test\.tsx?|\.spec\.tsx?)$|[\\/]__tests__[\\/]/;
 
 /** @param {string} dir @returns {string[]} */
