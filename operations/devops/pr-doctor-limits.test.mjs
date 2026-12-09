@@ -136,3 +136,15 @@ test('t/1740: run() with the budget spent exits 4, ACTS ON NOTHING (no write, no
     assert.ok(lines.some((l) => /BUDGET-SPENT/.test(l)), 'the summary line says BUDGET-SPENT');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('t/1740: a clock reading EXACTLY the deadline counts as spent (the boundary: nothing is read at start + budget)', async () => {
+  const fx = [load('pr-6196-approved-green-dropped-from-queue')];
+  const s = stubGh(fx);
+  const start = Date.parse('2026-12-07T06:27:30Z');
+  let reads = 0;
+  const now = () => (reads++ === 0 ? start : start + 60_000);   // the first read sets the deadline (start + 1 min); every later read is exactly that
+  const r = await sweepFacts(REPO, { gh: s.gh, now, sleep: async () => {}, runBudgetMin: 1 });
+  assert.deepEqual(r.results, []);
+  assert.deepEqual(r.unread, [fx[0].meta.pr]);
+  assert.ok(!s.calls.some((c) => c.includes('pulls/' + fx[0].meta.pr)), 'no read at the deadline');
+});
