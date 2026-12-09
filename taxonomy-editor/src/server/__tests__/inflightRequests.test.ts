@@ -47,3 +47,12 @@ describe('slowRequestHeap', () => {
     expect(slowRequestHeap(9000, 500, 200 * MB)?.deltaMb).toBe(-300);
   });
 });
+
+describe('inflightSnapshot default limit (t/1715)', () => {
+  it('with no limit argument it returns the 10 oldest of 12, oldest first (the heap WARN calls it that way)', () => {
+    for (let i = 0; i < 12; i++) trackRequest(`r${i}`, 'GET', `/p${i}`, MB, 1000 + i);
+    const snap = inflightSnapshot();
+    expect(snap).toHaveLength(10);
+    expect(snap.map((e) => e.path)).toEqual(Array.from({ length: 10 }, (_, i) => `/p${i}`));
+  });
+});
