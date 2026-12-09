@@ -29,7 +29,8 @@ Intentions (3)
 
 - Intro line: `--text-sm`, `--text-secondary`, one sentence: `What each camp's case is grounded in: the taxonomy nodes its statements rely on.` followed by `Contested, Well-tested and Cited are the node's historical testing level.`
 - **Sub-tabs:** the same control and look as Strongest arguments (camp dot, name, count; no-fill pill style), one per camp that has any nodes. The count is that camp's node count.
-- **Groups:** under each sub-tab the nodes are grouped by BDI category in the taxonomy's order: **Beliefs, Desires, Intentions**. A group with no nodes is omitted. Node types that are not B/D/I (for example `sit-…` situation nodes) go in a final group **Situations**. Headings `--text-sm`, weight 600, with the count.
+- **Groups:** under each sub-tab the nodes are grouped by BDI category in the taxonomy's order: **Beliefs, Desires, Intentions**. A group with no nodes is omitted. Node types that are not B/D/I (for example `sit-…` situation nodes) go in a group **Situations**; ids that are none of B, D, I or `sit-` (for example `cc-*` and odd ids) go in a trailing **Other** group shown only when non-empty, and count in `Why (N)` (amended 2026-12-09, Debate Engine and DebateWorkspace). Headings `--text-sm`, weight 600, with the count.
+- **Top 3 per group (amended 2026-12-09, PI request, t/1731, screenshot `c:\tmp\t14.png`):** each group shows only its **top three** nodes by the row sort below (most references, then id), in every camp tab, including Situations and Other. See §2a.
 - **Rows:** one row per node, sorted by reference count descending, then id: `id` (mono, `--text-xs`, `--text-secondary`), **label**, testing chip, and `N references` as `--text-secondary` at the right.
   - The chip is text, not colour alone: `Contested`, `Well-tested` or `Cited` (the Grounding panel's three levels, its own chips and colours; amended 2026-12-09, t/1683#2); no chip when the node has no testing level.
 - A row is a disclosure button (`aria-expanded`, caret). Opening it shows, for this camp only, the references, one per statement:
@@ -43,6 +44,25 @@ Intentions (3)
 
 - Each reference is the statement label as an **S-link** (`debate-statement-label.md`: lands on the labelled card, outlined) and the reasoning text, `--text-sm`, in full (no truncation; it is the content). Long reasoning wraps.
 - Opening a row opens **only** the camp's own references (the Grounding panel mixes speakers; here the sub-tab already scopes it). `Expand all` / `Collapse all` on the first group heading, as the Why panel has (t/1615).
+
+## 2a. Top 3 per group, and the node card (amended 2026-12-09, PI request, t/1731)
+
+The PI found the lists long and wanted each node to open its BDI card.
+
+**Top three.**
+- A group with more than three nodes shows the first three and, below them, a text button **`Show N more`** (N = the hidden count), `--text-sm`, link colour, `aria-expanded="false"`. Pressing it shows the whole group in place; the button becomes **`Show fewer`** (`aria-expanded="true"`) and puts the group back to three. Focus stays on the button.
+- The group heading keeps its full count and says what is shown: `Beliefs (6) · top 3 shown` (`--text-secondary` for the second part); when expanded it reads `Beliefs (6)`. A group of three or fewer shows no button and no `top 3` note.
+- **Counts are unchanged:** `Why (N)` and each camp's tab count still count **all** distinct nodes (the screenshot's 53 and 19 / 22 / 18); only the rows shown are limited. The group heading is where the reader sees that rows are hidden.
+- The expanded state is session state per camp and group, kept when the reader switches sub-tabs (as open rows are).
+- **Expand all / Collapse all** (on the first group heading) keep meaning rows: `Expand all` opens every row's references **and** shows every hidden row; `Collapse all` closes all rows' references **and** puts every group back to its top three.
+- **Find:** a match inside a hidden row expands that group (and opens the row, as §4 says), so a found match is never hidden.
+
+**The card.**
+- The card is the existing node popup (`WhyNodePopover`, the one the Lineage Why view uses): preview on hover or focus after a short delay, pinned on click, tap, Enter or Space, as a glossary card (`debate-glossary.md` §3); at 390 it is full width.
+- It opens from its **own button, not from the id or label**: the row's toggle already owns that whole line (it opens the references), and two actions on the same text would be ambiguous. Each row has a small **text button `Card`** (visible text, not an icon alone, `--text-sm`, link colour) placed after the label and before the testing chip; accessible name `Open card for {label}` (it contains the visible text `Card`). It is a **sibling** of the row's toggle, never nested inside it (a button inside a button is invalid).
+- At 390 the row stacks as in §5; the `Card` button sits on the id and chip line, at least 44 px high, and the toggle stays the full-width label line.
+- Tab order per row: the toggle, then `Card`. Esc closes a pinned card and returns focus to its `Card` button.
+- A node the taxonomy can't find (the `unknown node` case, §6) has the row but **no `Card` button**.
 
 ## 3. What each camp's tab includes
 
@@ -68,7 +88,7 @@ Intentions (3)
 - **No grounding data** (debate has no extraction or no refs): the `Why` tab is not shown.
 - **Data still loading:** the tab shows `Why` with no count, and its panel reads `Loading what each camp's case is grounded in…`.
 - **A node whose taxonomy label can't be found:** the id shows with the label `unknown node` (plain text, never a blank) and the build logs a WARN (Tech Lead ruling on t/1683: missing node ids render `unknown node` with a WARN). If the taxonomy files fail to load at all, ids show without labels or chips.
-- **Failure to load:** the panel reads `Couldn't load the grounding for this debate. Try again.` with a `Retry` button; the tab stays.
+- **Failure to load:** dropped (2026-12-09, DebateWorkspace on t/1683): it can't occur, because a failing taxonomy file degrades to ids without labels; the tab stays.
 
 ## 7. Data (answered, t/1683)
 
