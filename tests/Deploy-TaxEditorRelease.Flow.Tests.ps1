@@ -1493,6 +1493,35 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 }
                 @($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' diff --name-only ' }).Count | Should -Be 0
             }
+            It 'an empty API list although the head is ahead (no cap) is listed with local git too' {
+                $global:RelCompare = @{ files = @(); ahead = 5 }
+                $global:RelFake.LocalDiffFiles = @('a.ts', 'b.ts', 'c.ts')
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesCapped | Should -BeFalse
+                    $c.FilesIncomplete | Should -BeFalse
+                    $c.FilesSource | Should -Be 'git'
+                    $c.FileCount | Should -Be 3
+                }
+            }
+            It 'an empty API list although the head is ahead stays incomplete when git fails (fail closed)' {
+                $global:RelCompare = @{ files = @(); ahead = 5 }
+                $global:RelFake.LocalDiffFiles = $null
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeTrue
+                    $c.FilesSource | Should -Be 'api'
+                }
+            }
+            It 'a SHA with junk around it never reaches git arguments' {
+                $global:RelFake.LocalDiffFiles = @('a.ts')
+                InModuleScope AITriad {
+                    Get-ReleaseLocalDiffFile -Ctx $script:TestCtx -Base ('x' + $global:RelOld) -Head $global:RelSha | Should -BeNullOrEmpty
+                    Get-ReleaseLocalDiffFile -Ctx $script:TestCtx -Base $global:RelOld -Head ($global:RelSha + "`n--help") | Should -BeNullOrEmpty
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' }).Count | Should -Be 0
+            }
             It 'under the cap the API list is used and git is never called' {
                 $global:RelCompare = @{ files = @('src/app.ts'); ahead = 1 }
                 InModuleScope AITriad {
