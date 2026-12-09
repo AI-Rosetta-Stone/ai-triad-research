@@ -156,17 +156,17 @@ Describe 'ConvertTo-EntityExtractionNode' {
     }
 
     It 'records a malformed proposal as invalid and keeps the valid ones' {
-        $json = '{"proposals":[{"name":"","entity_type":"Person","confidence":0.5},{"name":"Ada","entity_type":"Person","confidence":0.8,"quote":"Ada wrote it"},{"name":"Zed","entity_type":"Planet","confidence":0.8}],"org_mentions":[]}'
+        $json = '{"proposals":[{"name":"","entity_type":"Person","confidence":0.5},{"name":"Ada Lovelace","entity_type":"Person","confidence":0.8,"quote":"Ada Lovelace wrote it"},{"name":"Zed","entity_type":"Planet","confidence":0.8}],"org_mentions":[]}'
         $r = script:Node (script:AiText $json)
         $r.Inv | Should -Contain 'node-1: missing name'
         ($r.Inv | Where-Object { $_ -like "node-1: entity_type 'Planet' not in*" }).Count | Should -Be 1
         $r.Inv.Count | Should -Be 2
         @($r.Node.Proposals).Count | Should -Be 1
-        $r.Node.Proposals[0].name | Should -Be 'Ada'
+        $r.Node.Proposals[0].name | Should -Be 'Ada Lovelace'
     }
 
     It 'skips a null proposal without recording it' {
-        $r = script:Node (script:AiText '{"proposals":[null,{"name":"Ada","entity_type":"Person","confidence":0.8,"quote":"Ada wrote it"}],"org_mentions":[]}')
+        $r = script:Node (script:AiText '{"proposals":[null,{"name":"Ada Lovelace","entity_type":"Person","confidence":0.8,"quote":"Ada Lovelace wrote it"}],"org_mentions":[]}')
         $r.Inv.Count | Should -Be 0
         @($r.Node.Proposals).Count | Should -Be 1
     }
