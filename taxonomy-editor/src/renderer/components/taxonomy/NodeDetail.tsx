@@ -1123,9 +1123,6 @@ function NodeDetailFactsTab({ node, selectedFact, setSelectedFact, sourceDoc, so
           </div>
         </>
       )}
-      {sourceDoc && !showDocViewer && !sourceDocLoading && (
-        <div className="facts-doc-unavailable">Source document not available for this fact.</div>
-      )}
     </div>
   );
 }

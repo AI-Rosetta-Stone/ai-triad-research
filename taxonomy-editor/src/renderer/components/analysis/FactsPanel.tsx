@@ -7,6 +7,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { EntityRef } from '@lib/entities/types';
 import { reconstructSeiContainer } from '../shared/mentionText';
 import { useContainerMentions, MentionField } from '../shared/MentionField';
+import { FactSourceCard } from './FactSourceCard';
 import './FactsPanel.css';
 
 export interface SourceFact {
@@ -196,10 +197,7 @@ export function FactsPanel({ nodeId, onSelectFact, onSelectRef }: {
               <div className="facts-expanded">
                 <div className="facts-claim-full">{renderClaim(i, f.claim)}</div>
                 <div className="facts-meta">
-                  <span title="Source document"><strong>Doc:</strong> {f.doc_id}</span>
-                  {f.temporal_bound && (
-                    <span title="Temporal bound"><strong>Period:</strong> {f.temporal_bound}</span>
-                  )}
+                  <FactSourceCard nodeId={nodeId} docId={f.doc_id} period={f.temporal_bound} />
                 </div>
               </div>
             )}

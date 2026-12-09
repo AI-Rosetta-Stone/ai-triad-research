@@ -837,10 +837,10 @@ describe('NodeDetail Facts tab: source document viewer states (t/678)', () => {
     expect(screen.queryByText('Source document not available for this fact.')).toBeNull();
   });
 
-  it('still says unavailable when the document is missing and no sign-in is required', async () => {
+  it('no longer shows the old unavailable line when the document is missing (t/1746: the source card covers it)', async () => {
     await pickFactWith({ available: false, type: null });
-    await screen.findByText('Source document not available for this fact.');
-    expect(screen.queryByText(/Sign in to read the full text/)).toBeNull();
+    await screen.findByText('pick fact');
+    expect(screen.queryByText('Source document not available for this fact.')).toBeNull();
   });
 });
 
