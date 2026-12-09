@@ -620,6 +620,7 @@ function logRequestCompletionOnFinish(req: http.IncomingMessage, res: http.Serve
         path: urlPath,
         status: res.statusCode,
         duration_ms: duration,
+        heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576), // t/1715: a heap series per request, so the next growth can be placed on a route
       }, 'Request completed');
       // t/1022: a 404 on /api/*/assets/*.js means index.html was served for an API
       // path (service-worker navigateFallback or SPA catch-all) — this should never
