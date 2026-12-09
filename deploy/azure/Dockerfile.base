@@ -120,6 +120,23 @@ RUN mkdir -p "$AI_TRIAD_ONNX_MODEL_DIR" \
     && sha256sum -c /tmp/onnx-model.sha256 \
     && rm /tmp/onnx-model.sha256
 
+# Purge curl and libcurl4t64 (t/1732, PI request 2026-12-09). Their last build-time use is the ONNX
+# download above. Neither is needed at runtime: the server never execs curl (it uses node fetch and
+# git), and the app image's HEALTHCHECK now uses node. They carried ~52 of the 92 unfixable Trivy
+# alerts. libcurl3t64-gnutls STAYS: git-remote-https links it, and git over https runs at runtime
+# (server routes/data.ts). The guard fails the build if curl survives or git https is lost.
+# The app Dockerfile installs curl itself for the one build-time fetch it still needs (the pwsh
+# repo package) and purges it again; see its step 7.
+RUN apt-get purge -y curl libcurl4t64 \
+    && hash -r \
+    && if command -v curl >/dev/null 2>&1 || dpkg -s curl >/dev/null 2>&1 || dpkg -s libcurl4t64 >/dev/null 2>&1; then \
+         echo "[t/1732] ERROR: curl or libcurl4t64 still present after purge" && exit 1; \
+       fi \
+    && dpkg -s libcurl3t64-gnutls >/dev/null 2>&1 \
+    && git --version \
+    && test -x "$(git --exec-path)/git-remote-https" \
+    && echo "[t/1732] curl and libcurl4t64 purged; libcurl3t64-gnutls and git https kept"
+
 # Non-root user
 RUN groupadd -r aitriad && useradd -r -g aitriad -d /home/aitriad -m aitriad \
     && chown -R aitriad:aitriad /opt/onnx \
