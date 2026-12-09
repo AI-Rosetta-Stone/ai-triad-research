@@ -235,14 +235,16 @@ describe('Term card flips below when a sticky bar covers its top (t/1724)', () =
   const rect = (top: number, left = 70): DOMRect => ({ left, right: left + 120, top, bottom: top + 20, width: 120, height: 20, x: left, y: top, toJSON: () => ({}) });
   const original = document.elementFromPoint;
   afterEach(() => { document.elementFromPoint = original; vi.restoreAllMocks(); });
-  const openWith = (covering: (card: HTMLElement) => Element | null, cardTop = 60) => {
+  const probe = vi.fn();
+  const openWith = (covering: (card: HTMLElement) => Element | null, cardTop = 60, cardLeft = 70) => {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       if (this.classList.contains('debate-scroll-content')) return rect(0, 64);
-      if (this.classList.contains('debate-term-tooltip')) return rect(cardTop);
+      if (this.classList.contains('debate-term-tooltip')) return rect(cardTop, cardLeft);
       return rect(0, 0);
     });
     render(<div className="debate-scroll-content"><div data-testid="bar" /><Term entry={text()} /></div>);
-    document.elementFromPoint = ((_x: number, _y: number) => covering(document.querySelector('.debate-term-tooltip') as HTMLElement)) as typeof document.elementFromPoint;
+    probe.mockReset();
+    document.elementFromPoint = ((x: number, y: number) => { probe(x, y); return covering(document.querySelector('.debate-term-tooltip') as HTMLElement); }) as typeof document.elementFromPoint;
     fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
     return screen.getByRole('dialog') as HTMLElement;
   };
@@ -250,6 +252,20 @@ describe('Term card flips below when a sticky bar covers its top (t/1724)', () =
   it('flips below when something other than the card is at its top edge, although the card is well inside the window', () => {
     const card = openWith(() => screen.getByTestId('bar'));
     expect(card.className).toContain('glossary-term-tooltip--below');
+  });
+
+  it('probes once, 8 px inside the left edge of the card and 2 px below its top edge (never above it, never its body)', () => {
+    openWith((c) => c, 60, 70);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledWith(78, 62);
+  });
+
+  it('keeps the probe inside the window: x is clamped to 0 on the left and to innerWidth - 1 on the right', () => {
+    openWith((c) => c, 60, -50);
+    expect(probe).toHaveBeenLastCalledWith(0, 62);
+    cleanup();
+    openWith((c) => c, 60, window.innerWidth + 50);
+    expect(probe).toHaveBeenLastCalledWith(window.innerWidth - 1, 62);
   });
 
   it('stays above when the card itself is at its top edge', () => {
