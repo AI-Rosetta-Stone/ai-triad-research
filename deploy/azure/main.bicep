@@ -636,6 +636,40 @@ resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2023-05-01'
   }
 }
 
+// ── Blob service diagnostics: writes and deletes only (PI D-98, t/1748) ──
+// Why: on 2026-12-09 the writer of 14 blob rewrites could not be read from storage, because the
+// account had no diagnostic setting (t/1744). This logs StorageWrite and StorageDelete to the
+// workspace's StorageBlobLogs table (operation, auth type, requester object id, caller IP, user
+// agent). StorageRead is declared DISABLED on purpose: reads are most of the volume and cost, and
+// the PI accepted writes and deletes only. Diagnostic settings are written whole, so the disabled
+// entry keeps an apply from turning reads on. No key, SAS or secret is part of this setting; the
+// destination is the workspace resource id. Metrics are not sent (none are live today).
+resource blobDiagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  scope: blobService
+  name: 'blob-write-delete-logs'
+  properties: {
+    workspaceId: logAnalytics.id
+    logAnalyticsDestinationType: 'Dedicated'
+    logs: [
+      { category: 'StorageRead', enabled: false }
+      { category: 'StorageWrite', enabled: true }
+      { category: 'StorageDelete', enabled: true }
+    ]
+  }
+}
+
+// The shared workspace keeps 90 days for its other tables; the PI asked for 30 days on these logs
+// (D-98), so the StorageBlobLogs table carries its own 30-day retention. The table is one of the
+// workspace's built-in Azure tables (it exists before the first log arrives).
+resource storageBlobLogsTable 'Microsoft.OperationalInsights/workspaces/tables@2022-10-01' = {
+  parent: logAnalytics
+  name: 'StorageBlobLogs'
+  properties: {
+    retentionInDays: 30
+    totalRetentionInDays: 30
+  }
+}
+
 resource userContentContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' = {
   parent: blobService
   name: 'user-content'
