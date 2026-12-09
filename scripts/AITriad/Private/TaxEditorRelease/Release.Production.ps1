@@ -186,6 +186,96 @@ function Test-ReleaseGoRef {
     }
 }
 
+# Security (t/1727): the most hours old a production go may be. -GoMaxAgeHours can only LOWER this; raising it would be an age override in the dispatcher's hands.
+$script:ReleaseGoMaxAgeHoursCeiling = 24
+
+function Assert-ReleaseLoopbackDaemonUrl {
+    # Security (t/1727): ticket ids and the answer go to the local daemon only; a non-loopback INTERWEAVE_DAEMON_URL is refused, so a fake remote answer is never trusted
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Url)
+    $u = $null
+    if (-not [uri]::TryCreate($Url, [System.UriKind]::Absolute, [ref]$u) -or $u.Scheme -ne 'http' -or $u.Host -notin @('127.0.0.1', 'localhost', '[::1]', '::1')) {
+        throw "INTERWEAVE_DAEMON_URL '$Url' is not a loopback http URL (127.0.0.1, localhost or [::1]); the production go is read from the local daemon only."
+    }
+}
+
+function Invoke-ReleaseTicketsApp {
+    <#
+    .SYNOPSIS
+        The seam to the Interweave tickets app (t/1727): runs one tickets command through the local daemon and returns its parsed JSON answer.
+        Any failure (daemon not running, HTTP error, a non-zero command code, an {error} answer, unparsable output) THROWS: the caller refuses on it,
+        a missing tickets app is never a skip. Read-only commands only; tests mock this function.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Command, [Parameter(Mandatory)][hashtable]$Arguments, [int]$TimeoutSec = 30)
+    $base = if ($env:INTERWEAVE_DAEMON_URL) { $env:INTERWEAVE_DAEMON_URL.TrimEnd('/') } else { 'http://127.0.0.1:7420' }
+    Assert-ReleaseLoopbackDaemonUrl -Url $base
+    $body = @{ args = @(($Arguments | ConvertTo-Json -Compress -Depth 5)); timeoutMs = ($TimeoutSec * 1000) } | ConvertTo-Json -Compress
+    # fetch-allowlist: POST to the local Interweave daemon's tickets app (127.0.0.1:7420 or INTERWEAVE_DAEMON_URL), reading one ticket; not external content (t/1727, t/3314)
+    $resp = Invoke-RestMethod -Uri "$base/api/apps/tickets/commands/$Command" -Method Post -ContentType 'application/json' -Body $body -TimeoutSec ($TimeoutSec + 5) -ErrorAction Stop
+    if ($resp.code -ne 0) { throw "the tickets app answered code $($resp.code): $(([string]$resp.stdout).Substring(0, [Math]::Min(200, ([string]$resp.stdout).Length)))" }
+    $out = [string]$resp.stdout | ConvertFrom-Json
+    if ($out.PSObject.Properties['error'] -and $out.error) { throw "the tickets app refused: $($out.error.code) $($out.error.message)" }
+    $out
+}
+
+function Confirm-ReleaseGoComment {
+    <#
+    .SYNOPSIS
+        Production go verification (t/1727, D-92 control): before a production dispatch, reads the comment the go_ref names (t/N#M) through the tickets
+        app and requires that it exists, was written by the Tech Lead (collaborator ids from release-policy.json goAuthorCollaboratorIds, never a literal here),
+        names the SAME full 40-hex sha as go_ref and as the release being dispatched (and no other full sha), is for production ('production'/'prod' or the
+        release id sha-<sha>), and is fresh (written at most -MaxAgeHours before now, default 24). Throws a Precondition stop on ANY miss. A missing,
+        unreachable or erroring tickets app is a refusal, never a skip. No override switch. Logs ids only (comment id, author id, sha), no ticket text.
+        Also requires that the go was the ticket's LAST write when read (ticket lastChange is this comment and updatedBy, which a writer cannot set, is a go
+        author): a go that is not the last write is refused with 're-post the go, then dispatch at once'. -MaxAgeHours may only lower the 24 h ceiling.
+        Honest limit: the comment is an audit trail, not a signature; the real control is who can dispatch. This stops honest mistakes, a naive direct dispatch and
+        a comment written for the Tech Lead by another session through the MCP route; a deliberate bypass (another client, the human) is not stopped by it.
+        Author and updatedBy are set from the caller's session only on the MCP route; a plain HTTP write to the daemon (the route this cmdlet reads through) can set them, so this is an audit trail.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$GoRef, [double]$MaxAgeHours = 24)
+    $shaL = $Sha.ToLowerInvariant()
+    $fix = @("Have the Tech Lead write the production go as a ticket comment on this exact sha: 't/N#M production go $shaL', then run: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go 't/N#M $shaL'")
+    $stop = { param($problem) throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Verify the production go comment' -Problem $problem -Location 'Confirm-ReleaseGoComment (t/1727)' -NextSteps $fix) }
+    if ($MaxAgeHours -gt $script:ReleaseGoMaxAgeHoursCeiling) { & $stop "-GoMaxAgeHours $MaxAgeHours is above the $($script:ReleaseGoMaxAgeHoursCeiling) h ceiling; it can only lower the age limit, never raise it." }
+    if ($GoRef -notmatch '^\s*(t/[0-9]+)#([0-9]+)(?![0-9])') { & $stop "The go '$GoRef' does not start with the ticket comment that records it (t/N#M), so there is no comment to verify." }
+    $ticketId = $Matches[1]; $commentId = "$($Matches[1])#$($Matches[2])"
+    $named = @([regex]::Matches($GoRef, '(?i)(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])') | ForEach-Object { $_.Value.ToLowerInvariant() })
+    if ($named.Count -eq 0 -or ($named | Where-Object { $_ -ne $shaL })) { & $stop "The go '$GoRef' does not name exactly the release sha $shaL." }
+    $authors = @(Get-ReleasePolicyRequired -Ctx $Ctx -Name 'goAuthorCollaboratorIds')
+    if ($authors.Count -eq 0) { & $stop 'release-policy.json goAuthorCollaboratorIds is empty, so no author can be accepted for a production go.' }
+    try { $ticket = Invoke-ReleaseTicketsApp -Command 'get' -Arguments @{ id = $ticketId } }
+    catch { & $stop "The tickets app could not be read ($($_.Exception.Message)). The production go cannot be verified, and an unverified go is never accepted (no skip, no override)." }
+    $c = @(@($ticket.thread) | Where-Object { $_ -and $_.PSObject.Properties['id'] -and [string]$_.id -eq $commentId }) | Select-Object -First 1
+    if (-not $c) { & $stop "Comment $commentId does not exist on $ticketId." }
+    $authorId = if ($c.PSObject.Properties['author'] -and $c.author -and $c.author.PSObject.Properties['id']) { [string]$c.author.id } else { '' }
+    if ($authorId -notin $authors) { & $stop "Comment $commentId was written by '$authorId', not by the Tech Lead; only the Tech Lead's comment is a production go." }
+    # the ticket's updatedBy/lastChange describe its LAST write and cannot be set by the writer: the go must be that write, by a go author (the author field alone is given by the writer)
+    $lcKind = ''; $lcRef = ''; $ubId = ''
+    if ($ticket.PSObject.Properties['lastChange'] -and $ticket.lastChange) {
+        if ($ticket.lastChange.PSObject.Properties['kind']) { $lcKind = [string]$ticket.lastChange.kind }
+        if ($ticket.lastChange.PSObject.Properties['ref']) { $lcRef = [string]$ticket.lastChange.ref }
+    }
+    if ($ticket.PSObject.Properties['updatedBy'] -and $ticket.updatedBy -and $ticket.updatedBy.PSObject.Properties['id']) { $ubId = [string]$ticket.updatedBy.id }
+    if ($lcKind -ne 'comment' -or $lcRef -ne $commentId -or $ubId -notin $authors) {
+        & $stop "Comment $commentId is not the latest write on $ticketId by the Tech Lead's session (last change: '$lcKind $lcRef' by '$ubId'), so it cannot be accepted as the go. Re-post the go, then dispatch at once."
+    }
+    $body = [string]$c.body
+    $bodySha = @([regex]::Matches($body, '(?i)(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])') | ForEach-Object { $_.Value.ToLowerInvariant() } | Select-Object -Unique)
+    if ($bodySha -notcontains $shaL) { & $stop "Comment $commentId does not name the release sha $shaL, so it is not a go for this release." }
+    if ($bodySha | Where-Object { $_ -ne $shaL }) { & $stop "Comment $commentId names another full sha besides $shaL; a go is per release and must name only this one." }
+    if ($body -notmatch '(?i)\b(production go|go production)\b' -or $body -match "(?i)\b(no[- ]go|do not deploy|don't deploy|on hold|hold off|not approved)\b") { & $stop "Comment $commentId is not a go for production (it must say 'production go' or 'go production', and must not say no-go, do not deploy, on hold or not approved)." }
+    $at = $null
+    if ($c.PSObject.Properties['createdAt'] -and $c.createdAt) { try { $at = ConvertTo-ReleaseUtc $c.createdAt } catch { $at = $null } }
+    if (-not $at) { & $stop "Comment $commentId has no readable time, so its freshness cannot be judged." }
+    $age = (Get-ReleaseUtcNow) - $at
+    if ($age.TotalMinutes -lt -5) { & $stop "Comment $commentId is dated in the future ($($at.ToString('o'))); its freshness cannot be trusted." }
+    if ($age.TotalHours -gt $MaxAgeHours) { & $stop "Comment $commentId is $([Math]::Round($age.TotalHours, 1)) h old; a production go must be at most $MaxAgeHours h old (-GoMaxAgeHours)." }
+    Write-ReleaseLog -Ctx $Ctx -Event 'go-verified' -Detail "production go verified through the tickets app: comment $commentId by $authorId names sha-$shaL, $([Math]::Round($age.TotalHours, 1)) h old"
+    Write-Host "Production go verified: $commentId (author $authorId, sha $shaL)."
+}
+
 function Confirm-ReleaseProductionGo {
     <#
     .SYNOPSIS
@@ -196,6 +286,7 @@ function Confirm-ReleaseProductionGo {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$ProdSha, [object[]]$Commits = @(), [string]$ApprovedBy, [string]$GoRef, [switch]$Force)
     Test-ReleaseGoRef -Ctx $Ctx -Sha $Sha -GoRef $GoRef
+    Confirm-ReleaseGoComment -Ctx $Ctx -Sha $Sha -GoRef $GoRef -MaxAgeHours $Ctx.GoMaxAgeHours      # t/1727: the go comment is read from the tickets app before any prompt
     $ev = $Ctx.StagingEvidence
     $lines = @(
         "Deploy taxonomy-editor sha-$Sha to PRODUCTION.",
@@ -403,6 +494,7 @@ function Invoke-ReleaseProdStep {
         if (-not $goSent) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Production deploy' -Problem 'There is no recorded go (go_ref) to send with the production dispatch, and deploy-azure.yml refuses a production dispatch without one.' -NextSteps @("Pass -Go 't/N#M <the ticket comment that records the go> sha $Sha'", 'Nothing was dispatched'))
         }
+        Confirm-ReleaseGoComment -Ctx $Ctx -Sha $Sha -GoRef $goSent -MaxAgeHours $Ctx.GoMaxAgeHours      # t/1727: verified again at the dispatch itself, the last gate: a throw here is a refusal, never a skip
         if (-not (Test-ReleaseShouldDispatch -Ctx $Ctx -Target "deploy-azure.yml production sha-$Sha" -Action 'Dispatch the PRODUCTION deploy' -Production)) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Production deploy' -Problem 'The production dispatch was declined.' -NextSteps @('Nothing was dispatched'))
         }

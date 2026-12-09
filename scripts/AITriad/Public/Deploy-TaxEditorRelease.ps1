@@ -162,6 +162,11 @@ function Deploy-TaxEditorRelease {
         [Parameter(ParameterSetName = 'Release')]
         [string]$Go,
 
+        # t/1727: how old the Tech Lead's go comment (the one -Go names) may be at dispatch; older is refused. There is no switch to skip the check.
+        [Parameter(ParameterSetName = 'Release')]
+        [ValidateRange(0.01, 24)]
+        [double]$GoMaxAgeHours = 24,
+
         [Parameter(ParameterSetName = 'Release')]
         [string]$VerdictPath,
 
@@ -235,7 +240,7 @@ function Deploy-TaxEditorRelease {
     $ctx = New-ReleaseContext -Repo $Repo -RepoRoot $codeRoot -Sha $Sha -Target $Target -Ticket $Ticket -Cmdlet $PSCmdlet `
         -BoundConfirm $(if ($PSBoundParameters.ContainsKey('Confirm')) { [bool]$PSBoundParameters['Confirm'] } else { $null }) `
         -WhatIfMode ([bool]$WhatIfPreference) -ProgressEnabled ([bool]$Progress -and $ProgressPreference -ne 'SilentlyContinue') `
-        -VerboseExternal ($VerbosePreference -eq 'Continue') -BudgetScale $BudgetScale -StateDirectory $stateDir -LogPath $LogPath
+        -VerboseExternal ($VerbosePreference -eq 'Continue') -BudgetScale $BudgetScale -GoMaxAgeHours $GoMaxAgeHours -StateDirectory $stateDir -LogPath $LogPath
 
     $outcome = 'Unknown'; $stopInfo = $null; $result = $null; $retryAfter = $null
     try {

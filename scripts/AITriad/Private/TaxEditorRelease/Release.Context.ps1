@@ -462,6 +462,7 @@ function New-ReleaseContext {
         [bool]$ProgressEnabled = $false,
         [bool]$VerboseExternal = $false,
         [double]$BudgetScale = 1.0,
+        [double]$GoMaxAgeHours = 24,
         [string]$StateDirectory,
         [string]$LogPath,
         $Facts,
@@ -472,7 +473,7 @@ function New-ReleaseContext {
         Sha = $Sha; Target = $Target; Ticket = $Ticket
         Cmdlet = $Cmdlet; BoundConfirm = $BoundConfirm
         WhatIfMode = $WhatIfMode; ProgressEnabled = $ProgressEnabled; ProgressActivity = ''
-        VerboseExternal = $VerboseExternal; BudgetScale = $BudgetScale
+        VerboseExternal = $VerboseExternal; BudgetScale = $BudgetScale; GoMaxAgeHours = $GoMaxAgeHours
         StateDirectory = $StateDirectory; StatePath = $null; LogPath = $LogPath; LockPath = $null
         State = @{ version = 1; steps = @{}; createdAt = (Get-ReleaseUtcNow).ToString('o') }
         Plan = @(); StepCount = 0; CurrentStep = 'init'; CurrentStepIndex = 0

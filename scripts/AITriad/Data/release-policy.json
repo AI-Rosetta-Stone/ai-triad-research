@@ -9,6 +9,9 @@
     ".github/workflows/deploy-staging.yml",
     "operations/devops/azure/container-env-expected-changes.json"
   ],
+  "goAuthorCollaboratorIds": [
+    "ad4e628f-977f-474e-ae78-f0600f1b1066"
+  ],
   "serializePathGlobs": [
     "taxonomy-editor/src/server/httpKit.ts",
     "taxonomy-editor/src/server/storage/fileIO.ts",

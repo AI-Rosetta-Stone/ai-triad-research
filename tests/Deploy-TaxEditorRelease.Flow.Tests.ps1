@@ -196,6 +196,19 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             if ($global:RelFake.OnSleep) { & $global:RelFake.OnSleep }
         }
         Mock Write-ReleaseProgressRecord -ModuleName AITriad { }
+        # t/1727: the tickets app. By default every t/N#M names a fresh production go on the release sha written by the Tech Lead; the go-comment tests override it.
+        $global:RelTl = 'ad4e628f-977f-474e-ae78-f0600f1b1066'
+        $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(1..99 | ForEach-Object { @{ id = "$($Arguments.id)#$_"; kind = 'comment'; author = @{ id = $global:RelTl }; body = "$($Arguments.id)#$_ production go $($global:RelSha), approved by TL (PI delegation D-92)"; createdAt = $global:RelFake.Now.AddHours(-1).ToString('o') } }) } }
+        $global:RelLastN = 9      # the comment number that is the ticket's last write (the go's t/N#M); the go-comment Context sets 5
+        Mock Invoke-ReleaseTicketsApp -ModuleName AITriad {
+            $t = & $global:RelTickets $Arguments
+            # a real ticket carries updatedBy and lastChange (the last write, which the writer cannot set); tests that do not set them get a Tech Lead write of comment RelLastN
+            if ($t -is [hashtable]) {
+                if (-not $t.ContainsKey('updatedBy')) { $t.updatedBy = @{ id = $global:RelTl } }
+                if (-not $t.ContainsKey('lastChange')) { $t.lastChange = @{ kind = 'comment'; ref = "$($t.id)#$($global:RelLastN)" } }
+            }
+            $t | ConvertTo-Json -Depth 8 | ConvertFrom-Json      # objects, as the real app's parsed JSON
+        }
         $script:TmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "relflow-$([guid]::NewGuid())"
         $null = New-Item -ItemType Directory -Path $script:TmpDir
         $global:RelTmp = $script:TmpDir
@@ -618,6 +631,7 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 New-RelOut -Out "https://github.com/$global:RelRepo/actions/runs/604"
             }
             Mock Wait-ReleaseRun -ModuleName AITriad { throw 'REACHED_WAIT' }
+            $global:RelLastN = 1      # the go t/949#1 is the ticket's last write
             InModuleScope AITriad {
                 $script:TestCtx.Go = [pscustomobject]@{ ApprovedBy = 'PI' }
                 $st = Get-ReleaseStepState -Ctx $script:TestCtx -Key 'prod'
@@ -1208,6 +1222,186 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $($global:RelSha.Substring(0, 12))" } | Should -Throw '*does not name a full 40-character SHA*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelOld)" } | Should -Throw '*never carries over*'
                 { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go $($global:RelOld) and $($global:RelSha)" } | Should -Throw '*never carries over*'
+            }
+        }
+        Context 'the production go comment is verified through the tickets app (t/1727)' {
+            BeforeEach { $global:RelGo = "t/1727#5 production go $($global:RelSha)"; $global:RelLastN = 5 }
+            It 'a valid go (Tech Lead, same sha, production, fresh) passes and the log names ids only' {
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Not -Throw }
+                Should -Invoke Write-ReleaseLog -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $EventName -eq 'go-verified' -and $Detail -match 't/1727#5' -and $Detail -match $global:RelTl -and $Detail -notmatch 'approved by TL' }
+            }
+            It 'a go_ref that is not t/N#M first is refused (nothing to read)' {
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "go sha $($global:RelSha)" } | Should -Throw '*no comment to verify*' }
+            }
+            It 'a missing comment is refused' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @() } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*does not exist*' }
+            }
+            It 'a comment by someone other than the Tech Lead is refused' {
+                $global:RelTl = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af'
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af' }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not by the Tech Lead*' }
+            }
+            It 'a comment that names a different sha is refused, and so is one that names the right sha plus another' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelOld)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*does not name the release sha*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha) and $($global:RelOld)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*another full sha*' }
+            }
+            It 'a stale comment (older than the window) is refused, a 2 h old one is refused inside a 1 h window and kept inside the default' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(-25).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*h old*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(-2).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours 1 } | Should -Throw '*h old*' }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Not -Throw }
+            }
+            It 'a comment with no readable time, or one dated in the future, is refused (freshness cannot be judged)' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)" }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*no readable time*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(2).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*dated in the future*' }
+            }
+            It 'an empty author list in the policy is refused by its own check, not left to the author comparison' {
+                Mock Get-ReleasePolicyRequired -ModuleName AITriad -ParameterFilter { $Name -eq 'goAuthorCollaboratorIds' } { @() }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*goAuthorCollaboratorIds is empty*' }
+                Should -Invoke Invoke-ReleaseTicketsApp -ModuleName AITriad -Times 0 -Exactly
+            }
+            It 'a go forged for the Tech Lead by another session is refused: the ticket was last written by someone else (updatedBy), whatever the comment author says' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; updatedBy = @{ id = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af' }; lastChange = @{ kind = 'comment'; ref = "$($Arguments.id)#5" }
+                    thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not the latest write*Re-post the go, then dispatch at once*' }
+            }
+            It 'a go that is not the last write on its ticket (a later comment or another kind of change) is refused with the re-post instruction' {
+                $global:RelLastN = 6
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not the latest write*Re-post the go*' }
+                $global:RelLastN = 5
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; lastChange = @{ kind = 'status'; ref = "$($Arguments.id)#5" }
+                    thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not the latest write*' }
+            }
+            It '-MaxAgeHours may only lower the 24 h ceiling: 48 is refused, 1 is honoured' {
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours 48 } | Should -Throw '*above the 24 h ceiling*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(-2).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours 1 } | Should -Throw '*h old*' }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours 24 } | Should -Not -Throw }
+            }
+            It 'the ticket read goes to the local daemon only: a non-loopback daemon URL is refused before any request, loopback forms pass' {
+                InModuleScope AITriad {
+                    foreach ($u in 'http://evil.example:7420', 'https://127.0.0.1:7420', 'http://127.0.0.1.evil.example', 'ftp://localhost', 'not a url', 'http://10.0.0.5:7420') {
+                        { Assert-ReleaseLoopbackDaemonUrl -Url $u } | Should -Throw '*not a loopback http URL*'
+                    }
+                    foreach ($u in 'http://127.0.0.1:7420', 'http://localhost:7420', 'http://[::1]:7420') { { Assert-ReleaseLoopbackDaemonUrl -Url $u } | Should -Not -Throw }
+                }
+                (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'TaxEditorRelease' 'Release.Production.ps1')) | Should -Match 'Assert-ReleaseLoopbackDaemonUrl -Url \$base'
+            }
+            It 'a body that says production go but also no-go, do not deploy or on hold is refused' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)? No: do not deploy, on hold"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not a go for production*' }
+            }
+            It 'the named comment is the one verified, wherever it sits in the thread: a valid go #5 after a bad #1 passes, a bad #5 after a valid #1 is refused' {
+                $tl = { param($n, $body) @{ id = "t/1727#$n"; author = @{ id = $global:RelTl }; body = $body; createdAt = $global:RelFake.Now.ToString('o') } }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @((& $tl 1 'staging go, nothing to see'), (& $tl 5 "production go $($global:RelSha)")) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Not -Throw }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @((& $tl 1 "production go $($global:RelSha)"), (& $tl 5 'staging go, nothing to see')) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*does not name the release sha*' }
+            }
+            It 'the 5-minute clock skew: a go 2 minutes old and one 3 minutes in the future pass, one 6 minutes in the future is refused' {
+                foreach ($c in @(@{ Min = -2; Ok = $true }, @{ Min = 3; Ok = $true }, @{ Min = 6; Ok = $false })) {
+                    $global:RelSkew = $c.Min
+                    $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddMinutes($global:RelSkew).ToString('o') }) } }
+                    if ($c.Ok) { InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Not -Throw } }
+                    else { InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*dated in the future*' } }
+                }
+            }
+            It 'the production wording: production go and go production pass; prod go, product launch and reproduce go are refused' {
+                foreach ($c in @(@{ B = 'production go'; Ok = $true }, @{ B = 'go production'; Ok = $true }, @{ B = 'prod go'; Ok = $false }, @{ B = 'product launch go'; Ok = $false }, @{ B = 'reproduce go'; Ok = $false })) {
+                    $global:RelBody = "$($c.B) $($global:RelSha)"
+                    $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = $global:RelBody; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                    if ($c.Ok) { InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Not -Throw } }
+                    else { InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not a go for production*' } }
+                }
+            }
+            It 'Invoke-ReleaseTicketsApp itself: code 1 with a NotFound body, an error body and an HTTP failure each throw, and the request goes to the tickets app at the daemon' {
+                $global:RelRest = @()
+                Mock Invoke-RestMethod -ModuleName AITriad { $global:RelRest += $Uri; & $global:RelRestAnswer }
+                # Invoke-ReleaseTicketsApp is mocked for every other test: load the REAL function from the source under another name
+                InModuleScope AITriad {
+                    $src = Join-Path (Get-Module AITriad).ModuleBase 'Private' 'TaxEditorRelease' 'Release.Production.ps1'
+                    $ast = [System.Management.Automation.Language.Parser]::ParseFile($src, [ref]$null, [ref]$null)
+                    $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-ReleaseTicketsApp' }, $true)
+                    . ([scriptblock]::Create(($fn.Extent.Text -replace '^function Invoke-ReleaseTicketsApp', 'function script:Invoke-RealReleaseTicketsApp')))
+                }
+                $global:RelRestAnswer = { [pscustomobject]@{ code = 1; stdout = '{"error":{"code":"NotFound","message":"no such ticket"}}' } }
+                InModuleScope AITriad { { Invoke-RealReleaseTicketsApp -Command 'get' -Arguments @{ id = 't/1' } } | Should -Throw '*answered code 1*' }
+                $global:RelRestAnswer = { [pscustomobject]@{ code = 0; stdout = '{"error":{"code":"NotFound","message":"no such ticket"}}' } }
+                InModuleScope AITriad { { Invoke-RealReleaseTicketsApp -Command 'get' -Arguments @{ id = 't/1' } } | Should -Throw '*refused*NotFound*' }
+                $global:RelRestAnswer = { throw 'connection refused' }
+                InModuleScope AITriad { { Invoke-RealReleaseTicketsApp -Command 'get' -Arguments @{ id = 't/1' } } | Should -Throw '*connection refused*' }
+                $global:RelRestAnswer = { [pscustomobject]@{ code = 0; stdout = '{"id":"t/1","thread":[]}' } }
+                InModuleScope AITriad { (Invoke-RealReleaseTicketsApp -Command 'get' -Arguments @{ id = 't/1' }).id | Should -Be 't/1' }
+                @($global:RelRest | Select-Object -Unique) | Should -Be @('http://127.0.0.1:7420/api/apps/tickets/commands/get')
+            }
+            It 'the age limit is wired end to end: the Ctx carries -GoMaxAgeHours (default 24), the prompt-time and the dispatch-time checks both use it, the public parameter is capped at 24' {
+                $p = (Get-Command Deploy-TaxEditorRelease).Parameters['GoMaxAgeHours']
+                ($p.Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateRangeAttribute] }).MaxRange | Should -Be 24
+                { Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -GoMaxAgeHours 30 -WhatIf } | Should -Throw '*GoMaxAgeHours*'
+                { Deploy-TaxEditorRelease -Target Production -Sha $global:RelSha -GoMaxAgeHours 500 -WhatIf } | Should -Throw '*GoMaxAgeHours*'
+                (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public' 'Deploy-TaxEditorRelease.ps1')) | Should -Match '-GoMaxAgeHours \$GoMaxAgeHours'
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(-2).ToString('o') }) } }
+                InModuleScope AITriad {
+                    $script:TestCtx.GoMaxAgeHours | Should -Be 24
+                    # the context builder carries the parameter through: -GoMaxAgeHours 2 reaches Ctx, the default is 24
+                    $root2 = Get-CodeRoot
+                    $facts2 = Get-ReleaseDeploymentFacts -Path (Join-Path $root2 'deploy' 'azure' 'runbooks' 'deployment-facts.md')
+                    $dur2 = Get-ReleaseDurationData -Path (Join-Path $root2 'scripts' 'AITriad' 'Data' 'release-step-durations.json')
+                    (New-ReleaseContext -RepoRoot $root2 -Sha $global:RelSha -Cmdlet (New-RelCmdlet) -StateDirectory $global:RelTmp -LogPath (Join-Path $global:RelTmp 'log2.jsonl') -Facts $facts2 -Durations $dur2 -GoMaxAgeHours 2).GoMaxAgeHours | Should -Be 2
+                    (New-ReleaseContext -RepoRoot $root2 -Sha $global:RelSha -Cmdlet (New-RelCmdlet) -StateDirectory $global:RelTmp -LogPath (Join-Path $global:RelTmp 'log3.jsonl') -Facts $facts2 -Durations $dur2).GoMaxAgeHours | Should -Be 24
+                        { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours $script:TestCtx.GoMaxAgeHours } | Should -Not -Throw
+                    $script:TestCtx.GoMaxAgeHours = 1
+                    { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef $global:RelGo -ApprovedBy 'PI' } | Should -Throw '*h old*'
+                    $st = @{}
+                    { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st -GoRef $global:RelGo } | Should -Throw '*h old*'
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'gh' -and $_.Args -match 'workflow run' }).Count | Should -Be 0
+            }
+            It 'the go is verified BEFORE the prompt: a stale go or a go not by the Tech Lead is refused by Confirm-ReleaseProductionGo before any confirmation is asked' {
+                $global:RelAsked = 0
+                Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $true }
+                Mock Read-Host -ModuleName AITriad { $global:RelAsked++; 'y' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(-30).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef $global:RelGo } | Should -Throw '*h old*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; updatedBy = @{ id = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af' }; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af' }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef $global:RelGo } | Should -Throw '*not by the Tech Lead*' }
+                $global:RelAsked | Should -Be 0
+            }
+            It 'a comment that is not for production is refused' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "staging go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not a go for production*' }
+            }
+            It 'the go_ref sha differs from the dispatched sha: refused before the tickets app is asked' {
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/1727#5 production go $($global:RelOld)" } | Should -Throw '*does not name exactly the release sha*' }
+                Should -Invoke Invoke-ReleaseTicketsApp -ModuleName AITriad -Times 0 -Exactly
+            }
+            It 'an unreachable tickets app is a refusal, never a skip (and the policy author list is the config, not a literal)' {
+                $global:RelTickets = { param($Arguments) throw 'connection refused' }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*never accepted*' }
+                (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Data' 'release-policy.json') | ConvertFrom-Json).goAuthorCollaboratorIds | Should -Contain 'ad4e628f-977f-474e-ae78-f0600f1b1066'
+                (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Private' 'TaxEditorRelease' 'Release.Production.ps1')) | Should -Not -Match 'ad4e628f'
+            }
+            It 'the production step refuses at the dispatch when the verification fails: nothing is dispatched, there is no skip' {
+                $global:RelTickets = { param($Arguments) throw 'connection refused' }
+                $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'workflow run'; Do = { throw 'a dispatch happened' } })
+                InModuleScope AITriad {
+                    $st = @{}
+                    { Invoke-ReleaseProdStep -Ctx $script:TestCtx -Sha $global:RelSha -PreflightData $null -StepState $st -GoRef $global:RelGo } | Should -Throw '*never accepted*'
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'gh' -and $_.Args -match 'workflow run' }).Count | Should -Be 0
+            }
+            It 'there is no override: the cmdlet has -GoMaxAgeHours (default 24) and no switch that skips the check' {
+                $p = (Get-Command Deploy-TaxEditorRelease).Parameters
+                $p.ContainsKey('GoMaxAgeHours') | Should -BeTrue
+                @($p.Keys | Where-Object { $_ -match 'SkipGo|NoGo|NoVerify|SkipVerif|IgnoreGo' }).Count | Should -Be 0
             }
         }
         It '-BudgetScale is refused with -Target Production (and still works for staging)' {
