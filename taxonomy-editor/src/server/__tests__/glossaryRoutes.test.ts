@@ -776,3 +776,53 @@ beforeEach(() => {
   currentCounter = new InMemoryJsonDocStore({ prefix: 'glossary-draft-counter', maxCasRetries: 25 });
   setGlossaryDraftStores({ counter: currentCounter, spend });
 });
+
+// t/1566 step 1: characterization of the pre-write rules this PUT shares with the community glossary PUT
+// (anonymous refusal, body check, id check). Pins CURRENT behaviour before the shared helper is extracted; the same table sits in
+// communityGlossaryPut.test.ts for the other route.
+describe('PUT /api/debates/:id/glossary: pre-write rules shared with the community PUT (t/1566 characterization)', () => {
+  const raw = (id: string, body: unknown) => call('PUT', `/api/debates/${id}/glossary`, body);
+
+  it('anonymous refusal: 403 with the fixed body and the anon_route_blocked header, and it comes BEFORE the admin check', async () => {
+    h.anon = true; h.admin = false;
+    const r = await raw('d1', { baseVersion: null, entries: [entry()] });
+    expect(r.status).toBe(403);
+    expect(r.headers.get('x-auth-reason')).toBe('anon_route_blocked');
+    expect(r.body).toEqual({ error: 'Sign in required', reason: 'anon_route_blocked', detail: 'The debate glossary editor is for signed-in administrators.' });
+  });
+
+  it('a body that is not an object is a 400 naming the field body', async () => {
+    for (const bad of [null, 'text', 7]) {
+      const r = await raw('d1', bad);
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect(r.body.field).toBe('body');
+    }
+    expect(writes).toBe(0);
+  });
+
+  it('a body over the size cap is a 413 naming the field body', async () => {
+    const r = await raw('d1', { baseVersion: null, entries: [], pad: 'x'.repeat(300 * 1024) });
+    expect(r.status).toBe(413);
+    expect(r.body.field).toBe('body');
+  });
+
+  it('baseVersion must be a string or null: a number, a boolean, an object or a missing key is a 400 naming baseVersion', async () => {
+    for (const bad of [5, true, {}]) {
+      const r = await raw('d1', { baseVersion: bad, entries: [entry()] });
+      expect(r.status, JSON.stringify(bad)).toBe(400);
+      expect(r.body.field).toBe('baseVersion');
+    }
+    const missing = await raw('d1', { entries: [entry()] });
+    expect(missing.status).toBe(400);
+    expect(missing.body.field).toBe('baseVersion');
+    expect(writes).toBe(0);
+  });
+
+  it('a debate id with characters outside the allowed set or a malformed percent escape is a 400 Invalid debate id, before any body check', async () => {
+    for (const id of ['bad!id', '%E0%A4%A', '__proto__', 'x'.repeat(200)]) {
+      const r = await raw(id, 'not an object');
+      expect(r.status, id).toBe(400);
+      expect(r.body).toMatchObject({ error: 'Invalid debate id' });
+    }
+  });
+});
