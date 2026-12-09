@@ -82,6 +82,12 @@ $script:Scenarios = @(
     @{ Name = 'dedup-a'; Tax = 'dedupA'; Cache = 'dedupA'; Embeddings = 'dedupA'
        Params = @{ Model = 'gemini-3.6-flash'; SkipUrlValidation = $true } }
 
+    # t/1665 (Quality p/43#517): the dedup renames references but NO node gets an enrichment (empty cache, no API key), so the
+    # renamed file is written only because the dedup step reported it dirty: pins the Invoke-LineageEmbeddingDedup ->
+    # Invoke-LineageEnrich -> Sync-LineageEnrichment wiring end to end.
+    @{ Name = 'dedup-no-enrich'; Tax = 'dedupA'; Embeddings = 'dedupA'; NoKey = $true
+       Params = @{ Model = 'gemini-3.6-flash'; SkipUrlValidation = $true } }
+
     # Embedding dedup: qualified-then-base (self map) and two qualified variants of one base.
     @{ Name = 'dedup-b'; Tax = 'dedupB'; Cache = 'dedupB'; Embeddings = 'dedupB'
        Params = @{ Model = 'gemini-3.6-flash'; SkipUrlValidation = $true } }
@@ -593,6 +599,20 @@ Describe 'Repair-PovLineage characterization (t/3910)' -Tag 'taxonomy' {
     It 'never dedups version-numbered names into one another (t/4077 item 2)' {
         $g = [System.IO.File]::ReadAllText((Join-Path $script:GoldenDir 'batches.json'))
         $g | Should -Not -Match "Dedup guard: 'Doctrine \d+' → existing 'Doctrine \d+'"
+    }
+
+    It 'a dedup rename with NO enrichment update still writes the POV file, once, with the renamed references (t/1665 wiring)' -ForEach @(
+        $script:Scenarios | Where-Object { $_.Name -eq 'dedup-no-enrich' }
+    ) {
+        $null = script:Invoke-Scenario $_
+        $writes = @($script:Writes | Where-Object { $_ -like 'taxonomy/Origin/accelerationist.json *' })
+        $writes.Count | Should -Be 1
+        $text = [System.IO.File]::ReadAllText((Join-Path $script:RootFixture 'taxonomy' 'Origin' 'accelerationist.json'))
+        $text | Should -Not -Match 'Asimov''s Laws \(conceptual\)'      # renamed by the dedup
+        $text | Should -Not -Match '"Techno-optimism"'                    # renamed by the dedup
+        $text | Should -Match '"Techno Optimism"'
+        # no node was enriched: every lineage entry is still a bare string
+        $text | Should -Not -Match '"url"'
     }
 
     It '<Name> writes nothing and leaves every file byte-identical' -ForEach @(
