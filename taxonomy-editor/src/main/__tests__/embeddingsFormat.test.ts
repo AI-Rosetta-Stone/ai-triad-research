@@ -53,7 +53,22 @@ describe('sameEntry mirrors embed_taxonomy.py _same_entry (t/1686)', () => {
     expect(sameEntry(base, { ...base, vector: [0.1] })).toBe(false);
     expect(sameEntry(base, { ...base, exclusion_vector: [0.3] })).toBe(false);
   });
+  it('replaces an entry whose degenerate flag differs, and treats a missing flag as false', () => {
+    expect(sameEntry({ ...base, degenerate: true }, base)).toBe(false);
+    expect(sameEntry(base, { ...base, degenerate: true })).toBe(false);
+    expect(sameEntry({ ...base, degenerate: false }, base)).toBe(true);
+  });
   it('treats a missing exclusion_vector and null as the same', () => {
     expect(sameEntry({ pov: 'acc', vector: [0.1] }, { pov: 'acc', vector: [0.1], exclusion_vector: null })).toBe(true);
+  });
+});
+
+describe('serializeEmbeddingsFile edge cases (t/1686)', () => {
+  it('writes an empty object as {} and drops an undefined field, like json.dumps of a dict without the key', () => {
+    const data = { model: 'm', dimension: 1, node_count: 1, nodes: { n: { pov: 'acc', vector: [1], exclusion_vector: undefined } }, field_weights: {} } as unknown as EmbeddingsFile;
+    expect(serializeEmbeddingsFile(data)).toBe([
+      '{', '  "model": "m",', '  "dimension": 1,', '  "node_count": 1,', '  "nodes": {', '    "n": {', '      "pov": "acc",',
+      '      "vector": [', '        1.0', '      ]', '    }', '  },', '  "field_weights": {}', '}', '',
+    ].join(String.fromCharCode(10)));
   });
 });
