@@ -302,3 +302,68 @@ describe('403 anon_route_blocked error message (t/2232)', () => {
     expect(nextSteps.join(' ')).toContain('API key');
   });
 });
+
+describe('first-time guest: one mint, and no read goes out under a cookie that is about to be replaced (t/1735)', () => {
+  const noSession = () => mockResponse(401, { error: 'Anonymous session required', reason: 'no_session' });
+  const opts = { timeoutMs: 1000, maxRetries: 0, critical: true, category: 'data' } as never;
+  const deferred = <T,>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+
+  beforeEach(() => { vi.clearAllMocks(); });
+
+  it('a read that started before the mint finished and then reads a 401 retries without minting a second time', async () => {
+    // A and B start together. A's 401 starts the mint; B's 401 arrives only after the mint finished.
+    const bFirst = deferred<Response>();
+    const mint = deferred<Response>();
+    let n = 0;
+    mockResilientFetch.mockImplementation(async () => {
+      n += 1;
+      if (n === 1) return noSession();            // A, first try
+      if (n === 2) return bFirst.promise;          // B, first try (a 401 that arrives late)
+      return mockResponse(200, { ok: true });      // both retries
+    });
+    mockGlobalFetch.mockImplementation(() => mint.promise);
+
+    const { fetchWithSessionRecovery } = await import('../web-bridge');
+    const a = fetchWithSessionRecovery('/api/community/debates', {}, opts);
+    const b = fetchWithSessionRecovery('/api/preferences', {}, opts);
+    await vi.waitFor(() => expect(mockGlobalFetch).toHaveBeenCalledTimes(1));
+    mint.resolve(mockResponse(200));
+    await vi.waitFor(() => expect(mockResilientFetch).toHaveBeenCalledTimes(3)); // A's retry has gone out
+    bFirst.resolve(noSession());
+    const [ra, rb] = await Promise.all([a, b]);
+
+    expect(mockGlobalFetch).toHaveBeenCalledTimes(1); // one mint, not two
+    expect(ra.status).toBe(200);
+    expect(rb.status).toBe(200);
+    expect(mockResilientFetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('a read that starts while a mint is running waits for it before it is sent', async () => {
+    const mint = deferred<Response>();
+    let n = 0;
+    mockResilientFetch.mockImplementation(async () => { n += 1; return n === 1 ? noSession() : mockResponse(200, { ok: true }); });
+    mockGlobalFetch.mockImplementation(() => mint.promise);
+
+    const { fetchWithSessionRecovery } = await import('../web-bridge');
+    const a = fetchWithSessionRecovery('/api/community/debates', {}, opts);
+    await vi.waitFor(() => expect(mockGlobalFetch).toHaveBeenCalledTimes(1)); // the mint is running
+    const c = fetchWithSessionRecovery('/api/user/profile', {}, opts);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(mockResilientFetch).toHaveBeenCalledTimes(1); // C has not gone out: only A's first try
+    mint.resolve(mockResponse(200));
+    await Promise.all([a, c]);
+    expect(mockResilientFetch).toHaveBeenCalledTimes(3); // A's first try, A's retry, C
+    expect(mockGlobalFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a request that starts after a successful mint and reads a 401 still mints again (the session really ended)', async () => {
+    let n = 0;
+    mockResilientFetch.mockImplementation(async () => { n += 1; return n === 1 || n === 3 ? noSession() : mockResponse(200, { ok: true }); });
+    mockGlobalFetch.mockResolvedValue(mockResponse(200));
+    const { fetchWithSessionRecovery } = await import('../web-bridge');
+    await fetchWithSessionRecovery('/api/a', {}, opts);       // 401 -> mint 1 -> retry 200
+    await new Promise((r) => setTimeout(r, 5));
+    await fetchWithSessionRecovery('/api/b', {}, opts);       // starts after mint 1; 401 -> mint 2 -> retry 200
+    expect(mockGlobalFetch).toHaveBeenCalledTimes(2);
+  });
+});
