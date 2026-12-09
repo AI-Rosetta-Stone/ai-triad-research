@@ -50,7 +50,7 @@ Intentions (3)
 The PI found the lists long and wanted each node to open its BDI card.
 
 **Top three.**
-- A group with more than three nodes shows the first three and, below them, a text button **`Show N more`** (N = the hidden count), `--text-sm`, link colour, `aria-expanded="false"`. Pressing it shows the whole group in place; the button becomes **`Show fewer`** (`aria-expanded="true"`) and puts the group back to three. Focus stays on the button.
+- A group with more than three nodes shows the first three and, below them, a text button **`Show N more`** (N = the hidden count), `--text-sm`, link colour, `aria-expanded="false"`. Pressing it shows the whole group in place; the button becomes **`Show fewer`** (`aria-expanded="true"`) and puts the group back to three. Focus stays on the button. The chip and count are not part of the row toggle. `Show fewer` is disabled while a find holds the group open.
 - The group heading keeps its full count and says what is shown: `Beliefs (6) · top 3 shown` (`--text-secondary` for the second part); when expanded it reads `Beliefs (6)`. A group of three or fewer shows no button and no `top 3` note.
 - **Counts are unchanged:** `Why (N)` and each camp's tab count still count **all** distinct nodes (the screenshot's 53 and 19 / 22 / 18); only the rows shown are limited. The group heading is where the reader sees that rows are hidden.
 - The expanded state is session state per camp and group, kept when the reader switches sub-tabs (as open rows are).
@@ -58,7 +58,7 @@ The PI found the lists long and wanted each node to open its BDI card.
 - **Find:** a match inside a hidden row expands that group (and opens the row, as §4 says), so a found match is never hidden.
 
 **The card.**
-- The card is the existing node popup (`WhyNodePopover`, the one the Lineage Why view uses): preview on hover or focus after a short delay, pinned on click, tap, Enter or Space, as a glossary card (`debate-glossary.md` §3); at 390 it is full width.
+- The card is the existing node popup (`WhyNodePopover`, the one the Lineage Why view uses): opens on click, tap, Enter or Space only (as built, accepted t/1731: no hover preview), as a glossary card (`debate-glossary.md` §3); at 390 it is full width.
 - It opens from its **own button, not from the id or label**: the row's toggle already owns that whole line (it opens the references), and two actions on the same text would be ambiguous. Each row has a small **text button `Card`** (visible text, not an icon alone, `--text-sm`, link colour) placed after the label and before the testing chip; accessible name `Open card for {label}` (it contains the visible text `Card`). It is a **sibling** of the row's toggle, never nested inside it (a button inside a button is invalid).
 - At 390 the row stacks as in §5; the `Card` button sits on the id and chip line, at least 44 px high, and the toggle stays the full-width label line.
 - Tab order per row: the toggle, then `Card`. Esc closes a pinned card and returns focus to its `Card` button.
