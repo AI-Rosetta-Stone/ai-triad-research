@@ -164,6 +164,7 @@ export const VERDICT_SCRIPTS = [
   'lib/brief/schemas/check-version-bump.mjs', // ci.yml schema version-bump check (block mode)
   'lib/embeddings/onnx-equivalence-check.mjs', // ci.yml embedding-onnx-equivalence harness and verdict (required)
   'lib/eslint-rules/generate-complexity-baseline.mjs', // ci.yml complexity-budget drift check (--drift-check)
+  'lib/eslint-rules/shared-checkout-guard.mjs', // t/1668: loaded by the complexity baseline generator; refuses a write from the shared checkout
   'research/comp-linguist/analyses/embedding-drift-gate/check_composition_drift.py', // ci.yml embedding drift gate
   // t/543#7: the PowerShell complexity steps call this cmdlet to compute their verdict. Reached through
   // the AITriad module, so neither walk sees it; listed by hand.
