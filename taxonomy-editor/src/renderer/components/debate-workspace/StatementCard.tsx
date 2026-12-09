@@ -27,6 +27,8 @@ import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
 import { useGlossary } from './glossary/GlossaryContext';
 import { remarkGlossary, GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
 import { GlossaryTermView } from './glossary/GlossaryTermView';
+import { turnLabel } from './glossary/editorLogic';
+import { StatementLabel, statementTitle } from './StatementLabel';
 import { useGlossarySlicer } from './glossary/glossarySlice';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { TheoryLink } from '../shared/TheoryLink';
@@ -388,6 +390,7 @@ function StatementCardHeader({
         </span>
       ) : (
         <>
+          <StatementLabel label={statementId} />
           {camp && <CampGlyph camp={camp} size={16} />}
           <span className="debate-statement-speaker" style={color ? { color } : undefined}>
             {speakerLabel(entry.speaker)}
@@ -400,7 +403,7 @@ function StatementCardHeader({
             id={statementId ? `stmt-${statementId}` : undefined}
             data-statement-id={statementId}
             data-an-id={anNodeId ?? undefined}
-            title={[statementId && `Statement ${statementId}`, anNodeId && `argument node ${anLabel(anNodeId, entry.speaker)}`].filter(Boolean).join(' · ') || undefined}
+            title={[statementTitle(statementId, kindLabel(entry.type)), anNodeId && `argument node ${anLabel(anNodeId, entry.speaker)}`].filter(Boolean).join(' · ') || undefined}
           >
             <span aria-hidden="true">· </span>{kindLabel(entry.type)}
           </span>
@@ -1004,11 +1007,7 @@ export function ProbingCard({ entry, statementId }: { entry: TranscriptEntry; st
   return (
     <div className="debate-statement debate-type-probing debate-speaker-system">
       <div className="debate-statement-header">
-        {statementId && (
-          <span className="debate-statement-id" title={`Statement ${statementId}`} id={`stmt-${statementId}`}>
-            {statementId}
-          </span>
-        )}
+        <StatementLabel label={statementId} anchor={statementId ? `stmt-${statementId}` : undefined} />
         <span className="debate-statement-speaker">Facilitator</span>
         <span className="debate-statement-type">probing questions</span>
       </div>
@@ -1150,7 +1149,7 @@ function factCheckTargetOf(activeDebate: ActiveDebateT, targetAnId: string | und
   const node = activeDebate.argument_network?.nodes?.find(n => n.id === targetAnId);
   const target = node ? activeDebate.transcript.find(e => e.id === node.source_entry_id) : undefined;
   if (!target) return null;
-  return { entryId: target.id, speaker: speakerLabel(target.speaker), kind: kindLabel(target.type) };
+  return { entryId: target.id, speaker: speakerLabel(target.speaker), kind: kindLabel(target.type), label: turnLabel(activeDebate.transcript.indexOf(target)) };
 }
 
 /** What the card shows, worked out once: the finding, points, target and the collapse state. */
@@ -1179,6 +1178,7 @@ function CollapsedFactCheck({ className, entry, factCheck, statementId, view, pi
         {view.caretShown && <StatementCollapseToggle collapsed onToggle={view.toggle} entryId={entry.id} />}
         <div className="debate-statement-collapsed-body">
           <div className="debate-statement-collapsed-line">
+            <StatementLabel label={statementId} />
             <span className="debate-fact-check-header-label">Fact check</span>
             {pill}
             <FactCheckTargetLink target={view.target} statementId={statementId} asLink={false} />
@@ -1205,6 +1205,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
     <div className={className} data-entry-id={entry.id}>
       <div className="debate-statement-header">
         {view.caretShown && <StatementCollapseToggle collapsed={false} onToggle={view.toggle} entryId={entry.id} />}
+        <StatementLabel label={statementId} />
         <span className="debate-fact-check-header-label">Fact check</span>
         {pill}
         <TheoryLink docPath="docs/fact-check-process.md" anchor="what-the-card-shows-you" size={12} />

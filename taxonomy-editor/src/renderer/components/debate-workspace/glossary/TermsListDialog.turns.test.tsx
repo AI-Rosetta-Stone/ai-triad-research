@@ -51,7 +51,7 @@ describe('Turns column', () => {
     const onClose = open([text]);
     await userEvent.click(screen.getByRole('button', { name: 'Go to statement S10' }));
     expect(onClose).toHaveBeenCalledTimes(1);
-    expect(scroll).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(scroll).toHaveBeenCalledTimes(1)); // the landing runs after a frame (t/1678)
   });
   it('turn links are sorted and de-duplicated', () => {
     open([{ ...text, source_turns: [24, 3, 9, 3, 23, 9] }]);

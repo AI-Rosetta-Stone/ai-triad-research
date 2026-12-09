@@ -80,7 +80,7 @@ vi.mock('./TaxonomyRefs', () => ({ TaxonomyRefsSection: () => <div data-testid="
 vi.mock('../../utils/lineageMatcher', () => ({ lineageMarkdownComponents: {}, extractLineageNames: () => [] }));
 vi.mock('../../utils/vocabularyAnnotations', () => ({ getDebateMarkdownComponents: () => ({}) }));
 
-import { StatementCard, FactCheckCard } from './StatementCard';
+import { StatementCard, FactCheckCard, ProbingCard } from './StatementCard';
 import { resetTurnCollapse, expandAllTurns, collapseEarlierTurns, turnIdsOf } from './turnCollapse';
 import { act } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
@@ -324,5 +324,56 @@ describe('Expand all turns / Collapse earlier turns (t/701 §8)', () => {
     expect(collapsedIds(container)).toEqual(['e1', 'e2', 'e3']);
     expect(debateState.setEntryDisplayTier).not.toHaveBeenCalled();
     expect(Object.keys(transcript[0])).not.toContain('collapsed');
+  });
+});
+
+describe('every card header starts with its statement label (t/1678)', () => {
+  const labelOf = (el: Element) => el.querySelector('.stmt-label')?.textContent;
+  it('a collapsed turn: caret, label, then the speaker on line 1; an open turn: caret, label, speaker', () => {
+    const transcript = setTranscript(5);
+    const { container } = render(<>{transcript.map((e, i) => <StatementCard key={e.id} entry={e} statementId={`S${i + 1}`} />)}</>);
+    const collapsed = container.querySelector('[data-entry-id="e1"] .debate-statement-collapsed-line') as HTMLElement;
+    expect(labelOf(collapsed)).toBe('Statement S1');
+    expect(collapsed.firstElementChild?.classList.contains('stmt-label')).toBe(true);
+    const open = container.querySelector('[data-entry-id="e5"] .debate-statement-header') as HTMLElement;
+    const kids = [...open.children].map(c => c.getAttribute('class') ?? '');
+    expect(kids.indexOf('stmt-label')).toBeGreaterThan(-1);
+    expect(kids.indexOf('stmt-label')).toBeLessThan(kids.findIndex(c => c.includes('debate-statement-speaker')));
+    expect(labelOf(open)).toBe('Statement S5');
+  });
+
+  it('a fact check, open and collapsed, and a probing card carry it too; the Synthesis card keeps its own name', () => {
+    const turns = setTranscript(4);
+    const fc = makeEntry({ id: 'f1', type: 'fact-check', speaker: 'system', content: 'b', metadata: { fact_check: { verdict: 'disputed', checked_text: 'c', finding: 'F.', target_an_id: 'AN-1' } } });
+    const probe = makeEntry({ id: 'p1', type: 'probing', speaker: 'system', content: '', metadata: { probing_questions: [] } });
+    const synth = makeEntry({ id: 's1', type: 'concluding', speaker: 'system', content: 'Synthesis text.' });
+    const transcript = [turns[0], fc, turns[1], turns[2], turns[3], probe, synth];
+    debateState.activeDebate = { id: 'd1', transcript, speaker_models: {}, argument_network: { nodes: [{ id: 'AN-1', source_entry_id: 'e1' }] } };
+    const { container } = render(<>
+      <FactCheckCard entry={fc} statementId="S2" />
+      <ProbingCard entry={probe} statementId="S6" />
+      <StatementCard entry={synth} statementId="S7" />
+    </>);
+    const collapsedFc = container.querySelector('[data-entry-id="f1"] .debate-statement-collapsed-line') as HTMLElement;
+    expect(collapsedFc.firstElementChild?.classList.contains('stmt-label')).toBe(true);
+    expect(labelOf(collapsedFc)).toBe('Statement S2');
+    expect(labelOf(container.querySelector('.debate-type-probing') as HTMLElement)).toBe('Statement S6');
+    expect(container.querySelector('#stmt-S6')).not.toBeNull(); // the cross-reference anchor stays
+    expect(labelOf(container.querySelector('.concluding-eyebrow')?.closest('.debate-statement-header') as HTMLElement)).toBeUndefined();
+    expect(container.querySelector('.concluding-eyebrow')?.textContent).toBe('Synthesis');
+  });
+
+  it('an open fact check puts the label before "Fact check", and its target link says where it goes', () => {
+    const turns = setTranscript(3);
+    const fc = makeEntry({ id: 'f1', type: 'fact-check', speaker: 'system', content: 'b', metadata: { fact_check: { verdict: 'disputed', checked_text: 'c', finding: 'F.', target_an_id: 'AN-1' } } });
+    const transcript = [turns[0], turns[1], fc];
+    debateState.activeDebate = { id: 'd1', transcript, speaker_models: {}, argument_network: { nodes: [{ id: 'AN-1', source_entry_id: 'e1' }] } };
+    const { container } = render(<FactCheckCard entry={fc} statementId="S3" />);
+    const header = container.querySelector('.debate-statement-header') as HTMLElement;
+    const parts = [...header.children].map(c => c.getAttribute('class') ?? '');
+    expect(parts.findIndex(c => c === 'stmt-label')).toBeLessThan(parts.findIndex(c => c.includes('debate-fact-check-header-label')));
+    expect(labelOf(header)).toBe('Statement S3');
+    const link = container.querySelector('.debate-fact-check-target-link') as HTMLElement;
+    expect(link.getAttribute('title')).toBe('Go to statement S1 · Accelerationist, Response'); // the target is e1, the first statement
   });
 });

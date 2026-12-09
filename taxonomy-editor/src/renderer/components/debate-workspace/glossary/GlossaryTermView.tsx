@@ -17,12 +17,13 @@ import { LinkCardBody } from './LinkCardBody';
 import { KIND_LABEL } from './linkPickerLogic';
 import { turnLabel } from './editorLogic';
 import type { DebateGlossaryEntry } from './types';
-import { scrollWithin } from '../scrollWithin';
+import { landOnStatement } from '../landOnStatement';
 
-/** Scroll the transcript to the entry at stored index `turn`. */
+/** Land on the entry at stored index `turn` (t/1678): open it, scroll it to the top, outline it for 2 s and focus its header. */
 export function scrollToTurn(turn: number): void {
-  const entry = useDebateStore.getState().activeDebate?.transcript[turn];
-  if (entry) scrollWithin(document.getElementById(`debate-entry-${entry.id}`), { block: 'start' });
+  const debate = useDebateStore.getState().activeDebate;
+  const entry = debate?.transcript[turn];
+  if (entry) landOnStatement(debate?.id, entry.id);
 }
 
 /** A registry entity the debate mentions (no glossary entry): the same entity card, with Open entity and the turn links (t/1602). */
