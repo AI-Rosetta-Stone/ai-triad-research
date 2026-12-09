@@ -33,9 +33,9 @@ Line 1 of a collapsed turn is `▸  S3  symbol  Speaker  Kind` (the label sits a
 A link that says `S3` has to make it obvious which card is S3.
 
 - The jump scrolls the card to the top of the transcript pane, with the sticky header clearance the pane already uses, and expands it if collapsed.
-- It gives the card a **2 px `--focus-ring` outline with 2 px offset** for 2 seconds, then removes it. Under `prefers-reduced-motion` the outline appears and goes with no fade. It is not colour alone: the card's `S3` is right at the top edge of the viewport.
+- It gives the card a **2 px `--focus-ring` outline with 2 px offset**. Amended 2026-12-09 (t/1678#2): there is no timer; the outline stays until focus leaves the card header or another jump happens, the same as `revealClaimCard`. One behaviour for every jump, nothing to special-case for reduced motion. It is not colour alone: the card's `S3` is right at the top edge of the viewport.
 - Keyboard focus moves to the card header (`tabindex="-1"`, the header is the focus target) so a screen reader announces `Statement S3, Safetyist, Response`, and the link's Back works as the user expects.
-- The link's own `title` / tooltip names its target: `Go to S3 · Safetyist, Response`. The visible text stays `S3`. (The accessible name `Go to statement S3` already contains the visible text, so it stays as it is.)
+- The link's own `title` / tooltip is `Go to statement S3`, with ` · Safetyist, Response` added only where the link already carries the target (the fact-check header's target link, Why and synthesis links). Terms rows and the term card keep the plain form; no lookup is added for a tooltip. The visible text stays `S3`. (Amended 2026-12-09, t/1678#2.)
 
 ## 5. Accessibility
 
