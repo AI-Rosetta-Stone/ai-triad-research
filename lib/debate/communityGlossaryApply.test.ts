@@ -70,13 +70,14 @@ describe('applyGlossaries', () => {
     expect(rep.records.map(r => r.outcome)).toEqual(['skipped_not_in_plan', 'skipped_transcript_changed', 'skipped_has_glossary', 'skipped_not_round_trip', 'written']);
     expect(s.calls.map(c => c.id)).toEqual(['e']);
   });
-  it('a stale plan version is a helper conflict, recorded and the run goes on', async () => {
+  it('a plan version that no longer matches the item is skipped BEFORE any write, recorded, and the run goes on', async () => {
     const s = makeStore({ a: {}, b: {} });
     s.files.get('a')!.v = 5;
     const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, opts());
-    expect(rep.records[0]).toMatchObject({ outcome: 'skipped_by_helper', reason: 'conflict' });
+    expect(rep.records[0]).toMatchObject({ outcome: 'skipped_changed_before_write', priorVersion: 'v5' });
     expect(rep.records[1].outcome).toBe('written');
     expect(rep.stopped).toBe(false);
+    expect(s.calls.map(c => c.id)).toEqual(['b']);
   });
   it('stops at the first verified:false, restores from priorRaw after a re-read, and writes nothing further', async () => {
     const s = makeStore({ a: { id: 'a' }, b: { id: 'b' }, c: { id: 'c' } });
@@ -223,7 +224,8 @@ describe('apply: failures the loop must stop on', () => {
   it('a throw from deps.read while restoring an unverified write is a failed restore, not a rejection', async () => {
     const s = makeStore({ a: { id: 'a' } });
     s.behave.unverified = new Set(['a']);
-    const deps: ApplyDeps = { ...s.deps, read: async () => { throw new Error('read failed'); } };
+    let reads = 0;
+    const deps: ApplyDeps = { ...s.deps, read: async id => { reads += 1; if (reads > 1) throw new Error('read failed'); return s.deps.read(id); } }; // the pre-read works, the re-read after the set throws
     const rep = await applyGlossaries([entry('a')], [row('a', 'v1')], deps, o());
     expect(rep.records[0].outcome).toBe('stopped_restore_failed');
   });
@@ -301,5 +303,68 @@ describe('apply: a fresh prior-bytes directory', () => {
     expect(fs.existsSync(path.join(priorDir, 'a.prior.json'))).toBe(true);
     expect(loadApplyRecords(priorDir)).toEqual(rep.records);
     fs.rmSync(base, { recursive: true, force: true });
+  });
+});
+
+describe('apply: the pre-read bytes are saved before each set (TL/PI precondition, t/1607#23)', () => {
+  let dir: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cgr2-')); });
+  afterEach(() => { vi.restoreAllMocks(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const o = () => ({ priorDir: dir, allowTempPriorDir: true });
+
+  it('the exact bytes of the item are on disk when set() is called', async () => {
+    const s = makeStore({ a: { id: 'a' } });
+    const before = s.files.get('a')!.raw;
+    let onDiskAtSet: string | undefined;
+    const deps: ApplyDeps = { ...s.deps, set: async (id, g, op) => { onDiskAtSet = fs.existsSync(path.join(dir, 'a.preread.json')) ? fs.readFileSync(path.join(dir, 'a.preread.json'), 'utf8') : undefined; return s.deps.set(id, g, op); } };
+    const rep = await applyGlossaries([entry('a')], [row('a', 'v1')], deps, o());
+    expect(rep.records[0].outcome).toBe('written');
+    expect(onDiskAtSet).toBe(before);
+  });
+  it('a failing pre-read save stops the run before any write', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const real = fs.writeFileSync.bind(fs);
+    vi.spyOn(fs, 'writeFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, d: string | NodeJS.ArrayBufferView, op?: fs.WriteFileOptions) => {
+      if (String(p).endsWith('a.preread.json')) throw new Error('disk full');
+      return real(p, d, op);
+    }) as typeof fs.writeFileSync);
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records[0].outcome).toBe('stopped_preread_save_failed');
+    expect(s.calls).toEqual([]); // no set at all
+    expect(JSON.parse(s.files.get('a')!.raw).glossary).toBeUndefined();
+  });
+  it('a pre-read file that does not read back equal stops the run with no set', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const real = fs.readFileSync.bind(fs);
+    vi.spyOn(fs, 'readFileSync').mockImplementation(((p: fs.PathOrFileDescriptor, op?: unknown) => {
+      const out = real(p as never, op as never) as string | Buffer;
+      return typeof out === 'string' && String(p).endsWith('a.preread.json') ? `${out} ` : out;
+    }) as typeof fs.readFileSync);
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records[0].outcome).toBe('stopped_preread_save_failed');
+    expect(s.calls).toEqual([]); // no set for a, none for b
+    expect(JSON.parse(s.files.get('a')!.raw).glossary).toBeUndefined();
+  });
+  it('a pre-read that throws stops the run; a missing item is skipped', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    s.files.delete('a');
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], s.deps, o());
+    expect(rep.records.map(r => r.outcome)).toEqual(['skipped_missing_before_write', 'written']);
+    const deps: ApplyDeps = { ...s.deps, read: async () => { throw new Error('read failed'); } };
+    const rep2 = await applyGlossaries([entry('b')], [row('b', 'v2')], deps, { priorDir: path.join(dir, 'x'), allowTempPriorDir: true });
+    expect(rep2.records[0].outcome).toBe('stopped_preread_failed');
+    expect(rep2.stopped).toBe(true);
+  });
+  it('a set whose prior bytes differ from the pre-read is stopped and restored', async () => {
+    const s = makeStore({ a: { id: 'a' }, b: { id: 'b' } });
+    const orig = s.files.get('a')!.raw;
+    const deps: ApplyDeps = { ...s.deps, set: async (id, g, op) => { const r = await s.deps.set(id, g, op); return r.outcome === 'written' ? { ...r, priorRaw: r.priorRaw + ' ' } : r; } };
+    const rep = await applyGlossaries([entry('a'), entry('b')], [row('a', 'v1'), row('b', 'v1')], deps, o());
+    expect(rep.stopped).toBe(true);
+    expect(rep.records[0].outcome).toBe('stopped_preread_mismatch');
+    expect(s.files.get('a')!.raw).toBe(orig); // restored from the bytes the loop read and saved, not from the helper's
+    expect(s.calls.map(c => c.id)).toEqual(['a']);
   });
 });
