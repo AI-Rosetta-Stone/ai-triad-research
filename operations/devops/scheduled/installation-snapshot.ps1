@@ -50,6 +50,30 @@ function Invoke-GitFetchRetry {
         $attempt++
     }
 }
+# t/1670: the task's own worktree must reach origin/main or the run STOPS (the old code ran for hours after a failed checkout and logged 'clean': the CRLF phantom, 2026-12-08).
+# A tracked modification that differs from HEAD only in line endings or whitespace (a content-clean phantom) is healed with a forced checkout, with a WARN naming the files;
+# any real change, and any other checkout failure, throws. Runner is injectable for the Pester test. Only ever called on the task's own worktree.
+function Invoke-WorktreeCheckout {
+    param([string]$Dir, [scriptblock]$Runner = { param($d, $a) $o = @(& git -C $d @a 2>&1 | ForEach-Object { "$_" }); [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } })
+    $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
+    @($r.Out) | ForEach-Object { Log "checkout: $_" }
+    if ($r.Code -eq 0) { return }
+    $text = (@($r.Out) -join ' ')
+    if ($text -match 'would be overwritten|Please commit your changes or stash') {
+        $st = & $Runner $Dir @('status', '--porcelain', '--untracked-files=no')
+        $files = @($st.Out | Where-Object { $_ })
+        $df = & $Runner $Dir @('diff', 'HEAD', '--ignore-cr-at-eol', '--ignore-all-space', '--quiet')
+        if ($st.Code -eq 0 -and $files.Count -gt 0 -and $df.Code -eq 0) {
+            Log ('WARN: healing {0} modified file(s) in {1} that differ from HEAD only in line endings or whitespace ({2}); forcing the checkout' -f $files.Count, $Dir, (($files | Select-Object -First 5) -join ' | '))
+            $f = & $Runner $Dir @('checkout', '-f', '--detach', 'origin/main')
+            @($f.Out) | ForEach-Object { Log "checkout -f: $_" }
+            if ($f.Code -eq 0) { return }
+            throw ('git checkout -f --detach origin/main failed after healing a phantom (exit {0}): {1}' -f $f.Code, ((@($f.Out) | Select-Object -Last 3) -join ' | '))
+        }
+        throw ('git checkout --detach origin/main refused: {0} has local changes that are more than line endings ({1}); not forcing, and the run stops so the old code does not run as if it were current' -f $Dir, (($files | Select-Object -First 5) -join ' | '))
+    }
+    throw ('git checkout --detach origin/main failed (exit {0}): {1}' -f $r.Code, ((@($r.Out) | Select-Object -Last 3) -join ' | '))
+}
 function Send-Ping([string]$to, [string]$body) {
     try {
         $a = @{ sender = $sender; to = $to; body = $body } | ConvertTo-Json -Compress
@@ -92,7 +116,7 @@ try {
         & git -C $repo worktree add -q --detach $wt origin/main 2>&1 | ForEach-Object { Log "worktree: $_" }
     }
     (Invoke-GitFetchRetry $wt).Out | ForEach-Object { Log "fetch: $_" }
-    & git -C $wt checkout -q --detach origin/main 2>&1 | ForEach-Object { Log "checkout: $_" }
+    Invoke-WorktreeCheckout $wt
     # A scheduled task's PATH may lack node, gh and git: add the standard folders that exist.
     foreach ($d in 'C:\Program Files\nodejs', 'C:\Program Files\GitHub CLI', 'C:\Program Files\Git\cmd') {
         if ((Test-Path $d) -and (($env:PATH -split ';') -notcontains $d)) { $env:PATH = "$d;$env:PATH" }

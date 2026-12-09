@@ -1,0 +1,138 @@
+# t/1670: the scheduled wrappers' own worktree must reach origin/main or the run stops; a content-clean phantom (line endings or whitespace only) in the task's OWN worktree is healed.
+# The function is cut out of each script by the PowerShell parser (the scripts run their whole task when dot-sourced), so what is tested is the text that ships.
+# Run (Pester 5.7.1 only: Pester 6.x fails every test, t/859; CI pins it): Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/WorktreeCheckout.Tests.ps1
+
+BeforeDiscovery {
+    $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
+}
+
+BeforeAll {
+    $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'   # BeforeDiscovery's copy is not visible at run time
+    $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
+    function script:Get-CheckoutFunction {
+        param([string]$Name)
+        $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
+        $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-WorktreeCheckout' }, $true)
+        if (-not $f) { throw "$Name.ps1 has no Invoke-WorktreeCheckout" }
+        $f.Extent.Text
+    }
+    function script:Log([string]$m) { $script:Logged.Add($m) }
+    # A scripted runner: each call is matched on its first git argument and returns the next canned { Out, Code } for it; every call is recorded.
+    function script:New-Plan { param([hashtable]$Answers) $script:Answers = $Answers; $script:Calls = [System.Collections.Generic.List[string]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
+    $script:Runner = {
+        param($d, $a)
+        $line = $a -join ' '
+        $script:Calls.Add($line)
+        if ($script:Calls.Count -gt 12) { throw 'runaway' }
+        $key = if ($line -match '^checkout -f') { 'checkout-f' } else { $a[0] }
+        $r = $script:Answers[$key]
+        if ($null -eq $r) { throw "unplanned git call: $line" }
+        $r
+    }
+    function script:A([string]$text, [int]$code) { [pscustomobject]@{ Out = @($text | Where-Object { $_ }); Code = $code } }
+    $script:Overwritten = "error: Your local changes to the following files would be overwritten by checkout:`ttests/x.ps1`nPlease commit your changes or stash them before you switch branches.`nAborting"
+    function script:Invoke-TestGit { param([string]$Dir, [string[]]$GitArgs) & git -C $Dir -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false -c core.autocrlf=false @GitArgs 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw "git $($GitArgs -join ' ') failed in $Dir" } }
+    # origin with two commits on main; a worktree detached at the FIRST one, so checking out origin/main must rewrite f.txt.
+    function script:New-Repo {
+        $b = Join-Path ([IO.Path]::GetTempPath()) ('t1670-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        $origin = Join-Path $b 'origin.git'; $seed = Join-Path $b 'seed'; $wt = Join-Path $b 'wt'
+        New-Item -ItemType Directory -Path $b | Out-Null
+        & git init -q --bare -b main $origin 2>&1 | Out-Null
+        & git init -q -b main $seed 2>&1 | Out-Null
+        [IO.File]::WriteAllText((Join-Path $seed 'f.txt'), "a`nb`n")
+        Invoke-TestGit $seed @('add', '-A'); Invoke-TestGit $seed @('commit', '-q', '-m', 'one'); Invoke-TestGit $seed @('remote', 'add', 'origin', $origin); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
+        $first = (& git -C $seed rev-parse HEAD).Trim()
+        [IO.File]::WriteAllText((Join-Path $seed 'f.txt'), "a`nb`nc`n"); Invoke-TestGit $seed @('commit', '-q', '-am', 'two'); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
+        & git clone -q $origin $wt 2>&1 | Out-Null
+        Invoke-TestGit $wt @('checkout', '-q', '--detach', $first)
+        [pscustomobject]@{ Base = $b; Wt = $wt; Origin = $origin }
+    }
+}
+
+Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach $script:Names {
+    BeforeAll {
+        . ([scriptblock]::Create((Get-CheckoutFunction $_)))
+    }
+    It 'a checkout that works runs once, logs its output, and returns' {
+        New-Plan @{ checkout = (A '' 0) }
+        Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner
+        $script:Calls.Count | Should -Be 1
+    }
+    It "'would be overwritten' with a content-clean phantom: healed with a forced checkout and a WARN naming the file" {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); 'checkout-f' = (A '' 0) }
+        Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner
+        ($script:Calls -join ' | ') | Should -Be 'checkout -q --detach origin/main | status --porcelain --untracked-files=no | diff HEAD --ignore-cr-at-eol --ignore-all-space --quiet | checkout -f --detach origin/main'
+        @($script:Logged | Where-Object { $_ -match '^WARN: healing 1 modified file\(s\) in x that differ from HEAD only in line endings or whitespace \( M tests/x\.ps1\); forcing the checkout$' }).Count | Should -Be 1
+    }
+    It "'would be overwritten' with a REAL content change: throws, never forces, names the file" {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 1) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*has local changes that are more than line endings*tests/x.ps1*not forcing*'
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 0
+    }
+    It 'a phantom that cannot be told apart (status unreadable, or no modified file listed) is not forced' {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A '' 0); diff = (A '' 0) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*not forcing*'
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A 'fatal: boom' 128); diff = (A '' 0) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*not forcing*'
+        @($script:Calls | Where-Object { $_ -match '^checkout -f' }).Count | Should -Be 0
+    }
+    It 'the forced checkout failing is a throw too' {
+        New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); 'checkout-f' = (A 'fatal: cannot lock ref' 128) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*failed after healing a phantom (exit 128)*cannot lock ref*'
+    }
+    It 'any other checkout failure throws with git''s own last lines and runs nothing else' {
+        New-Plan @{ checkout = (A 'fatal: invalid reference: origin/main' 128) }
+        { Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner } | Should -Throw '*failed (exit 128)*invalid reference: origin/main*'
+        $script:Calls.Count | Should -Be 1
+    }
+    It 'REAL git: a CRLF-only phantom on the very file origin/main changes is healed: HEAD == origin/main, status clean, the new content is there' {
+        $r = New-Repo
+        try {
+            [IO.File]::WriteAllText((Join-Path $r.Wt 'f.txt'), "a`r`nb`r`n")
+            (& git -C $r.Wt -c core.autocrlf=false status --porcelain --untracked-files=no) | Should -Match 'f\.txt'
+            New-Plan @{}
+            Invoke-WorktreeCheckout -Dir $r.Wt
+            (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be (& git -C $r.Wt rev-parse origin/main).Trim()
+            @(& git -C $r.Wt -c core.autocrlf=false status --porcelain --untracked-files=no).Count | Should -Be 0
+            ([IO.File]::ReadAllText((Join-Path $r.Wt 'f.txt')) -replace "`r`n", "`n") | Should -Be "a`nb`nc`n"
+            @($script:Logged | Where-Object { $_ -match '^WARN: healing' }).Count | Should -Be 1
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'REAL git: a real edit to that file throws, the file keeps the edit, and HEAD does not move' {
+        $r = New-Repo
+        try {
+            [IO.File]::WriteAllText((Join-Path $r.Wt 'f.txt'), "a`nCHANGED`n")
+            $before = (& git -C $r.Wt rev-parse HEAD).Trim()
+            New-Plan @{}
+            { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Throw '*more than line endings*f.txt*'
+            ([IO.File]::ReadAllText((Join-Path $r.Wt 'f.txt')) -replace "`r`n", "`n") | Should -Be "a`nCHANGED`n"
+            (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be $before
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'REAL git: a clean worktree just checks out' {
+        $r = New-Repo
+        try {
+            New-Plan @{}
+            Invoke-WorktreeCheckout -Dir $r.Wt
+            (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be (& git -C $r.Wt rev-parse origin/main).Trim()
+            @($script:Logged | Where-Object { $_ -match '^WARN' }).Count | Should -Be 0
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+Describe 'the six copies' {
+    It 'are identical, so a fix to one is a fix to all' {
+        $hashes = $script:Names | ForEach-Object { $t = Get-CheckoutFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
+        @($hashes | Select-Object -Unique).Count | Should -Be 1
+    }
+    It 'are the only checkout path: no script still runs git checkout --detach origin/main directly outside the function' {
+        foreach ($n in $script:Names) {
+            $text = (Get-Content -Raw -LiteralPath (Join-Path $script:Dir "$n.ps1")) -replace "`r`n", "`n"
+            $fn = (Get-CheckoutFunction $n) -replace "`r`n", "`n"
+            $outside = $text.Replace($fn, '')
+            ([regex]::Matches($outside, 'checkout -q --detach origin/main')).Count | Should -Be 0 -Because "$n.ps1 must reach origin/main through Invoke-WorktreeCheckout"
+            ([regex]::Matches($outside, 'Invoke-WorktreeCheckout \$wt')).Count | Should -Be 1 -Because "$n.ps1 calls it once on its own worktree"
+        }
+    }
+}
