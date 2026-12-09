@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyPr } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
-  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
@@ -240,19 +240,19 @@ test('the ledger is not trusted: wrong shape, bad key, bad time, unknown version
 
 // ---------------- the valve ----------------
 
-test('valve: at most 5 per run and 20 per UTC day; the rest are dropped and the hit is reported', () => {
+test('valve: at most 5 per run and 40 per UTC day; the rest are dropped and the hit is reported', () => {
   const acts = Array.from({ length: 8 }, (_, i) => ({ pr: i + 1, action: 'ping' }));
   const v = applyValve(acts, EMPTY(), Date.parse('2026-12-07T10:00:00Z'));
   assert.equal(v.run.length, MAX_ACTIONS_PER_RUN);
   assert.equal(v.dropped.length, 3);
   assert.match(v.hit, /5 actions per run/);
-  const used = { ...EMPTY(), days: { '2026-12-07': 18 } };
+  const used = { ...EMPTY(), days: { '2026-12-07': 38 } };
   const d = applyValve(acts, used, Date.parse('2026-12-07T10:00:00Z'));
   assert.equal(d.run.length, 2);
   assert.match(d.hit, /per UTC day/);
   assert.equal(applyValve(acts.slice(0, 3), EMPTY(), Date.parse('2026-12-07T10:00:00Z')).hit, null);
-  assert.equal(applyValve(acts, { ...EMPTY(), days: { '2026-12-06': 20 } }, Date.parse('2026-12-07T10:00:00Z')).run.length, 5, 'yesterday does not count');
-  assert.equal(MAX_ACTIONS_PER_DAY, 20);
+  assert.equal(applyValve(acts, { ...EMPTY(), days: { '2026-12-06': 40 } }, Date.parse('2026-12-07T10:00:00Z')).run.length, 5, 'yesterday does not count');
+  assert.equal(MAX_ACTIONS_PER_DAY, 40);
 });
 
 // ---------------- comment templates ----------------
@@ -807,7 +807,7 @@ test('t/1673: the valve takes a PAIR (the fallback owner + TL copy) whole or not
   assert.match(v.hit, /per run/);
   const w = applyValve([...pair(1), single(2), single(3), single(4)], EMPTY(), at);
   assert.deepEqual(w.run.map((a) => a.pr), [1, 1, 2, 3, 4], 'a pair that fits goes together');
-  const day = applyValve([...pair(1), single(2)], { ...EMPTY(), days: { '2026-12-07': 19 } }, at);
+  const day = applyValve([...pair(1), single(2)], { ...EMPTY(), days: { '2026-12-07': 39 } }, at);
   assert.deepEqual(day.run.map((a) => a.pr), [2], 'one slot left in the day: the pair is dropped whole, and the later single takes the slot');
 });
 
@@ -896,4 +896,178 @@ test('t/1611#8 (cosmetic): a review or comment at the SAME instant as the approv
   assert.equal(contestedX([a], [cmt('github-actions[bot]', 'holding', 10)]).contested, false, 'a [bot] login is excluded');
   assert.equal(contestedX([a], [cmt('github-actions[BOT]', 'holding', 10)]).contested, false, 'case-insensitively');
   assert.equal(contestedX([a], [cmt(APPR, 'holding', 10)]).contested, true, 'but the reviewer App itself counts');
+});
+
+// ---------------- t/1723 (Security p/131#291): the daily cap is 40, a validated hard stop; no acting class; the valve ping once per UTC day per cause ----------------
+
+test('t/1723 (1): the daily cap is 40 and the per-run cap stays 5; the cap is validated: a whole number from 1 to 100, never 0, negative, NaN, a fraction, Infinity, "unlimited" or nothing', () => {
+  assert.equal(MAX_ACTIONS_PER_DAY, 40); assert.equal(MAX_ACTIONS_PER_RUN, 5);
+  assert.equal(DAILY_CAP_FLOOR, 1); assert.equal(DAILY_CAP_CEILING, 100);
+  for (const ok of [1, 5, 40, 100, '1', '40', '100']) assert.equal(validateDailyCap(ok), Number(ok), String(ok));
+  for (const bad of [0, -1, -40, 101, 1000000, 40.5, NaN, Infinity, -Infinity, 'unlimited', 'Unlimited', 'infinity', '', ' ', '0', '-5', '101', '4.5', '1e3', '0x10', ' 40', '40 ', '40abc', '+40', null, undefined, true, [], {}, 'NaN']) {
+    assert.throws(() => validateDailyCap(bad), (e) => e.name === 'ActionableError' && /^Goal: .*\nProblem: .*\nLocation: .*\nNext Steps: /.test(e.message), JSON.stringify(bad));
+  }
+  assert.throws(() => validateDailyCap(0), /not a whole number from 1 to 100/);
+});
+
+test('t/1723 (1): applyValve refuses an invalid daily cap or per-run cap (it never runs on a free setting); the sweep option --max-actions-per-day is validated at startup and defaults to 40', () => {
+  const at = Date.parse('2026-12-07T10:00:00Z');
+  const acts = [{ pr: 1, action: 'ping' }];
+  for (const bad of [0, -1, NaN, Infinity, 'unlimited', 101, undefined === 1]) assert.throws(() => applyValve(acts, EMPTY(), at, { perDay: bad }), (e) => e.name === 'ActionableError', String(bad));
+  for (const bad of [0, -1, NaN, 1.5]) assert.throws(() => applyValve(acts, EMPTY(), at, { perRun: bad, perDay: 40 }), /per-run cap/, String(bad));
+  const three = applyValve(Array.from({ length: 6 }, (_, i) => ({ pr: i, action: 'ping' })), EMPTY(), at, { perDay: 3 });
+  assert.equal(three.run.length, 3, 'a daily cap of 3 lowers the per-run cap of 5 to 3');
+  assert.doesNotThrow(() => applyValve(acts, EMPTY(), at, { perRun: 5, perDay: 100 }));
+  assert.equal(parseArgs([]).o.maxPerDay, 40);
+  assert.equal(parseArgs(['--max-actions-per-day=25']).o.maxPerDay, 25);
+  for (const bad of ['0', '-3', 'unlimited', '', '1000', '4.5', 'NaN']) {
+    const r = parseArgs([`--max-actions-per-day=${bad}`]);
+    assert.equal(r.bad.length, 1, bad); assert.match(r.bad[0], /^--max-actions-per-day: Problem: .*not a whole number from 1 to 100/, bad);
+    assert.equal(r.o.maxPerDay, 40, 'a refused value never replaces the default silently');
+  }
+});
+
+test('t/1723 (1): the 41st action in a UTC day is NOT taken: eight runs of five fill 40, the ninth takes none and hits the daily cap; the next UTC day starts again', () => {
+  const t0 = Date.parse('2026-12-07T01:00:00Z');
+  const act = (i) => ({ pr: i, action: 'ping', key: `k${i}`, to: 'x' });
+  let ledger = EMPTY(); let taken = 0;
+  for (let run = 0; run < 8; run++) {
+    const v = applyValve(Array.from({ length: 5 }, (_, i) => act(run * 5 + i)), ledger, t0 + run * 1800000);
+    assert.equal(v.run.length, 5, 'run ' + run); assert.equal(v.hit, null);
+    ledger = recordResults(ledger, { done: v.run }, t0 + run * 1800000); taken += v.run.length;
+  }
+  assert.equal(taken, 40); assert.equal(ledger.days['2026-12-07'], 40);
+  const ninth = applyValve([act(100)], ledger, t0 + 9 * 1800000);
+  assert.deepEqual(ninth.run, [], 'the 41st action is not taken');
+  assert.equal(ninth.dropped.length, 1); assert.equal(ninth.cause, 'daily-cap'); assert.match(ninth.hit, /40 actions per UTC day \(40 used\)/);
+  assert.equal(applyValve([act(101)], ledger, Date.parse('2026-12-08T00:00:01Z')).run.length, 1, 'the next UTC day has room again');
+  const thirtyNine = applyValve([act(1), act(2)], { ...EMPTY(), days: { '2026-12-07': 39 } }, t0);
+  assert.equal(thirtyNine.run.length, 1, 'with 39 used exactly one more fits'); assert.equal(thirtyNine.cause, 'daily-cap');
+});
+
+test('t/1723 (2): raising the cap changes no class: ACTING_CLASSES stays exactly [rerun] and frozen, enqueue is not an action kind, and no decision ever carries an enqueue action', async () => {
+  assert.deepEqual([...ACTING_CLASSES], ['rerun']);
+  assert.ok(Object.isFrozen(ACTING_CLASSES), 'frozen: nothing can push an acting class in at run time');
+  assert.throws(() => { 'use strict'; ACTING_CLASSES.push('enqueue'); }, TypeError);
+  assert.deepEqual([...ALLOWED_KINDS].sort(), ['comment', 'rerun'], 'the writer allowlist: comment and rerun only');
+  assert.ok(!Object.keys(TEMPLATES).some((k) => /enqueue/i.test(k)), 'no enqueue template');
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const r = decide([it], EMPTY(), T6196, { actClasses: new Set(['enqueue', 'rerun']) });
+  assert.ok(r.actions.every((a) => a.action === 'ping' || a.action === 'rerun'), 'every action is a ping or a rerun');
+  assert.ok(!r.actions.some((a) => a.action === 'enqueue' || a.acting));
+});
+
+test('t/1723 (3): the valve ping is recorded per UTC day and cause, kept 8 days, and read back by valveAlreadySent', () => {
+  const t = Date.parse('2026-12-07T10:00:00Z');
+  assert.equal(valveAlreadySent(EMPTY(), t, 'daily-cap'), false);
+  const l1 = recordResults(EMPTY(), { valve: ['per-run-cap'] }, t);
+  assert.equal(valveAlreadySent(l1, t, 'per-run-cap'), true, 'recorded');
+  assert.equal(valveAlreadySent(l1, t, 'daily-cap'), false, 'a different cause is separate');
+  assert.equal(valveAlreadySent(l1, Date.parse('2026-12-08T00:00:01Z'), 'per-run-cap'), false, 'the next UTC day pings again');
+  assert.equal(valveAlreadySent(l1, Date.parse('2026-12-07T23:59:59Z'), 'per-run-cap'), true, 'the same UTC day, late');
+  const l2 = recordResults(l1, { valve: ['daily-cap'] }, t + 3600000);
+  assert.deepEqual(Object.keys(l2.valve).sort(), ['2026-12-07:daily-cap', '2026-12-07:per-run-cap']);
+  const old = recordResults({ ...EMPTY(), valve: { '2026-11-20:daily-cap': '2026-11-20T10:00:00.000Z', '2026-12-05:daily-cap': '2026-12-05T10:00:00.000Z' } }, { valve: [] }, t);
+  assert.deepEqual(Object.keys(old.valve), ['2026-12-05:daily-cap'], 'entries older than 8 days are dropped');
+  assert.equal(ledgerProblem(l2), null, 'a ledger with a valve map is trusted');
+  for (const bad of [{ ...EMPTY(), valve: [] }, { ...EMPTY(), valve: null }, { ...EMPTY(), valve: { 'x': '2026-12-07T00:00:00Z' } }, { ...EMPTY(), valve: { '2026-12-07:other': '2026-12-07T00:00:00Z' } }, { ...EMPTY(), valve: { '2026-12-07:daily-cap': 'nope' } }]) {
+    assert.ok(ledgerProblem(bad), JSON.stringify(bad));
+  }
+});
+
+test('t/1723 (3): the sweep sends the valve ping ONCE per UTC day per cause: a second run the same day says so and sends none; a different cause or the next day pings again; an unconfirmed send is retried', async () => {
+  const many = async (n, off = 0) => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const { owner, infra, gateFile, ...result } = it;
+    return async () => ({ results: Array.from({ length: n }, (_, i) => { const c = structuredClone(result); c.number = 7000 + off + i; c.meta.headSha = String(off + i + 1).padStart(40, 'a'); c.facts.roleReview.headSha = c.meta.headSha; c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => ({ ...r, commitId: c.meta.headSha })); return c; }), calls: { total: 7 } });
+  };
+  const valvePings = (s) => s.pings.filter((p) => /the valve was hit/.test(p.body));
+  const t = tmpEnv();
+  try {
+    let s = spy();
+    await run(base(t, { sendPings: true, initLedger: true }), deps(s, { facts: await many(7) }));
+    assert.equal(valvePings(s).length, 2, 'first hit: the Lead and Security'); assert.match(valvePings(s)[0].body, /5 actions per run/);
+    s = spy();
+    await run(base(t, { sendPings: true, initLedger: false }), deps(s, { facts: await many(7, 100) }));
+    assert.equal(valvePings(s).length, 0, 'the same day, the same cause: not again');
+    assert.ok(s.lines.some((l) => /valve: already pinged today for per-run-cap; not again/.test(l)), s.lines.join('\n'));
+    // a different cause the same day: the daily cap
+    const ledger = JSON.parse(fs.readFileSync(t.ledger, 'utf8')); ledger.days = { [new Date(T6196).toISOString().slice(0, 10)]: 40 }; fs.writeFileSync(t.ledger, JSON.stringify(ledger));
+    s = spy();
+    await run(base(t, { sendPings: true, initLedger: false }), deps(s, { facts: await many(2, 200) }));
+    assert.equal(valvePings(s).length, 2, 'another cause (daily-cap) pings once'); assert.match(valvePings(s)[0].body, /40 actions per UTC day \(40 used\)/);
+    // the next UTC day: the per-run cause may ping again
+    s = spy();
+    await run(base(t, { sendPings: true, initLedger: false }), deps(s, { now: () => T6196 + 24 * 3600000, facts: await many(7, 300) }));
+    assert.equal(valvePings(s).length, 2, 'next UTC day: again');
+  } finally { t.done(); }
+  const t2 = tmpEnv();
+  try {
+    let s = spy(); let first = true;
+    s.appRun = async (app, cmd, args) => { if (/the valve was hit/.test(args.body) && first) { first = false; throw new Error('chat down'); } s.pings.push({ app, cmd, to: args.to, body: args.body }); return { ping: 'p/1#1' }; };
+    await run(base(t2, { sendPings: true, initLedger: true }), deps(s, { facts: await many(7) }));
+    s = spy();
+    await run(base(t2, { sendPings: true, initLedger: false }), deps(s, { facts: await many(7, 100) }));
+    assert.equal(valvePings(s).length, 2, 'an unconfirmed valve ping was not recorded, so the next run sends it');
+  } finally { t2.done(); }
+});
+
+test('t/1723 (4): a fallback owner + Tech Lead pair (#6411) counts as TWO messages against the daily cap, the stricter reading; it is taken whole or not at all', () => {
+  const t = Date.parse('2026-12-07T10:00:00Z');
+  const pair = [{ pr: 9, action: 'ping', key: 'a', to: 'o', group: '9@x:ready' }, { pr: 9, action: 'ping', key: 'b', to: 'tl', group: '9@x:ready' }];
+  const fits = applyValve(pair, { ...EMPTY(), days: { '2026-12-07': 38 } }, t);
+  assert.equal(fits.run.length, 2, 'with 38 used the pair of two fits exactly');
+  const ledger = recordResults({ ...EMPTY(), days: { '2026-12-07': 38 } }, { done: fits.run }, t);
+  assert.equal(ledger.days['2026-12-07'], 40, 'two messages were counted');
+  const whole = applyValve(pair, { ...EMPTY(), days: { '2026-12-07': 39 } }, t);
+  assert.deepEqual(whole.run, [], 'with 39 used a pair of two does not fit, so neither goes');
+  assert.equal(whole.dropped.length, 2); assert.equal(whole.cause, 'daily-cap');
+});
+
+test('t/1723 (1): the sweep passes --max-actions-per-day to the valve: with a cap of 2 only two of four wanted pings are taken, the rest are dropped and the Lead and Security are told', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const { owner, infra, gateFile, ...result } = it;
+  const facts = async () => ({ results: Array.from({ length: 4 }, (_, i) => { const c = structuredClone(result); c.number = 8000 + i; c.meta.headSha = String(i + 1).padStart(40, 'b'); c.facts.roleReview.headSha = c.meta.headSha; c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => ({ ...r, commitId: c.meta.headSha })); return c; }), calls: { total: 7 } });
+  const t = tmpEnv(); const s = spy();
+  try {
+    await run(base(t, { sendPings: true, initLedger: true, maxPerDay: 2 }), deps(s, { facts }));
+    const ready = s.pings.filter((p) => /is approved, green, not queued/.test(p.body));
+    assert.equal(ready.length, 2, 'two taken');
+    assert.equal(s.pings.filter((p) => /the valve was hit/.test(p.body)).length, 2, 'the Lead and Security told');
+    assert.ok(s.lines.some((l) => /valve HIT: 2 actions per run \(4 wanted\)/.test(l)), s.lines.join('\n'));
+  } finally { t.done(); }
+});
+
+// ---- t/1723 follow-ups from the reviews (Quality p/119#263, Security p/131#291): a half-sent valve ping is NOT recorded; the wrapper passes no cap ----
+for (const [name, failTo] of [['the Lead\'s send is confirmed and Security\'s fails', 'Security'], ['the Lead\'s send fails and Security\'s is confirmed', 'DevOps Lead']]) {
+  test(`t/1723 (3): the valve ping is recorded only when BOTH sends are confirmed: ${name}, so the cause is NOT recorded and the next run retries`, async () => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const { owner, infra, gateFile, ...result } = it;
+    const many = async (off) => async () => ({ results: Array.from({ length: 7 }, (_, i) => { const c = structuredClone(result); c.number = 9000 + off + i; c.meta.headSha = String(off + i + 1).padStart(40, 'c'); c.facts.roleReview.headSha = c.meta.headSha; c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => ({ ...r, commitId: c.meta.headSha })); return c; }), calls: { total: 7 } });
+    const isValve = (body) => /the valve was hit/.test(body);
+    const t = tmpEnv();
+    try {
+      let s = spy();
+      s.appRun = async (app, cmd, args) => { if (isValve(args.body) && args.to === COLLABORATORS[failTo]) throw new Error('chat down'); s.pings.push({ app, cmd, to: args.to, body: args.body }); return { ping: 'p/1#1' }; };
+      await run(base(t, { sendPings: true, initLedger: true }), deps(s, { facts: await many(0) }));
+      assert.equal(s.pings.filter((p) => isValve(p.body)).length, 1, 'exactly one of the two valve pings got through');
+      const l1 = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+      assert.equal(l1.valve, undefined, 'the cause is NOT recorded: one confirmed send is not enough');
+      assert.ok(s.lines.some((l) => /valve HIT: 5 actions per run/.test(l)));
+      s = spy();   // the next run: both work now, and the valve ping is retried (to both)
+      await run(base(t, { sendPings: true, initLedger: false }), deps(s, { facts: await many(100) }));
+      assert.equal(s.pings.filter((p) => isValve(p.body)).length, 2, 'retried: the Lead and Security');
+      assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.ledger, 'utf8')).valve ?? {}).length, 1, 'now recorded');
+    } finally { t.done(); }
+  });
+}
+
+test('t/1723 (1): the scheduled wrapper passes no --max-actions-per-day (and no per-run option), so the validated default 40 applies on the clock', () => {
+  const ps = fs.readFileSync(path.join(here, 'scheduled', 'pr-doctor.ps1'), 'utf8');
+  const code = ps.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.doesNotMatch(code, /max-actions|MaxActions|maxPerDay|per-day|PerDay/i, 'no cap option anywhere in the wrapper code');
+  const args = code.split('\n').filter((l) => /\$nodeArgs/.test(l)).join('\n');
+  assert.match(args, /--ledger=/); assert.match(args, /--log=/);
+  assert.doesNotMatch(args, /--max/, 'the node argument list carries no cap flag');
+  assert.equal(MAX_ACTIONS_PER_DAY, 40, 'and the default it falls back to is 40');
 });

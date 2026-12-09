@@ -18,7 +18,7 @@
 //  (f) escalation: the classifier's own escalationLevel (TL_SLA, 6 h) -> ping the Tech Lead once.
 // NEVER (each pinned by a test): a draft; a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueue (a hold is deliberate, the
 // sweep does nothing); an incident/* PR gets pings only; an acting class not named in config.actClasses is reported as 'would act'.
-// Valve: at most 5 actions per run and 20 per UTC day (applyValve); hitting it pings the DevOps Lead AND Security.
+// Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
 
@@ -26,7 +26,9 @@ export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight t
 export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
 export const REPING_HOURS = 8;              // a reviewer ping is repeated after this long (d)
 export const MAX_ACTIONS_PER_RUN = 5;
-export const MAX_ACTIONS_PER_DAY = 20;
+export const MAX_ACTIONS_PER_DAY = 40;       // t/1723: was 20 (hit with 19 used and a real ping dropped, 12-09); Security agreed 40, p/131#291
+export const DAILY_CAP_FLOOR = 1;           // a cap below this is no cap on pings at all
+export const DAILY_CAP_CEILING = 100;       // nor is a cap above this a brake (and 'unlimited' is refused outright)
 export const MAX_RERUN_ATTEMPTS = 2;        // a rerun GitHub refuses twice becomes a ping to the DevOps Lead
 
 export const HOLD_LABELS = Object.freeze(['consult-hold', 'joint-gv', 'awaiting-pi', 'no-auto-enqueue']);
@@ -309,10 +311,37 @@ export function decideActions(items, ledger, nowMs, config = {}) {
 }
 
 /**
+ * PURE (t/1723, Security p/131#291). The daily cap is a HARD stop, not a free setting: a whole number from DAILY_CAP_FLOOR to DAILY_CAP_CEILING, given as a number or as
+ * digits only. 0, a negative number, NaN, Infinity, a fraction, '1e3', '0x10', 'unlimited', an empty or missing value are REFUSED with an ActionableError
+ * (Goal / Problem / Location / Next Steps); nothing is silently replaced by the default. Returns the integer.
+ */
+export function validateDailyCap(value) {
+  const ok = (typeof value === 'number' && Number.isInteger(value)) || (typeof value === 'string' && /^[0-9]{1,6}$/.test(value));
+  const n = ok ? Number(value) : NaN;
+  if (Number.isInteger(n) && n >= DAILY_CAP_FLOOR && n <= DAILY_CAP_CEILING) return n;
+  const err = new Error([
+    'Goal: set the PR doctor daily action cap (t/1723)',
+    `Problem: ${JSON.stringify(value)} is not a whole number from ${DAILY_CAP_FLOOR} to ${DAILY_CAP_CEILING}; a cap outside that range, or none, would stop braking the doctor.`,
+    'Location: operations/devops/pr-doctor-decide.mjs validateDailyCap (the sweep option --max-actions-per-day)',
+    `Next Steps: omit the option (the default is ${MAX_ACTIONS_PER_DAY}) or pass a whole number from ${DAILY_CAP_FLOOR} to ${DAILY_CAP_CEILING}; raising the ceiling needs Security.`,
+  ].join('\n'));
+  err.name = 'ActionableError';
+  throw err;
+}
+
+/** PURE. Has the valve ping for this UTC day and cause already been sent (recorded in the ledger)? Causes: 'daily-cap' and 'per-run-cap'. */
+export function valveAlreadySent(ledger, nowMs, cause) {
+  return Boolean(ledger?.valve?.[`${new Date(nowMs).toISOString().slice(0, 10)}:${cause}`]);
+}
+
+/**
  * PURE. The valve: keep at most MAX_ACTIONS_PER_RUN this run and MAX_ACTIONS_PER_DAY per UTC day (counting what the ledger already holds
  * for today). Returns { run, dropped, hit }. `hit` is a reason string when anything was dropped.
  */
 export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RUN, perDay = MAX_ACTIONS_PER_DAY } = {}) {
+  perDay = validateDailyCap(perDay);   // t/1723: a refused cap throws; the valve never runs on a free setting
+  if (!Number.isInteger(perRun) || perRun < 1) throw new Error(`the per-run cap ${JSON.stringify(perRun)} must be a whole number of at least 1`);
+  perRun = Math.min(perRun, perDay);   // a daily cap below the per-run cap lowers the per-run cap too
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const usedToday = Number(ledger?.days?.[day] ?? 0);
   const room = Math.max(0, Math.min(perRun, perDay - usedToday));
@@ -327,8 +356,13 @@ export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RU
     (fits.get(a.group) ? run : dropped).push(a);
   }
   let hit = null;
-  if (dropped.length) hit = usedToday + actions.length > perDay && room < perRun ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${actions.length} wanted)`;
-  return { run, dropped, hit };
+  let cause = null;
+  if (dropped.length) {
+    const daily = usedToday + actions.length > perDay && room < perRun;
+    cause = daily ? 'daily-cap' : 'per-run-cap';
+    hit = daily ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${actions.length} wanted)`;
+  }
+  return { run, dropped, hit, cause };
 }
 
 /** PURE. Is this parsed ledger usable? A ledger the sweep cannot trust makes it act on nothing (Security t/1495#5 (5)). */
@@ -340,14 +374,26 @@ export function ledgerProblem(ledger) {
     if (!/^#\d+@[0-9a-f]{1,9}:[a-z-]+:[A-Za-z0-9._:@-]+$/.test(k)) return `a key has an unexpected shape`;
     if (!v || typeof v !== 'object' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return 'an entry has no valid time';
   }
+  if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
+    if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
+    for (const [k, v] of Object.entries(ledger.valve)) {
+      if (!/^\d{4}-\d{2}-\d{2}:(daily-cap|per-run-cap)$/.test(k)) return 'a valve key has an unexpected shape';
+      if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return 'a valve entry has no valid time';
+    }
+  }
   return null;
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], attempted = [], seen = [] }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [] }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
+  // t/1723: the valve pings sent this run ('daily-cap' / 'per-run-cap'), kept for 8 UTC days so the file stays small.
+  const cutoff = new Date(nowMs - 8 * 86400000).toISOString().slice(0, 10);
+  const marks = Object.fromEntries(Object.entries(ledger?.valve ?? {}).filter(([k]) => k.slice(0, 10) >= cutoff));
+  for (const cause of valve) marks[`${day}:${cause}`] = at;
+  if (Object.keys(marks).length) next.valve = marks;
   for (const a of done) {
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
