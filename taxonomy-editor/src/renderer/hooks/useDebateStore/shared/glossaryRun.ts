@@ -25,8 +25,10 @@ function warnGlossary(debateId: string, operation: string, error: unknown, recov
 export async function runInteractiveGlossaryPass(get: () => any, set: (partial: any) => void, model: string): Promise<void> {
   if (get().communityReadOnly) return;
   const debate = get().activeDebate;
-  if (!debate || !Array.isArray(debate.transcript) || debate.transcript.length === 0) return;
+  if (!debate || !Array.isArray(debate.transcript)) return;
   const debateId: string = debate.id;
+  // t/1664: an empty transcript is a skipped pass, not a pass that found nothing; say so.
+  if (debate.transcript.length === 0) { warnGlossary(debateId, 'Glossary pass', new Error('the transcript is empty'), 'The pass was skipped; the debate has no generated glossary'); return; }
   // Fallback taken: say so (entries name the debate model, not a synthesis.glossary usage's model).
   warnGlossary(debateId, 'Glossary pass', 'no usage routing in the renderer', `Using the debate model ${model} instead of the synthesis.glossary usage id`);
   try {

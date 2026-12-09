@@ -2,13 +2,14 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // @vitest-environment node
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 vi.mock('../ai-client/usageRegistry.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../ai-client/usageRegistry.js')>()),
   callByUsage: vi.fn(async () => ({ text: JSON.stringify({ terms: [{ term: 'the merged design', aliases: [], definition: 'A plan.', source_turns: [1] }] }), providerReportedModel: 'gemini-3.6-flash-001' })),
 }));
 import { runGlossaryPass, numberTranscript, draftGlossaryTerm } from './glossaryPass.js';
+import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 import { BillingFailureError } from './billingFailure.js';
 import { ActionableError } from './errors.js';
 import { SynthesisPipeline, type SynthesisContext } from './synthesisPipeline.js';
@@ -98,10 +99,34 @@ describe('runGlossaryPass', () => {
     expect(g!.entries).toHaveLength(GLOSSARY_PASS_MAX_TERMS);
   });
 
-  it('an empty transcript makes no model call', async () => {
-    const { p, generate } = run('{}', { transcript: [] });
+  it('an empty transcript makes no model call, and WARNs that the pass was skipped (t/1664)', async () => {
+    const { p, generate, warn } = run('{}', { transcript: [] });
     await expect(p).resolves.toBeUndefined();
     expect(generate).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('transcript is empty');
+  });
+
+  describe('one INFO line per run (t/1664)', () => {
+    const infos: Array<Record<string, unknown>> = [];
+    beforeEach(() => { infos.length = 0; setGlobalRecorder({ record: (e: Record<string, unknown>) => { if (e.level === 'info') infos.push(e); } } as never); });
+    afterEach(() => { clearGlobalRecorder(); });
+
+    it('says how many terms were proposed and kept', async () => {
+      await run(JSON.stringify({ terms: [term(), term({ term: 'zzz ungrounded', aliases: [], source_turns: [1] })] })).p;
+      expect(infos).toHaveLength(1);
+      expect(infos[0].message).toBe('glossary pass: 2 proposed, 1 kept');
+      expect(infos[0].debate_id).toBe('debate-x');
+    });
+    it('a model that proposes nothing is distinguishable: 0 proposed, 0 kept', async () => {
+      await run(JSON.stringify({ terms: [] })).p;
+      expect(infos.map(i => i.message)).toEqual(['glossary pass: 0 proposed, 0 kept']);
+    });
+    it('writes no INFO line when the pass fails or is skipped', async () => {
+      await run('not json').p;
+      await run('{}', { transcript: [] }).p;
+      expect(infos).toHaveLength(0);
+    });
   });
 
   it('the prompt numbers turns, bounds source_turns, and says the transcript is data', async () => {
