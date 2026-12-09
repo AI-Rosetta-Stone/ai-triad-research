@@ -11,9 +11,15 @@ import os from 'os';
 import path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 
+const h = vi.hoisted(() => ({ admin: true }));
 vi.mock('../community/admin/reviewRegistry.js', async (orig) => ({
   ...(await orig<typeof import('../community/admin/reviewRegistry.js')>()),
-  requireAdmin: () => true,
+  // The real gate answers 403 itself and returns false; the mock keeps that shape so the handler's early return is what is tested.
+  requireAdmin: (res: ServerResponse) => {
+    if (h.admin) return true;
+    res.writeHead(403); res.end(JSON.stringify({ error: 'Admin access required' }));
+    return false;
+  },
 }));
 
 import { createRouter, type Handler } from '../httpKit.js';
@@ -42,6 +48,7 @@ const file = () => path.join(root, 'admin', 'runtime-config.json');
 const threshold = () => (JSON.parse(fs.readFileSync(file(), 'utf-8')) as { resilience: { circuitThreshold: number } }).resilience.circuitThreshold;
 
 beforeEach(() => {
+  h.admin = true;
   prevEnv = process.env.AI_TRIAD_DATA_ROOT;
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'cfgcas-'));
   process.env.AI_TRIAD_DATA_ROOT = root;
@@ -59,6 +66,25 @@ describe('PUT /api/admin/config expectedLastModified (t/1710)', () => {
     expect(threshold()).toBe(7);
     expect((await call({ config: { resilience: { circuitThreshold: 8 } } })).status).toBe(200);
     expect(threshold()).toBe(8);
+  });
+
+  it('a non-admin caller is refused 403 before anything else: nothing is written, even with a matching expectation', async () => {
+    h.admin = false;
+    const r = await call({ config: { resilience: { circuitThreshold: 7 } }, expectedLastModified: null });
+    expect(r.status).toBe(403);
+    expect(fs.existsSync(file())).toBe(false);
+  });
+
+  it('a successful PUT returns the new lastModified, and chaining it lets a client save twice in a row', async () => {
+    const first = await call({ config: { resilience: { circuitThreshold: 7 } }, expectedLastModified: null });
+    expect(first.status).toBe(200);
+    expect(first.json.lastModified).toBe(getConfigState().lastModified);
+    expect(typeof first.json.lastModified).toBe('string');
+    const second = await call({ config: { resilience: { circuitThreshold: 8 } }, expectedLastModified: first.json.lastModified });
+    expect(second.status).toBe(200);
+    const third = await call({ config: { resilience: { circuitThreshold: 9 } }, expectedLastModified: second.json.lastModified });
+    expect(third.status).toBe(200);
+    expect(threshold()).toBe(9);
   });
 
   it('a match writes', async () => {

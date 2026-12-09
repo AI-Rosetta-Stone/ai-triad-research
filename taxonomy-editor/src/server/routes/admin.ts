@@ -46,7 +46,6 @@ function maskApiKey(key: string): string {
   const visible = getConfig().server.apiKeyMaskLength; // t/929: runtime-configurable (default 4)
   return key.length <= visible ? '••••' : `••••${key.slice(-visible)}`;
 }
-/** Validate an admin review-action body; returns an error message, or null if valid. */
 /** t/1710: expectedLastModified from a { config, expectedLastModified } PUT body: undefined = absent, 'invalid' = not a string or null. */
 function parseExpectedLastModified(body: unknown): string | null | undefined | 'invalid' {
   if (!body || typeof body !== 'object' || !('config' in body) || !('expectedLastModified' in body)) return undefined;
@@ -55,6 +54,7 @@ function parseExpectedLastModified(body: unknown): string | null | undefined | '
   return v === null || typeof v === 'string' ? v : 'invalid';
 }
 
+/** Validate an admin review-action body; returns an error message, or null if valid. */
 function validateReviewAction(action: Partial<ReviewAction>): string | null {
   if (!action || typeof action.domain !== 'string' || !action.domain) return 'domain is required';
   if (typeof action.groupId !== 'string' || !action.groupId) return 'groupId is required';
@@ -426,7 +426,8 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
       const result = writeConfig(incoming, getCurrentUserId(), { expectedLastModified: expected });
       if (result.conflict) { json(res, { errors: result.errors, code: 'config_conflict', lastModified: result.conflict.lastModified }, 409); return; }
       if (!result.ok) { json(res, { errors: result.errors }, 400); return; }
-      json(res, { ok: true, errors: [] });
+      // SO p/252#221: the new lastModified, so a client can save twice in a row without re-reading (the next CAS token).
+      json(res, { ok: true, errors: [], lastModified: getConfigState().lastModified });
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'runtime-config', level: 'error',
