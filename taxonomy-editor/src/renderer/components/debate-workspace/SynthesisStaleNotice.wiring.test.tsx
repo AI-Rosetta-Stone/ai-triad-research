@@ -8,6 +8,7 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
+import { resetStaleFailures } from './SynthesisStaleNotice';
 
 const mockStore: Record<string, any> = { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn() };
 vi.mock('../../hooks/useDebateStore', () => ({
@@ -24,6 +25,7 @@ const view = buildSynthesisView({
 const top: SynthesisTopData = { entry: e('s', 'concluding'), view };
 
 beforeEach(() => {
+  resetStaleFailures();
   localStorage.clear();
   Object.assign(mockStore, { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn(async () => {}) });
 });
