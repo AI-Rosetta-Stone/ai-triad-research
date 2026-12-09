@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DiagnosticsChatSidebar } from './DiagnosticsChatSidebar';
 import { api } from '@bridge';
@@ -598,6 +598,40 @@ describe('DiagnosticsChatSidebar', () => {
       });
       expect(scrollSpy).not.toHaveBeenCalled();
       focusSpy.mockRestore();
+    });
+
+    describe('the list still follows new messages and the stream', () => {
+      let restore: (() => void) | undefined;
+      beforeEach(() => {
+        const desc = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+        Object.defineProperty(Element.prototype, 'scrollHeight', { configurable: true, get: () => 777 });
+        restore = () => { if (desc) Object.defineProperty(Element.prototype, 'scrollHeight', desc); };
+      });
+      afterEach(() => restore?.());
+
+      it('scrolls the messages list to the bottom after a new message', async () => {
+        const { container } = render(<DiagnosticsChatSidebar {...defaultProps} debate={makeDebate()} embedded />);
+        const area = container.querySelector('.diag-chat-scroll-area') as HTMLElement;
+        area.scrollTop = 0;
+        await userEvent.type(screen.getByPlaceholderText(/ask about the debate/i), 'hello');
+        await userEvent.click(screen.getByText('Send'));
+        await waitFor(() => expect(area.scrollTop).toBe(777));
+      });
+
+      it('scrolls the messages list to the bottom after a streaming chunk', async () => {
+        let onChunk: ((c: string) => void) | undefined;
+        vi.mocked(api.onChatStreamChunk).mockImplementation(((cb: (c: string) => void) => { onChunk = cb; return () => {}; }) as never);
+        vi.mocked(api.hasApiKey).mockResolvedValueOnce(true);
+        vi.mocked(api.startChatStream).mockReturnValueOnce(new Promise(() => {}) as never);
+        const { container } = render(<DiagnosticsChatSidebar {...defaultProps} debate={makeDebate()} embedded />);
+        const area = container.querySelector('.diag-chat-scroll-area') as HTMLElement;
+        await userEvent.type(screen.getByPlaceholderText(/ask about the debate/i), 'hello');
+        await userEvent.click(screen.getByText('Send'));
+        await waitFor(() => expect(onChunk).toBeDefined());
+        area.scrollTop = 0;
+        act(() => onChunk!('partial answer'));
+        await waitFor(() => expect(area.scrollTop).toBe(777));
+      });
     });
   });
 });
