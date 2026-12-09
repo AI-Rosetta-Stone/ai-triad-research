@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { OLLAMA_DEFAULT_BASE_URL } from '../../../../lib/ai-client/ollamaUrl';
 import { OLLAMA_DEFAULT_URL, hasHttpScheme } from './ollamaUrlInput';
-import { describeTestResult, hostPort, modelNameFromId, ollamaPickerView, type PickerInput } from './ollamaPicker';
+import { describeTestResult, hostPort, modelNameFromId, ollamaPickerView, origin, type PickerInput } from './ollamaPicker';
 
 const HOST = 'http://192.168.1.20:11434';
 const live = [
@@ -28,6 +28,16 @@ describe('hostPort and modelNameFromId', () => {
   it('shows host and port only, never credentials or a path', () => {
     expect(hostPort('http://user:pw@192.168.1.20:11434/x/y')).toBe('192.168.1.20:11434');
     expect(hostPort('not a url with user:pw@host/path')).toBe('host');
+  });
+  it('a URL that does not parse never echoes its credentials, even a password with a slash (t/1612)', () => {
+    for (const url of ['http://user:pa/ss@host.example:99999999/x', 'http://user:secret@host.example:99999999']) {
+      expect(hostPort(url)).toBe('host.example:99999999');
+      expect(origin(url)).toBe('host.example:99999999');
+      expect(hostPort(url)).not.toMatch(/user|pa|ss|secret/);
+    }
+  });
+  it('origin gives scheme, host and port for a URL that parses', () => {
+    expect(origin('http://user:pw@192.168.1.20:11434/x/y')).toBe('http://192.168.1.20:11434');
   });
   it('strips the overlay prefix and leaves other ids', () => {
     expect(modelNameFromId('ollama:bd38822b:llama3.1:8b')).toBe('llama3.1:8b');

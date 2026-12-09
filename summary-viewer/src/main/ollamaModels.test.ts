@@ -9,7 +9,7 @@ import { ActionableError } from '../../../lib/debate/errors';
 import { discoverOllamaModels } from '../../../lib/electron-shared/modelDiscovery.js';
 import { clearDynamicModels, resolveModel, type ModelRegistry } from '../../../lib/ai-client/registry';
 import type { FetchFn } from '../../../lib/ai-client/types';
-import { hostPort, listOllamaForUi, redactUserinfo } from './ollamaModels';
+import { hostPort, listOllamaForUi, originOf, redactUserinfo } from './ollamaModels';
 
 const REMOTE = 'http://192.168.1.20:11434';
 const registry = { models: [] } as unknown as ModelRegistry;
@@ -94,6 +94,13 @@ describe('redaction', () => {
   it('drops credentials from any URL in a message', () => {
     expect(redactUserinfo('Can\'t reach Ollama at http://user:pw@10.0.0.5:11434: refused')).toBe("Can't reach Ollama at http://10.0.0.5:11434: refused");
     expect(redactUserinfo('no url here')).toBe('no url here');
+  });
+  it('a URL that does not parse never echoes its credentials from hostPort or originOf, even a password with a slash (t/1612)', () => {
+    for (const url of ['http://user:pa/ss@host.example:99999999/x', 'http://user:secret@host.example:99999999']) {
+      expect(hostPort(url)).toBe('host.example:99999999');
+      expect(originOf(url)).toBe('host.example:99999999');
+    }
+    expect(originOf('http://user:pw@10.0.0.5:11434/x')).toBe('http://10.0.0.5:11434');
   });
   it('an unusable URL carrying credentials never echoes them in the error', async () => {
     const result = await listOllamaForUi('http://user:secret@10.0.0.5:11434', async () => []);
