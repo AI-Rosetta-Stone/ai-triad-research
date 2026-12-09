@@ -104,11 +104,11 @@ interface GlossaryFile { debate_id: string; entries: GlossaryEntry[] }
 const glossaryFiles = (dir: string): string[] =>
   fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^debate-.*-glossary\.json$/.test(f)).sort().map((f) => path.join(dir, f)) : [];
 
-/** Does this entry link to (kind, id)? Goes through entryLink(), the one reader of `link` / older `entity_ref`; a vocabulary id may carry its 'term:' prefix or not. */
+/** Does this entry link to (kind, id)? Goes through entryLink(), the one reader of `link` / older `entity_ref`; ids compare without a leading 'term:' (a vocabulary link may carry it or not; no other id has it). */
 const linksTo = (e: GlossaryEntry, kind: string, id: string): boolean => {
   const l = entryLink(e);
   const bare = (x: string): string => x.replace(/^term:/, '');
-  return l !== undefined && l.kind === kind && (kind === 'vocabulary' ? bare(l.id) === bare(id) : l.id === id);
+  return l !== undefined && l.kind === kind && bare(l.id) === bare(id);
 };
 
 function glossaryDeps(args: CliArgs): ReverseDeps {
