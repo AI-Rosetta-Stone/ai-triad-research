@@ -129,4 +129,12 @@ describe('Why tab: the node card', () => {
     const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
     expect(/\.why-node-card-btn\s*\{[^}]*min-height:\s*44px/.test(css)).toBe(true);
   });
+  it('puts Card, the chip and the count in fixed right-aligned columns at 640 px and wider (CSS)', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
+    const wide = css.slice(css.indexOf('@media (min-width: 640px)'));
+    expect(wide).toMatch(/\.why-node-line\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 3rem 6\.5rem 7\.5rem/);
+    for (const col of ['why-node-card-btn', 'why-tier', 'why-node-count']) expect(wide).toContain(`.why-node-line > .${col}`);
+  });
 });
