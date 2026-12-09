@@ -58,6 +58,7 @@ describe('scrollWithin', () => {
   });
   it('skips overflow:hidden and clip boxes when looking for the scroller', () => {
     const outer = document.createElement('div'); outer.style.overflowY = 'auto';
+    Object.defineProperty(outer, 'scrollHeight', { value: 900, configurable: true }); Object.defineProperty(outer, 'clientHeight', { value: 300, configurable: true });
     const clip = document.createElement('div'); clip.style.overflowY = 'hidden';
     const el = document.createElement('div'); clip.append(el); outer.append(clip); document.body.append(outer);
     expect(scrollerOf(el)).toBe(outer);
@@ -133,3 +134,33 @@ describe('the layout boxes clip, not hide (t/1662)', () => {
   });
 });
 
+describe('which boxes count as scrollers (t/1667)', () => {
+  const dims = (el: HTMLElement, scrollHeight: number, clientHeight: number) => {
+    Object.defineProperty(el, 'scrollHeight', { value: scrollHeight, configurable: true });
+    Object.defineProperty(el, 'clientHeight', { value: clientHeight, configurable: true });
+  };
+  it('overflow-y: scroll is a scroller, like auto', () => {
+    const box = document.createElement('div'); box.style.overflowY = 'scroll'; dims(box, 800, 200);
+    const el = document.createElement('div'); box.append(el); document.body.append(box);
+    expect(scrollerOf(el)).toBe(box);
+  });
+  it('a wrapper with nothing to scroll (scrollHeight <= clientHeight) is skipped: the pane above it is the first scroller and gets the real block', () => {
+    const pane = document.createElement('div'); pane.className = 'debate-scroll-content'; dims(pane, 2000, 400);
+    const wrap = document.createElement('div'); wrap.style.overflowY = 'auto'; dims(wrap, 100, 100);
+    const target = document.createElement('div'); wrap.append(target); pane.append(wrap); document.body.append(pane);
+    pane.getBoundingClientRect = () => rect(0, 400);
+    target.getBoundingClientRect = () => rect(700, 20);
+    const paneTo = vi.fn(); pane.scrollTo = paneTo as never;
+    const wrapTo = vi.fn(); wrap.scrollTo = wrapTo as never;
+    expect(scrollersOf(target)).toEqual([pane]);
+    expect(scrollWithin(target, { block: 'start', behavior: 'auto' })).toBe(pane);
+    expect(paneTo).toHaveBeenCalledWith({ top: 700, behavior: 'auto' }); // 'start', not the 'nearest' an outer scroller would get
+    expect(wrapTo).not.toHaveBeenCalled();
+  });
+  it('adds the current scrollTop of the scroller to the offset of the element', () => {
+    const l = layout(500, 100, 0);
+    l.scroller.scrollTop = 200;
+    l.target.getBoundingClientRect = () => rect(50 + 500 - 200, 100); // the same content spot, seen after scrolling 200
+    expect(targetScrollTop(l.scroller, l.target, 'start')).toBe(500);
+  });
+});

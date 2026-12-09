@@ -42,6 +42,7 @@ describe('Turns column', () => {
   it('clicking S10 closes the dialog and scrolls to transcript index 9', async () => {
     const scroll = vi.fn();
     const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content'; scroller.scrollTo = scroll as never;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true }); Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true }); // scrollable, or scrollWithin skips it (t/1667)
     const target = document.createElement('div');
     target.id = 'debate-entry-e9';
     scroller.appendChild(target);

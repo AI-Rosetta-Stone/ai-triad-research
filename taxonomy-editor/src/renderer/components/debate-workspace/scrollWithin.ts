@@ -13,12 +13,15 @@ function prefersReducedMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+/** A box a user can scroll now: overflow-y auto or scroll AND content taller than the box. An auto wrapper with nothing to scroll is skipped (t/1667),
+ *  or it would be the first scroller and the pane above it would only get 'nearest'. */
 function isScroller(p: Element): boolean {
   const y = getComputedStyle(p).overflowY;
-  return y === 'auto' || y === 'scroll' || p.classList.contains('debate-scroll-content');
+  const scrollable = y === 'auto' || y === 'scroll' || p.classList.contains('debate-scroll-content');
+  return scrollable && p.scrollHeight > p.clientHeight;
 }
 
-/** The nearest ancestor a user can scroll (overflow-y auto or scroll). `overflow: hidden` and `clip` boxes are skipped on purpose. */
+/** The nearest ancestor a user can scroll (overflow-y auto or scroll, with something to scroll). `overflow: hidden` and `clip` boxes are skipped on purpose. */
 export function scrollerOf(el: Element): HTMLElement | null {
   for (let p = el.parentElement; p; p = p.parentElement) if (isScroller(p)) return p;
   return null;

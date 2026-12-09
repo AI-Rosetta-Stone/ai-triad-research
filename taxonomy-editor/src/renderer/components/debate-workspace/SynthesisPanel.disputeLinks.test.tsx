@@ -11,6 +11,11 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 import { buildDisputeLinkIndex, cruxChipText, questionChipText } from './synthesisDisputeLinks';
+vi.mock('./scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('./scrollWithin')>();
+  return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
+});
+import { scrollWithin } from './scrollWithin';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const synthesis = () => ({
@@ -42,6 +47,17 @@ const chips = (n: string) => [...row(n).querySelectorAll('.syn-link-chip')].map(
 const selectedTab = () => screen.getAllByRole('tab').find(t => t.getAttribute('aria-selected') === 'true')!;
 
 beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
+
+describe('a chip scrolls the pane (t/1667)', () => {
+  it('Crux C1 selects the Cruxes tab and scrolls its heading to the top of the pane', () => {
+    vi.mocked(scrollWithin).mockClear();
+    mount(linkedView());
+    fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
+    const heading = document.querySelector('[data-syn-heading="cruxes"]');
+    expect(heading).not.toBeNull();
+    expect(scrollWithin).toHaveBeenCalledWith(heading, { block: 'start' });
+  });
+});
 
 describe('the link index', () => {
   it('counts only items whose D# is one of this synthesis\'s disputes', () => {
