@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 vi.mock('@bridge', () => ({ api: { getNodeSources: vi.fn(), openExternal: vi.fn() } }));
 const { record } = vi.hoisted(() => ({ record: vi.fn() }));
@@ -84,6 +84,20 @@ describe('FactSourceCard (t/1746)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Source:/ }));
     await screen.findByRole('button', { name: /Search for it/ });
     expect(record.mock.calls.map(c => c[0]).some(e => e.level === 'warn' && e.data?.reason === 'slug-title')).toBe(true);
+  });
+
+  it('a second card for the same node (cached, already-settled fetch) shows its details, not a stuck skeleton', async () => {
+    vi.mocked(api.getNodeSources).mockResolvedValue(data(null));
+    render(<><FactSourceCard nodeId="n1" docId="doc-a" period={null} /><FactSourceCard nodeId="n1" docId="doc-a" period={null} /></>);
+    const [first, second] = screen.getAllByRole('button', { name: /Source:/ });
+    fireEvent.click(first);
+    await screen.findByText('A one liner.');
+    fireEvent.click(first);
+    await Promise.resolve();
+    fireEvent.click(second);
+    await waitFor(() => expect(screen.getAllByText('A one liner.')).toHaveLength(1));
+    expect(screen.queryByTestId('fsc-skeleton')).toBeNull();
+    expect(api.getNodeSources).toHaveBeenCalledTimes(1);
   });
 
   it('Esc closes the card and returns focus to the source line', async () => {

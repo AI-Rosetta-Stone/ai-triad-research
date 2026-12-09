@@ -38,7 +38,6 @@ function useFallbackWarnings(docId: string, view: FactSourceView, resolved: bool
 export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docId: string; period: string | null }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<NodeSourcesData | null>(null);
-  const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const cardId = useId();
@@ -46,7 +45,6 @@ export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docI
   useEffect(() => {
     if (!open || data) return;
     let cancelled = false;
-    setLoading(true);
     setFailed(false);
     loadNodeSources(nodeId)
       .then(d => { if (!cancelled) setData(d); })
@@ -57,11 +55,12 @@ export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docI
           error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
         });
         if (!cancelled) setFailed(true);
-      })
-      .finally(() => { if (!cancelled) setLoading(false); });
+      });
     return () => { cancelled = true; };
   }, [open, data, nodeId]);
 
+  // Derived, not a state: a cached promise that is already settled re-renders before a .finally could clear a flag (stuck skeleton).
+  const loading = open && !data && !failed;
   const view = buildFactSourceView(docId, data);
   useFallbackWarnings(docId, view, !!data && !loading);
   const label = loading || !data ? docId : view.title;
