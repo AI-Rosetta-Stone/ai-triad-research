@@ -1,0 +1,161 @@
+{
+  "head": "25c5ead98c71585ed021deec945226cedc67260d",
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "packets": [
+    {
+      "packet": "span-addToTaxonomy",
+      "function": "addToTaxonomyFlow",
+      "startLine": 118,
+      "endLine": 201,
+      "seedSha256": "b84cc7c53fc311915757cda528ac2a5cdf7efcf114829ec8c8b7c8ec3d000edb",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "span-pipeline",
+      "function": "enrichmentFlow",
+      "startLine": 240,
+      "endLine": 562,
+      "seedSha256": "ee6419ecde0325a2cc1d27925829a159c27e3335da3416d33899738c5dd85a47",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-drive",
+      "function": "drive",
+      "startLine": 99,
+      "endLine": 112,
+      "seedSha256": "c6b1fa114a0cc607c65e309d734e7f1cded4c7a479be028e669493066f4dfe85",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-findNearDuplicateId",
+      "function": "findNearDuplicateId",
+      "startLine": 128,
+      "endLine": 145,
+      "seedSha256": "12e2a9d6a85375ed813cca9cfade8cf4defb8f03005899682d13d4319e5ecbc6",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-storeCreatedNode",
+      "function": "storeCreatedNode",
+      "startLine": 148,
+      "endLine": 157,
+      "seedSha256": "c32550acd410fc857aaccaa452ea8b4a3bbbe506fc5c6321b7d9dc2f27ccfbdb",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-addToTaxonomyFlow",
+      "function": "addToTaxonomyFlow",
+      "startLine": 161,
+      "endLine": 201,
+      "seedSha256": "96bf2c3873fe960187a56f8297c5b591182682e1b13768ea1e8a4a57140a8890",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-enrichmentFlow",
+      "function": "enrichmentFlow",
+      "startLine": 519,
+      "endLine": 562,
+      "seedSha256": "747883f4b4251222223a647d275f6720ddd513776b2797fcb7dca3fe2c2e4ced",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-placeUnderParent",
+      "function": "placeUnderParent",
+      "startLine": 256,
+      "endLine": 287,
+      "seedSha256": "ca995cc5b36a51431bf33d1598088fdec5360def0f753ba911680e4f07b3c18f",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-enrichSourceLinking",
+      "function": "enrichSourceLinking",
+      "startLine": 290,
+      "endLine": 311,
+      "seedSha256": "ad7d504af7161362f6ab803a9742d7b08afa6ec9e9150c141fa5dc5d82ce2cc2",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-enrichParentPlacement",
+      "function": "enrichParentPlacement",
+      "startLine": 314,
+      "endLine": 333,
+      "seedSha256": "db4ec29b3ac3a59cdea121f4be7552db5d2e53f3a833abecd75240a391ae892b",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-enrichAttributes",
+      "function": "enrichAttributes",
+      "startLine": 336,
+      "endLine": 369,
+      "seedSha256": "89b7873ab74ff8321d8bbad815c0fc163e114d86c8ff1a2f60a01867d94c2d4d",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-selectEdgeCandidates",
+      "function": "selectEdgeCandidates",
+      "startLine": 421,
+      "endLine": 446,
+      "seedSha256": "e503703bbb654c8a0877d6dcb32b6630bc3cffcabdc18516c49bc8ff19346f13",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-enrichEdges",
+      "function": "enrichEdges",
+      "startLine": 468,
+      "endLine": 517,
+      "seedSha256": "b21b5453077cacba0057b9c502ec7bd1604d03cf1bd66ae528e3a616728a42c8",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-chooseCandidateIds",
+      "function": "chooseCandidateIds",
+      "startLine": 399,
+      "endLine": 418,
+      "seedSha256": "313ef822aadcd63861cd1daa96b9a4c106bcadf6ce4cdda88f1928cf768e6ac3",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-ensurePovDiversity",
+      "function": "ensurePovDiversity",
+      "startLine": 380,
+      "endLine": 396,
+      "seedSha256": "69519ddabb57c20ebff720370d07733e4da567396870b044645a273a06ac7e6a",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-toValidEdges",
+      "function": "toValidEdges",
+      "startLine": 449,
+      "endLine": 465,
+      "seedSha256": "0581c78a38699609acf3eb0208aa51602ff7d19b7b5aea20343e66f5f0aa06dc",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-placementUserPrompt",
+      "function": "placementUserPrompt",
+      "startLine": 240,
+      "endLine": 253,
+      "seedSha256": "bf112edc7a533ff37ac3b5e934abddc15313a2d475d7f63e19a3de9dba58357f",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-adoptLoadedEmbeddings",
+      "function": "adoptLoadedEmbeddings",
+      "startLine": 118,
+      "endLine": 125,
+      "seedSha256": "5e46d1a4cb0a24556636ac7e60d3742fe3ffc2b0748c2424f8d89fb7772d402f",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    },
+    {
+      "packet": "helper-unselectedPovNodes",
+      "function": "unselectedPovNodes",
+      "startLine": 372,
+      "endLine": 378,
+      "seedSha256": "dee22a4310b4b86010dd67fd07c66bf79155d2c37a67ac198f298c28c7aa0905",
+      "file": "summary-viewer/src/renderer/store/useStore.ts"
+    }
+  ],
+  "sourceBlob": "94b0dca9c8a2bb897244b7df0b049cebab389727",
+  "seed": "sha256 of \"<startLine>:<endLine>:<text of lines startLine..endLine joined with LF>\" (mutation.mjs); mulberry32 from its first 4 bytes (LE)",
+  "command": "node operations/devops/refactorer/verify.mjs .refactor-queue/t1643/<packet>.json --mutation --mutation-cap-min 25 (source must equal HEAD; run in a clean worktree: the gate rewrites the file)"
+}

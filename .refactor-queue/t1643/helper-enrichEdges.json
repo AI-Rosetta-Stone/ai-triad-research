@@ -1,0 +1,15 @@
+{
+  "id": "1b2571c7286f",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "enrichEdges",
+  "qname": "enrichEdges",
+  "startLine": 468,
+  "endLine": 517,
+  "cc": 8,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

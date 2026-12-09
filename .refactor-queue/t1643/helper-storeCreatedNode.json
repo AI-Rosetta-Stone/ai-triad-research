@@ -1,0 +1,15 @@
+{
+  "id": "725564e934b6",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "storeCreatedNode",
+  "qname": "storeCreatedNode",
+  "startLine": 148,
+  "endLine": 157,
+  "cc": 3,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

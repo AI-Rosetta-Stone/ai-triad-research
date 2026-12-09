@@ -1,0 +1,15 @@
+{
+  "id": "94cdfb62885e",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "placeUnderParent",
+  "qname": "placeUnderParent",
+  "startLine": 256,
+  "endLine": 287,
+  "cc": 8,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

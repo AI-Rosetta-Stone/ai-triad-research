@@ -1,0 +1,16 @@
+{
+  "id": "0a229b3b98cf-span",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "addToTaxonomyFlow",
+  "qname": "addToTaxonomyFlow",
+  "startLine": 118,
+  "endLine": 201,
+  "cc": 7,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": [],
+  "note": "region from original addToTaxonomy: adoptLoadedEmbeddings, findNearDuplicateId, storeCreatedNode, NewNodeResult, addToTaxonomyFlow"
+}

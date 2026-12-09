@@ -1,0 +1,15 @@
+{
+  "id": "12d7e915dcc3",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "adoptLoadedEmbeddings",
+  "qname": "adoptLoadedEmbeddings",
+  "startLine": 118,
+  "endLine": 125,
+  "cc": 3,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

@@ -1,0 +1,15 @@
+{
+  "id": "01eb990e54f1",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "chooseCandidateIds",
+  "qname": "chooseCandidateIds",
+  "startLine": 399,
+  "endLine": 418,
+  "cc": 7,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

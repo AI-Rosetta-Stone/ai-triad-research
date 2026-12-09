@@ -1,0 +1,15 @@
+{
+  "id": "fcc72f2bbd41",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "ensurePovDiversity",
+  "qname": "ensurePovDiversity",
+  "startLine": 380,
+  "endLine": 396,
+  "cc": 9,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

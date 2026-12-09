@@ -1,0 +1,15 @@
+{
+  "id": "e56a0b6b8598",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "toValidEdges",
+  "qname": "toValidEdges",
+  "startLine": 449,
+  "endLine": 465,
+  "cc": 2,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}

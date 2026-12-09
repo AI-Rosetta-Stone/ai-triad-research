@@ -1,0 +1,15 @@
+{
+  "id": "342be680ac72",
+  "file": "summary-viewer/src/renderer/store/useStore.ts",
+  "function": "enrichSourceLinking",
+  "qname": "enrichSourceLinking",
+  "startLine": 290,
+  "endLine": 311,
+  "cc": 5,
+  "targetCc": 10,
+  "testCommand": "cd summary-viewer && pnpm exec vitest run src/renderer/store/useStoreCharacterization.test.ts",
+  "characterizationTest": null,
+  "ticket": "t/1643",
+  "issue": 0,
+  "fileBaseline": []
+}
