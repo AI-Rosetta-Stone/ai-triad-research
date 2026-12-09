@@ -318,3 +318,34 @@ test('t/1495: fetchPrFacts puts the cause of a failed gh call in the facts-faile
     assert.match(r.reason, /exit 1/);
   }
 });
+
+test('t/1495 (Security p/275#56): the value after a scheme word is redacted too: Bearer JWT, token <hex>, Basic base64, in stderr and in the message', () => {
+  const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.c2lnbmF0dXJlYWJj';
+  const hex = '0123456789abcdef0123456789abcdef01234567';
+  const basic = 'dXNlcjpwYXNzd29yZDEyMw==';
+  for (const [text, value] of [['Authorization: Bearer ' + jwt, jwt], ['authorization: token ' + hex, hex], ['Authorization: Basic ' + basic, basic], ['bearer ' + jwt, jwt], ['token ' + hex, hex], ['AUTHORIZATION=Basic ' + basic, basic]]) {
+    for (const where of ['stderr', 'message', 'head']) {
+      const e = where === 'stderr' ? Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: HTTP 401\n' + text + '\n', status: 1 })
+        : where === 'message' ? new Error('Command failed: gh api x\n' + text)
+          : new Error('Command failed: gh api x ' + text);
+      const w = whyOf(e);
+      assert.ok(!w.includes(value), where + ': the value leaked for: ' + text.slice(0, 24));
+      if (where !== 'stderr') assert.match(w, /\[redacted\]/, where + ': the credential line is shown, so it shows the redaction');   // in the stderr variant the credential is on line 2, which the reason does not print
+    }
+  }
+});
+
+test('t/1495 (Security p/275#56): a credential on the FIRST stderr line is shown redacted (the line that IS printed)', () => {
+  const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.c2lnbmF0dXJlYWJj';
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'Authorization: Bearer ' + jwt + '\nHTTP 401\n', status: 1 }));
+  assert.ok(!w.includes(jwt));
+  assert.match(w, /stderr: \[redacted\]/);
+});
+
+test('t/1495 (Security p/275#56): a very long stderr line does not stall whyOf (each line is cut at 2000 characters before the regexes run)', () => {
+  const e = Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: ' + '404 '.repeat(200000) + '\n', status: 1 });
+  const t0 = Date.now();
+  const w = whyOf(e);
+  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.ok(w.length <= 400);
+});

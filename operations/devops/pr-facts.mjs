@@ -58,7 +58,8 @@ export function defaultGh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-const SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|(?:authorization|bearer|token)[:=\s]+\S+/gi;
+const SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|(?:authorization|bearer|token)[:=\s]+(?:(?:bearer|token|basic)\s+)?\S+/gi;
+const MAX_LINE = 2000;   // a stderr line is cut here BEFORE any regex runs on it (SIGNAL_RE is quadratic on a very long line)
 const SIGNAL_RE = /\bHTTP\s*\d{3}\b|\b\d{3}\b.*\b(?:rate limit|abuse|secondary|forbidden|not found|unauthorized|bad gateway|unavailable|timeout)|x-ratelimit[^\s:]*:?\s*\S+|retry-after:?\s*\S+|rate limit|secondary rate|timed? ?out|could not resolve|connection (?:reset|refused)|EOF|TLS/i;
 
 /**
@@ -72,7 +73,7 @@ export function whyOf(e, max = 400) {
   const msgLines = message.split('\n');
   const head = clean(msgLines[0]).slice(0, 160);
   const err = e?.stderr == null ? msgLines.slice(1).join('\n') : String(e.stderr);
-  const lines = err.split('\n').map(clean).filter(Boolean);
+  const lines = err.split('\n').map((l) => clean(l.slice(0, MAX_LINE))).filter(Boolean);
   const parts = [head];
   if (lines[0]) parts.push(`stderr: ${lines[0].slice(0, 160)}`);
   const sig = lines.find((l, i) => i > 0 && SIGNAL_RE.test(l));
