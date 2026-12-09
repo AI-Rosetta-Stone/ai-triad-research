@@ -132,15 +132,21 @@ export function groupOverTwo(entries) {
 /**
  * PURE. Local branches to delete. `branches`: [{ name, sha, track, hasUpstream, tipMs, mergedIntoMain }] where track is git's `%(upstream:track)`
  * ('', '[ahead 2]', '[gone]', ...). `checkedOut`: Set of branch names held by any worktree. Returns { prune: [{ name, sha, why }], keep: [{ name, why }] }.
+ * t/1594#7 (Security): a branch "merged into origin/main" by ancestry may simply be BRAND NEW at a main commit (no commits of its own yet). It is pruned only when the
+ * branch itself is older than `idleDays` (`bornMs`, the oldest reflog entry); a younger one stays, and an unreadable age fails closed. `nowMs` is the clock.
  */
-export function planBranchPrune(branches, { checkedOut }) {
+export function planBranchPrune(branches, { checkedOut, nowMs = Date.now(), idleDays = 3 }) {
   const prune = []; const keep = [];
   for (const b of branches) {
     if (b.name === 'main') { keep.push({ name: b.name, why: 'main' }); continue; }
     if (checkedOut.has(b.name)) { keep.push({ name: b.name, why: 'checked out in a worktree' }); continue; }
     if (/ahead/.test(b.track ?? '')) { keep.push({ name: b.name, why: `unpushed commits (${b.track})`, warn: true }); continue; }
     if (b.mergedIntoMain === null || b.mergedIntoMain === undefined) { keep.push({ name: b.name, why: 'merge state could not be read; fail closed', warn: true }); continue; }
-    if (b.mergedIntoMain) { prune.push({ name: b.name, sha: b.sha, why: 'merged into origin/main' }); continue; }
+    if (b.mergedIntoMain) {
+      if (b.bornMs === null || b.bornMs === undefined) { keep.push({ name: b.name, why: "merged into origin/main, but the branch's age could not be read (no reflog); fail closed", warn: true }); continue; }
+      if (nowMs - b.bornMs < idleDays * DAY_MS) { keep.push({ name: b.name, why: `merged into origin/main but the branch is younger than ${idleDays} days: a brand-new branch at a main commit has no commits of its own yet` }); continue; }
+      prune.push({ name: b.name, sha: b.sha, why: 'merged into origin/main' }); continue;
+    }
     if (/gone/.test(b.track ?? '')) {
       // t/1594#3 (Lead): deleted only when a PR whose head is this exact tip is MERGED. A closed-unmerged or never-PR'd branch may hold the only copy.
       if (b.prMergedAtTip === true) { prune.push({ name: b.name, sha: b.sha, why: 'upstream gone on origin and a PR at this exact tip is MERGED' }); continue; }
@@ -334,14 +340,15 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
     const merged = new Set(git(['for-each-ref', '--format=%(refname:short)', '--merged', 'origin/main', 'refs/heads']).split('\n').filter(Boolean));
     const branches = [];
     for (const [name, sha, track, upstream, ct] of rows) {
-      const b = { name, sha, track, hasUpstream: Boolean(upstream), tipMs: /^\d+$/.test(ct) ? Number(ct) * 1000 : null, mergedIntoMain: merged.has(name), prMergedAtTip: undefined };
+      const b = { name, sha, track, hasUpstream: Boolean(upstream), tipMs: /^\d+$/.test(ct) ? Number(ct) * 1000 : null, mergedIntoMain: merged.has(name), prMergedAtTip: undefined, bornMs: null };
+      if (b.mergedIntoMain && name !== 'main') b.bornMs = branchBornMs(git, name);
       if (/gone/.test(track ?? '') && !b.mergedIntoMain) {
         try { b.prMergedAtTip = mergedAtTip ? await mergedAtTip(name, sha) : null; } catch { b.prMergedAtTip = null; }
       }
       branches.push(b);
     }
     const checkedOut = new Set(wts.map((w) => w.branch).filter(Boolean));
-    const plan = planBranchPrune(branches, { checkedOut });
+    const plan = planBranchPrune(branches, { checkedOut, nowMs, idleDays });
     for (const k of plan.keep.filter((x) => x.warn)) warn(`branch ${k.name} kept: ${k.why}`);
     // A gone-upstream branch with no merged PR is reported ONCE per state (the branch name and tip sha), to the log and, with --notify, to the TL.
     const goneNew = [];
@@ -373,6 +380,18 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
   say(DONE_LINE);
   void commonDir;
   return out;
+}
+
+/**
+ * Impure (git injectable). When the branch ref itself was created: the OLDEST reflog entry's time (ms), or null when there is no readable reflog (fail closed).
+ * A reflog entry is written when `git branch` creates the ref, so a branch made today at an old main commit still reads as born today.
+ */
+export function branchBornMs(git, name) {
+  try {
+    // %gd with --date=unix is `<ref>@{<unix time of the reflog ENTRY>}`; %ct would be the COMMIT's time (a branch made today at an old commit would read as old).
+    const times = String(git(['reflog', 'show', '--date=unix', '--format=%gd', `refs/heads/${name}`])).split('\n').map((l) => /@\{(\d+)\}$/.exec(l.trim())?.[1]).filter(Boolean).map(Number);
+    return times.length ? Math.min(...times) * 1000 : null;
+  } catch { return null; }
 }
 
 async function sendChat(to, body) {
