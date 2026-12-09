@@ -11,7 +11,7 @@ import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
 const getNodeSources = vi.fn();
-vi.mock('@bridge', () => ({ api: { getNodeSources: (id: string) => getNodeSources(id) } }));
+vi.mock('@bridge', () => ({ api: { getNodeSources: (id: string) => getNodeSources(id), loadTaxonomyFile: () => Promise.resolve({ nodes: [{ id: 'n1', label: 'Grounding file label one' }, { id: 'n2', label: 'Grounding file label two' }] }) } })); // the panel's Why tab (t/1683) reads the taxonomy files
 const labelFor = vi.fn((id: string) => (id === 'n2' ? 'Taxonomy label two' : ''));
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({ getLabelForId: labelFor }) }));
 const record = vi.fn();

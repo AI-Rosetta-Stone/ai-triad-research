@@ -1,0 +1,40 @@
+/* t/1683 (docs/ux/debate-why-tab.md). Defined tokens only. */
+.why-tab { display: block; }
+.why-intro { margin: 0 0 var(--sp-3); font-size: var(--text-sm); color: var(--text-secondary); }
+.why-note { margin: var(--sp-3) 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.debate-mode-group.why-camp-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; } /* one control that scrolls sideways at 390, never wrapping onto two lines (§5); the .debate-mode-group rule wraps */
+.why-camp-tab { white-space: nowrap; flex: 0 0 auto; }
+.why-dot-accelerationist { background: var(--color-acc); }
+.why-dot-safetyist { background: var(--color-saf); }
+.why-dot-skeptic { background: var(--color-skp); }
+.why-group { margin-top: var(--sp-3); }
+.why-group-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-2); }
+.why-group-title { margin: 0; font-size: var(--text-sm); font-weight: 600; }
+.why-count { color: var(--text-secondary); font-weight: 400; }
+.why-nodes, .why-refs { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
+.why-node { border-top: 1px solid var(--border-color); }
+.why-node-toggle {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-1) 0;
+  border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.why-caret { color: var(--text-secondary); }
+.why-node-id { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--text-secondary); }
+.why-node-label { flex: 1 1 16rem; min-width: 0; }
+.why-node-count { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
+.why-tier { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; }
+.why-tier-contested { background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); }
+.why-tier-well-tested { background: var(--success-bg); color: var(--success-text); border: 1px solid var(--success-text); }
+.why-tier-cited { background: rgba(148, 163, 184, 0.12); color: var(--text-secondary); border: 1px solid var(--border-subtle); }
+.why-refs[hidden] { display: none; }
+.why-refs { padding: 0 0 var(--sp-2) var(--sp-5, 24px); }
+.why-ref { display: flex; gap: var(--sp-3); align-items: baseline; padding: var(--sp-1) 0; font-size: var(--text-sm); }
+.why-ref-link { flex: 0 0 auto; min-width: 2.5em; text-align: left; }
+.why-ref-text { min-width: 0; }
+
+/* 390: a node row stacks (id and chip, then the label, then the count); the reasoning goes full width under its S link. */
+@media (max-width: 480px) {
+  .why-node-label { flex-basis: 100%; order: 3; }
+  .why-node-count { margin-left: 0; order: 4; flex-basis: 100%; }
+  .why-ref { flex-direction: column; gap: 0; }
+  .why-ref-link { min-height: 44px; }
+}

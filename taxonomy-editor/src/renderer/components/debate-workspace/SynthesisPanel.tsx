@@ -23,6 +23,8 @@ import { scrollWithin } from './scrollWithin';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { StrongerPill } from './DisputeReason';
+import { WhyContext, WhyTab } from './WhyTab';
+import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { reasonBody } from './disputeReasonText';
 import { countOccurrences } from './utils';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -356,7 +358,7 @@ function OpenQuestions({ groups: allGroups, debateId }: { groups: SynthesisView[
   );
 }
 
-export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'cruxes' | 'open-questions' | 'next-moves';
+export type SectionKey = 'common-ground' | 'disputes' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
 
 function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: SectionKey; text: string; intro: string }) {
   return (
@@ -694,12 +696,13 @@ function StrongestArguments({ camps, id }: { camps: SynthesisView['strongestArgu
   );
 }
 
-const TAB_ORDER: SynthesisTab[] = ['common-ground', 'strongest-arguments', 'cruxes', 'open-questions', 'next-moves'];
+const TAB_ORDER: SynthesisTab[] = ['common-ground', 'strongest-arguments', 'why', 'cruxes', 'open-questions', 'next-moves'];
 /** `short` is shown under 480px (the tab bar scrolls sideways there). Each tab's aria-label is the full label and the
  *  count at every width: under 480px the full label is display:none, so without it the name would be only the count. */
 const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
   'common-ground': { full: 'Common ground', short: 'Common ground' },
   'strongest-arguments': { full: 'Strongest arguments', short: 'Arguments' },
+  why: { full: 'Why', short: 'Why' },
   cruxes: { full: 'Cruxes', short: 'Cruxes' },
   'open-questions': { full: 'Open questions', short: 'Open' },
   'next-moves': { full: 'Next moves', short: 'Next' },
@@ -708,11 +711,13 @@ const TAB_LABEL: Record<SynthesisTab, { full: string; short: string }> = {
 interface TabInfo { key: SynthesisTab; count: number | null }
 
 /** The tabs this synthesis has: a tab with nothing in it is not shown. */
-function tabsOf(view: SynthesisView, filter: string | null, index: DisputeLinkIndex): TabInfo[] {
+function tabsOf(view: SynthesisView, filter: string | null, index: DisputeLinkIndex, why: WhyState): TabInfo[] {
   const navCount = (k: string) => view.nav.find(n => n.key === k)?.count ?? null;
   const has: Record<SynthesisTab, [boolean, number | null]> = {
     'common-ground': [view.agreements.items.length > 0 || view.agreements.unreadable, view.agreements.items.length || null],
     'strongest-arguments': [view.strongestArguments.length > 0, navCount('strongest-arguments')],
+    // t/1683: no count while the taxonomy loads; hidden with no grounding data (a ready state with no camp nodes counts as none).
+    why: [why.status === 'loading' || (why.status === 'ready' && why.camps.length > 0), why.status === 'ready' ? why.total : null],
     cruxes: [view.cruxes.length > 0, filter ? view.cruxes.filter(c => index.resolve(c) === filter).length : view.cruxes.length],
     'open-questions': [view.openQuestions.length > 0, filter ? (index.questionsByDispute.get(filter) ?? 0) : view.openQuestions.length],
     'next-moves': [view.nextMoves.length > 0, view.nextMoves.length],
@@ -761,6 +766,7 @@ function TabBar({ tabs, selected, baseId, onSelect }: { tabs: TabInfo[]; selecte
 function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: SynthesisView; ids: Record<SectionKey, string>; debateId: string }) {
   if (tab === 'common-ground') return <CommonGround agreements={view.agreements} id={ids['common-ground']} />;
   if (tab === 'strongest-arguments') return <StrongestArguments camps={view.strongestArguments} id={ids['strongest-arguments']} />;
+  if (tab === 'why') return <WhyTab id={ids.why} debateId={debateId} />;
   if (tab === 'cruxes') return <Cruxes cruxes={view.cruxes} id={ids.cruxes} />;
   if (tab === 'open-questions') {
     return (
@@ -781,7 +787,8 @@ function TabbedSections({ view, ids, debateId, selected, onSelect }: {
 }) {
   const baseId = useId();
   const { filter, index } = useContext(DisputeFilterContext);
-  const tabs = useMemo(() => tabsOf(view, filter, index), [view, filter, index]);
+  const why = useContext(WhyContext);
+  const tabs = useMemo(() => tabsOf(view, filter, index, why), [view, filter, index, why]);
   if (tabs.length === 0) return null;
   const current = tabs.some(t => t.key === selected) ? (selected as SynthesisTab) : tabs[0].key;
   return (
@@ -926,12 +933,13 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
   const rootRef = useRef<HTMLDivElement>(null);
   const bodyId = useId();
   const ids: Record<SectionKey, string> = {
-    'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), cruxes: useId(), 'open-questions': useId(), 'next-moves': useId(),
+    'common-ground': useId(), disputes: useId(), 'strongest-arguments': useId(), why: useId(), cruxes: useId(), 'open-questions': useId(), 'next-moves': useId(),
   };
   // A find in progress shows everything, so every counted match has an element.
   const isCollapsed = collapsed && !find?.query;
   const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
   const drewOn = useDrewOn(transcript);
+  const why = useWhyGrounding(transcript);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
@@ -940,6 +948,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
      <DebateIdContext.Provider value={debateId}>
      <DisputeFilterContext.Provider value={disputeFilter}>
      <DrewOnContext.Provider value={drewOn.api}>
+     <WhyContext.Provider value={why}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2" data-collapsed={isCollapsed || undefined}>
         <PanelHeader view={view} ids={ids} collapsed={isCollapsed} bodyId={bodyId} onJump={jump} onSkip={onSkip} onToggle={onToggleCollapsed} notice={notice} />
         <div id={bodyId} className="syn-body">
@@ -952,6 +961,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
         </div>
       </div>
       {drewOn.drawer}
+     </WhyContext.Provider>
      </DrewOnContext.Provider>
      </DisputeFilterContext.Provider>
      </DebateIdContext.Provider>
