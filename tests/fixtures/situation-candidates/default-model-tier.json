@@ -86,7 +86,26 @@
         },
         "proposed_label": "Plain JSON",
         "proposed_description": "No fence.",
-        "interpretations": {},
+        "interpretations": {
+          "accelerationist": {
+            "belief": "accelerationist belief on Plain JSON",
+            "desire": "accelerationist desire on Plain JSON",
+            "intention": "accelerationist intention on Plain JSON",
+            "summary": "accelerationist summary on Plain JSON"
+          },
+          "safetyist": {
+            "belief": "safetyist belief on Plain JSON",
+            "desire": "safetyist desire on Plain JSON",
+            "intention": "safetyist intention on Plain JSON",
+            "summary": "safetyist summary on Plain JSON"
+          },
+          "skeptic": {
+            "belief": "skeptic belief on Plain JSON",
+            "desire": "skeptic desire on Plain JSON",
+            "intention": "skeptic intention on Plain JSON",
+            "summary": "skeptic summary on Plain JSON"
+          }
+        },
         "confidence": 0.9,
         "rationale": "r"
       }
@@ -151,6 +170,11 @@
         45
       ],
       "prompt": "<<situation-candidates>>\n\n<<situation-candidates-schema>>"
+    },
+    {
+      "call": "bdi-gate",
+      "id": "cluster-0",
+      "label": "Plain JSON"
     }
   ],
   "writes": [],

@@ -346,6 +346,13 @@ BeforeAll {
             $script:FscWrites.Add($rel)
             if ($global:FscScenario['DenyWrite']) { throw "BLOCK: $rel is not writable here" }
         }
+        # t/1704: the labeler's flat strings are decomposed through the situation BDI gate; here a deterministic stand-in (the real one calls an AI model)
+        Mock Set-SituationBdiInterpretation -ModuleName AITriad {
+            $global:FscCalls.Add([ordered]@{ call = 'bdi-gate'; id = [string]$Node.id; label = [string]$Node.label })
+            $i = [ordered]@{}
+            foreach ($pov in 'accelerationist', 'safetyist', 'skeptic') { $i[$pov] = [pscustomobject]@{ belief = "$pov belief on $($Node.label)"; desire = "$pov desire on $($Node.label)"; intention = "$pov intention on $($Node.label)"; summary = "$pov summary on $($Node.label)" } }
+            $Node.interpretations = [pscustomobject]$i
+        }
         Mock Invoke-AIApi -ModuleName AITriad {
             $global:FscCalls.Add([ordered]@{
                     call = 'ai'; model = $Model; apiKey = $ApiKey; temperature = $Temperature; maxTokens = $MaxTokens
@@ -528,5 +535,56 @@ Describe 'Find-SituationCandidates characterization (t/3910)' -Tag 'taxonomy' {
         $g = [System.IO.File]::ReadAllText((Join-Path $script:GoldenDir "$($_.Name).json")) | ConvertFrom-Json
         $expected = if ($_['OutputFile']) { @($_.OutputFile) } else { @() }
         @($g.writes) | Should -Be $expected
+    }
+}
+
+Describe 'Find-SituationCandidates interpretations are always BDI (t/1704)' -Tag 'taxonomy' {
+    BeforeAll { Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue }
+    It 'a label that is already belief/desire/intention per POV passes through and the gate is not called' {
+        Mock Set-SituationBdiInterpretation -ModuleName AITriad { throw 'the gate must not be called' }
+        $r = InModuleScope AITriad {
+            $i = [pscustomobject]@{}
+            foreach ($pov in 'accelerationist', 'safetyist', 'skeptic') { $i | Add-Member -NotePropertyName $pov -NotePropertyValue ([pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i'; summary = 's' }) }
+            Resolve-FscInterpretation -Label ([pscustomobject]@{ label = 'L'; description = 'D'; interpretations = $i }) -ClusterId 'cluster-0'
+        }
+        $r.accelerationist.belief | Should -Be 'b'
+    }
+    It 'flat per-POV strings are decomposed, never written flat' {
+        Mock Set-SituationBdiInterpretation -ModuleName AITriad {
+            $Node.interpretations = [pscustomobject]@{
+                accelerationist = [pscustomobject]@{ belief = 'b1'; desire = 'd1'; intention = 'i1'; summary = 's1' }
+                safetyist = [pscustomobject]@{ belief = 'b2'; desire = 'd2'; intention = 'i2'; summary = 's2' }
+                skeptic = [pscustomobject]@{ belief = 'b3'; desire = 'd3'; intention = 'i3'; summary = 's3' } }
+        }
+        $r = InModuleScope AITriad { Resolve-FscInterpretation -Label ([pscustomobject]@{ label = 'L'; description = 'D'; interpretations = [pscustomobject]@{ accelerationist = 'go'; safetyist = 'careful'; skeptic = 'show me' } }) -ClusterId 'cluster-1' }
+        $r.safetyist.desire | Should -Be 'd2'
+        Should -Invoke Set-SituationBdiInterpretation -ModuleName AITriad -Times 1 -Exactly
+    }
+    It 'a missing or empty interpretations object is decomposed too' {
+        Mock Set-SituationBdiInterpretation -ModuleName AITriad {
+            $Node.interpretations = [pscustomobject]@{
+                accelerationist = [pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i'; summary = 's' }
+                safetyist = [pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i'; summary = 's' }
+                skeptic = [pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i'; summary = 's' } }
+        }
+        $r = InModuleScope AITriad { Resolve-FscInterpretation -Label ([pscustomobject]@{ label = 'L'; description = 'D'; interpretations = [pscustomobject]@{} }) -ClusterId 'cluster-2' }
+        $r.skeptic.belief | Should -Be 'b'
+    }
+    It 'when the gate fails the candidate gets NO interpretations (null), with a WARN, never the flat text' {
+        Mock Set-SituationBdiInterpretation -ModuleName AITriad { throw 'AI backend down' }
+        $w = $null
+        $r = InModuleScope AITriad { Resolve-FscInterpretation -Label ([pscustomobject]@{ label = 'L'; description = 'D'; interpretations = [pscustomobject]@{ accelerationist = 'go' } }) -ClusterId 'cluster-3' 3>&1 }
+        @($r | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Message -join ' ' | Should -Match 'cluster-3.*WITHOUT interpretations'
+        @($r | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] }) | ForEach-Object { $_ | Should -BeNullOrEmpty }
+    }
+    It 'a gate that returns sentinel values still fails the compliance check (null)' {
+        Mock Set-SituationBdiInterpretation -ModuleName AITriad {
+            $Node.interpretations = [pscustomobject]@{
+                accelerationist = [pscustomobject]@{ belief = 'N/A'; desire = 'd'; intention = 'i' }
+                safetyist = [pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i' }
+                skeptic = [pscustomobject]@{ belief = 'b'; desire = 'd'; intention = 'i' } }
+        }
+        $r = InModuleScope AITriad { Resolve-FscInterpretation -Label ([pscustomobject]@{ label = 'L'; description = 'D'; interpretations = $null }) -ClusterId 'cluster-4' 3>$null }
+        $r | Should -BeNullOrEmpty
     }
 }
