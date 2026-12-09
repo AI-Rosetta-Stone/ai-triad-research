@@ -209,8 +209,9 @@ export async function run(o, deps = {}) {
   }
 
   // ---- decide, cap, carry out ----
-  const { actions, skipped } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun });
+  const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun });
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
+  for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
   const { run: toRun, dropped, hit, cause } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
   const done = [];

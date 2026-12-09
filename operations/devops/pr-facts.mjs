@@ -197,8 +197,8 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       reviewerAppLogin: REVIEWER_APP_LOGIN,
       headSha: sha,
       lastPushAt: headCommitAt,
-      reviews: reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state })),
-      comments: comments.map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at })),
+      reviews: reviews.map((r) => ({ body: r.body, login: r.user?.login, commitId: r.commit_id, submittedAt: r.submitted_at, state: r.state, authorAssociation: r.author_association })),
+      comments: comments.map((cm) => ({ body: cm.body, login: cm.user?.login, createdAt: cm.created_at, updatedAt: cm.updated_at, authorAssociation: cm.author_association })),
     };
     const lastActivityAt = times.filter(Boolean).sort().at(-1);
 
