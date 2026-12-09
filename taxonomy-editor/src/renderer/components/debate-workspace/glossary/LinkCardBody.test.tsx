@@ -14,6 +14,8 @@ import type { DebateGlossaryEntry } from './types';
 const bridge = { loadDebateGlossary: vi.fn() };
 vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
 const opened = vi.fn();
+const getEntity = vi.fn();
+vi.mock('@bridge', () => ({ api: { getEntity: (ref: string) => getEntity(ref) } }));
 vi.mock('../../../utils/openLinkTarget', () => ({ openLinkTarget: (...a: unknown[]) => opened(...a) }));
 
 const entry = (id: string, term: string, link: DebateGlossaryEntry['link'], over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
@@ -21,7 +23,7 @@ const entry = (id: string, term: string, link: DebateGlossaryEntry['link'], over
 });
 const NIST = entry('g-nist', 'NIST', { kind: 'organization', id: 'org-014' }, { added_to_registry: 'organization' });
 
-beforeEach(() => { bridge.loadDebateGlossary.mockReset(); opened.mockReset(); });
+beforeEach(() => { bridge.loadDebateGlossary.mockReset(); opened.mockReset(); getEntity.mockReset(); });
 
 function renderTerm(e: DebateGlossaryEntry, cards: Record<string, unknown>) {
   bridge.loadDebateGlossary.mockResolvedValue({ admin: { schema_version: 1, debate_id: 'd1', entries: [e] }, version: 'v1', cards });
@@ -38,6 +40,19 @@ describe('reader card of a linked term', () => {
     expect(screen.getAllByText('Organization').length).toBeGreaterThan(0);
     await userEvent.click(await screen.findByRole('button', { name: 'Open organization' }));
     expect(opened).toHaveBeenCalledWith({ kind: 'organization', id: 'org-014' }, expect.any(Object));
+  });
+  it.each([
+    ['organization', 'g-nist', 'NIST', { kind: 'organization', id: 'org-014' }, 'Open organization'],
+    ['vocabulary', 'g-v', 'standards', { kind: 'vocabulary', id: 'term:standards' }, 'Open vocabulary'],
+    ['lineage', 'g-l', 'doom', { kind: 'lineage', id: 'Doomerism' }, 'Open lineage'],
+  ] as const)('a %s link has no entity_ref: no entity fetch and no Open entity button on the pinned card (t/1616 2b)', async (kind, id, term, link, openName) => {
+    const e = entry(id, term, link as DebateGlossaryEntry['link']);
+    expect(e.entity_ref).toBeUndefined();
+    renderTerm(e, { [id]: { ...link, label: term, summary: 'A card.', found: true } });
+    await userEvent.click(await screen.findByRole('button', { name: term }));
+    expect(await screen.findByRole('button', { name: openName })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open entity' })).toBeNull();
+    expect(getEntity).not.toHaveBeenCalled();
   });
   it('says the item no longer exists when the card is not found', async () => {
     renderTerm(entry('g-v', 'standards', { kind: 'vocabulary', id: 'term:standards' }), { 'g-v': { kind: 'vocabulary', id: 'term:standards', label: 'standards', found: false } });
