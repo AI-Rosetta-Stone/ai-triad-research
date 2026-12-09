@@ -301,10 +301,13 @@ COPY --chown=aitriad:aitriad research/comp-linguist/scripts/reconcile_grounding.
 COPY --chown=aitriad:aitriad taxonomy-snapshot/ ./fallback-data/
 
 # 7. PowerShell Core — required for the web console ("Console (pwsh + AITriad)") (t/2824)
+# curl is installed here (a no-op while the base still ships it, needed once DeployAzure's base drops it, t/1732) and purged again in 7a.
 # hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    curl -fsSL "https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb" \
+    apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && curl -fsSL "https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb" \
       -o /tmp/ms-prod.deb \
     && dpkg -i /tmp/ms-prod.deb \
     && rm /tmp/ms-prod.deb \
