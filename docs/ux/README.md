@@ -51,5 +51,6 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-terms-section.md` | Debate outline Terms section: placement, grouping, rows, filter, states, relation to the admin Manage terms dialog (t/1600, t/1599) |
 | `debate-why-tab.md` | Synthesis Why tab: what each camps case is grounded in (BDI nodes by POV, reasoning per statement), data source, 390, empty states (t/1683) |
 | `debate-statement-label.md` | Every debate statement shows its own label (S3) so S-links say where they land; landing highlight; reverses the hidden-id parts of the density and fact-check specs (t/1678) |
+| `debate-dispute-row-layout.md` | Dispute row: qualifier beside the type chip, the verdict on the winning position pill, the reason as a popover from it (t/1679) |
 | `design-system.md` | Design system reference (living document) |
 | `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |
