@@ -25,6 +25,7 @@ import { reverseAdd, type InboundLink, type ReverseDeps, type ReverseSelector } 
 import type { AuditEvent, LinkPaths } from './addEntry.js';
 import { ActionableError, errorMessage } from '../debate/errors.js';
 import { entryLink } from '../debate/glossaryLinks.js';
+import type { GlossaryLink } from '../debate/debateGlossary.js';
 
 export interface CliArgs {
   dataRoot: string;
@@ -98,7 +99,7 @@ export function pathsFromDataRoot(dataRoot: string): LinkPaths {
   };
 }
 
-interface GlossaryEntry { id: string; kind: string; term?: string; definition?: string; entity_ref?: string; link?: { kind: string; id: string }; [k: string]: unknown }
+interface GlossaryEntry { id: string; kind: string; term?: string; definition?: string; entity_ref?: string; link?: GlossaryLink; [k: string]: unknown }
 interface GlossaryFile { debate_id: string; entries: GlossaryEntry[] }
 
 const glossaryFiles = (dir: string): string[] =>
