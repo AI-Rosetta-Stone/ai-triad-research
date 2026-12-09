@@ -66,7 +66,8 @@ function Get-EntityAliasEntry {
 
         foreach ($s in $surfaces) {
             # Parity with reconcile_grounding.py load_entities(): raw surface must exceed 2 chars.
-            if ($s.Surface.Length -le 2) { continue }
+            # t/1721: except a short surface the policy lists in exactCase (C4): it is matched case-sensitively, so its length is no longer a noise signal
+            if ($s.Surface.Length -le 2 -and ($s.Surface.Normalize([System.Text.NormalizationForm]::FormC) -cnotin @($policy.ExactCase))) { continue }
             $m = New-EntityAliasMatcher -Surface $s.Surface -Policy $policy      # t/1411: aliasPolicy.json; null for a stop surface
             if ($null -eq $m) { continue }
             $entries.Add([pscustomobject]@{ Ref = $ref; Method = $s.Method; Surface = $s.Surface; Regex = $m.Regex; Mode = $m.Mode })
