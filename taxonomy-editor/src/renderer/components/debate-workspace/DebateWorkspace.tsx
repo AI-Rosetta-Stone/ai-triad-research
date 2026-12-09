@@ -23,6 +23,8 @@ import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { buildMoreItems } from './debateMoreItems';
 import { DebateFindBar } from './DebateFindBar';
+import { turnLabel } from './glossary/editorLogic';
+import { StatementLabel } from './StatementLabel';
 import { useDebateFind } from './useDebateFind';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import type { AdaptivePhase } from './utils';
@@ -382,7 +384,7 @@ function TranscriptEntryRow({
   // Statement ID — stable human-readable label for this transcript position.
   // Matches ClaimExtractionTrace.round (transcript index + 1) so cross-panel
   // references line up (e.g. Extraction Timeline "S12" == this card's "S12").
-  const statementId = `S${idx + 1}`;
+  const statementId = turnLabel(idx);
   // Skip the clarification transcript card (the interactive ClarificationActions panel
   // below the transcript already shows the questions as clickable pills) and system
   // housekeeping turns (phase transitions, adaptive termination notes, provider-level
@@ -405,6 +407,7 @@ function TranscriptEntryRow({
         <div id={`debate-entry-${entry.id}`} className="debate-entry-wrapper">
           <div className={`debate-statement debate-generating${isError ? ' debate-slot-error' : ''}`}>
             <div className="debate-statement-header">
+              <StatementLabel label={statementId} anchor={`stmt-${statementId}`} />
               <span className="debate-statement-speaker" style={{ color: speakerColor(entry.speaker) || undefined }}>
                 {speakerLabel(entry.speaker)}
               </span>
