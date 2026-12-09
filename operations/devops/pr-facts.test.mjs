@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyBlocker } from './stuck-pr-classifier.mjs';
 import { soRepliedAtHead } from './fleet-delivery-metrics.mjs';
-import { classifyPr, fetchPrFacts, listOpenPrs, sweepFacts } from './pr-facts.mjs';
+import { classifyPr, fetchPrFacts, listOpenPrs, sweepFacts, whyOf } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 
 
@@ -262,4 +262,124 @@ test('queue and auto-merge timestamps come from the GraphQL read: enqueuedAt, au
   assert.equal(armed.facts.autoMergeEnabled, true);
   assert.equal(armed.facts.autoMergeEnabledAt, '2026-12-07T12:00:00Z');
   assert.equal(armed.facts.inMergeQueue, false);
+});
+
+// ---- t/1495: a facts-failed reason says WHY (stderr, status, rate limit, kill), never a token ----
+import { execFileSync } from 'node:child_process';
+const realFail = (script, opts = {}) => { try { execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }); } catch (e) { return e; } throw new Error('the child did not fail'); };
+
+test('t/1495: whyOf on a REAL failed process: the first stderr line, the status line and the exit code reach the reason (the old reason kept only "Command failed: ...")', () => {
+  const e = realFail("console.error('gh: API rate limit exceeded for user (HTTP 403)'); console.error('x-ratelimit-remaining: 0'); process.exit(1)");
+  assert.match(String(e.message).split('\n')[0], /^Command failed:/);
+  const w = whyOf(e);
+  assert.match(w, /stderr: gh: API rate limit exceeded for user \(HTTP 403\)/);
+  assert.match(w, /also: x-ratelimit-remaining: 0/);
+  assert.match(w, /exit 1/);
+});
+
+test('t/1495: whyOf on a REAL timeout kill names the kill (ETIMEDOUT, signal), not just the command', () => {
+  const e = realFail('setTimeout(() => {}, 60000)', { timeout: 300 });
+  const w = whyOf(e);
+  assert.match(w, /code ETIMEDOUT/);
+  assert.match(w, /signal SIGTERM/);
+});
+
+test('t/1495: whyOf says so when the error carries no stderr, no code and no signal (the case the 12-09 16:42Z run could not tell us)', () => {
+  assert.match(whyOf(new Error('Command failed: gh api repos/o/r/pulls/1')), /no stderr, no exit code or signal in the error/);
+});
+
+test('t/1495: whyOf never lets a token or an Authorization value through (stderr, message and the first line)', () => {
+  const secrets = ['ghs_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4', 'github_pat_' + '11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz', 'ghp_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6'];
+  const e = Object.assign(new Error('Command failed: gh api x -H Authorization: Bearer ' + secrets[0] + '\nHTTP 401 with ' + secrets[1]), { stderr: 'gh: bad credentials token=' + secrets[2] + '\nAuthorization: token ' + secrets[0] + '\nHTTP 401', status: 1 });
+  const w = whyOf(e);
+  for (const t of secrets) assert.ok(!w.includes(t), 'a token leaked: ' + t.slice(0, 6));
+  assert.doesNotMatch(w, /Bearer\s+\S{6,}/);
+  assert.match(w, /\[redacted\]/);
+  assert.match(w, /HTTP 401/);
+});
+
+test('t/1495: whyOf is one line and bounded', () => {
+  const e = Object.assign(new Error('Command failed: gh api ' + 'x'.repeat(2000)), { stderr: ('first\there\rline one ' + 'y'.repeat(3000) + '\nHTTP 429 ' + 'z'.repeat(3000) + '\n').repeat(50), status: 1 });
+  const w = whyOf(e);
+  assert.ok(w.length <= 400);
+  assert.ok(!/[\n\r\t]/.test(w), 'one line: no newline, return or tab');
+});
+
+test('t/1495: fetchPrFacts puts the cause of a failed gh call in the facts-failed reason, for each step', async () => {
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  for (const [fail, label] of [['pulls/6196', 'pulls/6196'], ['graphql', 'merge queue'], ['/comments', 'comments and reviews']]) {
+    const real = stubGh([fx], { fail: null }).gh;
+    const gh = (args) => { if (args.join(' ').includes(fail)) throw Object.assign(new Error('Command failed: gh api ' + fail), { stderr: 'gh: HTTP 502: Bad Gateway (https://api.github.com/x)\n', status: 1 }); return real(args); };
+    const r = await fetchPrFacts(REPO, 6196, { gh, sleep: async () => {} });
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 'facts-failed');
+    assert.ok(r.reason.startsWith(label), r.reason);
+    assert.match(r.reason, /stderr: gh: HTTP 502: Bad Gateway/);
+    assert.match(r.reason, /exit 1/);
+  }
+});
+
+test('t/1495 (Security p/275#56): the value after a scheme word is redacted too: Bearer JWT, token <hex>, Basic base64, in stderr and in the message', () => {
+  const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.c2lnbmF0dXJlYWJj';
+  const hex = '0123456789abcdef0123456789abcdef01234567';
+  const basic = 'dXNlcjpwYXNzd29yZDEyMw==';
+  for (const [text, value] of [['Authorization: Bearer ' + jwt, jwt], ['authorization: token ' + hex, hex], ['Authorization: Basic ' + basic, basic], ['bearer ' + jwt, jwt], ['token ' + hex, hex], ['AUTHORIZATION=Basic ' + basic, basic]]) {
+    for (const where of ['stderr', 'message', 'head']) {
+      const e = where === 'stderr' ? Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: HTTP 401\n' + text + '\n', status: 1 })
+        : where === 'message' ? new Error('Command failed: gh api x\n' + text)
+          : new Error('Command failed: gh api x ' + text);
+      const w = whyOf(e);
+      assert.ok(!w.includes(value), where + ': the value leaked for: ' + text.slice(0, 24));
+      if (where !== 'stderr') assert.match(w, /\[redacted\]/, where + ': the credential line is shown, so it shows the redaction');   // in the stderr variant the credential is on line 2, which the reason does not print
+    }
+  }
+});
+
+test('t/1495 (Security p/275#56): a credential on the FIRST stderr line is shown redacted (the line that IS printed)', () => {
+  const jwt = 'eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NSJ9.c2lnbmF0dXJlYWJj';
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'Authorization: Bearer ' + jwt + '\nHTTP 401\n', status: 1 }));
+  assert.ok(!w.includes(jwt));
+  assert.match(w, /stderr: \[redacted\]/);
+});
+
+test('t/1495 (Security p/275#56): a very long stderr line does not stall whyOf (each line is cut at 2000 characters before the regexes run)', () => {
+  const e = Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: first line\n' + '404 '.repeat(200000) + '\n', status: 1 });   // the long line is the SECOND one: SIGNAL_RE runs only on lines after the first
+  const t0 = Date.now();
+  const w = whyOf(e);
+  assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
+  assert.ok(w.length <= 400);
+});
+
+// ---- Quality p/262#78: realistic token lengths standing ALONE, and the three small pins ----
+const alnum = (n) => 'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7cF0'.repeat(10).slice(0, n);
+
+test('t/1495 (Quality p/262#78): a REAL-length token standing alone (no "token" or Authorization word before it) is redacted: ghp_/gho_/ghu_/ghs_/ghr_ + 36, github_pat_ + 82, and the pattern minimums 20 and 22', () => {
+  const tokens = [];
+  for (const p of ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_']) tokens.push(p + alnum(36), p + alnum(20));
+  tokens.push('github_pat_' + alnum(82), 'github_pat_' + alnum(22));
+  for (const tok of tokens) {
+    const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: bad credential ' + tok + ' (HTTP 401)\n', status: 1 }));
+    assert.ok(!w.includes(tok), 'leaked: ' + tok.slice(0, 8) + ' length ' + tok.length);
+    assert.match(w, /stderr: gh: bad credential \[redacted\] \(HTTP 401\)/);
+  }
+});
+
+test('t/1495 (Quality p/262#78): a kill with no signal, no code and no status still says "killed" (and not "no stderr, no exit code")', () => {
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { killed: true }));
+  assert.match(w, /killed/);
+  assert.doesNotMatch(w, /no stderr, no exit code/);
+});
+
+test('t/1495 (Quality p/262#78): an exit status of 0 on a failed call is printed ("exit 0"): any integer status is information, a failure that exited 0 is odd and worth seeing', () => {
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { status: 0, stderr: 'gh: odd\n' }));
+  assert.match(w, /exit 0/);
+});
+
+test('t/1495 (Quality p/262#78): a fine-grained token has the REAL shape github_pat_<22>_<59> and none of its second part is left behind', () => {
+  const second = 'Zy9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0FeDcBaAbCdEfGhIjKlMnOpQrStUvWx'.slice(0, 59);
+  const tok = 'github_pat_' + alnum(22) + '_' + second;
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: bad credential ' + tok + ' (HTTP 401)\n', status: 1 }));
+  assert.ok(!w.includes(tok));
+  assert.ok(!w.includes(second.slice(0, 12)), 'the second part of the token leaked');
+  assert.match(w, /stderr: gh: bad credential \[redacted\] \(HTTP 401\)/);
 });

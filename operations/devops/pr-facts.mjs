@@ -58,7 +58,33 @@ export function defaultGh(args) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
-const sleepReal = (ms) => new Promise((r) => setTimeout(r, ms));
+const SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|(?:authorization|bearer|token)[:=\s]+(?:(?:bearer|token|basic)\s+)?\S+/gi;
+const MAX_LINE = 2000;   // a stderr line is cut here BEFORE any regex runs on it (SIGNAL_RE is quadratic on a very long line)
+const SIGNAL_RE = /\bHTTP\s*\d{3}\b|\b\d{3}\b.*\b(?:rate limit|abuse|secondary|forbidden|not found|unauthorized|bad gateway|unavailable|timeout)|x-ratelimit[^\s:]*:?\s*\S+|retry-after:?\s*\S+|rate limit|secondary rate|timed? ?out|could not resolve|connection (?:reset|refused)|EOF|TLS/i;
+
+/**
+ * t/1495: WHY a gh call failed, on one line. execFileSync's message is `Command failed: <command>` plus the stderr, and the old reason kept only the
+ * first line, so the log said nothing about the cause. This adds the first stderr line, the first line that names a status / rate limit / network
+ * problem, and a kill (timeout or signal). Anything that looks like a token or an Authorization value is cut out first.
+ */
+export function whyOf(e, max = 400) {
+  const clean = (s) => String(s ?? '').replace(SECRET_RE, '[redacted]').replace(/\s+/g, ' ').trim();
+  const message = String(e?.message ?? e);
+  const msgLines = message.split('\n');
+  const head = clean(msgLines[0]).slice(0, 160);
+  const err = e?.stderr == null ? msgLines.slice(1).join('\n') : String(e.stderr);
+  const lines = err.split('\n').map((l) => clean(l.slice(0, MAX_LINE))).filter(Boolean);
+  const parts = [head];
+  if (lines[0]) parts.push(`stderr: ${lines[0].slice(0, 160)}`);
+  const sig = lines.find((l, i) => i > 0 && SIGNAL_RE.test(l));
+  if (sig) parts.push(`also: ${sig.slice(0, 120)}`);
+  const kill = [e?.code && typeof e.code === 'string' ? `code ${e.code}` : null, e?.signal ? `signal ${e.signal}` : null, e?.killed ? 'killed' : null, Number.isInteger(e?.status) ? `exit ${e.status}` : null].filter(Boolean);
+  if (kill.length) parts.push(kill.join(', '));
+  if (!lines.length && !kill.length) parts.push('no stderr, no exit code or signal in the error');
+  return parts.join(' | ').slice(0, max);
+}
+
+const sleepReal =(ms) => new Promise((r) => setTimeout(r, ms));
 const ticketHintFromBranch = (ref) => { const m = (ref || '').match(/t(\d{3,5})/i); return m ? `t/${m[1]}` : null; };
 
 /** Counts every gh call, so a sweep can report calls per PR (t/563 spend accounting). */
@@ -211,7 +237,7 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
       meta: { headSha: sha, headRef: full.head?.ref, baseRef: full.base?.ref, ticketHint: ticketHintFromBranch(full.head?.ref), authorLogin: full.user?.login ?? null, labels, createdAt: full.created_at, calls: c.state.calls },
     };
   } catch (e) {
-    return { ok: false, number, status: 'facts-failed', reason: `${step}: ${String(e.message).split('\n')[0].slice(0, 300)}`, calls: c.state.calls };
+    return { ok: false, number, status: 'facts-failed', reason: `${step}: ${whyOf(e)}`, calls: c.state.calls };
   }
 }
 

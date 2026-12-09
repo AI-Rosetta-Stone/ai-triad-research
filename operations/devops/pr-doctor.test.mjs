@@ -1071,3 +1071,18 @@ test('t/1723 (1): the scheduled wrapper passes no --max-actions-per-day (and no 
   assert.doesNotMatch(args, /--max/, 'the node argument list carries no cap flag');
   assert.equal(MAX_ACTIONS_PER_DAY, 40, 'and the default it falls back to is 40');
 });
+
+test('t/1495 (Quality p/262#78): the sweep log keeps up to 400 characters of a facts-failed reason (not 160), and cuts at 400', async () => {
+  for (const [len, kept] of [[380, 380], [500, 400]]) {
+    const t = tmpEnv(); const s = spy();
+    try {
+      const reason = 'runs: ' + 'x'.repeat(len - 6);
+      const f = async () => ({ results: [{ ok: false, number: 6300, status: 'facts-failed', reason, calls: 2 }], calls: { total: 3 } });
+      await run(base(t), deps(s, { facts: f }));
+      const line = s.lines.find((l) => /WARN: #6300 facts-failed/.test(l));
+      assert.ok(line, 'the WARN line');
+      const inner = line.slice(line.indexOf('(') + 1, line.lastIndexOf(')'));
+      assert.equal(inner.length, kept, 'the reason is kept to ' + kept + ' characters');
+    } finally { t.done(); }
+  }
+});
