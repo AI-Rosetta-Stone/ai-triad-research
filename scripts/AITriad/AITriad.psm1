@@ -768,7 +768,9 @@ if (Test-Path $TaxonomyDir) {
             # Embedding-variant files (e.g. embeddings-orgstance-6733.json, t/524) are
             # legitimately large (50MB+) and carry no .nodes array — loaded on demand, never
             # by this POV loop. Skip BEFORE the 10MB corruption guard (t/1645).
-            $script:_TaxSkip = $File.Name -like 'embeddings-*.json' -or $File.Name -like '*-embeddings.json'
+            # t/1714: entity_embeddings.json (underscore) is the same kind of file (vectors, no .nodes
+            # array, about 10 MB and growing with every approved entity) and must be skipped here too.
+            $script:_TaxSkip = $File.Name -like 'embeddings-*.json' -or $File.Name -like '*-embeddings.json' -or $File.Name -like '*_embeddings.json'
         }
         if (-not $script:_TaxSkip) {
             if ($File.Length -gt 10MB) {
