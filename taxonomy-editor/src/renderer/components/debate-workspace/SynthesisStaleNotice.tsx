@@ -68,6 +68,9 @@ export function SynthesisStaleNotice({ debate }: { debate: Debate }) {
   const anonReadOnly = useAnonReadOnly(debate as never);
   const [busy, setBusy] = useState(false);
   const [failure, setFailureState] = useState<string | null>(() => (debate.id ? failures.get(debate.id) ?? null : null));
+  // The same mounted notice handed another debate shows that debate's line, not the previous one (state is read at mount, so re-read on an id change).
+  const [shownFor, setShownFor] = useState(debate.id);
+  if (shownFor !== debate.id) { setShownFor(debate.id); setFailureState(debate.id ? failures.get(debate.id) ?? null : null); }
   const setFailure = (f: string | null): void => {
     setFailureState(f);
     if (debate.id) { if (f) failures.set(debate.id, f); else failures.delete(debate.id); }
