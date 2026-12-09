@@ -123,18 +123,24 @@ export function collectFacts(root, { git, fsx }) {
 }
 
 /**
- * Impure (fs injectable). t/1640 follow-up (Quality p/262#63): move one file aside: mkdir -p the destination folder, refuse an existing destination, rename; across drives
- * (EXDEV) copy with COPYFILE_EXCL, compare the bytes of the copy with the original, and only then unlink the original. Any other rename error is rethrown unchanged.
+ * Impure (fs injectable). t/1640 follow-up (Quality p/262#63): move one file aside, EXCLUSIVELY and without a check-then-act on the destination (no existsSync then rename: a
+ * rename overwrites, and the gap between the check and the rename is a file-system race, CodeQL js/file-system-race): mkdir -p the destination folder, then link(2) the file
+ * to its new name, which the OS refuses with EEXIST when the destination exists, then unlink the original. Across drives (EXDEV) copy with COPYFILE_EXCL (also exclusive),
+ * compare the bytes of the copy with the original, and only then unlink the original. Every other error (a missing source, a file system without hard links, a permission)
+ * is rethrown unchanged: fail closed, the caller stops before the merge.
  */
 export function moveAside(from, to, fsApi = fs) {
+  const exists = () => new Error('the quarantine destination already exists');
   fsApi.mkdirSync(path.dirname(to), { recursive: true });
-  if (fsApi.existsSync(to)) throw new Error('the quarantine destination already exists');
-  try { fsApi.renameSync(from, to); } catch (err) {
+  try { fsApi.linkSync(from, to); } catch (err) {
+    if (err?.code === 'EEXIST') throw exists();
     if (err?.code !== 'EXDEV') throw err;
-    fsApi.copyFileSync(from, to, fsApi.constants.COPYFILE_EXCL);
+    try { fsApi.copyFileSync(from, to, fsApi.constants.COPYFILE_EXCL); } catch (e2) { throw e2?.code === 'EEXIST' ? exists() : e2; }
     if (!fsApi.readFileSync(from).equals(fsApi.readFileSync(to))) throw new Error('the copy differs from the original; the original was left in place');
     fsApi.unlinkSync(from);
+    return;
   }
+  try { fsApi.unlinkSync(from); } catch (err) { throw new Error(`the file was linked into quarantine at ${to} but the original could not be removed (${err.message}); both copies are intact`); }
 }
 
 /** Impure. The real filesystem shim the CLI hands to run(); exported so its wiring (the quarantine mover is moveAside above, not a bare rename) is tested. */

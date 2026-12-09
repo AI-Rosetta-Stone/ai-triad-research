@@ -525,41 +525,41 @@ test('t/1640 REAL git: a file git IGNORES at an incoming path is a collision tha
 });
 
 // ---- moveAside: the CLI's mover, exported and tested on its branches (Quality p/262#63: five survivors were all here) ----
-test('moveAside (real fs): moves into a new folder; refuses an existing destination and leaves BOTH files; rename errors other than EXDEV are rethrown', () => {
+test('moveAside (real fs): moves into a new folder; refuses an existing destination and leaves BOTH files; link errors other than EEXIST and EXDEV are rethrown', () => {
   const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640m-'));
   try {
     const from = path.join(b, 'a.txt'); const to = path.join(b, 'q', 'STAMP', 'docs', 'a.txt');
     fs.writeFileSync(from, 'one');
     moveAside(from, to);
-    assert.equal(fs.existsSync(from), false); assert.equal(fs.readFileSync(to, 'utf8'), 'one');
+    assert.throws(() => fs.readFileSync(from), (e) => e.code === 'ENOENT', 'the source is gone (one read, no existence check before a write)'); assert.equal(fs.readFileSync(to, 'utf8'), 'one');
     fs.writeFileSync(from, 'two');
     assert.throws(() => moveAside(from, to), /the quarantine destination already exists/);
     assert.equal(fs.readFileSync(from, 'utf8'), 'two', 'the source is untouched'); assert.equal(fs.readFileSync(to, 'utf8'), 'one', 'the destination is untouched');
-    assert.throws(() => moveAside(path.join(b, 'missing.txt'), path.join(b, 'q2', 'x.txt')), (e) => e.code === 'ENOENT', 'a non-EXDEV error comes through as it is');
+    assert.throws(() => moveAside(path.join(b, 'missing.txt'), path.join(b, 'q2', 'x.txt')), (e) => e.code === 'ENOENT', 'a non-EXDEV, non-EEXIST error comes through as it is');
   } finally { fs.rmSync(b, { recursive: true, force: true }); }
 });
 
-/** An in-memory fs for the cross-drive path: rename throws EXDEV; the copy, the byte compare and the unlink are recorded. */
-function crossDriveFs({ copyDiffers = false, copyFails = false, renameError = 'EXDEV' } = {}) {
+/** An in-memory fs: linkSync is the move (EXCLUSIVE: EEXIST when the destination exists) or throws `linkError` (EXDEV by default: another drive); copyFileSync with COPYFILE_EXCL is exclusive too. Calls are recorded. */
+function crossDriveFs({ copyDiffers = false, copyFails = false, linkError = 'EXDEV', unlinkFails = false } = {}) {
   const calls = []; const files = new Map([['/from', Buffer.from('payload')]]);
+  const err = (code) => Object.assign(new Error(code), { code });
   return {
     calls, files,
     constants: { COPYFILE_EXCL: 1 },
     mkdirSync: (d, o) => calls.push(['mkdir', d, o.recursive]),
-    existsSync: (p) => files.has(p),
-    renameSync: () => { throw Object.assign(new Error(renameError), { code: renameError }); },
-    copyFileSync: (a, b, flags) => { calls.push(['copy', a, b, flags]); if (copyFails) throw new Error('copy failed'); files.set(b, copyDiffers ? Buffer.from('other') : Buffer.from(files.get(a))); },
+    linkSync: (a, b) => { calls.push(['link', a, b]); if (linkError) throw err(linkError); if (files.has(b)) throw err('EEXIST'); files.set(b, files.get(a)); },
+    copyFileSync: (a, b, flags) => { calls.push(['copy', a, b, flags]); if (copyFails) throw new Error('copy failed'); if ((flags & 1) && files.has(b)) throw err('EEXIST'); files.set(b, copyDiffers ? Buffer.from('other') : Buffer.from(files.get(a))); },
     readFileSync: (p) => files.get(p),
-    unlinkSync: (p) => { calls.push(['unlink', p]); files.delete(p); },
+    unlinkSync: (p) => { calls.push(['unlink', p]); if (unlinkFails) throw new Error('EBUSY'); files.delete(p); },
   };
 }
 
 test('moveAside across drives (EXDEV): copy with COPYFILE_EXCL, compare the bytes, THEN unlink the original', () => {
   const fx = crossDriveFs();
   moveAside('/from', '/q/to', fx);
-  assert.deepEqual(fx.calls.map((c) => c[0]), ['mkdir', 'copy', 'unlink']);
-  assert.deepEqual(fx.calls[1], ['copy', '/from', '/q/to', 1], 'copied with COPYFILE_EXCL');
-  assert.deepEqual(fx.calls[2], ['unlink', '/from']);
+  assert.deepEqual(fx.calls.map((c) => c[0]), ['mkdir', 'link', 'copy', 'unlink'], 'the link is tried first, refused as another drive, then the copy');
+  assert.deepEqual(fx.calls[2], ['copy', '/from', '/q/to', 1], 'copied with COPYFILE_EXCL');
+  assert.deepEqual(fx.calls[3], ['unlink', '/from']);
   assert.equal(fx.files.has('/from'), false); assert.equal(fx.files.get('/q/to').toString(), 'payload');
 });
 
@@ -570,16 +570,24 @@ test('moveAside across drives: a copy that differs from the original is NEVER fo
   assert.equal(fx.files.has('/from'), true);
 });
 
-test('moveAside across drives: a failed copy leaves the original; a rename error that is not EXDEV does not copy at all', () => {
+test('moveAside across drives: a failed copy leaves the original; a link error that is not EXDEV or EEXIST does not copy at all', () => {
   const fx = crossDriveFs({ copyFails: true });
   assert.throws(() => moveAside('/from', '/q/to', fx), /copy failed/);
   assert.ok(!fx.calls.some((c) => c[0] === 'unlink'));
-  const other = crossDriveFs({ renameError: 'EPERM' });
+  const other = crossDriveFs({ linkError: 'EPERM' });
   assert.throws(() => moveAside('/from', '/q/to', other), (e) => e.code === 'EPERM');
   assert.ok(!other.calls.some((c) => c[0] === 'copy' || c[0] === 'unlink'), 'EPERM is not treated as a cross-drive move');
-  const exists = crossDriveFs(); exists.files.set('/q/to', Buffer.from('already'));
+  const missing = crossDriveFs({ linkError: 'ENOENT' });
+  assert.throws(() => moveAside('/from', '/q/to', missing), (e) => e.code === 'ENOENT');
+  assert.ok(!missing.calls.some((c) => c[0] === 'copy' || c[0] === 'unlink'), 'a missing source is rethrown, never copied');
+  const exists = crossDriveFs({ linkError: null }); exists.files.set('/q/to', Buffer.from('already'));
   assert.throws(() => moveAside('/from', '/q/to', exists), /already exists/);
-  assert.ok(!exists.calls.some((c) => c[0] === 'copy' || c[0] === 'unlink'), 'an existing destination stops before any copy');
+  assert.ok(!exists.calls.some((c) => c[0] === 'copy' || c[0] === 'unlink'), 'EEXIST from the link stops before any copy and any unlink');
+  assert.equal(exists.files.get('/q/to').toString(), 'already', 'the earlier quarantined copy is untouched');
+  const existsAcross = crossDriveFs(); existsAcross.files.set('/q/to', Buffer.from('already'));
+  assert.throws(() => moveAside('/from', '/q/to', existsAcross), /already exists/);
+  assert.ok(!existsAcross.calls.some((c) => c[0] === 'unlink'), 'across drives an existing destination is refused by COPYFILE_EXCL, and the original stays');
+  assert.equal(existsAcross.files.get('/q/to').toString(), 'already');
 });
 
 test('t/1640 follow-up REAL git: a file whose NAME has glob characters is matched as itself (--literal-pathspecs) and quarantined when identical', () => {
@@ -616,4 +624,15 @@ test('realFsx (what the CLI passes to run): lstat and readdir are the real ones,
     assert.throws(() => x.moveAside(a, dest), /the quarantine destination already exists/);
     assert.equal(fs.readFileSync(dest, 'utf8'), 'src', 'the earlier quarantined copy was not overwritten');
   } finally { fs.rmSync(b, { recursive: true, force: true }); }
+});
+
+test('moveAside on the same drive: link then unlink (never a rename, never an existence check); a failing unlink after the link keeps BOTH copies and says so', () => {
+  const fx = crossDriveFs({ linkError: null });
+  moveAside('/from', '/q/to', fx);
+  assert.deepEqual(fx.calls.map((c) => c[0]), ['mkdir', 'link', 'unlink']);
+  assert.deepEqual(fx.calls[1], ['link', '/from', '/q/to']);
+  assert.equal(fx.files.has('/from'), false); assert.equal(fx.files.get('/q/to').toString(), 'payload');
+  const stuck = crossDriveFs({ linkError: null, unlinkFails: true });
+  assert.throws(() => moveAside('/from', '/q/to', stuck), /was linked into quarantine at \/q\/to but the original could not be removed \(EBUSY\); both copies are intact/);
+  assert.equal(stuck.files.has('/from'), true); assert.equal(stuck.files.has('/q/to'), true);
 });
