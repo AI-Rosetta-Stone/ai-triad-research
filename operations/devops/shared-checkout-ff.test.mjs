@@ -9,8 +9,11 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { collectFacts, ffArgv, findHolds, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
+import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -27,6 +30,7 @@ function world(o = {}) {
     files: {}, // relpath -> { dir?: bool, mtimeMs }
     gitDirEntries: ['HEAD', 'config', 'index'],
     others: [], // ls-files --others --modified
+    blobs: {}, disk: {}, moves: [], moveFails: false, // t/1640: origin/main blob shas, on-disk hash-object shas, moves made
     fetchFails: false, mergeFails: false, head: HEAD, target: TARGET,
     calls: [],
     ...o,
@@ -45,7 +49,9 @@ function world(o = {}) {
     if (args[0] === 'status') return w.status;
     if (args[0] === 'merge-base') { if (w.ancestor === 'error') throw Object.assign(new Error('fatal: bad object'), { status: 128 }); if (!w.ancestor) throw Object.assign(new Error(''), { status: 1 }); return ''; }
     if (args[0] === 'diff') return w.added.map((p) => `${p}\0`).join('');
-    if (args[0] === 'ls-files') return w.others.map((p) => `${p}\0`).join('');
+    if (args[0] === 'ls-files') { const i = args.indexOf('--'); const only = i >= 0 ? args[i + 1] : null; return w.others.filter((p) => !only || p === only).map((p) => `${p}\0`).join(''); }
+    if (args[0] === 'rev-parse' && /^origin\/main:/.test(args[1])) { const p = args[1].slice('origin/main:'.length); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
+    if (args[0] === 'hash-object') { const p = args.at(-1); if (w.hashSeq?.length) return `${w.hashSeq.shift()}\n`; if (!(p in w.disk)) throw new Error('fatal: cannot open'); return `${w.disk[p]}\n`; }
     if (args[0] === 'merge') { if (w.mergeFails) throw Object.assign(new Error('x'), { stderr: 'fatal: Not possible to fast-forward' }); w.head = args.at(-1); return ''; }
     throw new Error(`unexpected git ${a}`);
   };
@@ -55,6 +61,7 @@ function world(o = {}) {
       const f = w.files[rel(p)];
       return f ? { isDirectory: () => !!f.dir, mtimeMs: f.mtimeMs ?? 0 } : null;
     },
+    moveAside: (from, to) => { if (w.moveFails) throw new Error('EPERM'); w.moves.push([rel(from), to]); delete w.files[rel(from)]; delete w.disk[rel(from)]; },
     readdir: (p) => { if (rel(p) !== '.git') throw new Error(`unexpected readdir ${p}`); return w.gitDirEntries; },
   };
   return w;
@@ -97,7 +104,7 @@ async function go(w, app, extra = {}) {
       make() { if (extra.hooksFail) throw new Error('EACCES'); const d = path.join(path.resolve('/tmp'), `nohooks-${this.made.length}`); this.made.push(d); return d; },
       remove(d) { this.removed.push(d); },
     };
-    const out = await run({ root: ROOT, sender: SENDER, lead: LEAD, deps: { git: w.git, fsx: w.fsx, app, hooks, sleep: async (ms) => { sleeps.push(ms); if (extra.duringWait) extra.duringWait(w); }, now: () => NOW }, ...extra });
+    const out = await run({ root: ROOT, sender: SENDER, lead: LEAD, deps: { git: w.git, fsx: w.fsx, app, hooks, quarantineDir: path.resolve('/q'), stamp: () => 'STAMP', sleep: async (ms) => { sleeps.push(ms); if (extra.duringWait) extra.duringWait(w); }, now: () => NOW }, ...extra });
     return { out, sleeps, logs, hooks };
   } finally { mocks.forEach((m) => m.mock.restore()); }
 }
@@ -107,7 +114,7 @@ const merged = (w) => w.calls.some((c) => /(^| )merge --ff-only/.test(c));
 // ---- the five conditions (pure verdict over collected facts) ----
 test('safe: on main, behind, clean, nothing in the way, no locks, fast-forwardable', () => {
   const w = world();
-  assert.deepEqual(safeCaseVerdict(collectFacts(ROOT, w)), { safe: true, reasons: [] });
+  assert.deepEqual(safeCaseVerdict(collectFacts(ROOT, w)), { safe: true, reasons: [], quarantine: [] });
 });
 
 for (const [name, o, reason] of [
@@ -305,4 +312,176 @@ test('the script runs no worktree sweep and no hook itself (code lines, comments
   const src = readFileSync(fileURLToPath(new URL('./shared-checkout-ff.mjs', import.meta.url)), 'utf8');
   const code = src.split('\n').filter((l) => !/^\s*(\/\/|\*)/.test(l)).join('\n');
   assert.doesNotMatch(code, /sweep-landed-worktrees|post-merge|\.githooks/);
+});
+
+// ---------------- t/1640: a BYTE-IDENTICAL untracked collision is moved aside (logged); everything else is refused as before ----------------
+
+const SHA_A = 'a'.repeat(40);
+const SHA_B = 'b'.repeat(40);
+const identicalWorld = (o = {}) => world({ added: ['docs/ux/t.md'], files: { 'docs/ux/t.md': { mtimeMs: 1 } }, others: ['docs/ux/t.md'], blobs: { 'docs/ux/t.md': SHA_A }, disk: { 'docs/ux/t.md': SHA_A }, ...o });
+
+test('t/1640: an untracked file byte-identical to origin/main\'s copy is NOT a reason to refuse: the verdict is safe and names it for quarantine', () => {
+  const v = safeCaseVerdict(collectFacts(ROOT, identicalWorld()));
+  assert.equal(v.safe, true, v.reasons.join(' | '));
+  assert.deepEqual(v.quarantine, ['docs/ux/t.md']);
+});
+
+test('t/1640: everything else is refused as before: different bytes, an IGNORED file (not untracked), a directory, a symlink, a file where a directory is needed, an unreadable blob or hash', () => {
+  const refused = (o, why) => { const v = safeCaseVerdict(collectFacts(ROOT, identicalWorld(o))); assert.equal(v.safe, false, why); assert.deepEqual(v.quarantine, [], why); assert.ok(v.reasons.some((r) => /untracked-collision: docs\/ux\/t\.md/.test(r)), why + ': ' + v.reasons.join(' | ')); };
+  refused({ disk: { 'docs/ux/t.md': SHA_B } }, 'different bytes (the real 12-08 case: one line differed)');
+  refused({ others: [] }, 'an ignored file is not untracked');
+  refused({ files: { 'docs/ux/t.md': { dir: true } } }, 'a directory');
+  refused({ blobs: {} }, 'no blob to compare with');
+  refused({ disk: {} }, 'the on-disk bytes cannot be hashed');
+  refused({ blobs: { 'docs/ux/t.md': '' }, disk: { 'docs/ux/t.md': '' } }, 'two EMPTY hashes are not a match');
+  const w = identicalWorld(); const lstat = w.fsx.lstat; w.fsx.lstat = (p) => { const st = lstat(p); return st && { ...st, isSymbolicLink: () => true }; };
+  assert.equal(safeCaseVerdict(collectFacts(ROOT, w)).safe, false, 'a symlink');
+  const parent = safeCaseVerdict(collectFacts(ROOT, world({ added: ['docs/x/y.md'], files: { 'docs/x': { mtimeMs: 1 } }, others: ['docs/x'], blobs: { 'docs/x/y.md': SHA_A }, disk: { 'docs/x/y.md': SHA_A } })));
+  assert.equal(parent.safe, false, 'a file where a directory is needed'); assert.deepEqual(parent.quarantine, []);
+});
+
+test('t/1640: one identical and one DIFFERENT collision together: still refused, and only the different one is named', () => {
+  const w = identicalWorld({ added: ['docs/ux/t.md', 'docs/ux/u.md'], files: { 'docs/ux/t.md': { mtimeMs: 1 }, 'docs/ux/u.md': { mtimeMs: 1 } }, others: ['docs/ux/t.md', 'docs/ux/u.md'], blobs: { 'docs/ux/t.md': SHA_A, 'docs/ux/u.md': SHA_A }, disk: { 'docs/ux/t.md': SHA_A, 'docs/ux/u.md': SHA_B } });
+  const v = safeCaseVerdict(collectFacts(ROOT, w));
+  assert.equal(v.safe, false);
+  assert.ok(v.reasons.includes('untracked-collision: docs/ux/u.md'), v.reasons.join(' | '));
+  assert.deepEqual(v.quarantine, ['docs/ux/t.md']);
+});
+
+test('t/1640: isIdenticalUntrackedFile reads raw bytes (hash-object --no-filters) and fails closed on any read error', () => {
+  const calls = [];
+  const git = (a) => { calls.push(a.join(' ')); if (a[0] === 'ls-files') return 'p.md\0'; if (a[0] === 'rev-parse') return SHA_A + '\n'; return SHA_A + '\n'; };
+  const st = { isDirectory: () => false };
+  assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', st, { git }), true);
+  assert.ok(calls.some((c) => /^hash-object --no-filters -- p\.md$/.test(c)), calls.join(' | '));
+  assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', st, { git: () => { throw new Error('boom'); } }), false);
+  assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', null, { git }), false);
+  assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', { isDirectory: () => false, isFile: () => false }, { git }), false, 'not a regular file');
+});
+
+test('t/1640: the run moves the identical file aside AFTER the notice and the hold check and BEFORE the merge, logs it, and reports it on t/557', async () => {
+  const w = identicalWorld(); const app = fakeApp();
+  const { out, logs } = await go(w, app);
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.deepEqual(w.moves, [['docs/ux/t.md', path.join(path.resolve('/q'), 'STAMP', 'docs', 'ux', 't.md')]]);
+  assert.ok(logs.some((l) => /^QUARANTINE: moved docs\/ux\/t\.md \(byte-identical to origin\/main's copy, untracked\) to /.test(l)), logs.join('\n'));
+  assert.ok(merged(w));
+  assert.ok(sends(app).every((c) => /Untracked files byte-identical to origin\/main's copy will be moved aside first \(quarantine, kept\): docs\/ux\/t\.md/.test(c.input.body)), 'the notice names the file');
+  const ticket = app.calls.find((c) => c.appName === 'tickets').input.body;
+  assert.match(ticket, /Moved aside first, untracked and byte-identical to origin\/main's copy \(kept in quarantine\): docs\/ux\/t\.md -> /);
+  assert.deepEqual(out.moved.map((m) => m.path), ['docs/ux/t.md']);
+});
+
+test('t/1640: a hold means NOTHING is moved; a dry run moves nothing and reports the plan', async () => {
+  const w = identicalWorld(); const app = fakeApp({ replies: { [LEAD]: [{ ref: 'p/1#1', sender: { id: LEAD }, body: 'hold' }] } });
+  const { out } = await go(w, app);
+  assert.equal(out.action, 'held');
+  assert.deepEqual(w.moves, []);
+  const w2 = identicalWorld(); const d = await go(w2, fakeApp(), { dryRun: true });
+  assert.deepEqual(w2.moves, []);
+  assert.equal(d.out.action, 'dry-run'); assert.deepEqual(d.out.quarantine, ['docs/ux/t.md'], 'the dry run reports the plan');
+});
+
+test('t/1640: the file changed during the wait (no longer byte-identical) -> NOTHING is moved or merged, the Lead is told', async () => {
+  const w = identicalWorld(); const app = fakeApp();
+  const { out } = await go(w, app, { duringWait: (x) => { x.disk['docs/ux/t.md'] = SHA_B; } });
+  assert.equal(out.exit, 3, JSON.stringify(out));
+  assert.deepEqual(w.moves, []);
+  assert.equal(merged(w), false);
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /STOPPED/.test(c.input.body)));
+});
+
+test('t/1640: a failed move stops the run before the merge; the Lead is told which files were already moved', async () => {
+  const w = identicalWorld({ moveFails: true }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 3);
+  assert.deepEqual(out.reasons, ['quarantine-failed: docs/ux/t.md']);
+  assert.equal(merged(w), false);
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /could not move docs\/ux\/t\.md aside/.test(c.input.body)));
+});
+
+test('t/1640: a refused collision (different bytes) is exit 2, nothing sent, nothing moved, nothing merged: the all-clear procedure applies', async () => {
+  const w = identicalWorld({ disk: { 'docs/ux/t.md': SHA_B } }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 2);
+  assert.deepEqual(w.moves, []);
+  assert.equal(sends(app).length, 0);
+  assert.equal(merged(w), false);
+});
+
+test('t/1640: if the merge refuses after the move, the Lead is told the file is already in quarantine (kept)', async () => {
+  const w = identicalWorld({ mergeFails: true }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 3);
+  assert.equal(out.moved.length, 1);
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /Already moved aside \(kept, byte-identical to origin\/main's\): docs\/ux\/t\.md -> /.test(c.input.body)));
+});
+
+test('t/1640: the file changes AFTER the re-check and BEFORE the move (the third read differs): the re-proof stops it, nothing is moved or merged', async () => {
+  const w = identicalWorld({ hashSeq: [SHA_A, SHA_A, SHA_B] }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 3, JSON.stringify(out));
+  assert.deepEqual(out.reasons, ['quarantine-changed: docs/ux/t.md']);
+  assert.deepEqual(w.moves, []);
+  assert.equal(merged(w), false);
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /stopped being a byte-identical untracked copy/.test(c.input.body)));
+});
+
+// ---- REAL git: the collision facts and the move against a real repository (host git config isolated: Git for Windows defaults to autocrlf=true) ----
+test('t/1640 REAL git: an identical untracked copy is found, a different one and an ignored one are not; the move leaves the bytes in quarantine and the merge then succeeds', async () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640-'));
+  const empty = path.join(b, 'empty-gitconfig'); fs.writeFileSync(empty, '');
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const origin = path.join(b, 'origin.git'); const seed = path.join(b, 'seed'); const shared = path.join(b, 'shared');
+    fs.mkdirSync(seed); g(b, 'init', '-q', '--bare', '-b', 'main', origin); g(seed, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(seed, 'a.txt'), 'a\n'); g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+    g(b, 'clone', '-q', origin, shared);
+    fs.mkdirSync(path.join(seed, 'docs')); fs.writeFileSync(path.join(seed, '.gitignore'), 'ign.txt\n');
+    fs.writeFileSync(path.join(seed, 'docs', 'same.md'), 'same\n'); fs.writeFileSync(path.join(seed, 'docs', 'diff.md'), 'on main\n'); fs.writeFileSync(path.join(seed, 'ign.txt'), 'x\n');
+    g(seed, 'add', '-A'); g(seed, 'add', '-f', 'ign.txt'); g(seed, 'commit', '-q', '-m', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+    // the shared checkout (behind by one) holds: an identical untracked copy, a different one, and (after .gitignore lands) nothing ignored yet
+    fs.mkdirSync(path.join(shared, 'docs')); fs.writeFileSync(path.join(shared, 'docs', 'same.md'), 'same\n'); fs.writeFileSync(path.join(shared, 'docs', 'diff.md'), 'a stray draft\n');
+    const git = (a) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: shared, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const fsx = { lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } }, readdir: (p) => fs.readdirSync(p) };
+    const facts = collectFacts(shared, { git, fsx });
+    assert.equal(facts.error, undefined, facts.error);
+    assert.deepEqual(facts.collisions.sort(), ['docs/diff.md', 'docs/same.md']);
+    assert.deepEqual(facts.identical, ['docs/same.md'], 'only the byte-identical untracked copy');
+    const v = safeCaseVerdict(facts);
+    assert.equal(v.safe, false); assert.ok(v.reasons.includes('untracked-collision: docs/diff.md'), v.reasons.join(' | '));
+    // the different one goes away (the owner's call): now the identical one is quarantined and the merge goes through
+    fs.rmSync(path.join(shared, 'docs', 'diff.md'));
+    const facts2 = collectFacts(shared, { git, fsx });
+    assert.equal(safeCaseVerdict(facts2).safe, true);
+    assert.deepEqual(safeCaseVerdict(facts2).quarantine, ['docs/same.md']);
+    const dest = path.join(b, 'q', 'STAMP', 'docs', 'same.md');
+    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.renameSync(path.join(shared, 'docs', 'same.md'), dest);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'same\n');
+    git(['merge', '--ff-only', '-q', 'origin/main']);
+    assert.equal(git(['rev-parse', 'HEAD']).trim(), git(['rev-parse', 'origin/main']).trim());
+    assert.equal(fs.readFileSync(path.join(shared, 'docs', 'same.md'), 'utf8'), 'same\n', 'main\'s copy is now in place');
+    assert.equal(git(['status', '--porcelain']).trim(), '', 'clean');
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
+});
+
+test('t/1640 REAL git: a file git IGNORES at an incoming path is a collision that is never quarantined', () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640-'));
+  const empty = path.join(b, 'empty-gitconfig'); fs.writeFileSync(empty, '');
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const origin = path.join(b, 'origin.git'); const seed = path.join(b, 'seed'); const shared = path.join(b, 'shared');
+    fs.mkdirSync(seed); g(b, 'init', '-q', '--bare', '-b', 'main', origin); g(seed, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(seed, '.gitignore'), 'ign.txt\n'); fs.writeFileSync(path.join(seed, 'a.txt'), 'a\n'); g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+    g(b, 'clone', '-q', origin, shared);
+    fs.writeFileSync(path.join(seed, 'ign.txt'), 'x\n'); g(seed, 'add', '-f', 'ign.txt'); g(seed, 'commit', '-q', '-m', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+    fs.writeFileSync(path.join(shared, 'ign.txt'), 'x\n');   // byte-identical, but IGNORED in the shared checkout
+    const git = (a) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: shared, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const facts = collectFacts(shared, { git, fsx: { lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } }, readdir: (p) => fs.readdirSync(p) } });
+    assert.deepEqual(facts.collisions, ['ign.txt']);
+    assert.deepEqual(facts.identical, [], 'ignored: not untracked, so never moved');
+    assert.equal(safeCaseVerdict(facts).safe, false);
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
 });
