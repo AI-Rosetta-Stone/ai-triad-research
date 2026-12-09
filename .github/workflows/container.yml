@@ -455,11 +455,12 @@ jobs:
         with:
           sarif_file: 'trivy-results.sarif'
 
-      # t/1733: the full report, unfixed included, `.trivyignore` NOT applied. Same image and DB as the
-      # report above (the layers are in Trivy's cache, so this is a re-read, not a re-pull). Before the
-      # blocking gate on purpose: the artifact exists even when the gate fails. continue-on-error: a
-      # fault in this reporting must not block a build; the summary step warns when there is no report.
+      # t/1733: the full report (unfixed included, `.trivyignore` not applied), read only to count the unfixed
+      # findings below. It stays in the job's workspace and is not uploaded (TL p/9#1541: the repo is public).
+      # Same image and DB as the report above (the layers are in Trivy's cache, so a re-read, not a re-pull).
+      # Before the blocking gate on purpose. continue-on-error: a fault in this reporting must not block a build.
       - name: Full Trivy report, unfixed included (t/1733)
+        id: trivy_full
         continue-on-error: true
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
         env:
@@ -474,31 +475,45 @@ jobs:
           cache-dir: ${{ runner.temp }}/trivy-cache
           cache: false
 
-      # This job builds `inputs.sha`, which can be older than the workflow, so the summary script may not
-      # exist in that tree: take the one script from main (sparse, no credentials) into its own path.
-      - name: Fetch the report summary script from main (t/1733)
-        if: always() && hashFiles('trivy-full.json') != ''
-        continue-on-error: true
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
-        with:
-          ref: main
-          path: ci-tools
-          sparse-checkout: operations/devops/docker/trivy-report-summary.mjs
-          persist-credentials: false
-
+      # t/1733 (TL p/9#1541, Security p/131#299): NO report file outlives the job, so nothing is uploaded.
+      # The count is inline, not a script file: this job builds `inputs.sha` (container.yml), which can be
+      # older than the workflow, and no job holding id-token or packages: write may run a script fetched
+      # from main. A missing or unreadable report is a WARN, never a red.
       - name: Unfixed count per image (job summary, t/1733)
-        if: always() && hashFiles('trivy-full.json') != ''
+        if: always() && steps.trivy_full.outcome != 'skipped'
         continue-on-error: true
-        run: node ci-tools/operations/devops/docker/trivy-report-summary.mjs trivy-full.json "${REGISTRY}/${IMAGE_NAME}" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload full Trivy report artifact (t/1733)
-        if: always() && hashFiles('trivy-full.json') != ''
-        continue-on-error: true  # a failed upload must not fail the job (in container.yml it would skip the blocking gate)
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
-        with:
-          name: trivy-full-report-taxonomy-editor
-          path: trivy-full.json
-          retention-days: 30
+        env:
+          IMAGE_REF: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ steps.meta.outputs.version }}
+        run: |
+          if [ ! -s trivy-full.json ]; then
+            echo "::warning::WARN: no Trivy report for ${IMAGE_REF}; the unfixed count is unavailable (t/1733)"
+            exit 0
+          fi
+          node -e '
+          const fs = require("fs");
+          const report = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+          if (!report || typeof report !== "object" || !("SchemaVersion" in report)) throw new Error("not a Trivy JSON report");
+          const order = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
+          const unfixed = Object.fromEntries(order.map((s) => [s, 0]));
+          let total = 0;
+          for (const r of report.Results || []) {
+            for (const v of r.Vulnerabilities || []) {
+              if (typeof v.FixedVersion === "string" && v.FixedVersion.trim() !== "") continue;
+              total += 1;
+              unfixed[order.includes(v.Severity) ? v.Severity : "UNKNOWN"] += 1;
+            }
+          }
+          const by = order.filter((s) => unfixed[s] > 0).map((s) => s + " " + unfixed[s]).join(", ") || "none";
+          console.log([
+            "### Trivy unfixed findings: " + process.argv[2],
+            "",
+            "- **Unfixed (no upstream fix, so not on the Security tab): " + total + "**; by severity: " + by + ".",
+            "",
+            "No report file is kept. To list them, re-run: `trivy image --scanners vuln --severity UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL " + process.env.IMAGE_REF + "` (`.trivyignore` is not applied).",
+            "",
+          ].join("\n"));
+          ' trivy-full.json "${REGISTRY}/${IMAGE_NAME}" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "::warning::WARN: could not read the Trivy report for ${IMAGE_REF}; the unfixed count is unavailable (t/1733)"
 
       # ── Trivy blocking gate — fixable high/critical (t/3520) ────────────────────
       # NEW blocking gate (a promotion — there was previously NO build-failing Trivy
