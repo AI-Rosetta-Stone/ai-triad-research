@@ -8,7 +8,7 @@
 // A text entry shows its definition AS TEXT (never HTML or Markdown: Second Opinion condition 6); an entity entry shows an entity card read
 // through the bridge's getEntity (tombstones followed server-side). An entity ref that no longer resolves says so; it never throws.
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { EntityDetail } from '@lib/entities/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
@@ -101,10 +101,11 @@ function Turns({ turns, onTurn, label }: { turns: number[]; onTurn: (turn: numbe
     <span className="debate-term-meta">
       From turns{' '}
       {runs.map((r, i) => (
-        <span key={r.start}>
-          {i > 0 && ', '}
-          {btn(r.start)}{r.end > r.start && <>{'-'}{btn(r.end)}</>}
-        </span>
+        <Fragment key={r.start}>
+          {/* t/1681: a run (S38-S39) and its trailing comma never break apart; the line breaks only between runs */}
+          {i > 0 && <>{' '}<wbr /></>}
+          <span className="debate-term-run">{btn(r.start)}{r.end > r.start && <>{'-'}{btn(r.end)}</>}{i < runs.length - 1 && ','}</span>
+        </Fragment>
       ))}
       {more > 0 && ` +${more} more`}
     </span>

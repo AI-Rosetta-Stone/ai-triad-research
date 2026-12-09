@@ -47,6 +47,7 @@
   cursor: pointer;
 }
 .debate-term-link { align-self: flex-start; font-size: var(--text-xs); }
+.debate-term-run { white-space: nowrap; }
 .debate-term-turn:focus-visible,
 .debate-term-link:focus-visible,
 .debate-term-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
@@ -75,5 +76,7 @@
 
 @media (max-width: 700px) {
   .debate-term-close { display: inline-block; }
-  .debate-term-btn, .debate-term-turn { min-height: 44px; min-width: 44px; }
+  .debate-term-btn { min-height: 44px; min-width: 44px; }
+  /* t/1681: a turn link keeps the 44px height but not a 44px width: the padding opened a gap before the comma and inside a range */
+  .debate-term-turn { min-height: 44px; }
 }
