@@ -80,3 +80,29 @@ describe('withoutOpEdStages leaves non-op-ed submissions alone (t/172)', () => {
     expect(withoutOpEdStages('oped', null)).toBe(null);
   });
 });
+
+// t/1743: the submit error JSON carries the error's stable string `code` so the UI can show "already shared".
+describe('POST /api/community/submit error body carries the error code (t/1743)', () => {
+  async function failWith(err: unknown): Promise<{ status?: number; body: Record<string, unknown> }> {
+    submitToCommunity.mockRejectedValueOnce(err);
+    const res = fakeRes();
+    await submitHandler()({} as IncomingMessage, res, { type: 'debate', data: { id: 'd1' } });
+    const body = JSON.parse(String((res.end as ReturnType<typeof vi.fn>).mock.calls[0][0])) as Record<string, unknown>;
+    return { status: res._status, body };
+  }
+  const withCode = (code: unknown, statusCode = 409) => Object.assign(new Error('already shared'), { statusCode, code });
+
+  it('a 409 with a string code answers { error, code } at 409', async () => {
+    const r = await failWith(withCode('already-submitted'));
+    expect(r.status).toBe(409);
+    expect(r.body.code).toBe('already-submitted');
+    expect(String(r.body.error)).toContain('already shared');
+    expect((await failWith(withCode('already-community-item'))).body.code).toBe('already-community-item');
+  });
+
+  it('an error with no code, or a non-string code, answers { error } only (no code key)', async () => {
+    expect(Object.keys((await failWith(Object.assign(new Error('x'), { statusCode: 409 }))).body)).toEqual(['error']);
+    expect('code' in (await failWith(withCode(42))).body).toBe(false);
+    expect('code' in (await failWith(withCode({ a: 1 }))).body).toBe(false);
+  });
+});
