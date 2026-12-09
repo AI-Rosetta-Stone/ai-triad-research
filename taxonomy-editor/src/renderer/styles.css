@@ -495,6 +495,7 @@ body {
   height: 100dvh;
   display: flex;
   flex-direction: column;
+  overflow: clip; /* t/1689: code (scrollIntoView, focus) cannot scroll the fixed shell */
 }
 
 .app {
@@ -502,6 +503,7 @@ body {
   flex-direction: column;
   height: 100vh;
   height: 100dvh;
+  overflow: clip; /* t/1689 */
 }
 
 .loading {
@@ -860,6 +862,7 @@ body {
   flex: 1;
   display: flex;
   overflow: hidden;
+  overflow: clip; /* t/1689 */
 }
 
 /* ─── Toolbar (left icon rail) ─────────────────────────── */
