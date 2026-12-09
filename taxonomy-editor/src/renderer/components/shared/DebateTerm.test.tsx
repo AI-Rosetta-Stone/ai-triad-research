@@ -4,7 +4,7 @@
 // t/1531: <Term entry={…}>, the debate glossary popup (Design docs/ux/debate-glossary.md §3): preview vs pinned, text as text, turn links,
 // admin-only Edit, the entity card and its states.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
@@ -228,6 +228,69 @@ describe('Term entry placement in a scroll container (t/1531, Design blocker 1)'
     card = screen.getByRole('dialog') as HTMLElement;
     expect(card.style.getPropertyValue('--debate-term-max')).toBe(`${Math.min(320, window.innerWidth - 16)}px`);
     spy.mockRestore();
+  });
+});
+
+describe('Term card flips below when a sticky bar covers its top (t/1724)', () => {
+  const rect = (top: number, left = 70): DOMRect => ({ left, right: left + 120, top, bottom: top + 20, width: 120, height: 20, x: left, y: top, toJSON: () => ({}) });
+  const original = document.elementFromPoint;
+  afterEach(() => { document.elementFromPoint = original; vi.restoreAllMocks(); });
+  const probe = vi.fn();
+  const openWith = (covering: (card: HTMLElement) => Element | null, cardTop = 60, cardLeft = 70) => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.classList.contains('debate-scroll-content')) return rect(0, 64);
+      if (this.classList.contains('debate-term-tooltip')) return rect(cardTop, cardLeft);
+      return rect(0, 0);
+    });
+    render(<div className="debate-scroll-content"><div data-testid="bar" /><Term entry={text()} /></div>);
+    probe.mockReset();
+    document.elementFromPoint = ((x: number, y: number) => { probe(x, y); return covering(document.querySelector('.debate-term-tooltip') as HTMLElement); }) as typeof document.elementFromPoint;
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    return screen.getByRole('dialog') as HTMLElement;
+  };
+
+  it('flips below when something other than the card is at its top edge, although the card is well inside the window', () => {
+    const card = openWith(() => screen.getByTestId('bar'));
+    expect(card.className).toContain('glossary-term-tooltip--below');
+  });
+
+  it('probes once, 8 px inside the left edge of the card and 2 px below its top edge (never above it, never its body)', () => {
+    openWith((c) => c, 60, 70);
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(probe).toHaveBeenCalledWith(78, 62);
+  });
+
+  it('keeps the probe inside the window: x is clamped to 0 on the left and to innerWidth - 1 on the right', () => {
+    openWith((c) => c, 60, -50);
+    expect(probe).toHaveBeenLastCalledWith(0, 62);
+    cleanup();
+    openWith((c) => c, 60, window.innerWidth + 50);
+    expect(probe).toHaveBeenLastCalledWith(window.innerWidth - 1, 62);
+  });
+
+  it('stays above when the card itself is at its top edge', () => {
+    const card = openWith((c) => c);
+    expect(card.className).not.toContain('glossary-term-tooltip--below');
+  });
+
+  it('stays above when nothing answers the point (no layout)', () => {
+    const card = openWith(() => null);
+    expect(card.className).not.toContain('glossary-term-tooltip--below');
+  });
+
+  it('still flips below when the card runs off the window top', () => {
+    const card = openWith((c) => c, 2);
+    expect(card.className).toContain('glossary-term-tooltip--below');
+  });
+
+  it('keeps the card below when it is measured again (preview, then pinned): the bar covers it only while it is above', () => {
+    // The bar is at the card's top only when the card is above its term; once it is below, nothing covers it.
+    const card = openWith((c) => (c.classList.contains('glossary-term-tooltip--below') ? c : screen.getByTestId('bar')));
+    expect(card.className).toContain('glossary-term-tooltip--below');
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' })); // pinned -> closed
+    fireEvent.focus(screen.getByRole('button', { name: 'the merged design' })); // preview
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' })); // preview -> pinned: measured again
+    expect((screen.getByRole('dialog') as HTMLElement).className).toContain('glossary-term-tooltip--below');
   });
 });
 
