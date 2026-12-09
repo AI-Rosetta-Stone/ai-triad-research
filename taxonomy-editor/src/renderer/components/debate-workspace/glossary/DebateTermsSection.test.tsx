@@ -135,6 +135,15 @@ describe('DebateTermsSection', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
       expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Terms 13');
     });
+    it('t/1684: the ten shown are the first ten A-Z, however the terms were stored, and Show all keeps the order', async () => {
+      const names = ['mango', 'kiwi', 'zebra', 'apple', 'Quince', 'fig', 'lime', 'date', 'grape', 'pear', 'cherry', 'banana'];
+      render(view(names.map((t, i) => E(`g-${i}`, t))));
+      await settle();
+      const shownNames = () => [...document.querySelectorAll('.terms-row:not(.terms-header) .terms-name')].map(el => el.textContent);
+      expect(shownNames()).toEqual(['apple', 'banana', 'cherry', 'date', 'fig', 'grape', 'kiwi', 'lime', 'mango', 'pear']);
+      fireEvent.click(screen.getByRole('button', { name: 'Show all 12' }));
+      expect(shownNames().slice(-2)).toEqual(['Quince', 'zebra']);
+    });
     it('a group over 10 rows shows ten and Show all', async () => {
       render(view(many));
       await settle();
@@ -231,6 +240,14 @@ describe('registry entities the debate mentions (t/1601)', () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 640 }));
     expect(intoView).not.toHaveBeenCalled();
     pane.remove();
+  });
+  it('t/1684: every group heading has an About button', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([E('g-a', 'alpha')]));
+    await settle(); await settle();
+    for (const g of ['Coined terms', 'Organizations', 'People', 'Other entities']) {
+      expect(screen.getByRole('button', { name: `About ${g}` })).toBeInTheDocument();
+    }
   });
   it('reads the registry once per debate, not on every render', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);

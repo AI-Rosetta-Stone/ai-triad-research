@@ -105,13 +105,13 @@ describe('useTermsRows scan', () => {
     expect(findMentions).toHaveBeenCalledTimes(10);
   });
 
-  it('lists a person only the synthesis mentions after the people the turns mention', async () => {
+  it('lists people A-Z, wherever they are mentioned (t/1684)', async () => {
     findMentions.mockResolvedValue([
       mention('syn-only', { name: 'Aaa', turns: [], inSynthesis: true }),
       mention('late', { name: 'Zzz', turns: [1] }),
     ]);
     const { result } = await mountAndSettle('d1');
-    expect(result.current?.rows.map(r => r.name)).toEqual(['Zzz', 'Aaa']);
+    expect(result.current?.rows.map(r => r.name)).toEqual(['Aaa', 'Zzz']);
   });
 
   it('reports looking while the scan runs and not after it settles', async () => {
