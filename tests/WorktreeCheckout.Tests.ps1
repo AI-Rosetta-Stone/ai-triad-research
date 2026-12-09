@@ -7,6 +7,12 @@ BeforeDiscovery {
 }
 
 BeforeAll {
+    # Quality p/262#59: the REAL-git cases must not depend on the host's git config. Git for Windows defaults to core.autocrlf=true, which turns the clone's own checkout into a
+    # CRLF phantom before the function under test runs. The whole file runs with an empty global config and no system config (restored in AfterAll).
+    $script:SavedGit = @{ Global = $env:GIT_CONFIG_GLOBAL; NoSystem = $env:GIT_CONFIG_NOSYSTEM }
+    $script:EmptyGitConfig = Join-Path ([IO.Path]::GetTempPath()) ('t1670-gitconfig-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    New-Item -ItemType File -Path $script:EmptyGitConfig | Out-Null
+    $env:GIT_CONFIG_GLOBAL = $script:EmptyGitConfig; $env:GIT_CONFIG_NOSYSTEM = '1'
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'   # BeforeDiscovery's copy is not visible at run time
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
     function script:Get-CheckoutFunction {
@@ -44,7 +50,7 @@ BeforeAll {
         Invoke-TestGit $seed @('add', '-A'); Invoke-TestGit $seed @('commit', '-q', '-m', 'one'); Invoke-TestGit $seed @('remote', 'add', 'origin', $origin); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
         $first = (& git -C $seed rev-parse HEAD).Trim()
         [IO.File]::WriteAllText((Join-Path $seed 'f.txt'), "a`nb`nc`n"); Invoke-TestGit $seed @('commit', '-q', '-am', 'two'); Invoke-TestGit $seed @('push', '-q', 'origin', 'main')
-        & git clone -q $origin $wt 2>&1 | Out-Null
+        & git clone -q -c core.autocrlf=false $origin $wt 2>&1 | Out-Null
         Invoke-TestGit $wt @('checkout', '-q', '--detach', $first)
         [pscustomobject]@{ Base = $b; Wt = $wt; Origin = $origin }
     }
@@ -121,6 +127,18 @@ Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach
     }
 }
 
+Describe 'the REAL-git cases are isolated from the host git config (Quality p/262#59)' {
+    It 'git sees no global or system config here: core.autocrlf is unset, so a host default of true cannot make the clone a phantom' {
+        $env:GIT_CONFIG_GLOBAL | Should -Be $script:EmptyGitConfig
+        $env:GIT_CONFIG_NOSYSTEM | Should -Be '1'
+        @(& git config --get core.autocrlf 2>$null).Count | Should -Be 0
+    }
+    It 'a clone made by the test setup has the autocrlf=false it asked for, whatever the host says' {
+        $r = New-Repo
+        try { (& git -C $r.Wt config --get core.autocrlf) | Should -Be 'false' } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 Describe 'the six copies' {
     It 'are identical, so a fix to one is a fix to all' {
         $hashes = $script:Names | ForEach-Object { $t = Get-CheckoutFunction $_; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) }
@@ -135,4 +153,11 @@ Describe 'the six copies' {
             ([regex]::Matches($outside, 'Invoke-WorktreeCheckout \$wt')).Count | Should -Be 1 -Because "$n.ps1 calls it once on its own worktree"
         }
     }
+}
+
+AfterAll {
+    $env:GIT_CONFIG_GLOBAL = $script:SavedGit.Global; $env:GIT_CONFIG_NOSYSTEM = $script:SavedGit.NoSystem
+    if ($null -eq $script:SavedGit.Global) { Remove-Item Env:GIT_CONFIG_GLOBAL -ErrorAction SilentlyContinue }
+    if ($null -eq $script:SavedGit.NoSystem) { Remove-Item Env:GIT_CONFIG_NOSYSTEM -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $script:EmptyGitConfig -Force -ErrorAction SilentlyContinue
 }
