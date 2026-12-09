@@ -101,6 +101,14 @@ describe('synthesisSections', () => {
       where_it_landed: 'Plain prose.',
     })).toEqual([{ section: 'where_it_landed', text: 'Plain prose.' }]);
   });
+  it('skips argument_network too: a plain string inside it is not scanned', () => {
+    expect(synthesisSections({ argument_network: { nodes: [{ label: 'Alpha Org' }] }, where_it_landed: 'Plain prose.' })).toEqual([{ section: 'where_it_landed', text: 'Plain prose.' }]);
+  });
+  it('keeps a string at depth 6 and drops one at depth 7 (the cap)', () => {
+    const nest = (levels: number): unknown => { let v: unknown = 'deep'; for (let i = 0; i < levels; i++) v = { k: v }; return v; };
+    expect(synthesisSections(nest(6))).toEqual([{ section: 'k.k.k.k.k.k', text: 'deep' }]);
+    expect(synthesisSections(nest(7))).toEqual([]);
+  });
   it('does not skip a key that merely ends in the letters id or ref (valid, paid, preferences, side)', () => {
     expect(synthesisSections({ valid: 'a', paid: 'b', preferences: 'c', side: 'd', ideas: 'e' }).map(x => x.section)).toEqual(['valid', 'paid', 'preferences', 'side', 'ideas']);
   });
