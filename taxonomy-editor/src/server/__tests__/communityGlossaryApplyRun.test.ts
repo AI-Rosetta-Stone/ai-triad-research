@@ -23,7 +23,7 @@ vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), 
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { transcriptSha } from '../community/communityGlossaryWrite.js';
-import { parseApplyFile, runApply, runRollback, insideAGitRepo, assertConfirmed, accountNameOf, exitCodeFor } from '../community/communityGlossaryApplyRun.js';
+import { parseApplyFile, runApply, runRollback, insideAGitRepo, assertConfirmed, accountNameOf, exitCodeFor, assertKnownArgs } from '../community/communityGlossaryApplyRun.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
 const DIR = '/data/community/debates';
@@ -276,5 +276,33 @@ describe('t/1654: rollback --dry-run (Debate Engine #6385)', () => {
     const bad = await rb(broken, true);
     expect(bad).toMatchObject({ failed: true, counts: { read_failed: 1 } });
     expect(exitCodeFor(bad)).toBe(2);
+  });
+});
+
+describe('t/1674: *.preread.json and unknown flags (Security p/238#106, Second Opinion p/259#48)', () => {
+  it('apply refuses a prior dir holding a *.preread.json (after a crash it is the only copy of the prior bytes)', async () => {
+    seed('c1');
+    fs.mkdirSync(path.join(work, 'prior'));
+    fs.writeFileSync(path.join(work, 'prior', 'c9.preread.json'), '{}');
+    await expect(runApply(backend, opts(writeJson('a.json', [entry('c1')])))).rejects.toThrow(/preread/);
+    expect(ctl.writes).toBe(0);
+  });
+
+  const argv = (...rest: string[]) => ['node', 'cli.ts', ...rest];
+  it('accepts the documented arguments of each mode', () => {
+    expect(() => assertKnownArgs(argv('apply', '--account-url', 'U', '--apply-file', 'F', '--prior-dir', 'D', '--confirm', 'a', '--dry-run'))).not.toThrow();
+    expect(() => assertKnownArgs(argv('rollback', '--account-url', 'U', '--results', 'R', '--prior-dir', 'D', '--confirm', 'a', '--dry-run'))).not.toThrow();
+    expect(() => assertKnownArgs(argv('plan', '--account-url', 'U', '--out', 'o.json', '--ids-file', 'i', '--export-dir', 'E'))).not.toThrow();
+  });
+  it.each([
+    ['a misspelled dry-run', argv('rollback', '--account-url', 'U', '--results', 'R', '--prior-dir', 'D', '--confirm', 'a', '--dryrun')],
+    ['a single-dash dry-run', argv('apply', '--account-url', 'U', '-dry-run')],
+    ['dry-run with a value', argv('apply', '--account-url', 'U', '--dry-run=true')],
+    ['a stray word', argv('apply', '--account-url', 'U', 'dry-run')],
+    ['a flag of another mode', argv('plan', '--account-url', 'U', '--dry-run')],
+    ['a value flag with no value', argv('apply', '--account-url')],
+    ['a value flag followed by a flag', argv('apply', '--prior-dir', '--dry-run')],
+  ])('refuses %s', (_n, a) => {
+    expect(() => assertKnownArgs(a)).toThrow(/Unknown or malformed argument/);
   });
 });
