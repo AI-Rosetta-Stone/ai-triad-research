@@ -218,10 +218,13 @@
 .syn-dispute-text { min-width: 0; }
 .syn-dispute-chips { grid-column: 3; display: flex; flex-wrap: wrap; gap: var(--sp-2); font-weight: 400; font-size: var(--text-sm); }
 /* A chip's words stay on one line inside its pill; the chips wrap as a group instead. */
-.syn-dispute-chips > .syn-type-chip, .syn-dispute-chips > .syn-verdict-chip { white-space: nowrap; }
+.syn-dispute-chips > .syn-type-chip, .syn-dispute-chips > .syn-verdict-chip, .syn-dispute-qual > .syn-type-chip { white-space: nowrap; }
+/* t/1679: the qualifier sits after the type chip on the chip's line; when the width runs out it wraps to the chip's left edge, never alone to the right. */
+.syn-dispute-qual { display: block; min-width: 0; }
+.syn-dispute-qual > .syn-type-chip { margin-right: var(--sp-2); }
+.syn-about-inline { font-size: var(--text-sm); font-weight: 400; color: var(--text-secondary); }
 .syn-dispute-body { margin-top: var(--sp-2); padding-left: var(--sp-5, 24px); }
 .syn-dispute-body[hidden] { display: none; }
-.syn-dispute-body .syn-about, .syn-dispute-body .syn-why { margin: 0 0 var(--sp-2); font-size: var(--text-sm); }
 
 .syn-tabbed { display: flex; flex-direction: column; gap: var(--sp-3); }
 /* The section tabs wrap as whole tabs when they do not fit (phone): no scrolling strip with a tab cut at its edge (Design, t/1366#). */

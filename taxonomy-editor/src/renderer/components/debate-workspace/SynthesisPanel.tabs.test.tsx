@@ -126,7 +126,7 @@ describe('CSS contracts (t/1154, Design p/14#242)', () => {
     expect(c).not.toMatch(/var\(--accent/);
   });
   it('the verdict and type chips keep their words on one line', async () => {
-    expect(await css()).toMatch(/\.syn-dispute-chips > \.syn-type-chip, \.syn-dispute-chips > \.syn-verdict-chip \{[^}]*white-space: nowrap/);
+    expect(await css()).toMatch(/\.syn-dispute-chips > \.syn-type-chip, \.syn-dispute-chips > \.syn-verdict-chip, \.syn-dispute-qual > \.syn-type-chip \{[^}]*white-space: nowrap/);
   });
   it('on a phone the dispute chips are a step smaller and never wider than their column', async () => {
     expect(await css()).toMatch(/@media \(max-width: 480px\) \{[^@]*\.syn-dispute-chips > \.syn-verdict-chip \{[^}]*font-size: var\(--text-2xs\); max-width: 100%; overflow: hidden; text-overflow: ellipsis/);

@@ -22,6 +22,9 @@ import { setTurnCollapsed } from './turnCollapse';
 import { scrollWithin } from './scrollWithin';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
+import { StrongerPill } from './DisputeReason';
+import { reasonBody } from './disputeReasonText';
+import { countOccurrences } from './utils';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './SynthesisPanel.css';
 
@@ -124,6 +127,11 @@ function WithDisputeRefs({ text }: { text: string }) {
   return <>{text.split(/(D\d+)/).map((part, i) => (/^D\d+$/.test(part) ? <DisputeRef key={i} n={part} /> : part))}</>;
 }
 
+/** t/1679: the find bar has a match in this dispute's reason (shown in the winner's popover), so the popover opens for it. */
+function findHitsReason(find: PanelFind | null, d: DisputeCardView): boolean {
+  return !!find?.query && !!d.why && countOccurrences(reasonBody(d.why), find.query) > 0;
+}
+
 /** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
 function isPhone(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
@@ -209,14 +217,37 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   );
 }
 
+/** t/1679: the chips of a row's header: the type chip with its qualifier, then the verdict chip when the row is not showing the verdict on the winning pill. */
+function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHeader: boolean }) {
+  const v = d.verdict;
+  return (
+    <span className="syn-dispute-chips">
+      {(d.type || d.about) && (
+        <span className="syn-dispute-qual">
+          {d.type && <span className="syn-type-chip" data-type={d.type.raw}>{d.type.label}</span>}
+          {d.about && <span className="syn-about-inline">{d.about}</span>}
+        </span>
+      )}
+      {chipInHeader && (v.kind === 'camp' && v.camp
+        ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`}>{v.camp.label} stronger</span>
+        : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>)}
+    </span>
+  );
+}
+
 /** t/1154: one dispute as a row: id, question, type and verdict chips; opening it shows what Read both sides showed
  *  (the reason, and each camp's position with its Show in transcript link). The open state is the panel's, so a D# link
  *  and Expand all can open rows. */
 function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; onToggle: () => void }) {
   const findOpen = useFindOpen();
+  const find = useContext(FindContext);
   const shown = open || findOpen;
   const bodyId = useId();
   const v = d.verdict;
+  // t/1679: with the positions visible, the winning position's own pill carries the verdict; otherwise (collapsed row, Unresolved, No verdict, or the camp has no
+  // position here) the header chip does.
+  const winner = v.kind === 'camp' && v.camp ? d.positions.findIndex(p => p.camp.id === v.camp!.id) : -1;
+  const chipInHeader = !(shown && winner >= 0);
   return (
     <article className="syn-dispute" data-dispute={d.n} data-open={shown || undefined}>
       <h4 id={`syn-dispute-${d.n}`} tabIndex={-1} data-dispute-heading={d.n} className="syn-dispute-q">
@@ -224,23 +255,18 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
           <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
           <span className="syn-dispute-n">{d.n}</span>
           <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} plain /></span>
-          <span className="syn-dispute-chips">
-            {d.type && <span className="syn-type-chip" data-type={d.type.raw}>{d.type.label}</span>}
-            {v.kind === 'camp' && v.camp
-              ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`}>{v.camp.label} stronger</span>
-              : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>}
-          </span>
+          <DisputeHeaderChips d={d} chipInHeader={chipInHeader} />
         </button>
       </h4>
       <DisputeLinkChips n={d.n} />
       <div id={bodyId} className="syn-dispute-body" hidden={!shown}>
-        {d.about && <p className="syn-about">{d.about}</p>}
-        {d.why && <p className="syn-why"><Hl k={`${d.n}.why`} text={d.why} /></p>}
         {d.positions.length > 0 && (
           <div className="syn-positions">
             {d.positions.map((p, i) => (
               <div key={i} className="syn-position">
-                <CampChip camp={p.camp} />
+                {i === winner
+                  ? <StrongerPill camp={p.camp.label} campClass={campClass(p.camp.id)} hasReason={!!d.why} findHit={findHitsReason(find, d)}><Hl k={`${d.n}.why`} text={reasonBody(d.why ?? '')} /></StrongerPill>
+                  : <CampChip camp={p.camp} />}
                 <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
                 {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
                 {p.sourceEntryId && <DrewOnLink entryId={p.sourceEntryId} camp={p.camp.label} statementLabel={p.statementLabel} />}
