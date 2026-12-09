@@ -217,6 +217,81 @@
       ]
     },
     {
+      "name": "empty user name with a password is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "http://:secret@host.example/"
+        }
+      ],
+      "expectedCodes": [
+        "url_credentials"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme without slashes resolves relative on an https page: https:example.org/x",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:example.org/x"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme without slashes: http:example.org",
+      "refs": [
+        {
+          "label": "x",
+          "url": "http:example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme with one slash: https:/example.org",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:/example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme with backslashes: https:\\\\example.org",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:\\\\example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
       "name": "text that is not a url",
       "refs": [
         {
@@ -692,6 +767,19 @@
         "nope"
       ],
       "expected": null
+    },
+    {
+      "name": "the stored text comes back as it is, not the normalised href",
+      "external_refs": [
+        {
+          "label": "Site",
+          "url": "HTTPS://Example.ORG"
+        }
+      ],
+      "expected": {
+        "label": "Site",
+        "url": "HTTPS://Example.ORG"
+      }
     },
     {
       "name": "result is trimmed",

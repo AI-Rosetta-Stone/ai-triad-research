@@ -34,6 +34,10 @@ function parseUrl(index: number, raw: unknown): { href: string } | ExternalRefIs
   let u: URL;
   try { u = new URL(text); } catch { return issue(index, 'url_invalid', `${where(index)}: "${text.slice(0, 60)}" is not a web address.`); }
   if (u.protocol !== 'http:' && u.protocol !== 'https:') return issue(index, 'url_scheme', `${where(index)}: only http and https addresses are allowed (not ${u.protocol.replace(/:$/, '')}).`);
+  // The card renders the text as an href. On an https page "https:example.org/x" or "https:/example.org/x" resolves
+  // RELATIVE to the page (a special scheme equal to the page's, without "//"), although new URL() calls it absolute.
+  // So the text must carry "://" right after the scheme, and the stored string is returned as it is (t/1693, Quality).
+  if (!/^https?:\/\//i.test(text)) return issue(index, 'url_invalid', `${where(index)}: the web address must start with http:// or https://.`);
   if (u.username !== '' || u.password !== '') return issue(index, 'url_credentials', `${where(index)}: the web address must not contain a user name or password.`);
   return { href: u.href };
 }
