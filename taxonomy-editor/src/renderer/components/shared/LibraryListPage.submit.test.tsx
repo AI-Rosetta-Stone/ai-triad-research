@@ -165,6 +165,31 @@ describe('Submit to Community on a My row (t/1741)', () => {
     await screen.findByText('Submitted for review');
   });
 
+  it('busy does not stick: a second submit in the same session has an enabled Submit button (Quality must-add 4)', async () => {
+    const onShare = vi.fn().mockResolvedValue(undefined);
+    page({ submitToCommunity: true, onShare });
+    fireEvent.click(submitBtn());
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await screen.findByText('Submitted for review');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Submit to Community' })[1]);
+    const second = screen.getByRole('button', { name: 'Submit' }) as HTMLButtonElement;
+    expect(second.disabled).toBe(false);
+    fireEvent.click(second);
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(2));
+  });
+
+  it('the failure path also frees the button for a retry', async () => {
+    const onShare = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue(undefined);
+    page({ submitToCommunity: true, onShare });
+    fireEvent.click(submitBtn());
+    fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+    await waitFor(() => expect(onShare).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Submitting…' })).toBeNull());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Submit to Community' })[0]);
+    expect((screen.getByRole('button', { name: 'Submit' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("a failure toasts the server's reason as an error, once, and records it", async () => {
     const err = Object.assign(new Error('x'), { problem: 'POST /api/community/submit failed with HTTP 400: {"error":"Quota reached for op-eds"}' });
     page({ submitToCommunity: true, onShare: vi.fn().mockRejectedValue(err) });
