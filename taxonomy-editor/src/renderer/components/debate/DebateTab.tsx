@@ -408,13 +408,8 @@ export function DebateTab() {
 
   // Per-row share (My tab) — loads full session, then submits to community.
   const handleRowShare = useCallback(async (session: SessionRowData): Promise<void> => {
-    try {
-      const full = await api.loadDebateSession(session.id);
-      await api.submitToCommunity('debate', full);
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-tab', level: 'error', message: 'Failed to submit debate to the community', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      throw err;
-    }
+    const full = await api.loadDebateSession(session.id);
+    await api.submitToCommunity('debate', full);
   }, []);
 
   // Per-row export for community debates.
@@ -548,8 +543,7 @@ export function DebateTab() {
     setRenamingId,
     onExportMy: (row, fmt) => { void handleRowExport(row, fmt); },
     onExportCommunity: (row, fmt) => { void handleRowCommunityExport(row, fmt); },
-    onShare: handleRowShare, // t/1745: returns the promise; a failure throws to the shell's confirm flow
-    hasCustomOrder: customOrder.length > 0, // t/1741: a saved My order stands over newest-first
+    onShare: handleRowShare, hasCustomOrder: customOrder.length > 0, // t/1741: a saved My order stands over newest-first
     onCopy: (row) => { void handleCopyCommunity(row); },
     // t/4898 (Design t/4898#4): admin rename/delete on Community rows.
     adminRename: (cd, title) => { renameItem('debates', cd.id, title).catch((err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-tab', level: 'error', message: 'Failed to admin-rename community debate', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); }); },
