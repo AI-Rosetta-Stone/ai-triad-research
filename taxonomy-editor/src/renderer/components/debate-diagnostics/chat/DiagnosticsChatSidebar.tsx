@@ -728,6 +728,14 @@ function ChatScrollArea({
   );
 }
 
+/** Scroll only the messages list. scrollIntoView would also scroll every
+ *  scrollable ancestor (the app shell), shifting the whole app (t/1680). */
+function scrollMessagesToEnd(end: HTMLElement | null): void {
+  const container = end?.parentElement;
+  if (!container) return;
+  container.scrollTop = container.scrollHeight;
+}
+
 function ChatInputBar({
   isWeb, debate, generating, input, canSend, contextTokens, inputRef, onInputChange, onKeyDown, onSend,
 }: {
@@ -825,7 +833,7 @@ export function DiagnosticsChatSidebar({ debate, selectedEntry, currentTab, onNa
   }, []);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    scrollMessagesToEnd(messagesEndRef.current);
     saveSessionMessages(messages);
   }, [messages]);
 
@@ -872,7 +880,7 @@ export function DiagnosticsChatSidebar({ debate, selectedEntry, currentTab, onNa
   // Auto-scroll during streaming
   useEffect(() => {
     if (streamingText) {
-      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+      scrollMessagesToEnd(messagesEndRef.current);
     }
   }, [streamingText]);
 
@@ -1079,7 +1087,7 @@ export function DiagnosticsChatSidebar({ debate, selectedEntry, currentTab, onNa
   const handleSuggestionClick = useCallback((suggestion: string) => {
     if (generating) return;
     setInput(suggestion);
-    setTimeout(() => inputRef.current?.focus(), 0);
+    setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 0);
   }, [generating]);
 
   const [width, setWidth] = useState(360);
