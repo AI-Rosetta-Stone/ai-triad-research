@@ -23,7 +23,8 @@ The full rules behind root `AGENTS.md` → "Change Tiers and Decision Rights". T
 - adding or removing roles;
 - repo and branch-protection settings.
 
-**PI delegations (2026-11-11, t/337):**
+**PI delegations (2026-11-11, t/337; 2026-12-09, D-92):**
+- **Production deploys** (D-92, 2026-12-09, t/1703): the TL approves a prod deploy, as a ticket comment naming the exact 40-hex SHA, once every automated gate has passed (CI, staging deploy and smoke, persona matrix, what-if verdicts, preflight, pinned digest). The GitHub `production` environment has no required reviewers, and the automatic rollback stays. Spend, credentials, deleting production data and branch protection stay with the PI.
 - **AI spend up to $10 per experiment** (evals, pilots, re-validation runs on temp roots, no corpus write): the TL approves on the ticket and lists it in the next PI digest. Above $10, or any corpus write, stays with the PI.
 - **UX polish within a PI-approved spec:** Design decides and records it on the ticket with screenshots; the PI sees it in the digest. New features or direction changes stay with the PI.
 

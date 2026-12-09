@@ -13,7 +13,7 @@
 
 ## 0. Ground rules (read first)
 
-1. **A production deploy needs a human go from the PI (Jeffrey) on the exact commit SHA you will deploy.** Get it first-hand and record it on the ticket before you dispatch. A go for one SHA does not cover another. **GitHub does not enforce this:** the `production` environment has no required reviewers, so the rule is all that stands between an agent and prod. Don't treat "it let me dispatch" as permission.
+1. **A production deploy needs the Tech Lead's go on the exact commit SHA you will deploy** (standing PI delegation D-92, 2026-12-09: the PI no longer clicks an approval; the TL decides once the automated gates pass). The go is a ticket comment authored by the TL that names the full 40-hex SHA; record it on the ticket before you dispatch. A go for one SHA does not cover another. **GitHub does not enforce who gave it:** the `production` environment has no required reviewers, so the rule is all that stands between an agent and prod. Don't treat "it let me dispatch" as permission. Every automated gate still applies (CI, staging deploy and smoke, persona matrix, what-if verdicts, preflight, pinned digest, automatic rollback). Spend, credentials, deleting prod data and branch protection stay with the PI.
 2. **One team dispatches at a time.** Two agent fleets (Orca and Interweave) work in this repo under the same GitHub login. On 2026-11-09 both deployed different SHAs on the same afternoon. Before you dispatch, check that no other deploy for the same go is already running or done (`gh run list --workflow=deploy-azure.yml --limit 3`). Who owns prod deploys is still an open PI decision (t/4965); if you're unsure, ask.
 3. **Never change Azure config with ad-hoc `az containerapp update`.** Persistent config changes go into `deploy/azure/main.bicep` and ship through the deploy workflow. CLI writes are only for diagnostics and the emergency rollback in §6 (`operations/devops/azure/AGENTS.md:81`).
 4. **Never build or deploy `:latest`.** Every deploy is by commit SHA, resolved to an immutable `@sha256` digest. There is no `:latest` deploy path.
@@ -25,7 +25,7 @@
 
 ## Using Deploy-TaxEditorRelease
 
-`Deploy-TaxEditorRelease` (AITriad module) runs §§3–6 of this guide as code, with no model in the loop: it waits for PRs, checks trusted CI, builds the image once, follows the staging auto-deploy, verifies staging, and with `-Target Production` dispatches the prod deploy after the PI's go and watches it through the soak. It follows the ground rules above (one dispatch per SHA, run adoption, never cancels a prod run, a refused gate is final). Start with `Deploy-TaxEditorRelease -WhatIf`; everything else is in `Get-Help Deploy-TaxEditorRelease -Full`. Its stall budgets live in `scripts/AITriad/Data/release-step-durations.json` (refresh with `-RefreshDurations`).
+`Deploy-TaxEditorRelease` (AITriad module) runs §§3–6 of this guide as code, with no model in the loop: it waits for PRs, checks trusted CI, builds the image once, follows the staging auto-deploy, verifies staging, and with `-Target Production` dispatches the prod deploy after the TL's go (D-92) and watches it through the soak. It follows the ground rules above (one dispatch per SHA, run adoption, never cancels a prod run, a refused gate is final). Start with `Deploy-TaxEditorRelease -WhatIf`; everything else is in `Get-Help Deploy-TaxEditorRelease -Full`. Its stall budgets live in `scripts/AITriad/Data/release-step-durations.json` (refresh with `-RefreshDurations`).
 
 ### The what-if verdict (infrastructure gate)
 
@@ -48,7 +48,7 @@ merge to main ──► CI (ci.yml) green
                      ▼  (automatic, workflow_run)
           Auto-Deploy to Staging (deploy-staging.yml) ── taxonomy-editor-staging
                      │ staging healthy, smoke green
-                     ▼  (manual, PI go on the exact SHA)
+                     ▼  (manual, TL go on the exact SHA)
           Deploy to Azure (deploy-azure.yml, environment=production) ── taxonomy-editor
                      │ gates green → 100% traffic → 15-min soak → retire previous → tag known-good
 ```
@@ -154,10 +154,10 @@ Put the staging run ID, the smoke result (for example "33/33 endpoints") and `bu
 
 ---
 
-## 5. Step 4: production deploy (manual, PI go required)
+## 5. Step 4: production deploy (manual, TL go required; PI delegation D-92)
 
 ### 5.1 Before you dispatch
-- [ ] **PI go on this exact SHA**, recorded on the ticket (quote it and give the date).
+- [ ] **TL go on this exact SHA** (D-92), recorded on the ticket as a TL-authored comment (quote it and give the date).
 - [ ] Staging is serving this SHA, or an image whose app content is identical, and its smoke test passed (§4).
 - [ ] The image `sha-<sha>` exists in GHCR (§3).
 - [ ] **Forward deploy only:** prod's current SHA must be an ancestor of yours. The workflow enforces this too.
@@ -291,8 +291,8 @@ Then deactivate the broken revision. A rollback changes prod, so tell the PI rig
 - **App or feature agents:** make `npm run verify` green, land through PR plus merge queue, and request the image build.
 - **DevOps / Docker:** own `container.yml` and the image build.
 - **DevOps / Azure:** own the deploy workflows and Azure resources, run the env baseline and compare for Bicep or env changes, and do rollbacks.
-- **PI:** gives the go on each prod SHA, and decides `auth_mode`, spend and anything on the PI-only list.
-- **Tech Lead:** brings the PI the exact SHA plus staging evidence, and approves T2 changes to the pipeline.
+- **PI:** decides `auth_mode`, spend and anything on the PI-only list. Since D-92 (2026-12-09) the PI does not give the go on each prod SHA; the TL does.
+- **Tech Lead:** gives the go on each prod SHA once the automated gates and the staging evidence are in (D-92), and approves T2 changes to the pipeline.
 
 If you're not part of the Orca agent team, put your PR, SHA and staging evidence on the PR or ticket and ask the human for the go. Don't dispatch prod yourself unless you've been told to.
 
