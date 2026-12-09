@@ -1,5 +1,5 @@
 /* t/1708: the admin picker for Home's Featured debates (Design docs/ux/home-featured-debates-editor.md). */
-.featured-editor { display: flex; flex-direction: column; width: min(36rem, calc(100vw - 2rem)); max-height: 80vh; padding: 0; overflow: hidden; }
+.featured-editor { display: flex; flex-direction: column; width: min(36rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); padding: 0; overflow: hidden; }
 .featured-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px 0; }
 .featured-editor-head h3 { margin: 0; }
 .featured-editor-close { min-width: 44px; min-height: 44px; font-size: 1.25rem; line-height: 1; }
@@ -11,7 +11,6 @@
 .featured-editor-search:focus-visible, .featured-editor-row:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .featured-editor-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 4px 8px; }
 .featured-editor > :not(.featured-editor-list) { flex-shrink: 0; } /* the footer (Save) is never squeezed out by a short viewport: only the list gives way */
-@media (min-width: 701px) { .featured-editor-list { min-height: 6rem; } }
 .featured-editor-list > p { margin: 0; padding: 8px 12px; font-size: var(--text-sm); }
 .featured-editor-rows { list-style: none; margin: 0; padding: 0; }
 .featured-editor-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 12px; cursor: pointer; border-radius: var(--radius-sm); }
