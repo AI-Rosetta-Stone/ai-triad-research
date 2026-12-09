@@ -16,6 +16,7 @@
 //    drawn round-robin from them in a seeded, reproducible order (a long function is judged on its whole extent, not its first 20 sites);
 //    the gate line reports `bands=covered/4`; a function with 20 sites or fewer keeps all of them;
 //  - bar: kill rate >= 80% over the valid mutants AND at least 5 valid mutants (fewer: too small to judge by this method).
+//    For pure-delegation wrappers and equivalent-by-evidence, see GATE.md (t/1643#18).
 // Where this file differs from Quality's text: (1) the run is capped (default 10 minutes, --mutation-cap-min): past it the answer is
 // UNKNOWN (exit 2), never a guessed percentage (Lead, t/1095#3); (2) the minimum is Quality's 5, not the 3 in the Lead's note (Quality's wins);
 // (3) a packet whose characterizationTest does not exist yet has no defending test by definition: `mutation=n/a`, FAIL (the driver says
