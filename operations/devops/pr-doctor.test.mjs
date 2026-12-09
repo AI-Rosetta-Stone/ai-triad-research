@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyPr } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
-  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
@@ -44,11 +44,11 @@ const decide = (items, ledger = EMPTY(), now = T6196, config = { actClasses: new
 
 // ---------------- replay of the four real cases (Lead t/1498#1) ----------------
 
-test('replay #6196 (approved, green, not queued): a PING to the owner AND the Tech Lead naming the head, never an enqueue, even with enqueue named as an acting class (t/1611)', async () => {
+test('replay #6196 (approved, green, not queued): a PING to the OWNER naming the head, never an enqueue, even with enqueue named as an acting class (t/1611)', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   for (const config of [{ actClasses: new Set(), dryRun: false }, { actClasses: ACT_ALL, dryRun: false }]) {
     const r = decide([it], EMPTY(), T6196, config);
-    assert.deepEqual(r.actions.map((a) => [a.action, a.mode, a.acting, a.to, a.template]), [['ping', 'ping', false, 'owner-id', 'ping-approved'], ['ping', 'ping', false, TL, 'ping-approved']]);
+    assert.deepEqual(r.actions.map((a) => [a.action, a.mode, a.acting, a.to, a.template]), [['ping', 'ping', false, 'owner-id', 'ping-approved']]);
     assert.ok(r.actions.every((a) => a.head === it.meta.headSha));
     assert.ok(!r.actions.some((a) => a.action === 'enqueue' || a.acting), 'nothing acts');
     for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), new RegExp(`#6196 is approved, green, not queued at head \`${it.meta.headSha.slice(0, 7)}\``));
@@ -100,7 +100,7 @@ test('NEVER: a PR labelled consult-hold, joint-gv, awaiting-pi or no-auto-enqueu
     assert.match(r.skipped[0].reason, /hold label/);
   }
   const ok = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);   // failing arm: without the label it pings
-  assert.equal(approvedPings(decide([ok], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 2);
+  assert.equal(approvedPings(decide([ok], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 1);
   const aged = await itemOf('pr-consult-hold-aged', Date.parse('2026-12-07T12:17:50Z'));
   assert.deepEqual(decide([aged]).actions, []);
 });
@@ -111,21 +111,21 @@ test('NEVER: a draft', async () => {
   assert.deepEqual(decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }).actions, []);
 });
 
-test('an incident/* PR: nothing acts; the approved-green ping still goes to the owner and the TL, and an acting rerun on it becomes a ping to the DevOps Lead', async () => {
+test('an incident/* PR: nothing acts; the approved-green ping still goes to the owner, and an acting rerun on it becomes a ping to the DevOps Lead', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   it.meta.headRef = 'incident/t999-outage';
   const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, 'owner-id'], ['ping', false, TL]]);
+  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, 'owner-id']]);
   const stuck = await itemOf('pr-6189-required-context-queued-90min', T6189);
   stuck.meta.headRef = 'incident/t999-outage';
   const s = decide([stuck], EMPTY(), T6189, { actClasses: ACT_ALL });
   assert.deepEqual(s.actions.map((a) => [a.action, a.acting, a.to]), [['ping', false, LEAD]]);
 });
 
-test('a gate-file PR: the same ping to the owner and the TL, carrying the TL-review note; never an enqueue', async () => {
+test('a gate-file PR: the same ping to the owner, carrying the TL-review note; never an enqueue', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { gateFile: true });
   const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.deepEqual(r.actions.map((a) => [a.action, a.to, a.template]), [['ping', 'owner-id', 'ping-approved'], ['ping', TL, 'ping-approved']]);
+  assert.deepEqual(r.actions.map((a) => [a.action, a.to, a.template]), [['ping', 'owner-id', 'ping-approved']]);
   for (const a of r.actions) assert.match(TEMPLATES['ping-approved'](a), /gate file, so it also needs the TL or Security gate-change review/);
   const plain = decide([await itemOf('pr-6196-approved-green-dropped-from-queue', T6196)], EMPTY(), T6196);
   for (const a of plain.actions) assert.doesNotMatch(TEMPLATES['ping-approved'](a), /gate file/, 'the failing arm: no gate file, no note');
@@ -136,7 +136,7 @@ test('NEVER ping approved-green unless an approval is AT THE CURRENT HEAD and it
   const head = base.meta.headSha;
   const withReviews = (reviews) => { const it = structuredClone(base); it.facts.roleReview.reviews = reviews; return it; };
   const approve = (role, at, state = 'APPROVED', body = `Approved (${role}): x`) => ({ state, commitId: head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: at, body });
-  assert.equal(approvedPings(decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z')])], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 2);
+  assert.equal(approvedPings(decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z')])], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 1);
   const cr = approve('Quality', '2026-12-07T05:00:00Z', 'CHANGES_REQUESTED', 'Do not proceed');
   assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), cr])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'), 'a later change request withdraws it');
   assert.ok(!decide([withReviews([approve('Quality', '2026-12-07T04:46:28Z'), approve('Quality', '2026-12-07T05:00:00Z', 'DISMISSED', '')])], EMPTY(), T6196, { actClasses: ACT_ALL }).actions.some((a) => a.template === 'ping-approved'), 'a later dismissal withdraws it');
@@ -152,14 +152,14 @@ test('an approved-green PR with no resolved owner: the DevOps Lead stands in for
   assert.deepEqual(approvedPings(decide([tlOwns], EMPTY(), T6196)).map((a) => a.to), [TL]);
 });
 
-test('the #6234 shape (Security approved at the head, Quality holding in chat, every check green, not queued): a PING to the owner and the TL, never an action (derived from the #6196 fixture: a recorded #6234 replay was not captured)', async () => {
+test('the #6234 shape (Security approved at the head, Quality holding in chat, every check green, not queued): a PING to the owner, never an action (derived from the #6196 fixture: a recorded #6234 replay was not captured)', async () => {
   const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   const head = base.meta.headSha;
   const it = structuredClone(base);
   it.facts.roleReview.reviews = [{ state: 'APPROVED', commitId: head, login: 'ai-triad-reviewer-jpsnover[bot]', submittedAt: '2026-12-07T04:46:28Z', body: 'Approved (Security): read the diff' }];
   assert.equal(it.blocker.class, 'approved-not-armed');
   const r = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to, a.template]), [['ping', false, 'owner-id', 'ping-approved'], ['ping', false, TL, 'ping-approved']]);
+  assert.deepEqual(r.actions.map((a) => [a.action, a.acting, a.to, a.template]), [['ping', false, 'owner-id', 'ping-approved']]);
   assert.ok(!r.actions.some((a) => a.action === 'enqueue' || a.acting), 'it must NOT be an action: a hold kept in chat is invisible to the doctor');
   assert.match(TEMPLATES['ping-approved'](r.actions[0]), /approved, green, not queued at head/);
 });
@@ -204,15 +204,18 @@ test('merge-conflict and changes-requested ping the owner; a gate or unknown cla
 test('idempotence: the approved-green ping is once per head and per recipient; a new head is a new episode (the #6234 shape: approved at the head, held for another reviewer)', async () => {
   const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
   const first = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
-  assert.equal(approvedPings(first).length, 2);
+  assert.equal(approvedPings(first).length, 1);
   const ledger = recordResults(EMPTY(), { done: first.actions }, T6196);
   assert.deepEqual(decide([it], ledger, T6196 + 1800000, { actClasses: ACT_ALL }).actions, [], 'not repeated at the same head, 30 minutes later');
   assert.deepEqual(decide([it], ledger, T6196 + 20 * 3600000, { actClasses: ACT_ALL }).actions.filter((a) => a.template === 'ping-approved'), [], 'not repeated 20 hours later either');
-  const onlyOwner = recordResults(EMPTY(), { done: first.actions.filter((a) => a.to === 'owner-id') }, T6196);
-  assert.deepEqual(approvedPings(decide([it], onlyOwner, T6196)).map((a) => a.to), [TL], 'a recipient whose ping failed is retried alone');
+  const fb = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'owner-id', why: 'no owner found: nothing cites a ticket', fallback: true } });
+  const pair = decide([fb], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(approvedPings(pair).map((a) => a.to), ['owner-id', TL], 'a FALLBACK owner: the Tech Lead gets a copy at once');
+  const onlyOwner = recordResults(EMPTY(), { done: pair.actions.filter((a) => a.to === 'owner-id') }, T6196);
+  assert.deepEqual(approvedPings(decide([fb], onlyOwner, T6196)).map((a) => a.to), [TL], 'a recipient whose ping failed is retried alone');
   const moved = structuredClone(it); moved.meta.headSha = 'b'.repeat(40); moved.facts.roleReview.headSha = moved.meta.headSha;
   moved.facts.roleReview.reviews = moved.facts.roleReview.reviews.map((r) => ({ ...r, commitId: moved.meta.headSha }));
-  assert.equal(approvedPings(decide([moved], ledger, T6196, { actClasses: ACT_ALL })).length, 2, 'a new head is a new key');
+  assert.equal(approvedPings(decide([moved], ledger, T6196, { actClasses: ACT_ALL })).length, 1, 'a new head is a new key');
   assert.ok(approvedPings(decide([moved], ledger, T6196)).every((a) => a.head === moved.meta.headSha));
 });
 
@@ -336,7 +339,7 @@ test('runner: the default is a DRY RUN: nothing is written, sent or commented; t
     assert.equal(code, 0);
     assert.deepEqual(s.writes, []); assert.deepEqual(s.pings, []);
     assert.ok(s.lines.some((l) => /WOULD ping owner-id \(ping-approved\): #6196/.test(l)), s.lines.join('\n'));
-    assert.ok(s.lines.some((l) => new RegExp(`WOULD ping ${TL} \\(ping-approved\\): #6196`).test(l)));
+    assert.ok(!s.lines.some((l) => new RegExp(`WOULD ping ${TL} \\(ping-approved\\)`).test(l)), 'the Tech Lead gets no copy when the owner was resolved');
     assert.ok(!s.lines.some((l) => /enqueue/i.test(l.replace(/ignored|no longer/g, ''))), 'no line mentions an enqueue');
     assert.ok(fs.existsSync(t.log));
     assert.ok(/tokens=\[reads=app comment=app rerun=user\]/.test(fs.readFileSync(t.log, 'utf8')), 'the summary line names the token per kind (no enqueue token)');
@@ -344,7 +347,7 @@ test('runner: the default is a DRY RUN: nothing is written, sent or commented; t
   } finally { t.done(); }
 });
 
-test('runner: approved, green, not queued (#6234 shape): with --send-pings it PINGS the owner and the TL once per head; --act-classes=enqueue is ignored with a WARN and changes nothing; no writer call is ever made', async () => {
+test('runner: approved, green, not queued (#6234 shape): with --send-pings it PINGS the owner once per head; --act-classes=enqueue is ignored with a WARN and changes nothing; no writer call is ever made', async () => {
   const t = tmpEnv(); let s = spy();
   try {
     const parsed = parseArgs(['--act-classes=enqueue,rerun']);
@@ -353,7 +356,7 @@ test('runner: approved, green, not queued (#6234 shape): with --send-pings it PI
     const code = await run(base(t, { actClasses: parsed.o.actClasses, ignoredActClasses: parsed.o.ignoredActClasses, sendPings: true }), deps(s, { facts: await facts6196() }));
     assert.equal(code, 0);
     assert.deepEqual(s.writes, [], 'the doctor never enqueues and never comments on this class');
-    assert.deepEqual(s.pings.map((p) => p.to).sort(), ['owner-id', TL].sort());
+    assert.deepEqual(s.pings.map((p) => p.to), ['owner-id']);
     for (const p of s.pings) { assert.match(p.body, /^PR doctor \(automated, t\/1611\): #6196 is approved, green, not queued at head `/); assert.match(p.body, /the doctor never enqueues/); }
     assert.ok(s.lines.some((l) => /WARN: --act-classes=enqueue is ignored: enqueue is no longer an acting class/.test(l)));
     s = spy();
@@ -543,7 +546,7 @@ test('t/1503 (1): --dry-run overrides --send-pings: nothing is sent or written, 
   } finally { t.done(); }
 });
 
-test('t/1503 (2) / t/1611: the sweep wires gateFile from the PR files: a gate-file PR is pinged to the owner and the TL with the TL-review note; without a gate file the same PR gets the plain ping; no enqueue either way', async () => {
+test('t/1503 (2) / t/1611: the sweep wires gateFile from the PR files: a gate-file PR is pinged to the owner with the TL-review note; without a gate file the same PR gets the plain ping; no enqueue either way', async () => {
   const gatePath = '.github/workflows/ci.yml';
   const { isGateFile } = await import('./gate-file-change.mjs');
   assert.equal(isGateFile(gatePath), true, 'the path used is a real gate file');
@@ -557,13 +560,13 @@ test('t/1503 (2) / t/1611: the sweep wires gateFile from the PR files: a gate-fi
   try {
     await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await mkFacts([gatePath, 'README.md']) }));
     assert.deepEqual(s.writes, [], 'nothing is enqueued or commented');
-    assert.deepEqual(s.pings.map((p) => p.to).sort(), ['owner-id', TL].sort());
+    assert.deepEqual(s.pings.map((p) => p.to), ['owner-id']);
     assert.ok(s.pings.every((p) => /gate file, so it also needs the TL or Security gate-change review/.test(p.body)));
     s = spy();
     fs.rmSync(t.ledger);   // a fresh ledger: the same head would otherwise be 'already pinged'
     await run(base(t, { actClasses: new Set(['rerun']), sendPings: true, initLedger: true }), deps(s, { facts: await mkFacts(['README.md']) }));
     assert.deepEqual(s.writes, []);
-    assert.equal(s.pings.length, 2, 'the failing arm: the same PR without a gate file gets the plain ping');
+    assert.equal(s.pings.length, 1, 'the failing arm: the same PR without a gate file gets the plain ping');
     assert.ok(s.pings.every((p) => !/gate file/.test(p.body)));
   } finally { t.done(); }
 });
@@ -638,7 +641,7 @@ test('t/1611#4: a gate-file PR whose gate-change review (TL or Security, reviewe
   // #6359 shape: TL review at head, Quality not yet approved -> the Quality approval is what the doctor reads; the gate note disappears
   const withTl = withReview([rev('Quality', head), rev('Tech Lead', head)]);
   assert.equal(withTl.gateReview.has, true);
-  const t1 = texts(withTl); assert.equal(t1.length, 2);
+  const t1 = texts(withTl); assert.equal(t1.length, 1);
   for (const t of t1) { assert.doesNotMatch(t, /gate file/); assert.doesNotMatch(t, /SLA/); }
   // no gate review: the note is there, and still no SLA words
   const none = withReview([rev('Quality', head)]);
@@ -670,7 +673,7 @@ test('t/1611#4: the sweep reads the gate-change review at the current head from 
     const t = tmpEnv(); const s = spy();
     try {
       await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await mkFacts(tlHead) }));
-      assert.equal(s.pings.length, 2);
+      assert.equal(s.pings.length, 1);
       assert.ok(s.pings.every((p) => /gate file/.test(p.body) === note && !/SLA/.test(p.body)), JSON.stringify(s.pings.map((p) => p.body)));
     } finally { t.done(); }
   }
@@ -700,11 +703,11 @@ test('t/1611#2: Security approves at T, Quality comments "holding" at T+10 min a
   const approval = { state: 'APPROVED', commitId: head, login: APP, submittedAt: T, body: 'Approved (Security): ok' };
   const comment = (min, body, login = APP, extra = {}) => ({ login, body, createdAt: at(min), updatedAt: at(min), ...extra });
   const pings = (it) => approvedPings(decide([it], EMPTY(), T6196, { actClasses: ACT_ALL })).length;
-  assert.equal(pings(withFacts([approval], [])), 2, 'control: an approval with nothing after it pings');
+  assert.equal(pings(withFacts([approval], [])), 1, 'control: an approval with nothing after it pings');
   assert.equal(pings(withFacts([approval], [comment(10, 'Quality: holding, do not enqueue yet')])), 0, 'the fixture: a reviewer comment 10 min after the approval');
-  assert.equal(pings(withFacts([approval], [comment(-10, 'Quality: holding')])), 2, 'a comment OLDER than the approval does not cancel');
-  assert.equal(pings(withFacts([approval], [comment(0, 'Quality: holding')])), 2, 'a comment at the same instant is not newer');
-  assert.equal(pings(withFacts([approval], [comment(10, 'pushed the fix', 'the-author')])), 2, 'the sweep passes the PR author through: the author\'s own newer comment does not contest');
+  assert.equal(pings(withFacts([approval], [comment(-10, 'Quality: holding')])), 1, 'a comment OLDER than the approval does not cancel');
+  assert.equal(pings(withFacts([approval], [comment(0, 'Quality: holding')])), 1, 'a comment at the same instant is not newer');
+  assert.equal(pings(withFacts([approval], [comment(10, 'pushed the fix', 'the-author')])), 1, 'the sweep passes the PR author through: the author\'s own newer comment does not contest');
   assert.equal(pings(withFacts([approval], [comment(-30, 'old', APP, { updatedAt: at(10) })])), 0, 'an EDITED comment counts at its edit time');
   const r = decide([withFacts([approval], [comment(10, 'holding')])], EMPTY(), T6196, { actClasses: ACT_ALL });
   assert.ok(r.skipped.some((x) => /contested after the approval \(comment by ai-triad-reviewer/.test(x.reason)), JSON.stringify(r.skipped));
@@ -734,4 +737,103 @@ test('t/1611#2: what does NOT contest: the PR author\'s own comments, other bots
   assert.equal(contested([rv('CHANGES_REQUESTED', 'other-reviewer', 'x', 'f'.repeat(40))], []), false, 'a change request at an OLDER head is not about this head');
   assert.equal(contested([rv('CHANGES_REQUESTED', 'other-reviewer', 'x', head, '2026-12-07T04:00:00Z')], []), false, 'a change request older than the approval');
   assert.equal(contestedAfterApproval({ reviews: [], comments: cm(APP, 'holding'), headSha: head, reviewerAppLogin: APP, authorLogin: 'a' }).contested, false, 'no approval at the head: not this rule (the no-approval ping handles it)');
+});
+
+// ---------------- t/1673 (TL ruling t/1495#16): the ready ping goes to the resolved OWNER only; the TL on fallback or after 6 h unqueued; every ping says why that owner ----------------
+
+test('t/1673: the owner only, with a why line: a train owner, a ticket assignee; no Tech Lead copy', async () => {
+  for (const [owner, why] of [
+    [{ to: 'owner-id', why: 'train owner for train/devops-* (t/567)', fallback: false }, 'train owner for train/devops-* (t/567)'],
+    [{ to: 'owner-id', why: 'title/branch cites t/1657', fallback: false }, 'title/branch cites t/1657'],
+    [{ to: 'owner-id', why: 'owns 3/4 changed files', fallback: false }, 'owns 3/4 changed files'],
+  ]) {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner });
+    const pings = approvedPings(decide([it], EMPTY(), T6196, { actClasses: ACT_ALL }));
+    assert.deepEqual(pings.map((a) => a.to), ['owner-id'], why);
+    const text = TEMPLATES['ping-approved'](pings[0]);
+    assert.ok(text.endsWith(` Why this owner: ${why}.`), text);
+    assert.doesNotMatch(text, /FALLBACK/);
+  }
+});
+
+test('t/1673: a FALLBACK owner: the Tech Lead gets a copy AT ONCE and both pings say FALLBACK and why; no owner at all is a fallback too', async () => {
+  const fb = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: LEAD, why: 'no owner found: the title/branch cites no ticket; no majority owner of the changed files', fallback: true } });
+  const pings = approvedPings(decide([fb], EMPTY(), T6196, { actClasses: ACT_ALL }));
+  assert.deepEqual(pings.map((a) => a.to), [LEAD, TL]);
+  for (const a of pings) assert.match(TEMPLATES['ping-approved'](a), / Why this owner: FALLBACK: no owner found: the title\/branch cites no ticket/);
+  const none = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: undefined });
+  const p2 = approvedPings(decide([none], EMPTY(), T6196, { actClasses: ACT_ALL }));
+  assert.deepEqual(p2.map((a) => a.to), [LEAD, TL]);
+  assert.match(TEMPLATES['ping-approved'](p2[0]), /Why this owner: FALLBACK: no owner was resolved/);
+  assert.equal(ownerWhyOf({ why: 'x', fallback: false }), 'x');
+  assert.equal(ownerWhyOf({ why: 'x', fallback: true }), 'FALLBACK: x');
+});
+
+test('t/1673: every owner-directed ping carries the why line (owner, lead, TL escalation); a reviewer ping does not (it is not about an owner)', async () => {
+  const owner = { to: 'owner-id', why: 'ticket assignee t/9', fallback: false };
+  const conflict = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner });
+  conflict.blocker = { ...conflict.blocker, class: 'merge-conflict' }; conflict.facts.isConflicting = true;
+  const c = decide([conflict], EMPTY(), T6196).actions.find((a) => a.template === 'ping-owner');
+  assert.ok(c, 'a merge-conflict ping is built');
+  assert.match(TEMPLATES['ping-owner'](c), / Why this owner: ticket assignee t\/9\.$/);
+  assert.match(TEMPLATES['ping-lead']({ pr: 1, sha7: 'abcdef1', class: 'x', need: 'n', ownerWhy: 'why-text' }), / Why this owner: why-text\.$/);
+  assert.match(TEMPLATES['ping-tl']({ pr: 1, sha7: 'abcdef1', class: 'x', need: 'n', ownerWhy: 'why-text' }), / Why this owner: why-text\.$/);
+  assert.doesNotMatch(TEMPLATES['ping-reviewer']({ pr: 1, sha7: 'abcdef1', need: 'n', ownerWhy: 'why-text' }), /Why this owner/);
+  assert.doesNotMatch(TEMPLATES['ping-approved']({ pr: 1, sha7: 'abcdef1', need: '' }), /Why this owner/, 'no why recorded: no line');
+});
+
+test('t/1673: the Tech Lead copy after 6 h unqueued: once per head, through the class (f) escalation; a PR queued before 6 h gets none', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'owner-id', why: 'train owner for train/devops-* (t/567)', fallback: false } });
+  const first = decide([it], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.deepEqual(first.actions.map((a) => a.to), ['owner-id'], 'at first: the owner only');
+  const ledger = recordResults(EMPTY(), { done: first.actions, seen: episodesToSee([it]) }, T6196);
+  assert.deepEqual(decide([it], ledger, T6196 + 5 * 3600000, { actClasses: ACT_ALL }).actions, [], 'before 6 h: nothing, and no TL copy');
+  const later = decide([it], ledger, T6196 + 7 * 3600000, { actClasses: ACT_ALL });
+  assert.deepEqual(later.actions.map((a) => [a.to, a.template]), [[TL, 'ping-tl']], 'after 6 h unqueued: the TL copy');
+  assert.match(TEMPLATES['ping-tl'](later.actions[0]), / Why this owner: train owner for train\/devops-\* \(t\/567\)\.$/);
+  const l2 = recordResults(ledger, { done: later.actions }, T6196 + 7 * 3600000);
+  assert.deepEqual(decide([it], l2, T6196 + 9 * 3600000, { actClasses: ACT_ALL }).actions, [], 'once per head');
+  const queued = structuredClone(it); queued.blocker = null;   // armed and queued before 6 h: the classifier no longer raises the class
+  assert.deepEqual(decide([queued], ledger, T6196 + 7 * 3600000, { actClasses: ACT_ALL }).actions, [], 'a PR that is queued gets no TL copy');
+});
+
+test('t/1673: the valve takes a PAIR (the fallback owner + TL copy) whole or not at all, and counts a single ready ping as one action', () => {
+  const at = Date.parse('2026-12-07T10:00:00Z');
+  const single = (i) => ({ pr: i, action: 'ping' });
+  const pair = (i) => [{ pr: i, action: 'ping', group: `${i}@x:ready` }, { pr: i, action: 'ping', group: `${i}@x:ready` }];
+  const v = applyValve([single(1), single(2), single(3), single(4), ...pair(5), single(6)], EMPTY(), at);
+  assert.deepEqual(v.run.map((a) => a.pr), [1, 2, 3, 4, 6], 'the pair does not fit the 5th slot: neither of it goes; the next single still does');
+  assert.deepEqual(v.dropped.map((a) => a.pr), [5, 5]);
+  assert.match(v.hit, /per run/);
+  const w = applyValve([...pair(1), single(2), single(3), single(4)], EMPTY(), at);
+  assert.deepEqual(w.run.map((a) => a.pr), [1, 1, 2, 3, 4], 'a pair that fits goes together');
+  const day = applyValve([...pair(1), single(2)], { ...EMPTY(), days: { '2026-12-07': 19 } }, at);
+  assert.deepEqual(day.run.map((a) => a.pr), [2], 'one slot left in the day: the pair is dropped whole, and the later single takes the slot');
+});
+
+test('t/1673: the runner passes the resolved owner\'s reason and fallback through: a fallback owner pings the owner AND the TL, each with the why line', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    await run(base(t, { actClasses: new Set(['rerun']), sendPings: true }), deps(s, { facts: await facts6196(), ownerOf: async () => ({ to: 'owner-id', why: 'no owner found: test', fallback: true }) }));
+    assert.deepEqual(s.pings.map((p) => p.to).sort(), ['owner-id', TL].sort());
+    assert.ok(s.pings.every((p) => / Why this owner: FALLBACK: no owner found: test\./.test(p.body)), JSON.stringify(s.pings.map((p) => p.body)));
+  } finally { t.done(); }
+});
+
+test('t/1673: decideActions tags a fallback pair with one shared group and a lone owner ping with none; a pair that fits EXACTLY goes together', async () => {
+  const fb = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: LEAD, why: 'no owner found: test', fallback: true } });
+  const pair = approvedPings(decide([fb], EMPTY(), T6196, { actClasses: ACT_ALL }));
+  assert.equal(pair.length, 2);
+  assert.ok(pair[0].group && pair[0].group === pair[1].group, 'both members share a group id');
+  assert.match(pair[0].group, /^6196@[0-9a-f]{9}:ready$/);
+  const one = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'owner-id', why: 'train owner', fallback: false } });
+  const lone = approvedPings(decide([one], EMPTY(), T6196, { actClasses: ACT_ALL }));
+  assert.equal(lone.length, 1); assert.equal(lone[0].group, undefined, 'a lone ping is not grouped');
+  // through the valve: the same pair, straight from decideActions, is kept whole
+  const singles = [1, 2, 3].map((i) => ({ pr: 100 + i, action: 'ping' }));
+  const exact = applyValve([...singles, ...pair], EMPTY(), Date.parse('2026-12-07T10:00:00Z'));
+  assert.equal(exact.run.length, 5, 'three singles and a pair fill the 5 slots EXACTLY: the pair goes');
+  const over = applyValve([...singles, { pr: 104, action: 'ping' }, ...pair], EMPTY(), Date.parse('2026-12-07T10:00:00Z'));
+  assert.deepEqual(over.run.map((a) => a.pr), [101, 102, 103, 104], 'one slot short: the pair stays together, so neither goes');
+  assert.equal(over.dropped.length, 2);
 });
