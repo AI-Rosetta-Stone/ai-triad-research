@@ -6,12 +6,15 @@
 // Desktop opens through the scheme-checked bridge openExternal, never a renderer navigation; the web build is a plain
 // <a target="_blank" rel="noopener noreferrer"> (the web bridge's openExternal has no noopener).
 
-import { api, isElectronMode } from '@bridge';
 import { moreInfoRef } from '@lib/entities/externalRefs';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import './EntityMoreInfo.css';
 
 const LABEL_MAX = 28;
+
+// Same test as @bridge's isElectronMode(). @bridge is not imported statically here: this component renders inside DebateTerm, which
+// keeps the whole bridge out of every file that renders a Term (see DebateTerm.tsx), so the bridge loads on first click only.
+const isDesktop = (): boolean => typeof window !== 'undefined' && 'electronAPI' in window;
 
 export const PROVENANCE_LABEL = { 'ai-drafted': 'AI-drafted', 'human-edited': 'Human-edited', 'human-authored': 'Human-authored' } as const;
 export const PROVENANCE_TITLE = {
@@ -29,7 +32,7 @@ export function EntityMoreInfo({ entity }: { entity: { external_refs?: unknown }
     getGlobalRecorder()?.record({ type: 'system.error', component: 'entity-more-info', level: 'warn', message: 'More info url did not parse after moreInfoRef accepted it', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
   }
   const shown = ref.label.length > LABEL_MAX ? `${ref.label.slice(0, LABEL_MAX - 1)}…` : ref.label;
-  const desktop = isElectronMode();
+  const desktop = isDesktop();
   const name = `More info: ${ref.label}, ${desktop ? 'opens in your browser' : 'opens in a new tab'}`;
   const text = <>More info: {shown} <span aria-hidden="true">↗</span></>;
   const title = host ? `Opens ${host}` : undefined;
@@ -45,7 +48,7 @@ export function EntityMoreInfo({ entity }: { entity: { external_refs?: unknown }
       aria-label={name}
       title={title}
       onClick={() => {
-        void api.openExternal(ref.url).catch((err: unknown) => {
+        void import('@bridge').then(({ api }) => api.openExternal(ref.url)).catch((err: unknown) => {
           getGlobalRecorder()?.record({
             type: 'system.error', component: 'entity-more-info', level: 'error',
             message: 'Failed to open the entity More info link',

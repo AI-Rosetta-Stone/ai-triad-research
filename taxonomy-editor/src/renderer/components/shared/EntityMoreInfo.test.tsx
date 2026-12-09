@@ -12,8 +12,8 @@ const record = vi.fn();
 let desktop = false;
 vi.mock('@bridge', () => ({
   api: { openExternal: (u: string) => openExternal(u), getEntity: vi.fn() },
-  isElectronMode: () => desktop,
 }));
+const setDesktop = (on: boolean) => { desktop = on; if (on) (window as unknown as { electronAPI?: object }).electronAPI = {}; else delete (window as unknown as { electronAPI?: object }).electronAPI; };
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
 import { EntityMoreInfo, AiDraftNote } from './EntityMoreInfo';
@@ -21,7 +21,7 @@ import { EntityDetail } from './EntityDetail';
 
 const WIKI = { label: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/NIST' };
 
-beforeEach(() => { cleanup(); openExternal.mockReset(); record.mockReset(); desktop = false; });
+beforeEach(() => { cleanup(); openExternal.mockReset(); record.mockReset(); setDesktop(false); });
 
 describe('EntityMoreInfo', () => {
   it('renders nothing with no refs, an empty list, or only unsafe urls', () => {
@@ -43,18 +43,18 @@ describe('EntityMoreInfo', () => {
     expect(openExternal).not.toHaveBeenCalled();
   });
 
-  it('desktop: a button that calls the bridge with the exact url, never a navigation', () => {
-    desktop = true;
+  it('desktop: a button that calls the bridge with the exact url, never a navigation', async () => {
+    setDesktop(true);
     render(<EntityMoreInfo entity={{ external_refs: [WIKI] }} />);
     expect(screen.queryByRole('link')).toBeNull();
     openExternal.mockResolvedValue(undefined);
     fireEvent.click(screen.getByRole('button', { name: 'More info: Wikipedia, opens in your browser' }));
-    expect(openExternal).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(openExternal).toHaveBeenCalledTimes(1));
     expect(openExternal).toHaveBeenCalledWith(WIKI.url);
   });
 
   it('desktop: a failing open is recorded, not thrown', async () => {
-    desktop = true;
+    setDesktop(true);
     openExternal.mockRejectedValue(new Error('denied'));
     render(<EntityMoreInfo entity={{ external_refs: [WIKI] }} />);
     fireEvent.click(screen.getByRole('button'));
