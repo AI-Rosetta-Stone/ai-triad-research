@@ -169,7 +169,7 @@ test('t/1656: nearest ancestor wins (nested config), the repo root itself is nev
     assert.equal(nearestEslintPackage(r, 'a/x/y.ts'), 'a');
     assert.equal(nearestEslintPackage(r, 'top/z.ts'), null, 'a config at the repo root does not count');
     assert.equal(nearestEslintPackage(r, 'z.ts'), null);
-    for (const n of ['eslint.config.cjs', 'eslint.config.ts']) { put(`q/${n}`, ''); assert.equal(nearestEslintPackage(r, 'q/k/m.ts'), 'q', n); }
+    for (const n of ['eslint.config.mjs', 'eslint.config.js', 'eslint.config.cjs', 'eslint.config.ts']) { put(`q-${n}/${n}`, ''); assert.equal(nearestEslintPackage(r, `q-${n}/k/m.ts`), `q-${n}`, n); }
     assert.equal(lintCommandFor('a/b/c/d.ts', null, r, () => { throw new Error('no WARN'); }), 'cd a/b && pnpm exec eslint --no-warn-ignored c/d.ts');
     const warns = [];
     assert.equal(lintCommandFor('top/z.ts', null, r, (m) => warns.push(m)), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ../top/z.ts');
