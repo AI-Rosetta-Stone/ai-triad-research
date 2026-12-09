@@ -152,7 +152,7 @@ function Wait-ReleaseRun {
             }
         }
 
-        # t/1549: a run or job 'waiting' may be waiting for a PERSON (the PI's environment approval, D-75), which is not an S1 stall.
+        # t/1549: a run or job 'waiting' may be waiting for a PERSON (an environment's required reviewer: the PI for 'production' until D-92, D-75), which is not an S1 stall.
         # While an environment review is pending: say so, keep the stall clock and the hard budget out of it, and run a separate approval clock.
         # An unreadable pending_deployments is today's behaviour plus a WARN (fail closed).
         $apv = $null

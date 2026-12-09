@@ -24,8 +24,8 @@ function Deploy-TaxEditorRelease {
         - A refused gate is final. -Force suppresses confirmation prompts only; it never bypasses a gate.
         - Each workflow is dispatched once. An existing run for the same SHA is adopted, a dispatch is
           recorded in the state file before it is sent, and -Resume re-attaches instead of re-dispatching.
-        - Production needs the PI's go on the exact SHA: an interactive confirmation, or -Confirm:$false
-          with -ApprovedBy in a non-interactive host.
+        - Production needs the TL's go (PI delegation D-92) on the exact SHA: an interactive confirmation, or -Confirm:$false
+          with -ApprovedBy in a non-interactive host. (D-92: prod deploys are auto-approved in GitHub; the per-release go moved from the PI to the TL.)
         - It never cancels a production run. Hung CI and builds (idempotent) are cancelled and re-run at
           most twice; a hung staging deploy only before its traffic steps, once.
 
@@ -45,19 +45,19 @@ function Deploy-TaxEditorRelease {
     .PARAMETER Target
         Staging (default; stop once staging is verified) or Production.
     .PARAMETER ApprovedBy
-        Who gave the production go on this SHA. Required with -Confirm:$false; recorded in the run log.
+        Who gave the production go on this SHA: the TL (PI delegation D-92), or whoever the TL named. Required with -Confirm:$false; recorded in the run log. Not validated against any name.
     .PARAMETER Ticket
         A ticket key (t/N). The final report is written as a ticket-comment file to post there.
     .PARAMETER Go
-        Production only. The PI's go, as a reference that records it (a ticket comment or ping, for example
+        Production only. The TL's go (PI delegation D-92), as a reference that records it (a ticket comment or ping, for example
         't/946#9') followed by the exact 40-character SHA being deployed. The text must START with t/N#M and
         contain the lower-case SHA; a go that names another SHA, an abbreviated SHA, no SHA or does not start with
-        t/N#M is refused, so the go that is recorded ties the deploy to the PI's go on that SHA. A go is per
+        t/N#M is refused, so the go that is recorded ties the deploy to the go given on that SHA. A go is per
         deploy: it is sent to deploy-azure.yml as go_ref (t/949: the workflow refuses a production dispatch whose
         go_ref is empty or does not follow the same rule, and writes it to the run summary), recorded in the
         result and the report, and never persisted.
         -Go is a RECORD, not an authorisation: the cmdlet and the workflow check that the text names this SHA, and
-        cannot check that the PI really gave the go or who is calling it.
+        cannot check that the TL really gave the go or who is calling it.
     .PARAMETER VerdictPath
         Overrides where the what-if verdict is read from. Default:
         <LocalApplicationData>/AITriad/deploy-verdicts/whatif-<sha>.json (DeployAzure's contract v1, t/947).
@@ -280,8 +280,8 @@ function Deploy-TaxEditorRelease {
         }
         $Target = $ctx.Target
         if ($Target -eq 'Production' -and -not $ctx.Sha) {
-            throw (New-ReleaseStop -Ctx $ctx -Class Precondition -Goal 'Release to production' -Problem 'Production needs an explicit -Sha: the PI''s go is on an exact commit.' `
-                    -NextSteps @('Pass -Sha <40-character SHA that the PI approved>'))
+            throw (New-ReleaseStop -Ctx $ctx -Class Precondition -Goal 'Release to production' -Problem 'Production needs an explicit -Sha: the go is given on an exact commit.' `
+                    -NextSteps @('Pass -Sha <40-character SHA that the go was given for>'))
         }
 
         $hasPrs = [bool]$WaitForPullRequest -and -not ($Resume -and $ctx.State['sha'])

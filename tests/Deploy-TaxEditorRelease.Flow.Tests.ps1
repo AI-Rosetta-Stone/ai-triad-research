@@ -988,6 +988,57 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
             $global:RelFake.ShouldContinue = $false
             InModuleScope AITriad { { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha" -Force } | Should -Throw '*declined*' }
         }
+        # t/1722 (D-92): the production go is the TL's now; the wording says so and NO check changed.
+        It 't/1722: the non-interactive refusal and its next step name the TL''s go (PI delegation D-92), and still ask for -Confirm:$false with -ApprovedBy' {
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
+            InModuleScope AITriad {
+                $script:TestCtx.BoundConfirm = $null
+                $e = try { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha"; $null } catch { $_ }
+                $e | Should -Not -BeNullOrEmpty -Because 'the call must be refused'
+                $e.Exception.Message | Should -BeLike "*the TL's go (PI delegation D-92) on the exact SHA*"
+                $e.Exception.Message | Should -BeLike '*-Confirm:$false together with -ApprovedBy*'
+                $e.Exception.Message | Should -Not -BeLike "*the PI's go*"
+            }
+        }
+        It 't/1722: -Confirm:$false without -ApprovedBy is refused and says who the name is for: whoever gave the go, the TL (PI delegation D-92)' {
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $true }
+            InModuleScope AITriad {
+                $script:TestCtx.BoundConfirm = $false
+                $e = try { Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -GoRef "t/946#9 sha $global:RelSha"; $null } catch { $_ }
+                $e | Should -Not -BeNullOrEmpty -Because 'the call must be refused'
+                $e.Exception.Message | Should -BeLike '*-ApprovedBy <name of whoever gave the go: the TL (PI delegation D-92)>*'
+            }
+        }
+        It 't/1722: -ApprovedBy is NOT validated against any name: the TL, the PI and an arbitrary name are all recorded as given (the check is that a name is given)' {
+            Mock Test-ReleaseInteractiveHost -ModuleName AITriad { $false }
+            InModuleScope AITriad {
+                $script:TestCtx.BoundConfirm = $false
+                foreach ($who in 'Tech Lead', 'PI', 'someone else') {
+                    $g = Confirm-ReleaseProductionGo -Ctx $script:TestCtx -Sha $global:RelSha -ProdSha $global:RelOld -ApprovedBy $who -GoRef "t/946#9 sha $global:RelSha"
+                    $g.ApprovedBy | Should -Be $who
+                }
+            }
+        }
+        It 't/1722: the go ref is still a RECORD that must name the SHA and start with t/N#M: a missing one, one with no SHA, another SHA, and text not starting with t/N#M are each refused, and the next step names the TL''s go' {
+            InModuleScope AITriad {
+                $bad = @($null, 't/946#9 no sha here', "t/946#9 sha $('b' * 40)", "go sha $global:RelSha", "sha $global:RelSha t/946#9")
+                foreach ($g in $bad) {
+                    $e = try { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $g; $null } catch { $_ }
+                    $e | Should -Not -BeNullOrEmpty -Because "the go '$g' must be refused"
+                    $e.Exception.Message | Should -BeLike "*Get the TL's go (PI delegation D-92) on this exact SHA*"
+                }
+                { Test-ReleaseGoRef -Ctx $script:TestCtx -Sha $global:RelSha -GoRef "t/946#9 sha $global:RelSha" } | Should -Not -Throw
+            }
+        }
+        It 't/1722: no production go text in the cmdlet help or the stop messages still says the PI gives the go' {
+            $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+            foreach ($rel in 'scripts/AITriad/Private/TaxEditorRelease/Release.Production.ps1', 'scripts/AITriad/Public/Deploy-TaxEditorRelease.ps1') {
+                $text = Get-Content -Raw -LiteralPath (Join-Path $root $rel)
+                $text | Should -Not -Match "the PI(''|')s go" -Because "$rel must say the TL's go (PI delegation D-92)"
+                $text | Should -Not -Match 'the PI who gave the go' -Because $rel
+                $text | Should -Match 'PI delegation D-92' -Because $rel
+            }
+        }
     }
 
     Context 'Gates (PI: slimmed t/948)' {
