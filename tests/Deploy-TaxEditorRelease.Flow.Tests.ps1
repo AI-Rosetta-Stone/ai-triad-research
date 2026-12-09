@@ -73,6 +73,8 @@ BeforeAll {
             '^gh --version' { return (New-RelOut -Out 'gh version 2.92.0 (2026-04-28)') }
             '^git --version' { return (New-RelOut -Out 'git version 2.50.0') }
             '^git -C \S+ fetch origin main' { return (New-RelOut -Exit $W.ToolingFetchExit -Err $(if ($W.ToolingFetchExit) { 'fatal: unable to access' } else { '' })) }
+            '^git -C \S+ fetch origin [0-9a-f]{40} [0-9a-f]{40} --quiet' { if ($null -ne $W.LocalDiffFiles -and -not $W.LocalFetchFails) { return (New-RelOut) } return (New-RelOut -Exit 128 -Err 'fatal: unable to access') }   # t/1687: the local-git listing of a compare the API capped; unset = it fails, so the safety checks fail closed
+            '^git -C \S+ diff --name-only --no-renames [0-9a-f]{40} [0-9a-f]{40}$' { if ($null -ne $W.LocalDiffFiles) { return (New-RelOut -Out ((@($W.LocalDiffFiles)) -join "`n")) } return (New-RelOut -Exit 128 -Err 'fatal: bad revision') }
             '^git -C \S+ rev-parse HEAD$' { return (New-RelOut -Out $W.ToolingHead) }
             '^git -C \S+ rev-parse origin/main$' { return (New-RelOut -Out $W.ToolingTip) }
             '^git -C \S+ status --porcelain$' { return (New-RelOut -Out $W.ToolingDirty) }
@@ -166,7 +168,7 @@ BeforeAll {
             Revisions = @(@{ name = 'taxonomy-editor--deploy-76cbe5f-1'; properties = @{ trafficWeight = 100; active = $true; runningState = 'Running'; provisioningState = 'Provisioned'; createdTime = '2026-11-30T00:00:00Z' } })
             AzExpiry = [datetime]::new(2026, 12, 1, 15, 0, 0)
             ShouldProcess = $true; ShouldContinue = $true; Sleeps = 0
-            ToolingHead = ('c' * 40); ToolingTip = ('c' * 40); ToolingDirty = ''; ToolingFetchExit = 0; VerdictInRepo = $false
+            ToolingHead = ('c' * 40); ToolingTip = ('c' * 40); ToolingDirty = ''; ToolingFetchExit = 0; VerdictInRepo = $false; LocalDiffFiles = $null; LocalFetchFails = $false
         }
     }
     function global:New-RelCmdlet {
@@ -810,6 +812,38 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0].JudgedSha | Should -Be $global:RelAnc
             }
         }
+        It 't/1687: a compare capped at 300 files that local git completed is still a docs-only walk (C3 resolves the ancestor)' {
+            $anc = ('f2' * 20)
+            $global:RelFake.LocalDiffFiles = @(1..420 | ForEach-Object { "docs/page$_.md" })
+            $global:RelAnc = $anc
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelSha }, @{ sha = $global:RelAnc }) } })
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(1..300 | ForEach-Object { @{ filename = "docs/page$_.md" } }); commits = @() } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelAnc) { New-RelApi -Body @{ workflow_runs = @(@{ id = 730; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } else { New-RelApi -Body @{ workflow_runs = @() } } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/730/job/1' }) } } })
+            New-RelRun -Id 730 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'success' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'))
+            InModuleScope AITriad {
+                $out = @(Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha 3>&1)
+                $v = @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0]
+                $v.JudgedSha | Should -Be $global:RelAnc
+                $v.Verdict | Should -Be 'Pass'      # a None verdict also names the ancestor as JudgedSha, so the verdict is what proves the walk went on
+            }
+        }
+        It 't/1687: a compare capped at 300 files with a failed local git listing cannot prove docs-only (fail closed, Verdict None)' {
+            $anc = ('f2' * 20)
+            $global:RelFake.LocalDiffFiles = $null
+            $global:RelAnc = $anc
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelSha }, @{ sha = $global:RelAnc }) } })
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(1..300 | ForEach-Object { @{ filename = "docs/page$_.md" } }); commits = @() } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelAnc) { New-RelApi -Body @{ workflow_runs = @(@{ id = 730; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } else { New-RelApi -Body @{ workflow_runs = @() } } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/730/job/1' }) } } })
+            New-RelRun -Id 730 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'success' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'))
+            InModuleScope AITriad {
+                $out = @(Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha 3>&1)
+                $v = @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0]
+                $v.Verdict | Should -Be 'None'
+                $v.Reason | Should -Match 'lists 300 files'
+            }
+        }
         It 't/974 item 3: C3 clean arm: a tip that has its own CI run takes no fallback and prints no C3 warning' {
             $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha'; Do = { New-RelApi -Body @{ workflow_runs = @(@{ id = 731; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } })
             $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/731/job/1' }) } } })
@@ -1438,6 +1472,117 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 $no = & $script:run @{ EnvBaselineTaken = $true }
                 $no.Problem | Should -Match 'serialize canary was not confirmed'
             }
+            Context 'a compare the API capped at 300 files is listed with local git (t/1687)' {
+            BeforeEach {
+                # 300 files: exactly the API cap, none of them an infra or serialize file; the rest only local git can see
+                $global:RelCapped = @(1..300 | ForEach-Object { "docs/page$_.md" })
+                $global:RelCompare = @{ files = $global:RelCapped; ahead = 40 }
+            }
+            It 'the complete list (438 files) comes from git diff --name-only, so FilesIncomplete is false and a hidden serialize-path file is seen' {
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @(1..137 | ForEach-Object { "docs/more$_.md" }) + @('taxonomy-editor/src/main/fileIO.ts')
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeFalse
+                    $c.FilesCapped | Should -BeTrue
+                    $c.FilesSource | Should -Be 'git'
+                    @($c.Files).Count | Should -Be 438
+                    $c.FileCount | Should -Be 438
+                    @($c.Files) | Should -Contain 'taxonomy-editor/src/main/fileIO.ts'
+                }
+                ($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' diff --name-only --no-renames ' }).Count | Should -Be 1
+                ($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' fetch origin [0-9a-f]{40} [0-9a-f]{40} ' }).Count | Should -Be 1
+            }
+            It 'a guarded-function-unchanged release over the cap gets serialize-canary N/A, not both attestations' {
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('taxonomy-editor/src/main/fileIO.ts')
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha ''
+                $r = & $script:run
+                $r.Outcome | Should -Be 'Succeeded'
+                @($r.Attestations) | Should -HaveCount 1
+                $r.Attestations[0] | Should -Match '^serialize-canary: N/A, guarded functions byte-identical'
+                (@($r.Warnings) -join "`n") | Should -Not -Match 'incomplete set of files'
+            }
+            It 'a changed guarded body over the cap still requires the canary (the git list does not weaken the check)' {
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('taxonomy-editor/src/main/fileIO.ts')
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha '' "  return 2;`n"
+                $no = & $script:run
+                $no.Problem | Should -Match 'serialize canary was not confirmed'
+            }
+            It 'when the local git listing fails the API list stays incomplete and BOTH attestations are required (fail closed), with a WARN' {
+                $global:RelFake.LocalDiffFiles = $null
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeTrue
+                    $c.FilesSource | Should -Be 'api'
+                    @($c.Files).Count | Should -Be 300
+                }
+                Should -Invoke Write-ReleaseLog -ModuleName AITriad -Times 1 -Exactly -ParameterFilter { $Event -eq 'compare' -and $Warn -and $Detail -match 'local git listing failed' }
+                & $script:setSrc $global:RelOld ''
+                & $script:setSrc $global:RelSha ''
+                $no = & $script:run
+                $no.Problem | Should -Match 'env baseline was not confirmed'
+            }
+            It 'an empty git listing is not a complete list: the API list stays incomplete (fail closed)' {
+                $global:RelFake.LocalDiffFiles = @()
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeTrue
+                    $c.FilesSource | Should -Be 'api'
+                }
+            }
+            It 'a failed git fetch discards the listing even when git diff would answer (the diff may read missing commits)' {
+                $global:RelFake.LocalDiffFiles = @($global:RelCapped) + @('docs/more.md')
+                $global:RelFake.LocalFetchFails = $true
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeTrue
+                    $c.FilesSource | Should -Be 'api'
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' diff --name-only ' }).Count | Should -Be 0
+            }
+            It 'an empty API list although the head is ahead (no cap) is listed with local git too' {
+                $global:RelCompare = @{ files = @(); ahead = 5 }
+                $global:RelFake.LocalDiffFiles = @('a.ts', 'b.ts', 'c.ts')
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesCapped | Should -BeFalse
+                    $c.FilesIncomplete | Should -BeFalse
+                    $c.FilesSource | Should -Be 'git'
+                    $c.FileCount | Should -Be 3
+                }
+            }
+            It 'an empty API list although the head is ahead stays incomplete when git fails (fail closed)' {
+                $global:RelCompare = @{ files = @(); ahead = 5 }
+                $global:RelFake.LocalDiffFiles = $null
+                Mock Write-ReleaseLog -ModuleName AITriad { }
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeTrue
+                    $c.FilesSource | Should -Be 'api'
+                }
+            }
+            It 'a SHA with junk around it never reaches git arguments' {
+                $global:RelFake.LocalDiffFiles = @('a.ts')
+                InModuleScope AITriad {
+                    Get-ReleaseLocalDiffFile -Ctx $script:TestCtx -Base ('x' + $global:RelOld) -Head $global:RelSha | Should -BeNullOrEmpty
+                    Get-ReleaseLocalDiffFile -Ctx $script:TestCtx -Base $global:RelOld -Head ($global:RelSha + "`n--help") | Should -BeNullOrEmpty
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' }).Count | Should -Be 0
+            }
+            It 'under the cap the API list is used and git is never called' {
+                $global:RelCompare = @{ files = @('src/app.ts'); ahead = 1 }
+                InModuleScope AITriad {
+                    $c = Get-ReleaseCompare -Ctx $script:TestCtx -Base $global:RelOld -Head $global:RelSha
+                    $c.FilesIncomplete | Should -BeFalse
+                    $c.FilesSource | Should -Be 'api'
+                }
+                @($global:RelFake.Calls | Where-Object { $_.Name -eq 'git' -and $_.Args -match ' diff ' }).Count | Should -Be 0
+            }
+        }
         }
         It 'a production run with infra changes and no verdict dispatches nothing; with a valid verdict it does' {
             $global:RelCompare.files = @('deploy/azure/main.bicep')

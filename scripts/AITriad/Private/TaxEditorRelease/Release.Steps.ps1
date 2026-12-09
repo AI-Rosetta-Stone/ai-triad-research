@@ -453,7 +453,8 @@ function Get-ReleaseCiState {
     }
     if ($judged -ne $Sha) {
         $cmp = Get-ReleaseCompare -Ctx $Ctx -Base $judged -Head $Sha
-        if ($cmp.FilesCapped) {
+        # t/1687: capped at the API's 300 files AND the local git listing failed; a capped list that git completed is a full list
+        if ($cmp.FilesCapped -and $cmp.FilesIncomplete) {
             return [pscustomobject]@{ Verdict = 'None'; RunId = $null; JudgedSha = $judged; Reason = "the compare $judged...$Sha lists 300 files (GitHub's cap), so it cannot prove a docs-only change"; FailedJobs = @() }
         }
         $ignore = Get-ReleaseCiPathsIgnore -ScriptPath (Join-Path $Ctx.RepoRoot 'operations' 'devops' 'verify-deploy-ci.sh')
