@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import type { FactDiscrepancy } from '@lib/debate/types';
 import { pillTextOf, quotedClaim, sourceLinksOf, type SourceLink } from './factCheckView';
 import './FactCheckCard.css';
+import { scrollWithin } from './scrollWithin';
 
 export interface FactCheckTarget {
   /** The checked entry's card id: the link scrolls to and highlights `[data-entry-id]`. */
@@ -26,7 +27,7 @@ function jumpToEntry(entryId: string): void {
   const esc = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(entryId) : entryId;
   const el = document.querySelector<HTMLElement>(`[data-entry-id="${esc}"]`);
   if (!el) return;
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  scrollWithin(el, { block: 'center' });
   el.classList.add('debate-fact-check-target-flash');
   window.setTimeout(() => el.classList.remove('debate-fact-check-target-flash'), 1600);
 }

@@ -16,6 +16,7 @@ import { isElectronMode } from '@bridge';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import { panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
 import { countOccurrences, lengthTier, modeOfTier, shownTier } from './utils';
+import { scrollWithin } from './scrollWithin';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 
@@ -104,7 +105,7 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
     let raf = 0;
     const tryScroll = () => {
       const el = document.querySelector(`[data-find-index="${findCurrentIndex}"]`);
-      if (el) { el.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' }); return; }
+      if (el) { scrollWithin(el, { block: 'center' }); return; }
       if (++frames < MAX_SCROLL_FRAMES) raf = window.requestAnimationFrame(tryScroll);
     };
     // A switched card grows (and flips) as it changes view; scrolling before it settles lands short of the match.

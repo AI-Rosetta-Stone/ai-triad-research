@@ -12,6 +12,10 @@ import { StatementHowLayout } from './StatementHowLayout';
 import { buildStatementHow } from './statementHow';
 import { goToClaimLabel } from './StatementHowClaims';
 import { goToClaim, CLAIM_FLASH_CLASS } from './claimJump';
+import { scrollWithin } from './scrollWithin';
+
+// t/1662: the jump scrolls through scrollWithin.
+vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
 import { setTurnCollapsed } from './turnCollapse';
 
 function node(id: string, source: string, text: string) {
@@ -86,7 +90,7 @@ describe('goToClaim (t/1315)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { setTimeout(() => cb(0), 0); return 0; });
-    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(scrollWithin).mockClear();
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
@@ -101,7 +105,7 @@ describe('goToClaim (t/1315)', () => {
     card.tabIndex = -1;
     document.body.appendChild(card);
     vi.advanceTimersByTime(1);
-    expect(card.scrollIntoView).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalledWith(card, { block: 'center' });
     expect(document.activeElement).toBe(card);
     expect(card.classList.contains(CLAIM_FLASH_CLASS)).toBe(true);
     vi.advanceTimersByTime(2000);
@@ -130,6 +134,6 @@ describe('goToClaim (t/1315)', () => {
     goToClaim({ nodeId: 'AN-99', entryId: 'e1', fromEntryId: 'e2', debateId: null, setEntryDisplayTier: vi.fn() as never });
     vi.advanceTimersByTime(100);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('WARN fallback'));
-    expect(stmt.scrollIntoView).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalledWith(stmt, { block: 'center' });
   });
 });

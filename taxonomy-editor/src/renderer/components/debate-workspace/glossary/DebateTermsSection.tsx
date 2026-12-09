@@ -13,6 +13,7 @@ import { turnLabel } from './editorLogic';
 import { useTermsRows } from './TermsRowsContext';
 import { FILTER_AFTER, GROUP_AFTER, GROUP_SHOWN, filterRows, groupRows, type TermRow } from './termsSection';
 import './glossary.css';
+import { scrollWithin } from '../scrollWithin';
 
 export const TERMS_SECTION_ID = 'debate-terms-section';
 
@@ -40,7 +41,7 @@ function WhereLinks({ turns, synthesisFollows }: { turns: readonly number[]; syn
 
 /** The synthesis panel (or, without one, nothing to scroll to). */
 function scrollToSynthesis(): void {
-  document.getElementById('synthesis-v2-top')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollWithin(document.getElementById('synthesis-v2-top'), { block: 'start' });
 }
 
 function SynthesisButton() {

@@ -5,6 +5,8 @@
   flex-direction: row;
   height: 100%;
   overflow: hidden;
+  /* t/1662: clip, not hidden: an overflow:hidden box can still be scrolled by code (scrollIntoView), which shifted the whole workspace. */
+  overflow: clip;
   position: relative;
 }
 
@@ -62,6 +64,7 @@
   min-width: 0;
   height: 100%;
   overflow: hidden;
+  overflow: clip; /* t/1662, as above */
 }
 
 .debate-workspace-loading {
