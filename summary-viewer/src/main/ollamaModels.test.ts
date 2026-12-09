@@ -9,7 +9,7 @@ import { ActionableError } from '../../../lib/debate/errors';
 import { discoverOllamaModels } from '../../../lib/electron-shared/modelDiscovery.js';
 import { clearDynamicModels, resolveModel, type ModelRegistry } from '../../../lib/ai-client/registry';
 import type { FetchFn } from '../../../lib/ai-client/types';
-import { hostPort, listOllamaForUi, redactUserinfo } from './ollamaModels';
+import { hostPort, listOllamaForUi, originOf, redactUserinfo } from './ollamaModels';
 
 const REMOTE = 'http://192.168.1.20:11434';
 const registry = { models: [] } as unknown as ModelRegistry;
@@ -94,6 +94,31 @@ describe('redaction', () => {
   it('drops credentials from any URL in a message', () => {
     expect(redactUserinfo('Can\'t reach Ollama at http://user:pw@10.0.0.5:11434: refused')).toBe("Can't reach Ollama at http://10.0.0.5:11434: refused");
     expect(redactUserinfo('no url here')).toBe('no url here');
+  });
+  it('a URL that does not parse never echoes its credentials from hostPort or originOf, even a password with a slash (t/1612)', () => {
+    for (const url of ['http://user:pa/ss@host.example:99999999/x', 'http://user:secret@host.example:99999999']) {
+      expect(hostPort(url)).toBe('host.example:99999999');
+      expect(originOf(url)).toBe('host.example:99999999');
+    }
+    expect(originOf('http://user:pw@10.0.0.5:11434/x')).toBe('http://10.0.0.5:11434');
+  });
+  it('the unparsed fallback keeps only host:port: last @, query, fragment, other schemes (t/1612)', () => {
+    const cases: Array<[string, string]> = [
+      ['http://user:p@ss@host.example:99999999/x', 'host.example:99999999'],            // a password containing @
+      ['http://user:pw@host.example:99999999?token=abc', 'host.example:99999999'],       // query dropped
+      ['http://user:pw@host.example:99999999#frag', 'host.example:99999999'],            // fragment dropped
+      ['http://user:pw@host.example:99999999/a/b?x=1#y', 'host.example:99999999'],       // path, query and fragment
+      ['ftp://user:pw@host.example:99999999/f', 'host.example:99999999'],                // another special scheme
+      ['custom+scheme://user:pw@host.example:99999999', 'host.example:99999999'],        // a non-http scheme
+      ['ftp://host.example:99999999/x', 'host.example:99999999'],                        // a non-http scheme, no credentials (the scheme strip is not limited to http)
+      ['http://host.example:99999999', 'host.example:99999999'],                         // http, no credentials
+      ['http://user:pw#x?y@host.example:99999999', 'host.example:99999999'],             // a password containing # and ?
+      ['http://user:p@s:s@host.example:99999999/a?b', 'host.example:99999999'],          // several @ in the credentials
+    ];
+    for (const [url, want] of cases) {
+      expect(hostPort(url), url).toBe(want);
+      expect(originOf(url), url).toBe(want);
+    }
   });
   it('an unusable URL carrying credentials never echoes them in the error', async () => {
     const result = await listOllamaForUi('http://user:secret@10.0.0.5:11434', async () => []);

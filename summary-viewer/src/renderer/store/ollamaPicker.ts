@@ -9,12 +9,21 @@ import type { AIModelEntry } from './aiModels';
 
 export type OllamaListStatus = 'idle' | 'loading' | 'loaded' | 'empty' | 'error';
 
+/**
+ * Host and port out of text that is not a URL the platform parses: everything after the last '@' (so a password containing
+ * '/' or '@' is never echoed), with the scheme and any path, query or fragment dropped. Display only (t/1612).
+ */
+function unparsedHostPort(text: string): string {
+  const noScheme = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  return noScheme.slice(noScheme.lastIndexOf('@') + 1).replace(/[/?#].*$/, '');
+}
+
 /** `host:port` of a server URL: all that error lines show (never credentials or a path). */
 export function hostPort(baseUrl: string): string {
   try {
     return new URL(baseUrl).host;
   } catch { /* telemetry — silent by design: display-only fallback for a URL that does not parse */
-    return baseUrl.replace(/^https?:\/\//i, '').replace(/^[^/@]*@/, '').replace(/\/.*$/, '');
+    return unparsedHostPort(baseUrl);
   }
 }
 

@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { OLLAMA_DEFAULT_BASE_URL } from '../../../../lib/ai-client/ollamaUrl';
 import { OLLAMA_DEFAULT_URL, hasHttpScheme } from './ollamaUrlInput';
-import { describeTestResult, hostPort, modelNameFromId, ollamaPickerView, type PickerInput } from './ollamaPicker';
+import { describeTestResult, hostPort, modelNameFromId, ollamaPickerView, origin, type PickerInput } from './ollamaPicker';
 
 const HOST = 'http://192.168.1.20:11434';
 const live = [
@@ -28,6 +28,34 @@ describe('hostPort and modelNameFromId', () => {
   it('shows host and port only, never credentials or a path', () => {
     expect(hostPort('http://user:pw@192.168.1.20:11434/x/y')).toBe('192.168.1.20:11434');
     expect(hostPort('not a url with user:pw@host/path')).toBe('host');
+  });
+  it('a URL that does not parse never echoes its credentials, even a password with a slash (t/1612)', () => {
+    for (const url of ['http://user:pa/ss@host.example:99999999/x', 'http://user:secret@host.example:99999999']) {
+      expect(hostPort(url)).toBe('host.example:99999999');
+      expect(origin(url)).toBe('host.example:99999999');
+      expect(hostPort(url)).not.toMatch(/user|pa|ss|secret/);
+    }
+  });
+  it('the unparsed fallback keeps only host:port: last @, query, fragment, other schemes (t/1612)', () => {
+    const cases: Array<[string, string]> = [
+      ['http://user:p@ss@host.example:99999999/x', 'host.example:99999999'],            // a password containing @
+      ['http://user:pw@host.example:99999999?token=abc', 'host.example:99999999'],       // query dropped
+      ['http://user:pw@host.example:99999999#frag', 'host.example:99999999'],            // fragment dropped
+      ['http://user:pw@host.example:99999999/a/b?x=1#y', 'host.example:99999999'],       // path, query and fragment
+      ['ftp://user:pw@host.example:99999999/f', 'host.example:99999999'],                // another special scheme
+      ['custom+scheme://user:pw@host.example:99999999', 'host.example:99999999'],        // a non-http scheme
+      ['ftp://host.example:99999999/x', 'host.example:99999999'],                        // a non-http scheme, no credentials (the scheme strip is not limited to http)
+      ['http://host.example:99999999', 'host.example:99999999'],                         // http, no credentials
+      ['http://user:pw#x?y@host.example:99999999', 'host.example:99999999'],             // a password containing # and ?
+      ['http://user:p@s:s@host.example:99999999/a?b', 'host.example:99999999'],          // several @ in the credentials
+    ];
+    for (const [url, want] of cases) {
+      expect(hostPort(url), url).toBe(want);
+      expect(origin(url), url).toBe(want);
+    }
+  });
+  it('origin gives scheme, host and port for a URL that parses', () => {
+    expect(origin('http://user:pw@192.168.1.20:11434/x/y')).toBe('http://192.168.1.20:11434');
   });
   it('strips the overlay prefix and leaves other ids', () => {
     expect(modelNameFromId('ollama:bd38822b:llama3.1:8b')).toBe('llama3.1:8b');

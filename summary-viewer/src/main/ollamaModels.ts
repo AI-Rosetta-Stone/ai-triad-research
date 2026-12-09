@@ -19,12 +19,21 @@ export function redactUserinfo(text: string): string {
   return text.replace(/(\bhttps?:\/\/)[^\s/@]+@/gi, '$1');
 }
 
+/**
+ * Host and port out of text that is not a URL the platform parses: everything after the last '@' (so a password containing
+ * '/' or '@' is never echoed), with the scheme and any path, query or fragment dropped. Display only (t/1612).
+ */
+function unparsedHostPort(text: string): string {
+  const noScheme = text.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '');
+  return noScheme.slice(noScheme.lastIndexOf('@') + 1).replace(/[/?#].*$/, '');
+}
+
 /** `scheme://host:port` of a server URL (no credentials, no path). */
-function originOf(baseUrl: string): string {
+export function originOf(baseUrl: string): string {
   try {
     return new URL(baseUrl).origin;
   } catch { /* telemetry — silent by design: display-only fallback for a URL that does not parse */
-    return redactUserinfo(baseUrl);
+    return unparsedHostPort(baseUrl);
   }
 }
 
@@ -33,7 +42,7 @@ export function hostPort(baseUrl: string): string {
   try {
     return new URL(baseUrl).host;
   } catch { /* telemetry — silent by design: display-only fallback for a URL that does not parse */
-    return redactUserinfo(baseUrl);
+    return unparsedHostPort(baseUrl);
   }
 }
 
