@@ -828,6 +828,22 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 $v.Verdict | Should -Be 'Pass'      # a None verdict also names the ancestor as JudgedSha, so the verdict is what proves the walk went on
             }
         }
+        It 't/1738: an empty compare list although the head is ahead (not capped), with a failed local git listing, cannot prove docs-only (fail closed, Verdict None)' {
+            $anc = ('f2' * 20)
+            $global:RelFake.LocalDiffFiles = $null
+            $global:RelAnc = $anc
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'commits\?sha='; Do = { New-RelApi -Body @(@{ sha = $global:RelSha }, @{ sha = $global:RelAnc }) } })
+            $global:RelFake.Handlers.Insert(0, [pscustomobject]@{ Name = 'gh'; Pattern = 'compare/'; Do = { New-RelApi -Body @{ status = 'ahead'; ahead_by = 1; behind_by = 0; files = @(); commits = @() } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'ci.yml/runs\?head_sha=(\w+)'; Do = { param($a, $m) if ($m[1] -eq $global:RelAnc) { New-RelApi -Body @{ workflow_runs = @(@{ id = 730; event = 'push'; head_branch = 'main'; status = 'completed'; conclusion = 'success' }) } } else { New-RelApi -Body @{ workflow_runs = @() } } } })
+            $global:RelFake.Handlers.Add([pscustomobject]@{ Name = 'gh'; Pattern = 'check-runs\?check_name=ci-gate'; Do = { New-RelApi -Body @{ check_runs = @(@{ name = 'ci-gate'; status = 'completed'; conclusion = 'success'; started_at = '2026-12-01T10:00:00Z'; details_url = 'https://github.com/x/actions/runs/730/job/1' }) } } })
+            New-RelRun -Id 730 -Workflow 'ci.yml' -Title 'CI' -Status 'completed' -Conclusion 'success' -Event 'push' -Jobs @((New-RelJob -Id 1 -Name 'test-container'))
+            InModuleScope AITriad {
+                $out = @(Get-ReleaseCiState -Ctx $script:TestCtx -Sha $global:RelSha 3>&1)
+                $v = @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0]
+                $v.Verdict | Should -Be 'None'
+                $v.Reason | Should -Match 'no readable file list'
+            }
+        }
         It 't/1687: a compare capped at 300 files with a failed local git listing cannot prove docs-only (fail closed, Verdict None)' {
             $anc = ('f2' * 20)
             $global:RelFake.LocalDiffFiles = $null
