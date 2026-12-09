@@ -34,6 +34,22 @@ $recipients = @(
     @{ Id = 'ad4e628f-977f-474e-ae78-f0600f1b1066'; Name = 'Tech Lead' }
 )
 function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+# t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
+# ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
+function Invoke-GitFetchRetry {
+    param([string]$Dir, [scriptblock]$Runner = { param($d) $o = @(& git -C $d fetch -q origin 2>&1 | ForEach-Object { "$_" }); [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
+    $attempt = 0
+    while ($true) {
+        $r = & $Runner $Dir
+        if ($r.Code -eq 0) { return $r }
+        $text = (@($r.Out) -join ' ')
+        $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution'
+        if (-not $retryable -or $attempt -ge $DelaysSeconds.Count) { return $r }
+        Log ('WARN: git fetch failed with a retryable error (try {0} of {1}): {2}; retrying in {3} s' -f ($attempt + 1), ($DelaysSeconds.Count + 1), $text.Substring(0, [Math]::Min(160, $text.Length)), $DelaysSeconds[$attempt])
+        & $Sleep $DelaysSeconds[$attempt]
+        $attempt++
+    }
+}
 function Send-Ping([string]$to, [string]$body) {
     try {
         $a = @{ sender = $sender; to = $to; body = $body } | ConvertTo-Json -Compress
@@ -72,10 +88,10 @@ try {
         if (-not $top -or (& $norm $top) -ine (& $norm $wt)) { throw "WARN-fatal: $wt is not a worktree (git says its top level is '$top'); refusing to run git there (it would act on the repo above it)" }
     }
     if (-not (Test-Path $wt)) {
-        & git -C $repo fetch -q origin 2>&1 | Out-Null
+        Invoke-GitFetchRetry $repo | Out-Null
         & git -C $repo worktree add -q --detach $wt origin/main 2>&1 | ForEach-Object { Log "worktree: $_" }
     }
-    & git -C $wt fetch -q origin 2>&1 | ForEach-Object { Log "fetch: $_" }
+    (Invoke-GitFetchRetry $wt).Out | ForEach-Object { Log "fetch: $_" }
     & git -C $wt checkout -q --detach origin/main 2>&1 | ForEach-Object { Log "checkout: $_" }
     # A scheduled task's PATH may lack node, gh and git: add the standard folders that exist.
     foreach ($d in 'C:\Program Files\nodejs', 'C:\Program Files\GitHub CLI', 'C:\Program Files\Git\cmd') {

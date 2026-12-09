@@ -16,6 +16,22 @@ $log = Join-Path $env:LOCALAPPDATA 'aitriad\stuck-pr-ping.log'
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead
 function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+# t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
+# ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
+function Invoke-GitFetchRetry {
+    param([string]$Dir, [scriptblock]$Runner = { param($d) $o = @(& git -C $d fetch -q origin 2>&1 | ForEach-Object { "$_" }); [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
+    $attempt = 0
+    while ($true) {
+        $r = & $Runner $Dir
+        if ($r.Code -eq 0) { return $r }
+        $text = (@($r.Out) -join ' ')
+        $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution'
+        if (-not $retryable -or $attempt -ge $DelaysSeconds.Count) { return $r }
+        Log ('WARN: git fetch failed with a retryable error (try {0} of {1}): {2}; retrying in {3} s' -f ($attempt + 1), ($DelaysSeconds.Count + 1), $text.Substring(0, [Math]::Min(160, $text.Length)), $DelaysSeconds[$attempt])
+        & $Sleep $DelaysSeconds[$attempt]
+        $attempt++
+    }
+}
 function Ping([string]$body) {
     try {
         $a = @{ sender = $sender; to = $lead; body = $body } | ConvertTo-Json -Compress
@@ -37,9 +53,10 @@ try {
     $dirty = (& git -C $wt status --porcelain 2>&1 | Out-String).Trim()
     if ($dirty) { throw "stuck-pr-ping worktree has local changes; not re-detaching over them: $dirty" }
     # git's own error lines go into the ping, not just the log (p/233#345: an exit 128 with no cause).
-    $f = @(& git -C $wt fetch -q origin 2>&1 | ForEach-Object { "$_" })
+    $fr = Invoke-GitFetchRetry $wt
+    $f = @($fr.Out)
     $f | ForEach-Object { Log "fetch: $_" }
-    if ($LASTEXITCODE -ne 0) { throw ("git fetch failed (exit $LASTEXITCODE): " + (($f | Select-Object -Last 3) -join ' | ')) }
+    if ($fr.Code -ne 0) { throw ("git fetch failed (exit $($fr.Code)): " + (($f | Select-Object -Last 3) -join ' | ')) }
     $c = @(& git -C $wt checkout -q --detach origin/main 2>&1 | ForEach-Object { "$_" })
     $c | ForEach-Object { Log "checkout: $_" }
     if ($LASTEXITCODE -ne 0) { throw ("git checkout --detach origin/main failed (exit $LASTEXITCODE): " + (($c | Select-Object -Last 3) -join ' | ')) }
