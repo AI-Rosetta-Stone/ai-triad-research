@@ -25,19 +25,28 @@ export interface NodeSourcesData { sources: SourceReference[]; cards: Record<str
 
 const humanizeSlug = (slug: string): string => slug.replace(/-+/g, ' ').trim();
 
+const clean = (v: string | null | undefined): string => (v ?? '').trim();
+
+/** The first non-empty of the given strings, or ''. */
+const firstText = (...vs: Array<string | null | undefined>): string => vs.map(clean).find(Boolean) ?? '';
+
+function findCard(docId: string, data: NodeSourcesData | null): { ref?: SourceReference; card?: SourceCardMeta } {
+  const ref = data?.sources.find(s => s.docId === docId || s.canonicalDocId === docId);
+  return { ref, card: ref ? data?.cards[ref.canonicalDocId] : undefined };
+}
+
 /** Join a fact's doc_id to its card (via canonicalDocId); a doc the node's index lacks gets the slug fallback. */
 export function buildFactSourceView(docId: string, data: NodeSourcesData | null): FactSourceView {
-  const ref = data?.sources.find(s => s.docId === docId || s.canonicalDocId === docId);
-  const card = ref ? data?.cards[ref.canonicalDocId] : undefined;
-  const title = card?.title?.trim() || ref?.title?.trim() || '';
+  const { ref, card } = findCard(docId, data);
+  const title = firstText(card?.title, ref?.title);
   return {
     title: title || docId,
     titleIsSlug: !title,
     authors: card?.authors ?? [],
-    date: card?.datePublished || ref?.datePublished || '',
-    type: ref?.sourceType ?? '',
-    summary: card?.oneLiner?.trim() || null,
-    url: safeExternalUrl(card?.url ?? ref?.url ?? null),
+    date: firstText(card?.datePublished, ref?.datePublished),
+    type: clean(ref?.sourceType),
+    summary: firstText(card?.oneLiner) || null,
+    url: safeExternalUrl(card?.url ?? ref?.url),
   };
 }
 
