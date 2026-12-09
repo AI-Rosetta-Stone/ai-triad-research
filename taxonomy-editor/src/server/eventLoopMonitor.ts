@@ -21,6 +21,7 @@ type IntervalHistogram = ReturnType<typeof monitorEventLoopDelay>;
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { log } from './logger.js';
 import { heapGaugeTick } from './heapGauge.js';
+import { inflightSnapshot } from './inflightRequests.js';
 
 const NS_PER_MS = 1e6;
 
@@ -68,8 +69,10 @@ export function classifyEventLoopSample(
 function warnIfHeapHigh(): void {
   const { gauge, warn } = heapGaugeTick();
   if (!warn) return;
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'heap', level: 'warn', message: warn, data: { ...gauge } });
-  log.server.warn({ component: 'heap', ...gauge }, warn);
+  // The oldest requests still in flight: a burst that never finishes leaves no 'Request completed' line, so name it here (t/1715).
+  const inflight = inflightSnapshot();
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'heap', level: 'warn', message: warn, data: { ...gauge, inflight } });
+  log.server.warn({ component: 'heap', ...gauge, inflight }, warn);
 }
 
 let timer: NodeJS.Timeout | null = null;
