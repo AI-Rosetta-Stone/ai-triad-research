@@ -103,7 +103,40 @@ describe('Why tab: top three per group', () => {
   });
 });
 
+describe('Why tab: group of exactly three and the Expand all label', () => {
+  it('a group of exactly three nodes has no Show button and no top-3 note', async () => {
+    const t3 = [entry('e0', [['skp-beliefs-001', 'a'], ['skp-beliefs-002', 'b'], ['skp-beliefs-003', 'c']])];
+    render(<SynthesisPanelView debateId="d1" view={view} transcript={t3} />);
+    await openWhy();
+    expect(rowIds()).toHaveLength(3);
+    expect(within(beliefs()).queryByRole('button', { name: /Show/ })).toBeNull();
+    expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (3)');
+  });
+  it('the label stays Expand all while hidden rows remain, even with every shown row open', async () => {
+    mount(); await openWhy();
+    for (const b of within(beliefs()).getAllByRole('button', { name: /skp-beliefs-00[123]/ })) fireEvent.click(b);
+    expect(screen.getByRole('button', { name: 'Expand all' })).toBeTruthy();
+  });
+});
+
+describe('Why tab: Expand all with hidden rows', () => {
+  it('reads Expand all again once Show fewer hides rows that Expand all had opened', async () => {
+    mount(); await openWhy();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand all' }));
+    expect(screen.getAllByRole('button', { name: 'Collapse all' })).toHaveLength(1);
+    fireEvent.click(within(beliefs()).getByRole('button', { name: 'Show fewer' }));
+    expect(screen.getByRole('button', { name: 'Expand all' })).toBeTruthy();
+  });
+});
+
 describe('Why tab: the node card', () => {
+  it('opens the card of the row it sits on, not the first row\'s', async () => {
+    mount(); await openWhy();
+    fireEvent.click(within(beliefs()).getByRole('button', { name: 'Open card for Belief two' }));
+    const card = await screen.findByTestId('why-node-card');
+    expect(card.textContent).toContain('skp-beliefs-002');
+    expect(card.textContent).not.toContain('skp-beliefs-001');
+  });
   it('opens from its own Card button, a sibling of the toggle with the name Open card for {label}', async () => {
     mount(); await openWhy();
     const card = within(beliefs()).getByRole('button', { name: 'Open card for Belief one' });

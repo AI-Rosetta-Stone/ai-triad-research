@@ -81,6 +81,18 @@ describe('Why tab find: the counter', () => {
   });
 });
 
+describe('whyCampAt guards', () => {
+  it('returns null for an empty query, a negative current, or a match with no offset', () => {
+    const w = why();
+    const offsets = new Map([['why.safetyist.saf-desires-026.r0', 0]]);
+    expect(whyCampAt(w, '', 0, offsets)).toBeNull();
+    expect(whyCampAt(w, 'saf', -1, offsets)).toBeNull();
+    expect(whyCampAt(w, 'saf', 0, new Map())).toBeNull();
+    expect(whyCampAt(w, 'saf', 0, offsets)).toBe('safetyist');
+    expect(whyCampAt(w, 'saf', 5, offsets)).toBeNull();
+  });
+});
+
 describe('Why tab find: the panel', () => {
   const mountFind = (query: string, current: number) => {
     const { offsets } = synthesisFindOffsets(view, query, why());
@@ -96,6 +108,16 @@ describe('Why tab find: the panel', () => {
     const mark = document.querySelector('[data-find-index="0"]');
     expect(mark?.textContent).toBe('other saf');
     expect(mark?.classList.contains('debate-find-match-current')).toBe(true);
+  });
+  it('numbers two matches in two references from their own offsets: the current one (1) is the second, not the first', async () => {
+    mountFind('saf', 1); // 'saf reason' (saf-desires-026) is match 0, 'other saf thing' (saf-desires-030) is match 1
+    await waitFor(() => expect(document.querySelector('[data-find-index="1"]')).toBeTruthy());
+    const first = document.querySelector('[data-find-index="0"]');
+    const second = document.querySelector('[data-find-index="1"]');
+    expect(first?.closest('.why-ref')?.textContent).toContain('saf reason');
+    expect(second?.closest('.why-ref')?.textContent).toContain('other saf thing');
+    expect(second?.classList.contains('debate-find-match-current')).toBe(true);
+    expect(first?.classList.contains('debate-find-match-current')).toBe(false);
   });
   it('highlights a label match and opens its row', async () => {
     mountFind('coupling', 0);
