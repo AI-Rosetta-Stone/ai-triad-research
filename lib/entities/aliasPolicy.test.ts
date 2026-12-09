@@ -189,6 +189,45 @@ describe('maskText and hasRequiredContext (t/1721)', () => {
     });
   });
 
+  it('situation ids are masked only as whole tokens: visit-123 and sit-12 are prose, sit-003 is an id (Quality p/40#160)', () => {
+    for (const t of ['visit-123', 'revisit-0042', 'sit-12', 'sit-', 'sit-003x', 'xsit-003']) expect(maskText(t), t).toBe(t);
+    expect(maskText('sit-003')).toBe(MASK_CHAR.repeat(7));
+    expect(maskText('(sit-003)')).toBe('(' + MASK_CHAR.repeat(7) + ')');
+    expect(maskText('see sit-0042.')).toBe('see ' + MASK_CHAR.repeat(8) + '.');
+  });
+
+  it('a masked span is not a letter: an entity whose name is one letter never matches inside a masked id, and the mask char is not a word character', () => {
+    const a = buildAliasMatchers([{ id: 'ent-a', name: 'A', status: 'approved' }, { id: 'ent-s', name: 'S', status: 'approved' }]);
+    expect(scanAliases('sit-003 and saf-beliefs-039 and acc-desires-001', a)).toHaveLength(0);
+    // a mask character that was a letter would turn a masked id into a run of that letter: 'SSSSSSS' would then match the entity S
+    const caps = buildAliasMatchers([{ id: 'ent-c', name: 'SSSSSSS', status: 'approved' }, { id: 'ent-d', name: 'SSSSSSSS', status: 'approved' }]);
+    expect(scanAliases('sit-003 and SIT-003 and saf-beliefs-039', caps)).toHaveLength(0);
+    // the mask is not whitespace either: a two-token surface cannot match across a masked id
+    const two = buildAliasMatchers([{ id: 'ent-t', name: 'Foo Bar', status: 'approved' }]);
+    expect(scanAliases('Foo sit-003 Bar', two)).toHaveLength(0);
+    expect(scanAliases('Foo Bar', two)).toHaveLength(1);
+  });
+
+  it('the mask character is neither a letter, a digit, an underscore nor whitespace (the shape every boundary and token rule depends on)', () => {
+    expect(MASK_CHAR).toHaveLength(1);
+    expect(MASK_CHAR).not.toMatch(/[\p{L}\p{N}_]/u);
+    expect(MASK_CHAR).not.toMatch(/[\t\n\v\f\r \u00a0]/);
+  });
+
+  it('needsContext is matched on the surface as registered: NFC-equivalent spellings and only the exact case share the rule', () => {
+    const pol = policy({ exactCase: ['Café'], needsContext: [{ surface: 'Café', window: 20, words: ['dataset'] }] });
+    const decomposed = 'Café'; // NFC-equivalent to Café
+    const text = 'Café and dataset';
+    // a registry surface spelled decomposed still gets the rule written with the composed spelling
+    const m = buildAliasMatchers([{ id: 'e', name: decomposed, status: 'approved' }], { policy: pol });
+    expect(m).toHaveLength(1);
+    expect(scanAliases('Café alone', m, pol)).toHaveLength(0);
+    expect(scanAliases(text, m, pol)).toHaveLength(1);
+    // a different case is a different surface: no rule, so no context needed
+    const other = buildAliasMatchers([{ id: 'f', name: 'café', status: 'approved' }], { policy: pol });
+    expect(scanAliases('café alone', other, pol)).toHaveLength(1);
+  });
+
   it('the shipped policy: C4 and SAF are exact-case and the policy masks ids', () => {
     expect(matchMode('C4')).toBe('exact_case');
     expect(matchMode('SAF')).toBe('exact_case');
