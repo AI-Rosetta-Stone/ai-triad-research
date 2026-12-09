@@ -55,16 +55,29 @@ interface Debate { transcript: readonly TranscriptEntry[]; id?: string }
 
 const countFor = (d: Debate | null | undefined): number => factChecksSinceSynthesis(d as Parameters<typeof factChecksSinceSynthesis>[0]);
 
+/** t/1675: the failure line outlives a remount. The panel remounts when the window crosses the narrow breakpoint (1280 <-> 390), which dropped the line
+ *  the reader had not yet acted on. Kept per debate for the session; cleared when a regenerate starts or succeeds, or when the notice no longer applies. */
+const failures = new Map<string, string>();
+/** For tests: forget every kept failure. */
+export function resetStaleFailures(): void { failures.clear(); }
+
 export function SynthesisStaleNotice({ debate }: { debate: Debate }) {
   const requestSynthesis = useDebateStore(s => s.requestSynthesis);
   const generating = useDebateStore(s => !!s.debateGenerating);
   const anonReadOnly = useAnonReadOnly(debate as never);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
+  const [failure, setFailureState] = useState<string | null>(() => (debate.id ? failures.get(debate.id) ?? null : null));
+  const setFailure = (f: string | null): void => {
+    setFailureState(f);
+    if (debate.id) { if (f) failures.set(debate.id, f); else failures.delete(debate.id); }
+  };
   const [announce, setAnnounce] = useState('');
   const n = countFor(debate);
   const live = <span className="syn-stale-live" role="status" aria-live="polite">{announce}</span>;
-  if (n < 1 || isPublishedCommunityCopy(debate)) return announce ? live : null;
+  if (n < 1 || isPublishedCommunityCopy(debate)) {
+    if (debate.id) failures.delete(debate.id); // nothing is out of date any more: an old failure would be stale
+    return announce ? live : null;
+  }
 
   const reason = anonReadOnly ? ANON_READ_ONLY_LINE : null;
   const regenerate = async (): Promise<void> => {

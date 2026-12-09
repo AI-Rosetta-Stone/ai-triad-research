@@ -3,7 +3,7 @@
 
 // t/1635: the out-of-date notice: shown with the count, cleared after a regenerate, absent on a community copy, disabled with a reason.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 
 const mockStore: Record<string, any> = { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn() };
 vi.mock('../../hooks/useDebateStore', () => ({
@@ -12,7 +12,7 @@ vi.mock('../../hooks/useDebateStore', () => ({
 let anon = false;
 vi.mock('./anonReadOnly', () => ({ useAnonReadOnly: () => anon, ANON_READ_ONLY_LINE: 'Sign in to continue.' }));
 
-import { SynthesisStaleNotice, staleNoticeText, shortReason } from './SynthesisStaleNotice';
+import { SynthesisStaleNotice, staleNoticeText, shortReason, resetStaleFailures } from './SynthesisStaleNotice';
 
 const e = (id: string, type: string) => ({ id, type, speaker: 'x', content: '' }) as any;
 const debate = (extra: object = {}, checks = 2) => ({
@@ -20,6 +20,7 @@ const debate = (extra: object = {}, checks = 2) => ({
 }) as any;
 
 beforeEach(() => {
+  resetStaleFailures();
   anon = false;
   Object.assign(mockStore, { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn(async () => {}) });
 });
@@ -99,5 +100,46 @@ describe('SynthesisStaleNotice', () => {
     expect(shortReason('Error: boom. Location: a.b')).toBe('boom');
     expect(shortReason('Synthesis failed: plain reason')).toBe('plain reason');
     expect(shortReason('Synthesis failed:   spaced   out ')).toBe('spaced out');
+  });
+});
+
+describe('the failure line survives a remount (t/1675)', () => {
+  const fail = async () => {
+    mockStore.activeDebate = debate();
+    mockStore.requestSynthesis = vi.fn(async () => { mockStore.debateError = 'rate limited'; });
+    const view = render(<SynthesisStaleNotice debate={debate()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
+    await waitFor(() => expect(screen.getByText(/Couldn't regenerate: rate limited\./)).toBeTruthy());
+    return view;
+  };
+  it('a remount (the panel crossing the narrow breakpoint) shows the same failure line', async () => {
+    const view = await fail();
+    view.unmount(); cleanup();
+    render(<SynthesisStaleNotice debate={debate()} />);
+    expect(screen.getByText(/Couldn't regenerate: rate limited\. Try again\./)).toBeTruthy();
+  });
+  it('another debate does not show it', async () => {
+    const view = await fail();
+    view.unmount(); cleanup();
+    render(<SynthesisStaleNotice debate={debate({ id: 'd2' })} />);
+    expect(screen.queryByText(/Couldn't regenerate/)).toBeNull();
+  });
+  it('starting a new regenerate clears it, and a success keeps it cleared on the next mount', async () => {
+    const view = await fail();
+    mockStore.requestSynthesis = vi.fn(async () => { mockStore.activeDebate = debate({}, 0); });
+    mockStore.debateError = null;
+    view.rerender(<SynthesisStaleNotice debate={debate()} />); // the mock store is not reactive: re-select requestSynthesis
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
+    await waitFor(() => expect(screen.queryByText(/Couldn't regenerate/)).toBeNull());
+    view.unmount(); cleanup();
+    render(<SynthesisStaleNotice debate={debate()} />);
+    expect(screen.queryByText(/Couldn't regenerate/)).toBeNull();
+  });
+  it('is dropped once nothing is out of date, so a later stale state does not show an old failure', async () => {
+    const view = await fail();
+    view.rerender(<SynthesisStaleNotice debate={debate({}, 0)} />);
+    view.unmount(); cleanup();
+    render(<SynthesisStaleNotice debate={debate()} />);
+    expect(screen.queryByText(/Couldn't regenerate/)).toBeNull();
   });
 });
