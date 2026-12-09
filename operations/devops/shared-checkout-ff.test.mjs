@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
+import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -598,5 +598,22 @@ test('t/1640 follow-up REAL git: a file whose NAME has glob characters is matche
     const facts = collectFacts(shared, { git, fsx: { lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } }, readdir: (p) => fs.readdirSync(p) } });
     assert.equal(facts.error, undefined, facts.error);
     assert.deepEqual(facts.identical, ['docs/n[1].md'], 'the bracket name is found as itself');
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
+});
+
+test('realFsx (what the CLI passes to run): lstat and readdir are the real ones, and its moveAside is moveAside: an existing destination is REFUSED, not overwritten', () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640r-'));
+  try {
+    const x = realFsx();
+    const a = path.join(b, 'a.txt'); const dest = path.join(b, 'q', 'a.txt');
+    fs.writeFileSync(a, 'src');
+    assert.equal(x.lstat(path.join(b, 'nope')), null, 'a missing path is null, not an exception');
+    assert.equal(x.lstat(a).isFile(), true);
+    assert.deepEqual(x.readdir(b), ['a.txt']);
+    x.moveAside(a, dest);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'src');
+    fs.writeFileSync(a, 'second');
+    assert.throws(() => x.moveAside(a, dest), /the quarantine destination already exists/);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'src', 'the earlier quarantined copy was not overwritten');
   } finally { fs.rmSync(b, { recursive: true, force: true }); }
 });

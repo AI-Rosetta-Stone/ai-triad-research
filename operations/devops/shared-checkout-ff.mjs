@@ -137,6 +137,16 @@ export function moveAside(from, to, fsApi = fs) {
   }
 }
 
+/** Impure. The real filesystem shim the CLI hands to run(); exported so its wiring (the quarantine mover is moveAside above, not a bare rename) is tested. */
+export function realFsx(fsApi = fs) {
+  return {
+    lstat: (p) => { try { return fsApi.lstatSync(p); } catch { return null; } },
+    readdir: (p) => fsApi.readdirSync(p),
+    // t/1640: move one file aside (mkdir -p, rename; across drives copy then unlink). Refuses to overwrite an existing destination.
+    moveAside: (from, to) => moveAside(from, to, fsApi),
+  };
+}
+
 /** PURE. The directories holding writes newer than `sinceMs`. `writes`: [{ path, mtimeMs }]. */
 export function writersSince(writes, sinceMs) {
   return [...new Set(writes.filter((w) => w.mtimeMs > sinceMs).map((w) => path.dirname(w.path)))].sort();
@@ -311,12 +321,7 @@ if (isCliEntry) {
   }
   const deps = {
     git: (a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
-    fsx: {
-      lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } },
-      readdir: (p) => fs.readdirSync(p),
-      // t/1640: move one file aside (mkdir -p, rename; across drives copy then unlink). Refuses to overwrite an existing destination.
-      moveAside: (from, to) => moveAside(from, to),
-    },
+    fsx: realFsx(),
     quarantineDir: opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
     stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),
     app: (a, c, i) => appRun(a, c, i),
