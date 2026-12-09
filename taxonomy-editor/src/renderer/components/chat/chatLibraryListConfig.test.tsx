@@ -96,3 +96,12 @@ describe('rowCampChip as a PerspectiveChip (t/1399)', () => {
     expect(rowClick).not.toHaveBeenCalled();
   });
 });
+
+describe('default order (t/1741)', () => {
+  it('lists chats newest first by their last activity until a column sort is set', () => {
+    const config = buildChatLibraryListConfig({} as unknown as ChatLibraryListDeps);
+    expect(config.defaultSortKey?.('my')).toBe('updated');
+    expect(config.defaultSortKey?.('community')).toBe('updated');
+    expect(config.columns.find((c) => c.key === 'updated')?.compare).toBeTypeOf('function');
+  });
+});

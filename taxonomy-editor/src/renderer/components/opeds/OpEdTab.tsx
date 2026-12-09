@@ -481,16 +481,12 @@ export function OpEdTab() {
     });
   }, [renameSet, flash]);
 
-  const handleShare = useCallback((summary: OpEdSetSummary) => {
+  // t/1741: returns the promise and lets a failure throw: LibraryListPage confirms first, then toasts the result once (success or the error), so there is no flash here.
+  const handleShare = useCallback(async (summary: OpEdSetSummary): Promise<void> => {
     // The My row is an index summary — load the full doc before submitting.
-    api.loadOpEdSet(summary.set_id)
-      .then(set => submitItem('oped', set))
-      .then(() => flash('Shared to community.'))
-      .catch(err => {
-        recordError('oped-tab', 'Failed to share op-ed to community', err);
-        flash(`Share failed: ${err}`);
-      });
-  }, [submitItem, flash]);
+    const set = await api.loadOpEdSet(summary.set_id);
+    await submitItem('oped', set);
+  }, [submitItem]);
 
   const handleExportMy = useCallback((summary: OpEdSetSummary, format: string) => {
     // buildOpEd* iterate set.opeds — the index row has none, so load the full doc.
@@ -597,6 +593,8 @@ export function OpEdTab() {
       },
     ],
     getTitle: row => row.topic || 'Untitled op-ed',
+    defaultSortKey: variant => (variant === 'my' && customOrder.length > 0 ? undefined : 'date'), // t/1741: newest first until a column sort is set; a saved My order stands
+    submitToCommunity: true, // t/1741: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
     onRename: handleRename,
     renamingId,
     setRenamingId,

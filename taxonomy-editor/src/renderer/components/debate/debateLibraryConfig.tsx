@@ -226,7 +226,9 @@ export interface DebateLibraryConfigDeps {
   setRenamingId: (id: string | null) => void;
   onExportMy: (row: SessionRowData, format: string) => void;
   onExportCommunity: (row: CommunityDebate, format: string) => void;
-  onShare: (row: SessionRowData) => void;
+  onShare: (row: SessionRowData) => void | Promise<void>;
+  /** t/1741: My debates have a saved custom order (Reset Order); when set, that order stands instead of newest first. */
+  hasCustomOrder?: boolean;
   onCopy: (row: CommunityDebate) => void;
   showCopy: (row: CommunityDebate) => boolean;
   /** Admin-only Community rename/delete (t/4898, Design t/4898#4) — LibraryListPage renders the
@@ -265,6 +267,7 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
     titleSortable: true,
     titleResizable: { min: 200, max: 900 },
     getTitle: (row) => debateSafeTitle(row as DebateRow),
+    defaultSortKey: (variant) => (variant === 'my' && deps.hasCustomOrder ? undefined : 'date'), // t/1741: newest first until a column sort is set
     onRename: deps.onRename,
     renamingId: deps.renamingId,
     setRenamingId: deps.setRenamingId,
