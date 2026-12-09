@@ -837,3 +837,61 @@ test('t/1673: decideActions tags a fallback pair with one shared group and a lon
   assert.deepEqual(over.run.map((a) => a.pr), [101, 102, 103, 104], 'one slot short: the pair stays together, so neither goes');
   assert.equal(over.dropped.length, 2);
 });
+
+// ---------------- t/1611#8 and t/1673#2: tests-only follow-ups (Quality p/262#53, #57): the survivors of the newer-comment rule and ownerWhyOf ----------------
+
+test('t/1673#2 ownerWhyOf: the default text, the 200-character cap and the whitespace collapse are pinned', () => {
+  assert.equal(ownerWhyOf({ fallback: false }), 'no reason recorded', 'no why: the default text');
+  assert.equal(ownerWhyOf({ why: undefined, fallback: true }), 'FALLBACK: no reason recorded');
+  assert.equal(ownerWhyOf({ why: null }), 'no reason recorded', 'null takes the default too');
+  assert.equal(ownerWhyOf({ why: 'a'.repeat(300) }).length, 200, 'cut at 200 characters');
+  assert.equal(ownerWhyOf({ why: 'a'.repeat(200) }), 'a'.repeat(200), 'exactly 200 is whole');
+  assert.equal(ownerWhyOf({ why: 'a'.repeat(201) }), 'a'.repeat(200));
+  assert.equal(ownerWhyOf({ why: 'a'.repeat(300), fallback: true }).length, 'FALLBACK: '.length + 200, 'the cap applies to the reason, before the FALLBACK prefix');
+  assert.equal(ownerWhyOf({ why: 'one\ntwo\r\n\tthree   four' }), 'one two three four', 'every run of whitespace, newlines and tabs included, is one space: no line break reaches a ping');
+});
+
+const APPR = 'ai-triad-reviewer-jpsnover[bot]';
+const HEADX = 'a'.repeat(40);
+const CT = '2026-12-07T05:00:00Z';
+const tmin = (min) => new Date(Date.parse(CT) + min * 60000).toISOString();
+const rvw = (state, login, body, min, commitId = HEADX) => ({ state, commitId, login, submittedAt: tmin(min), body });
+const cmt = (login, body, min) => ({ login, body, createdAt: tmin(min), updatedAt: tmin(min) });
+const contestedX = (reviews, comments, over = {}) => contestedAfterApproval({ reviews, comments, headSha: HEADX, reviewerAppLogin: APPR, authorLogin: 'the-author', ...over });
+
+test('t/1611#8 (1): the LATEST approval at the head is the one a comment is measured against: a re-approval after the comment un-contests it (the earliest would not)', () => {
+  const a1 = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
+  const a2 = rvw('APPROVED', APPR, 'Approved (Quality): ok', 20);
+  assert.equal(contestedX([a1, a2], [cmt('some-human', 'holding', 10)]).contested, false, 'the comment at +10 is older than the re-approval at +20');
+  assert.equal(contestedX([a1], [cmt('some-human', 'holding', 10)]).contested, true, 'control: with only the first approval the same comment contests');
+  assert.equal(contestedX([a1, a2], [cmt('some-human', 'holding', 30)]).contested, true, 'a comment after the re-approval contests');
+});
+
+test('t/1611#8 (2): DISMISSED is a block in every place it is read: a dismissal of a role withdraws that role\'s approval; an empty-body dismissal by the same login withdraws it too; a newer dismissal by anyone contests', () => {
+  const head = HEADX;
+  const approve = (min) => rvw('APPROVED', APPR, 'Approved (Quality): ok', min);
+  assert.equal(approvalsAtHead([approve(0)], head).length, 1, 'control');
+  assert.equal(approvalsAtHead([approve(0), rvw('DISMISSED', APPR, 'Approved (Quality): withdrawn', 5)], head).length, 0, 'a later DISMISSED review for the same role replaces the approval');
+  assert.equal(approvalsAtHead([approve(0), rvw('DISMISSED', APPR, '', 5)], head).length, 0, 'a later empty-body dismissal by the same App login withdraws it (it names no role)');
+  assert.equal(approvalsAtHead([approve(10), rvw('DISMISSED', APPR, '', 5)], head).length, 1, 'a dismissal OLDER than the approval does not withdraw it');
+  assert.equal(contestedX([approve(0), rvw('DISMISSED', 'other-reviewer', '', 5)], []).contested, true, 'a newer dismissal by another login contests');
+  assert.equal(contestedX([approve(0), rvw('DISMISSED', 'other-reviewer', '', -5)], []).contested, false, 'an older one does not');
+});
+
+test('t/1611#8 (3): the relay filter reads the FIRST LINE only: a contesting comment that quotes Approved ( on a later line still contests; one that starts with it does not', () => {
+  const a = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
+  assert.equal(contestedX([a], [cmt(APPR, 'Holding: waiting for staging.\nAs the Security note says: Approved (Security): ok', 10)]).contested, true, 'quoted on a later line');
+  assert.equal(contestedX([a], [cmt(APPR, 'Approved (Quality): ok\nHolding: but wait', 10)]).contested, false, 'the first line is a relay (the whole body is the relay of an approval)');
+  assert.equal(contestedX([a], [cmt(APPR, '  **Approved (Design):** fine', 10)]).contested, false, 'leading spaces and bold are tolerated');
+  assert.equal(contestedX([a], [cmt(APPR, 'Not Approved (Design): no', 10)]).contested, true, 'a first line that merely CONTAINS it is not a relay');
+});
+
+test('t/1611#8 (cosmetic): a review or comment at the SAME instant as the approval does not contest; a login that only contains [bot] is not a bot; the [bot] suffix is case-insensitive', () => {
+  const a = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
+  assert.equal(contestedX([a, rvw('CHANGES_REQUESTED', 'x', 'no', 0)], []).contested, false, 'a review at the same instant is not newer');
+  assert.equal(contestedX([a, rvw('CHANGES_REQUESTED', 'x', 'no', 1)], []).contested, true, 'one second-scale later is');
+  assert.equal(contestedX([a], [cmt('robot[bot]-fan', 'holding', 10)]).contested, true, '"[bot]" inside a login is not the App suffix: a human-looking login counts');
+  assert.equal(contestedX([a], [cmt('github-actions[bot]', 'holding', 10)]).contested, false, 'a [bot] login is excluded');
+  assert.equal(contestedX([a], [cmt('github-actions[BOT]', 'holding', 10)]).contested, false, 'case-insensitively');
+  assert.equal(contestedX([a], [cmt(APPR, 'holding', 10)]).contested, true, 'but the reviewer App itself counts');
+});
