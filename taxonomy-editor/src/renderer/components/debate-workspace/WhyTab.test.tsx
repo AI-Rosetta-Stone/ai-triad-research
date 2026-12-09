@@ -16,7 +16,8 @@ const land = vi.fn();
 vi.mock('./landOnStatement', () => ({ landOnStatement: (...a: unknown[]) => land(...a) }));
 
 import { SynthesisPanelView } from './SynthesisPanel';
-import { groundingFor, categoryOf, resetWhyLookup, type GroundingLookup } from './whyGrounding';
+import { groundingFor, groundingCategory as categoryOf } from '@lib/debate/grounding';
+import { resetWhyLookup, type GroundingLookup } from './whyGrounding';
 import { groupsOf } from './WhyTab';
 
 const entry = (id: string, speaker: string, refs: [string, string][]): TranscriptEntry =>
@@ -42,7 +43,7 @@ const lookup: GroundingLookup = {
   tier: id => (id === 'acc-beliefs-001' ? 'contested' : undefined),
 };
 
-describe('groundingFor (renderer copy of the shared function)', () => {
+describe('groundingFor (the shared function, as the Why tab uses it)', () => {
   it('lists one node per distinct id with that camp\'s refs in transcript order, and keeps the full-transcript index', () => {
     const { nodes } = groundingFor(transcript, lookup, { speakers: ['safetyist'] });
     const sit = nodes.find(n => n.id === 'sit-026')!;
