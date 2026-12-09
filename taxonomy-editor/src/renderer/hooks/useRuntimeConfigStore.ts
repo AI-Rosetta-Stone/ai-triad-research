@@ -120,6 +120,14 @@ export interface RuntimeConfig {
     synthesisDebateId: string;
     featuredDebateIds: string[];
   };
+  /** t/1755: the glossary's draft-term limits and the term-link switch (server: runtimeConfig.ts glossary). */
+  glossary: {
+    draftPerAdminPerDay: number;
+    draftDailyUsdCap: number;
+    draftEstimateInputTokens: number;
+    draftEstimateOutputTokens: number;
+    linkKinds: boolean;
+  };
 }
 
 export interface ConfigState {

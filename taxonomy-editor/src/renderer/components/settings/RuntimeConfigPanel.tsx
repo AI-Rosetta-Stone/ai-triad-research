@@ -165,6 +165,17 @@ export const SECTIONS: SectionDef[] = [
       { key: 'featuredDebateIds', label: 'Featured Debate Pool (one ID per line, max 50)', type: 'idList' },
     ],
   },
+  {
+    key: 'glossary', label: 'Glossary',
+    description: 'Term links (t/1616): on lets the Edit term dialog link a term to organizations, the vocabulary and lineage, and readers see those links on the term card; off hides those link kinds again. The draft limits cap the "Define this term" AI drafts.',
+    fields: [
+      { key: 'linkKinds', label: 'Link terms to organizations / vocabulary / lineage', type: 'bool' },
+      { key: 'draftPerAdminPerDay', label: 'Drafts per Admin per Day', type: 'number' },
+      { key: 'draftDailyUsdCap', label: 'Draft Daily Spend Cap (USD)', type: 'factor' },
+      { key: 'draftEstimateInputTokens', label: 'Draft Estimate Input', type: 'number', unit: 'tokens' },
+      { key: 'draftEstimateOutputTokens', label: 'Draft Estimate Output', type: 'number', unit: 'tokens' },
+    ],
+  },
 ];
 
 const TIER_KEYS = ['platform', 'byok', 'anonymous', 'free'] as const;
