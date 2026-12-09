@@ -83,6 +83,29 @@ describe('Term entry (text)', () => {
     expect(onTurnClick).toHaveBeenCalledWith(25);
   });
 
+  it('the From turns line reads with each comma against its link and a range inside one nowrap run (t/1681)', () => {
+    render(<Term entry={text({ source_turns: [25, 35, 37, 38] })} turnLabel={(n) => `S${n + 1}`} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    const line = screen.getByText(/From turns/);
+    expect(line.textContent).toBe('From turns S26, S36, S38-S39');
+    expect(line.textContent).not.toMatch(/ ,| -|- /);
+    const runs = [...line.querySelectorAll('.debate-term-run')];
+    expect(runs.map(r => r.textContent)).toEqual(['S26,', 'S36,', 'S38-S39']);
+    // the range is one element, so it never breaks inside; the line may break only at the wbr between runs
+    expect(runs[2].querySelectorAll('button')).toHaveLength(2);
+    expect(line.querySelectorAll('wbr')).toHaveLength(2);
+    // the last run has no trailing comma
+    expect(runs[2].textContent?.endsWith(',')).toBe(false);
+  });
+
+  it('a single turn has no wbr and no comma', () => {
+    render(<Term entry={text({ source_turns: [25] })} turnLabel={(n) => `S${n + 1}`} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));
+    const line = screen.getByText(/From turns/);
+    expect(line.textContent).toBe('From turns S26');
+    expect(line.querySelectorAll('wbr')).toHaveLength(0);
+  });
+
   it('Edit is admin-only', () => {
     const onEdit = vi.fn();
     const { unmount } = render(<Term entry={text()} onEdit={onEdit} />);
