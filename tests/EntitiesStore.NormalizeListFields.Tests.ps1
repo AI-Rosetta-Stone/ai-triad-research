@@ -63,6 +63,49 @@ Describe 'EntitiesStore write-side list-field normalization (t/1969)' -Tag 'unit
         }
     }
 
+    It 'serializes external_refs as an array of {label,url} - a single entry is never a bare object (t/1728)' {
+        InModuleScope AITriad {
+            $path = Join-Path $TestDrive 'entities-extrefs.json'
+            $one = [PSCustomObject]@{ label = 'Wikipedia'; url = 'https://en.wikipedia.org/wiki/Apollo_program' }
+            $store = [PSCustomObject]@{
+                _schema  = 'v1'
+                entities = @(
+                    [PSCustomObject]@{ id = 'ent-001'; name = 'Null';   aliases = @(); external_refs = $null }
+                    [PSCustomObject]@{ id = 'ent-002'; name = 'Bare';   aliases = @(); external_refs = $one }
+                    [PSCustomObject]@{ id = 'ent-003'; name = 'Hash';   aliases = @(); external_refs = @{ label = 'Publisher'; url = 'https://example.org/r' } }
+                    [PSCustomObject]@{ id = 'ent-004'; name = 'Array';  aliases = @(); external_refs = [object[]]@($one) }
+                    [PSCustomObject]@{ id = 'ent-005'; name = 'Two';    aliases = @(); external_refs = @($one, [PSCustomObject]@{ label = 'Publisher'; url = 'https://example.org/p' }) }
+                    [PSCustomObject]@{ id = 'ent-006'; name = 'NoField'; aliases = @() }
+                )
+            }
+            Write-EntityStoreAtomic -Store $store -Path $path
+            $parsed = (Get-Content -Raw -Path $path | ConvertFrom-Json).entities
+            foreach ($id in 'ent-001', 'ent-002', 'ent-003', 'ent-004', 'ent-005') {
+                $e = $parsed | Where-Object { $_.id -eq $id }
+                $e.external_refs -is [array] | Should -BeTrue -Because "$id external_refs must be a JSON array"
+            }
+            @(($parsed | Where-Object { $_.id -eq 'ent-001' }).external_refs).Count | Should -Be 0 -Because 'null -> []'
+            @(($parsed | Where-Object { $_.id -eq 'ent-002' }).external_refs).Count | Should -Be 1
+            @(($parsed | Where-Object { $_.id -eq 'ent-002' }).external_refs)[0].url | Should -Be 'https://en.wikipedia.org/wiki/Apollo_program'
+            @(($parsed | Where-Object { $_.id -eq 'ent-003' }).external_refs)[0].label | Should -Be 'Publisher'
+            @(($parsed | Where-Object { $_.id -eq 'ent-005' }).external_refs).Count | Should -Be 2
+            $parsed | Where-Object { $_.id -eq 'ent-006' } | ForEach-Object { $_.PSObject.Properties['external_refs'] } | Should -BeNullOrEmpty -Because 'an absent optional field is not invented'
+        }
+    }
+
+    It 'Import-Entity stores one external_ref as a one-element array (the real path, t/1728)' {
+        $ent = Join-Path $TestDrive 'ie-entities.json'
+        $emb = Join-Path $TestDrive 'ie-embeddings.json'
+        Import-Entity -Proposal @(@{
+                name = 'Test Agency'; entity_type = 'institution'; dolce_category = 'non-agentive-social-object'
+                description = 'A test agency.'; status = 'approved'; description_provenance = 'ai-drafted'
+                external_refs = @(@{ label = 'Wikipedia'; url = 'https://en.wikipedia.org/wiki/Test' })
+            }) -Path $ent -EmbeddingsPath $emb -SkipEmbedding -Confirm:$false | Out-Null
+        $raw = Get-Content -Raw -Path $ent
+        $raw | Should -Match '"external_refs"\s*:\s*\[' -Because 'a single link must be a JSON array, not an object'
+        $raw | Should -Not -Match '"external_refs"\s*:\s*\{'
+    }
+
     It 'leaves the embeddings envelope (vectors, no entities) untouched' {
         InModuleScope AITriad {
             $path = Join-Path $TestDrive 'entity_embeddings.json'
