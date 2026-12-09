@@ -109,6 +109,9 @@ function throwTimeoutError(method: string, path: string, timeoutMs: number): nev
 // ── Anonymous session recovery ──
 
 let _sessionRecoveryInFlight: Promise<AnonMintOutcome> | null = null;
+/** t/1735: when the last guest mint succeeded (performance.now()). A request that STARTED before it and then reads a no_session 401 was answered
+ *  without the new cookie: it retries with that cookie and must not mint again, because a second mint replaces the cookie under the retry. */
+let _lastMintOkAt = -1;
 
 async function recoverAnonymousSession(): Promise<AnonMintOutcome> {
   if (_sessionRecoveryInFlight) return _sessionRecoveryInFlight;
@@ -126,7 +129,9 @@ async function recoverAnonymousSession(): Promise<AnonMintOutcome> {
         credentials: 'include',
         cache: 'no-store',
       }));
-      return await anonMintOutcome(res);
+      const outcome = await anonMintOutcome(res);
+      if (outcome === 'ok') _lastMintOkAt = performance.now();
+      return outcome;
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'auth.session-recovery',
@@ -164,9 +169,13 @@ function isHtmlLoginPage(res: Response): boolean {
 }
 
 export async function fetchWithSessionRecovery(path: string, init: RequestInit, opts: import('./resilience').ResilientFetchOptions): Promise<Response> {
+  // t/1735: a first-time guest's page fires its first reads before any session exists. While a mint is running, a new request waits for it instead of
+  // going out with the cookie the mint is about to replace (a community deep link read 401, the debate "couldn't be found", fine on reload).
+  if (_sessionRecoveryInFlight) await _sessionRecoveryInFlight;
+  const startedAt = performance.now();
   let res = await resilientFetch(path, init, opts);
   if (await isNoSessionResponse(res) || isHtmlLoginPage(res)) {
-    const recovered = await recoverAnonymousSession();
+    const recovered = _lastMintOkAt > startedAt ? 'ok' as const : await recoverAnonymousSession();
     if (recovered === 'ok') {
       _authAnonymous = true;
       res = await resilientFetch(path, init, opts);
