@@ -3,7 +3,9 @@
 
 // t/1662: scrollWithin scrolls the nearest real scroller only, clamped, and never an overflow:hidden ancestor or the element itself via scrollIntoView.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { scrollWithin, scrollerOf, targetScrollTop } from './scrollWithin';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { scrollWithin, scrollerOf, scrollersOf, targetScrollTop } from './scrollWithin';
 
 function rect(top: number, height: number): DOMRect {
   return { top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
@@ -75,3 +77,59 @@ describe('scrollWithin', () => {
     expect(l.scrollTo.mock.calls.map(c => c[0].behavior)).toEqual(['auto', 'smooth']);
   });
 });
+
+describe('nested scrollers (t/1663)', () => {
+  /** pane (overflow auto, shows 0..400 of 2000) > box (overflow auto, max-height, shows 0..100 of 500) > target. */
+  function nested(targetInBox: number, boxInPane: number) {
+    const pane = document.createElement('div'); pane.className = 'debate-scroll-content'; pane.style.overflowY = 'auto';
+    const box = document.createElement('div'); box.style.overflowY = 'auto';
+    const target = document.createElement('div');
+    box.append(target); pane.append(box); document.body.append(pane);
+    Object.defineProperty(pane, 'clientHeight', { value: 400, configurable: true });
+    Object.defineProperty(pane, 'scrollHeight', { value: 2000, configurable: true });
+    Object.defineProperty(box, 'clientHeight', { value: 100, configurable: true });
+    Object.defineProperty(box, 'scrollHeight', { value: 500, configurable: true });
+    pane.getBoundingClientRect = () => rect(0, 400);
+    box.getBoundingClientRect = () => rect(boxInPane - pane.scrollTop, 100);
+    target.getBoundingClientRect = () => rect(boxInPane - pane.scrollTop + targetInBox - box.scrollTop, 20);
+    const paneTo = vi.fn(); pane.scrollTo = paneTo as never;
+    const boxTo = vi.fn(); box.scrollTo = boxTo as never;
+    return { pane, box, target, paneTo, boxTo };
+  }
+  it('lists every real scroller, innermost first', () => {
+    const n = nested(300, 900);
+    expect(scrollersOf(n.target)).toEqual([n.box, n.pane]);
+    expect(scrollerOf(n.target)).toBe(n.box);
+  });
+  it('scrolls the inner box to the target AND the pane to the box, so the target is visible in the pane', () => {
+    const n = nested(300, 900);
+    expect(scrollWithin(n.target, { behavior: 'auto' })).toBe(n.box);
+    expect(n.boxTo).toHaveBeenCalledWith({ top: 300, behavior: 'auto' });
+    expect(n.paneTo).toHaveBeenCalledWith({ top: 900 + 100 - 400, behavior: 'auto' }); // the box is below the pane view: align its bottom edge
+  });
+  it('leaves the pane where it is when the box is already in view', () => {
+    const n = nested(300, 100);
+    n.pane.scrollTop = 0;
+    scrollWithin(n.target, { behavior: 'auto' });
+    expect(n.boxTo).toHaveBeenCalledWith({ top: 300, behavior: 'auto' });
+    expect(n.paneTo).toHaveBeenCalledWith({ top: 0, behavior: 'auto' });
+  });
+  it('treats a NaN scrollTop as 0 instead of producing a NaN target', () => {
+    const l = layout(300);
+    l.target.getBoundingClientRect = () => rect(350, 100);
+    Object.defineProperty(l.scroller, 'scrollTop', { value: NaN, configurable: true });
+    expect(targetScrollTop(l.scroller, l.target, 'start')).toBe(300); // rect top 350 - the scroller's top 50 + 0
+  });
+});
+
+describe('the layout boxes clip, not hide (t/1662)', () => {
+  // jsdom does not apply the stylesheet, so pin the source: an overflow:hidden box can still be scrolled by code (scrollIntoView), which shifted the whole workspace.
+  const css = readFileSync(resolve(__dirname, 'DebateWorkspace.css'), 'utf8');
+  const rule = (selector: string) => new RegExp(String.raw`(?:^|\n)${selector.replace('.', String.raw`\.`)}\s*\{([^}]*)\}`).exec(css)?.[1] ?? '';
+  it.each(['.debate-workspace-row', '.debate-workspace'])('%s ends its overflow with clip', (sel) => {
+    const decls = [...rule(sel).matchAll(/overflow:\s*([a-z]+)/g)].map(m => m[1]);
+    expect(decls.length).toBeGreaterThan(0);
+    expect(decls[decls.length - 1]).toBe('clip');
+  });
+});
+

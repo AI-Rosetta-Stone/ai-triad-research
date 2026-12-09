@@ -168,8 +168,9 @@ vi.mock('../shared/CommunityShareBanner', () => ({
 vi.mock('../shared/EmptyState', () => ({
   EmptyState: ({ headline }: any) => <div data-testid="empty-state">{headline}</div>,
 }));
+const chatNav = vi.hoisted(() => ({ onNavigate: null as null | ((cmd: { entry?: string }) => void) }));
 vi.mock('../debate-diagnostics/chat', () => ({
-  DiagnosticsChatSidebar: () => <div data-testid="diag-chat" />,
+  DiagnosticsChatSidebar: ({ onNavigate }: { onNavigate: (cmd: { entry?: string }) => void }) => { chatNav.onNavigate = onNavigate; return <div data-testid="diag-chat" />; },
 }));
 
 // ── Debate type mocks ─────────────────────────────────────────
@@ -1469,5 +1470,27 @@ describe('remote driver overlay', () => {
     const { container } = render(<DebateWorkspace />);
     expect(container.querySelector('.debate-remote-overlay')).toBeNull();
     expect(screen.getByTestId('debate-actions')).toBeInTheDocument();
+  });
+});
+
+describe('chat navigate (t/1663)', () => {
+  it('a chat command to an entry scrolls the pane to it (nearest) through scrollWithin, never the page', () => {
+    mockStore.activeDebate = makeDebate();
+    const pane = document.createElement('div'); pane.className = 'debate-scroll-content';
+    const target = document.createElement('div'); target.id = 'debate-entry-e9';
+    pane.append(target); document.body.append(pane);
+    const scrollTo = vi.fn(); pane.scrollTo = scrollTo as never;
+    const intoView = vi.fn(); target.scrollIntoView = intoView;
+    Object.defineProperty(pane, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(pane, 'scrollHeight', { value: 3000, configurable: true });
+    const box = (top: number, height: number) => () => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    pane.getBoundingClientRect = box(0, 300); target.getBoundingClientRect = box(900, 40); // below the view: align its bottom edge
+    render(<DebateWorkspace />);
+    fireEvent.click(screen.getByRole('button', { name: 'Debate Chat' }));
+    expect(chatNav.onNavigate).toBeTypeOf('function');
+    act(() => chatNav.onNavigate?.({ entry: 'e9' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 640 })); // 900 + 40 - 300
+    expect(intoView).not.toHaveBeenCalled();
+    pane.remove();
   });
 });

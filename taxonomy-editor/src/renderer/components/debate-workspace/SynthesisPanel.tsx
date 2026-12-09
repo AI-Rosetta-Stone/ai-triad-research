@@ -19,6 +19,7 @@ import { refsForStatement } from './synthesisSourceRefs';
 import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
+import { scrollWithin } from './scrollWithin';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
@@ -126,10 +127,6 @@ function WithDisputeRefs({ text }: { text: string }) {
 /** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
 function isPhone(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
-}
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 }
 
 const campClass = (id: string): string =>
@@ -536,7 +533,7 @@ function showInTranscript(entryId: string, debateId: string | null): void {
   window.requestAnimationFrame(() => {
     const el = document.getElementById(`debate-entry-${entryId}`);
     if (!el) return;
-    el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    scrollWithin(el, { block: 'center' });
     el.classList.add('syn-flash');
     window.setTimeout(() => el.classList.remove('syn-flash'), 2000);
   });
@@ -823,7 +820,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
     show: (n, tab) => {
       flushSync(() => { setFilterN(n); setSelectedTab(tab); });
       const h = rootRef.current?.querySelector<HTMLElement>(`[data-syn-heading="${tab}"]`);
-      h?.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      scrollWithin(h, { block: 'start' });
       h?.focus({ preventScroll: true });
     },
     clear: () => setFilterN(null),
@@ -838,7 +835,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
   const focusHeading = useCallback((key: SectionKey) => {
     const h = rootRef.current?.querySelector<HTMLElement>(`[data-syn-heading="${key}"]`);
     if (!h) return;
-    h.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    scrollWithin(h, { block: 'start' });
     h.focus({ preventScroll: true });
   }, []);
 
@@ -870,7 +867,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
       flushSync(() => setOpenDisputes(prev => new Set(prev).add(n)));
       const h = rootRef.current?.querySelector<HTMLElement>(`[data-dispute-heading="${n}"]`);
       if (!h) return;
-      h.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+      scrollWithin(h, { block: 'start' });
       h.focus({ preventScroll: true });
     },
   }), [view.disputes]);

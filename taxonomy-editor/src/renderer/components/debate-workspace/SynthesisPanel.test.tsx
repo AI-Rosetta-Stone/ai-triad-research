@@ -11,6 +11,11 @@ import { SynthesisPanelView, collapsedSummary, type PanelFind } from './Synthesi
 import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
+vi.mock('./scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('./scrollWithin')>();
+  return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
+});
+import { scrollWithin } from './scrollWithin';
 
 const ARGUMENT_MAP = [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }];
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
@@ -144,11 +149,10 @@ describe('SynthesisPanelView', () => {
     expect(within(nav).getAllByRole('link').map(a => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
       'Common ground (5)', 'Disputes (2)', 'Cruxes (4)', 'Open questions (2)',
     ]);
-    const scroll = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.mocked(scrollWithin).mockClear();
     fireEvent.click(within(nav).getByRole('link', { name: /Disputes/ }));
     expect(document.activeElement?.textContent).toBe('What is still contested (2)');
-    expect(scroll).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalledWith(document.activeElement, { block: 'start' });
   });
 
   it('omits a section and its nav link when it has no items', () => {
@@ -281,13 +285,12 @@ describe('D# links (spec §13.1, t/823)', () => {
 
   it('clicking a D# scrolls to the dispute card and focuses its heading', () => {
     mount();
-    const scroll = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.mocked(scrollWithin).mockClear();
     fireEvent.click(within(screen.getByRole('group', { name: /D1:/ })).getByRole('link', { name: 'D2' }));
     expect(document.activeElement?.id).toBe('syn-dispute-D2');
     expect(document.activeElement?.textContent).toContain('Is it fair?');
     expect(document.querySelector('[data-dispute="D2"] .syn-dispute-toggle')?.getAttribute('aria-expanded')).toBe('true'); // the link opens its row
-    expect(scroll).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalledWith(document.activeElement, { block: 'start' });
   });
 
   it('the D# references in settle rows and next-move chips are links too', () => {

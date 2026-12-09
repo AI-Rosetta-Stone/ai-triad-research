@@ -9,6 +9,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ConcludingSections, splitByHeadings, extractCampChips } from './SynthesisSections';
+vi.mock('./scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('./scrollWithin')>();
+  return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
+});
+import { scrollWithin } from './scrollWithin';
 
 vi.mock('react-markdown', () => ({ default: ({ children }: { children: string }) => <>{children}</> }));
 
@@ -196,10 +201,10 @@ describe('ConcludingSections — overview strip (spec §3, AC1)', () => {
     const { container } = render(<ConcludingSections content={content} mdComponents={{}} />);
     const details = container.querySelector('details.concluding-collapsed-section') as HTMLDetailsElement;
     expect(details.open).toBe(false);
-    const scrollSpy = vi.fn();
-    details.scrollIntoView = scrollSpy;
+    vi.mocked(scrollWithin).mockClear();
 
     fireEvent.click(screen.getByRole('button', { name: /Argument map/ }));
     expect(details.open).toBe(true);
+    expect(scrollWithin).toHaveBeenCalledWith(container.querySelector('[data-section="Argument Map"]'), { block: 'start' });
   });
 });

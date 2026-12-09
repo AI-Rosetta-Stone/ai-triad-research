@@ -214,6 +214,24 @@ describe('registry entities the debate mentions (t/1601)', () => {
     if (before?.tagName === 'WBR') before = before.previousElementSibling;
     expect((before?.textContent ?? '').trim()).toMatch(/,$/);
   });
+  it('the Synthesis link scrolls the pane to the synthesis panel, never the page (t/1663)', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    const pane = document.createElement('div'); pane.className = 'debate-scroll-content';
+    const target = document.createElement('div'); target.id = 'synthesis-v2-top';
+    pane.append(target); document.body.append(pane);
+    const scrollTo = vi.fn(); pane.scrollTo = scrollTo as never;
+    const intoView = vi.fn(); target.scrollIntoView = intoView;
+    Object.defineProperty(pane, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(pane, 'scrollHeight', { value: 3000, configurable: true });
+    const box = (top: number, height: number) => () => ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+    pane.getBoundingClientRect = box(0, 300); target.getBoundingClientRect = box(640, 50);
+    render(viewWith([], { where_it_landed: 'METR was cited here.' }));
+    await settle(); await settle();
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the synthesis' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 640 }));
+    expect(intoView).not.toHaveBeenCalled();
+    pane.remove();
+  });
   it('reads the registry once per debate, not on every render', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);
     const { rerender } = render(viewWith([E('g-a', 'alpha')]));

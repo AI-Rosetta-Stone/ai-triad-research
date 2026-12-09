@@ -8,6 +8,11 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VocabMark } from './VocabMark';
 import { VocabTermsView } from './VocabularyPanel';
+vi.mock('./scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('./scrollWithin')>();
+  return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
+});
+import { scrollWithin } from './scrollWithin';
 
 let mockColloquial: unknown[] = [];
 let mockStandardized: unknown[] = [];
@@ -79,6 +84,13 @@ describe('VocabTermsView focusTerm', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(document.activeElement).toBe(toggle);
     expect(screen.getByRole('status')).toHaveTextContent('Showing the Vocabulary view');
+  });
+  it('centres the requested row in its pane through scrollWithin (t/1663)', () => {
+    vi.mocked(scrollWithin).mockClear();
+    render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />);
+    const row = document.querySelector('[data-vocab-key]');
+    expect(row).not.toBeNull();
+    expect(scrollWithin).toHaveBeenCalledWith(row, { block: 'center' });
   });
   it('a focus request present at mount (the view mounts after the flip) is honoured', () => {
     render(<VocabTermsView resolutions={resolutions} speakerPov="safetyist" focusTerm={{ term: 'safety', nonce: 1 }} />);

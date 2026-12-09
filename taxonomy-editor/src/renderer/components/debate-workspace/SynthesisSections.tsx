@@ -14,6 +14,7 @@ import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { remarkLinkifyRefs } from '../shared/refLinkifyPlugin';
 import { fixMarkdownLinks } from './utils';
+import { scrollWithin } from './scrollWithin';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import './StatementCard.css';
@@ -181,10 +182,6 @@ function SynthesisListSection({ heading, body, capped, mdComponents }: { heading
   );
 }
 
-function prefersReducedMotion(): boolean {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
-}
-
 /** Spec §3: a jump-link strip built from the sections actually present, with
  * item counts on the three LIST_SECTIONS. Clicking scrolls the section into
  * view and expands it if it was collapsed (the Argument Map). */
@@ -216,7 +213,7 @@ export function ConcludingSections({ content, mdComponents }: { content: string;
     if (!el) return;
     const details = el.closest('details');
     if (details && !details.open) details.open = true;
-    el.scrollIntoView({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+    scrollWithin(el, { block: 'start' });
   }, []);
 
   return (
