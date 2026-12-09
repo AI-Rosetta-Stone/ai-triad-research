@@ -1,0 +1,70 @@
+{
+  "scenario": "dedup-no-enrich",
+  "host": [
+    "[Cyan] Unique lineage values: 6",
+    "[Gray] Computing embeddings for dedup...",
+    "[Gray] Clustering at cosine >= 0.85...",
+    "[Green] Dedup: 6 → 4 canonical values (2 merged)",
+    "[Gray]   Sample merges:",
+    "[DarkGray]     'Asimov's Laws (conceptual)' → 'Asimov's Laws'",
+    "[DarkGray]     'Techno-optimism' → 'Techno Optimism'",
+    "[Green]   Dedup references updated in memory (1 taxonomy file(s) to save)",
+    "[default] Post-dedup unique: 4",
+    "[default] Already cached: 0",
+    "[default] Need enrichment: 4",
+    "[Cyan] \nApplying enrichments to taxonomy files...",
+    "[Green]   Saved accelerationist.json",
+    "[Cyan] \n=== SUMMARY ===",
+    "[default]   Unique values: 4",
+    "[default]   Enriched (new): 0",
+    "[default]   From cache: 0",
+    "[default]   Nodes updated: 0"
+  ],
+  "warnings": [
+    "No API key — can only apply cached enrichments"
+  ],
+  "verbose": [
+    "UniqueValues type: HashSet`1, count: 6"
+  ],
+  "error": null,
+  "output": [],
+  "calls": [
+    {
+      "call": "embed",
+      "texts": [
+        "Asimov's Laws",
+        "Asimov's Laws (conceptual)",
+        "Techno-optimism",
+        "Techno Optimism",
+        "Obscure Doctrine",
+        "Game Theory"
+      ],
+      "ids": [
+        "Asimov's Laws",
+        "Asimov's Laws (conceptual)",
+        "Techno-optimism",
+        "Techno Optimism",
+        "Obscure Doctrine",
+        "Game Theory"
+      ]
+    },
+    {
+      "call": "resolveKey",
+      "explicitKey": "",
+      "backend": "gemini"
+    }
+  ],
+  "guards": [
+    "taxonomy/Origin/accelerationist.json"
+  ],
+  "writes": [
+    "taxonomy/Origin/accelerationist.json (canonical)"
+  ],
+  "tree": {
+    "calibration/": "(dir)",
+    "calibration/core/": "(dir)",
+    "taxonomy/": "(dir)",
+    "taxonomy/Origin/": "(dir)",
+    "taxonomy/Origin/accelerationist.json": "{\n  \"nodes\": [\n    {\n      \"id\": \"acc-1\",\n      \"label\": \"Label acc-1\",\n      \"description\": \"Description of acc-1.\",\n      \"graph_attributes\": {\n        \"epistemic_type\": \"normative\",\n        \"intellectual_lineage\": [\n          \"Asimov's Laws\",\n          \"Asimov's Laws\",\n          \"Techno Optimism\"\n        ]\n      }\n    },\n    {\n      \"id\": \"acc-2\",\n      \"label\": \"Label acc-2\",\n      \"description\": \"Description of acc-2.\",\n      \"graph_attributes\": {\n        \"epistemic_type\": \"normative\",\n        \"intellectual_lineage\": [\n          \"Techno Optimism\",\n          \"Obscure Doctrine\"\n        ]\n      }\n    },\n    {\n      \"id\": \"acc-3\",\n      \"label\": \"Label acc-3\",\n      \"description\": \"Description of acc-3.\",\n      \"graph_attributes\": {\n        \"epistemic_type\": \"normative\",\n        \"intellectual_lineage\": [\n          \"Techno Optimism\",\n          \"Game Theory\"\n        ]\n      }\n    }\n  ]\n}\n"
+  }
+}

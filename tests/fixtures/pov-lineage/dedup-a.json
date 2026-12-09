@@ -8,7 +8,7 @@
     "[Gray]   Sample merges:",
     "[DarkGray]     'Asimov's Laws (conceptual)' → 'Asimov's Laws'",
     "[DarkGray]     'Techno-optimism' → 'Techno Optimism'",
-    "[Green]   Dedup references updated in taxonomy files",
+    "[Green]   Dedup references updated in memory (1 taxonomy file(s) to save)",
     "[default] Post-dedup unique: 4",
     "[default] Already cached: 4",
     "[default] Need enrichment: 0",
@@ -56,12 +56,10 @@
     }
   ],
   "guards": [
-    "taxonomy/Origin/accelerationist.json",
     "calibration/core/lineage-enrichments.json",
     "taxonomy/Origin/accelerationist.json"
   ],
   "writes": [
-    "taxonomy/Origin/accelerationist.json (canonical)",
     "calibration/core/lineage-enrichments.json (encoding=utf-8, bom=False)",
     "taxonomy/Origin/accelerationist.json (canonical)"
   ],

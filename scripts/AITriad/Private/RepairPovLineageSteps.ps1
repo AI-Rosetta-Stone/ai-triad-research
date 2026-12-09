@@ -651,8 +651,11 @@ function Rename-LineageDedupEntry {
 }
 
 function Sync-LineageDedupReference {
-    # Applies the dedup map to every loaded POV file and writes the files that changed.
-    param([hashtable]$TaxData, [hashtable]$DedupMap, [string]$TaxDir)
+    # Applies the dedup map to every loaded POV file IN MEMORY and returns the names of the files that changed.
+    # It writes nothing (t/1665): the enrichment step writes each changed file ONCE, so the BLOCK-tier data-write
+    # guard never sees this run's own earlier write and refuses the second one.
+    param([hashtable]$TaxData, [hashtable]$DedupMap)
+    $Changed = [System.Collections.Generic.List[string]]::new()
     foreach ($PovName in (Get-LineageSortedKey $TaxData)) {
         $Data = $TaxData[$PovName]
         $PovModified = $false
@@ -661,20 +664,19 @@ function Sync-LineageDedupReference {
             if ($null -eq $GA) { continue }
             if (Rename-LineageDedupEntry -GA $GA -DedupMap $DedupMap) { $PovModified = $true }
         }
-        if ($PovModified) {
-            $FilePath = Join-Path $TaxDir "$PovName.json"
-            Write-PovTaxonomyFile -Path $FilePath -Data $Data   # canonical TS format (t/4356)
-        }
+        if ($PovModified) { $Changed.Add([string]$PovName) }
     }
-    Write-Host "  Dedup references updated in taxonomy files" -ForegroundColor Green
+    Write-Host "  Dedup references updated in memory ($($Changed.Count) taxonomy file(s) to save)" -ForegroundColor Green
+    $Changed.ToArray()
 }
 
 function Invoke-LineageEmbeddingDedup {
     # Phase 0: cluster near-duplicates (cosine ≥ 0.85), pick a canonical representative, and replace
-    # references to non-canonical members. Returns { UniqueValues; DedupMap; ClustersMerged }.
+    # references to non-canonical members. Returns { UniqueValues; DedupMap; ClustersMerged; DirtyPovs } (DirtyPovs = the POV
+    # files whose in-memory data the dedup changed; not yet written).
     param($UniqueValues, [hashtable]$TaxData, [string]$TaxDir)
     $UniqueList = @($UniqueValues)
-    $Result = [pscustomobject]@{ UniqueValues = $UniqueValues; DedupMap = @{}; ClustersMerged = 0 }
+    $Result = [pscustomobject]@{ UniqueValues = $UniqueValues; DedupMap = @{}; ClustersMerged = 0; DirtyPovs = [string[]]@() }
 
     # Count frequency of each value across all nodes
     $FreqMap = Get-LineageValueFrequency -TaxData $TaxData
@@ -694,8 +696,9 @@ function Invoke-LineageEmbeddingDedup {
     if ($Clusters.Merged -eq 0) { return $Result }
 
     Write-LineageMergeSample -DedupMap $Clusters.DedupMap
-    # Apply dedup to taxonomy files (replace non-canonical references)
-    if (-not $WhatIfPreference) { Sync-LineageDedupReference -TaxData $TaxData -DedupMap $Clusters.DedupMap -TaxDir $TaxDir }
+    # Apply dedup to the loaded taxonomy data (replace non-canonical references). Nothing is written here: the files it
+    # changed come back in DirtyPovs and Sync-LineageEnrichment writes each one once (t/1665).
+    if (-not $WhatIfPreference) { $Result.DirtyPovs = [string[]]@(Sync-LineageDedupReference -TaxData $TaxData -DedupMap $Clusters.DedupMap) }
 
     # Update UniqueValues to canonicals only
     $Result.UniqueValues = [System.Collections.Generic.HashSet[string]]::new(
@@ -1021,14 +1024,19 @@ function Sync-LineageNodeEnrichment {
 }
 
 function Sync-LineageEnrichment {
-    # Applies the cached enrichments to every loaded POV file. Returns the number of nodes updated.
-    param([hashtable]$TaxData, [System.Collections.IDictionary]$Cache, [string]$TaxDir, $Cmdlet)
+    # Applies the cached enrichments to every loaded POV file and writes each changed file ONCE: a file enriched here or
+    # changed by the dedup step (-DirtyPovs, t/1665). Returns the number of nodes updated.
+    # The files are first all changed in memory, then written in ordinal order. If a write throws (a file that was dirty
+    # before the run, refused by the data-write guard), a WARN names the POV files that WERE written and those that were
+    # NOT (the failing file and the rest), then the error is rethrown, so the operator knows the state of the data.
+    param([hashtable]$TaxData, [System.Collections.IDictionary]$Cache, [string]$TaxDir, $Cmdlet, [AllowEmptyCollection()][string[]]$DirtyPovs = @())
     Write-Host "`nApplying enrichments to taxonomy files..." -ForegroundColor Cyan
     $TotalUpdated = 0
 
     # Build case-insensitive lookup for cache keys (AI may return different casing)
     $CacheLookup = Get-LineageCacheLookup -Cache $Cache
 
+    $ToWrite = [System.Collections.Generic.List[string]]::new()
     foreach ($PovName in (Get-LineageSortedKey $TaxData)) {
         $Data = $TaxData[$PovName]
         $Updated = 0
@@ -1036,11 +1044,23 @@ function Sync-LineageEnrichment {
             if (Sync-LineageNodeEnrichment -Node $Node -PovName $PovName -Cache $Cache -CacheLookup $CacheLookup -Cmdlet $Cmdlet) { $Updated++ }
         }
         $TotalUpdated += $Updated
-        if ($Updated -gt 0) {
-            $FilePath = Join-Path $TaxDir "$PovName.json"
-            Write-PovTaxonomyFile -Path $FilePath -Data $Data   # canonical TS format (t/4356)
-            Write-Host "  Saved $PovName.json" -ForegroundColor Green
+        if ($Updated -gt 0 -or $PovName -in $DirtyPovs) { $ToWrite.Add([string]$PovName) }
+    }
+
+    $Written = [System.Collections.Generic.List[string]]::new()
+    foreach ($PovName in $ToWrite) {
+        $FilePath = Join-Path $TaxDir "$PovName.json"
+        try {
+            Write-PovTaxonomyFile -Path $FilePath -Data $TaxData[$PovName]   # canonical TS format (t/4356)
         }
+        catch {
+            $NotWritten = @($ToWrite | Where-Object { $_ -notin $Written })
+            $WrittenText = if ($Written.Count) { $Written -join ', ' } else { '(none)' }
+            Write-Warning "Repair-PovLineage stopped writing taxonomy files at $PovName.json. Written: $WrittenText. NOT written: $($NotWritten -join ', '). The written files are saved; the others still hold their old content (lineage cache is saved, so a rerun resumes)."
+            throw
+        }
+        $Written.Add([string]$PovName)
+        Write-Host "  Saved $PovName.json" -ForegroundColor Green
     }
     $TotalUpdated
 }
@@ -1120,7 +1140,7 @@ function Invoke-LineageEnrich {
     if (-not $SkipUrlValidation) { $Urls = Invoke-LineageUrlValidation -Cache $Cache -CachePath $CachePath }
 
     # ── Apply enrichments to taxonomy files ───────────────────────────────────
-    $TotalUpdated = Sync-LineageEnrichment -TaxData $TaxData -Cache $Cache -TaxDir $TaxDir -Cmdlet $Cmdlet
+    $TotalUpdated = Sync-LineageEnrichment -TaxData $TaxData -Cache $Cache -TaxDir $TaxDir -Cmdlet $Cmdlet -DirtyPovs $Dedup.DirtyPovs
 
     Write-Host "`n=== SUMMARY ===" -ForegroundColor Cyan
     Write-Host "  Unique values: $($UniqueValues.Count)"
