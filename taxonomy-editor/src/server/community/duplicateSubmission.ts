@@ -22,7 +22,19 @@ export function findDuplicateSubmission(subs: SubmissionKey[], type: string, ori
   return subs.find(s => s.type === type && s.originalId === originalId && (s.status === 'pending' || s.status === 'approved'));
 }
 
-export function duplicateSubmissionError(reason: 'already-community-item' | 'already-submitted', type: string): Error {
+/**
+ * The id a submission is deduplicated on. A chat, debate or inquiry carries `id`; an op-ed SET carries `set_id` and no `id`
+ * (lib/oped/types.ts), so keying on `id` made the guard a no-op for op-eds and every Share click published a new copy (t/1741).
+ */
+export function sourceIdOf(type: string, data: unknown): string | undefined {
+  const d = (data ?? {}) as { id?: unknown; set_id?: unknown };
+  const v = type === 'oped' ? (d.set_id ?? d.id) : d.id;
+  return typeof v === 'string' && v !== '' ? v : undefined;
+}
+
+export type DuplicateReason = 'already-community-item' | 'already-submitted';
+
+export function duplicateSubmissionError(reason: DuplicateReason, type: string): Error {
   const problem = reason === 'already-community-item'
     ? `This ${type} is already a community item`
     : `This ${type} already has a pending or approved community submission`;
@@ -31,7 +43,7 @@ export function duplicateSubmissionError(reason: 'already-community-item' | 'alr
     problem,
     location: 'community.submitToCommunity (t/1204)',
     nextSteps: ['Open the existing community item instead', 'If the earlier submission was rejected, submit again'],
-  }), { statusCode: 409 });
+  }), { statusCode: 409, code: reason }); // `code` is stable: the UI can show "already shared" instead of a generic failure (t/1741)
 }
 
 /**

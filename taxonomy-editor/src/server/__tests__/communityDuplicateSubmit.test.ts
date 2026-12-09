@@ -31,7 +31,7 @@ vi.mock('../security/userContext.js', async (orig) => ({
 }));
 
 import { submitToCommunity } from '../community/community.js';
-import { findDuplicateSubmission } from '../community/duplicateSubmission.js';
+import { findDuplicateSubmission, sourceIdOf } from '../community/duplicateSubmission.js';
 
 const sub = (id: string, over: Record<string, unknown>) =>
   files.set(`/data/community/_submissions/sub-${id}.json`, JSON.stringify({ id, type: 'debate', originalId: 'd1', submittedBy: 'bob', submittedAt: 'x', status: 'pending', data: {}, ...over }));
@@ -164,5 +164,39 @@ describe('findDuplicateSubmission', () => {
     const subs = [{ type: 'debate', originalId: 'a', status: 'rejected' }, { type: 'chat', originalId: 'a', status: 'pending' }];
     expect(findDuplicateSubmission(subs, 'debate', 'a')).toBeUndefined();
     expect(findDuplicateSubmission(subs, 'chat', 'a')).toBe(subs[1]);
+  });
+});
+
+describe('op-ed sets (t/1743, t/1741): an op-ed set has set_id and no id', () => {
+  const oped = { set_id: 'set-1', topic: 'T', params: {}, created_at: '2026-01-01T00:00:00Z', opeds: [] };
+  const opedSubs = () => [...files.entries()].filter(([k]) => k.includes('_submissions')).map(([, v]) => JSON.parse(v));
+
+  it('sourceIdOf: set_id for an op-ed, id for the others, undefined when absent or not a string', () => {
+    expect(sourceIdOf('oped', oped)).toBe('set-1');
+    expect(sourceIdOf('oped', { id: 'o1' })).toBe('o1');
+    expect(sourceIdOf('debate', { id: 'd1', set_id: 'x' })).toBe('d1');
+    expect(sourceIdOf('oped', { set_id: 5 })).toBeUndefined();
+    expect(sourceIdOf('oped', null)).toBeUndefined();
+  });
+
+  it('stores the set_id as originalId, and a second submission of the same set is refused 409 with code already-submitted', async () => {
+    await submitToCommunity('oped', oped);
+    expect(opedSubs()[0].originalId).toBe('set-1');
+    await expect(submitToCommunity('oped', oped)).rejects.toMatchObject({ statusCode: 409, code: 'already-submitted' });
+    expect(opedSubs()).toHaveLength(1); // nothing new was written
+  });
+
+  it('a different set, and a rejected earlier submission of the same set, do not block', async () => {
+    await submitToCommunity('oped', oped);
+    await expect(submitToCommunity('oped', { ...oped, set_id: 'set-2' })).resolves.toBeTruthy();
+    for (const k of [...files.keys()].filter(k => k.includes('_submissions'))) {
+      const v = JSON.parse(files.get(k)!); if (v.originalId === 'set-1') files.set(k, JSON.stringify({ ...v, status: 'rejected' }));
+    }
+    await expect(submitToCommunity('oped', oped)).resolves.toBeTruthy();
+  });
+
+  it('the already-community-item refusal carries code already-community-item', async () => {
+    files.set('/data/community/debates/debate-d1.json', JSON.stringify({ id: 'd1' }));
+    await expect(submitToCommunity('debate', debate)).rejects.toMatchObject({ statusCode: 409, code: 'already-community-item' });
   });
 });
