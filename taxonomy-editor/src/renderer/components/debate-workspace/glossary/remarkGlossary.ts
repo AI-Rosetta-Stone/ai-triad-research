@@ -18,8 +18,11 @@ export const remarkGlossary: Plugin<[{ entries: DebateGlossaryEntry[]; markMatch
   const entries = opts?.entries ?? [];
   const mark = opts?.markMatches;
   if (entries.length === 0 && !mark) return;
+  // Text inside emphasis or strong inside a link ([**Unit 42**](url)) is link text: no button inside an <a>.
+  const inLink = new Set<unknown>();
+  visit(tree, (n) => { if (n.type === 'link' || n.type === 'linkReference') visit(n, 'text', (t) => { inLink.add(t); }); });
   visit(tree, 'text', (node, index, parent) => {
-    if (index == null || !parent || !MARKABLE_PARENTS.has(parent.type)) return;
+    if (index == null || !parent || !MARKABLE_PARENTS.has(parent.type) || inLink.has(node)) return;
     const value = (node as Text).value;
     const matches = mark ? mark(value) : findGlossaryMatches(value, entries);
     if (matches.length === 0) return;

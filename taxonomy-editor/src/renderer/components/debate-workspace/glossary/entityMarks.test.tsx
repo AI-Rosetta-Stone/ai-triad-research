@@ -7,7 +7,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';
+import fixtures from '../../../../../../lib/entities/aliasPolicyFixtures.json' with { type: 'json' };
 
+const scans = vi.hoisted(() => ({ n: 0 }));
+vi.mock('@lib/entities/aliasScan', async () => {
+  const actual = await vi.importActual<typeof import('@lib/entities/aliasScan')>('@lib/entities/aliasScan');
+  return { ...actual, scanAliases: (...a: Parameters<typeof actual.scanAliases>) => { scans.n++; return actual.scanAliases(...a); } };
+});
 const bridge: Record<string, unknown> = {};
 vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
 const record = vi.hoisted(() => vi.fn());
@@ -55,11 +61,9 @@ describe('makeMarkMatcher', () => {
     expect(matches.map(m => [text.slice(m.start, m.end), m.entryId])).toEqual([['Unit 42 incident response', 'g-u'], ['Unit 42', 'ent:org-unit42']]);
     for (let i = 1; i < matches.length; i++) expect(matches[i].start).toBeGreaterThanOrEqual(matches[i - 1].end);
   });
-  it('is the glossary matcher alone without a registry, and remembers a text', () => {
+  it('is the glossary matcher alone without a registry', () => {
     const g = glossary({});
     expect(makeMarkMatcher([g], null)('incident response').map(m => m.entryId)).toEqual(['g-1']);
-    const mark = makeMarkMatcher([g], REGISTRY);
-    expect(mark('Unit 42 here')).toBe(mark('Unit 42 here'));
   });
   it('stands an entity in as an entry the entity card reads', () => {
     expect(entityMarkEntry(REGISTRY[1])).toMatchObject({ id: 'ent:org-unit42', kind: 'entity', entity_ref: 'org-unit42', term: 'Unit 42' });
@@ -83,7 +87,7 @@ function Statement({ text }: { text: string }) {
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); forgetRegistry();
+  vi.clearAllMocks(); forgetRegistry(); scans.n = 0;
   for (const k of Object.keys(bridge)) delete bridge[k];
   bridge.listEntityRegistry = vi.fn(async () => REGISTRY);
   bridge.loadDebateGlossary = vi.fn(async () => ({ version: 'v', admin: { entries: [] }, generated: [], cards: {} }));
@@ -128,4 +132,60 @@ describe('entity marks in running text', () => {
     const names = [...container.querySelectorAll('button.glossary-term-trigger')].map(b => b.textContent);
     expect(names).toEqual(['Unit 42', 'incident response', 'Unit 42', 'incident response']);
   });
+});
+
+const LINKED = ['See [**Unit 42**](https://example.com) and [_Unit 42_][r].', '', '[r]: https://example.org', '', 'Unit 42 alone.'].join(String.fromCharCode(10))
+
+describe('cost and safety of the entity pass (TL review on #6494)', () => {
+  it('scans a text once per registry: a rebuilt matcher (other entries, same registry) does not rescan', () => {
+    const text = 'Unit 42 wrote it.';
+    makeMarkMatcher([], REGISTRY)(text);
+    const before = scans.n;
+    expect(before).toBeGreaterThan(0);
+    makeMarkMatcher([glossary({})], REGISTRY)(text);
+    makeMarkMatcher([glossary({ id: 'g-2', term: 'other' })], REGISTRY)(text);
+    expect(scans.n).toBe(before);
+    makeMarkMatcher([], [...REGISTRY])(text); // a new registry object is a new scan
+    expect(scans.n).toBe(before + 1);
+  });
+  it('keeps the memo across more than 400 texts', () => {
+    const mark = makeMarkMatcher([], REGISTRY);
+    for (let i = 0; i < 450; i++) mark(`text number ${i} mentions Unit 42`);
+    const before = scans.n;
+    mark('text number 0 mentions Unit 42');
+    expect(scans.n).toBe(before);
+  });
+  it('does not scan a text that is not NFC (its offsets would land on the wrong characters)', () => {
+    const decomposed = 'Café and Unit 42';
+    expect(decomposed.normalize('NFC')).not.toBe(decomposed);
+    expect(makeMarkMatcher([], REGISTRY)(decomposed)).toEqual([]);
+    expect(makeMarkMatcher([], REGISTRY)('Café and Unit 42')).toHaveLength(1);
+  });
+  it('logs one WARN when the build has no registry bridge', async () => {
+    delete bridge.listEntityRegistry;
+    forgetRegistry();
+    const { loadRegistry } = await import('./entityRegistry');
+    expect(await loadRegistry()).toBeNull();
+    expect(await loadRegistry()).toBeNull();
+    const warns = record.mock.calls.filter(c => c[0].level === 'warn' && String(c[0].message).includes('No entity registry bridge'));
+    expect(warns).toHaveLength(1);
+  });
+  it('does not put a button inside a link, also for emphasised link text', async () => {
+    const { container } = render(<Wrap><Statement text={LINKED} /></Wrap>);
+    await waitFor(() => expect(container.querySelectorAll('button.glossary-term-trigger')).toHaveLength(1));
+    expect(container.querySelector('a button')).toBeNull();
+  });
+});
+
+describe('the alias-policy fixtures through the remark path (cross-runtime cases)', () => {
+  for (const c of fixtures.cases) {
+    it(c.name.slice(0, 90), async () => {
+      forgetRegistry();
+      bridge.listEntityRegistry = vi.fn(async () => c.entities as EntityRegistryRow[]);
+      const { container } = render(<Wrap><Statement text={c.text} /></Wrap>);
+      if (c.quotes.length === 0) { await new Promise(r => setTimeout(r, 30)); expect(container.querySelectorAll('button.glossary-term-trigger')).toHaveLength(0); return; }
+      await waitFor(() => expect(container.querySelectorAll('button.glossary-term-trigger').length).toBe(c.quotes.length));
+      expect([...container.querySelectorAll('button.glossary-term-trigger')].map(b => b.textContent)).toEqual(c.quotes.map(q => q.quote));
+    });
+  }
 });

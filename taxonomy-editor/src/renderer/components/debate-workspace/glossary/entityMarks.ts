@@ -22,25 +22,35 @@ export function entityMarkEntry(row: EntityRegistryRow): DebateGlossaryEntry {
 
 export type MarkMatcher = (text: string) => GlossaryMatch[];
 
-const MEMO_MAX = 400;
+// The entity scan (the costly part, up to about 1 s per debate in sum: lib/debate/entityMentions.ts) depends only on the registry and the text, so its
+// memo is keyed on the registry object and lives here, outside the context value: a change to the entries, cards or version rebuilds the matcher
+// closure (cheap) but never rescans a text. Sized well above a long transcript's texts (each turn, Brief and Full, plus the synthesis strings).
+const MEMO_MAX = 6000;
+const entityHits = new WeakMap<readonly EntityRegistryRow[], Map<string, EntityHit[]>>();
+interface EntityHit { start: number; end: number; ref: string }
+
+function entityHitsFor(registry: readonly EntityRegistryRow[], text: string): EntityHit[] {
+  let memo = entityHits.get(registry);
+  if (!memo) { memo = new Map(); entityHits.set(registry, memo); }
+  const hit = memo.get(text);
+  if (hit) return hit;
+  // scanAliases reports offsets into the NFC form of the text; applied to a text that is not NFC they would land on the wrong characters, so such a text is not scanned.
+  const hits = text.normalize('NFC') !== text ? [] : scanAliases(text, entityMatchersFor(registry)).map((h): EntityHit => ({ start: h.offset, end: h.offset + h.length, ref: h.ref }));
+  if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value as string);
+  memo.set(text, hits);
+  return hits;
+}
 
 /** The one function that places marks: glossary entries first, then the registry's entities where they do not overlap one. Without a registry it is the glossary matcher. */
 export function makeMarkMatcher(entries: readonly DebateGlossaryEntry[], registry: readonly EntityRegistryRow[] | null): MarkMatcher {
   const glossaryOnly = (text: string): GlossaryMatch[] => findGlossaryMatches(text, entries as DebateGlossaryEntry[]);
   if (!registry || registry.length === 0) return glossaryOnly;
-  const matchers = entityMatchersFor(registry);
-  const memo = new Map<string, GlossaryMatch[]>();
   return (text) => {
-    const hit = memo.get(text);
-    if (hit) return hit;
     const gl = glossaryOnly(text);
-    const ents = scanAliases(text, matchers)
-      .filter(h => !gl.some(g => h.offset < g.end && g.start < h.offset + h.length))
-      .map((h): GlossaryMatch => ({ start: h.offset, end: h.offset + h.length, entryId: `${ENTITY_MARK_PREFIX}${h.ref}` }));
-    const out = ents.length === 0 ? gl : [...gl, ...ents].sort((a, b) => a.start - b.start);
-    if (memo.size >= MEMO_MAX) memo.delete(memo.keys().next().value as string);
-    memo.set(text, out);
-    return out;
+    const ents = entityHitsFor(registry, text)
+      .filter(h => !gl.some(g => h.start < g.end && g.start < h.end))
+      .map((h): GlossaryMatch => ({ start: h.start, end: h.end, entryId: `${ENTITY_MARK_PREFIX}${h.ref}` }));
+    return ents.length === 0 ? gl : [...gl, ...ents].sort((a, b) => a.start - b.start);
   };
 }
 
