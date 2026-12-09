@@ -51,14 +51,25 @@ const shortSha = (s) => String(s ?? '').slice(0, 7);
 export const keyOf = (pr, head, cls, action) => `#${pr}@${String(head).slice(0, 9)}:${cls}:${action}`;
 const episodeKeyOf = (pr, head, cls) => `#${pr}@${String(head).slice(0, 9)}:${cls}`;
 
+/**
+ * t/1673 (TL ruling t/1495#16): every owner-directed ping says why that owner was chosen. The text comes from resolveOwner's own `why` (a train owner,
+ * a ticket assignee, the changed files' majority owner, or the lead-by-default fallback); a fallback is marked FALLBACK so the reader knows no owner was found.
+ */
+export function ownerWhyOf(owner) {
+  if (!owner) return 'FALLBACK: no owner was resolved for this PR, so it went to the DevOps Lead';
+  const why = String(owner.why ?? 'no reason recorded').replace(/\s+/g, ' ').slice(0, 200);
+  return owner.fallback ? `FALLBACK: ${why}` : why;
+}
+const whyLine = (a) => (a.ownerWhy ? ` Why this owner: ${a.ownerWhy}.` : '');
+
 /** Fixed message templates. Built ONLY from the PR number, the 7-char head, the class and a fixed sentence: never a PR title, body or review text. */
 export const TEMPLATES = Object.freeze({
   'comment-rerun': (a) => `**PR doctor** (automated, t/1495): a required check at head \`${a.sha7}\` (class \`${a.class}\`) was re-run once (failed jobs only).\n${DOCTOR_MARKER}${a.key} -->`,
-  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.`,
-  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}`,
+  'ping-approved': (a) => `PR doctor (automated, t/1611): #${a.pr} is approved, green, not queued at head \`${a.sha7}\`.${a.need ? ` ${a.need}` : ''} Enqueue it (pinned to that head) when it is ready; the doctor never enqueues.${whyLine(a)}`,
+  'ping-owner': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`. It needs its owner: ${a.need}${whyLine(a)}`,
   'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
-  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}`,
-  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}`,
+  'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
+  'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
 });
@@ -207,7 +218,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       // An incident PR gets pings only: an acting action becomes a ping to the DevOps Lead.
       if (acting && isIncident) { action = 'ping'; acting = false; to = COLLABORATORS['DevOps Lead']; template = 'ping-lead'; a = { ...a, need: `${a.action} was due, but incident PRs get pings only (enqueue by hand).` }; }
       const mode = acting ? (actClasses.has(action) && !config.dryRun ? 'act' : 'would-act') : 'ping';
-      actions.push({ pr, head, class: cls, action, key, reason: a.reason, acting, mode, to, template, runIds: a.runIds, need: a.need, sha7 });
+      actions.push({ pr, head, class: cls, action, key, reason: a.reason, acting, mode, to, template, runIds: a.runIds, need: a.need, sha7, ownerWhy: ownerWhyOf(item.owner), group: a.group });
       return true;
     };
     const pingOwner = (need, reason) => add({ action: 'ping', template: 'ping-owner', to: item.owner?.to ?? COLLABORATORS['DevOps Lead'], need, reason });
@@ -231,8 +242,12 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       // t/1611: never an enqueue. The owner and the Tech Lead are told once per head (the ledger key carries the head, the template and the recipient).
       // A gate file with no gate-change review at this head (item.gateReview, from gateFileChangeVerdict) gets the note; with one, only the plain ping.
       const gateNote = item.gateFile && !item.gateReview?.has ? 'It touches a gate file, so it also needs the TL or Security gate-change review before it can be enqueued.' : '';
-      const recipients = [...new Set([item.owner?.to ?? COLLABORATORS['DevOps Lead'], COLLABORATORS['Tech Lead']])];
-      for (const to of recipients) add({ action: 'ping', template: 'ping-approved', to, need: gateNote, reason: `approved at head ${sha7}, all required contexts green, not queued` });
+      // t/1673 (TL ruling t/1495#16): the OWNER only. The Tech Lead gets a copy at once only when the owner is a fallback (nobody was found); otherwise only the class (f) escalation
+      // below reaches the Tech Lead, once, after 6 h unqueued. A fallback pair is one group: the valve takes both or neither.
+      const owner = item.owner?.to ?? COLLABORATORS['DevOps Lead'];
+      const recipients = [...new Set(item.owner?.fallback || !item.owner ? [owner, COLLABORATORS['Tech Lead']] : [owner])];
+      const group = recipients.length > 1 ? `${pr}@${String(head).slice(0, 9)}:ready` : undefined;
+      for (const to of recipients) add({ action: 'ping', template: 'ping-approved', to, need: gateNote, group, reason: `approved at head ${sha7}, all required contexts green, not queued` });
       continue;
     }
 
@@ -288,7 +303,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     if (!actions.some((a) => a.pr === item.number && a.class === cls) && !Object.keys(keys).some((k) => k.startsWith(`${ek}:`))) continue; // nothing was ever raised for it
     const key = keyOf(item.number, item.meta.headSha, cls, 'ping-ping-tl-escalation');
     if (keys[key]) continue;
-    actions.push({ pr: item.number, head: item.meta.headSha, class: cls, action: 'ping', key, reason: 'unresolved past the TL SLA', acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-tl', need: `still unresolved (${Math.round(ageH)} h). Owner and reviewers were already pinged.`, sha7: shortSha(item.meta.headSha) });
+    actions.push({ pr: item.number, head: item.meta.headSha, class: cls, action: 'ping', key, reason: 'unresolved past the TL SLA', acting: false, mode: 'ping', to: COLLABORATORS['Tech Lead'], template: 'ping-tl', ownerWhy: ownerWhyOf(item.owner), need: `still unresolved (${Math.round(ageH)} h). Owner and reviewers were already pinged.`, sha7: shortSha(item.meta.headSha) });
   }
   return { actions, skipped };
 }
@@ -301,8 +316,16 @@ export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RU
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const usedToday = Number(ledger?.days?.[day] ?? 0);
   const room = Math.max(0, Math.min(perRun, perDay - usedToday));
-  const run = actions.slice(0, room);
-  const dropped = actions.slice(room);
+  const run = [];
+  const dropped = [];
+  const size = new Map();
+  for (const a of actions) if (a.group) size.set(a.group, (size.get(a.group) ?? 0) + 1);
+  const fits = new Map();   // a group is decided once, at its first member: both of a pair go this run, or neither (t/1673)
+  for (const a of actions) {
+    if (!a.group) { (run.length < room ? run : dropped).push(a); continue; }
+    if (!fits.has(a.group)) fits.set(a.group, run.length + size.get(a.group) <= room);
+    (fits.get(a.group) ? run : dropped).push(a);
+  }
   let hit = null;
   if (dropped.length) hit = usedToday + actions.length > perDay && room < perRun ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${actions.length} wanted)`;
   return { run, dropped, hit };
