@@ -6,7 +6,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { buildFactSourceView, searchUrlFor, authorsLabel, type NodeSourcesData } from './factSourceCardModel';
+import { buildFactSourceView, searchUrlFor, authorsLabel, type NodeSourcesData, type FactSourceView } from './factSourceCardModel';
 import './FactSourceCard.css';
 
 // One fetch per node, shared by every fact's card.
@@ -22,12 +22,24 @@ function loadNodeSources(nodeId: string): Promise<NodeSourcesData> {
   return p;
 }
 
+/** Each fallback taken is a WARN with its reason (TL, t/1746#4). Never the URL itself: only the reason and the doc id. */
+function useFallbackWarnings(docId: string, view: FactSourceView, resolved: boolean): void {
+  const slug = resolved && view.titleIsSlug;
+  const badUrl = resolved && view.urlRejected;
+  useEffect(() => {
+    const warn = (reason: string, message: string) => getGlobalRecorder()?.record({
+      type: 'system.error', component: 'fact-source-card', level: 'warn', message, data: { docId, reason },
+    });
+    if (slug) warn('slug-title', 'No source metadata resolved; showing the slug as the title and offering Search');
+    if (badUrl) warn('url-rejected', 'Stored source URL is not http(s); dropped, offering Search');
+  }, [slug, badUrl, docId]);
+}
+
 export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docId: string; period: string | null }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<NodeSourcesData | null>(null);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [openError, setOpenError] = useState<string | null>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const cardId = useId();
 
@@ -51,19 +63,11 @@ export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docI
   }, [open, data, nodeId]);
 
   const view = buildFactSourceView(docId, data);
+  useFallbackWarnings(docId, view, !!data && !loading);
   const label = loading || !data ? docId : view.title;
 
-  const go = (url: string, isSearch: boolean) => {
-    setOpenError(null);
-    api.openExternal(url).catch(err => {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'fact-source-card', level: 'error',
-        message: 'Could not open the link',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      setOpenError(isSearch ? 'Could not open the search.' : `Could not open the link. Copy it: ${url}`);
-    });
-  };
+  // The bridge resolves whether or not the browser opened the tab (pop-up blockers, noopener), so there is no failure to show (TL, t/1746#4).
+  const go = (url: string) => { void api.openExternal(url); };
 
   const meta = [view.authors.length ? authorsLabel(view.authors) : '', view.date, view.type].filter(Boolean);
 
@@ -100,11 +104,10 @@ export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docI
               {view.summary && <div className="fsc-summary">{view.summary}</div>}
               <div className="fsc-actions">
                 {view.url
-                  ? <button type="button" className="fsc-btn" onClick={() => go(view.url!, false)}>Open document <span aria-hidden="true">{'↗'}</span></button>
-                  : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view), true)}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
+                  ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}>Open document <span aria-hidden="true">{'↗'}</span></button>
+                  : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
               </div>
               {!view.url && <div className="fsc-note">No link is stored for this document. The search opens in your browser.</div>}
-              {openError && <div className="fsc-error" role="alert">{openError}</div>}
             </>
           )}
         </div>

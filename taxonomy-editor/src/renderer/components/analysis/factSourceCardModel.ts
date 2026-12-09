@@ -19,6 +19,8 @@ export interface FactSourceView {
   summary: string | null;
   /** A valid http(s) URL, else null. */
   url: string | null;
+  /** A URL was stored but is not http(s), so it was dropped (logged by the card). */
+  urlRejected: boolean;
 }
 
 export interface NodeSourcesData { sources: SourceReference[]; cards: Record<string, SourceCardMeta> }
@@ -29,6 +31,13 @@ const clean = (v: string | null | undefined): string => (v ?? '').trim();
 
 /** The first non-empty of the given strings, or ''. */
 const firstText = (...vs: Array<string | null | undefined>): string => vs.map(clean).find(Boolean) ?? '';
+
+/** The first stored URL that is http(s); `urlRejected` when some URL was stored but none passed. */
+function pickUrl(...urls: Array<string | null | undefined>): { url: string | null; urlRejected: boolean } {
+  const stored = urls.map(clean).filter(Boolean);
+  const url = stored.map(safeExternalUrl).find(Boolean) ?? null;
+  return { url, urlRejected: !url && stored.length > 0 };
+}
 
 function findCard(docId: string, data: NodeSourcesData | null): { ref?: SourceReference; card?: SourceCardMeta } {
   const ref = data?.sources.find(s => s.docId === docId || s.canonicalDocId === docId);
@@ -42,11 +51,11 @@ export function buildFactSourceView(docId: string, data: NodeSourcesData | null)
   return {
     title: title || docId,
     titleIsSlug: !title,
-    authors: card?.authors ?? [],
+    authors: (card?.authors ?? []).map(clean).filter(Boolean),
     date: firstText(card?.datePublished, ref?.datePublished),
     type: clean(ref?.sourceType),
     summary: firstText(card?.oneLiner) || null,
-    url: safeExternalUrl(card?.url ?? ref?.url),
+    ...pickUrl(card?.url, ref?.url),
   };
 }
 

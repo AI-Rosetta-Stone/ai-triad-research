@@ -5,7 +5,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
 vi.mock('@bridge', () => ({ api: { getNodeSources: vi.fn(), openExternal: vi.fn() } }));
-vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
+const { record } = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
 import { api } from '@bridge';
 import { FactSourceCard, __resetFactSourceCacheForTests } from './FactSourceCard';
@@ -60,13 +61,29 @@ describe('FactSourceCard (t/1746)', () => {
     expect(api.openExternal).toHaveBeenCalledWith('https://www.google.com/search?q=some%20slug%20here');
   });
 
-  it('an open failure shows the copy-the-link line', async () => {
-    vi.mocked(api.getNodeSources).mockResolvedValue(data('https://example.com/x'));
-    vi.mocked(api.openExternal).mockRejectedValue(new Error('blocked'));
-    render(<FactSourceCard nodeId="n1" docId="doc-a" period={null} />);
+  it('a stored non-http(s) URL (ftp:, http//x) falls to Search and logs one WARN with the reason, never the URL', async () => {
+    for (const bad of ['ftp://example.com/x', 'http//x']) {
+      __resetFactSourceCacheForTests();
+      record.mockClear();
+      vi.mocked(api.getNodeSources).mockResolvedValue(data(bad));
+      const { unmount } = render(<FactSourceCard nodeId="n1" docId="doc-a" period={null} />);
+      fireEvent.click(screen.getByRole('button', { name: /Source:/ }));
+      expect(await screen.findByRole('button', { name: /Search for it/ })).toBeTruthy();
+      expect(screen.queryByText(/Open document/)).toBeNull();
+      const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
+      expect(warns).toHaveLength(1);
+      expect(warns[0].data).toEqual({ docId: 'doc-a', reason: 'url-rejected' });
+      expect(JSON.stringify(warns)).not.toContain(bad);
+      unmount();
+    }
+  });
+
+  it('a doc the index lacks logs a slug-title WARN', async () => {
+    vi.mocked(api.getNodeSources).mockResolvedValue({ sources: [], cards: {} } as never);
+    render(<FactSourceCard nodeId="n1" docId="no-such-doc" period={null} />);
     fireEvent.click(screen.getByRole('button', { name: /Source:/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Open document/ }));
-    expect(await screen.findByText('Could not open the link. Copy it: https://example.com/x')).toBeTruthy();
+    await screen.findByRole('button', { name: /Search for it/ });
+    expect(record.mock.calls.map(c => c[0]).some(e => e.level === 'warn' && e.data?.reason === 'slug-title')).toBe(true);
   });
 
   it('Esc closes the card and returns focus to the source line', async () => {
@@ -83,6 +100,16 @@ describe('FactSourceCard (t/1746)', () => {
 });
 
 describe('factSourceCardModel', () => {
+  it('falls back to the reference URL when the card URL is bad, and drops blank authors', () => {
+    const d = {
+      sources: [{ docId: 'd', canonicalDocId: 'd', title: 'T', sourceType: '', datePublished: '', url: 'https://ok.example/p' }],
+      cards: { d: { title: 'T', url: 'ftp://x', authors: ['  ', 'A', ''], datePublished: '', topicTags: [], oneLiner: null } },
+    } as never;
+    const v = buildFactSourceView('d', d);
+    expect(v.url).toBe('https://ok.example/p');
+    expect(v.urlRejected).toBe(false);
+    expect(v.authors).toEqual(['A']);
+  });
   it('authorsLabel caps at 3 with +N more', () => {
     expect(authorsLabel(['a', 'b', 'c', 'd', 'e'])).toBe('a, b, c +2 more');
   });

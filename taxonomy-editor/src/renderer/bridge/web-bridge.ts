@@ -1362,7 +1362,15 @@ const rawApi: AppAPI = {
   growWindow: async () => {},
   shrinkWindow: async () => {},
   isMaximized: async () => false,
-  openExternal: async (url) => { if (/^https?:\/\//i.test(url)) window.open(url, '_blank'); },
+  // t/1746: noopener,noreferrer so a page opened from a metadata URL gets no window.opener. A refusal is a logged WARN, not silent.
+  openExternal: async (url) => {
+    if (/^https?:\/\//i.test(url)) { window.open(url, '_blank', 'noopener,noreferrer'); return; }
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'web-bridge', level: 'warn',
+      message: 'openExternal refused a URL that is not http(s)',
+      data: { scheme: url.split(':')[0].slice(0, 20) },
+    });
+  },
 
   // Event listeners
   onDiagnosticsStateUpdate: (cb) => {
