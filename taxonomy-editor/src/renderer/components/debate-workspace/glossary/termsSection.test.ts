@@ -29,9 +29,9 @@ describe('buildTermRows', () => {
     const [r] = buildTermRows([e('g-z', 'zzz')], texts, new Map());
     expect([r.mentions, r.turns]).toEqual([0, []]);
   });
-  it('sorts by first appearance, a row that never occurs last', () => {
-    const rows = buildTermRows([e('g-z', 'zzz'), e('g-m', 'merged design'), e('g-t', 'METR')], texts, new Map());
-    expect(rows.map(r => r.entry.id)).toEqual(['g-m', 'g-t', 'g-z']);
+  it('sorts A-Z by the name shown, whatever the first appearance (t/1684)', () => {
+    const rows = buildTermRows([e('g-z', 'zzz'), e('g-t', 'METR'), e('g-m', 'merged design'), e('g-a', 'alpha')], texts, new Map());
+    expect(rows.map(r => r.entry.id)).toEqual(['g-a', 'g-m', 'g-t', 'g-z']); // 'merged design' is the first to appear, 'alpha' occurs nowhere
   });
   it('an entity-linked entry is one row named for the entity, with the debate wording as "as"', () => {
     const entry = e('g-cppa', 'the CPPA', { kind: 'entity', entity_ref: 'ent-1', definition: undefined });
@@ -78,13 +78,19 @@ describe('groups and order, pinned (Quality, #6334)', () => {
     const [r] = buildTermRows([e('g-x', 'METR', { kind: 'entity', entity_ref: 'ent-9' })], texts, new Map());
     expect([r.group, r.name, r.asTerm]).toEqual(['other', 'METR', null]);
   });
-  it('a row with no mention sorts by its stored first turn, after the rows that occur', () => {
-    const rows = buildTermRows([e('g-late', 'zzz', { first_turn: 9 }), e('g-early', 'yyy', { first_turn: 2 }), e('g-m', 'merged design')], texts, new Map());
-    expect(rows.map(r => r.entry.id)).toEqual(['g-m', 'g-early', 'g-late']);
+  it('case-insensitive, numbers natural, no article stripping (t/1684)', () => {
+    const names = ['the shield', 'Order 14365', 'apple', 'Zed', 'order 14110', 'Banana', 'Order 9'];
+    const rows = buildTermRows(names.map((n, i) => e(`g-${i}`, n)), [], new Map());
+    expect(rows.map(r => r.name)).toEqual(['apple', 'Banana', 'Order 9', 'order 14110', 'Order 14365', 'the shield', 'Zed']);
   });
-  it('ties on the first turn fall back to the name', () => {
-    const rows = buildTermRows([e('g-b', 'beta'), e('g-a', 'alpha')], [{ turn: 1, text: 'alpha and beta together' }], new Map());
-    expect(rows.map(r => r.name)).toEqual(['alpha', 'beta']);
+  it('accents fold and the order does not depend on the default locale (explicit en, t/1684 follow-up)', () => {
+    const names = ['Zoë', 'zoe', 'Émile', 'emile', 'Étude', 'etude', 'apple'];
+    const rows = buildTermRows(names.map((n, i) => e(`g-${i}`, n)), [], new Map());
+    expect(rows.map(r => r.name)).toEqual(['apple', 'Émile', 'emile', 'Étude', 'etude', 'Zoë', 'zoe']); // é and e are one letter ('base'); equal names keep stored order
+  });
+  it('equal names keep first-appearance order, a row that occurs nowhere after those that occur', () => {
+    const rows = buildTermRows([e('g-none', 'resume', { first_turn: 9 }), e('g-seen', 'résumé')], [{ turn: 1, text: 'The résumé here' }], new Map());
+    expect(rows.map(r => r.entry.id)).toEqual(['g-seen', 'g-none']);
   });
 });
 
@@ -99,12 +105,12 @@ describe('registry mentions (t/1601)', () => {
     expect(rows[0].fromRegistry).toBe(true);
     expect(rows[0].entry).toMatchObject({ kind: 'entity', entity_ref: 'ent-2' });
   });
-  it('sorts transcript mentions by first turn, then synthesis-only rows, then rows that occur nowhere', () => {
+  it('sorts registry mentions and glossary rows together A-Z by name (t/1684)', () => {
     const rows = [
       ...mentionRows([m('ent-s', 'Syn Only', 'person', [], { inSynthesis: true }), m('ent-b', 'Later', 'person', [5]), m('ent-a', 'Early', 'person', [2])], new Set()),
       ...buildTermRows([e('g-z', 'abc nowhere')], texts, new Map()),
     ];
-    expect(sortRows(rows).map(r => r.name)).toEqual(['Early', 'Later', 'Syn Only', 'abc nowhere']);
+    expect(sortRows(rows).map(r => r.name)).toEqual(['abc nowhere', 'Early', 'Later', 'Syn Only']);
   });
   it('counts a glossary term in the synthesis text and flags it', () => {
     const [r] = buildTermRows([e('g-a', 'merged design')], texts, new Map(), {}, ['The merged design won.']);

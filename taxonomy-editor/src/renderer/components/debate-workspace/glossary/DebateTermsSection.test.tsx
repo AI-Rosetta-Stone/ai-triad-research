@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
 import { TermsRowsProvider, resetTermsCaches } from './TermsRowsContext';
 import { DebateTermsSection } from './DebateTermsSection';
+import { GROUP_HELP, GROUP_LABEL } from './termsSection';
 import { TranscriptOutline } from '../TranscriptOutline';
 import type { DebateGlossaryEntry } from './types';
 
@@ -135,6 +136,15 @@ describe('DebateTermsSection', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Clear filter' }));
       expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('Terms 13');
     });
+    it('t/1684: the ten shown are the first ten A-Z, however the terms were stored, and Show all keeps the order', async () => {
+      const names = ['mango', 'kiwi', 'zebra', 'apple', 'Quince', 'fig', 'lime', 'date', 'grape', 'pear', 'cherry', 'banana'];
+      render(view(names.map((t, i) => E(`g-${i}`, t))));
+      await settle();
+      const shownNames = () => [...document.querySelectorAll('.terms-row:not(.terms-header) .terms-name')].map(el => el.textContent);
+      expect(shownNames()).toEqual(['apple', 'banana', 'cherry', 'date', 'fig', 'grape', 'kiwi', 'lime', 'mango', 'pear']);
+      fireEvent.click(screen.getByRole('button', { name: 'Show all 12' }));
+      expect(shownNames().slice(-2)).toEqual(['Quince', 'zebra']);
+    });
     it('a group over 10 rows shows ten and Show all', async () => {
       render(view(many));
       await settle();
@@ -231,6 +241,43 @@ describe('registry entities the debate mentions (t/1601)', () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 640 }));
     expect(intoView).not.toHaveBeenCalled();
     pane.remove();
+  });
+  it('t/1684: each About button carries its own group sentence', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([E('g-a', 'alpha')]));
+    await settle(); await settle();
+    const texts = new Set<string>();
+    for (const g of ['coined', 'organizations', 'people', 'other'] as const) {
+      const btn = screen.getByRole('button', { name: `About ${GROUP_LABEL[g]}` });
+      const text = document.getElementById(btn.getAttribute('aria-describedby') as string)?.textContent;
+      expect(text).toBe(GROUP_HELP[g]);
+      texts.add(text as string);
+    }
+    expect(texts.size).toBe(4); // four different sentences, none reused
+  });
+  it('t/1684: every group heading has an About button', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([E('g-a', 'alpha')]));
+    await settle(); await settle();
+    for (const g of ['Coined terms', 'Organizations', 'People', 'Other entities']) {
+      expect(screen.getByRole('button', { name: `About ${g}` })).toBeInTheDocument();
+    }
+  });
+  it('t/1690: "+N more," is one nowrap unit and carries the space before Synthesis', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ turn: i, text: 'alpha is here' }));
+    render(
+      <GlossaryProvider debateId="d1" generated={[E('g-a', 'alpha')]} community={false}>
+        <TermsRowsProvider turnTexts={many} synthesis={{ topic_resolution: { where_it_landed: 'alpha won.' } }}>
+          <DebateTermsSection />
+        </TermsRowsProvider>
+      </GlossaryProvider>,
+    );
+    await settle(); await settle();
+    const where = document.querySelector('.terms-where') as HTMLElement;
+    const more = [...where.querySelectorAll('.glossary-muted')].find(el => /more/.test(el.textContent ?? '')) as HTMLElement;
+    expect(more.textContent).toMatch(/^ \+4 more, $/);
+    expect(more.classList.contains('glossary-turn-item')).toBe(true); // white-space: nowrap
+    expect((where.textContent ?? '').replace(/\s+/g, ' ')).toMatch(/\+4 more, Synthesis$/);
   });
   it('reads the registry once per debate, not on every render', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);

@@ -12,6 +12,13 @@ import type { EntityMention } from '@lib/debate/entityMentions';
 
 export type TermGroup = 'coined' | 'organizations' | 'people' | 'other';
 export const GROUP_ORDER: readonly TermGroup[] = ['coined', 'organizations', 'people', 'other'];
+/** One sentence per group, behind the info button after its heading (Design t/1684#2). */
+export const GROUP_HELP: Record<TermGroup, string> = {
+  coined: 'Words or phrases this debate coined, or used with a special meaning. Each has a short definition.',
+  organizations: 'Organizations this debate names. They come from the shared registry, not from the debate.',
+  people: 'People this debate names. They come from the shared registry, not from the debate.',
+  other: 'Laws, events and other items, such as reports, that this debate names. They come from the shared registry, not from the debate.',
+};
 export const GROUP_LABEL: Record<TermGroup, string> = { coined: 'Coined terms', organizations: 'Organizations', people: 'People', other: 'Other entities' };
 
 /** What the registry says about a linked entity. */
@@ -91,10 +98,11 @@ export function mentionRows(mentions: readonly EntityMention[], glossaryRefs: Re
   }));
 }
 
-/** First appearance, then the name; a row that occurs nowhere sorts by its stored first turn, after those that occur; synthesis-only rows follow the turns. */
+/** A-Z by the name shown (Design t/1684#1-#2, the human's request): an explicit 'en' locale (the container and the desktop may default differently), case-insensitive, accents folded ('base'), numbers natural ('Order 14110' before 'Order 14365'), no article stripping, so
+ *  'the shield' sits under T. Equal names keep first-appearance order (a row that occurs nowhere after those that occur; synthesis-only rows after the turns). */
 export function sortRows(rows: readonly TermRow[]): TermRow[] {
   const first = (r: TermRow) => r.turns[0] ?? (r.inSynthesis ? Number.MAX_SAFE_INTEGER - 1 : r.entry.first_turn ?? Number.MAX_SAFE_INTEGER);
-  return [...rows].sort((a, b) => first(a) - first(b) || a.name.localeCompare(b.name));
+  return [...rows].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) || first(a) - first(b));
 }
 
 export interface TermGroupRows { group: TermGroup; label: string; rows: TermRow[] }

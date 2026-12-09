@@ -11,7 +11,8 @@ import { useGlossaryActions } from './GlossaryHost';
 import { EntityMentionTerm, GlossaryTermView, scrollToTurn } from './GlossaryTermView';
 import { turnLabel } from './editorLogic';
 import { useTermsRows } from './TermsRowsContext';
-import { FILTER_AFTER, GROUP_AFTER, GROUP_SHOWN, filterRows, groupRows, type TermRow } from './termsSection';
+import { FILTER_AFTER, GROUP_AFTER, GROUP_HELP, GROUP_SHOWN, filterRows, groupRows, type TermRow } from './termsSection';
+import { GroupHelp } from './GroupHelp';
 import './glossary.css';
 import { scrollWithin } from '../scrollWithin';
 
@@ -38,7 +39,8 @@ function WhereLinks({ turns, synthesisFollows }: { turns: readonly number[]; syn
           <wbr />
         </Fragment>
       ))}
-      {more > 0 && <span className="glossary-muted"> +{more} more{synthesisFollows && ','}</span>}
+      {/* t/1690: '+14 more' is one unit that never breaks inside, and its comma carries the space before Synthesis (the cell is a block at 390, so no flex gap supplies it). */}
+      {more > 0 && <span className="glossary-muted glossary-turn-item"> +{more} more{synthesisFollows && ', '}</span>}
     </>
   );
 }
@@ -108,7 +110,10 @@ export function DebateTermsSection() {
         const rows = open ? g.rows : g.rows.slice(0, GROUP_SHOWN);
         return (
           <div key={g.group} className="terms-group">
-            <h3>{g.label} <span className="glossary-muted">{g.rows.length}</span></h3>
+            <div className="terms-group-head">
+              <h3>{g.label} <span className="glossary-muted">{g.rows.length}</span></h3>
+              <GroupHelp label={g.label} text={GROUP_HELP[g.group]} />
+            </div>
             <ul className="terms-list">
               <li className="terms-row terms-header" aria-hidden>
                 <span>Term</span><span>First</span><span>Mentions</span><span>Where</span>
