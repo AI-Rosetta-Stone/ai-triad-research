@@ -21,6 +21,15 @@ export const WHY_CAMPS: readonly { id: string; label: string }[] = [
   { id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }, { id: 'skeptic', label: 'Skeptic' },
 ];
 
+const byRefsThenId = (a: GroundingNode, b: GroundingNode): number => b.refs.length - a.refs.length || a.id.localeCompare(b.id);
+
+/** The camp's nodes in BDI order, a group with none omitted, rows by reference count then id. */
+export function groupsOf(nodes: readonly GroundingNode[]): { category: GroundingCategory; nodes: GroundingNode[] }[] {
+  return CATEGORY_ORDER
+    .map(category => ({ category, nodes: nodes.filter(n => n.category === category).sort(byRefsThenId) }))
+    .filter(g => g.nodes.length > 0);
+}
+
 export interface CampWhy { camp: { id: string; label: string }; nodes: GroundingNode[] }
 export type WhyState =
   | { status: 'hidden' }
@@ -72,7 +81,8 @@ export function hasCampRefs(transcript: readonly TranscriptEntry[] | undefined):
   return !!transcript?.some(e => CAMP_IDS.includes(e.speaker) && (e.taxonomy_refs?.length ?? 0) > 0);
 }
 
-export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefined): WhyState {
+/** The Why state without the unknown-node log: for a second reader of it (the in-debate find counter, t/1699), so a node is logged once. */
+export function useWhyCamps(transcript: readonly TranscriptEntry[] | undefined): WhyState {
   const has = hasCampRefs(transcript);
   const [lookup, setLookup] = useState<{ lookup: GroundingLookup | null } | null>(null);
   useEffect(() => {
@@ -83,7 +93,11 @@ export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefin
     void lookupOnce().then(l => { if (!cancelled) setLookup({ lookup: l }); });
     return () => { cancelled = true; };
   }, [has]);
-  const state = useWhyState(has, transcript, lookup);
+  return useWhyState(has, transcript, lookup);
+}
+
+export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefined): WhyState {
+  const state = useWhyCamps(transcript);
   // A node id the taxonomy does not have shows as 'unknown node' and is logged once (Tech Lead ruling on t/1683).
   useEffect(() => {
     if (state.status !== 'ready' || !state.taxonomyLoaded) return;

@@ -8,7 +8,10 @@
 import { createContext, useContext, useId, useRef, useState } from 'react';
 import { turnLabel } from './glossary/editorLogic';
 import { landOnStatement } from './landOnStatement';
-import { CATEGORY_LABEL, CATEGORY_ORDER, UNKNOWN_NODE_LABEL, type CampWhy, type GroundingNode, type GroundingTier, type WhyState } from './whyGrounding';
+import { CampText } from './campText';
+import { FindContext } from './panelFindContext';
+import { whyCampAt, whyLabelKey, whyRefKey, whyRowsWithMatch } from './whyFind';
+import { CATEGORY_LABEL, UNKNOWN_NODE_LABEL, groupsOf, type CampWhy, type GroundingNode, type GroundingTier, type WhyState } from './whyGrounding';
 import './WhyTab.css';
 
 /** The panel provides the Why state to its tab bar and pane. */
@@ -17,17 +20,16 @@ export const WhyContext = createContext<WhyState>({ status: 'hidden' });
 const TIER_LABEL: Partial<Record<GroundingTier, string>> = { contested: 'Contested', well_tested: 'Well-tested', cited: 'Cited' };
 const TIER_CLASS: Partial<Record<GroundingTier, string>> = { contested: 'contested', well_tested: 'well-tested', cited: 'cited' };
 
-const byRefsThenId = (a: GroundingNode, b: GroundingNode): number => b.refs.length - a.refs.length || a.id.localeCompare(b.id);
+export { groupsOf };
 
-/** The camp's nodes in BDI order, a group with none omitted, rows by reference count then id. */
-export function groupsOf(nodes: readonly GroundingNode[]): { category: (typeof CATEGORY_ORDER)[number]; nodes: GroundingNode[] }[] {
-  return CATEGORY_ORDER
-    .map(category => ({ category, nodes: nodes.filter(n => n.category === category).sort(byRefsThenId) }))
-    .filter(g => g.nodes.length > 0);
+/** One searchable string of the tab; `k` is its key in whyFindTexts. Not a glossary mark: the label sits in a button. */
+function Hl({ k, text }: { k: string; text: string }) {
+  const f = useContext(FindContext);
+  return <CampText text={text} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
 }
 
 function NodeRow({ node, camp, open, onToggle, debateId, showLabels }: {
-  node: GroundingNode; camp: string; open: boolean; onToggle: () => void; debateId: string; showLabels: boolean;
+  node: GroundingNode; camp: { id: string; label: string }; open: boolean; onToggle: () => void; debateId: string; showLabels: boolean;
 }) {
   const bodyId = useId();
   const tier = node.tier ? TIER_LABEL[node.tier] : undefined;
@@ -37,15 +39,15 @@ function NodeRow({ node, camp, open, onToggle, debateId, showLabels }: {
       <button type="button" className="why-node-toggle" aria-expanded={open} aria-controls={bodyId} onClick={onToggle}>
         <span className="why-caret" aria-hidden="true">{open ? '▾' : '▸'}</span>
         <span className="why-node-id">{node.id}</span>
-        {showLabels && <span className="why-node-label">{node.labelKnown ? node.label : UNKNOWN_NODE_LABEL}</span>}
+        {showLabels && <span className="why-node-label">{node.labelKnown ? <Hl k={whyLabelKey(camp.id, node.id)} text={node.label} /> : UNKNOWN_NODE_LABEL}</span>}
         {showLabels && tier && node.tier && <span className={`why-tier why-tier-${TIER_CLASS[node.tier]}`}>{tier}</span>}
         <span className="why-node-count">{n} {n === 1 ? 'reference' : 'references'}</span>
       </button>
-      <ul id={bodyId} className="why-refs" hidden={!open} aria-label={`${node.id} in ${camp} statements`}>
+      <ul id={bodyId} className="why-refs" hidden={!open} aria-label={`${node.id} in ${camp.label} statements`}>
         {node.refs.map((r, i) => (
           <li key={`${r.entryId}-${i}`} className="why-ref">
             <button type="button" className="glossary-link why-ref-link" aria-label={`Go to statement ${turnLabel(r.index)}`} onClick={() => landOnStatement(debateId, r.entryId)}>{turnLabel(r.index)}</button>
-            <span className="why-ref-text">{r.relevance}</span>
+            <span className="why-ref-text"><Hl k={whyRefKey(camp.id, node.id, i)} text={r.relevance} /></span>
           </li>
         ))}
       </ul>
@@ -53,8 +55,10 @@ function NodeRow({ node, camp, open, onToggle, debateId, showLabels }: {
   );
 }
 
-function CampPane({ c, open, onToggle, onSetAll, debateId, showLabels }: {
+function CampPane({ c, open, onToggle, onSetAll, debateId, showLabels, foundRows }: {
   c: CampWhy; open: ReadonlySet<string>; onToggle: (id: string) => void; onSetAll: (all: boolean) => void; debateId: string; showLabels: boolean;
+  /** Rows holding a find match: open while the find is active, so each counted match has an element. */
+  foundRows: ReadonlySet<string>;
 }) {
   const groups = groupsOf(c.nodes);
   const allOpen = c.nodes.every(n => open.has(n.id));
@@ -67,7 +71,7 @@ function CampPane({ c, open, onToggle, onSetAll, debateId, showLabels }: {
             {gi === 0 && <button type="button" className="btn btn-ghost syn-inline" onClick={() => onSetAll(!allOpen)}>{allOpen ? 'Collapse all' : 'Expand all'}</button>}
           </div>
           <ul className="why-nodes">
-            {g.nodes.map(node => <NodeRow key={node.id} node={node} camp={c.camp.label} open={open.has(node.id)} onToggle={() => onToggle(node.id)} debateId={debateId} showLabels={showLabels} />)}
+            {g.nodes.map(node => <NodeRow key={node.id} node={node} camp={c.camp} open={open.has(node.id) || foundRows.has(node.id)} onToggle={() => onToggle(node.id)} debateId={debateId} showLabels={showLabels} />)}
           </ul>
         </section>
       ))}
@@ -109,10 +113,20 @@ export function WhyTab({ id, debateId }: { id: string; debateId: string }) {
   const [picked, setPicked] = useState<string | null>(null);
   // Open rows are kept per camp, so switching sub-tab and back leaves them as they were.
   const [openByCamp, setOpenByCamp] = useState<Record<string, ReadonlySet<string>>>({});
+  const find = useContext(FindContext);
+  // A match in another camp selects that camp (adjusted while rendering, so the match has an element in the same commit); the reader can still pick another.
+  const findKey = find?.query ? `${find.query}|${find.current}|${why.status}` : null;
+  const [seenFind, setSeenFind] = useState<string | null>(null);
+  if (findKey !== seenFind) {
+    setSeenFind(findKey);
+    const camp = find?.query ? whyCampAt(why, find.query, find.current, find.offsets) : null;
+    if (camp) setPicked(camp);
+  }
   const body = (() => {
     if (why.status === 'loading') return <p className="why-note" role="status">Loading what each camp&rsquo;s case is grounded in…</p>;
     if (why.status !== 'ready' || why.camps.length === 0) return null;
     const selected = why.camps.find(c => c.camp.id === picked) ?? why.camps[0];
+    const foundRows = find?.query ? whyRowsWithMatch(why, find.query, selected.camp.id) : new Set<string>();
     const open = openByCamp[selected.camp.id] ?? new Set<string>();
     const setOpen = (next: ReadonlySet<string>) => setOpenByCamp(prev => ({ ...prev, [selected.camp.id]: next }));
     const toggle = (nid: string) => { const next = new Set(open); if (next.has(nid)) next.delete(nid); else next.add(nid); setOpen(next); };
@@ -120,7 +134,7 @@ export function WhyTab({ id, debateId }: { id: string; debateId: string }) {
       <>
         <CampTabs camps={why.camps} selected={selected.camp.id} baseId={baseId} onSelect={setPicked} />
         <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-tab-${selected.camp.id}`}>
-          <CampPane c={selected} open={open} onToggle={toggle} onSetAll={all => setOpen(all ? new Set(selected.nodes.map(n => n.id)) : new Set())} debateId={debateId} showLabels={why.taxonomyLoaded} />
+          <CampPane c={selected} open={open} onToggle={toggle} onSetAll={all => setOpen(all ? new Set(selected.nodes.map(n => n.id)) : new Set())} debateId={debateId} showLabels={why.taxonomyLoaded} foundRows={foundRows} />
         </div>
       </>
     );
