@@ -25,7 +25,8 @@ vi.mock('../hooks/useAuthStatus', () => ({ useAuthStatus: () => h.auth.value }))
 vi.mock('./shared/FreeTierDisclosure', () => ({ useServedByFreePool: () => h.served.value }));
 vi.mock('./home/useHomeConfig', () => ({ useHomeConfig: () => h.home.value }));
 vi.mock('../navigation/restore', () => ({ goToPath: h.goToPath }));
-vi.mock('@bridge', () => ({ api: { listCommunityDebates: h.listDebates, loadCommunityDebateSession: h.loadSession, openExternal: h.openExternal } }));
+vi.mock('@bridge', () => ({ api: { listCommunityDebates: h.listDebates, loadCommunityDebateSession: h.loadSession, openExternal: h.openExternal }, isElectronMode: () => false }));
+vi.mock('../hooks/useIsAdmin', () => ({ useIsAdmin: () => false })); // t/1708: Home's Featured debates reads the admin gate for its Edit button
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
 
 import { RosettaStoneTab } from './RosettaStoneTab';
