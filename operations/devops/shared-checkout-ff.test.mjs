@@ -48,7 +48,7 @@ function world(o = {}) {
     if (args[0] === 'diff') return w.added.map((p) => `${p}\0`).join('');
     if (args[0] === 'ls-files') { const i = args.indexOf('--'); const only = i >= 0 ? args[i + 1] : null; return w.others.filter((p) => !only || p === only).map((p) => `${p}\0`).join(''); }
     if (args[0] === 'rev-parse' && /^origin\/main:/.test(args[1])) { const p = args[1].slice('origin/main:'.length); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
-    if (args[0] === 'hash-object') { const p = args.at(-1); if (!(p in w.disk)) throw new Error('fatal: cannot open'); return `${w.disk[p]}\n`; }
+    if (args[0] === 'hash-object') { const p = args.at(-1); if (w.hashSeq?.length) return `${w.hashSeq.shift()}\n`; if (!(p in w.disk)) throw new Error('fatal: cannot open'); return `${w.disk[p]}\n`; }
     if (args[0] === 'merge') { if (w.mergeFails) throw Object.assign(new Error('x'), { stderr: 'fatal: Not possible to fast-forward' }); w.head = args.at(-1); return ''; }
     throw new Error(`unexpected git ${a}`);
   };
@@ -330,6 +330,7 @@ test('t/1640: everything else is refused as before: different bytes, an IGNORED 
   refused({ files: { 'docs/ux/t.md': { dir: true } } }, 'a directory');
   refused({ blobs: {} }, 'no blob to compare with');
   refused({ disk: {} }, 'the on-disk bytes cannot be hashed');
+  refused({ blobs: { 'docs/ux/t.md': '' }, disk: { 'docs/ux/t.md': '' } }, 'two EMPTY hashes are not a match');
   const w = identicalWorld(); const lstat = w.fsx.lstat; w.fsx.lstat = (p) => { const st = lstat(p); return st && { ...st, isSymbolicLink: () => true }; };
   assert.equal(safeCaseVerdict(collectFacts(ROOT, w)).safe, false, 'a symlink');
   const parent = safeCaseVerdict(collectFacts(ROOT, world({ added: ['docs/x/y.md'], files: { 'docs/x': { mtimeMs: 1 } }, others: ['docs/x'], blobs: { 'docs/x/y.md': SHA_A }, disk: { 'docs/x/y.md': SHA_A } })));
@@ -411,4 +412,14 @@ test('t/1640: if the merge refuses after the move, the Lead is told the file is 
   assert.equal(out.exit, 3);
   assert.equal(out.moved.length, 1);
   assert.ok(sends(app).some((c) => c.input.to === LEAD && /Already moved aside \(kept, byte-identical to origin\/main's\): docs\/ux\/t\.md -> /.test(c.input.body)));
+});
+
+test('t/1640: the file changes AFTER the re-check and BEFORE the move (the third read differs): the re-proof stops it, nothing is moved or merged', async () => {
+  const w = identicalWorld({ hashSeq: [SHA_A, SHA_A, SHA_B] }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 3, JSON.stringify(out));
+  assert.deepEqual(out.reasons, ['quarantine-changed: docs/ux/t.md']);
+  assert.deepEqual(w.moves, []);
+  assert.equal(merged(w), false);
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /stopped being a byte-identical untracked copy/.test(c.input.body)));
 });
