@@ -24,10 +24,10 @@ BeforeAll {
     function script:New-LineageRepo {
         # A committed-clean data repo with taxonomy/Origin/{situations,accelerationist}.json; every node's lineage is
         # bare strings, two of which the dedup map merges.
-        param([string]$Root)
+        param([string]$Root, [string[]]$Povs = @('situations', 'accelerationist'))
         $dir = Join-Path $Root 'taxonomy' 'Origin'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
-        foreach ($pov in 'situations', 'accelerationist') {
+        foreach ($pov in $Povs) {
             $doc = [ordered]@{ _doc = "$pov fixture"; nodes = @(
                     [ordered]@{ id = "$pov-001"; label = 'Node one'; graph_attributes = [ordered]@{ intellectual_lineage = @('Techno Optimism', 'Utilitarianism') } }
                     [ordered]@{ id = "$pov-002"; label = 'Node two'; graph_attributes = [ordered]@{ intellectual_lineage = @('Stoicism') } }
@@ -122,6 +122,55 @@ Describe 'Repair-PovLineage writes each file once, under the real data-write gua
             $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
             $dirtyPovs = @(Sync-LineageDedupReference -TaxData $tax -DedupMap @{ 'Techno Optimism' = 'Techno-Optimism' })
             { Sync-LineageEnrichment -TaxData $tax -Cache ([ordered]@{}) -TaxDir $Dir -Cmdlet $cmdlet -DirtyPovs $dirtyPovs } | Should -Throw '*uncommitted changes*'
+        }
+    }
+
+    It 'a write that throws partway names which POV files were written and which were not, then rethrows (TL p/37#913)' {
+        # four enriched files in ordinal order: accelerationist, safetyist, situations, skeptic; situations.json is dirty before the run
+        $root4 = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $root4 -Force | Out-Null
+        $dir4 = script:New-LineageRepo -Root $root4 -Povs @('accelerationist', 'safetyist', 'situations', 'skeptic')
+        [Environment]::SetEnvironmentVariable('AI_TRIAD_DATA_ROOT', $root4)
+        $sp = Join-Path $dir4 'situations.json'
+        [System.IO.File]::WriteAllText($sp, ([System.IO.File]::ReadAllText($sp)).Replace('Node two', 'Node two (hand edit)'))
+        InModuleScope AITriad -Parameters @{ Dir = $dir4; Root = $root4 } {
+            $tax = @{}
+            foreach ($pov in 'accelerationist', 'safetyist', 'situations', 'skeptic') { $tax[$pov] = Get-Content -Raw (Join-Path $Dir "$pov.json") | ConvertFrom-Json }
+            $cache = [ordered]@{ 'Utilitarianism' = @{ description = 'A view.'; url = 'https://example.org/u'; category = 'ethical_framework' } }
+            $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
+            $caught = $null
+            $out = & { try { Sync-LineageEnrichment -TaxData $tax -Cache $cache -TaxDir $Dir -Cmdlet $cmdlet } catch { $script:caught = $_ } } 3>&1
+            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            $script:caught | Should -Not -BeNullOrEmpty                       # rethrown
+            [string]$script:caught.Exception.Message | Should -Match 'uncommitted changes'
+            $warn.Count | Should -Be 1
+            $warn[0] | Should -Match 'Written: accelerationist, safetyist\.'
+            $warn[0] | Should -Match 'NOT written: situations, skeptic\.'
+            # the data agrees with the WARN: the two written files carry the enrichment, the other two do not
+            $enriched = { param($pov) $n = (Get-Content -Raw (Join-Path $Dir "$pov.json") | ConvertFrom-Json).nodes[0].graph_attributes.intellectual_lineage; @($n)[1] -isnot [string] }
+            (& $enriched 'accelerationist') | Should -Be $true
+            (& $enriched 'safetyist') | Should -Be $true
+            (& $enriched 'skeptic') | Should -Be $false
+        }
+    }
+
+    It 'a write failure on the first file reports nothing written' {
+        $root2 = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $root2 -Force | Out-Null
+        $dir2 = script:New-LineageRepo -Root $root2 -Povs @('situations', 'skeptic')
+        [Environment]::SetEnvironmentVariable('AI_TRIAD_DATA_ROOT', $root2)
+        $sp = Join-Path $dir2 'situations.json'
+        [System.IO.File]::WriteAllText($sp, ([System.IO.File]::ReadAllText($sp)).Replace('Node two', 'Node two (hand edit)'))
+        InModuleScope AITriad -Parameters @{ Dir = $dir2 } {
+            $tax = @{}
+            foreach ($pov in 'situations', 'skeptic') { $tax[$pov] = Get-Content -Raw (Join-Path $Dir "$pov.json") | ConvertFrom-Json }
+            $cache = [ordered]@{ 'Utilitarianism' = @{ description = 'A view.'; url = 'https://example.org/u'; category = 'ethical_framework' } }
+            $cmdlet = [pscustomobject]@{} | Add-Member -MemberType ScriptMethod -Name ShouldProcess -Value { param($a, $b) $true } -PassThru
+            $out = & { try { Sync-LineageEnrichment -TaxData $tax -Cache $cache -TaxDir $Dir -Cmdlet $cmdlet } catch { $null } } 3>&1
+            $warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+            $warn.Count | Should -Be 1
+            $warn[0] | Should -Match 'Written: \(none\)\.'
+            $warn[0] | Should -Match 'NOT written: situations, skeptic\.'
         }
     }
 

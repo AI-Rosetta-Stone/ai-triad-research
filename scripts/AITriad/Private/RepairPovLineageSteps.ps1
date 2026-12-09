@@ -1026,6 +1026,9 @@ function Sync-LineageNodeEnrichment {
 function Sync-LineageEnrichment {
     # Applies the cached enrichments to every loaded POV file and writes each changed file ONCE: a file enriched here or
     # changed by the dedup step (-DirtyPovs, t/1665). Returns the number of nodes updated.
+    # The files are first all changed in memory, then written in ordinal order. If a write throws (a file that was dirty
+    # before the run, refused by the data-write guard), a WARN names the POV files that WERE written and those that were
+    # NOT (the failing file and the rest), then the error is rethrown, so the operator knows the state of the data.
     param([hashtable]$TaxData, [System.Collections.IDictionary]$Cache, [string]$TaxDir, $Cmdlet, [AllowEmptyCollection()][string[]]$DirtyPovs = @())
     Write-Host "`nApplying enrichments to taxonomy files..." -ForegroundColor Cyan
     $TotalUpdated = 0
@@ -1033,6 +1036,7 @@ function Sync-LineageEnrichment {
     # Build case-insensitive lookup for cache keys (AI may return different casing)
     $CacheLookup = Get-LineageCacheLookup -Cache $Cache
 
+    $ToWrite = [System.Collections.Generic.List[string]]::new()
     foreach ($PovName in (Get-LineageSortedKey $TaxData)) {
         $Data = $TaxData[$PovName]
         $Updated = 0
@@ -1040,11 +1044,23 @@ function Sync-LineageEnrichment {
             if (Sync-LineageNodeEnrichment -Node $Node -PovName $PovName -Cache $Cache -CacheLookup $CacheLookup -Cmdlet $Cmdlet) { $Updated++ }
         }
         $TotalUpdated += $Updated
-        if ($Updated -gt 0 -or $PovName -in $DirtyPovs) {
-            $FilePath = Join-Path $TaxDir "$PovName.json"
-            Write-PovTaxonomyFile -Path $FilePath -Data $Data   # canonical TS format (t/4356)
-            Write-Host "  Saved $PovName.json" -ForegroundColor Green
+        if ($Updated -gt 0 -or $PovName -in $DirtyPovs) { $ToWrite.Add([string]$PovName) }
+    }
+
+    $Written = [System.Collections.Generic.List[string]]::new()
+    foreach ($PovName in $ToWrite) {
+        $FilePath = Join-Path $TaxDir "$PovName.json"
+        try {
+            Write-PovTaxonomyFile -Path $FilePath -Data $TaxData[$PovName]   # canonical TS format (t/4356)
         }
+        catch {
+            $NotWritten = @($ToWrite | Where-Object { $_ -notin $Written })
+            $WrittenText = if ($Written.Count) { $Written -join ', ' } else { '(none)' }
+            Write-Warning "Repair-PovLineage stopped writing taxonomy files at $PovName.json. Written: $WrittenText. NOT written: $($NotWritten -join ', '). The written files are saved; the others still hold their old content (lineage cache is saved, so a rerun resumes)."
+            throw
+        }
+        $Written.Add([string]$PovName)
+        Write-Host "  Saved $PovName.json" -ForegroundColor Green
     }
     $TotalUpdated
 }
