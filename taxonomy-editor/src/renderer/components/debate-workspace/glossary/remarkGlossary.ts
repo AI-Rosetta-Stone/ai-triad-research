@@ -8,19 +8,20 @@
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root, Text, Parent } from 'mdast';
 import type { Plugin } from 'unified';
-import { findGlossaryMatches } from './matcher';
+import { findGlossaryMatches, type GlossaryMatch } from './matcher';
 import type { DebateGlossaryEntry } from './types';
 
 export const GLOSSARY_MATCH_CLASS = 'glossary-match';
 const MARKABLE_PARENTS = new Set(['paragraph', 'emphasis', 'strong', 'delete', 'tableCell', 'listItem', 'blockquote']);
 
-export const remarkGlossary: Plugin<[{ entries: DebateGlossaryEntry[] }], Root> = (opts) => (tree) => {
+export const remarkGlossary: Plugin<[{ entries: DebateGlossaryEntry[]; markMatches?: (text: string) => GlossaryMatch[] }], Root> = (opts) => (tree) => {
   const entries = opts?.entries ?? [];
-  if (entries.length === 0) return;
+  const mark = opts?.markMatches;
+  if (entries.length === 0 && !mark) return;
   visit(tree, 'text', (node, index, parent) => {
     if (index == null || !parent || !MARKABLE_PARENTS.has(parent.type)) return;
     const value = (node as Text).value;
-    const matches = findGlossaryMatches(value, entries);
+    const matches = mark ? mark(value) : findGlossaryMatches(value, entries);
     if (matches.length === 0) return;
     const parts: object[] = [];
     let last = 0;

@@ -11,6 +11,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { findEntityMentionsAsync, synthesisSections, type EntityMention, type EntityRegistryRow } from '@lib/debate/entityMentions';
 import { useGlossary } from './GlossaryContext';
 import { glossaryBridge } from './glossaryBridge';
+import { forgetRegistry, loadRegistry, registryStamp } from './entityRegistry';
 import { buildTermRows, mentionRows, sortRows, type EntityInfo, type TermRow } from './termsSection';
 
 export interface TermsRowsState {
@@ -35,22 +36,11 @@ export function synthesisOf(transcript: readonly { type?: string; metadata?: unk
 
 export function useTermsRows(): TermsRowsState | null { return useContext(Ctx); }
 
-const REGISTRY_TTL_MS = 10 * 60 * 1000;
-let registryCache: { rows: EntityRegistryRow[]; at: number } | null = null;
 const mentionCache = new Map<string, EntityMention[]>();
 const MENTION_CACHE_MAX = 8;
 
 /** Test seam: forget what was fetched and scanned. */
-export function resetTermsCaches(): void { registryCache = null; mentionCache.clear(); }
-
-async function loadRegistry(): Promise<EntityRegistryRow[] | null> {
-  const bridge = glossaryBridge();
-  if (!bridge || typeof bridge.listEntityRegistry !== 'function') return null;
-  if (registryCache && Date.now() - registryCache.at < REGISTRY_TTL_MS) return registryCache.rows;
-  const rows = await bridge.listEntityRegistry();
-  registryCache = { rows, at: Date.now() };
-  return rows;
-}
+export function resetTermsCaches(): void { forgetRegistry(); mentionCache.clear(); }
 
 type Scan = { mentions: EntityMention[]; scanning: boolean; failed: boolean; retry: () => void };
 
@@ -69,7 +59,7 @@ function useEntityMentions(debateId: string | undefined, turnTexts: readonly { t
         const registry = await loadRegistry();
         if (signal.aborted) return;
         if (!registry) { setState({ mentions: [], scanning: false, failed: false }); return; }
-        const key = `${debateId}:${turns}:${synthKey}:${registryCache?.at ?? 0}`;
+        const key = `${debateId}:${turns}:${synthKey}:${registryStamp()}`;
         let mentions = mentionCache.get(key);
         if (!mentions) {
           mentions = await findEntityMentionsAsync(turnTexts.map(t => ({ content: t.text })), synthesis, registry, { signal });
@@ -93,7 +83,7 @@ function useEntityMentions(debateId: string | undefined, turnTexts: readonly { t
     // turnTexts and synthesis are read when the effect runs; the debate, its length and the synthesis text sizes are the identity.
   }, [debateId, turns, synthKey, attempt]);
 
-  const retry = useCallback(() => { registryCache = null; setAttempt(n => n + 1); }, []);
+  const retry = useCallback(() => { forgetRegistry(); setAttempt(n => n + 1); }, []);
   return { ...state, retry };
 }
 

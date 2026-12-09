@@ -7,11 +7,11 @@
 import type { ReactNode } from 'react';
 import { useGlossary } from './GlossaryContext';
 import { GlossaryTermView } from './GlossaryTermView';
-import { findGlossaryMatches } from './matcher';
+import { marksFor } from './entityMarks';
 
 export function useGlossarySlicer(text: string, enabled: boolean): (from: number, to: number, key: string) => ReactNode[] {
   const glossary = useGlossary();
-  const gl = enabled && glossary ? findGlossaryMatches(text, glossary.entries) : [];
+  const gl = enabled ? marksFor(glossary, text) : [];
   return (from, to, key) => {
     const parts: ReactNode[] = [];
     let pos = from;

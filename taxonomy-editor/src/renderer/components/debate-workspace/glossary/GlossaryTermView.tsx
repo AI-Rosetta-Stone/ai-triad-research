@@ -16,6 +16,7 @@ import { openLinkTarget } from '../../../utils/openLinkTarget';
 import { LinkCardBody } from './LinkCardBody';
 import { KIND_LABEL } from './linkPickerLogic';
 import { turnLabel } from './editorLogic';
+import { isEntityMarkId } from './entityMarks';
 import type { DebateGlossaryEntry } from './types';
 import { landOnStatement } from '../landOnStatement';
 
@@ -49,6 +50,8 @@ export function GlossaryTermView({ entryId, children }: { entryId: string; child
   // (' merged '), so the edge spaces are kept outside the button (t/1609).
   const edge = typeof children === 'string' ? /^(\s*)([\s\S]*?)(\s*)$/.exec(children) : null;
   const [lead, core, trail] = edge ? [edge[1], edge[2], edge[3]] : ['', children, ''];
+  // t/1697: a registry entity named in the text: the entity card (no Edit: there is no glossary entry to edit).
+  if (isEntityMarkId(entry.id)) return <>{lead}<EntityMentionTerm entry={entry}>{core}</EntityMentionTerm>{trail}</>;
   // A term linked to an organization, vocabulary term or lineage item shows the resolved link card (an entity link keeps the entity card).
   const link = entryLink(entry);
   const card = link && link.kind !== 'entity' ? {

@@ -9,6 +9,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { mergeGlossaryLayers } from './matcher';
 import { glossaryBridge } from './glossaryBridge';
+import { loadRegistry } from './entityRegistry';
+import { entityMarkEntry, isEntityMarkId, makeMarkMatcher, ENTITY_MARK_PREFIX, type MarkMatcher } from './entityMarks';
+import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 import type { DebateGlossary, DebateGlossaryEntry } from './types';
 import type { LinkCards, RegistryAddRequest, SavedDebateGlossary } from '../../../bridge/debateGlossaryTypes';
 
@@ -24,6 +27,10 @@ export interface GlossaryState {
   reload: () => Promise<void>;
   /** Resolved link cards by entry id (t/1625; HLD §5), empty when the server sent none. */
   cards: LinkCards;
+  /** Where to mark in a text: the entries' matches, plus the registry's entities once it has loaded (t/1697). */
+  markMatches: MarkMatcher;
+  /** The registry's entities by id, for the card of an entity mark (empty until the registry has loaded). */
+  entityRows: ReadonlyMap<string, EntityRegistryRow>;
   /** Replace the admin layer's entries. Resolves to the new version plus what a registry-add created or the guard refused (a refusal resolves, nothing written);
    *  rejects with the bridge's typed error. */
   saveAdmin: (entries: DebateGlossaryEntry[], opts?: { registryAdd?: RegistryAddRequest[] }) => Promise<SavedDebateGlossary>;
@@ -38,13 +45,40 @@ export function useGlossary(): GlossaryState | null { return useContext(Glossary
 /** The entry with this id, from the merged list. */
 export function useGlossaryEntry(id: string | undefined): DebateGlossaryEntry | undefined {
   const g = useGlossary();
-  return useMemo(() => (id && g ? g.entries.find(e => e.id === id) : undefined), [g, id]);
+  return useMemo(() => {
+    if (!id || !g) return undefined;
+    if (isEntityMarkId(id)) { const row = g.entityRows.get(id.slice(ENTITY_MARK_PREFIX.length)); return row ? entityMarkEntry(row) : undefined; }
+    return g.entries.find(e => e.id === id);
+  }, [g, id]);
 }
 
-export function GlossaryProvider({ debateId, generated, community, children }: {
+/** The registry for the inline entity marks. Until it arrives (or when it cannot be read) the text carries glossary marks only; a failure is logged (WARN: fallback). */
+function useEntityRegistry(debateId: string | undefined, enabled: boolean): EntityRegistryRow[] | null {
+  const [rows, setRows] = useState<EntityRegistryRow[] | null>(null);
+  useEffect(() => {
+    if (!debateId || !enabled) { setRows(null); return; }
+    let live = true;
+    loadRegistry().then(r => { if (live) setRows(r); }).catch((err: unknown) => {
+      if (!live) return;
+      const e = err instanceof Error ? err : new Error(String(err));
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'debate-glossary', level: 'warn',
+        message: `The entity registry could not be read for ${debateId}; entities are not marked in the text (WARN: fallback)`,
+        error: { name: e.name, message: e.message, stack: e.stack },
+      });
+      setRows(null);
+    });
+    return () => { live = false; };
+  }, [debateId, enabled]);
+  return rows;
+}
+
+export function GlossaryProvider({ debateId, generated, community, entityMarks = false, children }: {
   debateId: string | undefined;
   generated: DebateGlossaryEntry[] | undefined;
   community: boolean;
+  /** Also mark the registry's entities in running text (t/1697). Off by default: the registry is then not fetched by the provider. */
+  entityMarks?: boolean;
   children: ReactNode;
 }) {
   const [admin, setAdmin] = useState<DebateGlossaryEntry[]>(EMPTY);
@@ -98,10 +132,13 @@ export function GlossaryProvider({ debateId, generated, community, children }: {
   // A community debate's generated layer is the server's filtered one (from the bridge), never the raw session.glossary the debate JSON
   // carries (pre-merge fix 1, t/1524#26); the admin array comes untouched, and both go through the same merge as an own debate.
   const gen = community ? served : (generated ?? EMPTY);
+  const registry = useEntityRegistry(debateId, entityMarks);
   const value = useMemo<GlossaryState | null>(() => {
     if (!debateId) return null;
-    return { entries: mergeGlossaryLayers(gen, admin), admin, generated: gen, version, debateId, community, reload, saveAdmin, cards };
-  }, [debateId, gen, admin, version, community, reload, saveAdmin, cards]);
+    const entries = mergeGlossaryLayers(gen, admin);
+    const entityRows = new Map((registry ?? []).map(r => [r.id, r] as const));
+    return { entries, admin, generated: gen, version, debateId, community, reload, saveAdmin, cards, markMatches: makeMarkMatcher(entries, registry), entityRows };
+  }, [debateId, gen, admin, version, community, reload, saveAdmin, cards, registry]);
 
   return <GlossaryContext.Provider value={value}>{children}</GlossaryContext.Provider>;
 }
