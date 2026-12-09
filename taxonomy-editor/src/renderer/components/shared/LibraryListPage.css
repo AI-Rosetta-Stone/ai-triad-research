@@ -661,3 +661,7 @@
   }
   .lib-phone-menu-item:hover { background: var(--lib-bg); }
 }
+
+/* t/1741: the guest state of Submit to Community. aria-disabled (not the disabled attribute) keeps it focusable, so it can say why on activation. */
+.lib-action-btn[aria-disabled='true'], .lib-phone-menu-item[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
+.lib-phone-menu-sub { display: block; font-size: var(--text-xs); color: var(--text-secondary); }

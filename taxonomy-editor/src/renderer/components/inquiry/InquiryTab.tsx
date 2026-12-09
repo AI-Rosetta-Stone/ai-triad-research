@@ -288,6 +288,7 @@ export function InquiryTab() {
       },
     ],
     getTitle: row => inquiryRowDisplayTitle(row),
+    defaultSortKey: () => 'date', // t/1741: newest first until a column sort is set
     onRename: handleRename,
     renamingId,
     setRenamingId,

@@ -22,6 +22,8 @@ import { runRowAdminDelete, useCommunityBulkMode, type RowSelection } from './Li
 import type {
   LibraryVariant, LibraryListPageProps, LibraryColumn, LibraryRowEditAction, LibraryEditModeAction,
 } from './LibraryListPage.types';
+import { SubmitToCommunityProvider, SubmitToCommunityControl, useSubmitToCommunityActive } from './LibrarySubmitToCommunity'; // t/1741
+import { newestFirst } from './libraryDefaultOrder'; // t/1741
 import './LibraryListPage.css';
 
 const ACTIONS_COL_WIDTH = '150px'; // every page's spec table uses 150 for the actions column
@@ -399,6 +401,7 @@ function ActionsCellButtons<TMy extends { id: string }, TCommunity extends { id:
 }) {
   const showCopy = variant === 'community' ? (config.showCopy ? config.showCopy(row as TCommunity) : true) : false;
   const place = openablePlace(config, row, variant);
+  const submitsToCommunity = useSubmitToCommunityActive();
 
   return (
     <div className={`lib-actions${menuOpen ? ' lib-menu-open' : ''}`} onClick={e => e.stopPropagation()}>
@@ -413,11 +416,13 @@ function ActionsCellButtons<TMy extends { id: string }, TCommunity extends { id:
         }}
         extraItems={config.extraExportMenuItems?.(row, variant) ?? []}
       />
-      {variant === 'my' && (
-        <button type="button" className="lib-action-btn" onClick={() => { config.onShare(row as TMy); toast('Share link copied'); }}>
-          Share
-        </button>
-      )}
+      {variant === 'my' && (submitsToCommunity
+        ? <SubmitToCommunityControl row={row} variant="row" />
+        : (
+          <button type="button" className="lib-action-btn" onClick={() => { void config.onShare(row as TMy); toast('Share link copied'); }}>
+            Share
+          </button>
+        ))}
       {variant === 'community' && showCopy && (
         <button type="button" className="lib-action-btn" onClick={() => { config.onCopy(row as TCommunity); toast(`Copied to My ${config.title}`); }}>
           Copy
@@ -811,6 +816,7 @@ function PhoneActionsMenu<TMy extends { id: string }, TCommunity extends { id: s
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
+  const submitsToCommunity = useSubmitToCommunityActive();
 
   const close = useCallback(() => setMenuOpen(false), []);
 
@@ -878,20 +884,22 @@ function PhoneActionsMenu<TMy extends { id: string }, TCommunity extends { id: s
           >
             Export
           </button>
-          {listView === 'my' && (
-            <button
-              type="button"
-              role="menuitem"
-              className="lib-phone-menu-item"
-              onClick={() => {
-                close();
-                config.onShare(row as TMy);
-                showToast('Share link copied');
-              }}
-            >
-              Share
-            </button>
-          )}
+          {listView === 'my' && (submitsToCommunity
+            ? <SubmitToCommunityControl row={row} variant="menu" onDone={close} />
+            : (
+              <button
+                type="button"
+                role="menuitem"
+                className="lib-phone-menu-item"
+                onClick={() => {
+                  close();
+                  void config.onShare(row as TMy);
+                  showToast('Share link copied');
+                }}
+              >
+                Share
+              </button>
+            ))}
           {listView === 'community' && showCopy && (
             <button
               type="button"
@@ -1104,7 +1112,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   );
 
   const sortedRows = useMemo(() => {
-    if (!sort.key || sort.dir === 'none') return filtered;
+    if (!sort.key || sort.dir === 'none') return newestFirst(filtered, config.columns, config.defaultSortKey, listView); // t/1741
     const mul = sort.dir === 'asc' ? 1 : -1;
     if (sort.key === TITLE_SORT_KEY) {
       return [...filtered].sort((a, b) => mul * config.getTitle(a, listView).localeCompare(config.getTitle(b, listView)));
@@ -1153,6 +1161,14 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   const emptyLabel = emptyLabelFor(listView, config);
 
   return (
+    <SubmitToCommunityProvider<TMy>
+      enabled={!!config.submitToCommunity}
+      isAdmin={isAdmin}
+      anonymous={!!auth?.anonymous}
+      getTitle={(r) => config.getTitle(r, 'my')}
+      onSubmit={(r) => config.onShare(r)}
+      toast={showToast}
+    >
     <div className="library-list-page" data-action-visibility={actionVisibility}>
       <HeaderRow1 config={config} editModeActive={editModeActive} canShowEdit={canShowEdit} editActions={editActions} />
 
@@ -1212,5 +1228,6 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
 
       {toastMsg && <div className="lib-toast" role="status">{toastMsg}</div>}
     </div>
+    </SubmitToCommunityProvider>
   );
 }

@@ -139,6 +139,7 @@ export function buildChatLibraryListConfig(
     titleHeader: 'Title',
     titleSortable: true,
     getTitle: (row) => row.title,
+    defaultSortKey: () => 'updated', // t/1741: newest first until a column sort is set
 
     onRename: deps.onRename,
     renamingId: deps.renamingId,

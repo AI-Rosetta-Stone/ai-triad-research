@@ -191,8 +191,14 @@ export interface LibraryListPageConfig<TMy extends { id: string }, TCommunity ex
    *  Return [] (not omit-and-branch) to gate an item off for a given row/variant — e.g. Debates'
    *  existing web-only Brief gating becomes `variant === 'my' && !isElectron ? [...] : []`. */
   extraExportMenuItems?: (row: TMy | TCommunity, variant: LibraryVariant) => Array<{ label: string; onClick: () => void; disabled?: boolean }>;
-  /** My-tab action — mirrors submitToCommunity; the page owns the actual call. */
-  onShare: (row: TMy) => void;
+  /** My-tab action — mirrors submitToCommunity; the page owns the actual call. A page with `submitToCommunity` returns the promise and lets a failure
+   *  throw: the shell confirms first, then toasts the result (t/1741). Without it the shell toasts nothing about the result. */
+  onShare: (row: TMy) => void | Promise<void>;
+  /** t/1741: this page's My-row action SUBMITS to the community (Op-Eds). The shell labels it 'Submit to Community', asks to confirm (admins: published
+   *  right away; others: review queue), toasts the result once, and shows it disabled with the reason for a guest. Off: the plain 'Share' button. */
+  submitToCommunity?: boolean;
+  /** t/1741: the column that orders the tab when no column sort is set, newest first; undefined for a tab whose own order stands (a saved custom order). */
+  defaultSortKey?: (variant: LibraryVariant) => string | undefined;
   /** Community-tab action — copies the item into My; the page owns the actual call. */
   onCopy: (row: TCommunity) => void;
   /** Default true. Op-Eds hides Copy for anonymous auth today — pages needing an equivalent

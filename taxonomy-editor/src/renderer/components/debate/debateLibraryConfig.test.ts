@@ -205,3 +205,18 @@ describe('DEBATE_COLUMNS', () => {
     expect(turnsCol.compare!(a, b, 'my')).toBeLessThan(0);
   });
 });
+
+describe('default order (t/1741)', () => {
+  const deps = (hasCustomOrder?: boolean) => ({ editModeActive: false, onEditModeEnter: vi.fn(), onEditModeExit: vi.fn(), editModeActions: [], selectedIds: new Set<string>(), onToggleSelect: vi.fn(), rowActions: () => [], onRename: vi.fn(), renamingId: null, setRenamingId: vi.fn(), onExportMy: vi.fn(), onExportCommunity: vi.fn(), onShare: vi.fn(), onCopy: vi.fn(), showCopy: () => false, onBrief: vi.fn(), briefWebOnly: false, hasCustomOrder });
+  it('lists debates newest first by the date column until a column sort is set', () => {
+    const cfg = buildDebateLibraryConfig(deps());
+    expect(cfg.defaultSortKey?.('my')).toBe('date');
+    expect(cfg.defaultSortKey?.('community')).toBe('date');
+    expect(cfg.columns.find((c) => c.key === 'date')?.compare).toBeTypeOf('function');
+  });
+  it('a saved My order stands over newest first, but Community is still newest first', () => {
+    const cfg = buildDebateLibraryConfig(deps(true));
+    expect(cfg.defaultSortKey?.('my')).toBeUndefined();
+    expect(cfg.defaultSortKey?.('community')).toBe('date');
+  });
+});

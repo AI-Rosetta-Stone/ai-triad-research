@@ -543,7 +543,7 @@ export function DebateTab() {
     setRenamingId,
     onExportMy: (row, fmt) => { void handleRowExport(row, fmt); },
     onExportCommunity: (row, fmt) => { void handleRowCommunityExport(row, fmt); },
-    onShare: (row) => { void handleRowShare(row); },
+    onShare: (row) => { void handleRowShare(row); }, hasCustomOrder: customOrder.length > 0, // t/1741: a saved My order stands over newest-first
     onCopy: (row) => { void handleCopyCommunity(row); },
     // t/4898 (Design t/4898#4): admin rename/delete on Community rows.
     adminRename: (cd, title) => { renameItem('debates', cd.id, title).catch((err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-tab', level: 'error', message: 'Failed to admin-rename community debate', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); }); },
