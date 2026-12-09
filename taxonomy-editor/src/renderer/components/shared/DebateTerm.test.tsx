@@ -208,6 +208,16 @@ describe('Term entry placement in a scroll container (t/1531, Design blocker 1)'
     spy.mockRestore();
   });
 
+  it('keeps the 8 px margin from the VISIBLE edge when the container has a scrollbar gutter (rect 72-382, clientWidth 302)', () => {
+    const spy = withRects([72, 382], 300);
+    const cw = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('debate-scroll-content') ? 302 : 0; });
+    const card = open();
+    expect(card.style.getPropertyValue('--debate-term-max')).toBe('286px'); // min(320, 302 - 16)
+    expect(card.style.transform).toBe('translateX(-220px)'); // visible right 374 - 8 - (300 + 286)
+    cw.mockRestore();
+    spy.mockRestore();
+  });
+
   it('never slides the card under the rail: its left edge stays 8 px inside the container', () => {
     const spy = withRects([64, 390], 66);
     const card = open();

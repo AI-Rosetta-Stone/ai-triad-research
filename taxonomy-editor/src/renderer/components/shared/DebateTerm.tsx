@@ -198,6 +198,16 @@ function topIsCovered(tip: HTMLElement, r: DOMRect): boolean {
 interface Placement { dx: number; below: boolean; maxWidth: number | null }
 const NO_PLACEMENT: Placement = { dx: 0, below: false, maxWidth: null };
 
+/** The part of the scroll container a card can occupy: inside its border and without the scrollbar gutter (clientWidth), so the 8 px margin is
+ *  kept from the VISIBLE edge (t/1695, DebateWorkspace's 390 measurement: rect right 382, visible right 374). No layout (jsdom) falls back to the rect. */
+function visibleBox(el: Element | null | undefined): { left: number; right: number; width: number } {
+  if (!el) return { left: 0, right: window.innerWidth, width: window.innerWidth };
+  const r = el.getBoundingClientRect();
+  const left = r.left + (el.clientLeft || 0);
+  const width = el.clientWidth || r.width;
+  return { left, right: left + width, width };
+}
+
 function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | null>, deps: unknown[]): Placement {
   const [place, setPlace] = useState<Placement>(NO_PLACEMENT);
   useLayoutEffect(() => {
@@ -210,7 +220,7 @@ function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | n
     const r = tip.getBoundingClientRect();
     const covered = topIsCovered(tip, r);
     if (hadBelow) tip.classList.add(BELOW_CLASS);
-    const box = tip.closest(SCROLL_CONTAINER)?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth, width: window.innerWidth };
+    const box = visibleBox(tip.closest(SCROLL_CONTAINER));
     // The card is min(320, container width - 16) wide (the CSS reads --debate-term-max); measured against that width, not the one before it applies.
     const width = Math.min(CARD_MAX_WIDTH, box.width - 2 * CARD_MARGIN);
     let dx = 0;
