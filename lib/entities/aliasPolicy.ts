@@ -43,7 +43,7 @@ export type MatchMode = 'insensitive' | 'exact_case' | 'stop';
 export const ALIAS_POLICY: AliasPolicy = policyData as AliasPolicy;
 
 /** Replaces each masked span; not a word character and not whitespace, so no alias matches across or into it. */
-export const MASK_CHAR = '';
+export const MASK_CHAR = '\u0001';
 
 const maskRegexes = new WeakMap<AliasPolicy, RegExp[]>();
 
