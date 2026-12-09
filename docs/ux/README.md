@@ -49,5 +49,6 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-statement-how.md` | Per-statement HOW (Layout A): claim grid with per-claim collapse, Focus, planned moves, assumption cards, anticipated responses and convergence, in the Openings card style (t/469) |
 | `debate-glossary.md` | Debate glossary: term marking, text and entity popups, Define-this-term editor, Terms list (t/1533, t/1524) |
 | `debate-terms-section.md` | Debate outline Terms section: placement, grouping, rows, filter, states, relation to the admin Manage terms dialog (t/1600, t/1599) |
+| `debate-statement-label.md` | Every debate statement shows its own label (S3) so S-links say where they land; landing highlight; reverses the hidden-id parts of the density and fact-check specs (t/1678) |
 | `design-system.md` | Design system reference (living document) |
 | `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |
