@@ -62,14 +62,15 @@ export function safeCaseVerdict(facts) {
 
 /**
  * Impure (git injectable). t/1640: true only when `p` (relative path) is an UNTRACKED, not ignored, regular non-link file whose bytes equal origin/main's blob.
- * Raw bytes: `git hash-object --no-filters` against `origin/main:<p>`, so a CRLF copy of an LF blob is NOT identical (refused). Any read failure is "not identical".
+ * Raw bytes: `git hash-object --no-filters` against `<target>:<p>` (the SHA the facts were read at, not the moving `origin/main`), so a CRLF copy of an LF blob is NOT identical
+ * (refused). `p` is a PATH, not a pathspec: ls-files runs with --literal-pathspecs so a name with glob characters is matched as itself. Any read failure is "not identical".
  */
-export function isIdenticalUntrackedFile(root, p, st, { git }) {
+export function isIdenticalUntrackedFile(root, p, st, { git, target = 'origin/main' }) {
   try {
     if (!st || st.isDirectory() || st.isSymbolicLink?.() || st.isFile?.() === false) return false;
-    const untracked = String(git(['ls-files', '--others', '--exclude-standard', '-z', '--', p])).split('\0').filter(Boolean).includes(p);
+    const untracked = String(git(['--literal-pathspecs', 'ls-files', '--others', '--exclude-standard', '-z', '--', p])).split('\0').filter(Boolean).includes(p);
     if (!untracked) return false;   // tracked (impossible here) or IGNORED: an ignored file stays a collision
-    const blob = String(git(['rev-parse', `origin/main:${p}`])).trim();
+    const blob = String(git(['rev-parse', `${target}:${p}`])).trim();
     const disk = String(git(['hash-object', '--no-filters', '--', p])).trim();
     return blob.length > 0 && blob === disk;
   } catch { return false; }
@@ -103,7 +104,7 @@ export function collectFacts(root, { git, fsx }) {
       const onDisk = fsx.lstat(path.join(root, p));
       if (onDisk) {
         collisions.push(p);
-        if (isIdenticalUntrackedFile(root, p, onDisk, { git })) identical.push(p);
+        if (isIdenticalUntrackedFile(root, p, onDisk, { git, target })) identical.push(p);
         continue;
       }
       const parts = p.split('/');
@@ -118,6 +119,21 @@ export function collectFacts(root, { git, fsx }) {
     return { branch, head, target, ahead, behind, trackedMods, ffable, collisions, identical, locks };
   } catch (err) {
     return { error: String(err?.stderr || err?.message || err).trim().split('\n')[0] };
+  }
+}
+
+/**
+ * Impure (fs injectable). t/1640 follow-up (Quality p/262#63): move one file aside: mkdir -p the destination folder, refuse an existing destination, rename; across drives
+ * (EXDEV) copy with COPYFILE_EXCL, compare the bytes of the copy with the original, and only then unlink the original. Any other rename error is rethrown unchanged.
+ */
+export function moveAside(from, to, fsApi = fs) {
+  fsApi.mkdirSync(path.dirname(to), { recursive: true });
+  if (fsApi.existsSync(to)) throw new Error('the quarantine destination already exists');
+  try { fsApi.renameSync(from, to); } catch (err) {
+    if (err?.code !== 'EXDEV') throw err;
+    fsApi.copyFileSync(from, to, fsApi.constants.COPYFILE_EXCL);
+    if (!fsApi.readFileSync(from).equals(fsApi.readFileSync(to))) throw new Error('the copy differs from the original; the original was left in place');
+    fsApi.unlinkSync(from);
   }
 }
 
@@ -231,7 +247,7 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
   const moved = [];
   for (const p of v2.quarantine) {
     const st = fsx.lstat(path.join(root, p));
-    if (!isIdenticalUntrackedFile(root, p, st, { git })) {
+    if (!isIdenticalUntrackedFile(root, p, st, { git, target: again.target })) {
       await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: ${p} stopped being a byte-identical untracked copy of origin/main's just before it was to be moved aside. Moved so far: ${moved.map((m) => m.dest).join(', ') || 'none'}. Not fast-forwarding.`);
       return { exit: 3, action: 'stopped', reasons: [`quarantine-changed: ${p}`], notices, moved };
     }
@@ -257,8 +273,17 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
     git(ffArgv(hooksDir, again.target));
   } catch (err) {
     const why = String(err?.stderr || err?.message || err).trim().split('\n')[0];
-    await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). ${moved.length ? `Already moved aside (kept, byte-identical to origin/main's): ${moved.map((m) => `${m.path} -> ${m.dest}`).join('; ')}. ` : ''}Nothing else was touched.`);
-    return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices, moved };
+    // Security p/275#36 (b): put the moved files back, newest first, so the tree is exactly as it was. A restore that fails leaves the file in quarantine and says so.
+    const restored = [];
+    const stuck = [];
+    for (const m of [...moved].reverse()) {
+      try { fsx.moveAside(m.dest, path.join(root, m.path)); restored.push(m); log(`RESTORED: moved ${m.path} back from ${m.dest} (the merge was refused)`); } catch (e2) { stuck.push({ ...m, why: e2.message }); }
+    }
+    await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). ` +
+      (restored.length ? `Moved back to where they were: ${restored.map((m) => m.path).join(', ')}. ` : '') +
+      (stuck.length ? `COULD NOT move back (still in quarantine, byte-identical to origin/main's): ${stuck.map((m) => `${m.path} -> ${m.dest} (${m.why})`).join('; ')}. ` : '') +
+      'Nothing else was touched.');
+    return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices, moved: stuck, restored };
   } finally {
     try { hooks.remove(hooksDir); } catch { console.warn(`WARN: could not remove the empty hooks dir ${hooksDir}; harmless, left in the temp folder.`); }
   }
@@ -290,16 +315,7 @@ if (isCliEntry) {
       lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } },
       readdir: (p) => fs.readdirSync(p),
       // t/1640: move one file aside (mkdir -p, rename; across drives copy then unlink). Refuses to overwrite an existing destination.
-      moveAside: (from, to) => {
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        if (fs.existsSync(to)) throw new Error('the quarantine destination already exists');
-        try { fs.renameSync(from, to); } catch (err) {
-          if (err?.code !== 'EXDEV') throw err;
-          fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
-          if (!fs.readFileSync(from).equals(fs.readFileSync(to))) throw new Error('the copy differs from the original; the original was left in place');
-          fs.unlinkSync(from);
-        }
-      },
+      moveAside: (from, to) => moveAside(from, to),
     },
     quarantineDir: opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
     stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),

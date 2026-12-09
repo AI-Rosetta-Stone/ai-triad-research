@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
+import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -30,7 +30,7 @@ function world(o = {}) {
     files: {}, // relpath -> { dir?: bool, mtimeMs }
     gitDirEntries: ['HEAD', 'config', 'index'],
     others: [], // ls-files --others --modified
-    blobs: {}, disk: {}, moves: [], moveFails: false, // t/1640: origin/main blob shas, on-disk hash-object shas, moves made
+    blobs: {}, disk: {}, moves: [], restores: [], blobRevs: [], restoreFails: false, moveFails: false, // t/1640: origin/main blob shas, on-disk hash-object shas, moves made
     fetchFails: false, mergeFails: false, head: HEAD, target: TARGET,
     calls: [],
     ...o,
@@ -40,6 +40,7 @@ function world(o = {}) {
     // Leading `-c key=value` pairs are config for this one call (the ff's core.hooksPath); route on the rest.
     let args = argv;
     while (args[0] === '-c') args = args.slice(2);
+    if (args[0] === '--literal-pathspecs') { w.literal = true; args = args.slice(1); }
     const a = args.join(' ');
     if (args[0] === 'fetch') { if (w.fetchFails) throw Object.assign(new Error('fatal: no network'), { stderr: 'fatal: no network' }); return ''; }
     if (a === 'rev-parse --abbrev-ref HEAD') return `${w.branch}\n`;
@@ -50,7 +51,7 @@ function world(o = {}) {
     if (args[0] === 'merge-base') { if (w.ancestor === 'error') throw Object.assign(new Error('fatal: bad object'), { status: 128 }); if (!w.ancestor) throw Object.assign(new Error(''), { status: 1 }); return ''; }
     if (args[0] === 'diff') return w.added.map((p) => `${p}\0`).join('');
     if (args[0] === 'ls-files') { const i = args.indexOf('--'); const only = i >= 0 ? args[i + 1] : null; return w.others.filter((p) => !only || p === only).map((p) => `${p}\0`).join(''); }
-    if (args[0] === 'rev-parse' && /^origin\/main:/.test(args[1])) { const p = args[1].slice('origin/main:'.length); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
+    if (args[0] === 'rev-parse' && /^[^:-][^:]*:./.test(args[1])) { w.blobRevs.push(args[1].split(':')[0]); const p = args[1].slice(args[1].indexOf(':') + 1); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
     if (args[0] === 'hash-object') { const p = args.at(-1); if (w.hashSeq?.length) return `${w.hashSeq.shift()}\n`; if (!(p in w.disk)) throw new Error('fatal: cannot open'); return `${w.disk[p]}\n`; }
     if (args[0] === 'merge') { if (w.mergeFails) throw Object.assign(new Error('x'), { stderr: 'fatal: Not possible to fast-forward' }); w.head = args.at(-1); return ''; }
     throw new Error(`unexpected git ${a}`);
@@ -61,7 +62,13 @@ function world(o = {}) {
       const f = w.files[rel(p)];
       return f ? { isDirectory: () => !!f.dir, mtimeMs: f.mtimeMs ?? 0 } : null;
     },
-    moveAside: (from, to) => { if (w.moveFails) throw new Error('EPERM'); w.moves.push([rel(from), to]); delete w.files[rel(from)]; delete w.disk[rel(from)]; },
+    moveAside: (from, to) => {
+      if (rel(from).startsWith('..')) {   // a restore: from the quarantine back into the checkout
+        if (w.restoreFails) throw new Error('EBUSY');
+        w.restores.push([from, rel(to)]); w.files[rel(to)] = { mtimeMs: 1 }; return;
+      }
+      if (w.moveFails) throw new Error('EPERM'); w.moves.push([rel(from), to]); delete w.files[rel(from)]; delete w.disk[rel(from)];
+    },
     readdir: (p) => { if (rel(p) !== '.git') throw new Error(`unexpected readdir ${p}`); return w.gitDirEntries; },
   };
   return w;
@@ -350,10 +357,11 @@ test('t/1640: one identical and one DIFFERENT collision together: still refused,
 
 test('t/1640: isIdenticalUntrackedFile reads raw bytes (hash-object --no-filters) and fails closed on any read error', () => {
   const calls = [];
-  const git = (a) => { calls.push(a.join(' ')); if (a[0] === 'ls-files') return 'p.md\0'; if (a[0] === 'rev-parse') return SHA_A + '\n'; return SHA_A + '\n'; };
+  const git = (a) => { calls.push(a.join(' ')); if (a.includes('ls-files')) return 'p.md\0'; if (a[0] === 'rev-parse') return SHA_A + '\n'; return SHA_A + '\n'; };
   const st = { isDirectory: () => false };
   assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', st, { git }), true);
   assert.ok(calls.some((c) => /^hash-object --no-filters -- p\.md$/.test(c)), calls.join(' | '));
+  assert.ok(calls.some((c) => /^--literal-pathspecs ls-files /.test(c)), 'ls-files runs with --literal-pathspecs: ' + calls.join(' | '));
   assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', st, { git: () => { throw new Error('boom'); } }), false);
   assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', null, { git }), false);
   assert.equal(isIdenticalUntrackedFile(ROOT, 'p.md', { isDirectory: () => false, isFile: () => false }, { git }), false, 'not a regular file');
@@ -409,12 +417,42 @@ test('t/1640: a refused collision (different bytes) is exit 2, nothing sent, not
   assert.equal(merged(w), false);
 });
 
-test('t/1640: if the merge refuses after the move, the Lead is told the file is already in quarantine (kept)', async () => {
+test('t/1640 follow-up (Security p/275#36 b): if the merge refuses after the move, the file is MOVED BACK, the Lead is told, and the run reports it as restored', async () => {
   const w = identicalWorld({ mergeFails: true }); const app = fakeApp();
+  const { out, logs } = await go(w, app);
+  assert.equal(out.exit, 3);
+  assert.deepEqual(w.restores, [[path.join(path.resolve('/q'), 'STAMP', 'docs', 'ux', 't.md'), 'docs/ux/t.md']], 'back from quarantine to the original path');
+  assert.deepEqual(out.restored.map((m) => m.path), ['docs/ux/t.md']);
+  assert.deepEqual(out.moved, [], 'nothing is left in quarantine');
+  assert.ok(logs.some((l) => /^RESTORED: moved docs\/ux\/t\.md back from .* \(the merge was refused\)$/.test(l)), logs.join('\n'));
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /Moved back to where they were: docs\/ux\/t\.md\./.test(c.input.body) && !/COULD NOT/.test(c.input.body)));
+});
+
+test('t/1640 follow-up: a restore that FAILS leaves the file in quarantine and the Lead is told exactly which', async () => {
+  const w = identicalWorld({ mergeFails: true, restoreFails: true }); const app = fakeApp();
   const { out } = await go(w, app);
   assert.equal(out.exit, 3);
-  assert.equal(out.moved.length, 1);
-  assert.ok(sends(app).some((c) => c.input.to === LEAD && /Already moved aside \(kept, byte-identical to origin\/main's\): docs\/ux\/t\.md -> /.test(c.input.body)));
+  assert.deepEqual(out.restored, []);
+  assert.deepEqual(out.moved.map((m) => m.path), ['docs/ux/t.md']);
+  assert.ok(sends(app).some((c) => c.input.to === LEAD && /COULD NOT move back \(still in quarantine, byte-identical to origin\/main's\): docs\/ux\/t\.md -> .* \(EBUSY\)/.test(c.input.body)));
+});
+
+test('t/1640 follow-up (Quality p/262#63): the blob is read at the fetched TARGET sha, never at the moving origin/main; ls-files runs with --literal-pathspecs', async () => {
+  const w = identicalWorld();
+  collectFacts(ROOT, w);
+  assert.ok(w.blobRevs.length > 0 && w.blobRevs.every((r) => r === TARGET), w.blobRevs.join(','));
+  assert.equal(w.literal, true, '--literal-pathspecs was passed');
+  const w2 = identicalWorld(); const app = fakeApp();
+  await go(w2, app);
+  assert.ok(w2.blobRevs.length >= 2 && w2.blobRevs.every((r) => r === TARGET), 'the re-proof before the move also uses the target: ' + w2.blobRevs.join(','));
+  assert.ok(!w2.calls.some((c) => /rev-parse origin\/main:/.test(c)), w2.calls.join(' | '));
+});
+
+test('t/1640 follow-up: the target moved after the facts were read: the re-proof uses the NEW facts\' target, so a blob that changed on main is compared at its own sha', async () => {
+  const w = identicalWorld(); const app = fakeApp();
+  const { out } = await go(w, app, { duringWait: (x) => { x.target = 'ccccccccc3333'; x.behind = 4; } });
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.ok(w.blobRevs.includes('ccccccccc3333'), w.blobRevs.join(','));
 });
 
 test('t/1640: the file changes AFTER the re-check and BEFORE the move (the third read differs): the re-proof stops it, nothing is moved or merged', async () => {
@@ -483,5 +521,82 @@ test('t/1640 REAL git: a file git IGNORES at an incoming path is a collision tha
     assert.deepEqual(facts.collisions, ['ign.txt']);
     assert.deepEqual(facts.identical, [], 'ignored: not untracked, so never moved');
     assert.equal(safeCaseVerdict(facts).safe, false);
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
+});
+
+// ---- moveAside: the CLI's mover, exported and tested on its branches (Quality p/262#63: five survivors were all here) ----
+test('moveAside (real fs): moves into a new folder; refuses an existing destination and leaves BOTH files; rename errors other than EXDEV are rethrown', () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640m-'));
+  try {
+    const from = path.join(b, 'a.txt'); const to = path.join(b, 'q', 'STAMP', 'docs', 'a.txt');
+    fs.writeFileSync(from, 'one');
+    moveAside(from, to);
+    assert.equal(fs.existsSync(from), false); assert.equal(fs.readFileSync(to, 'utf8'), 'one');
+    fs.writeFileSync(from, 'two');
+    assert.throws(() => moveAside(from, to), /the quarantine destination already exists/);
+    assert.equal(fs.readFileSync(from, 'utf8'), 'two', 'the source is untouched'); assert.equal(fs.readFileSync(to, 'utf8'), 'one', 'the destination is untouched');
+    assert.throws(() => moveAside(path.join(b, 'missing.txt'), path.join(b, 'q2', 'x.txt')), (e) => e.code === 'ENOENT', 'a non-EXDEV error comes through as it is');
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
+});
+
+/** An in-memory fs for the cross-drive path: rename throws EXDEV; the copy, the byte compare and the unlink are recorded. */
+function crossDriveFs({ copyDiffers = false, copyFails = false, renameError = 'EXDEV' } = {}) {
+  const calls = []; const files = new Map([['/from', Buffer.from('payload')]]);
+  return {
+    calls, files,
+    constants: { COPYFILE_EXCL: 1 },
+    mkdirSync: (d, o) => calls.push(['mkdir', d, o.recursive]),
+    existsSync: (p) => files.has(p),
+    renameSync: () => { throw Object.assign(new Error(renameError), { code: renameError }); },
+    copyFileSync: (a, b, flags) => { calls.push(['copy', a, b, flags]); if (copyFails) throw new Error('copy failed'); files.set(b, copyDiffers ? Buffer.from('other') : Buffer.from(files.get(a))); },
+    readFileSync: (p) => files.get(p),
+    unlinkSync: (p) => { calls.push(['unlink', p]); files.delete(p); },
+  };
+}
+
+test('moveAside across drives (EXDEV): copy with COPYFILE_EXCL, compare the bytes, THEN unlink the original', () => {
+  const fx = crossDriveFs();
+  moveAside('/from', '/q/to', fx);
+  assert.deepEqual(fx.calls.map((c) => c[0]), ['mkdir', 'copy', 'unlink']);
+  assert.deepEqual(fx.calls[1], ['copy', '/from', '/q/to', 1], 'copied with COPYFILE_EXCL');
+  assert.deepEqual(fx.calls[2], ['unlink', '/from']);
+  assert.equal(fx.files.has('/from'), false); assert.equal(fx.files.get('/q/to').toString(), 'payload');
+});
+
+test('moveAside across drives: a copy that differs from the original is NEVER followed by an unlink (the original stays)', () => {
+  const fx = crossDriveFs({ copyDiffers: true });
+  assert.throws(() => moveAside('/from', '/q/to', fx), /the copy differs from the original; the original was left in place/);
+  assert.ok(!fx.calls.some((c) => c[0] === 'unlink'), 'no unlink');
+  assert.equal(fx.files.has('/from'), true);
+});
+
+test('moveAside across drives: a failed copy leaves the original; a rename error that is not EXDEV does not copy at all', () => {
+  const fx = crossDriveFs({ copyFails: true });
+  assert.throws(() => moveAside('/from', '/q/to', fx), /copy failed/);
+  assert.ok(!fx.calls.some((c) => c[0] === 'unlink'));
+  const other = crossDriveFs({ renameError: 'EPERM' });
+  assert.throws(() => moveAside('/from', '/q/to', other), (e) => e.code === 'EPERM');
+  assert.ok(!other.calls.some((c) => c[0] === 'copy' || c[0] === 'unlink'), 'EPERM is not treated as a cross-drive move');
+  const exists = crossDriveFs(); exists.files.set('/q/to', Buffer.from('already'));
+  assert.throws(() => moveAside('/from', '/q/to', exists), /already exists/);
+  assert.ok(!exists.calls.some((c) => c[0] === 'copy' || c[0] === 'unlink'), 'an existing destination stops before any copy');
+});
+
+test('t/1640 follow-up REAL git: a file whose NAME has glob characters is matched as itself (--literal-pathspecs) and quarantined when identical', () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640g-'));
+  const empty = path.join(b, 'empty-gitconfig'); fs.writeFileSync(empty, '');
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const origin = path.join(b, 'origin.git'); const seed = path.join(b, 'seed'); const shared = path.join(b, 'shared');
+    fs.mkdirSync(seed); g(b, 'init', '-q', '--bare', '-b', 'main', origin); g(seed, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(seed, 'a.txt'), 'a\n'); g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+    g(b, 'clone', '-q', origin, shared);
+    fs.mkdirSync(path.join(seed, 'docs')); fs.writeFileSync(path.join(seed, 'docs', 'n[1].md'), 'glob name\n'); g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+    fs.mkdirSync(path.join(shared, 'docs')); fs.writeFileSync(path.join(shared, 'docs', 'n[1].md'), 'glob name\n');
+    const git = (a) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: shared, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const facts = collectFacts(shared, { git, fsx: { lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } }, readdir: (p) => fs.readdirSync(p) } });
+    assert.equal(facts.error, undefined, facts.error);
+    assert.deepEqual(facts.identical, ['docs/n[1].md'], 'the bracket name is found as itself');
   } finally { fs.rmSync(b, { recursive: true, force: true }); }
 });
