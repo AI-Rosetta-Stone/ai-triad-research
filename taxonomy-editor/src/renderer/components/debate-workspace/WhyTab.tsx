@@ -89,7 +89,7 @@ function CampPane({ c, open, onToggle, onSetAll, debateId, showLabels, foundRows
       {groups.map((g, gi) => {
         const capped = g.nodes.length > GROUP_SHOWN;
         // A find match inside a hidden row shows its group in full, so a found match is never hidden.
-        const heldByFind = capped && !grown.has(g.category) && g.nodes.some(n => foundRows.has(n.id));
+        const heldByFind = capped && g.nodes.some(n => foundRows.has(n.id)); // also when the reader grew it: pressing would change nothing visible
         const full = !capped || grown.has(g.category) || heldByFind;
         const shown = full ? g.nodes : g.nodes.slice(0, GROUP_SHOWN);
         return (
