@@ -31,7 +31,7 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
 
@@ -40,7 +40,7 @@ export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
 export const DEFAULT_LOG = () => path.join(appData(), 'pr-doctor.log');
 
 export function parseArgs(argv) {
-  const o = { dryRun: false, sendPings: false, actClasses: new Set(), ignoredActClasses: [], repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
+  const o = { maxPerDay: MAX_ACTIONS_PER_DAY, dryRun: false, sendPings: false, actClasses: new Set(), ignoredActClasses: [], repo: DEFAULT_REPO, ledger: DEFAULT_LEDGER(), log: DEFAULT_LOG(), initLedger: false, appTokenEnv: null, daemon: 'http://127.0.0.1:7420' };
   const bad = [];
   for (const a of argv) {
     let m;
@@ -49,6 +49,8 @@ export function parseArgs(argv) {
     else if (a === '--init-ledger') o.initLedger = true;
     else if ((m = /^--act-classes=(.*)$/.exec(a))) {
       for (const c of m[1].split(',').map((s) => s.trim()).filter(Boolean)) { if (ACTING_CLASSES.includes(c)) o.actClasses.add(c); else if (c === 'enqueue') o.ignoredActClasses.push(c); else bad.push(`--act-classes: unknown class ${JSON.stringify(c)} (acting classes: ${ACTING_CLASSES.join(', ')})`); }
+    } else if ((m = /^--max-actions-per-day=(.*)$/.exec(a))) {
+      try { o.maxPerDay = validateDailyCap(m[1]); } catch (e) { bad.push(`--max-actions-per-day: ${String(e.message).split('\n')[1]}`); }
     } else if ((m = /^--repo=([\w.-]+\/[\w.-]+)$/.exec(a))) o.repo = m[1];
     else if ((m = /^--ledger=(.+)$/.exec(a))) o.ledger = m[1];
     else if ((m = /^--log=(.+)$/.exec(a))) o.log = m[1];
@@ -201,7 +203,8 @@ export async function run(o, deps = {}) {
   // ---- decide, cap, carry out ----
   const { actions, skipped } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun });
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
-  const { run: toRun, dropped, hit } = applyValve(actions, ledger, nowMs);
+  const valveMarks = [];
+  const { run: toRun, dropped, hit, cause } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
   const done = [];
   const attempted = [];
   for (const a of toRun) {
@@ -224,13 +227,18 @@ export async function run(o, deps = {}) {
   for (const d of dropped) append(`valve: dropped ${d.action} #${d.pr} ${d.class}`);
   if (hit) {
     append(`valve HIT: ${hit}`);
-    await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: hit });
-    await ping(COLLABORATORS.Security, 'ping-valve', { need: hit });
+    // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap' and 'per-run-cap' are two causes), recorded in the ledger only when BOTH sends were confirmed.
+    if (valveAlreadySent(ledger, nowMs, cause)) append(`valve: already pinged today for ${cause}; not again`);
+    else {
+      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: hit });
+      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need: hit });
+      if (a.sent && b.sent) valveMarks.push(cause);
+    }
   }
 
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items) }, nowMs), fsx); }
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks }, nowMs), fsx); }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
   }
   const classes = {};
