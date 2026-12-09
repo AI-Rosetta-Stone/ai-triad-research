@@ -86,7 +86,7 @@ function Add-EmiAliasEntries {
         foreach ($s in (Get-EmiEntitySurfaces -Entity $e -Status $Status)) {
             $m = New-EntityAliasMatcher -Surface $s -Policy $policy      # t/1411: null for a stop surface
             if ($null -eq $m) { continue }
-            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode })
+            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode; Surface = $s })
         }
     }
 }
@@ -243,14 +243,18 @@ function Get-EmiContainerScan {
     param([Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Specialized.OrderedDictionary]$Containers,
         [Parameter(Mandatory)][AllowEmptyCollection()][System.Collections.Generic.List[object]]$AliasEntries)
     $ScanByCid = [ordered]@{}
+    $maskPolicy = Get-EntityAliasPolicy
     foreach ($cid in ($Containers.Keys | Sort-Object)) {
         $nfc = [string]$Containers[$cid]
-        $lower = $nfc.ToLowerInvariant()
+        $masked = Get-EntityMaskedText -Text $nfc -Policy $maskPolicy      # t/1721: node/situation ids become U+0001 runs (same length) so no alias matches inside them; quotes still come from $nfc
+        $lower = $masked.ToLowerInvariant()
         $sliceable = ($nfc.Length -eq $lower.Length)
         $candidates = [System.Collections.Generic.List[object]]::new()
         foreach ($ae in $AliasEntries) {
-            $hay = if ($ae.Mode -eq 'exact_case') { $nfc } else { $lower }      # t/1411: exact-case surfaces match the text as written
+            $hay = if ($ae.Mode -eq 'exact_case') { $masked } else { $lower }      # t/1411: exact-case surfaces match the text as written (t/1721: with the id masks applied)
+            $aeSurface = if ($ae.PSObject.Properties['Surface']) { [string]$ae.Surface } else { '' }
             foreach ($mt in $ae.Regex.Matches($hay)) {
+                if (-not (Test-EntityContextOk -Surface $aeSurface -Offset $mt.Index -Length $mt.Length -LowerMasked $lower -Policy $maskPolicy)) { continue }      # t/1721 needsContext, before overlap resolution
                 $quote = if ($sliceable) { $nfc.Substring($mt.Index, $mt.Length) } else { $mt.Value }
                 $candidates.Add([PSCustomObject]@{ Offset = $mt.Index; Length = $mt.Length; Quote = $quote; EntityRef = $ae.EntityRef; By = 'alias' })
             }

@@ -99,3 +99,111 @@ Describe 'Entity alias policy (t/1411)' -Tag 'ingestion' {
         { script:M { Get-EntityAliasPolicy -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'no-such-aliasPolicy.json') } } | Should -Throw '*No alias policy file*'
     }
 }
+
+Describe 'Entity alias mask patterns (t/1721)' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Pol = script:M {
+            $id = '(?<![\p{L}\p{N}_])(?:acc|saf|skp|cc)-[a-z]+-[0-9]{3,}(?![\p{L}\p{N}_])'
+            [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @('SAF'); Stop = @(); MaskPatterns = @($id); MaskRegexes = @([regex]::new($id, 'IgnoreCase, CultureInvariant')) }
+        }
+    }
+    It 'replaces every match with the same number of U+0001 characters and leaves the rest alone' {
+        $t = 'see SAF and saf-beliefs-039 or CC-desires-12 and ACC-intentions-004.'
+        $m = script:M { param($T, $P) Get-EntityMaskedText -Text $T -Policy $P } @($t, $script:Pol)
+        $m.Length | Should -Be $t.Length
+        $m | Should -Be ('see SAF and ' + ([string][char]1 * 'saf-beliefs-039'.Length) + ' or CC-desires-12 and ' + ([string][char]1 * 'ACC-intentions-004'.Length) + '.')
+    }
+    It 'with no maskPatterns the text is unchanged' {
+        $m = script:M { Get-EntityMaskedText -Text 'saf-beliefs-039' -Policy ([pscustomobject]@{ MaskRegexes = @() }) }
+        $m | Should -Be 'saf-beliefs-039'
+    }
+    It 'the scanner does not match an alias inside a node id, and still matches it outside, quote from the original text' {
+        $got = script:M {
+            param($Pol)
+            $ents = @([pscustomobject]@{ id = 'ent-161'; status = 'approved'; name = 'SAF'; aliases = @('SAF') })
+            $aliases = [System.Collections.Generic.List[object]]::new()
+            Add-EmiAliasEntries -Entities $ents -Status @('approved') -AliasEntries $aliases
+            $global:T1721Pol = $Pol
+            Mock Get-EntityAliasPolicy { $global:T1721Pol }
+            try {
+                $text = 'Under saf-beliefs-039 the SAF wording applies.'
+                $scan = Get-EmiContainerScan -Containers ([ordered]@{ c1 = $text }) -AliasEntries $aliases
+                @($scan['c1'].Candidates | Sort-Object Offset -Unique | ForEach-Object { "$($_.Offset)|$($_.Quote)" })
+            } finally { Remove-Variable T1721Pol -Scope Global -ErrorAction SilentlyContinue }
+        } @($script:Pol)
+        $got | Should -Be @('26|SAF')
+    }
+}
+
+Describe 'Entity alias needsContext (t/1721)' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Pol2 = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @(); MaskRegexes = @(); NeedsContext = @([pscustomobject]@{ Surface = 'C4'; Window = 10; Words = @('explosive') }) }
+    }
+    It 'keeps a surface with no rule, drops a ruled hit with no context word, keeps it with one inside the window' {
+        $r = script:M {
+            param($P)
+            $t = 'plastic explosive c4 here'      # 'explosive' ends 1 char before c4
+            [ordered]@{
+                noRule = (Test-EntityContextOk -Surface 'Other' -Offset 0 -Length 2 -LowerMasked 'zzz' -Policy $P)
+                inside = (Test-EntityContextOk -Surface 'C4' -Offset 18 -Length 2 -LowerMasked $t -Policy $P)
+                none   = (Test-EntityContextOk -Surface 'C4' -Offset 0 -Length 2 -LowerMasked 'c4 alone in a long sentence' -Policy $P)
+                outside = (Test-EntityContextOk -Surface 'C4' -Offset 30 -Length 2 -LowerMasked ('explosive' + (' ' * 20) + 'x' * 1 + ' c4') -Policy $P)
+            }
+        } @(,$script:Pol2)
+        $r.noRule | Should -BeTrue; $r.inside | Should -BeTrue; $r.none | Should -BeFalse
+    }
+    It 'a word must lie fully inside the window (one starting exactly window before counts)' {
+        $r = script:M {
+            param($P)
+            $pad = ' ' * 10
+            $ok = Test-EntityContextOk -Surface 'C4' -Offset 10 -Length 2 -LowerMasked ('explosive'.PadRight(10) + 'c4') -Policy $P   # word starts at 0 = offset - window
+            $no = Test-EntityContextOk -Surface 'C4' -Offset 11 -Length 2 -LowerMasked ('explosive'.PadRight(10) + ' c4') -Policy $P   # starts at 0 < offset - window
+            @($ok, $no)
+        } @(,$script:Pol2)
+        $r[0] | Should -BeTrue; $r[1] | Should -BeFalse
+    }
+}
+
+Describe 'Claim resolver mask and needsContext (t/1721)' -Tag 'ingestion' {
+    BeforeAll {
+        # a seeded policy (the cache is keyed by path and file time, as in the stop-list test): two mask patterns, SAF and C4 exact-case, a C4 context rule
+        function script:ResolveWith([string[]]$Texts) {
+            script:M {
+                param($Texts)
+                $path = Join-Path (Join-Path (Join-Path $script:RepoRoot 'lib') 'entities') 'aliasPolicy.json'
+                $prior = $script:EntityAliasPolicyCache
+                $node = '(?<![\p{L}\p{N}_])(?:acc|saf|skp|cc)-[a-z]+-[0-9]{3,}(?![\p{L}\p{N}_])'
+                $sit = '(?<![\p{L}\p{N}_])sit-[0-9]{3,}(?![\p{L}\p{N}_])'
+                $ro = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
+                $script:EntityAliasPolicyCache = @{ Path = $path; Stamp = (Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks
+                    Policy = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @('SAF', 'C4'); Stop = @(); MaskPatterns = @($node, $sit)
+                        MaskRegexes = @([regex]::new($node, $ro), [regex]::new($sit, $ro))
+                        NeedsContext = @([pscustomobject]@{ Surface = 'C4'; Window = 20; Words = @('explosive') }) } }
+                try {
+                    $ents = @([pscustomobject]@{ id = 'ent-saf'; name = 'SAF'; aliases = @(); status = 'approved' },
+                        [pscustomobject]@{ id = 'ent-c4'; name = 'C4'; aliases = @(); status = 'approved' },
+                        [pscustomobject]@{ id = 'ent-sit'; name = 'Situation Twelve'; aliases = @('sit'); status = 'approved' },
+                        [pscustomobject]@{ id = 'ent-ids'; name = 'Beliefs Thirty'; aliases = @('beliefs'); status = 'approved' })
+                    $entries = @(Get-EntityAliasEntry -Entities $ents -Status @('approved'))
+                    foreach ($t in $Texts) { , @(@(Resolve-ClaimEntityRef -Text $t -AliasEntries $entries) | ForEach-Object { $_.ref }) }
+                }
+                finally { $script:EntityAliasPolicyCache = $prior }
+            } @(,$Texts)
+        }
+    }
+    It 'an alias that occurs only inside a node id or a situation id links nothing (exact-case SAF and insensitive beliefs, both patterns)' {
+        $r = @(script:ResolveWith @('see saf-beliefs-039 and sit-012 here', 'see SAF-BELIEFS-039 only'))
+        @($r[0]) | Should -HaveCount 0
+        @($r[1]) | Should -HaveCount 0
+    }
+    It 'outside an id the same aliases still link' {
+        $r = @(script:ResolveWith @('see saf-beliefs-039; the SAF and the beliefs apply'))
+        @($r[0]) | Should -Contain 'ent-saf'
+        @($r[0]) | Should -Contain 'ent-ids'
+    }
+    It 'needsContext through the resolver: the first C4 hit has no context word, the second has one, so the entity still links; with none it does not' {
+        $r = @(script:ResolveWith @('C4 alone, and much later in this long sentence with plenty of filler words, the explosive C4 appears', 'C4 alone, and C4 again, nothing else'))
+        @($r[0]) | Should -Contain 'ent-c4'
+        @($r[1]) | Should -Not -Contain 'ent-c4'
+    }
+}

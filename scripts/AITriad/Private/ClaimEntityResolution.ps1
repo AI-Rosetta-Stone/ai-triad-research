@@ -66,7 +66,8 @@ function Get-EntityAliasEntry {
 
         foreach ($s in $surfaces) {
             # Parity with reconcile_grounding.py load_entities(): raw surface must exceed 2 chars.
-            if ($s.Surface.Length -le 2) { continue }
+            # t/1721: except a short surface the policy lists in exactCase (C4): it is matched case-sensitively, so its length is no longer a noise signal
+            if ($s.Surface.Length -le 2 -and ($s.Surface.Normalize([System.Text.NormalizationForm]::FormC) -cnotin @($policy.ExactCase))) { continue }
             $m = New-EntityAliasMatcher -Surface $s.Surface -Policy $policy      # t/1411: aliasPolicy.json; null for a stop surface
             if ($null -eq $m) { continue }
             $entries.Add([pscustomobject]@{ Ref = $ref; Method = $s.Method; Surface = $s.Surface; Regex = $m.Regex; Mode = $m.Mode })
@@ -111,14 +112,17 @@ function Resolve-ClaimEntityRef {
 
     if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
     $nfc = $Text.Normalize([System.Text.NormalizationForm]::FormC)
-    $low = $nfc.ToLowerInvariant()
+    $masked = Get-EntityMaskedText -Text $nfc      # t/1721: node/situation ids are masked (U+0001, same length) before matching, as in the indexer
+    $low = $masked.ToLowerInvariant()
 
     # First-match-per-entity, preserving alias-table order (exact before alias). Track the
     # earliest match offset per ref for a deterministic output ordering.
     $byRef = [ordered]@{}
     foreach ($ae in @($AliasEntries)) {
         if ($byRef.Contains($ae.Ref)) { continue }   # entity already linked by an earlier surface
-        $m = $ae.Regex.Match($(if ($ae.PSObject.Properties['Mode'] -and $ae.Mode -eq 'exact_case') { $nfc } else { $low }))      # t/1411
+        $m = $ae.Regex.Match($(if ($ae.PSObject.Properties['Mode'] -and $ae.Mode -eq 'exact_case') { $masked } else { $low }))      # t/1411
+        # t/1721 needsContext: a hit without its context words is dropped; the next hit of the same surface gets its chance
+        while ($m.Success -and -not (Test-EntityContextOk -Surface ([string]$ae.Surface) -Offset $m.Index -Length $m.Length -LowerMasked $low)) { $m = $m.NextMatch() }
         if (-not $m.Success) { continue }
         $byRef[$ae.Ref] = [pscustomobject]@{
             Offset = $m.Index
