@@ -117,6 +117,9 @@ export const TRAIN_OWNERS = Object.freeze({
   refactor: '74fecdc3-2583-4d60-8a58-1fa7c5599cd7', // RefactorerComplex (cross-owner refactors, TL p/9#1389)
   'docs-weekly': 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (docs/weekly-*)
 });
+// t/1742 (TL p/143#153): a train that SEVERAL owners land on has no single right owner, so its PRs route by the ticket they cite first and
+// fall back to the train owner only when no ticket resolves. Every entry must be a TRAIN_OWNERS key (pinned by a test).
+export const MULTI_OWNER_TRAINS = Object.freeze(['security']);
 /** PURE. The train area of a branch ('devops', 'docs-weekly', ...), or null if it is not a train branch. */
 export function trainArea(branch) {
   const b = String(branch ?? '');
@@ -134,13 +137,6 @@ export function resolveOwner(pr, { ticketAssignee, fileOwners, known, warn = () 
   const toLead = (why) => ({ to: DEVOPS_LEAD, why, fallback: true });
   if (isDependabot(pr)) return toLead('Dependabot PR (DevOps Lead, t/535#3 Q3)');
   const area = trainArea(pr.branch);
-  if (area) {
-    const owner = TRAIN_OWNERS[area];
-    if (owner && known.has(owner)) return { to: owner, why: `${area} train owner (t/567)`, fallback: false };
-    warn(owner
-      ? `WARN: #${pr.number} is the ${area} train, but its owner ${owner} is not a live collaborator; routing by its tickets instead.`
-      : `WARN: #${pr.number} is a train branch with an unlisted area '${area}' (not in TRAIN_OWNERS); routing by its tickets instead.`);
-  }
   const refs = citedTickets(pr);
   const notes = [];
   // One ticket set -> an owner, a terminal refusal (human or archived assignee), or null to fall through.
@@ -158,6 +154,25 @@ export function resolveOwner(pr, { ticketAssignee, fileOwners, known, warn = () 
     notes.push(`the ${where} cites ${[...set].map((n) => `t/${n}`).join(', ')}, none assigned${missing.length ? ` (${missing.map((n) => `t/${n}`).join(', ')} not found in this tracker)` : ''}`);
     return null;
   };
+  if (area) {
+    const owner = TRAIN_OWNERS[area];
+    if (owner && known.has(owner)) {
+      if (!MULTI_OWNER_TRAINS.includes(area)) return { to: owner, why: `${area} train owner (t/567)`, fallback: false };
+      // A shared train: the first cited ticket (title/branch, then body) that resolves to a live agent decides. A ticket that is the human's,
+      // archived or unknown does not resolve (the human is never pinged); with none resolving the TRAIN owner gets it, and the line says why.
+      const tried = [];
+      for (const [set, where] of [[refs.primary, 'title/branch'], [refs.body, 'body']]) {
+        const r = fromTickets(set, where);
+        if (r && !r.fallback) return { to: r.to, why: `${area} is a shared train: the ${r.why}`, fallback: false };
+        if (r) tried.push(r.why);
+      }
+      const reason = [...tried, ...notes].join('; ') || 'it cites no ticket';
+      return { to: owner, why: `${area} train owner (t/567): ${area} is a shared train and no ticket resolves to a live owner (${reason})`, fallback: false };
+    }
+    warn(owner
+      ? `WARN: #${pr.number} is the ${area} train, but its owner ${owner} is not a live collaborator; routing by its tickets instead.`
+      : `WARN: #${pr.number} is a train branch with an unlisted area '${area}' (not in TRAIN_OWNERS); routing by its tickets instead.`);
+  }
   // Order (Lead, t/535#5): title/branch ticket, then the changed files' majority owner, then a ticket
   // named in the body as the last fallback (bodies also cite other people's tickets for context).
   const primary = fromTickets(refs.primary, 'title/branch');
