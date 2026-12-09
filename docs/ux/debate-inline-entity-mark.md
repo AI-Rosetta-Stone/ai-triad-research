@@ -15,7 +15,7 @@ So: `.glossary-term-trigger` styling (2 px dotted underline in `--accent-text`, 
 
 ## 2. What is marked
 
-- Mentions of **approved registry entities** in turn text and in every synthesis section, using the mentions already computed for the Terms section (no second scan).
+- Mentions of **approved registry entities** in turn text and in every synthesis section, placed with a **render-time pass** over the statement text using `entityMatchersFor(registry)` (corrected 2026-12-09, Quality on #6439). The mentions the Terms section computes (`lib/debate/entityMentions.ts`, `EntityMention`) carry turns, counts, first turn and synthesis sections but **no character offsets**, so they can't place a mark in a sentence or support the overlap rules in this section. The pass is a second scan, kept cheap: the matchers are built once per registry, the result is memoised per statement text, and it runs only for text on screen. **Owner: DebateWorkspace** (renderer); no change to Debate Engine's `entityMentions.ts` is needed. If a later change adds offsets to the lib scan, the renderer can switch to them without a spec change.
 - **The mark covers the entity's name or alias only**, not surrounding punctuation or quotation marks: in `"2026 Unit 42 Global Incident Response Report"` the underline starts at `2026` and ends at `Report`, the quotes stay plain.
 - Same word-boundary rules as the glossary matcher.
 - **Every occurrence** is marked (as glossary terms are, `debate-glossary.md` §2), at the same 2 px dotted weight.
@@ -45,9 +45,9 @@ So: `.glossary-term-trigger` styling (2 px dotted underline in `--accent-text`, 
 
 ## 6. Edge cases
 
-- The statement text is the **Brief** or the **Full** text: both are marked from the same mentions list; text not covered by the computed mentions (a Brief paraphrase) simply has no mark.
+- The statement text is the **Brief** or the **Full** text: each is scanned by the render-time pass (§2) on its own text, so a Brief paraphrase gets marks for whatever entity names it contains and none for names it leaves out.
 - A mention inside a quoted, linked or code span is not marked.
-- A registry lookup that has not finished: no marks yet; they appear when the mentions arrive, without moving the text (an underline does not change layout).
+- A registry lookup that has not finished: no marks yet; they appear when the registry arrives, without moving the text (an underline does not change layout).
 - An entity that is also a coined term in the debate's own glossary: the glossary mark wins (it is that entry's card, which already shows the entity card for an entity-linked term).
 - Counts in the Terms section are unchanged.
 
