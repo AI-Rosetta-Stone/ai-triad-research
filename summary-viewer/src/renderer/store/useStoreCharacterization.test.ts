@@ -926,3 +926,64 @@ describe('error boundaries and microtask interleaving', () => {
     });
   });
 });
+
+// Mutation survivors closed (t/1643#18, Quality t/1643#16 rule 4): fallbacks and guards that no test observed yet.
+// All of these pass on the ORIGINAL source as well.
+describe('fallbacks and guards observed by the mutation gate', () => {
+  const nameless = { message: 'no name on this thrown value' };
+
+  it('every failure report names a nameless thrown value "Error" (steps 0, 2, 3 and the dedup check)', async () => {
+    const record = captureRecorder();
+    api.updateNodeFields.mockRejectedValueOnce(nameless);
+    api.generateContent.mockImplementation(async (system: string) => {
+      if (system === 'attribute-extraction-single' || system === 'edge-discovery-single') throw nameless;
+      return '{}';
+    });
+    await run('accelerationist', 'Beliefs', 'doc-1');
+    const messages = record.mock.calls.map(c => (c[0] as { message: string }).message);
+    expect(messages).toEqual([
+      'Enrichment step 0 (source linking) failed',
+      'Enrichment attribute extraction failed',
+      'Enrichment edge discovery failed',
+    ]);
+    for (const c of record.mock.calls) expect((c[0] as { error: { name: string } }).error.name).toBe('Error');
+
+    record.mockClear();
+    useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
+    api.computeQueryEmbedding.mockRejectedValue(nameless);
+    await store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+    expect((record.mock.calls[0][0] as { error: { name: string }; level: string }).error.name).toBe('Error');
+    expect((record.mock.calls[0][0] as { level: string }).level).toBe('warn');
+  });
+
+  it('a node whose id has no known prefix is shown to the model as a "situations" node', async () => {
+    useStore.setState({ taxonomy: { [NODE]: node('Self'), 'zzz-001': node('Odd') } as never });
+    replies['edge-discovery-single'] = '{"edges":[]}';
+    await run();
+    expect(sentUserPrompt('edge-discovery-single')).toContain('  zzz-001 [situations/Beliefs]');
+  });
+
+  it('a best match below the threshold creates the node without any warning', async () => {
+    useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
+    api.computeQueryEmbedding.mockResolvedValue([0.5, Math.sqrt(0.75)]);
+    api.addTaxonomyNode.mockResolvedValue({ success: false, nodeId: '' });
+    await store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+    expect(api.addTaxonomyNode).toHaveBeenCalled();
+    expect(warnSpy).not.toHaveBeenCalled();
+  });
+
+  it('tops up the accelerationist pov to 4 when another pov is the source and it is missing from the top 40', async () => {
+    const taxonomy: Record<string, unknown> = { [NODE]: node('Self') };
+    const cache = new Map<string, number[]>([[NODE, [1, 0]]]);
+    const add = (id: string, score: number) => { taxonomy[id] = node(id); cache.set(id, [score, Math.sqrt(1 - score * score)]); };
+    const pad = (n: number) => String(n).padStart(3, '0');
+    for (let i = 1; i <= 45; i++) add(`saf-beliefs-${pad(i)}`, 0.99 - i * 0.001);
+    for (let i = 1; i <= 6; i++) add(`acc-beliefs-${pad(i)}`, 0.3 - i * 0.01);
+    useStore.setState({ taxonomy: taxonomy as never, embeddingCache: cache });
+    replies['edge-discovery-single'] = '{"edges":[]}';
+    await run('skeptic', 'Beliefs', undefined, 'L', 'D');
+    const ids = (sentUserPrompt('edge-discovery-single').match(/^ {2}((?:acc|saf|skp|sit)-[\w-]+) \[/gm) ?? []).map(l => l.trim().split(' ')[0]);
+    expect(ids.filter(i => i.startsWith('saf-')).length).toBe(40);
+    expect(ids.filter(i => i.startsWith('acc-')).sort()).toEqual(['acc-beliefs-001', 'acc-beliefs-002', 'acc-beliefs-003', 'acc-beliefs-004']);
+  });
+});
