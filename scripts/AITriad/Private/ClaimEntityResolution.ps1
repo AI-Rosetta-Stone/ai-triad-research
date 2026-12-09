@@ -120,6 +120,8 @@ function Resolve-ClaimEntityRef {
     foreach ($ae in @($AliasEntries)) {
         if ($byRef.Contains($ae.Ref)) { continue }   # entity already linked by an earlier surface
         $m = $ae.Regex.Match($(if ($ae.PSObject.Properties['Mode'] -and $ae.Mode -eq 'exact_case') { $masked } else { $low }))      # t/1411
+        # t/1721 needsContext: a hit without its context words is dropped; the next hit of the same surface gets its chance
+        while ($m.Success -and -not (Test-EntityContextOk -Surface ([string]$ae.Surface) -Offset $m.Index -Length $m.Length -LowerMasked $low)) { $m = $m.NextMatch() }
         if (-not $m.Success) { continue }
         $byRef[$ae.Ref] = [pscustomobject]@{
             Offset = $m.Index

@@ -134,3 +134,32 @@ Describe 'Entity alias mask patterns (t/1721)' -Tag 'ingestion' {
         $got | Should -Be @('26|SAF')
     }
 }
+
+Describe 'Entity alias needsContext (t/1721)' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Pol2 = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @(); MaskRegexes = @(); NeedsContext = @([pscustomobject]@{ Surface = 'C4'; Window = 10; Words = @('explosive') }) }
+    }
+    It 'keeps a surface with no rule, drops a ruled hit with no context word, keeps it with one inside the window' {
+        $r = script:M {
+            param($P)
+            $t = 'plastic explosive c4 here'      # 'explosive' ends 1 char before c4
+            [ordered]@{
+                noRule = (Test-EntityContextOk -Surface 'Other' -Offset 0 -Length 2 -LowerMasked 'zzz' -Policy $P)
+                inside = (Test-EntityContextOk -Surface 'C4' -Offset 18 -Length 2 -LowerMasked $t -Policy $P)
+                none   = (Test-EntityContextOk -Surface 'C4' -Offset 0 -Length 2 -LowerMasked 'c4 alone in a long sentence' -Policy $P)
+                outside = (Test-EntityContextOk -Surface 'C4' -Offset 30 -Length 2 -LowerMasked ('explosive' + (' ' * 20) + 'x' * 1 + ' c4') -Policy $P)
+            }
+        } @(,$script:Pol2)
+        $r.noRule | Should -BeTrue; $r.inside | Should -BeTrue; $r.none | Should -BeFalse
+    }
+    It 'a word must lie fully inside the window (one starting exactly window before counts)' {
+        $r = script:M {
+            param($P)
+            $pad = ' ' * 10
+            $ok = Test-EntityContextOk -Surface 'C4' -Offset 10 -Length 2 -LowerMasked ('explosive'.PadRight(10) + 'c4') -Policy $P   # word starts at 0 = offset - window
+            $no = Test-EntityContextOk -Surface 'C4' -Offset 11 -Length 2 -LowerMasked ('explosive'.PadRight(10) + ' c4') -Policy $P   # starts at 0 < offset - window
+            @($ok, $no)
+        } @(,$script:Pol2)
+        $r[0] | Should -BeTrue; $r[1] | Should -BeFalse
+    }
+}

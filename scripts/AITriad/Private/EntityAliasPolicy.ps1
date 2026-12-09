@@ -33,7 +33,13 @@ function Get-EntityAliasPolicy {
             try { [regex]::new($mp, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant) }
             catch { throw (New-ActionableError -AsErrorRecord -Goal 'Read the entity alias policy' -Problem "maskPatterns entry '$mp' is not a valid regex: $($_.Exception.Message)" -Location 'EntityAliasPolicy.ps1: Get-EntityAliasPolicy' -NextSteps @('Fix the pattern in lib/entities/aliasPolicy.json (it must be valid for .NET and JavaScript)')) }
         })
-    $policy = [pscustomobject]@{ Version = [int]$raw.version; CommonWords = @(& $nfc $raw.commonWords); ExactCase = @(& $nfc $raw.exactCase); Stop = @(& $nfc $raw.stop); MaskPatterns = $maskPatterns; MaskRegexes = $maskRegexes }
+    # needsContext (t/1721): [{ surface, window, words[] }]: a hit of a matcher whose registry surface equals `surface` is dropped unless one of `words` occurs near it.
+    $needs = @(if ($raw.PSObject.Properties['needsContext'] -and $raw.needsContext) {
+            foreach ($nc in @($raw.needsContext)) {
+                [pscustomobject]@{ Surface = ([string]$nc.surface).Normalize([System.Text.NormalizationForm]::FormC); Window = [int]$nc.window; Words = @(@($nc.words) | ForEach-Object { ([string]$_).Normalize([System.Text.NormalizationForm]::FormC).ToLowerInvariant() }) }
+            }
+        })
+    $policy = [pscustomobject]@{ Version = [int]$raw.version; CommonWords = @(& $nfc $raw.commonWords); ExactCase = @(& $nfc $raw.exactCase); Stop = @(& $nfc $raw.stop); MaskPatterns = $maskPatterns; MaskRegexes = $maskRegexes; NeedsContext = $needs }
     $script:EntityAliasPolicyCache = @{ Path = $Path; Stamp = $stamp; Policy = $policy }
     $policy
 }
@@ -56,6 +62,31 @@ function Get-EntityMaskedText {
         $out = $rx.Replace($out, [System.Text.RegularExpressions.MatchEvaluator]{ param($m) [string]::new([char]1, $m.Length) })
     }
     $out
+}
+
+function Test-EntityContextOk {
+    <#
+    .SYNOPSIS
+        t/1721 needsContext: $true when the hit may stay. A surface with no needsContext rule always stays. Otherwise some rule word (lowercase substring) must lie fully inside
+        [offset - window, offset + length + window) of the lowercased MASKED text, clipped to the text. Apply per hit BEFORE overlap resolution.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([string]$Surface, [Parameter(Mandatory)][int]$Offset, [Parameter(Mandatory)][int]$Length, [Parameter(Mandatory)][AllowEmptyString()][string]$LowerMasked, $Policy)
+    Set-StrictMode -Version Latest
+    if ($null -eq $Policy) { $Policy = Get-EntityAliasPolicy }
+    if (-not $Policy.PSObject.Properties['NeedsContext'] -or -not $Surface) { return $true }
+    $nfcSurface = $Surface.Normalize([System.Text.NormalizationForm]::FormC)
+    $rules = @($Policy.NeedsContext | Where-Object { $_.Surface -ceq $nfcSurface })
+    if ($rules.Count -eq 0) { return $true }
+    foreach ($r in $rules) {
+        $start = [Math]::Max(0, $Offset - $r.Window)
+        $end = [Math]::Min($LowerMasked.Length, $Offset + $Length + $r.Window)
+        foreach ($w in $r.Words) {
+            if ($w.Length -gt 0 -and $end -gt $start -and $LowerMasked.IndexOf($w, $start, $end - $start, [System.StringComparison]::Ordinal) -ge 0) { return $true }
+        }
+    }
+    $false
 }
 
 function Get-EntityAliasMode {

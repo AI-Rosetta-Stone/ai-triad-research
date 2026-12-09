@@ -86,7 +86,7 @@ function Add-EmiAliasEntries {
         foreach ($s in (Get-EmiEntitySurfaces -Entity $e -Status $Status)) {
             $m = New-EntityAliasMatcher -Surface $s -Policy $policy      # t/1411: null for a stop surface
             if ($null -eq $m) { continue }
-            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode })
+            $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode; Surface = $s })
         }
     }
 }
@@ -252,7 +252,9 @@ function Get-EmiContainerScan {
         $candidates = [System.Collections.Generic.List[object]]::new()
         foreach ($ae in $AliasEntries) {
             $hay = if ($ae.Mode -eq 'exact_case') { $masked } else { $lower }      # t/1411: exact-case surfaces match the text as written (t/1721: with the id masks applied)
+            $aeSurface = if ($ae.PSObject.Properties['Surface']) { [string]$ae.Surface } else { '' }
             foreach ($mt in $ae.Regex.Matches($hay)) {
+                if (-not (Test-EntityContextOk -Surface $aeSurface -Offset $mt.Index -Length $mt.Length -LowerMasked $lower -Policy $maskPolicy)) { continue }      # t/1721 needsContext, before overlap resolution
                 $quote = if ($sliceable) { $nfc.Substring($mt.Index, $mt.Length) } else { $mt.Value }
                 $candidates.Add([PSCustomObject]@{ Offset = $mt.Index; Length = $mt.Length; Quote = $quote; EntityRef = $ae.EntityRef; By = 'alias' })
             }
