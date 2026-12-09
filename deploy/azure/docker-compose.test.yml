@@ -30,7 +30,7 @@ services:
       - DEPLOY_SHA=local
     healthcheck:
       # Matches ACA startup probe: 10s interval, 30 failures = 5 min max
-      test: curl -f http://localhost:7862/health || exit 1
+      test: ["CMD", "node", "-e", "fetch('http://localhost:7862/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
       interval: 10s
       timeout: 5s
       start_period: 60s

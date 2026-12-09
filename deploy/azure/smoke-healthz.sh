@@ -110,7 +110,7 @@ else
   # "CI can't complete the github fetch" from "a real readiness/code bug".
   echo "── readiness discrimination ──"
   echo "  app /api/data/available: $(curl -s --max-time 5 "http://localhost:${PORT}/api/data/available" || echo '<no response>')"
-  docker exec "$NAME" sh -c 'curl -s -o /dev/null -w "  in-container github contents(taxonomy/Origin) HTTP=%{http_code}\n" --max-time 8 -H "Authorization: Bearer $GITHUB_TOKEN" "https://api.github.com/repos/$GITHUB_REPO/contents/taxonomy/Origin?ref=main"' 2>&1 || echo "  (in-container github probe could not run)"
+  docker exec "$NAME" node -e 'fetch("https://api.github.com/repos/"+process.env.GITHUB_REPO+"/contents/taxonomy/Origin?ref=main",{headers:{Authorization:"Bearer "+process.env.GITHUB_TOKEN},signal:AbortSignal.timeout(8000)}).then(r=>console.log("  in-container github contents(taxonomy/Origin) HTTP="+r.status),e=>console.log("  in-container github contents(taxonomy/Origin) HTTP=000 "+e.message))' 2>&1 || echo "  (in-container github probe could not run)"
   echo "  ⇒ github HTTP=200 means CI CAN fetch the data (points at a real readiness/code bug); non-200 means CI-can't-fetch (readiness gate → deploy stage)."
   echo "::error::/healthz never returned 200 within ${READY_TIMEOUT}s (last=${last}). Not data-ready — refusing to promote."
 fi
