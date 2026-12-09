@@ -96,7 +96,7 @@ import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { updateNarrativeSimilarity } from '../shared/narrativeVoicing';
 import { enrichPolicyRefs, serializeNodeSourceMap, formatEdgeContext, formatDebaterEdgeContext, getRelevantTaxonomyContext, getAllKnownNodeIds, getSelectableNodeIds, getAllPolicyIds, findNodeMetaInStore, getTaxonomyContext } from '../shared/taxonomyContext';
 import { extractClaimsAndUpdateAN, commitAnNodes, detectZeroClaims } from '../shared/argumentNetwork';
-import { fixOpeningPhaseTransition, ensureEdgesLoaded, persistModeratorStateUpdate, enrichTaxonomyRefScores, buildCaveatsFromValidation, buildCrossRespondEntryMetadata, persistValidationTrail, recordLastEntryDiagnosticsAndDrift, checkNeutralMidpointCheckpoint, handleTurnPipelineError } from './debatePhaseSlice.helpers';
+import { fixOpeningPhaseTransition, ensureEdgesLoaded, persistModeratorStateUpdate, enrichTaxonomyRefScores, buildCaveatsFromValidation, buildCrossRespondEntryMetadata, persistValidationTrail, recordLastEntryDiagnosticsAndDrift, checkNeutralMidpointCheckpoint, handleTurnPipelineError, buildInterventionTrace } from './debatePhaseSlice.helpers';
 import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 
 export interface DebatePhaseSlice {
@@ -1200,23 +1200,6 @@ async function buildTurnPipelineContext(responderPover: _ModResult['responder'],
 }
 
 // ── buildModeratorTrace / runModeratorStep helpers ──────────────────────────
-
-function buildInterventionTrace(
-  selectionResult: SelectionResult | null,
-  engineValidation: import('@lib/debate/types').EngineValidationResult,
-): Record<string, unknown> {
-  return {
-    intervention_recommended: selectionResult?.intervene ?? false,
-    intervention_source: selectionResult?.intervene ? (selectionResult.trigger_source ?? 'moderator') : null,
-    intervention_move: selectionResult?.suggested_move ?? null,
-    intervention_validated: engineValidation?.proceed ?? false,
-    intervention_suppressed_reason: engineValidation?.suppressed_reason ?? null,
-    intervention_suppression_explanation: engineValidation?.suppression_explanation ?? null,
-    intervention_target: selectionResult?.target_debater ?? null,
-    trigger_reasoning: selectionResult?.trigger_reasoning ?? null,
-    trigger_evidence: selectionResult?.trigger_evidence ?? null,
-  };
-}
 
 function buildCandidateScores(
   anNodes: NonNullable<DebateSession['argument_network']>['nodes'],
