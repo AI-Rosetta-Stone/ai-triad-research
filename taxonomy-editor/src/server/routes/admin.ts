@@ -47,6 +47,14 @@ function maskApiKey(key: string): string {
   return key.length <= visible ? '••••' : `••••${key.slice(-visible)}`;
 }
 /** Validate an admin review-action body; returns an error message, or null if valid. */
+/** t/1710: expectedLastModified from a { config, expectedLastModified } PUT body: undefined = absent, 'invalid' = not a string or null. */
+function parseExpectedLastModified(body: unknown): string | null | undefined | 'invalid' {
+  if (!body || typeof body !== 'object' || !('config' in body) || !('expectedLastModified' in body)) return undefined;
+  const v = (body as { expectedLastModified: unknown }).expectedLastModified;
+  if (v === undefined) return undefined;
+  return v === null || typeof v === 'string' ? v : 'invalid';
+}
+
 function validateReviewAction(action: Partial<ReviewAction>): string | null {
   if (!action || typeof action.domain !== 'string' || !action.domain) return 'domain is required';
   if (typeof action.groupId !== 'string' || !action.groupId) return 'groupId is required';
@@ -412,7 +420,11 @@ export function registerAdminRoutes(r: Router, ctx: ServerCtx): void {
       const incoming = (body && typeof body === 'object' && 'config' in (body as Record<string, unknown>))
         ? (body as { config: unknown }).config
         : body;
-      const result = writeConfig(incoming, getCurrentUserId());
+      // t/1710: optional compare-and-set. Only the { config, expectedLastModified } shape carries it (a bare config has no room for it).
+      const expected = parseExpectedLastModified(body);
+      if (expected === 'invalid') { json(res, { errors: ['expectedLastModified must be a string or null'] }, 400); return; }
+      const result = writeConfig(incoming, getCurrentUserId(), { expectedLastModified: expected });
+      if (result.conflict) { json(res, { errors: result.errors, code: 'config_conflict', lastModified: result.conflict.lastModified }, 409); return; }
       if (!result.ok) { json(res, { errors: result.errors }, 400); return; }
       json(res, { ok: true, errors: [] });
     } catch (err) {
