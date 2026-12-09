@@ -616,6 +616,7 @@ describe('addToTaxonomy', () => {
       expect(line).toContain('saf-beliefs-010');
       expect(line).toContain('score 1.000');
       expect(line).toMatch(/\(saf-beliefs-010, score 1\.000\)\. Using existing node\.$/);
+      expect(line).toMatch(/^\[addToTaxonomy\] Semantic near-duplicate detected: /);
     });
 
     it('logs the id when the matched node is not in the taxonomy', async () => {
@@ -646,6 +647,18 @@ describe('addToTaxonomy', () => {
       const result = await add();
       expect(result.nodeId).toBe('saf-beliefs-010');
       expect(store().embeddingCache.get('saf-beliefs-010')).toEqual([1, 0]);
+    });
+
+    it('an empty embeddings file leaves the cache in the store untouched (no notification, same Map)', async () => {
+      const before = store().embeddingCache;
+      api.loadEmbeddings.mockResolvedValue({});
+      api.addTaxonomyNode.mockResolvedValue({ success: false, nodeId: '' });
+      let notified = 0;
+      const unsubscribe = useStore.subscribe(() => { notified++; });
+      await add();
+      unsubscribe();
+      expect(notified).toBe(0);
+      expect(store().embeddingCache).toBe(before);
     });
 
     it('skips the check (no embedding computed) when the file is empty or null', async () => {
