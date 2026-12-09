@@ -223,6 +223,10 @@ test('t/1656 (Security p/275#21): the config is discovered at HEAD: a permissive
     assert.deepEqual(eslintConfigDrift(r, 'pkg'), []);
     fs.rmSync(path.join(r, 'pkg/eslint.config.mjs'));   // a deleted config is a change too
     assert.deepEqual(eslintConfigDrift(r, 'pkg'), ['pkg/eslint.config.mjs']);
+    put('pkg/eslint.config.mjs', 'export default [];\n');   // restored
+    assert.deepEqual(eslintConfigDrift(r, 'pkg'), []);
+    put('pkg/eslint.config.cjs', 'module.exports = [];\n');   // a second config name added next to the committed one is a change too
+    assert.deepEqual(eslintConfigDrift(r, 'pkg'), ['pkg/eslint.config.cjs']);
   } finally { done(); }
 });
 
