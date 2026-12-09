@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   latestBlocker, resolveOwner, citedTickets, planRun, recordSent, keyOf, run, parseArgs,
-  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, trainArea, HOLD_LABELS, holdLabelOf, QUEUE_RESOLVED_CLASSES, queuedStateOf } from './stuck-pr-ping.mjs';
+  DEVOPS_LEAD, TECH_LEAD, SENDER, HEADER, ESCALATE_AFTER_MS, safeRemedy, TRAIN_OWNERS, MULTI_OWNER_TRAINS, trainArea, HOLD_LABELS, holdLabelOf, QUEUE_RESOLVED_CLASSES, queuedStateOf } from './stuck-pr-ping.mjs';
 import { ENQUEUE_REMEDY } from './stuck-pr-classifier.mjs';
 
 const A = '11111111-1111-1111-1111-111111111111';
@@ -468,4 +468,77 @@ test('t/904 run: a queued approved-not-armed PR logs "queued/armed, not pinged" 
   assert.deepEqual(r.messages, []);
   assert.deepEqual(d.sent, []);
   assert.ok(d.logs.some((l) => l.startsWith('queued/armed, not pinged: #20 `approved-not-armed` is queued (position 5)')), d.logs.join('\n'));
+});
+
+// ---- t/1742 (TL p/143#153): a shared train routes by the ticket first, the train owner only as fallback ----
+const liveAll = new Set([...known, ...Object.values(TRAIN_OWNERS)]);
+const secPr = (over = {}) => pr(6479, { title: 'train/security-20261209a: t/1733 Trivy report steps', branch: 'train/security-20261209a', ...over });
+const agent = (id) => ({ id, kind: 'agent' });
+
+test('t/1742: MULTI_OWNER_TRAINS is frozen, holds security, and every entry is a TRAIN_OWNERS key (a single-owner train is not in it)', () => {
+  assert.ok(Object.isFrozen(MULTI_OWNER_TRAINS));
+  assert.ok(MULTI_OWNER_TRAINS.includes('security'));
+  for (const a of MULTI_OWNER_TRAINS) assert.ok(a in TRAIN_OWNERS, a + ' must be a TRAIN_OWNERS key');
+  for (const single of ['devops', 'server', 'renderer', 'debate', 'powershell', 'lib']) assert.ok(!MULTI_OWNER_TRAINS.includes(single), single);
+  assert.throws(() => { 'use strict'; MULTI_OWNER_TRAINS.push('devops'); });
+});
+
+test("t/1742: Docker's security-train PR (#6479 case) goes to the assignee of the ticket its title cites, not the DevOps Lead or Security; the line says why", () => {
+  const r = resolveOwner(secPr(), { ticketAssignee: (n) => (n === 1733 ? agent(A) : null), fileOwners: null, known: liveAll });
+  assert.deepEqual([r.to, r.fallback], [A, false]);
+  assert.match(r.why, /^security is a shared train: the title\/branch cites t\/1733/);
+});
+
+test('t/1742: with no title/branch ticket the BODY ticket decides (the Lands-in / ticket line)', () => {
+  const p = secPr({ title: 'train/security-20261209a: Trivy', body: 'Lands in: train/security. Fixes t/1732.' });
+  const r = resolveOwner(p, { ticketAssignee: (n) => (n === 1732 ? agent(B) : null), fileOwners: null, known: liveAll });
+  assert.deepEqual([r.to, r.fallback], [B, false]);
+  assert.match(r.why, /security is a shared train: the body cites t\/1732/);
+});
+
+test('t/1742: the title ticket beats the body ticket; file majority is NOT used on a shared train', () => {
+  const p = secPr({ body: 'context: t/1732' });
+  const ta = (n) => (n === 1733 ? agent(A) : n === 1732 ? agent(B) : null);
+  assert.equal(resolveOwner(p, { ticketAssignee: ta, fileOwners: [B, B, B], known: liveAll }).to, A);
+});
+
+test('t/1742: no ticket resolves -> the TRAIN owner (Security), never the DevOps Lead, with why: no ticket cited / none assigned / not found', () => {
+  const none = resolveOwner(secPr({ title: 'train/security-20261209a: weekly', body: '' }), { ticketAssignee: () => null, fileOwners: null, known: liveAll });
+  assert.deepEqual([none.to, none.fallback], [TRAIN_OWNERS.security, false]);
+  assert.match(none.why, /security train owner \(t\/567\): security is a shared train and no ticket resolves to a live owner \(it cites no ticket\)/);
+  const unassigned = resolveOwner(secPr(), { ticketAssignee: () => null, fileOwners: null, known: liveAll });
+  assert.equal(unassigned.to, TRAIN_OWNERS.security);
+  assert.match(unassigned.why, /none assigned/);
+  const missing = resolveOwner(secPr(), { ticketAssignee: () => undefined, fileOwners: null, known: liveAll });
+  assert.equal(missing.to, TRAIN_OWNERS.security);
+  assert.match(missing.why, /not found in this tracker/);
+});
+
+test('t/1742: a ticket assigned to the human, a non-agent, or an assignee who is not live does NOT resolve: the human is never pinged, and the next ticket or the train owner takes it', () => {
+  for (const [label, who] of [['human', { id: 'human', kind: 'human' }], ['non-agent', { id: A, kind: 'user' }], ['not live', agent('00000000-0000-0000-0000-00000000dead')]]) {
+    const r = resolveOwner(secPr(), { ticketAssignee: () => who, fileOwners: null, known: liveAll });
+    assert.equal(r.to, TRAIN_OWNERS.security, label);
+    assert.notEqual(r.to, 'human', label);
+    assert.match(r.why, /shared train and no ticket resolves/, label);
+    if (label === 'human') assert.match(r.why, /assigned to the human \(never pinged\)/, 'the line says why the ticket did not resolve');
+  }
+  // the title ticket is the human's, the body ticket is an agent's: the agent wins
+  const p = secPr({ body: 'Fixes t/1732' });
+  const r = resolveOwner(p, { ticketAssignee: (n) => (n === 1733 ? { id: 'human', kind: 'human' } : agent(B)), fileOwners: null, known: liveAll });
+  assert.equal(r.to, B);
+});
+
+test('t/1742: single-owner trains are unchanged: the train owner still wins over a cited ticket (devops, server, lib)', () => {
+  for (const [area, owner] of [['devops', DEVOPS_LEAD], ['server', TRAIN_OWNERS.server], ['lib', TRAIN_OWNERS.lib]]) {
+    const r = resolveOwner(pr(7, { title: 'train/' + area + '-20261209a: t/1733', branch: 'train/' + area + '-20261209a' }), { ticketAssignee: () => agent(A), fileOwners: null, known: liveAll });
+    assert.equal(r.to, owner, area);
+    assert.match(r.why, new RegExp(area + ' train owner \\(t/567\\)$'));
+  }
+});
+
+test('t/1742: a shared train whose train owner is not live still warns and routes by tickets (the old fallback path is kept)', () => {
+  const warns = [];
+  const r = resolveOwner(secPr(), { ticketAssignee: (n) => (n === 1733 ? agent(A) : null), fileOwners: null, known, warn: (m) => warns.push(m) });
+  assert.equal(r.to, A);
+  assert.ok(warns.some((w) => /not a live collaborator/.test(w)));
 });
