@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
+  gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, branchBornMs, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
   PROTECTED_NAMES, TECH_LEAD, DEVOPS_LEAD, DONE_LINE, DAY_MS,
 } from './sweep-idle-worktrees.mjs';
 
@@ -91,19 +91,58 @@ test('groupOverTwo: more than 2 per owner is over; 2 is not; unowned worktrees a
 });
 
 test('planBranchPrune: merged goes; gone goes ONLY with a merged PR at the tip; gone without one is reported; checked out, main, unpushed and unreadable stay', () => {
-  const b = (name, o = {}) => ({ name, sha: 'abc', track: '', hasUpstream: true, tipMs: ago(10), mergedIntoMain: false, ...o });
+  const b = (name, o = {}) => ({ name, sha: 'abc', track: '', hasUpstream: true, tipMs: ago(10), mergedIntoMain: false, bornMs: ago(10), ...o });
   const plan = planBranchPrune([
     b('merged', { mergedIntoMain: true }), b('main', { mergedIntoMain: true }), b('held', { mergedIntoMain: true }), b('ahead', { track: '[ahead 2]', mergedIntoMain: true }),
     b('gone-pr-merged', { track: '[gone]', prMergedAtTip: true }), b('gone-pr-merged-fresh', { track: '[gone]', prMergedAtTip: true, tipMs: ago(0) }),
     b('gone-no-pr', { track: '[gone]', prMergedAtTip: false }), b('gone-unreadable', { track: '[gone]', prMergedAtTip: null }), b('gone-unchecked', { track: '[gone]' }),
     b('no-upstream', { hasUpstream: false }), b('on-origin'), b('unreadable-merge', { mergedIntoMain: null }),
-  ], { checkedOut: new Set(['held']) });
+  ], { checkedOut: new Set(['held']), nowMs: NOW });
   assert.deepEqual(plan.prune.map((p) => p.name), ['merged', 'gone-pr-merged', 'gone-pr-merged-fresh']);
   assert.equal(plan.keep.length, 9);
   assert.deepEqual(plan.keep.filter((k) => k.report === 'gone-unmerged').map((k) => k.name), ['gone-no-pr']);
   assert.ok(plan.keep.find((k) => k.name === 'gone-unreadable').warn, 'a failed PR read is a WARN, not a report to the owner');
   assert.ok(plan.keep.find((k) => k.name === 'gone-unchecked').warn);
   assert.ok(plan.keep.find((k) => k.name === 'no-upstream').warn);
+});
+
+test('t/1594#8 (Quality): an unreadable merge state (null OR undefined) is fail closed: kept with a WARN, never pruned, even beside a branch that is pruned', () => {
+  const b = (name, o = {}) => ({ name, sha: 'abc', track: '', hasUpstream: true, tipMs: ago(10), mergedIntoMain: false, bornMs: ago(10), ...o });
+  const plan = planBranchPrune([b('ok', { mergedIntoMain: true }), b('null-state', { mergedIntoMain: null }), b('undefined-state', { mergedIntoMain: undefined }), b('gone-null', { track: '[gone]', mergedIntoMain: null, prMergedAtTip: true })], { checkedOut: new Set(), nowMs: NOW });
+  assert.deepEqual(plan.prune.map((p) => p.name), ['ok']);
+  for (const n of ['null-state', 'undefined-state', 'gone-null']) {
+    const k = plan.keep.find((x) => x.name === n);
+    assert.ok(k && k.warn === true && /merge state could not be read; fail closed/.test(k.why), n);
+  }
+});
+
+test('t/1594#7 (Security): a merged branch is pruned only when the BRANCH is older than the idle days: a brand-new branch at a main commit stays; the boundary is whole days; an unreadable age fails closed', () => {
+  const b = (name, o = {}) => ({ name, sha: 'abc', track: '', hasUpstream: true, tipMs: ago(60), mergedIntoMain: true, ...o });
+  const plan = planBranchPrune([
+    b('old', { bornMs: ago(10) }), b('exactly-3-days', { bornMs: NOW - 3 * DAY_MS }), b('just-under', { bornMs: NOW - 3 * DAY_MS + 1 }),
+    b('born-today', { bornMs: NOW - 60000 }), b('age-null', { bornMs: null }), b('age-undefined', {}),
+  ], { checkedOut: new Set(), nowMs: NOW, idleDays: 3 });
+  assert.deepEqual(plan.prune.map((p) => p.name), ['old', 'exactly-3-days']);
+  const why = (n) => plan.keep.find((k) => k.name === n);
+  assert.match(why('born-today').why, /younger than 3 days: a brand-new branch at a main commit/); assert.ok(!why('born-today').warn, 'a young branch is not a WARN');
+  assert.match(why('just-under').why, /younger than 3 days/);
+  for (const n of ['age-null', 'age-undefined']) { assert.ok(why(n).warn); assert.match(why(n).why, /age could not be read \(no reflog\); fail closed/); }
+  const five = planBranchPrune([b('b', { bornMs: NOW - 4 * DAY_MS })], { checkedOut: new Set(), nowMs: NOW, idleDays: 5 });
+  assert.deepEqual(five.prune, [], 'the idle days parameter is honoured: 4 days old is under 5');
+});
+
+test('branchBornMs: the OLDEST reflog entry of the ref (not the tip commit\'s date); no reflog is null', () => {
+  const r = makeRepo();
+  try {
+    sh(r.repo, ['branch', 'young', 'origin/main'], { GIT_COMMITTER_DATE: new Date(ago(30)).toISOString() });   // the reflog entry gets the committer date of the creation
+    const born = branchBornMs(r.git, 'young');
+    assert.equal(born, Math.floor(ago(30) / 1000) * 1000, 'the entry time, not the (30 days old) tip commit time of main');
+    sh(r.repo, ['branch', 'now-b', 'origin/main']);
+    assert.ok(Math.abs(branchBornMs(r.git, 'now-b') - Date.now()) < 120000, 'a branch made now is born now although main\'s tip commit is 30 days old');
+    assert.equal(branchBornMs(r.git, 'does-not-exist'), null);
+    assert.equal(branchBornMs(() => { throw new Error('boom'); }, 'x'), null, 'a git failure is null (fail closed)');
+    assert.equal(branchBornMs(() => 'garbage\n\n', 'x'), null);
+  } finally { rm(r.base); }
 });
 
 test('cliOptions: report-only is the default; --remove and --notify are explicit; bad input is an error', () => {
@@ -149,10 +188,10 @@ function addWt(r, name, { days = 10, push = true, dirty = false, untracked = fal
   walk(wt); fs.utimesSync(path.join(wt, '.git'), t, t);
   return wt;
 }
-async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3 } = {}) {
+async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git } = {}) {
   let saved = null;
   const res = await sweep({
-    remove, pruneBranches, mergedAtTip, notify, idleDays, git: r.git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(),
+    remove, pruneBranches, mergedAtTip, notify, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs,
     ownerOf: (wt) => owners[path.basename(wt.path)] ?? '', readState: () => state, writeState: (s) => { saved = s; },
   });
   return { res, saved };
@@ -279,14 +318,15 @@ test('branch prune: report-only lists, --prune-branches deletes a merged branch,
   try {
     r.git(['branch', 'merged-b', 'origin/main']);
     r.git(['checkout', '-q', '-b', 'unpushed-b']); fs.writeFileSync(path.join(r.repo, 'u.txt'), 'u'); r.git(['add', '-A']); r.git(['commit', '-q', '-m', 'u']); r.git(['checkout', '-q', 'main']);
-    const held = addWt(r, 'held', { days: 0 });
-    const a = await runSweep(r);
+    const later = Date.now() + 7 * DAY_MS;   // merged-b was created just now: a week on it is old enough
+    const a = await runSweep(r, { nowMs: later });
     assert.deepEqual(a.res.wouldPrune, ['merged-b']);
     assert.ok(r.git(['branch', '--list', 'merged-b']).includes('merged-b'));
-    const noFlag = await runSweep(r, { remove: true });
+    const noFlag = await runSweep(r, { remove: true, nowMs: later });   // before any extra worktree exists, so --remove has nothing to remove
     assert.deepEqual(noFlag.res.pruned, [], '--remove alone prunes no branch');
     assert.ok(r.git(['branch', '--list', 'merged-b']).includes('merged-b'));
-    const b = await runSweep(r, { pruneBranches: true });
+    const held = addWt(r, 'held', { days: 0 });
+    const b = await runSweep(r, { pruneBranches: true, nowMs: later });
     assert.deepEqual(b.res.pruned, ['merged-b']);
     assert.deepEqual(b.res.removed, [], '--prune-branches alone removes no worktree');
     const left = r.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n').filter(Boolean);
@@ -459,9 +499,10 @@ test('the branch summary says "pruned" only for --prune-branches and "would be p
   const r = makeRepo();
   try {
     r.git(['branch', 'merged-s', 'origin/main']);
-    assert.match(text((await runSweep(r)).res), /branches: 1 would be pruned/);
-    assert.match(text((await runSweep(r, { remove: true })).res), /branches: 1 would be pruned/);
-    assert.match(text((await runSweep(r, { pruneBranches: true })).res), /branches: 1 pruned/);
+    const later = Date.now() + 7 * DAY_MS;   // merged-s was created just now: a week on it is old enough to prune
+    assert.match(text((await runSweep(r, { nowMs: later })).res), /branches: 1 would be pruned/);
+    assert.match(text((await runSweep(r, { remove: true, nowMs: later })).res), /branches: 1 would be pruned/);
+    assert.match(text((await runSweep(r, { pruneBranches: true, nowMs: later })).res), /branches: 1 pruned/);
   } finally { rm(r.base); }
 });
 
@@ -575,5 +616,69 @@ test('main holder: no --notify means no send attempt and no failure noise; an un
     sh(wt, ['switch', 'main']);   // it goes back on main with the SAME head: a new episode
     await runSweep(r, { owners: { 'holds-main': 'o' }, notify, state: fixed.saved });
     assert.equal(sent.length, 2, 'a return to main pings again, even at the same head');
+  } finally { rm(r.base); }
+});
+
+test('t/1594#7 whole sweep: a brand-new commit-less branch at origin/main is NOT pruned (live flag), and is a week later', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'fresh-b', 'origin/main']);
+    const now = await runSweep(r, { pruneBranches: true });
+    assert.deepEqual(now.res.pruned, [], 'nothing is deleted: the branch was just created');
+    assert.ok(r.git(['branch', '--list', 'fresh-b']).includes('fresh-b'));
+    assert.deepEqual(now.res.wouldPrune, []);
+    const week = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS });
+    assert.deepEqual(week.res.pruned, ['fresh-b']);
+  } finally { rm(r.base); }
+});
+
+test('t/1594#8 whole sweep: when git cannot say which branches are merged, the whole branch pass stops: NOTHING is pruned even with --prune-branches, and it says so', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'would-be-pruned', 'origin/main']);
+    const failing = (args) => { if (args.includes('--merged')) throw Object.assign(new Error('x'), { stderr: 'fatal: malformed object name' }); return r.git(args); };
+    const out = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, git: failing });
+    assert.deepEqual(out.res.pruned, []);
+    assert.deepEqual(out.res.wouldPrune, []);
+    assert.match(text(out.res), /WARN the branch pass could not run \(fatal: malformed object name\); no branch was touched/);
+    assert.ok(r.git(['branch', '--list', 'would-be-pruned']).includes('would-be-pruned'));
+    const control = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS });
+    assert.deepEqual(control.res.pruned, ['would-be-pruned'], 'control: with a working git the same branch goes');
+  } finally { rm(r.base); }
+});
+
+test('t/1594#7 whole sweep: a merged branch whose reflog cannot be read is kept with a WARN, never pruned', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'no-reflog-b', 'origin/main']);
+    const noReflog = (args) => { if (args[0] === 'reflog') throw new Error('fatal: no reflog'); return r.git(args); };
+    const out = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, git: noReflog });
+    assert.deepEqual(out.res.pruned, []);
+    assert.match(text(out.res), /WARN branch no-reflog-b kept: merged into origin\/main, but the branch's age could not be read/);
+  } finally { rm(r.base); }
+});
+
+test('t/1594#7 branchBornMs reads the OLDEST of several reflog entries, not the newest', () => {
+  const r = makeRepo();
+  try {
+    sh(r.repo, ['branch', 'moved-b', 'origin/main'], { GIT_COMMITTER_DATE: new Date(ago(30)).toISOString() });
+    const other = sh(r.repo, ['commit-tree', 'origin/main^{tree}', '-p', 'origin/main', '-m', 'x']).trim();   // a different commit, so the move is really logged
+    sh(r.repo, ['update-ref', '-m', 'moved later', 'refs/heads/moved-b', other], { GIT_COMMITTER_DATE: new Date(ago(1)).toISOString() });
+    const log = r.git(['reflog', 'show', '--date=unix', '--format=%gd', 'refs/heads/moved-b']).trim().split('\n');
+    assert.ok(log.length >= 2, `two reflog entries: ${log.join(' | ')}`);
+    assert.equal(branchBornMs(r.git, 'moved-b'), Math.floor(ago(30) / 1000) * 1000, 'the creation entry (30 days ago), not the move (1 day ago)');
+  } finally { rm(r.base); }
+});
+
+test('t/1594#7 whole sweep: the idle days decide the branch age rule too: a branch a week old is pruned at 3 idle days and kept at 10', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'week-old', 'origin/main']);
+    const week = Date.now() + 7 * DAY_MS;
+    const kept = await runSweep(r, { pruneBranches: true, nowMs: week, idleDays: 10 });
+    assert.deepEqual(kept.res.pruned, [], 'under 10 days old');
+    assert.match(text(kept.res), /branches: 0 pruned/);
+    const gone = await runSweep(r, { pruneBranches: true, nowMs: week, idleDays: 3 });
+    assert.deepEqual(gone.res.pruned, ['week-old']);
   } finally { rm(r.base); }
 });
