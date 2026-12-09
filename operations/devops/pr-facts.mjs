@@ -38,6 +38,7 @@ import {
   classifyBlocker, classifyHealLiveness, HEAL_WORKFLOW_PATH, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS,
 } from './stuck-pr-classifier.mjs';
 import { SO_CLEARED_RE, soRepliedAtHead } from './fleet-delivery-metrics.mjs';
+import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 export const DEFAULT_REPO = 'AI-Rosetta-Stone/ai-triad-research';
 export const REVIEWER_APP_LOGIN = 'ai-triad-reviewer-jpsnover[bot]';
@@ -55,7 +56,7 @@ export function actionableError({ goal, problem, location = LOCATION, nextSteps 
 
 /** The default `gh`: runs the CLI and returns stdout. Tests inject their own. */
 export function defaultGh(args) {
-  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
+  return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], ...ghLimitOptions() });   // t/1740: a call that runs past the limit is killed
 }
 
 const SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|(?:authorization|bearer|token)[:=\s]+(?:(?:bearer|token|basic)\s+)?\S+/gi;
@@ -273,11 +274,16 @@ export async function classifyPr(repo, number, opts = {}) {
  * `budget` (optional async function (need) => void) is called once with the estimated call count and may throw to refuse.
  */
 export async function sweepFacts(repo, opts = {}) {
-  const { gh = defaultGh, budget = null, estimatePerPr = 12 } = opts;
+  const { gh = defaultGh, budget = null, estimatePerPr = 12, now = Date.now, runBudgetMin = RUN_BUDGET_MIN } = opts;
+  const deadline = runDeadlineMs(now(), runBudgetMin);   // t/1740: validated here, before any call
   const listed = listOpenPrs(repo, { gh });
   if (budget) await budget(listed.calls + listed.prs.length * estimatePerPr);
   const results = [];
-  for (const p of listed.prs) results.push(await classifyPr(repo, p.number, opts));
+  const unread = [];
+  for (const p of listed.prs) {
+    if (now() >= deadline) { unread.push(p.number); continue; }   // the run budget is spent: this PR is NOT read
+    results.push(await classifyPr(repo, p.number, opts));
+  }
   const total = results.reduce((a, r) => a + (r.ok ? r.meta.calls : r.calls), listed.calls);
-  return { results, calls: { list: listed.calls, perPr: Object.fromEntries(results.map((r) => [r.number, r.ok ? r.meta.calls : r.calls])), total } };
+  return { results, unread, calls: { list: listed.calls, perPr: Object.fromEntries(results.map((r) => [r.number, r.ok ? r.meta.calls : r.calls])), total } };
 }
