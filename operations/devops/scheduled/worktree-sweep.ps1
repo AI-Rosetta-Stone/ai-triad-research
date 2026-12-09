@@ -46,7 +46,7 @@ function Invoke-WorktreeCheckout {
             # t/1688 (Security p/275#32 a): never force in the MAIN working tree (the 12-08 incident class): only a LINKED worktree, where --git-dir differs from --git-common-dir.
             $gd = & $Runner $Dir @('rev-parse', '--git-dir')
             $cd = & $Runner $Dir @('rev-parse', '--git-common-dir')
-            $abs = { param($o) $p = @($o.Out) | Select-Object -First 1; if ($o.Code -ne 0 -or -not $p) { return $null }; $full = if ([IO.Path]::IsPathRooted($p)) { $p } else { Join-Path $Dir $p }; [IO.Path]::GetFullPath($full).TrimEnd('\', '/') }
+            $abs = { param($o) $p = @($o.Out) | Select-Object -First 1; if ($o.Code -ne 0 -or -not $p) { return $null }; $full = if ([IO.Path]::IsPathRooted($p)) { $p } else { [IO.Path]::Combine($Dir, $p) }; [IO.Path]::GetFullPath($full).TrimEnd('\', '/') }
             $gdAbs = & $abs $gd; $cdAbs = & $abs $cd
             $cmp = if ($IsWindows) { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
             if (-not $gdAbs -or -not $cdAbs -or [string]::Equals($gdAbs, $cdAbs, $cmp)) {
@@ -55,7 +55,7 @@ function Invoke-WorktreeCheckout {
             # t/1688 (Security p/275#32 c): a forced checkout replaces an untracked or ignored file standing where origin/main ADDS one; list them and refuse.
             $in = & $Runner $Dir @('-c', 'core.quotepath=false', 'diff', '--name-only', '--diff-filter=A', 'HEAD', 'origin/main')
             if ($in.Code -ne 0) { throw ('could not read the files origin/main adds in {0} (exit {1}); not forcing' -f $Dir, $in.Code) }
-            $hit = @(@($in.Out) | Where-Object { $_ -and (& $Exists (Join-Path $Dir $_)) })
+            $hit = @(@($in.Out) | Where-Object { $_ -and (& $Exists ([IO.Path]::Combine($Dir, $_))) })
             if ($hit.Count) { throw ('git checkout --detach origin/main refused: {0} holds {1} untracked or ignored file(s) a forced checkout would overwrite ({2}); not forcing' -f $Dir, $hit.Count, (($hit | Select-Object -First 5) -join ' | ')) }
             Log ('WARN: healing {0} modified file(s) in {1} that differ from HEAD only in line endings or whitespace ({2}); forcing the checkout' -f $files.Count, $Dir, (($files | Select-Object -First 5) -join ' | '))
             $f = & $Runner $Dir @('checkout', '-f', '--detach', 'origin/main')
