@@ -1,9 +1,9 @@
 .fsc-root { font-size: var(--text-xs); }
 .fsc-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; color: var(--text-muted); }
-.fsc-toggle { background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text, var(--text-primary)); cursor: pointer; text-align: left; max-width: 100%; }
+.fsc-toggle { display: inline-flex; align-items: baseline; gap: 4px; background: none; border: 0; padding: 0; font: inherit; color: var(--accent-text, var(--text-primary)); cursor: pointer; text-align: left; max-width: 100%; }
 .fsc-toggle:hover, .fsc-toggle:focus-visible { text-decoration: underline; }
 .fsc-toggle:focus-visible, .fsc-btn:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
-.fsc-toggle-text { overflow-wrap: anywhere; }
+.fsc-toggle-text { min-width: 0; overflow-wrap: anywhere; } /* the caret is a flex sibling: it stays beside the title, never on its own line */
 .fsc-card { margin-top: 6px; padding: 12px; background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); display: flex; flex-direction: column; gap: 6px; }
 .fsc-title { font-size: var(--text-sm); font-weight: 600; color: var(--text-primary); overflow-wrap: anywhere; }
 .fsc-meta { color: var(--text-secondary, var(--text-muted)); }
