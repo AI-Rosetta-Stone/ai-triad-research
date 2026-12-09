@@ -7,7 +7,7 @@ import { TranscriptOutline, type OutlineTranscriptEntry } from './TranscriptOutl
 import { scrollWithin } from './scrollWithin';
 
 // t/1662: the outline scrolls its own scroller through scrollWithin (never element.scrollIntoView); the real helper is tested in scrollWithin.test.ts and the real layout in TranscriptOutline.scroll.test.tsx.
-vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
+vi.mock('./scrollWithin', async (importOriginal) => ({ ...(await importOriginal<typeof import('./scrollWithin')>()), scrollWithin: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.mocked(scrollWithin).mockClear(); });
 
@@ -181,7 +181,7 @@ describe('TranscriptOutline on a narrow screen', () => {
   it('starts closed: one Outline button, no list', () => {
     setNarrow(true);
     const { container } = render(<TranscriptOutline transcript={transcript} />);
-    const toggle = screen.getByRole('button', { name: 'Outline' });
+    const toggle = screen.getByRole('button', { name: /^Outline/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.transcript-outline-list')).toBeNull();
     expect(container.querySelector('nav')!.className).toContain('transcript-outline-narrow');
@@ -191,7 +191,7 @@ describe('TranscriptOutline on a narrow screen', () => {
     setNarrow(true);
     const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
     render(<TranscriptOutline transcript={transcript} />);
-    const toggle = screen.getByRole('button', { name: 'Outline' });
+    const toggle = screen.getByRole('button', { name: /^Outline/ });
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const list = document.getElementById(toggle.getAttribute('aria-controls')!);
@@ -200,7 +200,7 @@ describe('TranscriptOutline on a narrow screen', () => {
     const again = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Opening Statements' }));
     expect(scrollWithin).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Outline' }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.getByRole('button', { name: /^Outline/ }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
     again.mockRestore();
   });
@@ -210,7 +210,7 @@ describe('TranscriptOutline on a narrow screen', () => {
     render(<TranscriptOutline transcript={transcript} />);
     expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
     act(() => widen(false));
-    expect(screen.queryByRole('button', { name: 'Outline' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Outline/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Opening Statements' })).toBeTruthy();
   });
 });
