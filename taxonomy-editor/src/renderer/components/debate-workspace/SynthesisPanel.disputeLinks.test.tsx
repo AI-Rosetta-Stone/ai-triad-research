@@ -11,11 +11,11 @@ import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 import { buildDisputeLinkIndex, cruxChipText, questionChipText } from './synthesisDisputeLinks';
-vi.mock('./scrollWithin', async (orig) => {
-  const actual = await orig<typeof import('./scrollWithin')>();
+vi.mock('../../utils/scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const synthesis = () => ({

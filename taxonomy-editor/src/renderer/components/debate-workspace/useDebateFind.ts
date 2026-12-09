@@ -16,7 +16,7 @@ import { isElectronMode } from '@bridge';
 import type { useDebateStore } from '../../hooks/useDebateStore';
 import { panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
 import { countOccurrences, lengthTier, modeOfTier, shownTier } from './utils';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { useWhyCamps } from './whyGrounding';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;

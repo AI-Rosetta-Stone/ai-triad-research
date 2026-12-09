@@ -9,10 +9,10 @@ const panel = vi.hoisted(() => ({ total: 0 }));
 vi.mock('./SynthesisTop', () => ({ panelFindOffsets: () => ({ total: panel.total }) }));
 
 import { useDebateFind, FIND_DEBOUNCE_MS } from './useDebateFind';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 // t/1662: the find scrolls the match through scrollWithin.
-vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
+vi.mock('../../utils/scrollWithin', () => ({ scrollWithin: vi.fn() }));
 
 const debate = (entries: { id: string; content: string; display_tier?: string; type?: string }[]) =>
   ({ id: 'd1', transcript: entries.map(e => ({ type: 'statement', speaker: 'safetyist', ...e })) }) as never;

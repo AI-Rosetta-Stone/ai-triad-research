@@ -7,7 +7,7 @@
 // jump lands on a card.
 
 import { setTurnCollapsed } from './turnCollapse';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 export const LANDED_CLASS = 'stmt-landed';
 const HEADER = '.debate-statement-header';

@@ -8,10 +8,10 @@ const recorder = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => recorder }));
 
 import { goToClaim, revealClaimCard } from './claimJump';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 // t/1662: the jump scrolls through scrollWithin (its reduced-motion choice is tested in scrollWithin.test.ts).
-vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
+vi.mock('../../utils/scrollWithin', () => ({ scrollWithin: vi.fn() }));
 
 let rafQueue: FrameRequestCallback[] = [];
 const frame = () => { const q = rafQueue; rafQueue = []; q.forEach(cb => cb(0)); };

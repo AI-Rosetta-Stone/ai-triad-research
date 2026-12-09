@@ -8,11 +8,11 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { VocabMark } from './VocabMark';
 import { VocabTermsView } from './VocabularyPanel';
-vi.mock('./scrollWithin', async (orig) => {
-  const actual = await orig<typeof import('./scrollWithin')>();
+vi.mock('../../utils/scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 let mockColloquial: unknown[] = [];
 let mockStandardized: unknown[] = [];

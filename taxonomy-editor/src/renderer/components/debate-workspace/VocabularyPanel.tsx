@@ -9,7 +9,7 @@ import { getLineageInfo, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { POV_COLOR_VAR } from './utils';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { buildDefLookup, buildDictLookup, splitSenses, type VocabDefLookup, type VocabSense } from './vocabLookups';
 import './VocabularyPanel.css';
 

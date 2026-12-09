@@ -13,7 +13,7 @@ import { navHistory, pushCurrentAnchor, onNavAnchor } from '../../navigation';
 import { setTurnCollapsed } from './turnCollapse';
 import { claimCardId } from './StatementHowClaims';
 import type { SetEntryDisplayTier } from './StatementTierPills';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 export const CLAIM_FLASH_CLASS = 'sh-claim-flash';
 /** Design (p/409#18): a card reached by a jump or by Back keeps a visible outline until it loses focus,

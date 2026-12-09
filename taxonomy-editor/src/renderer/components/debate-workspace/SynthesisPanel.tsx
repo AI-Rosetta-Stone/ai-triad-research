@@ -19,7 +19,7 @@ import { refsForStatement } from './synthesisSourceRefs';
 import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { StrongerPill } from './DisputeReason';

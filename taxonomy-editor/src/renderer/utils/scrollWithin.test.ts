@@ -125,7 +125,7 @@ describe('nested scrollers (t/1663)', () => {
 
 describe('the layout boxes clip, not hide (t/1662)', () => {
   // jsdom does not apply the stylesheet, so pin the source: an overflow:hidden box can still be scrolled by code (scrollIntoView), which shifted the whole workspace.
-  const css = readFileSync(resolve(__dirname, 'DebateWorkspace.css'), 'utf8');
+  const css = readFileSync(resolve(__dirname, '../components/debate-workspace/DebateWorkspace.css'), 'utf8');
   const rule = (selector: string) => new RegExp(String.raw`(?:^|\n)${selector.replace('.', String.raw`\.`)}\s*\{([^}]*)\}`).exec(css)?.[1] ?? '';
   it.each(['.debate-workspace-row', '.debate-workspace'])('%s ends its overflow with clip', (sel) => {
     const decls = [...rule(sel).matchAll(/overflow:\s*([a-z]+)/g)].map(m => m[1]);

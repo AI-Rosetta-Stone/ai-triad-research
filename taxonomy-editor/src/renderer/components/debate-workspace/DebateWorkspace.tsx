@@ -62,7 +62,7 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, GlossaryTermsButton } from './glossary/GlossaryHost';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 // ── Phase 7: Context menu state ──────────────────────────
 interface ContextMenuState {

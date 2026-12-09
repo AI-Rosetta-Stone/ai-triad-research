@@ -4,10 +4,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { TranscriptOutline, type OutlineTranscriptEntry } from './TranscriptOutline';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 // t/1662: the outline scrolls its own scroller through scrollWithin (never element.scrollIntoView); the real helper is tested in scrollWithin.test.ts and the real layout in TranscriptOutline.scroll.test.tsx.
-vi.mock('./scrollWithin', async (importOriginal) => ({ ...(await importOriginal<typeof import('./scrollWithin')>()), scrollWithin: vi.fn() }));
+vi.mock('../../utils/scrollWithin', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/scrollWithin')>()), scrollWithin: vi.fn() }));
 
 afterEach(() => { cleanup(); vi.mocked(scrollWithin).mockClear(); });
 
