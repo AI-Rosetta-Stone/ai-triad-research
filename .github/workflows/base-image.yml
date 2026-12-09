@@ -121,9 +121,11 @@ jobs:
         run: |
           docker run --rm ai-triad-base:test /bin/bash -c '
             set -e
-            echo "=== CA certificates ==="
-            curl -fsSI https://github.com >/dev/null || { echo "✗ curl with CA bundle failed"; exit 1; }
-            echo "✓ curl with CA bundle works"
+            echo "=== curl absent, git https kept (t/1732) ==="
+            if command -v curl >/dev/null 2>&1 || dpkg -s libcurl4t64 >/dev/null 2>&1; then echo "✗ curl or libcurl4t64 is present in the base image"; exit 1; fi
+            dpkg -s libcurl3t64-gnutls >/dev/null 2>&1 || { echo "✗ libcurl3t64-gnutls missing (git https needs it)"; exit 1; }
+            echo "✓ curl absent, libcurl3t64-gnutls present"
+            echo "=== CA certificates (Node and git below; curl is gone) ==="
             echo "=== Python SSL ==="
             python3 -c "import ssl, urllib.request; urllib.request.urlopen(\"https://pypi.org\", timeout=10)" || { echo "✗ Python SSL failed"; exit 1; }
             echo "✓ Python SSL works"
