@@ -24,6 +24,12 @@ describe('readFeaturedConfig', () => {
     expect(await readFeaturedConfig()).toEqual({ featuredDebateIds: ['old'], lastModified: 'T1', fileExists: true });
     expect(bridgeGet).toHaveBeenCalledWith('/api/admin/config');
   });
+  it('reads a pool of three ids whole, in order (not just the first)', async () => {
+    bridgeGet.mockResolvedValue(state({ config: { home: { featuredDebateIds: ['a', 'b', 'c'] } } }));
+    expect((await readFeaturedConfig()).featuredDebateIds).toEqual(['a', 'b', 'c']);
+    bridgeGet.mockResolvedValue(state({ config: { home: { featuredDebateIds: ['x', 'y'] } } }));
+    expect((await readFeaturedConfig()).featuredDebateIds).toEqual(['x', 'y']);
+  });
   it('treats a missing or malformed home key as no featured ids', async () => {
     bridgeGet.mockResolvedValue(state({ config: {} }));
     expect((await readFeaturedConfig()).featuredDebateIds).toEqual([]);

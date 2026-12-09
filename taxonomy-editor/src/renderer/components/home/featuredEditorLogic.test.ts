@@ -124,6 +124,12 @@ describe('selectionStatus', () => {
 
 describe('filterRows', () => {
   const m = buildEditorModel(rows, ['gone']);
+  it('finds a mixed-case title with a lower-case query (the query is lower-cased, so the title must be too)', () => {
+    const mixed = buildEditorModel([row('p', 'Alpha Policy', '2026-01-01T00:00:00Z'), row('q', 'Zulu', '2026-01-02T00:00:00Z')], []).rows;
+    expect(filterRows(mixed, 'alp').map((r) => r.id)).toEqual(['p']);
+    expect(filterRows(mixed, 'POLICY').map((r) => r.id)).toEqual(['p']);
+  });
+
   it('matches anywhere in the title, ignoring case', () => {
     expect(filterRows(m.rows, 'LPH').map((r) => r.id)).toEqual(['gone', 'a']);
   });
