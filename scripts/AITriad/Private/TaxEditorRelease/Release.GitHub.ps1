@@ -133,8 +133,32 @@ function Resolve-ReleaseSha {
     return $r.Body.sha
 }
 
+function Get-ReleaseLocalDiffFile {
+    # t/1687: the full list of files that differ between two commits, from local git in the tooling tree, because the compare API
+    # caps its file list at 300 and a big release is then forced into every attestation. Fetches both commits by SHA first, then
+    # `git diff --name-only --no-renames <base> <head>` (no rename detection, so a moved file lists both its old and new path, as
+    # the API list does through previous_filename). Returns $null when any step fails or the list is empty: the caller then keeps the
+    # API's incomplete list and fails closed. Read-only on the working tree (fetch writes only to .git).
+    [CmdletBinding()]
+    param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][string]$Head)
+    $root = $Ctx.RepoRoot
+    foreach ($sha in @($Base, $Head)) {
+        if ($sha -notmatch '^[0-9a-f]{40}$') { return $null }
+    }
+    $f = Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'fetch', 'origin', $Base, $Head, '--quiet') -Idempotent -Timeout ([timespan]::FromSeconds(180))
+    if ($f.ExitCode -ne 0) { return $null }
+    $d = Invoke-ReleaseCommand -Ctx $Ctx -Name git -Arguments @('-C', $root, 'diff', '--name-only', '--no-renames', $Base, $Head) -Idempotent -Timeout ([timespan]::FromSeconds(120))
+    if ($d.ExitCode -ne 0) { return $null }
+    $names = @(($d.StdOut -split "`n") | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    if ($names.Count -eq 0) { return $null }
+    return , $names
+}
+
 function Get-ReleaseCompare {
     # compare/<base>...<head>: status (ahead/identical/behind/diverged), files (capped at 300), commits (L3).
+    # t/1687: when the API list is incomplete (the 300-file cap, or empty although the head is ahead) the full list comes from local git
+    # (Get-ReleaseLocalDiffFile); only when that also fails does FilesIncomplete stay true (a WARN in the run log) and the safety checks
+    # fail closed (the production preflight adds its own warning for that).
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Base, [Parameter(Mandatory)][string]$Head)
     $r = Invoke-ReleaseGhApi -Ctx $Ctx -Path "repos/$($Ctx.Repo)/compare/$Base...$Head" -Goal "Compare $Base...$Head"
@@ -146,18 +170,33 @@ function Get-ReleaseCompare {
     if ($r.Body.PSObject.Properties['commits'] -and $r.Body.commits) {
         $commits = @(foreach ($c in @($r.Body.commits)) { [pscustomobject]@{ Sha = $c.sha; Subject = (($c.commit.message -split "`n")[0]) } })
     }
+    $apiCount = if ($r.Body.PSObject.Properties['files'] -and $r.Body.files) { @($r.Body.files).Count } else { 0 }
+    $capped = ($apiCount -ge 300)
+    # The file list is incomplete when GitHub capped it at 300, or when it is empty although the head is ahead
+    # (a compare too large to list, or a field the API dropped). Safety checks that read the list must then
+    # fail closed instead of reading "no files" as "no infra, env or serialize change".
+    $incomplete = ($capped -or ([int]$r.Body.ahead_by -gt 0 -and $files.Count -eq 0))
+    $source = 'api'
+    if ($incomplete) {
+        $local = Get-ReleaseLocalDiffFile -Ctx $Ctx -Base $Base -Head $Head
+        if ($null -ne $local) {
+            $files = @($local); $apiCount = $files.Count; $incomplete = $false; $source = 'git'
+            Write-ReleaseLog -Ctx $Ctx -Event 'compare' -Detail "the compare API's file list was incomplete (cap 300 or empty); listed $($files.Count) files with local git diff $($Base.Substring(0, 7))..$($Head.Substring(0, 7))"
+        }
+        else {
+            Write-ReleaseLog -Ctx $Ctx -Event 'compare' -Detail 'the compare API file list is incomplete and the local git listing failed; safety checks fail closed' -Warn
+        }
+    }
     [pscustomobject]@{
         Status       = [string]$r.Body.status
         AheadBy      = [int]$r.Body.ahead_by
         BehindBy     = [int]$r.Body.behind_by
         Files        = $files
-        FileCount    = if ($r.Body.PSObject.Properties['files'] -and $r.Body.files) { @($r.Body.files).Count } else { 0 }
+        FileCount    = $apiCount
         Commits      = $commits
-        FilesCapped  = (($r.Body.PSObject.Properties['files'] -and $r.Body.files) -and @($r.Body.files).Count -ge 300)
-        # The file list is incomplete when GitHub capped it at 300, or when it is empty although the head is ahead
-        # (a compare too large to list, or a field the API dropped). Safety checks that read the list must then
-        # fail closed instead of reading "no files" as "no infra, env or serialize change".
-        FilesIncomplete = ((($r.Body.PSObject.Properties['files'] -and $r.Body.files) -and @($r.Body.files).Count -ge 300) -or ([int]$r.Body.ahead_by -gt 0 -and $files.Count -eq 0))
+        FilesCapped  = $capped
+        FilesSource  = $source
+        FilesIncomplete = $incomplete
     }
 }
 
