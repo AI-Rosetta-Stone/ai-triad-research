@@ -35,10 +35,10 @@ Rules:
 - A glossary entry with `entity_ref` is **one row** in its entity's group, not two (TL plan). Its card is the entity card, the row's name is the entity's name; if the debate's term differs, the row shows `as “the CPPA”` in muted text.
 - Within a group, rows sort **A-Z** (amended 2026-12-09, human request, t/1684; this replaces the earlier first-appearance order): case-insensitive, plain compare with no stripping of `the` or `a` (so `the shield` sits under T), numbers natural (`Order 14110` before `Order 14365`). `Show all N` caps at the first 10 in that order. The First, Mentions and Where columns are unchanged, so First is no longer ascending down the list. The group has no other sort.
 - **Group tooltips (t/1684):** each group heading (Coined terms, Organizations, People, Other entities) is followed by a small info button, a native button with a 24 px icon and a 44 px touch target, named `About Coined terms` and so on. Click, Enter or Space opens a one-sentence popover under it (the app popover: click outside or Esc closes, focus returns to the button; no bottom sheet); the text is also its `aria-describedby`. Texts:
-  - Coined terms: `Words or phrases this debate coined or gave a special meaning. Each has a short definition written for this debate.`
+  - Coined terms: `Words or phrases this debate coined, or used with a special meaning. Each has a short definition.` (Corrected 2026-12-09, t/1684#2: vocabulary- and lineage-linked entries take the registry's definition.)
   - Organizations: `Organizations this debate names. They come from the shared registry, not from the debate.`
   - People: `People this debate names. They come from the shared registry, not from the debate.`
-  - Other entities: `Laws, events and documents this debate names. They come from the shared registry, not from the debate.`
+  - Other entities: `Laws, events and other items, such as reports, that this debate names. They come from the shared registry, not from the debate.` (Corrected 2026-12-09, t/1684#2: the registry types are legislation, event and artifact.)
 - Only **approved** entities appear (TL plan); an unapproved or merged-away one is not listed.
 - A term that matches nothing in the text (an admin entry with no occurrences) still lists, with count `0 mentions` and no turn links, so an admin sees it.
 
