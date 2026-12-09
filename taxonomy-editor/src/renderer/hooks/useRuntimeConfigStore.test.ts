@@ -58,6 +58,7 @@ function makeConfig(overrides: Record<string, unknown> = {}): RuntimeConfig {
       gitDefaultTimeoutMs: 120_000, gitBufferLimitBytes: 10_485_760, apiKeyMaskLength: 4,
     },
     cache: { defaultTtlMs: 30_000 },
+    glossary: { draftPerAdminPerDay: 20, draftDailyUsdCap: 5, draftEstimateInputTokens: 20_000, draftEstimateOutputTokens: 2_000, linkKinds: false },
   };
   for (const [k, v] of Object.entries(overrides)) {
     const parts = k.split('.');
@@ -169,6 +170,21 @@ describe('useRuntimeConfigStore', () => {
     }));
     expect(useRuntimeConfigStore.getState().saving).toBe(false);
     expect(useRuntimeConfigStore.getState().saveErrors).toEqual([]);
+  });
+
+  it('save PUTs glossary.linkKinds true when an admin switches term links on (t/1755)', async () => {
+    mockBridgeGet.mockResolvedValue(makeState());
+    await useRuntimeConfigStore.getState().fetch();
+    expect(useRuntimeConfigStore.getState().draft?.glossary.linkKinds).toBe(false);
+
+    useRuntimeConfigStore.getState().setField('glossary.linkKinds', true);
+
+    mockBridgePut.mockResolvedValueOnce({ ok: true, errors: [] });
+    expect(await useRuntimeConfigStore.getState().save()).toBe(true);
+    const body = mockBridgePut.mock.calls[0][1] as { glossary: Record<string, unknown> };
+    expect(mockBridgePut.mock.calls[0][0]).toBe('/api/admin/config');
+    expect(body.glossary.linkKinds).toBe(true);
+    expect(body.glossary.draftPerAdminPerDay).toBe(20); // the other glossary keys ride along unchanged
   });
 
   it('save extracts validation errors from 400 response', async () => {

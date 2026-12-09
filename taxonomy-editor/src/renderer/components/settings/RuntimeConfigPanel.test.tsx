@@ -55,6 +55,7 @@ function makeConfig(overrides?: Partial<RuntimeConfig>): RuntimeConfig {
     generation: { opedVoiceTimeoutMs: 360000 },
     pollGate: { enabled: false },
     home: { synthesisDebateId: 'syn-1', featuredDebateIds: ['a1', 'b2'] },
+    glossary: { draftPerAdminPerDay: 20, draftDailyUsdCap: 5, draftEstimateInputTokens: 20000, draftEstimateOutputTokens: 2000, linkKinds: false },
     ...overrides,
   };
 }
@@ -212,6 +213,27 @@ describe('RuntimeConfigPanel', () => {
   });
 });
 
+describe('RuntimeConfigPanel glossary section (t/1755)', () => {
+  it('renders the Glossary section with the term-link checkbox, off by default, and round-trips it', async () => {
+    const user = userEvent.setup();
+    render(<RuntimeConfigPanel />);
+    expect(screen.getByText('Glossary')).toBeInTheDocument();
+    expect(screen.getByText(/off hides those link kinds again/)).toBeInTheDocument();
+    const label = screen.getByText('Link terms to organizations / vocabulary / lineage');
+    const checkbox = label.closest('.rc-field')!.querySelector('input[type="checkbox"]')!;
+    expect(checkbox).not.toBeChecked();
+    await user.click(checkbox);
+    expect(mockSetField).toHaveBeenCalledWith('glossary.linkKinds', true);
+  });
+
+  it('shows the four draft limits as numeric inputs', () => {
+    render(<RuntimeConfigPanel />);
+    for (const label of ['Drafts per Admin per Day', 'Draft Daily Spend Cap (USD)', 'Draft Estimate Input', 'Draft Estimate Output']) {
+      expect(screen.getByText(label).closest('.rc-field')!.querySelector('input[type="number"]')).not.toBeNull();
+    }
+  });
+});
+
 describe('RuntimeConfigPanel home section (t/1507)', () => {
   beforeEach(() => { mockSetField.mockClear(); });
 
@@ -249,7 +271,7 @@ describe('RuntimeConfigPanel home section (t/1507)', () => {
 describe('RuntimeConfigPanel field coverage (t/1001)', () => {
   // Sections the panel renders in a bespoke way or not at all; every other server section must be fully listed.
   // 'glossary' (t/1529, the glossary draft cap) is config-only for now: showing it in the panel is a UI change for later, Design's call (TL p/10#815).
-  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate', 'glossary']);
+  const NOT_FIELD_LISTED = new Set(['_meta', 'tiers', 'debate']);
 
   // The server's RuntimeConfig interface, read as TEXT (not imported: the dependency boundary keeps the renderer
   // from importing src/server, t/3981). Each top-level `section: {` block lists its keys at four-space indent.
