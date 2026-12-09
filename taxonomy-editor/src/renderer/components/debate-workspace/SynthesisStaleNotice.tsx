@@ -12,6 +12,7 @@ import { useAnonReadOnly, ANON_READ_ONLY_LINE } from './anonReadOnly';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TranscriptEntry } from '@lib/debate/types';
 import './SynthesisStaleNotice.css';
+import { scrollWithin } from './scrollWithin';
 
 export const SYNTHESIS_HEADING_ATTR = 'data-syn-title';
 
@@ -41,7 +42,7 @@ export function shortReason(raw: string): string {
 function goToFactChecks(id: string | null): void {
   const el = id ? document.getElementById(`debate-entry-${id}`) : null;
   if (!el) return;
-  el.scrollIntoView({ block: 'start' });
+  scrollWithin(el, { block: 'start', behavior: 'auto' });
   el.tabIndex = -1;
   el.focus({ preventScroll: true });
 }

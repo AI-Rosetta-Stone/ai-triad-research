@@ -13,6 +13,7 @@ import { synthesisFindOffsets } from './synthesisFind';
 import { readCollapsed, writeCollapsed } from './synthesisStorage';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
+import { scrollWithin } from './scrollWithin';
 
 const TOP_ID = 'synthesis-v2-top';
 
@@ -68,7 +69,7 @@ function skipToTranscript(): void {
     ?? document.querySelector<HTMLElement>('.debate-transcript-column [id^="debate-entry-"]');
   if (!first) return;
   first.tabIndex = -1;
-  first.scrollIntoView({ block: 'start' });
+  scrollWithin(first, { block: 'start', behavior: 'auto' });
   first.focus({ preventScroll: true });
 }
 
@@ -110,7 +111,7 @@ export function SynthesisPointerRow() {
     e.preventDefault();
     const el = document.getElementById(TOP_ID);
     if (!el) return;
-    el.scrollIntoView({ block: 'start' });
+    scrollWithin(el, { block: 'start', behavior: 'auto' });
     el.focus({ preventScroll: true });
   };
   return (

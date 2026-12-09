@@ -246,17 +246,25 @@ describe('SynthesisPanelView', () => {
 describe('outline link (spec §12)', () => {
   it('the outline SYNTHESIS item scrolls to the panel, not to the pointer row', async () => {
     const { TranscriptOutline } = await import('./TranscriptOutline');
-    const scroll = vi.fn();
-    render(
-      <>
+    const scrollTo = vi.fn();
+    const { container } = render(
+      <div className="debate-scroll-content" data-testid="scroller">
         <div id="synthesis-v2-top" />
         <div id="debate-entry-c1"><div className="syn-pointer" /></div>
         <TranscriptOutline transcript={[{ id: 'c1', type: 'concluding', speaker: 'system', content: 'x' }] as never} />
-      </>,
+      </div>,
     );
-    HTMLElement.prototype.scrollIntoView = function () { scroll(this.id); };
+    const scroller = container.querySelector('.debate-scroll-content') as HTMLElement;
+    scroller.scrollTo = scrollTo as never;
+    Object.defineProperty(scroller, 'clientHeight', { value: 300, configurable: true });
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
+    const at = (top: number) => () => ({ top, bottom: top + 10, height: 10 }) as DOMRect;
+    scroller.getBoundingClientRect = at(0);
+    (document.getElementById('synthesis-v2-top') as HTMLElement).getBoundingClientRect = at(200);
+    (document.getElementById('debate-entry-c1') as HTMLElement).getBoundingClientRect = at(900);
     fireEvent.click(screen.getByText('Synthesis'));
-    expect(scroll).toHaveBeenCalledWith('synthesis-v2-top');
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo.mock.calls[0][0].top).toBe(200); // the panel (200), not the pointer row (900)
   });
 });
 

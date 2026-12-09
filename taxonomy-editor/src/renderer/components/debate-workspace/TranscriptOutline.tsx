@@ -6,6 +6,7 @@ import { findingOf, type FactCheckFindingFields } from './factCheckView';
 import { useTermsRows } from './glossary/TermsRowsContext';
 import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
+import { scrollWithin } from './scrollWithin';
 
 /**
  * Minimal structural shape of a transcript entry the outline needs. Kept local
@@ -115,7 +116,7 @@ function scrollToEntry(entryId: string): void {
   // t/809 §12: with the synthesis panel on top, the concluding entry is a one-line pointer;
   // the outline's SYNTHESIS item goes to the panel itself.
   const target = el?.querySelector?.('.syn-pointer') ? document.getElementById('synthesis-v2-top') : el;
-  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  scrollWithin(target, { block: 'start' });
 }
 
 /**
@@ -171,7 +172,7 @@ export function TranscriptOutline({ transcript, synthesisFirst = true }: {
             <button
               type="button"
               className="transcript-outline-link"
-              onClick={() => { if (item.targetDomId) document.getElementById(item.targetDomId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
+              onClick={() => { if (item.targetDomId) scrollWithin(document.getElementById(item.targetDomId), { block: 'start' }); else scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
               title={item.title ?? item.label}
             >
               {item.label}

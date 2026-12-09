@@ -4,8 +4,12 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { TranscriptOutline, type OutlineTranscriptEntry } from './TranscriptOutline';
+import { scrollWithin } from './scrollWithin';
 
-afterEach(cleanup);
+// t/1662: the outline scrolls its own scroller through scrollWithin (never element.scrollIntoView); the real helper is tested in scrollWithin.test.ts and the real layout in TranscriptOutline.scroll.test.tsx.
+vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
+
+afterEach(() => { cleanup(); vi.mocked(scrollWithin).mockClear(); });
 
 const entry = (id: string, type: string, speaker?: string): OutlineTranscriptEntry => ({ id, type, speaker });
 
@@ -40,8 +44,7 @@ describe('TranscriptOutline', () => {
   });
 
   it('scrolls to the first entry of a section/round when clicked', () => {
-    const scrollIntoView = vi.fn();
-    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView } as unknown as HTMLElement);
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x' } as unknown as HTMLElement);
     const transcript: OutlineTranscriptEntry[] = [
       entry('d1', 'statement', 'acc'),
       entry('d2', 'statement', 'saf'),
@@ -50,7 +53,7 @@ describe('TranscriptOutline', () => {
     render(<TranscriptOutline transcript={transcript} />);
     fireEvent.click(screen.getByText('Round 2'));
     expect(getById).toHaveBeenCalledWith('debate-entry-d3');
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(scrollWithin).toHaveBeenCalledWith(expect.objectContaining({ id: 'x' }), { block: 'start' });
     getById.mockRestore();
   });
 
@@ -102,8 +105,7 @@ describe('TranscriptOutline', () => {
   });
 
   it('anchors a fact-check sub-item to its transcript entry id (t/2275)', () => {
-    const scrollIntoView = vi.fn();
-    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView } as unknown as HTMLElement);
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x' } as unknown as HTMLElement);
     const transcript: OutlineTranscriptEntry[] = [
       entry('y1', 'synthesis', 'acc'),
       entry('f1', 'fact-check', 'system'),
@@ -112,7 +114,7 @@ describe('TranscriptOutline', () => {
     render(<TranscriptOutline transcript={transcript} />);
     fireEvent.click(screen.getByText('Fact Check 2'));
     expect(getById).toHaveBeenCalledWith('debate-entry-f2');
-    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    expect(scrollWithin).toHaveBeenCalledWith(expect.objectContaining({ id: 'x' }), { block: 'start' });
     getById.mockRestore();
   });
 });
@@ -153,7 +155,7 @@ describe('TranscriptOutline Synthesis placement (t/938)', () => {
   });
 
   it('still points the item at the concluding entry either way', () => {
-    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView: vi.fn(), querySelector: () => null } as unknown as HTMLElement);
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
     render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Synthesis' }));
     expect(getById).toHaveBeenCalledWith('debate-entry-c1');
@@ -187,8 +189,7 @@ describe('TranscriptOutline on a narrow screen', () => {
 
   it('opens in place, and choosing an item scrolls to it and closes the outline', () => {
     setNarrow(true);
-    const scrollIntoView = vi.fn();
-    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView, querySelector: () => null } as unknown as HTMLElement);
+    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
     render(<TranscriptOutline transcript={transcript} />);
     const toggle = screen.getByRole('button', { name: 'Outline' });
     fireEvent.click(toggle);
@@ -196,9 +197,9 @@ describe('TranscriptOutline on a narrow screen', () => {
     const list = document.getElementById(toggle.getAttribute('aria-controls')!);
     getById.mockRestore();
     expect(list).not.toBeNull();
-    const again = vi.spyOn(document, 'getElementById').mockReturnValue({ scrollIntoView, querySelector: () => null } as unknown as HTMLElement);
+    const again = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: 'Opening Statements' }));
-    expect(scrollIntoView).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Outline' }).getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
     again.mockRestore();

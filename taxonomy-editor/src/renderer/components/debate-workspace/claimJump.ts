@@ -13,6 +13,7 @@ import { navHistory, pushCurrentAnchor, onNavAnchor } from '../../navigation';
 import { setTurnCollapsed } from './turnCollapse';
 import { claimCardId } from './StatementHowClaims';
 import type { SetEntryDisplayTier } from './StatementTierPills';
+import { scrollWithin } from './scrollWithin';
 
 export const CLAIM_FLASH_CLASS = 'sh-claim-flash';
 /** Design (p/409#18): a card reached by a jump or by Back keeps a visible outline until it loses focus,
@@ -29,7 +30,7 @@ function prefersReducedMotion(): boolean {
 
 /** Scrolls to, focuses and flashes one element; the focus outline stays until the element loses focus. */
 export function revealClaimCard(el: HTMLElement): void {
-  el.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  scrollWithin(el, { block: 'center' });
   el.classList.add(CLAIM_FOCUSED_CLASS);
   el.addEventListener('blur', () => el.classList.remove(CLAIM_FOCUSED_CLASS), { once: true });
   el.focus({ preventScroll: true });
