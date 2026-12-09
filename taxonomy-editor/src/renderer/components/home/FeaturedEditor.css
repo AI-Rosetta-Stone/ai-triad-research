@@ -1,0 +1,38 @@
+/* t/1708: the admin picker for Home's Featured debates (Design docs/ux/home-featured-debates-editor.md). */
+.featured-editor { display: flex; flex-direction: column; width: min(36rem, calc(100vw - 2rem)); max-height: 80vh; padding: 0; overflow: hidden; }
+.featured-editor-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 16px 20px 0; }
+.featured-editor-head h3 { margin: 0; }
+.featured-editor-close { min-width: 44px; min-height: 44px; font-size: 1.25rem; line-height: 1; }
+.featured-editor-lead, .featured-editor-status, .featured-editor-note, .featured-editor-error { margin: 0; padding: 4px 20px; font-size: var(--text-sm); }
+.featured-editor-status { color: var(--text-secondary); }
+.featured-editor-note { color: var(--text-secondary); }
+.featured-editor-error { color: var(--text-primary); border-left: 3px solid var(--accent-text); }
+.featured-editor-search { margin: 4px 20px; padding: 8px 10px; font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-sm); }
+.featured-editor-search:focus-visible, .featured-editor-row:focus-within { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.featured-editor-list { flex: 1 1 auto; min-height: 6rem; overflow-y: auto; padding: 4px 8px; }
+.featured-editor-list > p { margin: 0; padding: 8px 12px; font-size: var(--text-sm); }
+.featured-editor-rows { list-style: none; margin: 0; padding: 0; }
+.featured-editor-row { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; padding: 8px 12px; cursor: pointer; border-radius: var(--radius-sm); }
+.featured-editor-row:hover { background: var(--bg-hover); }
+.featured-editor-row--disabled { cursor: default; opacity: 0.55; }
+.featured-editor-row input { margin-top: 3px; flex: none; }
+.featured-editor-row-text { display: flex; flex-direction: column; min-width: 0; }
+.featured-editor-row-title { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: var(--text-sm); color: var(--text-primary); }
+.featured-editor-row-meta { font-size: var(--text-xs); color: var(--text-secondary); }
+.featured-editor-row-missing { font-style: italic; }
+.featured-editor-hint { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.featured-editor-actions { padding: 12px 20px; margin: 0; border-top: 1px solid var(--border-color); }
+.featured-editor-actions .btn { min-height: 44px; min-width: 88px; }
+
+@media (max-width: 700px) {
+  /* A full-screen sheet: sticky header and footer, the list scrolls between them, and the visual viewport height keeps the footer above the keyboard. */
+  .featured-editor { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; }
+  .featured-editor-actions .btn { flex: 1 1 0; }
+}
+
+/* The Edit button on the FEATURED DEBATES heading row (admins on the web build). */
+.home-featured-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.home-btn-secondary { min-height: 44px; padding: 0 14px; font: inherit; font-size: var(--text-sm); color: var(--text-primary); background: none; border: 1px solid var(--border-color); border-radius: var(--radius-sm); cursor: pointer; }
+.home-btn-secondary:hover { background: var(--bg-hover); }
+.home-btn-secondary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.home-featured-saved { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }

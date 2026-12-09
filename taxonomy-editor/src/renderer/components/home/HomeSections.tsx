@@ -1,7 +1,7 @@
 // t/1491 (t/1487 D, spec §3-§8): the sections below the hero. Copy comes from lib/electron-shared/introCopy.ts (Shared Lib, t/1488);
 // nothing here is wording of our own except the labels the spec itself gives.
 import { useEffect, useState } from 'react';
-import { api } from '@bridge';
+import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POV_META } from '@lib/electron-shared/povMeta';
 import {
@@ -13,6 +13,9 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { loadHomeDebate, type HomeDebate } from './homeDebateData';
 import { pickFeatured, type FeaturedCard, type FeaturedRow } from './homeFeatured';
 import { useHomeConfig } from './useHomeConfig';
+import { useIsAdmin } from '../../hooks/useIsAdmin';
+import { refreshClientConfig } from '../../lib/clientConfig';
+import { FeaturedEditor } from './FeaturedEditor';
 import { HOME_PERSPECTIVES_ID } from './homeSlots';
 
 const CAMP_SHORT = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' } as const;
@@ -152,6 +155,10 @@ export function HomePersonas({ onDebate }: { onDebate: () => void }) {
 export function HomeFeatured() {
   const { featuredDebateIds } = useHomeConfig();
   const [cards, setCards] = useState<FeaturedCard[]>([]);
+  // t/1708 (PI D-95): the editor is for the hosted web build only. The setting lives in the runtime config, which the desktop skips and has no admin session for.
+  const canEdit = useIsAdmin() && !isElectronMode();
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState('');
   const poolKey = featuredDebateIds.join(',');
   useEffect(() => {
     let cancelled = false;
@@ -170,10 +177,21 @@ export function HomeFeatured() {
     })();
     return () => { cancelled = true; };
   }, [poolKey]);
-  if (cards.length === 0) return null;
+  if (cards.length === 0 && !canEdit) return null;
   return (
     <section className="home-section" aria-labelledby="home-featured-label">
-      <h2 className="home-section-label" id="home-featured-label">Featured debates</h2>
+      <div className="home-featured-head">
+        <h2 className="home-section-label" id="home-featured-label">Featured debates</h2>
+        {canEdit && <button type="button" className="home-btn-secondary" aria-label="Edit featured debates" onClick={() => { setSaved(''); setEditing(true); }}>Edit</button>}
+      </div>
+      {canEdit && cards.length === 0 && <p className="home-meta">No featured debates available. Use Edit to choose up to three.</p>}
+      <span className="home-featured-saved" role="status">{saved}</span>
+      {editing && (
+        <FeaturedEditor
+          onClose={() => setEditing(false)}
+          onSaved={() => { setEditing(false); setSaved('Featured debates saved'); void refreshClientConfig(); }}
+        />
+      )}
       <div className="home-grid">
         {cards.map(c => (
           <AppLink key={c.id} path={`/debate/${encodeURIComponent(c.id)}?community=1&from=home`} className="home-card home-card-link">
