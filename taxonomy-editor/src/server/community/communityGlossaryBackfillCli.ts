@@ -11,7 +11,8 @@
  * D and the results file must be OUTSIDE every git repo (refused otherwise) and not temp (apply refuses); stdout is counts and
  * community ids only; exit code 2 when an apply stopped early, a written item is not shown by the public read (publicUnverified > 0),
  * or a rollback left an item unrestored. A rollback item skipped_changed_since or skipped_missing was NOT restored but exits 0: read the id list.
- * Both modes need --confirm <storage account name> matching --account-url; apply refuses a prior dir that already holds apply-records.json or *.prior.json (use a new empty one per apply).
+ * Both modes need --confirm <storage account name> matching --account-url; apply refuses a prior dir that already holds apply-records.json, *.prior.json or *.preread.json (use a new empty one per apply).
+ * Unknown arguments are refused (a misspelled --dry-run must not run a real apply).
  *
  *   cd taxonomy-editor
  *   npx tsx src/server/community/communityGlossaryBackfillCli.ts plan --account-url https://<account>.blob.core.windows.net --out plan.json
@@ -33,7 +34,7 @@ import { userContentContainer } from '../storage/userContentContainer.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { makeArgs } from './communityCleanupCliArgs.js';
 import { planCommunityGlossary, readRawCommunityDebates } from './communityGlossaryWrite.js';
-import { insideAGitRepo, runApply, runRollback, assertConfirmed, exitCodeFor } from './communityGlossaryApplyRun.js';
+import { insideAGitRepo, runApply, runRollback, assertConfirmed, exitCodeFor, assertKnownArgs } from './communityGlossaryApplyRun.js';
 
 function readIds(file: string): string[] {
   const text = fs.readFileSync(file, 'utf8').trim();
@@ -76,6 +77,7 @@ async function main(): Promise<void> {
       nextSteps: ['Run: communityGlossaryBackfillCli.ts plan|apply|rollback --account-url URL ...'],
     });
   }
+  assertKnownArgs(process.argv); // before any storage client exists
   const backend = new AzureBlobBackend({
     accountUrl: need('account-url'),
     userContentContainer: arg('user-content-container') ?? userContentContainer(), // never read here; the helper keeps the prod name in one place (t/4733)

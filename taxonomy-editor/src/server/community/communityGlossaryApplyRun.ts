@@ -105,10 +105,42 @@ function idsByOutcome(rows: { id: string; outcome: string }[]): Record<string, s
   return out;
 }
 
-/** An earlier apply (or one that crashed before its first record) left files here: a new run would overwrite or mix with them. */
+/** An earlier apply (or one that crashed before its first record; a *.preread.json may then be the only copy of the prior bytes) left files here: a new run would overwrite or mix with them. */
 function priorDirHasLeftovers(dir: string): boolean {
   if (!fs.existsSync(dir)) return false;
-  return fs.readdirSync(dir).some(f => f === RECORDS_FILE || f.endsWith('.prior.json'));
+  return fs.readdirSync(dir).some(f => f === RECORDS_FILE || f.endsWith('.prior.json') || f.endsWith('.preread.json'));
+}
+
+const CONTAINER_FLAGS = ['user-content-container', 'community-container'];
+const FLAGS: Record<string, { value: string[]; bool: string[] }> = {
+  plan: { value: ['account-url', 'out', 'export-dir', 'ids-file', ...CONTAINER_FLAGS], bool: [] },
+  apply: { value: ['account-url', 'apply-file', 'prior-dir', 'confirm', ...CONTAINER_FLAGS], bool: ['dry-run'] },
+  rollback: { value: ['account-url', 'results', 'prior-dir', 'confirm', ...CONTAINER_FLAGS], bool: ['dry-run'] },
+};
+
+/**
+ * Refuses any argument the mode does not know: a misspelled `--dry-run` would otherwise run a REAL apply or rollback (Second Opinion
+ * p/259#48). Value flags take the next token; anything else (a typo, `-dry-run`, `--dry-run=true`, a stray word) is refused.
+ */
+export function assertKnownArgs(argv: string[]): void {
+  const known = FLAGS[argv[2] ?? ''];
+  if (!known) return; // the caller refuses an unknown mode
+  const bad = (tok: string): never => { throw new ActionableError({
+    goal: 'Run the community glossary backfill CLI',
+    problem: `Unknown or malformed argument "${tok.slice(0, 40)}" for mode ${argv[2]}`,
+    location: LOCATION,
+    nextSteps: [`Allowed for ${argv[2]}: ${[...known.value.map(f => `--${f} <value>`), ...known.bool.map(f => `--${f}`)].join(', ')}`],
+  }); };
+  for (let i = 3; i < argv.length; i++) {
+    const t = argv[i];
+    if (known.bool.some(f => t === `--${f}`)) continue;
+    if (known.value.some(f => t === `--${f}`)) {
+      if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) bad(t);
+      i++;
+      continue;
+    }
+    bad(t);
+  }
 }
 
 export interface ApplyRunOptions { applyFile: string; priorDir: string; dryRun?: boolean; dir?: string; allowTempPriorDir?: boolean }
@@ -120,7 +152,7 @@ export async function runApply(backend: StorageBackend, opts: ApplyRunOptions): 
     // A re-run would overwrite the records, so earlier written items would drop out of the rollback.
     throw new ActionableError({
       goal: 'Start a glossary apply',
-      problem: 'The prior directory already holds apply-records.json or *.prior.json files from an earlier or crashed apply',
+      problem: 'The prior directory already holds apply-records.json or *.prior.json or *.preread.json files from an earlier or crashed apply',
       location: LOCATION,
       nextSteps: ['Use a new, empty prior directory for each apply (keep the old one until its rollback window has passed)'],
     });
