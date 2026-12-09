@@ -118,6 +118,13 @@ describe('runGlossaryPass', () => {
       expect(infos[0].message).toBe('glossary pass: 2 proposed, 1 kept');
       expect(infos[0].debate_id).toBe('debate-x');
     });
+    it('counts what the model proposed, not what the cap kept', async () => {
+      const many = Array.from({ length: GLOSSARY_PASS_MAX_TERMS + 5 }, (_, i) => term({ term: `name ${i}`, aliases: [], source_turns: [1] }));
+      const names = turn(1, 'safetyist', many.map(m => m.term).join(' and '));
+      await run(JSON.stringify({ terms: many }), { transcript: [turn(0, 'skeptic', 'Opening.'), names] }).p;
+      expect(infos[0].message).toBe(`glossary pass: ${GLOSSARY_PASS_MAX_TERMS + 5} proposed, ${GLOSSARY_PASS_MAX_TERMS} kept`);
+      expect((infos[0].data as { proposed: number }).proposed).toBe(GLOSSARY_PASS_MAX_TERMS + 5);
+    });
     it('a model that proposes nothing is distinguishable: 0 proposed, 0 kept', async () => {
       await run(JSON.stringify({ terms: [] })).p;
       expect(infos.map(i => i.message)).toEqual(['glossary pass: 0 proposed, 0 kept']);
