@@ -349,3 +349,28 @@ test('t/1495 (Security p/275#56): a very long stderr line does not stall whyOf (
   assert.ok(Date.now() - t0 < 1000, 'took ' + (Date.now() - t0) + ' ms');
   assert.ok(w.length <= 400);
 });
+
+// ---- Quality p/262#78: realistic token lengths standing ALONE, and the three small pins ----
+const alnum = (n) => 'aB3dE6gH9jK2mN5pQ8sT1vW4yZ7cF0'.repeat(10).slice(0, n);
+
+test('t/1495 (Quality p/262#78): a REAL-length token standing alone (no "token" or Authorization word before it) is redacted: ghp_/gho_/ghu_/ghs_/ghr_ + 36, github_pat_ + 82, and the pattern minimums 20 and 22', () => {
+  const tokens = [];
+  for (const p of ['ghp_', 'gho_', 'ghu_', 'ghs_', 'ghr_']) tokens.push(p + alnum(36), p + alnum(20));
+  tokens.push('github_pat_' + alnum(82), 'github_pat_' + alnum(22));
+  for (const tok of tokens) {
+    const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: bad credential ' + tok + ' (HTTP 401)\n', status: 1 }));
+    assert.ok(!w.includes(tok), 'leaked: ' + tok.slice(0, 8) + ' length ' + tok.length);
+    assert.match(w, /stderr: gh: bad credential \[redacted\] \(HTTP 401\)/);
+  }
+});
+
+test('t/1495 (Quality p/262#78): a kill with no signal, no code and no status still says "killed" (and not "no stderr, no exit code")', () => {
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { killed: true }));
+  assert.match(w, /killed/);
+  assert.doesNotMatch(w, /no stderr, no exit code/);
+});
+
+test('t/1495 (Quality p/262#78): an exit status of 0 on a failed call is printed ("exit 0"): any integer status is information, a failure that exited 0 is odd and worth seeing', () => {
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { status: 0, stderr: 'gh: odd\n' }));
+  assert.match(w, /exit 0/);
+});
