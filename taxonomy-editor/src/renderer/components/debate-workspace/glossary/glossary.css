@@ -143,6 +143,8 @@
 .terms-row { display: grid; grid-template-columns: minmax(0, 3fr) 4rem 5rem minmax(0, 4fr); gap: 12px; align-items: baseline; padding: 4px 0; border-bottom: 1px solid var(--border-color); font-size: var(--text-sm); }
 .terms-header { color: var(--text-secondary); font-size: var(--text-xs); text-transform: uppercase; }
 .terms-name { overflow-wrap: anywhere; }
+/* t/1660: a term that wraps stays left-aligned and flush (the trigger is a button, which centres its text). */
+.terms-name .glossary-term-trigger { text-align: left; max-width: 100%; }
 .terms-where { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; }
 .glossary-turn-btn { padding: 0; }
 .glossary-turn-item { white-space: nowrap; }
@@ -150,7 +152,10 @@
 @media (max-width: 767px) {
   .terms-row { grid-template-columns: 1fr; gap: 2px; padding: 8px 0; }
   .terms-header { display: none; }
-  .terms-first::before, .terms-count::before, .terms-where::before { content: attr(data-label) ' '; color: var(--text-secondary); font-size: var(--text-xs); }
+  /* t/1660: one aligned value column: the label sits in a fixed-width gutter and the value (or its wrapped lines) starts at the same x. */
+  .terms-first, .terms-count, .terms-where { position: relative; padding-left: 5.5rem; min-height: 44px; display: flex; flex-wrap: wrap; align-items: center; }
+  .terms-section .glossary-turn-btn { text-align: left; justify-content: flex-start; padding-left: 0; }
+  .terms-first::before, .terms-count::before, .terms-where::before { content: attr(data-label); position: absolute; left: 0; top: 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 44px; }
   .terms-name .glossary-term-trigger, .terms-name button { min-height: 44px; }
   .terms-section .glossary-turn-btn, .terms-section .btn { min-height: 44px; min-width: 44px; }
   .terms-filter input[type='text'] { font-size: 1rem; min-height: 44px; max-width: none; }
