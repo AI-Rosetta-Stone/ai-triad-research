@@ -11,7 +11,7 @@ import { reasonBody } from './disputeReasonText';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 
 /** The panes of the tab bar (t/1154), in tab order. Everything above the tab bar (bottom line, disputes) is not a tab. */
-export type SynthesisTab = 'common-ground' | 'strongest-arguments' | 'cruxes' | 'open-questions' | 'next-moves';
+export type SynthesisTab = 'common-ground' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
 
 /** Keyed text in render order, with the tab it sits in (null: above the tab bar). Keys are what the panel passes to its highlighter. */
 function keyedTexts(view: SynthesisView): [string, string, SynthesisTab | null][] {
