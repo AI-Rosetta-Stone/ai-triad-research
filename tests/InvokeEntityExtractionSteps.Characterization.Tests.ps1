@@ -43,7 +43,7 @@ BeforeAll {
         if ($null -ne $Model) { $o | Add-Member -NotePropertyName Model -NotePropertyValue $Model }
         $o
     }
-    $script:GoodJson = '{"proposals":[{"name":"Acme Corp","entity_type":"Organization","confidence":0.9,"aliases":["Acme"],"quote":"q"}],"org_mentions":[{"name":"Acme"}]}'
+    $script:GoodJson = '{"proposals":[{"name":"Acme Corp","entity_type":"Organization","confidence":0.9,"aliases":["Acme"],"quote":"the Acme Corp appears here"}],"org_mentions":[{"name":"Acme"}]}'
 
     # Builds an empty mint state in module scope and adds one candidate; returns the state after each call.
     function script:NewState {
@@ -132,7 +132,7 @@ Describe 'ConvertTo-EntityExtractionNode' {
         $p.entity_type | Should -Be 'Organization'
         $p.confidence | Should -Be 0.9
         @($p.aliases) | Should -Be @('Acme')
-        $p.quote | Should -Be 'q'
+        $p.quote | Should -Be 'the Acme Corp appears here'
         @($r.Node.OrgMentions) | Should -Be @('Acme')
         $r.Inv.Count | Should -Be 0
         $r.Fail.Count | Should -Be 0
@@ -156,7 +156,7 @@ Describe 'ConvertTo-EntityExtractionNode' {
     }
 
     It 'records a malformed proposal as invalid and keeps the valid ones' {
-        $json = '{"proposals":[{"name":"","entity_type":"Person","confidence":0.5},{"name":"Ada","entity_type":"Person","confidence":0.8},{"name":"Zed","entity_type":"Planet","confidence":0.8}],"org_mentions":[]}'
+        $json = '{"proposals":[{"name":"","entity_type":"Person","confidence":0.5},{"name":"Ada","entity_type":"Person","confidence":0.8,"quote":"Ada wrote it"},{"name":"Zed","entity_type":"Planet","confidence":0.8}],"org_mentions":[]}'
         $r = script:Node (script:AiText $json)
         $r.Inv | Should -Contain 'node-1: missing name'
         ($r.Inv | Where-Object { $_ -like "node-1: entity_type 'Planet' not in*" }).Count | Should -Be 1
@@ -166,7 +166,7 @@ Describe 'ConvertTo-EntityExtractionNode' {
     }
 
     It 'skips a null proposal without recording it' {
-        $r = script:Node (script:AiText '{"proposals":[null,{"name":"Ada","entity_type":"Person","confidence":0.8}],"org_mentions":[]}')
+        $r = script:Node (script:AiText '{"proposals":[null,{"name":"Ada","entity_type":"Person","confidence":0.8,"quote":"Ada wrote it"}],"org_mentions":[]}')
         $r.Inv.Count | Should -Be 0
         @($r.Node.Proposals).Count | Should -Be 1
     }

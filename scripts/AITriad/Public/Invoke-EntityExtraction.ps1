@@ -292,6 +292,8 @@ function Invoke-EntityExtraction {
 
     $FailCount = @($Failed).Count
     $InvalidCount = @($Invalid).Count
+    $NotInQuoteCount = @(@($Invalid) | Where-Object { $_ -like '*name and aliases do not occur in the quote' }).Count
+    if ($NotInQuoteCount -gt 0) { Write-Warning "Invoke-EntityExtraction: $NotInQuoteCount proposal(s) rejected because neither the name nor an alias occurs in the proposal's own quote (t/1718); see InvalidItems." }
     $MintedCount = @($State.MintCandidates).Count
     $LinkedCount = @($State.LinkedDispositions).Count
     $PossibleDupCount = @($PossibleDuplicateRows).Count

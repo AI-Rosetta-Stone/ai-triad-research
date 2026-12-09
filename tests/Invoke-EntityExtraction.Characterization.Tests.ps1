@@ -55,43 +55,43 @@ $script:RichSei = [ordered]@{
 
 $script:RichResponses = @{
     'node-a' = @{ Model = 'model-a'; Text = "``````json`n" + '{"proposals":[' +
-            '{"name":"Existing Corp","entity_type":"institution","aliases":[],"quote":"q1","confidence":0.9},' +
-            '{"name":"Some Other Name","entity_type":"institution","aliases":["ExistingCo"],"quote":"q2","confidence":0.9},' +
-            '{"name":"Frontier Org","entity_type":"institution","quote":"q3","confidence":0.9},' +
-            '{"name":"FO","entity_type":"institution","confidence":0.9},' +
-            '{"name":"Scaling Hypothesis","entity_type":"event","confidence":0.9},' +
-            '{"name":"  Compute   Governance ","entity_type":"legislation","confidence":0.9},' +
-            '{"name":"AI Doomer","entity_type":"person","confidence":0.9},' +
-            '{"name":"Mandate Audits","entity_type":"legislation","confidence":0.9},' +
+            '{"name":"Existing Corp","entity_type":"institution","aliases":[],"quote":"Existing Corp q1","confidence":0.9},' +
+            '{"name":"Some Other Name","entity_type":"institution","aliases":["ExistingCo"],"quote":"Some Other Name q2","confidence":0.9},' +
+            '{"name":"Frontier Org","entity_type":"institution","quote":"Frontier Org q3","confidence":0.9},' +
+            '{"name":"FO","entity_type":"institution","confidence":0.9,"quote":"FO appears"},' +
+            '{"name":"Scaling Hypothesis","entity_type":"event","confidence":0.9,"quote":"Scaling Hypothesis appears"},' +
+            '{"name":"  Compute   Governance ","entity_type":"legislation","confidence":0.9,"quote":"Compute Governance appears"},' +
+            '{"name":"AI Doomer","entity_type":"person","confidence":0.9,"quote":"AI Doomer appears"},' +
+            '{"name":"Mandate Audits","entity_type":"legislation","confidence":0.9,"quote":"Mandate Audits appears"},' +
             'null,' +
-            '{"name":"","entity_type":"person","confidence":0.9},' +
-            '{"name":"Bad Type","entity_type":"alien","confidence":0.9},' +
-            '{"name":"No Conf","entity_type":"event"},' +
-            '{"name":"Str Conf","entity_type":"event","confidence":"high"},' +
-            '{"name":"Big Conf","entity_type":"event","confidence":1.5},' +
-            '{"name":"Low Thing","entity_type":"artifact","confidence":0.3},' +
-            '{"name":"Near Thing","entity_type":"artifact","aliases":"Single Alias","quote":"near","confidence":0.65},' +
-            '{"name":"Vector Lab Clone","entity_type":"artifact","confidence":0.9},' +
-            '{"name":"Gemini Alpha","entity_type":"artifact","quote":"qa","confidence":0.9}' +
-            '],"org_mentions":[{"name":"Mentioned Org"},null,{"name":""},{"noname":1}]}' + "`n``````" }
+            '{"name":"","entity_type":"person","confidence":0.9,"quote":" appears"},' +
+            '{"name":"Bad Type","entity_type":"alien","confidence":0.9,"quote":"Bad Type appears"},' +
+            '{"name":"No Conf","entity_type":"event","quote":"No Conf appears"},' +
+            '{"name":"Str Conf","entity_type":"event","confidence":"high","quote":"Str Conf appears"},' +
+            '{"name":"Big Conf","entity_type":"event","confidence":1.5,"quote":"Big Conf appears"},' +
+            '{"name":"Low Thing","entity_type":"artifact","confidence":0.3,"quote":"Low Thing appears"},' +
+            '{"name":"Near Thing","entity_type":"artifact","aliases":"Single Alias","quote":"Near Thing near","confidence":0.65},' +
+            '{"name":"Vector Lab Clone","entity_type":"artifact","confidence":0.9,"quote":"Vector Lab Clone appears"},' +
+            '{"name":"Gemini Alpha","entity_type":"artifact","quote":"Gemini Alpha qa","confidence":0.9}' +
+            '],"org_mentions":[{"name":"Mentioned Org","quote":"Mentioned Org appears"},null,{"name":"","quote":" appears"},{"noname":1}]}' + "`n``````" }
     'node-b' = @{ Text = '{"proposals":[' +
-            '{"name":"Gemini Beta","entity_type":"artifact","confidence":0.9},' +
-            '{"name":"Near Thing Two","entity_type":"artifact","aliases":["Single Alias"],"confidence":0.9},' +
-            '{"name":"Jane Person","entity_type":"person","quote":"Jane said","confidence":0.95}' +
+            '{"name":"Gemini Beta","entity_type":"artifact","confidence":0.9,"quote":"Gemini Beta appears"},' +
+            '{"name":"Near Thing Two","entity_type":"artifact","aliases":["Single Alias"],"confidence":0.9,"quote":"Near Thing Two appears"},' +
+            '{"name":"Jane Person","entity_type":"person","quote":"Jane Person Jane said","confidence":0.95}' +
             '],"org_mentions":[]}' }
-    'node-c' = @{ Model = 'model-c'; Text = '{"proposals":[{"name":"C Thing","entity_type":"event","confidence":0.9}]}' }
+    'node-c' = @{ Model = 'model-c'; Text = '{"proposals":[{"name":"C Thing","entity_type":"event","confidence":0.9,"quote":"C Thing appears"}]}' }
     'node-f' = @{ Throw = 'rate limited (429)' }
     'node-g' = @{ Model = 'model-g'; Text = '' }
-    'node-h' = @{ Model = 'model-h'; Text = '{"proposals":[{"name":"EMBEDFAIL Widget","entity_type":"artifact","confidence":0.9}],"org_mentions":[]}' }
+    'node-h' = @{ Model = 'model-h'; Text = '{"proposals":[{"name":"EMBEDFAIL Widget","entity_type":"artifact","confidence":0.9,"quote":"EMBEDFAIL Widget appears"}],"org_mentions":[]}' }
     'node-i' = @{ Null = $true }
     'node-j' = @{ Model = 'model-j'; Text = 'definitely not json' }
-    'node-k' = @{ Model = 'model-k'; Text = '{"proposals":[{"name":"Trunc Thing","entity_type":"event","confidence":0.9},{"name":"Cut' }
+    'node-k' = @{ Model = 'model-k'; Text = '{"proposals":[{"name":"Trunc Thing","entity_type":"event","confidence":0.9,"quote":"Trunc Thing appears"},{"name":"Cut' }
 }
 
 $script:OneNodeSei = [ordered]@{ 'node-1' = @{ facts = @(@{ claim = 'One'; doc_id = 'doc-1' }) } }
-$script:OneMint = @{ 'node-1' = @{ Model = 'stub'; Text = '{"proposals":[{"name":"Solo Thing","entity_type":"artifact","aliases":["ST"],"quote":"solo","confidence":0.9}],"org_mentions":[{"name":"Org X"}]}' } }
+$script:OneMint = @{ 'node-1' = @{ Model = 'stub'; Text = '{"proposals":[{"name":"Solo Thing","entity_type":"artifact","aliases":["ST"],"quote":"Solo Thing solo","confidence":0.9}],"org_mentions":[{"name":"Org X","quote":"Org X appears"}]}' } }
 
-$script:Batch21 = @{ 'node-1' = @{ Model = 'stub'; Text = '{"proposals":[' + ((1..21 | ForEach-Object { '{"name":"Item ' + $_.ToString('D2') + '","entity_type":"artifact","confidence":0.9}' }) -join ',') + '],"org_mentions":[]}' } }
+$script:Batch21 = @{ 'node-1' = @{ Model = 'stub'; Text = '{"proposals":[' + ((1..21 | ForEach-Object { '{"name":"Item ' + $_.ToString('D2') + '","entity_type":"artifact","confidence":0.9,"quote":"Item ' + $_.ToString('D2') + ' appears"}' }) -join ',') + '],"org_mentions":[]}' } }
 
 $script:Scenarios = @(
     @{ Name = 'err-usage-unregistered'; Usage = 'missing' }
@@ -121,10 +121,10 @@ $script:Scenarios = @(
        Sei = [ordered]@{ 'node-1' = @{ facts = @(@{ claim = 'One'; doc_id = 'doc-1' }) }; 'node-2' = @{ facts = @(@{ claim = 'Two'; doc_id = 'doc-2' }) }
                         'node-3' = @{ facts = @(@{ claim = 'Three' }) }; 'node-4' = @{ facts = @(@{ claim = 'Four' }) } }
        Responses = @{
-           'node-1' = @{ Model = 'par-model'; Text = '{"proposals":[{"name":"Par Thing","entity_type":"artifact","aliases":"PT","quote":"pq","confidence":0.9},{"name":"Par Bad","entity_type":"alien","confidence":0.9},{"name":"Par Low","entity_type":"event","confidence":0.1}],"org_mentions":[{"name":"Par Org"}]}' }
+           'node-1' = @{ Model = 'par-model'; Text = '{"proposals":[{"name":"Par Thing","entity_type":"artifact","aliases":"PT","quote":"Par Thing pq","confidence":0.9},{"name":"Par Bad","entity_type":"alien","confidence":0.9,"quote":"Par Bad appears"},{"name":"Par Low","entity_type":"event","confidence":0.1,"quote":"Par Low appears"}],"org_mentions":[{"name":"Par Org","quote":"Par Org appears"}]}' }
            'node-2' = @{ Throw = 'parallel backend down' }
            'node-3' = @{ Model = 'par-model'; Text = '' }
-           'node-4' = @{ Text = '{"proposals":[{"name":"","entity_type":"event","confidence":0.9},{"name":"Par Near","entity_type":"event","confidence":0.62}],"org_mentions":[]}' } } }
+           'node-4' = @{ Text = '{"proposals":[{"name":"","entity_type":"event","confidence":0.9,"quote":" appears"},{"name":"Par Near","entity_type":"event","confidence":0.62,"quote":"Par Near appears"}],"org_mentions":[]}' } } }
 )
 
 BeforeAll {

@@ -388,6 +388,17 @@ function Get-EntityProposalShapeError {
     $conf = 0.0
     try { $conf = [double]$Proposal.confidence } catch { return 'confidence not numeric' }
     if ($conf -lt 0.0 -or $conf -gt 1.0) { return "confidence $conf out of [0,1]" }
+    # t/1718 (TL go t/1718#9): the name or one alias must OCCUR in the proposal's own quote, else the model constructed a label (the pilot's 'Hoover Institution DeepSeek researcher
+    # analysis', 'NATO Science and Technology Office AI research team'). Compared NFC, case-insensitive, whitespace collapsed; no stemming or fuzziness, so a legitimate long form
+    # that the quote only abbreviates is rejected too (a known cost: 2 of the pilot's 67 were such; the WARN gives the count). Inline on purpose: this runs inside -Parallel runspaces.
+    $quote = if ($Proposal.PSObject.Properties['quote'] -and $Proposal.quote) { ([string]$Proposal.quote).Normalize([System.Text.NormalizationForm]::FormC).ToLowerInvariant() -replace '\s+', ' ' } else { '' }
+    $labels = @($name) + @(if ($Proposal.PSObject.Properties['aliases'] -and $Proposal.aliases) { @($Proposal.aliases | ForEach-Object { [string]$_ }) })
+    $found = $false
+    foreach ($l in $labels) {
+        $k = ($l.Normalize([System.Text.NormalizationForm]::FormC).ToLowerInvariant() -replace '\s+', ' ').Trim()
+        if ($k -and $quote.Contains($k)) { $found = $true; break }
+    }
+    if (-not $found) { return 'name and aliases do not occur in the quote' }
     return $null
 }
 

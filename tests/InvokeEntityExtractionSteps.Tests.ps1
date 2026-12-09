@@ -132,3 +132,42 @@ Describe 'Get-EntityVectorEligibleSet' {
         $r.Contains('skip') | Should -BeFalse
     }
 }
+
+Describe 'Get-EntityProposalShapeError: the name must occur in its own quote (t/1718)' {
+    BeforeAll {
+        $script:Pilot = (Get-Content -Raw (Join-Path $PSScriptRoot 'fixtures' 'entity-extraction-pilot-t1718.json') | ConvertFrom-Json).mints
+        $script:Types = @('person', 'artifact', 'event', 'legislation', 'institution')
+        function script:Reason($m) {
+            Get-EntityProposalShapeError -Proposal ([pscustomobject]@{ name = $m.name; entity_type = $m.entity_type; aliases = @($m.aliases); quote = $m.quote; confidence = 0.8 }) -KnownTypes $script:Types
+        }
+    }
+    It 'the pilot fixture holds the 67 mints, 7 of them CL-labelled wrong' {
+        @($script:Pilot).Count | Should -Be 67
+        @($script:Pilot | Where-Object { -not $_.cl_precise }).Count | Should -Be 7
+    }
+    It 'rejects exactly the 5 pilot mints whose name and aliases are not in their quote, and passes the other 62' {
+        $rejected = @($script:Pilot | Where-Object { (Reason $_) -eq 'name and aliases do not occur in the quote' } | ForEach-Object { $_.id } | Sort-Object)
+        $rejected | Should -Be @('ent-540', 'ent-550', 'ent-561', 'ent-563', 'ent-572')
+    }
+    It 'catches 3 of the 7 wrong mints (the constructed labels 540, 550, 563); the other 4 wrong ones have names that do occur in their quote (a limit of the rule)' {
+        $wrong = @($script:Pilot | Where-Object { -not $_.cl_precise })
+        @($wrong | Where-Object { (Reason $_) }).Count | Should -Be 3
+        @($wrong | Where-Object { -not (Reason $_) } | ForEach-Object { $_.id } | Sort-Object) | Should -Be @('ent-538', 'ent-556', 'ent-584', 'ent-588')
+    }
+    It 'costs 2 right mints (561, 572): the rule is literal, an abbreviated or reordered form in the quote does not pass' {
+        $falsePos = @($script:Pilot | Where-Object { $_.cl_precise -and (Reason $_) } | ForEach-Object { $_.id } | Sort-Object)
+        $falsePos | Should -Be @('ent-561', 'ent-572')
+    }
+    It 'matches case-insensitively, across whitespace runs, NFC, and through an alias' {
+        $p = { param($name, $quote, $aliases = @()) Get-EntityProposalShapeError -Proposal ([pscustomobject]@{ name = $name; entity_type = 'artifact'; aliases = $aliases; quote = $quote; confidence = 0.9 }) -KnownTypes $script:Types }
+        (& $p 'GPT-4' 'Tested on  gpt-4  here.') | Should -BeNullOrEmpty
+        (& $p 'Compute Governance' "the Compute`n   Governance act") | Should -BeNullOrEmpty
+        (& $p '  Compute   Governance ' 'the compute governance act') | Should -BeNullOrEmpty
+        (& $p 'Caf' "the caf`u{0065}`u{0301} menu" @('Café')) | Should -BeNullOrEmpty
+        (& $p "Cafe`u{0301}" "the caf`u{00E9} menu") | Should -BeNullOrEmpty      # decomposed label, precomposed quote
+        (& $p "Caf`u{00E9}" "the cafe`u{0301} menu") | Should -BeNullOrEmpty      # precomposed label, decomposed quote
+        (& $p 'OpenAI Codex' 'Codex wrote it' @('Codex')) | Should -BeNullOrEmpty
+        (& $p 'OpenAI Codex' 'Codex wrote it') | Should -Be 'name and aliases do not occur in the quote'
+        (& $p 'Codex' '') | Should -Be 'name and aliases do not occur in the quote'
+    }
+}

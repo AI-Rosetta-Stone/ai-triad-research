@@ -139,13 +139,13 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                     switch ($Values.node_id) {
                         'node-match' {
                             [PSCustomObject]@{
-                                Text = '{"proposals":[{"name":"Existing Corp","entity_type":"institution","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}'
+                                Text = '{"proposals":[{"name":"Existing Corp","entity_type":"institution","aliases":[],"quote":"the Existing Corp appears here","confidence":0.9}],"org_mentions":[]}'
                                 Model = 'stub'
                             }
                         }
                         'node-mint' {
                             [PSCustomObject]@{
-                                Text = '{"proposals":[{"name":"New Artifact Inc","entity_type":"artifact","aliases":["NAI"],"quote":"q","confidence":0.9}],"org_mentions":[{"name":"Some Org"}]}'
+                                Text = '{"proposals":[{"name":"New Artifact Inc","entity_type":"artifact","aliases":["NAI"],"quote":"the New Artifact Inc appears here","confidence":0.9}],"org_mentions":[{"name":"Some Org"}]}'
                                 Model = 'stub'
                             }
                         }
@@ -185,7 +185,7 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                     param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
                     if ($Values.node_id -eq 'node-person') {
                         [PSCustomObject]@{
-                            Text = '{"proposals":[{"name":"Jane Analyst","entity_type":"person","aliases":[],"quote":"authored the report","confidence":0.9}],"org_mentions":[]}'
+                            Text = '{"proposals":[{"name":"Jane Analyst","entity_type":"person","aliases":[],"quote":"Jane Analyst authored the report","confidence":0.9}],"org_mentions":[]}'
                             Model = 'stub'
                         }
                     } else { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
@@ -206,6 +206,33 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
             }
         }
 
+        It 'Rejects a proposal whose name and aliases do not occur in its quote, and warns with the count (t/1718)' {
+            InModuleScope AITriad -Parameters @{ TaxDir = $script:emptyTaxDir; DataRoot = $script:emptyDataRoot; EntPath = $script:entPath; EmbPath = $script:embPath; SeiPath = $script:seiPath; LogPath = $script:logPath } {
+                param($TaxDir, $DataRoot, $EntPath, $EmbPath, $SeiPath, $LogPath)
+
+                Mock Get-UsageRegistry -MockWith { [PSCustomObject]@{ 'enrichment.entity-extraction' = @{} } }
+                Mock Get-TaxonomyDir -MockWith ({ $TaxDir }.GetNewClosure())
+                Mock Get-DataRoot -MockWith ({ $DataRoot }.GetNewClosure())
+                Mock Invoke-AIByUsage -MockWith {
+                    param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
+                    if ($Values.node_id -eq 'node-person') {
+                        [PSCustomObject]@{
+                            Text = '{"proposals":[{"name":"Jane Analyst","entity_type":"person","aliases":[],"quote":"Jane Analyst authored the report","confidence":0.9},{"name":"Hoover Institution DeepSeek researcher analysis","entity_type":"artifact","aliases":[],"quote":"researchers at Hoover analysed DeepSeek","confidence":0.9}],"org_mentions":[]}'
+                            Model = 'stub'
+                        }
+                    } else { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
+                }
+
+                $r = Invoke-EntityExtraction -NodeId 'node-person' -Concurrency 1 -WarningVariable w -WarningAction SilentlyContinue `
+                    -EntitiesPath $EntPath -EmbeddingsPath $EmbPath -SourceEvidenceIndexPath $SeiPath -OutputPath $LogPath -Confirm:$false
+
+                $r.Minted | Should -Be 1
+                $r.InvalidDropped | Should -Be 1
+                @($r.InvalidItems)[0] | Should -Be 'node-person: name and aliases do not occur in the quote'
+                @(@($w) | Where-Object { $_.Message -like '*1 proposal(s) rejected because neither the name nor an alias occurs*' }).Count | Should -Be 1
+            }
+        }
+
         It 'Drops below-gate proposals, mints at/above the gate, and flags near-gate proposals' {
             InModuleScope AITriad -Parameters @{ TaxDir = $script:emptyTaxDir; DataRoot = $script:emptyDataRoot; EntPath = $script:entPath; EmbPath = $script:embPath; SeiPath = $script:seiPath; LogPath = $script:logPath } {
                 param($TaxDir, $DataRoot, $EntPath, $EmbPath, $SeiPath, $LogPath)
@@ -218,9 +245,9 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                     if ($Values.node_id -eq 'node-gate') {
                         [PSCustomObject]@{
                             Text = '{"proposals":[' +
-                                   '{"name":"Low Conf Thing","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.4},' +
-                                   '{"name":"High Conf Thing","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.8},' +
-                                   '{"name":"Near Gate Thing","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.65}' +
+                                   '{"name":"Low Conf Thing","entity_type":"artifact","aliases":[],"quote":"the Low Conf Thing appears here","confidence":0.4},' +
+                                   '{"name":"High Conf Thing","entity_type":"artifact","aliases":[],"quote":"the High Conf Thing appears here","confidence":0.8},' +
+                                   '{"name":"Near Gate Thing","entity_type":"artifact","aliases":[],"quote":"the Near Gate Thing appears here","confidence":0.65}' +
                                    '],"org_mentions":[]}'
                             Model = 'stub'
                         }
@@ -252,7 +279,7 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                     param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
                     if ($Values.node_id -eq 'node-invalid') {
                         [PSCustomObject]@{
-                            Text = '{"proposals":[{"name":"Bad Type Thing","entity_type":"alien","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}'
+                            Text = '{"proposals":[{"name":"Bad Type Thing","entity_type":"alien","aliases":[],"quote":"the Bad Type Thing appears here","confidence":0.9}],"org_mentions":[]}'
                             Model = 'stub'
                         }
                     } else { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
@@ -291,7 +318,7 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                 Mock Invoke-AIByUsage -MockWith {
                     param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
                     if ($Values.node_id -eq 'node-ppo') {
-                        [PSCustomObject]@{ Text = '{"proposals":[{"name":"PPO","entity_type":"artifact","aliases":"Proximal Policy Optimization","quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' }
+                        [PSCustomObject]@{ Text = '{"proposals":[{"name":"PPO","entity_type":"artifact","aliases":"Proximal Policy Optimization","quote":"the PPO appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' }
                     } else { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
                 }
 
@@ -345,7 +372,7 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                 Mock Invoke-AIByUsage -MockWith {
                     param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
                     if ($Values.node_id -eq 'node-gate') {
-                        [PSCustomObject]@{ Text = '{"proposals":[{"name":"Faint Signal","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.4}],"org_mentions":[]}'; Model = 'stub' }
+                        [PSCustomObject]@{ Text = '{"proposals":[{"name":"Faint Signal","entity_type":"artifact","aliases":[],"quote":"the Faint Signal appears here","confidence":0.4}],"org_mentions":[]}'; Model = 'stub' }
                     } else { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
                 }
 
@@ -383,7 +410,7 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                 Mock Get-TaxonomyDir -MockWith ({ $TaxDir }.GetNewClosure())
                 Mock Get-DataRoot -MockWith ({ $DataRoot }.GetNewClosure())
                 Mock Invoke-AIByUsage -MockWith {
-                    [PSCustomObject]@{ Text = '{"proposals":[{"name":"Repeatable Inc","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' }
+                    [PSCustomObject]@{ Text = '{"proposals":[{"name":"Repeatable Inc","entity_type":"artifact","aliases":[],"quote":"the Repeatable Inc appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' }
                 }
 
                 $r1 = Invoke-EntityExtraction -Concurrency 1 -EntitiesPath $EntPath -EmbeddingsPath $EmbPath -SourceEvidenceIndexPath $SeiPath -OutputPath $LogPath -Confirm:$false
@@ -426,8 +453,8 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                 Mock Invoke-AIByUsage -MockWith {
                     param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
                     switch ($Values.node_id) {
-                        'node-1' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Trump Administration AI Action Plan (July 2025)","entity_type":"legislation","aliases":["AI Action Plan"],"quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
-                        'node-2' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"AI Action Plan","entity_type":"legislation","aliases":["Trump AI Action Plan"],"quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
+                        'node-1' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Trump Administration AI Action Plan (July 2025)","entity_type":"legislation","aliases":["AI Action Plan"],"quote":"the Trump Administration AI Action Plan (July 2025) appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
+                        'node-2' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"AI Action Plan","entity_type":"legislation","aliases":["Trump AI Action Plan"],"quote":"the AI Action Plan appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
                         default  { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
                     }
                 }
@@ -475,9 +502,9 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
                 Mock Invoke-AIByUsage -MockWith {
                     param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
                     switch ($Values.node_id) {
-                        'node-1' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Gemini 3.5 Flash","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
-                        'node-2' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Gemini 3.6 Flash","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
-                        'node-3' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Boeing 737 MAX","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
+                        'node-1' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Gemini 3.5 Flash","entity_type":"artifact","aliases":[],"quote":"the Gemini 3.5 Flash appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
+                        'node-2' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Gemini 3.6 Flash","entity_type":"artifact","aliases":[],"quote":"the Gemini 3.6 Flash appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
+                        'node-3' { [PSCustomObject]@{ Text = '{"proposals":[{"name":"Boeing 737 MAX","entity_type":"artifact","aliases":[],"quote":"the Boeing 737 MAX appears here","confidence":0.9}],"org_mentions":[]}'; Model = 'stub' } }
                         default  { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
                     }
                 }
