@@ -217,8 +217,12 @@ function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | n
     // t/1724: measure where the card sits ABOVE the term, whichever side it is on now (React owns the class, so it is put back before paint).
     const hadBelow = tip.classList.contains(BELOW_CLASS);
     tip.classList.remove(BELOW_CLASS);
+    // The tip stays mounted from a hover preview to a pin, so it still carries the shift computed last time: measure it unshifted, or the shift resets to 0 and the card pokes past the edge again.
+    const shifted = tip.style.transform;
+    tip.style.transform = 'none';
     const r = tip.getBoundingClientRect();
     const covered = topIsCovered(tip, r);
+    tip.style.transform = shifted;
     if (hadBelow) tip.classList.add(BELOW_CLASS);
     const box = visibleBox(tip.closest(SCROLL_CONTAINER));
     // The card is min(320, container width - 16) wide (the CSS reads --debate-term-max); measured against that width, not the one before it applies.
