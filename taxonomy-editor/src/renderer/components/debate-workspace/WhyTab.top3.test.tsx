@@ -96,6 +96,10 @@ describe('Why tab: top three per group', () => {
     await waitFor(() => expect(rowIds()).toHaveLength(6));
     expect(within(beliefs()).getByRole('button', { name: /skp-beliefs-004/ }).getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelector('[data-find-index="0"]')?.textContent).toBe('fourth reason');
+    // the find holds the group open, so Show fewer is disabled rather than a button that visibly does nothing
+    const fewer = within(beliefs()).getByRole('button', { name: 'Show fewer' });
+    expect(fewer).toBeDisabled();
+    expect(fewer.getAttribute('aria-expanded')).toBe('true');
   });
 });
 

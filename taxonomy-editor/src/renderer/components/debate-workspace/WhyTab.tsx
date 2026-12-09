@@ -89,7 +89,8 @@ function CampPane({ c, open, onToggle, onSetAll, debateId, showLabels, foundRows
       {groups.map((g, gi) => {
         const capped = g.nodes.length > GROUP_SHOWN;
         // A find match inside a hidden row shows its group in full, so a found match is never hidden.
-        const full = !capped || grown.has(g.category) || g.nodes.some(n => foundRows.has(n.id));
+        const heldByFind = capped && !grown.has(g.category) && g.nodes.some(n => foundRows.has(n.id));
+        const full = !capped || grown.has(g.category) || heldByFind;
         const shown = full ? g.nodes : g.nodes.slice(0, GROUP_SHOWN);
         return (
           <section key={g.category} className="why-group" aria-label={`${CATEGORY_LABEL[g.category]}: ${c.camp.label}`}>
@@ -100,7 +101,7 @@ function CampPane({ c, open, onToggle, onSetAll, debateId, showLabels, foundRows
             <ul className="why-nodes">
               {shown.map(node => <NodeRow key={node.id} node={node} camp={c.camp} open={open.has(node.id) || foundRows.has(node.id)} onToggle={() => onToggle(node.id)} debateId={debateId} showLabels={showLabels} />)}
             </ul>
-            {capped && <button type="button" className="btn btn-ghost syn-inline why-more" aria-expanded={full} onClick={() => onToggleGroup(g.category)}>{full ? 'Show fewer' : `Show ${g.nodes.length - GROUP_SHOWN} more`}</button>}
+            {capped && <button type="button" className="btn btn-ghost syn-inline why-more" aria-expanded={full} disabled={heldByFind} onClick={() => onToggleGroup(g.category)}>{full ? 'Show fewer' : `Show ${g.nodes.length - GROUP_SHOWN} more`}</button>}
           </section>
         );
       })}
