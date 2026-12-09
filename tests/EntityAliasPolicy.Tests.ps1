@@ -99,3 +99,38 @@ Describe 'Entity alias policy (t/1411)' -Tag 'ingestion' {
         { script:M { Get-EntityAliasPolicy -Path (Join-Path ([System.IO.Path]::GetTempPath()) 'no-such-aliasPolicy.json') } } | Should -Throw '*No alias policy file*'
     }
 }
+
+Describe 'Entity alias mask patterns (t/1721)' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Pol = script:M {
+            $id = '(?<![\p{L}\p{N}_])(?:acc|saf|skp|cc)-[a-z]+-[0-9]{3,}(?![\p{L}\p{N}_])'
+            [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @('SAF'); Stop = @(); MaskPatterns = @($id); MaskRegexes = @([regex]::new($id, 'IgnoreCase, CultureInvariant')) }
+        }
+    }
+    It 'replaces every match with the same number of U+0001 characters and leaves the rest alone' {
+        $t = 'see SAF and saf-beliefs-039 or CC-desires-12 and ACC-intentions-004.'
+        $m = script:M { param($T, $P) Get-EntityMaskedText -Text $T -Policy $P } @($t, $script:Pol)
+        $m.Length | Should -Be $t.Length
+        $m | Should -Be ('see SAF and ' + ([string][char]1 * 'saf-beliefs-039'.Length) + ' or CC-desires-12 and ' + ([string][char]1 * 'ACC-intentions-004'.Length) + '.')
+    }
+    It 'with no maskPatterns the text is unchanged' {
+        $m = script:M { Get-EntityMaskedText -Text 'saf-beliefs-039' -Policy ([pscustomobject]@{ MaskRegexes = @() }) }
+        $m | Should -Be 'saf-beliefs-039'
+    }
+    It 'the scanner does not match an alias inside a node id, and still matches it outside, quote from the original text' {
+        $got = script:M {
+            param($Pol)
+            $ents = @([pscustomobject]@{ id = 'ent-161'; status = 'approved'; name = 'SAF'; aliases = @('SAF') })
+            $aliases = [System.Collections.Generic.List[object]]::new()
+            Add-EmiAliasEntries -Entities $ents -Status @('approved') -AliasEntries $aliases
+            $global:T1721Pol = $Pol
+            Mock Get-EntityAliasPolicy { $global:T1721Pol }
+            try {
+                $text = 'Under saf-beliefs-039 the SAF wording applies.'
+                $scan = Get-EmiContainerScan -Containers ([ordered]@{ c1 = $text }) -AliasEntries $aliases
+                @($scan['c1'].Candidates | Sort-Object Offset -Unique | ForEach-Object { "$($_.Offset)|$($_.Quote)" })
+            } finally { Remove-Variable T1721Pol -Scope Global -ErrorAction SilentlyContinue }
+        } @($script:Pol)
+        $got | Should -Be @('26|SAF')
+    }
+}

@@ -111,14 +111,15 @@ function Resolve-ClaimEntityRef {
 
     if ([string]::IsNullOrWhiteSpace($Text)) { return @() }
     $nfc = $Text.Normalize([System.Text.NormalizationForm]::FormC)
-    $low = $nfc.ToLowerInvariant()
+    $masked = Get-EntityMaskedText -Text $nfc      # t/1721: node/situation ids are masked (U+0001, same length) before matching, as in the indexer
+    $low = $masked.ToLowerInvariant()
 
     # First-match-per-entity, preserving alias-table order (exact before alias). Track the
     # earliest match offset per ref for a deterministic output ordering.
     $byRef = [ordered]@{}
     foreach ($ae in @($AliasEntries)) {
         if ($byRef.Contains($ae.Ref)) { continue }   # entity already linked by an earlier surface
-        $m = $ae.Regex.Match($(if ($ae.PSObject.Properties['Mode'] -and $ae.Mode -eq 'exact_case') { $nfc } else { $low }))      # t/1411
+        $m = $ae.Regex.Match($(if ($ae.PSObject.Properties['Mode'] -and $ae.Mode -eq 'exact_case') { $masked } else { $low }))      # t/1411
         if (-not $m.Success) { continue }
         $byRef[$ae.Ref] = [pscustomobject]@{
             Offset = $m.Index
