@@ -14,12 +14,12 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
 import { requireAdminOrOperator } from './adminGate.js';
-import { isHostedAnonymousRequest, getStableId } from '../security/userContext.js';
+import { getStableId } from '../security/userContext.js';
 import { getUserContentBackend, readEntityRegistry } from '../storage/fileIO.js';
 import { writeGlossaryFile, readGlossaryFile } from '../storage/debateStore.js';
 import { loadCommunityItem, communityDirAndPrefix } from '../community/community.js';
-import { validateGlossaryEntries, GLOSSARY_MAX_BODY_BYTES } from './glossaryValidation.js';
-import { checkGlossaryLinks } from './glossary.js';
+import { validateGlossaryEntries } from './glossaryValidation.js';
+import { checkGlossaryLinks, refuseAnonymous, readPutPayload, bodyError as fieldError } from './glossary.js';
 import { getConfig } from '../runtimeConfig.js';
 import type { LinkRegistryReaders } from '../ai/linkRegistries.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -27,30 +27,17 @@ import { log } from '../logger.js';
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 
-function refuseAnonymous(res: ServerResponse): boolean {
-  if (!isHostedAnonymousRequest()) return false;
-  res.writeHead(403, { 'Content-Type': 'application/json', 'X-Auth-Reason': 'anon_route_blocked' });
-  res.end(JSON.stringify({ error: 'Sign in required', reason: 'anon_route_blocked', detail: 'The debate glossary editor is for signed-in administrators.' }));
-  return true;
-}
-
-function fieldError(res: ServerResponse, message: string, field: string, status = 400): null {
-  error(res, message, status, undefined, { field });
-  return null;
-}
-
 type Payload = { expectedVersion: number; entries: unknown };
 
-/** The body as { expectedVersion, entries }, or null after the 4xx has been written. baseVersion is the opaque string of the
- *  store's numeric _saveVersion; null means "I loaded no file" (version 0). */
+/** The body as { expectedVersion, entries }, or null after the 4xx has been written. The shared body rules (object, size cap, baseVersion string or null)
+ *  come from glossary.ts readPutPayload (t/1566); here baseVersion is the opaque string of the store's numeric _saveVersion, null meaning "I loaded no
+ *  file" (version 0), and it must be a whole number. */
 function readPayload(res: ServerResponse, body: unknown): Payload | null {
-  const b = body as { baseVersion?: unknown; entries?: unknown } | null;
-  if (typeof b !== 'object' || b === null) return fieldError(res, 'Body must be { baseVersion, entries }', 'body');
-  if (Buffer.byteLength(JSON.stringify(b), 'utf8') > GLOSSARY_MAX_BODY_BYTES) return fieldError(res, `The glossary is larger than ${GLOSSARY_MAX_BODY_BYTES} bytes`, 'body', 413);
-  if (b.baseVersion !== null && typeof b.baseVersion !== 'string') return fieldError(res, 'baseVersion must be a string or null', 'baseVersion');
-  const expectedVersion = b.baseVersion === null ? 0 : Number(b.baseVersion);
+  const shared = readPutPayload(res, body);
+  if (shared === null) return null;
+  const expectedVersion = shared.baseVersion === null ? 0 : Number(shared.baseVersion);
   if (!Number.isInteger(expectedVersion) || expectedVersion < 0) return fieldError(res, 'baseVersion must be the version you loaded', 'baseVersion');
-  return { expectedVersion, entries: b.entries };
+  return { expectedVersion, entries: shared.entries };
 }
 
 /** The registry state of an entity ref, the lookup checkGlossaryLinks needs (only an approved entity may be linked), or null when it does not exist. */

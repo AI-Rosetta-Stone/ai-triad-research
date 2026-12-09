@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import http from 'http';
 import type { AddressInfo } from 'net';
 
-const h = vi.hoisted(() => ({ anon: false, admin: true, stable: 'github:admin-1' as string | undefined, failWrites: false }));
+const h = vi.hoisted(() => ({ anon: false, admin: true, stable: 'github:admin-1' as string | undefined, failWrites: false, loads: 0 }));
 const files = new Map<string, string>();
 const normalize = (p: string) => p.replace(/\\/g, '/');
 const recordMock = vi.hoisted(() => vi.fn());
@@ -32,7 +32,7 @@ vi.mock('../routes/adminGate.js', () => ({
 const COMMUNITY_DIR = '/data/community/debates';
 const published = new Set<string>();
 vi.mock('../community/community.js', () => ({
-  loadCommunityItem: async (_type: string, id: string) => (published.has(id) ? { id, transcript: new Array(10).fill({}) } : null),
+  loadCommunityItem: async (_type: string, id: string) => (++h.loads, published.has(id) ? { id, transcript: new Array(10).fill({}) } : null),
   communityDirAndPrefix: () => ({ dir: COMMUNITY_DIR, prefix: 'debate-' }),
 }));
 vi.mock('../storage/fileIO.js', () => ({
@@ -73,7 +73,7 @@ beforeAll(async () => {
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 afterAll(() => new Promise<void>((r) => { server.close(() => r()); }));
-beforeEach(() => { cfg.linkKinds = false; _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; recordMock.mockClear(); });
+beforeEach(() => { cfg.linkKinds = false; _resetLinkRegistryCacheForTest(); delete putDeps.readers; delete putDeps.linkKindsEnabled; files.clear(); published.clear(); published.add('deb-1'); h.anon = false; h.admin = true; h.stable = 'github:admin-1'; h.failWrites = false; h.loads = 0; recordMock.mockClear(); });
 
 const ENTRY = { id: 'g-ladder', term: 'ladder', aliases: [], kind: 'text', definition: 'A rung-by-rung escalation.', origin: 'admin', source_turns: [1], updated_at: '2026-12-07T00:00:00Z' };
 const put = (id: string, body: unknown) => fetch(`${base}/api/community/debates/${id}/glossary`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
@@ -321,6 +321,18 @@ describe('PUT: pre-write rules shared with the debate glossary PUT (t/1566 chara
       const res = await put('deb-1', { baseVersion: bad, entries: [ENTRY] });
       expect(res.status, bad).toBe(400);
       expect((await json(res)).field).toBe('baseVersion');
+    }
+  });
+
+  it('a refused body stops the handler: no debate lookup, no write, and exactly one JSON answer follows (Quality p/17#187)', async () => {
+    const refused: unknown[] = [null, 'text', { entries: [ENTRY] }, { baseVersion: 'abc', entries: [ENTRY] }, { baseVersion: null, entries: [], pad: 'x'.repeat(300 * 1024) }];
+    for (const bad of refused) {
+      h.loads = 0;
+      const res = await put('deb-1', bad);
+      expect([400, 413]).toContain(res.status);
+      expect(JSON.parse(await res.text())).toHaveProperty('error');
+      expect(h.loads).toBe(0);
+      expect(fileFor('deb-1')).toBeUndefined();
     }
   });
 

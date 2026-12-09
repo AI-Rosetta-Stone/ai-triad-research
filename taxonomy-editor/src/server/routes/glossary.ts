@@ -226,12 +226,16 @@ function resolveDeps(deps: GlossaryRouteDeps): Deps {
 }
 
 const adminId = (): string => getStableId() ?? GLOSSARY_OPERATOR_ACTOR;
-const bodyError = (res: ServerResponse, message: string, field: string, status = 400): null => { error(res, message, status, undefined, { field }); return null; };
+/** Answer a 4xx naming the offending field and return null, so a reader can `return fieldError(...)`. Shared with the community glossary PUT (t/1566). */
+export const bodyError = (res: ServerResponse, message: string, field: string, status = 400): null => { error(res, message, status, undefined, { field }); return null; };
 
-type PutPayload = { baseVersion: string | null; entries: unknown };
+export type PutPayload = { baseVersion: string | null; entries: unknown };
 
-/** The PUT body as { baseVersion, entries }, or null after the 4xx has been written. */
-function readPutPayload(res: ServerResponse, body: unknown): PutPayload | null {
+/**
+ * The PUT body as { baseVersion, entries }, or null after the 4xx has been written. The pre-write body rules both glossary PUTs share (t/1566):
+ * an object, under the size cap (413), baseVersion a string or null. The community PUT parses the string into its numeric version itself.
+ */
+export function readPutPayload(res: ServerResponse, body: unknown): PutPayload | null {
   const payload = body as { baseVersion?: unknown; entries?: unknown } | null;
   if (typeof payload !== 'object' || payload === null) return bodyError(res, 'Body must be { baseVersion, entries }', 'body');
   if (Buffer.byteLength(JSON.stringify(payload), 'utf8') > GLOSSARY_MAX_BODY_BYTES) return bodyError(res, `The glossary is larger than ${GLOSSARY_MAX_BODY_BYTES} bytes`, 'body', 413);
