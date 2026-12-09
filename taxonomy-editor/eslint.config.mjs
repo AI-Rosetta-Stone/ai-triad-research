@@ -37,6 +37,7 @@ import complexityBudget from '../lib/eslint-rules/complexity-budget.js';
 import requireWindowsHide from '../lib/eslint-rules/require-windows-hide.js';
 import requireWindowsHideDisableReason from '../lib/eslint-rules/require-windows-hide-disable-reason.js';
 import noBareThrow from '../lib/eslint-rules/no-bare-throw.js';
+import noScrollAncestors from './eslint-rules/no-scroll-ancestors.js';
 
 const localPlugin = {
   rules: {
@@ -52,6 +53,7 @@ const localPlugin = {
     'require-windows-hide-unverifiable': requireWindowsHide,
     'require-windows-hide-disable-reason': requireWindowsHideDisableReason,
     'no-bare-throw': noBareThrow,
+    'no-scroll-ancestors': noScrollAncestors,
   },
 };
 
@@ -205,6 +207,17 @@ export default tseslint.config(
     ignores: TEST_GLOBS,
     rules: {
       'local/no-bare-throw': ['warn', { baseline: 'lib/eslint-rules/bare-throw-baseline.json' }],
+    },
+  },
+  // ── Block A-scroll: no scrollIntoView() / focus() without preventScroll in the renderer (t/1689) ──
+  // Both scroll EVERY scrollable ancestor, overflow:hidden boxes included, and shifted the app layout three times (t/1662, t/1680, t/1663).
+  // Warn-first ratchet like no-bare-throw: a NEW call in a file beyond its baseline count warns; the existing calls stay with their owners.
+  // Promotion to 'error' is T2 (t/4092). Use scrollWithin (renderer/utils/scrollWithin.ts) and focus({ preventScroll: true }).
+  {
+    files: ['src/renderer/**/*.ts', 'src/renderer/**/*.tsx'],
+    ignores: TEST_GLOBS,
+    rules: {
+      'local/no-scroll-ancestors': ['warn', { baseline: 'eslint-rules/scroll-ancestors-baseline.json' }],
     },
   },
   // ── Block B: LOC budget for test source (syntactic parse; tests are outside the
