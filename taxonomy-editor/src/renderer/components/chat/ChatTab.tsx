@@ -680,12 +680,15 @@ export function ChatTab() {
     });
   }, []);
 
-  const handleShareChat = useCallback((session: ChatSessionSummary) => {
-    void api.loadChatSession(session.id).then((full) => {
-      return api.submitToCommunity('chat', full as unknown);
-    }).catch((err: unknown) => {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-tab', level: 'error', message: 'Share failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-    });
+  // t/1745: returns the promise and lets a failure throw: LibraryListPage confirms first, then toasts the result once (success or the server's reason).
+  const handleShareChat = useCallback(async (session: ChatSessionSummary): Promise<void> => {
+    try {
+      const full = await api.loadChatSession(session.id);
+      await api.submitToCommunity('chat', full as unknown);
+    } catch (err) {
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'chat-tab', level: 'error', message: 'Share failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      throw err;
+    }
   }, []);
 
   const handleCopyChat = useCallback((cc: CommunityChat) => {

@@ -242,3 +242,19 @@ describe('Submit to Community on a My row (t/1741)', () => {
     await waitFor(() => expect(screen.getByRole('dialog', { name: 'Submit to the community?' })).toBeTruthy());
   });
 });
+
+describe('the confirm names what the page lists (t/1745)', () => {
+  it('says chat for a Chats page, and keeps op-ed by default', () => {
+    page({ submitToCommunity: true, submitNoun: 'chat' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Submit to Community' })[0]);
+    expect(screen.getByText('Your chat goes to the review queue. An admin approves it before it appears under Community.')).toBeTruthy();
+    expect(screen.queryByText(/op-ed/)).toBeNull();
+  });
+
+  it('says debate for an admin on a Debates page', () => {
+    mockIsAdmin = true;
+    page({ submitToCommunity: true, submitNoun: 'debate' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Submit to Community' })[0]);
+    expect(screen.getByText('As an admin, your debate is published to Community right away. It skips the review queue.')).toBeTruthy();
+  });
+});

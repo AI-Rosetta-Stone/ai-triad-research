@@ -62,7 +62,8 @@ export interface ChatLibraryListDeps {
   onNew: () => void;
   onExportMy: (id: string, format: string) => void;
   onExportCommunity: (id: string, format: string) => void;
-  onShare: (session: ChatSessionSummary) => void;
+  /** t/1745: returns the promise and lets a failure throw (the shell confirms first, then toasts the result). */
+  onShare: (session: ChatSessionSummary) => void | Promise<void>;
   onCopy: (chat: CommunityChat) => void;
   // t/4896: table-view delete, My rows only (edit mode never applies to Community — same
   // restriction Debates/Op-Eds already follow).
@@ -170,6 +171,8 @@ export function buildChatLibraryListConfig(
     onExportMy: (row, format) => deps.onExportMy(row.id, format),
     onExportCommunity: (row, format) => deps.onExportCommunity(row.id, format),
     onShare: deps.onShare,
+    submitToCommunity: true, // t/1745: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
+    submitNoun: 'chat',
     onCopy: deps.onCopy,
     adminRename: deps.adminRename,
     adminDelete: deps.adminDelete,

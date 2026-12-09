@@ -105,3 +105,13 @@ describe('default order (t/1741)', () => {
     expect(config.columns.find((c) => c.key === 'updated')?.compare).toBeTypeOf('function');
   });
 });
+
+describe('the Chats row action submits to the community (t/1745)', () => {
+  it('opts into Submit to Community and names the thing a chat, and passes onShare through untouched', () => {
+    const onShare = vi.fn();
+    const config = buildChatLibraryListConfig({ onShare } as unknown as ChatLibraryListDeps);
+    expect(config.submitToCommunity).toBe(true);
+    expect(config.submitNoun).toBe('chat');
+    expect(config.onShare).toBe(onShare);
+  });
+});

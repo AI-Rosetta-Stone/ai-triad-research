@@ -197,6 +197,8 @@ export interface LibraryListPageConfig<TMy extends { id: string }, TCommunity ex
   /** t/1741: this page's My-row action SUBMITS to the community (Op-Eds). The shell labels it 'Submit to Community', asks to confirm (admins: published
    *  right away; others: review queue), toasts the result once, and shows it disabled with the reason for a guest. Off: the plain 'Share' button. */
   submitToCommunity?: boolean;
+  /** t/1745: what the confirm calls the thing submitted ('chat', 'debate'); default 'op-ed'. Only read with submitToCommunity. */
+  submitNoun?: string;
   /** t/1741: the column that orders the tab when no column sort is set, newest first; undefined for a tab whose own order stands (a saved custom order). */
   defaultSortKey?: (variant: LibraryVariant) => string | undefined;
   /** Community-tab action — copies the item into My; the page owns the actual call. */
