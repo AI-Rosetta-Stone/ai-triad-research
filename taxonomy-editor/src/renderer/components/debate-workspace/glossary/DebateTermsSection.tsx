@@ -5,7 +5,7 @@
 // glossary lists for the debate (both layers), grouped, each name a DebateTerm trigger that opens its card, each turn a link to the
 // statement. Read-only; administration stays in 'Manage terms'. Mentions are counted in the transcript.
 
-import { useId, useMemo, useState } from 'react';
+import { Fragment, useId, useMemo, useState } from 'react';
 import { turnsToShow } from '../../shared/DebateTerm';
 import { useGlossaryActions } from './GlossaryHost';
 import { EntityMentionTerm, GlossaryTermView, scrollToTurn } from './GlossaryTermView';
@@ -27,11 +27,15 @@ function WhereLinks({ turns, synthesisFollows }: { turns: readonly number[]; syn
   return (
     <>
       {runs.map((r, i) => (
-        <span key={r.start} className="glossary-turn-item">
-          <TurnButton turn={r.start} />
-          {r.end !== r.start && <>{r.end === r.start + 1 ? ', ' : '-'}<TurnButton turn={r.end} /></>}
-          {(i < runs.length - 1 || (synthesisFollows && more === 0)) && ', '}
-        </span>
+        <Fragment key={r.start}>
+          <span className="glossary-turn-item">
+            <TurnButton turn={r.start} />
+            {r.end !== r.start && <>{r.end === r.start + 1 ? ', ' : '-'}<TurnButton turn={r.end} /></>}
+            {(i < runs.length - 1 || (synthesisFollows && more === 0)) && ', '}
+          </span>
+          {/* A line may break between items (never between a link and its comma): the cell is a block at 390 (t/1660). */}
+          <wbr />
+        </Fragment>
       ))}
       {more > 0 && <span className="glossary-muted"> +{more} more{synthesisFollows && ','}</span>}
     </>
