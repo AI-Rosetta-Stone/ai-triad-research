@@ -34,6 +34,7 @@ import {
   decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
+import { ghLimitOptions, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
 export const DEFAULT_LEDGER = () => path.join(appData(), 'pr-doctor.json');
@@ -68,7 +69,7 @@ export function makeGh(tokenEnv, env = process.env, exec = execFileSync) {
   // other child process (which inherit process.env) never see it; only the App-token gh calls below carry it, as GH_TOKEN.
   if (tokenEnv && token !== undefined) delete env[tokenEnv];
   return Object.assign(
-    (args) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env }),
+    (args) => exec('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], env: token ? { ...env, GH_TOKEN: token } : env, ...ghLimitOptions() }),   // t/1740: 60 s per call
     { usesApp: !!token },
   );
 }
@@ -163,11 +164,18 @@ export async function run(o, deps = {}) {
   // ---- facts (budget-checked, fail closed per PR) ----
   const budget = deps.budget ?? (async (need) => { const r = checkBudget({ need, rateLimitJson: await readRateLimit() }); if (!r.ok) throw refusalError(r); });
   let sweep;
-  try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget }); }
+  try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN }); }
   catch (e) {
     append(summaryLine({ nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 200)}`);
     flushLog();
     return 3;
+  }
+  if (sweep.unread?.length) {
+    // t/1740: the run budget was spent before every PR was read. Partial facts are never acted on: no ping, no comment, no rerun, no ledger write.
+    append(`WARN: the ${deps.runBudgetMin ?? RUN_BUDGET_MIN} min run budget was spent: ${sweep.results.length} PR(s) read, ${sweep.unread.length} NOT read (${sweep.unread.map((n) => `#${n}`).join(' ')}); nothing was acted on this run, the next run starts again.`);
+    append(summaryLine({ nowMs, mode, scanned: sweep.results.length, classes: {}, wanted: 0, taken: 0, errors: sweep.unread.length, calls: sweep.calls?.total ?? 0, tokens, ledgerNote: 'untouched' }) + ' BUDGET-SPENT');
+    flushLog();
+    return 4;
   }
   const items = sweep.results.map((r) => ({ ...r }));
   let errors = items.filter((i) => !i.ok).length;

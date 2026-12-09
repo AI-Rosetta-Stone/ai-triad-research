@@ -11,6 +11,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { DOCTOR_MARKER, RERUN_ALLOWED_PATHS } from './pr-doctor-decide.mjs';
+import { ghLimitOptions } from './pr-doctor-limits.mjs';
 
 export const ALLOWED_KINDS = Object.freeze(['comment', 'rerun']);
 const MAX_BODY = 1500;
@@ -20,7 +21,7 @@ export class NotAllowed extends Error {
 }
 
 const isPr = (n) => Number.isInteger(n) && n > 0;
-const defaultGh = (args, env) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env } });
+const defaultGh = (args, env) => execFileSync('gh', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...env }, ...ghLimitOptions() });   // t/1740: 60 s per call
 
 /**
  * `ghApp(args)` carries the reviewer-App token (comments only); `ghUser(args)` is the signed-in user's gh (rerun). Both injectable. Returns { write(call), tokens } where `tokens` says which token each kind uses (for the log).
