@@ -9,6 +9,9 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import fs from 'node:fs';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
 
@@ -422,4 +425,63 @@ test('t/1640: the file changes AFTER the re-check and BEFORE the move (the third
   assert.deepEqual(w.moves, []);
   assert.equal(merged(w), false);
   assert.ok(sends(app).some((c) => c.input.to === LEAD && /stopped being a byte-identical untracked copy/.test(c.input.body)));
+});
+
+// ---- REAL git: the collision facts and the move against a real repository (host git config isolated: Git for Windows defaults to autocrlf=true) ----
+test('t/1640 REAL git: an identical untracked copy is found, a different one and an ignored one are not; the move leaves the bytes in quarantine and the merge then succeeds', async () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640-'));
+  const empty = path.join(b, 'empty-gitconfig'); fs.writeFileSync(empty, '');
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const origin = path.join(b, 'origin.git'); const seed = path.join(b, 'seed'); const shared = path.join(b, 'shared');
+    fs.mkdirSync(seed); g(b, 'init', '-q', '--bare', '-b', 'main', origin); g(seed, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(seed, 'a.txt'), 'a\n'); g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+    g(b, 'clone', '-q', origin, shared);
+    fs.mkdirSync(path.join(seed, 'docs')); fs.writeFileSync(path.join(seed, '.gitignore'), 'ign.txt\n');
+    fs.writeFileSync(path.join(seed, 'docs', 'same.md'), 'same\n'); fs.writeFileSync(path.join(seed, 'docs', 'diff.md'), 'on main\n'); fs.writeFileSync(path.join(seed, 'ign.txt'), 'x\n');
+    g(seed, 'add', '-A'); g(seed, 'add', '-f', 'ign.txt'); g(seed, 'commit', '-q', '-m', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+    // the shared checkout (behind by one) holds: an identical untracked copy, a different one, and (after .gitignore lands) nothing ignored yet
+    fs.mkdirSync(path.join(shared, 'docs')); fs.writeFileSync(path.join(shared, 'docs', 'same.md'), 'same\n'); fs.writeFileSync(path.join(shared, 'docs', 'diff.md'), 'a stray draft\n');
+    const git = (a) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: shared, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const fsx = { lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } }, readdir: (p) => fs.readdirSync(p) };
+    const facts = collectFacts(shared, { git, fsx });
+    assert.equal(facts.error, undefined, facts.error);
+    assert.deepEqual(facts.collisions.sort(), ['docs/diff.md', 'docs/same.md']);
+    assert.deepEqual(facts.identical, ['docs/same.md'], 'only the byte-identical untracked copy');
+    const v = safeCaseVerdict(facts);
+    assert.equal(v.safe, false); assert.ok(v.reasons.includes('untracked-collision: docs/diff.md'), v.reasons.join(' | '));
+    // the different one goes away (the owner's call): now the identical one is quarantined and the merge goes through
+    fs.rmSync(path.join(shared, 'docs', 'diff.md'));
+    const facts2 = collectFacts(shared, { git, fsx });
+    assert.equal(safeCaseVerdict(facts2).safe, true);
+    assert.deepEqual(safeCaseVerdict(facts2).quarantine, ['docs/same.md']);
+    const dest = path.join(b, 'q', 'STAMP', 'docs', 'same.md');
+    fs.mkdirSync(path.dirname(dest), { recursive: true }); fs.renameSync(path.join(shared, 'docs', 'same.md'), dest);
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'same\n');
+    git(['merge', '--ff-only', '-q', 'origin/main']);
+    assert.equal(git(['rev-parse', 'HEAD']).trim(), git(['rev-parse', 'origin/main']).trim());
+    assert.equal(fs.readFileSync(path.join(shared, 'docs', 'same.md'), 'utf8'), 'same\n', 'main\'s copy is now in place');
+    assert.equal(git(['status', '--porcelain']).trim(), '', 'clean');
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
+});
+
+test('t/1640 REAL git: a file git IGNORES at an incoming path is a collision that is never quarantined', () => {
+  const b = fs.mkdtempSync(path.join(os.tmpdir(), 't1640-'));
+  const empty = path.join(b, 'empty-gitconfig'); fs.writeFileSync(empty, '');
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: empty, GIT_CONFIG_NOSYSTEM: '1' };
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const origin = path.join(b, 'origin.git'); const seed = path.join(b, 'seed'); const shared = path.join(b, 'shared');
+    fs.mkdirSync(seed); g(b, 'init', '-q', '--bare', '-b', 'main', origin); g(seed, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(seed, '.gitignore'), 'ign.txt\n'); fs.writeFileSync(path.join(seed, 'a.txt'), 'a\n'); g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+    g(b, 'clone', '-q', origin, shared);
+    fs.writeFileSync(path.join(seed, 'ign.txt'), 'x\n'); g(seed, 'add', '-f', 'ign.txt'); g(seed, 'commit', '-q', '-m', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+    fs.writeFileSync(path.join(shared, 'ign.txt'), 'x\n');   // byte-identical, but IGNORED in the shared checkout
+    const git = (a) => execFileSync('git', ['-c', 'core.autocrlf=false', ...a], { cwd: shared, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const facts = collectFacts(shared, { git, fsx: { lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } }, readdir: (p) => fs.readdirSync(p) } });
+    assert.deepEqual(facts.collisions, ['ign.txt']);
+    assert.deepEqual(facts.identical, [], 'ignored: not untracked, so never moved');
+    assert.equal(safeCaseVerdict(facts).safe, false);
+  } finally { fs.rmSync(b, { recursive: true, force: true }); }
 });
