@@ -1,13 +1,26 @@
 {
   "version": 1,
-  "_doc": "Alias matching policy for the entity-mention indexer (t/1411, reprocessing phase 0). ONE file read by BOTH runtimes: lib/entities/aliasPolicy.ts and the PowerShell indexer (Add-EmiAliasEntries), so a surface is matched the same way in both. Default is the D1 rule (NFC, lowercase, whitespace-tolerant, word boundaries). A surface listed here, or a single-token surface whose lowercase form is in commonWords, is matched EXACT-CASE instead: only the registry's own spelling counts. A surface in stop is never matched on its own. Evidence for each exactCase entry is corpus-wide counts of case-insensitive versus exact-case hits over the 20,548 summary and fact containers (2026-12-06), not a labelled sample. 'Polis' is in stop (t/1467): all 3 mentions in the 20,150 containers of the 2026-12-06 export are 'Colorado Governor Jared Polis', so the platform entity ent-415 has no true hit; stop matches that exact surface only, a longer surface such as 'Polis platform' still matches.",
+  "_doc": "Alias matching policy for the entity-mention indexer (t/1411, reprocessing phase 0). ONE file read by BOTH runtimes: lib/entities/aliasPolicy.ts and the PowerShell indexer (Add-EmiAliasEntries), so a surface is matched the same way in both. Default is the D1 rule (NFC, lowercase, whitespace-tolerant, word boundaries). A surface listed here, or a single-token surface whose lowercase form is in commonWords, is matched EXACT-CASE instead: only the registry's own spelling counts. A surface in stop is never matched on its own. Evidence for each exactCase entry is corpus-wide counts of case-insensitive versus exact-case hits over the 20,548 summary and fact containers (2026-12-06), not a labelled sample. 'Polis' is in stop (t/1467): all 3 mentions in the 20,150 containers of the 2026-12-06 export are 'Colorado Governor Jared Polis', so the platform entity ent-415 has no true hit; stop matches that exact surface only, a longer surface such as 'Polis platform' still matches. t/1721: maskPatterns lists regexes (case-insensitive, Unicode, the same source in both runtimes) for identifier text, never prose: every match is blanked, same length, with U+0001 before any surface is matched, and the quote is sliced from the ORIGINAL text. Taxonomy node ids (saf-beliefs-039, sit-003) are masked because the alias SAF (Second Amendment Foundation) matched inside them. needsContext lists surfaces whose hit counts only with one of `words` (lowercase substring, case-insensitive) within `window` characters before or after it: C4 is the Colossal Clean Crawled Corpus but also an argument-network claim id (**C4** (Safetyist), Supported by C4) in every debate, so a hit with no dataset word near it is dropped. SAF and C4 are also exactCase (no lowercase saf or c4).",
   "commonWords": ["capital", "nature", "aims", "windows", "raise", "bird", "birds", "waterbirds", "scale", "beams", "gospel"],
   "exactCase": [
     "GPT",
     "Claude",
     "Gemini",
     "Trump",
-    "Scale AI"
+    "Scale AI",
+    "SAF",
+    "C4"
   ],
-  "stop": ["Polis"]
+  "stop": ["Polis"],
+  "maskPatterns": [
+    "(?<![\\p{L}\\p{N}_])(?:acc|saf|skp|cc)-[a-z]+-[0-9]{3,}(?![\\p{L}\\p{N}_])",
+    "(?<![\\p{L}\\p{N}_])sit-[0-9]{3,}(?![\\p{L}\\p{N}_])"
+  ],
+  "needsContext": [
+    {
+      "surface": "C4",
+      "window": 100,
+      "words": ["dataset", "corpus", "corpora", "crawl", "pretraining", "pre-training", "training data", "the pile", "refinedweb", "dolma", "openwebtext", "colossal", "token", "web"]
+    }
+  ]
 }

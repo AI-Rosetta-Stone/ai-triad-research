@@ -57,6 +57,164 @@
       "entities": [{ "id": "ent-415", "name": "Polis", "aliases": ["Polis platform"], "status": "approved" }],
       "text": "Colorado Governor Jared Polis signed it. The Polis platform gathers opinions.",
       "quotes": [{ "ref": "ent-415", "quote": "Polis platform" }]
+    },
+    {
+      "name": "taxonomy node ids are masked: SAF matches the acronym and the full name but not inside saf-beliefs-039, SAF-desires-001 or sit-003 (t/1721)",
+      "entities": [
+        {
+          "id": "ent-161",
+          "name": "Second Amendment Foundation",
+          "aliases": [
+            "SAF"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "Nodes saf-beliefs-039, SAF-desires-001 and sit-003 are cited. The SAF lobbied; a lone saf is lowercase; the Second Amendment Foundation sued.",
+      "quotes": [
+        {
+          "ref": "ent-161",
+          "quote": "SAF"
+        },
+        {
+          "ref": "ent-161",
+          "quote": "Second Amendment Foundation"
+        }
+      ]
+    },
+    {
+      "name": "masking keeps the offsets: a surface after a masked id is quoted from the original text (t/1721)",
+      "entities": [
+        {
+          "id": "ent-3",
+          "name": "Pentagon",
+          "aliases": [],
+          "status": "approved"
+        }
+      ],
+      "text": "See acc-beliefs-001 and then the PENTAGON.",
+      "quotes": [
+        {
+          "ref": "ent-3",
+          "quote": "PENTAGON"
+        }
+      ]
+    },
+    {
+      "name": "a mask needs word boundaries: 'saf-beliefs-039x' and 'xsaf-beliefs-039' are not node ids, so nothing inside them is hidden by the mask (the SAF there is also inside a longer token, so no hit)",
+      "entities": [
+        {
+          "id": "ent-161",
+          "name": "Second Amendment Foundation",
+          "aliases": [
+            "SAF"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "Not an id: xsaf-beliefs-039 and saf-beliefs-039x; but SAF-beliefs is not an id either.",
+      "quotes": [
+        {
+          "ref": "ent-161",
+          "quote": "SAF"
+        }
+      ]
+    },
+    {
+      "name": "C4 as an argument-network claim id has no dataset word near it and is dropped (t/1721, Rosetta Stone's prod debate)",
+      "entities": [
+        {
+          "id": "ent-411",
+          "name": "C4",
+          "aliases": [
+            "Colossal Clean Crawled Corpus"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "Supported by C4 (argument from consequences). **C4** (Safetyist) [empirical]: the claim. <- **C4** rebut via COUNTEREXAMPLE.",
+      "quotes": []
+    },
+    {
+      "name": "C4 the dataset is kept when a context word is near it; lowercase c4 is not matched (exact-case)",
+      "entities": [
+        {
+          "id": "ent-411",
+          "name": "C4",
+          "aliases": [
+            "Colossal Clean Crawled Corpus"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "Models were trained on the C4 dataset and Common Crawl. Our c4 dataset typo is not it.",
+      "quotes": [
+        {
+          "ref": "ent-411",
+          "quote": "C4"
+        }
+      ]
+    },
+    {
+      "name": "the context word must be within 100 characters: one 156 characters away does not count",
+      "entities": [
+        {
+          "id": "ent-411",
+          "name": "C4",
+          "aliases": [
+            "Colossal Clean Crawled Corpus"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "Claim C4 rebuts. lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum lorem ipsum The dataset is large.",
+      "quotes": []
+    },
+    {
+      "name": "a context word before the hit counts, and the full name of the entity still matches on its own",
+      "entities": [
+        {
+          "id": "ent-411",
+          "name": "C4",
+          "aliases": [
+            "Colossal Clean Crawled Corpus"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "On web tokens, C4 leads. The Colossal Clean Crawled Corpus is public.",
+      "quotes": [
+        {
+          "ref": "ent-411",
+          "quote": "C4"
+        },
+        {
+          "ref": "ent-411",
+          "quote": "Colossal Clean Crawled Corpus"
+        }
+      ]
+    },
+    {
+      "name": "an ordinary case-insensitive surface is not matched inside a node id either: 'Desires' hits the word, not saf-desires-001 (t/1721)",
+      "entities": [
+        {
+          "id": "ent-30",
+          "name": "Desires",
+          "aliases": [],
+          "status": "approved"
+        }
+      ],
+      "text": "Node saf-desires-001 lists many desires, and DESIRES drive it.",
+      "quotes": [
+        {
+          "ref": "ent-30",
+          "quote": "desires"
+        },
+        {
+          "ref": "ent-30",
+          "quote": "DESIRES"
+        }
+      ]
     }
   ]
 }

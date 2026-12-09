@@ -24,11 +24,47 @@ export interface AliasPolicy {
   exactCase: string[];
   /** Surfaces never matched on their own. */
   stop: string[];
+  /**
+   * Regex sources (case-insensitive, Unicode) for text that is an identifier, never prose: taxonomy node ids such as
+   * 'saf-beliefs-039'. Every match is blanked (same length, with MASK_CHAR) before any surface is matched, so an alias
+   * cannot match inside one (t/1721: the alias SAF matched 'saf-...'). Optional; absent means none.
+   */
+  maskPatterns?: string[];
+  /**
+   * Surfaces whose hit counts only with a context word near it (t/1721: the entity C4, a dataset, collides with the
+   * argument-network claim id C4). `surface` is the surface as spelled in the registry; a hit counts when any of `words`
+   * (lowercase; substring match, case-insensitive) occurs within `window` characters before or after the hit.
+   */
+  needsContext?: { surface: string; words: string[]; window: number }[];
 }
 
 export type MatchMode = 'insensitive' | 'exact_case' | 'stop';
 
 export const ALIAS_POLICY: AliasPolicy = policyData as AliasPolicy;
+
+/** Replaces each masked span; not a word character and not whitespace, so no alias matches across or into it. */
+export const MASK_CHAR = '';
+
+const maskRegexes = new WeakMap<AliasPolicy, RegExp[]>();
+
+/** The text with every maskPatterns match blanked by MASK_CHAR, same length (offsets are unchanged). */
+export function maskText(text: string, policy: AliasPolicy = ALIAS_POLICY): string {
+  if (!policy.maskPatterns || policy.maskPatterns.length === 0) return text;
+  let res = maskRegexes.get(policy);
+  if (!res) { res = policy.maskPatterns.map((p) => new RegExp(p, 'giu')); maskRegexes.set(policy, res); }
+  let out = text;
+  for (const re of res) out = out.replace(re, (m) => MASK_CHAR.repeat(m.length));
+  return out;
+}
+
+/** True when a hit of `surface` at [offset, offset+length) of `lowerText` has a required context word nearby (or needs none). */
+export function hasRequiredContext(surface: string, lowerText: string, offset: number, length: number, policy: AliasPolicy = ALIAS_POLICY): boolean {
+  const rule = policy.needsContext?.find((r) => r.surface.normalize('NFC') === surface.normalize('NFC'));
+  if (!rule) return true;
+  const from = Math.max(0, offset - rule.window);
+  const around = lowerText.slice(from, Math.min(lowerText.length, offset + length + rule.window));
+  return rule.words.some((w) => around.includes(w));
+}
 
 /** The whitespace set normalizeName collapses (TAB, LF, VT, FF, CR, SPACE, NBSP), as a character class. */
 export const PINNED_WHITESPACE_CLASS = '[\\t\\n\\v\\f\\r \\u00a0]';

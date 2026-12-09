@@ -16,7 +16,7 @@
  */
 
 import { normalizeName } from './nameResolver.js';
-import { ALIAS_POLICY, matchMode, PINNED_WHITESPACE_CLASS, type AliasPolicy, type MatchMode } from './aliasPolicy.js';
+import { ALIAS_POLICY, hasRequiredContext, maskText, matchMode, PINNED_WHITESPACE_CLASS, type AliasPolicy, type MatchMode } from './aliasPolicy.js';
 
 export interface AliasSource {
   id: string;
@@ -69,18 +69,23 @@ export function buildAliasMatchers(entities: readonly AliasSource[], opts: { sta
   return out;
 }
 
-/** Every match of every matcher in the text (NFC), before overlap resolution. */
-export function scanCandidates(text: string, matchers: readonly AliasMatcher[]): AliasHit[] {
+/**
+ * Every match of every matcher in the text (NFC), before overlap resolution. Text the policy masks (node ids) is blanked
+ * first, and a hit of a needsContext surface is dropped unless a context word is near it (both t/1721).
+ */
+export function scanCandidates(text: string, matchers: readonly AliasMatcher[], policy: AliasPolicy = ALIAS_POLICY): AliasHit[] {
   const nfc = text.normalize('NFC');
-  const lower = nfc.toLowerCase();
+  const masked = maskText(nfc, policy);
+  const lower = masked.toLowerCase();
   const sliceable = nfc.length === lower.length; // lowercasing is length-preserving for the Latin corpus
   const hits: AliasHit[] = [];
   for (const m of matchers) {
-    const hay = m.mode === 'insensitive' ? lower : nfc;
+    const hay = m.mode === 'insensitive' ? lower : masked;
     m.regex.lastIndex = 0;
     for (const mt of hay.matchAll(m.regex)) {
       const offset = mt.index ?? 0;
-      hits.push({ ref: m.ref, offset, length: mt[0].length, quote: m.mode === 'exact_case' || !sliceable ? mt[0] : nfc.substr(offset, mt[0].length), surface: m.surface });
+      if (!hasRequiredContext(m.surface, lower, offset, mt[0].length, policy)) continue;
+      hits.push({ ref: m.ref, offset, length: mt[0].length, quote: m.mode === 'insensitive' && !sliceable ? mt[0] : nfc.substr(offset, mt[0].length), surface: m.surface });
     }
   }
   return hits;
@@ -99,6 +104,6 @@ export function resolveOverlaps(hits: readonly AliasHit[]): AliasHit[] {
 }
 
 /** Scan one container text: candidates, then overlap resolution. */
-export function scanAliases(text: string, matchers: readonly AliasMatcher[]): AliasHit[] {
-  return resolveOverlaps(scanCandidates(text, matchers));
+export function scanAliases(text: string, matchers: readonly AliasMatcher[], policy: AliasPolicy = ALIAS_POLICY): AliasHit[] {
+  return resolveOverlaps(scanCandidates(text, matchers, policy));
 }
