@@ -9,6 +9,11 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { isTurnCollapsed, resetTurnCollapse } from './turnCollapse';
+vi.mock('./scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('./scrollWithin')>();
+  return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
+});
+import { scrollWithin } from './scrollWithin';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 
@@ -57,12 +62,11 @@ describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
     const target = document.createElement('div');
     target.id = 'debate-entry-e1';
     document.body.appendChild(target);
-    const scroll = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.mocked(scrollWithin).mockClear();
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; });
     fireEvent.click(screen.getByRole('link', { name: /^Show in transcript: Held-out/ }));
     expect(isTurnCollapsed('d848', turns, 'e1')).toBe(false);
-    expect(scroll).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
     expect(target.classList.contains('syn-flash')).toBe(true);
     target.remove();
   });

@@ -9,6 +9,7 @@ import { getLineageInfo, getAllLineages } from '../../data/lineageLookup';
 import { api } from '@bridge';
 import type { VocabResolution } from '../../utils/vocabularyAnnotations';
 import { POV_COLOR_VAR } from './utils';
+import { scrollWithin } from './scrollWithin';
 import { buildDefLookup, buildDictLookup, splitSenses, type VocabDefLookup, type VocabSense } from './vocabLookups';
 import './VocabularyPanel.css';
 
@@ -256,7 +257,7 @@ function useFocusVocabTerm(
     setOpenKeys(prev => (prev.has(key) ? prev : new Set(prev).add(key)));
     setAnnounce('Showing the Vocabulary view');
     const row = [...(viewRef.current?.querySelectorAll<HTMLElement>('[data-vocab-key]') ?? [])].find(el => el.dataset.vocabKey === key);
-    row?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    scrollWithin(row, { block: 'center' });
     row?.querySelector<HTMLElement>('.vocab-term-toggle')?.focus({ preventScroll: true });
   }, [focusTerm?.nonce]); // runs once per request; the key follows the term
   return announce;
