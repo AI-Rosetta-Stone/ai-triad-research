@@ -12,7 +12,7 @@ import type { Entity } from '@lib/entities/types';
 
 // ExternalLinkRow (via DetailPrimitives) imports the bridge; stub it — no link is
 // clicked here, and flight-recorder must not touch a real recorder.
-vi.mock('@bridge', () => ({ api: { openExternal: vi.fn() } }));
+vi.mock('@bridge', () => ({ api: { openExternal: vi.fn() }, isElectronMode: () => false }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
 import { EntityDetail } from './EntityDetail';
