@@ -178,8 +178,9 @@ function ConvertTo-NormalizedEntityListFields {
         a one-element array, an existing array preserved. $null is guarded FIRST
         (@($null) would emit [null]); direct property assignment avoids single-element
         unrolling. `aliases` (contract-required) is always ensured present; `source_refs`
-        (optional) is normalized only when the field exists. `external_refs`
-        ({label,url}[]) is a different shape and is left untouched.
+        (optional) is normalized only when the field exists. `external_refs` ({label,url}[],
+        optional) gets the same list-shape treatment when present (t/1728); its elements are
+        never touched.
     #>
     [CmdletBinding()]
     param(
@@ -203,6 +204,15 @@ function ConvertTo-NormalizedEntityListFields {
         $refs = $Entity.source_refs
         if ($null -eq $refs)          { $Entity.source_refs = @() }
         elseif ($refs -isnot [array]) { $Entity.source_refs = @($refs) }
+    }
+
+    # external_refs — optional {label,url}[]; normalize only when present (t/1728). Its elements are left
+    # as they are (only the list shape is coerced): Import-Entity reads proposal fields through a
+    # scriptblock that unrolls a one-element array, so a single link arrived as a bare {label,url} object.
+    if ($Entity.PSObject.Properties['external_refs']) {
+        $xrefs = $Entity.external_refs
+        if ($null -eq $xrefs)          { $Entity.external_refs = @() }
+        elseif ($xrefs -isnot [array]) { $Entity.external_refs = [object[]]@($xrefs) }
     }
 }
 
