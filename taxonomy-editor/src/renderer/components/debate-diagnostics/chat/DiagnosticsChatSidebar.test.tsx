@@ -580,4 +580,24 @@ describe('DiagnosticsChatSidebar', () => {
       expect(screen.getByText('Debate Chat')).toBeInTheDocument();
     });
   });
+
+  // t/1680: scrollIntoView / bare focus() scroll every ancestor, shifting the app shell.
+  describe('does not scroll the app shell (t/1680)', () => {
+    it('mount and chip click never call scrollIntoView; every focus() passes preventScroll', async () => {
+      const scrollSpy = vi.fn();
+      window.HTMLElement.prototype.scrollIntoView = scrollSpy;
+      const focusSpy = vi.spyOn(window.HTMLElement.prototype, 'focus');
+      const { container } = render(<DiagnosticsChatSidebar {...defaultProps} debate={makeDebate()} embedded />);
+      const chip = container.querySelector('.diag-chat-suggestion-btn') as HTMLElement;
+      expect(chip).not.toBeNull();
+      await userEvent.click(chip);
+      const textarea = container.querySelector('textarea');
+      await waitFor(() => expect(focusSpy.mock.contexts).toContain(textarea));
+      focusSpy.mock.calls.forEach((call, i) => {
+        if (focusSpy.mock.contexts[i] === textarea) expect(call[0]).toEqual({ preventScroll: true });
+      });
+      expect(scrollSpy).not.toHaveBeenCalled();
+      focusSpy.mockRestore();
+    });
+  });
 });
