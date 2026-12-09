@@ -68,7 +68,7 @@ describe('runRollback (rehearsal on a copy)', () => {
     put('debate-b-glossary.json', JSON.stringify({ ...GLOSS, entries: [GLOSS.entries[3]] })); // entity only: untouched
     put('debate-c.json', '{"not":"a glossary file"}');
     const r = quiet(() => runRollback({ mode: 'apply', debatesDir: dir, backupDir: bk, allowTempBackup: true }, regs));
-    expect(r).toMatchObject({ scanned: 2, files: 1, changes: 3 });
+    expect(r).toMatchObject({ scanned: 3, files: 1, changes: 3 }); // debate-c.json has no glossary key: scanned, left alone
     expect(fs.readFileSync(path.join(bk, 'debate-a-glossary.json'), 'utf8')).toBe(crlf);
     expect(get('debate-a-glossary.json')).toContain('\r\n');
     const after = validateDebateGlossary(JSON.parse(get('debate-a-glossary.json')));
@@ -101,5 +101,62 @@ describe('runRollback (rehearsal on a copy)', () => {
     vi.restoreAllMocks();
     expect(fs.existsSync(path.join(bk, 'debate-a-glossary.json'))).toBe(true);
     expect(fs.existsSync(path.join(bk, 'debate-b-glossary.json'))).toBe(false);
+  });
+
+  // t/1619: the hosted glossaries live INSIDE the debate JSON (community blobs, desktop sessions), not in admin files.
+  describe('a glossary inside a debate document', () => {
+    const docOf = (g: unknown) => JSON.stringify({ id: 'x', title: 'T', transcript: [{ id: 'e0', content: 'keep this' }], glossary: g, community_metadata: { n: 1 } }, null, 2);
+
+    it('rewrites only the glossary key, keeps the other keys and the missing trailing newline, and restore is byte-identical', () => {
+      const raw = docOf(GLOSS);
+      expect(raw.endsWith('\n')).toBe(false);
+      put('debate-x.json', raw);
+      const r = quiet(() => runRollback({ mode: 'apply', debatesDir: dir, backupDir: bk, allowTempBackup: true }, regs));
+      expect(r).toMatchObject({ files: 1, changes: 3, dropped: 1 });
+      const after = JSON.parse(get('debate-x.json'));
+      expect(Object.keys(after)).toEqual(['id', 'title', 'transcript', 'glossary', 'community_metadata']);
+      expect(after.transcript).toEqual([{ id: 'e0', content: 'keep this' }]);
+      expect(after.community_metadata).toEqual({ n: 1 });
+      expect(after.glossary.entries.map((x: { id: string }) => x.id)).toEqual(['g-nist', 'g-vocab', 'g-ent', 'g-old', 'g-text']);
+      expect(after.glossary.entries.some((x: { link?: unknown; kind: string }) => x.kind === 'text' && x.link === undefined)).toBe(true);
+      expect(get('debate-x.json').endsWith('\n')).toBe(false);
+      expect(validateDebateGlossary(after.glossary).ok).toBe(true);
+      quiet(() => runRollback({ mode: 'restore', debatesDir: dir, backupDir: bk }));
+      expect(get('debate-x.json')).toBe(raw);
+    });
+    it('leaves a debate with no glossary, one without non-entity links, and a non-debate-shaped file byte-identical and unsaved', () => {
+      const none = JSON.stringify({ id: 'n', transcript: [] }, null, 2);
+      const entityOnly = docOf({ ...GLOSS, entries: [GLOSS.entries[3]] });
+      put('debate-none.json', none);
+      put('debate-entity.json', entityOnly);
+      const r = quiet(() => runRollback({ mode: 'apply', debatesDir: dir, backupDir: bk, allowTempBackup: true }, regs));
+      expect(r).toMatchObject({ scanned: 2, files: 0, changes: 0 });
+      expect(get('debate-none.json')).toBe(none);
+      expect(get('debate-entity.json')).toBe(entityOnly);
+    });
+    it('dry-run on a debate document writes nothing and reports it', () => {
+      const raw = docOf(GLOSS);
+      put('debate-x.json', raw);
+      expect(quiet(() => runRollback({ mode: 'dry-run', debatesDir: dir }, regs))).toMatchObject({ files: 1, changes: 3 });
+      expect(get('debate-x.json')).toBe(raw);
+    });
+    it('keeps a byte-order mark', () => {
+      put('debate-x.json', `\uFEFF${docOf(GLOSS)}`);
+      quiet(() => runRollback({ mode: 'apply', debatesDir: dir, backupDir: bk, allowTempBackup: true }, regs));
+      expect(get('debate-x.json').charCodeAt(0)).toBe(0xFEFF);
+    });
+  });
+
+  it('keeps the fields the validator does not know (audit stamps, _saveVersion, an entry extra) when it rewrites an admin file', () => {
+    const withExtras = {
+      ...GLOSS, updated_by: 'admin-1', _saveVersion: 7,
+      entries: GLOSS.entries.map((x, i) => (i === 3 ? { ...x, approved_by: 'admin-1', x_audit: 'keep me' } : x)),
+    };
+    put('debate-a-glossary.json', JSON.stringify(withExtras, null, 2));
+    quiet(() => runRollback({ mode: 'apply', debatesDir: dir, backupDir: bk, allowTempBackup: true }, regs));
+    const after = JSON.parse(get('debate-a-glossary.json'));
+    expect(after.updated_by).toBe('admin-1');
+    expect(after._saveVersion).toBe(7);
+    expect(after.entries.find((x: { id: string }) => x.id === 'g-ent')).toMatchObject({ approved_by: 'admin-1', x_audit: 'keep me' });
   });
 });
