@@ -7,6 +7,7 @@ Today the outline lists Synthesis, Opening statements, each Cross-examination wi
 
 - One outline item is **current**: the last section whose top is at or above a **reading line**, 25 % down from the top of the transcript scroller. A section is the span from its heading to the next outline item's heading.
 - At the very top (nothing above the line yet) the first item is current; at the very bottom of the scroller the **last** item is current, so Terms can become current even when its heading never reaches the line.
+- **A section is its span on the page** (clarified 2026-12-09, DebateWorkspace 2): fact checks are listed together at the end of the outline but sit between turns on the page, so Fact Check 1 is current while the reader is at it, mid-debate, with Fact Check marked as its group. At the bottom, the current item is the **lowest anchor on the page**, which is Terms whenever Terms exists. Clicking a group (Cross-Examination) marks it current at once and then Round 1 when the jump settles, without flickering through other items.
 - The current item is the **most specific** one: inside Cross-examination, `Round 2` is current, not `Cross-examination`. The group heading above a current child gets a quieter cue (§2), so the reader sees both where they are and which group it is in.
 - No section gets a model call or a scan of text: sections are the DOM anchors the outline already jumps to, observed with an `IntersectionObserver` (or a throttled scroll handler) on the transcript scroller only, never the page.
 
