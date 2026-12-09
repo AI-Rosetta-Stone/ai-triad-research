@@ -819,3 +819,21 @@ test('t/1673: the runner passes the resolved owner\'s reason and fallback throug
     assert.ok(s.pings.every((p) => / Why this owner: FALLBACK: no owner found: test\./.test(p.body)), JSON.stringify(s.pings.map((p) => p.body)));
   } finally { t.done(); }
 });
+
+test('t/1673: decideActions tags a fallback pair with one shared group and a lone owner ping with none; a pair that fits EXACTLY goes together', async () => {
+  const fb = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: LEAD, why: 'no owner found: test', fallback: true } });
+  const pair = approvedPings(decide([fb], EMPTY(), T6196, { actClasses: ACT_ALL }));
+  assert.equal(pair.length, 2);
+  assert.ok(pair[0].group && pair[0].group === pair[1].group, 'both members share a group id');
+  assert.match(pair[0].group, /^6196@[0-9a-f]{9}:ready$/);
+  const one = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196, { owner: { to: 'owner-id', why: 'train owner', fallback: false } });
+  const lone = approvedPings(decide([one], EMPTY(), T6196, { actClasses: ACT_ALL }));
+  assert.equal(lone.length, 1); assert.equal(lone[0].group, undefined, 'a lone ping is not grouped');
+  // through the valve: the same pair, straight from decideActions, is kept whole
+  const singles = [1, 2, 3].map((i) => ({ pr: 100 + i, action: 'ping' }));
+  const exact = applyValve([...singles, ...pair], EMPTY(), Date.parse('2026-12-07T10:00:00Z'));
+  assert.equal(exact.run.length, 5, 'three singles and a pair fill the 5 slots EXACTLY: the pair goes');
+  const over = applyValve([...singles, { pr: 104, action: 'ping' }, ...pair], EMPTY(), Date.parse('2026-12-07T10:00:00Z'));
+  assert.deepEqual(over.run.map((a) => a.pr), [101, 102, 103, 104], 'one slot short: the pair stays together, so neither goes');
+  assert.equal(over.dropped.length, 2);
+});
