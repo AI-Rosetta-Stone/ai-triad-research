@@ -164,7 +164,7 @@ function Deploy-TaxEditorRelease {
 
         # t/1727: how old the Tech Lead's go comment (the one -Go names) may be at dispatch; older is refused. There is no switch to skip the check.
         [Parameter(ParameterSetName = 'Release')]
-        [ValidateRange(0.01, 168)]
+        [ValidateRange(0.01, 24)]
         [double]$GoMaxAgeHours = 24,
 
         [Parameter(ParameterSetName = 'Release')]
