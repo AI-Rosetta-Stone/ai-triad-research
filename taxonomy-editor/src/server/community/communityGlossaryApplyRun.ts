@@ -87,15 +87,19 @@ export function accountNameOf(accountUrl: string): string {
   try { return new URL(accountUrl).hostname.split('.')[0].toLowerCase(); } catch { log.server.warn('glossary apply: --account-url is not a URL'); return ''; }
 }
 
-/** apply and rollback write prod blobs: the operator must retype the account they mean (--confirm), so a pasted URL alone cannot do it. */
-export function assertConfirmed(accountUrl: string, confirm: string | undefined): void {
+/**
+ * apply and rollback write prod blobs: the operator must retype BOTH the account and the community container they mean, as
+ * `--confirm <account>/<container>`. The account alone is not enough: staging and prod share one (DeployAzure, t/1607), so a wrong
+ * --community-container would still pass an account-only confirm. `container` is the one the run will actually write to.
+ */
+export function assertConfirmed(accountUrl: string, container: string, confirm: string | undefined): void {
   const name = accountNameOf(accountUrl);
-  if (name !== '' && confirm?.trim().toLowerCase() === name) return;
+  if (name !== '' && container !== '' && confirm?.trim().toLowerCase() === `${name}/${container.toLowerCase()}`) return;
   throw new ActionableError({
-    goal: 'Confirm the storage account for a glossary apply or rollback',
-    problem: '--confirm is missing or does not match the account in --account-url; apply and rollback write production blobs',
+    goal: 'Confirm the storage account and container for a glossary apply or rollback',
+    problem: '--confirm is missing or is not <account>/<community container> for the --account-url and --community-container of this run; apply and rollback write production blobs',
     location: LOCATION,
-    nextSteps: ['Re-run with --confirm <the storage account name from --account-url>, after checking it is the environment you have the go for'],
+    nextSteps: ['Re-run with --confirm <storage account>/<community container> (the container defaults to "community"), after checking it is the environment you have the go for'],
   });
 }
 
@@ -131,8 +135,11 @@ export function assertKnownArgs(argv: string[]): void {
     location: LOCATION,
     nextSteps: [`Allowed for ${argv[2]}: ${[...known.value.map(f => `--${f} <value>`), ...known.bool.map(f => `--${f}`)].join(', ')}`],
   }); };
+  const seen = new Set<string>();
   for (let i = 3; i < argv.length; i++) {
     const t = argv[i];
+    if (seen.has(t)) bad(t); // a repeated flag is ambiguous (the first one wins when read)
+    seen.add(t);
     if (known.bool.some(f => t === `--${f}`)) continue;
     if (known.value.some(f => t === `--${f}`)) {
       if (i + 1 >= argv.length || argv[i + 1].startsWith('--')) bad(t);

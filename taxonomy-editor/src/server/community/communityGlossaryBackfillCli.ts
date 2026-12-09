@@ -11,7 +11,7 @@
  * D and the results file must be OUTSIDE every git repo (refused otherwise) and not temp (apply refuses); stdout is counts and
  * community ids only; exit code 2 when an apply stopped early, a written item is not shown by the public read (publicUnverified > 0),
  * or a rollback left an item unrestored. A rollback item skipped_changed_since or skipped_missing was NOT restored but exits 0: read the id list.
- * Both modes need --confirm <storage account name> matching --account-url; apply refuses a prior dir that already holds apply-records.json, *.prior.json or *.preread.json (use a new empty one per apply).
+ * Both modes need --confirm <storage account>/<community container> matching --account-url and --community-container (default "community"); apply refuses a prior dir that already holds apply-records.json, *.prior.json or *.preread.json (use a new empty one per apply).
  * Unknown arguments are refused (a misspelled --dry-run must not run a real apply).
  *
  *   cd taxonomy-editor
@@ -78,14 +78,15 @@ async function main(): Promise<void> {
     });
   }
   assertKnownArgs(process.argv); // before any storage client exists
+  const communityContainer = arg('community-container') ?? 'community'; // one value for the backend AND the --confirm check
   const backend = new AzureBlobBackend({
     accountUrl: need('account-url'),
     userContentContainer: arg('user-content-container') ?? userContentContainer(), // never read here; the helper keeps the prod name in one place (t/4733)
-    communityContainer: arg('community-container') ?? 'community',
+    communityContainer,
   });
   if (mode === 'apply' || mode === 'rollback') {
     // WRITES prod blobs unless --dry-run: run only on the PI's and the Tech Lead's go for that environment.
-    assertConfirmed(need('account-url'), arg('confirm'));
+    assertConfirmed(need('account-url'), communityContainer, arg('confirm'));
     const summary = mode === 'apply'
       ? await runApply(backend, { applyFile: need('apply-file'), priorDir: need('prior-dir'), dryRun: process.argv.includes('--dry-run') })
       : await runRollback(backend, { resultsFile: need('results'), priorDir: need('prior-dir'), dryRun: process.argv.includes('--dry-run') });
