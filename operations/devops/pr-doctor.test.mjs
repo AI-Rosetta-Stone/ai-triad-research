@@ -704,6 +704,7 @@ test('t/1611#2: Security approves at T, Quality comments "holding" at T+10 min a
   assert.equal(pings(withFacts([approval], [comment(10, 'Quality: holding, do not enqueue yet')])), 0, 'the fixture: a reviewer comment 10 min after the approval');
   assert.equal(pings(withFacts([approval], [comment(-10, 'Quality: holding')])), 2, 'a comment OLDER than the approval does not cancel');
   assert.equal(pings(withFacts([approval], [comment(0, 'Quality: holding')])), 2, 'a comment at the same instant is not newer');
+  assert.equal(pings(withFacts([approval], [comment(10, 'pushed the fix', 'the-author')])), 2, 'the sweep passes the PR author through: the author\'s own newer comment does not contest');
   assert.equal(pings(withFacts([approval], [comment(-30, 'old', APP, { updatedAt: at(10) })])), 0, 'an EDITED comment counts at its edit time');
   const r = decide([withFacts([approval], [comment(10, 'holding')])], EMPTY(), T6196, { actClasses: ACT_ALL });
   assert.ok(r.skipped.some((x) => /contested after the approval \(comment by ai-triad-reviewer/.test(x.reason)), JSON.stringify(r.skipped));
