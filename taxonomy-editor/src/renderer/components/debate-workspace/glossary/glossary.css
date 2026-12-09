@@ -146,6 +146,8 @@
 /* t/1660: a term that wraps stays left-aligned and flush (the trigger is a button, which centres its text). */
 .terms-name .glossary-term-trigger { text-align: left; max-width: 100%; }
 .terms-where { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 0.3em; }
+/* t/1660: the <wbr> between items is only for the block layout at 390; as a flex item it would add a gap per item (Quality). */
+.terms-where wbr { display: none; }
 .glossary-turn-btn { padding: 0; }
 .glossary-turn-item { white-space: nowrap; }
 
@@ -157,6 +159,7 @@
   .terms-first, .terms-count { display: flex; align-items: center; }
   /* Where stays a block (Design p/14#426): the links and their commas are inline text, so a comma rides the link before it. */
   .terms-where { display: block; }
+  .terms-where wbr { display: inline; }
   .terms-section .glossary-turn-btn { text-align: left; justify-content: flex-start; padding-left: 0; }
   /* The comma rides the link before it (t/1602): no 44px-wide box between the number and its comma. The 44px height stays. */
   .terms-section .terms-where .glossary-turn-btn { min-width: 0; }
