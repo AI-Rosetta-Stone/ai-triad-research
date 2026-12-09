@@ -770,7 +770,22 @@ export function getConfigState(): ConfigState {
  * and the errors are returned for the admin UI (spec §4.4). On success the cache
  * is force-reloaded so the new values take effect immediately.
  */
-export function writeConfig(incoming: unknown, updatedBy: string): { ok: boolean; errors: string[] } {
+export interface WriteConfigResult { ok: boolean; errors: string[]; conflict?: { lastModified: string | null } }
+
+/**
+ * t/1710 compare-and-set: when the caller passed expectedLastModified (the lastModified GET returned, or null for "no file yet")
+ * and the file has moved, nothing is written. The check and the write are one synchronous run, so no other request in this
+ * process can land between them. undefined = no check (today's behaviour).
+ */
+function staleWrite(expected: string | null | undefined): { lastModified: string | null } | null {
+  if (expected === undefined) return null;
+  const current = getConfigState().lastModified;
+  return current === expected ? null : { lastModified: current };
+}
+
+export function writeConfig(incoming: unknown, updatedBy: string, opts: { expectedLastModified?: string | null } = {}): WriteConfigResult {
+  const conflict = staleWrite(opts.expectedLastModified);
+  if (conflict) return { ok: false, errors: ['config changed since it was read; reload and retry'], conflict };
   const base = getConfig(); // partial PUT bodies merge over the live config, not defaults
   const { config, errors } = validateAndMerge(incoming, base);
   if (errors.length > 0) return { ok: false, errors };
