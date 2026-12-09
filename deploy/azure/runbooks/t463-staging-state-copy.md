@@ -127,7 +127,7 @@ Privileged Reader grant (created 2026-11-24T01:01:03Z), both named below.
 
 ## Step 5: end the pause (window ends) — ONLY after the new mount is serving and verified (TL p/9#362 (3))
 - Order is fixed and cannot be reversed: the staging app must mount the NEW share (the separate mount change,
-  in main.bicep, deployed on the next prod deploy with its own PI go) and be verified serving from it, BEFORE
+  in main.bicep, deployed on the next prod deploy with its own go: the TL's ticket comment, D-92) and be verified serving from it, BEFORE
   staging scales back up. Scaling up earlier would serve writes from the OLD mount.
 - Check: the serving revision mounts staitriadstg19's taxonomy-data-staging, a staging write lands on that share,
   and the shared-data volume is the approved mount. Record the time. Window end and total pause (under two hours)
@@ -161,4 +161,4 @@ destination. So at any stop, the state is defined as follows and is never left u
 ## Open items for the PI (must be settled before the go)
 1. The pause method (approved deploy path, not ad-hoc).
 2. Whether azcopy accepts Entra auth for this Azure Files share (dry run).
-3. The order of the mount change (prod deploy, separate PI go) relative to the pause end.
+3. The order of the mount change (prod deploy, separate go: the TL's ticket comment, D-92) relative to the pause end.

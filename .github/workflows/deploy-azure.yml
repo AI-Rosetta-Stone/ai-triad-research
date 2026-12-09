@@ -204,7 +204,7 @@ jobs:
           # the old "Verify container image exists" step).
           #
           # SECURITY — M14 (.orca/docs/security-analysis-2026-08-12.md), BOTH halves, because this sink is
-          # in preflight BEFORE the production approval gate with workflow-level id-token: write:
+          # in preflight BEFORE the deploy job (and, if the `production` environment ever regains required reviewers, before its approval gate) with workflow-level id-token: write:
           #   (a) env-indirection — $INPUT_SHA is read from env, NEVER interpolated into the script text,
           #       so an Actions-expression payload in `inputs.sha` cannot inject.
           #   (b) allowlist — reject anything but a hex commit SHA up front (below). `sha` REPLACES

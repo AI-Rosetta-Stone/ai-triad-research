@@ -57,7 +57,7 @@ If this release touches the **serialize path specifically** — the synthetic-em
      -f sha=<full-40-hex-commit-sha> \
      -f go_ref='t/N#M <the ticket comment that records the go> <full-40-hex-sha>'
    ```
-   `sha` is the SAME sha passed to Invoke-ContainerBuild.ps1 in Step 2, and production needs the FULL sha (t/949). `go_ref` is REQUIRED for production: the preflight refuses an empty or non-matching one. By hand, `go_ref` is the ticket comment that records the PI's go, then the full sha: for example `t/946#9 go sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83`. `Deploy-TaxEditorRelease -Go` checks the same rule and sends it for you.
+   `sha` is the SAME sha passed to Invoke-ContainerBuild.ps1 in Step 2, and production needs the FULL sha (t/949). `go_ref` is REQUIRED for production: the preflight refuses an empty or non-matching one. By hand, `go_ref` is the ticket comment that records the go, then the full sha: for example `t/946#9 go sha 8545f57e53d1ec49e731accf0f51d6abb0ee4a83`. Since D-92 (PI, 2026-12-09, t/1703) the per-release go is the Tech Lead's ticket comment (`t/N#M <sha>`, approved by `TL (PI delegation D-92)`), and the `production` GitHub environment has no required reviewers, so the deploy job no longer waits for a click; every automated gate (staging smoke, persona matrix, what-ifs, serialize canary, preflight, automatic rollback) is unchanged. If someone re-adds required reviewers, the deploy job again waits for approval and the release tool's approval-wait handling (t/1549) applies. `Deploy-TaxEditorRelease -Go` checks the same rule and sends it for you.
 
 2. Monitor the deploy:
    ```bash
