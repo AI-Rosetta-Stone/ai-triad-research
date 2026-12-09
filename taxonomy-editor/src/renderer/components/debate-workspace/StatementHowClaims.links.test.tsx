@@ -12,10 +12,10 @@ import { StatementHowLayout } from './StatementHowLayout';
 import { buildStatementHow } from './statementHow';
 import { goToClaimLabel } from './StatementHowClaims';
 import { goToClaim, CLAIM_FLASH_CLASS } from './claimJump';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 // t/1662: the jump scrolls through scrollWithin.
-vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
+vi.mock('../../utils/scrollWithin', () => ({ scrollWithin: vi.fn() }));
 import { setTurnCollapsed } from './turnCollapse';
 
 function node(id: string, source: string, text: string) {

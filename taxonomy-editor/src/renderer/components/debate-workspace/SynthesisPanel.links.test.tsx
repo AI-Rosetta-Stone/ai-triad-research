@@ -9,11 +9,11 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { isTurnCollapsed, resetTurnCollapse } from './turnCollapse';
-vi.mock('./scrollWithin', async (orig) => {
-  const actual = await orig<typeof import('./scrollWithin')>();
+vi.mock('../../utils/scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 

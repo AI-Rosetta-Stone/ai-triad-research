@@ -14,7 +14,7 @@ import { useWhyCamps, type WhyState } from './whyGrounding';
 import { readCollapsed, writeCollapsed } from './synthesisStorage';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 const TOP_ID = 'synthesis-v2-top';
 

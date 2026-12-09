@@ -14,7 +14,7 @@ import remarkGfm from 'remark-gfm';
 import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { remarkLinkifyRefs } from '../shared/refLinkifyPlugin';
 import { fixMarkdownLinks } from './utils';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import './StatementCard.css';

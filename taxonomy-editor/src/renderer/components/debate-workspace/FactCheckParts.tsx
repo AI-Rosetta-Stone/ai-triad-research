@@ -8,7 +8,7 @@ import type { ReactNode } from 'react';
 import type { FactDiscrepancy } from '@lib/debate/types';
 import { pillTextOf, quotedClaim, sourceLinksOf, type SourceLink } from './factCheckView';
 import './FactCheckCard.css';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 import { statementTitle, goToTitle } from './StatementLabel';
 
 export interface FactCheckTarget {

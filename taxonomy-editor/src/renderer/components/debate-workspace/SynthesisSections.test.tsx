@@ -9,11 +9,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ConcludingSections, splitByHeadings, extractCampChips } from './SynthesisSections';
-vi.mock('./scrollWithin', async (orig) => {
-  const actual = await orig<typeof import('./scrollWithin')>();
+vi.mock('../../utils/scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 vi.mock('react-markdown', () => ({ default: ({ children }: { children: string }) => <>{children}</> }));
 

@@ -14,7 +14,7 @@ import { useTermsRows } from './TermsRowsContext';
 import { FILTER_AFTER, GROUP_AFTER, GROUP_HELP, GROUP_SHOWN, filterRows, groupRows, type TermRow } from './termsSection';
 import { GroupHelp } from './GroupHelp';
 import './glossary.css';
-import { scrollWithin } from '../scrollWithin';
+import { scrollWithin } from '../../../utils/scrollWithin';
 
 export const TERMS_SECTION_ID = 'debate-terms-section';
 

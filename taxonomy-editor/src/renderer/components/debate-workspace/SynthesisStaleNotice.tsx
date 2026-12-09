@@ -12,7 +12,7 @@ import { useAnonReadOnly, ANON_READ_ONLY_LINE } from './anonReadOnly';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TranscriptEntry } from '@lib/debate/types';
 import './SynthesisStaleNotice.css';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 export const SYNTHESIS_HEADING_ATTR = 'data-syn-title';
 

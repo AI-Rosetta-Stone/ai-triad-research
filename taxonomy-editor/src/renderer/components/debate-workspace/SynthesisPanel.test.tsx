@@ -11,11 +11,11 @@ import { SynthesisPanelView, collapsedSummary, type PanelFind } from './Synthesi
 import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
-vi.mock('./scrollWithin', async (orig) => {
-  const actual = await orig<typeof import('./scrollWithin')>();
+vi.mock('../../utils/scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
 });
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin } from '../../utils/scrollWithin';
 
 const ARGUMENT_MAP = [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }];
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];

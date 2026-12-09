@@ -6,7 +6,7 @@ import { findingOf, type FactCheckFindingFields } from './factCheckView';
 import { useTermsRows } from './glossary/TermsRowsContext';
 import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
-import { scrollWithin, scrollerOf, targetScrollTop } from './scrollWithin';
+import { scrollWithin, scrollerOf, targetScrollTop } from '../../utils/scrollWithin';
 import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
 
 /**
