@@ -429,3 +429,36 @@ describe('synthesis card wording (t/1759, PI request t/1757)', () => {
     expect(document.querySelector('[data-dispute="D1"]')?.textContent).toContain('D1');
   });
 });
+
+describe('the settle box as BDI sentences (t/1759, settleByLayer from t/1758)', () => {
+  const rowsOf = () => [...document.querySelectorAll('.syn-settle li')].map(li => { const c = li.cloneNode(true) as HTMLElement; c.querySelectorAll('[role="tooltip"]').forEach(t => t.remove()); return c.textContent?.replace(/\s+/g, ' ').trim(); });
+  it('one sentence per layer: singular for one dispute, plural for several, the layer in bold, no heading, chip or arrow', () => {
+    const s = synthesis({
+      areas_of_disagreement: [
+        { point: 'Does it work?', type: 'EMPIRICAL', bdi_layer: 'belief', positions: [] },
+        { point: 'Is it fair?', type: 'VALUES', positions: [] },
+        { point: 'Is it safe?', type: 'EMPIRICAL', positions: [] },
+      ],
+    });
+    const { container } = mount(s);
+    expect(rowsOf()).toEqual([
+      '(D1, D3) are disputes about beliefs which can be resolved via new evidence',
+      '(D2) is a dispute about desires which can be resolved via a judgment call',
+    ]);
+    expect([...container.querySelectorAll('.syn-settle strong')].map(b => b.textContent)).toEqual(['beliefs', 'desires']);
+    expect(screen.queryByText('What it takes to settle them')).toBeNull();
+    expect(container.querySelector('.syn-settle .syn-type-chip')).toBeNull();
+    expect(container.querySelector('.syn-settle')?.textContent).not.toContain('→');
+  });
+  it('the dispute ids in a sentence are links that jump to the dispute', () => {
+    mount();
+    vi.mocked(scrollWithin).mockClear();
+    const link = within(document.querySelector('.syn-settle') as HTMLElement).getByRole('link', { name: 'D2' });
+    fireEvent.click(link);
+    expect(document.activeElement?.id).toBe('syn-dispute-D2');
+  });
+  it('shows no settle box when no dispute has a layer or type', () => {
+    const { container } = mount(synthesis({ areas_of_disagreement: [{ point: 'Odd?', positions: [] }] }));
+    expect(container.querySelector('.syn-settle')).toBeNull();
+  });
+});

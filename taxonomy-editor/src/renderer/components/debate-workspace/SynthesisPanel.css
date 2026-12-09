@@ -80,7 +80,6 @@
 .syn-legend-item { display: inline-flex; align-items: center; gap: 6px; }
 .syn-legend-swatch { width: 14px; height: 14px; border-radius: 3px; }
 
-.syn-settle-h { margin: 0 0 var(--sp-1); font-size: var(--text-sm); font-weight: 600; }
 .syn-settle li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); font-size: var(--text-sm); padding: 2px 0; }
 .syn-settle-ids { color: var(--text-secondary); }
 

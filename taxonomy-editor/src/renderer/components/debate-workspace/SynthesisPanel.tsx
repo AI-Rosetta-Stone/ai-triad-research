@@ -444,12 +444,13 @@ function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: b
       {!collapsed && bl.decisiveCrux && <p className="syn-crux-line"><strong>Decisive crux.</strong> <Hl k="crux" text={bl.decisiveCrux} /></p>}
       {!collapsed && view.strip && <h4 className="syn-disputes-label">Disputes</h4>}
       {!collapsed && view.strip && <OutcomeStrip strip={view.strip} />}
-      {!collapsed && bl.settle.length > 0 && (
+      {!collapsed && bl.settleByLayer.length > 0 && (
         <div className="syn-settle">
-          <h4 className="syn-settle-h">What it takes to settle them</h4>
           <ul>
-            {bl.settle.map(r => (
-              <li key={r.key}><span className="syn-type-chip">{r.type}</span> <span aria-hidden="true">→</span> {r.action} <span className="syn-settle-ids">(<WithDisputeRefs text={r.ids.join(', ')} />)</span></li>
+            {bl.settleByLayer.map(r => (
+              <li key={r.layer}>
+                <span>(<WithDisputeRefs text={r.ids.join(', ')} />) {r.ids.length === 1 ? 'is a dispute' : 'are disputes'} about <strong>{r.layer}</strong> which can be resolved via {r.resolution}</span>
+              </li>
             ))}
           </ul>
         </div>
