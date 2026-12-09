@@ -20,6 +20,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     python3 make g++
 
 RUN npm install -g pnpm@11.20.0
+# t/1677: the container runs CPU inference (the CPU binaries ship in the package); skip onnxruntime-node's install-time fetch of the optional CUDA package from nuget, so a nuget blip cannot fail the build.
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 
 # Copy dependency manifests first (Docker layer caching)
 # pnpm-workspace.yaml + root pnpm-lock.yaml establish the workspace root at /build so
@@ -140,6 +142,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     python3 make g++
 
 RUN npm install -g pnpm@11.20.0
+# t/1677: the container runs CPU inference (the CPU binaries ship in the package); skip onnxruntime-node's install-time fetch of the optional CUDA package from nuget, so a nuget blip cannot fail the build.
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 
 WORKDIR /deps
 COPY taxonomy-editor/package.json taxonomy-editor/pnpm-lock.yaml ./
