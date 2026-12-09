@@ -2,7 +2,7 @@
 .why-tab { display: block; }
 .why-intro { margin: 0 0 var(--sp-3); font-size: var(--text-sm); color: var(--text-secondary); }
 .why-note { margin: var(--sp-3) 0; font-size: var(--text-sm); color: var(--text-secondary); }
-.why-camp-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; }
+.debate-mode-group.why-camp-tabs { max-width: 100%; overflow-x: auto; flex-wrap: nowrap; } /* one control that scrolls sideways at 390, never wrapping onto two lines (§5); the .debate-mode-group rule wraps */
 .why-camp-tab { white-space: nowrap; flex: 0 0 auto; }
 .why-dot-accelerationist { background: var(--color-acc); }
 .why-dot-safetyist { background: var(--color-saf); }

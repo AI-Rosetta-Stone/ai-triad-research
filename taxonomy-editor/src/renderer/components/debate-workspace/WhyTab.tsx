@@ -42,8 +42,8 @@ function NodeRow({ node, camp, open, onToggle, debateId, showLabels }: {
         <span className="why-node-count">{n} {n === 1 ? 'reference' : 'references'}</span>
       </button>
       <ul id={bodyId} className="why-refs" hidden={!open} aria-label={`${node.id} in ${camp} statements`}>
-        {node.refs.map(r => (
-          <li key={`${r.entryId}`} className="why-ref">
+        {node.refs.map((r, i) => (
+          <li key={`${r.entryId}-${i}`} className="why-ref">
             <button type="button" className="glossary-link why-ref-link" aria-label={`Go to statement ${turnLabel(r.index)}`} onClick={() => landOnStatement(debateId, r.entryId)}>{turnLabel(r.index)}</button>
             <span className="why-ref-text">{r.relevance}</span>
           </li>

@@ -231,3 +231,79 @@ describe('the Why tab', () => {
     await waitFor(() => expect(loadTaxonomyFile).toHaveBeenCalledTimes(8)); // the failed read was not kept
   });
 });
+
+describe('survivors pinned (t/1683, Quality on #6438)', () => {
+  const ready = async () => { await waitFor(() => expect(whyTab().getAttribute('aria-label')).toBe('Why (6)')); fireEvent.click(whyTab()); };
+  it('the S link reads S5 as visible text, not only in its name (a raw index would read 4)', async () => {
+    mount(); await ready();
+    fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
+    const row = screen.getByText('saf-desires-026').closest('li') as HTMLElement;
+    fireEvent.click(within(row).getByRole('button', { name: /saf-desires-026/ }));
+    expect(within(row).getAllByRole('button', { name: /^Go to statement/ }).map(b => b.textContent)).toEqual(['S2', 'S5']);
+  });
+  it('open rows are per camp: opening a shared node in one camp leaves it closed in another', async () => {
+    mount(); await ready();
+    fireEvent.click(screen.getByText('sit-026').closest('button') as HTMLElement); // Accelerationist
+    fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
+    expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(screen.getByRole('tab', { name: /^Accelerationist/ }));
+    expect(screen.getByText('sit-026').closest('button')).toHaveAttribute('aria-expanded', 'true');
+  });
+  it('sits right after Strongest arguments when the synthesis has them', async () => {
+    const withArgs = buildSynthesisView({
+      synthesis: { topic_resolution: { restated_question: 'Q?', where_it_landed: 'L.', what_would_resolve_it: 'D.' }, areas_of_agreement: [{ point: 'agree', povers: ['skeptic'] }], areas_of_disagreement: [], preferences: [], cruxes: [{ question: 'A crux?', type: 'EMPIRICAL' }], unresolved_questions: [] },
+      debaters: ['accelerationist', 'safetyist', 'skeptic'],
+      argumentNetwork: {
+        nodes: [{ id: 'A1', text: 'Claim one', speaker: 'accelerationist', source_entry_id: 'e0', computed_strength: 0.9 }, { id: 'S1', text: 'Claim two', speaker: 'safetyist', source_entry_id: 'e1', computed_strength: 0.8 }],
+        edges: [{ source: 'S1', target: 'A1', type: 'attacks' }],
+      } as never,
+    });
+    render(<SynthesisPanelView debateId="d1" view={withArgs} transcript={transcript} />);
+    await waitFor(() => expect(whyTab().getAttribute('aria-label')).toBe('Why (6)'));
+    expect(tabNames()).toEqual(['common-ground', 'strongest-arguments', 'why', 'cruxes']);
+  });
+  it('has no sub-tab for a camp with no nodes, and none for the moderator', async () => {
+    const only = [entry('e0', 'skeptic', [['skp-beliefs-035', 'r']]), entry('e1', 'system', [['saf-beliefs-777', 'm']])];
+    mount(only);
+    await waitFor(() => expect(whyTab().getAttribute('aria-label')).toBe('Why (1)'));
+    fireEvent.click(whyTab());
+    expect(within(screen.getByRole('tablist', { name: 'Why by camp' })).getAllByRole('tab').map(t => t.textContent)).toEqual(['Skeptic (1)']);
+  });
+  it('says 1 reference in the singular, and shows no chip for an untested node', async () => {
+    mount(); await ready();
+    fireEvent.click(screen.getByRole('tab', { name: /^Skeptic/ }));
+    const untested = screen.getByText('skp-intentions-107').closest('li') as HTMLElement;
+    expect(within(untested).getByText('1 reference')).toBeTruthy();
+    expect(untested.querySelector('.why-tier')).toBeNull();
+  });
+  it('shows no chip and no label before the taxonomy has loaded (the loading panel)', () => {
+    loadTaxonomyFile.mockImplementation(() => new Promise(() => {}));
+    mount();
+    fireEvent.click(whyTab());
+    expect(document.querySelector('.why-tier')).toBeNull();
+    expect(document.querySelector('.why-node')).toBeNull();
+  });
+  it('logs the unknown-node WARN once per id even when two camps cite it', async () => {
+    const t = [entry('e0', 'accelerationist', [['cc-x-001', 'a']]), entry('e1', 'safetyist', [['cc-x-001', 'b']])];
+    mount(t);
+    await waitFor(() => expect(whyTab().getAttribute('aria-label')).toBe('Why (1)'));
+    const warns = record.mock.calls.filter(c => c[0].level === 'warn' && /cc-x-001/.test(c[0].message));
+    expect(warns).toHaveLength(1);
+  });
+  it('a statement that cites one node twice lists two references with no duplicate keys', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mount([entry('e0', 'skeptic', [['skp-beliefs-035', 'first'], ['skp-beliefs-035', 'second']])]);
+    await waitFor(() => expect(whyTab().getAttribute('aria-label')).toBe('Why (1)'));
+    fireEvent.click(whyTab());
+    fireEvent.click(screen.getByText('skp-beliefs-035').closest('button') as HTMLElement);
+    expect(screen.getByText('2 references')).toBeTruthy();
+    expect(screen.getByText('first')).toBeTruthy(); expect(screen.getByText('second')).toBeTruthy();
+    expect(errors.mock.calls.some(c => /same key|unique "key"/.test(String(c[0])))).toBe(false);
+    errors.mockRestore();
+  });
+  it('the camp sub-tabs scroll sideways at 390 instead of wrapping (CSS pin)', async () => {
+    const { readFileSync } = await import('node:fs'); const { resolve } = await import('node:path');
+    const css = readFileSync(resolve(__dirname, 'WhyTab.css'), 'utf8');
+    expect(css).toMatch(/\.debate-mode-group\.why-camp-tabs \{[^}]*overflow-x: auto; flex-wrap: nowrap/);
+  });
+});
