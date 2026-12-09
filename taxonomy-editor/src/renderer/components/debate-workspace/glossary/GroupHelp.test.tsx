@@ -54,6 +54,14 @@ describe('GroupHelp', () => {
     expect(document.activeElement).toBe(btn);
     expect(outer).toBe(0);
   });
+  it('Escape while the popover is closed is not swallowed', () => {
+    mount();
+    const btn = screen.getByRole('button', { name: 'About Coined terms' });
+    let outer = 0; const on = () => { outer++; }; document.addEventListener('keydown', on);
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    document.removeEventListener('keydown', on);
+    expect(outer).toBe(1);
+  });
   it('a click outside closes it; one inside it does not', () => {
     mount();
     fireEvent.click(screen.getByRole('button', { name: 'About Coined terms' }));

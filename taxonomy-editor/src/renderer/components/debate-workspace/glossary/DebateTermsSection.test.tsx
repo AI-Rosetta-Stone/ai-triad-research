@@ -8,6 +8,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
 import { TermsRowsProvider, resetTermsCaches } from './TermsRowsContext';
 import { DebateTermsSection } from './DebateTermsSection';
+import { GROUP_HELP, GROUP_LABEL } from './termsSection';
 import { TranscriptOutline } from '../TranscriptOutline';
 import type { DebateGlossaryEntry } from './types';
 
@@ -240,6 +241,19 @@ describe('registry entities the debate mentions (t/1601)', () => {
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 640 }));
     expect(intoView).not.toHaveBeenCalled();
     pane.remove();
+  });
+  it('t/1684: each About button carries its own group sentence', async () => {
+    bridge.listEntityRegistry.mockResolvedValue(registry);
+    render(viewWith([E('g-a', 'alpha')]));
+    await settle(); await settle();
+    const texts = new Set<string>();
+    for (const g of ['coined', 'organizations', 'people', 'other'] as const) {
+      const btn = screen.getByRole('button', { name: `About ${GROUP_LABEL[g]}` });
+      const text = document.getElementById(btn.getAttribute('aria-describedby') as string)?.textContent;
+      expect(text).toBe(GROUP_HELP[g]);
+      texts.add(text as string);
+    }
+    expect(texts.size).toBe(4); // four different sentences, none reused
   });
   it('t/1684: every group heading has an About button', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);
