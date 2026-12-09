@@ -16,7 +16,8 @@
 // until it's built (Lead p/233#154). A CVE is FIXED when it is in the pinned scan and not the latest.
 //
 // BUILD-ONLY means the runtime stage of taxonomy-editor/Dockerfile removes it: a path it `rm`s (e.g.
-// /usr/local/lib/node_modules/npm, t/3135) or an OS package it purges (apt, t/4874). STRIP_PATHS and
+// /usr/local/lib/node_modules/npm, t/3135) or an OS package it purges (apt, t/4874; curl and libcurl4t64,
+// t/1732). libcurl3t64-gnutls is KEPT (git over https links it), so it stays a runtime package. STRIP_PATHS and
 // STRIP_PACKAGES must equal what parseRuntimeRemovals reads from the Dockerfile; a test pins that, so a
 // new or removed strip can't silently change routing.
 //
@@ -43,7 +44,7 @@ export const STRIP_PATHS = Object.freeze([
   '/var/cache/apt',
   '/var/lib/apt',
 ]);
-export const STRIP_PACKAGES = Object.freeze(['apt', 'libapt-pkg7.0']);
+export const STRIP_PACKAGES = Object.freeze(['apt', 'curl', 'libapt-pkg7.0', 'libcurl4t64']);
 
 // t/605#10 (Docker): a Trivy VulnerabilityID goes into $GITHUB_OUTPUT, so it must be one token. Anything
 // else (a CR/LF that could inject a second `route=` line, a space, a comma) makes the vuln undecidable,
