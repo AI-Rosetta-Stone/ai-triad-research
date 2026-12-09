@@ -2,9 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, waitFor } from '@testing-library/react';
 
-const { api, recordError, diagnosticsCalled, harvestCalled } = vi.hoisted(() => ({
+const { api, recordError, diagnosticsCalled, harvestCalled, lazy } = vi.hoisted(() => ({
+  lazy: { delayMs: 0 }, // how long every lazy chunk takes to resolve: 0 normally, slow in the harvest test (what a loaded hook run looks like)
   api: { getCliFileArg: vi.fn() },
   recordError: vi.fn(),
   diagnosticsCalled: vi.fn(),
@@ -32,7 +33,9 @@ vi.mock('./hooks/useFeatureFlags', () => ({
 vi.mock('./hooks/useTheoryLinkHotkey', () => ({ useTheoryLinkHotkey: vi.fn() }));
 vi.mock('./utils/recordingLazy', async () => {
   const React = await import('react');
-  return { recordingLazy: React.lazy };
+  type Loader = Parameters<typeof React.lazy>[0];
+  const slowLazy = (load: Loader) => React.lazy(() => load().then(async (m) => { if (lazy.delayMs > 0) await new Promise((r) => setTimeout(r, lazy.delayMs)); return m; }));
+  return { recordingLazy: slowLazy };
 });
 vi.mock('./components/debate-diagnostics', () => ({
   DiagnosticsWindow: () => { diagnosticsCalled(); return 'diagnostics-view'; },
@@ -49,6 +52,7 @@ describe('App CLI file viewer characterization', () => {
     recordError.mockReset();
     diagnosticsCalled.mockReset();
     harvestCalled.mockReset();
+    lazy.delayMs = 0;
     api.getCliFileArg.mockResolvedValue({ type: 'unknown', path: 'input.txt' });
     (window as unknown as { electronAPI?: unknown }).electronAPI = {};
     window.location.hash = '';
@@ -101,6 +105,7 @@ describe('App CLI file viewer characterization', () => {
   });
 
   it('renders harvest counts and opens the harvest dialog', async () => {
+    lazy.delayMs = 150; // t/1760: a slow chunk, as under the pre-push hook's parallel run; the title must not be taken for the dialog
     api.getCliFileArg.mockResolvedValue({
       type: 'harvest', path: 'harvest.json',
       data: { conflicts: [{}, {}], steelmans: [], verdicts: [{}], concepts: [{}, {}, {}] },
@@ -115,7 +120,8 @@ describe('App CLI file viewer characterization', () => {
     expect(container.querySelector('.app-harvest-wrap')).toBeTruthy();
     expect(container.querySelector('.app-harvest-title')).toBeTruthy();
     expect(container.querySelector('.app-harvest-path')?.textContent).toBe('File: harvest.json');
-    expect(harvestCalled).toHaveBeenCalledTimes(1);
+    // The title renders outside Suspense; the dialog is a lazy chunk (recordingLazy), so it mounts when its import resolves, not when the title appears (t/1760).
+    await waitFor(() => expect(harvestCalled).toHaveBeenCalledTimes(1));
     expect(log).toHaveBeenCalledWith('[FileViewer] Got CLI arg:', {
       type: 'harvest', path: 'harvest.json', hasData: true,
       dataKeys: ['conflicts', 'steelmans', 'verdicts', 'concepts'],
