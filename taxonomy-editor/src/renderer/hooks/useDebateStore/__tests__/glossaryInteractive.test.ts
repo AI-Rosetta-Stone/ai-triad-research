@@ -35,6 +35,7 @@ function route(glossaryAnswer: () => Promise<{ text: string; servedModel?: strin
 
 describe('requestSynthesis runs the glossary pass (t/1637)', () => {
   it('stores the generated glossary on the session, naming the model that served the call, and leaves the synthesis in place', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {});
     setup();
     route(async () => ({ text: GLOSSARY, servedModel: 'served-model-x' }));
     await useDebateStore.getState().requestSynthesis();
@@ -45,6 +46,8 @@ describe('requestSynthesis runs the glossary pass (t/1637)', () => {
     expect(d.glossary?.entries[0].origin).toBe('ai');
     expect(JSON.stringify(d.glossary?.entries[0])).toContain('served-model-x');
     expect(d.phase).toBe('closed');
+    expect(info).toHaveBeenCalledWith('[Glossary] glossary pass: 1 proposed, 1 kept'); // t/1720
+    info.mockRestore();
     // the renderer has no usage routing: the fallback is named in a WARN
     expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('instead of the synthesis.glossary usage') }));
   });

@@ -3,7 +3,7 @@
 
 import { GLOSSARY_MAX_DEFINITION_WORDS } from '../debateGlossary.js';
 
-export const GLOSSARY_PROMPT_VERSION = 'glossary-v1';
+export const GLOSSARY_PROMPT_VERSION = 'glossary-v2'; // v2 (t/1720): names coined in the topic or question count, not only the debaters' own
 
 /** Most terms the pass is asked for; the validator's hard bound (200) is far above this. */
 export const GLOSSARY_PASS_MAX_TERMS = 25;
@@ -25,18 +25,18 @@ ${topic}
 ${numberedTranscript}
 === END OF TRANSCRIPT ===
 
-Task: find the names, labels and short phrases the DEBATERS COINED during this debate for something they built, proposed or agreed together (invented illustrations: "the bridge compromise", "the two-key rule"). Include a name only if its meaning depends on this debate: it first appears here and a reader could not understand it without the debate. Do NOT include:
+Task: find the names, labels and short phrases this debate COINED. A name is coined when the user wrote it into the topic or question (for example a quoted phrase like "weight escrow"), or when the DEBATERS invented it for something they built, proposed or agreed together (invented illustrations: "the bridge compromise", "the two-key rule"). It does not matter who coined it. Include a name when its meaning depends on this debate: it is not an established term, and a reader could not understand it without the debate. When the topic coins a phrase and the debaters then use, define or argue about it, include it. Only include names that appear in the transcript turns. Do NOT include:
 - general vocabulary, technical terms or acronyms that exist outside this debate
 - real organizations, laws, people, products, models, datasets or standards (for example the EU AI Act, Anthropic, GPT-4, ImageNet, ISO 27001), even if the debaters use them heavily
 - the names of the three perspectives or of the debaters
 - a phrase used once that needs no explanation
 
 For each coined name give:
-- "term": the name as it is first used, 1 to 80 characters
+- "term": the name as it is first used in the turns, 1 to 80 characters
 - "aliases": up to 5 other surface forms the debaters used for the same thing (can be empty)
 - "definition": at most ${GLOSSARY_MAX_DEFINITION_WORDS} words of PLAIN TEXT saying what it refers to, based only on what the cited turns say. No Markdown, no HTML, no links, no quotation of whole sentences.
 - "source_turns": the turns where the CONTENT of the definition comes from: where the parts of the thing were proposed, explained or agreed, not only the turns where the name is used. Integers from 0 to ${maxTurnIndex}, at least one. A reader will check the definition against these turns
-- "first_turn": the turn number where the name first appears
+- "first_turn": the turn number where the name first appears in a turn
 
 Return at most ${GLOSSARY_PASS_MAX_TERMS} names, most important first. If the debate coined none, return an empty list.
 

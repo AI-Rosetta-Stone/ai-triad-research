@@ -42,6 +42,8 @@ export async function runInteractiveGlossaryPass(get: () => any, set: (partial: 
         return { text: r.text, ...(r.servedModel ? { model: r.servedModel } : {}) };
       },
       warn: (operation, error, recovery) => warnGlossary(debateId, operation, error, recovery),
+      // eslint-disable-next-line no-console -- the count line is meant for the console (t/1720)
+      info: (message) => console.info(`[Glossary] ${message}`), // t/1720: the count line reaches the console too, not only the flight recorder
     });
     const current = get().activeDebate;
     if (glossary && current && current.id === debateId) set({ activeDebate: { ...current, glossary } });

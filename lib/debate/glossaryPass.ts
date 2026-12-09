@@ -43,6 +43,8 @@ export interface GlossaryPassInput {
   isKnownEntity?: (term: string) => boolean;
   /** Logs a WARN (the pipeline's ctx.warn). */
   warn: (operation: string, error: unknown, recovery: string) => void;
+  /** Optional: receives the one count line per run ('glossary pass: N proposed, M kept'), for a console that the flight recorder does not reach (t/1720). */
+  info?: (message: string) => void;
   now?: () => string;
 }
 
@@ -157,6 +159,13 @@ function validateDroppingBad(entries: DebateGlossaryEntry[], debateId: string, t
   return undefined;
 }
 
+/** t/1664: one line per run, so 'the model proposed 0 terms' is told apart from a pass that never ran (t/1637). To the flight recorder, and to input.info when the caller has a console (t/1720). */
+function reportCount(input: GlossaryPassInput, proposed: number, kept: number): void {
+  const message = `glossary pass: ${proposed} proposed, ${kept} kept`;
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-engine', level: 'info', debate_id: input.debateId, message, data: { proposed, kept } });
+  input.info?.(message);
+}
+
 /**
  * Run the pass. Returns the generated glossary, or undefined when the transcript is empty, the model call
  * or its JSON fails, or no entry survives. Every drop and failure logs a WARN.
@@ -178,8 +187,7 @@ export async function runGlossaryPass(input: GlossaryPassInput): Promise<DebateG
       .map(raw => toEntry(raw ?? {}, uniqueGlossaryId(String((raw ?? {}).term ?? 'term'), used), servedModel, at));
     const glossary = validateDroppingBad(dropUngrounded(built, transcript, input), input.debateId, transcript.length, warn);
     if (!glossary && terms.length > 0) warn('Glossary pass', 'No term survived validation', 'The debate has no generated glossary');
-    // t/1664: one line per run, so 'the model proposed 0 terms' is told apart from a pass that never ran (t/1637).
-    getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-engine', level: 'info', debate_id: input.debateId, message: `glossary pass: ${terms.length} proposed, ${glossary?.entries.length ?? 0} kept`, data: { proposed: terms.length, kept: glossary?.entries.length ?? 0 } });
+    reportCount(input, terms.length, glossary?.entries.length ?? 0);
     return glossary;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: input.debateId, message: 'Glossary pass failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
