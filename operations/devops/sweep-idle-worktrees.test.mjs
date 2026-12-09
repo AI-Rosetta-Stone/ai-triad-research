@@ -657,3 +657,27 @@ test('t/1594#7 whole sweep: a merged branch whose reflog cannot be read is kept 
     assert.match(text(out.res), /WARN branch no-reflog-b kept: merged into origin\/main, but the branch's age could not be read/);
   } finally { rm(r.base); }
 });
+
+test('t/1594#7 branchBornMs reads the OLDEST of several reflog entries, not the newest', () => {
+  const r = makeRepo();
+  try {
+    sh(r.repo, ['branch', 'moved-b', 'origin/main'], { GIT_COMMITTER_DATE: new Date(ago(30)).toISOString() });
+    sh(r.repo, ['update-ref', '-m', 'moved later', 'refs/heads/moved-b', 'origin/main'], { GIT_COMMITTER_DATE: new Date(ago(1)).toISOString() });
+    const log = r.git(['reflog', 'show', '--date=unix', '--format=%gd', 'refs/heads/moved-b']).trim().split('\n');
+    assert.ok(log.length >= 2, `two reflog entries: ${log.join(' | ')}`);
+    assert.equal(branchBornMs(r.git, 'moved-b'), Math.floor(ago(30) / 1000) * 1000, 'the creation entry (30 days ago), not the move (1 day ago)');
+  } finally { rm(r.base); }
+});
+
+test('t/1594#7 whole sweep: the idle days decide the branch age rule too: a branch a week old is pruned at 3 idle days and kept at 10', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'week-old', 'origin/main']);
+    const week = Date.now() + 7 * DAY_MS;
+    const kept = await runSweep(r, { pruneBranches: true, nowMs: week, idleDays: 10 });
+    assert.deepEqual(kept.res.pruned, [], 'under 10 days old');
+    assert.match(text(kept.res), /branches: 0 pruned/);
+    const gone = await runSweep(r, { pruneBranches: true, nowMs: week, idleDays: 3 });
+    assert.deepEqual(gone.res.pruned, ['week-old']);
+  } finally { rm(r.base); }
+});
