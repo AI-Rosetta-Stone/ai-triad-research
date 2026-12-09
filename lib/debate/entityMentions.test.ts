@@ -76,6 +76,39 @@ describe('synthesisSections', () => {
     expect(synthesisSections('plain')).toEqual([{ section: 'synthesis', text: 'plain' }]);
     expect(synthesisSections(undefined)).toEqual([]);
   });
+
+  // t/1721: ids and refs are not prose a reader sees; argument-network claim refs ('C4') were credited as synthesis mentions.
+  it('a synthesis with claim_ids and no prose has no sections', () => {
+    expect(synthesisSections({ preferences: [{ claim_ids: ['C4'] }], cruxes: [{ disagreement_id: 'd1' }] })).toEqual([]);
+  });
+  it('skips every id- and ref-shaped key, at any depth, and keeps the prose beside them', () => {
+    const out = synthesisSections({
+      areas_of_disagreement: [{ id: 'd1', point: 'Pricing', positions: [{ pover: 'safetyist', stance: 'Cap it', entry_id: 'e7' }] }],
+      unresolved_question_disagreement_ids: ['d1'],
+      preferences: [{ claim_ids: ['C4'], source_ids: ['S1'], ref: 'C9', refs: ['C8'], rationale: 'Evidence wins' }],
+      claimant: 'skeptic', speakers: ['skeptic'], povers: ['safetyist'],
+    });
+    expect(out).toEqual([
+      { section: 'areas_of_disagreement[0].point', text: 'Pricing' },
+      { section: 'areas_of_disagreement[0].positions[0].stance', text: 'Cap it' },
+      { section: 'preferences[0].rationale', text: 'Evidence wins' },
+    ]);
+  });
+  it('skips the argument map and the taxonomy coverage list, which are data for other views', () => {
+    expect(synthesisSections({
+      argument_map: [{ claim_id: 'C4', claim: 'Alpha Org is wrong', claimant: 'skeptic' }],
+      taxonomy_coverage: [{ node_id: 'acc-beliefs-001', how_used: 'Alpha Org' }],
+      where_it_landed: 'Plain prose.',
+    })).toEqual([{ section: 'where_it_landed', text: 'Plain prose.' }]);
+  });
+  it('does not skip a key that merely ends in the letters id or ref (valid, paid, preferences, side)', () => {
+    expect(synthesisSections({ valid: 'a', paid: 'b', preferences: 'c', side: 'd', ideas: 'e' }).map(x => x.section)).toEqual(['valid', 'paid', 'preferences', 'side', 'ideas']);
+  });
+  it('an entity named only inside a claim_ids list is not a mention', () => {
+    const reg = [{ id: 'a', name: 'Alpha Org', entity_type: 'institution', status: 'approved' }];
+    expect(findEntityMentions([], { preferences: [{ claim_ids: ['Alpha Org'] }] }, reg)).toEqual([]);
+    expect(findEntityMentions([], { preferences: [{ claim_ids: ['Alpha Org'], rationale: 'Alpha Org decides' }] }, reg)[0].synthesisSections).toEqual(['preferences[0].rationale']);
+  });
 });
 
 describe('matcher cache', () => {
