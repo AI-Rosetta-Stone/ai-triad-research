@@ -63,9 +63,9 @@ If this release touches the **serialize path specifically** — the synthetic-em
    - the comment named by `go_ref` exists on that ticket and is the ticket's LAST write (`lastChange` is that comment and `updatedBy` is a go author), so a later comment, or closing the ticket, voids the go until it is posted again;
    - the comment's author is in `goAuthorCollaboratorIds` in `release-policy.json` (the Tech Lead);
    - it names exactly the release sha and no other full 40-hex sha;
-   - it says `production go` or `go production`, and none of `no-go`, `do not deploy`, `on hold`, `hold off`, `not approved`;
+   - it says `production go` or `go production`, and none of `no-go`, `do not deploy`, `don't deploy`, `on hold`, `hold off`, `not approved`;
    - it is at most 24 hours old (a hard ceiling; `-GoMaxAgeHours` can only lower it) and not dated in the future.
-   If the tickets app is unreachable, `INTERWEAVE_DAEMON_URL` is not a loopback address, or the answer is an error, the cmdlet refuses: there is no skip and no override. **Honest limit:** the comment is an audit trail, not a signature. `author` and `updatedBy` are set from the session only on the MCP route; a plain HTTP write to the daemon can set them. A forged go is therefore stopped by the `updatedBy` check and by the narrow set of people who can dispatch, not by cryptography. The real control is who can dispatch production: do not dispatch it by hand, and do not paste a `go_ref` the Tech Lead did not post.
+   If the tickets app is unreachable, `INTERWEAVE_DAEMON_URL` is not a loopback address, or the answer is an error, the cmdlet refuses: there is no skip and no override. **Honest limit:** the comment is an audit trail, not a signature. `author` and `updatedBy` are set from the session only on the MCP route; a plain HTTP write to the daemon can set them. A go written for the Tech Lead by another agent session is stopped by the `updatedBy` check; a go forged over plain HTTP is not, and only the narrow set of people who can dispatch stands in the way (no cryptography is involved). The real control is who can dispatch production: do not dispatch it by hand, and do not paste a `go_ref` the Tech Lead did not post.
 
 2. Monitor the deploy:
    ```bash
