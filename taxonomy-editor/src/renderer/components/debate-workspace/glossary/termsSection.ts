@@ -98,11 +98,11 @@ export function mentionRows(mentions: readonly EntityMention[], glossaryRefs: Re
   }));
 }
 
-/** A-Z by the name shown (Design t/1684#1-#2, the human's request): case-insensitive, numbers natural ('Order 14110' before 'Order 14365'), no article stripping, so
+/** A-Z by the name shown (Design t/1684#1-#2, the human's request): an explicit 'en' locale (the container and the desktop may default differently), case-insensitive, accents folded ('base'), numbers natural ('Order 14110' before 'Order 14365'), no article stripping, so
  *  'the shield' sits under T. Equal names keep first-appearance order (a row that occurs nowhere after those that occur; synthesis-only rows after the turns). */
 export function sortRows(rows: readonly TermRow[]): TermRow[] {
   const first = (r: TermRow) => r.turns[0] ?? (r.inSynthesis ? Number.MAX_SAFE_INTEGER - 1 : r.entry.first_turn ?? Number.MAX_SAFE_INTEGER);
-  return [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }) || first(a) - first(b));
+  return [...rows].sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' }) || first(a) - first(b));
 }
 
 export interface TermGroupRows { group: TermGroup; label: string; rows: TermRow[] }

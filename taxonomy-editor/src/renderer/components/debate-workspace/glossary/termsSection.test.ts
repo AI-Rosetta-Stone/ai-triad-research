@@ -83,6 +83,11 @@ describe('groups and order, pinned (Quality, #6334)', () => {
     const rows = buildTermRows(names.map((n, i) => e(`g-${i}`, n)), [], new Map());
     expect(rows.map(r => r.name)).toEqual(['apple', 'Banana', 'Order 9', 'order 14110', 'Order 14365', 'the shield', 'Zed']);
   });
+  it('accents fold and the order does not depend on the default locale (explicit en, t/1684 follow-up)', () => {
+    const names = ['Zoë', 'zoe', 'Émile', 'emile', 'Étude', 'etude', 'apple'];
+    const rows = buildTermRows(names.map((n, i) => e(`g-${i}`, n)), [], new Map());
+    expect(rows.map(r => r.name)).toEqual(['apple', 'Émile', 'emile', 'Étude', 'etude', 'Zoë', 'zoe']); // é and e are one letter ('base'); equal names keep stored order
+  });
   it('equal names keep first-appearance order, a row that occurs nowhere after those that occur', () => {
     const rows = buildTermRows([e('g-none', 'resume', { first_turn: 9 }), e('g-seen', 'résumé')], [{ turn: 1, text: 'The résumé here' }], new Map());
     expect(rows.map(r => r.entry.id)).toEqual(['g-seen', 'g-none']);
