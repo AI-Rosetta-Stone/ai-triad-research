@@ -163,7 +163,8 @@ function useOutlineSpy(items: readonly OutlineItem[]): { current: number; jumpTo
     // Resolved once per items change, not on every scroll event of every element (Quality p/57#616). Looked up again only while it is missing.
     let scroller = transcriptScroller(items.map(anchorOf));
     const onScroll = (e: Event) => {
-      if (!scroller) scroller = transcriptScroller(itemsRef.current.map(anchorOf));
+      // Re-resolve while missing, and when the pane was replaced with the same items (a remount): the old node is detached (Quality p/57#622).
+      if (!scroller || !scroller.isConnected) scroller = transcriptScroller(itemsRef.current.map(anchorOf));
       if (!scroller || e.target !== scroller) return;
       if (paused.current) { resume(); return; }
       if (scheduled.current) return;

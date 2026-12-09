@@ -260,3 +260,47 @@ describe('(C) timing', () => {
     expect(current()).toEqual(['Terms (2)']);
   });
 });
+
+describe('the transcript pane is replaced with the same items (Quality p/57#622)', () => {
+  it('re-finds the new scroller and keeps following', () => {
+    mount();
+    const old = scroller;
+    // Swap the pane for a fresh node with the same anchors (a remount); the outline's items do not change.
+    const fresh = old.cloneNode(true) as HTMLElement;
+    old.replaceWith(fresh);
+    scroller = fresh;
+    Object.defineProperty(scroller, 'clientHeight', { value: 800, configurable: true });
+    Object.defineProperty(scroller, 'scrollHeight', { value: 4000, configurable: true });
+    Object.defineProperty(scroller, 'scrollTop', { get: () => scrollTop, set: v => { scrollTop = v; }, configurable: true });
+    scroller.getBoundingClientRect = () => rect(0, 800);
+    for (const id of [...entries.map(e => `debate-entry-${e.id}`), 'debate-terms-section']) {
+      (document.getElementById(id) as HTMLElement).getBoundingClientRect = () => rect(tops[id] ?? 99999);
+    }
+    scrollTo(at(-2800, -1900, -900, 150, 1600));
+    expect(current()).toEqual(['Round 2']);
+  });
+});
+
+describe('following in the outline: guards', () => {
+  it('does not scroll an outline that has nothing to scroll', () => {
+    mount();
+    const nav = document.querySelector('.transcript-outline') as HTMLElement;
+    Object.defineProperty(nav, 'clientHeight', { value: 600, configurable: true });
+    Object.defineProperty(nav, 'scrollHeight', { value: 600, configurable: true });
+    nav.scrollTo = vi.fn() as never;
+    scrollTo(BOTTOM, 3200);
+    expect(current()).toEqual(['Terms (2)']);
+    expect(nav.scrollTo).not.toHaveBeenCalled();
+  });
+  it('does not scroll while the list is hidden (the closed Outline button at 390)', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('767'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    mount();
+    const nav = document.querySelector('.transcript-outline') as HTMLElement;
+    Object.defineProperty(nav, 'clientHeight', { value: 40, configurable: true });
+    Object.defineProperty(nav, 'scrollHeight', { value: 600, configurable: true });
+    nav.scrollTo = vi.fn() as never;
+    scrollTo(BOTTOM, 3200);
+    expect(screen.getByRole('button', { name: /^Outline/ }).textContent).toBe('Outline · Terms (2)');
+    expect(nav.scrollTo).not.toHaveBeenCalled();
+  });
+});
