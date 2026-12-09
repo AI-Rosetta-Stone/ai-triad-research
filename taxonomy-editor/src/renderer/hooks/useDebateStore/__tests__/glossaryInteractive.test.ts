@@ -66,6 +66,8 @@ describe('requestSynthesis runs the glossary pass (t/1637)', () => {
     route(async () => ({ text: JSON.stringify({ terms: [] }) }));
     await useDebateStore.getState().requestSynthesis();
     expect(useDebateStore.getState().activeDebate!.glossary).toBeUndefined();
+    // t/1664: a pass that ran and found nothing says so (told apart from one that never ran)
+    expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'info', message: 'glossary pass: 0 proposed, 0 kept' }));
   });
 
   it('a published community copy is skipped: no glossary call is made', async () => {
@@ -96,6 +98,8 @@ describe('requestSynthesis runs the glossary pass (t/1637)', () => {
     await runInteractiveGlossaryPass(() => useDebateStore.getState(), (p: unknown) => useDebateStore.setState(p as never), 'm');
     expect(mockApi.generateText).not.toHaveBeenCalled();
     expect(useDebateStore.getState().activeDebate!.glossary).toBeUndefined();
+    // t/1664: skipped on an empty transcript is a WARN, not silence
+    expect(recorderMock.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', message: expect.stringContaining('The pass was skipped') }));
   });
 
   it('the glossary call carries the 180 s timeout, the debate model and the topic', async () => {
