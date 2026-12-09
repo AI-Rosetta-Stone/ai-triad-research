@@ -81,22 +81,29 @@ interface SummaryViewerState {
 type StoreSet = (partial: Partial<SummaryViewerState> | ((state: SummaryViewerState) => Partial<SummaryViewerState>)) => void;
 type StoreGet = () => SummaryViewerState;
 
-/** Loads embeddings.json into the store's cache when the cache is empty; returns the (possibly still empty) cache. */
-async function ensureEmbeddingCache(get: StoreGet, set: StoreSet): Promise<Map<string, number[]>> {
+/**
+ * Puts a freshly read embeddings file into the store's cache; returns the new cache, or the current one when the file
+ * is empty or missing. Synchronous on purpose: the caller awaits the file read itself, as before.
+ */
+function adoptLoadedEmbeddings(set: StoreSet, loaded: Record<string, number[]> | null | undefined, current: Map<string, number[]>): Map<string, number[]> {
+  if (loaded && Object.keys(loaded).length > 0) {
+    const cache = new Map<string, number[]>(Object.entries(loaded));
+    set({ embeddingCache: cache });
+    return cache;
+  }
+  return current;
+}
+
+/**
+ * Id of an existing node that is a near-duplicate of this concept, or null when there is none.
+ * Not awaiting before the query embedding is requested keeps the original ordering when the cache is already loaded.
+ */
+async function findNearDuplicateId(get: StoreGet, set: StoreSet, label: string, description: string): Promise<string | null> {
   let cache = get().embeddingCache;
   if (cache.size === 0) {
     const loaded = await window.electronAPI.loadEmbeddings();
-    if (loaded && Object.keys(loaded).length > 0) {
-      cache = new Map<string, number[]>(Object.entries(loaded));
-      set({ embeddingCache: cache });
-    }
+    cache = adoptLoadedEmbeddings(set, loaded, cache);
   }
-  return cache;
-}
-
-/** Id of an existing node that is a near-duplicate of this concept, or null when there is none. */
-async function findNearDuplicateId(get: StoreGet, set: StoreSet, label: string, description: string): Promise<string | null> {
-  const cache = await ensureEmbeddingCache(get, set);
   if (cache.size === 0) return null;
   const queryText = `${label}: ${description}`;
   const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
@@ -108,24 +115,6 @@ async function findNearDuplicateId(get: StoreGet, set: StoreSet, label: string, 
   const matchLabel = matchNode?.label ?? match.id;
   console.log(`[addToTaxonomy] Semantic near-duplicate detected: "${label}" ≈ "${matchLabel}" (${match.id}, score ${match.score.toFixed(3)}). Using existing node.`);
   return match.id;
-}
-
-/** Reloads the taxonomy (and the document's summary when there is one) into the store after a node was created. */
-async function reloadAfterCreation(set: StoreSet, docId: string | undefined): Promise<void> {
-  const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
-  if (docId) {
-    const summary = await window.electronAPI.loadSummary(docId) as PipelineSummary | null;
-    if (summary) {
-      set(state => ({
-        taxonomy,
-        summaries: { ...state.summaries, [docId]: summary },
-      }));
-    } else {
-      set({ taxonomy });
-    }
-  } else {
-    set({ taxonomy });
-  }
 }
 
 interface PlacementReply {
@@ -164,26 +153,25 @@ interface EnrichmentContext {
   reloadTaxonomy: () => Promise<void>;
 }
 
-/** Step 1 reply handling: moves the node under the model's chosen parent when that parent is one of the siblings. */
-async function applyParentPlacement(ctx: EnrichmentContext, parsed: PlacementReply, otherNodes: FullTaxonomyNode[]): Promise<void> {
-  const { nodeId, reloadTaxonomy } = ctx;
-  if (parsed.action === 'place' && parsed.parent_id) {
-    // Validate parent exists in siblings
-    const parentExists = otherNodes.some(n => n.id === parsed.parent_id);
-    if (parentExists) {
-      await window.electronAPI.updateNodeFields(nodeId, {
-        parent_id: parsed.parent_id,
-        parent_relationship: parsed.relationship || 'is_a',
-        parent_rationale: parsed.rationale || '',
-      });
-      await reloadTaxonomy();
-    }
-  }
+/** The prompt that asks the model where the new node belongs among its siblings (pure; no I/O). */
+function placementUserPrompt(ctx: EnrichmentContext, otherNodes: FullTaxonomyNode[]): string {
+  const { nodeId, category, label, description } = ctx;
+  return buildHierarchyPlacementUserPrompt(
+    { id: nodeId, label: label || '', description: description || '', category },
+    otherNodes.map(n => ({
+      id: n.id,
+      label: n.label,
+      description: n.description,
+      category: n.category,
+      parent_id: n.parent_id,
+      children: n.children,
+    })),
+  );
 }
 
 /** Step 1 body, once there is a pov: asks the model where the node belongs among its siblings. */
 async function placeUnderParent(ctx: EnrichmentContext): Promise<void> {
-  const { nodeId, pov, category, label, description, model, updateStep, cleanJson } = ctx;
+  const { nodeId, pov, category, model, updateStep, cleanJson, reloadTaxonomy } = ctx;
   const isCrossCutting = pov === 'situations';
   const siblingNodes = await window.electronAPI.getNodesByPovCategory(pov, isCrossCutting ? undefined : category) as FullTaxonomyNode[];
 
@@ -194,38 +182,65 @@ async function placeUnderParent(ctx: EnrichmentContext): Promise<void> {
   } else {
     const newNode = siblingNodes.find(n => n.id === nodeId);
     const systemPrompt = await window.electronAPI.loadPrompt('hierarchy-placement-single');
-    const userPrompt = buildHierarchyPlacementUserPrompt(
-      { id: nodeId, label: label || '', description: description || '', category },
-      otherNodes.map(n => ({
-        id: n.id,
-        label: n.label,
-        description: n.description,
-        category: n.category,
-        parent_id: n.parent_id,
-        children: n.children,
-      })),
-    );
+    const userPrompt = placementUserPrompt(ctx, otherNodes);
 
     const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-  const parsed = JSON.parse(cleanJson(raw)) as PlacementReply;
+    const parsed = JSON.parse(cleanJson(raw)) as PlacementReply;
 
-    await applyParentPlacement(ctx, parsed, otherNodes);
+    if (parsed.action === 'place' && parsed.parent_id) {
+      // Validate parent exists in siblings
+      const parentExists = otherNodes.some(n => n.id === parsed.parent_id);
+      if (parentExists) {
+        await window.electronAPI.updateNodeFields(nodeId, {
+          parent_id: parsed.parent_id,
+          parent_relationship: parsed.relationship || 'is_a',
+          parent_rationale: parsed.rationale || '',
+        });
+        await reloadTaxonomy();
+      }
+    }
     updateStep(1, 'done');
   }
 }
 
-/** Step 0: links the source document. */
-async function enrichSourceLinking(ctx: EnrichmentContext): Promise<void> {
-  const { nodeId, docId, updateStep } = ctx;
+/** Step 1 once a pov is known: runs the placement and reports a failure on the step. */
+async function placeParentWithReport(ctx: EnrichmentContext): Promise<void> {
+  const { updateStep } = ctx;
+  try {
+    await placeUnderParent(ctx);
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment step 1 (parent placement) failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Parent placement failed:', err);
+    updateStep(1, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
+/**
+ * Step 0: links the source document. Returns a promise only when there is a document to link, so the no-document path
+ * finishes synchronously, as it did when the steps were one function.
+ */
+function enrichSourceLinking(ctx: EnrichmentContext): Promise<void> | undefined {
+  const { docId, updateStep } = ctx;
   // ── Step 0: Source linking ────────────────────────────────────────────
   updateStep(0, 'running');
+  if (!docId) {
+    updateStep(0, 'skipped');
+    return undefined;
+  }
+  return linkSourceDocument(ctx, docId);
+}
+
+async function linkSourceDocument(ctx: EnrichmentContext, docId: string): Promise<void> {
+  const { nodeId, updateStep } = ctx;
   try {
-    if (docId) {
-      await window.electronAPI.updateNodeFields(nodeId, { source_refs: [docId] });
-      updateStep(0, 'done');
-    } else {
-      updateStep(0, 'skipped');
-    }
+    await window.electronAPI.updateNodeFields(nodeId, { source_refs: [docId] });
+    updateStep(0, 'done');
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -238,26 +253,14 @@ async function enrichSourceLinking(ctx: EnrichmentContext): Promise<void> {
   }
 }
 
-/** Step 1: parent placement. */
-async function enrichParentPlacement(ctx: EnrichmentContext): Promise<void> {
+/** Step 1: parent placement. Returns a promise only when there is a pov to place under (the no-pov skip is synchronous). */
+function enrichParentPlacement(ctx: EnrichmentContext): Promise<void> | undefined {
   const { pov, updateStep } = ctx;
   // ── Step 1: Parent placement ─────────────────────────────────────────
   updateStep(1, 'running');
-  try {
-    if (!pov) { updateStep(1, 'skipped'); } else {
-      await placeUnderParent(ctx);
-    } // end else (!pov guard)
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'store',
-      level: 'error',
-      message: 'Enrichment step 1 (parent placement) failed',
-      error: { name: (err as Error).name ?? 'Error', message: String(err) },
-    });
-    console.error('[Enrichment] Parent placement failed:', err);
-    updateStep(1, 'failed', mapErrorToUserMessage(err));
-  }
+  if (!pov) { updateStep(1, 'skipped'); return undefined; } else {
+    return placeParentWithReport(ctx);
+  } // end else (!pov guard)
 }
 
 /** Step 2: attribute extraction. */
@@ -351,7 +354,11 @@ async function selectEdgeCandidates(ctx: EnrichmentContext, allNodes: CandidateN
   // Embedding-based pre-filtering
   let candidates = allNodes;
   try {
-    const cache = await ensureEmbeddingCache(get, set);
+    let cache = get().embeddingCache;
+    if (cache.size === 0) {
+      const loaded = await window.electronAPI.loadEmbeddings();
+      cache = adoptLoadedEmbeddings(set, loaded, cache);
+    }
 
     if (cache.size > 0) {
       const queryText = `${label || ''}: ${description || ''}`;
@@ -629,7 +636,20 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     const result = await window.electronAPI.addTaxonomyNode({ pov, category, label, description, interpretations, docId, conceptIndex }) as { success: boolean; nodeId: string; error?: string };
     if (result.success) {
       // Reload taxonomy and summaries to reflect the resolved concept
-      await reloadAfterCreation(set, docId);
+      const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
+      if (docId) {
+        const summary = await window.electronAPI.loadSummary(docId) as PipelineSummary | null;
+        if (summary) {
+          set(state => ({
+            taxonomy,
+            summaries: { ...state.summaries, [docId]: summary },
+          }));
+        } else {
+          set({ taxonomy });
+        }
+      } else {
+        set({ taxonomy });
+      }
 
       // Invalidate embedding cache so next similar search reloads from file
       set({ embeddingCache: new Map() });
@@ -779,8 +799,10 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     };
 
     const ctx: EnrichmentContext = { nodeId, pov, category, docId, label, description, model, get, set, updateStep, cleanJson, reloadTaxonomy };
-    await enrichSourceLinking(ctx);
-    await enrichParentPlacement(ctx);
+    const linking = enrichSourceLinking(ctx);
+    if (linking) await linking;
+    const placement = enrichParentPlacement(ctx);
+    if (placement) await placement;
     await enrichAttributes(ctx);
     await enrichEdges(ctx);
   },
