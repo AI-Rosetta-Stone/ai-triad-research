@@ -7,6 +7,7 @@
 // is active the panel renders fully expanded so every counted match has an element.
 
 import { countOccurrences } from './utils';
+import { reasonBody } from './disputeReasonText';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 
 /** The panes of the tab bar (t/1154), in tab order. Everything above the tab bar (bottom line, disputes) is not a tab. */
@@ -21,7 +22,7 @@ function keyedTexts(view: SynthesisView): [string, string, SynthesisTab | null][
   if (bl.decisiveCrux) out.push(['crux', bl.decisiveCrux, null]);
   for (const d of view.disputes) {
     out.push([`${d.n}.point`, d.point, null]);
-    if (d.why) out.push([`${d.n}.why`, d.why, null]);
+    if (d.why) out.push([`${d.n}.why`, reasonBody(d.why), null]); // the text the winner's popover shows (t/1679)
     d.positions.forEach((p, i) => out.push([`${d.n}.pos${i}`, p.stance, null]));
   }
   view.agreements.items.forEach((t, i) => out.push([`ag${i}`, t, 'common-ground']));
