@@ -462,3 +462,24 @@ describe('the settle box as BDI sentences (t/1759, settleByLayer from t/1758)', 
     expect(container.querySelector('.syn-settle')).toBeNull();
   });
 });
+
+describe('strip segments with four or more disputes under 480 px (Design p/14#477)', () => {
+  const dispute = (point: string) => ({ point, type: 'EMPIRICAL', positions: [] });
+  // (the fixture's preference row adds a fifth dispute row for 'Does it work?'; any count of four or more will do)
+  const four = () => synthesis({ areas_of_disagreement: ['One?', 'Two?', 'Three?', 'Four?'].map(dispute) });
+  const setWidth = (narrow: boolean) => {
+    window.matchMedia = ((q: string) => ({ matches: narrow && q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false })) as never;
+  };
+  const labels = () => [...document.querySelectorAll('.syn-seg .syn-ref-link')].map(a => [a.textContent, a.getAttribute('aria-label'), a.getAttribute('title')]);
+  it('reads D1.. for every segment, with the full name kept in the link name and title', () => {
+    setWidth(true); mount(four());
+    expect(labels()).toEqual(['D1', 'D2', 'D3', 'D4', 'D5'].map(d => [d, `Dispute ${d}`, `Dispute ${d}`]));
+  });
+  it('keeps Dispute D1.. when the window is wide, or when there are fewer than four disputes', () => {
+    setWidth(false); const wide = mount(four());
+    expect(labels().map(l => l[0])).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3', 'Dispute D4', 'Dispute D5']);
+    wide.unmount();
+    setWidth(true); mount();
+    expect(labels().map(l => l[0])).toEqual(['Dispute D1', 'Dispute D2']);
+  });
+});

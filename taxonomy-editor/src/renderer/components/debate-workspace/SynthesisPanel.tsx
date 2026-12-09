@@ -105,7 +105,7 @@ interface DisputeLinks { points: Map<string, string>; jump: (n: string) => void 
 const DisputeLinksContext = createContext<DisputeLinks | null>(null);
 
 /** A D# as a link. `block` fills its parent (a strip segment); otherwise it sits inline in text. `label` replaces the visible text (the strip says 'Dispute D1', t/1759). */
-function DisputeRef({ n, block = false, label }: { n: string; block?: boolean; label?: string }) {
+function DisputeRef({ n, block = false, label, fullName }: { n: string; block?: boolean; label?: string; fullName?: string }) {
   const ctx = useContext(DisputeLinksContext);
   const tipId = useId();
   const point = ctx?.points.get(n);
@@ -116,6 +116,8 @@ function DisputeRef({ n, block = false, label }: { n: string; block?: boolean; l
         href={`#syn-dispute-${n}`}
         className="syn-ref-link"
         aria-describedby={tipId}
+        aria-label={fullName}
+        title={fullName}
         onClick={e => { e.preventDefault(); ctx.jump(n); }}
       >{label ?? n}</a>
       <span id={tipId} role="tooltip" className="syn-tip">{point}</span>
@@ -193,13 +195,30 @@ function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', on
   );
 }
 
+/** True while the window is under 480 px wide (reactive, unlike isPhone, which is read once). */
+function useUnder480(): boolean {
+  const query = '(max-width: 479px)';
+  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
+  useEffect(() => {
+    const mq = window.matchMedia?.(query);
+    if (!mq) return;
+    const on = () => setNarrow(mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return narrow;
+}
+
 function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> }) {
+  // Four or more segments under 480 px are too narrow for 'Dispute D4': all of them read 'D4' (never mixed in one strip); the full name stays in the link's name and title (Design p/14#477).
+  const short = useUnder480() && strip.segments.length >= 4;
   const seg = (s: StripSegment) => (
     <li
       key={s.n}
       className={`syn-seg ${s.outcome === 'camp' && s.camp ? `syn-seg-camp ${campClass(s.camp.id)}` : 'syn-seg-unresolved'}`}
       data-no-verdict={s.noVerdict || undefined}
-    ><DisputeRef n={s.n} block label={`Dispute ${s.n}`} /></li>
+    ><DisputeRef n={s.n} block label={short ? s.n : `Dispute ${s.n}`} fullName={short ? `Dispute ${s.n}` : undefined} /></li>
   );
   const dot = (l: StripLegendItem) => (
     <li key={l.key} className="syn-legend-item">
