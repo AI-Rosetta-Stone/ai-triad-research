@@ -22,11 +22,14 @@ function Add-ChangeHistoryEntry {
         [string]$Action,
 
         [Parameter(Mandatory)]
-        [string[]]$Fields
+        [string[]]$Fields,
+
+        # t/1719: a fixed ISO-8601 stamp for a deterministic run (the caller's -AsOf); default is the current time
+        [string]$At
     )
 
     $Entry = [ordered]@{
-        date   = (Get-Date).ToString('o')
+        date   = $(if ($At) { $At } else { (Get-Date).ToString('o') })
         action = $Action
         fields = @($Fields)
     }
