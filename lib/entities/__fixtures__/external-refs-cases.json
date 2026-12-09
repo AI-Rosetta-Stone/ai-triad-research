@@ -292,6 +292,36 @@
       ]
     },
     {
+      "name": "anchored: a relative-resolving url hiding behind a query that contains ://: https:/example.org/x?next=https://a.example",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:/example.org/x?next=https://a.example"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "anchored: http:example.org/?r=http://a.example",
+      "refs": [
+        {
+          "label": "x",
+          "url": "http:example.org/?r=http://a.example"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
       "name": "text that is not a url",
       "refs": [
         {
