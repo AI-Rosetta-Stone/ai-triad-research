@@ -187,6 +187,17 @@ function useOutsideClose(open: boolean, wrapRef: React.RefObject<HTMLElement | n
 const SCROLL_CONTAINER = '.debate-scroll-content';
 const CARD_MAX_WIDTH = 320;
 const CARD_MARGIN = 8;
+const BELOW_CLASS = 'glossary-term-tooltip--below';
+
+/** t/1724: true when something that is not the card (the sticky debate header or the outline bar) sits over the card's top edge, so the card flips below its term.
+ *  Window-top is not enough: at 390 the visible pane starts under those bars. No layout (jsdom), or a point off the window (elementFromPoint answers null): false, and the window-top rule decides. */
+function topIsCovered(tip: HTMLElement, r: DOMRect): boolean {
+  if (typeof document.elementFromPoint !== 'function') return false;
+  const y = r.top + 2;
+  const x = Math.min(Math.max(r.left + CARD_MARGIN, 0), window.innerWidth - 1);
+  const el = document.elementFromPoint(x, y);
+  return el !== null && !tip.contains(el);
+}
 
 interface Placement { dx: number; below: boolean; maxWidth: number | null }
 const NO_PLACEMENT: Placement = { dx: 0, below: false, maxWidth: null };
@@ -197,14 +208,19 @@ function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | n
     if (!open) { setPlace(NO_PLACEMENT); return; }
     const tip = tipRef.current;
     if (!tip) return;
+    // t/1724: measure where the card sits ABOVE the term, whichever side it is on now (React owns the class, so it is put back before paint).
+    const hadBelow = tip.classList.contains(BELOW_CLASS);
+    tip.classList.remove(BELOW_CLASS);
     const r = tip.getBoundingClientRect();
+    const covered = topIsCovered(tip, r);
+    if (hadBelow) tip.classList.add(BELOW_CLASS);
     const box = tip.closest(SCROLL_CONTAINER)?.getBoundingClientRect() ?? { left: 0, right: window.innerWidth, width: window.innerWidth };
     // The card is min(320, container width - 16) wide (the CSS reads --debate-term-max); measured against that width, not the one before it applies.
     const width = Math.min(CARD_MAX_WIDTH, box.width - 2 * CARD_MARGIN);
     let dx = 0;
     if (r.left + width > box.right - CARD_MARGIN) dx = box.right - CARD_MARGIN - (r.left + width);
     if (r.left + dx < box.left + CARD_MARGIN) dx = box.left + CARD_MARGIN - r.left;
-    setPlace({ dx, below: r.top < CARD_MARGIN, maxWidth: width });
+    setPlace({ dx, below: r.top < CARD_MARGIN || covered, maxWidth: width });
   }, [open, tipRef, ...deps]);
   return place;
 }
@@ -250,7 +266,7 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
       </button>
       {open && (
         <span ref={tipRef} id={tipId} role={pinned ? 'dialog' : 'tooltip'} aria-label={pinned ? entry.term : undefined}
-          className={`glossary-term-tooltip debate-term-tooltip${place.below ? ' glossary-term-tooltip--below' : ''}`}
+          className={`glossary-term-tooltip debate-term-tooltip${place.below ? ` ${BELOW_CLASS}` : ''}`}
           // eslint-disable-next-line local/no-inline-style -- the horizontal shift and the card width are computed from its scroll container
           style={{ transform: `translateX(${place.dx}px)`, ...(place.maxWidth === null ? {} : { '--debate-term-max': `${place.maxWidth}px` } as React.CSSProperties) }}
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }}>
