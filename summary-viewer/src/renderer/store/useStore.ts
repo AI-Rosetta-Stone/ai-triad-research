@@ -78,6 +78,489 @@ interface SummaryViewerState {
   runEnrichmentPipeline: (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => Promise<void>;
 }
 
+type StoreSet = (partial: Partial<SummaryViewerState> | ((state: SummaryViewerState) => Partial<SummaryViewerState>)) => void;
+type StoreGet = () => SummaryViewerState;
+
+/** A piece of an async function written as a generator: it yields the promises it would have awaited. */
+type Flow<T> = Generator<unknown, T, unknown>;
+
+/**
+ * Runs a Flow. Every yielded promise is awaited here and its result (or rejection) is handed straight back into the
+ * generator in the same continuation, so splitting one async function into generators that call each other with
+ * yield* keeps its microtask timing, its synchronous prefix and its try/catch boundaries.
+ *
+ * Why not plain async/await helpers: `await helper()` resumes the caller several microtask ticks after the helper's last
+ * await, so the code that follows (the next enrichment step, creating the node after an empty embeddings read) would run
+ * after other queued microtasks instead of inside the continuation of the awaited call, and a skip update moved out of
+ * its try/catch would reject the pipeline instead of marking the step failed. yield* delegates with no extra tick, and
+ * this loop awaits each yielded promise exactly once, as the single original async function did. These orderings are
+ * pinned in useStoreCharacterization.test.ts ("error boundaries and microtask interleaving").
+ */
+async function drive<T>(flow: Flow<T>): Promise<T> {
+  let step = flow.next();
+  while (!step.done) {
+    let outcome: { ok: true; value: unknown } | { ok: false; error: unknown };
+    try {
+      outcome = { ok: true, value: await step.value };
+    } catch (error) {
+      /* telemetry — silent by design: the rejection is thrown into the flow below, whose own catch records it */
+      outcome = { ok: false, error };
+    }
+    step = outcome.ok ? flow.next(outcome.value) : flow.throw(outcome.error);
+  }
+  return step.value;
+}
+
+/**
+ * Puts a freshly read embeddings file into the store's cache; returns the new cache, or the current one when the file
+ * is empty or missing.
+ */
+function adoptLoadedEmbeddings(set: StoreSet, loaded: Record<string, number[]> | null | undefined, current: Map<string, number[]>): Map<string, number[]> {
+  if (loaded && Object.keys(loaded).length > 0) {
+    const cache = new Map<string, number[]>(Object.entries(loaded));
+    set({ embeddingCache: cache });
+    return cache;
+  }
+  return current;
+}
+
+/** Id of an existing node that is a near-duplicate of this concept, or null when there is none. */
+function* findNearDuplicateId(get: StoreGet, set: StoreSet, label: string, description: string): Flow<string | null> {
+  let cache = get().embeddingCache;
+  if (cache.size === 0) {
+    const loaded = (yield window.electronAPI.loadEmbeddings()) as Record<string, number[]> | null;
+    cache = adoptLoadedEmbeddings(set, loaded, cache);
+  }
+  if (cache.size === 0) return null;
+  const queryText = `${label}: ${description}`;
+  const queryVector = (yield window.electronAPI.computeQueryEmbedding(queryText)) as number[];
+  const matches = rankBySimilarity(queryVector, cache, SEMANTIC_DEDUP_THRESHOLD, 1);
+  if (matches.length === 0) return null;
+  const match = matches[0];
+  const taxonomy = get().taxonomy;
+  const matchNode = taxonomy[match.id];
+  const matchLabel = matchNode?.label ?? match.id;
+  console.log(`[addToTaxonomy] Semantic near-duplicate detected: "${label}" ≈ "${matchLabel}" (${match.id}, score ${match.score.toFixed(3)}). Using existing node.`);
+  return match.id;
+}
+
+/** Puts the reloaded taxonomy, and the document's summary when there is one, into the store. */
+function storeCreatedNode(set: StoreSet, taxonomy: Record<string, TaxonomyNode>, docId: string | undefined, summary: PipelineSummary | null): void {
+  if (docId && summary) {
+    set(state => ({
+      taxonomy,
+      summaries: { ...state.summaries, [docId]: summary },
+    }));
+  } else {
+    set({ taxonomy });
+  }
+}
+
+interface NewNodeResult { success: boolean; nodeId: string; error?: string }
+
+function* addToTaxonomyFlow(
+  get: StoreGet, set: StoreSet, pov: string, category: string, label: string, description: string,
+  interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number,
+): Flow<NewNodeResult> {
+  // Semantic dedup: check if a near-duplicate node already exists via embedding similarity
+  try {
+    const duplicateId = yield* findNearDuplicateId(get, set, label, description);
+    if (duplicateId !== null) {
+      // Return the existing node instead of creating a duplicate
+      return { success: true, nodeId: duplicateId };
+    }
+  } catch (err) {
+    // Dedup check failed — proceed with creation (better to risk a duplicate than block the user)
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'warn',
+      message: 'Semantic dedup check failed, proceeding with taxonomy node creation',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.warn('[addToTaxonomy] Semantic dedup check failed, proceeding with creation:', err);
+  }
+
+  const result = (yield window.electronAPI.addTaxonomyNode({ pov, category, label, description, interpretations, docId, conceptIndex })) as NewNodeResult;
+  if (result.success) {
+    // Reload taxonomy and summaries to reflect the resolved concept
+    const taxonomy = (yield window.electronAPI.loadTaxonomy()) as Record<string, TaxonomyNode>;
+    let summary: PipelineSummary | null = null;
+    if (docId) {
+      summary = (yield window.electronAPI.loadSummary(docId)) as PipelineSummary | null;
+    }
+    storeCreatedNode(set, taxonomy, docId, summary);
+
+    // Invalidate embedding cache so next similar search reloads from file
+    set({ embeddingCache: new Map() });
+
+    // Fire enrichment pipeline in the background (no await)
+    get().runEnrichmentPipeline(result.nodeId, pov, category, docId, label, description);
+  }
+  return result;
+}
+
+interface PlacementReply {
+  action: string;
+  parent_id?: string;
+  relationship?: string;
+  rationale?: string;
+  reason?: string;
+}
+
+interface EdgeDiscoveryReply {
+  source_node_id: string;
+  edges: Array<{
+    type: string; target: string; bidirectional: boolean;
+    confidence: number; rationale: string; strength?: string;
+  }>;
+}
+
+interface CandidateNode { id: string; label: string; description: string; pov: string; category: string }
+
+type EnrichmentStatus = EnrichmentProgress extends { status: infer S } ? S : never;
+
+/** Everything one enrichment step needs; built once by runEnrichmentPipeline. */
+interface EnrichmentContext {
+  nodeId: string;
+  pov: string;
+  category: string;
+  docId?: string;
+  label?: string;
+  description?: string;
+  model: AIModel;
+  get: StoreGet;
+  set: StoreSet;
+  updateStep: (index: number, status: EnrichmentStatus, error?: string) => void;
+  cleanJson: (raw: string) => string;
+  reloadTaxonomy: () => Promise<void>;
+}
+
+/** The prompt that asks the model where the new node belongs among its siblings (pure; no I/O). */
+function placementUserPrompt(ctx: EnrichmentContext, otherNodes: FullTaxonomyNode[]): string {
+  const { nodeId, category, label, description } = ctx;
+  return buildHierarchyPlacementUserPrompt(
+    { id: nodeId, label: label || '', description: description || '', category },
+    otherNodes.map(n => ({
+      id: n.id,
+      label: n.label,
+      description: n.description,
+      category: n.category,
+      parent_id: n.parent_id,
+      children: n.children,
+    })),
+  );
+}
+
+/** Step 1 body, once there is a pov: asks the model where the node belongs among its siblings. */
+function* placeUnderParent(ctx: EnrichmentContext): Flow<void> {
+  const { nodeId, pov, category, model, updateStep, cleanJson, reloadTaxonomy } = ctx;
+  const isCrossCutting = pov === 'situations';
+  const siblingNodes = (yield window.electronAPI.getNodesByPovCategory(pov, isCrossCutting ? undefined : category)) as FullTaxonomyNode[];
+
+  // Need at least one other node to place under
+  const otherNodes = siblingNodes.filter(n => n.id !== nodeId);
+  if (otherNodes.length === 0) {
+    updateStep(1, 'skipped');
+  } else {
+    const newNode = siblingNodes.find(n => n.id === nodeId);
+    const systemPrompt = (yield window.electronAPI.loadPrompt('hierarchy-placement-single')) as string;
+    const userPrompt = placementUserPrompt(ctx, otherNodes);
+
+    const raw = (yield window.electronAPI.generateContent(systemPrompt, userPrompt, model)) as string;
+    const parsed = JSON.parse(cleanJson(raw)) as PlacementReply;
+
+    if (parsed.action === 'place' && parsed.parent_id) {
+      // Validate parent exists in siblings
+      const parentExists = otherNodes.some(n => n.id === parsed.parent_id);
+      if (parentExists) {
+        yield window.electronAPI.updateNodeFields(nodeId, {
+          parent_id: parsed.parent_id,
+          parent_relationship: parsed.relationship || 'is_a',
+          parent_rationale: parsed.rationale || '',
+        });
+        yield reloadTaxonomy();
+      }
+    }
+    updateStep(1, 'done');
+  }
+}
+
+/** Step 0: links the source document. */
+function* enrichSourceLinking(ctx: EnrichmentContext): Flow<void> {
+  const { nodeId, docId, updateStep } = ctx;
+  // ── Step 0: Source linking ────────────────────────────────────────────
+  updateStep(0, 'running');
+  try {
+    if (docId) {
+      yield window.electronAPI.updateNodeFields(nodeId, { source_refs: [docId] });
+      updateStep(0, 'done');
+    } else {
+      updateStep(0, 'skipped');
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment step 0 (source linking) failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    updateStep(0, 'failed', String(err));
+  }
+}
+
+/** Step 1: parent placement. */
+function* enrichParentPlacement(ctx: EnrichmentContext): Flow<void> {
+  const { pov, updateStep } = ctx;
+  // ── Step 1: Parent placement ─────────────────────────────────────────
+  updateStep(1, 'running');
+  try {
+    if (!pov) { updateStep(1, 'skipped'); } else {
+      yield* placeUnderParent(ctx);
+    } // end else (!pov guard)
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment step 1 (parent placement) failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Parent placement failed:', err);
+    updateStep(1, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
+/** Step 2: attribute extraction. */
+function* enrichAttributes(ctx: EnrichmentContext): Flow<void> {
+  const { nodeId, pov, category, label, description, model, updateStep, cleanJson, reloadTaxonomy } = ctx;
+  // ── Step 2: Attribute extraction ─────────────────────────────────────
+  updateStep(2, 'running');
+  try {
+    const systemPrompt = (yield window.electronAPI.loadPrompt('attribute-extraction-single')) as string;
+    const userPrompt = buildAttributeExtractionUserPrompt({
+      id: nodeId,
+      label: label || '',
+      description: description || '',
+      pov,
+      category,
+    });
+
+    const raw = (yield window.electronAPI.generateContent(systemPrompt, userPrompt, model)) as string;
+    const parsed = JSON.parse(cleanJson(raw)) as Record<string, Record<string, unknown>>;
+    const attrs = parsed[nodeId];
+    if (attrs) {
+      yield window.electronAPI.updateNodeFields(nodeId, { graph_attributes: attrs });
+      yield reloadTaxonomy();
+    }
+    updateStep(2, 'done');
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment attribute extraction failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Attribute extraction failed:', err);
+    updateStep(2, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
+/** The ranked nodes of one POV that are not selected yet. */
+function unselectedPovNodes(ranked: SemanticResult[], allNodes: CandidateNode[], otherPov: string, selected: string[]): SemanticResult[] {
+  return ranked
+    .filter(r => {
+      const rPov = allNodes.find(n => n.id === r.id)?.pov;
+      return rPov === otherPov && !selected.includes(r.id);
+    });
+}
+
+function ensurePovDiversity(
+  ranked: SemanticResult[], allNodes: CandidateNode[], selected: string[], povCounts: Record<string, number>,
+  sourcePov: string, minPerPov: number,
+): void {
+  // Second pass: ensure cross-POV diversity
+  for (const otherPov of ['accelerationist', 'safetyist', 'skeptic', 'situations']) {
+    if (otherPov === sourcePov) continue;
+    const count = povCounts[otherPov] || 0;
+    if (count >= minPerPov) continue;
+    const povNodes = unselectedPovNodes(ranked, allNodes, otherPov, selected);
+    for (const r of povNodes) {
+      if ((povCounts[otherPov] || 0) >= minPerPov) break;
+      selected.push(r.id);
+      povCounts[otherPov] = (povCounts[otherPov] || 0) + 1;
+    }
+  }
+}
+
+/** Ids of the candidates the model is shown: the top K by similarity, topped up so each other POV has a few. */
+function chooseCandidateIds(ranked: SemanticResult[], allNodes: CandidateNode[], nodeId: string, sourcePov: string): string[] {
+  // Take top 40 with cross-POV floor (min 4 per non-source POV)
+  const TOP_K = 40;
+  const MIN_PER_POV = 4;
+  const rankedIds = new Set(ranked.map(r => r.id));
+  const selected: string[] = [];
+  const povCounts: Record<string, number> = {};
+
+  // First pass: take top-K by similarity
+  for (const r of ranked) {
+    if (selected.length >= TOP_K) break;
+    if (r.id === nodeId) continue;
+    selected.push(r.id);
+    const rPov = allNodes.find(n => n.id === r.id)?.pov || '';
+    povCounts[rPov] = (povCounts[rPov] || 0) + 1;
+  }
+
+  ensurePovDiversity(ranked, allNodes, selected, povCounts, sourcePov, MIN_PER_POV);
+  return selected;
+}
+
+/** Step 3 input: the nodes to compare against, narrowed by embedding similarity when embeddings exist. */
+function* selectEdgeCandidates(ctx: EnrichmentContext, allNodes: CandidateNode[]): Flow<CandidateNode[]> {
+  const { nodeId, pov, label, description, get, set } = ctx;
+  // Embedding-based pre-filtering
+  let candidates = allNodes;
+  try {
+    let cache = get().embeddingCache;
+    if (cache.size === 0) {
+      const loaded = (yield window.electronAPI.loadEmbeddings()) as Record<string, number[]> | null;
+      cache = adoptLoadedEmbeddings(set, loaded, cache);
+    }
+
+    if (cache.size > 0) {
+      const queryText = `${label || ''}: ${description || ''}`;
+      const queryVector = (yield window.electronAPI.computeQueryEmbedding(queryText)) as number[];
+      const ranked = rankBySimilarity(queryVector, cache, 0.0, 200);
+
+      const selected = chooseCandidateIds(ranked, allNodes, nodeId, pov);
+      const selectedSet = new Set(selected);
+      candidates = allNodes.filter(n => selectedSet.has(n.id));
+    }
+  } catch {
+    /* telemetry — silent by design */
+    candidates = allNodes.slice(0, 80);
+  }
+  return candidates;
+}
+
+/** Step 3 reply handling: keeps edges to real nodes (not the node itself) at confidence 0.5 or more. */
+function toValidEdges(parsed: EdgeDiscoveryReply, taxonomy: Record<string, TaxonomyNode>, nodeId: string, model: AIModel) {
+  // Validate edges
+  const validIds = new Set(Object.keys(taxonomy));
+  const validEdges = (parsed.edges || [])
+    .filter(e => validIds.has(e.target) && e.target !== nodeId && e.confidence >= 0.5)
+    .map(e => ({
+      source: nodeId,
+      target: e.target,
+      type: e.type,
+      bidirectional: e.bidirectional,
+      confidence: e.confidence,
+      rationale: e.rationale,
+      model,
+      strength: e.strength,
+    }));
+  return validEdges;
+}
+
+/** Step 3: edge discovery. */
+function* enrichEdges(ctx: EnrichmentContext): Flow<void> {
+  const { nodeId, pov, category, label, description, model, get, updateStep, cleanJson } = ctx;
+  // ── Step 3: Edge discovery ───────────────────────────────────────────
+  updateStep(3, 'running');
+  try {
+    const taxonomy = get().taxonomy;
+    const allNodes = Object.entries(taxonomy)
+      .filter(([id]) => id !== nodeId)
+      .map(([id, node]) => {
+        const nodePov = nodePovFromId(id) ?? 'situations';
+        return { id, label: node.label, description: node.description, pov: nodePov, category: node.category };
+      });
+
+    const candidates = yield* selectEdgeCandidates(ctx, allNodes);
+
+    // Get source node's graph_attributes for richer context
+    const sourceNodeFull = get().taxonomy[nodeId];
+    const sourceNode = {
+      id: nodeId,
+      label: label || '',
+      description: description || '',
+      pov,
+      category,
+      graph_attributes: sourceNodeFull?.graph_attributes as Record<string, unknown> | undefined,
+    };
+
+    const systemPrompt = (yield window.electronAPI.loadPrompt('edge-discovery-single')) as string;
+    const userPrompt = buildEdgeDiscoveryUserPrompt(sourceNode, candidates);
+
+    const raw = (yield window.electronAPI.generateContent(systemPrompt, userPrompt, model)) as string;
+    const parsed = JSON.parse(cleanJson(raw)) as EdgeDiscoveryReply;
+
+    const validEdges = toValidEdges(parsed, taxonomy, nodeId, model);
+
+    if (validEdges.length > 0) {
+      yield window.electronAPI.persistEdges(validEdges);
+    }
+    updateStep(3, 'done');
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'store',
+      level: 'error',
+      message: 'Enrichment edge discovery failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    console.error('[Enrichment] Edge discovery failed:', err);
+    updateStep(3, 'failed', mapErrorToUserMessage(err));
+  }
+}
+
+function* enrichmentFlow(get: StoreGet, set: StoreSet, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string): Flow<void> {
+  const STEPS: EnrichmentProgress[] = [
+    { step: 'source_linking', status: 'pending' },
+    { step: 'parent_placement', status: 'pending' },
+    { step: 'attribute_extraction', status: 'pending' },
+    { step: 'edge_discovery', status: 'pending' },
+  ];
+
+  const updateStep = (index: number, status: EnrichmentProgress['status'], error?: string) => {
+    set(state => {
+      const enrichment = new Map(state.enrichment);
+      const entry = enrichment.get(nodeId);
+      if (entry) {
+        const steps = [...entry.steps];
+        steps[index] = { ...steps[index], status, error };
+        enrichment.set(nodeId, { ...entry, steps });
+      }
+      return { enrichment };
+    });
+  };
+
+  // Initialize enrichment state
+  set(state => {
+    const enrichment = new Map(state.enrichment);
+    enrichment.set(nodeId, { nodeId, steps: [...STEPS] });
+    return { enrichment };
+  });
+
+  const model = get().aiModel;
+
+  const cleanJson = (raw: string): string =>
+    raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').replace(/,\s*([}\]])/g, '$1');
+
+  // Helper to reload taxonomy into store after writes
+  const reloadTaxonomy = async () => {
+    const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
+    set({ taxonomy });
+  };
+  const ctx: EnrichmentContext = { nodeId, pov, category, docId, label, description, model, get, set, updateStep, cleanJson, reloadTaxonomy };
+  yield* enrichSourceLinking(ctx);
+  yield* enrichParentPlacement(ctx);
+  yield* enrichAttributes(ctx);
+  yield* enrichEdges(ctx);
+}
+
 export const useStore = create<SummaryViewerState>((set, get) => ({
   sources: [],
   summaries: {},
@@ -243,69 +726,8 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set(state => ({ pane1Visible: !state.pane1Visible }));
   },
 
-  addToTaxonomy: async (pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => {
-    // Semantic dedup: check if a near-duplicate node already exists via embedding similarity
-    try {
-      let cache = get().embeddingCache;
-      if (cache.size === 0) {
-        const loaded = await window.electronAPI.loadEmbeddings();
-        if (loaded && Object.keys(loaded).length > 0) {
-          cache = new Map<string, number[]>(Object.entries(loaded));
-          set({ embeddingCache: cache });
-        }
-      }
-      if (cache.size > 0) {
-        const queryText = `${label}: ${description}`;
-        const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
-        const matches = rankBySimilarity(queryVector, cache, SEMANTIC_DEDUP_THRESHOLD, 1);
-        if (matches.length > 0) {
-          const match = matches[0];
-          const taxonomy = get().taxonomy;
-          const matchNode = taxonomy[match.id];
-          const matchLabel = matchNode?.label ?? match.id;
-          console.log(`[addToTaxonomy] Semantic near-duplicate detected: "${label}" ≈ "${matchLabel}" (${match.id}, score ${match.score.toFixed(3)}). Using existing node.`);
-          // Return the existing node instead of creating a duplicate
-          return { success: true, nodeId: match.id };
-        }
-      }
-    } catch (err) {
-      // Dedup check failed — proceed with creation (better to risk a duplicate than block the user)
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'warn',
-        message: 'Semantic dedup check failed, proceeding with taxonomy node creation',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.warn('[addToTaxonomy] Semantic dedup check failed, proceeding with creation:', err);
-    }
-
-    const result = await window.electronAPI.addTaxonomyNode({ pov, category, label, description, interpretations, docId, conceptIndex }) as { success: boolean; nodeId: string; error?: string };
-    if (result.success) {
-      // Reload taxonomy and summaries to reflect the resolved concept
-      const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
-      if (docId) {
-        const summary = await window.electronAPI.loadSummary(docId) as PipelineSummary | null;
-        if (summary) {
-          set(state => ({
-            taxonomy,
-            summaries: { ...state.summaries, [docId]: summary },
-          }));
-        } else {
-          set({ taxonomy });
-        }
-      } else {
-        set({ taxonomy });
-      }
-
-      // Invalidate embedding cache so next similar search reloads from file
-      set({ embeddingCache: new Map() });
-
-      // Fire enrichment pipeline in the background (no await)
-      get().runEnrichmentPipeline(result.nodeId, pov, category, docId, label, description);
-    }
-    return result;
-  },
+  addToTaxonomy: (pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) =>
+    drive(addToTaxonomyFlow(get, set, pov, category, label, description, interpretations, docId, conceptIndex)),
 
   runSimilarSearch: async (concept: string, description: string) => {
     set({
@@ -406,281 +828,6 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set({ potentialEdgesQuery: null, potentialEdges: null, potentialEdgesLoading: false, potentialEdgesError: null });
   },
 
-  runEnrichmentPipeline: async (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => {
-    const STEPS: EnrichmentProgress[] = [
-      { step: 'source_linking', status: 'pending' },
-      { step: 'parent_placement', status: 'pending' },
-      { step: 'attribute_extraction', status: 'pending' },
-      { step: 'edge_discovery', status: 'pending' },
-    ];
-
-    const updateStep = (index: number, status: EnrichmentProgress['status'], error?: string) => {
-      set(state => {
-        const enrichment = new Map(state.enrichment);
-        const entry = enrichment.get(nodeId);
-        if (entry) {
-          const steps = [...entry.steps];
-          steps[index] = { ...steps[index], status, error };
-          enrichment.set(nodeId, { ...entry, steps });
-        }
-        return { enrichment };
-      });
-    };
-
-    // Initialize enrichment state
-    set(state => {
-      const enrichment = new Map(state.enrichment);
-      enrichment.set(nodeId, { nodeId, steps: [...STEPS] });
-      return { enrichment };
-    });
-
-    const model = get().aiModel;
-
-    const cleanJson = (raw: string): string =>
-      raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').replace(/,\s*([}\]])/g, '$1');
-
-    // Helper to reload taxonomy into store after writes
-    const reloadTaxonomy = async () => {
-      const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
-      set({ taxonomy });
-    };
-
-    // ── Step 0: Source linking ────────────────────────────────────────────
-    updateStep(0, 'running');
-    try {
-      if (docId) {
-        await window.electronAPI.updateNodeFields(nodeId, { source_refs: [docId] });
-        updateStep(0, 'done');
-      } else {
-        updateStep(0, 'skipped');
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment step 0 (source linking) failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      updateStep(0, 'failed', String(err));
-    }
-
-    // ── Step 1: Parent placement ─────────────────────────────────────────
-    updateStep(1, 'running');
-    try {
-      if (!pov) { updateStep(1, 'skipped'); } else {
-      const isCrossCutting = pov === 'situations';
-      const siblingNodes = await window.electronAPI.getNodesByPovCategory(pov, isCrossCutting ? undefined : category) as FullTaxonomyNode[];
-
-      // Need at least one other node to place under
-      const otherNodes = siblingNodes.filter(n => n.id !== nodeId);
-      if (otherNodes.length === 0) {
-        updateStep(1, 'skipped');
-      } else {
-        const newNode = siblingNodes.find(n => n.id === nodeId);
-        const systemPrompt = await window.electronAPI.loadPrompt('hierarchy-placement-single');
-        const userPrompt = buildHierarchyPlacementUserPrompt(
-          { id: nodeId, label: label || '', description: description || '', category },
-          otherNodes.map(n => ({
-            id: n.id,
-            label: n.label,
-            description: n.description,
-            category: n.category,
-            parent_id: n.parent_id,
-            children: n.children,
-          })),
-        );
-
-        const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-        const parsed = JSON.parse(cleanJson(raw)) as {
-          action: string;
-          parent_id?: string;
-          relationship?: string;
-          rationale?: string;
-          reason?: string;
-        };
-
-        if (parsed.action === 'place' && parsed.parent_id) {
-          // Validate parent exists in siblings
-          const parentExists = otherNodes.some(n => n.id === parsed.parent_id);
-          if (parentExists) {
-            await window.electronAPI.updateNodeFields(nodeId, {
-              parent_id: parsed.parent_id,
-              parent_relationship: parsed.relationship || 'is_a',
-              parent_rationale: parsed.rationale || '',
-            });
-            await reloadTaxonomy();
-          }
-        }
-        updateStep(1, 'done');
-      }
-      } // end else (!pov guard)
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment step 1 (parent placement) failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.error('[Enrichment] Parent placement failed:', err);
-      updateStep(1, 'failed', mapErrorToUserMessage(err));
-    }
-
-    // ── Step 2: Attribute extraction ─────────────────────────────────────
-    updateStep(2, 'running');
-    try {
-      const systemPrompt = await window.electronAPI.loadPrompt('attribute-extraction-single');
-      const userPrompt = buildAttributeExtractionUserPrompt({
-        id: nodeId,
-        label: label || '',
-        description: description || '',
-        pov,
-        category,
-      });
-
-      const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-      const parsed = JSON.parse(cleanJson(raw)) as Record<string, Record<string, unknown>>;
-      const attrs = parsed[nodeId];
-      if (attrs) {
-        await window.electronAPI.updateNodeFields(nodeId, { graph_attributes: attrs });
-        await reloadTaxonomy();
-      }
-      updateStep(2, 'done');
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment attribute extraction failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.error('[Enrichment] Attribute extraction failed:', err);
-      updateStep(2, 'failed', mapErrorToUserMessage(err));
-    }
-
-    // ── Step 3: Edge discovery ───────────────────────────────────────────
-    updateStep(3, 'running');
-    try {
-      const taxonomy = get().taxonomy;
-      const allNodes = Object.entries(taxonomy)
-        .filter(([id]) => id !== nodeId)
-        .map(([id, node]) => {
-          const nodePov = nodePovFromId(id) ?? 'situations';
-          return { id, label: node.label, description: node.description, pov: nodePov, category: node.category };
-        });
-
-      // Embedding-based pre-filtering
-      let candidates = allNodes;
-      try {
-        let cache = get().embeddingCache;
-        if (cache.size === 0) {
-          const loaded = await window.electronAPI.loadEmbeddings();
-          if (loaded && Object.keys(loaded).length > 0) {
-            cache = new Map<string, number[]>(Object.entries(loaded));
-            set({ embeddingCache: cache });
-          }
-        }
-
-        if (cache.size > 0) {
-          const queryText = `${label || ''}: ${description || ''}`;
-          const queryVector = await window.electronAPI.computeQueryEmbedding(queryText);
-          const ranked = rankBySimilarity(queryVector, cache, 0.0, 200);
-
-          // Take top 40 with cross-POV floor (min 4 per non-source POV)
-          const TOP_K = 40;
-          const MIN_PER_POV = 4;
-          const rankedIds = new Set(ranked.map(r => r.id));
-          const selected: string[] = [];
-          const povCounts: Record<string, number> = {};
-
-          // First pass: take top-K by similarity
-          for (const r of ranked) {
-            if (selected.length >= TOP_K) break;
-            if (r.id === nodeId) continue;
-            selected.push(r.id);
-            const rPov = allNodes.find(n => n.id === r.id)?.pov || '';
-            povCounts[rPov] = (povCounts[rPov] || 0) + 1;
-          }
-
-          // Second pass: ensure cross-POV diversity
-          const sourcePov = pov;
-          for (const otherPov of ['accelerationist', 'safetyist', 'skeptic', 'situations']) {
-            if (otherPov === sourcePov) continue;
-            const count = povCounts[otherPov] || 0;
-            if (count >= MIN_PER_POV) continue;
-            const povNodes = ranked
-              .filter(r => {
-                const rPov = allNodes.find(n => n.id === r.id)?.pov;
-                return rPov === otherPov && !selected.includes(r.id);
-              });
-            for (const r of povNodes) {
-              if ((povCounts[otherPov] || 0) >= MIN_PER_POV) break;
-              selected.push(r.id);
-              povCounts[otherPov] = (povCounts[otherPov] || 0) + 1;
-            }
-          }
-
-          const selectedSet = new Set(selected);
-          candidates = allNodes.filter(n => selectedSet.has(n.id));
-        }
-      } catch {
-        /* telemetry — silent by design */
-        candidates = allNodes.slice(0, 80);
-      }
-
-      // Get source node's graph_attributes for richer context
-      const sourceNodeFull = get().taxonomy[nodeId];
-      const sourceNode = {
-        id: nodeId,
-        label: label || '',
-        description: description || '',
-        pov,
-        category,
-        graph_attributes: sourceNodeFull?.graph_attributes as Record<string, unknown> | undefined,
-      };
-
-      const systemPrompt = await window.electronAPI.loadPrompt('edge-discovery-single');
-      const userPrompt = buildEdgeDiscoveryUserPrompt(sourceNode, candidates);
-
-      const raw = await window.electronAPI.generateContent(systemPrompt, userPrompt, model);
-      const parsed = JSON.parse(cleanJson(raw)) as {
-        source_node_id: string;
-        edges: Array<{
-          type: string; target: string; bidirectional: boolean;
-          confidence: number; rationale: string; strength?: string;
-        }>;
-      };
-
-      // Validate edges
-      const validIds = new Set(Object.keys(taxonomy));
-      const validEdges = (parsed.edges || [])
-        .filter(e => validIds.has(e.target) && e.target !== nodeId && e.confidence >= 0.5)
-        .map(e => ({
-          source: nodeId,
-          target: e.target,
-          type: e.type,
-          bidirectional: e.bidirectional,
-          confidence: e.confidence,
-          rationale: e.rationale,
-          model,
-          strength: e.strength,
-        }));
-
-      if (validEdges.length > 0) {
-        await window.electronAPI.persistEdges(validEdges);
-      }
-      updateStep(3, 'done');
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'store',
-        level: 'error',
-        message: 'Enrichment edge discovery failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err) },
-      });
-      console.error('[Enrichment] Edge discovery failed:', err);
-      updateStep(3, 'failed', mapErrorToUserMessage(err));
-    }
-  },
+  runEnrichmentPipeline: (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) =>
+    drive(enrichmentFlow(get, set, nodeId, pov, category, docId, label, description)),
 }));
