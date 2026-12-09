@@ -2,6 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { ActionableError } from '../errors.js';
 import {
   RELATION_SYSTEM_PROMPT, RELATION_PROMPT, RELATION_PROMPT_HASH, buildRelationMessage, parseRelations, judgeRelations, servedRelation,
@@ -28,6 +32,28 @@ describe('the relation prompt', () => {
     expect(RELATION_PROMPT).toContain('{"relations":[{"n":<claim number as shown>,"relation":"direct_support|direct_opposition|indirect","why":"<=15 words"}]}');
     expect(RELATION_PROMPT_HASH).toMatch(/^[0-9a-f]{64}$/);
   });
+
+  // The hash is the cache key: it covers the whole prompt (system text and reply format), and a one-word edit of either must change it.
+  it('the hash is the sha256 of the WHOLE prompt and equals the recorded value', () => {
+    expect(RELATION_PROMPT_HASH).toBe(createHash('sha256').update(RELATION_PROMPT).digest('hex'));
+    expect(RELATION_PROMPT_HASH).not.toBe(createHash('sha256').update(RELATION_SYSTEM_PROMPT).digest('hex'));
+    // Recorded 2026-12-09 (t/1272). Changing the prompt or the format changes this value on purpose: update it with the cache in mind.
+    expect(RELATION_PROMPT_HASH).toBe('b3b9d83a5be53d36580c05ed95baa2dfa8d254f78399b518b797136c76328107');
+  });
+
+  it('the system text is the spec text: Appendix A of claim-extraction-spec-r5.md, read from the research tree', () => {
+    const specPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../research/comp-linguist/docs/claim-extraction-spec-r5.md');
+    const lines = fs.readFileSync(specPath, 'utf8').replace(/\r\n/g, '\n').split('\n');
+    const at = lines.findIndex(l => l.startsWith('**Relation judge (step 7, system).**'));
+    expect(at).toBeGreaterThan(0);
+    const quote: string[] = [];
+    for (let i = at + 1; i < lines.length; i++) {
+      if (lines[i].trim() === '') { if (quote.length > 0) break; continue; }
+      if (!lines[i].startsWith('>')) break;
+      quote.push(lines[i].replace(/^>\s?/, '').trim());
+    }
+    expect(quote.join(' ').replace(/\s+/g, ' ')).toBe(RELATION_SYSTEM_PROMPT);
+  });
 });
 
 describe('buildRelationMessage', () => {
@@ -47,6 +73,8 @@ describe('buildRelationMessage', () => {
     const m = buildRelationMessage({ ...node, includes: undefined, excludes: ['a', 'b'] }, claims);
     expect(m).toContain('Includes: (none stated)');
     expect(m).toContain('Excludes: a; b');
+    expect(buildRelationMessage({ ...node, excludes: undefined }, claims)).toContain('Excludes: (none stated)');
+    expect(buildRelationMessage({ ...node, excludes: ['  '] }, claims)).toContain('Excludes: (none stated)');
   });
 });
 

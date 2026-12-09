@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
-import { fuseRanks, nodeQueryText, retrieveForNode, type ClaimIndexLike, type ClaimHitLike } from './retrieve.js';
+import { fuseRanks, nodeQueryText, retrieveForNode, DEFAULT_RRF_K, DEFAULT_TOP_K, DEFAULT_DUPLICATE_SIMILARITY, DEFAULT_PER_LIST_K, type ClaimIndexLike, type ClaimHitLike } from './retrieve.js';
 
 const hits = (...ids: string[]): ClaimHitLike[] => ids.map((claimId, i) => ({ claimId, score: 1 - i / 100 }));
 
@@ -28,6 +28,10 @@ describe('fuseRanks', () => {
   it('breaks ties by claim id and handles empty lists', () => {
     expect(fuseRanks([hits('b'), hits('a')]).map(r => r.claimId)).toEqual(['a', 'b']);
     expect(fuseRanks([[], []])).toEqual([]);
+  });
+  it('the spec parameters are pinned: rrf constant 60, top 20, near-duplicate 0.88, 100 candidates per list; the default constant drives the scores', () => {
+    expect([DEFAULT_RRF_K, DEFAULT_TOP_K, DEFAULT_DUPLICATE_SIMILARITY, DEFAULT_PER_LIST_K]).toEqual([60, 20, 0.88, 100]);
+    expect(fuseRanks([hits('a')])[0].rrf).toBeCloseTo(1 / 61, 12);
   });
   it('the rrf constant changes the scores', () => {
     expect(fuseRanks([hits('a')], 10)[0].rrf).toBeCloseTo(1 / 11, 10);
