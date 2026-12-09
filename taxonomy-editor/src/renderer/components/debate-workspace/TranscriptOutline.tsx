@@ -160,8 +160,10 @@ function useOutlineSpy(items: readonly OutlineItem[]): { current: number; jumpTo
 
   useEffect(() => {
     measure();
+    // Resolved once per items change, not on every scroll event of every element (Quality p/57#616). Looked up again only while it is missing.
+    let scroller = transcriptScroller(items.map(anchorOf));
     const onScroll = (e: Event) => {
-      const scroller = transcriptScroller(itemsRef.current.map(anchorOf));
+      if (!scroller) scroller = transcriptScroller(itemsRef.current.map(anchorOf));
       if (!scroller || e.target !== scroller) return;
       if (paused.current) { resume(); return; }
       if (scheduled.current) return;

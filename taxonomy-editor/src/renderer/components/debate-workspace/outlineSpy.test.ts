@@ -44,6 +44,12 @@ describe('groupIndexOf', () => {
     expect(groupIndexOf(kinds, 3)).toBe(1);
     expect(groupIndexOf(kinds, 5)).toBe(4);
   });
+  it('(D) every fact check under the group points to the same Fact Check heading, not to the fact check above it', () => {
+    const fc = ['section', 'section', 'round', 'section', 'factcheck', 'factcheck', 'section'] as const;
+    expect(groupIndexOf(fc, 4)).toBe(3);
+    expect(groupIndexOf(fc, 5)).toBe(3);
+    expect(groupIndexOf(fc, 6)).toBe(-1); // Terms, a section
+  });
   it('is -1 for a section, and for no current item', () => {
     expect(groupIndexOf(kinds, 1)).toBe(-1);
     expect(groupIndexOf(kinds, -1)).toBe(-1);

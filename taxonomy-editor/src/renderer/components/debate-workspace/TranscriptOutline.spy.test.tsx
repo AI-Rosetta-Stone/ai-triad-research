@@ -156,3 +156,107 @@ describe('at 390 (t/1700 §4)', () => {
     expect(current()).toEqual(['Round 2']);
   });
 });
+
+// Quality survivors on #6441 (p/57#616).
+
+/** Make the outline's own box scrollable (200 px tall, 600 px of items) and place the Terms button 400 px down it. */
+function scrollableOutline() {
+  const nav = document.querySelector('.transcript-outline') as HTMLElement;
+  let navTop = 0;
+  Object.defineProperty(nav, 'clientHeight', { value: 200, configurable: true });
+  Object.defineProperty(nav, 'scrollHeight', { value: 600, configurable: true });
+  Object.defineProperty(nav, 'scrollTop', { get: () => navTop, set: v => { navTop = v; }, configurable: true });
+  nav.getBoundingClientRect = () => rect(0, 200);
+  nav.scrollTo = vi.fn() as never;
+  const terms = screen.getByRole('button', { name: /^Terms/ });
+  terms.getBoundingClientRect = () => rect(400, 24);
+  return nav;
+}
+const BOTTOM = at(-3000, -2100, -1500, -900, 500);
+
+describe('(A) the outline list follows the reader (spec §3)', () => {
+  it('scrolls only its own box to bring the current item into view (nearest), never the transcript or the page, and never moves focus', () => {
+    mount();
+    const nav = scrollableOutline();
+    const focused = document.activeElement;
+    scrollTo(BOTTOM, 3200);
+    expect(current()).toEqual(['Terms (2)']);
+    expect(nav.scrollTo).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(nav.scrollTo).mock.calls[0][0]).toEqual({ top: 224, behavior: 'smooth' }); // 400 + 24 - 200: just into view
+    expect(scroller.scrollTo).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(focused);
+  });
+  it('is instant under reduced motion', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('reduce'), addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    mount();
+    const nav = scrollableOutline();
+    scrollTo(BOTTOM, 3200);
+    expect(vi.mocked(nav.scrollTo).mock.calls[0][0]).toEqual({ top: 224, behavior: 'auto' });
+  });
+  it('does nothing when the current item is already visible in the outline', () => {
+    mount();
+    const nav = scrollableOutline();
+    scrollTo(at(-1600, -700, 300, 900, 2400)); // Round 1: its button is at the jsdom default top 0, inside the box
+    expect(current()).toEqual(['Round 1']);
+    expect(nav.scrollTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('(B) unmount cleans up', () => {
+  it('removes the capture scroll listener', () => {
+    const view = mount();
+    const remove = vi.spyOn(document, 'removeEventListener');
+    view.unmount();
+    expect(remove).toHaveBeenCalledWith('scroll', expect.any(Function), { capture: true });
+    remove.mockRestore();
+  });
+  it('cancels a pending frame and the settle timer, leaving no timer behind', () => {
+    vi.useFakeTimers(); // also fakes requestAnimationFrame, so frames stay pending until the clock moves
+    const view = mount(); // its scroll leaves one frame pending
+    fireEvent.click(screen.getByRole('button', { name: /^Terms/ })); // starts the settle timer
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    view.unmount();
+    expect(cancel).toHaveBeenCalled();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe('(C) timing', () => {
+  it('the click pause lasts exactly 150 ms without scrolling, then measures', () => {
+    vi.useFakeTimers();
+    mount();
+    act(() => { vi.advanceTimersByTime(20); }); // flush the mount frame
+    fireEvent.click(screen.getByRole('button', { name: /^Terms/ }));
+    tops = at(-1600, -700, 300, 900, 2400); // the page moved under it (no scroll event)
+    act(() => { vi.advanceTimersByTime(JUMP_SETTLE_MS - 1); });
+    expect(current()).toEqual(['Terms (2)']);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(current()).toEqual(['Round 1']);
+  });
+  it('measures at most once per frame, however many scroll events arrive', () => {
+    vi.useFakeTimers();
+    mount();
+    act(() => { vi.advanceTimersByTime(20); });
+    const measures = vi.fn(() => rect(0, 800));
+    scroller.getBoundingClientRect = measures;
+    tops = at(-1600, -700, 300, 900, 2400);
+    act(() => { for (let i = 0; i < 3; i++) scroller.dispatchEvent(new Event('scroll')); });
+    expect(measures).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(20); });
+    expect(measures).toHaveBeenCalledTimes(1);
+    expect(current()).toEqual(['Round 1']);
+  });
+  it('a window resize re-measures, but not while a click jump is settling', () => {
+    vi.useFakeTimers();
+    mount();
+    act(() => { vi.advanceTimersByTime(20); });
+    tops = at(-2800, -1900, -900, 150, 1600);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(current()).toEqual(['Round 2']);
+    fireEvent.click(screen.getByRole('button', { name: /^Terms/ }));
+    tops = at(-1600, -700, 300, 900, 2400);
+    act(() => { window.dispatchEvent(new Event('resize')); });
+    expect(current()).toEqual(['Terms (2)']);
+  });
+});
