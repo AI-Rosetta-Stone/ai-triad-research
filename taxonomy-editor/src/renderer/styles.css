@@ -863,6 +863,7 @@ body {
   display: flex;
   overflow: hidden;
   overflow: clip; /* t/1689 */
+  min-height: 0; /* t/1689: hidden made this a scroll container (min height 0); clip does not, so without this a tall pane below stops scrolling (Quality, #6513) */
 }
 
 /* ─── Toolbar (left icon rail) ─────────────────────────── */
