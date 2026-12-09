@@ -8,19 +8,23 @@
 import { visit, SKIP } from 'unist-util-visit';
 import type { Root, Text, Parent } from 'mdast';
 import type { Plugin } from 'unified';
-import { findGlossaryMatches } from './matcher';
+import { findGlossaryMatches, type GlossaryMatch } from './matcher';
 import type { DebateGlossaryEntry } from './types';
 
 export const GLOSSARY_MATCH_CLASS = 'glossary-match';
 const MARKABLE_PARENTS = new Set(['paragraph', 'emphasis', 'strong', 'delete', 'tableCell', 'listItem', 'blockquote']);
 
-export const remarkGlossary: Plugin<[{ entries: DebateGlossaryEntry[] }], Root> = (opts) => (tree) => {
+export const remarkGlossary: Plugin<[{ entries: DebateGlossaryEntry[]; markMatches?: (text: string) => GlossaryMatch[] }], Root> = (opts) => (tree) => {
   const entries = opts?.entries ?? [];
-  if (entries.length === 0) return;
+  const mark = opts?.markMatches;
+  if (entries.length === 0 && !mark) return;
+  // Text inside emphasis or strong inside a link ([**Unit 42**](url)) is link text: no button inside an <a>.
+  const inLink = new Set<unknown>();
+  visit(tree, (n) => { if (n.type === 'link' || n.type === 'linkReference') visit(n, 'text', (t) => { inLink.add(t); }); });
   visit(tree, 'text', (node, index, parent) => {
-    if (index == null || !parent || !MARKABLE_PARENTS.has(parent.type)) return;
+    if (index == null || !parent || !MARKABLE_PARENTS.has(parent.type) || inLink.has(node)) return;
     const value = (node as Text).value;
-    const matches = findGlossaryMatches(value, entries);
+    const matches = mark ? mark(value) : findGlossaryMatches(value, entries);
     if (matches.length === 0) return;
     const parts: object[] = [];
     let last = 0;

@@ -8,7 +8,8 @@ import type { ReactNode } from 'react';
 import '../../utils/colorizePov.css';
 import { useGlossary } from './glossary/GlossaryContext';
 import { GlossaryTermView } from './glossary/GlossaryTermView';
-import { findGlossaryMatches, type GlossaryMatch } from './glossary/matcher';
+import type { GlossaryMatch } from './glossary/matcher';
+import { marksFor } from './glossary/entityMarks';
 
 const CAMP_CLASS: Record<string, string> = { accelerationist: 'pov-acc', safetyist: 'pov-saf', skeptic: 'pov-skp' };
 
@@ -67,7 +68,7 @@ export function CampText({ text, find, glossary: markTerms = false }: { text: st
   const ranges = campRanges(text);
   const glossary = useGlossary();
   // Opt-in: text inside a button or link must not carry a second button (spec §2).
-  const gl = markTerms && glossary ? findGlossaryMatches(text, glossary.entries) : [];
+  const gl = markTerms ? marksFor(glossary, text) : [];
   if (!find || !find.query) {
     if (ranges.length === 0 && gl.length === 0) return <>{text}</>;
     return <>{colourSlice(text, 0, text.length, ranges, 'c', gl)}</>;
