@@ -1037,3 +1037,37 @@ test('t/1723 (1): the sweep passes --max-actions-per-day to the valve: with a ca
     assert.ok(s.lines.some((l) => /valve HIT: 2 actions per run \(4 wanted\)/.test(l)), s.lines.join('\n'));
   } finally { t.done(); }
 });
+
+// ---- t/1723 follow-ups from the reviews (Quality p/119#263, Security p/131#291): a half-sent valve ping is NOT recorded; the wrapper passes no cap ----
+for (const [name, failTo] of [['the Lead\'s send is confirmed and Security\'s fails', 'Security'], ['the Lead\'s send fails and Security\'s is confirmed', 'DevOps Lead']]) {
+  test(`t/1723 (3): the valve ping is recorded only when BOTH sends are confirmed: ${name}, so the cause is NOT recorded and the next run retries`, async () => {
+    const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+    const { owner, infra, gateFile, ...result } = it;
+    const many = async (off) => async () => ({ results: Array.from({ length: 7 }, (_, i) => { const c = structuredClone(result); c.number = 9000 + off + i; c.meta.headSha = String(off + i + 1).padStart(40, 'c'); c.facts.roleReview.headSha = c.meta.headSha; c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => ({ ...r, commitId: c.meta.headSha })); return c; }), calls: { total: 7 } });
+    const isValve = (body) => /the valve was hit/.test(body);
+    const t = tmpEnv();
+    try {
+      let s = spy();
+      s.appRun = async (app, cmd, args) => { if (isValve(args.body) && args.to === COLLABORATORS[failTo]) throw new Error('chat down'); s.pings.push({ app, cmd, to: args.to, body: args.body }); return { ping: 'p/1#1' }; };
+      await run(base(t, { sendPings: true, initLedger: true }), deps(s, { facts: await many(0) }));
+      assert.equal(s.pings.filter((p) => isValve(p.body)).length, 1, 'exactly one of the two valve pings got through');
+      const l1 = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+      assert.equal(l1.valve, undefined, 'the cause is NOT recorded: one confirmed send is not enough');
+      assert.ok(s.lines.some((l) => /valve HIT: 5 actions per run/.test(l)));
+      s = spy();   // the next run: both work now, and the valve ping is retried (to both)
+      await run(base(t, { sendPings: true, initLedger: false }), deps(s, { facts: await many(100) }));
+      assert.equal(s.pings.filter((p) => isValve(p.body)).length, 2, 'retried: the Lead and Security');
+      assert.equal(Object.keys(JSON.parse(fs.readFileSync(t.ledger, 'utf8')).valve ?? {}).length, 1, 'now recorded');
+    } finally { t.done(); }
+  });
+}
+
+test('t/1723 (1): the scheduled wrapper passes no --max-actions-per-day (and no per-run option), so the validated default 40 applies on the clock', () => {
+  const ps = fs.readFileSync(path.join(here, 'scheduled', 'pr-doctor.ps1'), 'utf8');
+  const code = ps.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+  assert.doesNotMatch(code, /max-actions|MaxActions|maxPerDay|per-day|PerDay/i, 'no cap option anywhere in the wrapper code');
+  const args = code.split('\n').filter((l) => /\$nodeArgs/.test(l)).join('\n');
+  assert.match(args, /--ledger=/); assert.match(args, /--log=/);
+  assert.doesNotMatch(args, /--max/, 'the node argument list carries no cap flag');
+  assert.equal(MAX_ACTIONS_PER_DAY, 40, 'and the default it falls back to is 40');
+});
