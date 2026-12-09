@@ -8,6 +8,11 @@ import { render, screen, fireEvent, within } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
+vi.mock('./scrollWithin', async (orig) => {
+  const actual = await orig<typeof import('./scrollWithin')>();
+  return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
+});
+import { scrollWithin } from './scrollWithin';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 
@@ -112,12 +117,11 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     const target = document.createElement('div');
     target.id = 'debate-entry-e1';
     document.body.appendChild(target);
-    const scroll = vi.fn();
-    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.mocked(scrollWithin).mockClear();
     const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { cb(0); return 0; }); // t/848: scrolls after a frame
     fireEvent.click(screen.getByRole('link', { name: 'Show in transcript: Accelerationist claim one' }));
     raf.mockRestore();
-    expect(scroll).toHaveBeenCalled();
+    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
     expect(target.classList.contains('syn-flash')).toBe(true);
     target.remove();
   });
