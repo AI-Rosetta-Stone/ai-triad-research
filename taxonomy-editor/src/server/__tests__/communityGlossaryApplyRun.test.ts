@@ -208,21 +208,29 @@ describe('t/1654: guards before a prod apply (Security p/238#102, Second Opinion
   });
 });
 
-describe('t/1654: --confirm <storage account name>', () => {
-  const URL_ = 'https://acctprod.blob.core.windows.net';
+describe('t/1654, t/1676: --confirm <storage account>/<community container>', () => {
+  const URL_ = 'https://acctshared.blob.core.windows.net';
   it('takes the account name from the URL host', () => {
-    expect(accountNameOf(URL_)).toBe('acctprod');
+    expect(accountNameOf(URL_)).toBe('acctshared');
     expect(accountNameOf('not a url')).toBe('');
   });
-  it('passes only when --confirm matches (case and whitespace ignored)', () => {
-    expect(() => assertConfirmed(URL_, 'acctprod')).not.toThrow();
-    expect(() => assertConfirmed(URL_, ' AcctProd ')).not.toThrow();
+  it('passes only when --confirm is <account>/<container> for this run (case and whitespace ignored)', () => {
+    expect(() => assertConfirmed(URL_, 'community', 'acctshared/community')).not.toThrow();
+    expect(() => assertConfirmed(URL_, 'community-staging', ' AcctShared/Community-Staging ')).not.toThrow();
   });
-  it.each([[undefined], [''], ['acctstaging'], ['https://acctprod.blob.core.windows.net']])('refuses %s', (c) => {
-    expect(() => assertConfirmed(URL_, c)).toThrow(/--confirm/);
+  it('REFUSES a staging container with a confirm that names the prod container (staging and prod share the account)', () => {
+    expect(() => assertConfirmed(URL_, 'community-staging', 'acctshared/community')).toThrow(/--confirm/);
   });
-  it('refuses when the account URL has no usable name, even with a matching-looking confirm', () => {
-    expect(() => assertConfirmed('not a url', '')).toThrow(/--confirm/);
+  it('refuses the prod container with a confirm that names the staging container, and an account-only confirm', () => {
+    expect(() => assertConfirmed(URL_, 'community', 'acctshared/community-staging')).toThrow(/--confirm/);
+    expect(() => assertConfirmed(URL_, 'community', 'acctshared')).toThrow(/--confirm/);
+  });
+  it.each([[undefined], [''], ['acctother/community'], ['community'], ['acctshared/'], ['https://acctshared.blob.core.windows.net']])('refuses %s', (c) => {
+    expect(() => assertConfirmed(URL_, 'community', c)).toThrow(/--confirm/);
+  });
+  it('refuses when the account URL has no usable name or the container is empty', () => {
+    expect(() => assertConfirmed('not a url', 'community', '/community')).toThrow(/--confirm/);
+    expect(() => assertConfirmed(URL_, '', 'acctshared/')).toThrow(/--confirm/);
   });
 });
 
@@ -302,6 +310,17 @@ describe('t/1674: *.preread.json and unknown flags (Security p/238#106, Second O
     ['a flag of another mode', argv('plan', '--account-url', 'U', '--dry-run')],
     ['a value flag with no value', argv('apply', '--account-url')],
     ['a value flag followed by a flag', argv('apply', '--prior-dir', '--dry-run')],
+  ])('refuses %s', (_n, a) => {
+    expect(() => assertKnownArgs(a)).toThrow(/Unknown or malformed argument/);
+  });
+});
+
+describe('t/1676: a repeated flag is refused (SO p/259#50, Security p/238#108)', () => {
+  const argv = (...rest: string[]) => ['node', 'cli.ts', ...rest];
+  it.each([
+    ['--confirm twice', argv('apply', '--confirm', 'a/b', '--confirm', 'c/d')],
+    ['--prior-dir twice', argv('rollback', '--prior-dir', 'A', '--prior-dir', 'B')],
+    ['--dry-run twice', argv('apply', '--dry-run', '--dry-run')],
   ])('refuses %s', (_n, a) => {
     expect(() => assertKnownArgs(a)).toThrow(/Unknown or malformed argument/);
   });
