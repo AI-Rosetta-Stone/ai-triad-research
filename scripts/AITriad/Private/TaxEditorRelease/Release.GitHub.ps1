@@ -197,7 +197,7 @@ function Get-ReleaseRunJobs {
 
 function Get-ReleasePendingApproval {
     # t/1549: the environment reviews a run is waiting on (GET actions/runs/<id>/pending_deployments). A prod deploy job is 'waiting'
-    # while the PI has not approved the 'production' environment (D-75); that is a person, not a stall. FAIL CLOSED: a read that fails
+    # while a person has not approved an environment with required reviewers (the PI for 'production' until D-92 removed them, D-75); that is a person, not a stall. FAIL CLOSED: a read that fails
     # returns Read=$false, and the caller keeps today's behaviour (it classifies the wait as before) and WARNs.
     # Returns { Read; Pending (environment names); Urls; Error }.
     [CmdletBinding()]

@@ -151,8 +151,8 @@ function Test-ReleaseGoRef {
     <#
     .SYNOPSIS
         A production dispatch needs a go that NAMES the exact 40-hex SHA (t/946 decision 2): `-Go <ref>`, where the
-        ref STARTS with the ticket comment that records the PI's go (t/N#M) and contains the full SHA being
-        deployed, e.g. 't/946#9 go sha 8545f57e...'. A go for another SHA, an abbreviated SHA, no SHA, an upper-case
+        ref STARTS with the ticket comment that records the production go (t/N#M) and contains the full SHA being
+        deployed (the go itself is the TL's, PI delegation D-92; this ref is a RECORD of it, and its checks are unchanged), e.g. 't/946#9 go sha 8545f57e...'. A go for another SHA, an abbreviated SHA, no SHA, an upper-case
         SHA or text that does not start with t/N#M is refused. This is the SAME rule deploy-azure.yml's production
         preflight enforces (t/949: Test-DeployGoRef in operations/devops/Get-DeployAgeVerdict.ps1, used here, never
         copied), so the cmdlet cannot accept a go the workflow then refuses. The go is per deploy: it is sent to the
@@ -160,13 +160,13 @@ function Test-ReleaseGoRef {
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$Sha, [string]$GoRef)
-    $fix = @("Get the PI's go on this exact SHA, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go 't/N#M <the ticket comment that records the go> sha $Sha'")
+    $fix = @("Get the TL's go (PI delegation D-92) on this exact SHA, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -Go 't/N#M <the ticket comment that records the go> sha $Sha'")
     if (-not $GoRef) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "Production needs -Go <ref> naming the exact 40-character SHA ($Sha); none was given." -NextSteps $fix)
     }
     $named = @([regex]::Matches($GoRef, '(?i)(?<![0-9a-f])[0-9a-f]{40}(?![0-9a-f])') | ForEach-Object { $_.Value.ToLowerInvariant() })
     if ($named.Count -eq 0) {
-        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' does not name a full 40-character SHA, so it does not say which commit the PI approved." -NextSteps $fix)
+        throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' does not name a full 40-character SHA, so it does not say which commit the go was given for." -NextSteps $fix)
     }
     if ($named | Where-Object { $_ -ne $Sha.ToLowerInvariant() }) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem "The go '$GoRef' names $($named -join ', '), but this release deploys $Sha. A go is per deploy and never carries over." -NextSteps $fix)
@@ -189,7 +189,7 @@ function Test-ReleaseGoRef {
 function Confirm-ReleaseProductionGo {
     <#
     .SYNOPSIS
-        Prompt §2.3: production needs the PI's go on the exact SHA. Interactive: a High-impact confirmation
+        Prompt §2.3: production needs the TL's go (PI delegation D-92) on the exact SHA. Interactive: a High-impact confirmation
         showing the SHA, prod's SHA, the staging evidence and the commits between. Non-interactive: refused
         unless -Confirm:$false AND -ApprovedBy. Returns the recorded go, or throws.
     #>
@@ -210,18 +210,18 @@ function Confirm-ReleaseProductionGo {
     $confirmFalse = $Ctx.BoundConfirm -eq $false
     if (-not $interactive -and -not ($confirmFalse -and $ApprovedBy)) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' `
-                -Problem 'This host is non-interactive, and production needs the PI''s go on the exact SHA: pass -Confirm:$false together with -ApprovedBy <name>.' `
-                -NextSteps @("Get the PI's go on sha-$Sha, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -ApprovedBy '<name>' -Confirm:`$false"))
+                -Problem 'This host is non-interactive, and production needs the TL''s go (PI delegation D-92) on the exact SHA: pass -Confirm:$false together with -ApprovedBy <name of whoever gave the go: the TL>.' `
+                -NextSteps @("Get the TL's go (PI delegation D-92) on sha-$Sha, then: Deploy-TaxEditorRelease -Target Production -Sha $Sha -ApprovedBy '<name of whoever gave the go: the TL>' -Confirm:`$false"))
     }
     if ($confirmFalse -and -not $ApprovedBy) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Get the production go' -Problem '-Confirm:$false skips the go prompt, so -ApprovedBy <name> must record who gave the go.' `
-                -NextSteps @('Add -ApprovedBy <name of the PI who gave the go>'))
+                -NextSteps @('Add -ApprovedBy <name of whoever gave the go: the TL (PI delegation D-92)>'))
     }
     $who = $ApprovedBy
     $skipPrompt = $confirmFalse -or ($Force -and $ApprovedBy)
     if (-not $skipPrompt) {
         Write-Host $text
-        if (-not $Ctx.Cmdlet.ShouldContinue("Deploy sha-$Sha to production? This needs the PI's go on this exact SHA.", 'Production go')) {
+        if (-not $Ctx.Cmdlet.ShouldContinue("Deploy sha-$Sha to production? This needs the TL's go (PI delegation D-92) on this exact SHA.", 'Production go')) {
             throw (New-ReleaseStop -Ctx $Ctx -Class Cancelled -Goal 'Get the production go' -Problem 'The production go was declined at the prompt.' -NextSteps @('Nothing was dispatched'))
         }
         if (-not $who) { $who = "$([Environment]::UserName) (interactive confirmation)" }
