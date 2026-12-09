@@ -41,10 +41,11 @@ describe('Turns column', () => {
   });
   it('clicking S10 closes the dialog and scrolls to transcript index 9', async () => {
     const scroll = vi.fn();
+    const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content'; scroller.scrollTo = scroll as never;
     const target = document.createElement('div');
     target.id = 'debate-entry-e9';
-    target.scrollIntoView = scroll;
-    document.body.appendChild(target);
+    scroller.appendChild(target);
+    document.body.appendChild(scroller);
     useDebateStore.setState({ activeDebate: { transcript: Array.from({ length: 12 }, (_, i) => ({ id: `e${i}` })) } } as never);
     const onClose = open([text]);
     await userEvent.click(screen.getByRole('button', { name: 'Go to statement S10' }));

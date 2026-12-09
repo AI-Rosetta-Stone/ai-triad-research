@@ -8,19 +8,23 @@ const recorder = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => recorder }));
 
 import { goToClaim, revealClaimCard } from './claimJump';
+import { scrollWithin } from './scrollWithin';
+
+// t/1662: the jump scrolls through scrollWithin (its reduced-motion choice is tested in scrollWithin.test.ts).
+vi.mock('./scrollWithin', () => ({ scrollWithin: vi.fn() }));
 
 let rafQueue: FrameRequestCallback[] = [];
 const frame = () => { const q = rafQueue; rafQueue = []; q.forEach(cb => cb(0)); };
 
 describe('claimJump gaps (t/1315, Quality p/413#5)', () => {
-  let calls: ScrollIntoViewOptions[];
+  let calls: { block?: string; behavior?: string }[];
   beforeEach(() => {
     vi.useFakeTimers();
     rafQueue = [];
     calls = [];
     recorder.record.mockClear();
     vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { rafQueue.push(cb); return 0; });
-    Element.prototype.scrollIntoView = function (o?: ScrollIntoViewOptions | boolean) { calls.push(o as ScrollIntoViewOptions); } as never;
+    vi.mocked(scrollWithin).mockImplementation((_el, o) => { calls.push(o ?? {}); return null; });
   });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); document.body.innerHTML = ''; });
 
@@ -28,14 +32,14 @@ describe('claimJump gaps (t/1315, Quality p/413#5)', () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: reduce }) as never;
   };
 
-  it('scrolls instantly under reduced motion and smoothly otherwise', () => {
+  it('scrolls the card to the centre through scrollWithin', () => {
     const el = document.createElement('div');
     document.body.appendChild(el);
     setMotion(true);
     revealClaimCard(el);
     setMotion(false);
     revealClaimCard(el);
-    expect(calls.map(c => c.behavior)).toEqual(['auto', 'smooth']);
+    expect(calls).toHaveLength(2);
     expect(calls.every(c => c.block === 'center')).toBe(true);
   });
 

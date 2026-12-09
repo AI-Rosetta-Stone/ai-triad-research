@@ -60,6 +60,7 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, GlossaryTermsButton } from './glossary/GlossaryHost';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
+import { scrollWithin } from './scrollWithin';
 
 // ── Phase 7: Context menu state ──────────────────────────
 interface ContextMenuState {
@@ -1056,7 +1057,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const handleChatNavigate = useCallback((cmd: NavigateCommand) => {
     if (cmd.entry) {
       const el = document.getElementById(`debate-entry-${cmd.entry}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      scrollWithin(el, { block: 'nearest' });
     }
   }, []);
 

@@ -52,18 +52,18 @@ describe('the notice is wired into the panel', () => {
 
 describe('Go to fact checks, busy and focus', () => {
   it('Go to fact checks scrolls to the FIRST fact check after the synthesis and focuses it', () => {
+    const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content';
+    const scroll = vi.fn(); scroller.scrollTo = scroll as never;
     const target = document.createElement('div');
     target.id = 'debate-entry-f0';
-    const scroll = vi.fn();
-    target.scrollIntoView = scroll;
-    const other = document.createElement('div'); other.id = 'debate-entry-f1'; other.scrollIntoView = vi.fn();
-    document.body.append(target, other);
+    const other = document.createElement('div'); other.id = 'debate-entry-f1';
+    scroller.append(target, other);
+    document.body.append(scroller);
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Go to fact checks' }));
     expect(scroll).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(target);
-    expect(other.scrollIntoView).not.toHaveBeenCalled();
-    target.remove(); other.remove();
+    scroller.remove();
   });
   it('while the request runs the button is disabled and reads Regenerating…; it comes back after', async () => {
     let finish: () => void = () => {};

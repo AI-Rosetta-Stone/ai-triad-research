@@ -17,11 +17,12 @@ import { LinkCardBody } from './LinkCardBody';
 import { KIND_LABEL } from './linkPickerLogic';
 import { turnLabel } from './editorLogic';
 import type { DebateGlossaryEntry } from './types';
+import { scrollWithin } from '../scrollWithin';
 
 /** Scroll the transcript to the entry at stored index `turn`. */
 export function scrollToTurn(turn: number): void {
   const entry = useDebateStore.getState().activeDebate?.transcript[turn];
-  if (entry) document.getElementById(`debate-entry-${entry.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  if (entry) scrollWithin(document.getElementById(`debate-entry-${entry.id}`), { block: 'start' });
 }
 
 /** A registry entity the debate mentions (no glossary entry): the same entity card, with Open entity and the turn links (t/1602). */
