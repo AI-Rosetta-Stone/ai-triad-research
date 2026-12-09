@@ -55,6 +55,10 @@ test('classifyVuln: npm-bundled = build-only; OS package = runtime, unless purge
   assert.equal(classifyVuln({ id: 'a', pkg: 'tar', pkgPath: 'usr/local/lib/node_modules/npm/node_modules/tar/package.json', cls: 'lang-pkgs' }), 'build-only');
   assert.equal(classifyVuln({ id: 'a', pkg: 'openssl', cls: 'os-pkgs' }), 'runtime');
   assert.equal(classifyVuln({ id: 'a', pkg: 'apt', cls: 'os-pkgs' }), 'build-only');
+  // t/1732: the runtime stage purges curl and libcurl4t64 but KEEPS libcurl3t64-gnutls (git over https links it).
+  assert.equal(classifyVuln({ id: 'a', pkg: 'curl', cls: 'os-pkgs' }), 'build-only');
+  assert.equal(classifyVuln({ id: 'a', pkg: 'libcurl4t64', cls: 'os-pkgs' }), 'build-only');
+  assert.equal(classifyVuln({ id: 'a', pkg: 'libcurl3t64-gnutls', cls: 'os-pkgs' }), 'runtime');
   assert.equal(classifyVuln({ id: 'a', pkg: 'undici', pkgPath: 'app/node_modules/undici/package.json', cls: 'lang-pkgs' }), 'runtime');
   // Segment boundary: npm-foo is not under npm/.
   assert.equal(classifyVuln({ id: 'a', pkg: 'x', pkgPath: 'usr/local/lib/node_modules/npm-foo/package.json', cls: 'lang-pkgs' }), 'runtime');

@@ -301,15 +301,32 @@ COPY --chown=aitriad:aitriad research/comp-linguist/scripts/reconcile_grounding.
 COPY --chown=aitriad:aitriad taxonomy-snapshot/ ./fallback-data/
 
 # 7. PowerShell Core — required for the web console ("Console (pwsh + AITriad)") (t/2824)
+# curl is installed here (a no-op while the base still ships it, needed once DeployAzure's base drops it, t/1732) and purged again in 7a.
 # hadolint ignore=DL3008
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
-    curl -fsSL "https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb" \
+    apt-get update \
+    && apt-get install -y --no-install-recommends curl \
+    && curl -fsSL "https://packages.microsoft.com/config/debian/13/packages-microsoft-prod.deb" \
       -o /tmp/ms-prod.deb \
     && dpkg -i /tmp/ms-prod.deb \
     && rm /tmp/ms-prod.deb \
     && apt-get update \
     && apt-get install -y --no-install-recommends powershell
+
+# 7a. Purge curl and libcurl4t64 from the runtime image (PI request via TL, code-scanning cleanup; p/10#913). Step 7 above was the last
+# user of curl (it fetched the Microsoft repo package); nothing at runtime runs it: the HEALTHCHECK below is a node probe and
+# deploy/azure/docker-compose.test.yml's healthcheck matches it. libcurl3t64-gnutls is KEPT: git over https at runtime links it.
+# Guarded in-build: curl is gone, git and its libcurl-gnutls are still there, and pwsh still starts, so a broken purge fails the build.
+RUN apt-get purge -y curl libcurl4t64 \
+    && hash -r \
+    && if command -v curl >/dev/null 2>&1 || dpkg -s curl >/dev/null 2>&1 || dpkg -s libcurl4t64 >/dev/null 2>&1; then \
+         echo "[p/10#913] ERROR: curl or libcurl4t64 still present after purge" && exit 1; \
+       fi \
+    && dpkg -s libcurl3t64-gnutls >/dev/null \
+    && git --version \
+    && pwsh -NoLogo -NoProfile -Command '$PSVersionTable.PSVersion' \
+    && echo "[p/10#913] curl and libcurl4t64 purged; libcurl3t64-gnutls, git and pwsh intact"
 
 # 7b. Security bump: libbrotli1 (t/4504, blocking the container Trivy gate). CVE-2026-111497,
 # HIGH, out-of-bounds write in the Brotli decoder, fixed in 1.1.0-2+deb13u1 -- the base image
@@ -371,7 +388,7 @@ USER aitriad
 EXPOSE 7862
 
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s \
-  CMD curl -f http://localhost:7862/health || exit 1
+  CMD ["node", "-e", "fetch('http://localhost:7862/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
 
 ENTRYPOINT ["tini", "--"]
 CMD ["node", "dist/server/taxonomy-editor/src/server/server.js"]
