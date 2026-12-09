@@ -89,9 +89,9 @@ The pool may hold up to 50 ids (set before this editor existed). The dialog can'
 - Rows are full width, 44 px high or more with the two-line meta wrapping under the title. No horizontal overflow.
 - The on-screen keyboard must not cover the footer: the sheet uses the visual viewport height so the footer stays above it.
 
-## 7a. Where the button exists (open question)
+## 7a. Where the button exists (decided: web only, PI D-95, 2026-12-09)
 
-The featured setting lives in the **runtime config, which the hosted web build uses and the Electron desktop skips**, and the editor writes through the admin config API with an admin session. The PI's screenshot is of the desktop app. Rosetta Stone's recommendation, which this spec adopts as its default: **the Edit button is built for the hosted web build only; the desktop hides it**, since the desktop has no admin session on the hosted API. Because the PI uses the desktop, this is a product call put to them as Decisions item D-95 (default: web only). If the PI wants the button on the desktop, the config route has to be reachable there first, which is a larger change than this spec.
+The featured setting lives in the **runtime config, which the hosted web build uses and the Electron desktop skips**, and the editor writes through the admin config API with an admin session. The PI's screenshot is of the desktop app. **The PI decided (D-95): the Edit button is built for the hosted web build only; the desktop hides it**, since the desktop has no admin session on the hosted API. The PI changes the featured debates on the website. If the button is ever wanted on the desktop, the config route has to be reachable there first, which is a larger change than this spec and a new request.
 
 ## 8. Not in this spec
 
