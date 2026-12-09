@@ -30,6 +30,9 @@ export interface DisputePosition { camp: CampRef; stance: string; sourceEntryId?
 /** `disputeN` (t/1155): the D# of the dispute the model linked this crux or question to; absent when the id is missing, '' or resolves to no dispute (old debates have none). */
 export interface OpenQuestionView { id: string; text: string; disputeN?: string }
 
+/** The BDI layer a disagreement names (`bdi_layer`), when it is one of the three known values. */
+export type BdiLayer = 'belief' | 'desire' | 'intention';
+
 export interface DisputeCardView {
   /** D1…Dn, in display order. */
   n: string;
@@ -39,6 +42,8 @@ export interface DisputeCardView {
   /** Chip label; an unknown type keeps its raw value as `label` and `known: false`. */
   type: { label: string; raw: string; known: boolean; key?: DisputeTypeKey } | null;
   about: string | null;
+  /** The raw BDI layer behind `about`; absent when the disagreement names none or an unknown one (t/1758). */
+  layer?: BdiLayer;
   verdict: DisputeVerdict;
   /** The one-line "Why: …", or null. */
   why: string | null;
@@ -78,6 +83,10 @@ export interface StrongestArgumentsCamp { camp: CampRef; items: StrongestArgumen
 
 export interface SettleRow { key: DisputeTypeKey; type: string; action: string; ids: string[] }
 
+/** A settle group by BDI layer (t/1758). `definitions` holds the disputes that are about terms, not about a layer. */
+export type SettleLayer = 'beliefs' | 'desires' | 'intentions' | 'definitions';
+export interface SettleByLayerRow { layer: SettleLayer; resolution: string; ids: string[] }
+
 export interface SynthesisView {
   title: string;
   debaters: CampRef[];
@@ -90,6 +99,8 @@ export interface SynthesisView {
     fromTemplate: boolean;
     decisiveCrux: string | null;
     settle: SettleRow[];
+    /** The same disputes grouped by BDI layer, each group with its resolution phrase (t/1758). Empty groups are omitted. */
+    settleByLayer: SettleByLayerRow[];
   };
   strip: {
     segments: StripSegment[];
@@ -127,6 +138,13 @@ const SETTLE_ACTION: Record<DisputeTypeKey, string> = {
   empirical: 'New evidence',
   values: 'A judgment call',
 };
+
+const BDI_LAYERS: readonly BdiLayer[] = ['belief', 'desire', 'intention'];
+
+/** `{ layer }` for a known BDI layer, else nothing (the key stays absent). */
+function layerField(layer: string | undefined): { layer?: BdiLayer } {
+  return layer && (BDI_LAYERS as readonly string[]).includes(layer) ? { layer: layer as BdiLayer } : {};
+}
 
 const BDI_ABOUT: Record<string, string> = {
   belief: "about what's true",
@@ -303,6 +321,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
     point: str(d.point) as string,
     type: rawType ? { label: key ? TYPE_LABEL[key] : rawType, raw: rawType, known: key !== null, key: key ?? undefined } : null,
     about: layer ? BDI_ABOUT[layer] ?? null : null,
+    ...layerField(layer),
     verdict,
     why: pref ? whyLine(verdict, pref.criterion) : null,
     rationale: pref?.rationale ?? null,
@@ -389,6 +408,29 @@ function templateParagraph(disputes: DisputeCardView[]): string | null {
 
 const TYPE_ORDER: DisputeTypeKey[] = ['definitional', 'empirical', 'values'];
 
+const LAYER_GROUP: Record<BdiLayer, SettleLayer> = { belief: 'beliefs', desire: 'desires', intention: 'intentions' };
+const TYPE_GROUP: Record<DisputeTypeKey, SettleLayer> = { empirical: 'beliefs', values: 'desires', definitional: 'definitions' };
+const LAYER_ORDER: SettleLayer[] = ['beliefs', 'desires', 'intentions', 'definitions'];
+const LAYER_RESOLUTION: Record<SettleLayer, string> = {
+  beliefs: 'new evidence',
+  desires: 'a judgment call',
+  intentions: "a comparison of the plans' costs and risks",
+  definitions: 'clearer terms',
+};
+
+/** The group a dispute settles under: its BDI layer, else its type; null when it has neither (it is left out). */
+function settleGroupOf(d: DisputeCardView): SettleLayer | null {
+  if (d.layer) return LAYER_GROUP[d.layer];
+  return d.type?.key ? TYPE_GROUP[d.type.key] : null;
+}
+
+/** Disputes grouped by BDI layer in the fixed order beliefs, desires, intentions, definitions; ids in dispute order (t/1758). */
+function buildSettleByLayer(disputes: DisputeCardView[]): SettleByLayerRow[] {
+  return LAYER_ORDER
+    .map(layer => ({ layer, resolution: LAYER_RESOLUTION[layer], ids: disputes.filter(d => settleGroupOf(d) === layer).map(d => d.n) }))
+    .filter(row => row.ids.length > 0);
+}
+
 function buildBottomLine(tr: Rec, disputes: DisputeCardView[]): SynthesisView['bottomLine'] {
   const landed = str(tr.where_it_landed);
   const sentences = landed ? splitSentences(landed) : [];
@@ -400,6 +442,7 @@ function buildBottomLine(tr: Rec, disputes: DisputeCardView[]): SynthesisView['b
     decisiveCrux: str(tr.what_would_resolve_it),
     settle: TYPE_ORDER.filter(k => ofType(k).length > 0)
       .map(k => ({ key: k, type: TYPE_LABEL[k], action: SETTLE_ACTION[k], ids: ofType(k).map(d => d.n) })),
+    settleByLayer: buildSettleByLayer(disputes),
   };
 }
 
