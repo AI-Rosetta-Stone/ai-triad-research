@@ -220,3 +220,13 @@ describe('default order (t/1741)', () => {
     expect(cfg.defaultSortKey?.('community')).toBe('date');
   });
 });
+
+describe('the Debates row action submits to the community (t/1745)', () => {
+  it('opts into Submit to Community and names the thing a debate, and passes onShare through untouched', () => {
+    const onShare = vi.fn();
+    const cfg = buildDebateLibraryConfig({ editModeActive: false, onEditModeEnter: vi.fn(), onEditModeExit: vi.fn(), editModeActions: [], selectedIds: new Set<string>(), onToggleSelect: vi.fn(), rowActions: () => [], onRename: vi.fn(), renamingId: null, setRenamingId: vi.fn(), onExportMy: vi.fn(), onExportCommunity: vi.fn(), onShare, onCopy: vi.fn(), showCopy: () => false, onBrief: vi.fn(), briefWebOnly: false });
+    expect(cfg.submitToCommunity).toBe(true);
+    expect(cfg.submitNoun).toBe('debate');
+    expect(cfg.onShare).toBe(onShare);
+  });
+});

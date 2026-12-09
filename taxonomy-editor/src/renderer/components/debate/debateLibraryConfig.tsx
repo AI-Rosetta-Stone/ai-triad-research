@@ -289,6 +289,8 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
       disabled: deps.briefWebOnly,
     }],
     onShare: deps.onShare,
+    submitToCommunity: true, // t/1745: the row action SUBMITS to the community: confirm, one toast, guest state (LibrarySubmitToCommunity.tsx)
+    submitNoun: 'debate',
     onCopy: deps.onCopy,
     showCopy: deps.showCopy,
     adminRename: deps.adminRename,

@@ -16,9 +16,10 @@ export const GUEST_TOAST = 'Sign in to submit to the community.';
 const ERROR_TOAST_MS = 6000;
 
 export interface SubmitCopy { body: string; confirm: string; success: string }
-export const submitCopy = (isAdmin: boolean): SubmitCopy => isAdmin
-  ? { body: 'As an admin, your op-ed is published to Community right away. It skips the review queue.', confirm: 'Publish', success: 'Published to the community' }
-  : { body: 'Your op-ed goes to the review queue. An admin approves it before it appears under Community.', confirm: 'Submit', success: 'Submitted for review' };
+/** `noun` is the thing the page lists: 'op-ed' (Op-Eds), 'chat' (Chats), 'debate' (Debates). */
+export const submitCopy = (isAdmin: boolean, noun = 'op-ed'): SubmitCopy => isAdmin
+  ? { body: `As an admin, your ${noun} is published to Community right away. It skips the review queue.`, confirm: 'Publish', success: 'Published to the community' }
+  : { body: `Your ${noun} goes to the review queue. An admin approves it before it appears under Community.`, confirm: 'Submit', success: 'Submitted for review' };
 
 /** The server's reason, when it gave one: the thrown text ends with the response body (`{"error":"..."}`), else the message. */
 export function submitErrorText(err: unknown): string {
@@ -49,13 +50,13 @@ function ConfirmDialog({ title, copy, busy, onCancel, onConfirm }: { title: stri
   );
 }
 
-export function SubmitToCommunityProvider<T>({ enabled, isAdmin, anonymous, getTitle, onSubmit, toast, children }: {
-  enabled: boolean; isAdmin: boolean; anonymous: boolean; getTitle: (row: T) => string; onSubmit: (row: T) => void | Promise<void>;
+export function SubmitToCommunityProvider<T>({ enabled, isAdmin, anonymous, noun, getTitle, onSubmit, toast, children }: {
+  enabled: boolean; noun?: string; isAdmin: boolean; anonymous: boolean; getTitle: (row: T) => string; onSubmit: (row: T) => void | Promise<void>;
   toast: (msg: string, ms?: number) => void; children: ReactNode;
 }) {
   const [pending, setPending] = useState<T | null>(null);
   const [busy, setBusy] = useState(false);
-  const copy = submitCopy(isAdmin);
+  const copy = submitCopy(isAdmin, noun);
   const request = useCallback((row: unknown) => setPending(row as T), []);
   const confirm = async () => {
     if (pending === null || busy) return;
