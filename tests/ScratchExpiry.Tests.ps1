@@ -258,8 +258,7 @@ Describe 'Invoke-ScratchExpiry on a temp root' {
         $link = Join-Path $role 't9'
         New-Item -ItemType $script:LinkType -Path $link -Target $outside | Out-Null
         (Get-Item $link -Force).LastWriteTimeUtc = $script:Now.AddDays(-10)
-        Invoke-ScratchExpiry -Root $script:S.Root -Remove -Repo 'C:
-ope' -ScanBudgetSeconds 30 -LogPath $script:S.Log -StatePath $script:S.State -NowUtc $script:Now -GetWorktrees { param($r) @() } -Send { param($t, $b) '' } | Out-Null
+        Invoke-ScratchExpiry -Root $script:S.Root -Remove -Repo 'C:\nope' -ScanBudgetSeconds 30 -LogPath $script:S.Log -StatePath $script:S.State -NowUtc $script:Now -GetWorktrees { param($r) @() } -Send { param($t, $b) '' } | Out-Null
         Test-Path -LiteralPath $link | Should -BeFalse -Because 'the link was idle and the default remover deletes it'
         Test-Path -LiteralPath (Join-Path $outside 'precious.bin') | Should -BeTrue -Because 'the target and its file are never touched (the default must not recurse through the link)'
         & $script:LogText $script:S | Should -Match 'deleted the link'
@@ -276,8 +275,7 @@ ope' -ScanBudgetSeconds 30 -LogPath $script:S.Log -StatePath $script:S.State -No
         Test-Path -LiteralPath $link | Should -BeTrue
         @($r.Deleted).Count | Should -Be 0
         $script:Removed.Count | Should -Be 0
-        & $script:LogText $script:S | Should -Match 'WARN: skip [^
-]*t9: a link, but the worktree list was unreadable; fail closed'
+        & $script:LogText $script:S | Should -Match 'WARN: skip [^\r\n]*t9: a link, but the worktree list was unreadable; fail closed'
         Test-Path -LiteralPath (Join-Path $outside 'precious.bin') | Should -BeTrue
     }
     It 'legacy flat folders are reported to the TL with sizes, once per state change, and never deleted' {
