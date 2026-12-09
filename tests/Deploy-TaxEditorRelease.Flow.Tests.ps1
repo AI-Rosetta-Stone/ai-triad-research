@@ -1244,6 +1244,17 @@ Describe 'Deploy-TaxEditorRelease flows' -Tag 'unit' {
                 InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*h old*' }
                 InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo -MaxAgeHours 48 } | Should -Not -Throw }
             }
+            It 'a comment with no readable time, or one dated in the future, is refused (freshness cannot be judged)' {
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)" }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*no readable time*' }
+                $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "production go $($global:RelSha)"; createdAt = $global:RelFake.Now.AddHours(2).ToString('o') }) } }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*dated in the future*' }
+            }
+            It 'an empty author list in the policy is refused by its own check, not left to the author comparison' {
+                Mock Get-ReleasePolicyRequired -ModuleName AITriad -ParameterFilter { $Name -eq 'goAuthorCollaboratorIds' } { @() }
+                InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*goAuthorCollaboratorIds is empty*' }
+                Should -Invoke Invoke-ReleaseTicketsApp -ModuleName AITriad -Times 0 -Exactly
+            }
             It 'a comment that is not for production is refused' {
                 $global:RelTickets = { param($Arguments) @{ id = $Arguments.id; thread = @(@{ id = "$($Arguments.id)#5"; author = @{ id = $global:RelTl }; body = "staging go $($global:RelSha)"; createdAt = $global:RelFake.Now.ToString('o') }) } }
                 InModuleScope AITriad { { Confirm-ReleaseGoComment -Ctx $script:TestCtx -Sha $global:RelSha -GoRef $global:RelGo } | Should -Throw '*not a go for production*' }
