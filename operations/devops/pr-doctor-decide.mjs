@@ -340,7 +340,8 @@ export function valveAlreadySent(ledger, nowMs, cause) {
  */
 export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RUN, perDay = MAX_ACTIONS_PER_DAY } = {}) {
   perDay = validateDailyCap(perDay);   // t/1723: a refused cap throws; the valve never runs on a free setting
-  if (!Number.isInteger(perRun) || perRun < 1 || perRun > perDay) throw new Error(`the per-run cap ${JSON.stringify(perRun)} must be a whole number from 1 to the daily cap (${perDay})`);
+  if (!Number.isInteger(perRun) || perRun < 1) throw new Error(`the per-run cap ${JSON.stringify(perRun)} must be a whole number of at least 1`);
+  perRun = Math.min(perRun, perDay);   // a daily cap below the per-run cap lowers the per-run cap too
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const usedToday = Number(ledger?.days?.[day] ?? 0);
   const room = Math.max(0, Math.min(perRun, perDay - usedToday));

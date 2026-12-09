@@ -914,7 +914,9 @@ test('t/1723 (1): applyValve refuses an invalid daily cap or per-run cap (it nev
   const at = Date.parse('2026-12-07T10:00:00Z');
   const acts = [{ pr: 1, action: 'ping' }];
   for (const bad of [0, -1, NaN, Infinity, 'unlimited', 101, undefined === 1]) assert.throws(() => applyValve(acts, EMPTY(), at, { perDay: bad }), (e) => e.name === 'ActionableError', String(bad));
-  for (const bad of [0, -1, NaN, 1.5, 41]) assert.throws(() => applyValve(acts, EMPTY(), at, { perRun: bad, perDay: 40 }), /per-run cap/, String(bad));
+  for (const bad of [0, -1, NaN, 1.5]) assert.throws(() => applyValve(acts, EMPTY(), at, { perRun: bad, perDay: 40 }), /per-run cap/, String(bad));
+  const three = applyValve(Array.from({ length: 6 }, (_, i) => ({ pr: i, action: 'ping' })), EMPTY(), at, { perDay: 3 });
+  assert.equal(three.run.length, 3, 'a daily cap of 3 lowers the per-run cap of 5 to 3');
   assert.doesNotThrow(() => applyValve(acts, EMPTY(), at, { perRun: 5, perDay: 100 }));
   assert.equal(parseArgs([]).o.maxPerDay, 40);
   assert.equal(parseArgs(['--max-actions-per-day=25']).o.maxPerDay, 25);
@@ -1020,4 +1022,18 @@ test('t/1723 (4): a fallback owner + Tech Lead pair (#6411) counts as TWO messag
   const whole = applyValve(pair, { ...EMPTY(), days: { '2026-12-07': 39 } }, t);
   assert.deepEqual(whole.run, [], 'with 39 used a pair of two does not fit, so neither goes');
   assert.equal(whole.dropped.length, 2); assert.equal(whole.cause, 'daily-cap');
+});
+
+test('t/1723 (1): the sweep passes --max-actions-per-day to the valve: with a cap of 2 only two of four wanted pings are taken, the rest are dropped and the Lead and Security are told', async () => {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const { owner, infra, gateFile, ...result } = it;
+  const facts = async () => ({ results: Array.from({ length: 4 }, (_, i) => { const c = structuredClone(result); c.number = 8000 + i; c.meta.headSha = String(i + 1).padStart(40, 'b'); c.facts.roleReview.headSha = c.meta.headSha; c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => ({ ...r, commitId: c.meta.headSha })); return c; }), calls: { total: 7 } });
+  const t = tmpEnv(); const s = spy();
+  try {
+    await run(base(t, { sendPings: true, initLedger: true, maxPerDay: 2 }), deps(s, { facts }));
+    const ready = s.pings.filter((p) => /is approved, green, not queued/.test(p.body));
+    assert.equal(ready.length, 2, 'two taken');
+    assert.equal(s.pings.filter((p) => /the valve was hit/.test(p.body)).length, 2, 'the Lead and Security told');
+    assert.ok(s.lines.some((l) => /valve HIT: 2 actions per run \(4 wanted\)/.test(l)), s.lines.join('\n'));
+  } finally { t.done(); }
 });
