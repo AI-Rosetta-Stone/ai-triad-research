@@ -18,6 +18,7 @@ import type { LinkRegistries } from './glossaryLinks.js';
 import { rollbackNonEntityLinks } from './glossaryLinkRollback.js';
 
 const NOW = '2026-12-08T12:00:00.000Z';
+const OLD = '2026-01-01T00:00:00.000Z';
 const e = (id: string, over: Record<string, unknown>) => ({ id, term: id.slice(2), aliases: [], origin: 'admin', source_turns: [], updated_at: NOW, ...over });
 const wrap = (entries: unknown[]) => ({ schema_version: 1, debate_id: 'd1', entries });
 
@@ -62,8 +63,8 @@ describe('old reader compatibility (frozen pre-link-kinds validator)', () => {
   it('4. after the rollback the old validator accepts every entry, and entity and text entries are untouched', () => {
     const g = wrap([
       ...GOLDEN_PRE_LINK.entries,
-      e('g-org', { kind: 'entity', ...linkFields({ kind: 'organization', id: 'org-014' }) }),
-      e('g-voc', { kind: 'entity', ...linkFields({ kind: 'vocabulary', id: 'term:v' }) }),
+      e('g-org', { kind: 'entity', updated_at: OLD, ...linkFields({ kind: 'organization', id: 'org-014' }) }),
+      e('g-voc', { kind: 'entity', updated_at: OLD, ...linkFields({ kind: 'vocabulary', id: 'term:v' }) }),
       e('g-gone', { kind: 'entity', ...linkFields({ kind: 'organization', id: 'org-404' }) }),
     ]);
     const { glossary } = rollbackNonEntityLinks(g as never, regs, NOW);
@@ -71,5 +72,16 @@ describe('old reader compatibility (frozen pre-link-kinds validator)', () => {
     expect(o.ok).toBe(true);
     expect(glossary.entries.map(x => x.id)).toEqual(['g-text', 'g-ent', 'g-org', 'g-voc']);
     expect(glossary.entries.slice(0, 2)).toEqual(GOLDEN_PRE_LINK.entries);
+    // The old validator ignores unknown fields, so it cannot see a leftover link: assert the rolled-back entries directly.
+    for (const id of ['g-org', 'g-voc']) {
+      const x = glossary.entries.find(en => en.id === id)!;
+      expect(x.kind).toBe('text');
+      expect(typeof x.definition === 'string' && x.definition.length > 0).toBe(true);
+      expect('link' in x).toBe(false);
+      expect('entity_ref' in x).toBe(false);
+      expect(x.updated_at).toBe(NOW);
+    }
+    // The flag-off state the rollback exists to reach: the NEW validator with non-entity links refused.
+    expect(newValidate(glossary).ok).toBe(true);
   });
 });
