@@ -9,7 +9,7 @@ import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/re
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
 const getEntity = vi.fn();
-vi.mock('@bridge', () => ({ api: { getEntity: (ref: string) => getEntity(ref) } }));
+vi.mock('@bridge', () => ({ api: { getEntity: (ref: string) => getEntity(ref) }, isElectronMode: () => false }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => undefined }));
 
 import { Term } from './Term';
@@ -247,5 +247,27 @@ describe('DebateTerm card prop (t/1605)', () => {
     fireEvent.click(action);
     expect(closeSpy).toHaveBeenCalled();
     expect(screen.queryByText('Custom body')).toBeNull();
+  });
+});
+
+describe('Term entry (entity): More info link and AI note (t/1695)', () => {
+  it('shows the AI note and the More info link, in that order after the description, before Linked from', async () => {
+    getEntity.mockResolvedValue(ent({ external_refs: [{ label: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/CPPA' }] }));
+    render(<Term entry={entity()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the CPPA' }));
+    const link = await screen.findByRole('link', { name: /^More info: Wikipedia/ });
+    const note = screen.getByText('Written by an AI and not yet reviewed.');
+    const linked = screen.getByText('Linked from this debate as “the CPPA”');
+    expect(note.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(link.compareDocumentPosition(linked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('no refs: no link; human-edited: no AI note', async () => {
+    getEntity.mockResolvedValue(ent({ description_provenance: 'human-edited' }));
+    render(<Term entry={entity()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'the CPPA' }));
+    await screen.findByText('Human-edited');
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.queryByText('Written by an AI and not yet reviewed.')).toBeNull();
   });
 });

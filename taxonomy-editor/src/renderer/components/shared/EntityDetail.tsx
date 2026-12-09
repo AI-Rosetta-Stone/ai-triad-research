@@ -12,6 +12,7 @@
 import type { Entity } from '@lib/entities/types';
 import { TypeBadge, ExternalLinkRow } from './DetailPrimitives';
 import { coerceStringArray } from '@lib/entities/entityResolve';
+import { EntityMoreInfo, AiDraftNote, PROVENANCE_LABEL, PROVENANCE_TITLE } from './EntityMoreInfo';
 import './EntityDetail.css';
 
 const STATUS_LABEL: Record<Entity['status'], string> = {
@@ -50,6 +51,7 @@ export function EntityDetail({ entity, redirectedFrom }: { entity: Entity; redir
   // aliases + source_refs are both polymorphic in real data (array|string|null) despite
   // their string[] types — coerce before render (t/1882#7 / t/1884#4).
   const aliasesArr = coerceStringArray(aliases);
+  const prov = entity.description_provenance ?? 'human-authored'; // absent = grandfathered (lib/entities/types.ts)
   // t/4451 (t/4404 SO condition C2): both API paths (ServerAPI t/4527, ElectronMain t/4528)
   // already fold a marked duplicate_of copy to its canonical and dedupe before this component
   // ever sees the record — this is a value-dedupe safety net, not the fold itself. It's
@@ -79,11 +81,14 @@ export function EntityDetail({ entity, redirectedFrom }: { entity: Entity; redir
         )}
         <div className="ed-status-row">
           <span className={`ed-status-pill ed-status-${status}`}>{STATUS_LABEL[status]}</span>
+          <span className="ed-dolce-chip" title={PROVENANCE_TITLE[prov]}>{PROVENANCE_LABEL[prov]}</span>
         </div>
       </div>
 
       {/* Description — hero content */}
       {description && <p className="ed-description">{description}</p>}
+      {entity.description_provenance === 'ai-drafted' && <AiDraftNote />}
+      <EntityMoreInfo entity={entity} />
 
       {/* References — external links */}
       {external_refs && external_refs.length > 0 && (

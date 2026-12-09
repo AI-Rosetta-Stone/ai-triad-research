@@ -13,6 +13,7 @@ import type { EntityDetail } from '@lib/entities/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 import { HOVER_DELAY_MS } from './termConstants';
+import { EntityMoreInfo, AiDraftNote, PROVENANCE_LABEL, PROVENANCE_TITLE } from './EntityMoreInfo';
 import './Term.css';
 import './DebateTerm.css';
 
@@ -57,13 +58,6 @@ export function originLine(entry: DebateGlossaryEntry): string {
   if (entry.origin === 'ai') return 'Generated from this debate';
   return entry.drafted_by_ai ? 'Drafted by AI, edited by an admin' : 'Defined by an admin';
 }
-
-const PROVENANCE_LABEL = { 'ai-drafted': 'AI-drafted', 'human-edited': 'Human-edited', 'human-authored': 'Human-authored' } as const;
-const PROVENANCE_TITLE = {
-  'ai-drafted': 'Written by an AI and not yet reviewed',
-  'human-edited': 'Drafted by an AI and edited by a person',
-  'human-authored': 'Written by a person',
-} as const;
 
 type EntityState = { kind: 'loading' } | { kind: 'error' } | { kind: 'not_found' } | { kind: 'loaded'; detail: Extract<EntityDetail, { kind: 'entity' }> };
 
@@ -132,6 +126,8 @@ function EntityBody({ entry, state, retry }: { entry: DebateGlossaryEntry; state
       {e.description.length > 220 && (
         <button type="button" className="debate-term-link" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)}>{expanded ? 'Show less' : 'Show more'}</button>
       )}
+      {prov === 'ai-drafted' && <AiDraftNote />}
+      <EntityMoreInfo entity={e} />
       {entry.term.trim().toLowerCase() !== e.name.trim().toLowerCase() && <span className="debate-term-meta">Linked from this debate as “{entry.term}”</span>}
     </>
   );

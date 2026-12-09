@@ -1,0 +1,22 @@
+/* t/1695: the entity card / detail "More info" link and the AI-drafted note (Design docs/ux/entity-more-info-link.md). */
+.entity-more-info {
+  display: inline-block;
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: var(--sp-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--accent-text);
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.entity-more-info:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.entity-ai-note { display: block; font-size: var(--text-xs); color: var(--text-secondary); }
+
+@media (max-width: 700px) {
+  .entity-more-info { min-height: 44px; display: inline-flex; align-items: center; }
+}
