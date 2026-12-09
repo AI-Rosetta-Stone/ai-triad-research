@@ -10,6 +10,7 @@ import type { TranscriptEntry } from '../../types/debate';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
 import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
+import { useWhyCamps, type WhyState } from './whyGrounding';
 import { readCollapsed, writeCollapsed } from './synthesisStorage';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
@@ -59,8 +60,8 @@ export function findSynthesisEntry(transcript: readonly TranscriptEntry[]): Tran
 }
 
 /** Find matches in the panel come first (it sits above the transcript). */
-export function panelFindOffsets(top: SynthesisTopData | null, query: string): { total: number; offsets: Map<string, number> } {
-  return top ? synthesisFindOffsets(top.view, query) : { total: 0, offsets: new Map() };
+export function panelFindOffsets(top: SynthesisTopData | null, query: string, why?: WhyState): { total: number; offsets: Map<string, number> } {
+  return top ? synthesisFindOffsets(top.view, query, why) : { total: 0, offsets: new Map() };
 }
 
 /** The Transcript heading (t/1195) is the target; a debate without one falls back to the first entry. */
@@ -86,7 +87,8 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
   const toggle = useCallback(() => {
     setCollapsed(c => { writeCollapsed(debateId, !c); return !c; });
   }, [debateId]);
-  const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery), [top.view, findQuery]);
+  const why = useWhyCamps(transcript);
+  const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, why), [top.view, findQuery, why]);
   const find: PanelFind | null = findQuery ? { query: findQuery, current: findCurrentIndex, offsets } : null;
   return (
     <div id={TOP_ID} tabIndex={-1} className="syn-top">

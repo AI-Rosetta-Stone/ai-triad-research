@@ -2,27 +2,15 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1683 (docs/ux/debate-why-tab.md §3, §6, §7): what each camp's case is grounded in, from the taxonomy_refs of the camp's own statements.
-// `groundingFor` is the renderer-local copy of the shared pure function Debate Engine is asked to own in lib/debate (the diagnostics Grounding panel should adopt it
-// too, so the two cannot disagree). Same signature; when theirs lands this file keeps only the hook and the camp list.
+// `groundingFor` is the shared pure function in lib/debate/grounding.ts (Debate Engine, #6436); this file keeps the hook and the camp list.
 
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TranscriptEntry } from '@lib/debate/types';
+import { groundingFor, type GroundingCategory, type GroundingLookup, type GroundingNode, type GroundingTier } from '@lib/debate/grounding';
 
-export type GroundingTier = 'well_tested' | 'contested' | 'cited' | 'untested';
-export type GroundingCategory = 'beliefs' | 'desires' | 'intentions' | 'situations' | 'other';
-export interface GroundingLookup { label(id: string): string | undefined; tier(id: string): GroundingTier | undefined }
-export interface GroundingRef { entryId: string; /** The stored 0-based index; the on-screen label is turnLabel(index). */ index: number; speaker: string; relevance: string }
-export interface GroundingNode {
-  id: string;
-  /** The taxonomy label, or the node id when the lookup has none (then `labelKnown` is false and the tab shows 'unknown node'). */
-  label: string;
-  labelKnown: boolean;
-  tier?: GroundingTier;
-  category: GroundingCategory;
-  refs: GroundingRef[];
-}
+export type { GroundingCategory, GroundingLookup, GroundingNode, GroundingTier, GroundingRef } from '@lib/debate/grounding';
 
 export const UNKNOWN_NODE_LABEL = 'unknown node';
 /** The BDI groups in the taxonomy's order, then Situations. */
@@ -33,30 +21,13 @@ export const WHY_CAMPS: readonly { id: string; label: string }[] = [
   { id: 'accelerationist', label: 'Accelerationist' }, { id: 'safetyist', label: 'Safetyist' }, { id: 'skeptic', label: 'Skeptic' },
 ];
 
-/** From the node id `{pov}-{category}-{NNN}`; `sit-…` is a situation. */
-export function categoryOf(id: string): GroundingCategory {
-  if (/^sit-/.test(id)) return 'situations';
-  const c = /^(?:acc|saf|skp)-(beliefs|desires|intentions)-/.exec(id)?.[1];
-  return (c as GroundingCategory | undefined) ?? 'other';
-}
+const byRefsThenId = (a: GroundingNode, b: GroundingNode): number => b.refs.length - a.refs.length || a.id.localeCompare(b.id);
 
-/** One node per distinct node_id the (optionally filtered) statements cite, refs in transcript order. */
-export function groundingFor(transcript: readonly TranscriptEntry[], lookup: GroundingLookup, opts: { speakers?: readonly string[] } = {}): { nodes: GroundingNode[] } {
-  const byId = new Map<string, GroundingNode>();
-  transcript.forEach((entry, index) => {
-    if (opts.speakers && !opts.speakers.includes(entry.speaker)) return;
-    for (const ref of entry.taxonomy_refs ?? []) {
-      let node = byId.get(ref.node_id);
-      if (!node) {
-        const label = lookup.label(ref.node_id);
-        const tier = lookup.tier(ref.node_id);
-        node = { id: ref.node_id, label: label ?? ref.node_id, labelKnown: label !== undefined, ...(tier ? { tier } : {}), category: categoryOf(ref.node_id), refs: [] };
-        byId.set(ref.node_id, node);
-      }
-      node.refs.push({ entryId: entry.id, index, speaker: entry.speaker, relevance: ref.relevance ?? '' });
-    }
-  });
-  return { nodes: [...byId.values()] };
+/** The camp's nodes in BDI order, a group with none omitted, rows by reference count then id. */
+export function groupsOf(nodes: readonly GroundingNode[]): { category: GroundingCategory; nodes: GroundingNode[] }[] {
+  return CATEGORY_ORDER
+    .map(category => ({ category, nodes: nodes.filter(n => n.category === category).sort(byRefsThenId) }))
+    .filter(g => g.nodes.length > 0);
 }
 
 export interface CampWhy { camp: { id: string; label: string }; nodes: GroundingNode[] }
@@ -110,7 +81,8 @@ export function hasCampRefs(transcript: readonly TranscriptEntry[] | undefined):
   return !!transcript?.some(e => CAMP_IDS.includes(e.speaker) && (e.taxonomy_refs?.length ?? 0) > 0);
 }
 
-export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefined): WhyState {
+/** The Why state without the unknown-node log: for a second reader of it (the in-debate find counter, t/1699), so a node is logged once. */
+export function useWhyCamps(transcript: readonly TranscriptEntry[] | undefined): WhyState {
   const has = hasCampRefs(transcript);
   const [lookup, setLookup] = useState<{ lookup: GroundingLookup | null } | null>(null);
   useEffect(() => {
@@ -121,7 +93,11 @@ export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefin
     void lookupOnce().then(l => { if (!cancelled) setLookup({ lookup: l }); });
     return () => { cancelled = true; };
   }, [has]);
-  const state = useWhyState(has, transcript, lookup);
+  return useWhyState(has, transcript, lookup);
+}
+
+export function useWhyGrounding(transcript: readonly TranscriptEntry[] | undefined): WhyState {
+  const state = useWhyCamps(transcript);
   // A node id the taxonomy does not have shows as 'unknown node' and is logged once (Tech Lead ruling on t/1683).
   useEffect(() => {
     if (state.status !== 'ready' || !state.taxonomyLoaded) return;

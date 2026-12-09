@@ -17,6 +17,7 @@ import type { useDebateStore } from '../../hooks/useDebateStore';
 import { panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
 import { countOccurrences, lengthTier, modeOfTier, shownTier } from './utils';
 import { scrollWithin } from './scrollWithin';
+import { useWhyCamps } from './whyGrounding';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 
@@ -64,6 +65,8 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
   const [findInput, setFindInput] = useState('');
   const [findQuery, setFindQuery] = useState('');
   const [findCurrentIndex, setFindCurrentIndex] = useState(0);
+  // t/1699: the Why tab's text counts too (the same state the panel reads; the taxonomy lookup is read once).
+  const why = useWhyCamps(synthTop ? activeDebate?.transcript : undefined);
 
   // Debounce the input into the query that drives counting and highlighting.
   useEffect(() => {
@@ -79,14 +82,14 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
     if (!findQuery || !activeDebate) return { findTotal: 0, findOffsets: offsets, ranges: rs };
     // t/809 §12: the synthesis panel sits above the transcript, so its matches come first, and its
     // transcript entry (a one-line pointer) carries none of its own.
-    let total = panelFindOffsets(synthTop, findQuery).total;
+    let total = panelFindOffsets(synthTop, findQuery, why).total;
     for (const entry of activeDebate.transcript) {
       if (synthTop && entry.id === synthTop.entry.id) continue;
       const count = countOccurrences(entry.content, findQuery);
       if (count > 0) { offsets.set(entry.id, total); rs.push({ entryId: entry.id, start: total, count }); total += count; }
     }
     return { findTotal: total, findOffsets: offsets, ranges: rs };
-  }, [findQuery, activeDebate?.transcript, synthTop]);
+  }, [findQuery, activeDebate?.transcript, synthTop, why]);
 
   useEffect(() => { setFindCurrentIndex(0); }, [findQuery, findTotal]);
 

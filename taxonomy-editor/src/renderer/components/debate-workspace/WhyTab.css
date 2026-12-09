@@ -13,8 +13,11 @@
 .why-count { color: var(--text-secondary); font-weight: 400; }
 .why-nodes, .why-refs { list-style: none; margin: var(--sp-1) 0 0; padding: 0; }
 .why-node { border-top: 1px solid var(--border-color); }
+.why-node-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); }
+.why-node-card-btn { flex: 0 0 auto; font-size: var(--text-sm); min-height: 44px; padding: 0 var(--sp-1); }
+.why-more { margin-top: var(--sp-1); min-height: 44px; }
 .why-node-toggle {
-  display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); width: 100%; min-height: 44px; padding: var(--sp-1) 0;
+  display: flex; flex: 1 1 16rem; min-width: 0; flex-wrap: wrap; align-items: baseline; gap: var(--sp-2); min-height: 44px; padding: var(--sp-1) 0;
   border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .why-caret { color: var(--text-secondary); }
@@ -33,8 +36,18 @@
 
 /* 390: a node row stacks (id and chip, then the label, then the count); the reasoning goes full width under its S link. */
 @media (max-width: 480px) {
-  .why-node-label { flex-basis: 100%; order: 3; }
-  .why-node-count { margin-left: 0; order: 4; flex-basis: 100%; }
+  .why-node-toggle { flex-basis: 100%; }
+  .why-node-count { margin-left: 0; }
   .why-ref { flex-direction: column; gap: 0; }
   .why-ref-link { min-height: 44px; }
+}
+
+/* 640 and wider (Design p/14#471): Card, the testing chip and the count sit in fixed right-aligned columns so the chips line up down the page. A missing
+   one leaves its cell empty (grid-column is set per item). */
+@media (min-width: 640px) {
+  .why-node-line { display: grid; grid-template-columns: minmax(0, 1fr) 3rem 6.5rem 7.5rem; align-items: baseline; column-gap: var(--sp-2); }
+  .why-node-line > .why-node-toggle { grid-column: 1; }
+  .why-node-line > .why-node-card-btn { grid-column: 2; justify-self: end; }
+  .why-node-line > .why-tier { grid-column: 3; justify-self: end; }
+  .why-node-line > .why-node-count { grid-column: 4; margin-left: 0; text-align: right; }
 }
