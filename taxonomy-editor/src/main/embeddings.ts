@@ -11,6 +11,7 @@ import { loadApiKey, hasApiKey } from './apiKeyStore.js';
 import { app, net } from 'electron';
 import { PROJECT_ROOT, resolveDataPath } from './fileIO.js';
 import { ActionableError } from '../../../lib/debate/errors.js';
+import { sameEntry, serializeEmbeddingsFile } from './embeddingsFormat.js';
 import { createEmbeddingIO, type EmbeddingsFile } from '../../../lib/electron-shared/embeddingIO.js';
 import {
   tryWarmup as onnxTryWarmup,
@@ -307,6 +308,43 @@ async function embedItems(items: { id: string; text: string }[]): Promise<Record
 }
 
 /**
+ * Merges fresh vectors into `data` (dimension-validated). `written` is every requested node whose vector is now
+ * current; `changed` counts the entries actually replaced: a stored entry the fresh one equals to 1e-6 is kept
+ * (embed_taxonomy.py's _same_entry), because the runtimes differ by float noise and rewriting it would put a
+ * diff line on every unchanged node (t/1686).
+ */
+function mergeFreshVectors(
+  data: EmbeddingsFile,
+  nodes: NodeEmbeddingInput[],
+  vectors: Record<string, number[]>,
+  exclVectors: Record<string, number[]>,
+): { written: Set<string>; changed: number } {
+  const expectedDim = data.dimension || 384;
+  const written = new Set<string>();
+  let changed = 0;
+  for (const node of nodes) {
+    const vec = vectors[node.id];
+    if (!vec) continue;
+    if (vec.length !== expectedDim) {
+      console.warn(`[embeddings] Dimension mismatch for ${node.id}: got ${vec.length}, expected ${expectedDim} — skipping`);
+      continue;
+    }
+    const exclVec = exclVectors[node.id];
+    if (exclVec && exclVec.length !== expectedDim) {
+      console.warn(`[embeddings] Exclusion dimension mismatch for ${node.id}: got ${exclVec.length}, expected ${expectedDim} — skipping exclusion`);
+    }
+    const fresh = { pov: node.pov, vector: vec, exclusion_vector: (exclVec && exclVec.length === expectedDim) ? exclVec : null };
+    const existing = data.nodes[node.id];
+    if (!(existing && sameEntry(existing, fresh))) {
+      data.nodes[node.id] = fresh;
+      changed++;
+    }
+    written.add(node.id);
+  }
+  return { written, changed };
+}
+
+/**
  * Re-embed a set of nodes and update embeddings.json.
  *
  * Returns `{ staleNodeIds }` — the requested nodes whose embedding could NOT be refreshed this
@@ -375,35 +413,16 @@ export async function updateNodeEmbeddings(nodes: NodeEmbeddingInput[]): Promise
 
   // Merge new vectors (with dimension validation); track which requested nodes actually got a
   // fresh vector persisted this call.
-  const expectedDim = data.dimension || 384;
-  const written = new Set<string>();
-  for (const node of nodes) {
-    if (vectors[node.id]) {
-      const vec = vectors[node.id];
-      if (vec.length !== expectedDim) {
-        console.warn(`[embeddings] Dimension mismatch for ${node.id}: got ${vec.length}, expected ${expectedDim} — skipping`);
-        continue;
-      }
-      const exclVec = exclVectors[node.id];
-      if (exclVec && exclVec.length !== expectedDim) {
-        console.warn(`[embeddings] Exclusion dimension mismatch for ${node.id}: got ${exclVec.length}, expected ${expectedDim} — skipping exclusion`);
-      }
-      data.nodes[node.id] = {
-        pov: node.pov,
-        vector: vec,
-        exclusion_vector: (exclVec && exclVec.length === expectedDim) ? exclVec : null,
-      };
-      written.add(node.id);
-    }
-  }
+  const { written, changed } = mergeFreshVectors(data, nodes, vectors, exclVectors);
 
   // Only persist when we actually refreshed ≥1 vector — a total embed failure (all stale) must
   // NOT rewrite the file (and a prior read-miss default-structure write would CLOBBER existing
   // embeddings.json with an empty one, t/2060 data-loss guard).
-  if (written.size > 0) {
+  if (changed > 0) {
     data.node_count = Object.keys(data.nodes).length;
-    fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
-    console.log(`[embeddings] Updated embeddings.json (${data.node_count} total nodes)`);
+    // The canonical writer's bytes (json.dumps indent=2 + newline, floats as Python prints them), t/1686.
+    fs.writeFileSync(filePath, serializeEmbeddingsFile(data), 'utf-8');
+    console.log(`[embeddings] Updated embeddings.json (${changed} entries changed, ${data.node_count} total nodes)`);
     io.invalidateCache();
   }
 
