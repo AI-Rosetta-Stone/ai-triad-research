@@ -5,7 +5,7 @@
       "name": "NODE_OPTIONS",
       "change": "added",
       "ticket": "t/1715",
-      "reason": "Node heap cap raised from the ~1.5 GB default to 75% of container memory (prod 2304 MB, staging 768 MB) after the 2026-12-09 prod OOM",
+      "reason": "Node heap cap changed from the ~1.5 GB default to a cap that fails cleanly before the container limit (prod 2048 MB, staging 640 MB) after the 2026-12-09 prod OOM",
       "expires": "2026-12-16"
     }
   ]

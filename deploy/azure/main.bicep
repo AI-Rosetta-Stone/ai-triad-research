@@ -1198,10 +1198,10 @@ var baseEnv = [
   { name: 'HOME', value: '/home/aitriad' }
   { name: 'NODE_ENV', value: 'production' }
   // t/1715: Node's default old-space cap is about 1.5 GB whatever the container size, so a 3 GiB prod container OOM-crashed
-  // at 1527 of 1545 MB (2026-12-09 13:47:30Z, t/1658). 2304 MB is 75% of prodMemory (3Gi) and leaves the rest for Buffers, the ONNX
+  // at 1527 of 1545 MB (2026-12-09 13:47:30Z, t/1658). 2048 MB is two thirds of prodMemory (3Gi): prod's observed non-heap memory is about 475 MiB and its hourly working-set peaks are 2.0-2.07 GiB (Azure Monitor, 12-02..12-09), so 2048 leaves about 550 MiB of headroom in a worst burst and Node fails cleanly with a heap OOM before the container is killed (2304 left only about 290 MiB). The rest is for Buffers, the ONNX
   // worker and native memory. MUST equal deploy-azure.yml ExpectedEnvVars; staging overrides it below (stagingEnvOverrides) to
-  // 75% of ITS memory (stagingMemory). Change it together with prodMemory/stagingMemory.
-  { name: 'NODE_OPTIONS', value: '--max-old-space-size=2304' }
+  // 640 for ITS memory (stagingMemory). Change it together with prodMemory/stagingMemory.
+  { name: 'NODE_OPTIONS', value: '--max-old-space-size=2048' }
   // BYOK model: users enter keys via the app UI. In Azure the server
   // routes them to Key Vault (one secret per user+backend), accessed
   // via the container app's system-assigned managed identity.
@@ -1333,9 +1333,9 @@ var stagingGithubAppPrivateKeySecretName = githubAppPrivateKeySecretNameStaging
 var stagingEnvOverrides = [
   // Force off: staging must not sync to prod's git backend (t/2643 git-worktree hazard)
   { name: 'GIT_SYNC_ENABLED',    value: '0' }
-  // t/1715: 75% of stagingMemory (1Gi = 1024 MB) = 768 MB. Prod's baseEnv value (2304) is 75% of prodMemory (3Gi) and would
+  // t/1715: 640 MB of stagingMemory (1Gi = 1024 MB): staging peaks at about 857 MiB working set, so 768 + ~300 MiB native could be container-killed before a clean heap OOM; 640 fails cleanly first. Prod's baseEnv value (2048) is sized for prodMemory (3Gi) and would
   // let the heap outgrow staging's 1Gi container into an OOM kill.
-  { name: 'NODE_OPTIONS',        value: '--max-old-space-size=768' }
+  { name: 'NODE_OPTIONS',        value: '--max-old-space-size=640' }
   // t/510: staging may run 2 replicas (maxReplicas above); the server splits per-replica AI RPM and rate limits by this
   // (t/4177, t/4178), so it MUST equal staging's maxReplicas in ordinary mode. Prod keeps '1' in baseEnv.
   { name: 'MAX_REPLICAS',          value: '2' }
