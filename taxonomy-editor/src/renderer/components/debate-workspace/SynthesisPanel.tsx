@@ -28,11 +28,10 @@ import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { reasonBody } from './disputeReasonText';
 import { countOccurrences } from './utils';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { FindContext, type PanelFind } from './panelFindContext';
 import './SynthesisPanel.css';
 
-/** In-debate find state for the panel (spec §12): offsets are per keyed text, see synthesisFind.ts. */
-export interface PanelFind { query: string; current: number; offsets: Map<string, number> }
-const FindContext = createContext<PanelFind | null>(null);
+export type { PanelFind };
 
 /** One highlightable string; `k` is its key in synthesisFindTexts. Camp names are in the camp's colour (t/846, §13.8). */
 function Hl({ k, text, plain = false }: { k: string; text: string; plain?: boolean }) {
@@ -837,13 +836,13 @@ export interface SynthesisPanelViewProps {
 }
 
 /** t/1154: the panel's own state: the tab shown, the open dispute rows, and the jumps (skip links, D# links, find). */
-function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>) {
+function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, rootRef: React.RefObject<HTMLDivElement | null>, why: WhyState) {
   // t/1154: the tab shown (null: the first), and which dispute rows are open (the first, to start).
   const [selectedTab, setSelectedTab] = useState<SynthesisTab | null>(null);
   const [openDisputes, setOpenDisputes] = useState<Set<string>>(() => new Set(isPhone() ? [] : view.disputes.slice(0, 1).map(d => d.n)));
   // A hit in a hidden tab opens its tab. Adjusted while rendering, so the tab is open in the same commit that the
   // page scrolls to the match.
-  const findKey = find?.query ? `${find.query}|${find.current}` : null;
+  const findKey = find?.query ? `${find.query}|${find.current}|${why.status}` : null;
   const index = useMemo(() => buildDisputeLinkIndex(view), [view]);
   const [filterN, setFilterN] = useState<string | null>(null);
   // While a find is active nothing is filtered, so every counted match has an element.
@@ -861,7 +860,7 @@ function useSynthesisPanelState(view: SynthesisView, find: PanelFind | null, roo
   const [seenFindKey, setSeenFindKey] = useState<string | null>(null);
   if (findKey !== seenFindKey) {
     setSeenFindKey(findKey);
-    const tab = find?.query ? synthesisFindTabAt(view, find.query, find.current) : null;
+    const tab = find?.query ? synthesisFindTabAt(view, find.query, find.current, why) : null;
     if (tab) setSelectedTab(tab);
   }
 
@@ -937,9 +936,9 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, co
   };
   // A find in progress shows everything, so every counted match has an element.
   const isCollapsed = collapsed && !find?.query;
-  const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef);
-  const drewOn = useDrewOn(transcript);
   const why = useWhyGrounding(transcript);
+  const { selectedTab, selectTab, jump, openDisputes, toggleDispute, setAllDisputes, disputeLinks, disputeFilter } = useSynthesisPanelState(view, find, rootRef, why);
+  const drewOn = useDrewOn(transcript);
   const hasBottomLine = !!(view.bottomLine.paragraph || view.strip || view.bottomLine.settle.length);
   return (
     <FindContext.Provider value={find}>
