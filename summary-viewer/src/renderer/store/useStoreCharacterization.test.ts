@@ -809,3 +809,107 @@ describe('observable timing and ordering', () => {
     });
   });
 });
+
+// Review of t/1643 (RefactorerComplex, t/1643#8): error boundaries around the skip updates, and where each
+// continuation runs relative to other queued microtasks. Pinned on the original code.
+describe('error boundaries and microtask interleaving', () => {
+  describe('a store subscriber that throws on a skip update', () => {
+    const throwOnce = (match: (statuses: string[]) => boolean): (() => void) => {
+      let thrown = false;
+      return useStore.subscribe(s => {
+        const e = s.enrichment.get(NODE);
+        if (!thrown && e && match(e.steps.map(x => x.status))) { thrown = true; throw new Error('subscriber boom'); }
+      });
+    };
+
+    it('step 0: is reported as a failed step with the raw error, and the pipeline goes on', async () => {
+      const record = captureRecorder();
+      const unsubscribe = throwOnce(s => s[0] === 'skipped');
+      await run('accelerationist');
+      unsubscribe();
+      expect(steps()[0].status).toBe('failed');
+      expect(steps()[0].error).toBe('Error: subscriber boom');
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', message: 'Enrichment step 0 (source linking) failed' }));
+      expect(statuses().slice(1)).toEqual(['skipped', 'done', 'done']);
+    });
+
+    it('step 1: is reported as a failed step with the mapped message, and the pipeline goes on', async () => {
+      const record = captureRecorder();
+      const unsubscribe = throwOnce(s => s[1] === 'skipped');
+      await run('');
+      unsubscribe();
+      expect(steps()[1].status).toBe('failed');
+      expect(steps()[1].error).toBe(mapErrorToUserMessage(new Error('subscriber boom')));
+      expect(record).toHaveBeenCalledWith(expect.objectContaining({ level: 'error', message: 'Enrichment step 1 (parent placement) failed' }));
+      expect(errorSpy).toHaveBeenCalledWith('[Enrichment] Parent placement failed:', expect.any(Error));
+      expect(statuses().filter((_, i) => i !== 1)).toEqual(['skipped', 'done', 'done']);
+    });
+  });
+
+  describe('a continuation runs before microtasks queued after the awaited promise settled', () => {
+    it('addToTaxonomy creates the node right after an empty embeddings read', async () => {
+      const order: string[] = [];
+      let release!: (v: unknown) => void;
+      api.loadEmbeddings.mockImplementation(() => new Promise(r => { release = r; }));
+      api.addTaxonomyNode.mockImplementation(async () => { order.push('addTaxonomyNode'); return { success: false, nodeId: '' }; });
+      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+      release({});
+      queueMicrotask(() => order.push('marker'));
+      await p;
+      expect(order).toEqual(['addTaxonomyNode', 'marker']);
+    });
+
+    it('addToTaxonomy returns the existing node right after the query embedding arrives', async () => {
+      const order: string[] = [];
+      useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
+      let release!: (v: number[]) => void;
+      api.computeQueryEmbedding.mockImplementation(() => new Promise<number[]>(r => { release = r; }));
+      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc').then(() => order.push('resolved'));
+      release([1, 0]);
+      queueMicrotask(() => order.push('marker'));
+      await p;
+      await Promise.resolve();
+      expect(order[0]).toBe('marker');
+      expect(order).toContain('resolved');
+    });
+
+    it('step 1 starts in the same continuation that finishes step 0', async () => {
+      const order: string[] = [];
+      let release!: () => void;
+      api.updateNodeFields.mockImplementation(() => new Promise<void>(r => { release = r; }));
+      api.getNodesByPovCategory.mockImplementation(async () => { order.push('getNodes'); return []; });
+      const p = run('accelerationist', 'Beliefs', 'doc-1');
+      api.updateNodeFields.mockImplementation(async () => undefined);
+      release();
+      queueMicrotask(() => order.push('marker'));
+      await p;
+      expect(order.slice(0, 2)).toEqual(['getNodes', 'marker']);
+    });
+
+    it('step 2 starts in the same continuation that finishes step 1 when there is no sibling', async () => {
+      const order: string[] = [];
+      let release!: (v: unknown[]) => void;
+      api.getNodesByPovCategory.mockImplementation(() => new Promise<unknown[]>(r => { release = r; }));
+      api.loadPrompt.mockImplementation(async (name: string) => { order.push(`loadPrompt:${name.slice(0, 9)}`); return name; });
+      const p = run('accelerationist');
+      release([]);
+      queueMicrotask(() => order.push('marker'));
+      await p;
+      expect(order.slice(0, 2)).toEqual(['loadPrompt:attribute', 'marker']);
+    });
+
+    it('the edge step asks for the model prompt in the continuation of an empty embeddings read', async () => {
+      const order: string[] = [];
+      useStore.setState({ taxonomy: { [NODE]: node('Self'), 'saf-beliefs-001': node('Safe') } as never });
+      let release!: (v: unknown) => void;
+      api.loadEmbeddings.mockImplementation(() => new Promise(r => { release = r; }));
+      api.loadPrompt.mockImplementation(async (name: string) => { if (name === 'edge-discovery-single') order.push('edgePrompt'); return name; });
+      const p = run();
+      await vi.waitFor(() => expect(api.loadEmbeddings).toHaveBeenCalled());
+      release({});
+      queueMicrotask(() => order.push('marker'));
+      await p;
+      expect(order).toEqual(['edgePrompt', 'marker']);
+    });
+  });
+});
