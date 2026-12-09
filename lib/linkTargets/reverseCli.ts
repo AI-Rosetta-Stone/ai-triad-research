@@ -24,6 +24,7 @@ import { readJsonFile, atomicWrite } from './fileOps.js';
 import { reverseAdd, type InboundLink, type ReverseDeps, type ReverseSelector } from './reverseAdd.js';
 import type { AuditEvent, LinkPaths } from './addEntry.js';
 import { ActionableError, errorMessage } from '../debate/errors.js';
+import { entryLink } from '../debate/glossaryLinks.js';
 
 export interface CliArgs {
   dataRoot: string;
@@ -103,16 +104,20 @@ interface GlossaryFile { debate_id: string; entries: GlossaryEntry[] }
 const glossaryFiles = (dir: string): string[] =>
   fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^debate-.*-glossary\.json$/.test(f)).sort().map((f) => path.join(dir, f)) : [];
 
-/** The id an entry links to. TODO(t/1619): use entryLink() from debateGlossary once it exists on this branch. */
-const linkedId = (e: GlossaryEntry): string | undefined => e.link?.id ?? e.entity_ref;
+/** Does this entry link to (kind, id)? Goes through entryLink(), the one reader of `link` / older `entity_ref`; a vocabulary id may carry its 'term:' prefix or not. */
+const linksTo = (e: GlossaryEntry, kind: string, id: string): boolean => {
+  const l = entryLink(e);
+  const bare = (x: string): string => x.replace(/^term:/, '');
+  return l !== undefined && l.kind === kind && (kind === 'vocabulary' ? bare(l.id) === bare(id) : l.id === id);
+};
 
 function glossaryDeps(args: CliArgs): ReverseDeps {
   return {
-    findInboundLinks: (_kind, id) => {
+    findInboundLinks: (kind, id) => {
       const out: InboundLink[] = [];
       for (const file of glossaryFiles(args.debatesDir)) {
         const g = readJsonFile<GlossaryFile>(file).data;
-        for (const e of g.entries) if (linkedId(e) === id) out.push({ debate_id: g.debate_id, entry_id: e.id, where: 'local', file });
+        for (const e of g.entries) if (linksTo(e, kind, id)) out.push({ debate_id: g.debate_id, entry_id: e.id, where: 'local', file });
       }
       return out;
     },
