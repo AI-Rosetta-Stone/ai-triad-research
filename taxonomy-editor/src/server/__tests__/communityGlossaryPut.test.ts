@@ -275,3 +275,60 @@ describe("PUT: the stored-entries rule for added_to_registry (t/1649, Quality #6
     expect(addedOf('g-nist')).toBeUndefined();
   });
 });
+
+// t/1566 step 1: characterization of the pre-write rules this PUT shares with the debate glossary PUT in routes/glossary.ts
+// (anonymous refusal, body check, id check). Pins CURRENT behaviour before the shared helper is extracted; the same table sits in
+// glossaryRoutes.test.ts for the other route.
+describe('PUT: pre-write rules shared with the debate glossary PUT (t/1566 characterization)', () => {
+  const json = async (res: Response) => JSON.parse(await res.text()) as Record<string, unknown>;
+
+  it('anonymous refusal: 403 with the fixed body and the anon_route_blocked header, and it comes BEFORE the admin check', async () => {
+    h.anon = true; h.admin = false;
+    const res = await put('deb-1', { baseVersion: null, entries: [ENTRY] });
+    expect(res.status).toBe(403);
+    expect(res.headers.get('x-auth-reason')).toBe('anon_route_blocked');
+    expect(await json(res)).toEqual({ error: 'Sign in required', reason: 'anon_route_blocked', detail: 'The debate glossary editor is for signed-in administrators.' });
+  });
+
+  it('a body that is not an object is a 400 naming the field body', async () => {
+    for (const bad of [null, 'text', 7]) {
+      const res = await put('deb-1', bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+      expect((await json(res)).field).toBe('body');
+    }
+  });
+
+  it('a body over the size cap is a 413 naming the field body, and nothing is written', async () => {
+    const res = await put('deb-1', { baseVersion: null, entries: [], pad: 'x'.repeat(300 * 1024) });
+    expect(res.status).toBe(413);
+    expect((await json(res)).field).toBe('body');
+    expect(fileFor('deb-1')).toBeUndefined();
+  });
+
+  it('baseVersion must be a string or null: a number, a boolean, an object or a missing key is a 400 naming baseVersion', async () => {
+    for (const bad of [5, true, {}]) {
+      const res = await put('deb-1', { baseVersion: bad, entries: [ENTRY] });
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+      expect((await json(res)).field).toBe('baseVersion');
+    }
+    const missing = await put('deb-1', { entries: [ENTRY] });
+    expect(missing.status).toBe(400);
+    expect((await json(missing)).field).toBe('baseVersion');
+  });
+
+  it('community only: a string baseVersion that is not a whole number is a 400 naming baseVersion', async () => {
+    for (const bad of ['abc', '-1', '1.5']) {
+      const res = await put('deb-1', { baseVersion: bad, entries: [ENTRY] });
+      expect(res.status, bad).toBe(400);
+      expect((await json(res)).field).toBe('baseVersion');
+    }
+  });
+
+  it('a debate id with characters outside [A-Za-z0-9_-] or a malformed percent escape is a 400 Invalid debate id, before any body check', async () => {
+    for (const id of ['bad!id', 'a.b', '%E0%A4%A', 'x'.repeat(129)]) {
+      const res = await fetch(`${base}/api/community/debates/${id}/glossary`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify('not an object') });
+      expect(res.status, id).toBe(400);
+      expect(await json(res)).toMatchObject({ error: 'Invalid debate id' });
+    }
+  });
+});
