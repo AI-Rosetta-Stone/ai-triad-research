@@ -1,4 +1,12 @@
 {
   "_comment": "t/4935: env changes a deploy is EXPECTED to make, read by the warn-only container-env snapshot diff in deploy-azure.yml and deploy-staging.yml (Invoke-ContainerEnvSnapshot.ps1). Add an entry in the SAME PR as the main.bicep / Sync-StagingEnv / --set-env-vars change that causes the env change, and remove it once that change has deployed to both apps. Each entry: name (exact env var name), change (added | removed | changed | any), ticket (t/KEY), reason, expires (yyyy-MM-dd, inclusive UTC; an expired entry allows nothing and is reported). DEPLOY_SHA, DEPLOY_TAG, IMAGE_DIGEST and IMAGE_DEPLOYED_AT are built in (changed or added, never removed) and need no entry. Values never go here, only names.",
-  "expectedChanges": []
+  "expectedChanges": [
+    {
+      "name": "NODE_OPTIONS",
+      "change": "added",
+      "ticket": "t/1715",
+      "reason": "Node heap cap changed from the ~1.5 GB default to a cap that fails cleanly before the container limit (prod 2048 MB, staging 640 MB) after the 2026-12-09 prod OOM",
+      "expires": "2026-12-16"
+    }
+  ]
 }
