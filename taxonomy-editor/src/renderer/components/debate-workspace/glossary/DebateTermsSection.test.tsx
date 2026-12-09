@@ -209,7 +209,10 @@ describe('registry entities the debate mentions (t/1601)', () => {
     await settle(); await settle();
     const where = (screen.getByText('METR').closest('li') as HTMLElement).querySelector('.terms-where') as HTMLElement;
     const syn = within(where).getByRole('button', { name: 'Go to the synthesis' });
-    expect((syn.previousElementSibling?.textContent ?? '').trim()).toMatch(/,$/);
+    // The <wbr> line-break hint (t/1660) sits between the items, so look at the element before it.
+    let before = syn.previousElementSibling;
+    if (before?.tagName === 'WBR') before = before.previousElementSibling;
+    expect((before?.textContent ?? '').trim()).toMatch(/,$/);
   });
   it('reads the registry once per debate, not on every render', async () => {
     bridge.listEntityRegistry.mockResolvedValue(registry);
