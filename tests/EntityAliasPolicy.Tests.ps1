@@ -163,3 +163,47 @@ Describe 'Entity alias needsContext (t/1721)' -Tag 'ingestion' {
         $r[0] | Should -BeTrue; $r[1] | Should -BeFalse
     }
 }
+
+Describe 'Claim resolver mask and needsContext (t/1721)' -Tag 'ingestion' {
+    BeforeAll {
+        # a seeded policy (the cache is keyed by path and file time, as in the stop-list test): two mask patterns, SAF and C4 exact-case, a C4 context rule
+        function script:ResolveWith([string[]]$Texts) {
+            script:M {
+                param($Texts)
+                $path = Join-Path (Join-Path (Join-Path $script:RepoRoot 'lib') 'entities') 'aliasPolicy.json'
+                $prior = $script:EntityAliasPolicyCache
+                $node = '(?<![\p{L}\p{N}_])(?:acc|saf|skp|cc)-[a-z]+-[0-9]{3,}(?![\p{L}\p{N}_])'
+                $sit = '(?<![\p{L}\p{N}_])sit-[0-9]{3,}(?![\p{L}\p{N}_])'
+                $ro = [System.Text.RegularExpressions.RegexOptions]::IgnoreCase -bor [System.Text.RegularExpressions.RegexOptions]::CultureInvariant
+                $script:EntityAliasPolicyCache = @{ Path = $path; Stamp = (Get-Item -LiteralPath $path).LastWriteTimeUtc.Ticks
+                    Policy = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @('SAF', 'C4'); Stop = @(); MaskPatterns = @($node, $sit)
+                        MaskRegexes = @([regex]::new($node, $ro), [regex]::new($sit, $ro))
+                        NeedsContext = @([pscustomobject]@{ Surface = 'C4'; Window = 20; Words = @('explosive') }) } }
+                try {
+                    $ents = @([pscustomobject]@{ id = 'ent-saf'; name = 'SAF'; aliases = @(); status = 'approved' },
+                        [pscustomobject]@{ id = 'ent-c4'; name = 'C4'; aliases = @(); status = 'approved' },
+                        [pscustomobject]@{ id = 'ent-sit'; name = 'Situation Twelve'; aliases = @('sit'); status = 'approved' },
+                        [pscustomobject]@{ id = 'ent-ids'; name = 'Beliefs Thirty'; aliases = @('beliefs'); status = 'approved' })
+                    $entries = @(Get-EntityAliasEntry -Entities $ents -Status @('approved'))
+                    foreach ($t in $Texts) { , @(@(Resolve-ClaimEntityRef -Text $t -AliasEntries $entries) | ForEach-Object { $_.ref }) }
+                }
+                finally { $script:EntityAliasPolicyCache = $prior }
+            } @(,$Texts)
+        }
+    }
+    It 'an alias that occurs only inside a node id or a situation id links nothing (exact-case SAF and insensitive beliefs, both patterns)' {
+        $r = @(script:ResolveWith @('see saf-beliefs-039 and sit-012 here', 'see SAF-BELIEFS-039 only'))
+        @($r[0]) | Should -HaveCount 0
+        @($r[1]) | Should -HaveCount 0
+    }
+    It 'outside an id the same aliases still link' {
+        $r = @(script:ResolveWith @('see saf-beliefs-039; the SAF and the beliefs apply'))
+        @($r[0]) | Should -Contain 'ent-saf'
+        @($r[0]) | Should -Contain 'ent-ids'
+    }
+    It 'needsContext through the resolver: the first C4 hit has no context word, the second has one, so the entity still links; with none it does not' {
+        $r = @(script:ResolveWith @('C4 alone, and much later in this long sentence with plenty of filler words, the explosive C4 appears', 'C4 alone, and C4 again, nothing else'))
+        @($r[0]) | Should -Contain 'ent-c4'
+        @($r[1]) | Should -Not -Contain 'ent-c4'
+    }
+}
