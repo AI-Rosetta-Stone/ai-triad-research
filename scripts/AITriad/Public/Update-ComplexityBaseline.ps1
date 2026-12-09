@@ -37,6 +37,10 @@ function Update-ComplexityBaseline {
         this assertion should never fire in normal operation -- it exists to catch a
         Windows regeneration silently reintroducing '\' if that normalization ever
         regresses, not to handle an expected case.
+        Shared-checkout guard (t/1669, mirror of the generator guard t/1668): it refuses to WRITE the baseline when the
+        baseline file's repository is the primary working tree (git dir equals common dir) with `main` checked out: run it
+        from a worktree on a branch and land the change by PR. Override (a human only): $env:AITRIAD_BASELINE_ALLOW_SHARED = '1',
+        logged as a WARN. -WhatIf, a linked worktree, another branch or a non-repository directory are unaffected.
     .PARAMETER Path
     .PARAMETER Path
         Root directory to scan. Default: the scripts/ directory (same resolution as
@@ -223,6 +227,9 @@ function Update-ComplexityBaseline {
     foreach ($key in ($output.Keys | Sort-Object)) { $final[$key] = $output[$key] }
 
     if ($PSCmdlet.ShouldProcess($BaselinePath, "Write complexity baseline ($($output.Count) offender file(s))")) {
+        # t/1669: never write from the shared checkout on main (override AITRIAD_BASELINE_ALLOW_SHARED=1, logged); -WhatIf never gets here.
+        $baselineDir = [System.IO.Path]::GetDirectoryName([System.IO.Path]::GetFullPath($BaselinePath))
+        Assert-BaselineWriteAllowed -Root $baselineDir
         $final | ConvertTo-Json -Depth 5 | Write-Utf8NoBom -Path $BaselinePath
         Write-Verbose "Wrote $BaselinePath ($($output.Count) offender file(s): $written written, $kept kept-frozen)"
     }
