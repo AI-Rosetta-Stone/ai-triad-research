@@ -1,0 +1,798 @@
+{
+  "_comment": "Shared test vectors for lib/entities/externalRefs.ts (vitest) and the PowerShell port (Pester), t/1692 A/t/1696. validate: each case's refs (absent key = the field is absent) must give exactly expectedCodes, in this order (list-level issues first, then per position), with expectedIndexes when present (-1 = the list itself). pick: moreInfoRef on {external_refs} (absent key = no field) must give expected, or none when null. Limits: 5 refs, label 120, url 2048; http/https only; no credentials; duplicate by parsed URL (scheme and host lowercased, a bare host gets '/').",
+  "validate": [
+    {
+      "name": "absent field is valid",
+      "expectedCodes": []
+    },
+    {
+      "name": "empty list is valid",
+      "refs": [],
+      "expectedCodes": []
+    },
+    {
+      "name": "ent-361's real ref is valid",
+      "refs": [
+        {
+          "label": "Bundeswahlleiterin press release 27/25 (election date)",
+          "url": "https://bundeswahlleiterin.de/en/info/presse/mitteilungen/bundestagswahl-2025/27_25_vorlaeufiges-ergebnis.html"
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "wikipedia ref is valid",
+      "refs": [
+        {
+          "label": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/NIST"
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "http is valid",
+      "refs": [
+        {
+          "label": "Site",
+          "url": "http://example.org/a?b=1#c"
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "surrounding spaces are trimmed",
+      "refs": [
+        {
+          "label": "  Site  ",
+          "url": "  https://example.org/  "
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "url of exactly 2048 characters is valid",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "label of exactly 120 is valid",
+      "refs": [
+        {
+          "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "url": "https://example.org/"
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "5 refs are valid",
+      "refs": [
+        {
+          "label": "Source 0",
+          "url": "https://example.org/0"
+        },
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        },
+        {
+          "label": "Source 2",
+          "url": "https://example.org/2"
+        },
+        {
+          "label": "Source 3",
+          "url": "https://example.org/3"
+        },
+        {
+          "label": "Source 4",
+          "url": "https://example.org/4"
+        }
+      ],
+      "expectedCodes": []
+    },
+    {
+      "name": "javascript: is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "javascript:alert(1)"
+        }
+      ],
+      "expectedCodes": [
+        "url_scheme"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "data: is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "data:text/html,<script>1</script>"
+        }
+      ],
+      "expectedCodes": [
+        "url_scheme"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "file: is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "file:///etc/passwd"
+        }
+      ],
+      "expectedCodes": [
+        "url_scheme"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "ftp: is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "ftp://example.org/a"
+        }
+      ],
+      "expectedCodes": [
+        "url_scheme"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "mailto: is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "mailto:a@example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_scheme"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "uppercase JAVASCRIPT: is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "JAVASCRIPT:alert(1)"
+        }
+      ],
+      "expectedCodes": [
+        "url_scheme"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "user:password@ is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https://user:pw@example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "url_credentials"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "user@ alone is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https://user@example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "url_credentials"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "empty user name with a password is refused",
+      "refs": [
+        {
+          "label": "x",
+          "url": "http://:secret@host.example/"
+        }
+      ],
+      "expectedCodes": [
+        "url_credentials"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme without slashes resolves relative on an https page: https:example.org/x",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:example.org/x"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme without slashes: http:example.org",
+      "refs": [
+        {
+          "label": "x",
+          "url": "http:example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme with one slash: https:/example.org",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:/example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "scheme with backslashes: https:\\\\example.org",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https:\\\\example.org"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "text that is not a url",
+      "refs": [
+        {
+          "label": "x",
+          "url": "not a url"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "a host without a scheme",
+      "refs": [
+        {
+          "label": "x",
+          "url": "example.org/page"
+        }
+      ],
+      "expectedCodes": [
+        "url_invalid"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "missing url",
+      "refs": [
+        {
+          "label": "x"
+        }
+      ],
+      "expectedCodes": [
+        "url_missing"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "blank url",
+      "refs": [
+        {
+          "label": "x",
+          "url": "   "
+        }
+      ],
+      "expectedCodes": [
+        "url_missing"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "non-string url",
+      "refs": [
+        {
+          "label": "x",
+          "url": 5
+        }
+      ],
+      "expectedCodes": [
+        "url_missing"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "url of 2049 characters",
+      "refs": [
+        {
+          "label": "x",
+          "url": "https://example.org/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      ],
+      "expectedCodes": [
+        "url_too_long"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "missing label",
+      "refs": [
+        {
+          "url": "https://example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "label_missing"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "blank label",
+      "refs": [
+        {
+          "label": "   ",
+          "url": "https://example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "label_missing"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "non-string label",
+      "refs": [
+        {
+          "label": 7,
+          "url": "https://example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "label_missing"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "label of 121",
+      "refs": [
+        {
+          "label": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+          "url": "https://example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "label_too_long"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "6 refs is too many",
+      "refs": [
+        {
+          "label": "Source 0",
+          "url": "https://example.org/0"
+        },
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        },
+        {
+          "label": "Source 2",
+          "url": "https://example.org/2"
+        },
+        {
+          "label": "Source 3",
+          "url": "https://example.org/3"
+        },
+        {
+          "label": "Source 4",
+          "url": "https://example.org/4"
+        },
+        {
+          "label": "Source 5",
+          "url": "https://example.org/5"
+        }
+      ],
+      "expectedCodes": [
+        "too_many"
+      ],
+      "expectedIndexes": [
+        -1
+      ]
+    },
+    {
+      "name": "duplicate url is flagged on the later one",
+      "refs": [
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        },
+        {
+          "label": "Other label",
+          "url": "https://example.org/1"
+        }
+      ],
+      "expectedCodes": [
+        "duplicate_url"
+      ],
+      "expectedIndexes": [
+        1
+      ]
+    },
+    {
+      "name": "duplicate url differing in case of scheme and host",
+      "refs": [
+        {
+          "label": "a",
+          "url": "https://example.org/a"
+        },
+        {
+          "label": "b",
+          "url": "HTTPS://Example.ORG/a"
+        }
+      ],
+      "expectedCodes": [
+        "duplicate_url"
+      ],
+      "expectedIndexes": [
+        1
+      ]
+    },
+    {
+      "name": "duplicate url differing by a trailing slash on a bare host",
+      "refs": [
+        {
+          "label": "a",
+          "url": "https://example.org"
+        },
+        {
+          "label": "b",
+          "url": "https://example.org/"
+        }
+      ],
+      "expectedCodes": [
+        "duplicate_url"
+      ],
+      "expectedIndexes": [
+        1
+      ]
+    },
+    {
+      "name": "the list is a string",
+      "refs": "https://example.org/",
+      "expectedCodes": [
+        "not_array"
+      ],
+      "expectedIndexes": [
+        -1
+      ]
+    },
+    {
+      "name": "the list is an object",
+      "refs": {
+        "label": "x",
+        "url": "https://example.org/"
+      },
+      "expectedCodes": [
+        "not_array"
+      ],
+      "expectedIndexes": [
+        -1
+      ]
+    },
+    {
+      "name": "the list is null",
+      "refs": null,
+      "expectedCodes": [
+        "not_array"
+      ],
+      "expectedIndexes": [
+        -1
+      ]
+    },
+    {
+      "name": "an entry is a string",
+      "refs": [
+        "https://example.org/"
+      ],
+      "expectedCodes": [
+        "not_object"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "an entry is null",
+      "refs": [
+        null
+      ],
+      "expectedCodes": [
+        "not_object"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "an entry is a list",
+      "refs": [
+        []
+      ],
+      "expectedCodes": [
+        "not_object"
+      ],
+      "expectedIndexes": [
+        0
+      ]
+    },
+    {
+      "name": "several issues come list-level first, then by position",
+      "refs": [
+        {
+          "label": "Source 0",
+          "url": "https://example.org/0"
+        },
+        {
+          "label": "x",
+          "url": "javascript:alert(1)"
+        },
+        {
+          "url": "https://example.org/2"
+        },
+        {
+          "label": "Source 3",
+          "url": "https://example.org/3"
+        },
+        {
+          "label": "Source 4",
+          "url": "https://example.org/4"
+        },
+        {
+          "label": "Source 0",
+          "url": "https://example.org/0"
+        }
+      ],
+      "expectedCodes": [
+        "too_many",
+        "url_scheme",
+        "label_missing",
+        "duplicate_url"
+      ],
+      "expectedIndexes": [
+        -1,
+        1,
+        2,
+        5
+      ]
+    }
+  ],
+  "pick": [
+    {
+      "name": "no field",
+      "expected": null
+    },
+    {
+      "name": "empty list",
+      "external_refs": [],
+      "expected": null
+    },
+    {
+      "name": "not a list",
+      "external_refs": "https://example.org/",
+      "expected": null
+    },
+    {
+      "name": "the only valid ref",
+      "external_refs": [
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        }
+      ],
+      "expected": {
+        "label": "Source 1",
+        "url": "https://example.org/1"
+      }
+    },
+    {
+      "name": "first valid when none is Wikipedia",
+      "external_refs": [
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        },
+        {
+          "label": "Source 2",
+          "url": "https://example.org/2"
+        }
+      ],
+      "expected": {
+        "label": "Source 1",
+        "url": "https://example.org/1"
+      }
+    },
+    {
+      "name": "Wikipedia wins over an earlier valid ref",
+      "external_refs": [
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        },
+        {
+          "label": "Wikipedia",
+          "url": "https://en.wikipedia.org/wiki/NIST"
+        }
+      ],
+      "expected": {
+        "label": "Wikipedia",
+        "url": "https://en.wikipedia.org/wiki/NIST"
+      }
+    },
+    {
+      "name": "Wikipedia is matched trimmed and in any case",
+      "external_refs": [
+        {
+          "label": "Source 1",
+          "url": "https://example.org/1"
+        },
+        {
+          "label": "  wIkIpEdIa ",
+          "url": "https://en.wikipedia.org/wiki/X"
+        }
+      ],
+      "expected": {
+        "label": "wIkIpEdIa",
+        "url": "https://en.wikipedia.org/wiki/X"
+      }
+    },
+    {
+      "name": "an invalid Wikipedia ref is skipped, the first valid one is used",
+      "external_refs": [
+        {
+          "label": "Wikipedia",
+          "url": "javascript:alert(1)"
+        },
+        {
+          "label": "Source 2",
+          "url": "https://example.org/2"
+        }
+      ],
+      "expected": {
+        "label": "Source 2",
+        "url": "https://example.org/2"
+      }
+    },
+    {
+      "name": "invalid refs are skipped before the first valid one",
+      "external_refs": [
+        {
+          "label": "x",
+          "url": "data:text/plain,1"
+        },
+        {
+          "label": "no url"
+        },
+        {
+          "label": "Source 3",
+          "url": "https://example.org/3"
+        }
+      ],
+      "expected": {
+        "label": "Source 3",
+        "url": "https://example.org/3"
+      }
+    },
+    {
+      "name": "all invalid",
+      "external_refs": [
+        {
+          "label": "x",
+          "url": "javascript:alert(1)"
+        },
+        "nope"
+      ],
+      "expected": null
+    },
+    {
+      "name": "the stored text comes back as it is, not the normalised href",
+      "external_refs": [
+        {
+          "label": "Site",
+          "url": "HTTPS://Example.ORG"
+        }
+      ],
+      "expected": {
+        "label": "Site",
+        "url": "HTTPS://Example.ORG"
+      }
+    },
+    {
+      "name": "result is trimmed",
+      "external_refs": [
+        {
+          "label": "  Site  ",
+          "url": "  https://example.org/a  "
+        }
+      ],
+      "expected": {
+        "label": "Site",
+        "url": "https://example.org/a"
+      }
+    }
+  ]
+}
