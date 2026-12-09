@@ -872,6 +872,7 @@ test('t/1611#8 (2): DISMISSED is a block in every place it is read: a dismissal 
   const approve = (min) => rvw('APPROVED', APPR, 'Approved (Quality): ok', min);
   assert.equal(approvalsAtHead([approve(0)], head).length, 1, 'control');
   assert.equal(approvalsAtHead([approve(0), rvw('DISMISSED', APPR, 'Approved (Quality): withdrawn', 5)], head).length, 0, 'a later DISMISSED review for the same role replaces the approval');
+  assert.equal(approvalsAtHead([approve(0), rvw('DISMISSED', 'other-reviewer', 'Approved (Quality): withdrawn', 5)], head).length, 0, 'a DISMISSED review for the role from ANOTHER login replaces it (the role path, not the login block)');
   assert.equal(approvalsAtHead([approve(0), rvw('DISMISSED', APPR, '', 5)], head).length, 0, 'a later empty-body dismissal by the same App login withdraws it (it names no role)');
   assert.equal(approvalsAtHead([approve(10), rvw('DISMISSED', APPR, '', 5)], head).length, 1, 'a dismissal OLDER than the approval does not withdraw it');
   assert.equal(contestedX([approve(0), rvw('DISMISSED', 'other-reviewer', '', 5)], []).contested, true, 'a newer dismissal by another login contests');
@@ -880,9 +881,10 @@ test('t/1611#8 (2): DISMISSED is a block in every place it is read: a dismissal 
 
 test('t/1611#8 (3): the relay filter reads the FIRST LINE only: a contesting comment that quotes Approved ( on a later line still contests; one that starts with it does not', () => {
   const a = rvw('APPROVED', APPR, 'Approved (Security): ok', 0);
-  assert.equal(contestedX([a], [cmt(APPR, 'Holding: waiting for staging.\nAs the Security note says: Approved (Security): ok', 10)]).contested, true, 'quoted on a later line');
+  assert.equal(contestedX([a], [cmt(APPR, 'Holding: waiting for staging.\nApproved (Security): ok', 10)]).contested, true, 'quoted on a later line');
   assert.equal(contestedX([a], [cmt(APPR, 'Approved (Quality): ok\nHolding: but wait', 10)]).contested, false, 'the first line is a relay (the whole body is the relay of an approval)');
   assert.equal(contestedX([a], [cmt(APPR, '  **Approved (Design):** fine', 10)]).contested, false, 'leading spaces and bold are tolerated');
+  assert.equal(contestedX([a], [cmt(APPR, 'approved (design): fine', 10)]).contested, false, 'the relay match is case-insensitive');
   assert.equal(contestedX([a], [cmt(APPR, 'Not Approved (Design): no', 10)]).contested, true, 'a first line that merely CONTAINS it is not a relay');
 });
 
