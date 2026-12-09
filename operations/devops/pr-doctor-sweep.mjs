@@ -171,7 +171,7 @@ export async function run(o, deps = {}) {
   }
   const items = sweep.results.map((r) => ({ ...r }));
   let errors = items.filter((i) => !i.ok).length;
-  for (const i of items.filter((x) => !x.ok)) append(`WARN: #${i.number} facts-failed (${String(i.reason).slice(0, 160)})`);
+  for (const i of items.filter((x) => !x.ok)) append(`WARN: #${i.number} facts-failed (${String(i.reason).slice(0, 400)})`);
 
   // ---- enrich what only the impure side can know ----
   const infraOf = deps.infraOf ?? ((id) => infraSignatureOf(id, ghRead));

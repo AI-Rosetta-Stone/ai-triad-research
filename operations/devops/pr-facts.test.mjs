@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyBlocker } from './stuck-pr-classifier.mjs';
 import { soRepliedAtHead } from './fleet-delivery-metrics.mjs';
-import { classifyPr, fetchPrFacts, listOpenPrs, sweepFacts } from './pr-facts.mjs';
+import { classifyPr, fetchPrFacts, listOpenPrs, sweepFacts, whyOf } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 
 
@@ -262,4 +262,59 @@ test('queue and auto-merge timestamps come from the GraphQL read: enqueuedAt, au
   assert.equal(armed.facts.autoMergeEnabled, true);
   assert.equal(armed.facts.autoMergeEnabledAt, '2026-12-07T12:00:00Z');
   assert.equal(armed.facts.inMergeQueue, false);
+});
+
+// ---- t/1495: a facts-failed reason says WHY (stderr, status, rate limit, kill), never a token ----
+import { execFileSync } from 'node:child_process';
+const realFail = (script, opts = {}) => { try { execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...opts }); } catch (e) { return e; } throw new Error('the child did not fail'); };
+
+test('t/1495: whyOf on a REAL failed process: the first stderr line, the status line and the exit code reach the reason (the old reason kept only "Command failed: ...")', () => {
+  const e = realFail("console.error('gh: API rate limit exceeded for user (HTTP 403)'); console.error('x-ratelimit-remaining: 0'); process.exit(1)");
+  assert.match(String(e.message).split('\n')[0], /^Command failed:/);
+  const w = whyOf(e);
+  assert.match(w, /stderr: gh: API rate limit exceeded for user \(HTTP 403\)/);
+  assert.match(w, /also: x-ratelimit-remaining: 0/);
+  assert.match(w, /exit 1/);
+});
+
+test('t/1495: whyOf on a REAL timeout kill names the kill (ETIMEDOUT, signal), not just the command', () => {
+  const e = realFail('setTimeout(() => {}, 60000)', { timeout: 300 });
+  const w = whyOf(e);
+  assert.match(w, /code ETIMEDOUT/);
+  assert.match(w, /signal SIGTERM/);
+});
+
+test('t/1495: whyOf says so when the error carries no stderr, no code and no signal (the case the 12-09 16:42Z run could not tell us)', () => {
+  assert.match(whyOf(new Error('Command failed: gh api repos/o/r/pulls/1')), /no stderr, no exit code or signal in the error/);
+});
+
+test('t/1495: whyOf never lets a token or an Authorization value through (stderr, message and the first line)', () => {
+  const secrets = ['ghs_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4', 'github_pat_' + '11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz', 'ghp_' + 'Z9y8X7w6V5u4T3s2R1q0P9o8N7m6'];
+  const e = Object.assign(new Error('Command failed: gh api x -H Authorization: Bearer ' + secrets[0] + '\nHTTP 401 with ' + secrets[1]), { stderr: 'gh: bad credentials token=' + secrets[2] + '\nAuthorization: token ' + secrets[0] + '\nHTTP 401', status: 1 });
+  const w = whyOf(e);
+  for (const t of secrets) assert.ok(!w.includes(t), 'a token leaked: ' + t.slice(0, 6));
+  assert.doesNotMatch(w, /Bearer\s+\S{6,}/);
+  assert.match(w, /\[redacted\]/);
+  assert.match(w, /HTTP 401/);
+});
+
+test('t/1495: whyOf is one line and bounded', () => {
+  const e = Object.assign(new Error('Command failed: gh api ' + 'x'.repeat(2000)), { stderr: ('line one ' + 'y'.repeat(3000) + '\n').repeat(50), status: 1 });
+  const w = whyOf(e);
+  assert.ok(w.length <= 400);
+  assert.ok(!w.includes('\n'));
+});
+
+test('t/1495: fetchPrFacts puts the cause of a failed gh call in the facts-failed reason, for each step', async () => {
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  for (const [fail, label] of [['pulls/6196', 'pulls/6196'], ['graphql', 'merge queue'], ['/comments', 'comments and reviews']]) {
+    const real = stubGh([fx], { fail: null }).gh;
+    const gh = (args) => { if (args.join(' ').includes(fail)) throw Object.assign(new Error('Command failed: gh api ' + fail), { stderr: 'gh: HTTP 502: Bad Gateway (https://api.github.com/x)\n', status: 1 }); return real(args); };
+    const r = await fetchPrFacts(REPO, 6196, { gh, sleep: async () => {} });
+    assert.equal(r.ok, false);
+    assert.equal(r.status, 'facts-failed');
+    assert.ok(r.reason.startsWith(label), r.reason);
+    assert.match(r.reason, /stderr: gh: HTTP 502: Bad Gateway/);
+    assert.match(r.reason, /exit 1/);
+  }
 });
