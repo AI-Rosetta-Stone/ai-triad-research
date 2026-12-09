@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { addEntity, type AuditEvent } from './addEntry.js';
+import { addEntity, addOrganization, addVocabularyTerm, type AuditEvent } from './addEntry.js';
 import { parseCliArgs, pathsFromDataRoot, runReverseCli } from './reverseCli.js';
 import { makeDataRoot, type TestRoot } from './__fixtures__/dataRoot.js';
 
@@ -92,5 +92,48 @@ describe('runReverseCli', () => {
 
   it('exits 3 on bad arguments', async () => {
     expect(await runReverseCli([], () => undefined)).toBe(3);
+  });
+});
+
+describe('glossary links are read through entryLink (t/1616 2a)', () => {
+  it('finds an entry that has only the older entity_ref (no link)', async () => {
+    fs.writeFileSync(glossaryFile, JSON.stringify({ schema_version: 1, debate_id: 'x', entries: [{ id: 'g-ff', term: 'Frontier Forum', kind: 'entity', entity_ref: 'ent-004' }] }, null, 2) + '\n');
+    const { code, json } = await run([]);
+    expect(code).toBe(2);
+    expect(json).toMatchObject({ refused: 'referenced', id: 'ent-004', links: [{ entry_id: 'g-ff', where: 'local' }] });
+  });
+
+  it('finds an entry that links to an organization, and ignores an entry whose link is a different kind with the same id', async () => {
+    let orgAudit: AuditEvent | undefined;
+    await addOrganization(pathsFromDataRoot(t.root), { term: 'Global Board', aliases: [], definition: 'A board.', origin: { debate_id: DEBATE, entry_id: 'g-org' }, actor: 'a', fields: { type: 'advocacy' } }, { audit: (e) => { orgAudit = e; } });
+    const id = orgAudit!.id;
+    fs.writeFileSync(glossaryFile, JSON.stringify({ schema_version: 1, debate_id: 'x', entries: [
+      { id: 'g-org', term: 'Global Board', kind: 'organization', link: { kind: 'organization', id } },
+      { id: 'g-other', term: 'Other', kind: 'vocabulary', link: { kind: 'vocabulary', id } },
+    ] }, null, 2) + '\n');
+    const lines: string[] = [];
+    const code = await runReverseCli(['--data-root', t.root, '--debate-id', DEBATE, '--entry-id', 'g-org', '--content-hash', orgAudit!.contentHash], (x) => lines.push(x));
+    const json = JSON.parse(lines.join('')) as { refused: string; links: { entry_id: string }[] };
+    expect(code).toBe(2);
+    expect(json).toMatchObject({ refused: 'referenced', id });
+    expect(json.links.map((l) => l.entry_id)).toEqual(['g-org']);
+  });
+
+  it('finds a vocabulary term by its prefixed or bare canonical form, and not another term or another kind (Quality)', async () => {
+    let vAudit: AuditEvent | undefined;
+    await addVocabularyTerm(pathsFromDataRoot(t.root), { term: 'frontier stewardship', aliases: [], definition: 'Care of the frontier.', origin: { debate_id: DEBATE, entry_id: 'g-vocab' }, actor: 'a', fields: { primary_camp_origin: 'safetyist' } }, { audit: (e) => { vAudit = e; } });
+    expect(vAudit!.id).toBe('term:frontier_stewardship');
+    fs.writeFileSync(glossaryFile, JSON.stringify({ schema_version: 1, debate_id: 'x', entries: [
+      { id: 'g-prefixed', term: 'a', kind: 'vocabulary', link: { kind: 'vocabulary', id: 'term:frontier_stewardship' } },
+      { id: 'g-bare', term: 'b', kind: 'vocabulary', link: { kind: 'vocabulary', id: 'frontier_stewardship' } },
+      { id: 'g-different', term: 'c', kind: 'vocabulary', link: { kind: 'vocabulary', id: 'term:other_term' } },
+      { id: 'g-org-same-id', term: 'd', kind: 'organization', link: { kind: 'organization', id: 'frontier_stewardship' } },
+    ] }, null, 2) + '\n');
+    const lines: string[] = [];
+    const code = await runReverseCli(['--data-root', t.root, '--debate-id', DEBATE, '--entry-id', 'g-vocab', '--content-hash', vAudit!.contentHash], (x) => lines.push(x));
+    const json = JSON.parse(lines.join('')) as { refused: string; links: { entry_id: string }[] };
+    expect(code).toBe(2);
+    expect(json.refused).toBe('referenced');
+    expect(json.links.map((l) => l.entry_id).sort()).toEqual(['g-bare', 'g-prefixed']);
   });
 });
