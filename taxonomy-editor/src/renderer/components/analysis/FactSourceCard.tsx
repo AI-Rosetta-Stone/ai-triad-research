@@ -22,26 +22,10 @@ function loadNodeSources(nodeId: string): Promise<NodeSourcesData> {
   return p;
 }
 
-/** Each fallback taken is a WARN with its reason (TL, t/1746#4). Never the URL itself: only the reason and the doc id. */
-function useFallbackWarnings(docId: string, view: FactSourceView, resolved: boolean): void {
-  const slug = resolved && view.titleIsSlug;
-  const badUrl = resolved && view.urlRejected;
-  useEffect(() => {
-    const warn = (reason: string, message: string) => getGlobalRecorder()?.record({
-      type: 'system.error', component: 'fact-source-card', level: 'warn', message, data: { docId, reason },
-    });
-    if (slug) warn('slug-title', 'No source metadata resolved; showing the slug as the title and offering Search');
-    if (badUrl) warn('url-rejected', 'Stored source URL is not http(s); dropped, offering Search');
-  }, [slug, badUrl, docId]);
-}
-
-export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docId: string; period: string | null }) {
-  const [open, setOpen] = useState(false);
+/** The node's source index, fetched on first open (one shared fetch per node). */
+function useNodeSources(nodeId: string, open: boolean): { data: NodeSourcesData | null; failed: boolean } {
   const [data, setData] = useState<NodeSourcesData | null>(null);
   const [failed, setFailed] = useState(false);
-  const toggleRef = useRef<HTMLButtonElement>(null);
-  const cardId = useId();
-
   useEffect(() => {
     if (!open || data) return;
     let cancelled = false;
@@ -58,17 +42,56 @@ export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docI
       });
     return () => { cancelled = true; };
   }, [open, data, nodeId]);
+  return { data, failed };
+}
+
+/** Each fallback taken is a WARN with its reason (TL, t/1746#4). Never the URL itself: only the reason and the doc id. */
+function useFallbackWarnings(docId: string, view: FactSourceView, resolved: boolean): void {
+  const slug = resolved && view.titleIsSlug;
+  const badUrl = resolved && view.urlRejected;
+  useEffect(() => {
+    const warn = (reason: string, message: string) => getGlobalRecorder()?.record({
+      type: 'system.error', component: 'fact-source-card', level: 'warn', message, data: { docId, reason },
+    });
+    if (slug) warn('slug-title', 'No source metadata resolved; showing the slug as the title and offering Search');
+    if (badUrl) warn('url-rejected', 'Stored source URL is not http(s); dropped, offering Search');
+  }, [slug, badUrl, docId]);
+}
+
+// The bridge resolves whether or not the browser opened the tab (pop-up blockers, noopener), so there is no failure to show (TL, t/1746#4).
+const go = (url: string) => { void api.openExternal(url); };
+
+function SourceCardBody({ view, failed }: { view: FactSourceView; failed: boolean }) {
+  const meta = [view.authors.length ? authorsLabel(view.authors) : '', view.date, view.type].filter(Boolean);
+  return (
+    <>
+      <div className="fsc-title">{view.title}</div>
+      {failed && <div className="fsc-error" role="status">Details could not be loaded.</div>}
+      {meta.length > 0 && (
+        <div className="fsc-meta" title={view.authors.join(', ') || undefined}>{meta.join(' · ')}</div>
+      )}
+      {view.summary && <div className="fsc-summary">{view.summary}</div>}
+      <div className="fsc-actions">
+        {view.url
+          ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}>Open document <span aria-hidden="true">{'↗'}</span></button>
+          : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
+      </div>
+      {!view.url && <div className="fsc-note">No link is stored for this document. The search opens in your browser.</div>}
+    </>
+  );
+}
+
+export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docId: string; period: string | null }) {
+  const [open, setOpen] = useState(false);
+  const { data, failed } = useNodeSources(nodeId, open);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const cardId = useId();
 
   // Derived, not a state: a cached promise that is already settled re-renders before a .finally could clear a flag (stuck skeleton).
   const loading = open && !data && !failed;
   const view = buildFactSourceView(docId, data);
   useFallbackWarnings(docId, view, !!data && !loading);
   const label = loading || !data ? docId : view.title;
-
-  // The bridge resolves whether or not the browser opened the tab (pop-up blockers, noopener), so there is no failure to show (TL, t/1746#4).
-  const go = (url: string) => { void api.openExternal(url); };
-
-  const meta = [view.authors.length ? authorsLabel(view.authors) : '', view.date, view.type].filter(Boolean);
 
   return (
     <div className="fsc-root" onClick={e => e.stopPropagation()}>
@@ -93,22 +116,7 @@ export function FactSourceCard({ nodeId, docId, period }: { nodeId: string; docI
           aria-label={view.title}
           onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); setOpen(false); toggleRef.current?.focus(); } }}
         >
-          {loading ? <div className="fsc-skeleton" data-testid="fsc-skeleton" /> : (
-            <>
-              <div className="fsc-title">{view.title}</div>
-              {failed && <div className="fsc-error" role="status">Details could not be loaded.</div>}
-              {meta.length > 0 && (
-                <div className="fsc-meta" title={view.authors.join(', ') || undefined}>{meta.join(' · ')}</div>
-              )}
-              {view.summary && <div className="fsc-summary">{view.summary}</div>}
-              <div className="fsc-actions">
-                {view.url
-                  ? <button type="button" className="fsc-btn" onClick={() => go(view.url!)}>Open document <span aria-hidden="true">{'↗'}</span></button>
-                  : <button type="button" className="fsc-btn" onClick={() => go(searchUrlFor(view))}>Search for it <span aria-hidden="true">{'↗'}</span></button>}
-              </div>
-              {!view.url && <div className="fsc-note">No link is stored for this document. The search opens in your browser.</div>}
-            </>
-          )}
+          {loading ? <div className="fsc-skeleton" data-testid="fsc-skeleton" /> : <SourceCardBody view={view} failed={failed} />}
         </div>
       )}
     </div>
