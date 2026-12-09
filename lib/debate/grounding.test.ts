@@ -45,6 +45,21 @@ describe('groundingFor', () => {
     expect(seen).toEqual(['saf-beliefs-999']);
   });
 
+  it('onUnknownLabel is NOT called for a node whose label is known', () => {
+    const seen: string[] = [];
+    groundingFor(TRANSCRIPT, lookup, { onUnknownLabel: id => seen.push(id) });
+    expect(seen).toEqual([]);
+  });
+
+  it('a blank or whitespace label counts as unknown: the id is the label, labelKnown is false, the callback fires', () => {
+    const seen: string[] = [];
+    const blank: GroundingLookup = { label: id => (id === 'acc-beliefs-001' ? '' : '   '), tier: () => undefined };
+    const tr = [t('e0', 'skeptic', [{ node_id: 'acc-beliefs-001' }, { node_id: 'saf-desires-002' }])];
+    const { nodes } = groundingFor(tr, blank, { onUnknownLabel: id => seen.push(id) });
+    expect(nodes.map(n => [n.label, n.labelKnown])).toEqual([['acc-beliefs-001', false], ['saf-desires-002', false]]);
+    expect(seen).toEqual(['acc-beliefs-001', 'saf-desires-002']);
+  });
+
   it('speakers filters entries, drops nodes with no remaining ref, and keeps the full-transcript index', () => {
     const { nodes } = groundingFor(TRANSCRIPT, lookup, { speakers: ['safetyist'] });
     expect(nodes.map(n => n.id)).toEqual(['saf-desires-002', 'acc-beliefs-001']);

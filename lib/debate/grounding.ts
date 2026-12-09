@@ -29,7 +29,7 @@ export interface GroundingRef {
 
 export interface GroundingNode {
   id: string;
-  /** The lookup's label, or the node id itself when the lookup has none (see `labelKnown`). */
+  /** The lookup's label, or the node id itself when the lookup has none or a blank one (see `labelKnown`). */
   label: string;
   labelKnown: boolean;
   tier?: GroundingTier;
@@ -69,7 +69,8 @@ export function groundingFor(
       if (typeof id !== 'string' || id === '') continue;
       let node = byId.get(id);
       if (!node) {
-        const label = lookup.label(id);
+        const found = lookup.label(id);
+        const label = typeof found === 'string' && found.trim() !== '' ? found : undefined; // a blank label tells the reader nothing: unknown
         const tier = lookup.tier(id);
         if (label === undefined) opts.onUnknownLabel?.(id);
         node = { id, label: label ?? id, labelKnown: label !== undefined, ...(tier ? { tier } : {}), category: groundingCategory(id), refs: [] };
