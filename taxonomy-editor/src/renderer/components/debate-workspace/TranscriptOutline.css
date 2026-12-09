@@ -43,13 +43,14 @@
   background: none;
   border: none;
   cursor: pointer;
-  padding: 4px 12px;
+  /* t/1700: a 3px bar slot on every item (11 + 3 = the old 12 + 2), so marking an item current never shifts the text. */
+  padding: 4px 12px 4px 11px;
   color: var(--text-primary);
   font: inherit;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  border-left: 2px solid transparent;
+  border-left: 3px solid transparent;
   transition: background 0.15s ease, border-color 0.15s ease;
 }
 
@@ -73,8 +74,29 @@
 
 .transcript-outline-round .transcript-outline-link,
 .transcript-outline-factcheck .transcript-outline-link {
-  padding-left: 24px;
+  padding-left: 23px;
   color: var(--text-primary);
+}
+
+/* t/1700 (spec §2): the section on screen. Weight and a bar, not colour alone; the focus ring above is untouched. */
+.transcript-outline-item .transcript-outline-link[aria-current="location"] {
+  font-weight: 700;
+  color: var(--text-primary);
+  border-left-color: var(--focus-ring);
+}
+
+/* Its group heading, when the current item is a Round or a Fact Check N: a neutral bar, no weight change. */
+.transcript-outline-item .transcript-outline-link--group {
+  border-left-color: var(--border-color);
+}
+
+.transcript-outline-toggle-current {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 400;
+  color: var(--text-secondary);
 }
 
 /* t/895 (t/844#2): at 767px and below the outline is a full-width disclosure above the transcript,
@@ -96,6 +118,7 @@
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   padding: 4px 10px;
+  max-width: 100%;
   color: var(--text-primary);
   font: inherit;
   font-weight: 600;

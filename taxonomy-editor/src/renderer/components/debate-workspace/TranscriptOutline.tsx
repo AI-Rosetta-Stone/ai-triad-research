@@ -1,12 +1,13 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { findingOf, type FactCheckFindingFields } from './factCheckView';
 import { useTermsRows } from './glossary/TermsRowsContext';
 import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
-import { scrollWithin } from './scrollWithin';
+import { scrollWithin, scrollerOf, targetScrollTop } from './scrollWithin';
+import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
 
 /**
  * Minimal structural shape of a transcript entry the outline needs. Kept local
@@ -111,12 +112,102 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFi
   return items;
 }
 
-function scrollToEntry(entryId: string): void {
-  const el = document.getElementById(`debate-entry-${entryId}`);
+/** The element an item jumps to, and whose top the scroll-spy measures (t/1700). */
+function anchorOf(item: OutlineItem): HTMLElement | null {
+  if (item.targetDomId) return document.getElementById(item.targetDomId);
+  const el = document.getElementById(`debate-entry-${item.targetEntryId}`);
   // t/809 §12: with the synthesis panel on top, the concluding entry is a one-line pointer;
   // the outline's SYNTHESIS item goes to the panel itself.
-  const target = el?.querySelector?.('.syn-pointer') ? document.getElementById('synthesis-v2-top') : el;
-  scrollWithin(target, { block: 'start' });
+  return el?.querySelector?.('.syn-pointer') ? document.getElementById('synthesis-v2-top') : el;
+}
+
+/** The transcript scroller (the debate pane), found from the items' anchors; null when none is on the page. */
+function transcriptScroller(anchors: readonly (HTMLElement | null)[]): HTMLElement | null {
+  const first = anchors.find((a): a is HTMLElement => a instanceof HTMLElement);
+  if (!first) return null;
+  return (first.closest('.debate-scroll-content') as HTMLElement | null) ?? scrollerOf(first);
+}
+
+/**
+ * t/1700 (spec docs/ux/debate-outline-scroll-spy.md): the current outline item follows the reader. It listens to scroll events of the transcript
+ * scroller only (a capture listener that ignores every other target), measures on the next frame, and pauses while a click jump settles so the
+ * highlight does not flicker through the sections in between.
+ */
+function useOutlineSpy(items: readonly OutlineItem[]): { current: number; jumpTo: (index: number) => void } {
+  const [current, setCurrent] = useState(0);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const paused = useRef(false);
+  const settle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const frame = useRef<number | undefined>(undefined);
+  const scheduled = useRef(false);
+
+  const measure = useCallback(() => {
+    const anchors = itemsRef.current.map(anchorOf);
+    const scroller = transcriptScroller(anchors);
+    // Spec §3: a debate that fits without scrolling keeps its first item current.
+    if (!scroller || scroller.scrollHeight <= scroller.clientHeight + 1) { setCurrent(0); return; }
+    const box = scroller.getBoundingClientRect();
+    const tops = anchors.map(a => (a instanceof HTMLElement ? a.getBoundingClientRect().top - box.top : null));
+    const at = currentOutlineIndex(tops, scroller.clientHeight * READING_LINE, isAtBottom(scroller.scrollTop, scroller.clientHeight, scroller.scrollHeight));
+    setCurrent(at < 0 ? 0 : at);
+  }, []);
+
+  const resume = useCallback(() => {
+    clearTimeout(settle.current);
+    settle.current = setTimeout(() => { paused.current = false; measure(); }, JUMP_SETTLE_MS);
+  }, [measure]);
+
+  useEffect(() => {
+    measure();
+    // Resolved once per items change, not on every scroll event of every element (Quality p/57#616). Looked up again only while it is missing.
+    let scroller = transcriptScroller(items.map(anchorOf));
+    const onScroll = (e: Event) => {
+      // Re-resolve while missing, and when the pane was replaced with the same items (a remount): the old node is detached (Quality p/57#622).
+      if (!scroller || !scroller.isConnected) scroller = transcriptScroller(itemsRef.current.map(anchorOf));
+      if (!scroller || e.target !== scroller) return;
+      if (paused.current) { resume(); return; }
+      if (scheduled.current) return;
+      scheduled.current = true; // set before scheduling: the flag must not depend on when the callback runs
+      // A frame scheduled before a click jump must not measure during it (it would flash a section the jump passes).
+      frame.current = requestAnimationFrame(() => { scheduled.current = false; if (!paused.current) measure(); });
+    };
+    const onResize = () => { if (!paused.current) measure(); };
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('scroll', onScroll, { capture: true });
+      window.removeEventListener('resize', onResize);
+      if (frame.current !== undefined) cancelAnimationFrame(frame.current);
+      frame.current = undefined;
+      scheduled.current = false;
+    };
+  }, [items, measure, resume]);
+
+  useEffect(() => () => clearTimeout(settle.current), []);
+
+  const jumpTo = useCallback((index: number) => {
+    paused.current = true;
+    setCurrent(index);
+    resume();
+  }, [resume]);
+
+  return { current, jumpTo };
+}
+
+/** Keep the current item visible inside the outline's own scroller; never the page, never focus (spec §3). */
+function useFollowInOutline(navRef: React.RefObject<HTMLElement | null>, current: number, shown: boolean): void {
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!shown || !nav || nav.scrollHeight <= nav.clientHeight) return;
+    const btn = nav.querySelector<HTMLElement>(`[data-outline-index="${current}"]`);
+    if (!btn) return;
+    const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const top = targetScrollTop(nav, btn, 'nearest');
+    if (top === nav.scrollTop) return;
+    if (typeof nav.scrollTo === 'function') nav.scrollTo({ top, behavior: reduce ? 'auto' : 'smooth' });
+    else nav.scrollTop = top;
+  }, [navRef, current, shown]);
 }
 
 /**
@@ -154,25 +245,34 @@ export function TranscriptOutline({ transcript, synthesisFirst = true }: {
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const listId = useId();
-  if (items.length === 0) return null;
+  const navRef = useRef<HTMLElement>(null);
+  const { current, jumpTo } = useOutlineSpy(items);
   const listShown = !narrow || open;
+  useFollowInOutline(navRef, current, listShown);
+  if (items.length === 0) return null;
+  const group = groupIndexOf(items.map(i => i.kind), current);
+  const currentLabel = items[current]?.label;
 
   return (
-    <nav className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Transcript outline">
+    <nav ref={navRef} className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Transcript outline">
       {narrow ? (
         <button type="button" className="transcript-outline-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(o => !o)}>
           Outline
+          {/* t/1700 §4: the current section after the word, muted and ellipsized; not announced (no live region). */}
+          {currentLabel && <span className="transcript-outline-toggle-current"> · {currentLabel}</span>}
         </button>
       ) : (
         <div className="transcript-outline-title">Outline</div>
       )}
       {listShown && <ul id={listId} className="transcript-outline-list">
-        {items.map(item => (
+        {items.map((item, i) => (
           <li key={item.key} className={`transcript-outline-item transcript-outline-${item.kind}`}>
             <button
               type="button"
-              className="transcript-outline-link"
-              onClick={() => { if (item.targetDomId) scrollWithin(document.getElementById(item.targetDomId), { block: 'start' }); else scrollToEntry(item.targetEntryId); if (narrow) setOpen(false); }}
+              data-outline-index={i}
+              className={`transcript-outline-link${i === group ? ' transcript-outline-link--group' : ''}`}
+              aria-current={i === current ? 'location' : undefined}
+              onClick={() => { jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); if (narrow) setOpen(false); }}
               title={item.title ?? item.label}
             >
               {item.label}
