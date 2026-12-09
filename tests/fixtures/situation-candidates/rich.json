@@ -131,8 +131,24 @@
         "proposed_label": "Scaling Path",
         "proposed_description": "Shared view on scaling.",
         "interpretations": {
-          "accelerationist": "go",
-          "safetyist": "careful"
+          "accelerationist": {
+            "belief": "accelerationist belief on Scaling Path",
+            "desire": "accelerationist desire on Scaling Path",
+            "intention": "accelerationist intention on Scaling Path",
+            "summary": "accelerationist summary on Scaling Path"
+          },
+          "safetyist": {
+            "belief": "safetyist belief on Scaling Path",
+            "desire": "safetyist desire on Scaling Path",
+            "intention": "safetyist intention on Scaling Path",
+            "summary": "safetyist summary on Scaling Path"
+          },
+          "skeptic": {
+            "belief": "skeptic belief on Scaling Path",
+            "desire": "skeptic desire on Scaling Path",
+            "intention": "skeptic intention on Scaling Path",
+            "summary": "skeptic summary on Scaling Path"
+          }
         },
         "confidence": 0.85,
         "rationale": "All agree."
@@ -193,7 +209,26 @@
         },
         "proposed_label": "Middle",
         "proposed_description": "",
-        "interpretations": {},
+        "interpretations": {
+          "accelerationist": {
+            "belief": "accelerationist belief on Middle",
+            "desire": "accelerationist desire on Middle",
+            "intention": "accelerationist intention on Middle",
+            "summary": "accelerationist summary on Middle"
+          },
+          "safetyist": {
+            "belief": "safetyist belief on Middle",
+            "desire": "safetyist desire on Middle",
+            "intention": "safetyist intention on Middle",
+            "summary": "safetyist summary on Middle"
+          },
+          "skeptic": {
+            "belief": "skeptic belief on Middle",
+            "desire": "skeptic desire on Middle",
+            "intention": "skeptic intention on Middle",
+            "summary": "skeptic summary on Middle"
+          }
+        },
         "confidence": 0.65,
         "rationale": "r"
       },
@@ -280,7 +315,26 @@
         ],
         "proposed_label": "Contest",
         "proposed_description": "Contested ground.",
-        "interpretations": null,
+        "interpretations": {
+          "accelerationist": {
+            "belief": "accelerationist belief on Contest",
+            "desire": "accelerationist desire on Contest",
+            "intention": "accelerationist intention on Contest",
+            "summary": "accelerationist summary on Contest"
+          },
+          "safetyist": {
+            "belief": "safetyist belief on Contest",
+            "desire": "safetyist desire on Contest",
+            "intention": "safetyist intention on Contest",
+            "summary": "safetyist summary on Contest"
+          },
+          "skeptic": {
+            "belief": "skeptic belief on Contest",
+            "desire": "skeptic desire on Contest",
+            "intention": "skeptic intention on Contest",
+            "summary": "skeptic summary on Contest"
+          }
+        },
         "confidence": 0.55,
         "rationale": "r4"
       },
@@ -419,13 +473,28 @@
         45
       ],
       "prompt": "<<situation-candidates>>\n\n<<situation-candidates-schema>>"
+    },
+    {
+      "call": "bdi-gate",
+      "id": "cluster-0",
+      "label": "Scaling Path"
+    },
+    {
+      "call": "bdi-gate",
+      "id": "cluster-2",
+      "label": "Middle"
+    },
+    {
+      "call": "bdi-gate",
+      "id": "cluster-4",
+      "label": "Contest"
     }
   ],
   "writes": [
     "out/candidates.json"
   ],
   "written": {
-    "bytesLf": 6243,
+    "bytesLf": 8501,
     "bom": false,
     "content": {
       "generated_at": "2026-01-02T03:04:05Z",
@@ -473,8 +542,24 @@
           "proposed_label": "Scaling Path",
           "proposed_description": "Shared view on scaling.",
           "interpretations": {
-            "accelerationist": "go",
-            "safetyist": "careful"
+            "accelerationist": {
+              "belief": "accelerationist belief on Scaling Path",
+              "desire": "accelerationist desire on Scaling Path",
+              "intention": "accelerationist intention on Scaling Path",
+              "summary": "accelerationist summary on Scaling Path"
+            },
+            "safetyist": {
+              "belief": "safetyist belief on Scaling Path",
+              "desire": "safetyist desire on Scaling Path",
+              "intention": "safetyist intention on Scaling Path",
+              "summary": "safetyist summary on Scaling Path"
+            },
+            "skeptic": {
+              "belief": "skeptic belief on Scaling Path",
+              "desire": "skeptic desire on Scaling Path",
+              "intention": "skeptic intention on Scaling Path",
+              "summary": "skeptic summary on Scaling Path"
+            }
           },
           "confidence": 0.85,
           "rationale": "All agree."
@@ -535,7 +620,26 @@
           },
           "proposed_label": "Middle",
           "proposed_description": "",
-          "interpretations": {},
+          "interpretations": {
+            "accelerationist": {
+              "belief": "accelerationist belief on Middle",
+              "desire": "accelerationist desire on Middle",
+              "intention": "accelerationist intention on Middle",
+              "summary": "accelerationist summary on Middle"
+            },
+            "safetyist": {
+              "belief": "safetyist belief on Middle",
+              "desire": "safetyist desire on Middle",
+              "intention": "safetyist intention on Middle",
+              "summary": "safetyist summary on Middle"
+            },
+            "skeptic": {
+              "belief": "skeptic belief on Middle",
+              "desire": "skeptic desire on Middle",
+              "intention": "skeptic intention on Middle",
+              "summary": "skeptic summary on Middle"
+            }
+          },
           "confidence": 0.65,
           "rationale": "r"
         },
@@ -622,7 +726,26 @@
           ],
           "proposed_label": "Contest",
           "proposed_description": "Contested ground.",
-          "interpretations": null,
+          "interpretations": {
+            "accelerationist": {
+              "belief": "accelerationist belief on Contest",
+              "desire": "accelerationist desire on Contest",
+              "intention": "accelerationist intention on Contest",
+              "summary": "accelerationist summary on Contest"
+            },
+            "safetyist": {
+              "belief": "safetyist belief on Contest",
+              "desire": "safetyist desire on Contest",
+              "intention": "safetyist intention on Contest",
+              "summary": "safetyist summary on Contest"
+            },
+            "skeptic": {
+              "belief": "skeptic belief on Contest",
+              "desire": "skeptic desire on Contest",
+              "intention": "skeptic intention on Contest",
+              "summary": "skeptic summary on Contest"
+            }
+          },
           "confidence": 0.55,
           "rationale": "r4"
         },

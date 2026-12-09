@@ -610,6 +610,26 @@ function Add-FscContestedSide {
     $Entry['sides'] = $Sides.ToArray()
 }
 
+# t/1704: the labeler is asked for a per-POV {belief, desire, intention, summary} object but a model can answer flat strings (sit-498..503), which the data repo's
+# situations-bdi hook refuses. Returns the interpretations as the labeler gave them when every POV already carries non-empty belief, desire and intention;
+# otherwise decomposes through Set-SituationBdiInterpretation (the one gate every situation creator uses, t/3887) on a throwaway node and returns that result.
+# FAIL-CLOSED: when the gate fails or its result still fails Test-SituationBdiDecomposition, returns $null (never the flat text) and WARNs, so a flat label cannot
+# reach a candidate that is later written into situations.json.
+function Resolve-FscInterpretation {
+    param($Label, [string]$ClusterId)
+    $node = [pscustomobject]@{ id = $ClusterId; label = [string]$Label.label; description = [string]$Label.description; interpretations = $Label.interpretations }
+    if ($null -ne $Label.interpretations -and (Test-SituationBdiDecomposition -Node $node).Fail -eq 0) { return $Label.interpretations }
+    try {
+        Set-SituationBdiInterpretation -Node $node
+        if ((Test-SituationBdiDecomposition -Node $node).Fail -gt 0) { throw 'the decomposition still fails the BDI compliance check' }
+        return $node.interpretations
+    }
+    catch {
+        Write-Warning "WARN Find-SituationCandidates: $ClusterId's interpretations are not belief/desire/intention per POV and the decomposition failed ($($_.Exception.Message)); the candidate is written WITHOUT interpretations so a flat label cannot reach situations.json."
+        return $null
+    }
+}
+
 function Add-FscAiLabelField {
     param($Entry, $AILabels, [string]$ClusterId)
     if (-not $AILabels) { return }
@@ -617,7 +637,7 @@ function Add-FscAiLabelField {
     if (-not $Label) { return }
     $Entry['proposed_label']       = $Label.label
     $Entry['proposed_description'] = $Label.description
-    $Entry['interpretations']      = $Label.interpretations
+    $Entry['interpretations']      = Resolve-FscInterpretation -Label $Label -ClusterId $ClusterId
     $Entry['confidence']           = $Label.confidence
     $Entry['rationale']            = $Label.rationale
 }
