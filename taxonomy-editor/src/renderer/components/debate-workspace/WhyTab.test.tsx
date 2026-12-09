@@ -307,3 +307,31 @@ describe('survivors pinned (t/1683, Quality on #6438)', () => {
     expect(css).toMatch(/\.debate-mode-group\.why-camp-tabs \{[^}]*overflow-x: auto; flex-wrap: nowrap/);
   });
 });
+
+describe('more survivors (t/1683, Quality on #6438)', () => {
+  const ready = async () => { await waitFor(() => expect(whyTab().getAttribute('aria-label')).toBe('Why (6)')); fireEvent.click(whyTab()); };
+  it('a row opened in one camp survives opening a row in another and coming back', async () => {
+    mount(); await ready();
+    fireEvent.click(screen.getByText('acc-beliefs-001').closest('button') as HTMLElement); // A
+    fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
+    fireEvent.click(screen.getByText('saf-desires-026').closest('button') as HTMLElement); // B
+    fireEvent.click(screen.getByRole('tab', { name: /^Accelerationist/ }));
+    expect(screen.getByText('acc-beliefs-001').closest('button')).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: /^Safetyist/ }));
+    expect(screen.getByText('saf-desires-026').closest('button')).toHaveAttribute('aria-expanded', 'true');
+  });
+  it('with no taxonomy loaded there is no unknown-node WARN and no chip (the ids are all that is known)', async () => {
+    loadTaxonomyFile.mockRejectedValue(new Error('down'));
+    mount(); await ready();
+    expect(record.mock.calls.filter(c => /not in the taxonomy files/.test(c[0].message))).toHaveLength(0);
+    expect(document.querySelector('.why-tier')).toBeNull();
+  });
+  it('the camp sub-tabs use a roving tabindex: the selected one is 0, the others -1, and it follows the arrow keys', async () => {
+    mount(); await ready();
+    const idx = () => within(screen.getByRole('tablist', { name: 'Why by camp' })).getAllByRole('tab').map(t => t.getAttribute('tabindex'));
+    expect(idx()).toEqual(['0', '-1', '-1']);
+    fireEvent.keyDown(screen.getByRole('tab', { name: /^Accelerationist/ }), { key: 'ArrowRight' });
+    expect(idx()).toEqual(['-1', '0', '-1']);
+  });
+});
+
