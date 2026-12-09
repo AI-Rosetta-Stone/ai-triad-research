@@ -15,7 +15,9 @@
 //
 // The merge runs with HOOKS OFF (`-c core.hooksPath=<empty temp dir>`), so .githooks/post-merge and its
 // worktree sweep never run unattended from the just-landed tree; this script runs no sweep either.
-// NEVER resets, stashes, cleans or moves files. Fails closed: an unreadable condition, a failed notice
+// NEVER resets, stashes or cleans. The ONE file move it makes (t/1640): an UNTRACKED (not ignored) regular file that stands where an incoming path lands and is
+// BYTE-IDENTICAL to origin/main's copy is moved aside, logged, to a quarantine folder just before the merge (a stray copy of a file that then landed on main). Any other
+// collision (different bytes, an ignored file, a directory, a symlink, a file where a directory is needed) is refused exactly as before. Fails closed: an unreadable condition, a failed notice
 // or a failed hold read means no fast-forward, and the Lead is pinged.
 //
 //   node operations/devops/shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id>
@@ -40,7 +42,7 @@ const DAEMON_MCP = 'http://127.0.0.1:7420/api/mcp';
 
 /**
  * PURE. Whether the safe behind-only case holds. `facts`: { error?, branch, ahead, behind, trackedMods: [],
- * locks: [], collisions: [], ffable: bool }. Returns { safe, reasons: [why not] }.
+ * locks: [], collisions: [], identical: [] (collisions that are byte-identical untracked files), ffable: bool }. Returns { safe, reasons: [why not], quarantine: [paths to move aside] }.
  */
 export function safeCaseVerdict(facts) {
   if (!facts || facts.error) return { safe: false, reasons: [`cannot-verify: ${facts?.error ?? 'no reading'}`] };
@@ -49,10 +51,28 @@ export function safeCaseVerdict(facts) {
   if (!(facts.ahead === 0)) reasons.push('ahead-of-origin');
   if (!(facts.behind > 0)) reasons.push('not-behind');
   if (facts.trackedMods?.length) reasons.push('tracked-modifications');
-  if (facts.collisions?.length) reasons.push(`untracked-collision: ${facts.collisions.slice(0, 5).join(', ')}`);
+  // t/1640: a collision that is an untracked file byte-identical to origin/main's copy (facts.identical) is quarantined, not a reason to refuse.
+  const blocking = (facts.collisions ?? []).filter((p) => !(facts.identical ?? []).includes(p));
+  if (blocking.length) reasons.push(`untracked-collision: ${blocking.slice(0, 5).join(', ')}`);
   if (facts.locks?.length) reasons.push(`git-lock: ${facts.locks.join(', ')}`);
   if (facts.ffable !== true) reasons.push('not-fast-forwardable');
-  return { safe: reasons.length === 0, reasons };
+  const quarantine = (facts.collisions ?? []).filter((p) => (facts.identical ?? []).includes(p));
+  return { safe: reasons.length === 0, reasons, quarantine };
+}
+
+/**
+ * Impure (git injectable). t/1640: true only when `p` (relative path) is an UNTRACKED, not ignored, regular non-link file whose bytes equal origin/main's blob.
+ * Raw bytes: `git hash-object --no-filters` against `origin/main:<p>`, so a CRLF copy of an LF blob is NOT identical (refused). Any read failure is "not identical".
+ */
+export function isIdenticalUntrackedFile(root, p, st, { git }) {
+  try {
+    if (!st || st.isDirectory() || st.isSymbolicLink?.() || st.isFile?.() === false) return false;
+    const untracked = String(git(['ls-files', '--others', '--exclude-standard', '-z', '--', p])).split('\0').filter(Boolean).includes(p);
+    if (!untracked) return false;   // tracked (impossible here) or IGNORED: an ignored file stays a collision
+    const blob = String(git(['rev-parse', `origin/main:${p}`])).trim();
+    const disk = String(git(['hash-object', '--no-filters', '--', p])).trim();
+    return blob.length > 0 && blob === disk;
+  } catch { return false; }
 }
 
 /**
@@ -78,8 +98,14 @@ export function collectFacts(root, { git, fsx }) {
     // overwrite without asking), or a file where an incoming path needs a directory, is a collision.
     const added = String(git(['diff', '--name-only', '--no-renames', '--diff-filter=A', '-z', 'HEAD', 'origin/main'])).split('\0').filter(Boolean);
     const collisions = [];
+    const identical = [];
     for (const p of added) {
-      if (fsx.lstat(path.join(root, p))) { collisions.push(p); continue; }
+      const onDisk = fsx.lstat(path.join(root, p));
+      if (onDisk) {
+        collisions.push(p);
+        if (isIdenticalUntrackedFile(root, p, onDisk, { git })) identical.push(p);
+        continue;
+      }
       const parts = p.split('/');
       for (let i = 1; i < parts.length; i++) {
         const st = fsx.lstat(path.join(root, ...parts.slice(0, i)));
@@ -89,7 +115,7 @@ export function collectFacts(root, { git, fsx }) {
     const gitDir = path.join(root, '.git');
     const locks = fsx.readdir(gitDir).filter((n) => n.endsWith('.lock')).map((n) => `.git/${n}`);
     if (fsx.lstat(path.join(gitDir, 'refs', 'heads', 'main.lock'))) locks.push('.git/refs/heads/main.lock');
-    return { branch, head, target, ahead, behind, trackedMods, ffable, collisions, locks };
+    return { branch, head, target, ahead, behind, trackedMods, ffable, collisions, identical, locks };
   } catch (err) {
     return { error: String(err?.stderr || err?.message || err).trim().split('\n')[0] };
   }
@@ -163,13 +189,13 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
     await pingLead(`Shared-checkout fast-forward (t/604) NOT started: could not work out whom to notify (${err.message}). Sync per docs/shared-tree-divergence.md.`);
     return { exit: 3, action: 'stopped', reasons: [`writers-unreadable: ${err.message}`] };
   }
-  if (dryRun) return { exit: 0, action: 'dry-run', recipients, writerDirs, head: facts.head, target: facts.target };
+  if (dryRun) return { exit: 0, action: 'dry-run', recipients, writerDirs, head: facts.head, target: facts.target, quarantine: v.quarantine };
 
   // The notice. A failed send means someone wasn't told: fail closed.
   const notices = [];
   for (const to of recipients) {
     try {
-      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).` });
+      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${v.quarantine.slice(0, 8).join(', ')}.` : ''}` });
       notices.push({ to, ping: r.ping, seq: Number(String(r.ping).split('#')[1]) });
     } catch (err) {
       await pingLead(`Shared-checkout fast-forward (t/604) STOPPED: the notice to ${to} failed (${err.message}). Notified so far: ${notices.map((n) => n.ping).join(', ') || 'none'}. Not fast-forwarding.`);
@@ -201,6 +227,22 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${v2.reasons.join('; ')}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: v2.reasons, notices };
   }
+  // t/1640: move the byte-identical untracked collisions aside, each re-proved byte-identical at this moment; a failed or no-longer-identical one STOPS the run.
+  const moved = [];
+  for (const p of v2.quarantine) {
+    const st = fsx.lstat(path.join(root, p));
+    if (!isIdenticalUntrackedFile(root, p, st, { git })) {
+      await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: ${p} stopped being a byte-identical untracked copy of origin/main's just before it was to be moved aside. Moved so far: ${moved.map((m) => m.dest).join(', ') || 'none'}. Not fast-forwarding.`);
+      return { exit: 3, action: 'stopped', reasons: [`quarantine-changed: ${p}`], notices, moved };
+    }
+    const dest = path.join(deps.quarantineDir, deps.stamp(), ...p.split('/'));
+    try { fsx.moveAside(path.join(root, p), dest); } catch (err) {
+      await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: could not move ${p} aside to ${dest} (${err.message}). Moved so far: ${moved.map((m) => m.dest).join(', ') || 'none'}. Not fast-forwarding.`);
+      return { exit: 3, action: 'stopped', reasons: [`quarantine-failed: ${p}`], notices, moved };
+    }
+    log(`QUARANTINE: moved ${p} (byte-identical to origin/main's copy, untracked) to ${dest}`);
+    moved.push({ path: p, dest });
+  }
   // Hooks OFF (Security on #5517, Lead p/233#144): a merge fires .githooks/post-merge, which would run
   // sweep-landed-worktrees.sh from the just-landed tree, unattended. Point core.hooksPath at an empty
   // temp dir (Windows git rejects /dev/null). No hooks dir means no merge: fail closed.
@@ -215,19 +257,20 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
     git(ffArgv(hooksDir, again.target));
   } catch (err) {
     const why = String(err?.stderr || err?.message || err).trim().split('\n')[0];
-    await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). Nothing else was touched.`);
-    return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices };
+    await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). ${moved.length ? `Already moved aside (kept, byte-identical to origin/main's): ${moved.map((m) => `${m.path} -> ${m.dest}`).join('; ')}. ` : ''}Nothing else was touched.`);
+    return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices, moved };
   } finally {
     try { hooks.remove(hooksDir); } catch { console.warn(`WARN: could not remove the empty hooks dir ${hooksDir}; harmless, left in the temp folder.`); }
   }
   const after = String(git(['rev-parse', 'HEAD'])).trim();
   const body = `**Shared checkout fast-forwarded (t/604, TL standing rule p/9#583).** ${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits). ` +
     `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.` +
+    (moved.length ? ` Moved aside first, untracked and byte-identical to origin/main's copy (kept in quarantine): ${moved.map((m) => `${m.path} -> ${m.dest}`).join('; ')}.` : '') +
     (writerDirs.length ? ` Recent shared-tree writes: ${writerDirs.map((d) => path.relative(root, d) || '.').slice(0, 8).join(', ')}.` : '');
   try { await app('tickets', 'comment', { author: sender, id: TICKET, body }); } catch (err) {
     await pingLead(`${body}\n\n(WARN: could not post this on ${TICKET}: ${err.message})`);
   }
-  return { exit: 0, action: 'fast-forwarded', before: again.head, after, notices };
+  return { exit: 0, action: 'fast-forwarded', before: again.head, after, notices, moved };
 }
 
 const isCliEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
@@ -238,7 +281,7 @@ if (isCliEntry) {
   const sender = opt('--sender');
   const lead = opt('--lead');
   if (!root || !sender || !lead) {
-    console.error('usage: shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id> [--notice-minutes N] [--dry-run]');
+    console.error('usage: shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id> [--notice-minutes N] [--dry-run] [--quarantine-dir <dir>]');
     process.exit(1);
   }
   const deps = {
@@ -246,7 +289,20 @@ if (isCliEntry) {
     fsx: {
       lstat: (p) => { try { return fs.lstatSync(p); } catch { return null; } },
       readdir: (p) => fs.readdirSync(p),
+      // t/1640: move one file aside (mkdir -p, rename; across drives copy then unlink). Refuses to overwrite an existing destination.
+      moveAside: (from, to) => {
+        fs.mkdirSync(path.dirname(to), { recursive: true });
+        if (fs.existsSync(to)) throw new Error('the quarantine destination already exists');
+        try { fs.renameSync(from, to); } catch (err) {
+          if (err?.code !== 'EXDEV') throw err;
+          fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
+          if (!fs.readFileSync(from).equals(fs.readFileSync(to))) throw new Error('the copy differs from the original; the original was left in place');
+          fs.unlinkSync(from);
+        }
+      },
     },
+    quarantineDir: opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
+    stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),
     app: (a, c, i) => appRun(a, c, i),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
