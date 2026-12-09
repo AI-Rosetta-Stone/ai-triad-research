@@ -88,6 +88,13 @@ type Flow<T> = Generator<unknown, T, unknown>;
  * Runs a Flow. Every yielded promise is awaited here and its result (or rejection) is handed straight back into the
  * generator in the same continuation, so splitting one async function into generators that call each other with
  * yield* keeps its microtask timing, its synchronous prefix and its try/catch boundaries.
+ *
+ * Why not plain async/await helpers: `await helper()` resumes the caller several microtask ticks after the helper's last
+ * await, so the code that follows (the next enrichment step, creating the node after an empty embeddings read) would run
+ * after other queued microtasks instead of inside the continuation of the awaited call, and a skip update moved out of
+ * its try/catch would reject the pipeline instead of marking the step failed. yield* delegates with no extra tick, and
+ * this loop awaits each yielded promise exactly once, as the single original async function did. These orderings are
+ * pinned in useStoreCharacterization.test.ts ("error boundaries and microtask interleaving").
  */
 async function drive<T>(flow: Flow<T>): Promise<T> {
   let step = flow.next();
