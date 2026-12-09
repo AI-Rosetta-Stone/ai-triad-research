@@ -53,7 +53,7 @@ Describe 'Test-PersonaEndpoints' -Tag 'health' {
         InModuleScope AITriad {
             Mock Invoke-RemoteCheck {
                 # Simulate the auth gate: admin endpoints 403 for non-admin callers
-                $isAdminEndpoint = $Path -match '/api/(admin|flight-recorder)'
+                $isAdminEndpoint = $Path -match '/api/(admin(?!/review/stats)|flight-recorder)'
                 if ($isAdminEndpoint) {
                     [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden' }
                 } elseif ($Path -in '/api/ai/generate', '/api/embeddings/compute') {
@@ -104,7 +104,7 @@ Describe 'Test-PersonaEndpoints' -Tag 'health' {
     It '-Category filter limits the endpoints tested' {
         InModuleScope AITriad {
             Mock Invoke-RemoteCheck {
-                if ($Path -eq '/api/auth/anonymous') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null } }
+                if ($Path -in '/api/auth/anonymous', '/api/admin/review/stats') { return [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null } }
                 [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
             }
             $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Admin 6>$null
@@ -142,8 +142,8 @@ Describe 'Test-PersonaEndpoints classifier lattice (t/1355)' -Tag 'health' {
                     Error       = $null
                 }
             }
-            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Admin 6>$null |
-                Where-Object { $_.Endpoint -eq '/api/admin/review/stats' } |
+            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Debug 6>$null |
+                Where-Object { $_.Endpoint -eq '/api/flight-recorder/server-dump' } |
                 Select-Object -First 1
             $r                | Should -Not -BeNullOrEmpty
             $r.StatusCode     | Should -Be 200
@@ -172,8 +172,8 @@ Describe 'Test-PersonaEndpoints classifier lattice (t/1355)' -Tag 'health' {
                     Error       = $null
                 }
             }
-            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Admin 6>$null |
-                Where-Object { $_.Endpoint -eq '/api/admin/review/stats' } |
+            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Debug 6>$null |
+                Where-Object { $_.Endpoint -eq '/api/flight-recorder/server-dump' } |
                 Select-Object -First 1
             $r                | Should -Not -BeNullOrEmpty
             $r.StatusCode     | Should -Be 200
@@ -224,8 +224,8 @@ Describe 'Test-PersonaEndpoints classifier lattice (t/1355)' -Tag 'health' {
                     Error       = 'HTTP 401'
                 }
             }
-            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Admin 6>$null |
-                Where-Object { $_.Endpoint -eq '/api/admin/review/stats' } |
+            $r = Test-PersonaEndpoints -BaseUrl 'https://stub.example.com' -Persona anonymous -Category Debug 6>$null |
+                Where-Object { $_.Endpoint -eq '/api/flight-recorder/server-dump' } |
                 Select-Object -First 1
             $r                | Should -Not -BeNullOrEmpty
             $r.StatusCode     | Should -Be 401
@@ -276,7 +276,7 @@ Describe 'Test-PersonaEndpoints anonymous session (t/1613)' -Tag 'health' {
             elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
                 [PSCustomObject]@{ Success = $false; StatusCode = $global:PE_CookielessStatus; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = $global:PE_CookielessReason }
             }
-            elseif ($Path -match '/api/(admin|flight-recorder)') {
+            elseif ($Path -match '/api/(admin(?!/review/stats)|flight-recorder)') {
                 [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
             }
             elseif ($Path -in '/api/ai/generate', '/api/embeddings/compute') {
@@ -383,7 +383,7 @@ Describe 'Test-PersonaEndpoints AI rows prove the gate without generating (t/163
             elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) {
                 [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = 'no_session' }
             }
-            elseif ($Path -match '/api/(admin|flight-recorder)') {
+            elseif ($Path -match '/api/(admin(?!/review/stats)|flight-recorder)') {
                 [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' }
             }
             else { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
@@ -437,7 +437,7 @@ Describe 'Test-PersonaEndpoints mint tolerates a cold start (t/1630, TL p/37#891
                 [PSCustomObject]@{ Success = ($st -eq 200); StatusCode = $st; ResponseMs = 1; Body = $null; Error = $(if ($st -eq 200) { $null } else { 'mint failed' }); AuthReason = '' }
             }
             elseif ($Path -eq '/api/taxonomy/accelerationist' -and -not $Session) { [PSCustomObject]@{ Success = $false; StatusCode = 401; ResponseMs = 1; Body = $null; Error = 'HTTP'; AuthReason = 'no_session' } }
-            elseif ($Path -match '/api/(admin|flight-recorder)') { [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' } }
+            elseif ($Path -match '/api/(admin(?!/review/stats)|flight-recorder)') { [PSCustomObject]@{ Success = $false; StatusCode = 403; ResponseMs = 1; Body = $null; Error = 'Forbidden'; AuthReason = 'forbidden' } }
             elseif ($Path -in '/api/ai/generate', '/api/embeddings/compute') { [PSCustomObject]@{ Success = $false; StatusCode = 400; ResponseMs = 1; Body = $null; Error = 'HTTP 400'; AuthReason = '' } }
             else { [PSCustomObject]@{ Success = $true; StatusCode = 200; ResponseMs = 1; Body = $null; Error = $null; AuthReason = '' } }
         }

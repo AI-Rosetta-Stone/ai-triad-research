@@ -122,7 +122,7 @@ function Test-PersonaEndpoints {
            Expected = @{ admin = $true; authenticated = $false; anonymous = $false } }
         @{ Method = 'GET';  Path = '/api/admin/review/stats';                     Cat = 'Admin';
            Body = $null;
-           Expected = @{ admin = $true; authenticated = $false; anonymous = $false } }
+           Expected = @{ admin = $true; authenticated = $false; anonymous = $true } }  # t/1614 DELIBERATE FAIL ARM: revert at once
         @{ Method = 'GET';  Path = '/api/taxonomy/accelerationist';               Cat = 'Data';
            Body = $null;
            Expected = @{ admin = $true; authenticated = $true; anonymous = $true } }
