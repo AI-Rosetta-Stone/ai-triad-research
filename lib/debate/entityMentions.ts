@@ -67,9 +67,18 @@ export function entityMatchersFor(registry: readonly EntityRegistryRow[], status
 }
 
 /**
- * The text of a synthesis object as labelled sections: every string field, labelled by its path
- * (for example `where_it_landed`, `areas_of_disagreement[2].point`). Accepts the synthesis as a string, an array of
- * sections or any JSON object, so a change in its shape does not break the Terms section.
+ * Keys whose values are not prose a reader sees: ids and refs (`claim_id`, `claim_ids`, `node_id`, `entry_id`, `ref`,
+ * `refs`, ...) and the speaker or role keys. Matching by key shape, not by a list of today's ids, so a future id
+ * field cannot be scanned (t/1721: argument-network claim refs such as 'C4' were credited as synthesis mentions).
+ */
+const NON_PROSE_KEY = /(^|_)(ids?|refs?)$|^(pover|povers|speakers|claimant)$/i;
+/** Structures that are data for other views, not synthesis prose: the argument map and the taxonomy coverage list. */
+const NON_PROSE_STRUCTURE = new Set(['argument_map', 'argument_network', 'taxonomy_coverage']);
+
+/**
+ * The prose of a synthesis object as labelled sections: every string field except ids, refs and the structures
+ * above, labelled by its path (for example `where_it_landed`, `areas_of_disagreement[2].point`). Accepts the
+ * synthesis as a string, an array of sections or any JSON object, so a change in its shape does not break the Terms section.
  */
 export function synthesisSections(synthesis: unknown): SynthesisText[] {
   const out: SynthesisText[] = [];
@@ -77,7 +86,12 @@ export function synthesisSections(synthesis: unknown): SynthesisText[] {
     if (depth > 6) return;
     if (typeof v === 'string') { if (v.trim() !== '') out.push({ section: label || 'synthesis', text: v }); return; }
     if (Array.isArray(v)) { v.forEach((x, i) => walk(x, `${label}[${i}]`, depth + 1)); return; }
-    if (v && typeof v === 'object') for (const [k, x] of Object.entries(v as Record<string, unknown>)) walk(x, label ? `${label}.${k}` : k, depth + 1);
+    if (v && typeof v === 'object') {
+      for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+        if (NON_PROSE_KEY.test(k) || NON_PROSE_STRUCTURE.has(k)) continue;
+        walk(x, label ? `${label}.${k}` : k, depth + 1);
+      }
+    }
   };
   walk(synthesis, '', 0);
   return out;
