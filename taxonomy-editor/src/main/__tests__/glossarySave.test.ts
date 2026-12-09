@@ -128,6 +128,35 @@ describe('saveGlossary with registryAdd (t/1622)', () => {
   });
 });
 
+describe('registry-create failure paths (t/1646)', () => {
+  it('a failed data-writes.jsonl append fails the create: the save throws and no registry entry remains (needs the lib rollback, #6379)', async () => {
+    fs.mkdirSync(path.join(t.root, 'data-writes.jsonl')); // appending to a directory fails
+    const before = registryBytes();
+    await expect(saveGlossary(DEBATE, transcript, glossary(entry()), '', addEntity, deps())).rejects.toThrow();
+    expect(registryBytes()).toEqual(before);
+    expect(fs.existsSync(path.join(debatesDir, glossaryFileName(DEBATE)))).toBe(false);
+  });
+
+  it('a glossary write that fails after a create WARNs and logs an orphan line naming the id and contentHash, then rethrows', async () => {
+    // A directory where the glossary's temp file goes makes the final write fail after the registry add succeeded.
+    fs.mkdirSync(path.join(debatesDir, `${glossaryFileName(DEBATE)}.tmp`));
+    await expect(saveGlossary(DEBATE, transcript, glossary(entry()), '', addEntity, deps())).rejects.toThrow();
+    const lines = writes();
+    const create = lines.find((l) => l.op === 'create');
+    const orphan = lines.find((l) => l.event === 'orphan');
+    expect(create).toBeDefined();
+    expect(orphan).toMatchObject({ kind: 'entity', id: create!.id, glossary_entry_id: 'g-frontier-forum', contentHash: create!.contentHash, debate_ref: create!.debate_ref });
+    expect(String(orphan!.contentHash)).toMatch(/^[0-9a-f]{64}$/);
+    expect(warn.mock.calls.some((c) => String(c[0]).includes(String(create!.id)) && String(c[0]).includes('orphaned'))).toBe(true);
+    expect(fs.readFileSync(path.join(t.root, 'data-writes.jsonl'), 'utf-8')).not.toContain(DEBATE);
+  });
+
+  it('a save that fails before any create logs no orphan line', async () => {
+    await expect(saveGlossary(DEBATE, transcript, glossary(entry({ link: { kind: 'organization', id: 'org-999' } } as never)), '', undefined, deps({ GLOSSARY_LINK_KINDS: '1' }))).rejects.toThrow();
+    expect(writes()).toHaveLength(0);
+  });
+});
+
 describe('loadGlossary cards (t/1622)', () => {
   it('returns a card for each resolvable link and none for a broken one, which WARNs naming the ref', async () => {
     await saveGlossary(DEBATE, transcript, glossary(
