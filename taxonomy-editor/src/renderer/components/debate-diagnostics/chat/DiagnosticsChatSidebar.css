@@ -195,6 +195,8 @@
   display: flex;
   flex-shrink: 0;
   position: relative;
+  /* The inline width is the user-resized width; never let it exceed the container (t/1685: 390 screen). */
+  max-width: 100%;
 }
 
 .diag-chat-resize-handle {
