@@ -662,7 +662,8 @@ test('t/1594#7 branchBornMs reads the OLDEST of several reflog entries, not the 
   const r = makeRepo();
   try {
     sh(r.repo, ['branch', 'moved-b', 'origin/main'], { GIT_COMMITTER_DATE: new Date(ago(30)).toISOString() });
-    sh(r.repo, ['update-ref', '-m', 'moved later', 'refs/heads/moved-b', 'origin/main'], { GIT_COMMITTER_DATE: new Date(ago(1)).toISOString() });
+    const other = sh(r.repo, ['commit-tree', 'origin/main^{tree}', '-p', 'origin/main', '-m', 'x']).trim();   // a different commit, so the move is really logged
+    sh(r.repo, ['update-ref', '-m', 'moved later', 'refs/heads/moved-b', other], { GIT_COMMITTER_DATE: new Date(ago(1)).toISOString() });
     const log = r.git(['reflog', 'show', '--date=unix', '--format=%gd', 'refs/heads/moved-b']).trim().split('\n');
     assert.ok(log.length >= 2, `two reflog entries: ${log.join(' | ')}`);
     assert.equal(branchBornMs(r.git, 'moved-b'), Math.floor(ago(30) / 1000) * 1000, 'the creation entry (30 days ago), not the move (1 day ago)');
