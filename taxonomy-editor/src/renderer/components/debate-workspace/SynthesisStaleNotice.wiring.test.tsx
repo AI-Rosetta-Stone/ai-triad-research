@@ -54,6 +54,7 @@ describe('Go to fact checks, busy and focus', () => {
   it('Go to fact checks scrolls to the FIRST fact check after the synthesis and focuses it', () => {
     const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content';
     const scroll = vi.fn(); scroller.scrollTo = scroll as never;
+    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true }); Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true }); // scrollable, or scrollWithin skips it (t/1667)
     const target = document.createElement('div');
     target.id = 'debate-entry-f0';
     const other = document.createElement('div'); other.id = 'debate-entry-f1';
