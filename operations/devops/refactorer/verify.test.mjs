@@ -15,7 +15,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { diffStringLiterals, measureTs } from './measure.mjs';
-import { defaultMaxCommandChars, findFunction, nearestEslintPackage, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
+import { defaultMaxCommandChars, eslintConfigDrift, findFunction, nearestEslintPackage, existsAtHead, parseHunks, lintCommandFor, main, newOverLimit, parseArgs, parseTestCounts, readPacket, runShell, verifyPacket } from './verify.mjs';
 
 const HERE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const TOOLS_ROOT = process.env.REFACTOR_TOOLS_ROOT ? path.resolve(process.env.REFACTOR_TOOLS_ROOT) : HERE_ROOT;
@@ -164,15 +164,16 @@ test('t/1656: lib, poviewer, summary-viewer, workflow-app and taxonomy-editor fi
 test('t/1656: nearest ancestor wins (nested config), the repo root itself is never a package, none = the taxonomy-editor route with a WARN naming the file; no repoRoot = the old route, silent', () => {
   const { r, put, done } = scratch();
   try {
+    const onTree = (root, rel) => fs.existsSync(path.join(root, rel));
     put('a/eslint.config.mjs', ''); put('a/b/eslint.config.js', ''); put('a/b/c/d.ts', ''); put('a/x/y.ts', ''); put('eslint.config.mjs', ''); put('top/z.ts', '');
-    assert.equal(nearestEslintPackage(r, 'a/b/c/d.ts'), 'a/b', 'the nearest, not the farthest');
-    assert.equal(nearestEslintPackage(r, 'a/x/y.ts'), 'a');
-    assert.equal(nearestEslintPackage(r, 'top/z.ts'), null, 'a config at the repo root does not count');
-    assert.equal(nearestEslintPackage(r, 'z.ts'), null);
-    for (const n of ['eslint.config.mjs', 'eslint.config.js', 'eslint.config.cjs', 'eslint.config.ts']) { put(`q-${n}/${n}`, ''); assert.equal(nearestEslintPackage(r, `q-${n}/k/m.ts`), `q-${n}`, n); }
-    assert.equal(lintCommandFor('a/b/c/d.ts', null, r, () => { throw new Error('no WARN'); }), 'cd a/b && pnpm exec eslint --no-warn-ignored c/d.ts');
+    assert.equal(nearestEslintPackage(r, 'a/b/c/d.ts', onTree), 'a/b', 'the nearest, not the farthest');
+    assert.equal(nearestEslintPackage(r, 'a/x/y.ts', onTree), 'a');
+    assert.equal(nearestEslintPackage(r, 'top/z.ts', onTree), null, 'a config at the repo root does not count');
+    assert.equal(nearestEslintPackage(r, 'z.ts', onTree), null);
+    for (const n of ['eslint.config.mjs', 'eslint.config.js', 'eslint.config.cjs', 'eslint.config.ts']) { put(`q-${n}/${n}`, ''); assert.equal(nearestEslintPackage(r, `q-${n}/k/m.ts`, onTree), `q-${n}`, n); }
+    assert.equal(lintCommandFor('a/b/c/d.ts', null, r, () => { throw new Error('no WARN'); }, onTree), 'cd a/b && pnpm exec eslint --no-warn-ignored c/d.ts');
     const warns = [];
-    assert.equal(lintCommandFor('top/z.ts', null, r, (m) => warns.push(m)), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ../top/z.ts');
+    assert.equal(lintCommandFor('top/z.ts', null, r, (m) => warns.push(m), onTree), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ../top/z.ts');
     assert.equal(warns.length, 1); assert.match(warns[0], /^WARN: .*top\/z\.ts.*no folder with an eslint\.config/);
     const quiet = [];
     assert.equal(lintCommandFor('top/z.ts', null, null, (m) => quiet.push(m)), 'cd taxonomy-editor && pnpm exec eslint --no-warn-ignored ../top/z.ts');
@@ -180,16 +181,56 @@ test('t/1656: nearest ancestor wins (nested config), the repo root itself is nev
   } finally { done(); }
 });
 
+const git = (r, ...a) => execFileSync('git', ['-C', r, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { stdio: 'pipe' });
+/** A scratch repo with the files committed at HEAD (the router discovers configs there, not on the worktree). */
+function gitScratch(files) {
+  const sc = scratch();
+  for (const [rel, text] of Object.entries(files)) sc.put(rel, text);
+  git(sc.r, 'init', '-q'); git(sc.r, 'add', '-A'); git(sc.r, 'commit', '-q', '-m', 'x');
+  return sc;
+}
+const RUN_OK = (cmds) => async (cmd, o) => { cmds.push(cmd); return runShell(cmd.startsWith('cd ') ? 'node -e "process.exit(0)"' : cmd, o); };
+
 test('t/1656: verifyPacket hands its repoRoot to the router: a summary-viewer packet is linted from summary-viewer', needEslint, async () => {
-  const { r, put, done } = scratch();
+  const { r, done } = gitScratch({ 'summary-viewer/eslint.config.mjs': 'export default [];\n', 'summary-viewer/src/a.ts': tsFn('big', 7), 'stub.mjs': 'console.log("      Tests  7 passed (7)");' });
   try {
-    put('summary-viewer/eslint.config.mjs', ''); put('summary-viewer/src/a.ts', tsFn('big', 7));
     const cmds = [];
-    const run = async (cmd, o) => { cmds.push(cmd); return runShell(cmd.startsWith('cd ') ? 'node -e "process.exit(0)"' : cmd, o); };
-    const res = await V(r, packet({ file: 'summary-viewer/src/a.ts' }), { lint: null, run });
+    const res = await V(r, packet({ file: 'summary-viewer/src/a.ts', testCommand: 'node stub.mjs' }), { lint: null, run: RUN_OK(cmds) });
     assert.ok(cmds.includes('cd summary-viewer && pnpm exec eslint --no-warn-ignored src/a.ts'), cmds.join(' | '));
     assert.equal(res.line, 'PASS cc=7/10 tests=ok lint=ok');
   } finally { done(); }
+});
+
+test('t/1656 (Security p/275#21): the config is discovered at HEAD: a permissive config ADDED on the worktree in a nearer folder neither routes the lint nor passes it; a changed config at HEAD fails the lint line', needEslint, async () => {
+  const { r, put, done } = gitScratch({ 'pkg/eslint.config.mjs': 'export default [];\n', 'pkg/sub/a.ts': tsFn('big', 7), 'stub.mjs': 'console.log("      Tests  7 passed (7)");' });
+  try {
+    assert.equal(existsAtHead(r, 'pkg/eslint.config.mjs'), true);
+    assert.equal(existsAtHead(r, 'pkg/sub/eslint.config.mjs'), false);
+    put('pkg/sub/eslint.config.mjs', 'export default [{ rules: {} }];\n');   // the model adds a nearer config
+    assert.equal(nearestEslintPackage(r, 'pkg/sub/a.ts'), 'pkg', 'discovered at HEAD, so the new nearer config is ignored');
+    const cmds = [];
+    const added = await V(r, packet({ file: 'pkg/sub/a.ts', testCommand: 'node stub.mjs' }), { lint: null, run: RUN_OK(cmds) });
+    assert.ok(cmds.includes('cd pkg && pnpm exec eslint --no-warn-ignored sub/a.ts'), cmds.join(' | '));
+    assert.equal(added.line, 'PASS cc=7/10 tests=ok lint=ok', 'an untracked new config does not change what runs; the committed one does');
+    put('pkg/eslint.config.mjs', 'export default [{ rules: { x: 0 } }];\n');   // the model edits the committed config
+    assert.deepEqual(eslintConfigDrift(r, 'pkg'), ['pkg/eslint.config.mjs']);
+    const cmds2 = [];
+    const changed = await V(r, packet({ file: 'pkg/sub/a.ts', testCommand: 'node stub.mjs' }), { lint: null, run: RUN_OK(cmds2) });
+    assert.match(changed.line, /lint=failed/);
+    assert.deepEqual(cmds2.filter((c) => /eslint/.test(c)), [], 'the lint is not even run under a changed config');
+    assert.match(changed.detail.join('\n'), /differs from HEAD \(pkg\/eslint\.config\.mjs\)/);
+    put('pkg/eslint.config.mjs', 'export default [];\r\n');   // CRLF on the worktree is not a change
+    assert.deepEqual(eslintConfigDrift(r, 'pkg'), []);
+    fs.rmSync(path.join(r, 'pkg/eslint.config.mjs'));   // a deleted config is a change too
+    assert.deepEqual(eslintConfigDrift(r, 'pkg'), ['pkg/eslint.config.mjs']);
+  } finally { done(); }
+});
+
+test('t/1656 (Security p/275#21): a packet file path with a shell metacharacter is refused before any command is built', () => {
+  for (const bad of ['taxonomy-editor/src/a b.ts', 'taxonomy-editor/src/a;rm.ts', 'taxonomy-editor/src/$(x).ts', 'taxonomy-editor/src/a&b.ts', 'taxonomy-editor/src/a`b.ts']) {
+    assert.throws(() => lintCommandFor(bad, null, null, () => {}), /outside A-Za-z0-9\._\/-/, bad);
+  }
+  assert.match(lintCommandFor('taxonomy-editor/src/a-b_c.d/e.ts', null, null, () => {}), /^cd taxonomy-editor && /);
 });
 
 test('PASS: cc at the target, tests ran and passed, lint clean -> one PASS line and no detail', needEslint, async () => {

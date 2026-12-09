@@ -226,26 +226,53 @@ export const ESLINT_CONFIG_NAMES = Object.freeze(['eslint.config.mjs', 'eslint.c
 /**
  * t/1656. The nearest ancestor folder of `file` (repo-relative, posix) that holds an eslint.config.*, walking up and stopping BEFORE the repo root; else null.
  * Read from the real repo, not a hard-coded package list: a package's own flat config (its complexity baseline path is relative to its own cwd) must lint its files.
+ * Security (p/275#21): the config is discovered at HEAD (git cat-file -e HEAD:<dir>/<name>), NOT on the worktree where the model edits: a permissive config added in a
+ * nearer folder must not decide the lint. `exists(repoRoot, relPosixPath)` is injectable for tests.
  */
-export function nearestEslintPackage(repoRoot, file, exists = fs.existsSync) {
+export function existsAtHead(repoRoot, rel) {
+  return spawnSync('git', ['-C', repoRoot, 'cat-file', '-e', `HEAD:${rel}`], { stdio: 'ignore' }).status === 0;
+}
+
+export function nearestEslintPackage(repoRoot, file, exists = existsAtHead) {
   let dir = path.posix.dirname(file.split(path.sep).join('/'));
   while (dir && dir !== '.' && dir !== '/') {
-    if (ESLINT_CONFIG_NAMES.some((n) => exists(path.join(repoRoot, dir, n)))) return dir;
+    if (ESLINT_CONFIG_NAMES.some((n) => exists(repoRoot, `${dir}/${n}`))) return dir;
     dir = path.posix.dirname(dir);
   }
   return null;
+}
+
+/** The packet file path reaches an unquoted shell command: only these characters are accepted. */
+export const SAFE_LINT_PATH = /^[A-Za-z0-9._/-]+$/;
+
+/**
+ * Security (p/275#21). The package's eslint.config.* files that differ between the worktree and HEAD (names, repo-relative), after CRLF folding.
+ * A lint run with a config the model changed proves nothing, so verifyPacket fails the lint line on any difference. `readHead(repoRoot, rel)` and
+ * `readTree(abs)` return the text or null (absent); injectable for tests.
+ */
+export function eslintConfigDrift(repoRoot, pkg, { readHead = readAtHead, readTree = readTreeFile } = {}) {
+  const fold = (t) => (t === null ? null : String(t).replace(/\r\n/g, '\n'));
+  return ESLINT_CONFIG_NAMES.map((n) => `${pkg}/${n}`).filter((rel) => fold(readHead(repoRoot, rel)) !== fold(readTree(path.join(repoRoot, rel))));
+}
+function readAtHead(repoRoot, rel) {
+  const r = spawnSync('git', ['-C', repoRoot, 'show', `HEAD:${rel}`], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  return r.status === 0 ? r.stdout : null;
+}
+function readTreeFile(abs) {
+  try { return fs.readFileSync(abs, 'utf8'); } catch { return null; }
 }
 
 /**
  * The lint command for a file, run from the repo root, or null for an unknown type. A TS file is linted from its nearest package that has an eslint.config.*
  * (needs `repoRoot`); with none it keeps the taxonomy-editor route and says so with a WARN. Without `repoRoot` it is the taxonomy-editor route (the old behaviour).
  */
-export function lintCommandFor(file, listFile, repoRoot = null, warn = console.warn) {
+export function lintCommandFor(file, listFile, repoRoot = null, warn = console.warn, exists = existsAtHead) {
   if (isTsFile(file)) {
     const posixFile = file.split(path.sep).join('/');
+    if (!SAFE_LINT_PATH.test(posixFile)) throw actionableError({ goal: `Lint ${posixFile.slice(0, 80)}`, problem: 'the packet file path has a character outside A-Za-z0-9._/- and reaches an unquoted shell command', location: 'verify.mjs lintCommandFor', nextSteps: ['Fix the packet file path'] });
     let pkg = 'taxonomy-editor';
     if (repoRoot) {
-      const near = nearestEslintPackage(repoRoot, posixFile);
+      const near = nearestEslintPackage(repoRoot, posixFile, exists);
       if (near) pkg = near;
       else warn(`WARN: verify: ${posixFile} is under no folder with an eslint.config.*; linting it with taxonomy-editor's config (the old route), which may not fit it.`);
     }
@@ -351,7 +378,9 @@ export async function verifyPacket(packet, { repoRoot, timeoutMs = DEFAULT_TIMEO
       if (isPsFile(packet.file)) { listFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 't1069-')), 'paths.txt'); fs.writeFileSync(listFile, `${packet.file}\n`); }
       cmd = lintCommandFor(packet.file, listFile ? listFile.split(path.sep).join('/') : null, repoRoot);
     }
-    const r = await run(cmd, { cwd: repoRoot, timeoutMs });
+    // Security (p/275#21): a lint under a config the model changed proves nothing. For the routed TS lint, any eslint.config.* of the package that differs from HEAD fails the line.
+    const drift = lint === null && isTsFile(packet.file) ? eslintConfigDrift(repoRoot, nearestEslintPackage(repoRoot, packet.file.split(path.sep).join('/')) ?? 'taxonomy-editor') : [];
+    const r = drift.length ? { status: 1, out: `the lint config differs from HEAD (${drift.join(', ')}); lint=failed: a lint run under a changed config proves nothing. Revert it or land it on its own.` } : await run(cmd, { cwd: repoRoot, timeoutMs });
     if (r.timedOut) lintStatus = 'timeout';
     else if (r.spawnError) { lintStatus = 'error'; detail.push(`The lint command could not start: ${r.spawnError.message}`); }
     else if (r.status === 0) lintStatus = 'ok';
