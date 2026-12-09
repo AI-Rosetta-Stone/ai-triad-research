@@ -36,6 +36,24 @@ describe('hostPort and modelNameFromId', () => {
       expect(hostPort(url)).not.toMatch(/user|pa|ss|secret/);
     }
   });
+  it('the unparsed fallback keeps only host:port: last @, query, fragment, other schemes (t/1612)', () => {
+    const cases: Array<[string, string]> = [
+      ['http://user:p@ss@host.example:99999999/x', 'host.example:99999999'],            // a password containing @
+      ['http://user:pw@host.example:99999999?token=abc', 'host.example:99999999'],       // query dropped
+      ['http://user:pw@host.example:99999999#frag', 'host.example:99999999'],            // fragment dropped
+      ['http://user:pw@host.example:99999999/a/b?x=1#y', 'host.example:99999999'],       // path, query and fragment
+      ['ftp://user:pw@host.example:99999999/f', 'host.example:99999999'],                // another special scheme
+      ['custom+scheme://user:pw@host.example:99999999', 'host.example:99999999'],        // a non-http scheme
+      ['ftp://host.example:99999999/x', 'host.example:99999999'],                        // a non-http scheme, no credentials (the scheme strip is not limited to http)
+      ['http://host.example:99999999', 'host.example:99999999'],                         // http, no credentials
+      ['http://user:pw#x?y@host.example:99999999', 'host.example:99999999'],             // a password containing # and ?
+      ['http://user:p@s:s@host.example:99999999/a?b', 'host.example:99999999'],          // several @ in the credentials
+    ];
+    for (const [url, want] of cases) {
+      expect(hostPort(url), url).toBe(want);
+      expect(origin(url), url).toBe(want);
+    }
+  });
   it('origin gives scheme, host and port for a URL that parses', () => {
     expect(origin('http://user:pw@192.168.1.20:11434/x/y')).toBe('http://192.168.1.20:11434');
   });
