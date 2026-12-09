@@ -5,6 +5,8 @@
 // opens the reason as a popover (a bottom sheet under 640px); a collapsed, Unresolved or No-verdict row keeps the header chip.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
@@ -179,5 +181,91 @@ describe('find in the debate (§4)', () => {
   it('a match elsewhere leaves the popover closed', () => {
     mount({ find: findFor('Safe stance') });
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+describe('survivors pinned (t/1679, Quality on #6427)', () => {
+  const openPill = () => {
+    const r = openRow('Won row\?');
+    const btn = within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' });
+    return { r, btn };
+  };
+  it('a second click on the pill closes the popover', () => {
+    mount();
+    const { btn } = openPill();
+    fireEvent.click(btn);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.click(btn);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(btn).toHaveAttribute('aria-expanded', 'false');
+  });
+  it('a mousedown inside the popover does not close it, one outside does', () => {
+    mount();
+    const { btn } = openPill();
+    fireEvent.click(btn);
+    const dialog = screen.getByRole('dialog');
+    fireEvent.mouseDown(dialog.querySelector('.syn-reason-body') as HTMLElement);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.mouseDown(btn); // the pill itself is inside the wrapper too: its own click toggles
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('Escape closes the popover and does not reach outer handlers (the dialogs behind it keep their own Escape)', () => {
+    mount();
+    const { btn } = openPill();
+    fireEvent.click(btn);
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    document.removeEventListener('keydown', outer);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+  });
+  it('Escape with the popover closed is left alone', () => {
+    mount();
+    const { btn } = openPill();
+    const outer = vi.fn();
+    document.addEventListener('keydown', outer);
+    fireEvent.keyDown(btn, { key: 'Escape' });
+    document.removeEventListener('keydown', outer);
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+  it('with no type chip the qualifier stands alone on its line; with neither, nothing', () => {
+    mount({}, synthesis({
+      areas_of_disagreement: [
+        { point: 'Qualifier only?', bdi_layer: 'desire', positions: [] },
+        { point: 'Neither?', positions: [] },
+      ],
+      preferences: [],
+    }));
+    const only = row('Qualifier only\?').querySelector('.syn-dispute-qual') as HTMLElement;
+    expect([...only.children].map(c => c.className)).toEqual(['syn-about-inline']);
+    expect(row('Neither\?').querySelector('.syn-dispute-qual')).toBeNull();
+  });
+  it('find opens the popover only for a match in the text it shows, not in the stripped prefix', () => {
+    const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
+    const find = (query: string): PanelFind => ({ query, current: 0, offsets: synthesisFindOffsets(view, query).offsets });
+    mount({ find: find('Why: the') }); // only in 'Why: the Safetyist's argument ...', which is no longer on screen
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('the bottom sheet is portalled to <body> (a size container would trap position: fixed) and stays open while focus is inside it', () => {
+    setNarrow(true);
+    mount();
+    const { r, btn } = openPill();
+    fireEvent.click(btn);
+    const dialog = screen.getByRole('dialog');
+    expect(r.contains(dialog)).toBe(false);
+    expect(dialog.parentElement).toBe(document.body);
+    dialog.focus();
+    fireEvent.blur(btn, { relatedTarget: dialog });
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+  it('the sheet and backdrop sit above the rail (z-index 201), with the dialogs (202)', () => {
+    const css = readFileSync(resolve(__dirname, 'DisputeReason.css'), 'utf8'); // jsdom does not apply the stylesheet: pin the source
+    expect(css).toMatch(/\.syn-sheet-backdrop \{[^}]*z-index: 202/);
+    expect(css).toMatch(/\.syn-reason\.syn-reason-sheet \{[^}]*z-index: 203/);
   });
 });
