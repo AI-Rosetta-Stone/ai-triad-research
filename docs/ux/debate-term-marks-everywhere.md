@@ -24,7 +24,7 @@ Marked, with the text outside any interactive host. This list is the surface lis
 - **Brief**, both forms: the structured claim and points (they are prose; today they mark only while Find is active) and the old `brief` string.
 - Transcript statements (the body), **the collapsed turn's claim line** (§6), a statement's **Why** and **How** tabs (BDI grounding, plan, moves, assumptions, claims) and the Lineage row's `Matched in the statement` quote (debate text outside a control).
 - **Fact checks** (the claim, the verdict text) and the concluding sections of a synthesis.
-- The How (details) pages' prose (Theory and Mechanisms) and a diagnostics item's explanatory text.
+- A diagnostics item's **debate-derived** text in the How (details) views (Topic Scope prose, the Lineage and Vocabulary intro lines, the data it shows). The **Theory and Mechanisms page is static documentation, not debate text, and is not marked.**
 
 ## 5. What is not marked, and what stands in
 
