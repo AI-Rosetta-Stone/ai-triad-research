@@ -14,6 +14,9 @@
  */
 
 import { ActionableError } from '../errors.js';
+import { callByUsage, type UsageCallDeps } from '../../ai-client/usageRegistry.js';
+import { estimateCost, type ModelRegistry } from '../../ai-client/registry.js';
+import type { RelationCall } from './relation.js';
 import { assertDifferentFamily } from './family.js';
 import type { MappingStats, NodeMapping } from './map.js';
 import type { RelationNode } from './relation.js';
@@ -160,4 +163,16 @@ export function costOfCall(usage: CallUsage | undefined, price: (u: CallUsage) =
   if (cost === undefined || !Number.isFinite(cost)) throw new ActionableError({ goal: 'Count the cost of a model call against the cap', problem: `No price for ${model}, so a call's cost cannot be computed`, location: 'claimMapping/runner.costOfCall', nextSteps: ['Add its pricing to ai-models.json'] });
   if (cost === 0) warn(`WARN costOfCall: a call to ${model} priced at $0 (usage ${JSON.stringify(usage)}): the cap would not see it`);
   return cost;
+}
+
+/**
+ * The relation call the CLI hands to mapNode: one callByUsage call, its cost priced from the returned usage and passed to `addSpent` BEFORE the text
+ * is returned (a call that cannot be priced throws, so unpriced spend never goes on). This is the line that fixes the t/1272 $0 run.
+ */
+export function makePricedRelationCall(usageId: string, usageDeps: UsageCallDeps, registry: ModelRegistry, model: string, addSpent: (usd: number) => void): RelationCall {
+  return async req => {
+    const r = await callByUsage(usageId, { system: req.system, user: req.user }, usageDeps);
+    addSpent(costOfCall(r.usage, u => estimateCost(registry, model, u as never), model));
+    return r.text;
+  };
 }
