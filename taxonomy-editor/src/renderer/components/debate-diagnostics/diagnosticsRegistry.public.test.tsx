@@ -20,10 +20,8 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { DIAGNOSTICS_SECTIONS, visibleDiagnosticsSections } from './diagnosticsRegistry';
 import { isCountsOnlyGaps } from './window/publicProjection';
-// TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set). Copied
-// byte-for-byte from src/server/__tests__/fixtures/communityDebatePublicExample.json (#6614, b90b8bbfb); replace this
-// copy with an import of the server's file once #6614 is on main.
-import PUBLIC_EXAMPLE from './__fixtures__/communityDebatePublicExample.json';
+// TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set), imported from the server's own file so the two cannot drift (t/1863).
+import PUBLIC_EXAMPLE from '../../../server/__tests__/fixtures/communityDebatePublicExample.json';
 
 const T = '2026-01-01T00:00:00.000Z';
 
