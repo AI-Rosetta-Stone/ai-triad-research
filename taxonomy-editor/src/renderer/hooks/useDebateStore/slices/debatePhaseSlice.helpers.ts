@@ -327,20 +327,35 @@ export function handleTurnPipelineError(
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'error', debate_id: activeDebate.id, message: 'debate.turn_failed', data: { reason: 'pipeline_error', round: crossRespondRound, speaker: responderPover, error: String(err) } });
 }
 
-// Moved verbatim from debatePhaseSlice.ts (t/1574): pure, so it can be tested directly.
-export function buildInterventionTrace(
-  selectionResult: SelectionResult | null,
-  engineValidation: EngineValidationResult,
-): Record<string, unknown> {
+// Moved from debatePhaseSlice.ts (t/1574): pure, so it can be tested directly. Split in three parts, in the original key order (the trace is exported as JSON),
+// to keep each part's complexity down.
+function recommendationTrace(selectionResult: SelectionResult | null): Record<string, unknown> {
   return {
     intervention_recommended: selectionResult?.intervene ?? false,
     intervention_source: selectionResult?.intervene ? (selectionResult.trigger_source ?? 'moderator') : null,
     intervention_move: selectionResult?.suggested_move ?? null,
+  };
+}
+
+function validationTrace(engineValidation: EngineValidationResult): Record<string, unknown> {
+  return {
     intervention_validated: engineValidation?.proceed ?? false,
     intervention_suppressed_reason: engineValidation?.suppressed_reason ?? null,
     intervention_suppression_explanation: engineValidation?.suppression_explanation ?? null,
+  };
+}
+
+function triggerTrace(selectionResult: SelectionResult | null): Record<string, unknown> {
+  return {
     intervention_target: selectionResult?.target_debater ?? null,
     trigger_reasoning: selectionResult?.trigger_reasoning ?? null,
     trigger_evidence: selectionResult?.trigger_evidence ?? null,
   };
+}
+
+export function buildInterventionTrace(
+  selectionResult: SelectionResult | null,
+  engineValidation: EngineValidationResult,
+): Record<string, unknown> {
+  return { ...recommendationTrace(selectionResult), ...validationTrace(engineValidation), ...triggerTrace(selectionResult) };
 }

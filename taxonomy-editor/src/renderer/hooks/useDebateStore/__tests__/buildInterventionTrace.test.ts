@@ -44,6 +44,13 @@ describe('buildInterventionTrace', () => {
     });
   });
 
+  it('keeps the key order of the exported trace', () => {
+    expect(Object.keys(buildInterventionTrace(full, validated))).toEqual([
+      'intervention_recommended', 'intervention_source', 'intervention_move', 'intervention_validated',
+      'intervention_suppressed_reason', 'intervention_suppression_explanation', 'intervention_target', 'trigger_reasoning', 'trigger_evidence',
+    ]);
+  });
+
   it('names the moderator as the source when trigger_source is absent', () => {
     const r = buildInterventionTrace({ ...full, trigger_source: undefined }, validated);
     expect(r.intervention_source).toBe('moderator');
