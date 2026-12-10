@@ -93,7 +93,7 @@ function Invoke-ClaimModelCall {
     $trunc = if ($r -is [System.Collections.IDictionary]) { [bool]$r['Truncated'] } else { [bool]$r.PSObject.Properties['Truncated'].Value }
     $text = if ($r -is [System.Collections.IDictionary]) { [string]$r['Text'] } else { [string]$r.Text }
     $reported = if ($r -is [System.Collections.IDictionary]) { if ($r.Contains('ReportedModel')) { [string]$r['ReportedModel'] } else { '' } } elseif ($r.PSObject.Properties['ReportedModel']) { [string]$r.PSObject.Properties['ReportedModel'].Value } else { '' }
-    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage; ServedModel = $(if ($served) { [string]$served } else { $Model }); ReportedModel = $reported }
+    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage; ServedModel = $Model; ReportedModel = $reported }   # the guard above throws unless the answering model is the named one (or the result names none), so this is always $Model
 }
 
 function ConvertFrom-ClaimModelJson {

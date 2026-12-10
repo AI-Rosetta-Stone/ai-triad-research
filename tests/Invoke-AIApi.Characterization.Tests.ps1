@@ -1116,6 +1116,14 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
             $out.Result.Text | Should -BeExactly 'thinking...'
         }
 
+        It 'ReportedModel is the model the API reply carries: Gemini modelVersion, Claude model; empty when the reply has none (t/1787)' {
+            $g = [pscustomobject]@{ candidates = @([pscustomobject]@{ finishReason = 'STOP'; content = [pscustomobject]@{ parts = @([pscustomobject]@{ text = 'ok' }) } }); modelVersion = 'gemini-3.6-flash-001' }
+            (script:Invoke-Envelope 'gemini-3.6-flash' $g).Result.ReportedModel | Should -BeExactly 'gemini-3.6-flash-001'
+            $c = [pscustomobject]@{ stop_reason = 'end_turn'; content = @([pscustomobject]@{ type = 'text'; text = 'ok' }); usage = [pscustomobject]@{ input_tokens = 1; output_tokens = 2 }; model = 'claude-haiku-4-5-20251001' }
+            (script:Invoke-Envelope 'claude-haiku-4-5' $c).Result.ReportedModel | Should -BeExactly 'claude-haiku-4-5-20251001'
+            $none = [pscustomobject]@{ candidates = @([pscustomobject]@{ finishReason = 'STOP'; content = [pscustomobject]@{ parts = @([pscustomobject]@{ text = 'ok' }) } }) }
+            (script:Invoke-Envelope 'gemini-3.6-flash' $none).Result.ReportedModel | Should -BeExactly ''
+        }
         It 'Claude: picks the first text part, skipping non-text parts; TotalTokens is input + output' {
             $env = [pscustomobject]@{ stop_reason = 'end_turn'
                 content = @([pscustomobject]@{ type = 'thinking'; thinking = 'hmm' }, [pscustomobject]@{ type = 'text'; text = 'first' }, [pscustomobject]@{ type = 'text'; text = 'second' })

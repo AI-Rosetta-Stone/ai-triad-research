@@ -13,7 +13,14 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
-    function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
+    # t/1787: pins that a call record takes the answering model from Get-ClaimCallModel, not from the request: swap the helper in the module scope for one that
+    # answers 'sentinel-served', run the body, put the real helper back. (A Pester mock does not reach the function reference the capture sites take.)
+    function script:WithSentinelModel([scriptblock]$Body) {
+        $mod = Get-Module AITriad
+        $orig = & $mod { ${function:Get-ClaimCallModel} }
+        & $mod { Set-Item function:Get-ClaimCallModel -Value { param($Result, $Requested, [switch]$Assert) [pscustomobject]@{ Served = 'sentinel-served'; Reported = 'sentinel-reported'; Match = $true } } }
+        try { & $Body } finally { & $mod { param($sb) Set-Item function:Get-ClaimCallModel -Value $sb } $orig }
+    }    function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
     $script:Price = @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1.0; outputPer1M = 1.0 } }
     $script:Model = 'gemini-3.5-flash-lite'
     $script:Canon = 'In a trial of 212 clinics, reminders cut missed visits by 31%, said the Clinic Access Group in 2024. We recommend funding. Critics say it fails.'
@@ -92,6 +99,16 @@ Describe 'E3 evidence profile' {
         $recs = @([System.IO.File]::ReadAllLines($f.FullName) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
         $recs.Count | Should -BeGreaterThan 0
         foreach ($r in $recs) { $r.model_requested | Should -Be 'gemini-3.5-flash-lite'; $r.model_resolved | Should -Be 'gemini-3.5-flash-lite'; $r.model_reported | Should -Be 'gemini-3.5-flash-lite-001' }
+    }
+    It 'the call record takes model_resolved and model_reported from the call, not from the request (the helper is the source)' {
+        $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
+        script:WithSentinelModel {
+        $null = script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null
+        $f = @(Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'evidence_profile.calls.*.jsonl')[0]
+        $recs = @([System.IO.File]::ReadAllLines($f.FullName) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+        $recs.Count | Should -BeGreaterThan 0
+        foreach ($r in $recs) { $r.model_resolved | Should -Be 'sentinel-served'; $r.model_reported | Should -Be 'sentinel-reported' }
+        }
     }
     It 'a call answered by ANOTHER model than the pinned one fails the pass and writes nothing: it is never recorded as the pinned model''s answer' {
         $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
