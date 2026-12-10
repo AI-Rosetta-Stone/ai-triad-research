@@ -35,7 +35,9 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   const { view, setView } = useDebateView(activeDebate?.id ?? '', !!synthTop);
   // A link that names a statement (Show in transcript, an S link, Go to fact checks) switches to the Transcript when the Report is showing (§3).
   useEffect(() => registerViewSwitcher(setView), [setView]);
-  const [announcement, setAnnouncement] = useState('');
+  // t/1795: the announcement belongs to the view it was made for; Back or Forward to another view leaves it stale, so it is dropped (a live region cleared announces nothing).
+  const [announced, setAnnounced] = useState<{ view: DebateView; text: string }>({ view, text: '' });
+  const announcement = announced.view === view ? announced.text : '';
   const sections = useMemo(() => (synthTop ? reportSections(synthTop.view, why) : null), [synthTop, why]);
   const statementCount = activeDebate ? activeDebate.transcript.filter(e => !isHiddenTranscriptType(e.type) && e.id !== synthTop?.entry.id).length : 0;
   // Why the Report is not available: the debate is still running, or it closed without a synthesis (§5).
@@ -43,7 +45,7 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   /** A user-initiated switch: push the view, start at its top, announce it once. */
   const selectView = useCallback((next: DebateView) => {
     setView(next);
-    setAnnouncement(next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : `${VIEW_LABEL[next]} view, ${statementCount} statements`);
+    setAnnounced({ view: next, text: next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : `${VIEW_LABEL[next]} view, ${statementCount} statements` });
     scrollPageToTop();
   }, [setView, sections, statementCount]);
   return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView };
