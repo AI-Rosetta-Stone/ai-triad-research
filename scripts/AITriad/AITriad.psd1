@@ -190,6 +190,7 @@
         'Restore-TaxEditorKnownGood'
         'Test-TaxEditorInfra'
         'Deploy-TaxEditorInfra'
+        'Invoke-TaxEditorInfraApply'
         'Get-TaxEditorBlob'
         'Restore-TaxEditorBlob'
         'Move-GitHubIdentityData'

@@ -92,7 +92,7 @@ Describe 'Deploy-TaxEditorInfra' -Tag 'health' {
 
     It 'Throws when az CLI is not found' {
         Mock Get-Command { $null } -ParameterFilter { $Name -eq 'az' } -ModuleName AITriad
-        { Deploy-TaxEditorInfra -Commit 'abc1234' -Confirm:$false 2>$null } | Should -Throw
+        { Deploy-TaxEditorInfra -Commit 'abc1234' -WhatIf 2>$null } | Should -Throw
     }
 
     It 'Throws when git is not found' {
@@ -106,7 +106,7 @@ Describe 'Deploy-TaxEditorInfra' -Tag 'health' {
             return '{"id":"sub-123"}'
         } -ModuleName AITriad
 
-        { Deploy-TaxEditorInfra -Commit 'abc1234' -Confirm:$false 2>$null } | Should -Throw
+        { Deploy-TaxEditorInfra -Commit 'abc1234' -WhatIf 2>$null } | Should -Throw
     }
 
     It 'Throws when commit not found' {
@@ -121,7 +121,7 @@ Describe 'Deploy-TaxEditorInfra' -Tag 'health' {
             return $null
         } -ModuleName AITriad
 
-        { Deploy-TaxEditorInfra -Commit 'nonexistent123' -Confirm:$false 2>$null } | Should -Throw
+        { Deploy-TaxEditorInfra -Commit 'nonexistent123' -WhatIf 2>$null } | Should -Throw
     }
 
     It 'WhatIf returns preview without deploying' {
@@ -149,34 +149,13 @@ Describe 'Deploy-TaxEditorInfra' -Tag 'health' {
         $result.Deployed | Should -BeFalse
     }
 
-    It 'Happy path: deploys Bicep from a specific commit' {
-        Mock Get-Command { @{ Name = 'az' } } -ParameterFilter { $Name -eq 'az' } -ModuleName AITriad
-        Mock Get-Command { @{ Name = 'git' } } -ParameterFilter { $Name -eq 'git' } -ModuleName AITriad
-        Mock -CommandName 'az' -MockWith {
-            param()
-            $global:LASTEXITCODE = 0
-            if ($args -contains 'what-if') {
-                return '{"changes":[{"changeType":"Modify","resourceId":"/sub/rg/res1"}]}'
-            }
-            if ($args -contains 'create') {
-                return '{"properties":{"provisioningState":"Succeeded"}}'
-            }
-            return '{"id":"sub-123"}'
-        } -ModuleName AITriad
-        Mock -CommandName 'git' -MockWith {
-            param()
-            $global:LASTEXITCODE = 0
-            if ($args -contains 'rev-parse') {
-                return 'abc1234567890abcdef1234567890abcdef123456'
-            }
-            return '// bicep content'
-        } -ModuleName AITriad
-
-        $result = Deploy-TaxEditorInfra -Commit 'abc1234' -Confirm:$false
-        $result.Action | Should -Be 'InfraDeploy'
-        $result.Commit | Should -Be 'abc1234567'
-        $result.Deployed | Should -BeTrue
-        $result.ProvisioningState | Should -Be 'Succeeded'
+    It 't/1784: without -WhatIf it refuses with an ActionableError that names Invoke-TaxEditorInfraApply, before any az call, and never runs az deployment group create' {
+        Mock -CommandName 'az' -MockWith { $global:LASTEXITCODE = 0; '{"id":"sub-123"}' } -ModuleName AITriad
+        $err = $null
+        try { Deploy-TaxEditorInfra -Commit 'abc1234' -Confirm:$false } catch { $err = $_ }
+        $err | Should -Not -BeNullOrEmpty
+        ($err.Exception.Message + ' ' + ($err.TargetObject | Out-String)) | Should -Match 'Invoke-TaxEditorInfraApply'
+        Should -Invoke 'az' -ModuleName AITriad -Times 0 -Exactly
     }
 
     It 'Warns on resource deletions detected in what-if' {
@@ -202,8 +181,8 @@ Describe 'Deploy-TaxEditorInfra' -Tag 'health' {
             return '// bicep with deletions'
         } -ModuleName AITriad
 
-        $result = Deploy-TaxEditorInfra -Commit 'def4567' -Confirm:$false 3>$null
+        $result = Deploy-TaxEditorInfra -Commit 'def4567' -WhatIf 3>$null
         $result.HasDeletes | Should -BeTrue
-        $result.Deployed | Should -BeTrue
+        $result.Deployed | Should -BeFalse
     }
 }

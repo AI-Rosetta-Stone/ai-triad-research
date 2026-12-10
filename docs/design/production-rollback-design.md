@@ -214,8 +214,11 @@ Import-Module ./scripts/AITriad/AITriad.psm1
 # Preview what a Bicep deployment would change (dry run)
 Test-TaxEditorInfra
 
-# Deploy infrastructure from a specific commit (rolls back Bicep changes)
-Deploy-TaxEditorInfra -Commit 'abc1234'
+# Preview the infrastructure of a specific commit (what-if only; Deploy-TaxEditorInfra no longer applies, t/1784)
+Deploy-TaxEditorInfra -Commit 'abc1234' -WhatIf
+
+# Apply infrastructure: the go-checked route (the Tech Lead's 'infra go <sha>' ticket comment and a PASS what-if verdict)
+Invoke-TaxEditorInfraApply -Sha <full sha of origin/main> -Go 't/N#M'
 ```
 
 **Danger zone:** Some Bicep changes are irreversible (storage account deletion, Key Vault purge). The `what-if` delete guard protects against accidental deletes, but won't catch semantic changes (e.g., changing a Key Vault access policy that locks out the managed identity).
@@ -262,7 +265,8 @@ The acceptance tests run against the 0% revision. After traffic shifts, there's 
    | `Get-TaxEditorBlob` | T3 | List blobs or soft-deleted blobs in user content storage |
    | `Restore-TaxEditorBlob` | T3 | Undelete a soft-deleted blob (requires soft-delete enabled) |
    | `Test-TaxEditorInfra` | Infra | Bicep what-if dry run — preview infrastructure changes |
-   | `Deploy-TaxEditorInfra` | Infra | Deploy Bicep from a specific commit (infra rollback) |
+   | `Deploy-TaxEditorInfra` | Infra | What-if preview of the Bicep at a specific commit (apply refused, t/1784) |
+   | `Invoke-TaxEditorInfraApply` | Infra | Go-checked production infra apply (deploy-infra.yml, apply=true) |
 
    All cmdlets support `-WhatIf`/`-Confirm` on destructive operations. All use `New-ActionableError` on failure. Prerequisites: `$env:GITHUB_TOKEN` (for GHCR/data), `az` CLI logged in (for ACA/Blob/Bicep).
 

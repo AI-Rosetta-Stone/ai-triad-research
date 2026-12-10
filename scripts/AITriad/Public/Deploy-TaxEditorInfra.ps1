@@ -4,15 +4,11 @@
 function Deploy-TaxEditorInfra {
     <#
     .SYNOPSIS
-        Deploys Bicep infrastructure from a specific git commit.
+        What-if preview of the Bicep infrastructure at a specific git commit. It no longer applies (t/1784).
     .DESCRIPTION
-        Checks out deploy/azure/main.bicep from the specified git commit,
-        runs a what-if preview, then deploys with -Confirm gate. This
-        enables infrastructure rollback to a known-good Bicep state.
-
-        Some Bicep changes are irreversible (storage account deletion,
-        Key Vault purge). The what-if preview and -Confirm gate protect
-        against accidents. Supports -WhatIf/-Confirm.
+        Extracts deploy/azure/main.bicep from the commit and runs `az deployment group what-if` on it: a read-only preview. It applies nothing:
+        a production infra apply is an ungated path, so a call without -WhatIf is refused with an ActionableError that points to
+        Invoke-TaxEditorInfraApply (the go-checked, what-if-verdict-checked route, t/1784). Requires -WhatIf.
     .PARAMETER Commit
         Git commit SHA (full or short) to deploy from.
     .PARAMETER ResourceGroup
@@ -20,11 +16,11 @@ function Deploy-TaxEditorInfra {
     .PARAMETER Parameters
         Additional Bicep parameters as a hashtable.
     .EXAMPLE
-        Deploy-TaxEditorInfra -Commit 'abc1234'
-    .EXAMPLE
         Deploy-TaxEditorInfra -Commit 'abc1234' -WhatIf
     .EXAMPLE
-        Deploy-TaxEditorInfra -Commit 'abc1234' -Parameters @{ containerImage = 'ghcr.io/ai-rosetta-stone/taxonomy-editor:0.8.0' }
+        Deploy-TaxEditorInfra -Commit 'abc1234' -WhatIf -Parameters @{ containerImage = 'ghcr.io/ai-rosetta-stone/taxonomy-editor:0.8.0' }
+    .LINK
+        Invoke-TaxEditorInfraApply
     .LINK
         Show-AITriadHelp
     .LINK
@@ -40,7 +36,7 @@ function Deploy-TaxEditorInfra {
     .LINK
         Deploy-TaxEditorImage
     #>
-    [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
+    [CmdletBinding(SupportsShouldProcess)]
     param(
         [Parameter(Mandatory, Position = 0)]
         [string]$Commit,
@@ -54,6 +50,16 @@ function Deploy-TaxEditorInfra {
 
     Set-StrictMode -Version Latest
     $CallerName = 'Deploy-TaxEditorInfra'
+
+    # t/1784: this cmdlet used to run `az deployment group create` after a prompt, an apply path with no go and no verdict. It is a preview now.
+    if (-not $WhatIfPreference) {
+        throw (New-ActionableError -AsErrorRecord `
+            -Goal 'Deploy Bicep infrastructure' `
+            -Problem 'Deploy-TaxEditorInfra no longer applies infrastructure: a production apply needs the Tech Lead''s go and a PASS what-if verdict for the sha, which this local az path never checked.' `
+            -Location $CallerName `
+            -NextSteps @('For a preview run: Deploy-TaxEditorInfra -Commit <sha> -WhatIf',
+                         'For an apply run: Invoke-TaxEditorInfraApply -Sha <full sha of origin/main> -Go ''t/N#M'' (the Tech Lead writes ''infra go <sha>'' on that ticket first; DeployAzure supplies the what-if verdict)'))
+    }
 
     # ── Validate az CLI ──────────────────────────────────────────────────
     $AzCmd = Get-Command az -ErrorAction SilentlyContinue
@@ -149,72 +155,16 @@ function Deploy-TaxEditorInfra {
 
         Write-Verbose "What-if preview: $ChangeCount change(s) detected."
 
-        # ── WhatIf / Confirm gate ────────────────────────────────────────
-        $ConfirmMsg = "Deploy Bicep from commit $ShortSha ($ChangeCount change(s)"
-        if ($HasDeletes) { $ConfirmMsg += ', includes DELETIONS' }
-        $ConfirmMsg += ')'
-
-        if (-not $PSCmdlet.ShouldProcess($ResourceGroup, $ConfirmMsg)) {
-            return [PSCustomObject]@{
-                Action        = 'InfraDeployPreview'
-                Commit        = $ShortSha
-                ResourceGroup = $ResourceGroup
-                HasDeletes    = $HasDeletes
-                ChangeCount   = $ChangeCount
-                Deployed      = $false
-                WhatIfOutput  = $WhatIfOutput.Trim()
-                Timestamp     = (Get-Date).ToString('o')
-            }
-        }
-
-        # ── Deploy ───────────────────────────────────────────────────────
-        Write-Verbose "Deploying Bicep from commit $ShortSha..."
-        $AzDeployArgs = @(
-            'deployment', 'group', 'create'
-            '--resource-group', $ResourceGroup
-            '--template-file', $TempFile
-            '--output', 'json'
-        )
-
-        if ($Parameters.Count -gt 0) {
-            $AzDeployArgs += '--parameters'
-            $AzDeployArgs += $ParamArgs
-        }
-
-        $DeployOutput = & az @AzDeployArgs 2>$null | Out-String
-
-        if ($LASTEXITCODE -ne 0) {
-            throw (New-ActionableError -AsErrorRecord `
-                -Goal "Deploy Bicep from commit $ShortSha" `
-                -Problem "az deployment group create failed (exit code $LASTEXITCODE)" `
-                -Location $CallerName `
-                -NextSteps @("Review the what-if output for issues",
-                             "Check deployment status: az deployment group list -g $ResourceGroup --query `"[0]`""))
-        }
-
-        $ProvisioningState = 'Unknown'
-        try {
-            $DeployJson = $DeployOutput | ConvertFrom-Json -ErrorAction Stop
-            if ($DeployJson.PSObject.Properties['properties'] -and
-                $DeployJson.properties.PSObject.Properties['provisioningState']) {
-                $ProvisioningState = $DeployJson.properties.provisioningState
-            }
-        }
-        catch {
-            Write-Verbose 'Could not parse deployment JSON output.'
-        }
-
-        Write-Verbose "Deployment complete: $ProvisioningState"
-
+        # ── Preview result (the apply that used to follow is gone, t/1784) ──
         [PSCustomObject]@{
-            Action            = 'InfraDeploy'
-            Commit            = $ShortSha
-            ResourceGroup     = $ResourceGroup
-            HasDeletes        = $HasDeletes
-            ChangeCount       = $ChangeCount
-            Deployed          = $true
-            ProvisioningState = $ProvisioningState
-            Timestamp         = (Get-Date).ToString('o')
+            Action        = 'InfraDeployPreview'
+            Commit        = $ShortSha
+            ResourceGroup = $ResourceGroup
+            HasDeletes    = $HasDeletes
+            ChangeCount   = $ChangeCount
+            Deployed      = $false
+            WhatIfOutput  = $WhatIfOutput.Trim()
+            Timestamp     = (Get-Date).ToString('o')
         }
     }
     finally {
