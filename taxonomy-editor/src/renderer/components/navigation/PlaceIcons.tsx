@@ -5,12 +5,14 @@
 // shown disabled with its reason: aria-disabled (so it stays focusable), aria-describedby on a one-line reason, the reason as its tooltip, and an info toast
 // on activation because a tooltip is unreadable by touch.
 
-import { useEffect, useId, type ComponentType } from 'react';
+import { useEffect, useId, useState, type ComponentType } from 'react';
 import { Check, ExternalLink, Share2 } from 'lucide-react';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PlaceInfo } from '../../navigation/types';
 import { postNavNotice } from '../../navigation/navNotice';
 import { openPlaceInNewWindow } from '../../navigation/openInWindow';
 import type { WindowAction } from '../../navigation/placeActions';
+import type { PlacePublisher } from '../../navigation/shareProvider';
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback';
 import './PlaceIcons.css';
 
@@ -55,6 +57,31 @@ export function AddressShareButton({ place, label }: { place: PlaceInfo; label: 
         </span>
       )}
     </>
+  );
+}
+
+/** Share on a place a step of its own publishes (a debate's Share with Community): runs the step, then toasts what happened. */
+export function PublishShareButton({ publisher }: { publisher: PlacePublisher }) {
+  const [sharing, setSharing] = useState(false);
+  const run = async () => {
+    if (sharing) return;
+    setSharing(true);
+    try {
+      postNavNotice(await publisher.publish());
+    } catch (err) {
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'location-bar', level: 'warn', message: 'Share icon: publishing failed',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
+      postNavNotice(`Could not share: ${(err as Error).message}`);
+    } finally {
+      setSharing(false);
+    }
+  };
+  return (
+    <button type="button" className="nav-locbar-btn nav-locbar-place-icon nav-locbar-share" aria-label={publisher.label} aria-busy={sharing} title={sharing ? 'Sharing…' : 'Submit this debate for community review'} onClick={() => void run()}>
+      <Share2 aria-hidden="true" />
+    </button>
   );
 }
 

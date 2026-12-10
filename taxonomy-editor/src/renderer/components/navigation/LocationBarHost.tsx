@@ -23,6 +23,7 @@ import { LocationBarShareButton } from './LocationBarShareButton';
 import { MobileHelpButton } from '../shared/MobileHelpButton';
 import { backAction, historyButtonName, type BackAction } from './backAction';
 import '../../navigation/povShareProvider'; // t/4786: side-effect registration for the ⧉ share button
+import '../../navigation/debatePublisher'; // t/1804: a debate's Share with Community, behind the same icon
 import './LocationBarHost.css';
 
 const isElectron = import.meta.env.VITE_TARGET !== 'web';

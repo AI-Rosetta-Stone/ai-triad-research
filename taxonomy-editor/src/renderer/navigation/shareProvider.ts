@@ -49,7 +49,31 @@ export function getShareProvider(place: PlaceInfo): ShareProvider | null {
   return registry.get(place.tool)?.(place) ?? null;
 }
 
+/**
+ * A place that is published by a step of its own rather than shared by a link (t/1804: a debate's Share with Community). The Share icon runs `publish()`
+ * and toasts what it returns; `unavailableReason()` is null when the viewer can publish, else the one-line reason the icon is disabled with.
+ */
+export interface PlacePublisher {
+  label: string;
+  unavailableReason(): string | null;
+  /** Runs the step and returns the toast text ('Submitted for review', 'Published to the community'). Throws with a readable message on failure. */
+  publish(): Promise<string>;
+}
+
+type PlacePublisherFactory = (place: PlaceInfo) => PlacePublisher | null;
+
+const publishers = new Map<PlaceTool, PlacePublisherFactory>();
+
+export function registerPlacePublisher(tool: PlaceTool, factory: PlacePublisherFactory): void {
+  publishers.set(tool, factory);
+}
+
+export function getPlacePublisher(place: PlaceInfo): PlacePublisher | null {
+  return publishers.get(place.tool)?.(place) ?? null;
+}
+
 /** Test-only: clears all registrations between tests. */
 export function __resetShareProvidersForTest(): void {
   registry.clear();
+  publishers.clear();
 }

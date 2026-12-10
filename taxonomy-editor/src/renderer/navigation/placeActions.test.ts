@@ -4,7 +4,7 @@
 // t/1804: the matrix of docs/ux/debate-round2-breadcrumb-outline.md §2.1 and §2.2, row by row.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { itemIdOf, shareActionFor, windowActionFor } from './placeActions';
-import { registerShareProvider, __resetShareProvidersForTest, type ShareProvider } from './shareProvider';
+import { registerShareProvider, registerPlacePublisher, __resetShareProvidersForTest, type PlacePublisher, type ShareProvider } from './shareProvider';
 import type { PlaceInfo, PlaceTool } from './types';
 
 const electron = vi.fn(() => false);
@@ -13,6 +13,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 
 const place = (tool: PlaceTool, placeKey: string, path: string): PlaceInfo => ({ tool, placeKey, path, label: 'L', crumbs: [] });
 const PROVIDER: ShareProvider = { label: 'Copy public link', needsConfirm: false, current: () => Promise.resolve(null), create: () => Promise.resolve('https://x/y') };
+const PUBLISHER: PlacePublisher = { label: 'Share with Community', unavailableReason: () => null, publish: () => Promise.resolve('Submitted for review') };
 const WEB = { desktop: false };
 const DESKTOP = { desktop: true };
 
@@ -30,8 +31,15 @@ describe('shareActionFor (§2.1)', () => {
   it('a debate in the community copies its public address', () => {
     expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1?community=1'), WEB)).toEqual({ kind: 'address', label: 'Copy public link' });
   });
-  it('a debate of the viewer that is not public points to Share with Community in More', () => {
-    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), WEB)).toMatchObject({ kind: 'disabled', reason: expect.stringContaining('Share with Community') });
+  it('a debate of the viewer that is not public runs Share with Community from the icon', () => {
+    registerPlacePublisher('debate', () => PUBLISHER);
+    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), WEB)).toEqual({ kind: 'publish', publisher: PUBLISHER });
+  });
+  it('a debate the viewer cannot publish (a guest, no publisher) is disabled with the reason', () => {
+    registerPlacePublisher('debate', () => ({ ...PUBLISHER, unavailableReason: () => 'Sign in to share this.' }));
+    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), WEB)).toEqual({ kind: 'disabled', reason: 'Sign in to share this.' });
+    __resetShareProvidersForTest();
+    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), WEB)).toEqual({ kind: 'disabled', reason: 'Sign in to share this.' });
   });
   it('an op-ed or inquiry with a provider uses it; without one (guest, not the owner) it says to sign in', () => {
     registerShareProvider('opeds', () => PROVIDER);
@@ -52,11 +60,12 @@ describe('shareActionFor (§2.1)', () => {
   it('another tool page is not known to be open to a signed-out visitor', () => {
     expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), WEB)).toEqual({ kind: 'disabled', reason: 'Only signed-in people can open this page.' });
   });
-  it('the desktop app: the web-app reason everywhere, the More hint for a debate', () => {
+  it('the desktop app: the web-app reason everywhere, Share with Community for a debate', () => {
     registerShareProvider('opeds', () => PROVIDER);
     expect(shareActionFor(place('opeds', 'opeds:s1', '/opeds/s1'), DESKTOP)).toEqual({ kind: 'disabled', reason: 'Public links are made in the web app.' });
     expect(shareActionFor(place('conflicts', 'conflicts:none', '/conflicts'), DESKTOP)).toEqual({ kind: 'disabled', reason: 'Public links are made in the web app.' });
-    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), DESKTOP)).toMatchObject({ kind: 'disabled', reason: expect.stringContaining('Share with Community') });
+    registerPlacePublisher('debate', () => PUBLISHER);
+    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), DESKTOP)).toEqual({ kind: 'publish', publisher: PUBLISHER });
   });
 });
 

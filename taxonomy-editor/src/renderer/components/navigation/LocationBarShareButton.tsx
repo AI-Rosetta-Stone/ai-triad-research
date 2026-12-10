@@ -17,7 +17,7 @@ import type { PlaceInfo } from '../../navigation/types';
 import type { ShareProvider } from '../../navigation/shareProvider';
 import { shareActionFor } from '../../navigation/placeActions';
 import { postNavNotice } from '../../navigation/navNotice';
-import { AddressShareButton, DisabledShareIcon } from './PlaceIcons';
+import { AddressShareButton, DisabledShareIcon, PublishShareButton } from './PlaceIcons';
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback';
 import './LocationBarShareButton.css';
 
@@ -112,6 +112,7 @@ function SharePopover({ popover, provider, error, onConfirm, onCancel, popoverRe
 export function LocationBarShareButton({ place }: { place: PlaceInfo }) {
   const action = shareActionFor(place, { desktop: isElectronMode() });
   if (action.kind === 'provider') return <ShareButtonInner key={place.placeKey} provider={action.provider} />;
+  if (action.kind === 'publish') return <PublishShareButton key={place.placeKey} publisher={action.publisher} />;
   if (action.kind === 'address') return <AddressShareButton key={place.placeKey} place={place} label={action.label} />;
   return <DisabledShareIcon reason={action.reason} />;
 }
