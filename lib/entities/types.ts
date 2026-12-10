@@ -157,6 +157,13 @@ export interface EntityRelation {
   target: string;                 // ent-* | term:<slug> raw token (parsed via parseEntityRef)
 }
 
+/**
+ * Lifecycle of an entity record. `rejected` (t/1776) is a curation decision that keeps the record in entities.json so the
+ * extraction dedupe still sees the name and does not mint it again; it is never matched, linked or counted as a mention
+ * (those read `approved` only). `deprecated` is a merge tombstone (`merged_into` set); a rejection is not a merge.
+ */
+export type EntityStatus = 'proposed' | 'approved' | 'deprecated' | 'rejected';
+
 /** The new entity record (ent-*), stored in entities.json. */
 export interface Entity {
   id: string;                     // ent-NNN
@@ -187,12 +194,17 @@ export interface Entity {
    *  see {@link EntityRelation}. Currently ACCEPTED-BUT-DROPPED by Import-Entity (allowlisted, not
    *  persisted) until the relation-authoring path + DAG validator land (t/3119 fast-follow). */
   relations?: EntityRelation[];
-  status: 'proposed' | 'approved' | 'deprecated';
+  status: EntityStatus;
   /** Set ⇒ this record is a merge tombstone; resolve to the canonical id (Section 7).
    *  INVARIANT (t/4450, CL t/4450#2): set ⇒ `status === 'deprecated'`, and the record carries no vector.
    *  Enforced at the writer (PS Import-Entity); readers still resolve merged_into as defence in depth,
    *  and Get-EntityReport's tombstone-status section flags a record written before the invariant. */
   merged_into?: string;
+  /** Why a `rejected` record was rejected (t/1776, TL ruling t/1775): free text, at most REJECTED_REASON_MAX characters.
+   *  INVARIANT: present (non-blank) if and only if `status === 'rejected'`; see `rejectionIssues` (entityStatus.ts). */
+  rejected_reason?: string;
+  /** The day the record was rejected, 'YYYY-MM-DD'. Present if and only if `status === 'rejected'`. */
+  rejected_at?: string;
   discovered_by?: { usage_id?: string; model?: string };
   confidence?: number;
   created_at: string;
