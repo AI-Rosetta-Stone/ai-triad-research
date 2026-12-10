@@ -23,11 +23,9 @@ export function rejectedLine(m: RejectedMatch): string {
   return `${head} ${/[.!?]$/.test(reason) ? reason : `${reason}.`}`;
 }
 
-/** 'Matched your term "HP-7" (an alias of Protocol 7).' for an alias hit; 'Matched your term "smith".' when the term is spelled differently from the name; null when it is the name. */
+/** 'Matched your term "HP-7" (an alias of Protocol 7).' only for an alias hit; null on a name hit (a different case or spacing included). */
 export function matchedLine(m: RejectedMatch): string | null {
-  const term = `Matched your term “${m.surface}”`;
-  if (m.matched !== m.name) return `${term} (an alias of ${m.name}).`;
-  return m.surface !== m.name ? `${term}.` : null;
+  return m.matched === m.name ? null : `Matched your term “${m.surface}” (an alias of ${m.name}).`;
 }
 
 export const heading = (n: number): string => (n === 1 ? 'A rejected entity has this name' : `${n} rejected entities match this name`);

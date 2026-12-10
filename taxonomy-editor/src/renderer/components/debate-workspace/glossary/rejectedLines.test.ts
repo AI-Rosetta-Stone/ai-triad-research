@@ -22,9 +22,10 @@ describe('rejected match wording', () => {
     expect(rejectedLine(m({ reason: '' }))).toBe('Rejected 9 Dec 2026: No reason was recorded.');
     expect(rejectedLine(m({ rejectedAt: '' }))).toBe('Rejected (date not recorded): a bare surname.');
   });
-  it('the Matched line is omitted when the term is the name, names a different spelling, and says alias for an alias hit', () => {
+  it('the Matched line is omitted on a name hit (even spelled differently, smith vs Smith) and appears, with the alias wording, only for an alias hit', () => {
     expect(matchedLine(m())).toBeNull();
-    expect(matchedLine(m({ surface: 'smith' }))).toBe('Matched your term “smith”.');
+    expect(matchedLine(m({ surface: 'smith' }))).toBeNull();
+    expect(matchedLine(m({ surface: 'smith  ' }))).toBeNull();
     expect(matchedLine(m({ name: 'Protocol 7', surface: 'HP-7', matched: 'HP-7' }))).toBe('Matched your term “HP-7” (an alias of Protocol 7).');
   });
   it('the heading counts for several matches', () => {

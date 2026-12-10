@@ -11,3 +11,4 @@
   .glossary-rejected-actions { flex-direction: column; }
   .glossary-rejected-actions .btn { min-height: 44px; }
 }
+.glossary-rejected > .glossary-link { align-self: flex-start; }
