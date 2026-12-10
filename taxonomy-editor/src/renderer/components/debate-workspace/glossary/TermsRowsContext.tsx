@@ -36,6 +36,15 @@ export function synthesisOf(transcript: readonly { type?: string; metadata?: unk
 
 export function useTermsRows(): TermsRowsState | null { return useContext(Ctx); }
 
+/** t/1809: tells the workspace (which sits above the glossary scope) whether the debate has terms: rows, or a lookup still running. Renders nothing. */
+export function TermsAvailabilityReporter({ onChange }: { onChange: (a: { available: boolean; count: number }) => void }) {
+  const state = useContext(Ctx);
+  const count = state?.rows.length ?? 0;
+  const available = count > 0 || !!state?.looking;
+  useEffect(() => { onChange({ available, count }); }, [available, count, onChange]);
+  return null;
+}
+
 const mentionCache = new Map<string, EntityMention[]>();
 const MENTION_CACHE_MAX = 8;
 

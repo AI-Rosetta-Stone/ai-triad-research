@@ -14,7 +14,6 @@ import { registerViewSwitcher } from './viewSwitcher';
 import { useWhyGrounding } from './whyGrounding';
 import type { ReportState } from './TranscriptOutline';
 import { warnFallback } from './fallbackWarn';
-import { useTermsRows } from './glossary/TermsRowsContext';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 
@@ -30,14 +29,15 @@ function scrollPageToTop(): void {
   else scroller.scrollTop = 0;
 }
 
-export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, storedTier: string) {
+/** What the Terms rows say about the Terms view (t/1809): reported from inside the glossary scope, so null until the scope has measured. */
+export interface TermsAvailability { available: boolean; count: number }
+
+export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, storedTier: string, terms: TermsAvailability | null = null) {
   // The Why state is read once for the outline and the Report.
   const why = useWhyGrounding(synthTop ? activeDebate?.transcript : undefined);
-  // t/1809: the Terms view exists while the debate has terms (rows still being looked up count, so a deep link is not dropped before the scan ends).
-  const termsState = useTermsRows();
-  const termsCount = termsState?.rows.length ?? 0;
-  const termsAvailable = termsCount > 0 || !!termsState?.looking;
-  const { view, setView } = useDebateView(activeDebate?.id ?? '', !!synthTop, termsAvailable);
+  // t/1809: the Terms view exists while the debate has terms. Until the glossary scope has reported (terms is null) a ?view=terms deep link is kept, not dropped.
+  const termsCount = terms?.count ?? 0;
+  const { view, setView } = useDebateView(activeDebate?.id ?? '', !!synthTop, terms ? terms.available : true);
   // A link that names a statement (Show in transcript, an S link, Go to fact checks) switches to the Transcript when the Report is showing (§3).
   useEffect(() => registerViewSwitcher(setView), [setView]);
   // t/1795: the announcement belongs to the view it was made for; Back or Forward to another view leaves it stale, so it is dropped (a live region cleared announces nothing).
@@ -53,5 +53,5 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
     setAnnounced({ view: next, text: next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : next === 'terms' ? `Terms view, ${termsCount} terms` : `${VIEW_LABEL[next]} view, ${statementCount} statements` });
     scrollPageToTop();
   }, [setView, sections, statementCount, termsCount]);
-  return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView, termsAvailable };
+  return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView };
 }

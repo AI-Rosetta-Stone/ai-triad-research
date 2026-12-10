@@ -19,7 +19,7 @@ import {
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
 import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
-import { useDebateViewModel, isHiddenTranscriptType } from './useDebateViewModel';
+import { useDebateViewModel, isHiddenTranscriptType, type TermsAvailability } from './useDebateViewModel';
 import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
 import { ViewTierContext } from './viewTier';
 import { useCanEditDebate } from './useCanEditDebate';
@@ -63,6 +63,7 @@ import { TranscriptOutline } from './TranscriptOutline';
 import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
+import { TermsAvailabilityReporter } from './glossary/TermsRowsContext';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -1081,8 +1082,10 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   }, []);
 
   const synthTop = useSynthesisTop(activeDebate);
+  // t/1809: the Terms rows live inside the glossary scope below; a reporter there tells this level whether the Terms view exists.
+  const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
-  const { view, why, tier, sections, reportState, announcement, selectView } = useDebateViewModel(activeDebate, synthTop, defaultTier);
+  const { view, why, tier, sections, reportState, announcement, selectView } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
@@ -1131,6 +1134,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   );
   return (
     <GlossaryScope debate={activeDebate} community={communityReadOnly}>
+    <TermsAvailabilityReporter onChange={setTermsAvail} />
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
     {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} />}
     <div className="debate-workspace">

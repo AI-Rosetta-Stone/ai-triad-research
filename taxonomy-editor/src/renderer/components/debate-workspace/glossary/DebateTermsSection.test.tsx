@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
-import { TermsRowsProvider, resetTermsCaches } from './TermsRowsContext';
+import { TermsRowsProvider, TermsAvailabilityReporter, resetTermsCaches } from './TermsRowsContext';
 import { DebateTermsSection } from './DebateTermsSection';
 import { GROUP_HELP, GROUP_LABEL } from './termsSection';
 import { TranscriptOutline } from '../TranscriptOutline';
@@ -290,5 +290,28 @@ describe('registry entities the debate mentions (t/1601)', () => {
     rerender(viewWith([E('g-a', 'alpha')]));
     await settle();
     expect(bridge.listEntityRegistry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TermsAvailabilityReporter (t/1809)', () => {
+  it('tells the level above the glossary scope how many terms there are', async () => {
+    const onChange = vi.fn();
+    render(
+      <GlossaryProvider debateId="d1" generated={[E('g-a', 'alpha'), E('g-b', 'beta')]} community={false}>
+        <TermsRowsProvider turnTexts={texts}><TermsAvailabilityReporter onChange={onChange} /></TermsRowsProvider>
+      </GlossaryProvider>,
+    );
+    await settle();
+    expect(onChange).toHaveBeenLastCalledWith({ available: true, count: 2 });
+  });
+  it('reports no terms for a debate with none', async () => {
+    const onChange = vi.fn();
+    render(
+      <GlossaryProvider debateId="d1" generated={[]} community={false}>
+        <TermsRowsProvider turnTexts={texts}><TermsAvailabilityReporter onChange={onChange} /></TermsRowsProvider>
+      </GlossaryProvider>,
+    );
+    await settle();
+    expect(onChange).toHaveBeenLastCalledWith({ available: false, count: 0 });
   });
 });
