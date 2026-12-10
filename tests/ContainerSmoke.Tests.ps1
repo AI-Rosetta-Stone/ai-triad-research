@@ -119,7 +119,8 @@ Describe 'ci.yml test-container: the container smoke step (t/611)' -Tag 'devops'
         $script:Ci | Should -Match ([regex]::Escape('curl -fsS --max-time 5 -o /dev/null "$base/healthz"'))
         # t/1846 (TL p/9#1571): never the fixed host port 443 (it flaked when something else held it); a random loopback port, read back, with the listeners logged on a failed bind.
         $script:Ci | Should -Not -Match '-p 443:443' -Because 'the fixed 443 bind is what flaked'
-        $script:Ci | Should -Match ([regex]::Escape('-p 127.0.0.1::443')) -Because 'the TLS front publishes a random LOOPBACK port, not all interfaces'
+        # Anchored to the REAL run line: a comment that mentions the flag must not satisfy it (Quality p/262#126: -p 0.0.0.0::443, -p ::443 and -p 127.0.0.1:8443:443 all passed an unanchored pin).
+        $script:Ci | Should -Match 'docker run -d --name container-smoke-tls --network container-smoke-net -p 127\.0\.0\.1::443 \\\r?\n' -Because 'the TLS front publishes a random LOOPBACK port, not all interfaces, on the run line itself'
         $script:Ci | Should -Match ([regex]::Escape('base="https://localhost:$port"'))
         $script:Ci | Should -Match ([regex]::Escape("docker port container-smoke-tls 443/tcp"))
         $script:Ci | Should -Match ([regex]::Escape("ss -ltnp | grep ':443'")) -Because 'a failed bind must say who holds :443'
