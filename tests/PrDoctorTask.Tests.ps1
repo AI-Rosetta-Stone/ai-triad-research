@@ -215,3 +215,42 @@ Describe 'pr-doctor-watchdog.ps1 (t/1499)' {
         (Get-Pings $script:S).Count | Should -Be 1
     }
 }
+
+Describe 'pr-doctor.ps1 token stage (t/1831)' {
+    BeforeEach {
+        $script:F = New-Fixture; $script:S = Start-ChatStub
+        # a stub AgentAppToken.psm1 in the fixture repo: Invoke-AsAgentApp sets GH_TOKEN from STUB_TOKEN_VALUE (it may be empty: a mint that returns nothing without throwing)
+        $stub = Join-Path $script:F.Repo 'operations/devops/AgentAppToken.psm1'
+        Set-Content -LiteralPath $stub -Value @'
+function Invoke-AsAgentApp {
+    param([string]$Role, [scriptblock]$ScriptBlock, [string]$Repository)
+    $previous = $env:GH_TOKEN
+    try { $env:GH_TOKEN = $env:STUB_TOKEN_VALUE; & $ScriptBlock } finally { $env:GH_TOKEN = $previous }
+}
+Export-ModuleMember -Function Invoke-AsAgentApp
+'@
+        Invoke-Git $script:F.Repo @('add', '-A'); Invoke-Git $script:F.Repo @('commit', '-q', '-m', 'stub token module'); Invoke-Git $script:F.Repo @('push', '-q', 'origin', 'main'); Invoke-Git $script:F.Repo @('fetch', '-q', 'origin')
+    }
+    AfterEach { Stop-ChatStub $script:S; Remove-Item Env:STUB_TOKEN_VALUE -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a minted token logs "stage app token: minted in N s (the value is never logged)", the value appears nowhere in the log, and node runs' {
+        $secret = 'ghs_TESTONLY0123456789abcdefghijkl'
+        $env:STUB_TOKEN_VALUE = $secret
+        $r = Invoke-Doctor $script:F $script:S 0 'ok'
+        $r.Exit | Should -Be 0 -Because $r.Out
+        $r.Log | Should -Match '(?m)^\S+ stage app token: minted in \d+\.\d s \(the value is never logged\)\r?$'
+        $r.Log | Should -Not -Match 'EMPTY after Invoke-AsAgentApp'
+        $r.Log | Should -Not -Match ([regex]::Escape($secret))
+        $r.Log | Should -Not -Match 'reviewer-App token could not be used'
+        $r.Log | Should -Match 'node exit 0'
+    }
+
+    It 'a mint that returns an EMPTY token without throwing logs a WARN saying node reads as the user, and the run still completes' {
+        $env:STUB_TOKEN_VALUE = ''
+        $r = Invoke-Doctor $script:F $script:S 0 'ok'
+        $r.Exit | Should -Be 0 -Because $r.Out
+        $r.Log | Should -Match 'WARN: the reviewer-App token is EMPTY after Invoke-AsAgentApp \(no error was raised, \d+\.\d s\); node is started without it and reads as the user \(reads=user\), not as the App'
+        $r.Log | Should -Not -Match 'stage app token: minted'
+        $r.Log | Should -Match 'node exit 0'
+    }
+}

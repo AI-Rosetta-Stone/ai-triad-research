@@ -186,6 +186,13 @@ function Invoke-WorktreeCheckout {
     }
     throw ('git checkout --detach origin/main failed (exit {0}): {1}' -f $r.Code, ((@($r.Out) | Select-Object -Last 3) -join ' | '))
 }
+# t/1831: the token stage says what happened. A mint that THROWS is already a WARN with a fallback (below); a mint that returns an EMPTY token without throwing would otherwise make node
+# start without the App token and read as the user (summary 'reads=user') with nothing in this log saying why. The value is never logged.
+function Get-AppTokenStage {
+    param([string]$Token, [double]$Seconds)
+    if ([string]::IsNullOrEmpty($Token)) { return ('WARN: the reviewer-App token is EMPTY after Invoke-AsAgentApp (no error was raised, {0:N1} s); node is started without it and reads as the user (reads=user), not as the App' -f $Seconds) }
+    return ('stage app token: minted in {0:N1} s (the value is never logged)' -f $Seconds)
+}
 function Format-Body([string]$head, [string]$text) { $nl = [Environment]::NewLine; $fence = '`' * 3; return $head + $nl + $nl + $fence + 'text' + $nl + $text + $nl + $fence }
 function Get-Hash([string]$t) { [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($t))).Replace('-', '').Substring(0, 16).ToLowerInvariant() }
 function Send-Ping([string]$body) {
@@ -243,7 +250,9 @@ try {
             $mod = Join-Path $wt 'operations\devops\AgentAppToken.psm1'
             if (-not (Test-Path -LiteralPath $mod)) { throw "AgentAppToken.psm1 not found in the worktree" }
             Import-Module $mod -Force
+            $tokenClock = [Diagnostics.Stopwatch]::StartNew()
             $res = Invoke-AsAgentApp -Role reviewer -ScriptBlock {
+                Log (Get-AppTokenStage -Token $env:GH_TOKEN -Seconds $tokenClock.Elapsed.TotalSeconds)
                 # GH_TOKEN is the App token inside this block. Copy it for node's reads and comments, then CLEAR it so the user's gh calls
                 # (rerun) does not carry the App token. The value is never logged.
                 $ran.node = $true

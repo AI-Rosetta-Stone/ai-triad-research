@@ -383,3 +383,39 @@ test('t/1495 (Quality p/262#78): a fine-grained token has the REAL shape github_
   assert.ok(!w.includes(second.slice(0, 12)), 'the second part of the token leaked');
   assert.match(w, /stderr: gh: bad credential \[redacted\] \(HTTP 401\)/);
 });
+
+// ---- t/1831 (Lead p/233#955): the open-PR LIST call names its stage and its cause ----
+
+const listFail = (props, message = 'Command failed: gh api --paginate --slurp repos/o/r/pulls?state=open&per_page=100') => () => { throw Object.assign(new Error(message), props); };
+
+test('t/1831: a failed list call says "list open PRs:", the first stderr line, the exit code, and keeps the original error as .cause (the 13:40Z case had only "Command failed: gh api ...")', () => {
+  const boom = Object.assign(new Error('Command failed: gh api --paginate --slurp repos/o/r/pulls?state=open&per_page=100'), { stderr: 'gh: HTTP 401: Bad credentials (https://api.github.com/repos/o/r/pulls)\n', status: 1 });
+  let err;
+  try { listOpenPrs('o/r', { gh: () => { throw boom; } }); } catch (e) { err = e; }
+  assert.ok(err, 'it throws');
+  assert.match(err.message, /^list open PRs: Command failed: gh api --paginate --slurp repos\/o\/r\/pulls\?state=open&per_page=100 \| stderr: gh: HTTP 401: Bad credentials/);
+  assert.match(err.message, /exit 1$/);
+  assert.equal(err.cause, boom);
+  assert.ok(!err.message.includes('\n'), 'one line');
+});
+
+test('t/1831: a rate-limit failure carries its text and a kill carries its signal; a token in the stderr never reaches the message', () => {
+  const rate = (() => { try { listOpenPrs('o/r', { gh: listFail({ stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)\nx-ratelimit-remaining: 0\n', status: 1 }) }); } catch (e) { return e.message; } })();
+  assert.match(rate, /^list open PRs: .*stderr: gh: API rate limit exceeded .*\(HTTP 403\)/);
+  assert.match(rate, /also: x-ratelimit-remaining: 0/);
+  const killed = (() => { try { listOpenPrs('o/r', { gh: listFail({ code: 'ETIMEDOUT', signal: 'SIGKILL' }) }); } catch (e) { return e.message; } })();
+  assert.match(killed, /^list open PRs: .*code ETIMEDOUT, signal SIGKILL/);
+  const secret = 'ghs_' + 'A1b2C3d4E5f6G7h8I9j0K1l2M3n4';
+  const leaked = (() => { try { listOpenPrs('o/r', { gh: listFail({ stderr: 'gh: bad credentials: Authorization: Bearer ' + secret + '\nHTTP 401\n', status: 1 }) }); } catch (e) { return e.message; } })();
+  assert.ok(!leaked.includes(secret), 'the token is redacted');
+  assert.match(leaked, /\[redacted\]/);
+});
+
+test('t/1831: sweepFacts lets the named list failure through (no PR is read, the budget is never asked), and a good list is unchanged', async () => {
+  let asked = 0;
+  await assert.rejects(() => sweepFacts(REPO, { gh: listFail({ stderr: 'gh: HTTP 502\n', status: 1 }), budget: async () => { asked += 1; } }), /^Error: list open PRs: Command failed:.*stderr: gh: HTTP 502/);
+  assert.equal(asked, 0);
+  const fx = load('pr-6196-approved-green-dropped-from-queue');
+  const ok = listOpenPrs(REPO, { gh: stubGh([fx]).gh });
+  assert.deepEqual(ok.prs.map((p) => p.number), [fx.meta.pr]);
+});
