@@ -725,7 +725,7 @@ async function computeGapTrigger(
   return { triggerType: null, focusNodes: undefined };
 }
 
-async function executeGapInjection(
+export async function executeGapInjection(
   gapDebate: DebateSession, triggerType: 'scheduled' | 'responsive',
   focusNodes: { id: string; label: string; description: string }[] | undefined,
   currentRound: number, get: _Get, set: _Set, addTranscriptEntry: _AddEntry, activeDebate: DebateSession,
