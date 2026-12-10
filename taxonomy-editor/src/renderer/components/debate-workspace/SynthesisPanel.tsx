@@ -20,6 +20,7 @@ import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
 import { scrollWithin } from '../../utils/scrollWithin';
+import { usePreferencesStore } from '../../store/preferencesStore';
 import { whenEntryMounted } from './viewSwitcher';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
@@ -52,11 +53,13 @@ const DebateTopicContext = createContext<((topic: string) => void) | null>(null)
 interface DrewOnApi { transcript: readonly TranscriptEntry[]; open: (entryId: string, opener: HTMLElement) => void }
 const DrewOnContext = createContext<DrewOnApi | null>(null);
 
-/** The link on a dispute position or Strongest argument; hidden when there is no statement to open (nothing implied). */
+/** The link on a dispute position or Strongest argument; hidden when there is no statement to open (nothing implied), and in the Simple view (t/1806: Advanced only; it
+ *  renders nothing, so no gap is left). */
 function DrewOnLink({ entryId, camp, statementLabel }: { entryId: string; camp: string; statementLabel?: string }) {
   const api = useContext(DrewOnContext);
+  const advanced = usePreferencesStore(st => st.viewMode) === 'advanced';
   const refs = api ? refsForStatement(api.transcript, entryId) : null;
-  if (!api || !refs) return null;
+  if (!advanced || !api || !refs) return null;
   return (
     <button type="button" className="syn-link-chip syn-drew-link" aria-haspopup="dialog" aria-label={drewOnLinkLabel(camp, statementLabel)}
       onClick={e => api.open(entryId, e.currentTarget)}>
