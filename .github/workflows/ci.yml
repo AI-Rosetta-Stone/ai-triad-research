@@ -2997,7 +2997,7 @@ jobs:
           # cookie Secure (taxonomy-editor/src/server/routes/anonSessionCreated.ts), and .NET never sends a
           # Secure cookie over plain http, so the smoke's own session helpers would see only the Sign-In
           # interstitial (first run, 45623244435). Caddy terminates TLS with its internal CA, which the
-          # runner trusts, so the smoke runs unmodified against https://localhost.
+          # runner trusts, so the smoke runs unmodified against https://localhost:<random loopback port> (t/1846).
           docker network create container-smoke-net
           docker run -d --name container-smoke --network container-smoke-net \
             -e NODE_ENV=production \
@@ -3020,9 +3020,21 @@ jobs:
           # docker-network address is; it never reads X-Forwarded-Proto (the Secure flag follows NODE_ENV).
           printf 'https://localhost {\n\ttls internal\n\treverse_proxy container-smoke:7863 {\n\t\theader_up X-Forwarded-Proto https\n\t}\n}\n' > "$RUNNER_TEMP/Caddyfile"
           # caddy 2.11.9-alpine (Docker Hub library/caddy), pinned by its multi-arch index digest.
-          docker run -d --name container-smoke-tls --network container-smoke-net -p 443:443 \
+          # t/1846 (TL p/9#1571): the host side is a RANDOM loopback port (-p 127.0.0.1::443), never the fixed 443 that something else on the runner
+          # sometimes already held (a flaky 'port is already allocated'). Caddy still listens on 443 inside its container; the smoke reaches it as
+          # https://localhost:$port (Caddy matches the Host header's name and ignores its port, and the certificate is for localhost).
+          if ! docker run -d --name container-smoke-tls --network container-smoke-net -p 127.0.0.1::443 \
             -v "$RUNNER_TEMP/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+            caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0; then
+            echo "::error::container-smoke: the Caddy TLS container did not start (a failed bind?). Listeners on :443 on this runner:"
+            ss -ltnp | grep ':443' || echo "(nothing is listening on :443)"
+            docker ps -a --filter name=container-smoke --format '{{.Names}} {{.Status}} {{.Ports}}' || true
+            exit 1
+          fi
+          port=$(docker port container-smoke-tls 443/tcp 2>/dev/null | head -n 1 | sed 's/.*://' || true)
+          case "$port" in ''|*[!0-9]*) echo "::error::container-smoke: could not read the published port of container-smoke-tls ('$port')"; ss -ltnp | grep ':443' || true; docker ps -a --filter name=container-smoke --format '{{.Names}} {{.Status}} {{.Ports}}' || true; exit 1;; esac
+          base="https://localhost:$port"
+          echo "container-smoke TLS front: $base (container port 443)"
           # Caddy's local CA goes into THIS runner's trust store only (an ephemeral VM, this job), so the smoke's
           # own helpers verify TLS normally. Never bypass certificate checks (a pin test in
           # tests/ContainerSmoke.Tests.ps1 fails on any such flag in this workflow).
@@ -3041,17 +3053,17 @@ jobs:
           start=$(date +%s)
           ready=""
           for i in $(seq 1 45); do
-            if curl -fsS --max-time 5 -o /dev/null https://localhost/healthz; then ready=1; break; fi
+            if curl -fsS --max-time 5 -o /dev/null "$base/healthz"; then ready=1; break; fi
             sleep 2
           done
           if [ -z "$ready" ]; then
-            echo "::error::container-smoke: https://localhost/healthz was not ready within ~90 s; not running the smoke."
+            echo "::error::container-smoke: $base/healthz was not ready within ~90 s; not running the smoke."
             dump_logs
             exit 1
           fi
           echo "container ready over TLS after $(( $(date +%s) - start ))s"
           rc=0
-          pwsh -NoProfile -NonInteractive -File operations/devops/Invoke-ContainerSmoke.ps1 -BaseUrl https://localhost -HealthMaxAttempts 3 || rc=$?
+          pwsh -NoProfile -NonInteractive -File operations/devops/Invoke-ContainerSmoke.ps1 -BaseUrl "$base" -HealthMaxAttempts 3 || rc=$?
           echo "container smoke wall time: $(( $(date +%s) - start ))s" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$rc" -eq 0 ] || dump_logs
           exit "$rc"
