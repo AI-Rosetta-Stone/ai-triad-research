@@ -13,7 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
-    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout'
+    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout'
     function script:Get-Functions {
         param([string]$Name)
         $t = $null; $e = $null
@@ -27,14 +27,14 @@ BeforeAll {
         $h
     }
     function script:Log([string]$m) { $script:Logged.Add($m) }
-    function script:Reset-Stage { $script:Logged = [System.Collections.Generic.List[string]]::new(); $script:GitStageTimeoutSeconds = 120; $script:PreNodeBudgetSeconds = 180; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew() }
+    function script:Reset-Stage { $script:Logged = [System.Collections.Generic.List[string]]::new(); $script:GitStageTimeoutSeconds = 120; $script:PreNodeBudgetSeconds = 180; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new() }
     # A unique sleep length per test, so the leftover-process check cannot match anything else.
     function script:Test-Orphan([string]$Needle) {
         if ($IsWindows) { return [bool](Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -and $_.CommandLine -match [regex]::Escape($Needle) -and $_.CommandLine -notmatch 'Get-CimInstance' }) }
         $o = & pgrep -f ('sleep ' + $Needle) 2>$null
         return [bool]$o
     }
-    function script:Wait-NoOrphan([string]$Needle) { for ($i = 0; $i -lt 10; $i++) { if (-not (Test-Orphan $Needle)) { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
+    function script:Wait-NoOrphan([string]$Needle) { for ($i = 0; $i -lt 40; $i++) { if (-not (Test-Orphan $Needle)) { return $true }; Start-Sleep -Milliseconds 500 }; return $false }
     $script:Timed = { param($d, $a) [pscustomobject]@{ Out = @('slow'); Code = 124; TimedOut = $true } }
 }
 
@@ -156,6 +156,114 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         $script:N | Should -Be 2 -Because 'it stopped at the status call, before the diff and the forced checkout'
     }
 
+    It 'Assert-WorktreeIsOwnTopLevel (the t/1396 guard) accepts a worktree that is its own top level and refuses everything else: another top level, nothing, an error' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) 'a-worktree'
+        { Assert-WorktreeIsOwnTopLevel -Dir $d -Runner { param($x, $a) [pscustomobject]@{ Out = @(($d -replace '\\', '/')); Code = 0 } } } | Should -Not -Throw
+        { Assert-WorktreeIsOwnTopLevel -Dir $d -Runner { param($x, $a) [pscustomobject]@{ Out = @((Join-Path ([IO.Path]::GetTempPath()) 'the-repo-above')); Code = 0 } } } | Should -Throw '*is not a worktree (git says its top level is*the-repo-above*refusing to run git there*'
+        { Assert-WorktreeIsOwnTopLevel -Dir $d -Runner { param($x, $a) [pscustomobject]@{ Out = @(); Code = 0 } } } | Should -Throw '*is not a worktree*'
+        { Assert-WorktreeIsOwnTopLevel -Dir $d -Runner { param($x, $a) [pscustomobject]@{ Out = @($d); Code = 128 } } } | Should -Throw '*is not a worktree*'
+    }
+
+    It 'the guard asks git for rev-parse --show-toplevel and reads only the FIRST output line (stdout comes first; a trailing stderr warning is not part of the path)' {
+        $script:Seen = $null
+        $d = Join-Path ([IO.Path]::GetTempPath()) 'a-worktree'
+        { Assert-WorktreeIsOwnTopLevel -Dir $d -Runner { param($x, $a) $script:Seen = $a -join ' '; [pscustomobject]@{ Out = @($d, 'warning: something on stderr'); Code = 0 } } } | Should -Not -Throw
+        $script:Seen | Should -Be 'rev-parse --show-toplevel'
+    }
+
+    It 'REAL git: a real worktree passes the guard; a plain folder inside another repo is refused (the t/1396 case: git would walk up to the repo above)' {
+        $b = Join-Path ([IO.Path]::GetTempPath()) ('t1772-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $b | Out-Null
+        try {
+            & git -C $b init -q 2>&1 | Out-Null
+            $sub = Join-Path $b 'plain'; New-Item -ItemType Directory -Path $sub | Out-Null
+            { Assert-WorktreeIsOwnTopLevel -Dir $b } | Should -Not -Throw
+            ($script:Logged -join "`n") | Should -Match '^stage guard: exit 0 in \d+\.\d s$' -Because 'the default runner is the bounded call named guard'
+            { Assert-WorktreeIsOwnTopLevel -Dir $sub } | Should -Throw '*is not a worktree*'
+        } finally { Remove-Item $b -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'a guard call that STALLS stops the run naming the guard, with the stage list and a process snapshot in the log (a stub git whose first call sleeps past the limit)' {
+        $script:GitStageTimeoutSeconds = 2
+        $d = [IO.Path]::GetTempPath()   # an existing directory: git must start and then hang, not fail at once
+        { Assert-WorktreeIsOwnTopLevel -Dir $d -Runner { param($x, $a) Invoke-GitBounded -Dir $x -GitArgs @('-c', 'alias.hang=!sleep 41.51 #', 'hang') -Stage 'guard' } } | Should -Throw '*ERROR: the t/1396 guard (git rev-parse --show-toplevel) timed out*stages so far: guard * s (timed out)*'
+        ($script:Logged -join "`n") | Should -Match 'snapshot: processes .*pwsh=\d+'
+        Wait-NoOrphan '41.51' | Should -BeTrue
+    }
+
+    It 'a budget spent by an EARLIER stage is blamed on it: the message lists the earlier stage durations and says the later stage was not started' {
+        $script:StageTimes.Add('guard 201 s (timed out)')
+        $script:PreNodeBudgetSeconds = 0
+        $r = Invoke-GitBounded -Dir '.' -GitArgs @('--version') -Stage 'git fetch'
+        $r.NotStarted | Should -BeTrue
+        { Assert-NotTimedOut $r 'git fetch' } | Should -Throw '*ERROR: git fetch was not started: the 0 s pre-node budget was already used up by the earlier stages (guard 201 s (timed out); git fetch not started)*'
+    }
+
+    It 'every bounded call is added to the stage list: a finished one as seconds, a killed one as timed out, a refused one as not started' {
+        $null = Invoke-BoundedProcess -File 'git' -ArgumentList @('--version') -TimeoutSeconds 30 -Stage 'git version'
+        $null = Invoke-BoundedProcess -File 'git' -ArgumentList @('-c', 'alias.hang=!sleep 41.52 #', 'hang') -TimeoutSeconds 2 -Stage 'git hang'
+        $script:PreNodeBudgetSeconds = 0
+        $null = Invoke-GitBounded -Dir '.' -GitArgs @('--version') -Stage 'git later'
+        ($script:StageTimes -join '; ') | Should -Match '^git version \d+ s; git hang \d+ s \(timed out\); git later not started$'
+        Wait-NoOrphan '41.52' | Should -BeTrue
+    }
+
+    It 'Get-StallSnapshot: counts by name, the git processes OLDEST FIRST (id, start time, CPU seconds), "?" where a value cannot be read, a cap, and no command line or token' {
+        function New-Proc($name, $id, $start, $cpu) {
+            $o = [pscustomobject]@{ ProcessName = $name; Id = $id; CPU = $cpu; CommandLine = 'git -c http.extraheader=Authorization: Bearer ghp_SECRETSECRETSECRETSECRET1234 fetch' }
+            $body = if ($start -is [string]) { [scriptblock]::Create("throw 'access denied'") } else { [scriptblock]::Create("[datetime]::Parse('" + $start.ToString('o') + "', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)") }
+            Add-Member -InputObject $o -MemberType ScriptProperty -Name StartTime -Value $body -Force
+            $o
+        }
+        $t = [datetime]::SpecifyKind([datetime]'2026-12-10T01:00:00', [DateTimeKind]::Utc)
+        $procs = @(
+            (New-Proc 'git' 300 $t.AddMinutes(5) 1.25), (New-Proc 'git' 100 $t 0.5), (New-Proc 'git' 200 'denied' $null),
+            (New-Proc 'node' 1 $t 2.0), (New-Proc 'node' 2 $t 3.0), (New-Proc 'pwsh' 3 $t 1.0))
+        $snap = Get-StallSnapshot -MaxGit 1000 -Source { $procs }.GetNewClosure()
+        $snap | Should -Match '^snapshot: processes git=3 node=2 pwsh=1; git: '
+        $snap | Should -Match 'git: id 100 started 01:00:00Z cpu 0[.,]5 s \| id 300 started 01:05:00Z cpu 1[.,]2\d? s \| id 200 started \? cpu \? s$'
+        $snap | Should -Not -Match 'Authorization|Bearer|ghp_|extraheader|fetch'
+        ($snap -split "`n").Count | Should -Be 1
+        (Get-StallSnapshot -MaxGit 1 -Source { $procs }.GetNewClosure()) | Should -Match 'git: id 100 started 01:00:00Z cpu 0[.,]5 s$'
+        (Get-StallSnapshot -Source { @() }) | Should -Be 'snapshot: processes none seen; no git process running'
+        (Get-StallSnapshot -Source { throw 'boom' }) | Should -Be 'snapshot: unavailable (boom)'
+    }
+
+    It 'Get-StallSnapshot on the live process list names this very pwsh and never throws' {
+        $snap = Get-StallSnapshot
+        $snap | Should -Match '^snapshot: processes .*pwsh=\d+'
+        $snap | Should -Not -Match 'Authorization|Bearer|ghp_'
+    }
+
+    It 'every git call BEFORE the work is bounded: between the start and the checkout no raw "& git" call is left (guard, worktree add, status, fetch)' {
+        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
+        $i = $text.IndexOf("Log '--- start'")
+        if ($i -lt 0) { $i = $text.IndexOf("Log ('--- start'") }
+        if ($i -lt 0) { $i = $text.IndexOf('try {', $text.IndexOf('Invoke-WorktreeCheckout $wt') - 3000) }
+        $j = $text.IndexOf('Invoke-WorktreeCheckout $wt')
+        $i | Should -BeGreaterThan 0
+        $j | Should -BeGreaterThan $i
+        $slice = $text.Substring($i, $j - $i)
+        $slice | Should -Not -Match '(?m)^\s*(\$\w+ = )?\(?& git '
+        $slice | Should -Not -Match '& git -C'
+        $slice | Should -Match 'Assert-WorktreeIsOwnTopLevel \$wt'
+    }
+
+    It 'a timed-out worktree add or dirty-check status stops the run: each bounded call is followed by its Assert-NotTimedOut' {
+        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
+        $worktreeAdd = $text -match '-Stage ''worktree add'''
+        $status = $text -match '-Stage ''status'''
+        if ($worktreeAdd) { $text | Should -Match '-Stage ''worktree add''\r?\n\s+@\(\$wa\.Out\)[^\r\n]*\r?\n\s+Assert-NotTimedOut \$wa ''git worktree add''' }
+        if ($status) { $text | Should -Match 'Assert-NotTimedOut \$sr ''git status --porcelain'''; $text | Should -Match '\$dirty = Get-WorktreeDirtyText \$wt' }
+        ($worktreeAdd -or $status) | Should -BeTrue -Because 'every copy has at least one of the two pre-fetch calls besides the guard'
+    }
+
+    It 'the call site runs the guard through the bounded function' {
+        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
+        $text | Should -Match 'if \(Test-Path \$wt\) \{ Assert-WorktreeIsOwnTopLevel \$wt \}'
+        $text | Should -Not -Match 'rev-parse --show-toplevel 2>\$null'
+    }
+
     It 'a call site logs the pre-node total once the checkout is done' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
         $text | Should -Match "Invoke-WorktreeCheckout \`$wt\r?\n\s+Log \('stage pre-node: done \{0:N1\} s after the wrapper started' -f \`$script:PreNodeClock\.Elapsed\.TotalSeconds\)"
@@ -200,6 +308,7 @@ Describe 'the doctor wrapper: node runs under a HARD cap, and the budgets fit th
         $script:DocText | Should -Not -Match '& node @a'
         $script:DocText | Should -Match "Invoke-BoundedProcess -File 'node' -ArgumentList \`$a -TimeoutSeconds \`$script:NodeHardLimitSeconds -Stage 'node'"
         $script:DocText | Should -Match "if \(\`$r\.TimedOut\) \{ Log \('ERROR: node ran past its hard limit of \{0\} s and was killed with its child processes"
+        $script:DocText | Should -Match 'node ran past its hard limit[^\n]*\); Log \(Get-StallSnapshot\) \}'   # the kill logs the process snapshot (t/1772)
         $script:DocText | Should -Match "Get-ValidSeconds 'node hard limit' \`$script:NodeHardLimitSeconds 60 1100"
     }
 
@@ -215,5 +324,66 @@ Describe 'the doctor wrapper: node runs under a HARD cap, and the budgets fit th
         $ok.TimedOut | Should -BeFalse
         $ok.Code | Should -Be 4
         ($ok.Out -join ' ') | Should -Match 'done'
+    }
+}
+
+Describe 'the dirty check before the fetch (stuck-pr-ping, worktree-sweep): a dirty tree is never re-detached over (Quality p/262#91)' -ForEach 'stuck-pr-ping', 'worktree-sweep' {
+    BeforeAll {
+        $script:CurDirty = $_
+        . ([scriptblock]::Create((Get-Functions $_)['Assert-NotTimedOut']))
+        . ([scriptblock]::Create((Get-Functions $_)['Get-StallSnapshot']))
+        . ([scriptblock]::Create((Get-Functions $_)['Invoke-BoundedProcess']))
+        . ([scriptblock]::Create((Get-Functions $_)['Invoke-GitBounded']))
+        $t = $null; $e = $null
+        $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$_.ps1"), [ref]$t, [ref]$e)
+        $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-WorktreeDirtyText' }, $true)
+        if (-not $f) { throw "$_.ps1 has no Get-WorktreeDirtyText" }
+        . ([scriptblock]::Create($f.Extent.Text))
+    }
+    BeforeEach { Reset-Stage; Push-Location ([IO.Path]::GetTempPath()) }
+    AfterEach { Pop-Location }
+
+    It 'returns git''s porcelain text for a dirty tree and an empty string for a clean one; asks git for status --porcelain' {
+        $script:Seen = $null
+        $dirty = Get-WorktreeDirtyText -Dir 'x' -Runner { param($d, $a) $script:Seen = $a -join ' '; [pscustomobject]@{ Out = @(' M tests/x.ps1', '?? notes.txt'); Code = 0 } }
+        $dirty | Should -Be (' M tests/x.ps1' + [Environment]::NewLine + '?? notes.txt').Trim()
+        $script:Seen | Should -Be 'status --porcelain'
+        Get-WorktreeDirtyText -Dir 'x' -Runner { param($d, $a) [pscustomobject]@{ Out = @(); Code = 0 } } | Should -Be ''
+        Get-WorktreeDirtyText -Dir 'x' -Runner { param($d, $a) [pscustomobject]@{ Out = @('', '  '); Code = 0 } } | Should -Be ''
+    }
+
+    It 'a timed-out status read stops the run naming the status read' {
+        { Get-WorktreeDirtyText -Dir 'x' -Runner { param($d, $a) [pscustomobject]@{ Out = @('slow'); Code = 124; TimedOut = $true } } } | Should -Throw '*ERROR: git status --porcelain timed out*'
+    }
+
+    It 'REAL git: an untracked file makes the tree dirty, a clean repo is empty' {
+        $b = Join-Path ([IO.Path]::GetTempPath()) ('t1772d-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $b | Out-Null
+        try {
+            & git -C $b init -q 2>&1 | Out-Null
+            Get-WorktreeDirtyText -Dir $b | Should -Be ''
+            [IO.File]::WriteAllText((Join-Path $b 'notes.txt'), 'mine')
+            Get-WorktreeDirtyText -Dir $b | Should -Match '^\?\? notes\.txt$'
+        } finally { Remove-Item $b -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'the call site uses the result: a non-empty dirty text throws "has local changes; not re-detaching over them" and nothing else sets or clears it' {
+        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:CurDirty).ps1")
+        $text | Should -Match '\$dirty = Get-WorktreeDirtyText \$wt\r?\n\s+if \(\$dirty\) \{ throw "[^"\r\n]*has local changes; not re-detaching over them: \$dirty" \}'
+        ([regex]::Matches($text, '\$dirty = ')).Count | Should -Be 1
+    }
+}
+
+Describe 'Get-StallSnapshot default cap (Quality p/262#91)' {
+    BeforeAll { . ([scriptblock]::Create((Get-Functions 'pr-doctor')['Get-StallSnapshot'])) }
+    It 'lists at most 12 git processes by default (13 rows: the newest is cut) and honours an explicit cap' {
+        $t = [datetime]::SpecifyKind([datetime]'2026-12-10T01:00:00', [DateTimeKind]::Utc)
+        $rows = 1..13 | ForEach-Object { $o = [pscustomobject]@{ ProcessName = 'git'; Id = 1000 + $_; CPU = 1.0 }; Add-Member -InputObject $o -MemberType ScriptProperty -Name StartTime -Value ([scriptblock]::Create("[datetime]::Parse('" + $t.AddMinutes($_).ToString('o') + "', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)")) -Force; $o }
+        $snap = Get-StallSnapshot -Source { $rows }.GetNewClosure()
+        ([regex]::Matches($snap, 'id \d+ started')).Count | Should -Be 12
+        $snap | Should -Match 'id 1001 started'
+        $snap | Should -Match 'id 1012 started'
+        $snap | Should -Not -Match 'id 1013 started'
+        ([regex]::Matches((Get-StallSnapshot -MaxGit 13 -Source { $rows }.GetNewClosure()), 'id \d+ started')).Count | Should -Be 13
     }
 }
