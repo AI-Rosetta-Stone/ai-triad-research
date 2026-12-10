@@ -237,8 +237,7 @@ function DetailHeader({ nodeId, node, pov, policy, onClose }: { nodeId: string; 
 }
 
 /** The tab bar and the active tab's content for a node that was found. */
-function NodeDetailBody({ nodeId, node, edges }: { nodeId: string; node: TaxRefNode; edges?: TaxRefEdge[] }) {
-  const [tab, setTab] = useState<TabId>('content');
+function NodeDetailBody({ nodeId, node, edges, tab, setTab }: { nodeId: string; node: TaxRefNode; edges?: TaxRefEdge[]; tab: TabId; setTab: (t: TabId) => void }) {
   const interps = node.interpretations;
   return (
     <>
@@ -264,6 +263,8 @@ function NodeDetailBody({ nodeId, node, edges }: { nodeId: string; node: TaxRefN
 }
 
 export function TaxonomyRefDetail({ nodeId, node, pov, onClose, edges, policy, policyReferencingNodes }: Props) {
+  // The tab lives here, not in NodeDetailBody: it survives a pass through the not-found or policy view, as it did before the split (t/1573, Quality p/57#720).
+  const [tab, setTab] = useState<TabId>('content');
   return (
     <div className="taxref-detail">
       <DetailHeader nodeId={nodeId} node={node} pov={pov} policy={policy} onClose={onClose} />
@@ -275,7 +276,7 @@ export function TaxonomyRefDetail({ nodeId, node, pov, onClose, edges, policy, p
           Node not found in loaded Perspective files. (Taxonomy may not be loaded yet, or this id belongs to a non-Perspective registry.)
         </div>
       ) : (
-        <NodeDetailBody nodeId={nodeId} node={node} edges={edges} />
+        <NodeDetailBody nodeId={nodeId} node={node} edges={edges} tab={tab} setTab={setTab} />
       )}
     </div>
   );

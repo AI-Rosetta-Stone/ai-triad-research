@@ -240,3 +240,25 @@ describe('the Content tab', () => {
     expect(screen.queryByText('Description')).toBeNull();
   });
 });
+
+describe('the selected tab (t/1573, Quality p/57#720)', () => {
+  const NODE: TaxRefNode = { id: 'acc-beliefs-001', label: 'L', description: 'D', debate_refs: ['d-1'] } as TaxRefNode;
+  const props = { nodeId: 'acc-beliefs-001', pov: 'accelerationist', onClose: vi.fn() };
+
+  it('survives a pass through the not-found view (the state lives in TaxonomyRefDetail, not the node body)', () => {
+    const { rerender } = render(<TaxonomyRefDetail {...props} node={NODE} />);
+    fireEvent.click(tab('Related'));
+    expect(tab('Related').className).toContain('node-detail-tab-active');
+    rerender(<TaxonomyRefDetail {...props} node={undefined} />);
+    expect(screen.getByText(/Node not found/)).toBeInTheDocument();
+    rerender(<TaxonomyRefDetail {...props} node={NODE} />);
+    expect(tab('Related').className).toContain('node-detail-tab-active');
+  });
+
+  it('is kept when the node changes to another found node', () => {
+    const { rerender } = render(<TaxonomyRefDetail {...props} node={NODE} />);
+    fireEvent.click(tab('Related'));
+    rerender(<TaxonomyRefDetail {...props} nodeId="acc-beliefs-002" node={{ ...NODE, id: 'acc-beliefs-002' }} />);
+    expect(tab('Related').className).toContain('node-detail-tab-active');
+  });
+});
