@@ -16,6 +16,9 @@ import { AliasField, ChoiceRadios, DefinitionPanel, PreviewCard } from './Editor
 import { LinkPicker } from './LinkPicker';
 import { useLinkEditor } from './useLinkEditor';
 import { AlsoAddPanel, RefusalList } from './AlsoAddPanel';
+import { RejectedWarning } from './RejectedWarning';
+import { useRejectedCheck } from './useRejectedCheck';
+import type { RejectedMatch } from '../../../../../../lib/linkTargets/rejectedMatches';
 import { useTermDraft, useTermSave } from './useTermEditor';
 import '../../shared/DialogOverlay.css';
 import './glossary.css';
@@ -106,13 +109,29 @@ function EditorTail(p: {
 }
 
 /** Outside the scrolling body, so it never covers the preview (Design t/1532#6). */
-function EditorFooter({ disabled, saving, onCancel, onSave }: { disabled: boolean; saving: boolean; onCancel: () => void; onSave: () => void }) {
+function EditorFooter({ disabled, saving, saveRef, onCancel, onSave }: { disabled: boolean; saving: boolean; saveRef: RefObject<HTMLButtonElement | null>; onCancel: () => void; onSave: () => void }) {
   return (
     <div className="dialog-actions glossary-footer">
       <button type="button" className="btn" onClick={onCancel}>Cancel</button>
-      <button type="button" className="btn btn-primary" disabled={disabled} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</button>
+      <button type="button" ref={saveRef} className="btn btn-primary" disabled={disabled} onClick={onSave}>{saving ? 'Saving…' : 'Save'}</button>
     </div>
   );
+}
+
+const inertWhen = (on: boolean): true | undefined => (on ? true : undefined);
+
+/** The Save button's state: busy while it saves or checks the rejected names. */
+const footerFlags = (o: { canEdit: boolean; problem: unknown; saving: boolean; checking: boolean; forbidden: boolean }) => ({
+  busy: o.saving || o.checking, disabled: !o.canEdit || !!o.problem || o.saving || o.checking || o.forbidden,
+});
+
+/** The footer, or (t/1783) the rejected-name warning step in its place. */
+function EditorBottom(p: {
+  rejected: RejectedMatch[] | null; back: () => void; addAnyway: () => void; flags: { busy: boolean; disabled: boolean };
+  saveRef: RefObject<HTMLButtonElement | null>; onCancel: () => void; onSave: () => void;
+}) {
+  if (p.rejected) return <RejectedWarning matches={p.rejected} onBack={p.back} onAddAnyway={p.addAnyway} />;
+  return <EditorFooter disabled={p.flags.disabled} saving={p.flags.busy} saveRef={p.saveRef} onCancel={p.onCancel} onSave={p.onSave} />;
 }
 
 export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, onDone }: Props) {
@@ -125,7 +144,13 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
   const le = useLinkEditor({ bridge, glossary, form, setForm, existing });
   const choose = (c: EditorForm['choice']) => { le.choseByHand.current = true; setForm(f => ({ ...f, choice: c })); };
 
-  const requestClose = useCallback(() => { if (isDirty(form, initial)) setConfirm('discard'); else onClose(); }, [form, initial, onClose]);
+  // t/1783: 'Also add' an entity whose name matches a REJECTED one shows a warning step (matches) in place of the footer; Esc and 'Back to the editor' return to the form.
+  const { rejected, checking, saveRef, check, back } = useRejectedCheck(bridge, form);
+  const requestClose = useCallback(() => {
+    if (rejected) back();
+    else if (isDirty(form, initial)) setConfirm('discard');
+    else onClose();
+  }, [form, initial, onClose, rejected, back]);
   const { dialogRef, titleId } = useDialog({ onCancel: requestClose, initialFocusRef: termRef, closeOnEscape: confirm === null });
 
   const turns = useMemo(() => turnsMentioning(turnTexts, form.term, form.aliases), [turnTexts, form.term, form.aliases]);
@@ -135,6 +160,8 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
   const { saving, failure, setFailure, save, hide, revert, refusals } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
 
   const canEdit = !!glossary && !!bridge;
+  /** Save, first checking an entity add against the rejected names (a warning, never a block: a failed check saves anyway, with a WARN). */
+  const trySave = async () => { if (!(await check())) void save(); };
   const adminOverGenerated = existing?.origin === 'admin' && !!glossary?.generated.some(g => normTerm(g.term) === normTerm(existing.term));
   const fieldError = (f: string) => (failure?.kind === 'field' && failure.field === f ? failure.message : null);
   const answer = (yes: boolean) => {
@@ -147,7 +174,7 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
     <div className="dialog-overlay" onClick={requestClose}>
       <div ref={dialogRef} className="dialog glossary-dialog" role="dialog" aria-modal aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <h3 id={titleId}>{existing ? 'Edit term' : 'Define this term'}</h3>
-        <div className="glossary-dialog-body">
+        <div className="glossary-dialog-body" inert={inertWhen(!!rejected)}>
         <p className="glossary-muted">{introLine(glossary, form, existing)}</p>
         {!canEdit && <p role="alert" className="glossary-error">Glossary editing is not available in this build.</p>}
 
@@ -175,7 +202,8 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
         <EditorTail turns={turns} form={form} row={le.selectedRow} existing={existing} adminOverGenerated={adminOverGenerated}
           confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))} />
         </div>
-        <EditorFooter disabled={!canEdit || !!problem || saving || failure?.kind === 'forbidden'} saving={saving} onCancel={requestClose} onSave={() => void save()} />
+        <EditorBottom rejected={rejected} back={back} addAnyway={() => { back(); void save(); }} saveRef={saveRef} onCancel={requestClose} onSave={() => void trySave()}
+          flags={footerFlags({ canEdit, problem, saving, checking, forbidden: failure?.kind === 'forbidden' })} />
       </div>
     </div>
   );
