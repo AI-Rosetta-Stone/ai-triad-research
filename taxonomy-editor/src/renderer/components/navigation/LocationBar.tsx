@@ -35,7 +35,7 @@ function CrumbText({ crumb }: { crumb: Crumb }) {
  * plain text with `aria-current="location"`. An ancestor is a link only when it leads UP to a
  * different place (`crumb.href`); other ancestors are plain text.
  */
-const crumbId = (crumb: Crumb, index: number) => `${crumb.key ?? index}${crumb.text}`;
+const crumbId = (crumb: Crumb, index: number) => `${crumb.key ?? index}\u0001${crumb.text}`;
 
 /** The cap (px, separator taken off) a plan puts on one crumb's content, as a CSS variable; none leaves the crumb at its natural width. */
 function capStyle(max: number | null): CSSProperties | undefined {
