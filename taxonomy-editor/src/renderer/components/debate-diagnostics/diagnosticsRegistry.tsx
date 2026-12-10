@@ -79,18 +79,28 @@ const lineageLen = (d: DebateSession): number => d.topic.critique?.lineage_frame
 
 type Spec = Omit<DiagnosticsSectionDef, 'Component' | 'availability'> & { availability?: DiagnosticsSectionDef['availability'] };
 
-/** One lazy chunk, shared by every section (the router is one module), fetched on first mount. */
-const loadBody = () => import('./diagnosticsSectionBody');
+/** One lazy chunk, shared by every section (the router is one module), fetched on first mount. A failed import is
+ *  forgotten so the next mount fetches again (t/1835: a rejected import must not stay cached). */
+let bodyModule: Promise<typeof import('./diagnosticsSectionBody')> | null = null;
+function loadBody(): Promise<typeof import('./diagnosticsSectionBody')> {
+  bodyModule ??= import('./diagnosticsSectionBody').catch((err: unknown) => { bodyModule = null; throw err; });
+  return bodyModule;
+}
 
+/**
+ * A section Component. The React.lazy is made per mount, not once at module load: a rejected React.lazy stays
+ * rejected, so after a chunk-load failure a host's Retry only works if the remount builds a fresh one. A host
+ * (DebateWorkspace's error boundary) retries by remounting the Component, e.g. by bumping a key.
+ */
 function bodyFor(spec: SectionSpec): React.ComponentType<DiagnosticsSectionHostProps> {
-  const Lazy = React.lazy(async () => {
-    const { DiagnosticsSectionBody } = await loadBody();
-    const Bound = (props: DiagnosticsSectionHostProps) => <DiagnosticsSectionBody {...props} spec={spec} />;
-    return { default: Bound };
-  });
-  const Body = (props: DiagnosticsSectionHostProps) => (
-    <React.Suspense fallback={<p className="ovr-italic-muted">Loading {spec.label}…</p>}><Lazy {...props} /></React.Suspense>
-  );
+  const Body = (props: DiagnosticsSectionHostProps) => {
+    const Lazy = React.useMemo(() => React.lazy(async () => {
+      const { DiagnosticsSectionBody } = await loadBody();
+      const Bound = (p: DiagnosticsSectionHostProps) => <DiagnosticsSectionBody {...p} spec={spec} />;
+      return { default: Bound };
+    }), []);
+    return <React.Suspense fallback={<p className="ovr-italic-muted">Loading {spec.label}…</p>}><Lazy {...props} /></React.Suspense>;
+  };
   Body.displayName = `DiagnosticsSection(${spec.id})`;
   return Body;
 }
