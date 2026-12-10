@@ -205,6 +205,30 @@ describe('stripLeadingHeadings', () => {
 // ── fixMarkdownLinks ─────────────────────────────────────────
 
 describe('fixMarkdownLinks', () => {
+  it('t/1794: a link whose label holds another link keeps the inner link and drops the wrapper (the staging text)', () => {
+    const input = 'research titled [2603.05175v1 (arXiv:[2603.05175v1 (arXiv:2603.05175v1)](https://arxiv.org/abs/2603.05175v1))](https://arxiv.org/abs/2603.05175v1), workable governance';
+    expect(fixMarkdownLinks(input)).toBe('research titled [2603.05175v1 (arXiv:2603.05175v1)](https://arxiv.org/abs/2603.05175v1), workable governance');
+  });
+  it('t/1794: every wrapped citation in a text is flattened, not only the first, and one after a plain link', () => {
+    const w = (n: string) => `[${n} (arXiv:[${n} (arXiv:${n})](https://arxiv.org/abs/${n}))](https://arxiv.org/abs/${n})`;
+    const flat = (n: string) => `[${n} (arXiv:${n})](https://arxiv.org/abs/${n})`;
+    expect(fixMarkdownLinks(`${w('2601.00001v1')} and also ${w('2602.00002v2')}, then ${w('2603.00003v3')}.`)).toBe(`${flat('2601.00001v1')} and also ${flat('2602.00002v2')}, then ${flat('2603.00003v3')}.`);
+    expect(fixMarkdownLinks(`[plain](https://p.example/x) then ${w('2603.05175v1')}`)).toBe(`[plain](https://p.example/x) then ${flat('2603.05175v1')}`);
+  });
+  it('t/1794: more wrapped citations than the pass limit are all flattened in one pass (the global replace)', () => {
+    const ids = ['2601.1', '2601.2', '2601.3', '2601.4', '2601.5', '2601.6', '2601.7'];
+    const w = (n: string) => `[${n} (arXiv:[${n} (arXiv:${n})](https://arxiv.org/abs/${n}))](https://arxiv.org/abs/${n})`;
+    const flat = (n: string) => `[${n} (arXiv:${n})](https://arxiv.org/abs/${n})`;
+    expect(fixMarkdownLinks(ids.map(w).join(' '))).toBe(ids.map(flat).join(' '));
+  });
+  it('t/1794: a link wrapped twice or three times flattens to the innermost link (up to 5 levels)', () => {
+    expect(fixMarkdownLinks('[x [y [z](https://z.example/1)](https://y.example/2)](https://x.example/3)')).toBe('[z](https://z.example/1)');
+    expect(fixMarkdownLinks('[a [b [c [d](https://d.example/1)](https://c.example/2)](https://b.example/3)](https://a.example/4)')).toBe('[d](https://d.example/1)');
+  });
+  it('t/1794: two separate links on one line are not merged, and a plain link is untouched', () => {
+    const input = 'See [A](https://a.example/x) and [B](https://b.example/y).';
+    expect(fixMarkdownLinks(input)).toBe(input);
+  });
   it('collapses whitespace/newlines within a link URL', () => {
     const input = '[Some text](https://example.com/\nlong/path)';
     const result = fixMarkdownLinks(input);
