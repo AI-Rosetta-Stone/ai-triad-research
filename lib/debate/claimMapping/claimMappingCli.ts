@@ -25,7 +25,7 @@ import { ActionableError } from '../errors.js';
 import { resolveRepoRoot, resolveDataRoot, loadTaxonomy } from '../taxonomyLoader.js';
 import { loadClaimIndex } from '../../claims/claimIndex.js';
 import { computeEmbedding } from '../../embeddings/onnxEmbedding.js';
-import { callByUsage, getUsage, type UsageCallDeps } from '../../ai-client/usageRegistry.js';
+import { getUsage, type UsageCallDeps } from '../../ai-client/usageRegistry.js';
 import { loadModelRegistry, resolvePricingKey } from '../../ai-client/registry.js';
 import { parseArgs, type CliArgs } from './cliArgs.js';
 import { createFileRelationCache, relationCacheDir } from './fileCache.js';
@@ -35,7 +35,7 @@ import { mapNode, type MapDeps } from './map.js';
 import { RELATION_PROMPT_HASH, type RelationNode } from './relation.js';
 import { retrieveForNode, nodeQueryText } from './retrieve.js';
 import { checkFamilyFromRecords, relationNodesOf, selectNodes } from './inputs.js';
-import { runNodes, summaryJson, type RunSummary } from './runner.js';
+import { runNodes, summaryJson, makePricedRelationCall, type RunSummary } from './runner.js';
 
 const USAGE_ID = 'claims.relation';
 
@@ -96,8 +96,9 @@ export async function main(argv: readonly string[]): Promise<number> {
   const index = loadClaimIndex(indexDirOf(dataRoot, args.index));
 
   let spent = 0;
+  const modelRegistry = loadModelRegistry(repoRoot);
   const key = args.confirmSpend ? apiKey() : '';
-  if (args.confirmSpend && !resolvePricingKey(loadModelRegistry(repoRoot), judgeModel)) refuse(`The judge model ${judgeModel} has no price in ai-models.json, so a cap cannot be enforced`, ['Add its pricing']);
+  if (args.confirmSpend && !resolvePricingKey(modelRegistry, judgeModel)) refuse(`The judge model ${judgeModel} has no price in ai-models.json, so a cap cannot be enforced`, ['Add its pricing']);
   const usageDeps: UsageCallDeps = { repoRoot, fetch: globalThis.fetch as never, resolveApiKey: () => key };
   const embed = async (text: string): Promise<number[]> => computeEmbedding(text);
   const all = relationNodesOf(loadTaxonomy(repoRoot));
@@ -114,11 +115,7 @@ export async function main(argv: readonly string[]): Promise<number> {
     evidenceFor: createEvidenceReader(dataRoot) as never,
     relation: {
       model: judgeModel,
-      call: async req => {
-        const r = await callByUsage(USAGE_ID, { system: req.system, user: req.user }, usageDeps);
-        spent += r.estimatedCostUsd ?? 0;
-        return r.text;
-      },
+      call: makePricedRelationCall(USAGE_ID, usageDeps, modelRegistry, judgeModel, usd => { spent += usd; }),
     },
     relationCache: cache,
   };

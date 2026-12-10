@@ -14,6 +14,9 @@
  */
 
 import { ActionableError } from '../errors.js';
+import { callByUsage, type UsageCallDeps } from '../../ai-client/usageRegistry.js';
+import { estimateCost, type ModelRegistry } from '../../ai-client/registry.js';
+import type { RelationCall } from './relation.js';
 import { assertDifferentFamily } from './family.js';
 import type { MappingStats, NodeMapping } from './map.js';
 import type { RelationNode } from './relation.js';
@@ -141,4 +144,35 @@ export function summaryJson(s: RunSummary): string {
     perNode: s.perNode.map(p => ({ node: p.nodeId, costUsd: Number(p.costUsd.toFixed(6)), candidates: p.mapping.stats.candidates, relationRecalls: p.mapping.stats.relationRecalls, candidatesBySource: p.mapping.stats.candidatesBySource, relatedBySource: p.mapping.stats.relatedBySource, directBySource: p.mapping.stats.directBySource, related: p.related, served: p.served })),
     preview: s.preview,
   }, null, 1);
+}
+
+/** The token usage of one call as the provider layer returns it. */
+export interface CallUsage { promptTokens?: number; completionTokens?: number; cachedTokens?: number; totalTokens?: number }
+
+/**
+ * The dollar cost of ONE call, priced from the token usage the provider returned. callByUsage does not price a call (only client.generate does),
+ * so the first real run reported $0 and the cap was blind (t/1272, 2026-12-10). This FAILS CLOSED: a call with no usage, or a price that cannot be
+ * computed, throws instead of counting as free. Gemini bills thinking tokens as output but leaves them out of completionTokens, so the output is
+ * taken as the larger of completionTokens and totalTokens - promptTokens (never under-counts).
+ */
+export function costOfCall(usage: CallUsage | undefined, price: (u: CallUsage) => number | undefined, model: string, warn: (line: string) => void = line => console.warn(line)): number {
+  if (!usage) throw new ActionableError({ goal: 'Count the cost of a model call against the cap', problem: `The reply of ${model} carries no token usage, so its cost cannot be known`, location: 'claimMapping/runner.costOfCall', nextSteps: ['Stop: do not continue a paid run whose spend cannot be counted'] });
+  const prompt = usage.promptTokens ?? 0;
+  const output = Math.max(usage.completionTokens ?? 0, (usage.totalTokens ?? 0) - prompt);
+  const cost = price({ ...usage, completionTokens: output });
+  if (cost === undefined || !Number.isFinite(cost)) throw new ActionableError({ goal: 'Count the cost of a model call against the cap', problem: `No price for ${model}, so a call's cost cannot be computed`, location: 'claimMapping/runner.costOfCall', nextSteps: ['Add its pricing to ai-models.json'] });
+  if (cost === 0) warn(`WARN costOfCall: a call to ${model} priced at $0 (usage ${JSON.stringify(usage)}): the cap would not see it`);
+  return cost;
+}
+
+/**
+ * The relation call the CLI hands to mapNode: one callByUsage call, its cost priced from the returned usage and passed to `addSpent` BEFORE the text
+ * is returned (a call that cannot be priced throws, so unpriced spend never goes on). This is the line that fixes the t/1272 $0 run.
+ */
+export function makePricedRelationCall(usageId: string, usageDeps: UsageCallDeps, registry: ModelRegistry, model: string, addSpent: (usd: number) => void): RelationCall {
+  return async req => {
+    const r = await callByUsage(usageId, { system: req.system, user: req.user }, usageDeps);
+    addSpent(costOfCall(r.usage, u => estimateCost(registry, model, u as never), model));
+    return r.text;
+  };
 }
