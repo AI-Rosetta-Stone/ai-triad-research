@@ -22,6 +22,15 @@ describe('costOfCall', () => {
   it('counts thinking tokens as output: the larger of completionTokens and totalTokens - promptTokens', () => {
     expect(costOfCall({ promptTokens: 1000, completionTokens: 100, totalTokens: 5100 }, price, 'm')).toBeCloseTo(0.001 + 0.041, 10);
   });
+  it('WARNs on a call priced at zero (the cap would not see it) and still returns 0', () => {
+    const lines: string[] = [];
+    expect(costOfCall({ promptTokens: 0, completionTokens: 0 }, price, 'm', l => lines.push(l))).toBe(0);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('WARN');
+    expect(lines[0]).toContain('m');
+    costOfCall({ promptTokens: 5 }, price, 'm', l => lines.push(l));
+    expect(lines).toHaveLength(1); // a non-zero cost logs nothing
+  });
   it('FAILS CLOSED: no usage, or no price, is an error and never a free call', () => {
     expect(() => costOfCall(undefined, price, 'm')).toThrow(ActionableError);
     expect(() => costOfCall({ promptTokens: 1 }, () => undefined, 'm')).toThrow(ActionableError);

@@ -152,11 +152,12 @@ export interface CallUsage { promptTokens?: number; completionTokens?: number; c
  * computed, throws instead of counting as free. Gemini bills thinking tokens as output but leaves them out of completionTokens, so the output is
  * taken as the larger of completionTokens and totalTokens - promptTokens (never under-counts).
  */
-export function costOfCall(usage: CallUsage | undefined, price: (u: CallUsage) => number | undefined, model: string): number {
+export function costOfCall(usage: CallUsage | undefined, price: (u: CallUsage) => number | undefined, model: string, warn: (line: string) => void = line => console.warn(line)): number {
   if (!usage) throw new ActionableError({ goal: 'Count the cost of a model call against the cap', problem: `The reply of ${model} carries no token usage, so its cost cannot be known`, location: 'claimMapping/runner.costOfCall', nextSteps: ['Stop: do not continue a paid run whose spend cannot be counted'] });
   const prompt = usage.promptTokens ?? 0;
   const output = Math.max(usage.completionTokens ?? 0, (usage.totalTokens ?? 0) - prompt);
   const cost = price({ ...usage, completionTokens: output });
   if (cost === undefined || !Number.isFinite(cost)) throw new ActionableError({ goal: 'Count the cost of a model call against the cap', problem: `No price for ${model}, so a call's cost cannot be computed`, location: 'claimMapping/runner.costOfCall', nextSteps: ['Add its pricing to ai-models.json'] });
+  if (cost === 0) warn(`WARN costOfCall: a call to ${model} priced at $0 (usage ${JSON.stringify(usage)}): the cap would not see it`);
   return cost;
 }
