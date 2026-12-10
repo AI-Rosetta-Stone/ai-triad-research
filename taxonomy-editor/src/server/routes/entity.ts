@@ -127,6 +127,10 @@ async function resolveTermRef(ref: EntityRef): Promise<unknown> {
   return matches.length === 1 ? { ref, kind: 'term', record: matches[0] } : notFound(ref);
 }
 
+/** t/1776, t/1529: a record an anonymous hosted caller must not see. 'proposed' is unreviewed; 'rejected' is a curation decision (TL ruling t/1775),
+ *  not public. Compared as a string so this compiles whether or not the Entity type already lists 'rejected' (Shared Lib's t/1776 adds it). */
+const hiddenFromAnonymous = (status: unknown): boolean => status === 'proposed' || status === 'rejected';
+
 async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
   // t/1829: ent-* resolves via the entity registry (fileIO.readEntityRegistry,
   // t/1807). resolveMergedInto follows a merge tombstone to the canonical record
@@ -136,10 +140,10 @@ async function resolveEntityRegistryRef(ref: EntityRef): Promise<unknown> {
   if (!registry) return notFound(ref);
   const resolved = resolveMergedInto(ref.id, id => registry.get(id) ?? null, { maxDepth: MAX_MERGE_DEPTH });
   if (!resolved) return notFound(ref);
-  // t/1529 (HLD §4a cond. 4, TL t/1529#4): an unreviewed ('proposed') entity is not shown to a hosted anonymous caller. Same answer
+  // t/1529 (HLD §4a cond. 4, TL t/1529#4) and t/1776: an unreviewed ('proposed') or 'rejected' entity is not shown to a hosted anonymous caller. Same answer
   // as an unknown ref, so it does not even reveal that the entity exists. Signed-in callers are unchanged (the Entity Browser lists and
   // opens proposed rows); 'deprecated' stays as before (it is how a merge tombstone resolves).
-  if (isHostedAnonymousRequest() && resolved.record.status === 'proposed') return notFound(ref);
+  if (isHostedAnonymousRequest() && hiddenFromAnonymous(resolved.record.status)) return notFound(ref);
   // t/1964: normalize polymorphic aliases/source_refs before the detail/mention
   // flow renders them — ent-034 "Claude" (the mention target) has aliases: null.
   const record = normalizeEntity(resolved.record);
@@ -198,8 +202,10 @@ export function registerEntityRoutes(r: Router, _ctx: ServerCtx): void {
           return;
         }
       }
+      // t/1776: the list follows the detail rule: an anonymous hosted caller is not shown proposed or rejected rows (their names are as private as their records).
+      const anonymous = isHostedAnonymousRequest();
       const rows: EntitySummary[] = reg
-        ? [...reg.values()].map(e => ({
+        ? [...reg.values()].filter(e => !(anonymous && hiddenFromAnonymous(e.status))).map(e => ({
             // t/1964: aliases is polymorphic in the store (array | null | string) — coerce
             // so EntityBrowserPanel's `e.aliases.some(...)` off the summary never crashes.
             id: e.id, name: e.name, aliases: coerceStringArray(e.aliases),
