@@ -505,14 +505,6 @@ function handleBreakerBlockedSave(
   }, delay);
 }
 
-/**
- * Opening/statement vocabulary disambiguation (t/2907). Extracted so BOTH the
- * append path (addTranscriptEntry) and the slot-completion path (updateTranscriptEntry,
- * used when a generating opening slot resolves to its final statement) apply identical
- * enrichment — otherwise slot-first openings would silently lose vocabulary_resolutions.
- * Mutates `entry.metadata` in place; no-op for non-debater entries or when no colloquial
- * terms are loaded.
- */
 /** The camp a debater entry speaks for, or undefined when vocabulary does not apply (not an opening/statement, a non-debater speaker, an unknown speaker). */
 function debaterPovOf(entry: TranscriptEntry): CampOrigin | undefined {
   if (entry.type !== 'opening' && entry.type !== 'statement') return undefined;
@@ -533,6 +525,14 @@ function writeVocabularyMetadata(entry: TranscriptEntry, result: DisambiguationR
   }
 }
 
+/**
+ * Opening/statement vocabulary disambiguation (t/2907). Extracted so BOTH the
+ * append path (addTranscriptEntry) and the slot-completion path (updateTranscriptEntry,
+ * used when a generating opening slot resolves to its final statement) apply identical
+ * enrichment — otherwise slot-first openings would silently lose vocabulary_resolutions.
+ * Mutates `entry.metadata` in place; no-op for non-debater entries or when no colloquial
+ * terms are loaded.
+ */
 export function applyVocabularyResolutions(
   entry: TranscriptEntry,
   vocabularyTerms: { colloquial?: ColloquialTerm[] } | null | undefined,
