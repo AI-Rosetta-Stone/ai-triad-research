@@ -162,7 +162,7 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
-  it('a sub-crumb with onSelect is a button that calls onSelect and adds no history; the last one is plain text', async () => {
+  it('a sub-crumb with onSelect is a button that calls onSelect and adds no history; the last one (the current crumb) is a button too (t/1851)', async () => {
     const onSelect = vi.fn();
     render(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect }, { key: 'section', text: 'Round 2', onSelect: vi.fn() }]} /></>);
     const button = screen.getByRole('button', { name: 'Brief' });
@@ -171,7 +171,8 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
     expect(navHistory.push).not.toHaveBeenCalled();
     expect(navHistory.replace).not.toHaveBeenCalled();
     expect(navHistory.back).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button', { name: 'Round 2' })).toBeNull();
+    const current = screen.getByRole('button', { name: 'Round 2' });
+    expect(current.closest('li')).toHaveAttribute('aria-current', 'location');
   });
 
   it('calls the latest onSelect closure, not the one from the first render', async () => {

@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/4640#40 item 3: the breadcrumb's markup per docs/ux/navigation-location-bar.md — a Breadcrumb
-// landmark with a list, links only on up-ancestors, the current crumb as plain text.
+// landmark with a list, every crumb with an action clickable (the current one too, t/1851), a crumb with none plain text.
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, within, fireEvent } from '@testing-library/react';
@@ -23,13 +23,38 @@ describe('LocationBar', () => {
     expect(within(list).getAllByRole('listitem')).toHaveLength(2);
   });
 
-  it('renders the current crumb as plain text with aria-current="location" — not a button or link', () => {
+  it('renders a current crumb with no action as plain text with aria-current="location"', () => {
     render(<LocationBar crumbs={itemCrumbs} tool="chat" onUp={vi.fn()} />);
     const current = screen.getByText('How would a Safetyist see compute caps?').closest('li')!;
     expect(current).toHaveAttribute('aria-current', 'location');
     expect(within(current).queryByRole('link')).toBeNull();
     expect(within(current).queryByRole('button')).toBeNull();
     expect(screen.queryAllByRole('button')).toHaveLength(0);
+  });
+
+  it('a current crumb with an onSelect is a button that keeps aria-current on its item and fires onSelect', () => {
+    const onSelect = vi.fn();
+    render(<LocationBar crumbs={[{ text: 'Chat', href: '/chat' }, { text: 'Round 1', onSelect }]} tool="chat" onUp={vi.fn()} />);
+    const button = screen.getByRole('button', { name: 'Round 1' });
+    expect(button.closest('li')).toHaveAttribute('aria-current', 'location');
+    fireEvent.click(button);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it('a current crumb with an href is a link; a click calls onUp(href)', () => {
+    const onUp = vi.fn();
+    render(<LocationBar crumbs={[{ text: 'Chat', href: '/chat' }, { text: 'Cruxes', href: '/cruxes' }]} tool="chat" onUp={onUp} />);
+    const link = screen.getByRole('link', { name: 'Cruxes' });
+    expect(link.closest('li')).toHaveAttribute('aria-current', 'location');
+    fireEvent.click(link);
+    expect(onUp).toHaveBeenCalledWith('/cruxes');
+  });
+
+  it('clicking an onSelect crumb does not call onUp (no history entry)', () => {
+    const onUp = vi.fn();
+    render(<LocationBar crumbs={[{ text: 'Chat', href: '/chat' }, { text: 'Round 1', onSelect: vi.fn() }]} tool="chat" onUp={onUp} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Round 1' }));
+    expect(onUp).not.toHaveBeenCalled();
   });
 
   it('renders an up-ancestor as a real link to its collection, titled "Up to …"', () => {

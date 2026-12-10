@@ -164,6 +164,21 @@ describe('the … menu (t/1767 §7 step 3)', () => {
     expect(document.activeElement).toBe(items[0]);
   });
 
+  it('a folded crumb with an href goes up through onUp; one with no action is inert (aria-disabled) and keeps the menu open (t/1851)', async () => {
+    const onUp = vi.fn();
+    const withHref: Crumb[] = [crumbs()[0], crumbs()[1], crumbs()[2], { key: 'group', text: 'Cross examination', href: '/g' }, crumbs()[4]];
+    barWidth = 300;
+    render(<LocationBar crumbs={withHref} tool="debate" onUp={onUp} subStart={2} />);
+    await userEvent.click(screen.getByRole('button', { name: 'More of the breadcrumb' }));
+    const plain = screen.getByRole('menuitem', { name: 'A long debate title about open weights' });
+    expect(plain).toHaveAttribute('aria-disabled', 'true');
+    await userEvent.click(plain);
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(onUp).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Cross examination' }));
+    expect(onUp).toHaveBeenCalledWith('/g');
+  });
+
   it('choosing an item runs its onSelect, closes the menu and returns focus to …', async () => {
     onBrief.mockClear();
     folded();

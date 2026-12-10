@@ -29,11 +29,31 @@ function CrumbText({ crumb }: { crumb: Crumb }) {
   );
 }
 
+/** One crumb's content: a button (onSelect), a link (href) or plain text. The current crumb is the same, so it can be clicked too (t/1851); its `li` carries aria-current. */
+function CrumbAction({ crumb, current, onUp }: { crumb: Crumb; current?: boolean; onUp: (e: MouseEvent<HTMLAnchorElement>, href: string) => void }) {
+  if (crumb.onSelect) {
+    return (
+      <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
+        <CrumbText crumb={crumb} />
+      </button>
+    );
+  }
+  if (crumb.href) {
+    const href = crumb.href;
+    return (
+      <a href={href} className="nav-locbar-link" title={current ? crumb.text : `Up to ${crumb.text}`} onClick={e => onUp(e, href)}>
+        <CrumbText crumb={crumb} />
+      </a>
+    );
+  }
+  return <span className="nav-locbar-text" title={crumb.text}><CrumbText crumb={crumb} /></span>;
+}
+
 /**
  * The breadcrumb half of the location bar (docs/ux/navigation-location-bar.md § Breadcrumb,
- * § Clickable breadcrumb). The tool's rail icon leads; the last crumb is the current place,
- * plain text with `aria-current="location"`. An ancestor is a link only when it leads UP to a
- * different place (`crumb.href`); other ancestors are plain text.
+ * § Clickable breadcrumb). The tool's rail icon leads; the last crumb is the current place
+ * (its `li` carries `aria-current="location"`). Every crumb with an action is clickable, the current one included: a button for
+ * `crumb.onSelect`, a link for `crumb.href`; a crumb with neither is plain text.
  */
 const crumbId = (crumb: Crumb, index: number) => `${crumb.key ?? index}\u0001${crumb.text}`;
 
@@ -74,31 +94,21 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
           const isCurrent = index === crumbs.length - 1;
           const folded = plan.collapsed && foldStart >= 0 && index >= foldStart && index <= foldEnd;
           if (folded && index === foldStart) {
-            return <CollapsedCrumbsMenu key="collapsed" crumbs={crumbs.slice(foldStart, foldEnd + 1)} />;
+            return <CollapsedCrumbsMenu key="collapsed" crumbs={crumbs.slice(foldStart, foldEnd + 1)} onUp={onUp} />;
           }
           if (folded) return null;
           const cap = capFor(plan, index, title, group);
           if (isCurrent) {
             return (
               <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.text}>
-                <CrumbText crumb={crumb} />
+                <CrumbAction crumb={crumb} current onUp={handleUpClick} />
               </li>
             );
           }
           return (
             // eslint-disable-next-line local/no-inline-style -- the fit plan's cap is a measured width, passed as a CSS variable
             <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className={`nav-locbar-crumb${cap !== null ? ' nav-locbar-capped' : ''}${index === title || index === group ? ' nav-locbar-yields' : ''}`} style={capStyle(cap)}>
-              {crumb.onSelect ? (
-                <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
-                  <CrumbText crumb={crumb} />
-                </button>
-              ) : crumb.href ? (
-                <a href={crumb.href} className="nav-locbar-link" title={`Up to ${crumb.text}`} onClick={e => handleUpClick(e, crumb.href!)}>
-                  <CrumbText crumb={crumb} />
-                </a>
-              ) : (
-                <span className="nav-locbar-text" title={crumb.text}><CrumbText crumb={crumb} /></span>
-              )}
+              <CrumbAction crumb={crumb} onUp={handleUpClick} />
               <ChevronRight className="nav-locbar-separator" aria-hidden="true" />
             </li>
           );

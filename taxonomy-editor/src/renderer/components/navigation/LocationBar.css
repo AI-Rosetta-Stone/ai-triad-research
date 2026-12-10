@@ -78,6 +78,13 @@
   font-weight: 600;
 }
 
+/* t/1851: the current crumb is clickable when it has an action. It keeps its own weight and colour (Design styles the clickable look) and is not capped like a middle crumb. */
+.nav-locbar-current > .nav-locbar-link,
+.nav-locbar-current > .nav-locbar-text {
+  max-width: 100%;
+  color: inherit;
+}
+
 .nav-locbar-separator {
   flex-shrink: 0;
   width: var(--icon-sm, 0.875rem);

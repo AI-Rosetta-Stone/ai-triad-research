@@ -93,6 +93,12 @@
   background-color: var(--bg-hover);
 }
 
+/* t/1851: a folded crumb with no action is listed but inert (aria-disabled). */
+.nav-locbar-menu-plain {
+  color: var(--text-secondary);
+  cursor: default;
+}
+
 .nav-locbar-menu-label {
   flex: 0 1 auto;
   min-width: 0;
