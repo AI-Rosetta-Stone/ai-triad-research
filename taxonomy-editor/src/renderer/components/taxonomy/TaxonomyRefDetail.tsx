@@ -88,30 +88,22 @@ interface Props {
 
 /* ── Pure helpers ─────────────────────────────────────── */
 
-function computeHasRelated(node: TaxRefNode, edges?: TaxRefEdge[]): boolean {
-  return !!(
-    node.children?.length ||
-    node.situation_refs?.length ||
-    node.conflict_ids?.length ||
-    node.debate_refs?.length ||
-    node.interpretations ||
-    edges?.length
-  );
-}
+type GraphAttrs = NonNullable<TaxRefNode['graph_attributes']>;
 
-function computeHasAttributes(ga: TaxRefNode['graph_attributes']): boolean {
-  return !!(
-    ga?.epistemic_type || ga?.rhetorical_strategy || ga?.falsifiability ||
-    ga?.audience || ga?.emotional_register || ga?.node_scope ||
-    ga?.assumes?.length || ga?.policy_actions?.length || ga?.possible_fallacies?.length
-  );
+const RELATED_LIST_KEYS = ['children', 'situation_refs', 'conflict_ids', 'debate_refs'] as const;
+const GRAPH_KV_KEYS = ['epistemic_type', 'rhetorical_strategy', 'falsifiability', 'audience', 'emotional_register', 'node_scope'] as const satisfies readonly (keyof GraphAttrs)[];
+const ATTRIBUTE_LIST_KEYS = ['assumes', 'policy_actions', 'possible_fallacies'] as const satisfies readonly (keyof GraphAttrs)[];
+
+function computeHasRelated(node: TaxRefNode, edges?: TaxRefEdge[]): boolean {
+  return RELATED_LIST_KEYS.some(key => !!node[key]?.length) || !!node.interpretations || !!edges?.length;
 }
 
 function computeHasGraphKV(ga: TaxRefNode['graph_attributes']): boolean {
-  return !!(
-    ga?.epistemic_type || ga?.rhetorical_strategy || ga?.falsifiability ||
-    ga?.audience || ga?.emotional_register || ga?.node_scope
-  );
+  return GRAPH_KV_KEYS.some(key => !!ga?.[key]);
+}
+
+function computeHasAttributes(ga: TaxRefNode['graph_attributes']): boolean {
+  return computeHasGraphKV(ga) || ATTRIBUTE_LIST_KEYS.some(key => !!ga?.[key]?.length);
 }
 
 function povColorForId(id: string): string {
@@ -214,46 +206,67 @@ function NodeTabContent({ tab, node, nodeId, edges, interps }: {
 
 /* ── Main component ───────────────────────────────────── */
 
-export function TaxonomyRefDetail({ nodeId, node, pov, onClose, edges, policy, policyReferencingNodes }: Props) {
-  const [tab, setTab] = useState<TabId>('content');
-  const ga = node?.graph_attributes;
-
+/** Header: big serif title + category pill + pov pill + close. */
+function DetailHeader({ nodeId, node, pov, policy, onClose }: { nodeId: string; node: TaxRefNode | undefined; pov: string; policy?: TaxRefPolicy; onClose: () => void }) {
   const catUpper = node?.category?.toUpperCase();
-  const hasRelated = node ? computeHasRelated(node, edges) : false;
-  const hasAttributes = computeHasAttributes(ga);
+  return (
+    <div className="nd-header taxref-header-pad">
+      <div className="nd-header-title">
+        <span className="nd-header-label taxref-title">
+          {policy ? policy.action : (node?.label || nodeId)}
+        </span>
+        {policy ? (
+          <span className="taxref-pov-pill">policy</span>
+        ) : pov && (
+          <span className="taxref-pov-pill">{pov}</span>
+        )}
+        <span className="taxref-node-id">
+          {nodeId}
+        </span>
+      </div>
+      {catUpper && (
+        <span className="nd-header-cat" data-cat={catUpper}>{catUpper}</span>
+      )}
+      <button
+        onClick={onClose}
+        className="taxref-close-btn"
+        title="Close detail panel"
+      >Close</button>
+    </div>
+  );
+}
 
-  const isSituation = nodeId.startsWith('sit-');
-  const interps = node?.interpretations;
-  const hasAccInterp = !!(interps?.accelerationist);
-  const hasSafInterp = !!(interps?.safetyist);
-  const hasSkpInterp = !!(interps?.skeptic);
+/** The tab bar and the active tab's content for a node that was found. */
+function NodeDetailBody({ nodeId, node, edges }: { nodeId: string; node: TaxRefNode; edges?: TaxRefEdge[] }) {
+  const [tab, setTab] = useState<TabId>('content');
+  const interps = node.interpretations;
+  return (
+    <>
+      <NodeTabBar
+        tab={tab}
+        setTab={setTab}
+        hasRelated={computeHasRelated(node, edges)}
+        hasAttributes={computeHasAttributes(node.graph_attributes)}
+        isSituation={nodeId.startsWith('sit-')}
+        hasAccInterp={!!(interps?.accelerationist)}
+        hasSafInterp={!!(interps?.safetyist)}
+        hasSkpInterp={!!(interps?.skeptic)}
+      />
+      <NodeTabContent
+        tab={tab}
+        node={node}
+        nodeId={nodeId}
+        edges={edges}
+        interps={interps}
+      />
+    </>
+  );
+}
 
+export function TaxonomyRefDetail({ nodeId, node, pov, onClose, edges, policy, policyReferencingNodes }: Props) {
   return (
     <div className="taxref-detail">
-      {/* Header: big serif title + category pill + pov pill + close */}
-      <div className="nd-header taxref-header-pad">
-        <div className="nd-header-title">
-          <span className="nd-header-label taxref-title">
-            {policy ? policy.action : (node?.label || nodeId)}
-          </span>
-          {policy ? (
-            <span className="taxref-pov-pill">policy</span>
-          ) : pov && (
-            <span className="taxref-pov-pill">{pov}</span>
-          )}
-          <span className="taxref-node-id">
-            {nodeId}
-          </span>
-        </div>
-        {catUpper && (
-          <span className="nd-header-cat" data-cat={catUpper}>{catUpper}</span>
-        )}
-        <button
-          onClick={onClose}
-          className="taxref-close-btn"
-          title="Close detail panel"
-        >Close</button>
-      </div>
+      <DetailHeader nodeId={nodeId} node={node} pov={pov} policy={policy} onClose={onClose} />
 
       {policy ? (
         <PolicyView policy={policy} referencingNodes={policyReferencingNodes ?? []} />
@@ -262,25 +275,7 @@ export function TaxonomyRefDetail({ nodeId, node, pov, onClose, edges, policy, p
           Node not found in loaded Perspective files. (Taxonomy may not be loaded yet, or this id belongs to a non-Perspective registry.)
         </div>
       ) : (
-        <>
-          <NodeTabBar
-            tab={tab}
-            setTab={setTab}
-            hasRelated={hasRelated}
-            hasAttributes={hasAttributes}
-            isSituation={isSituation}
-            hasAccInterp={hasAccInterp}
-            hasSafInterp={hasSafInterp}
-            hasSkpInterp={hasSkpInterp}
-          />
-          <NodeTabContent
-            tab={tab}
-            node={node}
-            nodeId={nodeId}
-            edges={edges}
-            interps={interps}
-          />
-        </>
+        <NodeDetailBody nodeId={nodeId} node={node} edges={edges} />
       )}
     </div>
   );
@@ -442,6 +437,16 @@ function LineageSection({ lineage }: { lineage: unknown[] }) {
 
 /* ── Tab Content ──────────────────────────────────────── */
 
+/** The steelman and lineage sections of a node's graph attributes. The lineage guard is `length &&`, so an empty list renders a bare 0 (as it always has). */
+function GraphAttributeSections({ ga }: { ga: TaxRefNode['graph_attributes'] }) {
+  return (
+    <>
+      {ga?.steelman_vulnerability && <SteelmanSection steelman={ga.steelman_vulnerability} />}
+      {ga?.intellectual_lineage?.length && <LineageSection lineage={ga.intellectual_lineage} />}
+    </>
+  );
+}
+
 function ContentTab({ node, isSituation }: { node: TaxRefNode; isSituation?: boolean }) {
   const [descMode] = useDescriptionMode();
   const descText = resolveDescription(node, descMode).text;
@@ -451,12 +456,7 @@ function ContentTab({ node, isSituation }: { node: TaxRefNode; isSituation?: boo
       {descText && <DescriptionSection descText={descText} />}
       {div != null && <DivergenceSection div={div} />}
       {(node.parent_id || node.children?.length) && <HierarchySection node={node} />}
-      {node.graph_attributes?.steelman_vulnerability && (
-        <SteelmanSection steelman={node.graph_attributes.steelman_vulnerability} />
-      )}
-      {node.graph_attributes?.intellectual_lineage?.length && (
-        <LineageSection lineage={node.graph_attributes.intellectual_lineage} />
-      )}
+      <GraphAttributeSections ga={node.graph_attributes} />
     </>
   );
 }
