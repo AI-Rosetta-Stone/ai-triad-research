@@ -4,7 +4,7 @@
 // t/1812: the Theory and Mechanisms page split at its raw anchors, and its link rewrite.
 import { describe, it, expect } from 'vitest';
 import theoryMd from '../../../../../docs/debate-how-theory-and-mechanisms.md?raw';
-import { splitTheoryDoc, classifyTheoryLink, REPO_BLOB_URL, theoryChunkDomId } from './howTheoryDoc';
+import { splitTheoryDoc, classifyTheoryLink, resolveRelative, REPO_BLOB_URL, theoryChunkDomId } from './howTheoryDoc';
 
 const DIAGNOSTICS_IDS = ['topic-scope', 'argument-network', 'arg-strength', 'commitments', 'steelmans', 'transcript', 'convergence', 'gaps', 'pov-progression', 'reflections',
   'extraction', 'grounding', 'lineage', 'utility', 'exclusion-overview', 'emotional-register', 'adaptive', 'prompt-diff', 'fr-context'];
@@ -39,10 +39,16 @@ describe('splitTheoryDoc', () => {
 });
 
 describe('classifyTheoryLink', () => {
-  it('turns a repo-root path into its public GitHub URL', () => {
-    expect(classifyTheoryLink('docs/theory-of-success.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/theory-of-success.md` });
-    expect(classifyTheoryLink('research/comp-linguist/docs/x.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}research/comp-linguist/docs/x.md` });
-    expect(classifyTheoryLink('./docs/a.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/a.md` });
+  it('resolves a link relative to docs/ (its own folder) into its public GitHub URL', () => {
+    expect(classifyTheoryLink('theory-of-success.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/theory-of-success.md` });
+    expect(classifyTheoryLink('./a.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/a.md` });
+    expect(classifyTheoryLink('../research/comp-linguist/docs/x.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}research/comp-linguist/docs/x.md` });
+    expect(classifyTheoryLink('sub/../b.md')).toEqual({ kind: 'external', href: `${REPO_BLOB_URL}docs/b.md` });
+  });
+  it('resolveRelative: a leading .. leaves docs/, and never climbs above the repo root', () => {
+    expect(resolveRelative('docs', '../x.md')).toBe('x.md');
+    expect(resolveRelative('docs', '../../x.md')).toBe('x.md');
+    expect(resolveRelative('docs', 'x.md#frag')).toBe('docs/x.md#frag');
   });
   it('keeps an absolute URL and treats #x as an in-page jump', () => {
     expect(classifyTheoryLink('https://example.com/a')).toEqual({ kind: 'external', href: 'https://example.com/a' });
