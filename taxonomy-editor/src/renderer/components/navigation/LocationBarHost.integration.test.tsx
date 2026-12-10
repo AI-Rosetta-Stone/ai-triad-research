@@ -128,6 +128,9 @@ describe('LocationBarHost integration — real MemoryHistory + routes + installN
 
     expect(mockLoadCommunityInquiry).toHaveBeenCalledWith('c-1');
     expect(navHistory.current()).toMatchObject({ path: '/inquiry/c-1?community=1', placeKey: 'inquiry:c-1' });
-    expect(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('What counts as an AI harm?')).toBeInTheDocument();
+    // t/1804: the bar shows the short label; the full question stays in the tooltip and the accessible name
+    const crumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByText('Counts as an AI…');
+    expect(crumb.closest('li')).toHaveAttribute('title', 'What counts as an AI harm?');
+    expect(crumb.closest('li')).toHaveAttribute('aria-label', 'What counts as an AI harm?');
   });
 });

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { Crumb, PlaceInfo, PlaceTool } from './types';
+import { shortLabel, DEFAULT_SHORT_LABEL_MAX } from '../utils/shortLabel';
 import type { TaxonomyStore } from '../hooks/useTaxonomyStore';
 
 // Lazy imports to avoid circular dependencies
@@ -28,7 +29,8 @@ type PlaceResolver = (state: AppState) => PlaceInfo;
  * first crumb) when they differ: "Chat: <title>", "Taxonomy: <node>"; just "Chat" on a collection.
  */
 function place(tool: PlaceTool, path: string, placeKey: string, crumbs: Crumb[]): PlaceInfo {
-  const last = crumbs[crumbs.length - 1].text;
+  const lastCrumb = crumbs[crumbs.length - 1];
+  const last = lastCrumb.title ?? lastCrumb.text;
   const toolText = crumbs[0].text;
   const label = crumbs.length > 1 && toolText !== last ? `${toolText}: ${last}` : last;
   return { tool, path, placeKey, label, crumbs };
@@ -47,7 +49,8 @@ function place(tool: PlaceTool, path: string, placeKey: string, crumbs: Crumb[])
 function collectionPlace(tool: PlaceTool, toolName: string, collectionPath: string, item: { id: string; title?: string | null; community?: boolean } | null): PlaceInfo {
   if (!item) return place(tool, collectionPath, `${tool}:none`, [{ text: toolName }]);
   const crumbs: Crumb[] = [{ text: toolName, href: collectionPath }];
-  if (item.title) crumbs.push({ text: item.title });
+  // The bar shows a short label of the title (at most 20 characters); the full title rides along for the tooltip, Recent and the announcement.
+  if (item.title) crumbs.push({ text: shortLabel(item.title, DEFAULT_SHORT_LABEL_MAX, toolName).short, title: item.title });
   const query = item.community ? '?community=1' : '';
   return place(tool, `${collectionPath}/${encodeURIComponent(item.id)}${query}`, `${tool}:${item.id}`, crumbs);
 }

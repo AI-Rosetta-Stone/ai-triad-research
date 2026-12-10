@@ -80,7 +80,7 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
           const cap = capFor(plan, index, title, group);
           if (isCurrent) {
             return (
-              <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.text}>
+              <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.title ?? crumb.text} aria-label={crumb.title}>
                 <CrumbText crumb={crumb} />
               </li>
             );
@@ -97,7 +97,7 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
                   <CrumbText crumb={crumb} />
                 </a>
               ) : (
-                <span className="nav-locbar-text" title={crumb.text}><CrumbText crumb={crumb} /></span>
+                <span className="nav-locbar-text" title={crumb.title ?? crumb.text} aria-label={crumb.title}><CrumbText crumb={crumb} /></span>
               )}
               <ChevronRight className="nav-locbar-separator" aria-hidden="true" />
             </li>
