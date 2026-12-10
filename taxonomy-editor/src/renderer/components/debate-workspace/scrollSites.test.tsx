@@ -4,10 +4,10 @@
 // t/1663 (Quality follow-up on #6397): the call sites that moved from element.scrollIntoView to scrollWithin, each driven through the REAL helper and a
 // real scroller (`.debate-scroll-content`) with stubbed geometry: the scroller scrolls to the target, and scrollIntoView is never called.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
-import { SynthesisTop, SynthesisPointerRow, type SynthesisTopData } from './SynthesisTop';
+import { SynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { FactCheckTargetLink } from './FactCheckParts';
 
 const mockStore: Record<string, unknown> = { activeDebate: null, debateGenerating: null, debateError: null, requestSynthesis: vi.fn() };
@@ -53,25 +53,11 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('scrollWithin call sites (real helper, real scroller)', () => {
-  it('the pointer row\'s Back to top scrolls the pane to the synthesis panel', () => {
-    const scrollTo = inScroller(<><div id="synthesis-v2-top" tabIndex={-1} /><SynthesisPointerRow /></>, { '#synthesis-v2-top': 200 });
-    fireEvent.click(screen.getByRole('link', { name: 'Back to top' }));
-    expect(scrollTo).toHaveBeenCalledWith({ top: 200, behavior: 'auto' });
-    expect(intoView).not.toHaveBeenCalled();
-  });
-
-  it('Skip to transcript scrolls to the Transcript heading and focuses it', () => {
-    const scrollTo = inScroller(<><SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} /><h2 id="debate-transcript-heading">Transcript</h2></>, { '#debate-transcript-heading': 900 });
-    fireEvent.click(screen.getByRole('link', { name: 'Skip to transcript' }));
-    expect(scrollTo).toHaveBeenCalledWith({ top: 900, behavior: 'auto' });
-    expect(document.activeElement?.id).toBe('debate-transcript-heading');
-    expect(intoView).not.toHaveBeenCalled();
-  });
-
-  it('Go to fact checks scrolls to the first fact check after the synthesis and focuses it', () => {
+  it('Go to fact checks scrolls to the first fact check after the synthesis and focuses it', async () => {
     const scrollTo = inScroller(<><SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={staleDebate} /><div id="debate-entry-f0" /></>, { '#debate-entry-f0': 1200 });
     fireEvent.click(screen.getByRole('button', { name: 'Go to fact checks' }));
-    expect(scrollTo).toHaveBeenCalledWith({ top: 1200, behavior: 'auto' });
+    await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))); }); // the link waits a frame for the card to be on the page (t/1768)
+        expect(scrollTo).toHaveBeenCalledWith({ top: 1200, behavior: 'auto' });
     expect(document.activeElement?.id).toBe('debate-entry-f0');
     expect(intoView).not.toHaveBeenCalled();
   });

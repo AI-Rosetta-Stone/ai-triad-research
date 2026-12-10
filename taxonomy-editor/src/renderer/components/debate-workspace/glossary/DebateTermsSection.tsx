@@ -8,6 +8,7 @@
 import { Fragment, useId, useMemo, useState } from 'react';
 import { turnsToShow } from '../../shared/DebateTerm';
 import { useGlossaryActions } from './GlossaryHost';
+import { goToReport } from '../viewSwitcher';
 import { EntityMentionTerm, GlossaryTermView, scrollToTurn } from './GlossaryTermView';
 import { turnLabel } from './editorLogic';
 import { useTermsRows } from './TermsRowsContext';
@@ -45,9 +46,9 @@ function WhereLinks({ turns, synthesisFollows }: { turns: readonly number[]; syn
   );
 }
 
-/** The synthesis panel (or, without one, nothing to scroll to). */
+/** The synthesis is the Report view (t/1768): from Brief or Transcript this switches to it, then scrolls to its top. */
 function scrollToSynthesis(): void {
-  scrollWithin(document.getElementById('synthesis-v2-top'), { block: 'start' });
+  goToReport(el => scrollWithin(el, { block: 'start' }));
 }
 
 function SynthesisButton() {

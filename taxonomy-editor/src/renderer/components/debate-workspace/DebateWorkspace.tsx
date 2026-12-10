@@ -19,11 +19,9 @@ import {
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
 import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
-import { useDebateView } from './useDebateView';
-import { effectiveTier, tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
+import { useDebateViewModel, isHiddenTranscriptType } from './useDebateViewModel';
+import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
 import { ViewTierContext } from './viewTier';
-import { reportSections } from './reportSections';
-import { useWhyGrounding } from './whyGrounding';
 import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { buildMoreItems } from './debateMoreItems';
@@ -335,11 +333,6 @@ function DebatePhaseHeader({ activeDebate, isDebatePhase }: {
       )}
     </>
   );
-}
-
-/** Transcript entry types with no reading-view card (t/4749: adds 'system' to the pre-existing 'clarification' carve-out). */
-function isHiddenTranscriptType(type: string): boolean {
-  return type === 'clarification' || type === 'system';
 }
 
 function isOpeningStart(type: string, prevType: string | null): boolean {
@@ -1012,6 +1005,19 @@ function useDebateSelectionMenu(activeDebate: DWStore['activeDebate'], defaultTi
 
 // ── Main component ───────────────────────────────────────
 
+/** Which phase the debate is in, as the workspace's regions need it. */
+function phaseFlags(activeDebate: ActiveDebateSession) {
+  const isExploration = activeDebate.protocol_id === 'exploration';
+  return {
+    isClarificationPhase: activeDebate.phase === 'clarification' || activeDebate.phase === 'setup',
+    isEditClaimsPhase: activeDebate.phase === 'edit-claims',
+    isOpeningPhase: activeDebate.phase === 'opening',
+    isDebatePhase: activeDebate.phase === 'debate' || activeDebate.phase === 'closed' || activeDebate.adaptive_staging?.phase_state?.current_phase != null,
+    isExploration,
+    isExplorationClosed: isExploration && activeDebate.phase === 'closed',
+  };
+}
+
 export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   onExport?: (format: string) => void;
   /** Opens the New Debate dialog with a topic prefilled (t/824); the panel's buttons are hidden without it. */
@@ -1075,22 +1081,18 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   }, []);
 
   const synthTop = useSynthesisTop(activeDebate);
-  // t/1768: Report / Brief / Transcript. The view sets the statement length; the Why state is read once for the outline and the Report.
-  const why = useWhyGrounding(synthTop ? activeDebate?.transcript : undefined);
-  const { view, setView } = useDebateView(activeDebate?.id ?? '', !!synthTop);
-  const tier = effectiveTier(defaultTier, view);
-  const [announcement, setAnnouncement] = useState('');
-  const sections = useMemo(() => (synthTop ? reportSections(synthTop.view, why) : null), [synthTop, why]);
+  // t/1768: Report / Brief / Transcript; the view sets the statement length.
+  const { view, why, tier, sections, reportState, announcement, selectView } = useDebateViewModel(activeDebate, synthTop, defaultTier);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
     findNext, findPrev, openFind, closeFind, searchingTextView,
-  } = useDebateFind(activeDebate, synthTop, { defaultTier: tier as DWStore['defaultDisplayTier'], setEntryDisplayTier, pane: view });
+  } = useDebateFind(activeDebate, synthTop, { defaultTier: tier, setEntryDisplayTier, pane: view });
   const { coverageMap, strengthWeighted } = useDebateCoverage(activeDebate);
   const {
     contextMenu, setContextMenu, commentPopover, setCommentPopover, handleContextMenu, handleTouchEnd,
     geminiToast, requestGeminiFallback,
-  } = useDebateSelectionMenu(activeDebate, tier as DWStore['defaultDisplayTier']);
+  } = useDebateSelectionMenu(activeDebate, tier);
 
   // useFlag is a hook — hoist above the early returns below (rules-of-hooks, t/2299).
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
@@ -1103,14 +1105,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
     return <div className="debate-workspace-loading">No debate selected</div>;
   }
 
-  const isClarificationPhase = activeDebate.phase === 'clarification' || activeDebate.phase === 'setup';
-  const isEditClaimsPhase = activeDebate.phase === 'edit-claims';
-  const isOpeningPhase = activeDebate.phase === 'opening';
-  const isDebatePhase = activeDebate.phase === 'debate'
-    || activeDebate.phase === 'closed'
-    || activeDebate.adaptive_staging?.phase_state?.current_phase != null;
-  const isExploration = activeDebate.protocol_id === 'exploration';
-  const isExplorationClosed = isExploration && activeDebate.phase === 'closed';
+  const { isClarificationPhase, isEditClaimsPhase, isOpeningPhase, isDebatePhase, isExploration, isExplorationClosed } = phaseFlags(activeDebate);
   const showRemoteOverlay = driverIsRemote && !!activeDebate;
 
   const toolbar = (viewControl: boolean) => (
@@ -1134,16 +1129,6 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
       textTier={tierOfView(view)}
     />
   );
-  // Why the Report is not available: the debate is still running, or it closed without a synthesis (docs/ux/debate-three-views.md §5).
-  const reportState = synthTop ? { available: true } : { available: false, hint: activeDebate.phase === 'closed' ? 'The report could not be written. Open More to retry.' : 'Not ready yet' };
-  const statementCount = activeDebate.transcript.filter(e => !isHiddenTranscriptType(e.type) && e.id !== synthTop?.entry.id).length;
-  const selectView = (next: DebateView) => {
-    setView(next);
-    setAnnouncement(next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : `${VIEW_LABEL[next]} view, ${statementCount} statements`);
-    const scroller = document.querySelector<HTMLElement>('.debate-scroll-content');
-    if (scroller) { if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: 0 }); else scroller.scrollTop = 0; }
-  };
-
   return (
     <GlossaryScope debate={activeDebate} community={communityReadOnly}>
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>

@@ -93,20 +93,3 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
     </div>
   );
 }
-
-/** The concluding entry's place in the transcript: one line, no repeated content (spec §12). */
-export function SynthesisPointerRow() {
-  const back = (e: React.MouseEvent): void => {
-    e.preventDefault();
-    const el = document.getElementById(TOP_ID);
-    if (!el) return;
-    scrollWithin(el, { block: 'start', behavior: 'auto' });
-    el.focus({ preventScroll: true });
-  };
-  return (
-    <div className="syn-pointer">
-      <span>Synthesis · shown at the top of this page</span>
-      <a href={`#${TOP_ID}`} className="syn-nav-link" onClick={back}>Back to top</a>
-    </div>
-  );
-}

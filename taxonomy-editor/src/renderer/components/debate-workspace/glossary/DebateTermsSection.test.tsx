@@ -59,8 +59,8 @@ describe('DebateTermsSection', () => {
   it('adds Terms (N) as the last outline item', async () => {
     render(view([E('g-a', 'alpha'), E('g-b', 'beta')]));
     await settle();
-    const nav = screen.getByRole('navigation', { name: 'Transcript outline' });
-    const labels = within(nav).getAllByRole('button').map(b => b.textContent);
+    const nav = screen.getByRole('navigation', { name: 'Debate outline' });
+    const labels = [...nav.querySelectorAll('.transcript-outline-list button')].map(b => b.textContent);
     expect(labels[labels.length - 1]).toBe('Terms (2)');
   });
 
@@ -92,7 +92,7 @@ describe('DebateTermsSection', () => {
     bridge.entityInfo.mockReturnValue(new Promise(r => { done = r; }));
     render(view([E('g-a', 'alpha', { kind: 'entity', entity_ref: 'ent-1', definition: undefined })]));
     await settle();
-    expect(screen.getByRole('status')).toHaveTextContent('Looking for organizations and people…');
+    expect(screen.getByText('Looking for organizations and people…')).toBeInTheDocument();
     await act(async () => { done(null); await Promise.resolve(); });
     expect(screen.queryByText(/Looking for organizations/)).toBeNull();
   });
@@ -238,6 +238,7 @@ describe('registry entities the debate mentions (t/1601)', () => {
     render(viewWith([], { where_it_landed: 'METR was cited here.' }));
     await settle(); await settle();
     fireEvent.click(screen.getByRole('button', { name: 'Go to the synthesis' }));
+    await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))); }); // the link waits a frame for the Report to be on the page (t/1768)
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 640 }));
     expect(intoView).not.toHaveBeenCalled();
     pane.remove();

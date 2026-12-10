@@ -44,12 +44,12 @@ const plainView = () => buildSynthesisView({ synthesis: synthesis(), debaters: C
 const mount = (view: SynthesisView, props: Partial<React.ComponentProps<typeof SynthesisPanelView>> = {}) => render(<SynthesisPanelView debateId="d1" view={view} {...props} />);
 const row = (n: string) => document.querySelector(`[data-dispute="${n}"]`) as HTMLElement;
 const chips = (n: string) => [...row(n).querySelectorAll('.syn-link-chip')].map(c => c.textContent);
-const selectedTab = () => screen.getAllByRole('tab').find(t => t.getAttribute('aria-selected') === 'true')!;
+const bars = () => screen.queryAllByRole('status').map(b => b.textContent ?? '');
 
 beforeEach(() => { localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
 
 describe('a chip scrolls the pane (t/1667)', () => {
-  it('Crux C1 selects the Cruxes tab and scrolls its heading to the top of the pane', () => {
+  it('Crux C1 filters the Cruxes section and scrolls its heading to the top', () => {
     vi.mocked(scrollWithin).mockClear();
     mount(linkedView());
     fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
@@ -80,10 +80,9 @@ describe('without the data (an old debate): step 1 as shipped', () => {
   it('shows no chips, no filter bar and no "no dispute" tag', () => {
     mount(plainView());
     expect(document.querySelector('.syn-link-chip')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
     expect(screen.queryByRole('status')).toBeNull();
     expect(document.querySelector('.syn-no-dispute')).toBeNull();
-    expect(screen.getByRole('tab', { name: 'Cruxes (3)' })).toBeTruthy();
+    expect(document.querySelectorAll('[data-syn-section="cruxes"] .syn-crux')).toHaveLength(3);
   });
   it('ignores a D# that names no dispute here (no chip, no tag)', () => {
     mount(linkedView(v => v.cruxes.forEach(c => { (c as { disputeN?: string }).disputeN = 'D9'; v.openQuestionGroups.forEach(g => g.questions.forEach(q => { (q as { disputeN?: string }).disputeN = 'D9'; })); })));
@@ -99,40 +98,31 @@ describe('with the data', () => {
     expect(chips('D2')).toEqual(['Crux C2']); // one link: one chip
   });
 
-  it('the crux chip opens the Cruxes tab filtered to that dispute, with the bar, the tag and the count', () => {
+  it('the crux chip filters the Cruxes and Open questions sections to that dispute, with a bar in each, the tag and the counts', () => {
     mount(linkedView());
     fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
-    expect(selectedTab().textContent).toMatch(/^Cruxes/);
-    expect(screen.getByRole('status').textContent).toContain('Showing items for D1');
+    expect(bars()).toHaveLength(2); // the sections are all on the page, so both are filtered and each says so
+    expect(bars().every(t => t.includes('Showing items for D1'))).toBe(true);
     expect(screen.getByText('crux alpha')).toBeVisible();
     expect(screen.queryByText('crux beta')).toBeNull();
     expect(screen.queryByText('crux gamma')).toBeNull();
-    expect(screen.getByRole('tab', { name: /^Cruxes.*\(1\)$/ })).toBeTruthy(); // the count follows the filter
+    expect(document.querySelectorAll('[data-syn-section="cruxes"] .syn-crux')).toHaveLength(1); // the count follows the filter
     expect(document.activeElement?.getAttribute('data-syn-heading')).toBe('cruxes');
-    fireEvent.click(screen.getByRole('button', { name: 'Show all' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Show all' })[0]);
     expect(screen.queryByRole('status')).toBeNull();
     expect(screen.getByText('crux gamma')).toBeVisible();
-    expect(document.querySelectorAll('.syn-no-dispute')).toHaveLength(2); // gamma and the unlinked question (cruxes tab; questions pane too)
+    expect(document.querySelectorAll('.syn-no-dispute')).toHaveLength(2); // gamma and the unlinked question
   });
 
-  it('the questions chip opens Open questions filtered, and moving to Cruxes keeps the filter', () => {
+  it('the questions chip filters the same way and scrolls to Open questions', () => {
+    vi.mocked(scrollWithin).mockClear();
     mount(linkedView());
     fireEvent.click(within(row('D1')).getByRole('button', { name: /2 open questions/ }));
-    expect(selectedTab().textContent).toMatch(/^Open questions/);
+    expect(document.activeElement?.getAttribute('data-syn-heading')).toBe('open-questions');
+    expect(scrollWithin).toHaveBeenCalledWith(document.activeElement, { block: 'start' });
     expect(screen.getByText('Who pays?')).toBeVisible();
     expect(screen.queryByText('How?')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
-    expect(screen.getByRole('status').textContent).toContain('Showing items for D1'); // Cruxes and Open questions share the filter
     expect(screen.queryByText('crux beta')).toBeNull();
-  });
-
-  it('selecting a tab that is never filtered clears the filter', () => {
-    mount(linkedView());
-    fireEvent.click(within(row('D1')).getByRole('button', { name: /Crux C1/ }));
-    fireEvent.click(screen.getByRole('tab', { name: /^Common ground/ }));
-    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(screen.getByText('crux gamma')).toBeVisible();
   });
 
   it('marks an unlinked crux and question with "no dispute" when the debate has links', () => {
@@ -158,15 +148,15 @@ describe('with the data', () => {
     expect(within(row('D1')).getByRole('button', { name: /2 open questions/ }).getAttribute('title')).toBe('Linked by the model; some links may be missing or wrong.');
     expect(within(row('D1')).getByRole('button', { name: /Crux C1/ }).getAttribute('title')).toBeNull();
     fireEvent.click(within(row('D1')).getByRole('button', { name: /2 open questions/ }));
-    expect(screen.getByRole('status').textContent).toContain('Linked by the model; some links may be missing or wrong.');
-    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ }));
-    expect(screen.getByRole('status').textContent).not.toMatch(/by the model/i); // the Cruxes bar has no such note
+    const [cruxBar, questionsBar] = bars();
+    expect(questionsBar).toContain('Linked by the model; some links may be missing or wrong.');
+    expect(cruxBar).not.toMatch(/by the model/i); // the Cruxes bar has no such note
   });
 
   it('the chips are buttons with names that say where they go', () => {
     mount(linkedView());
-    expect(within(row('D1')).getByRole('button', { name: 'Crux C1: show it in the Cruxes tab, filtered to D1' })).toBeTruthy();
-    expect(within(row('D1')).getByRole('button', { name: '2 open questions: show them in the Open questions tab, filtered to D1' })).toBeTruthy();
+    expect(within(row('D1')).getByRole('button', { name: 'Crux C1: show it in the Cruxes section, filtered to D1' })).toBeTruthy();
+    expect(within(row('D1')).getByRole('button', { name: '2 open questions: show them in the Open questions section, filtered to D1' })).toBeTruthy();
   });
 });
 

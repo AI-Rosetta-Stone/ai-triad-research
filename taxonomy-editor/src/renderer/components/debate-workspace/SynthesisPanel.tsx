@@ -77,7 +77,7 @@ function DebateThisQuestion({ text }: { text: string }) {
   );
 }
 
-/** t/1165: the dispute the Cruxes and Open questions tabs are filtered to (null: all), and how items link to disputes. */
+/** t/1165: the dispute the Cruxes and Open questions sections are filtered to (null: all), and how items link to disputes. */
 interface DisputeFilter { filter: string | null; index: DisputeLinkIndex; show: (n: string, tab: 'cruxes' | 'open-questions') => void; clear: () => void }
 const DisputeFilterContext = createContext<DisputeFilter>({ filter: null, index: EMPTY_LINKS, show: () => {}, clear: () => {} });
 
@@ -308,10 +308,10 @@ function DisputeLinkChips({ n }: { n: string }) {
   return (
     <div className="syn-dispute-links">
       {cruxes.length > 0 && (
-        <button type="button" className="syn-link-chip" aria-label={`${cruxChipText(cruxes)}: show it in the Cruxes tab, filtered to ${n}`} onClick={() => show(n, 'cruxes')}>{cruxChipText(cruxes)}</button>
+        <button type="button" className="syn-link-chip" aria-label={`${cruxChipText(cruxes)}: show it in the Cruxes section, filtered to ${n}`} onClick={() => show(n, 'cruxes')}>{cruxChipText(cruxes)}</button>
       )}
       {questions > 0 && (
-        <button type="button" className="syn-link-chip" aria-label={`${questionChipText(questions)}: show them in the Open questions tab, filtered to ${n}`} title="Linked by the model; some links may be missing or wrong." onClick={() => show(n, 'open-questions')}>{questionChipText(questions)}</button>
+        <button type="button" className="syn-link-chip" aria-label={`${questionChipText(questions)}: show them in the Open questions section, filtered to ${n}`} title="Linked by the model; some links may be missing or wrong." onClick={() => show(n, 'open-questions')}>{questionChipText(questions)}</button>
       )}
     </div>
   );

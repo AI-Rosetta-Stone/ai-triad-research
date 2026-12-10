@@ -50,18 +50,6 @@ export function synthesisFindTexts(view: SynthesisView, why?: WhyState): [string
   return keyedTexts(view, why).map(([k, t]) => [k, t]);
 }
 
-/** The tab that holds match number `current` (null: the match is above the tab bar, or there is none). A hit in a
- *  hidden tab must open its tab (t/1154). */
-export function synthesisFindTabAt(view: SynthesisView, query: string, current: number, why?: WhyState): SynthesisTab | null {
-  if (!query || current < 0) return null;
-  let seen = 0;
-  for (const [, text, tab] of keyedTexts(view, why)) {
-    seen += countOccurrences(text, query);
-    if (current < seen) return tab;
-  }
-  return null;
-}
-
 export function synthesisFindOffsets(view: SynthesisView, query: string, why?: WhyState): { total: number; offsets: Map<string, number> } {
   const offsets = new Map<string, number>();
   let total = 0;

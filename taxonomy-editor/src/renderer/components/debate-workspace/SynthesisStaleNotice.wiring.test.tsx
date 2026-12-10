@@ -31,16 +31,14 @@ beforeEach(() => {
 });
 
 describe('the notice is wired into the panel', () => {
-  it('SynthesisTop passes the debate down: the notice shows in the panel, between the heading and the section links', () => {
+  it('SynthesisTop passes the debate down: the notice shows at the top of the panel, above the Conclusions', () => {
     const { container } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     const notice = container.querySelector('[data-testid="synthesis-stale"]');
     expect(notice).not.toBeNull();
-    const header = container.querySelector('.syn-header')!;
-    expect(header.contains(notice)).toBe(true);
-    const heading = header.querySelector('h2')!;
-    const nav = header.querySelector('nav')!;
-    expect(heading.compareDocumentPosition(notice!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(notice!.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const panel = container.querySelector('.syn-panel')!;
+    expect(panel.contains(notice)).toBe(true);
+    const conclusions = panel.querySelector('[data-syn-heading="conclusions"]')!;
+    expect(notice!.compareDocumentPosition(conclusions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it('SynthesisTop without a debate shows no notice', () => {
     const { container } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
@@ -53,7 +51,7 @@ describe('the notice is wired into the panel', () => {
 });
 
 describe('Go to fact checks, busy and focus', () => {
-  it('Go to fact checks scrolls to the FIRST fact check after the synthesis and focuses it', () => {
+  it('Go to fact checks scrolls to the FIRST fact check after the synthesis and focuses it', async () => {
     const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content';
     const scroll = vi.fn(); scroller.scrollTo = scroll as never;
     Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true }); Object.defineProperty(scroller, 'clientHeight', { value: 400, configurable: true }); // scrollable, or scrollWithin skips it (t/1667)
@@ -64,7 +62,8 @@ describe('Go to fact checks, busy and focus', () => {
     document.body.append(scroller);
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Go to fact checks' }));
-    expect(scroll).toHaveBeenCalledTimes(1);
+    await act(async () => { await new Promise(r => requestAnimationFrame(() => r(null))); }); // the link waits a frame for the card to be on the page (t/1768)
+        expect(scroll).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(target);
     scroller.remove();
   });
@@ -84,12 +83,12 @@ describe('Go to fact checks, busy and focus', () => {
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     expect((screen.getByRole('button', { name: 'Regenerate synthesis' }) as HTMLButtonElement).disabled).toBe(true);
   });
-  it('after a successful regenerate focus moves to the Debate synthesis heading', async () => {
+  it('after a successful regenerate focus moves to the Conclusions heading (the first of the Report)', async () => {
     mockStore.activeDebate = debate();
     mockStore.requestSynthesis = vi.fn(async () => { mockStore.activeDebate = debate(0); });
     render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} debate={debate()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Regenerate synthesis' }));
-    await waitFor(() => expect(document.activeElement?.tagName).toBe('H2'));
-    expect(document.activeElement?.textContent).toContain('Debate synthesis');
+    await waitFor(() => expect(document.activeElement?.tagName).toBe('H3'));
+    expect(document.activeElement?.textContent).toBe('Conclusions');
   });
 });

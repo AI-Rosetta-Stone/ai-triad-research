@@ -48,3 +48,8 @@ export function effectiveTier(stored: string, view: DebateView): string {
   const mode = modeOfTier(lengthTier(shownTier(stored)));
   return mode === 'text' ? tierOfView(view) : stored;
 }
+
+/** The tier a statement card starts on: the view's length in Statement mode, else the stored Why / How tier; the stored one when there is no view (a card outside the workspace). */
+export function cardDefaultTier(stored: string, viewTier: 'brief' | 'detailed' | null): string {
+  return viewTier && modeOfTier(lengthTier(shownTier(stored))) === 'text' ? viewTier : stored;
+}

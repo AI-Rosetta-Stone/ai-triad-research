@@ -221,19 +221,80 @@ const REPORT_NOT_READY = 'Not ready yet';
 /** What a not-yet-available Report says: the debate is still running, or it closed without a synthesis. */
 export interface ReportState { available: boolean; hint?: string }
 
-export function TranscriptOutline({ transcript, view = 'brief', onSelectView = () => {}, reportSections = null, reportState = { available: false, hint: REPORT_NOT_READY }, announcement = '' }: {
-  transcript: readonly OutlineTranscriptEntry[];
-  /** The view shown (t/1768); its sections are the outline's items. */
-  view?: DebateView;
-  onSelectView?: (view: DebateView) => void;
-  /** The Report's sections, when it has any (the Report view's items). */
-  reportSections?: readonly ReportSection[] | null;
-  reportState?: ReportState;
-  /** A polite live-region message for a user-initiated switch ('Brief view, 30 statements'). */
-  announcement?: string;
+function ItemList({ items, current, group, onPick }: { items: readonly OutlineItem[]; current: number; group: number; onPick: (index: number, item: OutlineItem) => void }) {
+  return (
+    <ul className="transcript-outline-list">
+      {items.map((item, i) => (
+        <li key={item.key} className={`transcript-outline-item transcript-outline-${item.kind}`}>
+          <button
+            type="button"
+            data-outline-index={i}
+            className={`transcript-outline-link${i === group ? ' transcript-outline-link--group' : ''}`}
+            aria-current={i === current ? 'location' : undefined}
+            onClick={() => onPick(i, item)}
+            title={item.title ?? item.label}
+          >
+            {item.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** One of the three view rows at desktop width; the active one carries its sections. */
+function ViewRow({ view, active, disabled, hint, onPick, children }: { view: DebateView; active: boolean; disabled: boolean; hint?: string; onPick: () => void; children?: React.ReactNode }) {
+  return (
+    <li className="transcript-outline-viewrow" data-view={view}>
+      <button
+        type="button"
+        className={`transcript-outline-view${active ? ' transcript-outline-view--active' : ''}`}
+        aria-current={active ? 'page' : undefined}
+        aria-disabled={disabled || undefined}
+        onClick={onPick}
+      >
+        <span className="transcript-outline-caret" aria-hidden="true">{active ? '\u25be' : '\u25b8'}</span>
+        {VIEW_LABEL[view]}
+        {disabled && <span className="transcript-outline-hint">{hint ?? REPORT_NOT_READY}</span>}
+      </button>
+      {active && children}
+    </li>
+  );
+}
+
+/** At 390 the outline is a button naming the view and section; opened, the three views are a segmented control above the active view's sections. */
+function NarrowOutline({ view, currentLabel, open, setOpen, listId, reportAvailable, onPickView, children }: {
+  view: DebateView; currentLabel: string | undefined; open: boolean; setOpen: (o: boolean) => void; listId: string; reportAvailable: boolean; onPickView: (v: DebateView) => void; children: React.ReactNode;
 }) {
+  return (
+    <>
+      <button type="button" className="transcript-outline-toggle" aria-expanded={open} aria-controls={listId}
+        aria-label={`Outline: ${VIEW_LABEL[view]}${currentLabel ? `, ${currentLabel}` : ''}`} onClick={() => setOpen(!open)}>
+        <span className="transcript-outline-toggle-view">{VIEW_LABEL[view]}</span>
+        {/* t/1700 §4: the current section after the view, muted and ellipsized; not announced (no live region). */}
+        {currentLabel && <span className="transcript-outline-toggle-current"> · {currentLabel}</span>}
+      </button>
+      {open && (
+        <div id={listId} className="transcript-outline-sheet">
+          <div className="transcript-outline-segments">
+            {DEBATE_VIEWS.map(v => (
+              <button key={v} type="button" className={`transcript-outline-segment${v === view ? ' transcript-outline-segment--active' : ''}`}
+                aria-pressed={v === view} aria-disabled={(v === 'report' && !reportAvailable) || undefined} onClick={() => onPickView(v)}>
+                {VIEW_LABEL[v]}
+              </button>
+            ))}
+          </div>
+          {children}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The outline items of the view shown: the Report's sections, or the statements' phases, rounds, fact checks and Terms. */
+function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: DebateView, reportSections: readonly ReportSection[] | null): OutlineItem[] {
   const termsCount = useTermsRows()?.rows.length ?? 0;
-  const items = useMemo((): OutlineItem[] => {
+  return useMemo((): OutlineItem[] => {
     if (view === 'report') {
       return (reportSections ?? []).map(sec => ({
         key: `report-${sec.key}`, label: sec.count !== null ? `${sec.label} (${sec.count})` : sec.label, targetEntryId: '',
@@ -245,6 +306,20 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
     if (termsCount > 0) base.push({ key: 'sec-terms', label: `Terms (${termsCount})`, targetEntryId: '', targetDomId: TERMS_SECTION_ID, kind: 'section', title: 'Terms, organizations and people this debate refers to' });
     return base;
   }, [transcript, view, reportSections, termsCount]);
+}
+
+export function TranscriptOutline({ transcript, view = 'brief', onSelectView = () => {}, reportSections = null, reportState = { available: false, hint: REPORT_NOT_READY }, announcement = '' }: {
+  transcript: readonly OutlineTranscriptEntry[];
+  /** The view shown (t/1768); its sections are the outline's items. */
+  view?: DebateView;
+  onSelectView?: (view: DebateView) => void;
+  /** The Report's sections, when it has any (the Report view's items). */
+  reportSections?: readonly ReportSection[] | null;
+  reportState?: ReportState;
+  /** A polite live-region message for a user-initiated switch ('Brief view, 30 statements'). */
+  announcement?: string;
+}) {
+  const items = useOutlineItems(transcript, view, reportSections);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -252,89 +327,40 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   const { current, jumpTo } = useOutlineSpy(items);
   const listShown = !narrow || open;
   useFollowInOutline(navRef, current, listShown);
-  const group = groupIndexOf(items.map(i => i.kind), current);
-  const currentLabel = items[current]?.label;
+  // A debate with nothing to point at yet (setup, clarification) has no outline.
+  if (items.length === 0 && view !== 'report') return null;
 
   const pickView = (v: DebateView) => {
     if (v === 'report' && !reportState.available) { postNavNotice('The report is written when the debate finishes.'); return; }
-    if (v === view) { scrollTopOfView(); return; }
-    onSelectView(v);
+    if (v === view) scrollTopOfView(); else onSelectView(v);
   };
   const itemList = (
-    <ul className="transcript-outline-list">
-      {items.map((item, i) => (
-        <li key={item.key} className={`transcript-outline-item transcript-outline-${item.kind}`}>
-          <button
-            type="button"
-            data-outline-index={i}
-            className={`transcript-outline-link${i === group ? ' transcript-outline-link--group' : ''}`}
-            aria-current={i === current ? 'location' : undefined}
-            onClick={() => { jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); if (narrow) setOpen(false); }}
-            title={item.title ?? item.label}
-          >
-            {item.label}
-          </button>
-        </li>
-      ))}
-    </ul>
+    <ItemList items={items} current={current} group={groupIndexOf(items.map(i => i.kind), current)}
+      onPick={(i, item) => { jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); if (narrow) setOpen(false); }} />
   );
-  const viewRows = DEBATE_VIEWS.map(v => {
-    const active = v === view;
-    const disabled = v === 'report' && !reportState.available;
-    return (
-      <li key={v} className="transcript-outline-viewrow" data-view={v}>
-        <button
-          type="button"
-          className={`transcript-outline-view${active ? ' transcript-outline-view--active' : ''}`}
-          aria-current={active ? 'page' : undefined}
-          aria-disabled={disabled || undefined}
-          onClick={() => pickView(v)}
-        >
-          <span className="transcript-outline-caret" aria-hidden="true">{active ? '\u25be' : '\u25b8'}</span>
-          {VIEW_LABEL[v]}
-          {disabled && <span className="transcript-outline-hint">{reportState.hint ?? REPORT_NOT_READY}</span>}
-        </button>
-        {active && itemList}
-      </li>
-    );
-  });
 
   return (
     <nav ref={navRef} className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Debate outline">
       <span className="sr-only" role="status" aria-live="polite">{announcement}</span>
       {narrow ? (
-        <>
-          <button type="button" className="transcript-outline-toggle" aria-expanded={open} aria-controls={listId}
-            aria-label={`Outline: ${VIEW_LABEL[view]}${currentLabel ? `, ${currentLabel}` : ''}`} onClick={() => setOpen(o => !o)}>
-            <span className="transcript-outline-toggle-view">{VIEW_LABEL[view]}</span>
-            {/* t/1700 §4: the current section after the view, muted and ellipsized; not announced (no live region). */}
-            {currentLabel && <span className="transcript-outline-toggle-current"> · {currentLabel}</span>}
-          </button>
-          {open && (
-            <div id={listId} className="transcript-outline-sheet">
-              <div className="transcript-outline-segments">
-                {DEBATE_VIEWS.map(v => (
-                  <button key={v} type="button" className={`transcript-outline-segment${v === view ? ' transcript-outline-segment--active' : ''}`}
-                    aria-pressed={v === view} aria-disabled={(v === 'report' && !reportState.available) || undefined} onClick={() => pickView(v)}>
-                    {VIEW_LABEL[v]}
-                  </button>
-                ))}
-              </div>
-              {itemList}
-            </div>
-          )}
-        </>
+        <NarrowOutline view={view} currentLabel={items[current]?.label} open={open} setOpen={setOpen} listId={listId} reportAvailable={reportState.available} onPickView={pickView}>
+          {itemList}
+        </NarrowOutline>
       ) : (
         <>
           <div className="transcript-outline-title">Outline</div>
-          <ul className="transcript-outline-views">{viewRows}</ul>
+          <ul className="transcript-outline-views">
+            {DEBATE_VIEWS.map(v => (
+              <ViewRow key={v} view={v} active={v === view} disabled={v === 'report' && !reportState.available} hint={reportState.hint} onPick={() => pickView(v)}>{itemList}</ViewRow>
+            ))}
+          </ul>
         </>
       )}
     </nav>
   );
 }
 
-/** Scroll the page's scroller to the top (a view switch, or the active view's row). */
+/** Scroll the page's scroller to the top (the active view's row). */
 function scrollTopOfView(): void {
   const scroller = document.querySelector<HTMLElement>('.debate-scroll-content');
   if (!scroller) return;

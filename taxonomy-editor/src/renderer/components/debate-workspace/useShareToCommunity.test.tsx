@@ -24,7 +24,7 @@ describe('useShareToCommunity (t/1316)', () => {
     let resolve!: (v: string) => void;
     submitItem.mockReturnValue(new Promise<string>(r => { resolve = r; }));
     const { result } = renderHook(() => useShareToCommunity(DEBATE));
-    expect(shareMenuItem(result.current)).toMatchObject({ label: 'Share', disabled: false });
+    expect(shareMenuItem(result.current)).toMatchObject({ label: 'Share with Community', disabled: false });
     let p!: Promise<void>;
     act(() => { p = result.current.share(); });
     expect(result.current.state).toBe('sharing');

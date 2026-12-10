@@ -17,15 +17,18 @@ export interface ReportSection {
 
 export function reportSections(view: SynthesisView, why: WhyState): ReportSection[] {
   const bl = view.bottomLine;
-  const out: ReportSection[] = [];
-  if (bl.paragraph || view.strip || bl.settleByLayer.length > 0) out.push({ key: 'conclusions', label: 'Conclusions', count: null });
-  if (view.disputes.length > 0) out.push({ key: 'disputes', label: 'Disputes', count: view.disputes.length });
   const agreements = view.agreements.items.length;
-  if (agreements > 0 || view.agreements.unreadable) out.push({ key: 'common-ground', label: 'Common ground', count: agreements || null });
-  if (view.strongestArguments.length > 0) out.push({ key: 'strongest-arguments', label: 'Strongest arguments', count: view.nav.find(n => n.key === 'strongest-arguments')?.count ?? null });
-  if (why.status === 'loading' || (why.status === 'ready' && why.camps.length > 0)) out.push({ key: 'why', label: 'Why', count: why.status === 'ready' ? why.total : null });
-  if (view.cruxes.length > 0) out.push({ key: 'cruxes', label: 'Cruxes', count: view.cruxes.length });
-  if (view.openQuestions.length > 0) out.push({ key: 'open-questions', label: 'Open questions', count: view.openQuestions.length });
-  if (view.nextMoves.length > 0) out.push({ key: 'next-moves', label: 'Next moves', count: view.nextMoves.length });
-  return out;
+  const navCount = view.nav.find(n => n.key === 'strongest-arguments')?.count ?? null;
+  // [shown?, section] in page order; a section that is not shown is left out.
+  const candidates: [boolean, ReportSection][] = [
+    [!!(bl.paragraph || view.strip) || bl.settleByLayer.length > 0, { key: 'conclusions', label: 'Conclusions', count: null }],
+    [view.disputes.length > 0, { key: 'disputes', label: 'Disputes', count: view.disputes.length }],
+    [agreements > 0 || view.agreements.unreadable, { key: 'common-ground', label: 'Common ground', count: agreements || null }],
+    [view.strongestArguments.length > 0, { key: 'strongest-arguments', label: 'Strongest arguments', count: navCount }],
+    [why.status === 'loading' || (why.status === 'ready' && why.camps.length > 0), { key: 'why', label: 'Why', count: why.status === 'ready' ? why.total : null }],
+    [view.cruxes.length > 0, { key: 'cruxes', label: 'Cruxes', count: view.cruxes.length }],
+    [view.openQuestions.length > 0, { key: 'open-questions', label: 'Open questions', count: view.openQuestions.length }],
+    [view.nextMoves.length > 0, { key: 'next-moves', label: 'Next moves', count: view.nextMoves.length }],
+  ];
+  return candidates.filter(([shown]) => shown).map(([, section]) => section);
 }

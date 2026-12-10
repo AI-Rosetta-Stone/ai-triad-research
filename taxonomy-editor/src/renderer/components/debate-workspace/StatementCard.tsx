@@ -21,6 +21,7 @@ import {
   META_TIERS, WHY_TIERS, TIER_LABELS, modeOfTier, shownTier, lengthTier, kindLabel, splitTagline, countOccurrences,
 } from './utils';
 import { ViewTierContext } from './viewTier';
+import { cardDefaultTier } from './debateViews';
 import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
@@ -802,7 +803,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   const storedTier = useDebateStore(s => s.defaultDisplayTier);
   const viewTier = useContext(ViewTierContext);
   // t/1768: in Statement mode the view sets the length (Brief / Transcript); the stored Why / How tier still applies.
-  const defaultTier = viewTier && modeOfTier(lengthTier(shownTier(storedTier))) === 'text' ? viewTier : storedTier;
+  const defaultTier = cardDefaultTier(storedTier, viewTier);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const askQuestion = useDebateStore(s => s.askQuestion);
   const debateGenerating = useDebateStore(s => s.debateGenerating);

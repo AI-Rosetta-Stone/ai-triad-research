@@ -135,12 +135,9 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
     expect(screen.queryByRole('heading', { name: 'Strongest arguments' })).toBeNull();
   });
 
-  it('is in the nav with the number of camps that have arguments, between Disputes and Cruxes', () => {
+  it('is a section between Common ground and Cruxes (t/1768)', () => {
     withNetwork({ nodes, edges });
-    const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
-    expect(within(nav).getAllByRole('link').map(a => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Common ground (5)', 'Disputes (2)', 'Strongest arguments (2)', 'Cruxes (4)', 'Open questions (2)',
-    ]);
+    expect([...document.querySelectorAll('[data-syn-section]')].map(e => e.getAttribute('data-syn-section')).slice(0, 3)).toEqual(['common-ground', 'strongest-arguments', 'cruxes']);
   });
 
   it('find reaches the argument text', () => {
@@ -152,17 +149,6 @@ describe('Strongest arguments (spec 13.3, t/825)', () => {
   });
 });
 
-describe('nav keys', () => {
-  it('skips a nav entry the panel has no section for instead of rendering a dead link', () => {
-    const view = viewWith({ nodes, edges });
-    const withUnknown = { ...view, nav: [...view.nav, { key: 'from-the-future', label: 'Future', count: 1 }] } as never;
-    render(<SynthesisPanelView debateId="d1" view={withUnknown} />);
-    const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
-    expect(within(nav).queryByRole('link', { name: /Future/ })).toBeNull();
-    expect(within(nav).getByRole('link', { name: /Strongest arguments/ })).toBeTruthy();
-  });
-});
-
 describe('Crux details (spec 13.7, t/829)', () => {
   const cruxes = [
     { question: 'Both?', type: 'EMPIRICAL', if_yes: 'The safetyist position weakens.', if_no: 'The skeptic position weakens.' },
@@ -171,7 +157,6 @@ describe('Crux details (spec 13.7, t/829)', () => {
   ];
   const mountCruxes = (list: unknown[]) => {
     const r = render(<SynthesisPanelView debateId="d1" view={viewWith(undefined, synthesis({ cruxes: list }))} />);
-    fireEvent.click(screen.getByRole('tab', { name: /^Cruxes/ })); // t/1154: cruxes sit in a tab
     return r;
   };
 

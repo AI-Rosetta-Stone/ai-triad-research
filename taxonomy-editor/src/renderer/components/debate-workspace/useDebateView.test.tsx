@@ -1,0 +1,108 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1768 (docs/ux/debate-three-views.md §3): the view is in the URL. A switch is a history push; Back and Forward restore the view; a missing or unknown
+// ?view= is normalised with a replace; sub-items never touch the history.
+import { describe, it, expect, beforeEach } from 'vitest';
+import { renderHook, act } from '@testing-library/react';
+import { navHistory } from '../../navigation';
+import { useDebateView } from './useDebateView';
+
+const KEY = 'debate:d1';
+const open = (path: string) => { navHistory.push({ path, placeKey: KEY, label: 'Debate: One' }); };
+
+beforeEach(() => {
+  navHistory.push({ path: '/', placeKey: 'rosetta-stone', label: 'Rosetta Stone' });
+});
+
+describe('useDebateView', () => {
+  it('opens on the Report with a synthesis and writes that view into the entry without a Back step', () => {
+    open('/debate/d1');
+    const before = navHistory.entries().length;
+    const { result } = renderHook(() => useDebateView('d1', true));
+    expect(result.current.view).toBe('report');
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=report'); // normalised by a replace
+    expect(navHistory.entries().length).toBe(before);
+  });
+
+  it('opens on the Brief without a synthesis, and writes it the same way', () => {
+    open('/debate/d1');
+    const { result } = renderHook(() => useDebateView('d1', false));
+    expect(result.current.view).toBe('brief');
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=brief');
+  });
+
+  it('reads ?view= from the entry on open (a refresh, a new window, a shared link)', () => {
+    open('/debate/d1?view=transcript');
+    const { result } = renderHook(() => useDebateView('d1', true));
+    expect(result.current.view).toBe('transcript');
+  });
+
+  it('a Report asked for with no synthesis is the Brief', () => {
+    open('/debate/d1?view=report');
+    const { result } = renderHook(() => useDebateView('d1', false));
+    expect(result.current.view).toBe('brief');
+  });
+
+  it('an unknown ?view= is normalised to the default view with a replace', () => {
+    open('/debate/d1?view=nonsense');
+    const before = navHistory.entries().length;
+    const { result } = renderHook(() => useDebateView('d1', false));
+    expect(result.current.view).toBe('brief');
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=brief');
+    expect(navHistory.entries().length).toBe(before);
+  });
+
+  it('switching pushes a history entry carrying ?view=, keeping the other parameters; Back returns to the previous view', () => {
+    open('/debate/d1?community=1&view=brief');
+    const { result } = renderHook(() => useDebateView('d1', true));
+    const before = navHistory.entries().length;
+    act(() => result.current.setView('transcript'));
+    expect(result.current.view).toBe('transcript');
+    expect(navHistory.current()?.path).toBe('/debate/d1?community=1&view=transcript');
+    expect(navHistory.entries().length).toBe(before + 1);
+    act(() => navHistory.back());
+    expect(navHistory.current()?.path).toBe('/debate/d1?community=1&view=brief');
+    expect(result.current.view).toBe('brief');
+    act(() => navHistory.forward());
+    expect(result.current.view).toBe('transcript');
+  });
+
+  it('switching to the view already shown adds no entry; the Report cannot be chosen without a synthesis', () => {
+    open('/debate/d1?view=brief');
+    const { result } = renderHook(() => useDebateView('d1', false));
+    const n = navHistory.entries().length;
+    act(() => result.current.setView('brief'));
+    expect(navHistory.entries().length).toBe(n);
+    act(() => result.current.setView('report'));
+    expect(result.current.view).toBe('brief');
+    expect(navHistory.entries().length).toBe(n);
+  });
+
+  it('keeps the view when the entry loses its query (the nav subscriber rewrites a community debate\'s path)', () => {
+    open('/debate/d1?community=1&view=transcript');
+    const { result, rerender } = renderHook(() => useDebateView('d1', true));
+    navHistory.replace({ path: '/debate/d1?community=1', placeKey: KEY, label: 'Debate: One' });
+    rerender();
+    expect(result.current.view).toBe('transcript');
+  });
+
+  it('another debate starts from its own entry, not the previous debate\'s view', () => {
+    open('/debate/d1?view=transcript');
+    const { result, rerender } = renderHook(({ id }) => useDebateView(id, true), { initialProps: { id: 'd1' } });
+    expect(result.current.view).toBe('transcript');
+    navHistory.push({ path: '/debate/d2?view=brief', placeKey: 'debate:d2', label: 'Debate: Two' });
+    rerender({ id: 'd2' });
+    expect(result.current.view).toBe('brief');
+  });
+
+  it('does not write another place\'s entry: a switch while a different place is current is ignored by the history', () => {
+    open('/debate/d1?view=brief');
+    const { result } = renderHook(() => useDebateView('d1', true));
+    navHistory.push({ path: '/chat', placeKey: 'chat:none', label: 'Chat' });
+    const n = navHistory.entries().length;
+    act(() => result.current.setView('transcript'));
+    expect(navHistory.entries().length).toBe(n);
+    expect(navHistory.current()?.path).toBe('/chat');
+  });
+});
