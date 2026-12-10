@@ -40,6 +40,7 @@ import { generateId, nowISO } from '@lib/debate/helpers';
 import type { MoveAnnotation } from '@lib/debate/helpers';
 import { getMoveName, parseAIJson } from '@lib/debate/helpers';
 import { disambiguateTerms } from '@lib/debate/vocabularyDisambiguation';
+import type { DisambiguationResult } from '@lib/debate/vocabularyDisambiguation';
 import type { CampOrigin, StandardizedTerm, ColloquialTerm } from '@lib/dictionary/types';
 import { resetDoctrinalAnchoringCache } from '../shared/taxonomyContext';
 import { resetNeutralMapping } from '../shared/neutralCheckpoint';
@@ -235,9 +236,9 @@ function tallyMoveTypes(
 /** Sum accepted/rejected claim counts across all per-entry extraction traces. */
 function tallyClaimCounts(
   overview: { claims_accepted: number; claims_rejected: number },
-  entries: Record<string, EntryDiagnostics>,
+  entries: Record<string, EntryDiagnostics> | undefined,
 ): void {
-  for (const diag of Object.values(entries) as EntryDiagnostics[]) {
+  for (const diag of Object.values(entries ?? {}) as EntryDiagnostics[]) {
     const trace = diag.extraction_trace;
     if (trace) {
       overview.claims_accepted += trace.candidates_accepted ?? 0;
@@ -246,14 +247,25 @@ function tallyClaimCounts(
   }
 }
 
-/** Recompute the diagnostics overview aggregates (move/disagreement counts, accept/reject, situation citations) before save. */
-function rebuildOverviewDiagnostics(activeDebate: DebateSession): void {
-  const overview = activeDebate.diagnostics?.overview;
-  if (!overview) return;
+/** Zero the overview's recomputed aggregates before they are rebuilt. */
+function resetOverviewAggregates(overview: { move_type_counts: Record<string, number>; disagreement_type_counts: Record<string, number>; claims_accepted: number; claims_rejected: number }): void {
   overview.move_type_counts = {};
   overview.disagreement_type_counts = {};
   overview.claims_accepted = 0;
   overview.claims_rejected = 0;
+}
+
+/** The situation (`sit-`) node ids one entry's taxonomy refs cite; none when it has no refs. */
+function sitRefIdsOf(refs: TranscriptEntry['taxonomy_refs']): string[] {
+  if (!refs || refs.length === 0) return [];
+  return refs.filter(r => r.node_id.startsWith('sit-')).map(r => r.node_id);
+}
+
+/** Recompute the diagnostics overview aggregates (move/disagreement counts, accept/reject, situation citations) before save. */
+export function rebuildOverviewDiagnostics(activeDebate: DebateSession): void {
+  const overview = activeDebate.diagnostics?.overview;
+  if (!overview) return;
+  resetOverviewAggregates(overview);
   let turnsWithSitRefs = 0;
   let totalDebateTurns = 0;
   const uniqueSitIds = new Set<string>();
@@ -262,16 +274,13 @@ function rebuildOverviewDiagnostics(activeDebate: DebateSession): void {
     totalDebateTurns++;
     const meta = e.metadata as Record<string, unknown> | undefined;
     tallyMoveTypes(overview, meta);
-    const refs = e.taxonomy_refs;
-    if (refs && refs.length > 0) {
-      const sitRefs = refs.filter(r => r.node_id.startsWith('sit-'));
-      if (sitRefs.length > 0) {
-        turnsWithSitRefs++;
-        for (const r of sitRefs) uniqueSitIds.add(r.node_id);
-      }
+    const sitIds = sitRefIdsOf(e.taxonomy_refs);
+    if (sitIds.length > 0) {
+      turnsWithSitRefs++;
+      for (const id of sitIds) uniqueSitIds.add(id);
     }
   }
-  tallyClaimCounts(overview, activeDebate.diagnostics?.entries ?? {});
+  tallyClaimCounts(overview, activeDebate.diagnostics?.entries);
   if (totalDebateTurns > 0) {
     overview.situation_citations = {
       turns_with_sit_refs: turnsWithSitRefs,
@@ -412,7 +421,28 @@ async function isAnonymousVisitor(): Promise<boolean> {
   try { return await api.checkAnonymousSession(); } catch { /* silent by design: unknown means keep the signed-in line */ return false; }
 }
 
-function baseSaveErrorState(err: unknown, activeDebate: DebateSession): { isDurableSaveLoss: boolean; isBreakerBlocked: boolean; atRiskTurns: number; debateError: string } {
+/** "N turn is" / "N turns are", for the save-failure wording. */
+function turnsAre(n: number): string {
+  return `${n} ${n === 1 ? 'turn is' : 'turns are'}`;
+}
+
+type SaveFailureKind = { isAuthQuotaFailure: boolean; isDiskLoss: boolean; isBreakerBlocked: boolean };
+
+/** The message for a failed save: auth/quota, then disk loss, then a breaker block, otherwise the mapped user message. */
+function saveFailureMessage(err: unknown, kind: SaveFailureKind, httpStatus: number | undefined, atRiskTurns: number): string {
+  if (kind.isAuthQuotaFailure) {
+    return `Save failed: the server rejected this save (HTTP ${httpStatus}). ${turnsAre(atRiskTurns)} at risk of being lost. Check your API key and account status in Settings.`;
+  }
+  if (kind.isDiskLoss) {
+    return `Save failed: this debate couldn't be written to disk — another process (the app itself, antivirus, or a file indexer) is holding the file open. ${turnsAre(atRiskTurns)} at risk. A recovery copy was preserved on disk; retry the save once the lock clears, and don't close the app before it succeeds.`;
+  }
+  if (kind.isBreakerBlocked) {
+    return `Saving is paused while the server recovers. ${turnsAre(atRiskTurns)} not yet saved — this will retry automatically. Keep the app open.`;
+  }
+  return mapErrorToUserMessage(err);
+}
+
+export function baseSaveErrorState(err: unknown, activeDebate: DebateSession): { isDurableSaveLoss: boolean; isBreakerBlocked: boolean; atRiskTurns: number; debateError: string } {
   const rawMessage = String((err as Error)?.message ?? '');
   const httpStatus = (err as { httpStatus?: number }).httpStatus;
   const isAuthQuotaFailure = httpStatus === 401 || httpStatus === 402 || httpStatus === 403;
@@ -428,16 +458,7 @@ function baseSaveErrorState(err: unknown, activeDebate: DebateSession): { isDura
   const atRiskTurns = activeDebate.transcript.filter(
     (t) => t.type === 'statement' || t.type === 'opening',
   ).length;
-  let debateError: string;
-  if (isAuthQuotaFailure) {
-    debateError = `Save failed: the server rejected this save (HTTP ${httpStatus}). ${atRiskTurns} ${atRiskTurns === 1 ? 'turn is' : 'turns are'} at risk of being lost. Check your API key and account status in Settings.`;
-  } else if (isDiskLoss) {
-    debateError = `Save failed: this debate couldn't be written to disk — another process (the app itself, antivirus, or a file indexer) is holding the file open. ${atRiskTurns} ${atRiskTurns === 1 ? 'turn is' : 'turns are'} at risk. A recovery copy was preserved on disk; retry the save once the lock clears, and don't close the app before it succeeds.`;
-  } else if (isBreakerBlocked) {
-    debateError = `Saving is paused while the server recovers. ${atRiskTurns} ${atRiskTurns === 1 ? 'turn is' : 'turns are'} not yet saved — this will retry automatically. Keep the app open.`;
-  } else {
-    debateError = mapErrorToUserMessage(err);
-  }
+  const debateError = saveFailureMessage(err, { isAuthQuotaFailure, isDiskLoss, isBreakerBlocked }, httpStatus, atRiskTurns);
   return { isDurableSaveLoss, isBreakerBlocked, atRiskTurns, debateError };
 }
 
@@ -492,17 +513,15 @@ function handleBreakerBlockedSave(
  * Mutates `entry.metadata` in place; no-op for non-debater entries or when no colloquial
  * terms are loaded.
  */
-function applyVocabularyResolutions(
-  entry: TranscriptEntry,
-  vocabularyTerms: { colloquial?: ColloquialTerm[] } | null | undefined,
-): void {
-  if (!vocabularyTerms?.colloquial) return;
-  if (entry.type !== 'opening' && entry.type !== 'statement') return;
-  if (entry.speaker === 'system' || entry.speaker === 'moderator' || entry.speaker === 'user') return;
-  const poverPov = POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.pov as CampOrigin | undefined;
-  if (!poverPov) return;
-  const result = disambiguateTerms(entry.content, poverPov, vocabularyTerms.colloquial);
-  if (result.terms.length === 0) return;
+/** The camp a debater entry speaks for, or undefined when vocabulary does not apply (not an opening/statement, a non-debater speaker, an unknown speaker). */
+function debaterPovOf(entry: TranscriptEntry): CampOrigin | undefined {
+  if (entry.type !== 'opening' && entry.type !== 'statement') return undefined;
+  if (entry.speaker === 'system' || entry.speaker === 'moderator' || entry.speaker === 'user') return undefined;
+  return POVER_INFO[entry.speaker as Exclude<SpeakerId, 'user'>]?.pov as CampOrigin | undefined;
+}
+
+/** Write the resolved terms (and, when any, the ambiguous ones) onto the entry's metadata. */
+function writeVocabularyMetadata(entry: TranscriptEntry, result: DisambiguationResult): void {
   entry.metadata = entry.metadata ?? {};
   entry.metadata.vocabulary_resolutions = result.terms
     .filter(t => !t.ambiguous)
@@ -512,6 +531,18 @@ function applyVocabularyResolutions(
       .filter(t => t.ambiguous)
       .map(t => ({ colloquial: t.bare, offset: t.offset }));
   }
+}
+
+export function applyVocabularyResolutions(
+  entry: TranscriptEntry,
+  vocabularyTerms: { colloquial?: ColloquialTerm[] } | null | undefined,
+): void {
+  if (!vocabularyTerms?.colloquial) return;
+  const poverPov = debaterPovOf(entry);
+  if (!poverPov) return;
+  const result = disambiguateTerms(entry.content, poverPov, vocabularyTerms.colloquial);
+  if (result.terms.length === 0) return;
+  writeVocabularyMetadata(entry, result);
 }
 
 // t/3958: kept out of createDebate's own body so it doesn't push that method past the
