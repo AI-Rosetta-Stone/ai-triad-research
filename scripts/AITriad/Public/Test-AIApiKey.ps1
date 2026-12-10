@@ -166,7 +166,12 @@ function Test-AIApiKey {
             # t/1409 — Ollama runs locally; probe /api/tags (list installed models)
             # which needs no auth. $env:OLLAMA_HOST allows a non-default socket.
             'ollama' {
-                $OllamaHost = if ($env:OLLAMA_HOST) { $env:OLLAMA_HOST.TrimEnd('/') } else { 'http://localhost:11434' }
+                # t/1516 (TL #6548): the same resolver as the call and the picker, so all three reach one server; an unusable value is reported, never probed
+                $OllamaHost = Get-OllamaBaseUrl -Warn
+                if (-not $OllamaHost) {
+                    $Result['ErrorMessage'] = 'OLLAMA_HOST is not a usable Ollama URL (http or https, no credentials); see the warning above.'
+                    return [PSCustomObject]$Result
+                }
                 $Uri = "$OllamaHost/api/tags"
                 # No headers — Ollama is keyless.
             }

@@ -709,7 +709,15 @@ function Get-AIRequestUri {
         $Uri = $Uri.Replace('{azure-endpoint}', $AzureEndpoint.TrimEnd('/'))
     }
     if ($Uri.Contains('{ollama-host}')) {
-        $OllamaHost = if ($env:OLLAMA_HOST) { $env:OLLAMA_HOST.TrimEnd('/') } else { 'http://localhost:11434' }
+        # t/1516 (TL #6548): the one resolver, so the call goes where the listing looked; an unusable value is refused, never sent (the old raw read sent credentials and bare hosts as they were)
+        $OllamaHost = Get-OllamaBaseUrl -Warn
+        if (-not $OllamaHost) {
+            throw (New-AIEnrichActionableError `
+                -Goal 'Call the Ollama server' `
+                -Problem 'OLLAMA_HOST is not a usable Ollama URL (the warning above says why; the value is not repeated here because it may carry credentials)' `
+                -Location 'Invoke-AIApi (ollama)' `
+                -NextSteps @('Set OLLAMA_HOST to an http:// or https:// URL without a user name or password, for example http://192.168.1.20:11434', 'Register-AIBackend writes it'))
+        }
         $Uri = $Uri.Replace('{ollama-host}', $OllamaHost)
     }
     $Uri.Replace('{model}', $ApiModelId)
@@ -730,16 +738,20 @@ function Get-OllamaBaseUrl {
     #>
     [CmdletBinding()]
     [OutputType([string])]
-    param()
+    param([switch]$Warn)
     $raw = $env:OLLAMA_HOST
     if ([string]::IsNullOrWhiteSpace($raw) -and -not [string]::IsNullOrWhiteSpace($env:OLLAMA_BASE_URL)) {
         if (-not $script:OllamaBaseUrlWarned) { Write-Warning 'OLLAMA_BASE_URL is no longer used; it is read here as OLLAMA_HOST this once. Set OLLAMA_HOST (Register-AIBackend writes it).'; $script:OllamaBaseUrlWarned = $true }
         $raw = $env:OLLAMA_BASE_URL
     }
     if ([string]::IsNullOrWhiteSpace($raw)) { $raw = 'http://localhost:11434' }
+    # -Warn (the resolve and call paths): say why a value was refused and show it; the completer keeps the default quiet. Credentials are never echoed.
+    $refuse = { param($why) if ($Warn) { Write-Warning "Ollama: OLLAMA_HOST is not usable ($why); no Ollama server will be asked. Set it to an http:// or https:// URL such as http://192.168.1.20:11434." }; return $null }
     $u = $null
-    if (-not [uri]::TryCreate($raw.Trim(), [System.UriKind]::Absolute, [ref]$u)) { return $null }
-    if ($u.Scheme -notin 'http', 'https' -or $u.UserInfo) { return $null }
+    $shown = if ($raw.Contains('@')) { '(value hidden: it contains an @)' } else { "'$($raw.Trim())'" }
+    if (-not [uri]::TryCreate($raw.Trim(), [System.UriKind]::Absolute, [ref]$u)) { return (& $refuse "$shown is not an absolute URL; a host and port alone need the http:// in front") }
+    if ($u.Scheme -notin 'http', 'https') { return (& $refuse "$shown has scheme '$($u.Scheme)', not http or https; a bare host:port needs http:// in front") }
+    if ($u.UserInfo) { return (& $refuse 'the URL carries a user name or password, which is not supported') }
     $path = $u.AbsolutePath.TrimEnd('/')
     "$($u.Scheme)://$($u.Authority)$path"
 }
@@ -763,19 +775,21 @@ function Get-OllamaLiveModel {
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject[]])]
-    param([switch]$Refresh)
-    $base = Get-OllamaBaseUrl
+    param([switch]$Refresh, [switch]$Warn)
+    $base = Get-OllamaBaseUrl -Warn:$Warn
     if (-not $base) { return @() }
     $hit = $script:OllamaLiveCache[$base]
     if (-not $Refresh -and $hit -and (($hit.Ok) -or ((Get-Date) - $hit.At).TotalSeconds -lt 30)) { return @($hit.Models) }
-    $models = @(); $ok = $false
+    $models = @(); $ok = $false; $why = ''
     try {
         $r = Invoke-RestMethod -Uri "$base/api/tags" -Method Get -TimeoutSec 2 -ErrorAction Stop   # fetch-allowlist: the user's own Ollama server (OLLAMA_HOST), model names only
         $hash = Get-OllamaHostHash -BaseUrl $base
         $models = @(@($r.models) | Where-Object { $_ -and $_.PSObject.Properties['name'] -and $_.name } | ForEach-Object { [pscustomobject]@{ Name = [string]$_.name; Id = "ollama:${hash}:$($_.name)"; BaseUrl = $base } })
-        $ok = $true
+        # a 200 that lists no models (or has no 'models' at all) is not an Ollama server we can use: a failure for the cache, retried after 30 s, not a session-long success
+        if ($models.Count -gt 0) { $ok = $true } else { $why = 'it answered /api/tags but lists no models (is it an Ollama server?)' }
     }
-    catch { $models = @() }
+    catch { $models = @(); $why = "it did not answer /api/tags ($($_.Exception.Message))" }
+    if (-not $ok -and $Warn) { Write-Warning "Ollama: $base - $why. No live Ollama models are offered." }
     $script:OllamaLiveCache[$base] = @{ At = Get-Date; Ok = $ok; Models = $models }
     $models
 }
@@ -790,9 +804,9 @@ function Get-AIModelInfo {
     if ($script:ModelRegistry.ContainsKey($Model)) { return $script:ModelRegistry[$Model] }
     if ($Model -match '^ollama:([0-9a-f]{8}):(.+)$') {
         $hash = $Matches[1]; $name = $Matches[2]
-        $base = Get-OllamaBaseUrl
+        $base = Get-OllamaBaseUrl -Warn
         if ($base -and (Get-OllamaHostHash -BaseUrl $base) -eq $hash) {
-            $live = @(Get-OllamaLiveModel | Where-Object { $_.Name -ceq $name })
+            $live = @(Get-OllamaLiveModel -Warn | Where-Object { $_.Name -ceq $name })
             if ($live.Count -gt 0) { return @{ Backend = 'ollama'; ApiModelId = $name; Dynamic = $true } }
         }
     }

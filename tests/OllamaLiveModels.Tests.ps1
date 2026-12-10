@@ -142,3 +142,94 @@ Describe 'Register-AIBackend writes OLLAMA_HOST (t/1516)' -Tag 'unit' {
         $src | Should -Match "ollama_url\s+=\s+'OLLAMA_HOST'"
     }
 }
+
+Describe 'one resolver for the listing, the call and the key probe (t/1516, TL #6548)' -Tag 'unit' {
+    BeforeEach {
+        $script:SavedHost = $env:OLLAMA_HOST; $script:SavedOld = $env:OLLAMA_BASE_URL
+        $env:OLLAMA_HOST = $null; $env:OLLAMA_BASE_URL = $null; script:Reset
+        $global:OllamaCalls = 0; $global:OllamaAnswer = { [pscustomobject]@{ models = @([pscustomobject]@{ name = 'llama3:8b' }) } }
+        Mock Invoke-RestMethod -ModuleName AIEnrich { $global:OllamaCalls++; & $global:OllamaAnswer }
+    }
+    AfterEach { $env:OLLAMA_HOST = $script:SavedHost; $env:OLLAMA_BASE_URL = $script:SavedOld; script:Reset }
+
+    It 'the request URI goes to the same server as the listing: with only the legacy OLLAMA_BASE_URL set it uses that, not localhost' {
+        $env:OLLAMA_BASE_URL = 'http://old-host:11434'
+        $uri = script:Enrich { Get-AIRequestUri -BackendProfile $script:AIBackendProfiles['ollama'] -ApiModelId 'llama3:8b' -WarningAction SilentlyContinue }
+        $uri | Should -BeLike 'http://old-host:11434/*'
+        $uri | Should -Not -BeLike '*localhost*'
+    }
+
+    It 'the request URI refuses <Why>: nothing is sent to a URL the resolver refuses, and a warning says why' -ForEach @(
+        @{ Why = 'credentials'; Raw = 'http://user:pw@gpu-box:11434' }
+        @{ Why = 'a bare host:port'; Raw = 'gpu-box:11434' }
+        @{ Why = 'a bare wildcard address'; Raw = '0.0.0.0' }
+        @{ Why = 'another scheme'; Raw = 'ftp://gpu-box:11434' }
+    ) {
+        $env:OLLAMA_HOST = $Raw
+        $r = script:Enrich { $w = $null; try { Get-AIRequestUri -BackendProfile $script:AIBackendProfiles['ollama'] -ApiModelId 'm' -WarningVariable w -WarningAction SilentlyContinue; 'no throw' } catch { [pscustomobject]@{ Msg = $_.Exception.Message; W = @($w) } } }
+        $r.Msg | Should -BeLike '*not a usable Ollama URL*'
+        @($r.W).Count | Should -Be 1
+        $r.W[0].Message | Should -BeLike '*OLLAMA_HOST is not usable*'
+        ($r.Msg + $r.W[0].Message) | Should -Not -Match 'pw@|:pw'
+    }
+
+    It 'Get-OllamaBaseUrl -Warn says why and shows the value; without -Warn it stays quiet; a value with an @ is never echoed' {
+        $env:OLLAMA_HOST = 'gpu-box:11434'
+        $q = script:Enrich { $w = $null; $v = Get-OllamaBaseUrl -WarningVariable w -WarningAction SilentlyContinue; [pscustomobject]@{ V = $v; W = @($w).Count } }
+        $q.V | Should -BeNullOrEmpty; $q.W | Should -Be 0
+        $l = script:Enrich { $w = $null; $v = Get-OllamaBaseUrl -Warn -WarningVariable w -WarningAction SilentlyContinue; [pscustomobject]@{ V = $v; W = @($w) } }
+        $l.V | Should -BeNullOrEmpty
+        $l.W.Count | Should -Be 1
+        $l.W[0].Message | Should -BeLike "*gpu-box:11434*"
+        $env:OLLAMA_HOST = 'someone:secretpw@gpu-box:11434'
+        $c = script:Enrich { $w = $null; $null = Get-OllamaBaseUrl -Warn -WarningVariable w -WarningAction SilentlyContinue; @($w) }
+        $c.Count | Should -Be 1
+        $c[0].Message | Should -Not -BeLike '*secretpw*'
+    }
+
+    It 'Test-AIApiKey -Backend ollama probes the legacy-only server, and probes nothing for a URL the resolver refuses' {
+        Mock Invoke-RestMethod -ModuleName AITriad { $global:OllamaProbeUri = $Uri; [pscustomobject]@{ models = @() } }
+        $global:OllamaProbeUri = $null
+        $env:OLLAMA_BASE_URL = 'http://old-host:11434'
+        $null = Test-AIApiKey -Backend ollama -TimeoutSec 3 -WarningAction SilentlyContinue
+        $global:OllamaProbeUri | Should -Be 'http://old-host:11434/api/tags'
+        $global:OllamaProbeUri = $null
+        $env:OLLAMA_BASE_URL = $null; $env:OLLAMA_HOST = 'http://user:pw@gpu-box:11434'
+        $r = Test-AIApiKey -Backend ollama -TimeoutSec 3 -WarningAction SilentlyContinue
+        $r.Functional | Should -BeFalse
+        $r.ErrorMessage | Should -BeLike '*not a usable Ollama URL*'
+        $global:OllamaProbeUri | Should -BeNullOrEmpty
+    }
+
+    It 'the resolve path warns when the server is down (reason and URL); the completer path (no -Warn) stays silent' {
+        $env:OLLAMA_HOST = 'http://gpu-box:11434'
+        $global:OllamaAnswer = { throw 'connection refused' }
+        $q = @(script:Enrich { Get-OllamaLiveModel } 3>&1 2>&1)
+        $q.Count | Should -Be 0
+        script:Reset
+        $out = @(script:Enrich { Get-AIModelInfo -Model 'ollama:3e965070:llama3:8b' } 3>&1)   # model-lint:allow-nonselect a live id of a down server: it must stay unknown
+        $ws = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] })
+        @($out | Where-Object { $null -ne $_ -and $_ -isnot [System.Management.Automation.WarningRecord] }).Count | Should -Be 0 -Because 'the model is unknown, so no value comes back' 
+        $ws.Count | Should -Be 1
+        $ws[0].Message | Should -BeLike '*http://gpu-box:11434*did not answer*'
+    }
+
+    It 'an empty or non-Ollama /api/tags answer is not cached as a success: asked again after 30 s, still cached inside it, and a warning says what it saw' -ForEach @(
+        @{ Name = 'an empty list'; Answer = { [pscustomobject]@{ models = @() } } }
+        @{ Name = 'no models property'; Answer = { [pscustomobject]@{ hello = 'world' } } }
+    ) {
+        $env:OLLAMA_HOST = 'http://gpu-box:11434'
+        $global:OllamaAnswer = $Answer
+        $w = script:Enrich { $w = $null; $null = Get-OllamaLiveModel -Warn -WarningVariable w -WarningAction SilentlyContinue; @($w) }
+        $w.Count | Should -Be 1
+        $w[0].Message | Should -BeLike '*lists no models*'
+        $null = script:Enrich { Get-OllamaLiveModel }
+        $global:OllamaCalls | Should -Be 1 -Because 'inside 30 s the empty answer is cached like a failure'
+        script:Enrich { $script:OllamaLiveCache['http://gpu-box:11434'].At = (Get-Date).AddSeconds(-31) }
+        $null = script:Enrich { Get-OllamaLiveModel }
+        $global:OllamaCalls | Should -Be 2 -Because 'after 30 s it is asked again; an answer that was never a list is no session-long success'
+        $global:OllamaAnswer = { [pscustomobject]@{ models = @([pscustomobject]@{ name = 'llama3:8b' }) } }
+        script:Enrich { $script:OllamaLiveCache['http://gpu-box:11434'].At = (Get-Date).AddSeconds(-31) }
+        @(script:Enrich { Get-OllamaLiveModel } | ForEach-Object Name) | Should -Be @('llama3:8b')
+    }
+}
