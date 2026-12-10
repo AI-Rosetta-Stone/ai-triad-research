@@ -1,0 +1,14 @@
+/* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
+/* t/1783: the rejected-name warning block that replaces the editor footer. Defined tokens only. */
+.glossary-rejected { flex: 0 0 auto; padding: 8px 0 0; border-top: 1px solid var(--border-color); display: flex; flex-direction: column; gap: 8px; }
+.glossary-rejected-heading { margin: 0; font-size: var(--text-lg); outline-offset: 2px; }
+.glossary-rejected-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.glossary-rejected-list p { margin: 2px 0 0; overflow-wrap: anywhere; }
+.glossary-rejected-name { font-weight: 600; }
+.glossary-rejected-id { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--text-muted); }
+.glossary-rejected-actions { display: flex; gap: 8px; justify-content: flex-end; }
+@media (max-width: 600px) {
+  .glossary-rejected-actions { flex-direction: column; }
+  .glossary-rejected-actions .btn { min-height: 44px; }
+}
+.glossary-rejected > .glossary-link { align-self: flex-start; }

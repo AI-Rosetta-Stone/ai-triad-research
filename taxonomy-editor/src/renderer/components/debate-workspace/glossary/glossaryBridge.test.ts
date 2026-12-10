@@ -42,3 +42,29 @@ describe('glossaryBridge.entityInfo (the Terms section groups by it)', () => {
     await expect(glossaryBridge()!.entityInfo('ent-3')).resolves.toBeNull();
   });
 });
+
+describe('glossaryBridge.rejectedMatches (t/1783: the Also add warning)', () => {
+  const list = [
+    { id: 'ent-900', name: 'Smith', aliases: [], status: 'rejected' },
+    { id: 'ent-901', name: 'Smith', aliases: [], status: 'approved' },
+    { id: 'ent-902', name: 'Other', aliases: [], status: 'rejected' },
+  ];
+  beforeEach(() => { apiMock.getEntity.mockReset(); apiMock.listEntities.mockReset(); });
+  it('finds the rejected entities in the list, then reads only those records for the reason and the day', async () => {
+    apiMock.listEntities.mockResolvedValue(list);
+    apiMock.getEntity.mockResolvedValue({ kind: 'entity', record: { id: 'ent-900', name: 'Smith', aliases: [], status: 'rejected', rejected_reason: 'a bare surname', rejected_at: '2026-12-09' } });
+    const m = await glossaryBridge()!.rejectedMatches(['Smith']);
+    expect(apiMock.getEntity).toHaveBeenCalledTimes(1);
+    expect(apiMock.getEntity).toHaveBeenCalledWith('ent-900');
+    expect(m).toEqual([{ entityId: 'ent-900', name: 'Smith', surface: 'Smith', matched: 'Smith', reason: 'a bare surname', rejectedAt: '2026-12-09' }]);
+  });
+  it('reads no record when nothing rejected matches', async () => {
+    apiMock.listEntities.mockResolvedValue(list);
+    expect(await glossaryBridge()!.rejectedMatches(['Brand new name'])).toEqual([]);
+    expect(apiMock.getEntity).not.toHaveBeenCalled();
+  });
+  it('rejects when the list cannot be read (the editor then saves anyway, with a WARN)', async () => {
+    apiMock.listEntities.mockRejectedValue(new Error('offline'));
+    await expect(glossaryBridge()!.rejectedMatches(['Smith'])).rejects.toThrow('offline');
+  });
+});
