@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { classifyPr } from './pr-facts.mjs';
 import { load, stubGh, REPO } from './pr-facts-fixture-gh.mjs';
 import {
-  decideActions, CONTEST_ASSOCIATIONS, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
+  decideActions, roleOfBlock, roleOfReview, CONTEST_ASSOCIATIONS, applyValve, ledgerProblem, recordResults, episodesToSee, approvalsAtHead, contestedAfterApproval, ownerWhyOf, validateDailyCap, valveAlreadySent, DAILY_CAP_FLOOR, DAILY_CAP_CEILING, ACTING_CLASSES, staleApprovalRoles, tierOf, keyOf, TEMPLATES, COLLABORATORS,
   RERUN_ALLOWED_PATHS, reviewerRolesFor, STUCK_RERUN_MINUTES, MAX_ACTIONS_PER_RUN, MAX_ACTIONS_PER_DAY, DOCTOR_MARKER,
 } from './pr-doctor-decide.mjs';
 import { createWriter, NotAllowed, ALLOWED_KINDS } from './pr-doctor-gh-write.mjs';
@@ -1181,4 +1181,76 @@ test('t/1725 (1): decideActions returns the unparsable notes, the ready ping sti
     await run(base(t, { sendPings: false }), deps(s, { facts: f }));
     assert.ok(s.lines.some((l) => /^WARN: #\d+ contested-after-approval: an approval at the head has no usable submittedAt/.test(l)), s.lines.join('\n'));
   } finally { t.done(); }
+});
+
+// ---------------- t/1785: a change request that names a role is bound to that role, not to every role of the shared App login (the #6548 false ping) ----------------
+
+test('t/1785: roleOfBlock reads the role a change request or dismissal names (first line only, fixed vocabulary), else null', () => {
+  const b = (body) => ({ body });
+  assert.equal(roleOfBlock(b('Changes requested (Tech Lead): fix the lock')), 'Tech Lead');
+  assert.equal(roleOfBlock(b('Changes requested (TL): x')), 'Tech Lead');
+  assert.equal(roleOfBlock(b('changes requested (Security): x')), 'Security', 'the phrase is case-insensitive');
+  assert.equal(roleOfBlock(b('Request changes (Quality): x')), 'Quality');
+  assert.equal(roleOfBlock(b('Requested changes (SO): x')), 'Second Opinion');
+  assert.equal(roleOfBlock(b('Dismissed (Design): stale')), 'Design');
+  assert.equal(roleOfBlock(b('Changes requested (The Intern): x')), null, 'a role outside the vocabulary is not a role');
+  assert.equal(roleOfBlock(b('Approved (Quality): ok')), null, 'an approval is not a block');
+  assert.equal(roleOfBlock(b('Please fix this.\nChanges requested (Tech Lead): later line')), null, 'first line only');
+  assert.equal(roleOfBlock(b('')), null);
+  // roleOfReview shares the same vocabulary (the refactor must not change what an approval names)
+  assert.equal(roleOfReview(b('Approved (TL): ok')), 'Tech Lead');
+  assert.equal(roleOfReview(b('Approved (Tech-Lead): ok')), 'Tech Lead');
+  assert.equal(roleOfReview(b('Approved (SO): ok')), 'Second Opinion');
+  assert.equal(roleOfReview(b('Approved (Quality): ok')), 'Quality');
+  assert.equal(roleOfReview(b('Approved (The Intern): ok')), null, 'a role outside the vocabulary names no role');
+  assert.equal(roleOfReview(b('Changes requested (Quality): x')), null);
+  assert.equal(roleOfBlock(null), null);
+  assert.equal(roleOfBlock({}), null);
+});
+
+test('t/1785: approvalsAtHead: a change request that NAMES a role withdraws only that role; one that names none still withdraws every approval by the login (the fail-safe)', () => {
+  const head = HEADX;
+  const q = rvw('APPROVED', APPR, 'Approved (Quality): ok', 0);
+  const sec = rvw('APPROVED', APPR, 'Approved (Security): ok', 1);
+  const roles = (reviews) => approvalsAtHead(reviews, head).map(roleOfReview).sort();
+  assert.deepEqual(roles([q, rvw('CHANGES_REQUESTED', APPR, 'Changes requested (Tech Lead): no', 3)]), ['Quality'], 'the #6548 case: TL asks for changes AFTER Quality approved: Quality stands');
+  assert.deepEqual(roles([q, sec, rvw('CHANGES_REQUESTED', APPR, 'Changes requested (Tech Lead): no', 3)]), ['Quality', 'Security']);
+  assert.deepEqual(roles([q, sec, rvw('CHANGES_REQUESTED', APPR, 'Changes requested (Quality): no', 3)]), ['Security'], 'a change request by Quality withdraws Quality\'s own approval only');
+  assert.deepEqual(roles([q, sec, rvw('CHANGES_REQUESTED', APPR, 'Changes requested (Security): no', 3)]), ['Quality']);
+  assert.deepEqual(roles([q, sec, rvw('CHANGES_REQUESTED', APPR, 'please fix the lock', 3)]), [], 'a change request naming no role keeps the fail-safe: it withdraws every approval');
+  assert.deepEqual(roles([q, sec, rvw('DISMISSED', APPR, '', 3)]), [], 'an empty-body dismissal names no role: it withdraws every approval');
+  assert.deepEqual(roles([q, rvw('DISMISSED', APPR, 'Dismissed (Tech Lead): stale', 3)]), ['Quality'], 'a named dismissal withdraws only its role');
+  assert.deepEqual(roles([q, sec, rvw('DISMISSED', APPR, 'Approved (Quality): withdrawn', 3)]), ['Security'], 'a dismissal that names its role through an Approved (Role) body withdraws only that role too');
+  assert.deepEqual(roles([q, rvw('CHANGES_REQUESTED', APPR, 'Changes requested (The Intern): no', 3)]), [], 'a role outside the vocabulary names no role: fail-safe');
+  assert.deepEqual(roles([rvw('CHANGES_REQUESTED', APPR, 'Changes requested (Tech Lead): no', 0), q]), ['Quality'], 'an OLDER change request never withdrew a later approval');
+  // the Tech Lead then approves: both stand
+  assert.deepEqual(roles([q, rvw('CHANGES_REQUESTED', APPR, 'Changes requested (Tech Lead): no', 3), rvw('APPROVED', APPR, 'Approved (Tech Lead): fixed', 6)]), ['Quality', 'Tech Lead']);
+  // a change request at ANOTHER head never counts here
+  assert.deepEqual(roles([q, { ...rvw('CHANGES_REQUESTED', APPR, 'please fix', 3), commitId: 'f'.repeat(40) }]), ['Quality']);
+});
+
+test('t/1785: the #6548 case end to end: Quality approved, then the Tech Lead asked for changes at the same head: NO reviewer is pinged, NO ready ping, and the skip reason names the contest', async () => {
+  const base = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const head = base.meta.headSha;
+  const APP = 'ai-triad-reviewer-jpsnover[bot]';
+  const T = '2026-12-07T05:00:00Z';
+  const at = (min) => new Date(Date.parse(T) + min * 60000).toISOString();
+  const withReviews = (reviews) => { const it = structuredClone(base); it.facts.roleReview = { ...it.facts.roleReview, reviewerAppLogin: APP, headSha: head, reviews, comments: [] }; return it; };
+  const review = (state, body, min) => ({ state, commitId: head, login: APP, submittedAt: at(min), body, authorAssociation: 'COLLABORATOR' });
+  const quality = review('APPROVED', 'Approved (Quality): ok', 0);
+  const security = review('APPROVED', 'Approved (Security): ok', 1);
+  const tlRequest = review('CHANGES_REQUESTED', 'Changes requested (Tech Lead): the lock', 3);
+  const reviewerPings = (r) => r.actions.filter((a) => a.template === 'ping-reviewer');
+  const both = decide([withReviews([quality, security, tlRequest])], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.equal(reviewerPings(both).length, 0, 'no reviewer is told "waiting for your review": ' + JSON.stringify(reviewerPings(both)));
+  assert.equal(approvedPings(both).length, 0, 'no ready ping: the request is newer than the approvals');
+  assert.ok(both.skipped.some((x) => /contested after the approval \(CHANGES_REQUESTED review by ai-triad-reviewer/.test(x.reason)), JSON.stringify(both.skipped));
+  // control: the same reviews without the change request ping the owner as ready (the approvals are real)
+  assert.equal(approvedPings(decide([withReviews([quality, security])], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 1);
+  // the fail-safe stays: a change request that names no role withdraws every approval, so a reviewer is asked again
+  const anon = decide([withReviews([quality, security, review('CHANGES_REQUESTED', 'please fix the lock', 3)])], EMPTY(), T6196, { actClasses: ACT_ALL });
+  assert.equal(approvedPings(anon).length, 0);
+  assert.ok(reviewerPings(anon).length >= 1, 'with no approval left, a reviewer is pinged as before');
+  // the Tech Lead approves later: the request is cleared and the owner gets the ready ping
+  assert.equal(approvedPings(decide([withReviews([quality, security, tlRequest, review('APPROVED', 'Approved (Tech Lead): fixed', 6)])], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 1);
 });

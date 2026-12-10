@@ -86,29 +86,46 @@ export function approvalsAtHead(reviews, headSha) {
   for (const r of reviews ?? []) {
     if (r.commitId !== headSha || String(r.body ?? '').includes(DOCTOR_MARKER)) continue;
     if (!['APPROVED', 'CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;   // COMMENTED and PENDING decide nothing
-    const who = roleOfReview(r) ?? `login:${r.login ?? ''}`;
+    const who = roleOfReview(r) ?? (r.state === 'APPROVED' ? null : roleOfBlock(r)) ?? `login:${r.login ?? ''}`;
     const prev = latest.get(who);
     if (!prev || Date.parse(r.submittedAt ?? 0) >= Date.parse(prev.submittedAt ?? 0)) latest.set(who, r);
   }
-  // The reviewer App is ONE login for every role, and a change request does not name a role: a CHANGES_REQUESTED or DISMISSED review by the same login
+  // The reviewer App is ONE login for every role, and a change request may name no role: a CHANGES_REQUESTED or DISMISSED review by the same login
   // at the same head, submitted at or after an approval, withdraws it (fail safe: never enqueue over a possible block).
+  // t/1785: a block that NAMES a role (`Changes requested (Tech Lead):`, or an `Approved (Role)` body) is bound to that role by the map above and does NOT
+  // withdraw the other roles' approvals: TL's change request on #6548 had withdrawn Quality's approval and the doctor then told Quality it was waiting for
+  // their review. A named change request after an approval still stops the ready ping (contestedAfterApproval sees it).
   const blockAt = new Map();
   for (const r of reviews ?? []) {
     if (r.commitId !== headSha || !['CHANGES_REQUESTED', 'DISMISSED'].includes(r.state)) continue;
+    if (roleOfReview(r) ?? roleOfBlock(r)) continue;
     const t = Date.parse(r.submittedAt ?? 0);
     if (!(blockAt.get(r.login) >= t)) blockAt.set(r.login, t);
   }
   return [...latest.values()].filter((r) => r.state === 'APPROVED' && !(blockAt.get(r.login) >= Date.parse(r.submittedAt ?? 0)));
 }
 
-/** PURE. The role a reviewer-App review speaks for: the fixed vocabulary only, from its first line `Approved (<Role>):`. Else null. */
-export function roleOfReview(review) {
-  const m = /^\s*Approved \(([^)]+)\)/.exec(String(review?.body ?? '').split('\n')[0]);
-  if (!m) return null;
-  const name = m[1].trim();
+/** PURE. A role name as people write it, mapped onto the fixed vocabulary; anything else is null. */
+function roleFromName(raw) {
+  const name = String(raw).trim();
   if (name === 'Tech Lead' || name === 'Tech-Lead' || name === 'TL') return 'Tech Lead';
   if (name === 'Second Opinion' || name === 'SO') return 'Second Opinion';
   return ROLE_NAMES.includes(name) ? name : null;
+}
+
+/** PURE. The role a reviewer-App review speaks for: the fixed vocabulary only, from its first line `Approved (<Role>):`. Else null. */
+export function roleOfReview(review) {
+  const m = /^\s*Approved \(([^)]+)\)/.exec(String(review?.body ?? '').split('\n')[0]);
+  return m ? roleFromName(m[1]) : null;
+}
+
+/**
+ * PURE (t/1785). The role a CHANGE REQUEST or dismissal speaks for, from its first line `Changes requested (<Role>):` (also `Request changes (<Role>)`,
+ * `Dismissed (<Role>)`; the phrase is case-insensitive, the role name is the fixed vocabulary). Else null: a block that names no role.
+ */
+export function roleOfBlock(review) {
+  const m = /^\s*(?:Changes requested|Request(?:ed)? changes|Dismissed)\s*\(([^)]+)\)/i.exec(String(review?.body ?? '').split('\n')[0]);
+  return m ? roleFromName(m[1]) : null;
 }
 
 // t/1725: who may contest an approval. GitHub's author_association for a commenter; the same three the merge-approval verdict calls blocking
