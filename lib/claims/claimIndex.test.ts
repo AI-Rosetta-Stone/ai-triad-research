@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -126,6 +127,21 @@ describe('buildClaimIndex and loadClaimIndex', () => {
     const calls: number[] = [];
     await buildClaimIndex(CLAIMS, async (t) => { calls.push(t.length); return t.map(embedOne); }, { outDir: tmp, batchSize: 2, warn: () => undefined });
     expect(calls).toEqual([2, 2, 1]);
+  });
+
+  it('the manifest counts claims and documents, and the library clamps a batch size below 1 to 1 (Quality, #6521)', async () => {
+    const calls: number[] = [];
+    const r = await buildClaimIndex(CLAIMS, async (t) => { calls.push(t.length); return t.map(embedOne); }, { outDir: tmp, batchSize: 0, warn: () => undefined });
+    expect(calls).toEqual([1, 1, 1, 1, 1]);
+    const m = JSON.parse(fs.readFileSync(path.join(r.dir, 'manifest.json'), 'utf-8')) as { count: number; documents: number; builderVersion: number; embeddingModel: string };
+    expect(m).toMatchObject({ count: 5, documents: 3, builderVersion: 1, embeddingModel: 'all-MiniLM-L6-v2' });
+  });
+
+  it('the index version is the hash of the builder version, the model and every (claim id, claim hash, status)', async () => {
+    const r = await build();
+    const lines = [...CLAIMS].sort((a, b) => (a.claim_id < b.claim_id ? -1 : 1)).map((c) => `${c.claim_id}\t${c.proposition_sha256}\t${c.status}`);
+    const expected = createHash('sha256').update(['builder:1', 'model:all-MiniLM-L6-v2', ...lines].join('\n')).digest('hex').slice(0, 16);
+    expect(r.indexVersion).toBe(expected);
   });
 
   it('an empty index builds and answers every query with nothing', async () => {

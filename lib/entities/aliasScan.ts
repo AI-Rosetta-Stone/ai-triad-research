@@ -8,14 +8,14 @@
  * (aliasPolicyFixtures.json is run by both). It is pure: no I/O.
  *
  * Matching, per surface:
- *   insensitive  the surface normalized by normalizeName (NFC, lowercase, whitespace runs collapsed) is matched against the
+ *   insensitive  the surface in NFC, lowered per code point like .NET ToLowerInvariant (lowerSameLength), whitespace runs collapsed is matched against the
  *                NFC + lowercased text, tolerating any run of the pinned whitespace set between tokens.
  *   exact_case   the surface's NFC tokens are matched against the NFC text as written, case for case.
  * Both need a word boundary on each side: no letter, digit or underscore adjacent. (JavaScript's \w is ASCII; the
  * boundary here uses \p{L}\p{N}_ with the u flag to follow .NET's Unicode \w.)
  */
 
-import { normalizeName } from './nameResolver.js';
+import { lowerSameLength } from './lowerSameLength.js';
 import { ALIAS_POLICY, hasRequiredContext, maskText, matchMode, PINNED_WHITESPACE_CLASS, type AliasPolicy, type MatchMode } from './aliasPolicy.js';
 
 export interface AliasSource {
@@ -60,7 +60,8 @@ export function buildAliasMatchers(entities: readonly AliasSource[], opts: { sta
       if (!surface) continue;
       const mode = matchMode(surface, policy);
       if (mode === 'stop') continue;
-      const norm = mode === 'insensitive' ? normalizeName(surface) : surface.normalize('NFC').trim();
+      // insensitive: NFC and the same per-code-point lowering as the text (t/1763; normalizeName's plain toLowerCase would expand U+0130 and never match); the whitespace runs are collapsed by the token split below
+      const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
       if (norm === '') continue;
       const tokens = norm.split(new RegExp(PINNED_WHITESPACE_CLASS, 'u')).filter((t) => t !== '');
       out.push({ ref: e.id, surface, mode, regex: new RegExp(patternOf(tokens), 'gu') });
@@ -76,8 +77,7 @@ export function buildAliasMatchers(entities: readonly AliasSource[], opts: { sta
 export function scanCandidates(text: string, matchers: readonly AliasMatcher[], policy: AliasPolicy = ALIAS_POLICY): AliasHit[] {
   const nfc = text.normalize('NFC');
   const masked = maskText(nfc, policy);
-  const lower = masked.toLowerCase();
-  const sliceable = nfc.length === lower.length; // lowercasing is length-preserving for the Latin corpus
+  const lower = lowerSameLength(masked); // same length as nfc by construction (t/1763), so every offset indexes the original
   const hits: AliasHit[] = [];
   for (const m of matchers) {
     const hay = m.mode === 'insensitive' ? lower : masked;
@@ -85,7 +85,7 @@ export function scanCandidates(text: string, matchers: readonly AliasMatcher[], 
     for (const mt of hay.matchAll(m.regex)) {
       const offset = mt.index ?? 0;
       if (!hasRequiredContext(m.surface, lower, offset, mt[0].length, policy)) continue;
-      hits.push({ ref: m.ref, offset, length: mt[0].length, quote: m.mode === 'insensitive' && !sliceable ? mt[0] : nfc.substr(offset, mt[0].length), surface: m.surface });
+      hits.push({ ref: m.ref, offset, length: mt[0].length, quote: nfc.substr(offset, mt[0].length), surface: m.surface });
     }
   }
   return hits;
