@@ -383,8 +383,9 @@ export function projectDebatePublicAdditions(src: Rec, published: PublishedOrSto
     additions[k] = v;
   };
   set('commitments', projectCommitments(src.commitments));
+  const anIds = anNodeIdsOf(src); // once, not per signal
   const signals = Array.isArray(src.convergence_signals)
-    ? src.convergence_signals.slice(0, MAX_CONVERGENCE).map(c => projectConvergenceSignal(c, anNodeIdsOf(src))).filter((s): s is Rec => s !== undefined)
+    ? src.convergence_signals.slice(0, MAX_CONVERGENCE).map(c => projectConvergenceSignal(c, anIds)).filter((s): s is Rec => s !== undefined)
     : undefined;
   set('convergence_signals', signals && signals.length > 0 ? signals : undefined);
   set('extraction_summary', projectExtractionSummary(src.extraction_summary));
