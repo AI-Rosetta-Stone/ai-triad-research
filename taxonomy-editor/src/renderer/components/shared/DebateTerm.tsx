@@ -220,7 +220,17 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
 
   const clearHover = () => { if (hoverTimer.current !== null) { clearTimeout(hoverTimer.current); hoverTimer.current = null; } };
   useEffect(() => clearHover, []);
-  const close = (refocus = false) => { clearHover(); setMode(null); if (refocus) triggerRef.current?.focus(); };
+  // Refocusing the term after a close would fire onFocus and re-open a preview in the same batch; onFocus consumes this flag instead.
+  const suppressPreview = useRef(false);
+  const close = (refocus = false) => {
+    clearHover(); setMode(null);
+    const trigger = triggerRef.current;
+    if (!refocus || !trigger) return;
+    // A focus() on an already-focused term fires no event, so the flag is set only when focus really moves.
+    suppressPreview.current = document.activeElement !== trigger;
+    trigger.focus();
+    suppressPreview.current = false;
+  };
 
   useOutsideClose(open, wrapRef, tipRef, () => setMode(null));
   // The page scrolling the term out of view closes a preview (spec §7); a pinned card stays.
@@ -244,7 +254,7 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
         aria-expanded={open}
         aria-haspopup="dialog"
         onClick={() => setMode((m) => (m === 'pinned' ? null : 'pinned'))}
-        onFocus={() => setMode((m) => m ?? 'preview')}
+        onFocus={() => { if (!suppressPreview.current) setMode((m) => m ?? 'preview'); }}
         onBlur={(e) => { const to = e.relatedTarget as Node | null; if (!pinned && !wrapRef.current?.contains(to) && !tipRef.current?.contains(to)) setMode(null); }}
         onKeyDown={(e) => termKeyDown(e, open, pinned, close, tipRef)}
       >

@@ -5,7 +5,7 @@
 // admin-only Edit, the entity card and its states.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
 const getEntity = vi.fn();
@@ -125,6 +125,35 @@ describe('Term entry (text)', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('Escape in the card leaves no tooltip behind: refocusing the term does not re-open a preview', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('the X on a pinned card leaves no tooltip behind', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /close/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('a later keyboard focus on the term still opens a preview after a close', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    act(() => { trigger.blur(); });
+    act(() => { trigger.focus(); });
+    expect(screen.getByRole('tooltip')).toBeTruthy();
   });
 
   it('an outside press closes the card', () => {
