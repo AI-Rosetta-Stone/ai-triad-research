@@ -174,6 +174,22 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         $r.Calls | Should -Be 1
         $r.Invalid | Should -Be 1
     }
+    It '-RetryInvalid redoes only the invalid rows (moved aside) and keeps the valid ones; the output limit passed to the model is 4096 by default and settable' {
+        $global:CprAnswers = @($script:NewConcept, 'prose', 'prose', $script:NoConcept)
+        $r1 = script:Run @{ Apply = $true; Caller = $script:Caller; First = 2 }
+        $r1.Invalid | Should -Be 1
+        $global:CprAnswers = @($script:Covered)
+        $global:CprCall = 0
+        $r2 = script:Run @{ Apply = $true; Caller = $script:Caller; First = 2; RetryInvalid = $true }
+        $r2.Calls | Should -Be 1 -Because 'only c002 was invalid'
+        $rows = @(Get-Content (Join-Path $script:Fx.Out 'proposals.jsonl') | ForEach-Object { $_ | ConvertFrom-Json })
+        @($rows | ForEach-Object { $_.cluster_id }) | Should -Be @('c001', 'c002')
+        @($rows | ForEach-Object { $_.status }) | Should -Be @('ok', 'ok')
+        @(Get-Content (Join-Path $script:Fx.Out 'proposals.invalid.jsonl')).Count | Should -Be 1
+        (Get-Content (Join-Path $script:Fx.Out 'proposals.invalid.jsonl') | ConvertFrom-Json).cluster_id | Should -Be 'c002'
+        (Get-Command Invoke-ConceptProposalRun).Parameters['MaxTokens'].Attributes.MaxRange | Should -Contain 16384
+        (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public' 'Invoke-ConceptProposalRun.ps1')) | Should -Match '-MaxTokens \$MaxTokens'
+    }
     It '-Skip and -First select clusters from the largest-first file' {
         @((script:Run @{ First = 1; Skip = 1 }).ClusterIds) | Should -Be @('c002')
         { script:Run @{ First = 1; Skip = 3 } } | Should -Throw '*selects no cluster*'

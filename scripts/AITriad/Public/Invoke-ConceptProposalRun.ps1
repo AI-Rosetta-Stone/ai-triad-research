@@ -97,6 +97,10 @@ function Invoke-ConceptProposalRun {
         File (default): the file's order, largest by claim count first. Documents: distinct documents first, then claim count, then cluster id (broader clusters first; TL/CL ruling for clusters 6-50, t/1273).
     .PARAMETER ExcludeClusterId
         Cluster ids to leave out (already run).
+    .PARAMETER MaxTokens
+        Output token limit per call (default 4096). 2048 truncated two answers of the 45-cluster pilot (the model's own thinking counts against it) and temperature 0 gave the same truncated text on the retry.
+    .PARAMETER RetryInvalid
+        Run again the clusters whose stored row is invalid: those rows move to proposals.invalid.jsonl and are redone; valid rows are kept and skipped.
     .PARAMETER PromptName
         The system prompt in Prompts/ (default claim-concept-r5.v2, hash 45fc68836d92edee with the frozen user template; claim-concept-r5 is v1, 980cb2abde286fc1). Its hash is stored with every output.
     .PARAMETER CapUsd
@@ -119,6 +123,8 @@ function Invoke-ConceptProposalRun {
         [ValidateRange(0, 1000)][int]$Skip = 0,
         [ValidateSet('File', 'Documents')][string]$OrderBy = 'File',
         [string[]]$ExcludeClusterId = @(),
+        [ValidateRange(512, 16384)][int]$MaxTokens = 4096,
+        [switch]$RetryInvalid,
         [ValidateSet('claim-concept-r5', 'claim-concept-r5.v2')][string]$PromptName = 'claim-concept-r5.v2',
         [Parameter(Mandatory)][ValidateRange(0.01, 100)][double]$CapUsd,
         [switch]$Apply,
@@ -197,11 +203,19 @@ function Invoke-ConceptProposalRun {
     New-Item -ItemType Directory -Force -Path $OutDir, (Join-Path $OutDir 'raw') | Out-Null
     $outFile = Join-Path $OutDir 'proposals.jsonl'
     $done = @{}
+    if ($RetryInvalid -and (Test-Path -LiteralPath $outFile)) {
+        $keep = [System.Collections.Generic.List[string]]::new(); $moved = [System.Collections.Generic.List[string]]::new()
+        foreach ($ln in [System.IO.File]::ReadLines($outFile)) { if (-not $ln.Trim()) { continue }; if ((($ln | ConvertFrom-Json).status) -eq 'ok') { $keep.Add($ln) } else { $moved.Add($ln) } }
+        if ($moved.Count -gt 0) {
+            [System.IO.File]::AppendAllText((Join-Path $OutDir 'proposals.invalid.jsonl'), (($moved -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($outFile, $(if ($keep.Count) { ($keep -join "`n") + "`n" } else { '' }), [System.Text.UTF8Encoding]::new($false))
+        }
+    }
     if (Test-Path -LiteralPath $outFile) { foreach ($ln in [System.IO.File]::ReadLines($outFile)) { if ($ln.Trim()) { $done[[string](($ln | ConvertFrom-Json).cluster_id)] = $true } } }
     $total = 0.0
     $costFile = Join-Path $OutDir 'cost.json'
     if (Test-Path -LiteralPath $costFile) { $total = [double](([System.IO.File]::ReadAllText($costFile) | ConvertFrom-Json).usd) }
-    $call = if ($Caller) { $Caller } else { { param($Prompt, $System, $Model, $Schema) Invoke-ClaimModelCall -Prompt $Prompt -System $System -Model $Model -Schema $Schema -MaxTokens 2048 } }
+    $call = if ($Caller) { $Caller } else { { param($Prompt, $System, $Model, $Schema) Invoke-ClaimModelCall -Prompt $Prompt -System $System -Model $Model -Schema $Schema -MaxTokens $MaxTokens } }
     foreach ($p in $plan) {
         $cid = [string]$p.Cluster.cluster_id
         if ($done.ContainsKey($cid)) { continue }
