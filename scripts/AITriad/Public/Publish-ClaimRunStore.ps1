@@ -37,6 +37,7 @@ function Publish-ClaimRunStore {
         The run store (one folder per document: current.json and runs/<run_id>/...).
     .PARAMETER DataRoot
         The root of the data repo worktree. Documents go to <DataRoot>/claims/v2/<doc>.
+        Do not copy the whole data repo (about 3.4 GB) to get one: make a git worktree with operations/devops/New-ScratchDataWorktree.ps1 -Role <role> -Ticket <ticket> -Branch <branch> (it lands under C:/tmp/<role>/<ticket>/data), or read through AI_TRIAD_DATA_ROOT pointed at the shared checkout (t/1839, t/1592).
     .PARAMETER ArchiveRoot
         A directory outside the data repo; replaced runs go to <ArchiveRoot>/<doc>/<run_id>.
     .PARAMETER DocId
