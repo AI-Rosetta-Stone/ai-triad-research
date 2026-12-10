@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { installNavSubscriber, setRestoringFlag, expectReplace, replaceView, resyncToState, type NavStores, type SubscribableStore } from './subscriber';
+import { carryView, installNavSubscriber, setRestoringFlag, expectReplace, replaceView, resyncToState, type NavStores, type SubscribableStore } from './subscriber';
 import { MemoryHistory } from './navHistory';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import type { TaxonomyStore } from '../hooks/useTaxonomyStore';
@@ -368,6 +368,38 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
       arrive('c-1', true);
       expect(history.current()?.path).toBe('/chat/c-1?community=1&view=transcript');
       expect(history.entries()).toHaveLength(1);
+    });
+
+    it('carryView never overrides a view the path already names, a different place, or a missing source', () => {
+      expect(carryView('/chat/c-1?view=brief', '/chat/c-1?view=transcript')).toBe('/chat/c-1?view=brief');
+      expect(carryView('/chat/c-1', '/chat/c-2?view=transcript')).toBe('/chat/c-1');
+      expect(carryView('/chat/c-1', null)).toBe('/chat/c-1');
+      expect(carryView('/chat/c-1', '/chat/c-1')).toBe('/chat/c-1');
+      expect(carryView('/chat/c-1?community=1', '/chat/c-1?view=transcript')).toBe('/chat/c-1?community=1&view=transcript');
+    });
+
+    it('the boot entry itself is the place path alone, without the opening URL view', () => {
+      boot('/chat/c-1?view=transcript');
+      expect(history.current()?.path).not.toContain('view=');
+    });
+
+    it('the opening URL is forgotten after the first place write: a later expected replace to the same path gains no view', () => {
+      boot('/chat/c-1?view=transcript');
+      arrive('c-1', false);
+      expect(history.current()?.path).toBe('/chat/c-1?view=transcript');
+      openChat('c-2'); // a user push: the opening URL has had its turn
+      expectReplace('chat:c-1');
+      openChat('c-1');
+      expect(history.current()?.path).toBe('/chat/c-1');
+    });
+
+    it('an existing history entry wins over window.location as the opening URL', () => {
+      openAt('/'); // the address bar says nothing
+      history = new MemoryHistory();
+      history.replace({ path: '/chat/c-1?view=transcript', placeKey: 'chat:c-1', label: 'Chat' });
+      installNavSubscriber({ taxonomy, chat }, history, restorePath);
+      arrive('c-1', false);
+      expect(history.current()?.path).toBe('/chat/c-1?view=transcript');
     });
 
     it('a link with no view, and a link to another place, gain none', () => {

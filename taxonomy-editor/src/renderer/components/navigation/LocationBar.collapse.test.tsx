@@ -10,6 +10,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocationBar } from './LocationBar';
+
+const { record } = vi.hoisted(() => ({ record: vi.fn() }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 import type { Crumb } from '../../navigation/types';
 
 // natural content widths, separator excluded (the hook adds 8 px of separator margin; jsdom reports a 0 px icon)
@@ -18,6 +21,7 @@ let barWidth = 1000;
 let observers: Array<() => void> = [];
 
 beforeEach(() => {
+  record.mockClear();
   barWidth = 1000;
   observers = [];
   vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { observers.push(cb); } observe() {} disconnect() {} });
@@ -84,6 +88,22 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
     expect(shown()).toEqual(['Debate', 'A long debate title about open weights', '…', 'Round 2']);
     rerender(<LocationBar crumbs={crumbs().map(c => (c.key === 'group' ? { ...c, key: 'group2', text: 'Direct' } : c))} subStart={2} tool="debate" onUp={vi.fn()} />);
     expect(shown()).toEqual(['Debate', 'A long debate title about open weights', '…', 'Round 2']);
+    delete NATURAL.Direct;
+  });
+
+  it('the folded-crumb fallback warns once per trail, however often the bar re-measures', () => {
+    barWidth = 300;
+    NATURAL.Direct = 152;
+    const { rerender } = renderBar();
+    const warns = () => record.mock.calls.filter(([e]) => e.component === 'breadcrumbFit' && e.level === 'warn');
+    expect(warns()).toHaveLength(0); // every crumb was measured
+    const rekeyed = () => <LocationBar crumbs={crumbs().map(c => (c.key === 'group' ? { ...c, key: 'group2', text: 'Direct' } : c))} subStart={2} tool="debate" onUp={vi.fn()} />;
+    rerender(rekeyed());
+    expect(warns()).toHaveLength(1); // not dropped
+    resize(310);
+    resize(300);
+    rerender(rekeyed());
+    expect(warns()).toHaveLength(1); // not repeated
     delete NATURAL.Direct;
   });
 

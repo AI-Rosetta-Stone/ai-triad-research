@@ -111,7 +111,7 @@ function samePath(place: PlaceInfo, entry: HistoryEntry): boolean {
  * A pasted or reloaded deep link (`/debate/x?view=transcript`) reaches the subscriber as the browser's URL while the stores still show the library;
  * the boot write and the 'expected' replace that follow would otherwise write the place's own path and drop the view (t/1765, TL review of #6527).
  */
-function carryView(path: string, source: string | null): string {
+export function carryView(path: string, source: string | null): string {
   if (!source) return path;
   const [base, query = ''] = path.split('?');
   const [sourceBase, sourceQuery = ''] = source.split('?');
