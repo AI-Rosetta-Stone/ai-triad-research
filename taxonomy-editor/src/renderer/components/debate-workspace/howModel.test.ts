@@ -46,6 +46,10 @@ describe('howEntries', () => {
     expect(shape(false)).not.toContain('argument-network');
     expect(shape(false)).not.toContain('steelmans');
   });
+  it('puts a section badge after its label (the Extraction plateau warning)', () => {
+    const e = entriesOf([{ def: { id: 'extraction', group: 'evidence', label: 'Extraction' }, label: 'Extraction', badge: '⚠' }] as never);
+    expect(e.find(x => x.kind === 'item' && x.id === 'extraction')).toMatchObject({ label: 'Extraction ⚠', crumb: 'Extraction' });
+  });
   it('labels the items as the window does, with the crumb free of the count', () => {
     const t = howEntries(debate, false).find(e => e.kind === 'item' && e.id === 'transcript');
     expect(t && t.kind === 'item' && [t.label, t.crumb]).toEqual(['Transcript (1 stmts / 1 total)', 'Transcript']);

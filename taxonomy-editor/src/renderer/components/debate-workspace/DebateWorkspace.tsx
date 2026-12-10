@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
-import { RetryableLazy } from './RetryableLazy';
+import { HowView } from './HowView';
 import { api } from '@bridge';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { isRunLeaseHeldLocally, getRemoteRunLeaseHolder } from '../../hooks/useDebateStore/shared/debateRunLease';
@@ -66,7 +66,6 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
 import { TermsAvailabilityReporter } from './glossary/TermsRowsContext';
 import { useHowModel } from './useHowModel';
-import { landOnStatement } from './landOnStatement';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -254,9 +253,6 @@ function DebateContextMenu({
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 type CommentStoreState = ReturnType<typeof useCommentStore.getState>;
 type ActiveDebateSession = NonNullable<DWStore['activeDebate']>;
-// t/1812: the theory page's text and the section code load when How (details) opens (RetryableLazy: a failed chunk shows Retry, not a crash).
-const loadHowDetails = () => import('./HowDetails');
-
 type ActiveTranscriptEntry = ActiveDebateSession['transcript'][number];
 
 function DebateToolbar({
@@ -1184,11 +1180,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           // t/1812: How (details): the theory page or one Diagnostics item, loaded when opened.
           <>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
-            {howView.registryFailed && <p className="how-error" role="alert">The Diagnostics list could not be loaded, so only Theory and Mechanisms is shown. <button type="button" className="btn btn-sm" onClick={howView.retryRegistry}>Retry</button></p>}
-            {howView.ready
-              ? <RetryableLazy section="How (details)" load={loadHowDetails} fallback={<p className="how-loading" role="status">Loading…</p>}
-                  props={{ debate: activeDebate, item: howView.item, at: howView.at, onOpen: howView.open, onSelectEntry: (id: string) => landOnStatement(activeDebate.id, id) }} />
-              : <p className="how-loading" role="status">Loading…</p>}
+            <HowView debate={activeDebate} how={howView} />
           </>
         ) : view === 'terms' ? (
           // t/1809: Terms is its own view: the header and the terms index, no statements.
