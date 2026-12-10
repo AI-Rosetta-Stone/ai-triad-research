@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { navHistory, pushView, replaceCurrentView } from '../../navigation';
 import { parseView, resolveView, withView, type DebateView } from './debateViews';
+import { warnFallback } from './fallbackWarn';
 
 export function useDebateView(debateId: string, hasReport: boolean): { view: DebateView; setView: (v: DebateView) => void } {
   const placeKey = `debate:${debateId}`;
@@ -24,12 +25,18 @@ export function useDebateView(debateId: string, hasReport: boolean): { view: Deb
     if (v) setRequested({ id: debateId, view: v });
   }), [placeKey, debateId]);
 
-  // Normalise a missing or unknown ?view= to the view shown (replace, never a Back step).
+  // Normalise the entry's ?view= to the view shown (replace, never a Back step): a missing or unknown value, and a Report asked for with no synthesis (the
+  // Brief is shown). The requested view follows, so a synthesis arriving later never switches the page (t/1765 spec §3, §5).
   useEffect(() => {
     const entry = navHistory.current();
-    if (!entry || entry.placeKey !== placeKey || parseView(entry.path)) return;
+    if (!entry || entry.placeKey !== placeKey) return;
+    const written = parseView(entry.path);
+    if (written === view) return;
+    if (written) warnFallback('useDebateView', 'ViewFallback', `?view=${written} is not available here; showing ${view}`);
+    else if (new URLSearchParams(entry.path.split('?')[1] ?? '').has('view')) warnFallback('useDebateView', 'UnknownView', `unknown ?view= value replaced by ${view}`);
     replaceCurrentView(withView(entry.path, view), placeKey);
-  }, [placeKey, view]);
+    setRequested(r => (r.id === debateId && r.view !== view ? { id: debateId, view } : r));
+  }, [placeKey, debateId, view]);
 
   const setView = useCallback((next: DebateView) => {
     if (next === 'report' && !hasReport) return;

@@ -114,4 +114,16 @@ describe('useDebateView', () => {
     act(() => navHistory.back());
     expect(result.current.view).toBe('brief');
   });
+
+  it('?view=report with no synthesis is replaced by ?view=brief, and a synthesis arriving later does not switch the page', () => {
+    open('/debate/d1?view=report');
+    const before = navHistory.entries().length;
+    const { result, rerender } = renderHook(({ has }) => useDebateView('d1', has), { initialProps: { has: false } });
+    expect(result.current.view).toBe('brief');
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=brief');
+    expect(navHistory.entries().length).toBe(before);
+    rerender({ has: true });
+    expect(result.current.view).toBe('brief');
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=brief');
+  });
 });

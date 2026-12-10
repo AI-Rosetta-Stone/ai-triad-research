@@ -3,6 +3,7 @@
 
 // t/1768 (docs/ux/debate-three-views.md §3): links that name a statement or the Report switch the view first, then land once the target is mounted.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as fallbackWarn from './fallbackWarn';
 import { registerViewSwitcher, whenEntryMounted, goToReport } from './viewSwitcher';
 
 let unregister: (() => void) | null = null;
@@ -108,5 +109,25 @@ describe('registerViewSwitcher', () => {
     registerViewSwitcher(fn)();
     whenEntryMounted('e1', vi.fn());
     expect(fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('giving up is not silent', () => {
+  it('whenEntryMounted and goToReport warn once when the target never appears', () => {
+    const warn = vi.spyOn(fallbackWarn, 'warnFallback').mockImplementation(() => {});
+    whenEntryMounted('e9', vi.fn());
+    goToReport(vi.fn());
+    frames(60);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0][2]).toContain('e9');
+    warn.mockRestore();
+  });
+  it('does not warn when the target appears', () => {
+    const warn = vi.spyOn(fallbackWarn, 'warnFallback').mockImplementation(() => {});
+    addEl('debate-entry-e1');
+    whenEntryMounted('e1', vi.fn());
+    frames(3);
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

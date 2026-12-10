@@ -11,6 +11,7 @@ import { postNavNotice } from '../../navigation/navNotice';
 import { useSubCrumbs, type SubCrumb } from '../../navigation/subCrumbs';
 import { VIEW_LABEL, DEBATE_VIEWS, type DebateView } from './debateViews';
 import type { ReportSection } from './reportSections';
+import { warnFallback } from './fallbackWarn';
 import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
 
 /**
@@ -382,7 +383,7 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
 /** Scroll the page's scroller to the top (the active view's row). */
 function scrollTopOfView(): void {
   const scroller = document.querySelector<HTMLElement>('.debate-scroll-content');
-  if (!scroller) return;
+  if (!scroller) { warnFallback('TranscriptOutline', 'ScrollerMissing', 'scrollTopOfView: no .debate-scroll-content to scroll'); return; }
   if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: 0 });
   else scroller.scrollTop = 0;
 }

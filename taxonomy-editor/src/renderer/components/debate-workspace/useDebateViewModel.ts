@@ -13,6 +13,7 @@ import { useDebateView } from './useDebateView';
 import { registerViewSwitcher } from './viewSwitcher';
 import { useWhyGrounding } from './whyGrounding';
 import type { ReportState } from './TranscriptOutline';
+import { warnFallback } from './fallbackWarn';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 
@@ -23,7 +24,7 @@ export function isHiddenTranscriptType(type: string): boolean {
 
 function scrollPageToTop(): void {
   const scroller = document.querySelector<HTMLElement>('.debate-scroll-content');
-  if (!scroller) return;
+  if (!scroller) { warnFallback('useDebateViewModel', 'ScrollerMissing', 'scrollPageToTop: no .debate-scroll-content to scroll'); return; }
   if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: 0 });
   else scroller.scrollTop = 0;
 }
