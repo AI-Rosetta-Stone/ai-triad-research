@@ -269,3 +269,7 @@
   .debate-hdr-title-row--generated .debate-hdr-title--generated { flex-basis: 100%; }
   .debate-hdr-source-link { display: inline-flex; align-items: center; min-height: 44px; }
 }
+
+/* t/1857: the Report's slim bar is one line with an ellipsis for today's heading; a generated title keeps the spec's 2 lines (3 at 390) beside its chip. */
+.debate-hdr--slim .debate-hdr-title-row--generated { flex-wrap: wrap; }
+.debate-hdr--slim .debate-hdr-title-row .debate-hdr-title--generated { white-space: normal; text-overflow: clip; overflow: hidden; }
