@@ -41,4 +41,30 @@ describe('ConvergenceSignalsPanel (t/1025)', () => {
     fireEvent.click(rows[0]);
     expect(screen.getByText(/← → to navigate, Esc to close/)).toBeInTheDocument();
   });
+
+  describe('concession outcome badge (t/1843)', () => {
+    const withOutcome = (outcome: unknown) => ({ ...SIGNAL, concession_opportunity: { ...SIGNAL.concession_opportunity, outcome } });
+    const rowBadge = () => document.querySelector('tbody .conv-outcome-badge')?.textContent;
+
+    it.each([['taken', 'Taken'], ['missed', 'Missed'], ['none', 'N/A']])('keeps the %s look: %s', (outcome, label) => {
+      render(<ConvergenceSignalsPanel debate={debateWith([withOutcome(outcome)])} />);
+      expect(rowBadge()).toBe(label);
+    });
+
+    it.each([['an unexpected string', 'partial'], ['a prototype key', 'constructor'], ['an empty string', ''], ['a number', 7], ['null', null]])(
+      'renders N/A without throwing for %s',
+      (_name, outcome) => {
+        expect(() => render(<ConvergenceSignalsPanel debate={debateWith([withOutcome(outcome)])} />)).not.toThrow();
+        expect(rowBadge()).toBe('N/A');
+      },
+    );
+
+    it('also falls back in the per-turn detail', () => {
+      render(<ConvergenceSignalsPanel debate={debateWith([withOutcome('partial')])} />);
+      fireEvent.click(document.querySelectorAll('tbody tr')[0]);
+      expect(screen.getByText(/← → to navigate, Esc to close/)).toBeInTheDocument();
+      expect(document.querySelectorAll('.conv-outcome-badge').length).toBeGreaterThanOrEqual(2);
+      document.querySelectorAll('.conv-outcome-badge').forEach((b) => expect(b.textContent).toBe('N/A'));
+    });
+  });
 });

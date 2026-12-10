@@ -45,13 +45,15 @@ function pct(v: number): string {
   return `${(v * 100).toFixed(0)}%`;
 }
 
-function OutcomeBadge({ outcome }: { outcome: 'taken' | 'missed' | 'none' }) {
+// t/1843: `outcome` can be any string on the hosted path (the public projection passes it through), so it is typed
+// as unknown and an unrecognised value (including a key like 'constructor') renders as the N/A look instead of throwing.
+function OutcomeBadge({ outcome }: { outcome: unknown }) {
   const styles: Record<string, { bg: string; fg: string; label: string }> = {
     taken: { bg: 'color-mix(in srgb, var(--success) 15%, transparent)', fg: 'var(--success)', label: 'Taken' },
     missed: { bg: 'color-mix(in srgb, var(--danger) 15%, transparent)', fg: 'var(--danger)', label: 'Missed' },
     none: { bg: 'color-mix(in srgb, var(--text-muted) 15%, transparent)', fg: 'var(--text-muted)', label: 'N/A' },
   };
-  const s = styles[outcome];
+  const s = typeof outcome === 'string' && Object.hasOwn(styles, outcome) ? styles[outcome] : styles.none;
   return (
     <span
       className="conv-outcome-badge"
