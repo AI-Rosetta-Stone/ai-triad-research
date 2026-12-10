@@ -319,7 +319,7 @@ function VocabularyDisambiguationSection({ debate }: { debate: DebateSession }) 
     <div className="ovr-mt-20">
       <h4 className="ovr-h4">Vocabulary Disambiguation</h4>
       <p className="ovr-intro-8">
-        <CampText text="Colloquial terms resolved to canonical forms based on speaker POV." glossary />
+        Colloquial terms resolved to canonical forms based on speaker POV.
         {allResolved.length > 0 && <> <strong>{allResolved.length}</strong> resolved across {grouped.size} unique mappings.</>}
         {allAmbiguous.length > 0 && <> <span className="ovr-warning-text"><strong>{allAmbiguous.length}</strong> ambiguous.</span></>}
       </p>
@@ -383,7 +383,7 @@ function LineageSection({ debate, effectiveOverviewTab }: { debate: DebateSessio
     <div className="ovr-panel">
       <h4 className="ovr-h4">Intellectual Lineage Frame</h4>
       <p className="ovr-intro">
-        <CampText text="Dominant intellectual traditions detected from activated taxonomy nodes. These traditions shape which nodes receive relevance boosts during context injection." glossary />
+        Dominant intellectual traditions detected from activated taxonomy nodes. These traditions shape which nodes receive relevance boosts during context injection.
       </p>
       <div className="ovr-lineage-list">
         {frame.map(f => (
