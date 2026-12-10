@@ -16,6 +16,8 @@ import { mintCommunityOpedShare, getCommunityOpedShareEntry, revokeCommunityOped
 import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.js';
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
+import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
+import { projectDebatePublicAdditions, PUBLIC_ADDITION_KEYS, type PublishedIds } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
@@ -486,7 +488,8 @@ export async function loadCommunityItem(type: CommunityType, id: string): Promis
   const { dir, prefix } = communityDirAndPrefix(type);
   const raw = await backend.readFile(path.join(dir, `${prefix}${id}.json`));
   if (!raw) return null;
-  const parsed = projectStoredForRead(type, JSON.parse(raw) as Record<string, unknown>);
+  const published = type === 'debates' ? await loadPublishedTaxonomyIds() : undefined; // t/1832: only a debate carries taxonomy references
+  const parsed = projectStoredForRead(type, JSON.parse(raw) as Record<string, unknown>, published);
   // t/856: don't expose the pre-share private UUID in public responses.
   if (parsed.community_metadata) parsed.community_metadata = stripOriginalId(parsed.community_metadata);
   return parsed;
@@ -779,11 +782,11 @@ function projectChatEntry(entry: unknown): Record<string, unknown> | undefined {
  *  Dropped with no community reader: intervention_metadata, provider_model, degraded, addressing, and
  *  `model` (a model id, owner-only by analogy with debate model ids, t/196#25 item 6). errorMessage is
  *  kept (DebateWorkspace shows it). Never carries raw_prompt or raw_response (debate entries never do). */
-function projectTranscriptEntry(entry: unknown): Record<string, unknown> | undefined {
+function projectTranscriptEntry(entry: unknown, published?: PublishedIds): Record<string, unknown> | undefined {
   if (!entry || typeof entry !== 'object') return undefined;
   const e = entry as Record<string, unknown>;
   const meta = e.metadata && typeof e.metadata === 'object' ? (e.metadata as Record<string, unknown>) : undefined;
-  const narrowedMeta = narrowTranscriptMetadata(meta); // t/196#25 item 3, t/940
+  const narrowedMeta = narrowTranscriptMetadata(meta, published); // t/196#25 item 3, t/940, t/1832
   return {
     id: e.id,
     timestamp: e.timestamp,
@@ -860,7 +863,8 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
   debate: new Set([
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
     'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries',
-    'glossary' // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
+    'glossary', // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
+    ...PUBLIC_ADDITION_KEYS, // t/1832: built by projectDebatePublicAdditions, never copied from the input (the loop below skips them)
   ]),
   oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version']),
   inquiry: new Set(), // inquiry handled separately via fieldClassification
@@ -869,8 +873,8 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
 /** Per-key value projection for an allowlisted key. Returns undefined to omit the key. Structural
  *  projections (transcript entries, neutral_evaluations, adaptive_staging) run here; all other values
  *  pass through unchanged. */
-function projectDebateValue(key: string, value: unknown): unknown {
-  if (key === 'transcript') return Array.isArray(value) ? value.map(e => projectTranscriptEntry(e)).filter((e): e is Record<string, unknown> => e !== undefined) : undefined;
+function projectDebateValue(key: string, value: unknown, published?: PublishedIds): unknown {
+  if (key === 'transcript') return Array.isArray(value) ? value.map(e => projectTranscriptEntry(e, published)).filter((e): e is Record<string, unknown> => e !== undefined) : undefined;
   if (key === 'neutral_evaluations' && Array.isArray(value)) return value.map(e => projectNeutralEvaluation(e)).filter((e): e is Record<string, unknown> => e !== undefined);
   if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (key === 'argument_network') return projectArgumentNetwork(value);
@@ -878,8 +882,8 @@ function projectDebateValue(key: string, value: unknown): unknown {
   return key === 'topic' ? projectTopic(value) : value;
 }
 
-function projectAllowedValue(type: Submission['type'], key: string, value: unknown): unknown {
-  if (type === 'debate') return projectDebateValue(key, value);
+function projectAllowedValue(type: Submission['type'], key: string, value: unknown, published?: PublishedIds): unknown {
+  if (type === 'debate') return projectDebateValue(key, value, published);
   if (key === 'transcript') {
     return type === 'chat' && Array.isArray(value)
       ? value.map(e => projectChatEntry(e)).filter((e): e is Record<string, unknown> => e !== undefined)
@@ -898,17 +902,19 @@ function projectAllowedValue(type: Submission['type'], key: string, value: unkno
 function projectToCommunityAllowlist(
   data: Record<string, unknown> | undefined,
   type: Submission['type'],
-): Record<string, unknown> {
-  if (!data) return {};
-  if (type === 'inquiry') return data; // inquiry is handled separately via fieldClassification
+  published?: PublishedIds,
+): { out: Record<string, unknown>; degraded: boolean } {
+  if (!data) return { out: {}, degraded: false };
+  if (type === 'inquiry') return { out: data, degraded: false }; // inquiry is handled separately via fieldClassification
 
   const allowlist = COMMUNITY_PROJECTION_ALLOWLIST[type];
   const out: Record<string, unknown> = {};
   const droppedFields: string[] = [];
 
   for (const [key, value] of Object.entries(data)) {
+    if (type === 'debate' && PUBLIC_ADDITION_KEYS.includes(key)) continue; // t/1832: re-built below, so an input value is never passed through
     if (allowlist.has(key)) {
-      const projected = projectAllowedValue(type, key, value);
+      const projected = projectAllowedValue(type, key, value, published);
       if (projected !== undefined) out[key] = projected;
     } else {
       droppedFields.push(key);
@@ -930,21 +936,28 @@ function projectToCommunityAllowlist(
     }
   }
 
-  return out;
+  // t/1832: the public additions (commitments, convergence, extraction counts, counts-only gaps) come from their own projector,
+  // fed the raw debate at submit and the stored public item at read; a key it does not name is never copied.
+  if (type === 'debate') {
+    const { additions, degraded } = projectDebatePublicAdditions(data, published);
+    Object.assign(out, additions);
+    return { out, degraded };
+  }
+  return { out, degraded: false };
 }
 
 /** t/940 (Security t/940#8): blobs stored before the t/196 allowlist reached prod hold owner-only fields (diagnostics,
  *  model ids, source_url). A read serves only allowlisted keys; the stored file is unchanged (cleanup is PI-gated). */
-export function projectStoredForRead(type: CommunityType, stored: Record<string, unknown>): Record<string, unknown> {
+export function projectStoredForRead(type: CommunityType, stored: Record<string, unknown>, published?: PublishedIds): Record<string, unknown> {
   const t = ({ chats: 'chat', debates: 'debate', opeds: 'oped' } as const)[type as 'chats' | 'debates' | 'opeds'];
   if (!t) return stored;
   const extra = Object.keys(stored).filter(k => k !== 'community_metadata' && !COMMUNITY_PROJECTION_ALLOWLIST[t].has(k)).length;
   if (extra > 0) log.server.info({ type, id: stored.id, extraKeys: extra }, 'Community read: stored item held non-allowlisted keys; served projected (t/940)');
-  const out = projectToCommunityAllowlist(stored, t);
-  return { ...(t === 'oped' ? stripOpEdStagesForCommunity(out) : out), ...(stored.community_metadata === undefined ? {} : { community_metadata: stored.community_metadata }) };
+  const { out, degraded } = projectToCommunityAllowlist(stored, t, published);
+  return { ...(t === 'oped' ? stripOpEdStagesForCommunity(out) : out), ...(degraded ? { projection_degraded: ['injection_manifest'] } : {}), ...(stored.community_metadata === undefined ? {} : { community_metadata: stored.community_metadata }) };
 }
 
-function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submission['type']): unknown {
+function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submission['type'], published?: PublishedIds): unknown {
   // t/2031: bound the ENTIRE recursive strip/sanitize walk under one wall-time
   // budget so a many-field crafted submission can't amplify per-field sanitize cost
   // into a multi-minute event-loop block (Server Community sign-off e/53#3; the
@@ -955,7 +968,7 @@ function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submissi
   ) as Record<string, unknown>;
 
   // t/196: allowlist-project per submission type (top-level keys only)
-  d = projectToCommunityAllowlist(d, type);
+  d = projectToCommunityAllowlist(d, type, published).out; // a submit never stores projection_degraded: it is a read-time flag
 
   // t/171: an op-ed's per-stage prompts carry the user's source material; never publish them.
   // This is now part of the allowlist-based filtering but needs special handling for nested arrays.
@@ -1044,7 +1057,8 @@ export async function approveSubmission(
   const dataToPublish = (edits && typeof edits === 'object' && submission.data && typeof submission.data === 'object')
     ? { ...(submission.data as Record<string, unknown>), ...edits }
     : submission.data;
-  const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type) as { id: string };
+  const published = submission.type === 'debate' ? await loadPublishedTaxonomyIds() : undefined; // t/1832
+  const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, published) as { id: string };
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
 
   await backend.writeFile(
