@@ -287,3 +287,31 @@ describe('createDebate: details pinned after the split (t/1590)', () => {
     expect(useDebateStore.getState().openingOrder).toEqual(['skeptic']);
   });
 });
+
+describe('createDebate: model fingerprint and seat tags (Quality p/57#787 pins)', () => {
+  const SPEAKER_MODELS = { accelerationist: 'm-a', safetyist: 'm-s' };
+
+  it('spreads the t/4044 fingerprint fields onto the session at creation', async () => {
+    await create('Topic', 'topic', '', '', undefined, undefined, undefined, undefined, { speakerModels: SPEAKER_MODELS });
+    expect(session()).toMatchObject({ initial_speaker_models: SPEAKER_MODELS, failover_tracking: 'unavailable' });
+  });
+
+  it('a single-model debate is stamped failover_tracking unavailable with no initial speaker models', async () => {
+    await create();
+    expect(session().failover_tracking).toBe('unavailable');
+    expect(session().initial_speaker_models).toBeUndefined();
+  });
+
+  it('keeps options.seatTags on the session as seat_tags', async () => {
+    const seatTags = { accelerationist: { pov_tag: 'acc', tag_mode: 'scope' } };
+    await create('Topic', 'topic', '', '', undefined, undefined, undefined, undefined, { seatTags });
+    expect(session().seat_tags).toEqual(seatTags);
+  });
+
+  it('leaves the seat_tags key absent when none are given or the map is empty', async () => {
+    await create();
+    expect('seat_tags' in session()).toBe(false);
+    await create('Topic', 'topic', '', '', undefined, undefined, undefined, undefined, { seatTags: {} });
+    expect('seat_tags' in session()).toBe(false);
+  });
+});
