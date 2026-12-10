@@ -2,8 +2,6 @@
 
 This page explains how a debate in this tool works and why it is built that way, then walks through every item in the Debate Diagnostics list: what it shows, which question it answers, and how to read it. Part 1 is the story. Part 2 is the reference, one short section per item.
 
-Links on this page are repo-relative paths (from the repository root).
-
 ## Part 1: how and why our debates work
 
 ### The problem a debate has to solve
