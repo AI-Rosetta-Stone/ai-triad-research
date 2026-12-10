@@ -49,6 +49,17 @@ describe('Transcript rows are keyboard controls', () => {
     for (const r of rows) expect(r.getAttribute('tabindex')).toBe('0');
   });
 
+  it('each row is described by its excerpt, so a screen reader hears more than the name', () => {
+    mount(vi.fn());
+    for (const r of screen.getAllByRole('button', { name: /open details$/ })) {
+      const ids = (r.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean);
+      expect(ids.length).toBeGreaterThan(0);
+      const text = ids.map(id => document.getElementById(id)?.textContent ?? '').join(' ');
+      expect(text.length).toBeGreaterThan(0);
+      expect(r.textContent).toContain(text.slice(0, 10));
+    }
+  });
+
   it('Tab reaches a row and Enter selects it', async () => {
     const select = vi.fn(); const override = vi.fn();
     const user = userEvent.setup();

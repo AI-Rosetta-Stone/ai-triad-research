@@ -759,11 +759,14 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
   const stmtId = `S${i + 1}`;
   const { modT, hasStages, pipelineError } = deriveTranscriptRowMeta(e, debate);
   const select = () => { setSelectedEntry(e.id); setLocalOverride(true); };
+  const excerptId = `ovr-row-${i}-excerpt`;
+  const modId = `ovr-row-${i}-mod`;
   return (
     <div
       role="button"
       tabIndex={0}
       aria-label={`${stmtId}, ${speakerLabel(e.speaker)}, open details`}
+      aria-describedby={modT ? `${excerptId} ${modId}` : excerptId}
       onClick={() => select()}
       onKeyDown={rowKeyHandler(select)}
       className="ovr-transcript-entry"
@@ -780,12 +783,12 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
             color: pipelineError ? 'var(--danger)' : 'var(--color-acc)',
           }}
         >{pipelineError && <span className="ovr-mr-3">●</span>}{stmtId}</span>
-        <span className="ovr-stmt-content">
+        <span id={excerptId} className="ovr-stmt-content">
           <strong>{speakerLabel(e.speaker)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
         </span>
         {hasStages && <span title="4-stage pipeline" className="ovr-pipeline-badge">B/P/D/C</span>}
       </div>
-      {modT && <ModeratorTraceRow modT={modT} />}
+      {modT && <div id={modId}><ModeratorTraceRow modT={modT} /></div>}
     </div>
   );
 }
