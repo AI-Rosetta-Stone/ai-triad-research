@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
+import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -75,7 +75,7 @@ function world(o = {}) {
 }
 
 /** Chat/org-chart/tickets fake. `replies[id]` are the pings read back after the notice. */
-function fakeApp({ owners = {}, replies = {}, failSendTo = null, failRead = null, failResolve = false } = {}) {
+function fakeApp({ owners = {}, replies = {}, failSendTo = null, failRead = null, failResolve = false, failComment = null } = {}) {
   const calls = [];
   let seq = 10;
   const app = async (appName, command, input) => {
@@ -94,7 +94,7 @@ function fakeApp({ owners = {}, replies = {}, failSendTo = null, failRead = null
       if (input.with === failRead) throw new Error('chat read: Busy');
       return { pings: replies[input.with] ?? [] };
     }
-    if (appName === 'tickets' && command === 'comment') return { id: `${input.id}#99` };
+    if (appName === 'tickets' && command === 'comment') { if (failComment) throw failComment; return { id: `${input.id}#99` }; }
     throw new Error(`unexpected app ${appName} ${command}`);
   };
   app.calls = calls;
@@ -635,4 +635,48 @@ test('moveAside on the same drive: link then unlink (never a rename, never an ex
   const stuck = crossDriveFs({ linkError: null, unlinkFails: true });
   assert.throws(() => moveAside('/from', '/q/to', stuck), /was linked into quarantine at \/q\/to but the original could not be removed \(EBUSY\); both copies are intact/);
   assert.equal(stuck.files.has('/from'), true); assert.equal(stuck.files.has('/q/to'), true);
+});
+
+// ---- the 'WARN: could not post this on t/557: fetch failed' report (Lead p/233#920): the failure must say WHY ----
+
+const resetCause = () => Object.assign(new TypeError('fetch failed'), { cause: Object.assign(new Error('read ECONNRESET'), { code: 'ECONNRESET' }) });
+
+test('describeFetchFailure keeps the cause code and message, the elapsed time and the endpoint (Node says only "fetch failed")', () => {
+  const m = describeFetchFailure(resetCause(), 1234);
+  assert.match(m, /^fetch failed \(cause: ECONNRESET read ECONNRESET\) after 1234 ms, calling http:\/\/127\.0\.0\.1:7420\/api\/mcp$/);
+  assert.match(describeFetchFailure(new TypeError('fetch failed'), 5), /^fetch failed after 5 ms, calling /, 'no cause: nothing invented');
+  assert.match(describeFetchFailure(Object.assign(new TypeError('fetch failed'), { cause: new Error('connect ECONNREFUSED 127.0.0.1:7420') }), 1), /\(cause: connect ECONNREFUSED 127\.0\.0\.1:7420\)/);
+  assert.match(describeFetchFailure('plain string', 2), /^plain string after 2 ms/);
+});
+
+test('appRun: a failed fetch becomes an error naming the app and command, the cause, the elapsed time; the original error stays as .cause', async () => {
+  let t = 1000;
+  const nowFn = () => { const v = t; t += 250; return v; };
+  const boom = resetCause();
+  await assert.rejects(() => appRun('tickets', 'comment', { id: 't/557' }, { fetchFn: async () => { throw boom; }, nowFn }), (e) => {
+    assert.match(e.message, /^tickets comment: fetch failed \(cause: ECONNRESET read ECONNRESET\) after 250 ms, calling http:\/\/127\.0\.0\.1:7420\/api\/mcp$/);
+    assert.equal(e.cause, boom);
+    return true;
+  });
+});
+
+test('appRun: a good answer, and a daemon refusal, behave as before (the new wrapper does not touch them)', async () => {
+  const ok = { json: async () => ({}), text: async () => JSON.stringify({ result: { structuredContent: { result: { stdout: JSON.stringify({ id: 't/557#1' }) } } } }) };
+  assert.deepEqual(await appRun('tickets', 'comment', {}, { fetchFn: async () => ok }), { id: 't/557#1' });
+  const refused = { text: async () => JSON.stringify({ result: { structuredContent: { result: { stdout: JSON.stringify({ error: { code: 'NotFound', message: 'no such ticket' } }) } } } }) };
+  await assert.rejects(() => appRun('tickets', 'comment', {}, { fetchFn: async () => refused }), /^Error: tickets comment: no such ticket$/);
+  await assert.rejects(() => appRun('tickets', 'comment', {}, { fetchFn: async () => ({ text: async () => 'garbage' }) }), /^Error: tickets comment: no answer \(garbage\)$/);
+});
+
+test('a failed ticket comment after a good fast-forward: the Lead gets the report plus the WARN carrying the cause and the timing (the 12-10 04:06Z case)', async () => {
+  const w = world();
+  const err = Object.assign(new Error('tickets comment: ' + describeFetchFailure(resetCause(), 77)), {});
+  const app = fakeApp({ failComment: err });
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.equal(out.action, 'fast-forwarded');
+  const leadMsgs = app.calls.filter((c) => c.appName === 'chat' && c.command === 'send' && c.input.to === LEAD && /could not post this on/.test(c.input.body));
+  assert.equal(leadMsgs.length, 1);
+  assert.match(leadMsgs[0].input.body, /\(WARN: could not post this on t\/557: tickets comment: fetch failed \(cause: ECONNRESET read ECONNRESET\) after 77 ms, calling http:\/\/127\.0\.0\.1:7420\/api\/mcp\)/);
+  assert.match(leadMsgs[0].input.body, /Shared checkout fast-forwarded/);
 });
