@@ -10,10 +10,10 @@
     },
     {
       "name": "ANON_GET_ALLOWLIST_ENFORCE",
-      "change": "added",
+      "change": "changed",
       "ticket": "t/590",
-      "reason": "Prod gets the explicit ANON_GET_ALLOWLIST_ENFORCE variable (report-only '0'; unset before, same behaviour). The enforce flip ('1') is a later change that changes the value of this same variable.",
-      "expires": "2026-12-17"
+      "reason": "t/590 flip: prod ANON_GET_ALLOWLIST_ENFORCE changes from report-only 0 to enforcing 1 (PI go on the exact SHA). Rollback is 0 through a PR.",
+      "expires": "2026-12-24"
     }
   ]
 }
