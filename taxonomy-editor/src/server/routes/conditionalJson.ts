@@ -65,11 +65,11 @@ export function mergeVary(existing: string | number | string[] | undefined): str
  * Send `data` as JSON with a weak ETag, 304 on a matching If-None-Match, and gzip when accepted. The caller has already
  * decided the answer is public and the same for everyone. A duplicate write after the response ended is a no-op.
  */
-export async function sendConditionalJson(req: IncomingMessage, res: ServerResponse, data: unknown): Promise<void> {
+export async function sendConditionalJson(req: IncomingMessage, res: ServerResponse, data: unknown, extraHeaders: Record<string, string> = {}): Promise<void> {
   if (res.writableEnded || res.headersSent) return;
   const body = JSON.stringify(data, dropStackFields); // same no-stack rule as json() (t/376)
   const etag = weakEtag(body);
-  const headers: Record<string, string> = { ETag: etag, 'Cache-Control': PUBLIC_CACHE_CONTROL, Vary: mergeVary(res.getHeader('vary')) };
+  const headers: Record<string, string> = { ...extraHeaders, ETag: etag, 'Cache-Control': PUBLIC_CACHE_CONTROL, Vary: mergeVary(res.getHeader('vary')) };
   if (ifNoneMatchHits(req.headers['if-none-match'], etag)) {
     res.writeHead(304, headers);
     res.end();

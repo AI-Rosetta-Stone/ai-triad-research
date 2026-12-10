@@ -14,6 +14,7 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
 import { sendConditionalJson } from './conditionalJson.js';
+import { projectionDegradedHeader, PROJECTION_DEGRADED_HEADER } from './publicProjectionHeader.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { getUserContentBackend } from '../storage/fileIO.js';
@@ -187,7 +188,8 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       const id = param(req, 'id', '/api/community/debates/:id');
       const item = await community.loadCommunityItem('debates', id);
       if (!item) { json(res, { found: false }, 200); return; }
-      await sendConditionalJson(req, res, item); // t/1833: ETag/304, gzip, Cache-Control (public, identical for every caller)
+      const degraded = projectionDegradedHeader(item); // t/1832: say so when taxonomy references were left out
+      await sendConditionalJson(req, res, item, degraded === undefined ? {} : { [PROJECTION_DEGRADED_HEADER]: degraded }); // t/1833: ETag/304, gzip, Cache-Control (public, identical for every caller)
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
