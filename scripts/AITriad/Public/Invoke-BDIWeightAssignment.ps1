@@ -27,6 +27,15 @@ function Invoke-BDIWeightAssignment {
         One or more POVs to process. Default: all three.
     .PARAMETER DryRun
         Show computed values without writing to files.
+    .PARAMETER Field
+        t/1719: recompute ONLY these fields (Confidence = belief confidence, Priority = desire priority, Operationality = intention operationality). With -Field the run is
+        APPEND-ONLY: a node whose recomputed value equals its stored value is left untouched (no history, no change_history); a node whose value differs gets the new value,
+        ONE new entry appended to its existing <field>_history (delta = new - old; existing entries are never rewritten) and one change_history entry. The counts in the
+        summary are then the nodes that CHANGED. Without -Field the legacy behaviour runs: every field of every node is reassigned and its history rewritten (it overwrites
+        curated priorities; see t/1719#4), so use -Field Confidence to refresh the evidence-driven beliefs after the evidence index changes.
+    .PARAMETER AsOf
+        t/1719: the date the history entries and change_history stamps carry (a fixed date, with the time 00:00 local), so two runs over the same inputs are byte-identical.
+        Without it the stamps use the current time and the run WARNs that it is not reproducible.
     .PARAMETER DoctrinalBoundaryMap
         Hashtable mapping POV name to array of Desire node IDs that are
         doctrinal boundaries (priority 5). If omitted, uses semantic matching
@@ -57,6 +66,11 @@ function Invoke-BDIWeightAssignment {
 
         [switch]$DryRun,
 
+        [ValidateSet('Confidence', 'Priority', 'Operationality')]
+        [string[]]$Field,
+
+        [datetime]$AsOf,
+
         [hashtable]$DoctrinalBoundaryMap
     )
 
@@ -65,6 +79,15 @@ function Invoke-BDIWeightAssignment {
 
     $TaxDir = Get-TaxonomyDir
     $Today  = Get-Date -Format 'yyyy-MM-dd'
+    $At     = $null
+    if ($PSBoundParameters.ContainsKey('AsOf')) {
+        $Today = $AsOf.ToString('yyyy-MM-dd')
+        $At    = $AsOf.Date.ToString('o')
+    } elseif (-not $DryRun) {
+        Write-Warning 'Invoke-BDIWeightAssignment: -AsOf was not given, so the history stamps use the current time and two runs over the same inputs will NOT be byte-identical (t/1719). Pass -AsOf <date> for a reproducible run.'
+    }
+    $FieldFilter = @(@($Field) | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() })
+    $AppendMode  = $FieldFilter.Count -gt 0
 
     # ── Load inputs (t/3910: each loader WARNs + returns empty on a missing file) ──
     Write-Host 'Loading data...' -ForegroundColor Cyan
@@ -98,7 +121,7 @@ function Invoke-BDIWeightAssignment {
         $Context = @{ SourceDocCounts = $SourceDocCounts; Supports = $EdgeCounts.Supports; Attacks = $EdgeCounts.Attacks; BoundarySet = $BoundarySet }
         $Counts = @{ Beliefs = 0; Desires = 0; Intentions = 0 }
         foreach ($Node in $Nodes) {
-            $Kind = Invoke-BdiNodeWeight -Node $Node -Context $Context -Today $Today -DryRun:$DryRun
+            $Kind = Invoke-BdiNodeWeight -Node $Node -Context $Context -Today $Today -DryRun:$DryRun -FieldFilter $FieldFilter -Append:$AppendMode -At $At
             if ($Kind) { $Counts[$Kind]++ }
         }
 
