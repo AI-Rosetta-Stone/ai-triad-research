@@ -84,7 +84,7 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
           }
           return (
             // eslint-disable-next-line local/no-inline-style -- the fit plan's cap is a measured width, passed as a CSS variable
-            <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className={`nav-locbar-crumb${cap !== null ? ' nav-locbar-capped' : ''}`} style={capStyle(cap)}>
+            <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className={`nav-locbar-crumb${cap !== null ? ' nav-locbar-capped' : ''}${index === title || index === group ? ' nav-locbar-yields' : ''}`} style={capStyle(cap)}>
               {crumb.onSelect ? (
                 <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
                   <CrumbText crumb={crumb} />

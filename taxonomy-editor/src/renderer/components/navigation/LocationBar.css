@@ -147,3 +147,13 @@
   justify-content: center;
   padding: 0 4px;
 }
+
+/* t/1768 (DW p/13#496): the plan is an estimate from measured widths; whatever it misses, only the title and group crumbs (nav-locbar-yields) may give way.
+   The view crumb and the deepest crumb never shrink (docs/ux/debate-three-views.md section 7). */
+.nav-locbar-has-sub .nav-locbar-crumb,
+.nav-locbar-has-sub .nav-locbar-current {
+  flex-shrink: 0;
+}
+.nav-locbar-has-sub .nav-locbar-crumb.nav-locbar-yields {
+  flex-shrink: 1;
+}

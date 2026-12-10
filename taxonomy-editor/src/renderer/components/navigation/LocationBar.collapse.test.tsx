@@ -4,6 +4,8 @@
 // t/1767 (docs/ux/debate-three-views.md §7): the bar's overflow behaviour for the PI's 5-crumb example, Debate > title > Brief > Cross examination > Round 2.
 // jsdom has no layout, so the crumbs get the natural widths of a real bar (scrollWidth), the bar gets a width (clientWidth) and a ResizeObserver stub re-runs the fit.
 
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -143,5 +145,19 @@ describe('without sub-crumbs nothing changes (t/1767)', () => {
     render(<LocationBar crumbs={[{ text: 'Debate', href: '/debate' }, { text: 'A long debate title about open weights' }]} tool="debate" onUp={vi.fn()} />);
     expect(document.querySelector('.nav-locbar-capped')).toBeNull();
     expect(screen.queryByRole('button', { name: 'More of the breadcrumb' })).toBeNull();
+  });
+});
+
+describe('what gives way when the plan misses (t/1768, DW p/13#496)', () => {
+  it('only the title and group crumbs carry the yields class: the view and deepest crumbs never shrink', () => {
+    renderBar();
+    const yields = Array.from(document.querySelectorAll('.nav-locbar-yields')).map(li => (li as HTMLElement).dataset.crumb?.split('\u0001')[1]);
+    expect(yields).toEqual(['A long debate title about open weights', 'Cross examination']);
+  });
+
+  it('the stylesheet lets only .nav-locbar-yields shrink inside a sub-trail', () => {
+    const css = readFileSync(resolve(__dirname, 'LocationBar.css'), 'utf8');
+    expect(css).toMatch(/\.nav-locbar-has-sub \.nav-locbar-crumb,\s*\.nav-locbar-has-sub \.nav-locbar-current\s*\{\s*flex-shrink: 0;/);
+    expect(css).toMatch(/\.nav-locbar-has-sub \.nav-locbar-crumb\.nav-locbar-yields\s*\{\s*flex-shrink: 1;/);
   });
 });
