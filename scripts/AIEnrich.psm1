@@ -845,11 +845,11 @@ function New-AIClaudeRequestBody {
           [int]$MaxTokens, [hashtable]$ResponseSchema)
     $ClaudePrompt = $Prompt
     if ($ResponseSchema) {
-        if ([string]$ResponseSchema['type'] -ne 'object') {
+        if ([string]$ResponseSchema['type'] -cne 'object') {
             throw (New-ActionableError -AsErrorRecord -Goal 'Send a schema-bearing request to Claude' -Problem "The response schema's root type is '$($ResponseSchema['type'])'; the Anthropic tool input_schema must be an object." -Location 'AIEnrich.psm1 New-AIClaudeRequestBody' `
                 -NextSteps @('Wrap the schema in an object with one property (for example { claims: [...] })'))
         }
-        $SchemaJson = $ResponseSchema | ConvertTo-Json -Depth 10
+        $SchemaJson = $ResponseSchema | ConvertTo-Json -Depth 40
         $ClaudePrompt = $Prompt + "`n`nYou MUST respond with a JSON object conforming to this schema:`n$SchemaJson"
     }
 
@@ -921,7 +921,7 @@ function New-AIApiRequest {
         'openai-responses' { New-AIOpenAIResponsesRequestBody @Common -ApiModelId $ApiModelId -JsonMode:$JsonMode }
         'chat'             { New-AIChatRequestBody @Common -Temperature $Temperature -ApiModelId $ApiModelId -JsonMode:$JsonMode -IncludeModel:([bool]$BackendProfile.ModelInBody) }
     }
-    $Request.Body = $BodyObject | ConvertTo-Json -Depth 10
+    $Request.Body = $BodyObject | ConvertTo-Json -Depth 40   # body/tools[0]/input_schema nests a schema 3+ levels down; a shallower depth writes inner tables as 'System.Collections.Hashtable' (400 from the API)
     return $Request
 }
 
@@ -1454,14 +1454,23 @@ function ConvertFrom-AIClaudeEnvelope {
         on an unexpected shape.
     #>
     [CmdletBinding()]
-    param($Response)
+    param($Response, [switch]$SchemaSent)
+    $TruncatedWithTool = $false
     try {
         $Usage = $null
         $Text = ($Response.content | Where-Object { $_.type -eq 'text' } | Select-Object -First 1).text
         # t/1771: a schema-bearing request forces the 'respond' tool; its input IS the answer (already structured by the API)
         $Tool = @($Response.content | Where-Object { $_.type -eq 'tool_use' -and $_.name -eq $script:ClaudeSchemaToolName }) | Select-Object -First 1
-        if ($Tool) { $Text = $Tool.input | ConvertTo-Json -Depth 30 -Compress }
         $Truncated = ($Response.stop_reason -eq 'max_tokens')
+        if ($SchemaSent) {
+            # no prose answer to a schema-bearing call (TL, #6551): without the tool block there is nothing to trust, and a partial input is not an answer
+            if (-not $Tool) {
+                Write-Warning "claude: a schema was sent but the reply has no '$($script:ClaudeSchemaToolName)' tool block (stop_reason '$($Response.stop_reason)'); the text is not used. Returning `$null so a fallback can be tried."
+                return $null
+            }
+            if ($Truncated) { $TruncatedWithTool = $true }
+            $Text = $Tool.input | ConvertTo-Json -Depth 30 -Compress
+        }
         $u = $Response.usage
         if ($u) {
             $Usage = [PSCustomObject]@{
@@ -1478,8 +1487,12 @@ function ConvertFrom-AIClaudeEnvelope {
             }
         }
     } catch {
-        Write-AIEnvelopeShapeWarning -DisplayName 'Claude' -Response $Response -Expected 'content[].text'
+        Write-AIEnvelopeShapeWarning -DisplayName 'Claude' -Response $Response -Expected 'content[].text or a tool_use block'
         return $null
+    }
+    if ($TruncatedWithTool) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Read a schema-bearing Claude reply' -Problem "The reply stopped at max_tokens, so the '$($script:ClaudeSchemaToolName)' tool input is cut off; a partial input would look like a valid answer." -Location 'AIEnrich.psm1 ConvertFrom-AIClaudeEnvelope' `
+            -NextSteps @('Raise -MaxTokens for this call', 'Ask for a shorter answer'))
     }
     @{ Text = $Text; Truncated = $Truncated; Usage = $Usage }
 }
@@ -1599,12 +1612,12 @@ function ConvertFrom-AIResponseEnvelope {
         takes the same path.
     #>
     [CmdletBinding()]
-    param([string]$Backend, [string]$Model, $Response)
+    param([string]$Backend, [string]$Model, $Response, [switch]$SchemaSent)
     $BackendProfile = if ($script:AIBackendProfiles.ContainsKey($Backend)) { $script:AIBackendProfiles[$Backend] } else { $null }
     $Shape = if ($BackendProfile) { $BackendProfile.ResponseShape } else { '' }
     $Parsed = switch ($Shape) {
         'gemini'           { ConvertFrom-AIGeminiEnvelope -Response $Response }
-        'claude'           { ConvertFrom-AIClaudeEnvelope -Response $Response }
+        'claude'           { ConvertFrom-AIClaudeEnvelope -Response $Response -SchemaSent:$SchemaSent }
         'chat'             { ConvertFrom-AIChatEnvelope -Response $Response -DisplayName $BackendProfile.ParseDisplayName }
         'openai-responses' { ConvertFrom-AIOpenAIResponsesEnvelope -Response $Response }
         default            { @{ Text = $null; Truncated = $false; Usage = $null } }
@@ -1825,7 +1838,7 @@ function Invoke-AIApi {
             RawResponse = $RawResp
         }
     }
-    $Parsed = ConvertFrom-AIResponseEnvelope -Backend $Backend -Model $Model -Response $Response
+    $Parsed = ConvertFrom-AIResponseEnvelope -Backend $Backend -Model $Model -Response $Response -SchemaSent:([bool]$ResponseSchema)
     $ParsedUsage = if ($null -ne $Parsed) { $Parsed.Usage } else { $null }
     Invoke-AICallLogHook @HookArgs -Response $Response -LastError $null -Attempt $Call.Attempt -Usage $ParsedUsage
     if ($null -ne $Parsed) { return & $BuildAIResult $Parsed $Response }
@@ -1850,7 +1863,7 @@ function Invoke-AIApi {
     Write-Warning "$($Backend): retrying $Model once after finishReason=$BlockedReason (content may have been blocked)"
     $RetryCall = Invoke-AIApiRequest -RequestArgs $RequestArgs -TimeoutSec $TimeoutSec -MaxRetries 1 -RetryDelays @(2)
     if ($null -eq $RetryCall.LastError -and $null -ne $RetryCall.Response) {
-        $RetryParsed = ConvertFrom-AIResponseEnvelope -Backend $Backend -Model $Model -Response $RetryCall.Response
+        $RetryParsed = ConvertFrom-AIResponseEnvelope -Backend $Backend -Model $Model -Response $RetryCall.Response -SchemaSent:([bool]$ResponseSchema)
         $RetryUsage = if ($null -ne $RetryParsed) { $RetryParsed.Usage } else { $null }
         Invoke-AICallLogHook @HookArgs -Response $RetryCall.Response -LastError $null -Attempt $RetryCall.Attempt -Usage $RetryUsage
         if ($null -ne $RetryParsed) { return & $BuildAIResult $RetryParsed $RetryCall.Response }

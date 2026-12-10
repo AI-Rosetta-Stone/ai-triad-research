@@ -160,7 +160,8 @@ public class T4135WebException : System.Exception {
                 if (-not $NoUsage) { $o.usageMetadata = [pscustomobject]@{ promptTokenCount = 11; candidatesTokenCount = 22; totalTokenCount = 33; cachedContentTokenCount = 4 } }
             }
             'claude' {
-                $o = [ordered]@{ content = @([pscustomobject]@{ type = 'text'; text = $Text }); stop_reason = if ($Truncated) { 'max_tokens' } else { 'end_turn' } }
+                # the 'respond' tool block is what a schema-bearing call (forced tool use, t/1771) gets back; a call without a schema reads the text block
+                $o = [ordered]@{ content = @([pscustomobject]@{ type = 'text'; text = $Text }, [pscustomobject]@{ type = 'tool_use'; id = 'tu1'; name = 'respond'; input = [pscustomobject]@{ answer = $Text } }); stop_reason = if ($Truncated) { 'max_tokens' } else { 'end_turn' } }
                 if (-not $NoUsage) { $o.usage = [pscustomobject]@{ input_tokens = 11; output_tokens = 22 } }
             }
             'openai' {
@@ -492,19 +493,32 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
             ) -join "`n")
         }
 
-        It 'PINNED BUG: a ResponseSchema nested past ConvertTo-Json -Depth 10 is silently stringified' {
-            # PINNED BUG (t/4078): request bodies use ConvertTo-Json -Depth 10, so a deep ResponseSchema is cut at
-            # depth 10: the leaf becomes the string "System.Collections.Hashtable" and only ConvertTo-Json's own
-            # warning says so. The request is still sent.
+        It 'a schema call to claude whose reply has no respond tool block returns nothing: the prose text is not used (t/1771)' {
+            $env:ANTHROPIC_API_KEY = 'anthropic-test-value'
+            $script:Responder = { param($Call) [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = '{"answer":"prose that looks like json","confidence":1}' }); stop_reason = 'end_turn'; usage = [pscustomobject]@{ input_tokens = 1; output_tokens = 2 } } }
+            $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @(); ResponseSchema = $script:GoldenSchema }
+            $out.Result | Should -BeNullOrEmpty
+            ($out.Warnings -join "`n") | Should -BeLike "*no 'respond' tool block*"
+            # the same reply without a schema is plain text and is returned
+            $out2 = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @() }
+            $out2.Result.Text | Should -BeLike '*prose that looks like json*'
+        }
+
+        It 'a ResponseSchema nested 10 levels deep is sent intact (fixed by t/1771: request bodies use -Depth 40)' {
+            # t/4078 pinned the old -Depth 10 cut here (the leaf became the string "System.Collections.Hashtable" and the API
+            # answered 400 once the Claude schema moved three levels deeper, under tools[0].input_schema). A deliberate pin update.
             $s = @{ type = 'string' }
             for ($i = 0; $i -lt 10; $i++) { $s = @{ type = 'object'; properties = @{ n = $s } } }
             script:Set-RestSequence @((script:New-OkEnvelope 'groq'))
             $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'groq-openai-gpt-oss-120b'; ApiKey = $script:TestKey; FallbackModels = @(); ResponseSchema = $s }
-            $out.Warnings -join "`n" | Should -BeExactly 'Resulting JSON is truncated as serialization has exceeded the set depth of 10.'
+            @($out.Warnings).Count | Should -Be 0
             $out.Result.Text | Should -BeExactly 'hello'
-            $body = $script:Utf8.GetString($script:RestCalls[0].Body) | ConvertFrom-Json -AsHashtable
-            $schema = $body.response_format.json_schema.schema
-            $schema.properties.n.properties.n.properties.n.properties.n | Should -BeExactly 'System.Collections.Hashtable'
+            $text = $script:Utf8.GetString($script:RestCalls[0].Body)
+            $text | Should -Not -Match 'System\.Collections'
+            $body = $text | ConvertFrom-Json -AsHashtable
+            $node = $body.response_format.json_schema.schema
+            for ($i = 0; $i -lt 10; $i++) { $node = $node.properties.n }
+            $node.type | Should -BeExactly 'string'
         }
     }
 
