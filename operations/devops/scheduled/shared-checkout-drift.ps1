@@ -36,14 +36,23 @@ $script:GitStageTimeoutSeconds = Get-ValidSeconds 'git stage timeout' $script:Gi
 $script:PreNodeBudgetSeconds = Get-ValidSeconds 'pre-node budget' $script:PreNodeBudgetSeconds 30 600
 $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()
 $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+# t/1786 (Security p/275#83): the program to start is the first .exe on PATH. Get-Command can return a .cmd or .bat shim first (a version manager's `git.cmd`, `node.cmd`), and a batch file
+# started with an argument list goes through cmd.exe's own parsing, which has well-known argument-injection pitfalls: such a hit is SKIPPED (the next .exe on PATH is used, -All lists every
+# match in PATH order) and, when no .exe exists, refused with the shims named. Off Windows there is no PATHEXT and any executable is fine.
+function Resolve-ProgramPath {
+    param([string]$File, [string]$Stage = 'process')
+    $hits = @(Get-Command -Name $File -CommandType Application -All -ErrorAction SilentlyContinue)
+    $ok = @($hits | Where-Object { -not $IsWindows -or [IO.Path]::GetExtension($_.Source) -ieq '.exe' })
+    if ($ok.Count) { return [string]$ok[0].Source }
+    $problem = if ($hits.Count) { "'{0}' was found only as {1}, and a program must be an .exe: a batch shim (.cmd or .bat) is started through cmd.exe, whose argument parsing can be abused." -f $File, ((@($hits | Select-Object -First 3 | ForEach-Object { $_.Source })) -join ', ') } else { "'{0}' was not found on PATH." -f $File }
+    throw ("  Goal:       start '{0}' for the stage '{1}'`n  Problem:    {2}`n  Location:   operations/devops/scheduled (Resolve-ProgramPath)`n  Next Steps: 1. Put the real '{0}' (an .exe) on the PATH of the task's user, before any shim (the task runs as the logged-on user). 2. Check it with Get-Command {0} -All in that user's pwsh." -f $File, $Stage, $problem)
+}
 function Invoke-BoundedProcess {
     param([string]$File, [string[]]$ArgumentList, [int]$TimeoutSeconds, [string]$Stage)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     # t/1756 (Security p/275#75): the program is resolved to a FULL path first, on PATH only (as the old `& git` did), so the process start never searches the application directory or the
-    # current directory; a program that is not found is a clear error, never a fall-back to the bare name.
-    $cmd = Get-Command -Name $File -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $cmd) { throw ("  Goal:       start '{0}' for the stage '{1}'`n  Problem:    '{0}' was not found on PATH.`n  Location:   operations/devops/scheduled (Invoke-BoundedProcess)`n  Next Steps: 1. Put '{0}' on the PATH of the task's user (the task runs as the logged-on user). 2. Check it with Get-Command {0} in that user's pwsh." -f $File, $Stage) }
-    $psi = [Diagnostics.ProcessStartInfo]::new($cmd.Source)
+    # current directory; a program that is not found is a clear error, never a fall-back to the bare name. t/1786: on Windows only a real .exe is started (see Resolve-ProgramPath).
+    $psi = [Diagnostics.ProcessStartInfo]::new((Resolve-ProgramPath -File $File -Stage $Stage))
     foreach ($a in $ArgumentList) { $psi.ArgumentList.Add($a) }
     $psi.WorkingDirectory = (Get-Location).ProviderPath   # a child process starts in the process directory, not in PowerShell's location: the old `& git` form honoured the location
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true

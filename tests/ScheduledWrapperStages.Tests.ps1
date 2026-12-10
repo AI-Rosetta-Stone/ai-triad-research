@@ -13,7 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
-    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout'
+    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout'
     function script:Get-Functions {
         param([string]$Name)
         $t = $null; $e = $null
@@ -305,6 +305,98 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         ($script:Logged -join "`n") | Should -Match 'stage git version: NOT STARTED'
     }
 
+    # ---- t/1786 (Security p/275#83): only a real .exe is started on Windows; a .cmd/.bat shim is skipped, or refused when it is all there is ----
+    It 'Resolve-ProgramPath: a .cmd shim that comes FIRST on PATH is skipped and the next .exe is used (Windows)' -Skip:(-not $IsWindows) {
+        $a = Join-Path ([IO.Path]::GetTempPath()) ('t1786a-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $b = Join-Path ([IO.Path]::GetTempPath()) ('t1786b-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $a, $b | Out-Null
+        $old = $env:PATH
+        try {
+            Set-Content -LiteralPath (Join-Path $a 'tool1786.cmd') -Value '@echo shim'
+            Set-Content -LiteralPath (Join-Path $a 'tool1786.bat') -Value '@echo shim'
+            Copy-Item (Get-Command cmd.exe -CommandType Application).Source (Join-Path $b 'tool1786.exe')
+            $env:PATH = $a + ';' + $b + ';' + $old
+            Resolve-ProgramPath -File 'tool1786' | Should -Be (Join-Path $b 'tool1786.exe')
+            $env:PATH = $b + ';' + $a + ';' + $old
+            Resolve-ProgramPath -File 'tool1786' | Should -Be (Join-Path $b 'tool1786.exe')
+        } finally { $env:PATH = $old; Remove-Item $a, $b -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'Resolve-ProgramPath: with ONLY a .cmd or .bat on PATH it refuses, names the shims and the reason, and never returns one (Windows)' -Skip:(-not $IsWindows) {
+        $a = Join-Path ([IO.Path]::GetTempPath()) ('t1786c-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $a | Out-Null
+        $old = $env:PATH
+        try {
+            Set-Content -LiteralPath (Join-Path $a 'onlyshim1786.cmd') -Value '@echo shim'
+            Set-Content -LiteralPath (Join-Path $a 'onlybat1786.bat') -Value '@echo shim'
+            $env:PATH = $a + ';' + $old
+            { Resolve-ProgramPath -File 'onlyshim1786' -Stage 'git fetch' } | Should -Throw "*Goal:*start 'onlyshim1786' for the stage 'git fetch'*Problem:*was found only as*onlyshim1786.cmd*must be an .exe*cmd.exe*Location:*Resolve-ProgramPath*Next Steps:*"
+            { Resolve-ProgramPath -File 'onlybat1786' } | Should -Throw '*was found only as*onlybat1786.bat*'
+        } finally { $env:PATH = $old; Remove-Item $a -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'Resolve-ProgramPath: the .exe test ignores the case of the extension, and the first .exe in PATH order wins (Windows)' -Skip:(-not $IsWindows) {
+        $a = Join-Path ([IO.Path]::GetTempPath()) ('t1786d-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); $b = Join-Path ([IO.Path]::GetTempPath()) ('t1786e-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $a, $b | Out-Null
+        $old = $env:PATH
+        try {
+            $src = (Get-Command cmd.exe -CommandType Application).Source
+            Copy-Item $src (Join-Path $a 'tool1786x.EXE'); Copy-Item $src (Join-Path $b 'tool1786x.exe')
+            $env:PATH = $a + ';' + $b + ';' + $old
+            Resolve-ProgramPath -File 'tool1786x' | Should -Be (Join-Path $a 'tool1786x.EXE')
+        } finally { $env:PATH = $old; Remove-Item $a, $b -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'Resolve-ProgramPath: off Windows (no PATHEXT) an executable file is accepted whatever its name, and a missing program is a clear error' -Skip:($IsWindows) {
+        $a = Join-Path ([IO.Path]::GetTempPath()) ('t1786f-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $a | Out-Null
+        $old = $env:PATH
+        try {
+            $p = Join-Path $a 'tool1786.cmd'; [IO.File]::WriteAllText($p, "#!/bin/sh`necho x`n"); & chmod +x $p
+            $env:PATH = $a + ':' + $old
+            Resolve-ProgramPath -File 'tool1786.cmd' | Should -Be $p
+        } finally { $env:PATH = $old; Remove-Item $a -Recurse -Force -ErrorAction SilentlyContinue }
+        { Resolve-ProgramPath -File 't1786-no-such-program' } | Should -Throw '*was not found on PATH*'
+    }
+
+    It 'Resolve-ProgramPath: a shim is refused even when "exe" appears in its folder or file name (the test is on the EXTENSION, not on the text) (Windows)' -Skip:(-not $IsWindows) {
+        $a = Join-Path ([IO.Path]::GetTempPath()) ('t1786-exe-dir-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $a | Out-Null
+        $old = $env:PATH
+        try {
+            Set-Content -LiteralPath (Join-Path $a 'exe1786shim.cmd') -Value '@echo shim'
+            $env:PATH = $a + ';' + $old
+            { Resolve-ProgramPath -File 'exe1786shim' } | Should -Throw '*was found only as*exe1786shim.cmd*must be an .exe*'
+        } finally { $env:PATH = $old; Remove-Item $a -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'Resolve-ProgramPath considers PROGRAMS only: a PowerShell function or alias of the same name is not a program (every platform)' {
+        function global:t1786fn { 'function' }
+        Set-Alias -Name t1786al -Value Get-Date -Scope Global
+        try {
+            { Resolve-ProgramPath -File 't1786fn' } | Should -Throw '*was not found on PATH*'
+            { Resolve-ProgramPath -File 't1786al' } | Should -Throw '*was not found on PATH*'
+        } finally { Remove-Item function:global:t1786fn -ErrorAction SilentlyContinue; Remove-Item alias:t1786al -ErrorAction SilentlyContinue }
+    }
+
+    It 'Resolve-ProgramPath: a missing program keeps the "was not found on PATH" message with Goal / Problem / Location / Next Steps (every platform)' {
+        { Resolve-ProgramPath -File 't1786-no-such-program' -Stage 'nothing' } | Should -Throw "*Goal:*start 't1786-no-such-program' for the stage 'nothing'*Problem:*was not found on PATH*Location:*Resolve-ProgramPath*Next Steps:*"
+    }
+
+    It 'Resolve-ProgramPath finds the real git and node as full paths, and on Windows they are .exe' {
+        foreach ($p in 'git', 'node') {
+            $r = Resolve-ProgramPath -File $p
+            [IO.Path]::IsPathRooted($r) | Should -BeTrue
+            Test-Path -LiteralPath $r | Should -BeTrue
+            if ($IsWindows) { $r | Should -Match '\.exe$' }
+        }
+    }
+
+    It 'Invoke-BoundedProcess starts the program Resolve-ProgramPath returned (the call goes through it, nothing else)' {
+        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
+        $text | Should -Match '\[Diagnostics\.ProcessStartInfo\]::new\(\(Resolve-ProgramPath -File \$File -Stage \$Stage\)\)'
+        $text | Should -Not -Match 'Get-Command -Name \$File[^\r\n]*Select-Object -First 1'
+    }
+
     It 'a call site logs the pre-node total once the checkout is done' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
         $text | Should -Match "Invoke-WorktreeCheckout \`$wt\r?\n\s+Log \('stage pre-node: done \{0:N1\} s after the wrapper started' -f \`$script:PreNodeClock\.Elapsed\.TotalSeconds\)"
@@ -388,6 +480,7 @@ Describe 'the dirty check before the fetch (stuck-pr-ping, worktree-sweep): a di
         $script:CurDirty = $_
         . ([scriptblock]::Create((Get-Functions $_)['Assert-NotTimedOut']))
         . ([scriptblock]::Create((Get-Functions $_)['Get-StallSnapshot']))
+        . ([scriptblock]::Create((Get-Functions $_)['Resolve-ProgramPath']))
         . ([scriptblock]::Create((Get-Functions $_)['Invoke-BoundedProcess']))
         . ([scriptblock]::Create((Get-Functions $_)['Invoke-GitBounded']))
         $t = $null; $e = $null
