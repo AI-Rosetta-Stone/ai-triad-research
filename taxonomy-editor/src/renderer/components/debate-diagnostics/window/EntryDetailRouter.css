@@ -158,6 +158,20 @@
   border-bottom: 1px solid var(--border-color);
 }
 
+/* t/1849: phone width. Wrap tabs and More onto two rows (no horizontal scroll); 640px and up is unchanged. */
+@media (max-width: 639px) {
+  .edr-tab-bar {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+}
+
+@media (max-width: 639px) and (pointer: coarse) {
+  .edr-tab-bar > button {
+    min-height: 44px;
+  }
+}
+
 .edr-tab-ran-empty-marker {
   margin-right: 3px;
   font-size: var(--text-2xs);
