@@ -474,5 +474,15 @@ describe('the t/1838 backfill derives the same additions as the publish path (Se
     // the fixture is sensitive: projecting the RAW source directly would not match what the publish path stored
     expect(text(projectDebatePublicAdditions(raw, PUB).additions.commitments)).not.toBe(text(blob.commitments));
     expect(text(additions)).not.toContain('<script>');
+    // the id filters use an argument network equal to the stored one (Security p/238#122)
+    const ids = (an: any) => (an?.nodes ?? []).map((n: any) => n.id).sort();
+    expect(ids(blob.argument_network)).toEqual(ids(raw.argument_network));
+    expect(((additions.convergence_signals as any[])[0].dominant_counterargument ?? {}).node_id).toBe('n1');
+  });
+  it('the filters follow the STORED argument network: a node the served network lacks is dropped from the backfill', () => {
+    const raw = rawDebate() as any;
+    const stored = { id: 'x', community_metadata: { original_id: 'o' }, argument_network: { nodes: [{ id: 'other', label: 'b' }], edges: [] } };
+    const { additions } = classifyWithAdditions('x', stored, new Map([['o', [raw]]]), PUB);
+    expect(((additions.convergence_signals as any[])[0].dominant_counterargument ?? {}).node_id).toBeUndefined();
   });
 });

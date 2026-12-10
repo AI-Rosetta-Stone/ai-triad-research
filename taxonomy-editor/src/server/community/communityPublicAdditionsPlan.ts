@@ -88,7 +88,9 @@ export function classifyWithAdditions(id: string, stored: Rec, byOriginal: Map<s
   const sources = typeof meta.original_id === 'string' ? (byOriginal.get(meta.original_id) ?? []) : [];
   const none = (status: PlanStatus): { item: PublicAdditionsPlanItem; additions: Rec } => ({ item: { ...blank, degraded, status }, additions: {} });
   if (sources.length === 0) return none('no_source');
-  const projected = sources.map(s => projectDebatePublicAdditions(publishPathCopy(s), published).additions);
+  // The node-id filters (dominant_counterargument.node_id, an_nodes_added_ids) keep only ids present in the argument network that is SERVED,
+  // which is the stored one: take it from the stored item, not from the source (Security p/238#122). Equal in the normal case.
+  const projected = sources.map(s => projectDebatePublicAdditions({ ...publishPathCopy(s), argument_network: stored.argument_network }, published).additions);
   const first = JSON.stringify(projected[0]);
   if (projected.some(p => JSON.stringify(p) !== first)) return none('ambiguous_source');
   const additions = projected[0];
