@@ -26,7 +26,7 @@ export function useDebateView(debateId: string, hasReport: boolean): { view: Deb
   }), [placeKey, debateId]);
 
   // Normalise the entry's ?view= to the view shown (replace, never a Back step): a missing or unknown value, and a Report asked for with no synthesis (the
-  // Brief is shown). The requested view follows, so a synthesis arriving later never switches the page (t/1765 spec ง3, ง5).
+  // Brief is shown). The requested view follows, so a synthesis arriving later never switches the page (t/1765 spec ยง3, ยง5).
   useEffect(() => {
     const entry = navHistory.current();
     if (!entry || entry.placeKey !== placeKey) return;
