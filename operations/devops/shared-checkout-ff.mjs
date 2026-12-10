@@ -176,10 +176,27 @@ export function findHolds(replies, recipients) {
   return replies.filter((p) => ids.has(p?.sender?.id) && /\bhold\b/i.test(String(p?.body ?? '')));
 }
 
+/**
+ * PURE. A fetch failure as one line a person can act on. Node's fetch says only "fetch failed" and keeps the real reason in `.cause` (a code such as ECONNRESET
+ * or UND_ERR_SOCKET, and its message): without it, "could not post this on t/557: fetch failed" cannot be told from a refused, reset or timed-out connection.
+ * `ms` is how long the call ran before it failed (an instant failure is a refused or reset connection, a long one a stall).
+ */
+export function describeFetchFailure(err, ms) {
+  const c = err?.cause;
+  const cause = c ? ` (cause: ${[c.code, c.message].filter(Boolean).join(' ') || String(c)})` : '';
+  return `${err?.message ?? err}${cause} after ${ms} ms, calling ${DAEMON_MCP}`;
+}
+
 /** Impure. One app command through the local daemon's MCP endpoint, as the wrapper does. Throws on a refusal. */
-export async function appRun(app, command, input, { fetchFn = fetch } = {}) {
+export async function appRun(app, command, input, { fetchFn = fetch, nowFn = Date.now } = {}) {
   const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'app_run', arguments: { app, command, args: [JSON.stringify(input)] } } };
-  const res = await fetchFn(DAEMON_MCP, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(rpc) });
+  const t0 = nowFn();
+  let res;
+  try {
+    res = await fetchFn(DAEMON_MCP, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(rpc) });
+  } catch (err) {
+    throw Object.assign(new Error(`${app} ${command}: ${describeFetchFailure(err, nowFn() - t0)}`), { cause: err });
+  }
   const text = await res.text();
   const json = JSON.parse(text.startsWith('{') ? text : text.split('\n').find((l) => l.startsWith('data:'))?.slice(5) ?? '{}');
   const stdout = json?.result?.structuredContent?.result?.stdout;
