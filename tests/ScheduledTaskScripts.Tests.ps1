@@ -77,9 +77,12 @@ Describe 'shared-checkout-drift.ps1 (t/1383)' {
 Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
     It '<_> refuses a worktree path that has no .git of its own' -ForEach 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'shared-checkout-drift', 'installation-snapshot', 'pr-doctor' {
         $text = (Get-Content -LiteralPath (Join-Path $script:Dir "$_.ps1") | Where-Object { $_ -notmatch '^\s*#' }) -join "`n"   # code only: a comment may mention git -C $wt
-        $text | Should -Match 'rev-parse --show-toplevel'
-        # the guard comes before the first git call on $wt
-        ([regex]::Match($text, 'git -C \$wt (\S+)').Groups[1].Value) | Should -Be 'rev-parse' -Because 'the guard is the first git call on $wt'
+        # t/1772: the guard is a bounded function (Assert-WorktreeIsOwnTopLevel) that asks git for the top level; the call comes before every other use of $wt
+        $text | Should -Match "'rev-parse', '--show-toplevel'"
+        $guard = $text.IndexOf('Assert-WorktreeIsOwnTopLevel $wt')
+        $guard | Should -BeGreaterOrEqual 0
+        $first = [regex]::Match($text, 'git -C \$wt|Invoke-GitBounded -Dir \$wt|Invoke-GitFetchRetry \$wt|Invoke-WorktreeCheckout \$wt').Index
+        $guard | Should -BeLessThan $first -Because 'the guard is the first git call on $wt'
     }
 }
 

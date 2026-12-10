@@ -51,6 +51,7 @@ function Get-ValidSeconds([string]$Name, $Value, [int]$Min, [int]$Max) {
 $script:GitStageTimeoutSeconds = Get-ValidSeconds 'git stage timeout' $script:GitStageTimeoutSeconds 5 300
 $script:PreNodeBudgetSeconds = Get-ValidSeconds 'pre-node budget' $script:PreNodeBudgetSeconds 30 600
 $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()
+$script:StageTimes = [System.Collections.Generic.List[string]]::new()
 function Invoke-BoundedProcess {
     param([string]$File, [string[]]$ArgumentList, [int]$TimeoutSeconds, [string]$Stage)
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -66,6 +67,7 @@ function Invoke-BoundedProcess {
     try { [void][Threading.Tasks.Task]::WaitAll(@($so, $se), 5000) } catch { }
     $text = ''; if ($so.IsCompleted -and -not $so.IsFaulted) { $text += $so.Result }; if ($se.IsCompleted -and -not $se.IsFaulted) { $text += $se.Result }
     $code = if ($timedOut) { 124 } else { $p.ExitCode }
+    $script:StageTimes.Add(('{0} {1:N0} s{2}' -f $Stage, $sw.Elapsed.TotalSeconds, $(if ($timedOut) { ' (timed out)' } else { '' })))
     Log ('stage {0}: {1} in {2:N1} s' -f $Stage, $(if ($timedOut) { "TIMED OUT after $TimeoutSeconds s (killed with its child processes)" } else { "exit $code" }), $sw.Elapsed.TotalSeconds)
     [pscustomobject]@{ Out = @($text -split "`r?`n" | Where-Object { $_ }); Code = $code; TimedOut = $timedOut }
 }
@@ -75,12 +77,46 @@ function Invoke-GitBounded {
     $limit = [Math]::Min($script:GitStageTimeoutSeconds, $left)
     if ($limit -lt 1) {
         Log ('stage {0}: NOT STARTED, the {1} s pre-node budget is spent' -f $Stage, $script:PreNodeBudgetSeconds)
-        return [pscustomobject]@{ Out = @('the pre-node budget is spent'); Code = 124; TimedOut = $true }
+        $script:StageTimes.Add(('{0} not started' -f $Stage))
+        return [pscustomobject]@{ Out = @('the pre-node budget is spent'); Code = 124; TimedOut = $true; NotStarted = $true }
     }
     Invoke-BoundedProcess -File 'git' -ArgumentList (@('-C', $Dir) + $GitArgs) -TimeoutSeconds ([int]$limit) -Stage $Stage
 }
+# t/1772: the stages so far (name and seconds, or 'not started') are kept in $script:StageTimes and printed in the ERROR, so a budget spent by an EARLIER stage names that stage (12-10: the unbounded
+# guard used 200 s and the ERROR blamed the fetch, which never ran). A snapshot of the process list (names, ids, start times, CPU seconds; no command lines) is logged first.
+function Get-StallSnapshot {
+    param([int]$MaxGit = 12, [scriptblock]$Source = { Get-Process -Name git, node, pwsh -ErrorAction SilentlyContinue })
+    try {
+        $rows = @(& $Source)
+        $counts = (@($rows | Group-Object ProcessName | Sort-Object Name | ForEach-Object { '{0}={1}' -f $_.Name, $_.Count }) -join ' ')
+        $gitRows = @($rows | Where-Object { $_.ProcessName -eq 'git' } | ForEach-Object {
+                $start = try { $_.StartTime } catch { $null }
+                $cpu = try { $_.CPU } catch { $null }
+                [pscustomobject]@{ Id = $_.Id; Start = $start; Cpu = $cpu }
+            })
+        # oldest first (a stuck git is an old one); a process whose start cannot be read goes last
+        $gits = @($gitRows | Sort-Object { if ($null -eq $_.Start) { [datetime]::MaxValue } else { $_.Start } } | Select-Object -First $MaxGit | ForEach-Object {
+                'id {0} started {1} cpu {2} s' -f $_.Id, $(if ($null -eq $_.Start) { '?' } else { $_.Start.ToUniversalTime().ToString('HH:mm:ss') + 'Z' }), $(if ($null -eq $_.Cpu) { '?' } else { '{0:N1}' -f $_.Cpu })
+            })
+        return ('snapshot: processes {0}; {1}' -f $(if ($counts) { $counts } else { 'none seen' }), $(if ($gits.Count) { 'git: ' + ($gits -join ' | ') } else { 'no git process running' }))
+    } catch { return ('snapshot: unavailable (' + $_.Exception.Message.Split([char]10)[0] + ')') }
+}
 function Assert-NotTimedOut($R, [string]$What) {
-    if ($R -and $R.TimedOut) { throw ('ERROR: {0} timed out or hit the pre-node budget (exit {1}): {2}; the run stops here so the task limit does not end it silently' -f $What, $R.Code, ((@($R.Out) | Select-Object -Last 2) -join ' | ')) }
+    if ($R -and $R.TimedOut) {
+        Log (Get-StallSnapshot)
+        $stages = if ($script:StageTimes.Count) { $script:StageTimes -join '; ' } else { 'none' }
+        if ($R.NotStarted) { throw ('ERROR: {0} was not started: the {1} s pre-node budget was already used up by the earlier stages ({2}); the run stops here so the task limit does not end it silently' -f $What, $script:PreNodeBudgetSeconds, $stages) }
+        throw ('ERROR: {0} timed out or hit the pre-node budget (exit {1}): {2}; stages so far: {3}; the run stops here so the task limit does not end it silently' -f $What, $R.Code, ((@($R.Out) | Select-Object -Last 2) -join ' | '), $stages)
+    }
+}
+# t/1396 guard (t/1772: bounded, and a function so it is tested): the worktree path must be its own git top level, checked before any other git call on it. A stalled call stops the run naming the guard.
+function Assert-WorktreeIsOwnTopLevel {
+    param([string]$Dir, [scriptblock]$Runner = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage 'guard' })
+    $gr = & $Runner $Dir @('rev-parse', '--show-toplevel')
+    Assert-NotTimedOut $gr 'the t/1396 guard (git rev-parse --show-toplevel)'
+    $top = if ($gr.Code -eq 0) { [string](@($gr.Out) | Select-Object -First 1) } else { '' }
+    $norm = { param([string]$p) [IO.Path]::GetFullPath($p).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) }
+    if (-not $top -or (& $norm $top) -ine (& $norm $Dir)) { throw "WARN-fatal: $Dir is not a worktree (git says its top level is '$top'); refusing to run git there (it would act on the repo above it)" }
 }
 # t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
 # ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
@@ -170,14 +206,12 @@ function Get-Hash([string]$t) { [BitConverter]::ToString([Security.Cryptography.
 try {
     Log '--- start'
     # t/1396 guard (same as the drift script): the worktree path must be its own git top level, checked before any other git call on it.
-    if (Test-Path $wt) {
-        $top = (& git -C $wt rev-parse --show-toplevel 2>$null | Out-String).Trim()
-        $norm = { param([string]$p) [IO.Path]::GetFullPath($p).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar) }
-        if (-not $top -or (& $norm $top) -ine (& $norm $wt)) { throw "WARN-fatal: $wt is not a worktree (git says its top level is '$top'); refusing to run git there (it would act on the repo above it)" }
-    }
+    if (Test-Path $wt) { Assert-WorktreeIsOwnTopLevel $wt }
     if (-not (Test-Path $wt)) {
         Invoke-GitFetchRetry $repo | Out-Null
-        & git -C $repo worktree add -q --detach $wt origin/main 2>&1 | ForEach-Object { Log "worktree: $_" }
+        $wa = Invoke-GitBounded -Dir $repo -GitArgs @('worktree', 'add', '-q', '--detach', $wt, 'origin/main') -Stage 'worktree add'
+        @($wa.Out) | ForEach-Object { Log "worktree: $_" }
+        Assert-NotTimedOut $wa 'git worktree add'
     }
     (Invoke-GitFetchRetry $wt).Out | ForEach-Object { Log "fetch: $_" }
     Invoke-WorktreeCheckout $wt
