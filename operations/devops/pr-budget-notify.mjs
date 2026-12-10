@@ -19,7 +19,7 @@ import { ticketRefs, majorityOwner } from './my-prs.mjs';
 export const DEFAULT_DAEMON = 'http://127.0.0.1:7420';
 // t/656: the wrong-vehicle refusals (landing-vehicle.mjs ROUTE_REASONS; a test keeps the two equal).
 // A literal, so this module does not import landing-vehicle.mjs, which imports it.
-export const PING_REASONS = Object.freeze(['not_a_vehicle', 'feature_too_small', 'incident_not_open']);
+export const PING_REASONS = Object.freeze(['not_a_vehicle', 'feature_too_small', 'incident_not_open', 'second_train_in_window']);
 
 /** Refuses anything that is not a loopback daemon URL (no ticket data off-host), as my-prs.mjs does. */
 export function assertLoopback(daemon) {

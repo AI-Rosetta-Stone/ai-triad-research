@@ -348,3 +348,10 @@ test('t/1842 checkLandingVehicle: refuses the second train without an urgency li
   await checkLandingVehicle('o/r', 42, { gh: (args) => { if (args[0] === 'pr') listed = true; return ghFor(pr({ headRefName: 'feat/t1-x', body: table(['| t/1 | a | x |', '| t/2 | b | y |', '| t/3 | c | z |']) }))(args); }, now: T0, log: () => {}, warn });
   assert.equal(listed, false);
 });
+
+test('t/1842: second_train_in_window is a ROUTE reason, so the T0 sweep skips it, the stuck-PR ping holds it and the owner is pinged (not a failed run)', async () => {
+  const { ROUTE_REASONS, REFUSAL_REASONS } = await import('./landing-vehicle.mjs');
+  assert.ok(ROUTE_REASONS.includes('second_train_in_window'));
+  assert.ok(REFUSAL_REASONS.includes('second_train_in_window'));
+  assert.ok(PING_REASONS.includes('second_train_in_window'));
+});

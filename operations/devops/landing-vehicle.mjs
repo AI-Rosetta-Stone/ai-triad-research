@@ -38,7 +38,7 @@ export const CUTOVER_ISO = '2026-11-25T20:00:00Z';
 export const GRANDFATHER_UNTIL_ISO = '2026-11-27T20:00:00Z'; // CUTOVER + 48 h (TL p/9#628)
 export const ALLOW_REASONS = Object.freeze(['dependabot', 'train', 'feature', 'incident', 'incident_exempt', 'automated', 'grandfathered']);
 /** Refusals that mean "land it on the right vehicle": the sweeps log them as skips, never as failures. */
-export const ROUTE_REASONS = Object.freeze(['not_a_vehicle', 'feature_too_small', 'incident_not_open']);
+export const ROUTE_REASONS = Object.freeze(['not_a_vehicle', 'feature_too_small', 'incident_not_open', 'second_train_in_window']);
 export const REFUSAL_REASONS = Object.freeze([...ROUTE_REASONS, 'vehicle_read_failed', 'budget_exempt_invalid', 'budget_exempt_not_incident']);
 
 const TRAIN_LIST = `${TRAIN_AREAS.map((a) => `train/${a}-YYYYMMDD`).join(', ')}, or docs/weekly-YYYY-WW`;
