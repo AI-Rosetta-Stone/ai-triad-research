@@ -463,3 +463,9 @@ test('t/1836: no ReDoS: a very long line of quotes, spaces and credential words 
     assert.ok(w.length <= 400);
   }
 });
+
+test('t/1836: an UNTERMINATED quoted value with spaces is redacted to the end of the line', () => {
+  const v = 'Zq9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0';
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: '"token": "two words ' + v + '\nHTTP 401\n', status: 1 }));
+  assert.ok(!w.includes(v) && !w.includes('words'), w);
+});
