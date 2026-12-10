@@ -1,0 +1,65 @@
+# Tag: unit (t/1771)
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+#Requires -Module Pester
+
+<#
+.SYNOPSIS
+    t/1771: a schema-bearing call is enforced at the API per backend, so research labelling never gets a prose reply.
+    claude: forced tool use (tools[0].input_schema = the schema, tool_choice names the tool) and the tool's input comes back as the text;
+    gemini: generationConfig.responseSchema; chat-completions: response_format json_schema. A reply without the tool result is passed through
+    unchanged so the caller's parse fails closed (no tolerant prose parsing).
+#>
+
+BeforeAll {
+    Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
+    function script:InEnrich([scriptblock]$Block, [object[]]$ArgumentList = @()) { & (Get-Module -All | Where-Object Name -eq 'AIEnrich' | Select-Object -First 1) $Block @ArgumentList }
+    $script:Schema = @{ type = 'object'; properties = @{ label = @{ type = 'string' } }; required = @('label') }
+}
+
+Describe 'Claude: forced tool use (t/1771)' -Tag 'unit' {
+    It 'a schema-bearing body carries the tool with input_schema and a tool_choice naming it' {
+        $b = script:InEnrich { param($s) New-AIClaudeRequestBody -ApiModelId 'claude-sonnet-5-5' -Prompt 'hi' -SystemInstruction 'sys' -Temperature 0 -MaxTokens 400 -ResponseSchema $s } @($script:Schema)
+        @($b.tools).Count | Should -Be 1
+        $b.tools[0].name | Should -Be 'respond'
+        $b.tools[0].input_schema.type | Should -Be 'object'
+        $b.tools[0].input_schema.required | Should -Be @('label')
+        $b.tool_choice.type | Should -Be 'tool'
+        $b.tool_choice.name | Should -Be $b.tools[0].name
+    }
+    It 'a body without a schema has no tools and no tool_choice' {
+        $b = script:InEnrich { New-AIClaudeRequestBody -ApiModelId 'claude-sonnet-5-5' -Prompt 'hi' -SystemInstruction '' -Temperature 0 -MaxTokens 400 }
+        $b.ContainsKey('tools') | Should -BeFalse
+        $b.ContainsKey('tool_choice') | Should -BeFalse
+    }
+    It 'a schema whose root is not an object is refused before any call' {
+        { script:InEnrich { New-AIClaudeRequestBody -ApiModelId 'claude-sonnet-5-5' -Prompt 'hi' -SystemInstruction '' -Temperature 0 -MaxTokens 400 -ResponseSchema @{ type = 'array'; items = @{ type = 'string' } } } } | Should -Throw '*must be an object*'
+    }
+    It 'the tool result is returned as the JSON text, arrays and empty arrays intact' {
+        $resp = [pscustomobject]@{ stop_reason = 'tool_use'; usage = [pscustomobject]@{ input_tokens = 5; output_tokens = 7 }
+            content = @([pscustomobject]@{ type = 'tool_use'; id = 'tu1'; name = 'respond'; input = [pscustomobject]@{ claims = @(); tags = @('a') } }) }
+        $r = script:InEnrich { param($x) ConvertFrom-AIClaudeEnvelope -Response $x } @($resp)
+        ($r.Text | ConvertFrom-Json).tags | Should -Be @('a')
+        $r.Text | Should -Match '"claims":\[\]'
+        $r.Usage.OutputTokens | Should -Be 7
+    }
+    It 'a prose reply with no tool result keeps its text, and that text does not parse as JSON: the caller fails closed' {
+        $resp = [pscustomobject]@{ stop_reason = 'end_turn'; content = @([pscustomobject]@{ type = 'text'; text = 'Sure! Here is my answer: it is about jobs.' }) }
+        $r = script:InEnrich { param($x) ConvertFrom-AIClaudeEnvelope -Response $x } @($resp)
+        $r.Text | Should -Be 'Sure! Here is my answer: it is about jobs.'
+        InModuleScope AITriad { ConvertFrom-ClaimModelJson -Text 'Sure! Here is my answer: it is about jobs.' } | Should -BeNullOrEmpty
+    }
+    It 'a tool block of another name is not taken as the answer' {
+        $resp = [pscustomobject]@{ stop_reason = 'tool_use'; content = @([pscustomobject]@{ type = 'tool_use'; name = 'other'; input = [pscustomobject]@{ x = 1 } }) }
+        (script:InEnrich { param($x) ConvertFrom-AIClaudeEnvelope -Response $x } @($resp)).Text | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'the other backends keep their enforcement fields (t/1771)' -Tag 'unit' {
+    It 'gemini sends generationConfig.responseSchema' {
+        $b = script:InEnrich { param($s) New-AIGeminiRequestBody -Prompt 'hi' -SystemInstruction '' -Temperature 0 -MaxTokens 400 -JsonMode -ResponseSchema $s } @($script:Schema)
+        $b.generationConfig.responseSchema | Should -Not -BeNullOrEmpty
+        $b.generationConfig.responseMimeType | Should -Be 'application/json'
+    }
+}

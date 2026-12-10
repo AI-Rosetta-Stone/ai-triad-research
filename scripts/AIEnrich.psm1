@@ -828,11 +828,15 @@ function New-AIGeminiRequestBody {
     return $GeminiBody
 }
 
+$script:ClaudeSchemaToolName = 'respond'
+
 function New-AIClaudeRequestBody {
     <#
     .SYNOPSIS
-        The Anthropic Messages body. Claude has no JSON mode here: a ResponseSchema is
-        appended to the prompt as an instruction instead. Temperature is left out for a model
+        The Anthropic Messages body. Claude has no JSON mode: a ResponseSchema is enforced at the API with forced
+        tool use (one tool, 'respond', whose input_schema is the schema, and tool_choice naming it; t/1771), and is
+        also appended to the prompt as an instruction. ConvertFrom-AIClaudeEnvelope returns the tool's input as the
+        text. The schema root must be an object (the API requires it); anything else is refused. Temperature is left out for a model
         in $script:ClaudeSamplingRejected (t/4164); that memo read is its only module state.
     #>
     [CmdletBinding()]
@@ -841,6 +845,10 @@ function New-AIClaudeRequestBody {
           [int]$MaxTokens, [hashtable]$ResponseSchema)
     $ClaudePrompt = $Prompt
     if ($ResponseSchema) {
+        if ([string]$ResponseSchema['type'] -ne 'object') {
+            throw (New-ActionableError -AsErrorRecord -Goal 'Send a schema-bearing request to Claude' -Problem "The response schema's root type is '$($ResponseSchema['type'])'; the Anthropic tool input_schema must be an object." -Location 'AIEnrich.psm1 New-AIClaudeRequestBody' `
+                -NextSteps @('Wrap the schema in an object with one property (for example { claims: [...] })'))
+        }
         $SchemaJson = $ResponseSchema | ConvertTo-Json -Depth 10
         $ClaudePrompt = $Prompt + "`n`nYou MUST respond with a JSON object conforming to this schema:`n$SchemaJson"
     }
@@ -858,6 +866,10 @@ function New-AIClaudeRequestBody {
     }
     if ($SystemInstruction) {
         $ClaudeBody['system'] = $SystemInstruction
+    }
+    if ($ResponseSchema) {
+        $ClaudeBody['tools'] = @(@{ name = $script:ClaudeSchemaToolName; description = 'Return the answer as this structured object.'; input_schema = $ResponseSchema })
+        $ClaudeBody['tool_choice'] = @{ type = 'tool'; name = $script:ClaudeSchemaToolName }
     }
     return $ClaudeBody
 }
@@ -1446,6 +1458,9 @@ function ConvertFrom-AIClaudeEnvelope {
     try {
         $Usage = $null
         $Text = ($Response.content | Where-Object { $_.type -eq 'text' } | Select-Object -First 1).text
+        # t/1771: a schema-bearing request forces the 'respond' tool; its input IS the answer (already structured by the API)
+        $Tool = @($Response.content | Where-Object { $_.type -eq 'tool_use' -and $_.name -eq $script:ClaudeSchemaToolName }) | Select-Object -First 1
+        if ($Tool) { $Text = $Tool.input | ConvertTo-Json -Depth 30 -Compress }
         $Truncated = ($Response.stop_reason -eq 'max_tokens')
         $u = $Response.usage
         if ($u) {
