@@ -136,6 +136,16 @@ Describe 'Invoke-ClaimDocumentRun' -Tag 'ingestion' {
         @($script:Seen | Where-Object { $_ -match 'data:image|base64' }).Count | Should -Be 0
         $r.Manifest.snapshot_sha256 | Should -Not -BeNullOrEmpty
     }
+    It 't/1799: the manifest records snapshot_blob_sha256, the git blob form (CRLF folded to LF, BOM kept), the same whatever the checkout wrote; snapshot_sha256 stays the raw file hash' {
+        $snap = Join-Path (Join-Path $script:Src 'doc-a') 'snapshot.md'
+        $lf = [System.IO.File]::ReadAllBytes($snap) -join ','
+        $text = [System.IO.File]::ReadAllText($snap).Replace("`r`n", "`n")
+        [System.IO.File]::WriteAllBytes($snap, [byte[]](@(0xEF, 0xBB, 0xBF) + [System.Text.UTF8Encoding]::new($false).GetBytes($text.Replace("`n", "`r`n"))))   # BOM + CRLF, as autocrlf checks out
+        $expected = -join ([System.Security.Cryptography.SHA256]::HashData([byte[]](@(0xEF, 0xBB, 0xBF) + [System.Text.UTF8Encoding]::new($false).GetBytes($text))) | ForEach-Object { $_.ToString('x2') })
+        $r = script:Run (& $script:MakeArgs (& $script:NewLedger 1000) @{})
+        $r.Manifest.snapshot_blob_sha256 | Should -BeExactly $expected
+        $r.Manifest.snapshot_sha256 | Should -Not -BeExactly $expected
+    }
     It 'a cap halt mid-document writes a FAILED run, leaves current.json absent, and checkpoints the finished windows' {
         $led = & $script:NewLedger 3          # $1 per call: the third call reaches the cap
         $r = script:Run (& $script:MakeArgs $led @{})

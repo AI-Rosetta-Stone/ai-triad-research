@@ -161,9 +161,11 @@ function Invoke-ClaimDocumentRun {
     # 6. Write the run. A cap halt is a hard fault: the run is written, checks.passed is false, current.json stays where it was.
     $snapFile = Join-Path (Join-Path $(if ($SourcesDir) { $SourcesDir } else { Get-SourcesDir }) $DocId) 'snapshot.md'
     $contentHash = if (Test-Path -LiteralPath $snapFile) { Get-SourceContentHash -Text ([System.IO.File]::ReadAllText($snapFile)) } else { $null }
+    # t/1799: the checkout-independent snapshot hash (git's blob form: CRLF folded to LF, BOM kept) beside snapshot_sha256, which is the raw working-tree file's hash.
+    $blobHash = if (Test-Path -LiteralPath $snapFile) { Get-SnapshotBlobSha256 -Bytes ([System.IO.File]::ReadAllBytes($snapFile)) } else { $null }
     $schemaText = if ($script:ClaimExtractionSchema) { $script:ClaimExtractionSchema | ConvertTo-Json -Depth 8 -Compress } else { '' }
     $cfg = Get-ClaimSha256Hex -Text (@($prompt.Sha256, $Model, $WindowTokens, $TaxonomyVersion, 'r5.2', $schemaText) -join '|')
-    $manifest = @{ snapshot_sha256 = [string]$store.raw_document_hash; content_sha256 = $contentHash; config_sha256 = $cfg
+    $manifest = @{ snapshot_sha256 = [string]$store.raw_document_hash; snapshot_blob_sha256 = $blobHash; content_sha256 = $contentHash; config_sha256 = $cfg
         caps = [ordered]@{ usd = $Ledger.CapUsd; calls = $Ledger.CapCalls }; spend = [ordered]@{ usd = [Math]::Round([double]$Ledger.Spent, 6); calls = $Ledger.Calls }
         ledger_ticket = $LedgerTicket; started_at = $started; judge_plan = [ordered]@{ seed = $plan.Seed; sampled = @($plan.Sampled).Count; strata = $plan.Strata } }
     $written = Write-ClaimRun -StoreRoot $StoreRoot -DocId $DocId -RunId $RunId -CanonicalText $canonical -CanonicalSha256 ([string]$store.canonical_sha256) `
