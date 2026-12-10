@@ -121,6 +121,18 @@ Describe 'E3 evidence profile' {
         @($res.Rows).Count | Should -Be 0
         Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'evidence_profile*' -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
     }
+    It 't/1797: a reply cut by the output limit (FinishedByLength) fails the unit: no rows, nothing written, a halt that names the unit and the fix, and it is not checkpointed (a rerun redoes it)' {
+        $keep = $script:Caller
+        $script:Caller = { param($Prompt, $System, $Schema) [pscustomobject]@{ Text = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'; FinishedByLength = $true; Usage = [pscustomobject]@{ InputTokens = 10; OutputTokens = 4096 } } }
+        try { $res = script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null } finally { $script:Caller = $keep }
+        $res.Halted | Should -BeLike '*cut by the output limit*'
+        $res.File | Should -BeNullOrEmpty
+        @($res.Rows).Count | Should -Be 0
+        Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'evidence_profile*' -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+        $ok = script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null    # the same ledger, an honest reply: the cut unit is redone, nothing was skipped
+        $ok.Halted | Should -BeNullOrEmpty
+        $ok.Resumed | Should -Be 0
+    }
     It 'the shared engine: a cap halt stops at the halting unit and writes nothing; a resume with the same ledger re-sends no finished unit' {
         $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
         $a = script:Pass 'Invoke-ClaimEvidenceProfilePass' 100 1 3>$null
