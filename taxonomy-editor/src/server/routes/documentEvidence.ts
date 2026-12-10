@@ -16,6 +16,7 @@ import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
 import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
+import { sharedPointerCache } from '../storage/pointerCache.js';
 import { refuseAnonymousSignInRequired } from './signInRequired.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
 import { isAnonGetAllowlisted } from '../security/anonGetAllowlist.js';
@@ -42,7 +43,7 @@ export interface DocumentEvidenceRouteDeps {
   /** Tests inject a reader; production builds the hosted one per call (it reads the backend at call time). */
   reader?: () => EvidenceReader;
   /** t/1440: true when this document's current.json pointer is in the fresh pointer cache (ServerStorage, t/1774), so a read costs no GitHub request.
-   *  Default: never cached, which is the conservative reading (every anonymous read spends the uncached budget). */
+   *  Default: the process-wide cache the hosted reader fills (a legacy document has no pointer, so it is never cached: each read of it spends the uncached budget). */
   pointerFresh?: (docId: string) => boolean;
 }
 
@@ -93,7 +94,7 @@ export function registerDocumentEvidenceRoutes(r: Router, ctx: ServerCtx, deps: 
   const { get } = r;
   const makeReader = deps.reader ?? createHostedEvidenceReader;
   const unknown = createUnknownMemory();
-  const pointerFresh = deps.pointerFresh ?? (() => false);
+  const pointerFresh = deps.pointerFresh ?? ((docId: string) => sharedPointerCache.has(`claims/v2/${docId}/current.json`));
 
   /** t/1440: the anonymous limits (address, quota guard, uncached budget). True when it answered 429/503. */
   function refuseAnonymousOverLimit(req: IncomingMessage, res: ServerResponse, docId: string): boolean {
