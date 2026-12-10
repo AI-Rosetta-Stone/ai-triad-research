@@ -29,6 +29,7 @@ import { PovProgressionView } from '../../PovProgression/PovProgressionView';
 import { PromptDiffContent } from '../../chat/PromptDiffWindow';
 import { CommitmentsPanel } from './shared';
 import { TheoryLink } from '../../shared/TheoryLink';
+import { CampText } from '../../debate-workspace/campText';
 import { SteelmansPanel } from '../../shared/Steelman';
 
 declare const __COMPONENT_VERSIONS__: Record<string, string>;
@@ -89,7 +90,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         />
       </h4>
       <div className="ovr-mb-8">
-        <span className="ovr-scope-prop">{scope.core_proposition}</span>
+        <span className="ovr-scope-prop"><CampText text={scope.core_proposition} glossary /></span>
       </div>
       <TopicScopeBadges scope={scope} />
 
@@ -108,7 +109,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label">Key Tensions</div>
           <ol className="ovr-ol">
-            {scope.key_tensions.map((t, i) => <li key={i} className="ovr-mb-2">{t}</li>)}
+            {scope.key_tensions.map((t, i) => <li key={i} className="ovr-mb-2"><CampText text={t} glossary /></li>)}
           </ol>
         </div>
       )}
@@ -128,7 +129,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label-warning">Drift Signatures</div>
           <ul className="ovr-ul">
-            {scope.drift_signatures.map((d, i) => <li key={i} className="ovr-li-warning">{d}</li>)}
+            {scope.drift_signatures.map((d, i) => <li key={i} className="ovr-li-warning"><CampText text={d} glossary /></li>)}
           </ul>
         </div>
       )}
@@ -136,7 +137,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
       {scope.example_ceiling && (
         <div className="ovr-mb-10">
           <div className="ovr-label-tight">Example Ceiling</div>
-          <div className="ovr-example-ceiling">{scope.example_ceiling}</div>
+          <div className="ovr-example-ceiling"><CampText text={scope.example_ceiling} glossary /></div>
         </div>
       )}
 
@@ -155,7 +156,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label">Excluded Scenarios</div>
           <ul className="ovr-ul">
-            {scope.excluded_scenarios.map((s, i) => <li key={i} className="ovr-mb-2">{s}</li>)}
+            {scope.excluded_scenarios.map((s, i) => <li key={i} className="ovr-mb-2"><CampText text={s} glossary /></li>)}
           </ul>
         </div>
       )}
@@ -164,7 +165,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label">On-Scope Evidence</div>
           <ul className="ovr-ul">
-            {scope.on_scope_evidence.map((e, i) => <li key={i} className="ovr-mb-2">{e}</li>)}
+            {scope.on_scope_evidence.map((e, i) => <li key={i} className="ovr-mb-2"><CampText text={e} glossary /></li>)}
           </ul>
         </div>
       )}
