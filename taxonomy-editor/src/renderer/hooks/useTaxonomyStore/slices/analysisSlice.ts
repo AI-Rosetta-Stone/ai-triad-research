@@ -8,7 +8,7 @@ import { distinctionAnalysisPrompt, nodeCritiquePrompt } from '../../../prompts/
 import type { NodeCritiqueContext } from '../../../prompts/analysis';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { api } from '@bridge';
-import { buildNodeCritiqueInputs, conflictMaxClusters, cleanLabelJson, assembleConflictClusters } from './analysisInputs';
+import { buildNodeCritiqueInputs, conflictMaxClusters, cleanLabelJson, assembleConflictClusters, labelPovClusters, buildNliPairs, misfitsFromNli, orderPovClusters } from './analysisInputs';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 // ── Exported types ──
@@ -66,11 +66,11 @@ function saveAnalysisCache(cache: Map<string, AnalysisCacheEntry>): void {
  * The embedding cache for the conflict view: the stored one, or a fresh one computed (and stored) when it is dirty or empty.
  * null after reporting that there is nothing to embed.
  */
-async function embeddingCacheForConflicts(state: TaxonomyStore, set: (partial: Partial<TaxonomyStore>) => void): Promise<TaxonomyStore['embeddingCache'] | null> {
+async function embeddingCacheFor(state: TaxonomyStore, set: (partial: Partial<TaxonomyStore>) => void, reportNone: () => void): Promise<TaxonomyStore['embeddingCache'] | null> {
   if (!state.embeddingDirty && state.embeddingCache.size !== 0) return state.embeddingCache;
   const { ids, texts } = state.buildEmbeddingTexts(new Set(), new Set());
   if (texts.length === 0) {
-    set({ conflictClusterLoading: false, conflictClusterError: 'No embeddings available' });
+    reportNone();
     return null;
   }
   const { vectors } = await api.computeEmbeddings(texts, ids);
@@ -87,6 +87,7 @@ async function requestClusterLabels(
   multiRawClusters: string[][],
   labelMap: Map<string, string>,
   buildClusterLabelPrompt: (clusters: { nodeIds: string[]; labels: string[] }[]) => string,
+  view: 'conflict' | 'POV',
 ): Promise<string[]> {
   const clustersForPrompt = multiRawClusters.map(ids => ({
     nodeIds: ids,
@@ -98,8 +99,24 @@ async function requestClusterLabels(
   try {
     return JSON.parse(cleanLabelJson(text));
   } catch (err) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to parse conflict cluster labels from AI response', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: `Failed to parse ${view} cluster labels from AI response`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     return multiRawClusters.map((_, i) => `Cluster ${i + 1}`);
+  }
+}
+
+/** Nodes the NLI model flags as not belonging to their cluster; none when it fails (a warning is recorded, the view goes on without). */
+async function detectMisfits(file: { nodes: PovNode[] }, multiClusters: { label: string; nodeIds: string[] }[]): Promise<Set<string>> {
+  try {
+    const nliPairs = buildNliPairs(multiClusters, file.nodes);
+    if (nliPairs.length === 0) return new Set();
+    const { results } = await api.nliClassify(nliPairs);
+    const misfits = misfitsFromNli(nliPairs, results, multiClusters);
+    if (misfits.size > 0) console.log(`[clusterView] NLI flagged ${misfits.size} potential misfit nodes:`, [...misfits].join(', '));
+    return misfits;
+  } catch (nliErr) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'NLI misfit detection failed during cluster view', error: { name: (nliErr as Error).name ?? 'Error', message: String(nliErr), stack: (nliErr as Error).stack } });
+    console.warn('[clusterView] NLI misfit detection failed, continuing without:', nliErr);
+    return new Set();
   }
 }
 
@@ -297,7 +314,7 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
     set({ conflictClusterLoading: true, conflictClusterError: null });
 
     try {
-      const cache = await embeddingCacheForConflicts(state, set);
+      const cache = await embeddingCacheFor(state, set, () => set({ conflictClusterLoading: false, conflictClusterError: 'No embeddings available' }));
       if (!cache) return;
 
       const { clusterByEmbedding, buildClusterLabelPrompt } = await import('../../../utils/clustering');
@@ -313,7 +330,7 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
 
       const labelMap = new Map(conflicts.map(c => [c.claim_id, c.claim_label]));
       const multiRawClusters = rawClusters.filter(ids => ids.length > 1);
-      const labels = await requestClusterLabels(multiRawClusters, labelMap, buildClusterLabelPrompt);
+      const labels = await requestClusterLabels(multiRawClusters, labelMap, buildClusterLabelPrompt, 'conflict');
 
       const multiClusters = assembleConflictClusters(rawClusters, labels, labelMap);
 
@@ -332,150 +349,25 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
     set({ clusterLoading: true, clusterError: null });
 
     try {
-      let cache = state.embeddingCache;
-      if (state.embeddingDirty || cache.size === 0) {
-        const { ids, texts } = state.buildEmbeddingTexts(new Set(), new Set());
-        if (texts.length === 0) {
-          set({ clusterLoading: false, clusterError: 'No embeddings available' });
-          return;
-        }
-        const { vectors } = await api.computeEmbeddings(texts, ids);
-        cache = new Map();
-        for (let i = 0; i < ids.length; i++) {
-          cache.set(ids[i], vectors[i]);
-        }
-        set({ embeddingCache: cache, embeddingDirty: false });
-      }
+      const cache = await embeddingCacheFor(state, set, () => set({ clusterLoading: false, clusterError: 'No embeddings available' }));
+      if (!cache) return;
 
       const { clusterByEmbedding, buildClusterLabelPrompt } = await import('../../../utils/clustering');
 
-      const nodeIds = file.nodes.map(n => n.id);
-      const rawClusters = clusterByEmbedding(nodeIds, cache, 6, 0.55);
-
+      const rawClusters = clusterByEmbedding(file.nodes.map(n => n.id), cache, 6, 0.55);
       if (rawClusters.length === 0) {
         set({ clusterLoading: false, clusterError: 'Could not form clusters' });
         return;
       }
 
       const labelMap = new Map(file.nodes.map(n => [n.id, n.label]));
-      const multiRawClusters = rawClusters.filter(ids => ids.length > 1);
-      const clustersForPrompt = multiRawClusters.map(ids => ({
-        nodeIds: ids,
-        labels: ids.map(id => labelMap.get(id) || id),
-      }));
+      const labels = await requestClusterLabels(rawClusters.filter(ids => ids.length > 1), labelMap, buildClusterLabelPrompt, 'POV');
+      const { multiClusters, singletonIds } = labelPovClusters(rawClusters, labels);
 
-      let labels: string[];
-      if (clustersForPrompt.length > 0) {
-        const prompt = buildClusterLabelPrompt(clustersForPrompt);
-        const { text } = await api.generateText(prompt);
-        try {
-          const cleaned = text.replace(/```json?\s*/g, '').replace(/```/g, '').trim();
-          labels = JSON.parse(cleaned);
-        } catch (err) {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to parse POV cluster labels from AI response', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-          labels = multiRawClusters.map((_, i) => `Cluster ${i + 1}`);
-        }
-      } else {
-        labels = [];
-      }
+      const misfits = await detectMisfits(file, multiClusters);
+      const clusters = orderPovClusters(multiClusters, singletonIds);
 
-      const fullLabels: string[] = [];
-      let multiIdx = 0;
-      for (const ids of rawClusters) {
-        if (ids.length > 1) {
-          fullLabels.push(labels[multiIdx] || `Cluster ${multiIdx + 1}`);
-          multiIdx++;
-        } else {
-          fullLabels.push('');
-        }
-      }
-
-      const multiClusters: { label: string; nodeIds: string[] }[] = [];
-      const singletonIds: string[] = [];
-
-      for (let i = 0; i < rawClusters.length; i++) {
-        if (rawClusters[i].length === 1) {
-          singletonIds.push(...rawClusters[i]);
-        } else {
-          multiClusters.push({
-            label: fullLabels[i] || `Cluster ${i + 1}`,
-            nodeIds: rawClusters[i],
-          });
-        }
-      }
-
-      const misfits = new Set<string>();
-      try {
-        const descMap = new Map(file.nodes.map(n => [n.id, n.description || n.label]));
-
-        const nliPairs: Array<{ text_a: string; text_b: string; clusterIdx: number; idA: string; idB: string }> = [];
-        for (let ci = 0; ci < multiClusters.length; ci++) {
-          const ids = multiClusters[ci].nodeIds;
-          if (ids.length < 3) continue;
-          for (let i = 0; i < ids.length; i++) {
-            for (let j = i + 1; j < ids.length; j++) {
-              nliPairs.push({
-                text_a: descMap.get(ids[i]) || ids[i],
-                text_b: descMap.get(ids[j]) || ids[j],
-                clusterIdx: ci,
-                idA: ids[i],
-                idB: ids[j],
-              });
-            }
-          }
-        }
-
-        if (nliPairs.length > 0) {
-          const { results } = await api.nliClassify(nliPairs);
-
-          const nodeCounts = new Map<string, { agrees: number; contradicts: number }>();
-
-          for (let k = 0; k < results.length; k++) {
-            const { idA, idB } = nliPairs[k];
-            const label = results[k].nli_label;
-            for (const id of [idA, idB]) {
-              if (!nodeCounts.has(id)) nodeCounts.set(id, { agrees: 0, contradicts: 0 });
-            }
-            if (label === 'contradiction') {
-              nodeCounts.get(idA)!.contradicts++;
-              nodeCounts.get(idB)!.contradicts++;
-            } else {
-              nodeCounts.get(idA)!.agrees++;
-              nodeCounts.get(idB)!.agrees++;
-            }
-          }
-
-          const candidateMisfits: string[] = [];
-          for (const [nodeId, counts] of nodeCounts) {
-            if (counts.contradicts > counts.agrees) {
-              candidateMisfits.push(nodeId);
-            }
-          }
-          for (let ci = 0; ci < multiClusters.length; ci++) {
-            const clusterIds = new Set(multiClusters[ci].nodeIds);
-            const clusterCandidates = candidateMisfits.filter(id => clusterIds.has(id));
-            if (clusterCandidates.length > 0 && clusterCandidates.length < clusterIds.size / 2) {
-              for (const id of clusterCandidates) misfits.add(id);
-            }
-          }
-
-          if (misfits.size > 0) {
-            console.log(`[clusterView] NLI flagged ${misfits.size} potential misfit nodes:`,
-              [...misfits].join(', '));
-          }
-        }
-      } catch (nliErr) {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'NLI misfit detection failed during cluster view', error: { name: (nliErr as Error).name ?? 'Error', message: String(nliErr), stack: (nliErr as Error).stack } });
-        console.warn('[clusterView] NLI misfit detection failed, continuing without:', nliErr);
-      }
-
-      multiClusters.sort((a, b) => b.nodeIds.length - a.nodeIds.length);
-
-      if (singletonIds.length > 0) {
-        multiClusters.push({ label: 'Other', nodeIds: singletonIds });
-      }
-
-      set({ clusterView: { clusters: multiClusters, misfits: misfits.size > 0 ? misfits : undefined }, clusterLoading: false });
+      set({ clusterView: { clusters, misfits: misfits.size > 0 ? misfits : undefined }, clusterLoading: false });
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'error', message: 'Failed to run POV cluster view', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
       set({ clusterLoading: false, clusterError: mapErrorToUserMessage(err, { kind: 'ai' }) });

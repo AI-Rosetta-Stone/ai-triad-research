@@ -136,3 +136,69 @@ export function assembleConflictClusters(rawClusters: string[][], labels: string
   }
   return multiClusters;
 }
+
+// ── POV cluster view (t/1591 step 2) ──
+
+/** Splits the raw clusters into labelled multi-node clusters (the answer's label, else `Cluster N` by position among them) and the singleton ids. */
+export function labelPovClusters(rawClusters: string[][], labels: string[]): { multiClusters: ConflictCluster[]; singletonIds: string[] } {
+  const multiClusters: ConflictCluster[] = [];
+  const singletonIds: string[] = [];
+  let multiIdx = 0;
+  for (const ids of rawClusters) {
+    if (ids.length === 1) {
+      singletonIds.push(...ids);
+    } else if (ids.length > 1) {
+      multiClusters.push({ label: labels[multiIdx] || `Cluster ${multiIdx + 1}`, nodeIds: ids });
+      multiIdx++;
+    }
+  }
+  return { multiClusters, singletonIds };
+}
+
+export interface NliPair { text_a: string; text_b: string; clusterIdx: number; idA: string; idB: string }
+
+/** Every unordered pair inside each cluster of three or more, with the node's description, else its label, else its id. */
+export function buildNliPairs(multiClusters: ConflictCluster[], nodes: { id: string; label: string; description?: string }[]): NliPair[] {
+  const descMap = new Map(nodes.map(n => [n.id, n.description || n.label]));
+  const pairs: NliPair[] = [];
+  multiClusters.forEach((cluster, clusterIdx) => {
+    const ids = cluster.nodeIds;
+    if (ids.length < 3) return;
+    for (let i = 0; i < ids.length; i++) {
+      for (let j = i + 1; j < ids.length; j++) {
+        pairs.push({ text_a: descMap.get(ids[i]) || ids[i], text_b: descMap.get(ids[j]) || ids[j], clusterIdx, idA: ids[i], idB: ids[j] });
+      }
+    }
+  });
+  return pairs;
+}
+
+/** Nodes whose contradictions outnumber their agreements, kept only in clusters where fewer than half the members are flagged. */
+export function misfitsFromNli(pairs: NliPair[], results: { nli_label: string }[], multiClusters: ConflictCluster[]): Set<string> {
+  const counts = new Map<string, { agrees: number; contradicts: number }>();
+  const bump = (id: string, field: 'agrees' | 'contradicts') => {
+    const c = counts.get(id) ?? { agrees: 0, contradicts: 0 };
+    c[field]++;
+    counts.set(id, c);
+  };
+  results.forEach((result, k) => {
+    const field = result.nli_label === 'contradiction' ? 'contradicts' : 'agrees';
+    bump(pairs[k].idA, field);
+    bump(pairs[k].idB, field);
+  });
+  const candidates = [...counts].filter(([, c]) => c.contradicts > c.agrees).map(([id]) => id);
+  const misfits = new Set<string>();
+  for (const cluster of multiClusters) {
+    const members = new Set(cluster.nodeIds);
+    const flagged = candidates.filter(id => members.has(id));
+    if (flagged.length > 0 && flagged.length < members.size / 2) flagged.forEach(id => misfits.add(id));
+  }
+  return misfits;
+}
+
+/** The view's order: largest cluster first (ties keep their order), the singletons together as `Other` last. */
+export function orderPovClusters(multiClusters: ConflictCluster[], singletonIds: string[]): ConflictCluster[] {
+  multiClusters.sort((a, b) => b.nodeIds.length - a.nodeIds.length);
+  if (singletonIds.length > 0) multiClusters.push({ label: 'Other', nodeIds: singletonIds });
+  return multiClusters;
+}
