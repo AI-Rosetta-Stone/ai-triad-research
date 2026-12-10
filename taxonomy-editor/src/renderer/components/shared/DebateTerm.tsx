@@ -8,13 +8,15 @@
 // A text entry shows its definition AS TEXT (never HTML or Markdown: Second Opinion condition 6); an entity entry shows an entity card read
 // through the bridge's getEntity (tombstones followed server-side). An entity ref that no longer resolves says so; it never throws.
 
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { EntityDetail } from '@lib/entities/types';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 import { HOVER_DELAY_MS } from './termConstants';
 import { EntityMoreInfo, AiDraftNote, PROVENANCE_LABEL, PROVENANCE_TITLE } from './EntityMoreInfo';
 import { CloseX } from './CloseX';
+import { BELOW_CLASS, termScrolledAway, useCardPlacement, type Placement } from './termCardPlacement';
 import './Term.css';
 import './DebateTerm.css';
 
@@ -168,72 +170,41 @@ function CardActions({ entry, entity, canEdit, onEdit, onOpenEntity, close, extr
 }
 
 /** A press outside the term and its card closes the card (mouse and touch). */
-function useOutsideClose(open: boolean, wrapRef: React.RefObject<HTMLElement | null>, close: () => void): void {
+function useOutsideClose(open: boolean, wrapRef: React.RefObject<HTMLElement | null>, tipRef: React.RefObject<HTMLElement | null>, close: () => void): void {
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent | TouchEvent) => { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) close(); };
+    // The card is drawn in a portal on document.body, so it is not inside the wrapper: a press in either is inside.
+    const onDown = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (wrapRef.current && !wrapRef.current.contains(target) && !tipRef.current?.contains(target)) close();
+    };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('touchstart', onDown);
     return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('touchstart', onDown); };
-  }, [open, wrapRef]);
+  }, [open, wrapRef, tipRef]);
 }
 
-/** Clamp the card into the viewport (8 px margin) and flip it below the term when it would run off the top (as Term). */
-/** The card's bounds: its scroll container when it has one (DebateWorkspace's `.debate-scroll-content` clips horizontally and starts right of the rail),
- *  else the window. A card clamped to the window at 390 was still cut by the container (t/1531, Design blocker 1). */
-const SCROLL_CONTAINER = '.debate-scroll-content';
-const CARD_MAX_WIDTH = 320;
-const CARD_MARGIN = 8;
-const BELOW_CLASS = 'glossary-term-tooltip--below';
-
-/** t/1724: true when something that is not the card (the sticky debate header or the outline bar) sits over the card's top edge, so the card flips below its term.
- *  Window-top is not enough: at 390 the visible pane starts under those bars. No layout (jsdom), or a point off the window (elementFromPoint answers null): false, and the window-top rule decides. */
-function topIsCovered(tip: HTMLElement, r: DOMRect): boolean {
-  if (typeof document.elementFromPoint !== 'function') return false;
-  const y = r.top + 2;
-  const x = Math.min(Math.max(r.left + CARD_MARGIN, 0), window.innerWidth - 1);
-  const el = document.elementFromPoint(x, y);
-  return el !== null && !tip.contains(el);
+/** The card's inline style: fixed against its term (left, and bottom or top), the horizontal shift, and its width. */
+function cardStyle(place: Placement): React.CSSProperties {
+  const vertical: React.CSSProperties = place.below ? { top: place.edge, bottom: 'auto' } : { bottom: place.edge, top: 'auto' };
+  const width = place.maxWidth === null ? {} : { '--debate-term-max': `${place.maxWidth}px` };
+  return { left: place.left, ...vertical, transform: `translateX(${place.dx}px)`, ...width } as React.CSSProperties;
 }
 
-interface Placement { dx: number; below: boolean; maxWidth: number | null }
-const NO_PLACEMENT: Placement = { dx: 0, below: false, maxWidth: null };
+const CARD_CONTROLS = 'button, a[href], input, [tabindex]:not([tabindex="-1"])';
 
-/** The part of the scroll container a card can occupy: inside its border and without the scrollbar gutter (clientWidth), so the 8 px margin is
- *  kept from the VISIBLE edge (t/1695, DebateWorkspace's 390 measurement: rect right 382, visible right 374). No layout (jsdom) falls back to the rect. */
-function visibleBox(el: Element | null | undefined): { left: number; right: number; width: number } {
-  if (!el) return { left: 0, right: window.innerWidth, width: window.innerWidth };
-  const r = el.getBoundingClientRect();
-  const left = r.left + (el.clientLeft || 0);
-  const width = el.clientWidth || r.width;
-  return { left, right: left + width, width };
+/** Keys on the term: Escape closes (and refocuses); Tab from a pinned term enters its card, which is a portal at the end of the document and would be skipped (spec §7). */
+function termKeyDown(e: React.KeyboardEvent, open: boolean, pinned: boolean, close: (refocus?: boolean) => void, tipRef: React.RefObject<HTMLElement | null>): void {
+  if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); return; }
+  if (e.key !== 'Tab' || e.shiftKey || !pinned) return;
+  const first = tipRef.current?.querySelector<HTMLElement>(CARD_CONTROLS);
+  if (first) { e.preventDefault(); first.focus({ preventScroll: true }); }
 }
 
-function useCardPlacement(open: boolean, tipRef: React.RefObject<HTMLElement | null>, deps: unknown[]): Placement {
-  const [place, setPlace] = useState<Placement>(NO_PLACEMENT);
-  useLayoutEffect(() => {
-    if (!open) { setPlace(NO_PLACEMENT); return; }
-    const tip = tipRef.current;
-    if (!tip) return;
-    // t/1724: measure where the card sits ABOVE the term, whichever side it is on now (React owns the class, so it is put back before paint).
-    const hadBelow = tip.classList.contains(BELOW_CLASS);
-    tip.classList.remove(BELOW_CLASS);
-    // The tip stays mounted from a hover preview to a pin, so it still carries the shift computed last time: measure it unshifted, or the shift resets to 0 and the card pokes past the edge again.
-    const shifted = tip.style.transform;
-    tip.style.transform = 'none';
-    const r = tip.getBoundingClientRect();
-    const covered = topIsCovered(tip, r);
-    tip.style.transform = shifted;
-    if (hadBelow) tip.classList.add(BELOW_CLASS);
-    const box = visibleBox(tip.closest(SCROLL_CONTAINER));
-    // The card is min(320, container width - 16) wide (the CSS reads --debate-term-max); measured against that width, not the one before it applies.
-    const width = Math.min(CARD_MAX_WIDTH, box.width - 2 * CARD_MARGIN);
-    let dx = 0;
-    if (r.left + width > box.right - CARD_MARGIN) dx = box.right - CARD_MARGIN - (r.left + width);
-    if (r.left + dx < box.left + CARD_MARGIN) dx = box.left + CARD_MARGIN - r.left;
-    setPlace({ dx, below: r.top < CARD_MARGIN || covered, maxWidth: width });
-  }, [open, tipRef, ...deps]);
-  return place;
+/** Keys in the card: Escape closes; Shift+Tab from its first control returns to the term (the card is not next to it in the document). */
+function cardKeyDown(e: React.KeyboardEvent, close: (refocus?: boolean) => void, tipRef: React.RefObject<HTMLElement | null>, triggerRef: React.RefObject<HTMLElement | null>): void {
+  if (e.key === 'Escape') { e.stopPropagation(); close(true); return; }
+  if (e.key === 'Tab' && e.shiftKey && document.activeElement === tipRef.current?.querySelector(CARD_CONTROLS)) { e.preventDefault(); triggerRef.current?.focus({ preventScroll: true }); }
 }
 
 export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onTurnClick, turnLabel, card }: DebateTermProps) {
@@ -241,6 +212,7 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
   const wrapRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const tipRef = useRef<HTMLSpanElement>(null);
+  const pinnedRef = useRef(false);
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tipId = useId();
   const open = mode !== null;
@@ -250,10 +222,13 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
   useEffect(() => clearHover, []);
   const close = (refocus = false) => { clearHover(); setMode(null); if (refocus) triggerRef.current?.focus(); };
 
-  useOutsideClose(open, wrapRef, () => setMode(null));
-  const place = useCardPlacement(open, tipRef, [mode, entity.kind]);
+  useOutsideClose(open, wrapRef, tipRef, () => setMode(null));
+  // The page scrolling the term out of view closes a preview (spec §7); a pinned card stays.
+  const onPageMove = useCallback(() => { if (!pinnedRef.current && termScrolledAway(triggerRef.current)) setMode(null); }, []);
+  const place = useCardPlacement(open, triggerRef, tipRef, [mode, entity.kind], onPageMove);
 
   const pinned = mode === 'pinned';
+  pinnedRef.current = pinned;
   const turnClick = (n: number) => { close(); onTurnClick?.(n); };
   const canEdit = !!isAdmin && !!onEdit;
 
@@ -270,22 +245,23 @@ export function DebateTerm({ entry, children, isAdmin, onEdit, onOpenEntity, onT
         aria-haspopup="dialog"
         onClick={() => setMode((m) => (m === 'pinned' ? null : 'pinned'))}
         onFocus={() => setMode((m) => m ?? 'preview')}
-        onBlur={(e) => { if (!pinned && !wrapRef.current?.contains(e.relatedTarget as Node | null)) setMode(null); }}
-        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); close(true); } }}
+        onBlur={(e) => { const to = e.relatedTarget as Node | null; if (!pinned && !wrapRef.current?.contains(to) && !tipRef.current?.contains(to)) setMode(null); }}
+        onKeyDown={(e) => termKeyDown(e, open, pinned, close, tipRef)}
       >
         {children ?? entry.term}
       </button>
-      {open && (
+      {open && createPortal(
         <span ref={tipRef} id={tipId} role={pinned ? 'dialog' : 'tooltip'} aria-label={pinned ? entry.term : undefined}
           className={`glossary-term-tooltip debate-term-tooltip${place.below ? ` ${BELOW_CLASS}` : ''}`}
-          // eslint-disable-next-line local/no-inline-style -- the horizontal shift and the card width are computed from its scroll container
-          style={{ transform: `translateX(${place.dx}px)`, ...(place.maxWidth === null ? {} : { '--debate-term-max': `${place.maxWidth}px` } as React.CSSProperties) }}
-          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(true); } }}>
+          // eslint-disable-next-line local/no-inline-style -- the card is fixed against the term: its position, horizontal shift and width are computed from the term and its scroll container
+          style={cardStyle(place)}
+          onKeyDown={(e) => cardKeyDown(e, close, tipRef, triggerRef)}>
           <span className="glossary-term-card debate-term-card">
             {card ? card.body : <CardBody entry={entry} entity={entity} retry={retry} onTurn={turnClick} label={turnLabel ?? String} />}
             {pinned && <CardActions entry={entry} entity={entity} canEdit={canEdit} onEdit={onEdit} onOpenEntity={onOpenEntity} close={close} extra={card?.actions?.(close)} />}
           </span>
-        </span>
+        </span>,
+        document.body,
       )}
     </span>
   );

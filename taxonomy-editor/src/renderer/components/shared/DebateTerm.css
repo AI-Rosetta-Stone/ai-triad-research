@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
 /* t/1531 (Design docs/ux/debate-glossary.md §3): the debate glossary popup. Built on Term.css; existing tokens only. */
 
-.debate-term-tooltip { max-width: none; }
+/* t/1827: the card is drawn in a portal on document.body and fixed against its term (termCardPlacement.ts sets left, and bottom or top); above the dialogs (1000). */
+.debate-term-tooltip { position: fixed; max-width: none; z-index: 1100; }
+.debate-term-tooltip.glossary-term-tooltip--below { bottom: auto; }
 
 .debate-term-card {
   display: flex;

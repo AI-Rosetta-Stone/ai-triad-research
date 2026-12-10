@@ -5,7 +5,7 @@
 // admin-only Edit, the entity card and its states.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act } from '@testing-library/react';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
 const getEntity = vi.fn();
@@ -360,5 +360,90 @@ describe('Term entry (entity): More info link and AI note (t/1695)', () => {
     await screen.findByText('Human-edited');
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.queryByText('Written by an AI and not yet reviewed.')).toBeNull();
+  });
+});
+
+describe('the card is drawn in a portal (t/1827, docs/ux/debate-term-marks-everywhere.md §7)', () => {
+  const trigger = () => screen.getByRole('button', { name: 'the merged design' });
+  const clipped = () => render(<div style={{ overflow: 'hidden', height: 10 }} data-testid="clip"><Term entry={text()} /></div>);
+
+  it('is a child of document.body, outside an overflow:hidden host, for a preview and a pinned card', () => {
+    clipped();
+    fireEvent.focus(trigger());
+    const preview = screen.getByRole('tooltip');
+    expect(preview.parentElement).toBe(document.body);
+    expect(screen.getByTestId('clip').contains(preview)).toBe(false);
+    fireEvent.click(trigger());
+    const pinned = screen.getByRole('dialog');
+    expect(pinned.parentElement).toBe(document.body);
+    expect(screen.getByTestId('clip').contains(pinned)).toBe(false);
+  });
+
+  it('is fixed against the term: its left edge is the term\'s first line, and it sits above it (bottom edge) until flipped below (top edge)', () => {
+    clipped();
+    const line = { left: 120, top: 300, right: 200, bottom: 320, width: 80, height: 20, x: 120, y: 300, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(trigger(), 'getClientRects').mockReturnValue([line] as unknown as DOMRectList);
+    const cardRect = { left: 120, top: 200, right: 240, bottom: 294, width: 120, height: 94, x: 120, y: 200, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.classList.contains('debate-term-tooltip') ? cardRect : ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect); });
+    fireEvent.click(trigger());
+    const card = screen.getByRole('dialog') as HTMLElement;
+    expect(card.style.left).toBe('120px');
+    expect(card.style.bottom).toBe(`${window.innerHeight - 300}px`);
+    expect(card.style.top).toBe('auto');
+  });
+
+  it('a press inside the card is inside; a press elsewhere closes it', () => {
+    clipped();
+    fireEvent.click(trigger());
+    fireEvent.mouseDown(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Escape in the card closes it and returns focus to the term', () => {
+    clipped();
+    fireEvent.click(trigger());
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('Tab from the pinned term enters the card (it is not next in the document); Shift+Tab from its first control returns to the term', () => {
+    clipped();
+    fireEvent.click(trigger());
+    trigger().focus();
+    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    const first = screen.getByRole('dialog').querySelector('button')!;
+    expect(first).toBeTruthy();
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('moving from the term onto the card does not close a preview (the card is a React child of the term through the portal)', () => {
+    vi.useFakeTimers();
+    try {
+      clipped();
+      fireEvent.pointerEnter(trigger().parentElement!, { pointerType: 'mouse' });
+      act(() => { vi.advanceTimersByTime(400); });
+      const card = screen.getByRole('tooltip');
+      fireEvent.pointerOut(trigger().parentElement!, { pointerType: 'mouse', relatedTarget: card });
+      fireEvent.pointerOver(card, { pointerType: 'mouse', relatedTarget: trigger() });
+      expect(screen.queryByRole('tooltip')).not.toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a preview closes when the page scrolls its term out of view; a pinned card stays', () => {
+    clipped();
+    const gone = { left: 0, top: -80, right: 80, bottom: -60, width: 80, height: 20, x: 0, y: -80, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(trigger(), 'getClientRects').mockReturnValue([gone] as unknown as DOMRectList);
+    fireEvent.focus(trigger());
+    expect(screen.queryByRole('tooltip')).not.toBeNull();
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(trigger());
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(screen.queryByRole('dialog')).not.toBeNull();
   });
 });
