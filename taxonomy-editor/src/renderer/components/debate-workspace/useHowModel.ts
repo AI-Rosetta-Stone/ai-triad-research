@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { DebateSession } from '@lib/debate/types';
-import { isElectronMode } from '../../bridge';
+import { isElectronMode } from '@bridge';
 import { howEntries, resolveHow, THEORY_ID } from './howModel';
 import type { HowOutlineModel } from './HowOutline';
 import type { HowRequest } from './useDebateView';
