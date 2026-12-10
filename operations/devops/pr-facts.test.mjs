@@ -469,3 +469,10 @@ test('t/1836: an UNTERMINATED quoted value with spaces is redacted to the end of
   const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: '"token": "two words ' + v + '\nHTTP 401\n', status: 1 }));
   assert.ok(!w.includes(v) && !w.includes('words'), w);
 });
+
+test('t/1836: an escaped quote inside a quoted value does not end it (Lead p/233#978)', () => {
+  for (const text of ['"token": "ab\\"cdSECRETTAIL"', "'token': 'ab\\'cdSECRETTAIL'"]) {
+    const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: text + '\nHTTP 401\n', status: 1 }));
+    assert.ok(!w.includes('SECRETTAIL') && !w.includes('cd'), w);
+  }
+});

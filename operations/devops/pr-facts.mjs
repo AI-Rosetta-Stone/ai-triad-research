@@ -60,8 +60,8 @@ export function defaultGh(args) {
 }
 
 // t/1836 (Security p/275#97): a JSON or single-quoted form is covered too: an optional quote between the word and the separator ("token":"abc", 'token': 'abc'), and a QUOTED value is taken whole, spaces
-// included ("Authorization": "Bearer abc def"); an unterminated quote takes the rest of the line. The unquoted forms are unchanged (token abc, token=abc, Authorization: Bearer abc).
-const SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|(?:authorization|bearer|token)["']?[:=\s]+(?:"[^"]*"?|'[^']*'?|(?:(?:bearer|token|basic)\s+)?\S+)/gi;
+// included ("Authorization": "Bearer abc def"); an escaped quote inside the value (\") does not end it; an unterminated quote takes the rest of the line. The unquoted forms are unchanged (token abc, token=abc, Authorization: Bearer abc).
+const SECRET_RE = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})\b|(?:authorization|bearer|token)["']?[:=\s]+(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|(?:(?:bearer|token|basic)\s+)?\S+)/gi;
 const MAX_LINE = 2000;   // a stderr line is cut here BEFORE any regex runs on it (SIGNAL_RE is quadratic on a very long line)
 const SIGNAL_RE = /\bHTTP\s*\d{3}\b|\b\d{3}\b.*\b(?:rate limit|abuse|secondary|forbidden|not found|unauthorized|bad gateway|unavailable|timeout)|x-ratelimit[^\s:]*:?\s*\S+|retry-after:?\s*\S+|rate limit|secondary rate|timed? ?out|could not resolve|connection (?:reset|refused)|EOF|TLS/i;
 
