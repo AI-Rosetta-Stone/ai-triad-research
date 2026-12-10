@@ -71,6 +71,22 @@ describe('synthesisBrief (t/810)', () => {
     expect(md).not.toContain('What it takes to settle them');
     expect(md).not.toContain('Clearer terms (D3)');
   });
+  it('leaves a blank line after the last settle sentence, so the next section does not touch it', () => {
+    const lines = synthesisBrief(synth(), { debaters: DEBATERS });
+    const last = lines.map((l, i) => (l.includes('which can be resolved via') ? i : -1)).filter(i => i >= 0).pop() as number;
+    expect(last).toBeGreaterThan(0);
+    expect(lines[last + 1]).toBe('');
+    expect(lines[last + 2]).not.toBe('');
+  });
+  it('a synthesis with ONE dispute still writes its one settle sentence', () => {
+    const one = {
+      topic_resolution: { where_it_landed: 'They disagree on one thing.' },
+      areas_of_disagreement: [{ id: 'd1', point: 'Whether audits work', type: 'EMPIRICAL', bdi_layer: 'belief', positions: [] }],
+      preferences: [],
+    };
+    const lines = synthesisBrief(one, { debaters: DEBATERS });
+    expect(lines.filter(l => l.includes('which can be resolved via'))).toEqual(['- (D1) is a dispute about **beliefs** which can be resolved via new evidence']);
+  });
   it('the plain-text export says the same without the bold markers', () => {
     const text = synthesisBrief(synth(), { debaters: DEBATERS }, { format: 'text' }).join('\n');
     expect(text).toContain('  - (D2) is a dispute about beliefs which can be resolved via new evidence');

@@ -215,6 +215,54 @@
           "quote": "DESIRES"
         }
       ]
+    },
+    {
+      "name": "a character whose lowercase is longer in JavaScript (U+0130) is lowered like .NET ToLowerInvariant, unchanged, so quotes and offsets after it stay the written text (t/1763)",
+      "entities": [
+        {
+          "id": "ent-40",
+          "name": "Pentagon",
+          "aliases": [],
+          "status": "approved"
+        }
+      ],
+      "text": "İstanbul hosts the PENTAGON liaison; the pentagon agreed, as did the Pentagon.",
+      "quotes": [
+        {
+          "ref": "ent-40",
+          "quote": "PENTAGON"
+        },
+        {
+          "ref": "ent-40",
+          "quote": "pentagon"
+        },
+        {
+          "ref": "ent-40",
+          "quote": "Pentagon"
+        }
+      ]
+    },
+    {
+      "name": "a surface containing U+0130 matches its written spelling in any case of the other letters, not the dotless spelling (.NET rule, t/1763)",
+      "entities": [
+        {
+          "id": "ent-41",
+          "name": "İstanbul Protocol",
+          "aliases": [],
+          "status": "approved"
+        }
+      ],
+      "text": "The İstanbul Protocol, the İSTANBUL PROTOCOL and the istanbul protocol.",
+      "quotes": [
+        {
+          "ref": "ent-41",
+          "quote": "İstanbul Protocol"
+        },
+        {
+          "ref": "ent-41",
+          "quote": "İSTANBUL PROTOCOL"
+        }
+      ]
     }
   ]
 }

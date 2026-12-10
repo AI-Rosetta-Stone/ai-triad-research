@@ -130,6 +130,21 @@ param freePoolDailyTokensCapStaging string = ''
 @description('ANON_GET_ALLOWLIST_ENFORCE for staging only (t/590). 1 enforces; 0 is report-only (the rollback).')
 param anonGetAllowlistEnforceStaging string = '1'
 
+// ── Anonymous-GET allowlist enforcement on PROD (t/590, Security p/249#261) ──
+// The prod counterpart of the staging parameter above. Security's two gating reads (24 h on staging, t/590#32 prod
+// report-only and t/590#33 staging) were clean: no rollback trigger. DEFAULT '0' = report-only, which is what prod runs today
+// (the variable was unset; the server enforces only on === '1', so '0' behaves the same). The FLIP is a one-line change of this
+// default to '1' (or -p anonGetAllowlistEnforce=1), landed as its own T2 PR and shipped only on the PI's go on the exact SHA.
+// ROLLBACK: set it back to '0' through a PR (or -p anonGetAllowlistEnforce=0 on the apply). It is also an entry of baseEnv
+// (not a separate list), so Get-BicepBaseEnv.ps1 -NamesOnly counts it as managed, and staging keeps its own value from
+// stagingEnvOverrides (which replaces this one by name).
+@allowed([
+  '0'
+  '1'
+])
+@description('ANON_GET_ALLOWLIST_ENFORCE for PROD (t/590). 0 is report-only (today, and the rollback); 1 enforces. Flip only on the PI go on the exact SHA.')
+param anonGetAllowlistEnforce string = '0'
+
 // ── Staging blob-container isolation (t/4738 incident) ──
 // PERMANENT (unlike freePoolDailyCallsCapStaging above, this is the intended isolation, not an
 // incident-only value). `server.ts` wires AzureBlobBackend whenever AZURE_STORAGE_ACCOUNT_URL is
@@ -1236,6 +1251,7 @@ var baseEnv = [
   // worker and native memory. MUST equal deploy-azure.yml ExpectedEnvVars; staging overrides it below (stagingEnvOverrides) to
   // 640 for ITS memory (stagingMemory). Change it together with prodMemory/stagingMemory.
   { name: 'NODE_OPTIONS', value: '--max-old-space-size=2048' }
+  { name: 'ANON_GET_ALLOWLIST_ENFORCE', value: anonGetAllowlistEnforce } // t/590: '0' report-only (default), '1' enforce; see the parameter. Staging overrides it below.
   // BYOK model: users enter keys via the app UI. In Azure the server
   // routes them to Key Vault (one secret per user+backend), accessed
   // via the container app's system-assigned managed identity.
