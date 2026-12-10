@@ -233,6 +233,33 @@ Describe 'Invoke-EntityExtraction (t/1806 Phase 1)' -Tag 'unit' {
             }
         }
 
+        It 'Rejects a single-token person proposal (a bare surname) and warns with the count (t/1718)' {
+            InModuleScope AITriad -Parameters @{ TaxDir = $script:emptyTaxDir; DataRoot = $script:emptyDataRoot; EntPath = $script:entPath; EmbPath = $script:embPath; SeiPath = $script:seiPath; LogPath = $script:logPath } {
+                param($TaxDir, $DataRoot, $EntPath, $EmbPath, $SeiPath, $LogPath)
+
+                Mock Get-UsageRegistry -MockWith { [PSCustomObject]@{ 'enrichment.entity-extraction' = @{} } }
+                Mock Get-TaxonomyDir -MockWith ({ $TaxDir }.GetNewClosure())
+                Mock Get-DataRoot -MockWith ({ $DataRoot }.GetNewClosure())
+                Mock Invoke-AIByUsage -MockWith {
+                    param($UsageId, $Values, $Override, $ApiKey, $FallbackModels)
+                    if ($Values.node_id -eq 'node-person') {
+                        [PSCustomObject]@{
+                            Text = '{"proposals":[{"name":"Jane Analyst","entity_type":"person","aliases":[],"quote":"Jane Analyst authored the report","confidence":0.9},{"name":"Clark","entity_type":"person","aliases":[],"quote":"as Favaro and Clark (2026) argue","confidence":0.9}],"org_mentions":[]}'
+                            Model = 'stub'
+                        }
+                    } else { [PSCustomObject]@{ Text = '{"proposals":[],"org_mentions":[]}'; Model = 'stub' } }
+                }
+
+                $r = Invoke-EntityExtraction -NodeId 'node-person' -Concurrency 1 -WarningVariable w -WarningAction SilentlyContinue `
+                    -EntitiesPath $EntPath -EmbeddingsPath $EmbPath -SourceEvidenceIndexPath $SeiPath -OutputPath $LogPath -Confirm:$false
+
+                $r.Minted | Should -Be 1
+                $r.InvalidDropped | Should -Be 1
+                @($r.InvalidItems)[0] | Should -Be 'node-person: single-token person name'
+                @(@($w) | Where-Object { $_.Message -like '*1 person proposal(s) rejected because the name is a single token*' }).Count | Should -Be 1
+            }
+        }
+
         It 'Drops below-gate proposals, mints at/above the gate, and flags near-gate proposals' {
             InModuleScope AITriad -Parameters @{ TaxDir = $script:emptyTaxDir; DataRoot = $script:emptyDataRoot; EntPath = $script:entPath; EmbPath = $script:embPath; SeiPath = $script:seiPath; LogPath = $script:logPath } {
                 param($TaxDir, $DataRoot, $EntPath, $EmbPath, $SeiPath, $LogPath)

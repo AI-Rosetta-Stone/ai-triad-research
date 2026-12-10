@@ -216,6 +216,11 @@ Describe 'ConvertTo-EntityMatchKey ignores punctuation as well as case and white
     ) {
         (ConvertTo-EntityMatchKey $A) | Should -Be (ConvertTo-EntityMatchKey $B)
     }
+    It 'a slash is a separator like a hyphen (AI/ML = AI ML), and leading or trailing punctuation leaves no stray space' {
+        (ConvertTo-EntityMatchKey 'AI/ML') | Should -Be (ConvertTo-EntityMatchKey 'AI ML')
+        (ConvertTo-EntityMatchKey ' - Meta') | Should -Be 'meta'
+        (ConvertTo-EntityMatchKey '(Meta) -') | Should -Be 'meta'
+    }
     It 'keeps distinct names distinct' -ForEach @(
         @{ A = 'Claude Opus 4.5'; B = 'Claude Opus 4' }
         @{ A = 'Claude Opus 4.5'; B = 'Claude Opus 45' }
