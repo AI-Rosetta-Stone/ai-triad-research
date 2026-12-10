@@ -27,6 +27,8 @@ function Get-EntityProposalFieldName {
         'dolce_category'
         'description'
         'status'
+        'rejected_reason'   # t/1776: only with status 'rejected'
+        'rejected_at'       # t/1776: YYYY-MM-DD, only with status 'rejected'
         'created_at'
         'last_modified'
         'description_provenance'

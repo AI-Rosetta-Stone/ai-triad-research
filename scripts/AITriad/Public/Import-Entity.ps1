@@ -215,6 +215,36 @@ function Import-Entity {
             # else: description non-empty AND provenance in {human-edited, human-authored, unset} -> approvable.
         }
 
+        # t/1776 (TL ruling t/1775): status 'rejected' needs rejected_reason (non-blank, at most 500 characters) and rejected_at (a real YYYY-MM-DD day) and no merged_into; any
+        # other status must not carry either rejected field. Same rules and codes as lib/entities/entityStatus.ts (shared vectors). The record as it will be stored is checked:
+        # the proposal's values win, an update keeps the stored ones for a rejected record, and a record leaving 'rejected' loses both fields (un-reject).
+        $hasRejReason = if ($p -is [hashtable]) { $p.ContainsKey('rejected_reason') } else { [bool]$p.PSObject.Properties['rejected_reason'] }
+        $hasRejAt     = if ($p -is [hashtable]) { $p.ContainsKey('rejected_at') } else { [bool]$p.PSObject.Properties['rejected_at'] }
+        $rejReason = & $prop $p 'rejected_reason' $null
+        $rejAt     = & $prop $p 'rejected_at' $null
+        if ($status -ceq 'rejected' -and $isUpdate) {
+            if (-not $hasRejReason -and $existing[$idx].PSObject.Properties['rejected_reason']) { $rejReason = $existing[$idx].rejected_reason; $hasRejReason = $true }
+            if (-not $hasRejAt -and $existing[$idx].PSObject.Properties['rejected_at']) { $rejAt = $existing[$idx].rejected_at; $hasRejAt = $true }
+        }
+        $statusView = [ordered]@{ status = $status }
+        if ($hasRejReason) { $statusView['rejected_reason'] = $rejReason }
+        if ($hasRejAt) { $statusView['rejected_at'] = $rejAt }
+        $viewMerged = if ($mergedInto) { $mergedInto } elseif ($isUpdate -and $existing[$idx].PSObject.Properties['merged_into']) { $existing[$idx].merged_into } else { $null }
+        if ($null -ne $viewMerged) { $statusView['merged_into'] = $viewMerged }
+        $statusIssues = @(Get-EntityStatusIssue -Entity $statusView)
+        if ($statusIssues.Count -gt 0) {
+            $idLabel = if ($propId) { $propId } else { $name }
+            throw (New-ActionableError -PassThru `
+                -Goal 'Set an entity status' `
+                -Problem "Proposal '$idLabel' has invalid status fields: $($statusIssues -join ', ')" `
+                -Location 'Import-Entity' `
+                -NextSteps @(
+                    "A rejected entity needs rejected_reason (non-blank, at most 500 characters), rejected_at (a real YYYY-MM-DD day) and no merged_into",
+                    "Any other status must not carry rejected_reason or rejected_at (not even null)",
+                    'Allowed statuses: proposed, approved, deprecated, rejected'
+                ))
+        }
+
         if ($isUpdate) {
             $rec = $existing[$idx]
             $newId = [string]$rec.id
@@ -251,6 +281,13 @@ function Import-Entity {
         $rec.description   = $description
         $rec.status        = $status
         $rec.last_modified = $now
+        # t/1776: rejected_reason / rejected_at exist only on a rejected record; a record leaving 'rejected' loses them.
+        foreach ($rf in @(@('rejected_reason', $rejReason), @('rejected_at', $rejAt))) {
+            if ($status -ceq 'rejected') {
+                if ($rec.PSObject.Properties[$rf[0]]) { $rec.($rf[0]) = $rf[1] } else { Add-Member -InputObject $rec -MemberType NoteProperty -Name $rf[0] -Value $rf[1] }
+            }
+            elseif ($rec.PSObject.Properties[$rf[0]]) { $rec.PSObject.Properties.Remove($rf[0]) }
+        }
 
         # t/3131 (TL-required): READ + PERSIST description_provenance so an imported 'ai-drafted'
         # marker survives on the stored record (that's what keeps the grandfather rule safe — an
@@ -350,10 +387,12 @@ function Import-Entity {
         # A tombstone carries no vector (t/4450): drop one left from before the merge, with its fingerprint.
         # -SkipEmbedding means NO embeddings I/O: without it honoured here, a test passing only -Path wrote
         # the DEFAULT (real data-repo) entity_embeddings.json (t/4453).
-        if ($effMerged -and $SkipEmbedding) {
-            Write-Warning "Import-Entity: -SkipEmbedding: '$newId' is now a merge tombstone, but any vector it has was left in entity_embeddings.json; Get-EntityReport -Report orphan-vector lists it."
+        # t/1776: a rejected record carries no vector either (it is not live): the same drop as a tombstone.
+        $dropVector = ($effMerged -or $status -ceq 'rejected')
+        if ($dropVector -and $SkipEmbedding) {
+            Write-Warning "Import-Entity: -SkipEmbedding: '$newId' is now a $(if ($effMerged) { 'merge tombstone' } else { 'rejected record' }), but any vector it has was left in entity_embeddings.json; Get-EntityReport -Report orphan-vector lists it."
         }
-        elseif ($effMerged -and (Test-Path $embPath)) {
+        elseif ($dropVector -and (Test-Path $embPath)) {
             if ($null -eq $embStore) { $embStore = Get-Content -Raw -Path $embPath -Encoding utf8 | ConvertFrom-Json }
             if ($embStore.PSObject.Properties['vectors'] -and $embStore.vectors.PSObject.Properties[$newId]) {
                 $embStore.vectors.PSObject.Properties.Remove($newId)
