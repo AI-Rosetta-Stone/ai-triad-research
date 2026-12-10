@@ -63,7 +63,7 @@
 .syn-strip-heading { margin: var(--sp-3) 0 var(--sp-2); font-size: var(--text-md); font-weight: 600; }
 .syn-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 @media (max-width: 639px) { .syn-tiles { grid-template-columns: 1fr; } }
-.syn-tile { display: flex; flex-direction: column; min-width: 0; background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; }
+.syn-tile { display: flex; flex-direction: column; min-width: 0; background: var(--bg-primary); border: 1px solid var(--border-color); border-radius: var(--radius-md); overflow: hidden; }
 .syn-tile-head { padding: 7px 12px; font-family: var(--font-mono, monospace); font-size: var(--text-sm); font-weight: 700; }
 .syn-tile-body { flex: 1; margin: 0; padding: 10px 12px 12px; font-size: var(--text-sm); font-weight: 400; line-height: 1.45; color: var(--text-primary); overflow-wrap: anywhere; }
 /* The fill is spelled out per camp (not through --syn-camp) so the token-contrast gate can resolve it in every theme (t/2264). */
@@ -221,6 +221,10 @@
 /* t/1806 (Design docs/ux/debate-dispute-card-round2.md §1, §2): the D line is a sentence in BDI terms with the question under it; the winning camp's badge is plain, with its reason line below it, always visible. */
 .syn-dispute-sentence { grid-column: 2; min-width: 0; font-size: var(--text-sm); font-weight: 400; }
 .syn-stronger-pill { background: var(--syn-bg); font-weight: 600; }
+.syn-stronger-pill.syn-camp-acc { --syn-bg: var(--color-acc-bg); }
+.syn-stronger-pill.syn-camp-saf { --syn-bg: var(--color-saf-bg); }
+.syn-stronger-pill.syn-camp-skp { --syn-bg: var(--color-skp-bg); }
+.syn-stronger-pill.syn-camp-other { --syn-bg: var(--bg-secondary); }
 .syn-position .syn-stronger-reason { margin: var(--sp-1) 0 0; font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
 .syn-dispute-chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--sp-2); font-weight: 400; font-size: var(--text-sm); }
 /* A chip's words stay on one line inside its pill; the chips wrap as a group instead. */
