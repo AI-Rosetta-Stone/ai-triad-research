@@ -48,3 +48,17 @@ describe('HowView', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });
+
+describe('HowView: the entry and the website flag reach HowDetails (Quality on #6622)', () => {
+  it('hands hosted, the entry, its tab and the route actions on', async () => {
+    const openEntry = vi.fn(); const setEntryTab = vi.fn();
+    render(<HowView debate={debate} how={state({ item: 'transcript', entryId: 'e1', tab: 'tax-refs', hosted: true, openEntry, setEntryTab })} />);
+    await waitFor(() => expect(screen.getByText('HowDetails for transcript')).toBeTruthy());
+    expect(details.lastProps).toMatchObject({ hosted: true, entry: 'e1', tab: 'tax-refs', onOpenEntry: openEntry, onTab: setEntryTab });
+  });
+  it('hosted is false for the desktop and the entry is null when none is open', async () => {
+    render(<HowView debate={debate} how={state({ item: 'transcript' })} />);
+    await waitFor(() => expect(screen.getByText('HowDetails for transcript')).toBeTruthy());
+    expect(details.lastProps).toMatchObject({ hosted: false, entry: null, tab: null });
+  });
+});
