@@ -348,32 +348,11 @@ export async function generateWithPaidFallback(
   } catch (genErr) {
     const paidKey = (ai.is429Error(genErr) && isFree) ? await getPaidGeminiFallbackKey() : null;
     if (!paidKey) throw genErr; // non-free, non-429, or no paid key → outer 429 mapping records it
-    // t/811: the paid retry is reserved against the day's paid-fallback token cap first; over it, the original 429 stands.
-    const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
-    if (!paidReservation.proceed) throw genErr;
-    // e/134 #6: a fallback path must record at WARN, not info (Fallback-Path Logging rule,
-    // docs/error-handling.md) — at info it's below the default filter and the free-pool-exhausted
-    // → paid-key degradation goes unseen. The search path (generateWithSearch) already does this.
-    getGlobalRecorder()?.record({
-      type: 'ai.fallback', component: 'ai-generate', level: 'warn',
-      message: 'Free-tier keys exhausted — waiting 3s before paid fallback',
-      data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, freeKeyCount: proxyTiers.freeTierKeyCount() },
-    });
-    // Throttle: caps paid-key throughput (~20/min) and gives free keys time to exit
-    // cooldown so the next request reverts to the free pool.
-    await new Promise(r => setTimeout(r, 3000));
+    const paidReservation = await beginPaidFallback(prompt, genErr, backend, requestModel);
     try {
       const result = await ai.generateTextByUsage('server.chat-response:paid-fallback', { prompt }, usageOverrides, onRetry, paidKey, signal);
       await settleDailyTokens(paidReservation.hold, result.tokenUsage ?? estimateUsage(Buffer.byteLength(prompt, 'utf8'), result.text));
-      getGlobalRecorder()?.record({
-        type: 'ai.response', component: 'ai-generate', level: 'info', duration_ms: Date.now() - t0,
-        message: `Paid fallback succeeded for ${backend}/${requestModel}`,
-        data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, responseLength: result.text?.length ?? 0 },
-      });
-      // t/3110 (t/3274): the record() above is FR-ring only — never reaches stdout/Log Analytics, so
-      // DevOps's overflow-cost alert (#1733) that keys on "Paid fallback succeeded" could never fire.
-      // Emit the same marker to Pino/stdout too (record() kept for forensics). Pattern: log.api.warn @659.
-      log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid' }, `Paid fallback succeeded for ${backend}/${requestModel}`);
+      recordPaidFallbackSuccess(result, backend, requestModel, t0);
       return result;
     } catch (fallbackErr) {
       getGlobalRecorder()?.record({
@@ -388,6 +367,41 @@ export async function generateWithPaidFallback(
   }
 }
 
+/** A paid-fallback reservation that the cap allowed (reservePaidFallback with `proceed: true`). */
+type PaidReservation = Extract<Awaited<ReturnType<typeof reservePaidFallback>>, { proceed: true }>;
+
+/** generateWithPaidFallback, before the paid call: reserve against the day's paid-fallback cap (over it, the original 429 `genErr` stands), record the fallback at WARN, and throttle. Returns the reservation to settle. */
+async function beginPaidFallback(prompt: string, genErr: unknown, backend: AIBackend, requestModel: string): Promise<PaidReservation> {
+  // t/811: the paid retry is reserved against the day's paid-fallback token cap first; over it, the original 429 stands.
+  const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
+  if (!paidReservation.proceed) throw genErr;
+  // e/134 #6: a fallback path must record at WARN, not info (Fallback-Path Logging rule,
+  // docs/error-handling.md) — at info it's below the default filter and the free-pool-exhausted
+  // → paid-key degradation goes unseen. The search path (generateWithSearch) already does this.
+  getGlobalRecorder()?.record({
+    type: 'ai.fallback', component: 'ai-generate', level: 'warn',
+    message: 'Free-tier keys exhausted — waiting 3s before paid fallback',
+    data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, freeKeyCount: proxyTiers.freeTierKeyCount() },
+  });
+  // Throttle: caps paid-key throughput (~20/min) and gives free keys time to exit
+  // cooldown so the next request reverts to the free pool.
+  await new Promise(r => setTimeout(r, 3000));
+  return paidReservation;
+}
+
+/** generateWithPaidFallback, after a successful paid call: the FR-ring record and the stdout marker DevOps's overflow-cost alert keys on. */
+function recordPaidFallbackSuccess(result: Awaited<ReturnType<typeof ai.generateText>>, backend: AIBackend, requestModel: string, t0: number): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-generate', level: 'info', duration_ms: Date.now() - t0,
+    message: `Paid fallback succeeded for ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, responseLength: result.text?.length ?? 0 },
+  });
+  // t/3110 (t/3274): the record() above is FR-ring only — never reaches stdout/Log Analytics, so
+  // DevOps's overflow-cost alert (#1733) that keys on "Paid fallback succeeded" could never fire.
+  // Emit the same marker to Pino/stdout too (record() kept for forensics). Pattern: log.api.warn @659.
+  log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid' }, `Paid fallback succeeded for ${backend}/${requestModel}`);
+}
+
 /** t/1132: surface the crossed daily-budget milestone (50/80/95) via response headers
  *  so the renderer can show a dismissable quota banner. No-op without token usage. */
 function applyTokenBudgetHeaders(res: http.ServerResponse, result: Awaited<ReturnType<typeof ai.generateText>>, limitKey: string, tier: ResolvedTier): void {
@@ -396,6 +410,28 @@ function applyTokenBudgetHeaders(res: http.ServerResponse, result: Awaited<Retur
   if (milestone != null) {
     res.setHeader('X-Token-Budget-Warning', String(milestone));
     res.setHeader('X-Token-Budget-Resets', rateLimiter.nextDailyResetUtc());
+  }
+}
+
+/** The success record of generateWithSearch and of its paid retry: the FR-ring record, plus the stdout marker on the paid branch only. */
+function recordSearchSuccess(result: Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>, backend: AIBackend, requestModel: string, t0: number, fallback?: 'paid'): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-generate', level: 'info',
+    duration_ms: Date.now() - t0,
+    // t/3110: paid-success carries the shared "Paid fallback succeeded" marker DevOps's
+    // overflow-cost alert (#1733) keys on — the same token the non-search
+    // generateWithPaidFallback path emits — so the alert also counts debate-search overflow.
+    // Marker is on the SUCCESS record only (billed overflow), never the attempt/failure logs.
+    message: fallback === 'paid'
+      ? `Paid fallback succeeded (search) ${backend}/${requestModel}`
+      : `generate+search success ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, search: true, ...(fallback ? { fallback } : {}) },
+  });
+  // t/3110 (t/3274): the record() above is FR-ring only. On the PAID branch (billed overflow), also emit
+  // the "Paid fallback succeeded" marker to Pino/stdout so DevOps's overflow-cost alert (#1733) can fire —
+  // it can't see the FR ring. Paid branch only (never the non-fallback success), matching the record().
+  if (fallback === 'paid') {
+    log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid', search: true }, `Paid fallback succeeded (search) ${backend}/${requestModel}`);
   }
 }
 
@@ -413,49 +449,18 @@ export async function generateWithSearch(
 ): Promise<Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>> {
   const { isFree, backend, requestModel, t0 } = ctx;
   const overrides = effectiveModel ? { model: effectiveModel } : undefined;
-  const recordSuccess = (result: Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>, fallback?: 'paid') => {
-    getGlobalRecorder()?.record({
-      type: 'ai.response', component: 'ai-generate', level: 'info',
-      duration_ms: Date.now() - t0,
-      // t/3110: paid-success carries the shared "Paid fallback succeeded" marker DevOps's
-      // overflow-cost alert (#1733) keys on — the same token the non-search
-      // generateWithPaidFallback path emits — so the alert also counts debate-search overflow.
-      // Marker is on the SUCCESS record only (billed overflow), never the attempt/failure logs.
-      message: fallback === 'paid'
-        ? `Paid fallback succeeded (search) ${backend}/${requestModel}`
-        : `generate+search success ${backend}/${requestModel}`,
-      data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, search: true, ...(fallback ? { fallback } : {}) },
-    });
-    // t/3110 (t/3274): the record() above is FR-ring only. On the PAID branch (billed overflow), also emit
-    // the "Paid fallback succeeded" marker to Pino/stdout so DevOps's overflow-cost alert (#1733) can fire —
-    // it can't see the FR ring. Paid branch only (never the non-fallback success), matching the record().
-    if (fallback === 'paid') {
-      log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid', search: true }, `Paid fallback succeeded (search) ${backend}/${requestModel}`);
-    }
-  };
   try {
     const result = await ai.generateTextWithSearchByUsage('server.search', { prompt }, overrides, explicitKey);
-    recordSuccess(result);
+    recordSearchSuccess(result, backend, requestModel, t0);
     return result;
   } catch (searchErr) {
     const paidKey = (ai.is429Error(searchErr) && isFree) ? await getPaidGeminiFallbackKey() : null;
     if (!paidKey) throw searchErr; // non-free, non-429, or no paid key → outer catch maps to 429
-    // t/811: same cap on the search path's paid retry.
-    const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
-    if (!paidReservation.proceed) throw searchErr;
-    // t/3175 (TL GV): WARN, not info — free-pool exhaustion is the second-front signal we
-    // want visible (Fallback-Path Logging rule, docs/error-handling.md); at info it's below
-    // the detectable threshold. Records THAT the paid fallback fired and WHY (free 429).
-    getGlobalRecorder()?.record({
-      type: 'ai.fallback', component: 'ai-generate', level: 'warn',
-      message: 'Free-tier search keys exhausted (429) — falling back to paid key after 3s throttle',
-      data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, search: true, freeKeyCount: proxyTiers.freeTierKeyCount() },
-    });
-    await new Promise(r => setTimeout(r, 3000));
+    const paidReservation = await beginSearchPaidFallback(prompt, searchErr, backend, requestModel);
     try {
       const result = await ai.generateTextWithSearchByUsage('server.search:paid-fallback', { prompt }, overrides, paidKey);
       await settleDailyTokens(paidReservation.hold, (result as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(Buffer.byteLength(prompt, 'utf8'), (result as { text?: string }).text));
-      recordSuccess(result, 'paid');
+      recordSearchSuccess(result, backend, requestModel, t0, 'paid');
       return result;
     } catch (fallbackErr) {
       getGlobalRecorder()?.record({
@@ -468,6 +473,23 @@ export async function generateWithSearch(
       throw searchErr; // both exhausted → outer catch maps to a client 429
     }
   }
+}
+
+/** generateWithSearch, before the paid call: reserve against the day's paid-fallback cap (over it, the original 429 `searchErr` stands), record the fallback at WARN, and throttle. Returns the reservation to settle. */
+async function beginSearchPaidFallback(prompt: string, searchErr: unknown, backend: AIBackend, requestModel: string): Promise<PaidReservation> {
+  // t/811: same cap on the search path's paid retry.
+  const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
+  if (!paidReservation.proceed) throw searchErr;
+  // t/3175 (TL GV): WARN, not info — free-pool exhaustion is the second-front signal we
+  // want visible (Fallback-Path Logging rule, docs/error-handling.md); at info it's below
+  // the detectable threshold. Records THAT the paid fallback fired and WHY (free 429).
+  getGlobalRecorder()?.record({
+    type: 'ai.fallback', component: 'ai-generate', level: 'warn',
+    message: 'Free-tier search keys exhausted (429) — falling back to paid key after 3s throttle',
+    data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, search: true, freeKeyCount: proxyTiers.freeTierKeyCount() },
+  });
+  await new Promise(r => setTimeout(r, 3000));
+  return paidReservation;
 }
 
 /** t/997: Gemini surfaces a too-long context window as RESOURCE_EXHAUSTED — a 400-class
