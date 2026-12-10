@@ -9,6 +9,7 @@ import { executeGapInjection } from '../slices/debatePhaseSlice';
 import { debateGenerateText } from '../shared/rateLimitRetry';
 import { midDebateGapPrompt } from '../../../prompts/debate';
 import { resetGapInjectionCount, _gapInjectionCount } from '../shared/diagnostics';
+import { formatRecentTranscript } from '@lib/debate/helpers';
 
 const mockRecords: Array<Record<string, unknown>> = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: Record<string, unknown>) => { mockRecords.push(e); } }) }));
@@ -16,9 +17,10 @@ vi.mock('../shared/rateLimitRetry', () => ({ debateGenerateText: vi.fn() }));
 vi.mock('../shared/modelConfig', () => ({ getConfiguredModel: () => 'gap-model', getSpeakerModel: () => 'speaker-model' }));
 vi.mock('../shared/taxonomyContext', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, getTaxonomyContext: (pov: string) => ({ povNodes: [{ id: `${pov}-n1`, label: `${pov} label`, category: pov === 'skeptic' ? undefined : 'Beliefs', description: 'd' }] }) };
+  return { ...actual, getTaxonomyContext: (pov: string) => ({ povNodes: Array.from({ length: nodesPerPov }, (_, i) => ({ id: `${pov}-n${i + 1}`, label: `${pov} label`, category: pov === 'skeptic' ? undefined : 'Beliefs', description: 'd' })) }) };
 });
 
+let nodesPerPov = 1;
 const gapArg = (n: number) => ({ gap_type: `type${n}`, argument: `arg${n}`, why_missing: `why${n}` });
 const reply = (args: unknown) => ({ text: JSON.stringify({ gap_arguments: args }) });
 
@@ -37,7 +39,7 @@ function setup(over: { fresh?: boolean; existing?: unknown[] } = {}) {
 }
 
 describe('executeGapInjection characterization (t/1574)', () => {
-  beforeEach(() => { vi.clearAllMocks(); mockRecords.length = 0; resetGapInjectionCount(); });
+  beforeEach(() => { vi.clearAllMocks(); nodesPerPov = 1; mockRecords.length = 0; resetGapInjectionCount(); });
 
   it('no gap arguments: no entry, no count, no state change', async () => {
     vi.mocked(debateGenerateText).mockResolvedValue(reply([]) as never);
@@ -167,5 +169,14 @@ describe('executeGapInjection characterization (t/1574)', () => {
     const other = makeSession({ id: 'other-id' } as never);
     await executeGapInjection(s.debate, 'scheduled', undefined, 2, s.get, s.set as never, s.addEntry as never, other);
     expect(mockRecords[0].debate_id).toBe('other-id');
+  });
+
+  it('the transcript window is the last 20 entries and the summary list is capped at 80 lines', async () => {
+    vi.mocked(debateGenerateText).mockResolvedValue(reply([]) as never);
+    nodesPerPov = 40;
+    const s = setup();
+    await executeGapInjection(s.debate, 'scheduled', undefined, 2, s.get, s.set as never, s.addEntry as never, s.debate);
+    expect(vi.mocked(formatRecentTranscript).mock.calls[0][1]).toBe(20);
+    expect((vi.mocked(midDebateGapPrompt).mock.calls[0][2] as string).split(String.fromCharCode(10))).toHaveLength(80);
   });
 });
