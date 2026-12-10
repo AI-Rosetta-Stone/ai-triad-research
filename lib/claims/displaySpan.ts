@@ -50,10 +50,13 @@ function afterTerminal(text: string, i: number): number {
   return k > j && (k >= text.length || isSpace(text[k]) || CLOSERS.has(text[k])) ? k : j;
 }
 
-/** The word (letters, dots) ending just before the '.' at `i`, lowercased. */
+/** How far back `wordBefore` looks: the longest listed abbreviation is 6 characters, so a longer run cannot be one and is not walked (Security p/232#58: a hostile 'a.a.a...' text would otherwise cost O(n^2)). */
+const WORD_LOOKBACK = 12;
+
+/** The word (letters, dots) ending just before the '.' at `i`, lowercased; at most WORD_LOOKBACK characters (the last ones of a longer run). */
 function wordBefore(text: string, i: number): string {
   let s = i;
-  while (s > 0 && /[\p{L}.]/u.test(text[s - 1])) s--;
+  while (s > 0 && i - s < WORD_LOOKBACK && /[\p{L}.]/u.test(text[s - 1])) s--;
   return text.slice(s, i).toLowerCase();
 }
 

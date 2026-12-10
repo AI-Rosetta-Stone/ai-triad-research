@@ -108,6 +108,18 @@ describe('displayEndOf (t/1778, TL ruling t/1598#4)', () => {
     expect(display('The paper cited Dr. Jones in 2020. Then.', 'The paper cited Dr.')).toBe('The paper cited Dr. Jones in 2020.');
   });
 
+  it('a hostile run of letters and dots is scanned in linear time and is not taken for an abbreviation (Security p/232#58)', () => {
+    const hostile = `start ${'a.'.repeat(60000)}b done. Next sentence.`;
+    const t0 = Date.now();
+    const end = displayEndOf(hostile, 0, 5);
+    expect(Date.now() - t0).toBeLessThan(2000); // it was quadratic before the look-back limit: tens of seconds
+    expect(end).toBeGreaterThanOrEqual(5);
+    expect(end).toBeLessThanOrEqual(hostile.length);
+    const longWord = `Intro ${'x'.repeat(40)}e.g. Then it goes on to the end. Next.`;
+    // a 40-letter run before "e.g." is one long word, not the abbreviation, so its period ends the sentence (as it did before the look-back limit)
+    expect(longWord.slice(0, displayEndOf(longWord, 0, 5))).toBe(`Intro ${'x'.repeat(40)}e.g.`);
+  });
+
   it('a terminal right at the stored end (the period is the next character) is included', () => {
     const text = 'The agency issued the rule. Then more.';
     const start = 0;
