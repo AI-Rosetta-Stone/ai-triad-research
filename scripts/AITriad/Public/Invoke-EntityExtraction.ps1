@@ -292,6 +292,10 @@ function Invoke-EntityExtraction {
 
     $FailCount = @($Failed).Count
     $InvalidCount = @($Invalid).Count
+    $NotInQuoteCount = @(@($Invalid) | Where-Object { $_ -like '*name and aliases do not occur in the quote' }).Count
+    $SingleTokenCount = @(@($Invalid) | Where-Object { $_ -like '*single-token person name' }).Count
+    if ($SingleTokenCount -gt 0) { Write-Warning "Invoke-EntityExtraction: $SingleTokenCount person proposal(s) rejected because the name is a single token, a bare surname (t/1718); see InvalidItems." }
+    if ($NotInQuoteCount -gt 0) { Write-Warning "Invoke-EntityExtraction: $NotInQuoteCount proposal(s) rejected because neither the name nor an alias occurs in the proposal's own quote (t/1718); see InvalidItems." }
     $MintedCount = @($State.MintCandidates).Count
     $LinkedCount = @($State.LinkedDispositions).Count
     $PossibleDupCount = @($PossibleDuplicateRows).Count

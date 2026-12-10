@@ -57,7 +57,7 @@ BeforeAll {
             Mock Get-DataRoot ({ $P.Root }.GetNewClosure())
             Mock Assert-DataWriteAllowed { }
             Mock Invoke-AIByUsage ({
-                [PSCustomObject]@{ Model = 'stub'; Text = '{"proposals":[{"name":"' + $Proposal + '","entity_type":"artifact","aliases":[],"quote":"q","confidence":0.9}],"org_mentions":[]}' }
+                [PSCustomObject]@{ Model = 'stub'; Text = '{"proposals":[{"name":"' + $Proposal + '","entity_type":"artifact","aliases":[],"quote":"' + $Proposal + ' appears","confidence":0.9}],"org_mentions":[]}' }
             }.GetNewClosure())
             # No closure here: a GetNewClosure() mock body cannot see the mocked call's bound $Ids.
             $script:T4075Probe = $ProbeVec
