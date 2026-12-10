@@ -49,7 +49,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | Cmdlet | Use when |
 |--------|----------|
 | `Get-Entity` | Resolve an entity record (ent-*) from entities.json; follows merge tombstones to the canonical record and stamps `redirected_from` (t/1804) |
-| `Import-Entity` | Curation write: upsert 1-20 proposed/approved/deprecated entity records with a never-reused ent-NNN allocator; person records need a human description to approve (t/1804) |
+| `Import-Entity` | Curation write: upsert 1-20 proposed/approved/deprecated entity records with a never-reused ent-NNN allocator; person records need a human description to approve (t/1804); `-ExternalRef @{label;url}` adds links to the one proposal and every `external_refs` it writes is validated like lib/entities/externalRefs.ts (t/1696) |
 | `Update-EntityEmbeddings` | Backfill/refresh entity_embeddings.json to the v2 multi-vector shape ({name_vector, description_vector?}) for all approved entities; idempotent via per-entity `_src_hash` (skips unchanged), batches all re-embeds into one call, `-Force` re-embeds all, `-WhatIf` previews. Use when populating vectors after approvals or a model swap (t/3121) |
 | `Invoke-EntityExtraction` | Phase 1 entity extraction from source_evidence_index.json facts; resolves against existing entities/orgs/taxonomy/dictionary/policy before minting only the unmatched remainder (t/1806). Existing-entity name similarity is advisory only and never links (t/4075) |
 | `Get-EntityExtractionCandidates` | Review the advisory existing-entity candidates `Invoke-EntityExtraction` recorded (similarity, rank, `VersionSibling`); confirm a real duplicate with `Import-Entity` `merged_into`. `VersionSibling = $false` is not "safe to merge" (t/4075) |
