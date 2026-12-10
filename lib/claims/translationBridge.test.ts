@@ -190,9 +190,19 @@ describe('translation bridge: op locate (t/1468, PowerShell p/95#61)', () => {
     expect((await ask(b, { id: 'd', op: 'locate', text: '' })).occurrences).toEqual([]);
   });
 
-  it("flags a text whose lowercase changes length ('İ' lowercases to two units), and refuses a bad request", async () => {
+  it("a text with U+0130 ('İ' lowercases to two units in JavaScript) is located with the original offsets and is NOT flagged, because the locator lowers per code point (t/1763, PowerShell p/95#104)", async () => {
     const b = bridgeOver(fixtureWithStatus(), null);
-    expect((await ask(b, { id: 'e', op: 'locate', text: 'İ risk' })).lowercase_length_changed).toBe(true);
+    const text = `${'İ '.repeat(20)}and the risk, then Risk.`;
+    expect(text.toLowerCase().length).not.toBe(text.length); // the premise: whole-text toLowerCase changes the length here
+    const r = await ask(b, { id: 'e', op: 'locate', text });
+    expect(r.lowercase_length_changed).toBe(false);
+    expect(r.occurrences.map((o: { quote: string }) => o.quote)).toEqual(['risk', 'Risk']);
+    for (const o of r.occurrences) expect(text.substring(o.start, o.end)).toBe(o.quote);
+    expect(r.occurrences[0].start).toBe(text.indexOf('risk'));
+  });
+
+  it('refuses a bad request', async () => {
+    const b = bridgeOver(fixtureWithStatus(), null);
     expect(await ask(b, { id: 'f', op: 'locate' })).toMatchObject({ error: { code: 'invalid_request' } });
     expect(await ask(b, { id: 'g', op: 'locate', text: 'x', context_chars: -1 })).toMatchObject({ error: { code: 'invalid_request' } });
     expect(await ask(b, { id: 'h', op: 'locate', text: 'x', context_chars: 'many' })).toMatchObject({ error: { code: 'invalid_request' } });

@@ -48,6 +48,7 @@ import { ActionableError } from '../debate/errors.js';
 import { createLoader, type DictionaryLoader } from '../dictionary/loader.js';
 import type { SenseEmbeddingEntry } from '../dictionary/types.js';
 import { resolveWithEnsemble } from './ensemble.js';
+import { lowerSameLength } from '../entities/lowerSameLength.js';
 import { locateOccurrences } from './locator.js';
 import { buildFallbackPrompt, FALLBACK_PROMPT_PATH, fallbackPromptSha256 } from './llmFallback.js';
 import { campDefaultSense, DEFAULT_ENSEMBLE, DEFAULT_ROUTING, resolveOccurrence, resolverVersion, type Occurrence } from './validationScore.js';
@@ -98,7 +99,11 @@ export function createTranslationBridge(deps: TranslationBridgeDeps): { handler:
     const found = locateOccurrences(text, deps.loader.listColloquial(), contextChars);
     return {
       ...base,
-      lowercase_length_changed: text.toLowerCase().length !== text.length,
+      // t/1763: the locator lowers per code point (lowerSameLength), which keeps the length, so this is false for every text and
+      // PowerShell's guard (ClaimVocabularyPass) no longer refuses a document with a U+0130. Kept as a safety net: if the locator's
+      // lowering ever changed the length again, offsets would shift and this flag would say so. (Whole-text toLowerCase() would be true
+      // for one U+0130 and is NOT what the locator uses.)
+      lowercase_length_changed: lowerSameLength(text).length !== text.length,
       occurrences: found.map((o) => ({ term: o.colloquial_term, start: o.offset, end: o.offset + o.length, quote: text.substring(o.offset, o.offset + o.length), context_before: o.context_before, context_after: o.context_after })),
     };
   };
