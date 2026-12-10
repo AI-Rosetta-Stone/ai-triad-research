@@ -70,6 +70,11 @@ export interface EntryDetailRouterProps {
   searchQuery: string;
   perTurnUtilities: UtilitySnapshot[];
   nodeLabels: Map<string, string>;
+  /** Where the detail renders (t/1849). The workspace has no overview tab to switch to, so it drops the Prompt Diff jump. */
+  host?: 'window' | 'workspace';
+  /** Tabs left out (hosted: the Engine-class ones). One line says they are in the desktop app. */
+  hiddenEntryTabs?: readonly EntryTab[];
+  hiddenTabsNote?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -89,6 +94,9 @@ export function EntryDetailRouter(props: EntryDetailRouterProps) {
       {proxiedModeratorTrace && <ProxiedModeratorTrace trace={proxiedModeratorTrace} />}
 
       {/* ── Tabbed view ── */}
+      {props.hiddenEntryTabs && props.hiddenEntryTabs.length > 0 && props.hiddenTabsNote && (
+        <p className="edr-hidden-tabs-note" role="note">{props.hiddenTabsNote}</p>
+      )}
       <div className="edr-tabbed-view">
         <EntryTabBar p={props} m={model} />
         <EntryTabContent p={props} m={model} />

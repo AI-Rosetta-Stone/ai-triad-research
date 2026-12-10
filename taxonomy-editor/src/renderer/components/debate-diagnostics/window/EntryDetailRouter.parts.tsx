@@ -96,7 +96,7 @@ export function EntryHeader({ p, m }: PartProps) {
   const { entry, diag, meta, proxiedModeratorTrace, entryIdx, debate, setSelectedEntry, setLocalOverride, setOverviewTab } = p;
   const { stmtId, totalEntries, pipelineError } = m;
   // t/1323: say WHY there are no diagnostics (the server removes them from anonymous saves and community copies).
-  const noDiag = useNoDiagnosticsReason(debate, !diag && !proxiedModeratorTrace && entry.type !== 'intervention');
+  const noDiag = useNoDiagnosticsReason(debate, !diag && !proxiedModeratorTrace && entry.type !== 'intervention' && !p.hiddenEntryTabs?.length);
   const goToIdx = (i: number) => {
     if (i < 0 || i >= totalEntries) return;
     setSelectedEntry(debate.transcript[i].id);
@@ -163,7 +163,7 @@ export function EntryHeader({ p, m }: PartProps) {
       <span className="edr-counter">
         {entryIdx + 1} / {totalEntries}
       </span>
-      {diag?.stage_diagnostics?.some(s => s.prompt) && debate && (
+      {p.host !== 'workspace' && diag?.stage_diagnostics?.some(s => s.prompt) && debate && (
         <button
           onClick={() => { setSelectedEntry(entry.id); setOverviewTab('prompt-diff'); setLocalOverride(true); }}
           title="View Prompt Diff for this entry"
@@ -266,7 +266,9 @@ export function ProxiedModeratorTrace({ trace }: { trace: Record<string, unknown
 
 export function EntryTabBar({ p, m }: PartProps) {
   const { setEntryTab } = p;
-  const { tabs, activeTab, active, pipelineError } = m;
+  const { activeTab, active, pipelineError } = m;
+  const hidden = p.hiddenEntryTabs;
+  const tabs = hidden && hidden.length > 0 ? m.tabs.filter(t => !hidden.includes(t.id)) : m.tabs;
   const tabEnabled = isTabEnabled;
   const handleCopy = () => { if (active.copy) navigator.clipboard?.writeText(active.copy).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-entry-detail', level: 'warn', message: 'Clipboard write failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); }); };
 

@@ -9,3 +9,5 @@ export {
 export type {
   DiagnosticsGroup, DiagnosticsSectionId, DiagnosticsSectionDef, DiagnosticsSectionHostProps, VisibleDiagnosticsSection,
 } from './diagnosticsRegistry';
+export { EntryDetail, entryLabel, isEntryTab, HOSTED_ENTRY_ENGINE_TABS, ENGINE_DETAILS_NOTE } from './entryDetail';
+export type { EntryDetailHostProps } from './entryDetail';

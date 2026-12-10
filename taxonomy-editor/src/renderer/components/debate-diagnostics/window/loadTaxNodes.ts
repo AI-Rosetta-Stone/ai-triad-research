@@ -3,6 +3,7 @@
 
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { TaxRefEdge } from '../../taxonomy/TaxonomyRefDetail';
 
 // --- Taxonomy data loading (extracted from loadTaxonomyData for complexity) ---
 export async function loadTaxNodesData(
@@ -35,6 +36,44 @@ export async function loadTaxNodesData(
     getGlobalRecorder()?.record({
       type: 'system.error', component: 'diagnostics-window', level: 'warn',
       message: 'Failed to load taxonomy files for node lookup',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return null;
+  }
+}
+
+export async function loadPolicyData(
+  signal: { cancelled: boolean },
+): Promise<Map<string, { id: string; action: string; source_povs: string[]; member_count: number }> | null> {
+  try {
+    const registryRaw = await api.loadPolicyRegistry() as { policies?: { id: string; action: string; source_povs: string[]; member_count: number }[] } | null;
+    const policies = registryRaw?.policies;
+    if (!signal.cancelled && Array.isArray(policies)) {
+      const pm = new Map<string, { id: string; action: string; source_povs: string[]; member_count: number }>();
+      for (const p of policies) pm.set(p.id, p);
+      return pm;
+    }
+    return null;
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'diagnostics-window', level: 'warn',
+      message: 'Failed to load policy registry',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    return null;
+  }
+}
+
+export async function loadEdgesData(signal: { cancelled: boolean }): Promise<TaxRefEdge[] | null> {
+  try {
+    const raw = await api.loadEdges() as { edges?: TaxRefEdge[] } | null;
+    if (signal.cancelled) return null;
+    if (raw && Array.isArray(raw.edges)) return raw.edges;
+    return null;
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'diagnostics-window', level: 'warn',
+      message: 'Failed to load edges data',
       error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
     });
     return null;

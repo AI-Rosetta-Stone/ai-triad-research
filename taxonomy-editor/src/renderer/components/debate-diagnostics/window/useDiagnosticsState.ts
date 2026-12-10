@@ -11,8 +11,9 @@ import type { NavigateCommand } from '../chat';
 import type { TaxRefEdge } from '../../taxonomy/TaxonomyRefDetail';
 import { countMatches } from './helpers';
 import type { OverviewTab, EntryTab, UtilitySnapshot } from './types';
-import { loadTaxNodesData } from './loadTaxNodes';
+import { loadTaxNodesData, loadPolicyData, loadEdgesData } from './loadTaxNodes';
 import { computePerTurnUtilities } from './perTurnUtilities';
+import { deriveProxiedModeratorTrace } from './entryDerivations';
 import { isDiagnosticsSectionVisible, visibleDiagnosticsSections } from '../diagnosticsRegistry';
 import { parseHashParams } from '../../../lib/parseHash';
 import { usePopoutTheme } from '../../../hooks/usePopoutTheme';
@@ -34,44 +35,6 @@ function countMatchesInValue(value: unknown, term: string): number {
 
 type TranscriptEntry = DebateSession['transcript'][number];
 type ArgumentNetwork = NonNullable<DebateSession['argument_network']>;
-
-async function loadPolicyData(
-  signal: { cancelled: boolean },
-): Promise<Map<string, { id: string; action: string; source_povs: string[]; member_count: number }> | null> {
-  try {
-    const registryRaw = await api.loadPolicyRegistry() as { policies?: { id: string; action: string; source_povs: string[]; member_count: number }[] } | null;
-    const policies = registryRaw?.policies;
-    if (!signal.cancelled && Array.isArray(policies)) {
-      const pm = new Map<string, { id: string; action: string; source_povs: string[]; member_count: number }>();
-      for (const p of policies) pm.set(p.id, p);
-      return pm;
-    }
-    return null;
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'diagnostics-window', level: 'warn',
-      message: 'Failed to load policy registry',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    return null;
-  }
-}
-
-async function loadEdgesData(signal: { cancelled: boolean }): Promise<TaxRefEdge[] | null> {
-  try {
-    const raw = await api.loadEdges() as { edges?: TaxRefEdge[] } | null;
-    if (signal.cancelled) return null;
-    if (raw && Array.isArray(raw.edges)) return raw.edges;
-    return null;
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'diagnostics-window', level: 'warn',
-      message: 'Failed to load edges data',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    return null;
-  }
-}
 
 // --- Deep-link application (extracted from the deep-link effect for complexity) ---
 interface DeepLinkSetters {
@@ -504,19 +467,7 @@ export function useDiagnosticsState(initialData?: Record<string, unknown>) {
     return map;
   }, [taxNodeMap]);
 
-  const proxiedModeratorTrace = useMemo(() => {
-    if (!entry || entry.speaker !== 'system' || meta?.moderator_trace) return null;
-    if (!debate?.transcript) return null;
-    const idx = debate.transcript.findIndex(e => e.id === entry.id);
-    if (idx < 0) return null;
-    for (let i = idx + 1; i < debate.transcript.length; i++) {
-      const next = debate.transcript[i];
-      const nextMeta = next.metadata as Record<string, unknown> | undefined;
-      if (nextMeta?.moderator_trace) return nextMeta.moderator_trace as Record<string, unknown>;
-      if (next.type === 'statement' || next.type === 'opening') break;
-    }
-    return null;
-  }, [entry, debate?.transcript, meta]);
+  const proxiedModeratorTrace = useMemo(() => deriveProxiedModeratorTrace(entry, debate), [entry, debate?.transcript, meta]);
 
   const effectiveOverviewTab: OverviewTab = useMemo(() => {
     if (!debate) return overviewTab;
