@@ -92,6 +92,10 @@ describe('settleSentenceParts and settleSentence (t/1768): the card and the expo
     expect(settleSentence(row(['D4'], 'intentions', "a comparison of the plans' costs and risks"))).toBe("(D4) is a dispute about intentions which can be resolved via a comparison of the plans' costs and risks");
     expect(settleSentence(row(['D5'], 'definitions', 'clearer terms'))).toBe('(D5) is a dispute about definitions which can be resolved via clearer terms');
   });
+  it('names every id of a long row in order, separated by a comma and a space', () => {
+    expect(settleSentence(row(['D1', 'D2', 'D3']))).toBe('(D1, D2, D3) are disputes about beliefs which can be resolved via new evidence');
+    expect(settleSentence(row(['D1', 'D2', 'D3', 'D4', 'D5'], 'desires', 'a judgment call'))).toBe('(D1, D2, D3, D4, D5) are disputes about desires which can be resolved via a judgment call');
+  });
   it('is built from the same rows buildSynthesisView returns', () => {
     const v = view([dis('a', { bdi_layer: 'belief' }), dis('b', { bdi_layer: 'belief' }), dis('c', { bdi_layer: 'desire' })]);
     expect(v.bottomLine.settleByLayer.map(r => settleSentence(r))).toEqual([
