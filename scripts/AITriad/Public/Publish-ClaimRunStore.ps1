@@ -173,6 +173,7 @@ function Publish-ClaimRunStore {
             }
             $to = Join-Path $dest $relInDoc
             $bytes = if ($synthetic.ContainsKey($relInDoc)) { $synthetic[$relInDoc] } else { [System.IO.File]::ReadAllBytes($f.FullName) }
+            if ($null -eq $bytes) { $bytes = [byte[]]::new(0) }   # an empty file's ReadAllBytes unrolls to $null through the if-expression; ComputeHash($null) is an ambiguous overload and WriteAllBytes($null) throws (211 files of the r5 store are empty)
             # E6 perspective_stance is raw-store only (TL p/37#836): the published doc_analysis row has no perspective_stance
             if ($relInDoc -match '(^|/)enrich/doc_analysis\.[0-9a-f]+\.jsonl$') {
                 $rows = foreach ($ln in @([System.Text.Encoding]::UTF8.GetString($bytes) -split "`n" | Where-Object { $_.Trim() })) {

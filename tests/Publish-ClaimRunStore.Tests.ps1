@@ -274,6 +274,23 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             $r.FileSha256[$rel] | Should -Be ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($disk)).Replace('-', '').ToLower())
             (Get-Content -Raw $rec | ConvertFrom-Json).file_sha256.PSObject.Properties.Name | Should -Contain $rel
         }
+        It 'an EMPTY file gets the sha256 of the empty input, in the freeze targets and in archived.json, and raises no error (211 files of the r5 store are empty)' {
+            $empty = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+            script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/entities.abc123def456.jsonl') ''
+            script:Put (Join-Path $script:Store 'doc-a/runs/r2/dropped.jsonl') ''
+            $out = @(script:Run ($script:Ig + @{ Apply = $true }) 2>&1)
+            $errs = @($out | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] })
+            $errs.Count | Should -Be 0 -Because "no error is raised: $($errs | Out-String)"
+            $r = @($out | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })[-1]
+            $key ='claims/v2/doc-a/runs/r2/enrich/entities.abc123def456.jsonl'
+            $r.FileSha256[$key] | Should -Be $empty
+            @($r.FileSha256.Values | Where-Object { [string]::IsNullOrEmpty([string]$_) }).Count | Should -Be 0
+            (Get-Item (Join-Path $script:Data $key)).Length | Should -Be 0
+            $j = Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/archived.json') | ConvertFrom-Json
+            @($j.files | Where-Object { $_.path -eq 'dropped.jsonl' })[0].sha256 | Should -Be $empty
+            # a second publish sees the empty file as unchanged
+            @((script:Run ($script:Ig + @{ Apply = $true })).Targets).Count | Should -Be 0
+        }
         It 'a second publish rewrites nothing: archived.json is unchanged, so it is no target and no removal' {
             $null = script:Run ($script:Ig + @{ Apply = $true })
             $r = script:Run ($script:Ig + @{ Apply = $true })
