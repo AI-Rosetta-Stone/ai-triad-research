@@ -67,6 +67,22 @@ describe('a real run needs its ledger line and its cap', () => {
     await expect(runNodes(nodes, deps, { confirmSpend: true, ledgerRef: 't/1050#170', maxUsd: 0 })).rejects.toThrow(/spend cap/);
     expect(mapNode).not.toHaveBeenCalled();
   });
+  it.each([
+    ['a ticket without the comment number (the line must be a specific comment)', 't/1050'],
+    ['text around the reference', 'see t/1050#168 later'],
+    ['a prefix', 'xt/1050#168'],
+    ['a leading space', ' t/1050#168'],
+    ['a trailing newline', 't/1050#168\n'],
+    ['a non-numeric comment', 't/1050#abc'],
+  ])('refuses a ledger reference that is %s, before any call', async (_name, ledgerRef) => {
+    const { deps, mapNode } = makeDeps([0.01]);
+    await expect(runNodes(nodes, deps, { confirmSpend: true, ledgerRef, maxUsd: 1 })).rejects.toThrow(/ledger line/);
+    expect(mapNode).not.toHaveBeenCalled();
+  });
+  it('accepts t/<ticket>#<comment> exactly', async () => {
+    const { deps } = makeDeps([0.01]);
+    await expect(runNodes(nodes.slice(0, 1), deps, { confirmSpend: true, ledgerRef: 't/1050#168', maxUsd: 1 })).resolves.toMatchObject({ nodesDone: 1 });
+  });
   it('a dry run (no --confirm-spend) previews every node for free and maps none', async () => {
     const { deps, mapNode, previewNode } = makeDeps([0.01]);
     const s = await runNodes(nodes, deps, { confirmSpend: false });
@@ -113,6 +129,20 @@ describe('stop rules', () => {
     expect(s.stopped).toBe('cap');
     expect(s.nodesDone).toBe(3);
     expect(s.notRun).toEqual(['n4', 'n5']);
+  });
+  it('a cost EXACTLY at the cap stops the run: the next node is not started', async () => {
+    const { deps, mapNode } = makeDeps([0.25]);
+    const s = await runNodes(nodes, deps, { ...real, firstNodeMaxUsd: 1, maxUsd: 0.5 });
+    expect(mapNode).toHaveBeenCalledTimes(2); // 0.25, then 0.5 = the cap: stop before the third
+    expect(s.stopped).toBe('cap');
+    expect(s.totalCostUsd).toBe(0.5);
+    expect(s.notRun).toEqual(['n3', 'n4', 'n5']);
+  });
+  it('just under the cap goes on', async () => {
+    const { deps, mapNode } = makeDeps([0.2]);
+    const s = await runNodes(nodes.slice(0, 3), deps, { ...real, firstNodeMaxUsd: 1, maxUsd: 0.5 }); // 0.2, 0.4 (< 0.5, go on), 0.6
+    expect(mapNode).toHaveBeenCalledTimes(3);
+    expect(s.stopped).toBeNull(); // the last node ran and there is no next one to refuse
   });
   it('counts only what THIS run spent: a cost tracker that starts above zero does not eat the cap', async () => {
     let spent = 3;

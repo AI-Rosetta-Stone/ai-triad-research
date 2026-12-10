@@ -89,7 +89,7 @@ export function checkJudgeFamily(extractorModels: readonly string[], judgeModel:
 }
 
 function checkRealRun(opts: RunnerOptions): { maxUsd: number; firstNodeMaxUsd: number } {
-  if (!opts.ledgerRef || !/^t\/\d+(#\d+)?$/.test(opts.ledgerRef)) refuse('A real run needs the ledger line posted first and named with --ledger-ref (for example t/1050#168)', ['Post the ledger line on t/1050, then pass its reference']);
+  if (!opts.ledgerRef || !/^t\/\d+#\d+$/.test(opts.ledgerRef)) refuse('A real run needs the ledger line posted first and named with --ledger-ref (for example t/1050#168)', ['Post the ledger line on t/1050, then pass its reference']);
   if (!(typeof opts.maxUsd === 'number' && opts.maxUsd > 0)) refuse('A real run needs a spend cap: --max-usd <dollars>', ['Pass the cap the TL approved, for example --max-usd 1.00']);
   return { maxUsd: opts.maxUsd, firstNodeMaxUsd: opts.firstNodeMaxUsd ?? 0.05 };
 }

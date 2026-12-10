@@ -26,6 +26,12 @@ describe('parseArgs', () => {
     ['a zero cap', ['--node', 'a', '--max-usd', '0']],
     ['a cap that is not a number', ['--node', 'a', '--max-usd', 'lots']],
     ['a negative count', ['--select', '-3']],
+    ['an infinite cap (it would switch the cap off)', ['--node', 'a', '--max-usd', 'Infinity']],
+    ['an exponent that overflows to infinity', ['--node', 'a', '--max-usd', '1e999']],
+    ['NaN as the cap', ['--node', 'a', '--max-usd', 'NaN']],
+    ['an infinite first-node limit', ['--node', 'a', '--first-node-max-usd', 'Infinity']],
+    ['NaN as the first-node limit', ['--node', 'a', '--first-node-max-usd', 'NaN']],
+    ['an infinite node count', ['--select', 'Infinity']],
   ])('is refused: %s', (_name, argv) => {
     expect(() => parseArgs(argv)).toThrow(ActionableError);
   });

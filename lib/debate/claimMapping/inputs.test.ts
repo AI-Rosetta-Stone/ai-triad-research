@@ -25,6 +25,10 @@ describe('readExtractorModels', () => {
     doc('b', 'r1', [claim({ model_resolved: 'gemini-3.5-flash-lite' })]);
     expect(readExtractorModels(root, ['a', 'b'])).toEqual(['gemini-3.5-flash-lite', 'm-req', 'm-res']);
   });
+  it('an EMPTY model_resolved falls back to model_requested, and the ids come back sorted whatever order the claims list them in', () => {
+    doc('a', 'r1', [claim({ model_resolved: '', model_requested: 'z-requested' }), claim({ model_resolved: 'm-middle' }), claim({ model_resolved: 'a-first' })]);
+    expect(readExtractorModels(root, ['a'])).toEqual(['a-first', 'm-middle', 'z-requested']);
+  });
   it('skips a document with no current run, a missing claims file, blank and unreadable lines, and claims without provenance', () => {
     doc('nocurrent', null, [claim({ model_resolved: 'ghost' })]);
     doc('ok', 'r1', ['', 'not json', JSON.stringify({ claim_id: 'no provenance' }), claim({ model_resolved: '' }), claim({ model_resolved: 'm-1' })]);
