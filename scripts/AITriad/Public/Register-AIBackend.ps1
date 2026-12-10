@@ -16,7 +16,7 @@ function Register-AIBackend {
           ANTHROPIC_API_KEY  — Anthropic Claude
           GROQ_API_KEY       — Groq
           OPENAI_API_KEY     — OpenAI
-          OLLAMA_BASE_URL    — Ollama local server (default: http://localhost:11434)
+          OLLAMA_HOST        — Ollama server, local or remote (default: http://localhost:11434); the old name OLLAMA_BASE_URL is read once and migrated
           AI_MODEL           — Default model for all AI commands
 
         On save, values are written to ~/.aitriad-env (sourced from shell profile).
@@ -56,7 +56,8 @@ function Register-AIBackend {
         ANTHROPIC_API_KEY = ''
         GROQ_API_KEY      = ''
         OPENAI_API_KEY    = ''
-        OLLAMA_BASE_URL   = ''
+        OLLAMA_HOST       = ''
+        OLLAMA_BASE_URL   = ''   # legacy (t/1516): read once as a migration fallback, never written
         ZAI_API_KEY       = ''
         AI_MODEL          = ''
     }
@@ -78,9 +79,15 @@ function Register-AIBackend {
     }
 
     # Env vars override file
-    foreach ($Key in @('GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL', 'ZAI_API_KEY', 'AI_MODEL')) {
+    foreach ($Key in @('GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_HOST', 'OLLAMA_BASE_URL', 'ZAI_API_KEY', 'AI_MODEL')) {
         $EnvVal = [Environment]::GetEnvironmentVariable($Key)
         if (-not [string]::IsNullOrWhiteSpace($EnvVal)) { $Persisted[$Key] = $EnvVal }
+    }
+
+    # t/1516: ONE Ollama variable, OLLAMA_HOST (the one the PowerShell clients read). A value saved under the old name OLLAMA_BASE_URL, which nothing read, is taken over once, with a WARN.
+    if ([string]::IsNullOrWhiteSpace($Persisted['OLLAMA_HOST']) -and -not [string]::IsNullOrWhiteSpace($Persisted['OLLAMA_BASE_URL'])) {
+        $Persisted['OLLAMA_HOST'] = $Persisted['OLLAMA_BASE_URL']
+        Write-Warning "Register-AIBackend: OLLAMA_BASE_URL is no longer used; its value ($($Persisted['OLLAMA_HOST'])) is taken over as OLLAMA_HOST and is saved under that name from now on."
     }
 
     # ── Model list ────────────────────────────────────────────────────────────
@@ -112,7 +119,7 @@ function Register-AIBackend {
 
     # Masked-only — unmasked keys never leave the server process (t/2527)
     $InitialState = @{
-        ollama_url       = $Persisted['OLLAMA_BASE_URL']
+        ollama_url       = $Persisted['OLLAMA_HOST']
         ai_model         = $Persisted['AI_MODEL']
         gemini_masked    = Get-MaskedKey $Persisted['GEMINI_API_KEY']
         anthropic_masked = Get-MaskedKey $Persisted['ANTHROPIC_API_KEY']
@@ -343,7 +350,7 @@ function Register-AIBackend {
       <input id="ollama-url" type="text" placeholder="http://localhost:11434" autocomplete="off">
       <button class="btn-test" onclick="testKey('ollama')">Test</button>
     </div>
-    <div class="env-hint">OLLAMA_BASE_URL (leave blank for http://localhost:11434)</div>
+    <div class="env-hint">OLLAMA_HOST (leave blank for http://localhost:11434)</div>
     <div id="ollama-status" class="status"></div>
   </div>
   <div id="ollama-help" class="help-panel">
@@ -634,7 +641,7 @@ init();
                         if (-not (Test-BearerToken $Request)) { Send-Unauthorized $Response; break }
                         $Query   = $Request.Url.Query
                         if ($Query -match 'backend=(\w+)') { $Backend = $Matches[1] } else { $Backend = '' }
-                        $KeyMap  = @{ gemini = 'GEMINI_API_KEY'; anthropic = 'ANTHROPIC_API_KEY'; groq = 'GROQ_API_KEY'; openai = 'OPENAI_API_KEY'; ollama = 'OLLAMA_BASE_URL'; zai = 'ZAI_API_KEY' }
+                        $KeyMap  = @{ gemini = 'GEMINI_API_KEY'; anthropic = 'ANTHROPIC_API_KEY'; groq = 'GROQ_API_KEY'; openai = 'OPENAI_API_KEY'; ollama = 'OLLAMA_HOST'; zai = 'ZAI_API_KEY' }
                         $RealKey = ''
                         if ($KeyMap.ContainsKey($Backend)) {
                             $RealKey = $Persisted[$KeyMap[$Backend]]
@@ -657,7 +664,7 @@ init();
                         $TestKey     = $Body.key
                         # If no key provided (not dirty), use persisted
                         if ([string]::IsNullOrWhiteSpace($TestKey)) {
-                            $KeyMap  = @{ gemini = 'GEMINI_API_KEY'; anthropic = 'ANTHROPIC_API_KEY'; groq = 'GROQ_API_KEY'; openai = 'OPENAI_API_KEY'; ollama = 'OLLAMA_BASE_URL'; zai = 'ZAI_API_KEY' }
+                            $KeyMap  = @{ gemini = 'GEMINI_API_KEY'; anthropic = 'ANTHROPIC_API_KEY'; groq = 'GROQ_API_KEY'; openai = 'OPENAI_API_KEY'; ollama = 'OLLAMA_HOST'; zai = 'ZAI_API_KEY' }
                             if ($KeyMap.ContainsKey($TestBackend)) {
                                 $TestKey = $Persisted[$KeyMap[$TestBackend]]
                             }
@@ -776,7 +783,7 @@ init();
                                 anthropic_key = 'ANTHROPIC_API_KEY'
                                 groq_key      = 'GROQ_API_KEY'
                                 openai_key    = 'OPENAI_API_KEY'
-                                ollama_url    = 'OLLAMA_BASE_URL'
+                                ollama_url    = 'OLLAMA_HOST'
                                 zai_key       = 'ZAI_API_KEY'
                             }
 
@@ -819,7 +826,7 @@ init();
 
                             # bash/zsh section
                             $EnvLines.Add('# bash/zsh — source this file from ~/.bashrc or ~/.zshrc')
-                            foreach ($Key in @('GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL', 'ZAI_API_KEY', 'AI_MODEL')) {
+                            foreach ($Key in @('GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_HOST', 'ZAI_API_KEY', 'AI_MODEL')) {
                                 $Val = $Persisted[$Key]
                                 if (-not [string]::IsNullOrWhiteSpace($Val)) {
                                     $EnvLines.Add("export $Key=`"$Val`"")
@@ -829,7 +836,7 @@ init();
                             $EnvLines.Add('')
                             $EnvLines.Add('# PowerShell — dot-source this file from `$PROFILE')
                             $EnvLines.Add('# powershell_section_start')
-                            foreach ($Key in @('GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_BASE_URL', 'ZAI_API_KEY', 'AI_MODEL')) {
+                            foreach ($Key in @('GEMINI_API_KEY', 'ANTHROPIC_API_KEY', 'GROQ_API_KEY', 'OPENAI_API_KEY', 'OLLAMA_HOST', 'ZAI_API_KEY', 'AI_MODEL')) {
                                 $Val = $Persisted[$Key]
                                 if (-not [string]::IsNullOrWhiteSpace($Val)) {
                                     $EscapedVal = $Val -replace "'", "''"

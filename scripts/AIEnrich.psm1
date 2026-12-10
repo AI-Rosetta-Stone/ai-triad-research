@@ -715,6 +715,90 @@ function Get-AIRequestUri {
     $Uri.Replace('{model}', $ApiModelId)
 }
 
+# ── Live Ollama models (t/1516, HLD remote-ollama §2.1/§2.3/§2.4) ─────────────────────────────────────────
+# ONE setting, OLLAMA_HOST (the Register-AIBackend form writes it too). A server found there lists its models at /api/tags; a model it lists is usable as the overlay id
+# 'ollama:<8 hex host hash>:<name>' (the same id lib/ai-client/registry.ts dynamicModelId makes: FNV-1a of the normalized URL), whose backend is ollama and whose wire name is
+# <name>. Registry first: a static ai-models.json id always wins; an overlay id resolves ONLY when its host hash is the current server's and the server lists the name, else it
+# is unknown (fail closed). The list is cached per session (a failure is cached too, for 30 s) and a failure is silent: a completer must never hang or print.
+$script:OllamaLiveCache = @{}
+
+function Get-OllamaBaseUrl {
+    <#
+    .SYNOPSIS
+        The Ollama server URL: OLLAMA_HOST, else (a WARN once per session, migration) the old OLLAMA_BASE_URL, else http://localhost:11434. Normalised like
+        lib/ai-client/ollamaUrl.ts: http or https only, no credentials, no query or fragment, no trailing slash. Returns $null for an unusable value (silent).
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param()
+    $raw = $env:OLLAMA_HOST
+    if ([string]::IsNullOrWhiteSpace($raw) -and -not [string]::IsNullOrWhiteSpace($env:OLLAMA_BASE_URL)) {
+        if (-not $script:OllamaBaseUrlWarned) { Write-Warning 'OLLAMA_BASE_URL is no longer used; it is read here as OLLAMA_HOST this once. Set OLLAMA_HOST (Register-AIBackend writes it).'; $script:OllamaBaseUrlWarned = $true }
+        $raw = $env:OLLAMA_BASE_URL
+    }
+    if ([string]::IsNullOrWhiteSpace($raw)) { $raw = 'http://localhost:11434' }
+    $u = $null
+    if (-not [uri]::TryCreate($raw.Trim(), [System.UriKind]::Absolute, [ref]$u)) { return $null }
+    if ($u.Scheme -notin 'http', 'https' -or $u.UserInfo) { return $null }
+    $path = $u.AbsolutePath.TrimEnd('/')
+    "$($u.Scheme)://$($u.Authority)$path"
+}
+
+function Get-OllamaHostHash {
+    <# 8 hex characters: FNV-1a (32 bit) over the UTF-16 code units of the normalized URL, as lib/ai-client/ollamaUrl.ts ollamaHostHash. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$BaseUrl)
+    [uint64]$h = 2166136261
+    foreach ($c in $BaseUrl.ToCharArray()) { $h = (($h -bxor [uint64][int]$c) * 16777619) % 4294967296 }
+    $h.ToString('x8')
+}
+
+function Get-OllamaLiveModel {
+    <#
+    .SYNOPSIS
+        The models the Ollama server at OLLAMA_HOST lists at /api/tags, as { Name; Id; BaseUrl } (Id = the overlay id). Empty and silent when the server is unreachable.
+    .PARAMETER Refresh
+        Ignore the session cache.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject[]])]
+    param([switch]$Refresh)
+    $base = Get-OllamaBaseUrl
+    if (-not $base) { return @() }
+    $hit = $script:OllamaLiveCache[$base]
+    if (-not $Refresh -and $hit -and (($hit.Ok) -or ((Get-Date) - $hit.At).TotalSeconds -lt 30)) { return @($hit.Models) }
+    $models = @(); $ok = $false
+    try {
+        $r = Invoke-RestMethod -Uri "$base/api/tags" -Method Get -TimeoutSec 2 -ErrorAction Stop   # fetch-allowlist: the user's own Ollama server (OLLAMA_HOST), model names only
+        $hash = Get-OllamaHostHash -BaseUrl $base
+        $models = @(@($r.models) | Where-Object { $_ -and $_.PSObject.Properties['name'] -and $_.name } | ForEach-Object { [pscustomobject]@{ Name = [string]$_.name; Id = "ollama:${hash}:$($_.name)"; BaseUrl = $base } })
+        $ok = $true
+    }
+    catch { $models = @() }
+    $script:OllamaLiveCache[$base] = @{ At = Get-Date; Ok = $ok; Models = $models }
+    $models
+}
+
+function Get-AIModelInfo {
+    <#
+    .SYNOPSIS
+        { Backend; ApiModelId } for a model id: the static registry first, then (only for 'ollama:<hash>:<name>') the live Ollama overlay; $null when neither knows it.
+    #>
+    [CmdletBinding()]
+    param([Parameter(Mandatory)][string]$Model)
+    if ($script:ModelRegistry.ContainsKey($Model)) { return $script:ModelRegistry[$Model] }
+    if ($Model -match '^ollama:([0-9a-f]{8}):(.+)$') {
+        $hash = $Matches[1]; $name = $Matches[2]
+        $base = Get-OllamaBaseUrl
+        if ($base -and (Get-OllamaHostHash -BaseUrl $base) -eq $hash) {
+            $live = @(Get-OllamaLiveModel | Where-Object { $_.Name -ceq $name })
+            if ($live.Count -gt 0) { return @{ Backend = 'ollama'; ApiModelId = $name; Dynamic = $true } }
+        }
+    }
+    $null
+}
+
 function Get-AIRequestHeaderTable {
     <#
     .SYNOPSIS
@@ -1678,7 +1762,7 @@ function Invoke-AIApi {
     param(
         [Parameter(Mandatory)][string]$Prompt,
         [string]$SystemInstruction = '',
-        [ArgumentCompleter({ param($cmd, $param, $word) $script:ModelRegistry.Keys | Where-Object { $_ -like "$word*" } | Sort-Object })]
+        [ArgumentCompleter({ param($cmd, $param, $word) @($script:ModelRegistry.Keys) + @(Get-OllamaLiveModel | ForEach-Object { $_.Id }) | Where-Object { $_ -like "$word*" } | Sort-Object })]
         [string]$Model       = 'gemini-3.5-flash-lite',
         [string]$ApiKey      = '',
         [double]$Temperature = 0.1,
@@ -1704,7 +1788,7 @@ function Invoke-AIApi {
     $LogHook = if ($CallLogger) { $CallLogger } else { $script:AIDefaultCallLogger }
 
     # -- Resolve model info from registry -------------------------------------
-    $ModelInfo = $script:ModelRegistry[$Model]
+    $ModelInfo = Get-AIModelInfo -Model $Model
     if (-not $ModelInfo) {
         Write-Warning "Unknown model '$Model'. Valid models: $($script:ModelRegistry.Keys -join ', ')"
         return $null
@@ -2045,7 +2129,7 @@ function Get-AIMetadata {
     )
 
     $BackendLabel = $Model
-    $ModelInfo = $script:ModelRegistry[$Model]
+    $ModelInfo = Get-AIModelInfo -Model $Model
     if ($ModelInfo) { $BackendLabel = "$($ModelInfo.Backend)/$Model" }
 
     Write-Host "`n▶  Calling AI for metadata enrichment ($BackendLabel)" -ForegroundColor Cyan
@@ -2462,5 +2546,5 @@ function Test-AIDefaultCallLoggerRegistered {
     return ($null -ne $script:AIDefaultCallLogger)
 }
 
-Export-ModuleMember -Function Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered `
+Export-ModuleMember -Function Get-OllamaBaseUrl, Get-OllamaHostHash, Get-OllamaLiveModel, Get-AIModelInfo, Invoke-AIApi, Get-AIMetadata, Resolve-AIApiKey, Get-AIApiKeySource, Test-AIApiKeyGeminiOnlyRefusal, Repair-TruncatedJson, Measure-PromptTokens, Set-AIApiCorrelationId, Protect-SensitiveText, Set-AIDefaultCallLogger, Test-AIDefaultCallLoggerRegistered `
                     -Alias    Invoke-GeminiApi, Get-GeminiMetadata

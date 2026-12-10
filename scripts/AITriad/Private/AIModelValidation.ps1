@@ -6,7 +6,8 @@
 
 $script:AIModelCompleter = {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
-    $script:ValidModelIds | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+    # t/1516: plus the models the Ollama server at OLLAMA_HOST lists (short timeout, cached, silent on failure)
+    (@($script:ValidModelIds) + @(Get-OllamaLiveModel | ForEach-Object { $_.Id })) | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
         [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
     }
 }
@@ -35,6 +36,10 @@ function Test-AIModelId {
         return $true
     }
     if ($ModelId -in $script:ValidModelIds) {
+        return $true
+    }
+    # t/1516: a model the live Ollama server lists ('ollama:<host hash>:<name>'); registry first, otherwise only when the current server really lists it
+    if ($ModelId -match '^ollama:[0-9a-f]{8}:' -and (Get-AIModelInfo -Model $ModelId)) {
         return $true
     }
     throw "Invalid model '$ModelId'. Valid models: $($script:ValidModelIds -join ', ')"

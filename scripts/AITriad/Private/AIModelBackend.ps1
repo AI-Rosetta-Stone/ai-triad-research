@@ -37,6 +37,11 @@ function Get-AIModelBackend {
         $Entry = $script:AIModelConfig.models | Where-Object { $_.id -eq $Model } | Select-Object -First 1
     }
     $Backend = if ($Entry -and $Entry.PSObject.Properties['backend']) { [string]$Entry.backend } else { '' }
+    # t/1516: a model the Ollama server at OLLAMA_HOST lists now ('ollama:<host hash>:<name>') resolves to backend ollama; the registry always wins and anything else stays unknown (fail closed)
+    if (-not $Entry -and $Model -match '^ollama:[0-9a-f]{8}:') {
+        $Live = Get-AIModelInfo -Model $Model
+        if ($Live) { return [string]$Live.Backend }
+    }
     if ([string]::IsNullOrWhiteSpace($Backend)) {
         $Problem = if ($Entry) { "ai-models.json has no 'backend' for model '$Model'" } else { "'$Model' is not a model id registered in ai-models.json" }
         New-ActionableError -Goal "Resolve the AI backend for model '$Model'" `
