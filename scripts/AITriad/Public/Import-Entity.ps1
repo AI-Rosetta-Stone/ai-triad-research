@@ -32,6 +32,10 @@ function Import-Entity {
         (to update an existing record), `merged_into` (to tombstone/merge into a canonical id; a
         tombstone is always `deprecated` and loses its vector, t/4450),
         `description_provenance` (`ai-drafted` | `human-edited` | `human-authored`; gates person approval).
+    .PARAMETER ExternalRef
+        t/1696: one or more links (@{ label = '...'; url = 'https://...' }) added to the external_refs of the ONE proposal in this call, on a proposal or an approval.
+        The whole resulting list is validated like lib/entities/externalRefs.ts (http or https only, no credentials, a label of at most 120 characters, at most 5 links, no
+        duplicate address); a link whose address is already on the stored record is skipped. A proposal that carries its own external_refs is validated the same way.
     .PARAMETER Path
         Override entities.json path (fixtures/tests). Defaults to Get-EntitiesFilePath.
     .PARAMETER EmbeddingsPath
@@ -57,10 +61,17 @@ function Import-Entity {
 
         [string]$EmbeddingsPath,
 
-        [switch]$SkipEmbedding
+        [switch]$SkipEmbedding,
+
+        [object[]]$ExternalRef
     )
 
     Set-StrictMode -Version Latest
+
+    if ($PSBoundParameters.ContainsKey('ExternalRef') -and @($Proposal).Count -ne 1) {
+        throw (New-ActionableError -PassThru -Goal 'Add links to an entity' -Problem "-ExternalRef applies to ONE proposal; this call has $(@($Proposal).Count)." -Location 'Import-Entity' `
+            -NextSteps @('Call Import-Entity once per entity with -ExternalRef', 'Or put external_refs in each proposal'))
+    }
 
     $entPath = if ($Path) { $Path } else { Get-EntitiesFilePath }
     $embPath = if ($EmbeddingsPath) { $EmbeddingsPath } else { Get-EntityEmbeddingsFilePath }
@@ -142,6 +153,38 @@ function Import-Entity {
 
         $idx = if ($propId) { & $findIndex $propId } else { -1 }
         $isUpdate = ($idx -ge 0)
+
+        # t/1696: external_refs is validated before anything is written. The list that will be stored is the proposal's own list (else the stored one) plus -ExternalRef; a new
+        # link whose parsed address is already on the list is skipped (a rerun adds nothing). Refs are stored trimmed as { label; url }.
+        $extRefsFinal = $null
+        $hasOwnRefs = if ($p -is [hashtable]) { $p.ContainsKey('external_refs') } else { [bool]$p.PSObject.Properties['external_refs'] }
+        if ($hasOwnRefs -or $PSBoundParameters.ContainsKey('ExternalRef')) {
+            $base = if ($hasOwnRefs) { @(& $prop $p 'external_refs' @()) } elseif ($isUpdate -and $existing[$idx].PSObject.Properties['external_refs']) { @($existing[$idx].external_refs) } else { @() }
+            $combined = [System.Collections.Generic.List[object]]::new(); foreach ($b in $base) { $combined.Add($b) }
+            if ($PSBoundParameters.ContainsKey('ExternalRef')) {
+                $have = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+                foreach ($b in $base) { $bu = if ($b -is [System.Collections.IDictionary]) { $b['url'] } elseif ($null -ne $b -and $b.PSObject.Properties['url']) { $b.url } else { $null }; $h = ''; if (-not (Test-EntityExternalRefUrl -Url $bu -Href ([ref]$h))) { [void]$have.Add($h) } }
+                foreach ($n in @($ExternalRef)) {
+                    $nu = if ($n -is [System.Collections.IDictionary]) { $n['url'] } elseif ($null -ne $n -and $n.PSObject.Properties['url']) { $n.url } else { $null }; $h = ''
+                    if (-not (Test-EntityExternalRefUrl -Url $nu -Href ([ref]$h)) -and $have.Contains($h)) { continue }
+                    $combined.Add($n)
+                }
+            }
+            $refIssues = @(Get-EntityExternalRefIssue -Refs $combined.ToArray())
+            if ($refIssues.Count -gt 0) {
+                $idLabel = if ($propId) { $propId } elseif ($name) { $name } else { '(unnamed)' }
+                throw (New-ActionableError -PassThru `
+                    -Goal 'Set the links of an entity' `
+                    -Problem "Proposal '$idLabel' has invalid external_refs: $((@($refIssues | ForEach-Object { if ($_.Index -ge 0) { "link $($_.Index + 1): $($_.Code)" } else { $_.Code } })) -join ', ')" `
+                    -Location 'Import-Entity' `
+                    -NextSteps @(
+                        'A link is { label; url }: a label of at most 120 characters and an http:// or https:// address of at most 2048 characters with no user name or password',
+                        'At most 5 links per entity, and no address twice',
+                        'Nothing was written'
+                    ))
+            }
+            $extRefsFinal = @($combined | ForEach-Object { $lbl = if ($_ -is [System.Collections.IDictionary]) { $_['label'] } else { $_.label }; $url = if ($_ -is [System.Collections.IDictionary]) { $_['url'] } else { $_.url }; [ordered]@{ label = ([string]$lbl).Trim(); url = ([string]$url).Trim() } })
+        }
 
         # t/4450 invariant (CL t/4450#2): merged_into set => status 'deprecated'. A merge, or any update
         # of an existing tombstone, is written as deprecated; an explicit other status is refused, since
@@ -313,7 +356,8 @@ function Import-Entity {
             @{ k = 'confidence';    d = $null }
         )) {
             $v = & $prop $p $fld.k '__ABSENT__'
-            if ($v -ne '__ABSENT__') {
+            if ($fld.k -ceq 'external_refs' -and $null -ne $extRefsFinal) { $v = $extRefsFinal }   # t/1696: the validated, trimmed list
+            if (-not ($v -is [string] -and $v -ceq '__ABSENT__')) {
                 if ($rec.PSObject.Properties[$fld.k]) { $rec.$($fld.k) = $v }
                 else { Add-Member -InputObject $rec -MemberType NoteProperty -Name $fld.k -Value $v }
             }
