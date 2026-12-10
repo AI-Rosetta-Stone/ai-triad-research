@@ -17,7 +17,7 @@ import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
-import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds } from './debatePublicAdditions.js';
+import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds, type PublishedOrStored } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
@@ -782,7 +782,7 @@ function projectChatEntry(entry: unknown): Record<string, unknown> | undefined {
  *  Dropped with no community reader: intervention_metadata, provider_model, degraded, addressing, and
  *  `model` (a model id, owner-only by analogy with debate model ids, t/196#25 item 6). errorMessage is
  *  kept (DebateWorkspace shows it). Never carries raw_prompt or raw_response (debate entries never do). */
-function projectTranscriptEntry(entry: unknown, published?: PublishedIds): Record<string, unknown> | undefined {
+function projectTranscriptEntry(entry: unknown, published?: PublishedOrStored): Record<string, unknown> | undefined {
   if (!entry || typeof entry !== 'object') return undefined;
   const e = entry as Record<string, unknown>;
   const meta = e.metadata && typeof e.metadata === 'object' ? (e.metadata as Record<string, unknown>) : undefined;
@@ -874,7 +874,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
 /** Per-key value projection for an allowlisted key. Returns undefined to omit the key. Structural
  *  projections (transcript entries, neutral_evaluations, adaptive_staging) run here; all other values
  *  pass through unchanged. */
-function projectDebateValue(key: string, value: unknown, published?: PublishedIds): unknown {
+function projectDebateValue(key: string, value: unknown, published?: PublishedOrStored): unknown {
   if (key === 'transcript') return Array.isArray(value) ? value.map(e => projectTranscriptEntry(e, published)).filter((e): e is Record<string, unknown> => e !== undefined) : undefined;
   if (key === 'neutral_evaluations' && Array.isArray(value)) return value.map(e => projectNeutralEvaluation(e)).filter((e): e is Record<string, unknown> => e !== undefined);
   if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
@@ -884,7 +884,7 @@ function projectDebateValue(key: string, value: unknown, published?: PublishedId
   return key === 'topic' ? projectTopic(value) : value;
 }
 
-function projectAllowedValue(type: Submission['type'], key: string, value: unknown, published?: PublishedIds): unknown {
+function projectAllowedValue(type: Submission['type'], key: string, value: unknown, published?: PublishedOrStored): unknown {
   if (type === 'debate') return projectDebateValue(key, value, published);
   if (key === 'transcript') {
     return type === 'chat' && Array.isArray(value)
@@ -904,7 +904,7 @@ function projectAllowedValue(type: Submission['type'], key: string, value: unkno
 function projectToCommunityAllowlist(
   data: Record<string, unknown> | undefined,
   type: Submission['type'],
-  published?: PublishedIds,
+  published?: PublishedOrStored,
 ): { out: Record<string, unknown>; degraded: boolean; omitted: string[] } {
   if (!data) return { out: {}, degraded: false, omitted: [] };
   if (type === 'inquiry') return { out: data, degraded: false, omitted: [] }; // inquiry is handled separately via fieldClassification
@@ -945,7 +945,7 @@ function projectToCommunityAllowlist(
 
 /** t/940 (Security t/940#8): blobs stored before the t/196 allowlist reached prod hold owner-only fields (diagnostics,
  *  model ids, source_url). A read serves only allowlisted keys; the stored file is unchanged (cleanup is PI-gated). */
-export function projectStoredForRead(type: CommunityType, stored: Record<string, unknown>, published?: PublishedIds): Record<string, unknown> {
+export function projectStoredForRead(type: CommunityType, stored: Record<string, unknown>, published?: PublishedOrStored): Record<string, unknown> {
   const t = ({ chats: 'chat', debates: 'debate', opeds: 'oped' } as const)[type as 'chats' | 'debates' | 'opeds'];
   if (!t) return stored;
   const extra = Object.keys(stored).filter(k => k !== 'community_metadata' && !COMMUNITY_PROJECTION_ALLOWLIST[t].has(k)).length;

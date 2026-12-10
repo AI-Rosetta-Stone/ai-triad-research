@@ -22,7 +22,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 
 import {
   projectDebatePublicAdditions, projectInjectionManifest, PUBLIC_ADDITION_KEYS,
-  getPublicProjectionDegradedCount, notePublicProjectionDegraded, resetPublicProjectionDegradedForTest,
+  getPublicProjectionDegradedCount, notePublicProjectionDegraded, resetPublicProjectionDegradedForTest, STORED, type PublishedOrStored,
 } from '../community/debatePublicAdditions.js';
 import { loadPublishedTaxonomyIds, resetPublishedTaxonomyIdsForTest } from '../community/publishedTaxonomyIds.js';
 import { projectStoredForRead, loadCommunityItem, approveSubmission } from '../community/community.js';
@@ -79,7 +79,7 @@ const rawDebate = () => ({
   stage_diagnostics: { prompt: PROMPT }, model: MODEL, prompt_config: { system: PROMPT },
 });
 
-const project = (raw: Record<string, unknown>, ...p: [(ReadonlySet<string> | null | undefined)?]) => projectStoredForRead('debates', raw, p.length ? p[0] : PUB); // an explicit undefined means 'not supplied'
+const project = (raw: Record<string, unknown>, ...p: [PublishedOrStored?]) => projectStoredForRead('debates', raw, p.length ? p[0] : PUB); // an explicit undefined means 'not supplied'
 const text = (v: unknown) => JSON.stringify(v);
 
 beforeEach(() => { store.files.clear(); store.taxonomy.fail = false; warnSpy.mockClear(); resetPublicProjectionDegradedForTest(); resetPublishedTaxonomyIdsForTest(); });
@@ -316,16 +316,16 @@ describe('the read path (loadCommunityItem) resolves the published ids itself', 
   });
 });
 
-describe('no id set supplied: a stored manifest is kept byte-identical (TL t/1837#3)', () => {
+describe('STORED trust: a stored manifest is kept byte-identical (TL t/1837#3); undefined is always raw (Security p/238#114)', () => {
   const stored = () => project(rawDebate()) as Record<string, any>;
-  it('projecting a stored item with NO set (cleanup, glossary apply) keeps its manifest and trace refs exactly', () => {
+  it('the trusted mode (cleanup, glossary apply) keeps a stored manifest and trace refs exactly', () => {
     const once = stored();
-    const noSet = projectStoredForRead('debates', once, undefined);
+    const noSet = projectStoredForRead('debates', once, STORED);
     expect(text(noSet)).toBe(text(once));
     expect(noSet.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
     expect(noSet.extraction_trace_public[0].attribution_decisions[0].primary_ref).toBe('acc-beliefs-001');
   });
-  it('a RAW manifest with no set is still omitted (never passed unfiltered), and raw trace refs too', () => {
+  it('(3) a debate with the argument OMITTED is raw: manifest and trace refs omitted, same as null, even for an already-projected item', () => {
     const out = project(rawDebate(), undefined) as any;
     expect(out.transcript[0].metadata.injection_manifest).toBeUndefined();
     expect(text(out)).not.toContain(UNPUB);
@@ -334,9 +334,48 @@ describe('no id set supplied: a stored manifest is kept byte-identical (TL t/183
   it('a stored manifest re-checks its key set: an extra key a hand edit added is dropped, ids stay', () => {
     const once = stored();
     once.transcript[0].metadata.injection_manifest.nodeScores = { x: 1 };
-    const out = projectStoredForRead('debates', once, undefined) as any;
+    const out = projectStoredForRead('debates', once, STORED) as any;
     expect('nodeScores' in out.transcript[0].metadata.injection_manifest).toBe(false);
     expect(out.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
+  });
+  it('a SUBMITTED manifest that fakes filtered_out_count is still filtered (set supplied) or omitted (lookup down): the pass-through is for stored items only', async () => {
+    const faked = rawDebate() as any;
+    faked.transcript[0].metadata.injection_manifest.filtered_out_count = 0;
+    expect(text(project(faked))).not.toContain(UNPUB); // set supplied: filtered
+    store.files.set('/data/community/_submissions/sub-f1.json', JSON.stringify({ id: 'f1', type: 'debate', status: 'pending', submittedBy: 'alice', data: faked }));
+    store.taxonomy.fail = true; // approve with the lookup down: null, so omitted, never passed through
+    const { communityId } = await approveSubmission('f1');
+    expect(store.files.get(`/data/community/debates/debate-${communityId}.json`)).not.toContain(UNPUB);
+    expect(store.files.get(`/data/community/debates/debate-${communityId}.json`)).not.toContain('injection_manifest');
+  });
+  it('(1) with NO set, a raw manifest that FAKES filtered_out_count: 0 and holds an unpublished id: the id appears nowhere', () => {
+    const faked = rawDebate() as any;
+    faked.transcript[0].metadata.injection_manifest.filtered_out_count = 0;
+    for (const mode of [undefined, null] as const) {
+      const out = project(faked, mode);
+      expect(text(out), String(mode)).not.toContain(UNPUB);
+      expect((out as any).transcript[0].metadata.injection_manifest).toBeUndefined();
+    }
+    expect(projectInjectionManifest(faked.transcript[0].metadata.injection_manifest, undefined)).toBeUndefined();
+  });
+  it('(2) with NO set, a raw submission carrying an extraction_trace_public array with an unpublished primary_ref: the ref appears nowhere', () => {
+    const faked = rawDebate() as any;
+    faked.extraction_trace_public = [{ entry_id: 'e1', attribution_decisions: [{ claim_id: 'n1', primary_ref: UNPUB }, { claim_id: 'n2', primary_ref: 'acc-beliefs-001' }] }];
+    const out = project(faked, undefined) as any;
+    expect(text(out)).not.toContain(UNPUB);
+    expect(text(out)).not.toContain('"primary_ref"');
+    expect(text(project(faked, PUB))).not.toContain(UNPUB); // with a set the same forged array is filtered
+  });
+  it('(4) the trusted mode keeps a stored manifest, and still never keeps a raw one without filtered_out_count', () => {
+    const raw = rawDebate() as any;
+    expect((project(raw, STORED) as any).transcript[0].metadata.injection_manifest).toBeUndefined(); // raw: no filtered_out_count
+    expect((projectStoredForRead('debates', stored(), STORED) as any).transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
+  });
+  it('dominant_counterargument.node_id is kept only when the served argument_network has it', () => {
+    const raw = rawDebate() as any;
+    expect((project(raw) as any).convergence_signals[0].dominant_counterargument.node_id).toBe('n1');
+    raw.argument_network = { nodes: [{ id: 'other' }], edges: [] };
+    expect('node_id' in (project(raw) as any).convergence_signals[0].dominant_counterargument).toBe(false);
   });
   it('a read with the lookup DOWN (null) still serves without the manifest', () => {
     expect((projectStoredForRead('debates', stored(), null) as any).transcript[0].metadata.injection_manifest).toBeUndefined();
