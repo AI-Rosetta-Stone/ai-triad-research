@@ -130,3 +130,15 @@ export async function runNodes(nodes: readonly RelationNode[], deps: RunnerDeps,
   summary.costPerNodeUsd = summary.nodesDone > 0 ? summary.totalCostUsd / summary.nodesDone : null;
   return summary;
 }
+
+/** The JSON the CLI prints: the run's cost, failures, re-calls and the per-source statistics. */
+export function summaryJson(s: RunSummary): string {
+  const t = s.totals;
+  return JSON.stringify({
+    dryRun: s.dryRun, nodesRequested: s.nodesRequested, nodesDone: s.nodesDone, failed: s.failed, stopped: s.stopped, notRun: s.notRun,
+    totalCostUsd: Number(s.totalCostUsd.toFixed(6)), costPerNodeUsd: s.costPerNodeUsd === null ? null : Number(s.costPerNodeUsd.toFixed(6)),
+    relatedByRank: t.relatedByRank, directByRank: t.directByRank, candidatesBySource: t.candidatesBySource, relatedBySource: t.relatedBySource, directBySource: t.directBySource, relationCalls: t.relationCalls, relationRecalls: t.relationRecalls,
+    perNode: s.perNode.map(p => ({ node: p.nodeId, costUsd: Number(p.costUsd.toFixed(6)), candidates: p.mapping.stats.candidates, relationRecalls: p.mapping.stats.relationRecalls, candidatesBySource: p.mapping.stats.candidatesBySource, relatedBySource: p.mapping.stats.relatedBySource, directBySource: p.mapping.stats.directBySource, related: p.related, served: p.served })),
+    preview: s.preview,
+  }, null, 1);
+}

@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { ActionableError } from '../errors.js';
-import { runNodes, checkJudgeFamily, type RunnerDeps } from './runner.js';
+import { runNodes, checkJudgeFamily, summaryJson, type RunnerDeps } from './runner.js';
 import type { NodeMapping, MappingStats } from './map.js';
 import type { RelationNode } from './relation.js';
 
@@ -153,15 +153,39 @@ describe('stop rules', () => {
     expect(s.totalCostUsd).toBe(0.5);
     expect(s.notRun).toEqual(['n3', 'n4', 'n5']);
   });
-  it('a node that throws is an error for THAT node: it is listed with its cost, the run goes on (CL p/183#186)', async () => {
-    const { deps, mapNode } = makeDeps([0.01]);
-    mapNode.mockImplementationOnce(async () => { throw new Error('no usable reply twice'); });
+  it('a node that throws is an error for THAT node: it is listed with its cost and a WARN naming it, the cost counts against the cap, the run goes on (CL p/183#186)', async () => {
+    let spent = 0;
+    let i = 0;
+    const mapNode = vi.fn(async (n: RelationNode) => {
+      spent += 0.3;
+      if (i++ === 0) throw new Error('no usable reply twice');
+      return mappingOf(n);
+    });
+    const deps: RunnerDeps = { extractorModels: [EXTRACTOR], judgeModel: JUDGE, mapNode, costUsd: () => spent, previewNode: vi.fn(async () => 1) };
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const s = await runNodes(nodes.slice(0, 3), deps, { ...real, firstNodeMaxUsd: 1 });
+    const s = await runNodes(nodes.slice(0, 5), deps, { ...real, firstNodeMaxUsd: 1, maxUsd: 0.7 });
+    const warned = warn.mock.calls.map(c => String(c[0]));
     warn.mockRestore();
-    expect(s.failed).toEqual([{ nodeId: 'n1', problem: 'no usable reply twice', costUsd: 0 }]);
+    expect(s.failed).toHaveLength(1);
+    expect(s.failed[0]).toMatchObject({ nodeId: 'n1', problem: 'no usable reply twice' });
+    expect(s.failed[0].costUsd).toBeCloseTo(0.3, 10);
+    expect(warned.some(w => w.includes('n1') && w.includes('no usable reply twice'))).toBe(true);
+    // 0.3 (failed) + 0.3 + 0.3 = 0.9 >= 0.7: the failed node's cost counted toward the cap, so the run stopped before n4
     expect(s.nodesDone).toBe(2);
-    expect(mapNode).toHaveBeenCalledTimes(3);
+    expect(s.stopped).toBe('cap');
+    expect(s.notRun).toEqual(['n4', 'n5']);
+    expect(s.totalCostUsd).toBeCloseTo(0.9, 10);
+  });
+  it('sums relationRecalls over the nodes into the totals and prints it with the failed list and the per-node count', async () => {
+    const perNodeStats = [stats({ relationRecalls: 2 }), stats({ relationRecalls: 1 })];
+    let i = 0;
+    const deps: RunnerDeps = { extractorModels: [EXTRACTOR], judgeModel: JUDGE, mapNode: vi.fn(async (n: RelationNode) => mappingOf(n, perNodeStats[i++])), costUsd: () => 0, previewNode: vi.fn(async () => 1) };
+    const s = await runNodes(nodes.slice(0, 2), deps, { ...real, firstNodeMaxUsd: 1 });
+    expect(s.totals.relationRecalls).toBe(3);
+    const printed = JSON.parse(summaryJson(s));
+    expect(printed.relationRecalls).toBe(3);
+    expect(printed.failed).toEqual([]);
+    expect(printed.perNode.map((p: { relationRecalls: number }) => p.relationRecalls)).toEqual([2, 1]);
   });
   it('just under the cap goes on', async () => {
     const { deps, mapNode } = makeDeps([0.2]);

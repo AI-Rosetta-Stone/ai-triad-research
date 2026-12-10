@@ -6,7 +6,8 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readExtractorModels, selectNodes, selectionKey, relationNodesOf } from './inputs.js';
+import { ActionableError } from '../errors.js';
+import { checkFamilyFromRecords, readExtractorModels, selectNodes, selectionKey, relationNodesOf } from './inputs.js';
 
 describe('readExtractorModels', () => {
   let root: string;
@@ -39,6 +40,30 @@ describe('readExtractorModels', () => {
   it('reads the run current.json names, not another run in the folder', () => {
     doc('a', 'r2', [claim({ model_resolved: 'old-run-model' })]); // lines are in runs/r1 but current.json says r2
     expect(readExtractorModels(root, ['a'])).toEqual([]);
+  });
+});
+
+describe('checkFamilyFromRecords (the family rule on the run records, before anything else, TL p/32#497)', () => {
+  let root: string;
+  beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-fam-')); });
+  afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+  const doc = (model: string) => {
+    const dir = path.join(root, 'claims', 'v2', 'd1');
+    fs.mkdirSync(path.join(dir, 'runs', 'r1'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'current.json'), JSON.stringify({ run_id: 'r1' }));
+    fs.writeFileSync(path.join(dir, 'runs', 'r1', 'claims.jsonl'), JSON.stringify({ claim_id: 'c', provenance: { model_resolved: model } }));
+  };
+  it('returns the extractor ids when the families differ', () => {
+    doc('gemini-3.5-flash-lite');
+    expect(checkFamilyFromRecords(root, 'gemini-3.1-pro-preview')).toEqual(['gemini-3.5-flash-lite']);
+  });
+  it('throws for a same-family pair', () => {
+    doc('gemini-3.5-pro');
+    expect(() => checkFamilyFromRecords(root, 'gemini-3.1-pro-preview')).toThrow(ActionableError);
+  });
+  it('throws when no extractor id is recorded', () => {
+    fs.mkdirSync(path.join(root, 'claims', 'v2', 'empty'), { recursive: true });
+    expect(() => checkFamilyFromRecords(root, 'gemini-3.1-pro-preview')).toThrow(ActionableError);
   });
 });
 

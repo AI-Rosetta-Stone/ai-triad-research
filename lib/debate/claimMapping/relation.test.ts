@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ActionableError } from '../errors.js';
+import { loadUsageRegistry } from '../../ai-client/usageTypes.js';
 import {
   RELATION_SYSTEM_PROMPT, RELATION_PROMPT, RELATION_PROMPT_HASH, buildRelationMessage, parseRelations, judgeRelations, servedRelation,
   type RelationNode, type RelationClaim,
@@ -99,6 +100,18 @@ describe('parseRelations', () => {
     ['a repeated number', reply([{ n: 1, relation: 'indirect' }, { n: 1, relation: 'direct_support' }])],
   ])('is a problem, not a guess: %s', (_name, raw) => {
     expect(parseRelations(raw, 3).ok).toBe(false);
+  });
+});
+
+describe('the claims.relation usage (CL amendment, t/1272#17)', () => {
+  const usage = loadUsageRegistry(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'))['claims.relation'];
+  it('pins the response schema: relations[{n, relation (the three), why}], all required', () => {
+    const schema = usage.responseSchema as { required: string[]; properties: { relations: { type: string; items: { required: string[]; properties: { relation: { enum: string[] } } } } } };
+    expect(usage.jsonMode).toBe(true);
+    expect(schema.required).toEqual(['relations']);
+    expect(schema.properties.relations.type).toBe('array');
+    expect(schema.properties.relations.items.required).toEqual(['n', 'relation', 'why']);
+    expect(schema.properties.relations.items.properties.relation.enum).toEqual(['direct_support', 'direct_opposition', 'indirect']);
   });
 });
 
