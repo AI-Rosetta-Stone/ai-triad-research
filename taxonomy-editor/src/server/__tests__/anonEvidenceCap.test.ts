@@ -36,6 +36,20 @@ describe('capAnonymousEvidence', () => {
     expect(r.textsCut).toBe(1);
   });
 
+  it('displayText counts toward the 256 KB ceiling: the same items drop more trailing items when their spans carry displayText (t/1778, TaxonomyServer p/76#61)', () => {
+    const items = (withDisplay: boolean): EvidenceItem[] =>
+      Array.from({ length: 150 }, (_, i) => item(i, {
+        text: 'p'.repeat(600),
+        spans: Array.from({ length: 4 }, (_, k) => ({ ...span(i * 10 + k, 50), ...(withDisplay ? { displayEnd: i * 10 + k + 300, displayText: 'y'.repeat(300) } : {}) })),
+      }));
+    const plain = capAnonymousEvidence(evidence(items(false)));
+    const shown = capAnonymousEvidence(evidence(items(true)));
+    expect(Buffer.byteLength(plain.body, 'utf8')).toBeLessThanOrEqual(ANON_MAX_RESPONSE_BYTES);
+    expect(Buffer.byteLength(shown.body, 'utf8')).toBeLessThanOrEqual(ANON_MAX_RESPONSE_BYTES);
+    expect(shown.evidence.items.length).toBeLessThan(plain.evidence.items.length);
+    expect(shown.droppedItems).toBe(150 - shown.evidence.items.length);
+  });
+
   it('displayText is capped like text, and a span whose text fits but whose displayText does not is still marked truncated (t/1778)', () => {
     const withDisplay = (len: number, displayLen: number): EvidenceSpan => ({ ...span(1, len), displayEnd: 1 + displayLen, displayText: 'y'.repeat(displayLen) });
     const r = capAnonymousEvidence(evidence([item(1, { spans: [withDisplay(50, 300), withDisplay(50, 301), withDisplay(301, 400)] })]));
