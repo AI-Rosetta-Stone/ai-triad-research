@@ -18,13 +18,62 @@ $log = $LogPath
 $lead = 'cad2074a-520d-414b-a665-d505a9d24de5'   # DevOps Lead: the recipient
 $sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9' # DevOps Worker (t/557's owner): chat refuses a send to yourself
 function Log([string]$m) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
+# t/1753 (Lead p/233#894): the stages before the work are BOUNDED. A git call that stalls (12-09: runs that never reported, 5 to 10 min lost before node started, ended by the task's
+# 20 min limit without a trace) is killed WITH its child processes after min(GitStageTimeoutSeconds, what is left of PreNodeBudgetSeconds), and the run STOPS with an ERROR and the failure ping;
+# a timed-out fetch is NOT retried (retries stay for the quick 'cannot lock ref' and DNS failures). Every bounded call logs one 'stage' line with its elapsed seconds. The budgets are
+# checked against the task's 1200 s limit by tests/ScheduledWrapperStages.Tests.ps1 (pre-node 180 s + node hard cap 930 s + margin 60 s = 1170 s). Validated: a whole number in a range, else a throw, never a default.
+$script:GitStageTimeoutSeconds = 120
+$script:PreNodeBudgetSeconds = 180
+function Get-ValidSeconds([string]$Name, $Value, [int]$Min, [int]$Max) {
+    $ok = ($Value -is [int] -or $Value -is [long]) -or ($Value -is [string] -and $Value -match '^[0-9]{1,6}$')
+    $n = if ($ok) { [int64]$Value } else { -1 }
+    if (-not $ok -or $n -lt $Min -or $n -gt $Max) {
+        throw ("  Goal:       run the scheduled task with a valid {0}`n  Problem:    {0} must be a whole number of seconds from {1} to {2}; got '{3}'. It is not replaced by a default.`n  Location:   operations/devops/scheduled (the stage limits)`n  Next Steps: 1. Use a whole number from {1} to {2}." -f $Name, $Min, $Max, $Value)
+    }
+    return [int]$n
+}
+$script:GitStageTimeoutSeconds = Get-ValidSeconds 'git stage timeout' $script:GitStageTimeoutSeconds 5 300
+$script:PreNodeBudgetSeconds = Get-ValidSeconds 'pre-node budget' $script:PreNodeBudgetSeconds 30 600
+$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()
+function Invoke-BoundedProcess {
+    param([string]$File, [string[]]$ArgumentList, [int]$TimeoutSeconds, [string]$Stage)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $psi = [Diagnostics.ProcessStartInfo]::new($File)
+    foreach ($a in $ArgumentList) { $psi.ArgumentList.Add($a) }
+    $psi.WorkingDirectory = (Get-Location).ProviderPath   # a child process starts in the process directory, not in PowerShell's location: the old `& git` form honoured the location
+    $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+    $p = [Diagnostics.Process]::new(); $p.StartInfo = $psi
+    $null = $p.Start()
+    $so = $p.StandardOutput.ReadToEndAsync(); $se = $p.StandardError.ReadToEndAsync()
+    $timedOut = $false
+    if (-not $p.WaitForExit([int]($TimeoutSeconds * 1000))) { $timedOut = $true; try { $p.Kill($true) } catch { }; [void]$p.WaitForExit(5000) } else { $p.WaitForExit() }
+    try { [void][Threading.Tasks.Task]::WaitAll(@($so, $se), 5000) } catch { }
+    $text = ''; if ($so.IsCompleted -and -not $so.IsFaulted) { $text += $so.Result }; if ($se.IsCompleted -and -not $se.IsFaulted) { $text += $se.Result }
+    $code = if ($timedOut) { 124 } else { $p.ExitCode }
+    Log ('stage {0}: {1} in {2:N1} s' -f $Stage, $(if ($timedOut) { "TIMED OUT after $TimeoutSeconds s (killed with its child processes)" } else { "exit $code" }), $sw.Elapsed.TotalSeconds)
+    [pscustomobject]@{ Out = @($text -split "`r?`n" | Where-Object { $_ }); Code = $code; TimedOut = $timedOut }
+}
+function Invoke-GitBounded {
+    param([string]$Dir, [string[]]$GitArgs, [string]$Stage)
+    $left = [Math]::Floor($script:PreNodeBudgetSeconds - $script:PreNodeClock.Elapsed.TotalSeconds)
+    $limit = [Math]::Min($script:GitStageTimeoutSeconds, $left)
+    if ($limit -lt 1) {
+        Log ('stage {0}: NOT STARTED, the {1} s pre-node budget is spent' -f $Stage, $script:PreNodeBudgetSeconds)
+        return [pscustomobject]@{ Out = @('the pre-node budget is spent'); Code = 124; TimedOut = $true }
+    }
+    Invoke-BoundedProcess -File 'git' -ArgumentList (@('-C', $Dir) + $GitArgs) -TimeoutSeconds ([int]$limit) -Stage $Stage
+}
+function Assert-NotTimedOut($R, [string]$What) {
+    if ($R -and $R.TimedOut) { throw ('ERROR: {0} timed out or hit the pre-node budget (exit {1}): {2}; the run stops here so the task limit does not end it silently' -f $What, $R.Code, ((@($R.Out) | Select-Object -Last 2) -join ' | ')) }
+}
 # t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
 # ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
 function Invoke-GitFetchRetry {
-    param([string]$Dir, [scriptblock]$Runner = { param($d) $o = @(& git -C $d fetch -q origin 2>&1 | ForEach-Object { "$_" }); [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
+    param([string]$Dir, [scriptblock]$Runner = { param($d) Invoke-GitBounded -Dir $d -GitArgs @('fetch', '-q', 'origin') -Stage 'git fetch' }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
     $attempt = 0
     while ($true) {
         $r = & $Runner $Dir
+        Assert-NotTimedOut $r 'git fetch'
         if ($r.Code -eq 0) { return $r }
         $text = (@($r.Out) -join ' ')
         $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution'
@@ -38,7 +87,8 @@ function Invoke-GitFetchRetry {
 # A tracked modification that differs from HEAD only in line endings or whitespace (a content-clean phantom) is healed with a forced checkout, with a WARN naming the files;
 # any real change, and any other checkout failure, throws. Runner is injectable for the Pester test. Only ever called on the task's own worktree.
 function Invoke-WorktreeCheckout {
-    param([string]$Dir, [scriptblock]$Runner = { param($d, $a) $o = @(& git -C $d @a 2>&1 | ForEach-Object { "$_" }); [pscustomobject]@{ Out = $o; Code = $LASTEXITCODE } }, [scriptblock]$Exists = { param($p) Test-Path -LiteralPath $p })
+    param([string]$Dir, [scriptblock]$Runner = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('git ' + ((@($a) | Where-Object { $_ -notmatch '^-' -and $_ -ne 'core.quotepath=false' } | Select-Object -First 1))) }, [scriptblock]$Exists = { param($p) Test-Path -LiteralPath $p })
+    $inner = $Runner; $Runner = { param($d, $a) $x = & $inner $d $a; Assert-NotTimedOut $x ('git ' + ($a -join ' ')); $x }   # t/1753: any timed-out git call stops the run (a plain scriptblock: it must see the script-scope functions)
     $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
     @($r.Out) | ForEach-Object { Log "checkout: $_" }
     if ($r.Code -eq 0) { return }
@@ -92,6 +142,7 @@ try {
     }
     (Invoke-GitFetchRetry $wt).Out | ForEach-Object { Log "fetch: $_" }
     Invoke-WorktreeCheckout $wt
+    Log ('stage pre-node: done {0:N1} s after the wrapper started' -f $script:PreNodeClock.Elapsed.TotalSeconds)
     $script = Join-Path $wt 'operations\devops\check-shared-checkout-drift.mjs'
     $json = (& node $script --repo $repo 2>$null | Out-String).Trim()
     $code = $LASTEXITCODE
