@@ -45,7 +45,7 @@ Two prose surfaces sit inside a click-to-toggle host and are the PI's case: **th
 
 - The prose is **outside the button**. The row has a **small toggle button** (the caret, with the id: `▾ D1`) that carries `aria-expanded`, `aria-controls` and the accessible name `Expand D1` or `Collapse D1`, and is the keyboard and screen-reader control. The question (or claim) is plain text beside it, marked.
 - **Mouse users keep click-anywhere:** a click on the row toggles it, **except** a click on a term mark (it opens the card and does not bubble to the toggle) or on another control. Keyboard users use the caret button (Enter, Space), as they do today.
-- The row keeps its hover cue and `cursor: pointer` on the non-text parts; text stays selectable.
+- The row keeps its hover cue and `cursor: pointer` on the non-text parts; text stays selectable. **A click that ends a text selection does not toggle the row** (the selection is not empty, `window.getSelection().toString() !== ''` at click time), so dragging to copy a question never collapses it; a test pins it.
 
 Other toggles whose text is a **label** (Why-node rows, Vocabulary rows, group headings) are not restructured: §5, plain text.
 
@@ -53,10 +53,10 @@ A claim that is clamped (the `is-long` case) may cut a term mid-mark; the visibl
 
 ## 7. The card, wherever it opens
 
-The card is the one of `debate-glossary.md` §3 (preview on hover or focus after 300 ms, pinned on click, tap, Enter or Space; content: name, the kind chip, the definition, `Open term`, `Close` on a phone). On every surface the same card, with these guarantees:
+The card is the one of `debate-glossary.md` §3 (preview on hover or focus after 300 ms, pinned on click, tap, Enter or Space; content: name, the kind chip, the definition, `Open term`, and the shared close control on a phone, §7). On every surface the same card, with these guarantees:
 
 - **Never clipped.** The card is placed against the **visible area**, not the box of its container: above the term, flipped below when there is no room, shifted horizontally to stay inside the visible scroll area and the viewport with an 8 px margin (the scrollbar gutter is not visible area; the `useCardPlacement` fix of #6500). It is drawn **in a portal outside any `overflow: hidden` ancestor** (a tile, a clamped claim, a card, the outline rail). Width `min(320px, 100vw - 16px)`, max height `60vh`, the content scrolls inside.
-- **Phone:** tap pins it (no hover preview on touch), full width with `Close`, as built.
+- **Phone:** tap pins it (no hover preview on touch), full width, with the **shared × close control** (`shared/CloseX`, t/1825) in the card's top right corner, `aria-label="Close"`, 44 px target. **No text `Close` button on any tooltip or card** (the PI's ask, t/1824); this replaces the `Close` button of `debate-glossary.md` §3 and `debate-inline-entity-mark.md` §4. Wherever a pinned card has a close control (it has one on the phone only; elsewhere Esc and an outside click close it), it is that ×.
 - **Keyboard:** focus on a mark previews it; Enter or Space pins it; Esc closes and returns focus to the mark; Tab from a pinned card's mark enters the card.
 - A preview closes when the pointer leaves both the term and the card, on blur, on Esc, and when the page scrolls the term out of view.
 - The mark's accessible name is its visible text; `aria-haspopup="dialog"` as built.
@@ -70,4 +70,4 @@ The card is the one of `debate-glossary.md` §3 (preview on hover or focus after
 
 ## 9. Review
 
-Captures at 1280 and 390 in harvard plus one of dark or bkc, on the t11 debate (`b6fd58f0`): `merged design` marked in the D1 question (click the mark: the card opens and the dispute does not toggle; click the row: it toggles; keyboard: the caret toggles), in a tile, a position, Common ground, Why, Cruxes, Next moves, the structured Brief, a collapsed claim, a statement's Why and How tabs; a fact check; a term in a chip and an outline label **not** marked; a card near the top, the right edge and over a clamped claim, never clipped; the 390 pinned card with `Close`. Plus the test that pins the surface list of §4 and a Find match inside a marked term.
+Captures at 1280 and 390 in harvard plus one of dark or bkc, on the t11 debate (`b6fd58f0`): `merged design` marked in the D1 question (click the mark: the card opens and the dispute does not toggle; click the row: it toggles; keyboard: the caret toggles), in a tile, a position, Common ground, Why, Cruxes, Next moves, the structured Brief, a collapsed claim, a statement's Why and How tabs; a fact check; a term in a chip and an outline label **not** marked; a card near the top, the right edge and over a clamped claim, never clipped; the 390 pinned card with the × control; a drag-selection of a question that does not toggle the row. Plus the test that pins the surface list of §4 and a Find match inside a marked term.
