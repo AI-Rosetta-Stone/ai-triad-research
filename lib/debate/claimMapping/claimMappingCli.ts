@@ -35,7 +35,7 @@ import { mapNode, type MapDeps } from './map.js';
 import { RELATION_PROMPT_HASH, type RelationNode } from './relation.js';
 import { retrieveForNode, nodeQueryText } from './retrieve.js';
 import { readExtractorModels, relationNodesOf, selectNodes } from './inputs.js';
-import { runNodes, type RunSummary } from './runner.js';
+import { runNodes, checkJudgeFamily, type RunSummary } from './runner.js';
 
 const USAGE_ID = 'claims.relation';
 
@@ -96,10 +96,13 @@ export async function main(argv: readonly string[]): Promise<number> {
   const dataRoot = resolveDataRoot(repoRoot);
   const out = outDirOf(args, repoRoot);
   if (args.confirmSpend && !out) refuse('A real run needs --out (a folder outside the repository)', ['Pass --out <dir>']);
-  const index = loadClaimIndex(indexDirOf(dataRoot, args.index));
+  // The family rule first, before the key is read, the index is loaded or anything is embedded or called (TL p/32#497, p/32#500): the extractor
+  // ids come from the claim runs' own records, the judge from the claims.relation usage id. runNodes checks the same pair again before its first call.
   const docs = fs.readdirSync(path.join(dataRoot, 'claims', 'v2'));
   const judgeModel = getUsage(USAGE_ID, repoRoot).model;
   const extractorModels = readExtractorModels(dataRoot, docs); // from the run records, never a constant
+  checkJudgeFamily(extractorModels, judgeModel);
+  const index = loadClaimIndex(indexDirOf(dataRoot, args.index));
 
   let spent = 0;
   const key = args.confirmSpend ? apiKey() : '';

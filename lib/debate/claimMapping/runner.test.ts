@@ -50,6 +50,21 @@ describe('the family check comes first and costs nothing (TL p/32#497)', () => {
     await expect(runNodes(nodes, deps, real)).rejects.toThrow(/gemini-pro/);
     expect(mapNode).not.toHaveBeenCalled();
   });
+  it('an UNREADABLE pair stops the run with zero model calls: an extractor id whose family cannot be read, or a judge id that cannot be read', async () => {
+    for (const over of [{ extractorModels: ['mystery-1'] }, { judgeModel: 'mystery-2' }, { extractorModels: ['mystery-1'], judgeModel: 'mystery-2' }]) {
+      const { deps, mapNode, previewNode } = makeDeps([0.01], over);
+      await expect(runNodes(nodes, deps, real)).rejects.toThrow(/cannot be read/);
+      await expect(runNodes(nodes, deps, { confirmSpend: false })).rejects.toThrow(/cannot be read/);
+      expect(mapNode).not.toHaveBeenCalled();
+      expect(previewNode).not.toHaveBeenCalled();
+    }
+  });
+  it('the check uses the pair it is given, nothing fixed: a different judge model changes the verdict', async () => {
+    const same = makeDeps([0.01], { extractorModels: ['gemini-3.1-pro-preview'], judgeModel: 'gemini-3.5-pro' });
+    await expect(runNodes(nodes, same.deps, real)).rejects.toThrow(/family/);
+    const other = makeDeps([0.01], { extractorModels: ['gemini-3.1-pro-preview'], judgeModel: 'gemini-3.5-flash-lite' });
+    await expect(runNodes(nodes.slice(0, 1), other.deps, real)).resolves.toMatchObject({ nodesDone: 1 });
+  });
   it('no extractor id found is a failure, not a pass', () => {
     expect(() => checkJudgeFamily([], JUDGE)).toThrow(/No extractor model id/);
   });
