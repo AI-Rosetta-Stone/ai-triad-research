@@ -76,7 +76,7 @@ Describe 'Claude: forced tool use (t/1771)' -Tag 'unit' {
         $r.W.Count | Should -Be 1
         $r.W[0].Message | Should -BeLike "*no 'respond' tool block*"
         # the dispatcher turns it into a failed call, not a text result
-        (script:InEnrich { param($x) ConvertFrom-AIResponseEnvelope -Backend 'claude' -Model 'm' -Response $x -SchemaSent -WarningAction SilentlyContinue } @($resp)) | Should -BeNullOrEmpty
+        (script:InEnrich { param($x) ConvertFrom-AIResponseEnvelope -Backend 'claude' -Model 'claude-opus-5' -Response $x -SchemaSent -WarningAction SilentlyContinue } @($resp)) | Should -BeNullOrEmpty
     }
     It 'a tool block of another name with a schema sent is not an answer either' {
         $resp = [pscustomobject]@{ stop_reason = 'tool_use'; content = @([pscustomobject]@{ type = 'tool_use'; name = 'other'; input = [pscustomobject]@{ x = 1 } }) }
