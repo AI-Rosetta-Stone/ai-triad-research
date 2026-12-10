@@ -111,12 +111,18 @@ Describe 'ci.yml test-container: the container smoke step (t/611)' -Tag 'devops'
         $script:Ci | Should -Match 'docker logs container-smoke'
     }
 
-    It 'fronts the container with digest-pinned TLS (the hosted session cookie is Secure) and smokes https://localhost' {
+    It 'fronts the container with digest-pinned TLS (the hosted session cookie is Secure) and smokes https://localhost on a random loopback port (t/1846)' {
         $script:Ci | Should -Match 'caddy:\d+\.\d+\.\d+-alpine@sha256:[0-9a-f]{64}'
         $script:Ci | Should -Match 'update-ca-certificates'
         $script:Ci | Should -Match 'openssl x509 -noout -fingerprint -sha256'
         $script:Ci | Should -Match 'header_up X-Forwarded-Proto https'
-        $script:Ci | Should -Match ([regex]::Escape('curl -fsS --max-time 5 -o /dev/null https://localhost/healthz'))
+        $script:Ci | Should -Match ([regex]::Escape('curl -fsS --max-time 5 -o /dev/null "$base/healthz"'))
+        # t/1846 (TL p/9#1571): never the fixed host port 443 (it flaked when something else held it); a random loopback port, read back, with the listeners logged on a failed bind.
+        $script:Ci | Should -Not -Match '-p 443:443' -Because 'the fixed 443 bind is what flaked'
+        $script:Ci | Should -Match ([regex]::Escape('-p 127.0.0.1::443')) -Because 'the TLS front publishes a random LOOPBACK port, not all interfaces'
+        $script:Ci | Should -Match ([regex]::Escape('base="https://localhost:$port"'))
+        $script:Ci | Should -Match ([regex]::Escape("docker port container-smoke-tls 443/tcp"))
+        $script:Ci | Should -Match ([regex]::Escape("ss -ltnp | grep ':443'")) -Because 'a failed bind must say who holds :443'
         # Lead p/233#174 condition 2: never a cert-skip anywhere in the workflow, nor (SO p/273#12) in the
         # PowerShell the step runs: the runner and the smoke's phase and orchestration files.
         $bypass = 'SkipCertificateCheck|NODE_TLS_REJECT_UNAUTHORIZED|curl[^\n]*\s-k\b|--insecure|ServerCertificateValidationCallback|ServerCertificateCustomValidationCallback'
@@ -124,7 +130,7 @@ Describe 'ci.yml test-container: the container smoke step (t/611)' -Tag 'devops'
         foreach ($rel in 'operations/devops/Invoke-ContainerSmoke.ps1', 'scripts/AITriad/Private/TaxEditorSmokeTestPhases.ps1', 'scripts/AITriad/Public/Invoke-TaxEditorSmokeTest.ps1') {
             Get-Content -Raw -LiteralPath (Join-Path $script:RepoRoot $rel) | Should -Not -Match $bypass -Because "$rel must not bypass certificate checks"
         }
-        $script:Ci | Should -Match ([regex]::Escape('Invoke-ContainerSmoke.ps1 -BaseUrl https://localhost'))
+        $script:Ci | Should -Match ([regex]::Escape('Invoke-ContainerSmoke.ps1 -BaseUrl "$base"'))
         # The reason TLS is needed: the app marks the anon session cookie Secure in production.
         $src = Get-Content -Raw -LiteralPath (Join-Path $script:RepoRoot 'taxonomy-editor' 'src' 'server' 'routes' 'anonSessionCreated.ts')
         $src | Should -Match "NODE_ENV === 'production'.*'; Secure'"
