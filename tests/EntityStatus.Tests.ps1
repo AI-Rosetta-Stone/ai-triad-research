@@ -107,6 +107,27 @@ Describe 'Import-Entity: rejected (t/1776)' -Tag 'unit' {
         @((script:Stored $tmp2).entities)[0].status | Should -Be 'proposed'
     }
 
+    It 'merging an APPROVED entity with no status ends deprecated, not approved (the keep-status rule yields to the tombstone rule, t/4450)' {
+        $tmp = Join-Path $TestDrive "merge-keep-$(New-Guid).json"
+        $canon = (Import-Entity -Proposal @((script:Prop @{ name = 'Canonical Thing'; status = 'approved' })) -Path $tmp -SkipEmbedding).Id
+        $dup = (Import-Entity -Proposal @((script:Prop @{ name = 'Duplicate Thing'; status = 'approved' })) -Path $tmp -SkipEmbedding).Id
+        $null = Import-Entity -Proposal @((script:Prop @{ id = $dup; name = 'Duplicate Thing'; merged_into = $canon })) -Path $tmp -SkipEmbedding -WarningAction SilentlyContinue
+        $d = @((script:Stored $tmp).entities | Where-Object { $_.id -eq $dup })[0]
+        $d.status | Should -Be 'deprecated'
+        $d.merged_into | Should -Be $canon
+        @((script:Stored $tmp).entities | Where-Object { $_.id -eq $canon })[0].status | Should -Be 'approved'
+    }
+
+    It 'a stored blank status with no status in the update gets the default, proposed (documented edge)' {
+        $tmp = Join-Path $TestDrive "blank-status-$(New-Guid).json"
+        $id = (Import-Entity -Proposal @((script:Prop)) -Path $tmp -SkipEmbedding).Id
+        $doc = Get-Content -Raw $tmp | ConvertFrom-Json
+        $doc.entities[0].status = ''
+        ($doc | ConvertTo-Json -Depth 20) | Set-Content -Path $tmp -Encoding utf8
+        $null = Import-Entity -Proposal @((script:Prop @{ id = $id; description = 'Edited.' })) -Path $tmp -SkipEmbedding
+        @((script:Stored $tmp).entities)[0].status | Should -Be 'proposed'
+    }
+
     It 'an explicit status on an update still wins (the way a rejected record is un-rejected)' {
         $tmp = Join-Path $TestDrive "explicit-$(New-Guid).json"
         $id = (Import-Entity -Proposal @((script:Prop @{ status = 'approved' })) -Path $tmp -SkipEmbedding).Id
