@@ -746,7 +746,7 @@ function Invoke-ReleaseRollback {
     }
     $null = Invoke-ReleasePreflightStep -Ctx $Ctx -NeedAzure
     $revs = Get-ReleaseRevisions -Ctx $Ctx -App $Ctx.Facts.ProdApp
-    $target = $revs | Where-Object Name -eq $RevisionName | Select-Object -First 1
+    $target = $revs | Where-Object Name -eq $RevisionName | Select-Object -First 1   # inactive is fine (t/1780): the gated script reactivates it; only a name absent from the full list stops here
     if (-not $target) {
         throw (New-ReleaseStop -Ctx $Ctx -Class Precondition -Goal 'Roll back prod' -Problem "Revision '$RevisionName' does not exist on $($Ctx.Facts.ProdApp) (garbage-collected? P13)." `
                 -NextSteps @("List them: az containerapp revision list -n $($Ctx.Facts.ProdApp) -g $($Ctx.Facts.ResourceGroup) -o table") -RowId 'P13')

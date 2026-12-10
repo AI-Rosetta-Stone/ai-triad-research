@@ -331,7 +331,7 @@ function Get-ReleaseRevisionStateText {
     $app = if ($Workflow -eq 'deploy-staging.yml') { $Ctx.Facts.StagingApp } else { $Ctx.Facts.ProdApp }
     try {
         $revs = Get-ReleaseRevisions -Ctx $Ctx -App $app
-        $r = $revs | Sort-Object CreatedAt -Descending | Select-Object -First 1
+        $r = $revs | Where-Object Active | Sort-Object CreatedAt -Descending | Select-Object -First 1   # t/1780: the list now holds retired revisions too; the stall message is about the live ones
         if ($r) { return "$($r.Name): provisioning=$($r.Provisioning) running=$($r.RunningState) traffic=$($r.TrafficWeight)%" }
         return 'no revisions listed'
     }

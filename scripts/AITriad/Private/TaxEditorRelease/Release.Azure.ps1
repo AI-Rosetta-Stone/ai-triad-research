@@ -55,10 +55,13 @@ function Invoke-ReleaseAzJson {
 
 function Get-ReleaseRevisions {
     # Revisions of one app with traffic, running and provisioning state (the fields Get-TaxEditorRevision reads,
-    # read through the seam so the call has a timeout).
+    # read through the seam so the call has a timeout). ALL revisions, inactive ones too (t/1780): the release retires the previous
+    # revision after the soak, and that retired revision is exactly the rollback target (Invoke-GatedRollback.ps1 reactivates it).
+    # `az containerapp revision list` without --all lists only the active ones. A caller that wants the serving set filters on
+    # TrafficWeight or Active.
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Ctx, [Parameter(Mandatory)][string]$App)
-    $raw = Invoke-ReleaseAzJson -Ctx $Ctx -Arguments @('containerapp', 'revision', 'list', '-n', $App, '-g', $Ctx.Facts.ResourceGroup) -Goal "List revisions of $App"
+    $raw = Invoke-ReleaseAzJson -Ctx $Ctx -Arguments @('containerapp', 'revision', 'list', '--all', '-n', $App, '-g', $Ctx.Facts.ResourceGroup) -Goal "List revisions of $App"
     return @(foreach ($r in @($raw)) {
             $p = $r.properties
             [pscustomobject]@{
