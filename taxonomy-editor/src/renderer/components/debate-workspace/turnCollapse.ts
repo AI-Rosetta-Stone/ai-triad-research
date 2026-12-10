@@ -13,7 +13,8 @@
 // The hand-made choices are a reading aid for this session, not debate state: they live in
 // module memory keyed by debate id, are never saved with the debate and are gone on reload.
 
-import { useCallback, useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useContext, useMemo, useSyncExternalStore } from 'react';
+import { ViewTierContext } from './viewTier';
 
 /** How many of the newest debater statements stay open, and the turn count above which collapsing starts. */
 export const OPEN_NEWEST_TURNS = 2;
@@ -46,6 +47,15 @@ export function collapsedByDefault(turns: readonly TurnEntry[], entryId: string)
   return !newestStatements.some(t => t.id === entryId);
 }
 
+// t/1803 (PI t/1801): in the Transcript view every statement starts full and open, earlier turns included; the t/783 rule above is Brief's. 'Collapse earlier
+// turns' stays as the reader's own choice: it turns the rule on for that debate (this session), so the Transcript view then collapses earlier turns too.
+const earlierChosen = new Set<string>();
+
+/** Whether the default rule applies: always outside the Transcript view; in it only after the reader chose 'Collapse earlier turns'. */
+export function ruleApplies(debateId: string | undefined, viewTier: 'brief' | 'detailed' | null): boolean {
+  return viewTier !== 'detailed' || (!!debateId && earlierChosen.has(debateId));
+}
+
 // debate id → (entry id → collapsed?) for the turns the user set by hand.
 const manualByDebate = new Map<string, Map<string, boolean>>();
 const listeners = new Set<() => void>();
@@ -61,9 +71,9 @@ function subscribe(listener: () => void): () => void {
 }
 function getVersion(): number { return version; }
 
-export function isTurnCollapsed(debateId: string | undefined, turns: readonly TurnEntry[], entryId: string): boolean {
+export function isTurnCollapsed(debateId: string | undefined, turns: readonly TurnEntry[], entryId: string, ruleOn = true): boolean {
   const manual = debateId ? manualByDebate.get(debateId)?.get(entryId) : undefined;
-  return manual ?? collapsedByDefault(turns, entryId);
+  return manual ?? (ruleOn && collapsedByDefault(turns, entryId));
 }
 
 export function setTurnCollapsed(debateId: string, entryId: string, collapsed: boolean): void {
@@ -81,6 +91,7 @@ export function expandAllTurns(debateId: string, turnIds: readonly string[]): vo
 
 /** "Collapse earlier turns": forget the hand-made choices, so the default rule applies again. */
 export function collapseEarlierTurns(debateId: string): void {
+  earlierChosen.add(debateId);
   manualByDebate.delete(debateId);
   emit();
 }
@@ -88,6 +99,7 @@ export function collapseEarlierTurns(debateId: string): void {
 /** Test hook: forget every debate's choices. */
 export function resetTurnCollapse(): void {
   manualByDebate.clear();
+  earlierChosen.clear();
   emit();
 }
 
@@ -105,7 +117,8 @@ export function useTurnCollapsed(
 ): { collapsed: boolean; toggle: () => void } {
   useSyncExternalStore(subscribe, getVersion, getVersion);
   const turns = useTurns(transcript);
-  const collapsed = isTurnCollapsed(debateId, turns, entryId);
+  const ruleOn = ruleApplies(debateId, useContext(ViewTierContext));
+  const collapsed = isTurnCollapsed(debateId, turns, entryId, ruleOn);
   const toggle = useCallback(() => {
     if (debateId) setTurnCollapsed(debateId, entryId, !collapsed);
   }, [debateId, entryId, collapsed]);
@@ -118,7 +131,8 @@ export function useTurnCollapseControls(
 ): { available: boolean; anyCollapsed: boolean; expandAll: () => void; collapseEarlier: () => void } {
   useSyncExternalStore(subscribe, getVersion, getVersion);
   const turns = useTurns(transcript);
-  const anyCollapsed = turns.some(t => isTurnCollapsed(debateId, turns, t.id));
+  const ruleOn = ruleApplies(debateId, useContext(ViewTierContext));
+  const anyCollapsed = turns.some(t => isTurnCollapsed(debateId, turns, t.id, ruleOn));
   const expandAll = useCallback(() => { if (debateId) expandAllTurns(debateId, turns.map(t => t.id)); }, [debateId, turns]);
   const collapseEarlier = useCallback(() => { if (debateId) collapseEarlierTurns(debateId); }, [debateId]);
   return { available: !!debateId && turns.length > COLLAPSE_ABOVE_TURNS, anyCollapsed, expandAll, collapseEarlier };

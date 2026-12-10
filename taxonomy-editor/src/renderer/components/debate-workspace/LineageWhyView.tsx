@@ -8,6 +8,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { api } from '@bridge';
 import { PopoverCard } from './PopoverCard';
 import { lineageItemsOf, type LineageItem } from './lineageItems';
+import { GlossaryText } from './glossary/glossarySlice';
 import './LineageWhyView.css';
 
 export const LINEAGE_EMPTY = 'No intellectual lineage recorded for this statement.';
@@ -49,7 +50,7 @@ export function LineageWhyView({ content }: { content: string }) {
           >
             <span className="debate-why-row-label">{item.name}</span>
           </button>
-          {item.phrase && <p className="debate-why-row-text">Matched in the statement: &ldquo;{item.phrase}&rdquo;</p>}
+          {item.phrase && <p className="debate-why-row-text">Matched in the statement: &ldquo;<GlossaryText text={item.phrase} />&rdquo;</p>}
         </div>
       ))}
       {open && openItem && <LineagePopup key={open.name} item={openItem} anchor={open.anchor} onClose={close} />}

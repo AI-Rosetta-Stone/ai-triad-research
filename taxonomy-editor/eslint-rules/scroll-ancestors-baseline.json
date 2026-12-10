@@ -4,8 +4,8 @@
     "scan": [
       "src/renderer"
     ],
-    "total": 144,
-    "files": 80
+    "total": 143,
+    "files": 79
   },
   "src/renderer/bridge/web-bridge.ts": 2,
   "src/renderer/components/PublicOpEdView.tsx": 1,
@@ -38,7 +38,6 @@
   "src/renderer/components/debate-workspace/DebateActionBar.tsx": 6,
   "src/renderer/components/debate-workspace/DebateFindBar.tsx": 1,
   "src/renderer/components/debate-workspace/DebateMoreMenu.tsx": 3,
-  "src/renderer/components/debate-workspace/DisputeReason.tsx": 1,
   "src/renderer/components/debate-workspace/ExplainPanel.tsx": 1,
   "src/renderer/components/debate-workspace/GlobalModeControl.tsx": 1,
   "src/renderer/components/debate-workspace/HowTabs.tsx": 1,

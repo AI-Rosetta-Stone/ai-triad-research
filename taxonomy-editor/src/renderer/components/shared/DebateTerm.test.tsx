@@ -5,7 +5,7 @@
 // admin-only Edit, the entity card and its states.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup, act, within } from '@testing-library/react';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
 const getEntity = vi.fn();
@@ -13,7 +13,7 @@ vi.mock('@bridge', () => ({ api: { getEntity: (ref: string) => getEntity(ref) },
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => undefined }));
 
 import { Term } from './Term';
-import { collapseTurnRuns, turnsToShow, originLine } from './DebateTerm';
+import { collapseTurnRuns, turnsToShow, originLine, DebateTerm } from './DebateTerm';
 
 const text = (over: Partial<DebateGlossaryEntry> = {}): DebateGlossaryEntry => ({
   id: 'g-the-merged-design', term: 'the merged design', aliases: [], kind: 'text', definition: 'A shared plan with a fiduciary collective.',
@@ -125,6 +125,35 @@ describe('Term entry (text)', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  it('Escape in the card leaves no tooltip behind: refocusing the term does not re-open a preview', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('the X on a pinned card leaves no tooltip behind', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: /close/i }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('a later keyboard focus on the term still opens a preview after a close', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    act(() => { trigger.blur(); });
+    act(() => { trigger.focus(); });
+    expect(screen.getByRole('tooltip')).toBeTruthy();
   });
 
   it('an outside press closes the card', () => {
@@ -360,5 +389,177 @@ describe('Term entry (entity): More info link and AI note (t/1695)', () => {
     await screen.findByText('Human-edited');
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.queryByText('Written by an AI and not yet reviewed.')).toBeNull();
+  });
+});
+
+describe('the card is drawn in a portal (t/1827, docs/ux/debate-term-marks-everywhere.md §7)', () => {
+  const trigger = () => screen.getByRole('button', { name: 'the merged design' });
+  const clipped = () => render(<div style={{ overflow: 'hidden', height: 10 }} data-testid="clip"><Term entry={text()} /></div>);
+
+  it('is a child of document.body, outside an overflow:hidden host, for a preview and a pinned card', () => {
+    clipped();
+    fireEvent.focus(trigger());
+    const preview = screen.getByRole('tooltip');
+    expect(preview.parentElement).toBe(document.body);
+    expect(screen.getByTestId('clip').contains(preview)).toBe(false);
+    fireEvent.click(trigger());
+    const pinned = screen.getByRole('dialog');
+    expect(pinned.parentElement).toBe(document.body);
+    expect(screen.getByTestId('clip').contains(pinned)).toBe(false);
+  });
+
+  it('is fixed against the term: its left edge is the term\'s first line, and it sits above it (bottom edge) until flipped below (top edge)', () => {
+    clipped();
+    const line = { left: 120, top: 300, right: 200, bottom: 320, width: 80, height: 20, x: 120, y: 300, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(trigger(), 'getClientRects').mockReturnValue([line] as unknown as DOMRectList);
+    const cardRect = { left: 120, top: 200, right: 240, bottom: 294, width: 120, height: 94, x: 120, y: 200, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return this.classList.contains('debate-term-tooltip') ? cardRect : ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect); });
+    fireEvent.click(trigger());
+    const card = screen.getByRole('dialog') as HTMLElement;
+    expect(card.style.left).toBe('120px');
+    expect(card.style.bottom).toBe(`${window.innerHeight - 300}px`);
+    expect(card.style.top).toBe('auto');
+  });
+
+  it('a press inside the card is inside; a press elsewhere closes it', () => {
+    clipped();
+    fireEvent.click(trigger());
+    fireEvent.mouseDown(screen.getByRole('dialog'));
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('Escape in the card closes it and returns focus to the term', () => {
+    clipped();
+    fireEvent.click(trigger());
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('Tab from the pinned term enters the card (it is not next in the document); Shift+Tab from its first control returns to the term', () => {
+    clipped();
+    fireEvent.click(trigger());
+    trigger().focus();
+    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    const first = screen.getByRole('dialog').querySelector('button')!;
+    expect(first).toBeTruthy();
+    expect(document.activeElement).toBe(first);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('moving from the term onto the card does not close a preview (the card is a React child of the term through the portal)', () => {
+    vi.useFakeTimers();
+    try {
+      clipped();
+      fireEvent.pointerEnter(trigger().parentElement!, { pointerType: 'mouse' });
+      act(() => { vi.advanceTimersByTime(400); });
+      const card = screen.getByRole('tooltip');
+      fireEvent.pointerOut(trigger().parentElement!, { pointerType: 'mouse', relatedTarget: card });
+      fireEvent.pointerOver(card, { pointerType: 'mouse', relatedTarget: trigger() });
+      expect(screen.queryByRole('tooltip')).not.toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a preview closes when the page scrolls its term out of view; a pinned card stays', () => {
+    clipped();
+    const gone = { left: 0, top: -80, right: 80, bottom: -60, width: 80, height: 20, x: 0, y: -80, toJSON: () => ({}) } as DOMRect;
+    vi.spyOn(trigger(), 'getClientRects').mockReturnValue([gone] as unknown as DOMRectList);
+    fireEvent.focus(trigger());
+    expect(screen.queryByRole('tooltip')).not.toBeNull();
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.click(trigger());
+    act(() => { window.dispatchEvent(new Event('scroll')); });
+    expect(screen.queryByRole('dialog')).not.toBeNull();
+  });
+});
+
+// Quality's mutation pass on t/1827 (p/57#752): the keyboard handlers of the term and its card, each branch pinned.
+describe('keyboard handlers of the term and its portal card (t/1827)', () => {
+  const trigger = () => screen.getByRole('button', { name: 'the merged design' });
+  const withCard = (body: React.ReactNode) => (
+    <DebateTerm entry={text()} card={{ body }} />
+  );
+
+  it('Shift+Tab on a pinned term does not enter the card and is not cancelled', () => {
+    render(<Term entry={text()} />);
+    fireEvent.click(trigger());
+    trigger().focus();
+    const notPrevented = fireEvent.keyDown(trigger(), { key: 'Tab', shiftKey: true });
+    expect(notPrevented).toBe(true);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('Tab on a hover preview (not pinned) does not enter the card and is not cancelled', () => {
+    render(withCard(<button type="button">inside</button>));
+    fireEvent.focus(trigger());
+    trigger().focus();
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    const notPrevented = fireEvent.keyDown(trigger(), { key: 'Tab' });
+    expect(notPrevented).toBe(true);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('Tab from the pinned term into the card cancels the default, so focus really moves', () => {
+    render(<Term entry={text()} />);
+    fireEvent.click(trigger());
+    trigger().focus();
+    const notPrevented = fireEvent.keyDown(trigger(), { key: 'Tab' });
+    expect(notPrevented).toBe(false);
+    expect(document.activeElement).not.toBe(trigger());
+  });
+
+  it('Shift+Tab returns to the term only from the first control, not from a later one', () => {
+    render(<Term entry={text()} />);
+    fireEvent.click(trigger());
+    const buttons = Array.from(screen.getByRole('dialog').querySelectorAll<HTMLElement>('button'));
+    expect(buttons.length).toBeGreaterThan(1);
+    buttons[1].focus();
+    const notPrevented = fireEvent.keyDown(buttons[1], { key: 'Tab', shiftKey: true });
+    expect(notPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[1]);
+    buttons[0].focus();
+    expect(fireEvent.keyDown(buttons[0], { key: 'Tab', shiftKey: true })).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('Escape inside the card and on the term does not bubble to a parent handler', () => {
+    const outer = vi.fn();
+    render(<div onKeyDown={outer}><Term entry={text()} /></div>);
+    fireEvent.click(trigger());
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(trigger());
+    fireEvent.keyDown(trigger(), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it('blur from the term into the card keeps a preview open; blur elsewhere closes it', () => {
+    render(withCard(<button type="button">inside</button>));
+    fireEvent.focus(trigger());
+    const card = screen.getByRole('tooltip');
+    fireEvent.blur(trigger(), { relatedTarget: card.querySelector('button') });
+    expect(screen.queryByRole('tooltip')).not.toBeNull();
+    fireEvent.blur(trigger(), { relatedTarget: document.body });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
+  it('the first card control may be a link or a tabindex element, not only a button or input', () => {
+    const { unmount } = render(withCard(<><a href="#x">a link</a><button type="button">later</button></>));
+    fireEvent.click(trigger());
+    trigger().focus();
+    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByRole('link', { name: 'a link' }));
+    unmount();
+    cleanup();
+    render(withCard(<><span tabIndex={0} data-testid="ti">focusable</span><button type="button">later</button></>));
+    fireEvent.click(trigger());
+    trigger().focus();
+    fireEvent.keyDown(trigger(), { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByTestId('ti'));
   });
 });

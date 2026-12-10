@@ -6,7 +6,7 @@
 // an anonymous session (the route is on the anon allowlist: server/security/anonGetAllowlist.ts, '/api/node-source-index/:nodeId').
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -27,6 +27,7 @@ vi.mock('../policy/SourcesPanel', () => ({
 import { SynthesisPanelView } from './SynthesisPanel';
 import * as T from './synthesisSourcesText';
 import { PerspectiveProfileHost } from '../perspectiveProfile/PerspectiveProfileHost';
+import { usePreferencesStore } from '../../store/preferencesStore';
 
 const docs = (n: number) => ({ sources: Array.from({ length: n }, (_, i) => ({ canonicalDocId: `doc-${i}` })), cards: {}, indexVersion: 1 });
 const refsOf = (n: number) => Array.from({ length: n }, (_, i) => ({ node_id: `n${i + 1}`, label: `Node ${i + 1}`, relevance: `why ${i + 1}`, relevance_score: 1 - i / 20 }));
@@ -47,7 +48,7 @@ function mount(refs: unknown[], withTranscript = true) {
 }
 const openLink = () => screen.getByRole('button', { name: /drew on/ });
 
-beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); });
+beforeEach(() => { vi.clearAllMocks(); localStorage.clear(); HTMLElement.prototype.scrollIntoView = vi.fn(); usePreferencesStore.setState({ viewMode: 'advanced' }); }); // t/1806: the links are Advanced only
 
 describe('the link', () => {
   it('shows the count of listed positions and names the statement', () => {
@@ -57,6 +58,26 @@ describe('the link', () => {
     expect(openLink().getAttribute('aria-haspopup')).toBe('dialog');
     expect(openLink().getAttribute('aria-label')).toMatch(/^What S\d+ \(Safetyist\) drew on$/);
     expect(getNodeSources).not.toHaveBeenCalled(); // no fetch just to count
+  });
+  it('t/1806: Advanced only: in the Simple view no link renders, and no empty wrapper is left behind', () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    usePreferencesStore.setState({ viewMode: 'simple' });
+    const { container } = mount(refsOf(3));
+    expect(screen.queryByRole('button', { name: /drew on/ })).toBeNull();
+    expect(container.querySelector('.syn-drew-link')).toBeNull();
+    expect(screen.getAllByRole('link', { name: /^Show in transcript/ }).length).toBeGreaterThan(0); // the rest of the position is intact
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+  });
+  it('t/1806 (Quality p/57#735): Advanced shows the link, and a switch either way updates the open panel without a reload', () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    mount(refsOf(3));
+    expect(screen.getAllByRole('button', { name: /drew on/ }).length).toBeGreaterThan(0);
+    act(() => { usePreferencesStore.setState({ viewMode: 'simple' }); });
+    expect(screen.queryByRole('button', { name: /drew on/ })).toBeNull();
+    expect(screen.getAllByRole('link', { name: /^Show in transcript/ }).length).toBeGreaterThan(0);
+    act(() => { usePreferencesStore.setState({ viewMode: 'advanced' }); });
+    expect(screen.getAllByRole('button', { name: /drew on/ }).length).toBeGreaterThan(0);
   });
   it('is absent without a transcript (nothing implied)', () => {
     mount(refsOf(3), false);

@@ -10,6 +10,7 @@
 
 import type { TranscriptEntry } from '../../types/debate';
 import { leadSentences, roundedWordCount, splitTagline } from './utils';
+import { GlossaryText } from './glossary/glossarySlice';
 import './StatementBrief.css';
 
 /** The structured Brief fields t/700 adds to `entry.summaries`. Optional: debates generated
@@ -43,10 +44,10 @@ export function collapsedClaimOf(entry: TranscriptEntry): string {
 export function StructuredBrief({ claim, points }: { claim: string; points: string[] }) {
   return (
     <>
-      <p className="debate-brief-claim">{claim}</p>
+      <p className="debate-brief-claim"><GlossaryText text={claim} /></p>
       {points.length > 0 && (
         <ul className="debate-brief-points">
-          {points.map((p, i) => <li key={i}>{p}</li>)}
+          {points.map((p, i) => <li key={i}><GlossaryText text={p} /></li>)}
         </ul>
       )}
     </>

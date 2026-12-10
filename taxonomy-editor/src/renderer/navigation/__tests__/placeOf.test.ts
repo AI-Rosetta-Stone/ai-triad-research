@@ -139,6 +139,21 @@ describe('placeOf - per-tool open item resolvers', () => {
     });
   });
 
+  describe('the title crumb is a short label (t/1804, spec rule 7)', () => {
+    const crumbText = (state: object) => (placeOf(state as any).crumbs[1]);
+    it('a title that cleans down to nothing says Debate, Chat or Op-ed by tool; the full text is kept for those that have one', () => {
+      expect(crumbText({ taxonomyStore: mockTaxonomyStore, activeTab: 'debate', debateStore: { activeDebate: { id: 'd1', topic: topic('""') } } }).text).toBe('Debate');
+      expect(crumbText({ taxonomyStore: mockTaxonomyStore, activeTab: 'chat', chatStore: { activeChat: { id: 'c1', topic: '""' }, activeCommunityChat: null } }).text).toBe('Chat');
+      expect(crumbText({ taxonomyStore: mockTaxonomyStore, activeTab: 'opeds', opEdStore: { selectedSetId: 's1', sets: [{ set_id: 's1', topic: '""' }], selectedSetTitle: null, selectedSetIsCommunity: false } }).text).toBe('Op-ed');
+    });
+    it('a long title shows its short label and keeps the full title beside it, and the place label stays the full title', () => {
+      const full = 'Senator Sanders ASI ban bill and what it means for open weights';
+      const place = placeOf({ taxonomyStore: mockTaxonomyStore, activeTab: 'chat', chatStore: { activeChat: { id: 'c1', topic: full }, activeCommunityChat: null } } as any);
+      expect(place.crumbs[1]).toEqual({ text: 'Senator Sanders ASI…', title: full });
+      expect(place.label).toBe(`Chat: ${full}`);
+    });
+  });
+
   describe('Op-Ed place resolution', () => {
     it('returns open op-ed path keyed off set ID', () => {
       const mockSets = [

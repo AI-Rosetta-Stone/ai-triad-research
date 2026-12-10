@@ -10,6 +10,7 @@ import { pillTextOf, quotedClaim, sourceLinksOf, type SourceLink } from './factC
 import './FactCheckCard.css';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { statementTitle, goToTitle } from './StatementLabel';
+import { GlossaryText } from './glossary/glossarySlice';
 
 export interface FactCheckTarget {
   /** The checked entry's card id: the link scrolls to and highlights `[data-entry-id]`. */
@@ -66,7 +67,7 @@ export function FactCheckChecked({ text }: { text: string | undefined }) {
   return (
     <p className="debate-fact-check-checked">
       <span className="debate-fact-check-checked-label">Checked:</span>{' '}
-      <em className="debate-fact-check-checked-text">{quotedClaim(text)}</em>
+      <em className="debate-fact-check-checked-text"><GlossaryText text={quotedClaim(text)} /></em>
     </p>
   );
 }
@@ -81,10 +82,10 @@ export function FactCheckPoints({ points, limit }: { points: string[]; limit: st
   if (points.length === 0 && !limit) return null;
   return (
     <ul className="debate-fact-check-points">
-      {points.map((p, i) => <li key={i}>{p}</li>)}
+      {points.map((p, i) => <li key={i}><GlossaryText text={p} /></li>)}
       {limit && (
         <li className="debate-fact-check-limit">
-          <span className="debate-fact-check-limit-label">Limit</span> {limit}
+          <span className="debate-fact-check-limit-label">Limit</span> <GlossaryText text={limit} />
         </li>
       )}
     </ul>

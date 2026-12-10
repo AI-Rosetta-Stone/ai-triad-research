@@ -1,0 +1,33 @@
+/* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
+/* Licensed under the MIT License. See LICENSE file in the project root. */
+
+/* t/1804 (docs/ux/debate-round2-breadcrumb-outline.md §2): the two trailing icons: 32 px at desktop, 44 px under 640 px, 8 px apart, a 24 px hit area at least. */
+.nav-locbar-trailing {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.nav-locbar-place-icon {
+  width: 2rem;
+  height: 2rem;
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* An icon that cannot act stays focusable (aria-disabled), but reads as unavailable. */
+.nav-locbar-place-icon[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.nav-locbar-place-icon:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (max-width: 639px) {
+  .nav-locbar-place-icon { width: 2.75rem; height: 2.75rem; }
+}

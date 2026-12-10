@@ -13,6 +13,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 import path from 'path';
+import remarkGfm from 'remark-gfm';
+import { DEBATE_REMARK_PLUGINS } from '../components/debate-workspace/debateRemark';
 
 function findTsxFiles(dir: string): string[] {
   const results: string[] = [];
@@ -40,7 +42,9 @@ describe('Markdown rendering guard', () => {
       if (!content.includes('<Markdown')) continue;
 
       // Check that remarkGfm is imported
-      if (!content.includes('remarkGfm')) {
+      // The shared debate pipeline (debate-workspace/debateRemark.ts) includes remarkGfm; the test below pins that.
+      const usesSharedPipeline = content.includes('useDebateRemarkPlugins(') || content.includes('DEBATE_REMARK_PLUGINS');
+      if (!content.includes('remarkGfm') && !usesSharedPipeline) {
         violations.push(`${path.relative(srcDir, file)}: imports Markdown but not remarkGfm`);
         continue;
       }
@@ -56,5 +60,9 @@ describe('Markdown rendering guard', () => {
     }
 
     expect(violations).toEqual([]);
+  });
+
+  it('the shared debate remark pipeline includes remarkGfm', () => {
+    expect(DEBATE_REMARK_PLUGINS).toContain(remarkGfm);
   });
 });

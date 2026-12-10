@@ -5,7 +5,7 @@
 // row starts collapsed unless it is the newest turn of all.
 
 import { describe, it, expect } from 'vitest';
-import { collapsedByDefault, turnsOf } from './turnCollapse';
+import { collapsedByDefault, isTurnCollapsed, ruleApplies, resetTurnCollapse, collapseEarlierTurns, turnsOf } from './turnCollapse';
 
 /** A transcript from a type list: ids are the 1-based positions, `e1`, `e2`, … */
 const tr = (...types: string[]) => types.map((type, i) => ({ id: `e${i + 1}`, type }));
@@ -49,5 +49,31 @@ describe('collapsedByDefault (t/783)', () => {
 
   it('an id that is not a turn is never collapsed', () => {
     expect(collapsedByDefault(turnsOf(tr('opening', 'statement', 'statement', 'statement')), 'nope')).toBe(false);
+  });
+});
+
+describe('the default rule per view (t/1803, PI t/1801)', () => {
+  const turns = turnsOf(tr('opening', 'statement', 'statement', 'statement', 'statement'));
+  it('the Transcript view starts every turn open, earlier turns included; Brief and no view keep the t/783 rule', () => {
+    expect(ruleApplies('d1', 'detailed')).toBe(false);
+    expect(ruleApplies('d1', 'brief')).toBe(true);
+    expect(ruleApplies('d1', null)).toBe(true);
+    const open = (ruleOn: boolean) => turns.filter(t => !isTurnCollapsed('d1', turns, t.id, ruleOn)).map(t => t.id);
+    expect(open(false)).toEqual(['e1', 'e2', 'e3', 'e4', 'e5']);
+    expect(open(true)).toEqual(['e4', 'e5']);
+  });
+  it('Collapse earlier turns is a choice the reader makes: it turns the rule on for that debate only, in the Transcript view too', () => {
+    resetTurnCollapse();
+    expect(ruleApplies('d1', 'detailed')).toBe(false);
+    collapseEarlierTurns('d1');
+    expect(ruleApplies('d1', 'detailed')).toBe(true);
+    expect(ruleApplies('d2', 'detailed')).toBe(false);
+    resetTurnCollapse();
+    expect(ruleApplies('d1', 'detailed')).toBe(false);
+  });
+  it('a hand-made choice still wins over the rule, in either view', () => {
+    resetTurnCollapse();
+    const manual = isTurnCollapsed('d1', turns, 'e1', true);
+    expect(manual).toBe(true);
   });
 });

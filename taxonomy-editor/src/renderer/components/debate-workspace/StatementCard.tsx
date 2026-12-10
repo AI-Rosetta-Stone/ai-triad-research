@@ -9,9 +9,6 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
 import Markdown from 'react-markdown';
-import type { Pluggable } from 'unified';
-import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../utils/colorizePovPlugin';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
 import { useVocabMarks } from './useVocabMarks';
@@ -25,13 +22,12 @@ import { cardDefaultTier } from './debateViews';
 import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
-import { remarkLinkifyRefs, REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
-import { useGlossary } from './glossary/GlossaryContext';
-import { remarkGlossary, GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
+import { REF_LINK_CLASS } from '../shared/refLinkifyPlugin';
+import { GLOSSARY_MATCH_CLASS } from './glossary/remarkGlossary';
 import { GlossaryTermView } from './glossary/GlossaryTermView';
 import { turnLabel } from './glossary/editorLogic';
 import { StatementLabel, statementTitle } from './StatementLabel';
-import { useGlossarySlicer } from './glossary/glossarySlice';
+import { useGlossarySlicer, GlossaryText } from './glossary/glossarySlice';
 import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { TheoryLink } from '../shared/TheoryLink';
 import './StatementCard.css';
@@ -66,9 +62,9 @@ import { useDiagnoseEntry } from './useDiagnoseEntry';
 import { api } from '@bridge';
 import { anLabel } from './anLabel';
 import { ConcludingSections } from './SynthesisSections';
+import { rowClickToggles } from './rowToggle';
+import { DEBATE_REMARK_PLUGINS, useDebateRemarkPlugins } from './debateRemark';
 
-/** Remark pipeline for debate transcript text: GFM + POV colorization + ID-token ref links (t/1776). */
-const DEBATE_REMARK_PLUGINS = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
 
 /** Taxonomy Vocabulary System spec — linked from the TERMS meta-view header (t/2471). */
 const VOCAB_SPEC_URL = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/taxonomy-vocabulary-system-spec.md';
@@ -138,7 +134,8 @@ export function HighlightedText({ text, query, matchOffset, currentIndex, glossa
   glossary?: boolean;
 }) {
   const slice = useGlossarySlicer(text, glossary);
-  if (!query) return <>{text}</>;
+  // t/1823: with no find active the terms are still marked (the slicer returns the plain text when glossary is off).
+  if (!query) return <>{slice(0, text.length, 't0')}</>;
   const lower = text.toLowerCase();
   const q = query.toLowerCase();
   const parts: React.ReactNode[] = [];
@@ -412,15 +409,16 @@ function StatementCardHeader({
         </>
       ));
   return (
-    // A collapsed row opens on a click anywhere in it. Keyboard users have the caret button.
-    <div className="debate-statement-header" onClick={collapsed ? (e) => { e.stopPropagation(); onToggleCollapse(); } : undefined}>
+    // A collapsed row opens on a click anywhere in it, except on a term mark or another control, or a click that ends a text selection
+    // (t/1823, the delegated toggle). Keyboard users have the caret button.
+    <div className="debate-statement-header" onClick={collapsed ? (e) => { e.stopPropagation(); if (rowClickToggles(e.target, e.currentTarget)) onToggleCollapse(); } : undefined}>
       {collapsible && (
         <StatementCollapseToggle collapsed={collapsed} onToggle={onToggleCollapse} entryId={entry.id} />
       )}
       {collapsed ? (
         <div className="debate-statement-collapsed-body">
           <div className="debate-statement-collapsed-line">{identity}</div>
-          <span className={`debate-statement-collapsed-claim${camp && !isConcluding ? ' has-glyph' : ''}${collapsedClaim.split(/\s+/).length > 60 ? ' is-long' : ''}`}>{collapsedClaim}</span>
+          <span className={`debate-statement-collapsed-claim${camp && !isConcluding ? ' has-glyph' : ''}${collapsedClaim.split(/\s+/).length > 60 ? ' is-long' : ''}`}><HighlightedText text={collapsedClaim} query="" matchOffset={0} currentIndex={-1} glossary /></span>
         </div>
       ) : (
         <>
@@ -828,11 +826,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // t/1605: vocabulary marks open a card; 'See other perspectives' shows the Vocabulary view focused at that term.
   const { vocabFocus, renderVocabMark } = useVocabMarks(entry.speaker, showTerms);
   const showLineage = useCallback(() => { setEntryDisplayTier(entry.id, 'lineage'); }, [entry.id, setEntryDisplayTier]);
-  const glossary = useGlossary();
-  const remarkPlugins = useMemo(
-    () => (glossary && (glossary.entries.length || glossary.entityRows.size) ? [...DEBATE_REMARK_PLUGINS, [remarkGlossary, { entries: glossary.entries, markMatches: glossary.markMatches }]] as Pluggable[] : DEBATE_REMARK_PLUGINS),
-    [glossary],
-  );
+  const remarkPlugins = useDebateRemarkPlugins();
   const mdComponents = useMemo(
     () => ({ ...getDebateMarkdownComponents(vocabResolutions, vocabResolutions?.length ? showTerms : undefined, showLineage, renderVocabMark), a: SafeLink, span: RefLinkSpan }),
     [vocabResolutions, showTerms, showLineage, renderVocabMark],
@@ -1076,14 +1070,15 @@ type FactCheckCitation = NonNullable<FactCheckMeta['web_search_citations']>[numb
 function FactCheckReasoning({ reasoning, findQuery, matchOffset, findCurrentIndex }: {
   reasoning: string; findQuery: string; matchOffset: number; findCurrentIndex: number;
 }) {
+  const remarkPlugins = useDebateRemarkPlugins();
   if (!reasoning) return null;
   return (
     <>
       <h4 className="debate-fact-check-details-heading">Full reasoning</h4>
       <div className="debate-statement-content markdown-body">
         {findQuery
-          ? <HighlightedText text={reasoning} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} />
-          : <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={{ ...lineageMarkdownComponents, a: SafeLink, span: RefLinkSpan }}>{fixMarkdownLinks(reasoning)}</Markdown>}
+          ? <HighlightedText text={reasoning} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} glossary />
+          : <Markdown remarkPlugins={remarkPlugins} components={{ ...lineageMarkdownComponents, a: SafeLink, span: RefLinkSpan }}>{fixMarkdownLinks(reasoning)}</Markdown>}
       </div>
     </>
   );
@@ -1179,7 +1174,8 @@ function CollapsedFactCheck({ className, entry, factCheck, statementId, view, pi
 }) {
   return (
     <div className={className} data-entry-id={entry.id}>
-      <div className="debate-statement-header" onClick={(e) => { e.stopPropagation(); view.toggle(); }}>
+      {/* t/1823 delegated toggle: a click on a term mark, another control or the end of a selection does not open the card. */}
+      <div className="debate-statement-header" onClick={(e) => { e.stopPropagation(); if (rowClickToggles(e.target, e.currentTarget)) view.toggle(); }}>
         {view.caretShown && <StatementCollapseToggle collapsed onToggle={view.toggle} entryId={entry.id} />}
         <div className="debate-statement-collapsed-body">
           <div className="debate-statement-collapsed-line">
@@ -1188,7 +1184,7 @@ function CollapsedFactCheck({ className, entry, factCheck, statementId, view, pi
             {pill}
             <FactCheckTargetLink target={view.target} statementId={statementId} asLink={false} />
           </div>
-          <span className="debate-statement-collapsed-claim">{collapsedFindingOf(factCheck)}</span>
+          <span className="debate-statement-collapsed-claim"><GlossaryText text={collapsedFindingOf(factCheck)} /></span>
         </div>
       </div>
     </div>
@@ -1217,7 +1213,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
         <FactCheckTargetLink target={view.target} statementId={statementId} asLink />
       </div>
       <FactCheckChecked text={factCheck?.checked_text} />
-      {view.finding ? <FactCheckFinding>{view.finding}</FactCheckFinding> : null}
+      {view.finding ? <FactCheckFinding><GlossaryText text={view.finding} /></FactCheckFinding> : null}
       {pair ? <FactCheckDiscrepancyPair discrepancy={pair} /> : <FactCheckPoints points={view.points} limit={view.limit} />}
       <GroundingNotice grounding={groundingOf(factCheck?.web_search_grounding)} />
       <FactCheckSourcesRow citations={citations} />

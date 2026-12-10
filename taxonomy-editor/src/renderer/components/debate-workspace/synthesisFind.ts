@@ -7,13 +7,20 @@
 // is active the panel renders fully expanded so every counted match has an element.
 
 import { countOccurrences } from './utils';
-import { reasonBody } from './disputeReasonText';
+import { strongerLine } from './disputeReasonText';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 import { whyFindTexts } from './whyFind';
 import type { WhyState } from './whyGrounding';
 
 /** The panes of the tab bar (t/1154), in tab order. Everything above the tab bar (bottom line, disputes) is not a tab. */
 export type SynthesisTab = 'common-ground' | 'strongest-arguments' | 'why' | 'cruxes' | 'open-questions' | 'next-moves';
+
+/** t/1816, t/1823: each dispute tile shows its whole question; the tiles come after the crux line and before the dispute rows. */
+function tileTexts(view: SynthesisView): [string, string, null][] {
+  if (!view.strip) return [];
+  const points = new Map(view.disputes.map(d => [d.n, d.point]));
+  return view.strip.segments.map(s => [`tile.${s.n}`, points.get(s.n) ?? '', null]);
+}
 
 /** Keyed text in render order, with the tab it sits in (null: above the tab bar). Keys are what the panel passes to its highlighter. */
 function keyedTexts(view: SynthesisView, why?: WhyState): [string, string, SynthesisTab | null][] {
@@ -22,9 +29,10 @@ function keyedTexts(view: SynthesisView, why?: WhyState): [string, string, Synth
   if (bl.paragraph) out.push(['bl', bl.paragraph, null]);
   if (bl.more) out.push(['blmore', bl.more, null]);
   if (bl.decisiveCrux) out.push(['crux', bl.decisiveCrux, null]);
+  out.push(...tileTexts(view));
   for (const d of view.disputes) {
     out.push([`${d.n}.point`, d.point, null]);
-    if (d.why) out.push([`${d.n}.why`, reasonBody(d.why), null]); // the text the winner's popover shows (t/1679)
+    if (d.why) out.push([`${d.n}.why`, strongerLine(d.why), null]); // the line under the winning badge (t/1806)
     d.positions.forEach((p, i) => out.push([`${d.n}.pos${i}`, p.stance, null]));
   }
   view.agreements.items.forEach((t, i) => out.push([`ag${i}`, t, 'common-ground']));

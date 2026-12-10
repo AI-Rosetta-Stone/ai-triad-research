@@ -99,4 +99,19 @@ describe('LocationBar', () => {
     expect(screen.queryAllByRole('link')).toHaveLength(0);
     expect(container.querySelectorAll('.nav-locbar-separator')).toHaveLength(0);
   });
+
+  it('a short label on the title crumb keeps the full title in the tooltip and the accessible name (t/1804, spec section 1)', () => {
+    const full = 'Senator Sanders ASI ban bill and what it means for open weights';
+    // as the current crumb
+    const { unmount } = render(<LocationBar crumbs={[{ text: 'Chat', href: '/chat' }, { text: 'Senator Sanders ASI…', title: full }]} tool="chat" onUp={vi.fn()} />);
+    const current = screen.getByText('Senator Sanders ASI…').closest('li')!;
+    expect(current).toHaveAttribute('title', full);
+    expect(current).toHaveAttribute('aria-label', full);
+    unmount();
+    // as an ancestor of a sub-crumb
+    render(<LocationBar crumbs={[{ text: 'Chat', href: '/chat' }, { text: 'Senator Sanders ASI…', title: full }, { key: 'v', text: 'Report', onSelect: vi.fn() }]} subStart={2} tool="chat" onUp={vi.fn()} />);
+    const span = screen.getByText('Senator Sanders ASI…');
+    expect(span).toHaveAttribute('title', full);
+    expect(span).toHaveAttribute('aria-label', full);
+  });
 });

@@ -23,6 +23,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { WhyNodePopover } from './WhyNodePopover';
+import { GlossaryText } from './glossary/glossarySlice';
 import './TaxonomyRefs.css';
 
 // Prevents a TheoryLink click inside a <summary> from toggling its parent <details>
@@ -718,7 +719,7 @@ function CompactRow(p: CompactRowProps) {
           <span className={`debate-why-row-label${p.missing ? ' debate-reasoning-label--missing' : ''}`}>{p.label}</span>
         </button>
       </div>
-      {p.relevance && <p id={bodyId} className="debate-why-row-text" hidden={disclosure && !expanded}>{p.relevance}</p>}
+      {p.relevance && <p id={bodyId} className="debate-why-row-text" hidden={disclosure && !expanded}><GlossaryText text={p.relevance} /></p>}
     </div>
   );
 }
