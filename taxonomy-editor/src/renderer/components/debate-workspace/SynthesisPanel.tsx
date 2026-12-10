@@ -388,25 +388,14 @@ function SectionHead({ id, sectionKey, text, intro }: { id: string; sectionKey: 
   );
 }
 
+/** t/1813 (human request): the open card shows the whole bottom line, with no Read more. */
 function BottomLineText({ view, collapsed }: { view: SynthesisView; collapsed: boolean }) {
-  const [picked, setPicked] = useState(false);
-  const findOpen = useFindOpen();
-  const readMore = picked || findOpen;
-  const readMoreId = useId();
   const bl = view.bottomLine;
   if (!bl.paragraph) return null;
   return (
     <p className="syn-bottom">
       <Hl k="bl" text={bl.paragraph} />
-      {!collapsed && bl.more && <span id={readMoreId} hidden={!readMore}> <Hl k="blmore" text={bl.more} /></span>}
-      {!collapsed && bl.more && (
-        <>
-          {' '}
-          <button type="button" className="btn btn-ghost syn-inline" aria-expanded={readMore} aria-controls={readMoreId} onClick={() => setPicked(r => !r)}>
-            {readMore ? 'Read less' : 'Read more'}
-          </button>
-        </>
-      )}
+      {!collapsed && bl.more && <> <Hl k="blmore" text={bl.more} /></>}
     </p>
   );
 }
