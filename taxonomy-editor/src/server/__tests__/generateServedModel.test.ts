@@ -65,6 +65,7 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: 
 import { runWithUser, type UserContext } from '../security/userContext.js';
 import { createRouter } from '../httpKit.js';
 import { registerAiRoutes } from '../routes/ai.js';
+import { log } from '../logger.js';
 
 function mockReq(): http.IncomingMessage {
   return { headers: {}, socket: { remoteAddress: '127.0.0.1' }, on: () => {} } as unknown as http.IncomingMessage;
@@ -120,5 +121,34 @@ describe('t/4125 — POST /api/ai/generate: servedModel forwarded in response', 
     const body = JSON.parse(res.body);
     // undefined fields are omitted by JSON.stringify — the key must not appear
     expect(Object.prototype.hasOwnProperty.call(body, 'servedModel')).toBe(false);
+  });
+});
+
+// t/1769: a different served model than the requested one is logged once; the response and routing are unchanged.
+describe('t/1769 — POST /api/ai/generate logs a served model that differs from the requested one', () => {
+  const substituted = (spy: ReturnType<typeof vi.spyOn>) => spy.mock.calls.filter((c) => (c[0] as { event?: string })?.event === 'model-substituted');
+  beforeEach(() => { generateTextByUsage.mockReset(); });
+
+  it('served model differs: one WARN naming both ids and the reason, and the response still carries the served model', async () => {
+    const spy = vi.spyOn(log.api, 'warn').mockImplementation(() => {});
+    generateTextByUsage.mockResolvedValue({ text: 'hello', tokenUsage: undefined, servedModel: 'gemini-3.5-flash-lite' });
+    const res = mockRes();
+    await asUser('user-1', () => handlerFor('POST', '/api/ai/generate')(mockReq(), res, { prompt: 'hi', model: 'gemini-4-hydrogen' }));
+    expect(res.statusCode).toBe(200);
+    expect(JSON.parse(res.body).servedModel).toBe('gemini-3.5-flash-lite'); // unchanged
+    const calls = substituted(spy);
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toMatchObject({ requested_model: 'gemini-4-hydrogen', served_model: 'gemini-3.5-flash-lite', reason: 'served-model-differs', tier_level: 'byok' });
+    spy.mockRestore();
+  });
+
+  it('served model equals the requested one, or none is reported: no substitution WARN', async () => {
+    const spy = vi.spyOn(log.api, 'warn').mockImplementation(() => {});
+    for (const served of ['gemini-2.5-flash', undefined]) {
+      generateTextByUsage.mockResolvedValue({ text: 'hello', tokenUsage: undefined, servedModel: served });
+      await asUser('user-1', () => handlerFor('POST', '/api/ai/generate')(mockReq(), mockRes(), { prompt: 'hi', model: 'gemini-2.5-flash' }));
+    }
+    expect(substituted(spy)).toHaveLength(0);
+    spy.mockRestore();
   });
 });

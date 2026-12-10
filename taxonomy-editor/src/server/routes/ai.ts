@@ -36,6 +36,7 @@ import type { TokenHold } from '../security/dailyTokenBudget.js';
 import * as ai from '../ai/aiBackends.js';
 import { callerHasKey } from '../ai/keyPresenceForCaller.js';
 import { resolveGenerationContext, enforceBackendAllowed, enforceAnonDebateGate } from './generationContext.js';
+import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 import { enforceFreePoolSearchBlock } from './freePoolSearchBlock.js';
 import { getFreePoolKeys } from '../ai/freePoolKeyAccess.js';
 import {
@@ -709,6 +710,8 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         await freePoolBudget.commit(result.tokenUsage);
         dailyUsage = result.tokenUsage ?? estimateUsage(promptBytes, result.text);
 
+        // t/1769: the provider chain served a different model than the one asked for (a failover link, or a registry alias resolving to its id); the response's servedModel was the only trace.
+        warnModelSubstitution(requestModel, result.servedModel, 'served-model-differs', tier.level);
         applyTokenBudgetHeaders(res, result, limitKey, tier);
         json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel }); // t/4125: forward registry id so the renderer can track failover
       }
