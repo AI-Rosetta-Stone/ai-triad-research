@@ -53,6 +53,9 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
   const hasSub = start < crumbs.length;
   const plan = useBreadcrumbFit(navRef, crumbs.map(crumbId), hasSub ? start : crumbs.length);
   const { title, group, firstCollapsible, lastCollapsible } = roles(crumbs.length, hasSub ? start : crumbs.length);
+  // The `…` menu stands for the view and group crumbs, and for the title as well once the plan folds it (t/1791); with no view or group, for the title alone.
+  const foldStart = plan.titleFolded ? title : firstCollapsible;
+  const foldEnd = lastCollapsible >= 0 ? lastCollapsible : title;
   const ToolIcon = NAV_ITEMS.find(item => item.id === tool)?.icon;
 
   const handleUpClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -69,9 +72,9 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
       <ol className={hasSub ? 'nav-locbar-has-sub' : undefined}>
         {crumbs.map((crumb, index) => {
           const isCurrent = index === crumbs.length - 1;
-          const folded = plan.collapsed && index >= firstCollapsible && index <= lastCollapsible;
-          if (folded && index === firstCollapsible) {
-            return <CollapsedCrumbsMenu key="collapsed" crumbs={crumbs.slice(firstCollapsible, lastCollapsible + 1)} />;
+          const folded = plan.collapsed && foldStart >= 0 && index >= foldStart && index <= foldEnd;
+          if (folded && index === foldStart) {
+            return <CollapsedCrumbsMenu key="collapsed" crumbs={crumbs.slice(foldStart, foldEnd + 1)} />;
           }
           if (folded) return null;
           const cap = capFor(plan, index, title, group);

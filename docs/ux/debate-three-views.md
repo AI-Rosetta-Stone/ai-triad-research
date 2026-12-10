@@ -134,7 +134,8 @@ Shrink order when the bar is too narrow, until it fits:
 1. The **title** crumb ellipsizes first, down to 12 characters.
 2. The **group** crumb ellipsizes next, down to 8 characters.
 3. The **view and group** crumbs collapse into a single `…` button that opens a small menu listing them (each is a link to its place; the menu closes on selection; focus returns to `…`).
-4. `Debate` and the deepest crumb never collapse.
+4. **If the title cannot keep 12 characters** (t/1788#6: at 540 the bar showed `Debate > S. > … > Opening statement`), it is not shown as a stub: the title, view and group collapse together into the `…` menu, giving `Debate > … > Opening statement`. The menu lists title, view and group as items. The title already heads the page and the outline button names the section.
+5. `Debate` and the deepest crumb never collapse.
 
 At **390** the bar shows only `← {title}`, no sub-crumbs: the outline button (§2) already says `Brief · Round 2`, and repeating it would leave no room for the title. The back arrow and its history rules are unchanged (sub-crumbs are ignored by it, as fixed on t/1765).
 

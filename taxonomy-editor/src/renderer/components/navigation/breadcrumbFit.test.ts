@@ -54,9 +54,16 @@ describe('planBreadcrumb: the shrink order (5-crumb example)', () => {
   });
 
   it('3. the title never goes below its minimum, however narrow; Debate and the deepest crumb are never in the folded range', () => {
-    expect(planBreadcrumb(base({ available: 100 }))).toEqual({ titleMax: 90, groupMax: null, collapsed: true });
+    expect(planBreadcrumb(base({ available: 270 }))).toEqual({ titleMax: 90, groupMax: null, collapsed: true });
     const r = roles(5, 2);
     expect([0, 4].some(i => i >= r.firstCollapsible && i <= r.lastCollapsible)).toBe(false);
+  });
+
+  it('4. when the title cannot keep its minimum even with view and group folded, it folds too (t/1791)', () => {
+    // folded view+group leave Debate 60 + title + Round 2 90 + more 30; the title at its minimum 90 needs 270
+    expect(planBreadcrumb(base({ available: 269 }))).toEqual({ titleMax: null, groupMax: null, collapsed: true, titleFolded: true });
+    expect(planBreadcrumb(base({ available: 100 }))).toEqual({ titleMax: null, groupMax: null, collapsed: true, titleFolded: true });
+    expect(planBreadcrumb(base({ available: 270 })).titleFolded).toBeUndefined();
   });
 
   it('3. folding only happens past the exact threshold (the group at its minimum still fits at 370)', () => {
@@ -73,7 +80,14 @@ describe('planBreadcrumb: other shapes', () => {
   it('4 crumbs (Debate > title > Report > Disputes): no separate group; the title gives, then Report folds', () => {
     const widths = [60, 300, 70, 90]; // 520
     expect(planBreadcrumb({ widths, subStart: 2, available: 400, minTitle: 90, minGroup: 60, moreWidth: 30 })).toEqual({ titleMax: 180, groupMax: null, collapsed: false });
-    expect(planBreadcrumb({ widths, subStart: 2, available: 250, minTitle: 90, minGroup: 60, moreWidth: 30 })).toEqual({ titleMax: 90, groupMax: null, collapsed: true });
+    expect(planBreadcrumb({ widths, subStart: 2, available: 270, minTitle: 90, minGroup: 60, moreWidth: 30 })).toEqual({ titleMax: 90, groupMax: null, collapsed: true });
+    expect(planBreadcrumb({ widths, subStart: 2, available: 250, minTitle: 90, minGroup: 60, moreWidth: 30 })).toEqual({ titleMax: null, groupMax: null, collapsed: true, titleFolded: true });
+  });
+
+  it('3 crumbs (Debate > title > deepest): nothing but the title can fold, and it does once it cannot keep its minimum (t/1791)', () => {
+    const widths = [60, 300, 90]; // 450
+    expect(planBreadcrumb({ widths, subStart: 2, available: 300, minTitle: 90, minGroup: 60, moreWidth: 30 })).toEqual({ titleMax: 150, groupMax: null, collapsed: false });
+    expect(planBreadcrumb({ widths, subStart: 2, available: 200, minTitle: 90, minGroup: 60, moreWidth: 30 })).toEqual({ titleMax: null, groupMax: null, collapsed: true, titleFolded: true });
   });
 
   it('no sub-trail: the plan is empty whatever the width (the crumb CSS ellipsizes as before)', () => {
