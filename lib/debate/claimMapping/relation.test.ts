@@ -83,9 +83,10 @@ describe('parseRelations', () => {
     const p = parseRelations(reply([{ n: 1, relation: 'direct_support', why: 'lobbying rose with concentration' }, { n: 3, relation: 'indirect', why: 'trust' }]), 3);
     expect(p).toEqual({ ok: true, relations: new Map([[1, { relation: 'direct_support', why: 'lobbying rose with concentration' }], [3, { relation: 'indirect', why: 'trust' }]]) });
   });
-  it('accepts an empty list (every claim unrelated), a fenced reply, and a listed unrelated', () => {
+  it('accepts an empty list (every claim unrelated) and a listed unrelated; a fenced reply is not repaired (CL amendment, t/1272#17)', () => {
     expect(parseRelations(reply([]), 3)).toMatchObject({ ok: true });
-    expect(parseRelations('```json\n' + reply([{ n: 2, relation: 'unrelated' }]) + '\n```', 3)).toMatchObject({ ok: true });
+    expect(parseRelations(reply([{ n: 2, relation: 'unrelated' }]), 3)).toMatchObject({ ok: true });
+    expect(parseRelations('```json\n' + reply([]) + '\n```', 3).ok).toBe(false);
   });
   it.each([
     ['not json', 'not json at all'],

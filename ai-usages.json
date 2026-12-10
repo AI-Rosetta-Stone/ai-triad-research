@@ -466,6 +466,24 @@
     "maxTokens": 32768,
     "timeoutMs": 300000,
     "jsonMode": true,
+    "responseSchema": {
+      "type": "object",
+      "properties": {
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "n": { "type": "integer" },
+              "relation": { "type": "string", "enum": ["direct_support", "direct_opposition", "indirect"] },
+              "why": { "type": "string" }
+            },
+            "required": ["n", "relation", "why"]
+          }
+        }
+      },
+      "required": ["relations"]
+    },
     "systemMessageTemplate": "{{system}}",
     "messageTemplate": "{{user}}",
     "tags": [

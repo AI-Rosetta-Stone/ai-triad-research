@@ -16,7 +16,6 @@
 
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../errors.js';
-import { parseJsonRobust } from '../helpers.js';
 import type { EvidenceItem } from '../../extraction/claimJudge.js';
 
 export const RELATIONS = ['direct_support', 'direct_opposition', 'indirect', 'unrelated'] as const;
@@ -95,7 +94,7 @@ export type ParsedRelations = { ok: true; relations: Map<number, { relation: Rel
  */
 export function parseRelations(raw: string, count: number): ParsedRelations {
   let parsed: unknown;
-  try { parsed = parseJsonRobust(raw); } catch { return { ok: false, problem: 'the reply is not JSON' }; }
+  try { parsed = JSON.parse(raw); } catch { return { ok: false, problem: 'the reply is not JSON' }; }
   const list = (parsed as { relations?: unknown } | null)?.relations;
   if (!Array.isArray(list)) return { ok: false, problem: 'the reply has no "relations" list' };
   const out = new Map<number, { relation: Relation; why: string }>();
