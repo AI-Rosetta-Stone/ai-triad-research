@@ -1,4 +1,5 @@
 # Dispute row: the verdict lives on the winning position, and the reason is a popover
+n> Superseded in part by `debate-dispute-card-round2.md` (t/1801 items 5 to 7, 2026-12-10): §3 and §4 below (the `Stronger ▾` pill and its popover) are replaced by an always-visible reason line, and the type chip and `about` line of §1 and §2 are folded into a sentence.
 
 Status: proposed, 2026-12-09 (human report, screenshot `c:\tmp\t3.png`). Owner: Design. Build: DebateWorkspace (renderer). Amends `debate-synthesis-v2.md` §6 (dispute card) and the t/1154 row.
 Problem: in an open "What is still contested" row the answer to "who won, and why" is spread over three places: a `Safetyist stronger` chip in the header, an `about what matters more` line under the chips, and a `Why: the Safetyist's argument had fewer logical gaps` line above the positions. The reader has to join them to the Safetyist column below.
