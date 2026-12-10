@@ -875,3 +875,154 @@ describe('touch gestures', () => {
     expect(H.fns.nav.pop).not.toHaveBeenCalled();
   });
 });
+
+// t/1586 (Quality p/57#791): pins for the extracted recovery actions, the healthy gate, the crux pane and the container.
+describe('DataRecovery (web mode): which step each button restarts at', () => {
+  const reply = (data: unknown) => Promise.resolve({ ok: true, status: 200, json: async () => data });
+  const hang = () => new Promise<never>(() => {});
+  const mockFetch = (handlers: Record<string, () => Promise<unknown>>) => {
+    const f = vi.fn((url: string) => handlers[url]());
+    vi.stubGlobal('fetch', f);
+    return f;
+  };
+  const calls = (f: ReturnType<typeof vi.fn>, url: string) => f.mock.calls.filter((c) => c[0] === url).length;
+  const details = (c: HTMLElement) => Array.from(c.querySelectorAll('.recovery-step-detail')).map((d) => d.textContent);
+  const icons = (c: HTMLElement) => Array.from(c.querySelectorAll('.recovery-step-icon')).map((d) => d.textContent);
+
+  beforeEach(() => { H.state.accelerationist = undefined; vi.stubEnv('VITE_TARGET', 'web'); });
+  afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+  const authFailsOnce = () => {
+    let attempt = 0;
+    return mockFetch({
+      '/health': () => reply({ status: 'ok' }),
+      '/api/data/available': () => reply(true),
+      '/api/auth/me': () => (++attempt === 1 ? Promise.reject(new Error('authdown')) : hang()),
+    });
+  };
+
+  it('a failed auth step shows its error, a pending dot after it, and Retry from authentication', async () => {
+    authFailsOnce();
+    const { container } = show();
+    await waitFor(() => screen.getByText('authdown'));
+    expect(icons(container)).toEqual(['✓', '✓', '✗', '·']);
+    expect(screen.getByText('Auth check failed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry from authentication' })).toBeTruthy();
+  });
+
+  it('Retry from the failed step restarts at that step only: health and data are not refetched, their results stay, the error clears', async () => {
+    const f = authFailsOnce();
+    const { container } = show();
+    await waitFor(() => screen.getByText('authdown'));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry from authentication' }));
+    await waitFor(() => expect(calls(f, '/api/auth/me')).toBe(2));
+    expect(calls(f, '/health')).toBe(1);
+    expect(calls(f, '/api/data/available')).toBe(1);
+    expect(details(container)).toEqual(['ok', 'Data available', 'Checking...', '']);
+    expect(screen.queryByText('authdown')).toBeNull();
+  });
+
+  it('Restart reruns every step from the health check and resets their results', async () => {
+    const f = authFailsOnce();
+    const { container } = show();
+    await waitFor(() => screen.getByText('authdown'));
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(calls(f, '/api/auth/me')).toBe(2));
+    expect(calls(f, '/health')).toBe(2);
+    expect(calls(f, '/api/data/available')).toBe(2);
+    expect(screen.queryByText('authdown')).toBeNull();
+    expect(details(container)[3]).toBe('');
+  });
+
+  it('a step that is polling shows the spinner', async () => {
+    mockFetch({ '/health': () => reply({ status: 'ok' }), '/api/data/available': () => reply(false) });
+    const { container } = show();
+    await waitFor(() => expect(container.querySelectorAll('.recovery-step-icon')[1].querySelector('.data-load-retry-spinner')).toBeTruthy());
+    expect(container.querySelectorAll('.recovery-step-icon')[1].textContent).toBe('');
+    expect(icons(container)[2]).toBe('·');
+  });
+
+  it('the timeout Retry reruns the pipeline from the health check', async () => {
+    vi.useFakeTimers();
+    const f = mockFetch({ '/health': () => hang() });
+    show();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(calls(f, '/health')).toBe(1);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Retry' })); });
+    expect(calls(f, '/health')).toBe(2);
+    expect(screen.queryByText(/Server is taking too long/)).toBeNull();
+  });
+
+  it('the error line shows only when the failed step has an error message', async () => {
+    mockFetch({ '/health': () => Promise.reject(new Error('')) });
+    show();
+    await waitFor(() => screen.getByText('Server unreachable'));
+    expect(screen.getByRole('button', { name: 'Retry from server health' })).toBeTruthy();
+    expect(document.querySelector('.recovery-actions .data-load-retry-error')).toBeNull();
+  });
+
+  describe('the cold-start line and the elapsed text show only while loading', () => {
+    const slowHealth = () => { vi.setSystemTime(Date.now() + 4000); return reply({ status: 'ok' }); };
+
+    it('shown while loading after a slow health check', async () => {
+      vi.useFakeTimers();
+      mockFetch({ '/health': slowHealth, '/api/data/available': () => hang() });
+      show();
+      await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
+      expect(screen.getByText(/Server is starting up/)).toBeTruthy();
+      expect(screen.getByText(/· \d+s/)).toBeTruthy();
+    });
+
+    it('hidden after a timeout', async () => {
+      vi.useFakeTimers();
+      mockFetch({ '/health': slowHealth, '/api/data/available': () => hang() });
+      show();
+      await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+      expect(screen.getByText(/Server is taking too long/)).toBeTruthy();
+      expect(screen.queryByText(/Server is starting up/)).toBeNull();
+      expect(screen.queryByText(/· \d+s/)).toBeNull();
+    });
+
+    it('hidden after a failure', async () => {
+      vi.useFakeTimers();
+      mockFetch({ '/health': slowHealth, '/api/data/available': () => new Promise((_, rej) => setTimeout(() => rej(new Error('late')), 6000)) });
+      show();
+      await act(async () => { await vi.advanceTimersByTimeAsync(7000); });
+      expect(screen.getByText('late')).toBeTruthy();
+      expect(screen.queryByText(/Server is starting up/)).toBeNull();
+      expect(screen.queryByText(/· \d+s/)).toBeNull();
+    });
+  });
+});
+
+describe('PovTab: the crux pane and the container', () => {
+  it('the crux pane has its header, the resized width, a resize handle and a Close that clears the selection', () => {
+    H.state.cruxDetailId = 'c1';
+    H.state.aggregatedCruxes = [{ id: 'c1' }];
+    const { container } = show();
+    const pane = container.querySelector('.pane3-crux-detail') as HTMLElement;
+    expect(pane.querySelector('.pane3-crux-detail-header')!.textContent).toContain('Crux Detail');
+    expect(pane.style.width).toBe('420px');
+    const handle = pane.previousElementSibling as HTMLElement;
+    expect(handle.className).toBe('resize-handle');
+    fireEvent.mouseDown(handle);
+    expect(H.fns.pane3Resize).toHaveBeenCalled();
+    fireEvent.click(screen.getByTitle('Close'));
+    expect(H.state.showCruxDetail).toHaveBeenCalledWith(null);
+  });
+
+  it('on desktop there is no phone backdrop, and a selected node adds no has-selection class', () => {
+    H.state.selectedNodeId = 'n1';
+    const { container } = show();
+    expect(container.querySelector('.phone-list-backdrop')).toBeNull();
+    expect(container.firstElementChild!.className).toBe('two-column');
+  });
+
+  it('an empty related node id still counts as a related node (the edge detail shows)', () => {
+    H.state.toolbarPanel = 'related';
+    H.state.relatedNodeId = '';
+    H.state.selectedEdge = { id: 'e' };
+    show();
+    expect(screen.getByTestId('edge-detail')).toBeTruthy();
+  });
+});
