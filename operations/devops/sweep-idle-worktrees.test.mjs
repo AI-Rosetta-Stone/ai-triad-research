@@ -1097,3 +1097,22 @@ test('t/1847 main passes --confirm to the sweep: a live run with a wrong --confi
     assert.match(plain.out, /candidate list sha256: [0-9a-f]{64} \(0 deletion\(s\)/);
   } finally { fs.rmSync(T, { recursive: true, force: true }); }
 });
+
+test('t/1847 the WHOLE hash must match: a --confirm that differs from the real one only in its LAST (or only its middle) character refuses (Quality p/262#130)', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const read = await runSweep(r, { confirm: null });
+    const real = read.res.listSha;
+    const flip = (s, i) => s.slice(0, i) + (s[i] === '0' ? '1' : '0') + s.slice(i + 1);
+    for (const bad of [flip(real, 63), flip(real, 32), flip(real, 8), flip(real, 7)]) {
+      const { res } = await runSweep(r, { remove: true, confirm: bad });
+      assert.equal(res.refused, 'confirm_mismatch', 'a hash that differs at one position was accepted: ' + bad);
+      assert.deepEqual(res.removed, []);
+      assert.ok(fs.existsSync(a));
+    }
+    const ok = await runSweep(r, { remove: true, confirm: real });
+    assert.equal(ok.res.refused, null);
+    assert.equal(ok.res.removed.length, 1);
+  } finally { rm(r.base); }
+});
