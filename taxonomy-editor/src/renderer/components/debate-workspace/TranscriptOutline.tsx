@@ -8,6 +8,7 @@ import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
 import { scrollWithin, scrollerOf, targetScrollTop } from '../../utils/scrollWithin';
 import { postNavNotice } from '../../navigation/navNotice';
+import { useSubCrumbs, type SubCrumb } from '../../navigation/subCrumbs';
 import { VIEW_LABEL, DEBATE_VIEWS, type DebateView } from './debateViews';
 import type { ReportSection } from './reportSections';
 import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
@@ -35,6 +36,8 @@ type OutlineItem = {
   targetSelector?: string;
   /** Tooltip; the label when absent. */
   title?: string;
+  /** The breadcrumb text when it differs from the label (a count is not part of the crumb). */
+  crumb?: string;
 };
 
 const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
@@ -298,14 +301,28 @@ function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: De
     if (view === 'report') {
       return (reportSections ?? []).map(sec => ({
         key: `report-${sec.key}`, label: sec.count !== null ? `${sec.label} (${sec.count})` : sec.label, targetEntryId: '',
-        targetSelector: `[data-syn-heading="${sec.key}"]`, kind: 'section' as const,
+        targetSelector: `[data-syn-heading="${sec.key}"]`, kind: 'section' as const, crumb: sec.label,
       }));
     }
     const base = buildOutline(transcript);
     // t/1602: the reader's Terms section is the last item, after Fact check; omitted when there is nothing to index.
-    if (termsCount > 0) base.push({ key: 'sec-terms', label: `Terms (${termsCount})`, targetEntryId: '', targetDomId: TERMS_SECTION_ID, kind: 'section', title: 'Terms, organizations and people this debate refers to' });
+    if (termsCount > 0) base.push({ key: 'sec-terms', label: `Terms (${termsCount})`, crumb: 'Terms', targetEntryId: '', targetDomId: TERMS_SECTION_ID, kind: 'section', title: 'Terms, organizations and people this debate refers to' });
     return base;
   }, [transcript, view, reportSections, termsCount]);
+}
+
+/**
+ * The breadcrumb after the place's own crumbs (docs/ux/debate-three-views.md §7): the view, then the current section's group (the Cross examination of a
+ * Round, the Fact check of a Fact check N), then the section. The view crumb is a button to the top of that view; the deepest crumb is the location.
+ */
+export function crumbsFor(view: DebateView, items: readonly OutlineItem[], current: number, onViewTop: () => void): SubCrumb[] {
+  const crumbs: SubCrumb[] = [{ key: `view-${view}`, text: VIEW_LABEL[view], onSelect: onViewTop }];
+  const item = items[current];
+  if (!item) return crumbs;
+  const group = groupIndexOf(items.map(i => i.kind), current);
+  if (group >= 0) crumbs.push({ key: `group-${items[group].key}`, text: items[group].crumb ?? items[group].label });
+  crumbs.push({ key: `section-${item.key}`, text: item.crumb ?? item.label });
+  return crumbs;
 }
 
 export function TranscriptOutline({ transcript, view = 'brief', onSelectView = () => {}, reportSections = null, reportState = { available: false, hint: REPORT_NOT_READY }, announcement = '' }: {
@@ -327,6 +344,8 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   const { current, jumpTo } = useOutlineSpy(items);
   const listShown = !narrow || open;
   useFollowInOutline(navRef, current, listShown);
+  // The outline position extends the breadcrumb (silently; a click on the view crumb goes to the top of the view, no history entry).
+  useSubCrumbs(useMemo(() => (items.length === 0 ? null : crumbsFor(view, items, current, scrollTopOfView)), [view, items, current]));
   // A debate with nothing to point at yet (setup, clarification) has no outline.
   if (items.length === 0 && view !== 'report') return null;
 

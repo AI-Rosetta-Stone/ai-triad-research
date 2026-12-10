@@ -6,7 +6,7 @@
 // top-of-page pointer row and the default-off switch (spec §3-§8, §12).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, renderHook } from '@testing-library/react';
+import { render, screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { SynthesisTop, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
@@ -336,5 +336,52 @@ describe('strip segments with four or more disputes under 480 px (Design p/14#47
     wide.unmount();
     setWidth(true); mount();
     expect(labels().map(l => l[0])).toEqual(['Dispute D1', 'Dispute D2']);
+  });
+});
+
+describe('strip label edges and settle sentences (t/1759 follow-ups, Quality on #6518, t/1768#3)', () => {
+  const dispute = (point: string, extra: Record<string, unknown> = {}) => ({ point, type: 'EMPIRICAL', positions: [], ...extra });
+  const withN = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => dispute(`Q${i}?`)), preferences: [] });
+  const setWidth = (px: number) => {
+    window.matchMedia = ((q: string) => {
+      const max = /max-width:\s*(\d+)px/.exec(q);
+      return { matches: !!max && px <= Number(max[1]), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false };
+    }) as never;
+  };
+  const segTexts = () => [...document.querySelectorAll('.syn-seg .syn-ref-link')].map(a => a.textContent);
+  it('three disputes keep Dispute D1.. under 480 px; four switch to D1..; both sides of the 4 edge', () => {
+    setWidth(390);
+    mount(withN(3));
+    expect(segTexts()).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3']);
+    cleanup();
+    mount(withN(4));
+    expect(segTexts()).toEqual(['D1', 'D2', 'D3', 'D4']);
+  });
+  it('479 px is under the breakpoint and 480 px is not', () => {
+    setWidth(479);
+    mount(withN(4));
+    expect(segTexts()[0]).toBe('D1');
+    cleanup();
+    setWidth(480);
+    mount(withN(4));
+    expect(segTexts()[0]).toBe('Dispute D1');
+  });
+  it('the long label carries no aria-label or title of its own; the short one carries the full name', () => {
+    setWidth(1000);
+    mount(withN(4));
+    const link = document.querySelector('.syn-seg .syn-ref-link') as HTMLElement;
+    expect(link.getAttribute('aria-label')).toBeNull();
+    expect(link.getAttribute('title')).toBeNull();
+    cleanup();
+    setWidth(390);
+    mount(withN(4));
+    const short = document.querySelector('.syn-seg .syn-ref-link') as HTMLElement;
+    expect([short.getAttribute('aria-label'), short.getAttribute('title')]).toEqual(['Dispute D1', 'Dispute D1']);
+  });
+  it('a dispute with a bdi_layer but no type is in the settle sentences, under its layer', () => {
+    mount(synthesis({ areas_of_disagreement: [{ point: 'Layered?', bdi_layer: 'intention', positions: [] }], preferences: [] }));
+    const sentence = document.querySelector('.syn-settle li')?.textContent ?? '';
+    expect(sentence).toContain('is a dispute about intentions');
+    expect(sentence).toContain("which can be resolved via a comparison of the plans' costs and risks");
   });
 });
