@@ -72,6 +72,12 @@ describe('shortLabel: the rules', () => {
     expect(shortLabel('Exactly twenty chars').short).toBe('Exactly twenty chars');
   });
 
+  it('exactly 20 characters is kept whole even where a later rule would change it (the lead-in is not stripped)', () => {
+    expect('The future of AI now'.length).toBe(20);
+    expect(shortLabel('The future of AI now').short).toBe('The future of AI now');
+    expect(shortLabel('The future of AI now?').short).toBe('Future of AI now?');
+  });
+
   it('7 never empty: the fallback label', () => {
     expect(shortLabel('   ')).toEqual({ short: 'Debate', full: '' });
     expect(shortLabel('""', 20, 'Chat').short).toBe('Chat');
