@@ -1,6 +1,6 @@
 # Glossary editor: "Also add" warns when the name matches a rejected entity
 
-Ticket: t/1783 (child of t/1777; asked by the TL, low priority, needed before t/1775's first batch that rejects entities). Build: DebateWorkspace. Data: `rejectedNameMatches(surfaces, entities)` from `lib/linkTargets` (#6547); the editor fetches the full records of its matches with `api.getEntity` for the reason and the day (t/1783#2). Builds on `debate-glossary.md` §12.9 (Also add) and the in-place refusals of `AlsoAddPanel.tsx`.
+Ticket: t/1783 (child of t/1777; asked by the TL, low priority, needed before t/1775's first batch that rejects entities). Build: DebateWorkspace. Data: `rejectedNameMatches(surfaces, entities)` from `lib/linkTargets` (#6547); the editor fetches the full records of its matches with `api.getEntity` for the reason and the day (t/1783#2). Builds on the Also add design in `docs/design/t1616-glossary-link-kinds-hld.md` and the in-place refusals of `AlsoAddPanel.tsx`.
 
 Rule: this is a **warning, never a block**. The admin can always continue.
 
@@ -22,7 +22,6 @@ Not a second dialog (a dialog over the editor dialog loses the typed text's cont
 | ⚠ A rejected entity has this name                           |
 |   Smith · ent-900                                           |
 |   Rejected 9 Dec 2026: a bare surname.                      |
-|   Matched your term "Smith".                                |
 |                                                             |
 |   You can still add it. Check that it is a fuller or        |
 |   correctly typed entity, not the same one again.           |
@@ -37,7 +36,7 @@ One list item per rejected entity, in the order `rejectedNameMatches` returns th
 
 1. **Name**, weight 600, then the entity id in `--text-xs` mono after a dot (`Smith · ent-900`), so the admin can tell two rejected entities with the same name apart.
 2. **`Rejected {day}: {reason}.`**: the day as `9 Dec 2026` (never the raw `YYYY-MM-DD`), the reason verbatim. A missing reason reads `No reason was recorded.`; a missing day reads `Rejected (date not recorded):`.
-3. **`Matched your term "{surface}".`** only when the matched surface differs from the rejected entity's own name (an alias hit reads `Matched your term "HP-7" (an alias of Protocol 7).`). When the name is the same, this line is omitted.
+3. **`Matched your term "{surface}" (an alias of {name}).`** only when the match was on an **alias**. In the data (`RejectedMatch`), `surface` is the new term's spelling and `matched` is the rejected record's own name or alias as stored: show this line when `matched` is not the entity's `name`; omit it when `matched` is the name, whatever the case the term was typed in (`smith` matching `Smith` is a name hit, no line).
 
 The heading is `A rejected entity has this name` for one match, `{N} rejected entities match this name` for several. The advice sentence follows the list once, not per match.
 
