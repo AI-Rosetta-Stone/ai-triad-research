@@ -7,16 +7,17 @@
 
 import { lengthTier, modeOfTier, shownTier } from './utils';
 
-export type DebateView = 'report' | 'brief' | 'transcript';
-export const DEBATE_VIEWS: readonly DebateView[] = ['report', 'brief', 'transcript'];
-export const VIEW_LABEL: Record<DebateView, string> = { report: 'Report', brief: 'Brief', transcript: 'Transcript' };
+// t/1809: Terms is its own view (the debate's glossary, organizations and people), after Transcript; it holds no statements.
+export type DebateView = 'report' | 'brief' | 'transcript' | 'terms';
+export const DEBATE_VIEWS: readonly DebateView[] = ['report', 'brief', 'transcript', 'terms'];
+export const VIEW_LABEL: Record<DebateView, string> = { report: 'Report', brief: 'Brief', transcript: 'Transcript', terms: 'Terms' };
 
 /** The statement form a view shows: Brief is brief, Transcript is full. Report shows no statements. */
 export function tierOfView(view: DebateView): 'brief' | 'detailed' {
   return view === 'transcript' ? 'detailed' : 'brief';
 }
 
-const isView = (v: string | null | undefined): v is DebateView => v === 'report' || v === 'brief' || v === 'transcript';
+const isView = (v: string | null | undefined): v is DebateView => v === 'report' || v === 'brief' || v === 'transcript' || v === 'terms';
 
 /** The `view` query value of a history path: a valid view, or null when it is absent or unknown. */
 export function parseView(path: string | null | undefined): DebateView | null {
@@ -27,7 +28,8 @@ export function parseView(path: string | null | undefined): DebateView | null {
 }
 
 /** The view shown: the requested one, else Report when a synthesis exists, else Brief. A Report asked for with no synthesis is Brief (spec §3). */
-export function resolveView(requested: DebateView | null, hasReport: boolean): DebateView {
+export function resolveView(requested: DebateView | null, hasReport: boolean, hasTerms = false): DebateView {
+  if (requested === 'terms' && !hasTerms) return hasReport ? 'report' : 'brief';
   if (requested === 'report' && !hasReport) return 'brief';
   return requested ?? (hasReport ? 'report' : 'brief');
 }

@@ -56,12 +56,15 @@ describe('DebateTermsSection', () => {
     expect(screen.getByRole('heading', { level: 3, name: /Coined terms/ })).toBeInTheDocument();
   });
 
-  it('adds Terms (N) as the last outline item', async () => {
+  it('adds Terms (N) as a view row after Transcript, not as a section of Brief or Transcript (t/1809)', async () => {
     render(view([E('g-a', 'alpha'), E('g-b', 'beta')]));
     await settle();
     const nav = screen.getByRole('navigation', { name: 'Debate outline' });
+    const rows = [...nav.querySelectorAll('.transcript-outline-view')].map(b => b.textContent);
+    expect(rows[rows.length - 1]).toMatch(/^.?Terms \(2\)$/);
+    expect(rows.findIndex(r => /Transcript/.test(r ?? ''))).toBe(rows.length - 2);
     const labels = [...nav.querySelectorAll('.transcript-outline-list button')].map(b => b.textContent);
-    expect(labels[labels.length - 1]).toBe('Terms (2)');
+    expect(labels.some(l => /^Terms/.test(l ?? ''))).toBe(false);
   });
 
   it('draws nothing, and no outline item, when the debate has no terms', async () => {

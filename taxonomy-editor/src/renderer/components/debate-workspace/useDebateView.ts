@@ -10,13 +10,13 @@ import { navHistory, pushView, replaceCurrentView } from '../../navigation';
 import { parseView, resolveView, withView, type DebateView } from './debateViews';
 import { warnFallback } from './fallbackWarn';
 
-export function useDebateView(debateId: string, hasReport: boolean): { view: DebateView; setView: (v: DebateView) => void } {
+export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false): { view: DebateView; setView: (v: DebateView) => void } {
   const placeKey = `debate:${debateId}`;
   const [requested, setRequested] = useState<{ id: string; view: DebateView | null }>(() => ({ id: debateId, view: parseView(navHistory.current()?.path) }));
   // Another debate: start from its entry's query.
   const current = requested.id === debateId ? requested.view : parseView(navHistory.current()?.path);
   if (requested.id !== debateId) setRequested({ id: debateId, view: current });
-  const view = resolveView(current, hasReport);
+  const view = resolveView(current, hasReport, hasTerms);
 
   // Back and Forward inside the place carry their own ?view=; an entry without one keeps the view shown.
   useEffect(() => navHistory.subscribe(entry => {
@@ -40,10 +40,11 @@ export function useDebateView(debateId: string, hasReport: boolean): { view: Deb
 
   const setView = useCallback((next: DebateView) => {
     if (next === 'report' && !hasReport) return;
+    if (next === 'terms' && !hasTerms) return;
     setRequested({ id: debateId, view: next });
     const entry = navHistory.current();
     if (entry && entry.placeKey === placeKey) pushView(withView(entry.path, next), placeKey);
-  }, [debateId, placeKey, hasReport]);
+  }, [debateId, placeKey, hasReport, hasTerms]);
 
   return { view, setView };
 }

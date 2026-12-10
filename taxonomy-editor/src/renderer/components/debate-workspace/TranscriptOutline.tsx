@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { findingOf, type FactCheckFindingFields } from './factCheckView';
 import { useTermsRows } from './glossary/TermsRowsContext';
-import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
 import { scrollWithin, scrollerOf, targetScrollTop } from '../../utils/scrollWithin';
 import { postNavNotice } from '../../navigation/navNotice';
@@ -247,7 +246,7 @@ function ItemList({ items, current, group, onPick }: { items: readonly OutlineIt
 }
 
 /** One of the three view rows at desktop width; the active one carries its sections. */
-function ViewRow({ view, active, disabled, hint, onPick, children }: { view: DebateView; active: boolean; disabled: boolean; hint?: string; onPick: () => void; children?: React.ReactNode }) {
+function ViewRow({ view, label, active, disabled, hint, onPick, children }: { view: DebateView; label: string; active: boolean; disabled: boolean; hint?: string; onPick: () => void; children?: React.ReactNode }) {
   return (
     <li className="transcript-outline-viewrow" data-view={view}>
       <button
@@ -258,7 +257,7 @@ function ViewRow({ view, active, disabled, hint, onPick, children }: { view: Deb
         onClick={onPick}
       >
         <span className="transcript-outline-caret" aria-hidden="true">{active ? '\u25be' : '\u25b8'}</span>
-        {VIEW_LABEL[view]}
+        {label}
         {disabled && <span className="transcript-outline-hint">{hint ?? REPORT_NOT_READY}</span>}
       </button>
       {active && children}
@@ -267,8 +266,8 @@ function ViewRow({ view, active, disabled, hint, onPick, children }: { view: Deb
 }
 
 /** At 390 the outline is a button naming the view and section; opened, the three views are a segmented control above the active view's sections. */
-function NarrowOutline({ view, currentLabel, open, setOpen, listId, reportAvailable, onPickView, children }: {
-  view: DebateView; currentLabel: string | undefined; open: boolean; setOpen: (o: boolean) => void; listId: string; reportAvailable: boolean; onPickView: (v: DebateView) => void; children: React.ReactNode;
+function NarrowOutline({ view, views, labelOf, currentLabel, open, setOpen, listId, reportAvailable, onPickView, children }: {
+  view: DebateView; views: readonly DebateView[]; labelOf: (v: DebateView) => string; currentLabel: string | undefined; open: boolean; setOpen: (o: boolean) => void; listId: string; reportAvailable: boolean; onPickView: (v: DebateView) => void; children: React.ReactNode;
 }) {
   return (
     <>
@@ -281,10 +280,10 @@ function NarrowOutline({ view, currentLabel, open, setOpen, listId, reportAvaila
       {open && (
         <div id={listId} className="transcript-outline-sheet">
           <div className="transcript-outline-segments">
-            {DEBATE_VIEWS.map(v => (
+            {views.map(v => (
               <button key={v} type="button" className={`transcript-outline-segment${v === view ? ' transcript-outline-segment--active' : ''}`}
                 aria-pressed={v === view} aria-disabled={(v === 'report' && !reportAvailable) || undefined} onClick={() => onPickView(v)}>
-                {VIEW_LABEL[v]}
+                {labelOf(v)}
               </button>
             ))}
           </div>
@@ -295,9 +294,18 @@ function NarrowOutline({ view, currentLabel, open, setOpen, listId, reportAvaila
   );
 }
 
-/** The outline items of the view shown: the Report's sections, or the statements' phases, rounds, fact checks and Terms. */
+/** t/1809: the view rows; Terms is the last, shown while the debate has terms (rows still being looked up count), with its count in its label. */
+function useOutlineViews(view: DebateView): { views: readonly DebateView[]; labelOf: (v: DebateView) => string } {
+  const termsState = useTermsRows();
+  const termsCount = termsState?.rows.length ?? 0;
+  const termsShown = termsCount > 0 || !!termsState?.looking || view === 'terms';
+  const views = useMemo(() => DEBATE_VIEWS.filter(v => v !== 'terms' || termsShown), [termsShown]);
+  const labelOf = (v: DebateView): string => (v === 'terms' && termsCount > 0 ? `Terms (${termsCount})` : VIEW_LABEL[v]);
+  return { views, labelOf };
+}
+
+/** The outline items of the view shown: the Report's sections, or the statements' phases, rounds and fact checks. */
 function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: DebateView, reportSections: readonly ReportSection[] | null): OutlineItem[] {
-  const termsCount = useTermsRows()?.rows.length ?? 0;
   return useMemo((): OutlineItem[] => {
     if (view === 'report') {
       return (reportSections ?? []).map(sec => ({
@@ -305,11 +313,10 @@ function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: De
         targetSelector: `[data-syn-heading="${sec.key}"]`, kind: 'section' as const, crumb: sec.label,
       }));
     }
-    const base = buildOutline(transcript);
-    // t/1602: the reader's Terms section is the last item, after Fact check; omitted when there is nothing to index.
-    if (termsCount > 0) base.push({ key: 'sec-terms', label: `Terms (${termsCount})`, crumb: 'Terms', targetEntryId: '', targetDomId: TERMS_SECTION_ID, kind: 'section', title: 'Terms, organizations and people this debate refers to' });
-    return base;
-  }, [transcript, view, reportSections, termsCount]);
+    // t/1809: the Terms view is one page with no sections of its own (Terms left Brief and Transcript).
+    if (view === 'terms') return [];
+    return buildOutline(transcript);
+  }, [transcript, view, reportSections]);
 }
 
 /**
@@ -338,6 +345,7 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   announcement?: string;
 }) {
   const items = useOutlineItems(transcript, view, reportSections);
+  const { views, labelOf } = useOutlineViews(view);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -346,9 +354,9 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   const listShown = !narrow || open;
   useFollowInOutline(navRef, current, listShown);
   // The outline position extends the breadcrumb (silently; a click on the view crumb goes to the top of the view, no history entry).
-  useSubCrumbs(useMemo(() => (items.length === 0 ? null : crumbsFor(view, items, current, scrollTopOfView)), [view, items, current]));
+  useSubCrumbs(useMemo(() => (items.length === 0 && view !== 'terms' ? null : crumbsFor(view, items, current, scrollTopOfView)), [view, items, current]));
   // A debate with nothing to point at yet (setup, clarification) has no outline.
-  if (items.length === 0 && view !== 'report') return null;
+  if (items.length === 0 && view !== 'report' && view !== 'terms') return null;
 
   const pickView = (v: DebateView) => {
     if (v === 'report' && !reportState.available) { postNavNotice('The report is written when the debate finishes.'); return; }
@@ -363,15 +371,15 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
     <nav ref={navRef} className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Debate outline">
       <span className="sr-only" role="status" aria-live="polite">{announcement}</span>
       {narrow ? (
-        <NarrowOutline view={view} currentLabel={items[current]?.label} open={open} setOpen={setOpen} listId={listId} reportAvailable={reportState.available} onPickView={pickView}>
+        <NarrowOutline view={view} views={views} labelOf={labelOf} currentLabel={items[current]?.label} open={open} setOpen={setOpen} listId={listId} reportAvailable={reportState.available} onPickView={pickView}>
           {itemList}
         </NarrowOutline>
       ) : (
         <>
           <div className="transcript-outline-title">Outline</div>
           <ul className="transcript-outline-views">
-            {DEBATE_VIEWS.map(v => (
-              <ViewRow key={v} view={v} active={v === view} disabled={v === 'report' && !reportState.available} hint={reportState.hint} onPick={() => pickView(v)}>{itemList}</ViewRow>
+            {views.map(v => (
+              <ViewRow key={v} view={v} label={labelOf(v)} active={v === view} disabled={v === 'report' && !reportState.available} hint={reportState.hint} onPick={() => pickView(v)}>{itemList}</ViewRow>
             ))}
           </ul>
         </>

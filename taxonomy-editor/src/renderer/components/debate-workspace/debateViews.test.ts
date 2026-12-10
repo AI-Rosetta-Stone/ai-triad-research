@@ -3,7 +3,7 @@
 
 // t/1768 (docs/ux/debate-three-views.md §0, §3): the pure view model.
 import { describe, it, expect } from 'vitest';
-import { parseView, resolveView, withView, tierOfView, effectiveTier, cardDefaultTier } from './debateViews';
+import { parseView, resolveView, withView, tierOfView, effectiveTier, cardDefaultTier, DEBATE_VIEWS, VIEW_LABEL } from './debateViews';
 
 describe('parseView', () => {
   it('reads a valid ?view=, whatever else is in the query', () => {
@@ -60,5 +60,27 @@ describe('the statement length a view sets', () => {
     expect(cardDefaultTier('detailed', null)).toBe('detailed');
     expect(cardDefaultTier('detailed', 'brief')).toBe('brief');
     expect(cardDefaultTier('why', 'brief')).toBe('why');
+  });
+});
+
+describe('the Terms view (t/1809)', () => {
+  it('parses ?view=terms', () => {
+    expect(parseView('/debate/d1?view=terms')).toBe('terms');
+  });
+  it('is shown when the debate has terms, else it falls back to the Report or the Brief', () => {
+    expect(resolveView('terms', true, true)).toBe('terms');
+    expect(resolveView('terms', false, true)).toBe('terms');
+    expect(resolveView('terms', true, false)).toBe('report');
+    expect(resolveView('terms', false, false)).toBe('brief');
+    expect(resolveView('terms', false)).toBe('brief');
+  });
+  it('is never the default view', () => {
+    expect(resolveView(null, true, true)).toBe('report');
+    expect(resolveView(null, false, true)).toBe('brief');
+  });
+  it('holds no statements: its tier is the brief one, and it is the last of the views', () => {
+    expect(tierOfView('terms')).toBe('brief');
+    expect(DEBATE_VIEWS[DEBATE_VIEWS.length - 1]).toBe('terms');
+    expect(VIEW_LABEL.terms).toBe('Terms');
   });
 });

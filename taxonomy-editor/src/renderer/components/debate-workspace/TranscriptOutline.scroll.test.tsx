@@ -43,14 +43,6 @@ const entries: OutlineTranscriptEntry[] = [
 ];
 
 describe('the outline scrolls the transcript scroller only (t/1662)', () => {
-  it('Terms, the last thing in the transcript: scrolls the transcript container, not the layout box, and never calls scrollIntoView', () => {
-    const c = layout(entries, { 'debate-terms-section': 2900 });
-    fireEvent.click(screen.getByRole('button', { name: /^Terms/ }));
-    expect(c.scrollerTo).toHaveBeenCalledTimes(1);
-    expect(c.scrollerTo.mock.calls[0][0].top).toBe(2600); // clamped to scrollHeight 3000 - clientHeight 400: the last section cannot reach the top
-    expect(c.layoutTo).not.toHaveBeenCalled();
-    expect(c.intoView).not.toHaveBeenCalled();
-  });
   it('the last turn behaves the same', () => {
     const c = layout(entries, { 'debate-entry-d3': 2950 });
     fireEvent.click(screen.getByRole('button', { name: 'Round 2' }));

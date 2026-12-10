@@ -1169,6 +1169,12 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
             <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onDebateTopic={onDebateTopic} debate={activeDebate} why={why} />
           </>
+        ) : view === 'terms' ? (
+          // t/1809: Terms is its own view: the header and the terms index, no statements.
+          <>
+            <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
+            <DebateTermsSection />
+          </>
         ) : (
           <ViewTierContext.Provider value={tierOfView(view)}>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} actions={toolbar(true)} />
@@ -1185,7 +1191,6 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
               selectedDiagEntry={selectedDiagEntry}
               transcriptEndRef={transcriptEndRef}
             />
-            <DebateTermsSection />
             <DebateScrollPanels
               activeDebate={activeDebate}
               showEvaluation={showEvaluation}
