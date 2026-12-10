@@ -74,7 +74,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 describe('the outline follows the reader (t/1700)', () => {
   it('at the top, the first item is current, with aria-current="location" and no group mark', () => {
     mount();
-    expect(current()).toEqual(['Opening Statements']);
+    expect(current()).toEqual(['Opening statement']);
     expect(groups()).toEqual([]);
   });
 
@@ -82,7 +82,7 @@ describe('the outline follows the reader (t/1700)', () => {
     mount();
     scrollTo(at(-1600, -700, 300, 900, 2400));
     expect(current()).toEqual(['Round 1']);
-    expect(groups()).toEqual(['Cross-Examination']);
+    expect(groups()).toEqual(['Cross examination']);
     scrollTo(at(-2800, -1900, -900, 150, 1600));
     expect(current()).toEqual(['Round 2']);
   });
@@ -90,8 +90,8 @@ describe('the outline follows the reader (t/1700)', () => {
   it('a fact check is current where it sits on the page, with Fact Check as its group', () => {
     mount();
     scrollTo(at(-1800, -900, -40, 600, 2000));
-    expect(current()).toEqual(['Fact Check 1']);
-    expect(groups()).toEqual(['Fact Check']);
+    expect(current()).toEqual(['Fact check 1']);
+    expect(groups()).toEqual(['Fact check']);
   });
 
   it('at the very bottom Terms is current even though its heading never reached the reading line', () => {
@@ -124,7 +124,7 @@ describe('the outline follows the reader (t/1700)', () => {
     tops = at(-1600, -700, 300, 900, 2400);
     act(() => { document.querySelector('.transcript-outline')!.dispatchEvent(new Event('scroll')); });
     act(() => { document.dispatchEvent(new Event('scroll')); });
-    expect(current()).toEqual(['Opening Statements']);
+    expect(current()).toEqual(['Opening statement']);
   });
 
   it('never moves keyboard focus', () => {
@@ -140,7 +140,7 @@ describe('a debate that fits without scrolling', () => {
     mount();
     Object.defineProperty(scroller, 'scrollHeight', { value: 800, configurable: true });
     scrollTo(at(0, 150, 300, 450, 600), 0);
-    expect(current()).toEqual(['Opening Statements']);
+    expect(current()).toEqual(['Opening statement']);
   });
 });
 
@@ -150,8 +150,8 @@ describe('at 390 (t/1700 §4)', () => {
     vi.stubGlobal('matchMedia', mq);
     mount();
     scrollTo(at(-2800, -1900, -900, 150, 1600));
-    const toggle = screen.getByRole('button', { name: /^Outline/ });
-    expect(toggle.textContent).toBe('Outline · Round 2');
+    const toggle = screen.getByRole('button', { name: /^Outline: Brief/ });
+    expect(toggle.textContent).toBe('Brief · Round 2');
     fireEvent.click(toggle);
     expect(current()).toEqual(['Round 2']);
   });
@@ -300,7 +300,7 @@ describe('following in the outline: guards', () => {
     Object.defineProperty(nav, 'scrollHeight', { value: 600, configurable: true });
     nav.scrollTo = vi.fn() as never;
     scrollTo(BOTTOM, 3200);
-    expect(screen.getByRole('button', { name: /^Outline/ }).textContent).toBe('Outline · Terms (2)');
+    expect(screen.getByRole('button', { name: /^Outline: Brief/ }).textContent).toBe('Brief · Terms (2)');
     expect(nav.scrollTo).not.toHaveBeenCalled();
   });
 });

@@ -20,10 +20,10 @@ const debate = (entries: { id: string; content: string; display_tier?: string; t
 let rafQueue: FrameRequestCallback[] = [];
 const flushFrames = () => { const q = rafQueue; rafQueue = []; q.forEach(cb => cb(0)); };
 
-function setup(d: never, opts: { defaultTier?: string; synthTop?: unknown } = {}) {
+function setup(d: never, opts: { defaultTier?: string; synthTop?: unknown; pane?: 'report' | 'brief' | 'transcript' } = {}) {
   const setEntryDisplayTier = vi.fn();
   const hook = renderHook(() => useDebateFind(d, (opts.synthTop ?? null) as never,
-    { defaultTier: (opts.defaultTier ?? 'detailed') as never, setEntryDisplayTier: setEntryDisplayTier as never }));
+    { defaultTier: (opts.defaultTier ?? 'detailed') as never, setEntryDisplayTier: setEntryDisplayTier as never, pane: opts.pane }));
   act(() => hook.result.current.openFind());
   return { hook, setEntryDisplayTier };
 }
@@ -74,14 +74,19 @@ describe('useDebateFind gaps (t/1322, Quality p/413#5)', () => {
     expect(scrolled).toContain(m1);
   });
 
-  it('counts the synthesis entry once: its transcript pointer is skipped', () => {
+  it('searches one pane (t/1768): the Report counts the panel alone, Brief and Transcript the statements alone, and the synthesis entry never', () => {
     panel.total = 2;
     const synth = { entry: { id: 'syn' } };
-    const { hook } = setup(debate([{ id: 'syn', content: 'alpha alpha alpha' }, { id: 'e1', content: 'alpha' }]), { synthTop: synth });
-    search(hook, 'alpha');
-    expect(hook.result.current.findTotal).toBe(3);
-    expect(hook.result.current.findOffsets.has('syn')).toBe(false);
-    expect(hook.result.current.findOffsets.get('e1')).toBe(2);
+    const entries = [{ id: 'syn', content: 'alpha alpha alpha' }, { id: 'e1', content: 'alpha' }];
+    const report = setup(debate(entries), { synthTop: synth, pane: 'report' });
+    search(report.hook, 'alpha');
+    expect(report.hook.result.current.findTotal).toBe(2);
+    expect(report.hook.result.current.findOffsets.size).toBe(0);
+    const brief = setup(debate(entries), { synthTop: synth, pane: 'brief' });
+    search(brief.hook, 'alpha');
+    expect(brief.hook.result.current.findTotal).toBe(1);
+    expect(brief.hook.result.current.findOffsets.has('syn')).toBe(false);
+    expect(brief.hook.result.current.findOffsets.get('e1')).toBe(0);
   });
 
   it('does not switch a fact-check card (its matches show in its own open details)', () => {

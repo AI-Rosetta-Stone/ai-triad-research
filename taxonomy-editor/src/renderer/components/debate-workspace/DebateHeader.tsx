@@ -110,11 +110,13 @@ export function notClosedChip(phase: string): string | null {
  *  resolved phase label are passed in to keep this component free of the toolbar/
  *  PHASE_TITLES dependency (no import cycle with DebateWorkspace.tsx). */
 export function DebateHeader({
-  activeDebate, actions, onShowSetup,
+  activeDebate, actions, onShowSetup, slim = false,
 }: {
   activeDebate: ActiveDebateSession;
   actions: ReactNode;
   onShowSetup?: () => void;
+  /** t/1768: the Report's slim bar: title and actions only, no source line, no debaters strip. */
+  slim?: boolean;
 }) {
   // POVs actually present, in canonical acc → saf → skp order; falls back to all three
   // if the session doesn't declare active_povers (spec §edge cases).
@@ -126,7 +128,7 @@ export function DebateHeader({
   const runningChip = notClosedChip(activeDebate.phase);
 
   return (
-    <div className="debate-hdr">
+    <div className={`debate-hdr${slim ? ' debate-hdr--slim' : ''}`}>
       {/* Band 1 — title + source, action controls right */}
       <div className="debate-hdr-band debate-hdr-band1">
         <div className="debate-hdr-title-block">
@@ -154,16 +156,16 @@ export function DebateHeader({
               className="debate-hdr-theory-link"
             />
           </div>
-          {sourceDisplay && (
+          {!slim && sourceDisplay && (
             <span className="debate-hdr-source" title={activeDebate.source_ref ?? undefined}>{sourceDisplay}</span>
           )}
-          <FromQuestionLink activeDebate={activeDebate} />
+          {!slim && <FromQuestionLink activeDebate={activeDebate} />}
         </div>
         {actions}
       </div>
 
       {/* Band 3 — DEBATERS strip, one cell per POV with a per-POV colored accent bar */}
-      <div className="debate-hdr-band debate-hdr-band3">
+      {!slim && <div className="debate-hdr-band debate-hdr-band3">
         <div className="debate-hdr-debaters-summary">
           <span className="debate-hdr-debaters-label">DEBATERS</span>
           <span className="debate-hdr-debaters-count">{presentPovers.length} position{presentPovers.length === 1 ? '' : 's'}</span>
@@ -181,7 +183,7 @@ export function DebateHeader({
             </div>
           );
         })}
-      </div>
+      </div>}
     </div>
   );
 }

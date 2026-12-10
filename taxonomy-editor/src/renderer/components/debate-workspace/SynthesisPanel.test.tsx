@@ -6,9 +6,9 @@
 // top-of-page pointer row and the default-off switch (spec §3-§8, §12).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, renderHook } from '@testing-library/react';
-import { SynthesisPanelView, collapsedSummary, type PanelFind } from './SynthesisPanel';
-import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
+import { render, screen, fireEvent, within, renderHook, cleanup } from '@testing-library/react';
+import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { SynthesisTop, useSynthesisTop, findSynthesisEntry, panelFindOffsets } from './SynthesisTop';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
 vi.mock('../../utils/scrollWithin', async (orig) => {
@@ -41,9 +41,6 @@ const mount = (s: unknown = synthesis(), props: Partial<React.ComponentProps<typ
   render(<SynthesisPanelView debateId="d1" view={viewOf(s)} {...props} />);
 
 beforeEach(() => localStorage.clear());
-
-/** t/1154: the sections other than the disputes sit in tabs; pick one. */
-const openTab = (name: RegExp | string) => fireEvent.click(screen.getByRole('tab', { name }));
 
 describe('SynthesisPanelView', () => {
   it('shows each dispute once with its verdict, translated labels, and no raw tags', () => {
@@ -92,10 +89,10 @@ describe('SynthesisPanelView', () => {
     }
   });
 
-  it('there is no Export brief button anywhere in the synthesis (t/1325 header row, t/1367 foot); the foot keeps its closing line', () => {
+  it('there is no Export brief button anywhere in the synthesis (t/1325 header row, t/1367 foot), and no closing line (t/1768)', () => {
     mount(synthesis());
     expect(screen.queryByRole('button', { name: /export brief/i })).toBeNull();
-    expect(screen.getByText('Synthesis of the full debate transcript.')).toBeTruthy();
+    expect(screen.queryByText('Synthesis of the full debate transcript.')).toBeNull();
   });
 
   it('a next-move card has a fixed title with no dispute text, and the full dispute in the card (t/835)', () => {
@@ -118,7 +115,6 @@ describe('SynthesisPanelView', () => {
 
   it('cruxes are numbered C1.. and capped at 3 with Show N more cruxes', () => {
     mount();
-    openTab(/^Cruxes/);
     expect(screen.getByText('C3')).toBeTruthy();
     expect(screen.queryByText('C4')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
@@ -143,18 +139,6 @@ describe('SynthesisPanelView', () => {
     expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Collapse all' }));
     expect(document.querySelectorAll('.syn-dispute-toggle[aria-expanded="true"]')).toHaveLength(0);
-  });
-
-  it('nav lists only the sections with items and counts, and a jump moves focus to the heading', () => {
-    mount();
-    const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
-    expect(within(nav).getAllByRole('link').map(a => a.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Common ground (5)', 'Disputes (2)', 'Cruxes (4)', 'Open questions (2)',
-    ]);
-    vi.mocked(scrollWithin).mockClear();
-    fireEvent.click(within(nav).getByRole('link', { name: /Disputes/ }));
-    expect(document.activeElement?.textContent).toBe('What is disputed (2)');
-    expect(scrollWithin).toHaveBeenCalledWith(document.activeElement, { block: 'start' });
   });
 
   it('omits a section and its nav link when it has no items', () => {
@@ -188,48 +172,6 @@ describe('SynthesisPanelView', () => {
     expect(screen.getByRole('button', { name: 'Read less' }).getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('collapsed shows the title and one summary line of what it hides, and no body (t/1325)', () => {
-    mount(synthesis(), { collapsed: true, onToggleCollapsed: vi.fn(), onSkip: vi.fn() });
-    expect(screen.getByRole('heading', { level: 2, name: 'Debate synthesis' })).toBeTruthy();
-    expect(screen.queryByText('Should we pause?')).toBeNull(); // the page header above already shows the motion and the debaters
-    expect(screen.queryByText('It landed here.')).toBeNull();
-    const summary = document.querySelector('.syn-collapsed-summary')?.textContent ?? '';
-    expect(summary).toMatch(/^Conclusions, /);
-    expect(summary).toMatch(/Disputes \(\d+\)/);
-    for (const h of ['Disputes', 'Cruxes', 'Common ground', 'Open questions', 'Next moves']) {
-      expect(screen.queryByRole('heading', { name: h })).toBeNull();
-    }
-    expect(screen.getByRole('button', { name: 'Debate synthesis' }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('link', { name: 'Skip to transcript' })).toBeTruthy();
-  });
-
-  it('the title is the control: one button inside the h2, expanded by default, aria-controls the body, no Collapse button (t/1325)', () => {
-    const onToggle = vi.fn();
-    mount(synthesis(), { onToggleCollapsed: onToggle });
-    const btn = screen.getByRole('button', { name: 'Debate synthesis' });
-    expect(btn.closest('h2')).not.toBeNull();
-    expect(btn.getAttribute('aria-expanded')).toBe('true');
-    expect(document.getElementById(btn.getAttribute('aria-controls') ?? '')).not.toBeNull();
-    expect(screen.queryByRole('button', { name: /Collapse synthesis|Expand synthesis/ })).toBeNull();
-    fireEvent.click(btn);
-    expect(onToggle).toHaveBeenCalledOnce();
-  });
-
-  it('collapsedSummary lists the bottom line and the jump links\u2019 counts', () => {
-    expect(collapsedSummary(viewOf())).toMatch(/^Conclusions, .*\d/);
-  });
-
-  it('the collapsed one-line summary is not shown while expanded, nor while a find forces it open (t/1325, Quality)', () => {
-    const { unmount } = render(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed={false} onToggleCollapsed={vi.fn()} />);
-    expect(document.querySelector('.syn-collapsed-summary')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Debate synthesis' }).getAttribute('aria-expanded')).toBe('true');
-    unmount();
-    const view = viewOf();
-    const find: PanelFind = { query: 'fair', current: 0, offsets: synthesisFindOffsets(view, 'fair').offsets };
-    render(<SynthesisPanelView debateId="d1" view={view} collapsed onToggleCollapsed={vi.fn()} find={find} />);
-    expect(document.querySelector('.syn-collapsed-summary')).toBeNull();
-  });
-
   it('a find in progress shows the panel fully expanded even when collapsed', () => {
     const view = viewOf();
     const find: PanelFind = { query: 'fair', current: 0, offsets: synthesisFindOffsets(view, 'fair').offsets };
@@ -238,40 +180,6 @@ describe('SynthesisPanelView', () => {
     expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(2) // the dispute and its next-move title;
   });
 
-  it('Skip to transcript is the first link and calls onSkip', () => {
-    const onSkip = vi.fn();
-    mount(synthesis(), { onSkip });
-    const nav = screen.getByRole('navigation', { name: 'Synthesis sections' });
-    const links = within(nav).getAllByRole('link');
-    expect(links[0].textContent).toBe('Skip to transcript');
-    fireEvent.click(links[0]);
-    expect(onSkip).toHaveBeenCalledOnce();
-  });
-});
-
-describe('outline link (spec §12)', () => {
-  it('the outline SYNTHESIS item scrolls to the panel, not to the pointer row', async () => {
-    const { TranscriptOutline } = await import('./TranscriptOutline');
-    const scrollTo = vi.fn();
-    const { container } = render(
-      <div className="debate-scroll-content" data-testid="scroller">
-        <div id="synthesis-v2-top" />
-        <div id="debate-entry-c1"><div className="syn-pointer" /></div>
-        <TranscriptOutline transcript={[{ id: 'c1', type: 'concluding', speaker: 'system', content: 'x' }] as never} />
-      </div>,
-    );
-    const scroller = container.querySelector('.debate-scroll-content') as HTMLElement;
-    scroller.scrollTo = scrollTo as never;
-    Object.defineProperty(scroller, 'clientHeight', { value: 300, configurable: true });
-    Object.defineProperty(scroller, 'scrollHeight', { value: 2000, configurable: true });
-    const at = (top: number) => () => ({ top, bottom: top + 10, height: 10 }) as DOMRect;
-    scroller.getBoundingClientRect = at(0);
-    (document.getElementById('synthesis-v2-top') as HTMLElement).getBoundingClientRect = at(200);
-    (document.getElementById('debate-entry-c1') as HTMLElement).getBoundingClientRect = at(900);
-    fireEvent.click(screen.getByText('Synthesis'));
-    expect(scrollTo).toHaveBeenCalledTimes(1);
-    expect(scrollTo.mock.calls[0][0].top).toBe(200); // the panel (200), not the pointer row (900)
-  });
 });
 
 describe('D# links (spec §13.1, t/823)', () => {
@@ -297,7 +205,6 @@ describe('D# links (spec §13.1, t/823)', () => {
 
   it('the D# references in settle rows and next-move chips are links too', () => {
     mount();
-    openTab(/^Next moves/);
     expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(2); // settle row, Answers D1 (the strip's own link reads 'Dispute D1')
     expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(2);
   });
@@ -312,15 +219,11 @@ describe('Debate this question (spec §13.2, t/824)', () => {
   it('every open question and crux gets the button, which only opens the dialog with that question as the topic', () => {
     const onDebateTopic = vi.fn();
     mount(synthesis(), { onDebateTopic });
-    openTab(/^Cruxes/);
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 more cruxes' }));
-    expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(4); // the 4 cruxes (open questions are in another tab)
-    openTab(/^Open questions/);
-    expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /^Debate this question:/ })).toHaveLength(6); // the 4 cruxes and the 2 open questions (t/1768: all on the page)
     fireEvent.click(screen.getByRole('button', { name: 'Debate this question: Who pays?' }));
     expect(onDebateTopic).toHaveBeenCalledOnce();
     expect(onDebateTopic).toHaveBeenCalledWith('Who pays?');
-    openTab(/^Cruxes/);
     fireEvent.click(screen.getByRole('button', { name: 'Debate this question: c2' }));
     expect(onDebateTopic).toHaveBeenLastCalledWith('c2');
   });
@@ -329,54 +232,6 @@ describe('Debate this question (spec §13.2, t/824)', () => {
 describe('SynthesisTop placement (spec §12)', () => {
   const entry = (type: string, extra: Record<string, unknown> = {}) => ({ id: type, type, speaker: 'system', content: 'x', ...extra });
   const debate = (transcript: unknown[]) => ({ id: 'd1', active_povers: CAMPS, topic: { final: 'T' }, transcript }) as never;
-
-  it('collapse is remembered per debate and defaults to expanded', () => {
-    const top = { entry: entry('concluding') as never, view: viewOf() };
-    const { unmount } = render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
-    expect(screen.getByRole('heading', { name: /What is disputed/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Debate synthesis' }));
-    expect(screen.queryByRole('heading', { name: /What is disputed/ })).toBeNull();
-    unmount();
-    render(<SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />);
-    expect(screen.queryByRole('heading', { name: /What is disputed/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Debate synthesis' }));
-    expect(screen.getByRole('heading', { name: /What is disputed/ })).toBeTruthy();
-  });
-
-  it('Skip to transcript moves focus to the Transcript heading when there is one (t/1195)', () => {
-    const top = { entry: entry('concluding') as never, view: viewOf() };
-    render(
-      <>
-        <SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />
-        <div className="debate-transcript-column"><h3 id="debate-transcript-heading">Transcript</h3><div id="debate-entry-e1">first</div></div>
-      </>,
-    );
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    fireEvent.click(screen.getByRole('link', { name: 'Skip to transcript' }));
-    expect(document.activeElement?.id).toBe('debate-transcript-heading');
-  });
-
-  it('Skip to transcript moves focus to the first transcript entry', () => {
-    const top = { entry: entry('concluding') as never, view: viewOf() };
-    render(
-      <>
-        <SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} />
-        <div className="debate-transcript-column"><div id="debate-entry-e1">first</div></div>
-      </>,
-    );
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    fireEvent.click(screen.getByRole('link', { name: 'Skip to transcript' }));
-    expect(document.activeElement?.id).toBe('debate-entry-e1');
-  });
-
-  it('the pointer row is one line and Back to top focuses the panel', () => {
-    const top = { entry: entry('concluding') as never, view: viewOf() };
-    render(<><SynthesisTop top={top} debateId="d1" findQuery="" findCurrentIndex={0} /><SynthesisPointerRow /></>);
-    expect(screen.getByText('Synthesis · shown at the top of this page')).toBeTruthy();
-    HTMLElement.prototype.scrollIntoView = vi.fn();
-    fireEvent.click(screen.getByRole('link', { name: 'Back to top' }));
-    expect(document.activeElement?.id).toBe('synthesis-v2-top');
-  });
 
   it('the panel is on by default once a concluding entry with a synthesis exists, and nothing is built before', () => {
     const concluded = debate([entry('statement'), entry('concluding', { metadata: { synthesis: synthesis() } })]);
@@ -481,5 +336,52 @@ describe('strip segments with four or more disputes under 480 px (Design p/14#47
     wide.unmount();
     setWidth(true); mount();
     expect(labels().map(l => l[0])).toEqual(['Dispute D1', 'Dispute D2']);
+  });
+});
+
+describe('strip label edges and settle sentences (t/1759 follow-ups, Quality on #6518, t/1768#3)', () => {
+  const dispute = (point: string, extra: Record<string, unknown> = {}) => ({ point, type: 'EMPIRICAL', positions: [], ...extra });
+  const withN = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => dispute(`Q${i}?`)), preferences: [] });
+  const setWidth = (px: number) => {
+    window.matchMedia = ((q: string) => {
+      const max = /max-width:\s*(\d+)px/.exec(q);
+      return { matches: !!max && px <= Number(max[1]), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false };
+    }) as never;
+  };
+  const segTexts = () => [...document.querySelectorAll('.syn-seg .syn-ref-link')].map(a => a.textContent);
+  it('three disputes keep Dispute D1.. under 480 px; four switch to D1..; both sides of the 4 edge', () => {
+    setWidth(390);
+    mount(withN(3));
+    expect(segTexts()).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3']);
+    cleanup();
+    mount(withN(4));
+    expect(segTexts()).toEqual(['D1', 'D2', 'D3', 'D4']);
+  });
+  it('479 px is under the breakpoint and 480 px is not', () => {
+    setWidth(479);
+    mount(withN(4));
+    expect(segTexts()[0]).toBe('D1');
+    cleanup();
+    setWidth(480);
+    mount(withN(4));
+    expect(segTexts()[0]).toBe('Dispute D1');
+  });
+  it('the long label carries no aria-label or title of its own; the short one carries the full name', () => {
+    setWidth(1000);
+    mount(withN(4));
+    const link = document.querySelector('.syn-seg .syn-ref-link') as HTMLElement;
+    expect(link.getAttribute('aria-label')).toBeNull();
+    expect(link.getAttribute('title')).toBeNull();
+    cleanup();
+    setWidth(390);
+    mount(withN(4));
+    const short = document.querySelector('.syn-seg .syn-ref-link') as HTMLElement;
+    expect([short.getAttribute('aria-label'), short.getAttribute('title')]).toEqual(['Dispute D1', 'Dispute D1']);
+  });
+  it('a dispute with a bdi_layer but no type is in the settle sentences, under its layer', () => {
+    mount(synthesis({ areas_of_disagreement: [{ point: 'Layered?', bdi_layer: 'intention', positions: [] }], preferences: [] }));
+    const sentence = document.querySelector('.syn-settle li')?.textContent ?? '';
+    expect(sentence).toContain('is a dispute about intentions');
+    expect(sentence).toContain("which can be resolved via a comparison of the plans' costs and risks");
   });
 });

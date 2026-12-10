@@ -41,6 +41,10 @@ export interface Crumb {
   camp?: 'acc' | 'saf' | 'skp';
   /** Set only on an ancestor that leads UP to a different place (§ Clickable breadcrumb). */
   href?: string;
+  /** A sub-crumb (t/1767): in-page navigation, rendered as a button; adds no history entry. */
+  onSelect?: () => void;
+  /** A sub-crumb's stable key (the section id). */
+  key?: string;
 }
 
 /** The tool a place belongs to — picks the bar's leading icon. */

@@ -12,6 +12,8 @@ vi.mock('../../utils/scrollWithin', async (importOriginal) => ({ ...(await impor
 afterEach(() => { cleanup(); vi.mocked(scrollWithin).mockClear(); });
 
 const entry = (id: string, type: string, speaker?: string): OutlineTranscriptEntry => ({ id, type, speaker });
+/** The section items of the shown view (not the three view rows). */
+const items = () => [...document.querySelectorAll('.transcript-outline-list button')].map(b => b.textContent);
 
 describe('TranscriptOutline', () => {
   it('renders nothing when the transcript has no outline anchors', () => {
@@ -33,11 +35,10 @@ describe('TranscriptOutline', () => {
       entry('y1', 'synthesis', 'acc'),
     ];
     render(<TranscriptOutline transcript={transcript} />);
-    const labels = screen.getAllByRole('button').map(b => b.textContent);
+    const labels = items();
     expect(labels).toEqual([
-      'Synthesis',
-      'Opening Statements',
-      'Cross-Examination',
+      'Opening statement',
+      'Cross examination',
       'Round 1',
       'Round 2',
     ]);
@@ -64,7 +65,7 @@ describe('TranscriptOutline', () => {
       entry('d2', 'statement', 'acc'), // new debate section -> Round 1 again
     ];
     render(<TranscriptOutline transcript={transcript} />);
-    const rounds = screen.getAllByRole('button').map(b => b.textContent).filter(t => t?.startsWith('Round'));
+    const rounds = items().filter(t => t?.startsWith('Round'));
     expect(rounds).toEqual(['Round 1', 'Round 1']);
   });
 
@@ -76,8 +77,8 @@ describe('TranscriptOutline', () => {
       entry('f2', 'fact-check', 'system'),
     ];
     render(<TranscriptOutline transcript={transcript} />);
-    const labels = screen.getAllByRole('button').map(b => b.textContent);
-    expect(labels).toEqual(['Synthesis', 'Opening Statements', 'Fact Check', 'Fact Check 1', 'Fact Check 2']);
+    const labels = items();
+    expect(labels).toEqual(['Opening statement', 'Fact check', 'Fact check 1', 'Fact check 2']);
   });
 
   it('renders no "Fact Check" section when the debate has zero fact-checks (t/2275)', () => {
@@ -86,11 +87,11 @@ describe('TranscriptOutline', () => {
       entry('y1', 'synthesis', 'acc'),
     ];
     render(<TranscriptOutline transcript={transcript} />);
-    const labels = screen.getAllByRole('button').map(b => b.textContent);
-    expect(labels.some(l => l?.startsWith('Fact Check'))).toBe(false);
+    const labels = items();
+    expect(labels.some(l => l?.startsWith('Fact check'))).toBe(false);
   });
 
-  it('groups fact-checks after Synthesis even when interleaved among debate turns (t/2275)', () => {
+  it('groups fact-checks last even when interleaved among debate turns (t/2275)', () => {
     const transcript: OutlineTranscriptEntry[] = [
       entry('d1', 'statement', 'acc'),
       entry('f1', 'fact-check', 'system'), // interleaved mid-debate
@@ -99,9 +100,9 @@ describe('TranscriptOutline', () => {
       entry('f2', 'fact-check', 'system'),
     ];
     render(<TranscriptOutline transcript={transcript} />);
-    const labels = screen.getAllByRole('button').map(b => b.textContent);
-    // Synthesis leads (t/826); the Fact Check section is appended last despite f1 being interleaved.
-    expect(labels).toEqual(['Synthesis', 'Cross-Examination', 'Round 1', 'Fact Check', 'Fact Check 1', 'Fact Check 2']);
+    const labels = items();
+    // The Fact check section is appended last despite f1 being interleaved.
+    expect(labels).toEqual(['Cross examination', 'Round 1', 'Fact check', 'Fact check 1', 'Fact check 2']);
   });
 
   it('anchors a fact-check sub-item to its transcript entry id (t/2275)', () => {
@@ -112,54 +113,18 @@ describe('TranscriptOutline', () => {
       entry('f2', 'fact-check', 'system'),
     ];
     render(<TranscriptOutline transcript={transcript} />);
-    fireEvent.click(screen.getByText('Fact Check 2'));
+    fireEvent.click(screen.getByText('Fact check 2'));
     expect(getById).toHaveBeenCalledWith('debate-entry-f2');
     expect(scrollWithin).toHaveBeenCalledWith(expect.objectContaining({ id: 'x' }), { block: 'start' });
     getById.mockRestore();
   });
 });
 
-// t/938: the Synthesis item leads only when the v2 panel leads the page. A debate with no structured synthesis
-// (e.g. a community debate whose projection dropped it) keeps its synthesis at the bottom, so the item follows suit.
-describe('TranscriptOutline Synthesis placement (t/938)', () => {
-  const transcript: OutlineTranscriptEntry[] = [
-    entry('o1', 'opening', 'acc'), entry('d1', 'statement', 'acc'), entry('d2', 'statement', 'saf'),
-    entry('c1', 'concluding', 'system'), entry('f1', 'fact-check', 'system'),
-  ];
-  const labels = (synthesisFirst?: boolean) => {
-    const { container, unmount } = render(<TranscriptOutline transcript={transcript} {...(synthesisFirst === undefined ? {} : { synthesisFirst })} />);
-    const out = [...container.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
-    unmount();
-    return out;
-  };
-
-  it('leads with Synthesis by default and when the panel is on top', () => {
-    expect(labels()).toEqual(['Synthesis', 'Opening Statements', 'Cross-Examination', 'Round 1', 'Fact Check', 'Fact Check 1']);
-    expect(labels(true)[0]).toBe('Synthesis');
-  });
-
-  it('puts Synthesis after the rounds and before Fact Check when there is no panel', () => {
-    expect(labels(false)).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis', 'Fact Check', 'Fact Check 1']);
-  });
-
-  // Quality (p/13#124): the memo key must include synthesisFirst. When the panel appears while the transcript
-  // object is unchanged (a community debate once t/940 projects its synthesis), the outline has to reorder.
-  it('reorders when synthesisFirst flips and the transcript object is the same', () => {
-    const { container, rerender } = render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
-    const read = () => [...container.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
-    expect(read()[0]).toBe('Opening Statements');
-    rerender(<TranscriptOutline transcript={transcript} synthesisFirst />);
-    expect(read()[0]).toBe('Synthesis');
-    rerender(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
-    expect(read()).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis', 'Fact Check', 'Fact Check 1']);
-  });
-
-  it('still points the item at the concluding entry either way', () => {
-    const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
-    render(<TranscriptOutline transcript={transcript} synthesisFirst={false} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Synthesis' }));
-    expect(getById).toHaveBeenCalledWith('debate-entry-c1');
-    getById.mockRestore();
+// t/1768: the synthesis is the Report view, not an outline item of the statements' views.
+describe('TranscriptOutline: the synthesis is not a Brief or Transcript item (t/1768)', () => {
+  it('lists no Synthesis item for a concluding entry', () => {
+    render(<TranscriptOutline transcript={[entry('o1', 'opening', 'acc'), entry('c1', 'concluding', 'system'), entry('f1', 'fact-check', 'system')]} />);
+    expect(items()).toEqual(['Opening statement', 'Fact check', 'Fact check 1']);
   });
 });
 
@@ -178,10 +143,10 @@ describe('TranscriptOutline on a narrow screen', () => {
   const transcript: OutlineTranscriptEntry[] = [entry('o1', 'opening', 'acc'), entry('d1', 'statement', 'acc'), entry('d2', 'statement', 'saf')];
   afterEach(() => vi.unstubAllGlobals());
 
-  it('starts closed: one Outline button, no list', () => {
+  it('starts closed: one button naming the view, no list', () => {
     setNarrow(true);
     const { container } = render(<TranscriptOutline transcript={transcript} />);
-    const toggle = screen.getByRole('button', { name: /^Outline/ });
+    const toggle = screen.getByRole('button', { name: /^Outline: Brief/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.transcript-outline-list')).toBeNull();
     expect(container.querySelector('nav')!.className).toContain('transcript-outline-narrow');
@@ -191,27 +156,27 @@ describe('TranscriptOutline on a narrow screen', () => {
     setNarrow(true);
     const getById = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
     render(<TranscriptOutline transcript={transcript} />);
-    const toggle = screen.getByRole('button', { name: /^Outline/ });
+    const toggle = screen.getByRole('button', { name: /^Outline: Brief/ });
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const list = document.getElementById(toggle.getAttribute('aria-controls')!);
     getById.mockRestore();
     expect(list).not.toBeNull();
     const again = vi.spyOn(document, 'getElementById').mockReturnValue({ id: 'x', querySelector: () => null } as unknown as HTMLElement);
-    fireEvent.click(screen.getByRole('button', { name: 'Opening Statements' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Opening statement' }));
     expect(scrollWithin).toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: /^Outline/ }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
+    expect(screen.getByRole('button', { name: /^Outline: Brief/ }).getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByRole('button', { name: 'Opening statement' })).toBeNull();
     again.mockRestore();
   });
 
   it('shows the full list beside the transcript again when the screen widens', () => {
     const widen = setNarrow(true);
     render(<TranscriptOutline transcript={transcript} />);
-    expect(screen.queryByRole('button', { name: 'Opening Statements' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Opening statement' })).toBeNull();
     act(() => widen(false));
-    expect(screen.queryByRole('button', { name: /^Outline/ })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Opening Statements' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Outline: Brief/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Opening statement' })).toBeTruthy();
   });
 });
 
@@ -223,10 +188,10 @@ describe('Fact Check tooltips', () => {
       fc('f2', { explanation: 'The cited figure is off by a factor of ten. More detail follows here.' }),
       fc('f3', undefined),
     ]} />);
-    expect(screen.getByRole('button', { name: 'Fact Check 1' }).getAttribute('title')).toBe('Accurate. A 2017 study agrees.');
-    expect(screen.getByRole('button', { name: 'Fact Check 2' }).getAttribute('title')).toBe('The cited figure is off by a factor of ten.');
-    expect(screen.getByRole('button', { name: 'Fact Check 3' }).getAttribute('title')).toBe('Fact Check 3');
+    expect(screen.getByRole('button', { name: 'Fact check 1' }).getAttribute('title')).toBe('Accurate. A 2017 study agrees.');
+    expect(screen.getByRole('button', { name: 'Fact check 2' }).getAttribute('title')).toBe('The cited figure is off by a factor of ten.');
+    expect(screen.getByRole('button', { name: 'Fact check 3' }).getAttribute('title')).toBe('Fact check 3');
     // the section heading keeps its label
-    expect(screen.getByRole('button', { name: 'Fact Check' }).getAttribute('title')).toBe('Fact Check');
+    expect(screen.getByRole('button', { name: 'Fact check' }).getAttribute('title')).toBe('Fact check');
   });
 });

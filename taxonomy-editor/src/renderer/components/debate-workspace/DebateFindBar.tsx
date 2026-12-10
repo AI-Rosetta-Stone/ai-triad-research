@@ -6,10 +6,11 @@
 // Not a modal. A polite live region announces the count when it changes.
 
 import { useEffect, useId, useRef } from 'react';
-import { findAnnouncement, findCountText } from './useDebateFind';
+import { findAnnouncement, findCountText, findElsewhereText, type FindElsewhere } from './useDebateFind';
+import { VIEW_LABEL, type DebateView } from './debateViews';
 import './DebateFindBar.css';
 
-export function DebateFindBar({ input, query, onInputChange, current, total, onPrev, onNext, onClose, searchingTextView }: {
+export function DebateFindBar({ input, query, onInputChange, current, total, onPrev, onNext, onClose, searchingTextView, view, elsewhere, onShowElsewhere }: {
   /** What the reader typed. */
   input: string;
   /** The effective (debounced, >= 2 characters) query the count is for. */
@@ -22,12 +23,18 @@ export function DebateFindBar({ input, query, onInputChange, current, total, onP
   onClose: () => void;
   /** True while the debate's View is Why or How: the search reads the statement text. */
   searchingTextView: boolean;
+  /** t/1768: the view searched (find searches the view shown only), the view that has matches when this one has none, and the button that switches to it. */
+  view?: DebateView;
+  elsewhere?: FindElsewhere | null;
+  onShowElsewhere?: (view: DebateView) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const labelId = useId();
   const helperId = useId();
   useEffect(() => { inputRef.current?.focus(); }, []);
-  const count = findCountText(query, current, total);
+  const paneLabel = view ? VIEW_LABEL[view] : undefined;
+  const count = findCountText(query, current, total, paneLabel);
+  const noMatchLine = query && total === 0 && paneLabel ? findElsewhereText(paneLabel, elsewhere ?? null) : null;
 
   return (
     <div className="debate-find-bar" role="search" aria-labelledby={labelId}>
@@ -49,7 +56,10 @@ export function DebateFindBar({ input, query, onInputChange, current, total, onP
         }}
       />
       {searchingTextView && <span id={helperId} className="debate-find-helper">Searching the Text view</span>}
-      <span className="debate-find-count" aria-hidden="true">{count}</span>
+      <span className="debate-find-count" aria-hidden={noMatchLine ? undefined : true}>{noMatchLine ?? count}</span>
+      {noMatchLine && elsewhere && onShowElsewhere && (
+        <button type="button" className="debate-find-elsewhere" onClick={() => onShowElsewhere(elsewhere.view)}>Show in {VIEW_LABEL[elsewhere.view]}</button>
+      )}
       <span className="debate-find-sr-only" role="status" aria-live="polite">{findAnnouncement(query, current, total)}</span>
       <button type="button" className="debate-find-nav" onClick={onPrev} disabled={total === 0} aria-label="Previous match" title="Previous match (Shift+Enter)">
         <span aria-hidden="true">▲</span>

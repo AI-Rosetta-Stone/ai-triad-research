@@ -348,14 +348,14 @@ describe('toolbar', () => {
     usePreferencesStore.setState({ viewMode: 'simple' });
     render(<DebateWorkspace />);
     openMore();
-    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics', 'Find in debate', 'Share']);
+    expect(menuLabels()).toEqual(['Details', 'Comments', 'Diagnostics', 'Find in debate', 'Share with Community']);
   });
 
   it('Advanced view: More holds Setup, Comments (n) and Diagnostics, in that order', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
     render(<DebateWorkspace />);
     openMore();
-    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics', 'Find in debate', 'Share']);
+    expect(menuLabels()).toEqual(['Setup', 'Comments (0)', 'Diagnostics', 'Find in debate', 'Share with Community']);
   });
 
   it('shows the diagnostics ON label in the menu when diagnosticsEnabled is true', () => {
@@ -423,45 +423,27 @@ describe('toolbar', () => {
     expect(screen.getByText('Why')).toBeInTheDocument();
     expect(screen.getByText('How')).toBeInTheDocument();
     expect(screen.queryByText('Analysis')).not.toBeInTheDocument();
-    // t/701 §2: two lengths, not three.
-    expect(screen.getByRole('button', { name: 'Brief' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Full' })).toBeInTheDocument();
+    // t/1768: the Brief / Full toggle is gone; the view (Brief, Transcript) sets the length.
+    expect(screen.queryByRole('button', { name: 'Brief' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Full' })).not.toBeInTheDocument();
     expect(screen.queryByText('Medium')).not.toBeInTheDocument();
     expect(screen.queryByText('Detailed')).not.toBeInTheDocument();
   });
 
-  it('on Text: 3 mode segments + a Brief | Full toggle in place of the length dropdown (t/701 §2)', () => {
+  it('on Text: 3 mode segments and no length toggle or dropdown (t/1768)', () => {
     const { container } = render(<DebateWorkspace />);
     expect(screen.getAllByRole('radio').map((r) => r.textContent)).toEqual(['Statement', 'Why', 'How']);
     // each segment explains itself in a tooltip (human request, d8)
     expect(screen.getAllByRole('radio').map((r) => r.getAttribute('aria-description'))).toEqual([VIEW_MODE_HINTS.text, VIEW_MODE_HINTS.why, VIEW_MODE_HINTS.analysis]);
-    const group = screen.getByRole('group', { name: 'Statement length' });
-    expect(Array.from(group.querySelectorAll('button')).map((b) => b.textContent)).toEqual(['Brief', 'Full']);
+    expect(screen.queryByRole('group', { name: 'Statement length' })).toBeNull();
     expect(container.querySelector('select.debate-value-dropdown')).toBeNull();
   });
 
-  it('t/701 §2: a stored medium shows as Brief, a stored detailed as Full', () => {
-    mockStore.defaultDisplayTier = 'medium';
-    const first = render(<DebateWorkspace />);
-    expect(screen.getByRole('radio', { name: 'Statement' })).toHaveAttribute('aria-checked', 'true');
-    expect(screen.getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Full' })).toHaveAttribute('aria-pressed', 'false');
-    first.unmount();
-    mockStore.defaultDisplayTier = 'detailed';
+  it('t/1768: choosing Statement stores the length the view sets (brief in the Brief view)', () => {
+    mockStore.defaultDisplayTier = 'why';
     render(<DebateWorkspace />);
-    expect(screen.getByRole('button', { name: 'Full' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Brief' })).toHaveAttribute('aria-pressed', 'false');
-    mockStore.defaultDisplayTier = undefined;
-  });
-
-  it('t/701 §2: Full sets detailed; Brief reaches the store even when Brief is already on, so per-card overrides are cleared', () => {
-    mockStore.defaultDisplayTier = 'brief';
-    render(<DebateWorkspace />);
-    fireEvent.click(screen.getByRole('button', { name: 'Full' }));
-    expect(mockStore.setDefaultDisplayTier).toHaveBeenLastCalledWith('detailed');
-    fireEvent.click(screen.getByRole('button', { name: 'Brief' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Statement' }));
     expect(mockStore.setDefaultDisplayTier).toHaveBeenLastCalledWith('brief');
-    expect(mockStore.setDefaultDisplayTier).toHaveBeenCalledTimes(2);
     mockStore.defaultDisplayTier = undefined;
   });
 
@@ -589,24 +571,42 @@ describe('community debate without context_summaries and 16+ entries (t/917)', (
 // ── t/938: the outline's Synthesis item follows the v2 panel ──
 // A community debate's projection drops metadata.synthesis (t/940), so the concluding entry keeps its old
 // text at the bottom: the outline must not list Synthesis first then, or it points at the wrong end.
-describe('outline Synthesis placement follows the synthesis panel (t/938)', () => {
+describe('the page follows the view: Report when a synthesis exists, else Brief (t/938, t/1768)', () => {
   beforeEach(() => { mockFlags.DEBATE_CHAT_REDESIGN = true; mockStore.debateLoading = false; });
   afterEach(() => { delete mockFlags.DEBATE_CHAT_REDESIGN; mockStore.communityReadOnly = false; });
   const entry = (id: string, type: string, extra: Record<string, unknown> = {}) => ({ id, type, speaker: type === 'concluding' ? 'system' : 'skeptic', content: 'text', metadata: {}, ...extra });
-  const outlineLabels = () => [...document.querySelectorAll('.transcript-outline-link')].map(b => b.textContent);
+  const outlineLabels = () => [...document.querySelectorAll('.transcript-outline-list button')].map(b => b.textContent);
+  const activeView = () => document.querySelector('.transcript-outline-view--active')?.textContent;
   const synthesis = { topic_resolution: { restated_question: 'Q?', where_it_landed: 'It landed.' }, areas_of_agreement: [{ point: 'a' }], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] };
 
-  it('lists Synthesis first when the concluding entry carries a structured synthesis', () => {
+  it('opens on the Report when the concluding entry carries a structured synthesis: its sections are the outline', () => {
     mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: { synthesis } })] });
     render(<DebateWorkspace />);
-    expect(outlineLabels()[0]).toBe('Synthesis');
+    expect(activeView()).toContain('Report');
+    expect(outlineLabels()[0]).toBe('Conclusions');
+    expect(screen.queryByTestId('statement-d1')).toBeNull(); // the Report shows no statements
   });
 
-  it('lists Synthesis after the rounds when the concluding entry has metadata {} (a projected community debate)', () => {
+  it('opens on the Brief when the concluding entry has metadata {} (a projected community debate): Report listed but disabled', () => {
     mockStore.communityReadOnly = true;
     mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: {} })] });
     render(<DebateWorkspace />);
-    expect(outlineLabels()).toEqual(['Opening Statements', 'Cross-Examination', 'Round 1', 'Synthesis']);
+    expect(activeView()).toContain('Brief');
+    expect(outlineLabels()).toEqual(['Opening statement', 'Cross examination', 'Round 1']);
+    expect(document.querySelector('[data-view="report"] .transcript-outline-view')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('pressing Transcript shows the statements and hides the Report', () => {
+    mockStore.activeDebate = makeDebate({ transcript: [entry('o1', 'opening'), entry('d1', 'statement'), entry('c1', 'concluding', { metadata: { synthesis } })] });
+    render(<DebateWorkspace />);
+    const scrollTo = vi.fn();
+    (document.querySelector('.debate-scroll-content') as HTMLElement).scrollTo = scrollTo as never;
+    fireEvent.click(document.querySelector('[data-view="transcript"] .transcript-outline-view') as HTMLElement);
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 }); // a switch starts at the top of the new view
+    expect(activeView()).toContain('Transcript');
+    expect(screen.getByTestId('statement-d1')).toBeInTheDocument();
+    expect(document.querySelector('.syn-panel')).toBeNull();
+    expect(document.querySelector('nav[aria-label="Debate outline"] [role="status"]')?.textContent).toMatch(/^Transcript view, \d+ statements$/);
   });
 });
 
@@ -1124,7 +1124,7 @@ describe('export (in More, t/1316)', () => {
     openMore();
     const menu = screen.getByRole('menu');
     expect(within(menu).getAllByRole('menuitem').map(i => i.getAttribute('aria-label') ?? i.textContent)).toEqual([
-      'Details', 'Comments', 'Diagnostics', 'Find in debate', 'Export as JSON', 'Export as Markdown (brief)', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share',
+      'Details', 'Comments', 'Diagnostics', 'Find in debate', 'Export as JSON', 'Export as Markdown (brief)', 'Export as Plain Text', 'Export as PDF', 'Export as Package (ZIP)', 'Share with Community',
     ]);
     expect(within(menu).getByText('Export')).toBeInTheDocument();
     expect(within(menu).getAllByRole('separator').length).toBeGreaterThanOrEqual(1);
@@ -1134,7 +1134,7 @@ describe('export (in More, t/1316)', () => {
     render(<DebateWorkspace />);
     openMore();
     expect(screen.queryByRole('menuitem', { name: /^Export as/ })).toBeNull();
-    expect(screen.getByRole('menuitem', { name: 'Share' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Share with Community' })).toBeInTheDocument();
   });
 
   it.each([['JSON', 'json'], ['Markdown (brief)', 'markdown'], ['PDF', 'pdf']])('calls onExport with the format when "Export as %s" is chosen, and closes the menu', (label, fmt) => {

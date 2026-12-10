@@ -21,10 +21,6 @@ type GlobalTextTier = 'brief' | 'detailed';
 type GlobalAnalysisTier = 'reasoning' | 'claims';
 const GLOBAL_ANALYSIS_TIERS: GlobalAnalysisTier[] = ['reasoning', 'claims'];
 const GLOBAL_WHY_TIERS = ['why'] as const;
-const GLOBAL_LENGTHS: { tier: GlobalTextTier; label: string; title: string }[] = [
-  { tier: 'brief', label: 'Brief', title: 'Show every statement as its claim and key points' },
-  { tier: 'detailed', label: 'Full', title: 'Show every statement in full' },
-];
 const GLOBAL_TIER_TITLES: Record<string, string> = {
   reasoning: 'Show brief, plan & BDI (replaces text)',
   claims: 'Show argument network claims',
@@ -48,16 +44,15 @@ export function TurnCollapseButton({ debateId, transcript }: {
   );
 }
 
-export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
+export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, textTier = 'brief' }: {
   defaultTier: DWStore['defaultDisplayTier'];
   setDefaultTier: DWStore['setDefaultDisplayTier'];
+  /** t/1768: the text length the debate's view sets (Brief view: brief, Transcript view: detailed). Choosing Statement stores it. */
+  textTier?: GlobalTextTier;
 }) {
   // A saved 'convergence' opens on Reasoning (t/697); a saved 'medium' shows as Brief (t/701 §2).
   const defaultTier = lengthTier(shownTier(storedTier));
   const activeMode = modeOfTier(defaultTier);
-  const [lastText, setLastText] = useState<GlobalTextTier>(
-    activeMode === 'text' ? (defaultTier as GlobalTextTier) : 'brief'
-  );
   const [lastAnalysis, setLastAnalysis] = useState<GlobalAnalysisTier>(
     activeMode === 'analysis' ? (defaultTier as GlobalAnalysisTier) : 'reasoning'
   );
@@ -65,7 +60,6 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
   useEffect(() => {
     const mode = modeOfTier(defaultTier);
     if (mode === 'analysis') setLastAnalysis(defaultTier as GlobalAnalysisTier);
-    else if (mode === 'text') setLastText(defaultTier as GlobalTextTier);
   }, [defaultTier]);
 
   const subTiers: readonly string[] = activeMode === 'why' ? GLOBAL_WHY_TIERS : GLOBAL_ANALYSIS_TIERS;
@@ -74,23 +68,15 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
 
   const handleModeSelect = useCallback((mode: DisplayMode) => {
     if (mode === activeMode) return;
-    if (mode === 'text') setDefaultTier(lastText);
+    if (mode === 'text') setDefaultTier(textTier);
     else if (mode === 'analysis') setDefaultTier(lastAnalysis);
     else setDefaultTier('why');
-  }, [activeMode, lastText, lastAnalysis, setDefaultTier]);
+  }, [activeMode, textTier, lastAnalysis, setDefaultTier]);
 
   const handleSubSelect = useCallback((tier: string) => {
     setDefaultTier(tier as GlobalAnalysisTier | 'why');
     if (activeMode === 'analysis') setLastAnalysis(tier as GlobalAnalysisTier);
   }, [activeMode, setDefaultTier]);
-
-  // A click on Brief or Full always reaches the store, even on the length already active:
-  // setDefaultDisplayTier clears every per-card override, so the whole debate follows the
-  // toggle and no card is left on the other length without a visible reason (Design, p/14#110).
-  const handleLengthSelect = useCallback((tier: GlobalTextTier) => {
-    setDefaultTier(tier);
-    setLastText(tier);
-  }, [setDefaultTier]);
 
   const handleModeKey = useCallback((e: { key: string; preventDefault(): void }, idx: number) => {
     let next = idx;
@@ -124,22 +110,7 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier }: {
           </HintedSegment>
         ))}
       </span>
-      {activeMode === 'text' ? (
-        <span role="group" aria-label="Statement length" className="debate-mode-group debate-length-toggle">
-          {GLOBAL_LENGTHS.map(({ tier, label, title }) => (
-            <button
-              key={tier}
-              type="button"
-              aria-pressed={defaultTier === tier}
-              title={title}
-              className={`debate-mode-seg${defaultTier === tier ? ' debate-mode-seg-active' : ''}`}
-              onClick={() => handleLengthSelect(tier)}
-            >
-              {label}
-            </button>
-          ))}
-        </span>
-      ) : (
+      {activeMode !== 'text' && (
         // Value selector for Why and How: a native <select> dropdown (t/2274 §13). The global
         // control has no per-statement override, so no dot / match-global item here.
         <select

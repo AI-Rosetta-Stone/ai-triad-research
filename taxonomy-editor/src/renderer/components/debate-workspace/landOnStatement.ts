@@ -8,6 +8,7 @@
 
 import { setTurnCollapsed } from './turnCollapse';
 import { scrollWithin } from '../../utils/scrollWithin';
+import { whenEntryMounted } from './viewSwitcher';
 
 export const LANDED_CLASS = 'stmt-landed';
 const HEADER = '.debate-statement-header';
@@ -15,9 +16,8 @@ const HEADER = '.debate-statement-header';
 /** Opens the card (recorded as the reader's own choice, like the caret), then after a frame for it to lay out, scrolls to it, outlines it and focuses its header. */
 export function landOnStatement(debateId: string | undefined, entryId: string): void {
   if (debateId) setTurnCollapsed(debateId, entryId, false);
-  const land = (): void => {
-    const el = document.getElementById(`debate-entry-${entryId}`);
-    if (!el) return;
+  // t/1768: from the Report (no cards on the page) this switches to the Transcript first.
+  whenEntryMounted(entryId, el => {
     document.querySelectorAll(`.${LANDED_CLASS}`).forEach(other => other.classList.remove(LANDED_CLASS)); // one landed card at a time
     scrollWithin(el, { block: 'start' });
     el.classList.add(LANDED_CLASS);
@@ -26,6 +26,5 @@ export function landOnStatement(debateId: string | undefined, entryId: string): 
     header.tabIndex = -1;
     header.addEventListener('blur', () => el.classList.remove(LANDED_CLASS), { once: true });
     header.focus({ preventScroll: true });
-  };
-  window.requestAnimationFrame(land);
+  });
 }

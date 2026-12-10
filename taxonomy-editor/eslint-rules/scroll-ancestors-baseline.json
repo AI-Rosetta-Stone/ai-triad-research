@@ -4,7 +4,7 @@
     "scan": [
       "src/renderer"
     ],
-    "total": 145,
+    "total": 144,
     "files": 80
   },
   "src/renderer/bridge/web-bridge.ts": 2,
@@ -44,7 +44,7 @@
   "src/renderer/components/debate-workspace/HowTabs.tsx": 1,
   "src/renderer/components/debate-workspace/PopoverCard.tsx": 1,
   "src/renderer/components/debate-workspace/StatementTierPills.tsx": 1,
-  "src/renderer/components/debate-workspace/SynthesisPanel.tsx": 3,
+  "src/renderer/components/debate-workspace/SynthesisPanel.tsx": 2,
   "src/renderer/components/debate-workspace/SynthesisSourcesDrawer.tsx": 3,
   "src/renderer/components/debate-workspace/SynthesisStaleNotice.tsx": 1,
   "src/renderer/components/debate-workspace/WhyTab.tsx": 1,

@@ -95,7 +95,39 @@ export function readAppState(stores: NavStores): AppState {
  */
 function samePath(place: PlaceInfo, entry: HistoryEntry): boolean {
   if (place.path === entry.path) return true;
-  return !place.path.includes('?') && entry.path.split('?')[0] === place.path;
+  const [placeBase, placeQuery = ''] = place.path.split('?');
+  const [entryBase, entryQuery = ''] = entry.path.split('?');
+  if (placeBase !== entryBase) return false;
+  if (!placeQuery) return true;
+  // t/1767 (TL p/10#993): the place names its own query (a community item's `?community=1`); the entry may add a view's keys
+  // (`?view=`) to it, so keep the entry when every key the place names is there with the same value.
+  const entryParams = new URLSearchParams(entryQuery);
+  for (const [k, v] of new URLSearchParams(placeQuery)) if (entryParams.get(k) !== v) return false;
+  return true;
+}
+
+/**
+ * `path` with the `view` query of `source` added, when `source` names the same place (same path before the `?`) and `path` names no view of its own.
+ * A pasted or reloaded deep link (`/debate/x?view=transcript`) reaches the subscriber as the browser's URL while the stores still show the library;
+ * the boot write and the 'expected' replace that follow would otherwise write the place's own path and drop the view (t/1765, TL review of #6527).
+ */
+export function carryView(path: string, source: string | null): string {
+  if (!source) return path;
+  const [base, query = ''] = path.split('?');
+  const [sourceBase, sourceQuery = ''] = source.split('?');
+  if (base !== sourceBase) return path;
+  const view = new URLSearchParams(sourceQuery).get('view');
+  const params = new URLSearchParams(query);
+  if (view === null || params.has('view')) return path;
+  params.set('view', view);
+  return `${base}?${params.toString()}`;
+}
+
+/** The URL the page was opened at (web), for carryView; '' where there is no address bar worth reading. */
+function openedAt(navHistory: NavHistory): string {
+  const entry = navHistory.current();
+  if (entry) return entry.path;
+  return typeof window === 'undefined' ? '' : window.location.pathname + window.location.search;
 }
 
 /**
@@ -136,8 +168,10 @@ export function installNavSubscriber(
   };
 
   const initialPlace = placeOf(readAppState(stores));
+  // The deep link the page was opened at: its ?view= is carried onto the first write that names its place, then forgotten.
+  let deepLink: string | null = openedAt(navHistory) || null;
   recordNav('nav.install', { placeKey: initialPlace.placeKey, path: initialPlace.path, expectedPlaceKey });
-  write('replace', { path: initialPlace.path, placeKey: initialPlace.placeKey, label: initialPlace.label }, 'boot');
+  write('replace', { path: carryView(initialPlace.path, deepLink), placeKey: initialPlace.placeKey, label: initialPlace.label }, 'boot');
   clearExpectedIfReached();
 
   resyncHook = () => {
@@ -171,11 +205,12 @@ export function installNavSubscriber(
     if (newPlace.placeKey !== currentEntry.placeKey) {
       if (newPlace.placeKey === expectedPlaceKey) {
         expectedPlaceKey = null;
-        write('replace', entry, 'expected');
+        write('replace', { ...entry, path: carryView(entry.path, deepLink) }, 'expected');
       } else {
         expectedPlaceKey = null;
         write('push', entry, 'user');
       }
+      deepLink = null; // whichever write this was, the opening URL has had its turn
       return;
     }
     if (newPlace.placeKey === expectedPlaceKey) expectedPlaceKey = null;
@@ -235,4 +270,15 @@ export function replaceView(navHistory: NavHistory, path: string, placeKey?: str
   const current = navHistory.current();
   if (!current || (placeKey && current.placeKey !== placeKey)) return;
   navHistory.replace({ path, placeKey: current.placeKey, label: current.label });
+}
+
+/**
+ * Record a view change that earns a Back step (t/1767: switching a debate's Report / Brief / Transcript view). Like replaceView, the entry keeps the
+ * current place and label and carries `path` (the `?view=` query belongs to the entry the way `?pov=` does), so the subscriber keeps the path while the
+ * place is unchanged. With `placeKey`, applies only while that place is current. A no-op when `path` is already the current entry's path.
+ */
+export function pushView(navHistory: NavHistory, path: string, placeKey?: string): void {
+  const current = navHistory.current();
+  if (!current || (placeKey && current.placeKey !== placeKey) || current.path === path) return;
+  navHistory.push({ path, placeKey: current.placeKey, label: current.label });
 }

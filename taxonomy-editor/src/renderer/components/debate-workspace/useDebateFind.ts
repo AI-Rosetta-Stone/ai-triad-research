@@ -18,6 +18,7 @@ import { panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
 import { countOccurrences, lengthTier, modeOfTier, shownTier } from './utils';
 import { scrollWithin } from '../../utils/scrollWithin';
 import { useWhyCamps } from './whyGrounding';
+import { VIEW_LABEL, type DebateView } from './debateViews';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
 
@@ -32,9 +33,18 @@ const SWITCH_SETTLE_MS = 450;
 interface EntryRange { entryId: string; start: number; count: number }
 
 /** The count line and the live-region text: '3 of 12', or 'No matches' once a query is active. */
-export function findCountText(query: string, current: number, total: number): string {
+export function findCountText(query: string, current: number, total: number, paneLabel?: string): string {
   if (!query) return '';
-  return total === 0 ? 'No matches' : `${current + 1} of ${total}`;
+  if (total === 0) return 'No matches';
+  return paneLabel ? `${current + 1} of ${total} in ${paneLabel}` : `${current + 1} of ${total}`;
+}
+
+/** Another view that holds matches when the shown one holds none (docs/ux/debate-three-views.md §8). */
+export interface FindElsewhere { view: DebateView; count: number }
+
+/** The line under a find with no match in the shown view: where else it is, or nowhere. */
+export function findElsewhereText(paneLabel: string, elsewhere: FindElsewhere | null): string {
+  return elsewhere ? `No matches in ${paneLabel}. ${elsewhere.count} in ${VIEW_LABEL[elsewhere.view]}.` : 'No matches.';
 }
 
 /** The polite announcement for a count: '3 of 12 matches', 'No matches'. */
@@ -60,6 +70,8 @@ function focusMoreButton(): void {
 export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, view: {
   defaultTier: DWStore['defaultDisplayTier'];
   setEntryDisplayTier: DWStore['setEntryDisplayTier'];
+  /** t/1768: find searches the pane shown only: the Report's synthesis text, or the statements of Brief / Transcript. Default: the statements. */
+  pane?: DebateView;
 }) {
   const [findVisible, setFindVisible] = useState(false);
   const [findInput, setFindInput] = useState('');
@@ -76,20 +88,32 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
     return () => window.clearTimeout(t);
   }, [findInput]);
 
+  const pane = view.pane ?? 'brief';
   const { findTotal, findOffsets, ranges } = useMemo(() => {
     const offsets = new Map<string, number>();
     const rs: EntryRange[] = [];
     if (!findQuery || !activeDebate) return { findTotal: 0, findOffsets: offsets, ranges: rs };
-    // t/809 §12: the synthesis panel sits above the transcript, so its matches come first, and its
-    // transcript entry (a one-line pointer) carries none of its own.
-    let total = panelFindOffsets(synthTop, findQuery, why).total;
+    // t/1768: one pane at a time. The Report is the synthesis panel alone; Brief and Transcript are the statements (the synthesis entry is not shown there).
+    if (pane === 'report') return { findTotal: panelFindOffsets(synthTop, findQuery, why).total, findOffsets: offsets, ranges: rs };
+    let total = 0;
     for (const entry of activeDebate.transcript) {
       if (synthTop && entry.id === synthTop.entry.id) continue;
       const count = countOccurrences(entry.content, findQuery);
       if (count > 0) { offsets.set(entry.id, total); rs.push({ entryId: entry.id, start: total, count }); total += count; }
     }
     return { findTotal: total, findOffsets: offsets, ranges: rs };
-  }, [findQuery, activeDebate?.transcript, synthTop, why]);
+  }, [findQuery, activeDebate?.transcript, synthTop, why, pane]);
+
+  // t/1768 §8: with no match in this view, the view that has them: the statements from the Report, else the Report.
+  const findElsewhere = useMemo((): FindElsewhere | null => {
+    if (!findQuery || !activeDebate || findTotal > 0) return null;
+    if (pane === 'report') {
+      const n = activeDebate.transcript.reduce((sum, e) => sum + (synthTop && e.id === synthTop.entry.id ? 0 : countOccurrences(e.content, findQuery)), 0);
+      return n > 0 ? { view: 'transcript', count: n } : null;
+    }
+    const n = panelFindOffsets(synthTop, findQuery, why).total;
+    return n > 0 ? { view: 'report', count: n } : null;
+  }, [findQuery, findTotal, pane, activeDebate?.transcript, synthTop, why]);
 
   useEffect(() => { setFindCurrentIndex(0); }, [findQuery, findTotal]);
 
@@ -155,6 +179,6 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
 
   return {
     searchingTextView, findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
-    findNext, findPrev, openFind, closeFind,
+    findNext, findPrev, openFind, closeFind, findElsewhere,
   };
 }

@@ -13,8 +13,10 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { TranscriptEntry } from '@lib/debate/types';
 import './SynthesisStaleNotice.css';
 import { scrollWithin } from '../../utils/scrollWithin';
+import { whenEntryMounted } from './viewSwitcher';
 
-export const SYNTHESIS_HEADING_ATTR = 'data-syn-title';
+/** The first heading of the Report (t/1768): focus goes there after a regenerate. */
+export const SYNTHESIS_HEADING_SELECTOR = '[data-syn-heading="conclusions"]';
 
 export function staleNoticeText(n: number): string {
   return `Out of date: ${n} fact check${n === 1 ? '' : 's'} since it was written.`;
@@ -41,15 +43,17 @@ export function shortReason(raw: string): string {
 }
 
 function goToFactChecks(id: string | null): void {
-  const el = id ? document.getElementById(`debate-entry-${id}`) : null;
-  if (!el) return;
-  scrollWithin(el, { block: 'start', behavior: 'auto' });
-  el.tabIndex = -1;
-  el.focus({ preventScroll: true });
+  if (!id) return;
+  // t/1768: the fact checks are in Brief and Transcript; from the Report this switches to the Transcript first.
+  whenEntryMounted(id, el => {
+    scrollWithin(el, { block: 'start', behavior: 'auto' });
+    el.tabIndex = -1;
+    el.focus({ preventScroll: true });
+  });
 }
 
 function focusHeading(): void {
-  document.querySelector<HTMLElement>(`[${SYNTHESIS_HEADING_ATTR}]`)?.focus();
+  document.querySelector<HTMLElement>(SYNTHESIS_HEADING_SELECTOR)?.focus();
 }
 
 interface Debate { transcript: readonly TranscriptEntry[]; id?: string }

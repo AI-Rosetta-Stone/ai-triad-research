@@ -40,7 +40,7 @@ beforeEach(() => {
 
 describe('find counts the Why tab', () => {
   it('useDebateFind counts a query that matches only a Why reference text', async () => {
-    const hook = renderHook(() => useDebateFind({ id: 'd1', transcript } as never, top, { defaultTier: 'detailed' as never, setEntryDisplayTier: vi.fn() as never }));
+    const hook = renderHook(() => useDebateFind({ id: 'd1', transcript } as never, top, { defaultTier: 'detailed' as never, setEntryDisplayTier: vi.fn() as never, pane: 'report' }));
     act(() => { hook.result.current.openFind(); hook.result.current.setFindInput('zebra-only'); });
     await waitFor(() => expect(hook.result.current.findTotal).toBe(1)); // the statement text has none; the debate's only match is the Why reference
   });

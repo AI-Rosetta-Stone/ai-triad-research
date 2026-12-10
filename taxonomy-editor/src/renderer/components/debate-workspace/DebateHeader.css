@@ -215,3 +215,10 @@
     gap: 6px;
   }
 }
+
+/* t/1768: the Report's slim bar: title (one line, ellipsis) and More on one line (docs/ux/debate-three-views.md §4), also at 390. */
+.debate-hdr--slim .debate-hdr-band1 { flex-wrap: nowrap; align-items: center; }
+.debate-hdr--slim .debate-hdr-title-block { min-width: 0; flex: 1 1 0; }
+.debate-hdr--slim .debate-hdr-title-row { min-width: 0; flex-wrap: nowrap; }
+.debate-hdr--slim .debate-hdr-title-row .debate-hdr-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.debate-hdr--slim .debate-toolbar.debate-hdr-actions { flex: 0 0 auto; }

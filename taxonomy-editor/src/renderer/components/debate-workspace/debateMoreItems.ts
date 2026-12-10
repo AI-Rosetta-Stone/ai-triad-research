@@ -22,6 +22,8 @@ export interface MoreItemInputs {
   onExport?: (format: string) => void;
   /** t/1322: opens the find bar; absent = no 'Find in debate' item. */
   onOpenFind?: () => void;
+  /** t/1768: Manage terms (admin only: absent otherwise), with the debate's term count. */
+  manageTerms?: { count: number; onSelect: () => void };
   /** t/1316: Share; absent = no Share item. */
   share?: { label: string; title: string; disabled: boolean; onSelect: () => void };
 }
@@ -39,6 +41,10 @@ function exportItems(formats: { id: string; label: string }[], onExport: (format
 export function buildMoreItems(i: MoreItemInputs): MoreMenuItem[] {
   const items: MoreMenuItem[] = [];
   if (i.onShowSetup) items.push({ key: 'setup', label: i.setupLabel, title: 'View full topic, source, and debate configuration', onSelect: i.onShowSetup });
+  if (i.manageTerms) {
+    const n = i.manageTerms.count;
+    items.push({ key: 'manage-terms', label: n > 0 ? `Manage terms (${n})` : 'Manage terms', title: 'Add, edit or hide the terms of this debate', onSelect: i.manageTerms.onSelect });
+  }
   items.push({
     key: 'comments', label: i.advanced ? `Comments (${i.comments})` : 'Comments', active: i.commentSidebarOpen,
     title: i.commentSidebarOpen ? 'Hide comments sidebar' : 'Show comments sidebar', onSelect: i.toggleCommentSidebar,

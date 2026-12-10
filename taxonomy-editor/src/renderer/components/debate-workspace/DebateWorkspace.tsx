@@ -19,6 +19,9 @@ import {
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
 import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
+import { useDebateViewModel, isHiddenTranscriptType } from './useDebateViewModel';
+import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
+import { ViewTierContext } from './viewTier';
 import { useCanEditDebate } from './useCanEditDebate';
 import { DebateMoreMenu } from './DebateMoreMenu';
 import { buildMoreItems } from './debateMoreItems';
@@ -57,9 +60,9 @@ import { OpeningActions } from './OpeningPanel';
 import { ExplorationSummaryCard } from './ExplorationSummaryCard';
 import { EmptyState } from '../shared/EmptyState';
 import { TranscriptOutline } from './TranscriptOutline';
-import { SynthesisTop, SynthesisPointerRow, useSynthesisTop, panelFindOffsets, type SynthesisTopData } from './SynthesisTop';
+import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
-import { GlossaryScope, GlossaryTermsButton } from './glossary/GlossaryHost';
+import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -253,7 +256,7 @@ function DebateToolbar({
   activeDebate, isExploration, onShowSetup, setupLabel = 'Setup',
   commentSidebarOpen, toggleCommentSidebar, commentsFile,
   exportStatus, onExport, diagnosticsEnabled, toggleDiagnostics,
-  defaultTier, setDefaultTier, headerVariant = false, onOpenFind,
+  defaultTier, setDefaultTier, headerVariant = false, onOpenFind, showViewControl = true, textTier = 'brief',
 }: {
   activeDebate: ActiveDebateSession;
   isExploration: boolean;
@@ -270,6 +273,10 @@ function DebateToolbar({
   setDefaultTier: DWStore['setDefaultDisplayTier'];
   /** t/1322: More > Find in debate. */
   onOpenFind?: () => void;
+  /** t/1768: the Statement / Why / How control is per statement, so the Report has none. */
+  showViewControl?: boolean;
+  /** The text length the current view sets (Brief view: brief, Transcript view: detailed). */
+  textTier?: 'brief' | 'detailed';
   // When true, renders as the action cluster inside the redesigned header's Band 1
   // (t/2293): the standalone title span is dropped (the header h2 carries the topic)
   // and the frozen `.debate-toolbar` bar chrome is neutralized via `.debate-hdr-actions`.
@@ -278,11 +285,14 @@ function DebateToolbar({
   // t/1195: what More holds is decided in debateMoreItems.ts (Design t/1195#2/#3).
   const advanced = usePreferencesStore(s => s.viewMode) === 'advanced';
   // t/1316: Export and Share live in More; the share progress and result show beside the More button.
+  const glossaryActions = useGlossaryActions();
   const shareController = useShareToCommunity(activeDebate as unknown as { id: string; topic: string; transcript: unknown[] });
   const moreItems = buildMoreItems({
     advanced, setupLabel, onShowSetup, comments: commentsFile?.comments?.length ?? 0,
     commentSidebarOpen, toggleCommentSidebar, diagnosticsEnabled, toggleDiagnostics,
     exportFormats: EXPORT_FORMATS_INLINE, onExport, share: shareMenuItem(shareController), onOpenFind,
+    // t/1768: Manage terms moved here from the header; same admin-only rule as before.
+    manageTerms: glossaryActions?.isAdmin ? { count: glossaryActions.count, onSelect: glossaryActions.openTerms } : undefined,
   });
   return (
     <div className={`debate-toolbar${headerVariant ? ' debate-hdr-actions' : ''}`}>
@@ -299,9 +309,8 @@ function DebateToolbar({
       {exportStatus && (
         <span className="debate-toolbar-status">{exportStatus}</span>
       )}
-      <GlobalModeControl defaultTier={defaultTier} setDefaultTier={setDefaultTier} />
+      {showViewControl && <GlobalModeControl defaultTier={defaultTier} setDefaultTier={setDefaultTier} textTier={textTier} />}
       <ShareStatus controller={shareController} />
-      <GlossaryTermsButton />
       <DebateMoreMenu items={moreItems} />
     </div>
   );
@@ -324,11 +333,6 @@ function DebatePhaseHeader({ activeDebate, isDebatePhase }: {
       )}
     </>
   );
-}
-
-/** Transcript entry types with no reading-view card (t/4749: adds 'system' to the pre-existing 'clarification' carve-out). */
-function isHiddenTranscriptType(type: string): boolean {
-  return type === 'clarification' || type === 'system';
 }
 
 function isOpeningStart(type: string, prevType: string | null): boolean {
@@ -453,9 +457,10 @@ function TranscriptEntryRow({
 
 function DebateTranscriptColumn({
   activeDebate, debateGenerating, findOffsets, findQuery, findCurrentIndex,
-  diagnosticsEnabled, selectedDiagEntry, transcriptEndRef, synthesisEntryId,
+  diagnosticsEnabled, selectedDiagEntry, transcriptEndRef, synthesisEntryId, view,
 }: {
   synthesisEntryId: string | null;
+  view: DebateView;
   activeDebate: ActiveDebateSession;
   debateGenerating: DWStore['debateGenerating'];
   findOffsets: Map<string, number>;
@@ -471,7 +476,7 @@ function DebateTranscriptColumn({
       <div className="debate-transcript-column">
       {activeDebate.transcript.length > 0 && (
         <div className="debate-transcript-head">
-          <h3 id="debate-transcript-heading" tabIndex={-1} className="debate-transcript-title">Transcript</h3>
+          <h3 id="debate-transcript-heading" tabIndex={-1} className="debate-transcript-title">{VIEW_LABEL[view]}</h3>
           <TurnCollapseButton debateId={activeDebate.id} transcript={activeDebate.transcript} />
         </div>
       )}
@@ -481,10 +486,8 @@ function DebateTranscriptColumn({
           direction="Clarification questions will appear here."
         />
       )}
-      {activeDebate.transcript.map((entry, idx) => entry.id === synthesisEntryId ? (
-        // t/809 §12: with the v2 panel on top, the concluding entry is a one-line pointer.
-        <div key={entry.id} id={`debate-entry-${entry.id}`} className="debate-entry-wrapper"><SynthesisPointerRow /></div>
-      ) : (
+      {activeDebate.transcript.map((entry, idx) => entry.id === synthesisEntryId ? null : (
+        // t/1768: the synthesis is the Report view; Brief and Transcript hold the statements only.
         <TranscriptEntryRow
           key={entry.id}
           entry={entry}
@@ -1002,6 +1005,19 @@ function useDebateSelectionMenu(activeDebate: DWStore['activeDebate'], defaultTi
 
 // ── Main component ───────────────────────────────────────
 
+/** Which phase the debate is in, as the workspace's regions need it. */
+function phaseFlags(activeDebate: ActiveDebateSession) {
+  const isExploration = activeDebate.protocol_id === 'exploration';
+  return {
+    isClarificationPhase: activeDebate.phase === 'clarification' || activeDebate.phase === 'setup',
+    isEditClaimsPhase: activeDebate.phase === 'edit-claims',
+    isOpeningPhase: activeDebate.phase === 'opening',
+    isDebatePhase: activeDebate.phase === 'debate' || activeDebate.phase === 'closed' || activeDebate.adaptive_staging?.phase_state?.current_phase != null,
+    isExploration,
+    isExplorationClosed: isExploration && activeDebate.phase === 'closed',
+  };
+}
+
 export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   onExport?: (format: string) => void;
   /** Opens the New Debate dialog with a topic prefilled (t/824); the panel's buttons are hidden without it. */
@@ -1065,16 +1081,18 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   }, []);
 
   const synthTop = useSynthesisTop(activeDebate);
+  // t/1768: Report / Brief / Transcript; the view sets the statement length.
+  const { view, why, tier, sections, reportState, announcement, selectView } = useDebateViewModel(activeDebate, synthTop, defaultTier);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
-    findNext, findPrev, openFind, closeFind, searchingTextView,
-  } = useDebateFind(activeDebate, synthTop, { defaultTier, setEntryDisplayTier });
+    findNext, findPrev, openFind, closeFind, searchingTextView, findElsewhere,
+  } = useDebateFind(activeDebate, synthTop, { defaultTier: tier, setEntryDisplayTier, pane: view });
   const { coverageMap, strengthWeighted } = useDebateCoverage(activeDebate);
   const {
     contextMenu, setContextMenu, commentPopover, setCommentPopover, handleContextMenu, handleTouchEnd,
     geminiToast, requestGeminiFallback,
-  } = useDebateSelectionMenu(activeDebate, defaultTier);
+  } = useDebateSelectionMenu(activeDebate, tier);
 
   // useFlag is a hook — hoist above the early returns below (rules-of-hooks, t/2299).
   const chatRedesign = useFlag('DEBATE_CHAT_REDESIGN');
@@ -1087,20 +1105,34 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
     return <div className="debate-workspace-loading">No debate selected</div>;
   }
 
-  const isClarificationPhase = activeDebate.phase === 'clarification' || activeDebate.phase === 'setup';
-  const isEditClaimsPhase = activeDebate.phase === 'edit-claims';
-  const isOpeningPhase = activeDebate.phase === 'opening';
-  const isDebatePhase = activeDebate.phase === 'debate'
-    || activeDebate.phase === 'closed'
-    || activeDebate.adaptive_staging?.phase_state?.current_phase != null;
-  const isExploration = activeDebate.protocol_id === 'exploration';
-  const isExplorationClosed = isExploration && activeDebate.phase === 'closed';
+  const { isClarificationPhase, isEditClaimsPhase, isOpeningPhase, isDebatePhase, isExploration, isExplorationClosed } = phaseFlags(activeDebate);
   const showRemoteOverlay = driverIsRemote && !!activeDebate;
 
+  const toolbar = (viewControl: boolean) => (
+    <DebateToolbar
+      activeDebate={activeDebate}
+      headerVariant
+      isExploration={isExploration}
+      onShowSetup={openSetup}
+      setupLabel={setupNaming.label}
+      commentSidebarOpen={commentSidebarOpen}
+      toggleCommentSidebar={toggleCommentSidebar}
+      commentsFile={commentsFile}
+      exportStatus={exportStatus}
+      onExport={onExport}
+      diagnosticsEnabled={diagnosticsEnabled}
+      toggleDiagnostics={toggleDiagnostics}
+      defaultTier={defaultTier}
+      setDefaultTier={setDefaultTier}
+      onOpenFind={openFind}
+      showViewControl={viewControl}
+      textTier={tierOfView(view)}
+    />
+  );
   return (
     <GlossaryScope debate={activeDebate} community={communityReadOnly}>
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
-    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} synthesisFirst={!!synthTop} />}
+    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} />}
     <div className="debate-workspace">
       {showSetup && <DebateSetupDialog
         activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)}
@@ -1119,6 +1151,9 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           onNext={findNext}
           onClose={closeFind}
           searchingTextView={searchingTextView}
+          view={view}
+          elsewhere={findElsewhere}
+          onShowElsewhere={selectView}
         />
       )}
 
@@ -1128,53 +1163,38 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
       {/* Scrollable content: header (title+status+DEBATERS strip), debaters, transcript.
           The header scrolls with the transcript rather than staying pinned (user request):
           on a phone the fixed header consumed ~half the viewport. */}
-      <div className="debate-scroll-content" onContextMenu={handleContextMenu} onTouchEnd={handleTouchEnd}>
-        <DebateHeader
-          activeDebate={activeDebate}
-          onShowSetup={openSetup}
-          actions={
-            <DebateToolbar
+      <div className="debate-scroll-content" data-view={view} onContextMenu={handleContextMenu} onTouchEnd={handleTouchEnd}>
+        {view === 'report' && synthTop ? (
+          <>
+            <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
+            <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onDebateTopic={onDebateTopic} debate={activeDebate} why={why} />
+          </>
+        ) : (
+          <ViewTierContext.Provider value={tierOfView(view)}>
+            <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} actions={toolbar(true)} />
+            <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
+            <DebateTranscriptColumn
+              synthesisEntryId={synthTop?.entry.id ?? null}
+              view={view}
               activeDebate={activeDebate}
-              headerVariant
-              isExploration={isExploration}
-              onShowSetup={openSetup}
-              setupLabel={setupNaming.label}
-              commentSidebarOpen={commentSidebarOpen}
-              toggleCommentSidebar={toggleCommentSidebar}
-              commentsFile={commentsFile}
-              exportStatus={exportStatus}
-              onExport={onExport}
+              debateGenerating={debateGenerating}
+              findOffsets={findOffsets}
+              findQuery={findQuery}
+              findCurrentIndex={findCurrentIndex}
               diagnosticsEnabled={diagnosticsEnabled}
-              toggleDiagnostics={toggleDiagnostics}
-              defaultTier={defaultTier}
-              setDefaultTier={setDefaultTier}
-              onOpenFind={openFind}
+              selectedDiagEntry={selectedDiagEntry}
+              transcriptEndRef={transcriptEndRef}
             />
-          }
-        />
-        <DebatePhaseHeader activeDebate={activeDebate} isDebatePhase={isDebatePhase} />
-        {synthTop && (
-          <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onDebateTopic={onDebateTopic} debate={activeDebate} />
+            <DebateTermsSection />
+            <DebateScrollPanels
+              activeDebate={activeDebate}
+              showEvaluation={showEvaluation}
+              setShowEvaluation={setShowEvaluation}
+              showParamHistory={showParamHistory}
+              setShowParamHistory={setShowParamHistory}
+            />
+          </ViewTierContext.Provider>
         )}
-        <DebateTranscriptColumn
-          synthesisEntryId={synthTop?.entry.id ?? null}
-          activeDebate={activeDebate}
-          debateGenerating={debateGenerating}
-          findOffsets={findOffsets}
-          findQuery={findQuery}
-          findCurrentIndex={findCurrentIndex}
-          diagnosticsEnabled={diagnosticsEnabled}
-          selectedDiagEntry={selectedDiagEntry}
-          transcriptEndRef={transcriptEndRef}
-        />
-        <DebateTermsSection />
-        <DebateScrollPanels
-          activeDebate={activeDebate}
-          showEvaluation={showEvaluation}
-          setShowEvaluation={setShowEvaluation}
-          showParamHistory={showParamHistory}
-          setShowParamHistory={setShowParamHistory}
-        />
       </div>
 
       {/* t/4905: a read-only community debate gets no composer or continue controls — a run would

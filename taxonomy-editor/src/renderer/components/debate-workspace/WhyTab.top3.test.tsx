@@ -46,7 +46,7 @@ const mount = (find?: { query: string; current: number }) => {
   }
   return render(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);
 };
-const openWhy = async () => { fireEvent.click(await screen.findByRole('tab', { name: /^Why/ })); await screen.findByRole('tablist', { name: 'Why by camp' }); };
+const openWhy = async () => { await screen.findByRole('tablist', { name: 'Why by camp' }); };
 const beliefs = () => screen.getByRole('region', { name: 'Beliefs: Skeptic' });
 const rowIds = () => within(beliefs()).getAllByRole('listitem').filter(li => li.classList.contains('why-node')).map(li => li.querySelector('.why-node-id')?.textContent);
 
@@ -63,7 +63,6 @@ describe('Why tab: top three per group', () => {
     expect(rowIds()).toEqual(['skp-beliefs-001', 'skp-beliefs-002', 'skp-beliefs-003']);
     expect(within(beliefs()).getByRole('heading').textContent).toBe('Beliefs (6) · top 3 shown');
     expect(within(beliefs()).getByRole('button', { name: 'Show 3 more' }).getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByRole('tab', { name: /^Why/ }).getAttribute('aria-label')).toBe('Why (7)');
     expect(screen.getByRole('tab', { name: /^Skeptic/ }).textContent).toContain('(7)');
     // the desire group has one node: no button, no note
     const desires = screen.getByRole('region', { name: 'Desires: Skeptic' });
@@ -92,7 +91,7 @@ describe('Why tab: top three per group', () => {
   });
   it('a find match inside a hidden row shows its group in full and opens the row', async () => {
     mount({ query: 'fourth reason', current: 0 });
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Why/ }).getAttribute('aria-selected')).toBe('true'));
+    await screen.findByRole('tablist', { name: 'Why by camp' });
     await waitFor(() => expect(rowIds()).toHaveLength(6));
     expect(within(beliefs()).getByRole('button', { name: /skp-beliefs-004/ }).getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelector('[data-find-index="0"]')?.textContent).toBe('fourth reason');

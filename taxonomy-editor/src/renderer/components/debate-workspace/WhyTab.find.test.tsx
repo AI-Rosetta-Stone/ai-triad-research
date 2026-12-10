@@ -15,7 +15,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: (sel: (s: unknown) => unknown) => sel({ getLabelForId: () => '' }) }));
 
 import { SynthesisPanelView } from './SynthesisPanel';
-import { synthesisFindOffsets, synthesisFindTabAt } from './synthesisFind';
+import { synthesisFindOffsets } from './synthesisFind';
 import { whyFindTexts, whyCampAt, whyRowsWithMatch } from './whyFind';
 import { resetWhyLookup, WHY_CAMPS, type WhyState, type GroundingLookup } from './whyGrounding';
 
@@ -63,13 +63,11 @@ describe('Why tab find: the counter', () => {
     expect(whyFindTexts(why(false)).every(t => t.key.includes('.r'))).toBe(true);
     expect(whyFindTexts({ status: 'loading' })).toEqual([]);
   });
-  it('numbers the Why matches after Strongest arguments and before Cruxes, and names the tab and camp of the current one', () => {
+  it('numbers the Why matches after Strongest arguments and before Cruxes, and names the camp of the current one', () => {
     const w = why();
     const { total, offsets } = synthesisFindOffsets(view, 'disclosure', w); // the crux (after the Why tab) and the safetyist label (in it)
     expect(total).toBe(2);
     expect(offsets.get('why.safetyist.saf-desires-026.l')).toBe(0);
-    expect(synthesisFindTabAt(view, 'disclosure', 0, w)).toBe('why');
-    expect(synthesisFindTabAt(view, 'disclosure', 1, w)).toBe('cruxes');
     expect(whyCampAt(w, 'disclosure', 0, offsets)).toBe('safetyist');
     expect(whyCampAt(w, 'disclosure', 1, offsets)).toBeNull();
     expect(synthesisFindOffsets(view, 'disclosure').total).toBe(1); // without the Why state only the crux counts
@@ -100,7 +98,7 @@ describe('Why tab find: the panel', () => {
   };
   it('opens the Why tab on the camp and row that hold the current match, marking it', async () => {
     mountFind('other saf', 0);
-    await waitFor(() => expect(screen.getByRole('tab', { name: /^Why/ }).getAttribute('aria-selected')).toBe('true'));
+    await screen.findByRole('tablist', { name: 'Why by camp' });
     await waitFor(() => expect(screen.getByRole('tab', { name: /^Safetyist/ }).getAttribute('aria-selected')).toBe('true'));
     const open = screen.getByRole('button', { name: /saf-desires-030/ });
     expect(open.getAttribute('aria-expanded')).toBe('true');

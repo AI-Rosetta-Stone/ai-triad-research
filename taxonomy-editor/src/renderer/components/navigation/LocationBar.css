@@ -106,3 +106,54 @@
     display: none;
   }
 }
+
+/* t/1767: a sub-crumb with onSelect is a button styled like the link crumbs (in-page navigation, no history). */
+.nav-locbar-subcrumb {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.nav-locbar-subcrumb:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* t/1767 §7: with a sub-trail the fit (breadcrumbFit.ts) decides what shrinks, so the usual 12rem cap on a middle crumb is lifted, and a crumb the
+   plan caps gets --crumb-max. The `…` menu's wrapper anchors the menu under its button. */
+.nav-locbar-has-sub .nav-locbar-link,
+.nav-locbar-has-sub .nav-locbar-text {
+  max-width: none;
+  /* text-overflow only applies to a block container: on the inline-flex the crumbs use elsewhere a capped crumb was cut off hard, with no ellipsis */
+  display: block;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+.nav-locbar-has-sub .nav-locbar-capped > .nav-locbar-link,
+.nav-locbar-has-sub .nav-locbar-capped > .nav-locbar-text {
+  max-width: var(--crumb-max);
+}
+.nav-locbar-collapse-wrap {
+  position: relative;
+  display: inline-flex;
+}
+/* The collapsed-crumbs trigger is a bare '…': give a mouse a 24x24 target (Design, #6527) */
+.nav-locbar-more {
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+/* t/1768 (DW p/13#496): the plan is an estimate from measured widths; whatever it misses, only the title and group crumbs (nav-locbar-yields) may give way.
+   The view crumb and the deepest crumb never shrink (docs/ux/debate-three-views.md section 7). */
+.nav-locbar-has-sub .nav-locbar-crumb,
+.nav-locbar-has-sub .nav-locbar-current {
+  flex-shrink: 0;
+}
+.nav-locbar-has-sub .nav-locbar-crumb.nav-locbar-yields {
+  flex-shrink: 1;
+}
