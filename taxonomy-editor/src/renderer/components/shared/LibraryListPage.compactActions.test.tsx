@@ -38,13 +38,17 @@ function cfg(over: Partial<LibraryListPageConfig<Row, Row>> = {}): LibraryListPa
 // jsdom has no layout: the pane's width is set by hand and a ResizeObserver stub lets a test resize it.
 let paneWidth = 0;
 let notify: (() => void) | null = null;
+const observe = vi.fn();
+const disconnect = vi.fn();
 beforeEach(() => {
   mockAuth = { anonymous: false };
   mockIsAdmin = false;
   paneWidth = 0;
   notify = null;
+  observe.mockReset();
+  disconnect.mockReset();
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get() { return (this as HTMLElement).dataset.testid === 'pane' ? paneWidth : 0; } });
-  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { notify = cb; } observe() {} disconnect() {} });
+  vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { notify = cb; } observe(el: Element) { observe(el); } disconnect() { disconnect(); } });
 });
 afterEach(() => { vi.unstubAllGlobals(); delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientWidth; });
 
@@ -153,5 +157,51 @@ describe('library table row actions by pane width (t/1764)', () => {
   it('a page whose pane has no measured width (no layout) keeps the buttons', () => {
     page(0);
     expect(screen.getAllByRole('button', { name: 'Submit to Community' }).length).toBe(2);
+  });
+});
+
+describe('observing the pane, and admin actions in the collapsed cell (t/1764)', () => {
+  it('observes the pane (the page root’s parent, not the window or the root) and disconnects on unmount', () => {
+    const { unmount } = page(900);
+    expect(observe).toHaveBeenCalledTimes(1);
+    expect(observe.mock.calls[0][0]).toBe(screen.getByTestId('pane'));
+    expect(disconnect).not.toHaveBeenCalled();
+    unmount();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('below 1100 an admin on the Community tab still gets the row rename and remove actions beside the ... menu', () => {
+    mockIsAdmin = true;
+    paneWidth = 900;
+    const community: Row[] = [{ id: 'c1', title: 'Shared piece', date: '2026-01-05' }];
+    render(
+      <div data-testid="pane">
+        <LibraryListPage
+          config={cfg({ adminRename: vi.fn(), setRenamingId: vi.fn(), adminDelete: vi.fn().mockResolvedValue(undefined), showCopy: () => true })}
+          myRows={MY} myLoading={false} communityRows={community} communityLoading={false} onOpenMy={vi.fn()} onOpenCommunity={vi.fn()}
+        />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Community/ }));
+    expect(screen.getByRole('button', { name: 'Actions for Shared piece' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Rename "Shared piece" (admin)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Remove "Shared piece" from Community (admin)' })).toBeTruthy();
+  });
+
+  it('a non-admin gets no admin actions there', () => {
+    mockIsAdmin = false;
+    paneWidth = 900;
+    const community: Row[] = [{ id: 'c1', title: 'Shared piece', date: '2026-01-05' }];
+    render(
+      <div data-testid="pane">
+        <LibraryListPage
+          config={cfg({ adminRename: vi.fn(), setRenamingId: vi.fn(), adminDelete: vi.fn().mockResolvedValue(undefined) })}
+          myRows={MY} myLoading={false} communityRows={community} communityLoading={false} onOpenMy={vi.fn()} onOpenCommunity={vi.fn()}
+        />
+      </div>,
+    );
+    fireEvent.click(screen.getByRole('tab', { name: /Community/ }));
+    expect(screen.getByRole('button', { name: 'Actions for Shared piece' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /\(admin\)/ })).toBeNull();
   });
 });
