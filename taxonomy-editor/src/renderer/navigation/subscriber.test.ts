@@ -318,4 +318,20 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
     replaceView(history, '/chat/other', 'chat:c-9'); // not the current place → ignored
     expect(history.current()?.path).toBe('/chat/c-1?view=x');
   });
+
+  it('a view query survives a store change in a community item whose place names ?community=1 (t/1767)', () => {
+    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    setTab('chat');
+    chat.state = { ...chat.state, activeCommunityChat: { id: 'c-1', title: 'A chat' } } as unknown as ChatState;
+    chat.notify();
+    expect(history.current()?.path).toBe('/chat/c-1?community=1');
+
+    replaceView(history, '/chat/c-1?community=1&view=brief', 'chat:c-1');
+    chat.notify(); // any store change in the same place
+    expect(history.current()?.path).toBe('/chat/c-1?community=1&view=brief');
+
+    setTab('debate');
+    history.back();
+    expect(history.current()?.path).toBe('/chat/c-1?community=1&view=brief');
+  });
 });

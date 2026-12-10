@@ -95,7 +95,15 @@ export function readAppState(stores: NavStores): AppState {
  */
 function samePath(place: PlaceInfo, entry: HistoryEntry): boolean {
   if (place.path === entry.path) return true;
-  return !place.path.includes('?') && entry.path.split('?')[0] === place.path;
+  const [placeBase, placeQuery = ''] = place.path.split('?');
+  const [entryBase, entryQuery = ''] = entry.path.split('?');
+  if (placeBase !== entryBase) return false;
+  if (!placeQuery) return true;
+  // t/1767 (TL p/10#993): the place names its own query (a community item's `?community=1`); the entry may add a view's keys
+  // (`?view=`) to it, so keep the entry when every key the place names is there with the same value.
+  const entryParams = new URLSearchParams(entryQuery);
+  for (const [k, v] of new URLSearchParams(placeQuery)) if (entryParams.get(k) !== v) return false;
+  return true;
 }
 
 /**
