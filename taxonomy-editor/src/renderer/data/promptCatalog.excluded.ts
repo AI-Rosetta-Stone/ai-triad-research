@@ -50,6 +50,8 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   // ── Claim extraction r5 (t/1268): backend-only extraction prompts, run by the PowerShell pipeline (ClaimExtraction.ps1), not user-inspected.
   { name: 'claim-extract-r5', reason: 'Backend-only claim-extraction system prompt (spec r5 Appendix A, t/1268); run by the PowerShell extraction pipeline, no taxonomy-editor UI entry point yet.' },
   { name: 'claim-repair-r5', reason: 'Backend-only repair prompt for a claim that fails a hard check (spec r5 Appendix A, t/1268); no taxonomy-editor UI entry point yet.' },
+  { name: 'claim-concept-r5', reason: 'Backend-only concept-proposal system prompt v1 (spec r5 step 8, t/1273); run by the PowerShell Invoke-ConceptProposalRun, no taxonomy-editor UI entry point.' },
+  { name: 'claim-concept-r5.v2', reason: 'Backend-only concept-proposal system prompt v2, the default (spec r5 step 8, t/1273); run by the PowerShell Invoke-ConceptProposalRun, no taxonomy-editor UI entry point.' },
   // ── Claim enrichment passes v2a (t/1453): backend-only, run by the PowerShell pipeline (ClaimEnrichment*.ps1), not user-inspected.
   { name: 'claim-doc-analysis-v2a', reason: 'Backend-only claim-enrichment pass prompt (t/1453); run by the PowerShell pipeline, no taxonomy-editor UI entry point yet.' },
   { name: 'claim-evidence-profile-v2a', reason: 'Backend-only claim-enrichment pass prompt (t/1453); run by the PowerShell pipeline, no taxonomy-editor UI entry point yet.' },
