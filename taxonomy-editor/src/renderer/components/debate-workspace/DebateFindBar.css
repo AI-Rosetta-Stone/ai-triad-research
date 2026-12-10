@@ -125,5 +125,5 @@
 }
 
 /* t/1768 (docs/ux/debate-three-views.md §8): the button after 'No matches in Brief. 4 in Transcript.' */
-.debate-find-elsewhere { background: none; border: 0; padding: 0 var(--sp-1); min-height: 24px; color: var(--link-text, var(--accent-text)); text-decoration: underline; cursor: pointer; font: inherit; white-space: nowrap; }
+.debate-find-elsewhere { background: none; border: 0; padding: 0 var(--sp-1); min-height: 24px; color: var(--link-color); text-decoration: underline; cursor: pointer; font: inherit; white-space: nowrap; }
 .debate-find-elsewhere:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
