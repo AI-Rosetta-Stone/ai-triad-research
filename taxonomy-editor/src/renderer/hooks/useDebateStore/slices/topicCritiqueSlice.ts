@@ -296,6 +296,36 @@ function commitReEvaluate(
   }
 }
 
+// ── runTopicCritique helpers ──────────────────────────────────────────────────
+
+/** A critique runs only for a topic debate that has none yet and has no run in flight. */
+function canRunTopicCritique(debate: { source_type?: string; topic: { critique?: unknown } }, loading: boolean): boolean {
+  return debate.source_type === 'topic' && !debate.topic.critique && !loading;
+}
+
+function recordCritiqueStarted(
+  debate: { id: string; phase: string; transcript: unknown[] },
+  model: string,
+  critiqueModel: string,
+): void {
+  getGlobalRecorder()?.record({ type: 'topic.critique', component: 'debate-store', level: 'info', debate_id: debate.id, message: 'topicCritique.started', data: { phase: debate.phase, transcript_length: debate.transcript.length, model, critique_model: critiqueModel } });
+}
+
+function recordCritiqueDone(
+  debateId: string,
+  critique: ReturnType<typeof parseTopicCritique>,
+  suggestedCritique: ReturnType<typeof parseTopicCritique> | undefined,
+  structuralTotal: number,
+): void {
+  const suggested = suggestedCritique ? `, suggested: ${suggestedCritique.rating} (${suggestedCritique.composite_score}/20)` : '';
+  getGlobalRecorder()?.record({
+    type: 'topic.critique', component: 'debate-store', level: 'info',
+    debate_id: debateId,
+    message: `Topic critique: ${critique.rating} (${critique.composite_score}/20)${suggested}`,
+    data: { structural: structuralTotal, frame: critique.frame_score?.total ?? 0, rating: critique.rating },
+  });
+}
+
 // ── slice ─────────────────────────────────────────────────────────────────────
 
 export interface TopicCritiqueSlice {
@@ -309,10 +339,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
 
   runTopicCritique: async () => {
     const { activeDebate } = get();
-    if (!activeDebate) return;
-    if (activeDebate.source_type !== 'topic') return;
-    if (activeDebate.topic.critique) return;
-    if (get().topicCritiqueLoading) return;
+    if (!activeDebate || !canRunTopicCritique(activeDebate, get().topicCritiqueLoading)) return;
 
     set({ topicCritiqueLoading: true, debateError: null });
     const model = getConfiguredModel();
@@ -321,7 +348,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
     // no loss of parseable output.
     const critiqueModel = getCritiqueModel(model);
     const topic = activeDebate.topic.final;
-    getGlobalRecorder()?.record({ type: 'topic.critique', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'topicCritique.started', data: { phase: activeDebate.phase, transcript_length: activeDebate.transcript.length, model, critique_model: critiqueModel } });
+    recordCritiqueStarted(activeDebate, model, critiqueModel);
 
     try {
       // t/1567: force-reload taxonomy from disk so topic-critique scores against
@@ -357,12 +384,7 @@ export const createTopicCritiqueSlice: StateCreator<DebateStore, [], [], TopicCr
       commitRunCritique(set, get, critique, suggestedCritique);
       await get().saveDebate('runTopicCritique');
 
-      getGlobalRecorder()?.record({
-        type: 'topic.critique', component: 'debate-store', level: 'info',
-        debate_id: activeDebate.id,
-        message: `Topic critique: ${critique.rating} (${critique.composite_score}/20)${suggestedCritique ? `, suggested: ${suggestedCritique.rating} (${suggestedCritique.composite_score}/20)` : ''}`,
-        data: { structural: structuralScore.total, frame: critique.frame_score?.total ?? 0, rating: critique.rating },
-      });
+      recordCritiqueDone(activeDebate.id, critique, suggestedCritique, structuralScore.total);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
