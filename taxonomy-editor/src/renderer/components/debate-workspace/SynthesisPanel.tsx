@@ -20,6 +20,7 @@ import { SynthesisSourcesDrawer } from './SynthesisSourcesDrawer';
 import { drewOnLinkText, drewOnLinkLabel } from './synthesisSourcesText';
 import { setTurnCollapsed } from './turnCollapse';
 import { scrollWithin } from '../../utils/scrollWithin';
+import { whenEntryMounted } from './viewSwitcher';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import { StrongerPill } from './DisputeReason';
@@ -537,10 +538,8 @@ function Cruxes({ cruxes: allCruxes, id }: { cruxes: SynthesisView['cruxes']; id
  *  collapsed under the t/783 rule is opened first (recorded as the user's own choice, like the caret). */
 function showInTranscript(entryId: string, debateId: string | null): void {
   if (debateId) setTurnCollapsed(debateId, entryId, false);
-  // One frame for the opened card to lay out before scrolling to it.
-  window.requestAnimationFrame(() => {
-    const el = document.getElementById(`debate-entry-${entryId}`);
-    if (!el) return;
+  // t/1789: the Report holds no cards, so this switches to the Transcript first and waits for the card (one frame at least, for an opened card to lay out).
+  whenEntryMounted(entryId, el => {
     scrollWithin(el, { block: 'center' });
     el.classList.add('syn-flash');
     window.setTimeout(() => el.classList.remove('syn-flash'), 2000);

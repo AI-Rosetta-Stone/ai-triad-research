@@ -9,6 +9,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { isTurnCollapsed, resetTurnCollapse } from './turnCollapse';
+import { registerViewSwitcher } from './viewSwitcher';
 vi.mock('../../utils/scrollWithin', async (orig) => {
   const actual = await orig<typeof import('../../utils/scrollWithin')>();
   return { ...actual, scrollWithin: vi.fn(actual.scrollWithin) };
@@ -69,5 +70,25 @@ describe('Show in transcript on dispute positions (spec 13.9, t/848)', () => {
     expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
     expect(target.classList.contains('syn-flash')).toBe(true);
     target.remove();
+  });
+
+  it('t/1789: with no card on the page (the Report) it asks for the Transcript, then lands once the card is mounted', () => {
+    renderPanel(turns.map(t => t.id));
+    const switcher = vi.fn();
+    const off = registerViewSwitcher(switcher);
+    const frames: FrameRequestCallback[] = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation(cb => { frames.push(cb); return frames.length; });
+    vi.mocked(scrollWithin).mockClear();
+    fireEvent.click(screen.getByRole('link', { name: /^Show in transcript: Held-out/ }));
+    expect(switcher).toHaveBeenCalledWith('transcript');
+    expect(scrollWithin).not.toHaveBeenCalled();
+    const target = document.createElement('div');
+    target.id = 'debate-entry-e1';
+    document.body.appendChild(target);
+    frames.shift()?.(0);
+    expect(scrollWithin).toHaveBeenCalledWith(target, { block: 'center' });
+    expect(target.classList.contains('syn-flash')).toBe(true);
+    target.remove();
+    off();
   });
 });
