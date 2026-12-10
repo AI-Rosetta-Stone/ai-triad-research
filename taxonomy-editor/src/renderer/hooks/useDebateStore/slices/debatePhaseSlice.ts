@@ -1324,23 +1324,13 @@ function abortAfterModerator(activeDebate: DebateSession, set: _Set): null {
   releaseDebateDriver(); set({ debateProgress: null }); return null;
 }
 
-/** A selection call failed: 'retry' after a recorded backoff, or the null that ends the step (cancelled, debate gone during the wait, or a terminal error). */
-async function backOffOrStopModerator(
-  err: unknown, modPass: number, modStartedAt: number, activeDebate: DebateSession, crossRespondRound: number,
-  isStillValid: () => boolean, get: _Get, set: _Set,
-): Promise<'retry' | null> {
-  if (isCancellationError(err)) { releaseDebateDriver(); set({ debateGenerating: null, debateActivity: null, debateProgress: null }); return null; }
+/** What to do about a failed selection call: it was cancelled, it is terminal, or it is worth another pass after `cooldownMs`. */
+function classifyModeratorFailure(err: unknown, modPass: number, modStartedAt: number): 'cancelled' | 'terminal' | { cooldownMs: number } {
+  if (isCancellationError(err)) return 'cancelled';
   const { retryable } = classifyAiRetry(err);
   const cooldownMs = parseRetryAfterMs(err) ?? 5000;
   const remainingMs = MOD_RETRY_BUDGET_MS - (Date.now() - modStartedAt);
-  if (!shouldRetryModerator(retryable, err, modPass, cooldownMs, remainingMs, MAX_MOD_RETRIES, MOD_RETRY_CAP_MS)) {
-    return handleModeratorTerminalError(err, activeDebate, get, set);
-  }
-  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'Cross-respond moderator selection rate-limited — backing off', data: { round: crossRespondRound, attempt: modPass + 1, retry_in_ms: cooldownMs } });
-  set({ debateProgress: { attempt: modPass + 1, maxRetries: MAX_MOD_RETRIES, backoffSeconds: Math.ceil(cooldownMs / 1000), phase: 'retry' } });
-  await new Promise(resolve => setTimeout(resolve, cooldownMs));
-  if (!isStillValid()) { releaseDebateDriver(); set({ debateGenerating: null, debateProgress: null }); return null; }
-  return 'retry';
+  return shouldRetryModerator(retryable, err, modPass, cooldownMs, remainingMs, MAX_MOD_RETRIES, MOD_RETRY_CAP_MS) ? { cooldownMs } : 'terminal';
 }
 
 // Exported for its characterization test (t/1574).
@@ -1354,8 +1344,13 @@ export async function runModeratorStep(selectionInput: ModeratorSelectionInput, 
       set({ debateProgress: null });
       break;
     } catch (err) {
-      if (await backOffOrStopModerator(err, modPass, modStartedAt, activeDebate, crossRespondRound, isStillValid, get, set) === 'retry') continue;
-      return null;
+      const failure = classifyModeratorFailure(err, modPass, modStartedAt);
+      if (failure === 'cancelled') { releaseDebateDriver(); set({ debateGenerating: null, debateActivity: null, debateProgress: null }); return null; }
+      if (failure === 'terminal') return handleModeratorTerminalError(err, activeDebate, get, set);
+      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'Cross-respond moderator selection rate-limited — backing off', data: { round: crossRespondRound, attempt: modPass + 1, retry_in_ms: failure.cooldownMs } });
+      set({ debateProgress: { attempt: modPass + 1, maxRetries: MAX_MOD_RETRIES, backoffSeconds: Math.ceil(failure.cooldownMs / 1000), phase: 'retry' } });
+      await new Promise(resolve => setTimeout(resolve, failure.cooldownMs));
+      if (!isStillValid()) { releaseDebateDriver(); set({ debateGenerating: null, debateProgress: null }); return null; }
     }
   }
   if (modResult.earlyReturn && modResult.agreementDetected) {
