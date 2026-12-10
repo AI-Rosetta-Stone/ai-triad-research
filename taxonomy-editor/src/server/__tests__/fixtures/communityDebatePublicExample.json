@@ -40,7 +40,7 @@
       "concession_opportunity": {
         "strong_attacks_faced": 1,
         "concession_used": false,
-        "outcome": "held"
+        "outcome": "missed"
       },
       "position_drift": {
         "overlap_with_opening": 0.9,

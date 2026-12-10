@@ -23,7 +23,7 @@ function raw(): Record<string, unknown> {
       entry_id: 'e1', round: 1, speaker: 'safetyist',
       move_polarity: { confrontational: 1, collaborative: 2, ratio: 0.5 }, dialectical_engagement: { targeted: 2, standalone: 1, ratio: 0.67 },
       argument_redundancy: { avg_self_overlap: 0.1, max_self_overlap: 0.3 }, dominant_counterargument: { node_id: 'n1', strength: 0.7, attacker: 'skeptic', bdi_category: 'Beliefs', moderator_trace: PROMPT },
-      concession_opportunity: { strong_attacks_faced: 1, concession_used: false, outcome: 'held' }, position_drift: { overlap_with_opening: 0.9, drift: 0.1 },
+      concession_opportunity: { strong_attacks_faced: 1, concession_used: false, outcome: 'missed' }, position_drift: { overlap_with_opening: 0.9, drift: 0.1 },
       crux_engagement_rate: { used_this_turn: true, cumulative_count: 2, cumulative_follow_through: 1 }, prompt: PROMPT,
     }],
     extraction_summary: { total_turns: 2, total_proposed: 5, total_accepted: 3, total_rejected: 2, acceptance_rate: 0.6, an_growth_series: [{ round: 1, cumulative_count: 2 }], plateau_detected: false, rejection_reason_totals: { truncated: 2 }, unattributed_claim_ratio: 0.1, model: 'gemini-x' },
