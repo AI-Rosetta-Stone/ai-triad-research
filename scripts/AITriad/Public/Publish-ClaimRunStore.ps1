@@ -44,7 +44,12 @@ function Publish-ClaimRunStore {
     .PARAMETER Include
         'All' (default) copies every file. 'InGit' (t/1781) leaves out the archival kinds: embedding matrices (.npy), enrich call logs and dropped rows,
         raw replies (calls.jsonl), windows.jsonl and dropped.jsonl; the paths are returned in Excluded (data-repo-relative) for the archive step. A file of
-        those kinds already in the data worktree under a published run is a removal.
+        those kinds already in the data worktree under a published run is a removal. Every run that left files out also gets runs/<run>/archived.json
+        { archive, archiveSha256, files: [{ path (run-relative), bytes, sha256 }] } (sorted by path), written as a freeze target like any other file.
+    .PARAMETER ArchiveRef
+        With -Include InGit (required): the archive the left-out files went to, e.g. claims-v2-r5/batch3.tar.gz. Refused with -Include All.
+    .PARAMETER ArchiveSha256
+        With -Include InGit (required): the sha256 of that archive file, 64 lowercase hex characters. Refused with -Include All.
     .OUTPUTS
         [pscustomobject] { Applied; Documents (published); Skipped; Targets; Removals; Archived; Excluded; RecordHash; FileSha256 }
     #>
@@ -59,9 +64,21 @@ function Publish-ClaimRunStore {
         [string]$Ticket,
         [string]$Go,
         [ValidateSet('All', 'InGit')][string]$Include = 'All',
+        [string]$ArchiveRef,
+        [string]$ArchiveSha256,
         [switch]$Apply
     )
     Set-StrictMode -Version Latest
+    # t/1781#9: with InGit every run that left files out also gets runs/<run>/archived.json naming the archive they went to, so a manifest that names a
+    # left-out file is answered by a file in git, never by silence. The archive ref and the tarball's sha256 are therefore required, and refused otherwise.
+    if ($Include -eq 'InGit') {
+        if ([string]::IsNullOrWhiteSpace($ArchiveRef) -or $ArchiveSha256 -cnotmatch '^[0-9a-f]{64}$') {
+            throw (New-ActionableError -AsErrorRecord -Goal 'Publish with -Include InGit' -Problem "-Include InGit needs -ArchiveRef (the archive the left-out files went to) and -ArchiveSha256 (64 lowercase hex); got '$ArchiveRef' and '$ArchiveSha256'." -Location 'Publish-ClaimRunStore.ps1' -NextSteps @('Pass the archive name, e.g. claims-v2-r5/batch3.tar.gz, and the sha256 of that file'))
+        }
+    }
+    elseif ($ArchiveRef -or $ArchiveSha256) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Publish the claim run store' -Problem '-ArchiveRef and -ArchiveSha256 only apply with -Include InGit; with -Include All nothing is left out.' -Location 'Publish-ClaimRunStore.ps1' -NextSteps @('Drop -ArchiveRef and -ArchiveSha256, or pass -Include InGit'))
+    }
     # t/1781: -Include InGit leaves the archival kinds out of the copy (the TL's ruling, t/1781#5): the embedding matrices (.npy), the enrich call logs and
     # dropped rows, the raw model replies (calls.jsonl), and the extraction windows and drops. The readers' files and every enrich RESULT file stay,
     # so a published manifest never names a missing result file. The left-out paths are returned in Excluded for the archive step.
@@ -109,18 +126,34 @@ function Publish-ClaimRunStore {
             foreach ($f in @(Get-ChildItem -LiteralPath $old.FullName -File -Recurse)) { $removals.Add("claims/v2/$d/" + (& $rel $f.FullName $dest)) }
             $archived.Add("$d/$($old.Name)")
         }
+        $everything = @(Get-ChildItem -LiteralPath $src -File -Recurse)
+        # t/1781#9: one archived.json per run that left files out (run-relative paths, sorted), built from the store's bytes and written like any other file
+        $synthetic = @{}
+        if ($Include -eq 'InGit') {
+            $byRun = @{}
+            foreach ($x in $everything) {
+                $rx = & $rel $x.FullName $src
+                if (& $skip $rx) { $rn2 = ($rx -split '/')[1]; if (-not $byRun.ContainsKey($rn2)) { $byRun[$rn2] = [System.Collections.Generic.List[object]]::new() }; $byRun[$rn2].Add([pscustomobject]@{ path = $rx.Substring(("runs/$rn2/").Length); bytes = [long]$x.Length; sha256 = (& $hex ([System.IO.File]::ReadAllBytes($x.FullName))) }) }
+            }
+            foreach ($rn2 in $byRun.Keys) {
+                $sorted = [System.Collections.Generic.List[object]]::new($byRun[$rn2])
+                $sorted.Sort([System.Comparison[object]]{ param($a, $b) [string]::CompareOrdinal($a.path, $b.path) })
+                $obj = [ordered]@{ archive = $ArchiveRef; archiveSha256 = $ArchiveSha256; files = @($sorted | ForEach-Object { [ordered]@{ path = $_.path; bytes = $_.bytes; sha256 = $_.sha256 } }) }
+                $synthetic["runs/$rn2/archived.json"] = [System.Text.UTF8Encoding]::new($false).GetBytes((($obj | ConvertTo-Json -Depth 6) -replace "`r`n", "`n") + "`n")
+            }
+        }
         # a same-named run directory is replaced wholesale: a file in it that the store's run does not have is a removal (git history keeps it)
         $stale = [System.Collections.Generic.List[string]]::new()
         foreach ($rn in $srcRuns) {
             $dr = Join-Path $destRunsDir $rn
             foreach ($f in @(Get-ChildItem -LiteralPath $dr -File -Recurse -ErrorAction SilentlyContinue)) {
                 $inRun = & $rel $f.FullName $dr
+                if ($synthetic.ContainsKey("runs/$rn/$inRun")) { continue }   # written below, replaced in place
                 if ((& $skip "runs/$rn/$inRun") -or -not (Test-Path -LiteralPath (Join-Path (Join-Path $srcRunsDir $rn) $inRun) -PathType Leaf)) { $stale.Add($f.FullName); $removals.Add("claims/v2/$d/" + (& $rel $f.FullName $dest)) }
             }
         }
         # files: every run file first, verified; then the stale files; current.json last; the replaced runs are archived only after it is written
-        $everything = @(Get-ChildItem -LiteralPath $src -File -Recurse)
-        $all = @($everything | Where-Object { -not (& $skip (& $rel $_.FullName $src)) })
+        $all = @($everything | Where-Object { -not (& $skip (& $rel $_.FullName $src)) }) + @($synthetic.Keys | Sort-Object { $_ } | ForEach-Object { [pscustomobject]@{ FullName = (Join-Path $src $_) } })
         foreach ($x in $everything) { $rx = & $rel $x.FullName $src; if (& $skip $rx) { $excluded.Add("claims/v2/$d/$rx") } }
         $isCur = { param($f) (& $rel $f.FullName $src) -eq 'current.json' }
         $ordered = @($all | Where-Object { -not (& $isCur $_) }) + @($all | Where-Object { & $isCur $_ })
@@ -139,7 +172,7 @@ function Publish-ClaimRunStore {
                 if ($Apply) { & $flush; foreach ($s in $stale) { Remove-Item -LiteralPath $s -Force } }   # the new runs are all in and verified
             }
             $to = Join-Path $dest $relInDoc
-            $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+            $bytes = if ($synthetic.ContainsKey($relInDoc)) { $synthetic[$relInDoc] } else { [System.IO.File]::ReadAllBytes($f.FullName) }
             # E6 perspective_stance is raw-store only (TL p/37#836): the published doc_analysis row has no perspective_stance
             if ($relInDoc -match '(^|/)enrich/doc_analysis\.[0-9a-f]+\.jsonl$') {
                 $rows = foreach ($ln in @([System.Text.Encoding]::UTF8.GetString($bytes) -split "`n" | Where-Object { $_.Trim() })) {
