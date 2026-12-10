@@ -37,4 +37,24 @@ describe('reportSections', () => {
     expect(keys(synth(), { status: 'ready', camps: [], total: 0, taxonomyLoaded: true })).not.toContain('why');
     expect(keys(synth(), NO_WHY)).not.toContain('why');
   });
+
+  describe('edge conditions', () => {
+    const empty = () => synth({ topic_resolution: {}, areas_of_agreement: [], areas_of_disagreement: [], cruxes: [], unresolved_questions: [] });
+    it('a Report with only a settle row still lists Conclusions', () => {
+      const v = empty();
+      const only = { ...v, strip: null, bottomLine: { ...v.bottomLine, paragraph: '', settleByLayer: [{} as never] } } as typeof v;
+      expect(keys(only)).toEqual(['conclusions']);
+      const none = { ...only, bottomLine: { ...only.bottomLine, settleByLayer: [] } } as typeof v;
+      expect(keys(none)).not.toContain('conclusions');
+    });
+    it('Common ground is listed for unreadable agreements with no items, with a null count (not 0)', () => {
+      const v = empty();
+      const unreadable = { ...v, agreements: { ...v.agreements, items: [], unreadable: true } } as typeof v;
+      const s = reportSections(unreadable, NO_WHY).find(x => x.key === 'common-ground');
+      expect(s).toBeDefined();
+      expect(s?.count).toBeNull();
+      const readableEmpty = { ...v, agreements: { ...v.agreements, items: [], unreadable: false } } as typeof v;
+      expect(keys(readableEmpty)).not.toContain('common-ground');
+    });
+  });
 });

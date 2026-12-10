@@ -105,4 +105,13 @@ describe('useDebateView', () => {
     expect(navHistory.entries().length).toBe(n);
     expect(navHistory.current()?.path).toBe('/chat');
   });
+
+  it('Back and Forward landing on another place\'s entry do not change the view', () => {
+    open('/debate/d1?view=brief');
+    const { result } = renderHook(() => useDebateView('d1', true));
+    act(() => { navHistory.push({ path: '/chat/c1?view=transcript', placeKey: 'chat:c1', label: 'Chat' }); });
+    expect(result.current.view).toBe('brief');
+    act(() => navHistory.back());
+    expect(result.current.view).toBe('brief');
+  });
 });

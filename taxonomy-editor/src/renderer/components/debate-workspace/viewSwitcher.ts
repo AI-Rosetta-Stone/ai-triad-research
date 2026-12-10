@@ -18,10 +18,6 @@ export function registerViewSwitcher(fn: (view: DebateView) => void): () => void
 /** Frames to wait for a card to mount after a switch (a view switch renders the transcript in the next commit or two). */
 const MAX_FRAMES = 30;
 
-/**
- * Runs `then` with the statement's element once it is on the page. When it is not (the Report is showing), switches to the Transcript first; with no
- * workspace to ask (or no card appearing) it gives up silently after a bounded wait.
- */
 /** The Report's top (t/1768: a Terms row's Synthesis link): switches to the Report when another view is showing, then scrolls to it. */
 export function goToReport(scroll: (el: HTMLElement) => void): void {
   const find = () => document.getElementById('synthesis-v2-top');
@@ -35,6 +31,10 @@ export function goToReport(scroll: (el: HTMLElement) => void): void {
   window.requestAnimationFrame(tick);
 }
 
+/**
+ * Runs `then` with the statement's element once it is on the page. When it is not (the Report is showing), switches to the Transcript first; with no
+ * workspace to ask (or no card appearing) it gives up silently after a bounded wait.
+ */
 export function whenEntryMounted(entryId: string, then: (el: HTMLElement) => void): void {
   const find = () => document.getElementById(`debate-entry-${entryId}`);
   const present = find();
