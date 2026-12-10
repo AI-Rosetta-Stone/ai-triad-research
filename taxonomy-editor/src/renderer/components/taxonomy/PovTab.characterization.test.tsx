@@ -961,6 +961,61 @@ describe('DataRecovery (web mode): which step each button restarts at', () => {
     expect(document.querySelector('.recovery-actions .data-load-retry-error')).toBeNull();
   });
 
+  it('a failure at the very first step still offers Retry from it and Restart (the boundary is failedIdx === 0)', async () => {
+    mockFetch({ '/health': () => Promise.reject(new Error('nohealth')) });
+    show();
+    await waitFor(() => screen.getByText('nohealth'));
+    expect((screen.getByRole('button', { name: 'Retry from server health' })).className).toBe('data-load-retry-btn');
+    expect((screen.getByRole('button', { name: 'Restart' })).className).toBe('data-load-retry-btn data-load-retry-btn-sm');
+  });
+
+  it('the timeout aborts the in-flight request, stops the elapsed ticker, and the Retry button has the button class', async () => {
+    vi.useFakeTimers();
+    const f = mockFetch({ '/health': () => hang() });
+    show();
+    const intervalsBefore = vi.getTimerCount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    const signal = (f.mock.calls[0] as unknown[])[1] as { signal: AbortSignal };
+    expect(signal.signal.aborted).toBe(true);
+    expect(screen.getByRole('button', { name: 'Retry' }).className).toBe('data-load-retry-btn');
+    // the one-second ticker was cleared on the timeout and not restarted: no timers are left running
+    expect(vi.getTimerCount()).toBeLessThan(intervalsBefore);
+    await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a pipeline that finishes clears its timeout: no timed-out record or message 30 s later', async () => {
+    vi.useFakeTimers();
+    H.state.loadAll = vi.fn().mockResolvedValue(undefined);
+    show();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); });
+    expect(screen.queryByText(/Server is taking too long/)).toBeNull();
+    expect(H.fns.recorder.record).not.toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining('timed out') }));
+  });
+
+  it('with a prior load error, Retry from the failed step keeps the earlier steps and Restart resets them all (including the error)', async () => {
+    H.state.loadError = 'earlier failure';
+    H.state.loadAll = vi.fn(() => hang());
+    const f = mockFetch({ '/health': () => hang(), '/api/data/available': () => hang(), '/api/auth/me': () => hang() });
+    const { container } = show();
+    expect(details(container)).toEqual(['prior attempt', 'prior attempt', 'prior attempt', 'Load failed']);
+    fireEvent.click(screen.getByRole('button', { name: 'Retry from load taxonomy' }));
+    await waitFor(() => expect(H.state.loadAll).toHaveBeenCalledTimes(1));
+    expect(details(container)).toEqual(['prior attempt', 'prior attempt', 'prior attempt', expect.stringContaining('Loading')]);
+    expect(calls(f, '/health')).toBe(0);
+  });
+
+  it('with a prior load error, Restart resets every step, the error included, and starts at the health check', async () => {
+    H.state.loadError = 'earlier failure';
+    const f = mockFetch({ '/health': () => hang() });
+    const { container } = show();
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }));
+    await waitFor(() => expect(calls(f, '/health')).toBe(1));
+    expect(details(container)).toEqual(['Checking...', '', '', '']);
+    expect(screen.queryByText('Load failed')).toBeNull();
+    expect(screen.queryByText('earlier failure')).toBeNull();
+  });
+
   describe('the cold-start line and the elapsed text show only while loading', () => {
     const slowHealth = () => { vi.setSystemTime(Date.now() + 4000); return reply({ status: 'ok' }); };
 
