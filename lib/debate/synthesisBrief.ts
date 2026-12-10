@@ -13,7 +13,7 @@
  * questions, footer. No raw tags: types, layers and criteria go through the view's label tables.
  */
 
-import { buildSynthesisView, type SynthesisView } from './synthesisView.js';
+import { buildSynthesisView, settleSentence, type SynthesisView } from './synthesisView.js';
 
 export interface BriefOptions {
   /** Markdown heading depth for the brief's sections (the caller's own heading is one above). Default 3. */
@@ -87,7 +87,7 @@ function writeHeader(w: Writer, view: SynthesisView): void {
 /** 2. Where it landed, the decisive crux, the stronger case per dispute, what settles each. */
 function writeBottomLine(w: Writer, view: SynthesisView): void {
   const bl = view.bottomLine;
-  if (!(bl.paragraph || bl.decisiveCrux || view.strip || bl.settle.length > 0)) return;
+  if (!(bl.paragraph || bl.decisiveCrux || view.strip || bl.settleByLayer.length > 0)) return;
   w.heading('Bottom line');
   if (bl.paragraph) w.para([bl.paragraph, bl.more].filter(Boolean).join(' '));
   if (bl.decisiveCrux) w.para(w.italic(`Decisive crux: ${bl.decisiveCrux}`));
@@ -97,9 +97,9 @@ function writeBottomLine(w: Writer, view: SynthesisView): void {
     w.blank();
     w.line(view.strip.legend.map(l => `${l.label} ${l.count}`).join(' · '));
   }
-  if (bl.settle.length > 0) {
-    w.para(w.bold('What it takes to settle them'));
-    for (const r of bl.settle) w.bullet(`${r.type} → ${r.action} (${r.ids.join(', ')})`);
+  if (bl.settleByLayer.length > 0) {
+    // The card's own sentences, from the same helper (t/1768), with no heading above them.
+    for (const r of bl.settleByLayer) w.bullet(settleSentence(r, w.bold));
     w.blank();
   }
 }
