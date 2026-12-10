@@ -86,7 +86,7 @@ function Invoke-ConceptProposalRun {
     .PARAMETER StoreRoot
         The claim run store (claims-v2): <doc>/current.json -> runs/<run_id>/claims.jsonl.
     .PARAMETER OutDir
-        proposals.jsonl, cost.json and raw/<cluster>.<attempt>.txt are written here.
+        proposals.jsonl, cost.json and raw/<cluster>.<attempt>.txt are written here. A folder under the data root is refused (these are working files, not data of record).
     .PARAMETER Model
         A registry model id; a strong model whose API enforces the response schema (Gemini does; the Claude path only asks for the schema in the prompt).
     .PARAMETER First
@@ -132,6 +132,7 @@ function Invoke-ConceptProposalRun {
     )
     Set-StrictMode -Version Latest
     $fail = { param($goal, $problem, $next) throw (New-ActionableError -AsErrorRecord -Goal $goal -Problem $problem -Location 'Invoke-ConceptProposalRun' -NextSteps $next) }
+    if (Test-IsUnderDataRoot -Path $OutDir) { & $fail 'Choose the output directory' "-OutDir $OutDir is under the data root; a run's proposals, raw answers and cost are working files, not data of record." @('Pass a folder outside the data repo, for example under your AITriadPrivate folder') }
     if (-not (Test-Path -LiteralPath $ClustersPath -PathType Leaf)) { & $fail 'Read the clusters file' "No clusters file at $ClustersPath." @('Pass the frozen clusters file (t/1273)') }
     if (-not (Test-Path -LiteralPath $StoreRoot -PathType Container)) { & $fail 'Read the claim store' "No claim store at $StoreRoot." @('Pass the claim run store (claims-v2)') }
     $cl = [System.IO.File]::ReadAllText($ClustersPath) | ConvertFrom-Json

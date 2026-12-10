@@ -82,6 +82,18 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         @((script:Run @{ OrderBy = 'Documents'; ExcludeClusterId = @('c003'); First = 1 }).ClusterIds) | Should -Be @('c002')
     }
 
+    It 'refuses an -OutDir under the data root (dry run or apply), and writes nothing there' {
+        $global:CprData = Join-Path $TestDrive 'dataroot'
+        Mock -ModuleName AITriad Get-DataRoot { $global:CprData }
+        $inside = Join-Path $global:CprData 'work/run1'
+        { script:Run @{ OutDir = $inside; Apply = $true; Caller = $script:Caller } } | Should -Throw '*under the data root*'
+        { script:Run @{ OutDir = $inside } } | Should -Throw '*under the data root*'
+        $global:CprCall | Should -Be 0
+        Test-Path $inside | Should -BeFalse
+        $r = script:Run @{ OutDir = (Join-Path $TestDrive 'elsewhere/run1') }
+        $r.Clusters | Should -Be 3
+    }
+
     It 'a dry run plans and calls nothing: no output directory, no call, an estimate under the cap' {
         $r = script:Run
         $r.Applied | Should -BeFalse
