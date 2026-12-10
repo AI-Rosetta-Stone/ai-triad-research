@@ -4,7 +4,7 @@
 // t/1532 (docs/ux/debate-glossary.md §5): the panels of the Define-this-term editor. Presentational; state lives in the dialog.
 // Everything user-written is a React text child, never HTML.
 
-import { useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 import { LinkPreviewBody } from './LinkPicker';
 import type { DraftState } from './useTermEditor';
@@ -63,16 +63,42 @@ function DraftButton({ draft, turns, disabled, onDraft }: { draft: DraftState; t
   return <button type="button" className="btn" disabled={disabled} onClick={onDraft}>{draft.kind === 'drafted' ? 'Draft again' : 'Draft with AI'}</button>;
 }
 
+/** t/1818 (PI request): the Definition box never scrolls inside; this is its floor in rows. */
+export const DEFINITION_MIN_ROWS = 6;
+
+/**
+ * t/1818: sizes a textarea to its whole content, never below its `rows` floor, so the reader never
+ * scrolls inside it (the dialog body scrolls instead). Re-fits when the text changes (typing,
+ * Draft again) and when the window resizes (the width sets the line count).
+ */
+function useGrowToFit(ref: RefObject<HTMLTextAreaElement | null>, value: string): void {
+  const fit = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto'; // back to the rows floor, so scrollHeight measures the content
+    const cs = window.getComputedStyle(el);
+    const borders = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight + borders}px`;
+  };
+  useLayoutEffect(fit, [value]); // value is the trigger; fit reads only the ref
+  useEffect(() => {
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, []);
+}
+
 export function DefinitionPanel({ value, draft, turns, canDraft, fieldError, onChange, onDraft }: {
   value: string; draft: DraftState; turns: number[]; canDraft: boolean; fieldError: string | null;
   onChange: (v: string) => void; onDraft: () => void;
 }) {
   const words = countWords(value);
   const over = words > GLOSSARY_LIMITS.definitionWords;
+  const boxRef = useRef<HTMLTextAreaElement>(null);
+  useGrowToFit(boxRef, value);
   return (
     <div className="glossary-panel">
       <label className="glossary-field" htmlFor="glossary-def"><span>Definition</span></label>
-      <textarea id="glossary-def" rows={4} value={value} aria-busy={draft.kind === 'drafting' || undefined} onChange={(e) => onChange(e.target.value)} />
+      <textarea ref={boxRef} id="glossary-def" rows={DEFINITION_MIN_ROWS} value={value} aria-busy={draft.kind === 'drafting' || undefined} onChange={(e) => onChange(e.target.value)} />
       <div className="glossary-row">
         <span role="status" className={`glossary-count glossary-tone-${wordTone(words)}`}>
           {words} / {GLOSSARY_LIMITS.definitionWords} words{over ? ' · The limit is 60 words.' : ''}
