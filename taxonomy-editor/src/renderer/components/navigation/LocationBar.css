@@ -85,6 +85,13 @@
   color: inherit;
 }
 
+/* t/1852 (Design): the clickable current crumb keeps a 44px target under a coarse pointer, like the bar's buttons. */
+@media (pointer: coarse) {
+  .nav-locbar-current > .nav-locbar-link {
+    min-height: 2.75rem;
+  }
+}
+
 .nav-locbar-separator {
   flex-shrink: 0;
   width: var(--icon-sm, 0.875rem);
