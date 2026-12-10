@@ -188,3 +188,33 @@ describe('useDebateView: the Terms view (t/1809)', () => {
     expect(navHistory.entries().length).toBe(n);
   });
 });
+
+describe('useDebateView: How (details) (t/1812)', () => {
+  it('reads the item and heading from the entry on open (a deep link), and ?view=how is always available', () => {
+    open('/debate/d1?view=how&how=transcript&at=x');
+    const { result } = renderHook(() => useDebateView('d1', false, false));
+    expect(result.current.view).toBe('how');
+    expect(result.current.how).toEqual({ item: 'transcript', at: 'x' });
+  });
+  it('setHow pushes one Back step with the item; Back restores the previous view', () => {
+    open('/debate/d1?view=brief');
+    const { result } = renderHook(() => useDebateView('d1', true, false));
+    const before = navHistory.entries().length;
+    act(() => result.current.setHow('gaps'));
+    expect(result.current.view).toBe('how');
+    expect(result.current.how.item).toBe('gaps');
+    expect(navHistory.entries().length).toBe(before + 1);
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=how&how=gaps');
+    act(() => result.current.setHow('theory', 'gaps'));
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=how&how=theory&at=gaps');
+  });
+  it('normaliseHow rewrites an unknown item to the theory page with a replace (no Back step)', () => {
+    open('/debate/d1?view=how&how=nonsense');
+    const { result } = renderHook(() => useDebateView('d1', true, false));
+    const before = navHistory.entries().length;
+    act(() => result.current.normaliseHow('theory'));
+    expect(navHistory.current()?.path).toBe('/debate/d1?view=how&how=theory');
+    expect(navHistory.entries().length).toBe(before);
+    expect(result.current.how.item).toBe('theory');
+  });
+});

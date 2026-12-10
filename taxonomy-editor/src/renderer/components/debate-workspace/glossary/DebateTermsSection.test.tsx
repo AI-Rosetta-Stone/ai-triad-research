@@ -61,8 +61,8 @@ describe('DebateTermsSection', () => {
     await settle();
     const nav = screen.getByRole('navigation', { name: 'Debate outline' });
     const rows = [...nav.querySelectorAll('.transcript-outline-view')].map(b => b.textContent);
-    expect(rows[rows.length - 1]).toMatch(/^.?Terms \(2\)$/);
-    expect(rows.findIndex(r => /Transcript/.test(r ?? ''))).toBe(rows.length - 2);
+    expect(rows[rows.length - 2]).toMatch(/^.?Terms \(2\)$/); // How (details) is the last row (t/1812)
+    expect(rows.findIndex(r => /Transcript/.test(r ?? ''))).toBe(rows.length - 3);
     const labels = [...nav.querySelectorAll('.transcript-outline-list button')].map(b => b.textContent);
     expect(labels.some(l => /^Terms/.test(l ?? ''))).toBe(false);
   });

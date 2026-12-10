@@ -7,10 +7,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { navHistory, pushView, replaceCurrentView } from '../../navigation';
-import { parseView, resolveView, withView, type DebateView } from './debateViews';
+import { parseView, parseHow, parseAt, resolveView, withView, withHow, type DebateView } from './debateViews';
 import { warnFallback } from './fallbackWarn';
 
-export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false): { view: DebateView; setView: (v: DebateView) => void } {
+export interface HowRequest { item: string | null; at: string | null }
+
+export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false): { view: DebateView; setView: (v: DebateView) => void; how: HowRequest; setHow: (item: string, at?: string) => void; normaliseHow: (item: string) => void } {
   const placeKey = `debate:${debateId}`;
   const [requested, setRequested] = useState<{ id: string; view: DebateView | null }>(() => ({ id: debateId, view: parseView(navHistory.current()?.path) }));
   // Another debate: start from its entry's query.
@@ -18,11 +20,18 @@ export function useDebateView(debateId: string, hasReport: boolean, hasTerms = f
   if (requested.id !== debateId) setRequested({ id: debateId, view: current });
   const view = resolveView(current, hasReport, hasTerms);
 
+  // t/1812: the How (details) item (?how=, ?at=) is read from the current entry; the entry is the one source, so Back and Forward restore it.
+  const [howTick, setHowTick] = useState(0);
+  const entryNow = navHistory.current();
+  const how: HowRequest = entryNow && entryNow.placeKey === placeKey ? { item: parseHow(entryNow.path), at: parseAt(entryNow.path) } : { item: null, at: null };
+  void howTick;
+
   // Back and Forward inside the place carry their own ?view=; an entry without one keeps the view shown.
   useEffect(() => navHistory.subscribe(entry => {
     if (entry.placeKey !== placeKey) return;
     const v = parseView(entry.path);
     if (v) setRequested({ id: debateId, view: v });
+    setHowTick(t => t + 1);
   }), [placeKey, debateId]);
 
   // Normalise the entry's ?view= to the view shown (replace, never a Back step): a missing or unknown value, and a Report asked for with no synthesis (the
@@ -46,5 +55,21 @@ export function useDebateView(debateId: string, hasReport: boolean, hasTerms = f
     if (entry && entry.placeKey === placeKey) pushView(withView(entry.path, next), placeKey);
   }, [debateId, placeKey, hasReport, hasTerms]);
 
-  return { view, setView };
+  /** Open a How (details) item; the first open from another view and a change of item each earn a Back step. */
+  const setHow = useCallback((item: string, at?: string) => {
+    setRequested({ id: debateId, view: 'how' });
+    const entry = navHistory.current();
+    if (entry && entry.placeKey === placeKey) pushView(withHow(entry.path, item, at), placeKey);
+    setHowTick(t => t + 1);
+  }, [debateId, placeKey]);
+
+  /** An unknown ?how= value is replaced by the theory page (a replace, no Back step). */
+  const normaliseHow = useCallback((item: string) => {
+    const entry = navHistory.current();
+    if (!entry || entry.placeKey !== placeKey) return;
+    replaceCurrentView(withHow(entry.path, item), placeKey);
+    setHowTick(t => t + 1);
+  }, [placeKey]);
+
+  return { view, setView, how, setHow, normaliseHow };
 }

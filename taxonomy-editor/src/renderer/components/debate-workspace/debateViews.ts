@@ -8,16 +8,17 @@
 import { lengthTier, modeOfTier, shownTier } from './utils';
 
 // t/1809: Terms is its own view (the debate's glossary, organizations and people), after Transcript; it holds no statements.
-export type DebateView = 'report' | 'brief' | 'transcript' | 'terms';
-export const DEBATE_VIEWS: readonly DebateView[] = ['report', 'brief', 'transcript', 'terms'];
-export const VIEW_LABEL: Record<DebateView, string> = { report: 'Report', brief: 'Brief', transcript: 'Transcript', terms: 'Terms' };
+// t/1812: How (details) is the last view: the theory page and the Diagnostics sections, one item at a time (?how=). It holds no statements.
+export type DebateView = 'report' | 'brief' | 'transcript' | 'terms' | 'how';
+export const DEBATE_VIEWS: readonly DebateView[] = ['report', 'brief', 'transcript', 'terms', 'how'];
+export const VIEW_LABEL: Record<DebateView, string> = { report: 'Report', brief: 'Brief', transcript: 'Transcript', terms: 'Terms', how: 'How (details)' };
 
 /** The statement form a view shows: Brief is brief, Transcript is full. Report shows no statements. */
 export function tierOfView(view: DebateView): 'brief' | 'detailed' {
   return view === 'transcript' ? 'detailed' : 'brief';
 }
 
-const isView = (v: string | null | undefined): v is DebateView => v === 'report' || v === 'brief' || v === 'transcript' || v === 'terms';
+const isView = (v: string | null | undefined): v is DebateView => v === 'report' || v === 'brief' || v === 'transcript' || v === 'terms' || v === 'how';
 
 /** The `view` query value of a history path: a valid view, or null when it is absent or unknown. */
 export function parseView(path: string | null | undefined): DebateView | null {
@@ -34,11 +35,34 @@ export function resolveView(requested: DebateView | null, hasReport: boolean, ha
   return requested ?? (hasReport ? 'report' : 'brief');
 }
 
+/** t/1812: the `how` query value of a history path (the How (details) item: 'theory' or a Diagnostics section id), or null when absent. */
+export function parseHow(path: string | null | undefined): string | null {
+  const q = (path ?? '').split('?')[1];
+  return q ? new URLSearchParams(q).get('how') || null : null;
+}
+
+/** `path` with the How (details) view and item set (`at` is a heading of the theory page to scroll to); other parameters stay. */
+export function withHow(path: string, item: string, at?: string): string {
+  const [pathname, query = ''] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set('view', 'how');
+  params.set('how', item);
+  if (at) params.set('at', at); else params.delete('at');
+  return `${pathname}?${params.toString()}`;
+}
+
+/** The `at` query value (the theory page heading to scroll to), or null. */
+export function parseAt(path: string | null | undefined): string | null {
+  const q = (path ?? '').split('?')[1];
+  return q ? new URLSearchParams(q).get('at') || null : null;
+}
+
 /** `path` with its `view` query value set, keeping every other parameter (`community=1`, `from=home`). */
 export function withView(path: string, view: DebateView): string {
   const [pathname, query = ''] = path.split('?');
   const params = new URLSearchParams(query);
   params.set('view', view);
+  if (view !== 'how') { params.delete('how'); params.delete('at'); }
   return `${pathname}?${params.toString()}`;
 }
 
