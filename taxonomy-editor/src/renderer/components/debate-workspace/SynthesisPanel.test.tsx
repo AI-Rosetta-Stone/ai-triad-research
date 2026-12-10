@@ -164,12 +164,12 @@ describe('SynthesisPanelView', () => {
     expect((screen.getByLabelText('When?') as HTMLInputElement).checked).toBe(false);
   });
 
-  it('Read more shows the rest of a long bottom line', () => {
+  it('a long bottom line shows whole, with no Read more (t/1813)', () => {
     mount(synthesis({ topic_resolution: { where_it_landed: 'One. Two. Three. Four here.' } }));
-    const more = screen.getByRole('button', { name: 'Read more' });
-    expect(more.getAttribute('aria-expanded')).toBe('false');
-    fireEvent.click(more);
-    expect(screen.getByRole('button', { name: 'Read less' }).getAttribute('aria-expanded')).toBe('true');
+    expect(screen.queryByRole('button', { name: /Read (more|less)/ })).toBeNull();
+    const p = document.querySelector('.syn-bottom') as HTMLElement;
+    expect(p.textContent).toBe('One. Two. Three. Four here.');
+    expect(p.querySelector('[hidden]')).toBeNull();
   });
 
   it('a find in progress shows the panel fully expanded even when collapsed', () => {
