@@ -4,7 +4,7 @@
 import { WebHistory } from './navHistory';
 import { MemoryHistory } from './navHistory';
 import type { NavHistory } from './types';
-import { expectReplace, replaceView, onNavAnchor } from './subscriber';
+import { expectReplace, replaceView, pushView as pushViewOn, onNavAnchor } from './subscriber';
 
 // Singleton history instance — Web or Electron
 export const navHistory: NavHistory = import.meta.env.VITE_TARGET === 'web'
@@ -14,6 +14,11 @@ export const navHistory: NavHistory = import.meta.env.VITE_TARGET === 'web'
 /** Record a view change (camp tab, filter) on the current entry — no Back step. See replaceView. */
 export function replaceCurrentView(path: string, placeKey?: string): void {
   replaceView(navHistory, path, placeKey);
+}
+
+/** t/1767: record a view change that earns a Back step (a debate's Report / Brief / Transcript). Same entry shape as replaceCurrentView; see subscriber.pushView. */
+export function pushView(path: string, placeKey?: string): void {
+  pushViewOn(navHistory, path, placeKey);
 }
 
 /** Mark the next arrival at `placeKey` as automatic (auto-open, auto-select): it replaces, no Back step. */

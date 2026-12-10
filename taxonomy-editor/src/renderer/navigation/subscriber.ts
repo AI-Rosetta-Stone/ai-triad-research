@@ -236,3 +236,14 @@ export function replaceView(navHistory: NavHistory, path: string, placeKey?: str
   if (!current || (placeKey && current.placeKey !== placeKey)) return;
   navHistory.replace({ path, placeKey: current.placeKey, label: current.label });
 }
+
+/**
+ * Record a view change that earns a Back step (t/1767: switching a debate's Report / Brief / Transcript view). Like replaceView, the entry keeps the
+ * current place and label and carries `path` (the `?view=` query belongs to the entry the way `?pov=` does), so the subscriber keeps the path while the
+ * place is unchanged. With `placeKey`, applies only while that place is current. A no-op when `path` is already the current entry's path.
+ */
+export function pushView(navHistory: NavHistory, path: string, placeKey?: string): void {
+  const current = navHistory.current();
+  if (!current || (placeKey && current.placeKey !== placeKey) || current.path === path) return;
+  navHistory.push({ path, placeKey: current.placeKey, label: current.label });
+}

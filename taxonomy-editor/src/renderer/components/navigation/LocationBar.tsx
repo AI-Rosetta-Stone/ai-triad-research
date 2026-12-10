@@ -50,14 +50,18 @@ export function LocationBar({ crumbs, tool, onUp }: LocationBarProps) {
           const isCurrent = index === crumbs.length - 1;
           if (isCurrent) {
             return (
-              <li key={index} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.text}>
+              <li key={crumb.key ?? index} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.text}>
                 <CrumbText crumb={crumb} />
               </li>
             );
           }
           return (
-            <li key={index} className="nav-locbar-crumb">
-              {crumb.href ? (
+            <li key={crumb.key ?? index} className="nav-locbar-crumb">
+              {crumb.onSelect ? (
+                <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
+                  <CrumbText crumb={crumb} />
+                </button>
+              ) : crumb.href ? (
                 <a href={crumb.href} className="nav-locbar-link" title={`Up to ${crumb.text}`} onClick={e => handleUpClick(e, crumb.href!)}>
                   <CrumbText crumb={crumb} />
                 </a>

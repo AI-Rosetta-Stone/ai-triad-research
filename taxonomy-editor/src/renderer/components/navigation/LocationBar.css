@@ -106,3 +106,16 @@
     display: none;
   }
 }
+
+/* t/1767: a sub-crumb with onSelect is a button styled like the link crumbs (in-page navigation, no history). */
+.nav-locbar-subcrumb {
+  appearance: none;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+.nav-locbar-subcrumb:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

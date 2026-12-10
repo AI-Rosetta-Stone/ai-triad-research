@@ -10,6 +10,7 @@ import { useOpEdStore } from '../../hooks/useOpEdStore';
 import { useInquiryStore } from '../../hooks/useInquiryStore';
 import { placeOf } from '../../navigation/placeOf';
 import { navHistory } from '../../navigation';
+import { useShownSubCrumbs } from '../../navigation/subCrumbs';
 import { goToPath } from '../../navigation/restore';
 import type { Crumb, HistoryEntry } from '../../navigation/types';
 import { isRunning, subscribeRunning, type RunningToolId } from '../../navigation/runningSignal';
@@ -275,6 +276,10 @@ export function LocationBarHost() {
     if (pov && CAMP_CRUMBS[pov]) crumbs.push(CAMP_CRUMBS[pov]);
   }
 
+  // t/1767: the pane's sub-crumbs follow the place's own crumbs; display only (`back` and `newWindowPlace` are computed from `crumbs` / `place`).
+  const subCrumbs = useShownSubCrumbs(place.placeKey, isPhone);
+  const shownCrumbs = subCrumbs.length > 0 ? [...crumbs, ...subCrumbs] : crumbs;
+
   const navigate = (action: () => void) => {
     announceNext.current = true;
     action();
@@ -310,7 +315,7 @@ export function LocationBarHost() {
         <RecentMenu entries={entries} index={index} onJump={i => navigate(() => navHistory.go(i - index))} />
       </div>
 
-      <LocationBar crumbs={crumbs} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
+      <LocationBar crumbs={shownCrumbs} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
 
       {helpInBar && <MobileHelpButton />}
       {newWindowPlace && <NewWindowButton place={newWindowPlace} />}
