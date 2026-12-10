@@ -83,6 +83,27 @@ Describe 'E3 evidence profile' {
         $res.Warnings.dropped_values | Should -Be 6
         (Get-Content -Raw (Join-Path $script:RunDir 'manifest.json') | ConvertFrom-Json).enrich_current.evidence_profile | Should -Match '^enrich/evidence_profile\.[0-9a-f]{12}\.jsonl$'
     }
+    It 'records the model that answered, and the model the API reported, in each call record (t/1787), not a copy of the request' {
+        $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
+        $keep = $script:Caller
+        $script:Caller = { param($Prompt, $System, $Schema) $script:Called.Add($Prompt); [pscustomobject]@{ Text = $script:Reply; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 10; OutputTokens = 5 }; ServedModel = 'gemini-3.5-flash-lite'; ReportedModel = 'gemini-3.5-flash-lite-001' } }
+        try { $null = script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null } finally { $script:Caller = $keep }
+        $f = @(Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'evidence_profile.calls.*.jsonl')[0]
+        $recs = @([System.IO.File]::ReadAllLines($f.FullName) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+        $recs.Count | Should -BeGreaterThan 0
+        foreach ($r in $recs) { $r.model_requested | Should -Be 'gemini-3.5-flash-lite'; $r.model_resolved | Should -Be 'gemini-3.5-flash-lite'; $r.model_reported | Should -Be 'gemini-3.5-flash-lite-001' }
+    }
+    It 'a call answered by ANOTHER model than the pinned one fails the pass and writes nothing: it is never recorded as the pinned model''s answer' {
+        $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
+        $keep = $script:Caller
+        $script:Caller = { param($Prompt, $System, $Schema) [pscustomobject]@{ Text = $script:Reply; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 10; OutputTokens = 5 }; ServedModel = 'gemini-3.1-flash-lite'; ReportedModel = 'gemini-3.1-flash-lite' } }
+        try { $res = script:Pass 'Invoke-ClaimEvidenceProfilePass' 3>$null } finally { $script:Caller = $keep }
+        $res.Halted | Should -BeLike "*'gemini-3.1-flash-lite' answered*"
+        $res.Halted | Should -BeLike "*pinned 'gemini-3.5-flash-lite'*"
+        $res.File | Should -BeNullOrEmpty
+        @($res.Rows).Count | Should -Be 0
+        Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'evidence_profile*' -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+    }
     It 'the shared engine: a cap halt stops at the halting unit and writes nothing; a resume with the same ledger re-sends no finished unit' {
         $script:Reply = '{"evidence_type":"survey","numbers":["212"],"refers_to_date":null,"named_sources":[]}'
         $a = script:Pass 'Invoke-ClaimEvidenceProfilePass' 100 1 3>$null

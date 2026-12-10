@@ -92,7 +92,8 @@ function Invoke-ClaimModelCall {
     $usage = if ($r -is [System.Collections.IDictionary]) { $r['Usage'] } else { $r.PSObject.Properties['Usage'].Value }
     $trunc = if ($r -is [System.Collections.IDictionary]) { [bool]$r['Truncated'] } else { [bool]$r.PSObject.Properties['Truncated'].Value }
     $text = if ($r -is [System.Collections.IDictionary]) { [string]$r['Text'] } else { [string]$r.Text }
-    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage }
+    $reported = if ($r -is [System.Collections.IDictionary]) { if ($r.Contains('ReportedModel')) { [string]$r['ReportedModel'] } else { '' } } elseif ($r.PSObject.Properties['ReportedModel']) { [string]$r.PSObject.Properties['ReportedModel'].Value } else { '' }
+    [pscustomobject]@{ Text = $text; FinishedByLength = $trunc; Usage = $usage; ServedModel = $(if ($served) { [string]$served } else { $Model }); ReportedModel = $reported }
 }
 
 function ConvertFrom-ClaimModelJson {

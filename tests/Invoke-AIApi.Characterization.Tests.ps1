@@ -990,7 +990,7 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
             $out = script:Invoke-Envelope $ModelId $env
             $out.Warnings | Should -BeNullOrEmpty
             $r = $out.Result
-            ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Text,Backend,Model,ServedModel,RequestedModel,FallbackUsed,Truncated,Usage,RawResponse'
+            ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Text,Backend,Model,ServedModel,RequestedModel,FallbackUsed,ReportedModel,Truncated,Usage,RawResponse'
             $r.Text | Should -BeExactly 'the text'
             $r.Backend | Should -BeExactly $Backend
             $r.Model | Should -BeExactly $ModelId

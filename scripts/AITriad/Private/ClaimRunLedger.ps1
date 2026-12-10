@@ -135,6 +135,34 @@ function Get-ClaimWindowCheckpoint {
     [System.IO.File]::ReadAllText($file) | ConvertFrom-Json
 }
 
+function Get-ClaimCallModel {
+    <#
+    .SYNOPSIS
+        Which model answered a captured call (t/1787): the caller's ServedModel (and the API-reported name, ReportedModel), else the requested
+        model for a caller that reports nothing. -Assert throws an ActionableError when the result names another model, so a unit served by a
+        different model than the one pinned fails instead of being recorded as the pinned model's answer.
+    .OUTPUTS
+        { Served; Reported; Match }
+    #>
+    [CmdletBinding()]
+    param($Result, [Parameter(Mandatory)][string]$Requested, [switch]$Assert)
+    $get = {
+        param($o, $n)
+        if ($null -eq $o) { return $null }
+        if ($o -is [System.Collections.IDictionary]) { if ($o.Contains($n)) { return $o[$n] } else { return $null } }
+        if ($o.PSObject.Properties[$n]) { return $o.PSObject.Properties[$n].Value }
+        return $null
+    }
+    $served = [string](& $get $Result 'ServedModel'); $reported = [string](& $get $Result 'ReportedModel')
+    if ([string]::IsNullOrWhiteSpace($served)) { $served = $Requested }
+    $m = [pscustomobject]@{ Served = $served; Reported = $reported; Match = ($served -ceq $Requested) }
+    if ($Assert -and -not $m.Match) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Record a claim-pipeline model call' -Problem "The call pinned '$Requested' but '$served' answered; it is not recorded as '$Requested' output." -Location 'ClaimRunLedger.ps1: Get-ClaimCallModel' `
+            -NextSteps @('Do not allow a model fallback for a research call (Invoke-AIApi without -AllowModelFallback)', 'Discard this unit and run it again on the pinned model'))
+    }
+    $m
+}
+
 function Assert-ClaimModelPinned {
     <#
     .SYNOPSIS

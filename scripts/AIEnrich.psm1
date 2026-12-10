@@ -1740,6 +1740,19 @@ function Write-AIEmptyTextWarning {
     Write-Warning "$($Name): response had no text (backend $Backend, model $Model, $Reason). Returning `$null so a fallback can be tried."
 }
 
+function Get-AIReportedModel {
+    <# The model name the API reply itself carries (Gemini modelVersion; Claude, chat and Responses 'model'), or '' when it has none. Recorded, not compared: providers add version suffixes. #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param($Response)
+    if ($null -eq $Response) { return '' }
+    foreach ($n in 'modelVersion', 'model') {
+        $p = $Response.PSObject.Properties[$n]
+        if ($p -and -not [string]::IsNullOrWhiteSpace([string]$p.Value)) { return [string]$p.Value }
+    }
+    return ''
+}
+
 function ConvertFrom-AIResponseEnvelope {
     <#
     .SYNOPSIS
@@ -1992,6 +2005,7 @@ function Invoke-AIApi {
             ServedModel = $Model
             RequestedModel = $Model
             FallbackUsed = $false
+            ReportedModel = (Get-AIReportedModel -Response $RawResp)
             Truncated   = $ParsedEnvelope.Truncated
             Usage       = $ParsedEnvelope.Usage
             RawResponse = $RawResp
