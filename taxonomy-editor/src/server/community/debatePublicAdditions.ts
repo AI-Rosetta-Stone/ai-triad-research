@@ -20,8 +20,15 @@
 
 import { log } from '../logger.js';
 
-/** The published-taxonomy node ids; null when the lookup failed; undefined when the caller did not supply one. */
+/** The published-taxonomy node ids; null when the lookup failed; undefined when the caller did not supply one. For undefined and null the
+ *  input is treated as RAW (user-submitted): taxonomy references are omitted, never kept on the data's say-so. */
 export type PublishedIds = ReadonlySet<string> | null | undefined;
+
+/** The explicit trust marker, passed ONLY by the callers that re-read a blob this projector wrote (communityCleanup, glossary apply, which
+ *  have no taxonomy in hand): taxonomy references already in the stored item are kept as stored. A raw submission can never obtain it:
+ *  sanitizeForCommunity does not accept it (Security p/238#114). */
+export const STORED = 'stored' as const;
+export type PublishedOrStored = PublishedIds | typeof STORED;
 
 const MAX_STR = 80;
 const MAX_TEXT = 500;
@@ -114,15 +121,14 @@ const TESTING_ID_LISTS = ['well_tested_excluded_ids', 'well_tested_reeligible_id
  * Dropped, whatever the input holds: nodeScores, scoring_mode, scope_filter_trace, totalTokenEstimate and every other key.
  * Idempotent: filtered_out_count carries over from an already-projected manifest and grows only by ids newly dropped.
  */
-export function projectInjectionManifest(value: unknown, published: PublishedIds): Rec | undefined {
+export function projectInjectionManifest(value: unknown, published: PublishedOrStored): Rec | undefined {
   if (!isRec(value)) return undefined;
   let f: IdFilter;
-  if (published) f = idFilter(id => published.has(id));
-  // No set supplied (cleanup, glossary apply: callers that rewrite or read a stored item and have no taxonomy in hand): a manifest this
-  // projector already wrote (it carries filtered_out_count) is kept as stored, key set re-checked and ids untouched, so a rewrite never
-  // loses public data (TL t/1837#3). A raw manifest (no filtered_out_count) is never passed unfiltered: it is omitted. A failed lookup
-  // (null) always omits.
-  else if (published === undefined && num(value.filtered_out_count) !== undefined) f = idFilter(() => true);
+  if (published !== null && typeof published === 'object') f = idFilter(id => published.has(id));
+  // STORED (cleanup, glossary apply re-reading our own written blob): a manifest this projector wrote (it carries filtered_out_count) is kept as
+  // stored, key set re-checked and ids untouched, so a rewrite never loses public data (TL t/1837#3). undefined and null mean RAW or lookup
+  // down: the manifest is omitted, whatever the data claims about itself.
+  else if (published === STORED && num(value.filtered_out_count) !== undefined) f = idFilter(() => true);
   else return undefined;
   const out: Rec = {
     povNodeIds: f.keep(value.povNodeIds),
@@ -190,12 +196,12 @@ function anNodeIdsOf(src: Rec): ReadonlySet<string> {
   return new Set(nodes.map(n => (isRec(n) ? n.id : undefined)).filter((id): id is string => typeof id === 'string'));
 }
 
-function extractionTraces(src: Rec, published: PublishedIds): Rec[] | undefined {
+function extractionTraces(src: Rec, published: PublishedOrStored): Rec[] | undefined {
   const an = anNodeIdsOf(src);
   let raws: unknown[] | undefined;
-  // A stored (already public) trace was filtered when it was written: with no set supplied its primary_ref is kept as stored. A raw trace is not.
+  // A stored (already public) trace was filtered when it was written: in STORED mode its primary_ref is kept as stored. A raw trace never is.
   const stored = Array.isArray(src.extraction_trace_public);
-  const keepRef = (ref: string): boolean => (published ? published.has(ref) : published === undefined && stored);
+  const keepRef = (ref: string): boolean => (published !== null && typeof published === 'object' ? published.has(ref) : published === STORED && stored);
   if (stored) raws = src.extraction_trace_public as unknown[];
   else if (isRec(src.diagnostics) && isRec(src.diagnostics.entries)) { // the raw form
     raws = Object.values(src.diagnostics.entries).map(e => (isRec(e) ? e.extraction_trace : undefined));
@@ -222,11 +228,11 @@ function projectCommitments(v: unknown): Rec | undefined {
 }
 
 /** dominant_counterargument.node_id is an ARGUMENT-NETWORK node id (the source of the strongest attacking edge, lib/debate/convergenceSignals.ts), not a taxonomy id, so it is not filtered by the published set. */
-function projectDominant(d: unknown): Rec | null | undefined {
+function projectDominant(d: unknown, anNodeIds: ReadonlySet<string>): Rec | null | undefined {
   if (d === null) return null;
   if (!isRec(d)) return undefined;
   const item: Rec = {};
-  const nodeId = str(d.node_id); if (nodeId !== undefined) item.node_id = nodeId;
+  const nodeId = str(d.node_id); if (nodeId !== undefined && anNodeIds.has(nodeId)) item.node_id = nodeId; // kept only if the served argument_network has it (Security p/238#114)
   const strength = num(d.strength); if (strength !== undefined) item.strength = strength;
   const attacker = str(d.attacker); if (attacker !== undefined) item.attacker = attacker;
   const cat = str(d.bdi_category); if (cat !== undefined) item.bdi_category = cat;
@@ -246,7 +252,7 @@ function projectCruxRate(c: Rec): Rec {
   return Object.assign(item, pickNums(c, ['cumulative_count', 'cumulative_follow_through']));
 }
 
-function projectConvergenceSignal(s: unknown): Rec | undefined {
+function projectConvergenceSignal(s: unknown, anNodeIds: ReadonlySet<string>): Rec | undefined {
   if (!isRec(s)) return undefined;
   const entryId = str(s.entry_id);
   if (entryId === undefined) return undefined;
@@ -256,7 +262,7 @@ function projectConvergenceSignal(s: unknown): Rec | undefined {
   if (isRec(s.move_polarity)) out.move_polarity = pickNums(s.move_polarity, ['confrontational', 'collaborative', 'ratio']);
   if (isRec(s.dialectical_engagement)) out.dialectical_engagement = pickNums(s.dialectical_engagement, ['targeted', 'standalone', 'ratio']);
   if (isRec(s.argument_redundancy)) out.argument_redundancy = pickNums(s.argument_redundancy, ['avg_self_overlap', 'max_self_overlap']);
-  const dom = projectDominant(s.dominant_counterargument); if (dom !== undefined) out.dominant_counterargument = dom;
+  const dom = projectDominant(s.dominant_counterargument, anNodeIds); if (dom !== undefined) out.dominant_counterargument = dom;
   if (isRec(s.concession_opportunity)) out.concession_opportunity = projectConcession(s.concession_opportunity);
   if (isRec(s.position_drift)) out.position_drift = pickNums(s.position_drift, ['overlap_with_opening', 'drift']);
   if (isRec(s.crux_engagement_rate)) out.crux_engagement_rate = projectCruxRate(s.crux_engagement_rate);
@@ -368,7 +374,7 @@ function hasManifest(src: Rec): boolean {
  * The public additions of a debate, from the raw debate (submit) or the stored public item (read). Pure; idempotent; never reads a key
  * it does not name. `projection_degraded` is NOT part of the stored blob: the read hook adds it from `degraded`.
  */
-export function projectDebatePublicAdditions(src: Rec, published: PublishedIds): PublicAdditions {
+export function projectDebatePublicAdditions(src: Rec, published: PublishedOrStored): PublicAdditions {
   const additions: Rec = {};
   const set = (k: string, v: unknown): void => {
     if (v === undefined) return;
@@ -378,7 +384,7 @@ export function projectDebatePublicAdditions(src: Rec, published: PublishedIds):
   };
   set('commitments', projectCommitments(src.commitments));
   const signals = Array.isArray(src.convergence_signals)
-    ? src.convergence_signals.slice(0, MAX_CONVERGENCE).map(projectConvergenceSignal).filter((s): s is Rec => s !== undefined)
+    ? src.convergence_signals.slice(0, MAX_CONVERGENCE).map(c => projectConvergenceSignal(c, anNodeIdsOf(src))).filter((s): s is Rec => s !== undefined)
     : undefined;
   set('convergence_signals', signals && signals.length > 0 ? signals : undefined);
   set('extraction_summary', projectExtractionSummary(src.extraction_summary));

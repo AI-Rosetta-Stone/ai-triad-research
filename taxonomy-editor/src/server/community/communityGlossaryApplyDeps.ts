@@ -12,6 +12,7 @@ import type { StorageBackend } from '../storage/storageBackend.js';
 import { assertSafeId } from '../storage/fileIO.js';
 import { readGlossaryFile } from '../storage/debateStore.js';
 import { communityDirAndPrefix, readCommunityFileWithVersion, projectStoredForRead } from './community.js';
+import { STORED } from './debatePublicAdditions.js';
 import { composeCommunityGlossary, strictReader, type CommunityGlossaryBody } from './communityGlossary.js';
 import { setCommunityDebateGlossary, restoreCommunityDebateRaw, type SetGlossaryResult } from './communityGlossaryWrite.js';
 
@@ -44,8 +45,8 @@ export function buildGlossaryApplyDeps(backend: StorageBackend, opts: { dir?: st
       assertSafeId(id, 'community id');
       const r = await readCommunityFileWithVersion(backend, path.join(dir, `debate-${id}.json`));
       if (r === null) return asResult(false, { debate_id: id, version: 0, generated: [], admin: [] });
-      // No published-taxonomy set is passed on purpose: only item.glossary is read from this projection, never the manifest or the traces (t/1837).
-      const item = projectStoredForRead('debates', JSON.parse(r.content) as Record<string, unknown>);
+      // Re-reading our own blob: STORED (no taxonomy in hand); only item.glossary is used from this projection (t/1837).
+      const item = projectStoredForRead('debates', JSON.parse(r.content) as Record<string, unknown>, STORED);
       const file = await readGlossaryFile(strictReader(backend), dir, id, { forAdmin: false });
       return asResult(true, composeCommunityGlossary(id, item.glossary, file, false));
     },

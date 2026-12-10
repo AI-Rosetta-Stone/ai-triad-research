@@ -22,6 +22,7 @@ import crypto from 'crypto';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
 import { projectStoredForRead, type CommunityType } from './community.js';
+import { STORED } from './debatePublicAdditions.js';
 import { communityPseudonym, keylessFallbackCount } from './submitterPseudonym.js';
 
 export interface CleanupStore {
@@ -89,11 +90,11 @@ function targetsHash(targets: CleanupTarget[], mode: CleanupMode = 't940'): stri
 export function cleanedBytes(type: CommunityType, raw: string, mode: CleanupMode = 't940'): { post: string; removed: string[]; nested: boolean; idempotent: boolean } | null {
   if (mode === 't693-owner') return ownerRewrittenBytes(raw);
   const stored = JSON.parse(raw) as Record<string, unknown>;
-  const clean = projectStoredForRead(type, stored);
+  const clean = projectStoredForRead(type, stored, STORED); // re-reading our own blob: a stored manifest is kept as stored (t/1837)
   if (stable(stored) === stable(clean)) return null;
   const removed = Object.keys(stored).filter(k => !(k in clean)).sort();
   const nested = Object.keys(clean).some(k => stable(stored[k]) !== stable(clean[k]));
-  return { post: JSON.stringify(clean, null, 2), removed, nested, idempotent: stable(projectStoredForRead(type, clean)) === stable(clean) };
+  return { post: JSON.stringify(clean, null, 2), removed, nested, idempotent: stable(projectStoredForRead(type, clean, STORED)) === stable(clean) };
 }
 
 /** The shape of a stored pseudonym: the fixed word, alone or with the 8 hex of the keyed form. */
