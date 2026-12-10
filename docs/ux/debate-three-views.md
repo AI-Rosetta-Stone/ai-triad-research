@@ -18,6 +18,8 @@ OUTLINE
     Common ground (10)
     Strongest arguments (3)
     Why (53)
+    Cruxes (2)
+    Open questions (2)
     Next moves (2)
 ▸ BRIEF
 ▸ TRANSCRIPT
@@ -39,6 +41,7 @@ OUTLINE
 ```
 
 - A view row is a button (`▸` collapsed, `▾` active). Pressing an inactive view switches to it (§3). Pressing the active row scrolls to the top of the view. An inactive view's sections are never listed (no accordion to open them without switching).
+- **Report sections, in this order:** Conclusions, Disputes, then the former tabs in the panel's own order (`TAB_ORDER` in `SynthesisPanel.tsx`): Common ground, Strongest arguments, Why, **Cruxes, Open questions**, Next moves. Cruxes and Open questions are not dropped by this change; like every former tab, a section with no items is omitted (§5). The dispute chips that today say 'show it in the Cruxes tab, filtered to D2' keep working: they scroll to the Cruxes (or Open questions) section with the same filter applied and its clear control, and their `aria-label` says 'section' instead of 'tab'.
 - Counts in parentheses on Report sections are the item counts the page shows; a section with zero items is omitted from the outline and the page (§5).
 - Brief and Transcript have the same outline. Only the content form differs.
 - Disabled Report: §5.
@@ -115,10 +118,10 @@ Diagnostics
 Find in debate
 ─────────────
 Export  (group: JSON, Markdown (brief), Plain Text, PDF, ...)
-─────────────
 Share with Community     <- was 'Share'; the busy label stays 'Sharing…'
 ```
 
+- **Separators are as built today** (`debateMoreItems.ts`): one before the Export group, and none before Share when an Export group exists (a separator goes before Share only when there is no Export group). This spec adds no separator.
 - `Manage terms (N)` opens the same dialog as the old button, with focus returning to `More` on close.
 - `Share with Community` keeps its enabled/disabled rules and title. The library row says `Submit to Community` for the same action (t/1745); this menu follows the PI's wording. No change to the library here.
 

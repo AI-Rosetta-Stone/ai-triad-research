@@ -13,7 +13,7 @@ Title `Submit to the community?`
 - **Non-admin body:** `Your op-ed goes to the review queue. An admin approves it before it appears under Community.` Buttons: `Cancel` / `Submit`.
 - **Admin body:** `As an admin, your op-ed is published to Community right away. It skips the review queue.` Buttons: `Cancel` / `Publish`.
 
-Initial focus on Cancel; Esc cancels; focus returns to the row button. While the request runs the confirm button reads `Submitting…` and is disabled. Standard modal rules (focus trap, `role="dialog"`, labelled by the title). At 390 the dialog is full width with the buttons stacked, confirm on top.
+Initial focus on Cancel; Esc cancels; focus returns to the row button. While the request runs the confirm button reads `Submitting…` and is disabled. Standard modal rules (focus trap, `role="dialog"`, labelled by the title). At 390 the dialog is full width with Cancel and the confirm button side by side (as built, accepted on #6489; stacking is not required).
 
 ## 3. Feedback
 
@@ -41,3 +41,8 @@ An explicit column sort or a saved custom order wins; clearing the sort returns 
 ## 6. Review evidence
 
 Captures at 1280 and 390: the row and the phone menu; both confirm copies; the guest state; a list in default order. Design stamps on captures with Quality at the head.
+
+## 7. As built (t/1745, t/1761, t/1764)
+
+- Chats and Debates My-list rows use the same action, label, confirm (`chat` / `debate` for `op-ed`), toast and guest state (#6508). The in-page `Share to Community` buttons are unchanged.
+- The row actions column is sized to the widest row's buttons (#6520). Below a pane width of about 1100 px (viewport minus the 64 px rail and padding) the three buttons (copy, Export, Submit to Community) are replaced by the row `...` menu with the same items; at 1180 the three buttons stay (#6524). The table never scrolls sideways.

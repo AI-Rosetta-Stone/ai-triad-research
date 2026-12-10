@@ -30,9 +30,9 @@ One primary action, chosen by the data. Both are ordinary buttons (`--btn-second
 | `url` empty or not `http(s)` | **`Search for it ↗`** opens a new browser tab with a web search for `"{title}" {first author}` (URL-encoded; the one engine is a config constant). | `No link is stored for this document. The search opens in your browser.` (`--text-xs`, `--text-secondary`) |
 | Title missing too | **`Search for it ↗`** searches the slug with hyphens as spaces. | as above |
 
-**`View snapshot`** stays where a snapshot resolves, as a tertiary text button beside the primary one. If neither the URL nor the snapshot exists, only `Search for it` shows.
+**As built (#6493, accepted):** there is no separate `View snapshot` button; picking a fact already opens the snapshot pane. The card shows only the one primary action.
 
-Never both `Open document` and `Search for it`. The `javascript:` and other schemes are refused (the button falls to the no-URL state). A failure to open (blocked pop-up or shell error) raises an error toast `Could not open the link. Copy it: {url}` only for the URL case; the search case reports `Could not open the search.`
+Never both `Open document` and `Search for it`. The `javascript:` and other schemes are refused (the button falls to the no-URL state). There is **no open-failure message** (as built, TL ruling t/1746#4): the card calls the existing external-open and the bridge resolves whether or not the tab opened, so there is no failure to show. The only inline error line is `Details could not be loaded.` for a failed source fetch (§4).
 
 ## 4. States
 
@@ -44,7 +44,7 @@ Never both `Open document` and `Search for it`. The `javascript:` and other sche
 
 ## 5. 390
 
-Full width of the fact card, no horizontal scroll. The meta row wraps, one item per line only if it cannot fit. The actions row stacks: primary full width on top, `View snapshot` below it, both 44px high. The source line itself wraps to two lines at most, then cuts with an ellipsis (the full title is in the card).
+Full width of the fact card, no horizontal scroll. The meta row wraps, one item per line only if it cannot fit. The primary button is full width and 44px high. The source line itself wraps to two lines at most, then cuts with an ellipsis (the full title is in the card).
 
 ## 6. Review evidence
 
