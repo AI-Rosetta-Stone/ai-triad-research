@@ -10,14 +10,20 @@ const OWN_CONTROL = '[aria-haspopup="dialog"], button, a[href], input, select, t
 
 /** True when a click on `row` should toggle it: not on a control inside the row, and not the end of a non-empty selection in it. */
 export function rowClickToggles(target: EventTarget | null, row: Element, selection: Selection | null = typeof window !== 'undefined' ? window.getSelection() : null): boolean {
+  // A term card is drawn in a portal on document.body (t/1827), but React bubbles its events to the row's handler: a click anywhere
+  // in the card (its x, a turn link, Edit, its text) is not a click on the row (TL p/407#65).
+  if (target instanceof Node && !row.contains(target)) return false;
   if (target instanceof Element) {
     const control = target.closest(OWN_CONTROL);
     if (control && control !== row && row.contains(control)) return false;
   }
-  if (selection && !selection.isCollapsed && selection.toString().trim() !== '') {
-    const anchor = selection.anchorNode;
-    const focus = selection.focusNode;
-    if ((anchor && row.contains(anchor)) || (focus && row.contains(focus))) return false;
-  }
-  return true;
+  return !endsSelectionIn(row, selection);
+}
+
+/** A non-empty (not whitespace-only) text selection with either end inside the row: the click ended a drag to select, not a toggle. */
+function endsSelectionIn(row: Element, selection: Selection | null): boolean {
+  if (!selection || selection.isCollapsed || selection.toString().trim() === '') return false;
+  const anchor = selection.anchorNode;
+  const focus = selection.focusNode;
+  return !!((anchor && row.contains(anchor)) || (focus && row.contains(focus)));
 }

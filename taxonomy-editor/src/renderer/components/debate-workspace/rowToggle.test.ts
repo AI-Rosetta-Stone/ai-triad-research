@@ -69,10 +69,18 @@ describe('rowClickToggles (t/1823)', () => {
   });
 
   // Quality p/57#752 (B): the survivors.
-  it('(8) a control OUTSIDE the row does not suppress the toggle (the row must contain the control)', () => {
+  it('a click whose target is outside the row never toggles it: a term card in a portal bubbles to the row through React (TL p/407#65)', () => {
     const r = row();
-    document.body.insertAdjacentHTML('beforeend', '<button id="elsewhere">Elsewhere</button>');
-    expect(rowClickToggles(document.getElementById('elsewhere'), r.el, none)).toBe(true);
+    document.body.insertAdjacentHTML('beforeend', '<div role="dialog" id="card"><p id="cardtext">Definition.</p><button id="x" aria-label="Close">x</button></div>');
+    expect(rowClickToggles(document.getElementById('cardtext'), r.el, none)).toBe(false);
+    expect(rowClickToggles(document.getElementById('x'), r.el, none)).toBe(false);
+    expect(rowClickToggles(document.getElementById('card'), r.el, none)).toBe(false);
+  });
+
+  it('(8) a control that ENCLOSES the row (an ancestor) does not suppress the toggle: the row must contain the control', () => {
+    document.body.innerHTML = '<label id="outer"><div id="row2"><span id="t2">question</span></div></label>';
+    const r2 = document.getElementById('row2') as HTMLElement;
+    expect(rowClickToggles(document.getElementById('t2'), r2, none)).toBe(true);
   });
 
   it('(9) a click on a <label> inside the row does not toggle', () => {

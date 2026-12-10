@@ -389,3 +389,31 @@ describe('t/1823 (DW main p/408#25): a find counts and highlights the dispute ti
     expect(container.querySelector('.syn-dispute-text mark[data-find-index="1"]')).not.toBeNull();
   });
 });
+
+describe('t/1823 (TL p/407#65): a click inside a pinned term card, drawn in a portal, never toggles the row behind it', () => {
+  /** Clicks the card's text, then its close control, checking the row after EACH click (two toggles would cancel out). */
+  async function clickInsideCard(user: ReturnType<typeof userEvent.setup>, unchanged: () => void) {
+    const card = await screen.findByRole('dialog', { name: /merged design/i });
+    expect(card.closest('article, [data-entry-id]')).toBeNull(); // the card is in the portal, outside the row's DOM
+    await user.click(within(card).getByText(DEF)); // the card's text
+    unchanged();
+    await user.click(within(card).getByRole('button', { name: /close/i })); // its close control
+    unchanged();
+  }
+  it('the dispute row stays as it was', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    const article = () => container.querySelector('article[data-dispute="D1"]') as HTMLElement;
+    const was = article().hasAttribute('data-open');
+    await user.click(within(article().querySelector('.syn-dispute-text') as HTMLElement).getAllByRole('button', { name: /merged design/i })[0]);
+    await clickInsideCard(user, () => expect(article().hasAttribute('data-open')).toBe(was));
+  });
+  it('the collapsed turn stays collapsed', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Wrap>{collapsedTurn(TEXT)}</Wrap>);
+    const card = () => container.querySelector('[data-entry-id="e1"]') as HTMLElement;
+    const claim = card().querySelector('.debate-statement-collapsed-claim') as HTMLElement;
+    await user.click(within(claim).getAllByRole('button', { name: /merged design/i })[0]);
+    await clickInsideCard(user, () => expect(card().classList.contains('debate-statement-collapsed')).toBe(true));
+  });
+});
