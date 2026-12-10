@@ -37,6 +37,12 @@ BeforeAll {
            Reason = 'Get-AIDefaultTimeoutSec: picks a TIMEOUT default, not a key or a backend to call; inside Invoke-AIApi, which is out of scope for t/4087 (moves to the registry with t/3910 #36 / t/4078).' }
         @{ File = 'scripts/AIEnrich.psm1'; Fragment = "Resolve-AIApiKey -ExplicitKey `$ApiKey -Backend 'gemini' }"
            Reason = "Measure-PromptTokens calls Gemini's countTokens endpoint, so a GEMINI key is the correct pairing; Resolve-AIApiKey's guard refuses a foreign explicit key." }
+        @{ File = 'scripts/AITriad/Private/AIModelBackend.ps1'; Fragment = "'^ollama:[0-9a-f]{8}:'"
+           Reason = 't/1516: not a prefix guess. An overlay id names a host hash and is trusted only after Get-AIModelInfo found the name in the live list of that host; anything else stays unknown.' }
+        @{ File = 'scripts/AITriad/Private/AIModelValidation.ps1'; Fragment = "'^ollama:[0-9a-f]{8}:'"
+           Reason = 't/1516: same overlay-id check as Get-AIModelBackend; the id is accepted only when Get-AIModelInfo confirms it against the live list.' }
+        @{ File = 'scripts/AIEnrich.psm1'; Fragment = "'^ollama:([0-9a-f]{8}):(.+)$'"
+           Reason = 't/1516: Get-AIModelInfo, the overlay-id resolver. It looks the registry up first and returns a backend only when the name is in the live list of the host that the hash names; anything else stays unknown.' }
     )
 
     function Get-PrefixGuessHits {
