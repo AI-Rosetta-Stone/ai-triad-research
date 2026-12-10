@@ -28,15 +28,15 @@ function Invoke-ClaimEnrichUnits {
     Assert-ClaimModelPinned -Model $Model
     if (-not $Prefix) { $Prefix = $Pass }
     $calls = [System.Collections.Generic.List[object]]::new(); $ctx = @{ unit = '' }
-    $sha = ${function:Get-ClaimSha256Hex}; $runId = $Run.RunId
+    $sha = ${function:Get-ClaimSha256Hex}; $modelOf = ${function:Get-ClaimCallModel}; $runId = $Run.RunId
     $capturing = {
         param($Prompt, $SystemText, $SchemaObj)
         $r = $null; $status = 'ok'
-        try { $r = & $Caller $Prompt $SystemText $SchemaObj; return $r } catch { $status = 'error'; throw }
+        try { $r = & $Caller $Prompt $SystemText $SchemaObj; $null = & $modelOf $r $Model -Assert; return $r } catch { $status = 'error'; throw }
         finally {
             $u = if ($null -ne $r -and $r.PSObject.Properties['Usage']) { $r.Usage } else { $null }
             $g = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n] -and $null -ne $o.$n) { [long]$o.$n } else { 0L } }
-            $calls.Add([ordered]@{ call_id = ("$runId`:$Prefix`:{0}" -f ($calls.Count + 1)); purpose = $Pass; unit = $ctx.unit; model_requested = $Model; model_resolved = $Model
+            $calls.Add([ordered]@{ call_id = ("$runId`:$Prefix`:{0}" -f ($calls.Count + 1)); purpose = $Pass; unit = $ctx.unit; model_requested = $Model; model_resolved = (& $modelOf $r $Model).Served; model_reported = (& $modelOf $r $Model).Reported
                 prompt_sha256 = $PromptSha256; request_sha256 = (& $sha ([string]$Prompt)); response_text = $(if ($null -ne $r) { [string]$r.Text } else { $null })
                 usage = [ordered]@{ input = (& $g $u 'InputTokens'); visible_output = (& $g $u 'OutputTokens'); thoughts = (& $g $u 'ThoughtsTokens'); cached_input = (& $g $u 'CachedTokens') }; status = $status })
         }

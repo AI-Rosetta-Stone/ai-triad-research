@@ -77,6 +77,33 @@ Describe 'Invoke-ClaimDocumentRun' -Tag 'ingestion' {
         ($wins | Measure-Object -Property calls -Sum).Sum | Should -Be $calls.Count
         ([System.IO.File]::ReadAllText((Join-Path $run 'canonical.txt'))) | Should -BeExactly (script:M { param($p) (Get-ClaimSegmentStoreForDoc -DocId 'doc-a' -SourcesDir $p).canonical_text } @($script:Src))
     }
+    It 'each call record and each claim carries the model that ANSWERED (and the API-reported name), not a copy of the request (t/1787)' {
+        $led = & $script:NewLedger 1000
+        $inner = $script:Mock
+        $served = { param($Prompt, $System, $Schema) $r = & $inner $Prompt $System $Schema; $r | Add-Member -NotePropertyName ServedModel -NotePropertyValue 'gemini-3.5-flash-lite' -Force; $r | Add-Member -NotePropertyName ReportedModel -NotePropertyValue 'gemini-3.5-flash-lite-001' -Force; $r }.GetNewClosure()
+        $null = script:Run (& $script:MakeArgs $led @{ Caller = $served })
+        $run = Join-Path (Join-Path $script:Store 'doc-a') 'runs/20261206T120000Z-aaaaaa'
+        $calls = @([System.IO.File]::ReadAllLines((Join-Path $run 'calls.jsonl')) | ForEach-Object { $_ | ConvertFrom-Json })
+        $calls.Count | Should -BeGreaterThan 0
+        foreach ($c in $calls) { $c.model_requested | Should -Be 'gemini-3.5-flash-lite'; $c.model_resolved | Should -Be 'gemini-3.5-flash-lite'; $c.model_reported | Should -Be 'gemini-3.5-flash-lite-001' }
+    }
+    It 'a call served by another model than the pinned one fails the document run: the answer is never turned into claims, and the call log says who answered' {
+        $led = & $script:NewLedger 1000
+        $inner = $script:Mock
+        $wrong = { param($Prompt, $System, $Schema) $r = & $inner $Prompt $System $Schema; $r | Add-Member -NotePropertyName ServedModel -NotePropertyValue 'gemini-3.1-flash-lite' -Force; $r }.GetNewClosure()
+        $res = $null; $threw = $null
+        try { $res = script:Run (& $script:MakeArgs $led @{ Caller = $wrong }) } catch { $threw = $_.Exception.Message }
+        $run = Join-Path (Join-Path $script:Store 'doc-a') 'runs/20261206T120000Z-aaaaaa'
+        $outcome = if ($threw) { $threw } else { [string]($res | ConvertTo-Json -Depth 6 -Compress) }
+        $outcome | Should -Match "gemini-3.1-flash-lite"
+        $cur = Join-Path (Join-Path $script:Store 'doc-a') 'current.json'
+        Test-Path $cur | Should -BeFalse -Because 'a run whose call came from another model is not made current'
+        if (Test-Path (Join-Path $run 'claims.jsonl')) { @([System.IO.File]::ReadAllLines((Join-Path $run 'claims.jsonl')) | Where-Object { $_.Trim() }).Count | Should -Be 0 }
+        if (Test-Path (Join-Path $run 'calls.jsonl')) {
+            $calls = @([System.IO.File]::ReadAllLines((Join-Path $run 'calls.jsonl')) | ForEach-Object { $_ | ConvertFrom-Json })
+            $calls[0].status | Should -Be 'error'; $calls[0].model_resolved | Should -Be 'gemini-3.1-flash-lite'; $calls[0].model_requested | Should -Be 'gemini-3.5-flash-lite'
+        }
+    }
     It 'an image data URI in the snapshot reaches neither canonical.txt nor claims.jsonl (the segment store strips it; the raw hash still covers the bytes)' {
         $snap = Join-Path (Join-Path $script:Src 'doc-a') 'snapshot.md'
         $raw = [System.IO.File]::ReadAllText($snap) + "`n`n![chart](data:image/png;base64,$('QUJD' * 400))`n`nParagraph 9 explains one distinct point about the policy and its effects on firms.`n"

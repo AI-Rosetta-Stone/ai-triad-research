@@ -60,11 +60,11 @@ function Invoke-ClaimDocumentRun {
     #    refuses is never sent and never recorded.
     $calls = [System.Collections.Generic.List[object]]::new()
     $ctx = @{ window = ''; purpose = 'extract' }
-    $sha = ${function:Get-ClaimSha256Hex}; $repairJson = $script:ClaimRepairSchema | ConvertTo-Json -Depth 8 -Compress
+    $sha = ${function:Get-ClaimSha256Hex}; $modelOf = ${function:Get-ClaimCallModel}; $repairJson = $script:ClaimRepairSchema | ConvertTo-Json -Depth 8 -Compress
     $capturing = {
         param($Prompt, $System, $Schema)
         $sw = [System.Diagnostics.Stopwatch]::StartNew(); $status = 'ok'; $r = $null
-        try { $r = & $Caller $Prompt $System $Schema; return $r }
+        try { $r = & $Caller $Prompt $System $Schema; $null = & $modelOf $r $Model -Assert; return $r }
         catch { $status = 'error'; throw }
         finally {
             $sw.Stop()
@@ -72,9 +72,10 @@ function Invoke-ClaimDocumentRun {
             $u = if ($null -ne $r -and $r.PSObject.Properties['Usage']) { $r.Usage } else { $null }
             $g = { param($o, $n) if ($null -ne $o -and $o.PSObject.Properties[$n] -and $null -ne $o.$n) { [long]$o.$n } else { 0L } }
             $in = & $g $u 'InputTokens'; $outTok = & $g $u 'OutputTokens'; $th = & $g $u 'ThoughtsTokens'; $ca = & $g $u 'CachedTokens'
+            $mm = & $modelOf $r $Model
             $purpose = if (($Schema | ConvertTo-Json -Depth 8 -Compress) -eq $repairJson) { 'repair' } else { $ctx.purpose }
             $calls.Add([ordered]@{ call_id = ("$RunId`:c{0}" -f ($calls.Count + 1)); purpose = $purpose; window_id = $ctx.window; claim_id = $null
-                model_requested = $Model; model_resolved = $Model; prompt_sha256 = (& $sha ([string]$Prompt + "`n" + [string]$System)); request_sha256 = (& $sha ([string]$Prompt))
+                model_requested = $Model; model_resolved = $mm.Served; model_reported = $mm.Reported; prompt_sha256 = (& $sha ([string]$Prompt + "`n" + [string]$System)); request_sha256 = (& $sha ([string]$Prompt))
                 response_text = $(if ($null -ne $r) { [string]$r.Text } else { $null }); usage = [ordered]@{ input = $in; visible_output = $outTok; thoughts = $th; cached_input = $ca }
                 seconds = [Math]::Round($sw.Elapsed.TotalSeconds, 3); status = $status; normalised_id_count = 0 })
         }
@@ -142,7 +143,7 @@ function Invoke-ClaimDocumentRun {
     $prov = @{ run_id = $RunId; prompt_name = $prompt.Name; prompt_sha256 = $prompt.Sha256; model_requested = $Model; model_resolved = $Model; runner_commit = $RunnerCommit; taxonomy_version = $TaxonomyVersion }
     $records = [System.Collections.Generic.List[object]]::new()
     foreach ($c in $rawClaims) {
-        $pv = $prov.Clone(); if ($c.PSObject.Properties['call_id']) { $pv['call_id'] = $c.call_id }
+        $pv = $prov.Clone(); if ($c.PSObject.Properties['call_id']) { $pv['call_id'] = $c.call_id; $cc = $calls | Where-Object { $_.call_id -ceq $c.call_id } | Select-Object -First 1; if ($cc) { $pv['model_resolved'] = $cc.model_resolved } }
         $records.Add((ConvertTo-ClaimRecordV2 -Claim $c -DocId $DocId -Segments @($store.segments) -Provenance $pv))
     }
     $ids = New-ClaimRecordsV2 -Records @($records) -DocId $DocId
