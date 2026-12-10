@@ -32,3 +32,13 @@ describe('useHowModel: a failed registry import', () => {
     expect(result.current.ready).toBe(true);
   });
 });
+
+describe('useHowModel: ?entry= after a failed registry load (TL review of #6622)', () => {
+  it('is not erased while the list could not be loaded', async () => {
+    const normaliseEntry = vi.fn();
+    const { result } = renderHook(() => useHowModel(debate, 'how', { item: 'transcript', at: null, entry: 'S7' }, vi.fn(), vi.fn(), { normaliseEntry }));
+    await waitFor(() => expect(result.current.registryFailed).toBe(true));
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(normaliseEntry).not.toHaveBeenCalled();
+  });
+});

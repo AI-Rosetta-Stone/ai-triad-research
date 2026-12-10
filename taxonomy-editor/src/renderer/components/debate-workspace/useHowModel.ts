@@ -61,8 +61,9 @@ export function useHowModel(
   // t/1850: an entry opens only on the Transcript item and only when the debate has it; anything else is dropped with a replace once the list is ready.
   const entryId = ready && item === 'transcript' && how.entry && debate?.transcript.some(e => e.id === how.entry) ? how.entry : null;
   useEffect(() => {
-    if (view === 'how' && ready && how.entry && !entryId) entryApi?.normaliseEntry();
-  }, [view, ready, how.entry, entryId, entryApi]);
+    // Gated on the registry like normaliseHow: after a failed load the list is unknown, so an entry cannot be judged and ?entry= must survive (Retry then resolves it).
+    if (view === 'how' && registry && ready && how.entry && !entryId) entryApi?.normaliseEntry();
+  }, [view, registry, ready, how.entry, entryId, entryApi]);
   const label = entryId && debate ? entryLabel(debate, entryId) : null;
   const model = useMemo(() => (debate ? { entries, current: item, onOpen: (id: string) => open(id), entryLabel: label } : null), [debate, entries, item, open, label]);
   return { model, item, at: item === THEORY_ID ? how.at : null, open, ready, registryFailed, retryRegistry, entryId, tab: entryId ? how.tab ?? null : null };
