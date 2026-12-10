@@ -201,7 +201,7 @@ export interface Entity {
    *  and Get-EntityReport's tombstone-status section flags a record written before the invariant. */
   merged_into?: string;
   /** Why a `rejected` record was rejected (t/1776, TL ruling t/1775): free text, at most REJECTED_REASON_MAX characters.
-   *  INVARIANT: present (non-blank) if and only if `status === 'rejected'`; see `rejectionIssues` (entityStatus.ts). */
+   *  INVARIANT: present (non-blank) if and only if `status === 'rejected'`; see `entityStatusIssues` (entityStatus.ts). */
   rejected_reason?: string;
   /** The day the record was rejected, 'YYYY-MM-DD'. Present if and only if `status === 'rejected'`. */
   rejected_at?: string;

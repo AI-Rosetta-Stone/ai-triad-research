@@ -9,9 +9,13 @@ import { entityStatusIssues, ENTITY_STATUSES, isIsoDay, REJECTED_REASON_MAX } fr
 import { buildAliasMatchers } from './aliasScan.js';
 import { rankSimilarEntities } from './rankSimilarEntities.js';
 import { entityToItem } from '../linkTargets/items.js';
-import { resolveLinkCard } from '../debate/glossaryLinks.js';
+import { checkGlossaryLinksExist, resolveLinkCard } from '../debate/glossaryLinks.js';
 import type { Entity } from './types.js';
 
+const FIELD_OF: Record<string, string[]> = {
+  status_unknown: ['status'], rejected_reason_missing: ['rejected_reason'], rejected_reason_too_long: ['rejected_reason'],
+  rejected_at_invalid: ['rejected_at'], rejected_has_merged_into: ['merged_into'], rejected_fields_on_other_status: ['rejected_reason', 'rejected_at'],
+};
 interface Case { name: string; entity: unknown; expectedCodes: string[] }
 const vectors = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'entity-status-cases.json'), 'utf-8')) as { cases: Case[] };
 
@@ -20,6 +24,7 @@ describe('entityStatusIssues: shared vectors (t/1776)', () => {
   it.each(vectors.cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
     const issues = entityStatusIssues(c.entity);
     expect(issues.map((i) => i.code)).toEqual(c.expectedCodes);
+    for (const i of issues) expect(FIELD_OF[i.code], `${c.name}: ${i.code}`).toContain(i.field); // the field an issue names is part of the contract (the editor puts the message next to it)
     for (const i of issues) expect(i.message.length).toBeGreaterThan(0);
   });
 
@@ -53,9 +58,19 @@ describe('a rejected entity is not live in the lib readers (t/1776)', () => {
     expect(buildAliasMatchers([{ ...rejected, status: 'approved' }])).toHaveLength(2);
   });
 
-  it('a glossary link item and a link card are not made for it', () => {
+  it('a glossary link item is not made for it', () => {
     expect(entityToItem(rejected as never)).toBeUndefined();
-    expect(resolveLinkCard({ kind: 'entity', id: 'ent-900' }, rejected as never).found).toBe(false);
+    expect(entityToItem({ ...rejected, status: 'approved' } as never)).toBeDefined();
+  });
+
+  it('a link card and the write-time existence check do not resolve it, while the approved twin does (Quality p/40#170)', () => {
+    const link = { kind: 'entity', id: 'ent-900' } as const;
+    const registries = (rec: object) => ({ entity: () => rec });
+    expect(resolveLinkCard(link, registries({ ...rejected, status: 'approved' }) as never).found).toBe(true); // the control: this setup can resolve
+    expect(resolveLinkCard(link, registries(rejected) as never).found).toBe(false);
+    const glossary = { schema_version: 1, debate_id: 'd', entries: [{ id: 'g1', term: 'Generic Term', definition: 'x', kind: 'entity', link }] };
+    expect(checkGlossaryLinksExist(glossary as never, registries({ ...rejected, status: 'approved' }) as never)).toHaveLength(0);
+    expect(checkGlossaryLinksExist(glossary as never, registries(rejected) as never)).toHaveLength(1);
   });
 
   it('similar-entity ranking skips it, even when the name matches exactly', () => {
