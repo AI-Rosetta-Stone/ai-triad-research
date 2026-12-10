@@ -32,7 +32,7 @@ One primary action, chosen by the data. Both are ordinary buttons (`--btn-second
 
 **As built (#6493, accepted):** there is no separate `View snapshot` button; picking a fact already opens the snapshot pane. The card shows only the one primary action.
 
-Never both `Open document` and `Search for it`. The `javascript:` and other schemes are refused (the button falls to the no-URL state). A failure to open (blocked pop-up or shell error) shows an inline error line in the card (as built, accepted: not a toast) with the same wording: `Could not open the link. Copy it: {url}` for the URL case, `Could not open the search.` for the search case.
+Never both `Open document` and `Search for it`. The `javascript:` and other schemes are refused (the button falls to the no-URL state). There is **no open-failure message** (as built, TL ruling t/1746#4): the card calls the existing external-open and the bridge resolves whether or not the tab opened, so there is no failure to show. The only inline error line is `Details could not be loaded.` for a failed source fetch (§4).
 
 ## 4. States
 
