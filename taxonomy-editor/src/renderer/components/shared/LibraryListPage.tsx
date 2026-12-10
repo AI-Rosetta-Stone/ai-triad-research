@@ -24,6 +24,7 @@ import type {
 } from './LibraryListPage.types';
 import { SubmitToCommunityProvider, SubmitToCommunityControl, useSubmitToCommunityActive } from './LibrarySubmitToCommunity'; // t/1741
 import { newestFirst } from './libraryDefaultOrder'; // t/1741
+import { actionsColumnWidth, useCompactActions } from './libraryCompactActions'; // t/1764
 import './LibraryListPage.css';
 
 // t/1761: the actions column is at least the spec's 150px and grows to its widest row's buttons (open-in-window, Export, 'Submit to Community', admin
@@ -438,8 +439,10 @@ function ActionsCellButtons<TMy extends { id: string }, TCommunity extends { id:
 // ── Actions cell (shared, non-negotiable per t/3703 ruling) ──
 
 function ActionsCell<TMy extends { id: string }, TCommunity extends { id: string }>({
-  row, variant, config, toast, editModeActive, isAdmin,
+  row, variant, config, toast, editModeActive, isAdmin, compact,
 }: {
+  /** t/1764: below ~1100px of content width the three buttons collapse into the same ... menu the phone list uses (admin row actions stay beside it). */
+  compact: boolean;
   row: TMy | TCommunity;
   variant: LibraryVariant;
   config: LibraryListPageProps<TMy, TCommunity>['config'];
@@ -454,6 +457,14 @@ function ActionsCell<TMy extends { id: string }, TCommunity extends { id: string
     return rowActions.length > 0 ? <RowEditActions actions={rowActions} /> : null;
   }
 
+  if (compact) {
+    return (
+      <div className="lib-actions-compact">
+        <PhoneActionsMenu row={row} listView={variant} config={config} editModeActive={false} showToast={toast} />
+        {isAdmin && <AdminRowActions row={row} variant={variant} config={config} toast={toast} />}
+      </div>
+    );
+  }
   return <ActionsCellButtons row={row} variant={variant} config={config} toast={toast} menuOpen={menuOpen} setMenuOpen={setMenuOpen} isAdmin={isAdmin} />;
 }
 
@@ -661,8 +672,9 @@ function GridHeaderRow<TMy extends { id: string }, TCommunity extends { id: stri
 // ── Body row (extracted to keep the shell's complexity down) ──
 
 function BodyRow<TMy extends { id: string }, TCommunity extends { id: string }>({
-  row, listView, config, selection, openRow, showToast, isAdmin,
+  row, listView, config, selection, openRow, showToast, isAdmin, compactActions,
 }: {
+  compactActions: boolean; // t/1764
   row: TMy | TCommunity;
   listView: LibraryVariant;
   config: LibraryListPageProps<TMy, TCommunity>['config'];
@@ -723,7 +735,7 @@ function BodyRow<TMy extends { id: string }, TCommunity extends { id: string }>(
         </div>
       ))}
       <div className="lib-cell lib-actions-cell" role="cell">
-        <ActionsCell row={row} variant={listView} config={config} toast={showToast} editModeActive={editModeActive} isAdmin={isAdmin} />
+        <ActionsCell row={row} variant={listView} config={config} toast={showToast} editModeActive={editModeActive} isAdmin={isAdmin} compact={compactActions} />
       </div>
     </div>
   );
@@ -1067,6 +1079,8 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
   // t/4571: exactly one layout is in the DOM — rendering both and hiding one with CSS doubled
   // every row (duplicate text and controls for tests and assistive tech).
   const isPhone = useIsPhoneLayout();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const compactActions = useCompactActions(rootRef); // t/1764
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // t/4689: remember the tab across this page's unmount/remount (rail tab switch, or the
@@ -1156,7 +1170,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
     selecting ? CHECKBOX_COL_WIDTH : null,
     titleColumnWidth(columnWidths.title),
     ...config.columns.map(c => resolvedColWidth(columnWidths[c.key], c.width)),
-    ACTIONS_COL_WIDTH,
+    actionsColumnWidth(compactActions, ACTIONS_COL_WIDTH),
   ].filter(Boolean).join(' ');
 
   const openRow = listView === 'my' ? onOpenMy : onOpenCommunity;
@@ -1172,7 +1186,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
       onSubmit={(r) => config.onShare(r)}
       toast={showToast}
     >
-    <div className="library-list-page" data-action-visibility={actionVisibility}>
+    <div className="library-list-page" data-action-visibility={actionVisibility} ref={rootRef}>
       <HeaderRow1 config={config} editModeActive={editModeActive} canShowEdit={canShowEdit} editActions={editActions} />
 
       {intro}
@@ -1221,7 +1235,7 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
           <EmptyStateRow loading={loading} hasSortedRows={sortedRows.length > 0} hasRows={rows.length > 0} hasQuery={!!q} query={searchQuery} emptyLabel={emptyLabel} />
 
           {sortedRows.map(row => (
-            <BodyRow key={row.id} row={row} listView={listView} config={config} selection={selection} openRow={openRow} showToast={showToast} isAdmin={isAdmin} />
+            <BodyRow key={row.id} row={row} listView={listView} config={config} selection={selection} openRow={openRow} showToast={showToast} isAdmin={isAdmin} compactActions={compactActions} />
           ))}
         </div>
       </div>
