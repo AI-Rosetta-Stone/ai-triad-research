@@ -147,6 +147,53 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         (Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/doc_analysis.calls.abc123.jsonl')) | Should -BeLike '*perspective_stance":"x"*'
         $r.FileSha256['claims/v2/doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl'] | Should -Be ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData([System.IO.File]::ReadAllBytes((Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/doc_analysis.abc123.jsonl')))).Replace('-', '').ToLower())
     }
+    It 'a copy that no longer matches its source is caught before current.json: the publish throws, current.json stays, nothing is archived (t/1475 slice 2: hash verification and flush order)' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r1'
+        $d = Join-Path $script:Data 'claims/v2/doc-a'
+        $global:PcrsTarget = Join-Path $d 'runs/r2/claims.jsonl'; $global:PcrsCalls = 0
+        # corrupt the first copied file once the NEXT file's directory is being made (nothing runs between a write and the flush otherwise)
+        Mock New-Item -ModuleName AITriad {
+            $global:PcrsCalls++
+            $r = Microsoft.PowerShell.Management\New-Item @PesterBoundParameters
+            if ($global:PcrsCalls -eq 2 -and (Test-Path -LiteralPath $global:PcrsTarget)) { [System.IO.File]::WriteAllText($global:PcrsTarget, 'CORRUPT') }
+            $r
+        }
+        { script:Run @{ Apply = $true } } | Should -Throw '*does not match its source*'
+        (Get-Content -Raw (Join-Path $d 'current.json') | ConvertFrom-Json).run_id | Should -Be 'r1' -Because 'the corrupt copy is found before current.json is written'
+        Test-Path (Join-Path $d 'runs/r1/claims.jsonl') | Should -BeTrue -Because 'the replaced run is archived only after current.json'
+        Test-Path (Join-Path $script:Arch 'doc-a') | Should -BeFalse
+    }
+    It 'only the files this run wrote are verified: an unchanged destination file is never re-read as a copy, and the next document is verified on its own' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc $script:Store 'doc-b' 'r1'
+        $null = script:Run @{ Apply = $true }
+        # a second publish with doc-a unchanged and doc-b changed: doc-a contributes no targets, doc-b's new file is the only one copied and verified
+        script:Put (Join-Path $script:Store 'doc-b/runs/r1/claims.jsonl') ('{"claim_id":"doc-b@a#0","changed":true}' + "`n")
+        $r = script:Run @{ Apply = $true }
+        @($r.Targets) | Should -Be @('claims/v2/doc-b/runs/r1/claims.jsonl')
+        [System.IO.File]::ReadAllBytes((Join-Path $script:Data 'claims/v2/doc-b/runs/r1/claims.jsonl')) | Should -Be ([System.IO.File]::ReadAllBytes((Join-Path $script:Store 'doc-b/runs/r1/claims.jsonl')))
+    }
+    It 'a dry run keeps a stale file of a same-named run: it is listed as a removal and not deleted' {
+        script:Doc $script:Store 'doc-a' 'r2'
+        script:Doc (Join-Path $script:Data 'claims/v2') 'doc-a' 'r2'
+        script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/stale.txt') 'old'
+        $r = script:Run
+        @($r.Removals) | Should -Be @('claims/v2/doc-a/runs/r2/stale.txt')
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/stale.txt') | Should -BeTrue
+    }
+    It 'a store folder with no current.json is skipped with a reason and a warning, and the other documents still publish' {
+        script:Doc $script:Store 'doc-ok' 'r1'
+        script:Put (Join-Path $script:Store 'doc-nocur/runs/r1/manifest.json') '{"checks":{"passed":true}}'
+        $w = $null
+        $r = Publish-ClaimRunStore -StoreRoot $script:Store -DataRoot $script:Data -ArchiveRoot $script:Arch -Apply -WarningVariable w -WarningAction SilentlyContinue
+        @($r.Documents) | Should -Be @('doc-ok')
+        @($r.Skipped).Count | Should -Be 1
+        $r.Skipped[0].doc | Should -Be 'doc-nocur'
+        $r.Skipped[0].reason | Should -BeLike '*no current.json*'
+        @($w | Where-Object { $_.Message -like '*doc-nocur*no current.json*' }).Count | Should -Be 1
+        Test-Path (Join-Path $script:Data 'claims/v2/doc-nocur') | Should -BeFalse
+    }
     It 'a freeze record needs a ticket as well as a go ref' {
         script:Doc $script:Store 'doc-a' 'r2'
         { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = ''; Go = 't/9#2' } } | Should -Throw '*-Ticket*'

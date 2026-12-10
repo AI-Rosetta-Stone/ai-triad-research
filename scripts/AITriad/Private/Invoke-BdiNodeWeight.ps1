@@ -1,4 +1,4 @@
-﻿# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 # Licensed under the MIT License. See LICENSE file in the project root.
 
 function Add-BdiWeightToNode {
@@ -14,15 +14,32 @@ function Add-BdiWeightToNode {
         [Parameter(Mandatory)][string]$Field,
         [Parameter(Mandatory)]$Value,
         [Parameter(Mandatory)][string]$Reason,
-        [Parameter(Mandatory)][string]$Today
+        [Parameter(Mandatory)][string]$Today,
+        # t/1719 -Append: change ONLY when the value differs; keep the existing <Field>_history and append one entry (delta = new - old);
+        # at most one change_history entry, stamped -At. Returns $true when the node changed. Without -Append the legacy full rewrite runs (and returns $true).
+        [switch]$Append,
+        [string]$At
     )
 
     $HistoryField = "${Field}_history"
+    if ($Append) {
+        $hasOld = $Node.PSObject.Properties[$Field] -and $null -ne $Node.$Field
+        if ($hasOld -and [double]$Node.$Field -eq [double]$Value) { return $false }
+        $old = if ($hasOld) { [double]$Node.$Field } else { $null }
+        $entry = [ordered]@{ date = $Today; value = $Value; delta = $(if ($null -ne $old) { [Math]::Round([double]$Value - $old, 10) } else { 0 }); reason = $Reason }
+        # @(if ...) keeps a one-entry history an ARRAY (an if-expression's output is enumerated and a single entry would arrive as a bare object, t/1348)
+        $hist = @(if ($Node.PSObject.Properties[$HistoryField] -and $Node.$HistoryField) { @($Node.$HistoryField) + @($entry) } else { $entry })
+        $Node | Add-Member -NotePropertyName $Field -NotePropertyValue $Value -Force
+        $Node | Add-Member -NotePropertyName $HistoryField -NotePropertyValue $hist -Force
+        Add-ChangeHistoryEntry -Node $Node -Action 'modified' -Fields @($Field, $HistoryField) -At $At
+        return $true
+    }
     $Node | Add-Member -NotePropertyName $Field -NotePropertyValue $Value -Force
     $Node | Add-Member -NotePropertyName $HistoryField -NotePropertyValue @(
         [ordered]@{ date = $Today; value = $Value; delta = 0; reason = $Reason }
     ) -Force
     Add-ChangeHistoryEntry -Node $Node -Action 'modified' -Fields @($Field, $HistoryField)
+    return $true
 }
 
 function Invoke-BdiNodeWeight {
@@ -40,7 +57,11 @@ function Invoke-BdiNodeWeight {
         [Parameter(Mandatory)][AllowNull()]$Node,
         [Parameter(Mandatory)][hashtable]$Context,
         [Parameter(Mandatory)][string]$Today,
-        [switch]$DryRun
+        [switch]$DryRun,
+        # t/1719: only these fields ('confidence', 'priority', 'operationality'); $null = all (legacy). -Append: see Add-BdiWeightToNode.
+        [string[]]$FieldFilter,
+        [switch]$Append,
+        [string]$At
     )
 
     if (-not $Node -or -not $Node.PSObject.Properties['id']) { return $null }
@@ -63,8 +84,17 @@ function Invoke-BdiNodeWeight {
         return $null
     }
 
+    if ($FieldFilter -and $Field -notin $FieldFilter) { return $null }
+    if ($Append) {
+        # counts the nodes whose value CHANGED; a dry run counts the ones that would
+        $hasOld = $Node.PSObject.Properties[$Field] -and $null -ne $Node.$Field
+        $same = $hasOld -and ([double]$Node.$Field -eq [double]$Value)
+        if ($same) { return $null }
+        if (-not $DryRun) { $null = Add-BdiWeightToNode -Node $Node -Field $Field -Value $Value -Reason $Reason -Today $Today -Append -At $At }
+        return $Kind
+    }
     if (-not $DryRun) {
-        Add-BdiWeightToNode -Node $Node -Field $Field -Value $Value -Reason $Reason -Today $Today
+        $null = Add-BdiWeightToNode -Node $Node -Field $Field -Value $Value -Reason $Reason -Today $Today
     }
     return $Kind
 }

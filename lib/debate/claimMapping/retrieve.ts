@@ -52,11 +52,19 @@ export interface Retrieved {
   rrf: number;
   /** 1-based rank after collapse. */
   rank: number;
+  /** 1-based rank in the dense list before fusion, or null when the dense list did not return it. */
+  denseRank: number | null;
+  /** 1-based rank in the BM25 list before fusion, or null when BM25 did not return it. */
+  bm25Rank: number | null;
 }
 
 export const DEFAULT_TOP_K = 20;
 export const DEFAULT_DUPLICATE_SIMILARITY = 0.88;
-export const DEFAULT_PER_LIST_K = 100;
+/**
+ * Candidates taken from EACH ranker before fusion (TL ruling on t/1272, p/32#498): about 10 from the dense list and 10 from BM25, deduplicated,
+ * so up to 20 reach the relation call and neither ranker can crowd the other out. Overlap and the near-duplicate collapse can leave fewer.
+ */
+export const DEFAULT_PER_LIST_K = 10;
 export const DEFAULT_RRF_K = 60;
 
 /** The text the node is searched with: its label and its definition. */
@@ -65,14 +73,33 @@ export function nodeQueryText(node: NodeQuery): string {
 }
 
 /** Reciprocal-rank fusion of ranked lists: sum of 1 / (k + rank), rank 1-based. Ties break by claim id so the order is stable. */
-export function fuseRanks(lists: readonly (readonly ClaimHitLike[])[], rrfK: number = DEFAULT_RRF_K): { claimId: string; rrf: number }[] {
-  const score = new Map<string, number>();
-  for (const list of lists) {
-    list.forEach((hit, i) => score.set(hit.claimId, (score.get(hit.claimId) ?? 0) + 1 / (rrfK + i + 1)));
-  }
-  return [...score.entries()]
-    .map(([claimId, rrf]) => ({ claimId, rrf }))
+export function fuseRanks(lists: readonly (readonly ClaimHitLike[])[], rrfK: number = DEFAULT_RRF_K): { claimId: string; rrf: number; ranks: (number | null)[] }[] {
+  const fused = new Map<string, { rrf: number; ranks: (number | null)[] }>();
+  lists.forEach((list, l) => {
+    list.forEach((hit, i) => {
+      const entry = fused.get(hit.claimId) ?? { rrf: 0, ranks: lists.map(() => null) };
+      entry.rrf += 1 / (rrfK + i + 1);
+      entry.ranks[l] = i + 1; // 1-based rank in this list
+      fused.set(hit.claimId, entry);
+    });
+  });
+  return [...fused.entries()]
+    .map(([claimId, e]) => ({ claimId, rrf: e.rrf, ranks: e.ranks }))
     .sort((a, b) => b.rrf - a.rrf || (a.claimId < b.claimId ? -1 : a.claimId > b.claimId ? 1 : 0));
+}
+
+export type RankBucket = '1-5' | '6-10' | '11+';
+export type RetrievalSource = 'both' | 'dense_only' | 'bm25_only';
+
+/** Which part of the candidate list a claim sits in (t/1272#9, TL p/32#496: is the judge's pick coming from ranks 6-10?). */
+export function rankBucket(rank: number): RankBucket {
+  return rank <= 5 ? '1-5' : rank <= 10 ? '6-10' : '11+';
+}
+
+/** Which ranker found the claim: both, only the dense list, or only BM25 (CL: the union holds more than either alone). */
+export function retrievalSource(r: Pick<Retrieved, 'denseRank' | 'bm25Rank'>): RetrievalSource {
+  if (r.denseRank !== null && r.bm25Rank !== null) return 'both';
+  return r.denseRank !== null ? 'dense_only' : 'bm25_only';
 }
 
 /**
@@ -98,7 +125,7 @@ export function retrieveForNode(
     if (!claim) continue;
     const isDuplicate = kept.some(k => k.docId === claim.docId && (index.similarity(k.claimId, f.claimId) ?? 0) >= dup);
     if (isDuplicate) continue;
-    kept.push({ claimId: f.claimId, docId: claim.docId, rrf: f.rrf, rank: kept.length + 1 });
+    kept.push({ claimId: f.claimId, docId: claim.docId, rrf: f.rrf, rank: kept.length + 1, denseRank: f.ranks[0], bm25Rank: f.ranks[1] });
   }
   return kept;
 }
