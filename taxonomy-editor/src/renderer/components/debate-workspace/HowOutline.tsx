@@ -21,7 +21,7 @@ export function HowOutlineList({ model, onPicked }: { model: HowOutlineModel; on
         ? <li key={e.key} className="transcript-outline-item transcript-outline-how-heading">{e.label}</li>
         : (
           <li key={e.key} className={`transcript-outline-item ${e.group ? 'transcript-outline-how-item' : 'transcript-outline-how-theory'}`}>
-            <button type="button" className="transcript-outline-link" aria-current={e.id === model.current ? 'location' : undefined}
+            <button type="button" className="transcript-outline-link" title={e.label} aria-current={e.id === model.current ? 'location' : undefined}
               onClick={() => { model.onOpen(e.id); onPicked?.(); }}>{e.label}</button>
           </li>
         ))}

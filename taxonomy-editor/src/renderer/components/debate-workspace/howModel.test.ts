@@ -14,7 +14,10 @@ vi.mock('@bridge', () => ({
 }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
-import { howEntries, resolveHow, THEORY_ID } from './howModel';
+import { howEntries as entriesOf, resolveHow, THEORY_ID } from './howModel';
+import { visibleDiagnosticsSections } from '../debate-diagnostics/diagnosticsRegistry';
+
+const howEntries = (d: DebateSession, hosted: boolean) => entriesOf(visibleDiagnosticsSections(d, { hosted }));
 
 const debate = {
   id: 'd', title: 'T', topic: { original: 'q', refined: null, final: 'q' }, transcript: [{ id: 'S1', type: 'statement', speaker: 'accelerationist', content: 'x', taxonomy_refs: [] }], context_summaries: [],

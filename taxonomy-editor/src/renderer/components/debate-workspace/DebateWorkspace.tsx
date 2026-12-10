@@ -1184,7 +1184,9 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           <>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
             <Suspense fallback={<p className="how-loading" role="status">Loading…</p>}>
-              <HowDetails debate={activeDebate} item={howView.item} at={howView.at} onOpen={howView.open} onSelectEntry={id => landOnStatement(activeDebate.id, id)} />
+              {howView.ready
+                ? <HowDetails debate={activeDebate} item={howView.item} at={howView.at} onOpen={howView.open} onSelectEntry={id => landOnStatement(activeDebate.id, id)} />
+                : <p className="how-loading" role="status">Loading…</p>}
             </Suspense>
           </>
         ) : view === 'terms' ? (
