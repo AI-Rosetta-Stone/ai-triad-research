@@ -3,7 +3,7 @@
    Defined tokens only. */
 
 .glossary-dialog {
-  width: 560px;
+  width: 760px; /* t/1818 (PI request): wider, so a definition reads without scrolling */
   max-width: calc(100vw - 2rem);
   max-height: calc(100vh - 2rem);
   overflow: hidden;
