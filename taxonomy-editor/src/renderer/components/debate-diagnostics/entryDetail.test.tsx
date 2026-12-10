@@ -115,6 +115,18 @@ describe('EntryDetail in a plain div host', () => {
     }
   });
 
+  it('hosted, an entry whose Overview has no data does not fall back onto a hidden Engine tab (the pick runs on the filtered tabs)', async () => {
+    const d = rich();
+    // extracted_claims present: no pipeline-error detail, so Overview is empty and the fallback must choose among the visible tabs
+    (d.diagnostics!.entries.e1 as unknown as Record<string, unknown>).extracted_claims = { accepted: [], rejected: [] };
+    (d.transcript[0] as { metadata?: unknown }).metadata = { moderator_trace: { selected: 'accelerationist', selection_prompt: 'MODSECRET prompt' } };
+    const onTab = vi.fn();
+    const { container } = await mount(<EntryDetail debate={d} entryId="e1" host="workspace" hosted initialTab="brief" onTabChange={onTab} />);
+    for (const secret of ['BRIEF PROMPT', 'PLAN PROMPT', 'DRAFT PROMPT', 'MODSECRET']) expect(container.textContent).not.toContain(secret);
+    const active = [...container.querySelectorAll<HTMLElement>('.edr-tab-bar > button')].find(b => b.style.zIndex === '2');
+    expect(active?.textContent).toMatch(/^(Claims|Taxonomy Refs)/);
+  });
+
   it('desktop: the same entry still shows the proxied moderator trace (the hosted rule is not global)', async () => {
     const { container } = await mount(<EntryDetail debate={systemWithTrace()} entryId="s1" host="workspace" hosted={false} />);
     expect(container.textContent).toContain('Moderator Deliberation');
