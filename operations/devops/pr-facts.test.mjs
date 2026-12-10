@@ -476,3 +476,11 @@ test('t/1836: an escaped quote inside a quoted value does not end it (Lead p/233
     assert.ok(!w.includes('SECRETTAIL') && !w.includes('cd'), w);
   }
 });
+
+test('t/1836: a quoted value after a scheme word, and an unterminated single quote, are redacted whole (Quality p/262#114)', () => {
+  const q = String.fromCharCode(34);
+  for (const text of ['Authorization: Bearer ' + q + 'abc 123SECRET' + q, "Authorization: Bearer 'abc 123SECRET'", "token: 'abc 123SECRET", 'token: ' + q + 'abc 123SECRET']) {
+    const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: text + '\nHTTP 401\n', status: 1 }));
+    assert.ok(!w.includes('123SECRET') && !w.includes('abc'), text + ' -> ' + w);
+  }
+});
