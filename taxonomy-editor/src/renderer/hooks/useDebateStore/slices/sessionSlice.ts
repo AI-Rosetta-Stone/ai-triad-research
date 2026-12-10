@@ -19,6 +19,7 @@ import type {
 import { POVER_INFO, AI_POVERS, POV_KEYS, normalizeActivePovers, migrateSpeakerId } from '../../../types/debate';
 import { api, setActiveDebateId, isElectronMode } from '@bridge';
 import { persistRename } from '../shared/renameSave';
+import { runInteractiveTitleDraft } from '../shared/debateTitleRun';
 import { anonRefusalOf, anonRefusalLine, isRetryableFailureOf, RETRYABLE_FAILURE_LINE, ANON_SAVE_FAILED_LINE } from '../../../bridge/anonLimit';
 import { isCircuitOpenError, getCircuitCooldownMs } from '../../../bridge/resilience';
 import { buildDebateDelta } from './buildDebateDelta';
@@ -726,6 +727,8 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     getGlobalRecorder()?.setEventContext({ debate_id: id, run_id: runId });
     getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'Debate created', data: { topic: title, povers, protocol: protocolId, model: effectiveModel } });
     getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: 'setup', topic: title, povers, protocol: protocolId, model: effectiveModel, audience: session.audience, source_type: sourceType, source_ref: sourceRef } });
+    // t/1856: a document or URL debate gets a readable title and description, drafted once now and never again; never awaited, never fails creation.
+    if (sourceType === 'document' || sourceType === 'url') void runInteractiveTitleDraft(get, set, effectiveModel, title);
     return id;
   },
 
