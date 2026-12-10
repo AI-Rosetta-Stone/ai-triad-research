@@ -125,6 +125,10 @@
 .nav-locbar-has-sub .nav-locbar-link,
 .nav-locbar-has-sub .nav-locbar-text {
   max-width: none;
+  /* text-overflow only applies to a block container: on the inline-flex the crumbs use elsewhere a capped crumb was cut off hard, with no ellipsis */
+  display: block;
+  line-height: 1.5rem;
+  white-space: nowrap;
 }
 .nav-locbar-has-sub .nav-locbar-capped > .nav-locbar-link,
 .nav-locbar-has-sub .nav-locbar-capped > .nav-locbar-text {
