@@ -44,6 +44,22 @@ Describe 'Claude: forced tool use (t/1771)' -Tag 'unit' {
         $r.Text | Should -Match '"claims":\[\]'
         $r.Usage.OutputTokens | Should -Be 7
     }
+    It 'a deeply nested tool input round-trips exactly: object, array of objects, object inside, array inside (ConvertTo-Json depth)' {
+        # as Invoke-RestMethod hands it over: parsed JSON, so every level is a PSCustomObject or an array. ConvertTo-Json below its depth writes the inner
+        # objects as type-name strings, which would silently corrupt a claims answer.
+        $answerJson = '{"doc":{"claims":[{"id":"c1","evidence":{"spans":[{"start":0,"end":12,"quote":{"text":"a \"quoted\" line","parts":["x","y"]}}],"none":[]},"tags":["a","b"]},{"id":"c2","evidence":{"spans":[],"none":[]},"tags":[]}],"meta":{"n":2}}}'
+        $input = $answerJson | ConvertFrom-Json
+        $resp = [pscustomobject]@{ stop_reason = 'tool_use'
+            content = @([pscustomobject]@{ type = 'tool_use'; id = 'tu1'; name = 'respond'; input = $input }) }
+        $r = script:InEnrich { param($x) ConvertFrom-AIClaudeEnvelope -Response $x } @($resp)
+        $back = $r.Text | ConvertFrom-Json
+        $back.doc.claims[0].evidence.spans[0].quote.text | Should -Be 'a "quoted" line'
+        $back.doc.claims[0].evidence.spans[0].quote.parts | Should -Be @('x', 'y')
+        $back.doc.claims[0].evidence.spans[0].end | Should -Be 12
+        @($back.doc.claims[1].evidence.spans).Count | Should -Be 0
+        $r.Text | Should -Not -Match 'System\.Management\.Automation|PSCustomObject|System\.Collections'
+        ($back | ConvertTo-Json -Depth 30 -Compress) | Should -BeExactly ($input | ConvertTo-Json -Depth 30 -Compress)
+    }
     It 'a prose reply with no tool result keeps its text, and that text does not parse as JSON: the caller fails closed' {
         $resp = [pscustomobject]@{ stop_reason = 'end_turn'; content = @([pscustomobject]@{ type = 'text'; text = 'Sure! Here is my answer: it is about jobs.' }) }
         $r = script:InEnrich { param($x) ConvertFrom-AIClaudeEnvelope -Response $x } @($resp)
