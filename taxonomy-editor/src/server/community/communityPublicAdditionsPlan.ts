@@ -46,9 +46,9 @@ const jsonBytes = (v: unknown): number => Buffer.byteLength(JSON.stringify(v), '
 
 async function readJson(backend: StorageBackend, file: string): Promise<Rec | null | 'bad'> {
   let text: string | null;
-  try { text = await backend.readFile(file); } catch { return 'bad'; }
+  try { text = await backend.readFile(file); } catch (err) { log.server.warn({ err: (err as Error)?.name }, 'Public additions dry-run: a blob could not be read (t/1838)'); return 'bad'; }
   if (text === null) return null;
-  try { const v = JSON.parse(text) as unknown; return isRec(v) ? v : 'bad'; } catch { return 'bad'; }
+  try { const v = JSON.parse(text) as unknown; return isRec(v) ? v : 'bad'; } catch (err) { log.server.warn({ err: (err as Error)?.name }, 'Public additions dry-run: a blob is not valid JSON (t/1838)'); return 'bad'; }
 }
 
 /** The raw debate of each approved debate submission, by originalId. A submission that cannot be read is counted, not fatal. */
@@ -67,6 +67,26 @@ async function loadSources(backend: StorageBackend, dir: string): Promise<{ byOr
   return { byOriginal, unreadable };
 }
 
+/** Classifies one readable stored debate against its sources. */
+function classify(id: string, stored: Rec, byOriginal: Map<string, Rec[]>, published: PublishedIds): PublicAdditionsPlanItem {
+  const blank = { id, wouldAdd: [] as string[], bytes: {} as Record<string, number>, degraded: false };
+  const meta = isRec(stored.community_metadata) ? stored.community_metadata : {};
+  const degraded = stored.public_additions_degraded !== undefined;
+  const sources = typeof meta.original_id === 'string' ? (byOriginal.get(meta.original_id) ?? []) : [];
+  if (sources.length === 0) return { ...blank, degraded, status: 'no_source' };
+  const projected = sources.map(s => projectDebatePublicAdditions(s, published).additions);
+  const first = JSON.stringify(projected[0]);
+  if (projected.some(p => JSON.stringify(p) !== first)) return { ...blank, degraded, status: 'ambiguous_source' };
+  const additions = projected[0];
+  const keys = PUBLIC_ADDITION_KEYS.filter(k => additions[k] !== undefined);
+  if (keys.length === 0) return { ...blank, degraded, status: 'no_diagnostics' };
+  const wouldAdd = keys.filter(k => stored[k] === undefined);
+  const bytes: Record<string, number> = {};
+  for (const k of wouldAdd) bytes[k] = jsonBytes(additions[k]);
+  const status: PlanStatus = degraded ? 'degraded_rederive' : wouldAdd.length > 0 ? 'recoverable' : 'already_complete';
+  return { id, status, wouldAdd, bytes, degraded };
+}
+
 export async function planPublicAdditionsBackfill(
   backend: StorageBackend, published: PublishedIds,
   opts: { debatesDir?: string; submissionsDir?: string } = {},
@@ -78,23 +98,8 @@ export async function planPublicAdditionsBackfill(
   for (const id of ids) {
     const stored = await readJson(backend, path.join(debatesDir, `debate-${id}.json`));
     if (stored === null) continue; // listed then gone
-    const blank = { id, wouldAdd: [] as string[], bytes: {} as Record<string, number>, degraded: false };
-    if (stored === 'bad') { items.push({ ...blank, status: 'unreadable' }); continue; }
-    const meta = isRec(stored.community_metadata) ? stored.community_metadata : {};
-    const degraded = stored.public_additions_degraded !== undefined;
-    const sources = typeof meta.original_id === 'string' ? (byOriginal.get(meta.original_id) ?? []) : [];
-    if (sources.length === 0) { items.push({ ...blank, degraded, status: 'no_source' }); continue; }
-    const projected = sources.map(s => projectDebatePublicAdditions(s, published).additions);
-    const first = JSON.stringify(projected[0]);
-    if (projected.some(p => JSON.stringify(p) !== first)) { items.push({ ...blank, degraded, status: 'ambiguous_source' }); continue; }
-    const additions = projected[0];
-    const keys = PUBLIC_ADDITION_KEYS.filter(k => additions[k] !== undefined);
-    if (keys.length === 0) { items.push({ ...blank, degraded, status: 'no_diagnostics' }); continue; }
-    const wouldAdd = keys.filter(k => stored[k] === undefined);
-    const bytes: Record<string, number> = {};
-    for (const k of wouldAdd) bytes[k] = jsonBytes(additions[k]);
-    const status: PlanStatus = degraded ? 'degraded_rederive' : wouldAdd.length > 0 ? 'recoverable' : 'already_complete';
-    items.push({ id, status, wouldAdd, bytes, degraded });
+    if (stored === 'bad') { items.push({ id, wouldAdd: [], bytes: {}, degraded: false, status: 'unreadable' }); continue; }
+    items.push(classify(id, stored, byOriginal, published));
   }
   const counts = { debates: items.length, already_complete: 0, degraded_rederive: 0, recoverable: 0, no_diagnostics: 0, no_source: 0, ambiguous_source: 0, unreadable: 0, recoverableTotal: 0, bytesByKey: {} as Record<string, number> };
   for (const it of items) {
