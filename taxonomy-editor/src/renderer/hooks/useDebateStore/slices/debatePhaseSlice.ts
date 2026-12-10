@@ -725,47 +725,62 @@ async function computeGapTrigger(
   return { triggerType: null, focusNodes: undefined };
 }
 
+type GapFocusNode = { id: string; label: string; description: string };
+
+/** One "[id] label (category) — pov" line per taxonomy node, in POV order. */
+function buildGapSummaryLines(): string[] {
+  const lines: string[] = [];
+  for (const pov of POV_KEYS) {
+    for (const n of getTaxonomyContext(pov).povNodes) {
+      lines.push(`[${n.id}] ${n.label} (${n.category ?? 'unknown'}) — ${pov}`);
+    }
+  }
+  return lines;
+}
+
+function formatGapEntryContent(triggerType: 'scheduled' | 'responsive', gapArgs: GapArgument[]): string {
+  const header = triggerType === 'scheduled' ? 'Mid-Debate Gap Analysis' : 'Responsive Gap Analysis';
+  const gapContent = gapArgs.map((g, i) => `**Gap ${i + 1} (${g.gap_type}):** ${g.argument}\n*Why missing:* ${g.why_missing}`).join('\n\n');
+  return `## ${header}\n\n${gapContent}`;
+}
+
+/** Adds the injection to the CURRENT active debate (re-read, since the generation awaited); a cleared debate is left alone. */
+function appendGapInjection(get: _Get, set: _Set, injection: GapInjection): void {
+  const freshGapDebate = get().activeDebate;
+  if (!freshGapDebate) return;
+  const existing = freshGapDebate.gap_injections ?? [];
+  set({ activeDebate: { ...freshGapDebate, gap_injections: [...existing, injection] }, gapInjections: [...existing, injection] });
+}
+
+function recordGapInjectionEvent(activeDebate: DebateSession, triggerType: string, currentRound: number, gapArgs: GapArgument[], focusNodes: GapFocusNode[] | undefined): void {
+  getGlobalRecorder()?.record({ type: 'state.change', debate_id: activeDebate?.id, component: 'gap-injection', level: 'info', message: `gap.${triggerType}`, data: { round: currentRound, args: gapArgs.length, focus: focusNodes?.length ?? 0, total_injections: _gapInjectionCount } });
+}
+
 export async function executeGapInjection(
   gapDebate: DebateSession, triggerType: 'scheduled' | 'responsive',
-  focusNodes: { id: string; label: string; description: string }[] | undefined,
+  focusNodes: GapFocusNode[] | undefined,
   currentRound: number, get: _Get, set: _Set, addTranscriptEntry: _AddEntry, activeDebate: DebateSession,
 ): Promise<void> {
   const gapModel = getConfiguredModel();
   const gapTranscript = formatRecentTranscript(gapDebate.transcript, 20, gapDebate.context_summaries);
-  const gapSummaryLines: string[] = [];
-  for (const pov of POV_KEYS) {
-    const ctx = getTaxonomyContext(pov);
-    for (const n of ctx.povNodes) {
-      gapSummaryLines.push(`[${n.id}] ${n.label} (${n.category ?? 'unknown'}) — ${pov}`);
-    }
-  }
   const anTexts = (gapDebate.argument_network?.nodes || []).map(n => n.text);
-  const gapPrompt = midDebateGapPrompt(gapDebate.topic.final, gapTranscript, gapSummaryLines.slice(0, 80).join('\n'), anTexts, focusNodes);
+  const gapPrompt = midDebateGapPrompt(gapDebate.topic.final, gapTranscript, buildGapSummaryLines().slice(0, 80).join('\n'), anTexts, focusNodes);
   const { text: gapText } = await debateGenerateText('mid-debate gap analysis', gapPrompt, gapModel);
-  const gapParsed = parseAIJson<{ gap_arguments: GapArgument[] }>(gapText);
-  const gapArgs = gapParsed?.gap_arguments ?? [];
-  if (gapArgs.length > 0) {
-    const header = triggerType === 'scheduled' ? 'Mid-Debate Gap Analysis' : 'Responsive Gap Analysis';
-    const gapContent = gapArgs.map((g, i) => `**Gap ${i + 1} (${g.gap_type}):** ${g.argument}\n*Why missing:* ${g.why_missing}`).join('\n\n');
-    const gapEntryId = addTranscriptEntry({
-      type: 'system', speaker: 'system',
-      content: `## ${header}\n\n${gapContent}`,
-      taxonomy_refs: [],
-      metadata: { gap_analysis: true, gap_arguments: gapArgs, trigger: triggerType, focus_nodes: focusNodes?.map(n => n.id) },
-    });
-    incrementGapInjectionCount();
-    const injection: GapInjection = {
-      round: currentRound, arguments: gapArgs, transcript_entry_id: gapEntryId, responses: [], trigger: triggerType,
-      ...(focusNodes && { focus_nodes: focusNodes.map(n => n.id) }),
-    };
-    const freshGapDebate = get().activeDebate;
-    if (freshGapDebate) {
-      const existing = freshGapDebate.gap_injections ?? [];
-      set({ activeDebate: { ...freshGapDebate, gap_injections: [...existing, injection] }, gapInjections: [...existing, injection] });
-    }
-    recordDiagnostic(get, set, gapEntryId, { prompt: gapPrompt, raw_response: gapText, model: gapModel });
-    getGlobalRecorder()?.record({ type: 'state.change', debate_id: activeDebate?.id, component: 'gap-injection', level: 'info', message: `gap.${triggerType}`, data: { round: currentRound, args: gapArgs.length, focus: focusNodes?.length ?? 0, total_injections: _gapInjectionCount } });
-  }
+  const gapArgs = parseAIJson<{ gap_arguments: GapArgument[] }>(gapText)?.gap_arguments ?? [];
+  if (gapArgs.length === 0) return;
+  const gapEntryId = addTranscriptEntry({
+    type: 'system', speaker: 'system',
+    content: formatGapEntryContent(triggerType, gapArgs),
+    taxonomy_refs: [],
+    metadata: { gap_analysis: true, gap_arguments: gapArgs, trigger: triggerType, focus_nodes: focusNodes?.map(n => n.id) },
+  });
+  incrementGapInjectionCount();
+  appendGapInjection(get, set, {
+    round: currentRound, arguments: gapArgs, transcript_entry_id: gapEntryId, responses: [], trigger: triggerType,
+    ...(focusNodes && { focus_nodes: focusNodes.map(n => n.id) }),
+  });
+  recordDiagnostic(get, set, gapEntryId, { prompt: gapPrompt, raw_response: gapText, model: gapModel });
+  recordGapInjectionEvent(activeDebate, triggerType, currentRound, gapArgs, focusNodes);
 }
 
 async function runGapInjectionCheck(get: _Get, set: _Set, addTranscriptEntry: _AddEntry, activeDebate: DebateSession): Promise<void> {
