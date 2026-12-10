@@ -29,6 +29,7 @@ import { PovProgressionView } from '../../PovProgression/PovProgressionView';
 import { PromptDiffContent } from '../../chat/PromptDiffWindow';
 import { CommitmentsPanel } from './shared';
 import { TheoryLink } from '../../shared/TheoryLink';
+import { CampText } from '../../debate-workspace/campText';
 import { SteelmansPanel } from '../../shared/Steelman';
 
 declare const __COMPONENT_VERSIONS__: Record<string, string>;
@@ -89,7 +90,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         />
       </h4>
       <div className="ovr-mb-8">
-        <span className="ovr-scope-prop">{scope.core_proposition}</span>
+        <span className="ovr-scope-prop"><CampText text={scope.core_proposition} glossary /></span>
       </div>
       <TopicScopeBadges scope={scope} />
 
@@ -108,7 +109,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label">Key Tensions</div>
           <ol className="ovr-ol">
-            {scope.key_tensions.map((t, i) => <li key={i} className="ovr-mb-2">{t}</li>)}
+            {scope.key_tensions.map((t, i) => <li key={i} className="ovr-mb-2"><CampText text={t} glossary /></li>)}
           </ol>
         </div>
       )}
@@ -128,7 +129,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label-warning">Drift Signatures</div>
           <ul className="ovr-ul">
-            {scope.drift_signatures.map((d, i) => <li key={i} className="ovr-li-warning">{d}</li>)}
+            {scope.drift_signatures.map((d, i) => <li key={i} className="ovr-li-warning"><CampText text={d} glossary /></li>)}
           </ul>
         </div>
       )}
@@ -136,7 +137,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
       {scope.example_ceiling && (
         <div className="ovr-mb-10">
           <div className="ovr-label-tight">Example Ceiling</div>
-          <div className="ovr-example-ceiling">{scope.example_ceiling}</div>
+          <div className="ovr-example-ceiling"><CampText text={scope.example_ceiling} glossary /></div>
         </div>
       )}
 
@@ -155,7 +156,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label">Excluded Scenarios</div>
           <ul className="ovr-ul">
-            {scope.excluded_scenarios.map((s, i) => <li key={i} className="ovr-mb-2">{s}</li>)}
+            {scope.excluded_scenarios.map((s, i) => <li key={i} className="ovr-mb-2"><CampText text={s} glossary /></li>)}
           </ul>
         </div>
       )}
@@ -164,7 +165,7 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
         <div className="ovr-mb-10">
           <div className="ovr-label">On-Scope Evidence</div>
           <ul className="ovr-ul">
-            {scope.on_scope_evidence.map((e, i) => <li key={i} className="ovr-mb-2">{e}</li>)}
+            {scope.on_scope_evidence.map((e, i) => <li key={i} className="ovr-mb-2"><CampText text={e} glossary /></li>)}
           </ul>
         </div>
       )}
@@ -318,7 +319,7 @@ function VocabularyDisambiguationSection({ debate }: { debate: DebateSession }) 
     <div className="ovr-mt-20">
       <h4 className="ovr-h4">Vocabulary Disambiguation</h4>
       <p className="ovr-intro-8">
-        Colloquial terms resolved to canonical forms based on speaker POV.
+        <CampText text="Colloquial terms resolved to canonical forms based on speaker POV." glossary />
         {allResolved.length > 0 && <> <strong>{allResolved.length}</strong> resolved across {grouped.size} unique mappings.</>}
         {allAmbiguous.length > 0 && <> <span className="ovr-warning-text"><strong>{allAmbiguous.length}</strong> ambiguous.</span></>}
       </p>
@@ -382,7 +383,7 @@ function LineageSection({ debate, effectiveOverviewTab }: { debate: DebateSessio
     <div className="ovr-panel">
       <h4 className="ovr-h4">Intellectual Lineage Frame</h4>
       <p className="ovr-intro">
-        Dominant intellectual traditions detected from activated taxonomy nodes. These traditions shape which nodes receive relevance boosts during context injection.
+        <CampText text="Dominant intellectual traditions detected from activated taxonomy nodes. These traditions shape which nodes receive relevance boosts during context injection." glossary />
       </p>
       <div className="ovr-lineage-list">
         {frame.map(f => (
