@@ -977,6 +977,7 @@ Export-ModuleMember -Function @(
     'Get-AITClaim'
     # t/1412 step D: the multi-document pilot driver
     'Invoke-ClaimPilotRun'
+    'Invoke-ConceptProposalRun'
     'Publish-ClaimRunStore'
     'Export-ClaimJudgeItems'
     'Import-ClaimJudgeVerdicts'

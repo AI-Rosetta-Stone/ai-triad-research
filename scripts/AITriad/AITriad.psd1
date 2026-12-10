@@ -140,6 +140,7 @@
         'Test-ComplexityBudget'
         'Get-AITClaim'
         'Invoke-ClaimPilotRun'
+        'Invoke-ConceptProposalRun'
         'Publish-ClaimRunStore'
         'Export-ClaimJudgeItems'
         'Import-ClaimJudgeVerdicts'
