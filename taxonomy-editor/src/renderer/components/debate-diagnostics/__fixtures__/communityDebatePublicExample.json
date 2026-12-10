@@ -1,0 +1,183 @@
+{
+  "commitments": {
+    "safetyist": {
+      "asserted": [
+        "A1"
+      ],
+      "conceded": [
+        "C1"
+      ],
+      "challenged": [
+        "H1"
+      ]
+    }
+  },
+  "convergence_signals": [
+    {
+      "entry_id": "e1",
+      "round": 1,
+      "speaker": "safetyist",
+      "move_polarity": {
+        "confrontational": 1,
+        "collaborative": 2,
+        "ratio": 0.5
+      },
+      "dialectical_engagement": {
+        "targeted": 2,
+        "standalone": 1,
+        "ratio": 0.67
+      },
+      "argument_redundancy": {
+        "avg_self_overlap": 0.1,
+        "max_self_overlap": 0.3
+      },
+      "dominant_counterargument": {
+        "node_id": "n1",
+        "strength": 0.7,
+        "attacker": "skeptic",
+        "bdi_category": "Beliefs"
+      },
+      "concession_opportunity": {
+        "strong_attacks_faced": 1,
+        "concession_used": false,
+        "outcome": "held"
+      },
+      "position_drift": {
+        "overlap_with_opening": 0.9,
+        "drift": 0.1
+      },
+      "crux_engagement_rate": {
+        "used_this_turn": true,
+        "cumulative_count": 2,
+        "cumulative_follow_through": 1
+      }
+    }
+  ],
+  "extraction_summary": {
+    "total_turns": 2,
+    "total_proposed": 5,
+    "total_accepted": 3,
+    "total_rejected": 2,
+    "acceptance_rate": 0.6,
+    "an_growth_series": [
+      {
+        "round": 1,
+        "cumulative_count": 2
+      }
+    ],
+    "plateau_detected": false,
+    "rejection_reason_totals": {
+      "truncated": 2
+    },
+    "unattributed_claim_ratio": 0.1
+  },
+  "exclude_greatest_hits": true,
+  "taxonomy_gap_analysis": {
+    "bdi_balance": {
+      "safetyist": {
+        "beliefs": {
+          "node_count": 5,
+          "cited_count": 2
+        },
+        "desires": {
+          "node_count": 1,
+          "cited_count": 0
+        },
+        "intentions": {
+          "node_count": 2,
+          "cited_count": 1
+        }
+      }
+    }
+  },
+  "gap_injections_count": 2,
+  "cross_cutting_proposals_count": 1,
+  "extraction_trace_public": [
+    {
+      "entry_id": "e1",
+      "speaker": "safetyist",
+      "status": "ok",
+      "round": 1,
+      "attempt_count": 1,
+      "response_chars": 400,
+      "candidates_proposed": 3,
+      "candidates_accepted": 2,
+      "candidates_rejected": 1,
+      "max_overlap_vs_existing": 0.9,
+      "an_node_count_before": 1,
+      "an_node_count_after": 3,
+      "attribution_attributed": 2,
+      "attribution_unattributed": 1,
+      "attribution_missing_embedding": 0,
+      "attribution_novel_argument": 0,
+      "response_truncated": false,
+      "rejection_reasons": {
+        "truncated": 1
+      },
+      "rejected_overlap_pcts": [
+        0.9
+      ],
+      "an_nodes_added_ids": [
+        "n1"
+      ],
+      "attribution_decisions": [
+        {
+          "claim_id": "c1",
+          "primary_ref": "acc-beliefs-001",
+          "attribution_confidence": 0.8,
+          "secondary_refs_count": 1
+        },
+        {
+          "claim_id": "c2",
+          "attribution_confidence": 0.4,
+          "secondary_refs_count": 0
+        }
+      ]
+    }
+  ],
+  "transcript_metadata_example": {
+    "probing_questions": [
+      "q?"
+    ],
+    "round": 1,
+    "injection_manifest": {
+      "povNodeIds": [
+        "acc-beliefs-001"
+      ],
+      "povPrimaryIds": [
+        "saf-desires-002"
+      ],
+      "situationNodeIds": [
+        "sit-003"
+      ],
+      "lineage_boost": {
+        "boosted": 1,
+        "promoted": 0,
+        "boostedNodeIds": [
+          "skp-intentions-004"
+        ],
+        "promotedNodeIds": []
+      },
+      "testing_selection": {
+        "selected_tiers": {
+          "untested": 1,
+          "cited": 0,
+          "contested": 0,
+          "well_tested": 2
+        },
+        "well_tested_excluded": 1,
+        "well_tested_reeligible": 0,
+        "greatest_hits_excluded": 0,
+        "under_tested_boosted": 0,
+        "under_tested_promoted": 0,
+        "well_tested_excluded_ids": [],
+        "well_tested_reeligible_ids": [],
+        "greatest_hits_excluded_ids": [],
+        "under_tested_promoted_ids": []
+      },
+      "vulnerabilityCount": 2,
+      "policyCount": 1,
+      "filtered_out_count": 2
+    }
+  }
+}

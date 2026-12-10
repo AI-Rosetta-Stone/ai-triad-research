@@ -20,11 +20,15 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { DIAGNOSTICS_SECTIONS, visibleDiagnosticsSections } from './diagnosticsRegistry';
 import { isCountsOnlyGaps } from './window/publicProjection';
+// TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set). Copied
+// verbatim from origin/feat/t1832-public-diagnostics src/server/__tests__/fixtures/communityDebatePublicExample.json;
+// replace this copy with the server's file once it is on main.
+import PUBLIC_EXAMPLE from './__fixtures__/communityDebatePublicExample.json';
 
 const T = '2026-01-01T00:00:00.000Z';
 
-/** Shaped like the community GET: the allowlisted top-level keys plus the t/1832#10 additions; no `diagnostics`. */
-function publicDebate(): DebateSession {
+/** The community GET's allowlisted top-level keys (no `diagnostics`); the t/1832#10 additions are overlaid from the pinned example. */
+function baseDebate(): Record<string, unknown> {
   return {
     id: 'pub1', title: 'Public debate', created_at: T, updated_at: T, phase: 'debate', audience: 'policymakers',
     active_povers: ['accelerationist', 'safetyist', 'skeptic'], source_type: 'topic',
@@ -47,25 +51,21 @@ function publicDebate(): DebateSession {
       ],
       edges: [{ id: 'E1', type: 'attacks', source: 'AN-2', target: 'AN-1' }],
     },
-    commitments: { accelerationist: { asserted: ['Move fast.'], conceded: [], challenged: [] }, safetyist: { asserted: [], conceded: [], challenged: ['Move fast.'] } },
-    convergence_signals: [{
-      entry_id: 'S1', round: 1, speaker: 'accelerationist',
-      move_polarity: { confrontational: 1, collaborative: 1, ratio: 0.5 }, dialectical_engagement: { targeted: 1, standalone: 0, ratio: 1 },
-      argument_redundancy: { avg_self_overlap: 0.1, max_self_overlap: 0.2 },
-      dominant_counterargument: { node_id: 'AN-2', strength: 0.4, attacker: 'safetyist', bdi_category: 'beliefs' },
-      concession_opportunity: { strong_attacks_faced: 0, concession_used: false, outcome: 'none' },
-      position_drift: { overlap_with_opening: 0.8, drift: 0.2 }, crux_engagement_rate: { used_this_turn: false, cumulative_count: 0, cumulative_follow_through: 0 },
-    }],
-    extraction_summary: { total_turns: 2, total_proposed: 4, total_accepted: 2, total_rejected: 2, acceptance_rate: 0.5, an_growth_series: [{ round: 1, cumulative_count: 2 }], plateau_detected: false, rejection_reason_totals: { duplicate_claim: 2 }, unattributed_claim_ratio: 0.25 },
-    exclude_greatest_hits: false,
-    taxonomy_gap_analysis: { bdi_balance: { accelerationist: { beliefs: { node_count: 5, cited_count: 2 }, desires: { node_count: 3, cited_count: 0 }, intentions: { node_count: 1, cited_count: 1 } } } },
-    gap_injections_count: 2,
-    cross_cutting_proposals_count: 1,
-    extraction_trace_public: [
-      { entry_id: 'S1', round: 1, speaker: 'accelerationist', status: 'ok', attempt_count: 1, response_chars: 900, candidates_proposed: 3, candidates_accepted: 2, candidates_rejected: 1, rejection_reasons: { duplicate_claim: 1 }, max_overlap_vs_existing: 0.4, an_node_count_before: 0, an_node_count_after: 2 },
-      { entry_id: 'S2', round: 1, speaker: 'safetyist', status: 'ok', attempt_count: 1, response_chars: 700, response_truncated: true, candidates_proposed: 1, candidates_accepted: 0, candidates_rejected: 1, rejection_reasons: {} },
-    ],
-  } as unknown as DebateSession;
+  };
+}
+
+function publicDebate(): DebateSession {
+  const { transcript_metadata_example: metaExample, ...additions } = PUBLIC_EXAMPLE as Record<string, unknown>;
+  const d = baseDebate() as { transcript: { id: string; metadata?: Record<string, unknown> }[]; argument_network: { nodes: { id: string; source_entry_id?: string }[]; edges: { source: string; target: string }[] } };
+  // The example refers to entry 'e1' and argument node 'n1'.
+  d.transcript[0].id = 'e1'; d.transcript[1].id = 'e2';
+  d.argument_network.nodes[0].id = 'n1'; d.argument_network.nodes[0].source_entry_id = 'e1';
+  d.argument_network.nodes[1].source_entry_id = 'e2'; d.argument_network.edges[0].target = 'n1';
+  d.transcript[0].metadata = metaExample as Record<string, unknown>;
+  // The example's concession outcome is 'held', which no stored debate carries (taken | missed | none) and which
+  // ConvergenceSignalsPanel's OutcomeBadge cannot render; use a real value so the rest of the shape is exercised.
+  const signals = (additions.convergence_signals as { concession_opportunity: { outcome: string } }[]).map(sg => ({ ...sg, concession_opportunity: { ...sg.concession_opportunity, outcome: 'missed' } }));
+  return { ...d, ...additions, convergence_signals: signals } as unknown as DebateSession;
 }
 
 const GROUPS = ['debate', 'evidence'] as const;
@@ -99,7 +99,7 @@ describe('Debate and Evidence sections on the public projection (t/1835)', () =>
     await waitFor(() => expect(container.querySelector('[data-gaps="counts-only"]')).not.toBeNull(), { timeout: 10000 });
     expect(container.textContent).toContain('2 gap injections and 1 cross-cutting proposal recorded');
     expect(container.textContent).toContain('Details are in the desktop app.');
-    expect(container.textContent).toContain('2 / 5'); // beliefs: cited / nodes
+    expect(container.textContent).toContain('2 / 5'); // safetyist beliefs: cited / nodes
     expect(container.textContent).not.toContain('Gap analysis not available');
   });
 
@@ -114,10 +114,9 @@ describe('Debate and Evidence sections on the public projection (t/1835)', () =>
     const { container } = render(<def.Component debate={publicDebate()} host="workspace" />);
     await waitFor(() => expect(container.querySelector('[data-extraction="public"]')).not.toBeNull(), { timeout: 10000 });
     const rows = [...container.querySelectorAll('tbody tr')].map(r => [...r.querySelectorAll('td')].map(c => c.textContent));
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toEqual(['S1', 'Accelerationist', 'ok', '900', '', '3', '2', '+2', 'duplicate_claim (1)', '40%']);
-    expect(rows[1][4]).toBe('✓');
-    expect(container.textContent).toContain('2 of 4 proposed claims accepted (50%)');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toEqual(['S1', 'Safetyist', 'ok', '400', '', '3', '2', '+2', 'truncated (1)', '90%']);
+    expect(container.textContent).toContain('3 of 5 proposed claims accepted (60%)');
   });
 
   it('transcript: the two diagnostics badges are absent when the data is absent', async () => {
@@ -135,5 +134,22 @@ describe('Debate and Evidence sections on the public projection (t/1835)', () =>
     const def = SECTIONS.find(s => s.id === 'extraction')!;
     const { container } = render(<def.Component debate={d as unknown as DebateSession} host="workspace" />);
     await waitFor(() => expect(container.textContent).toContain('No extraction data recorded for this debate.'), { timeout: 10000 });
+  });
+});
+
+describe('a public debate whose taxonomy references were left out (projection_degraded)', () => {
+  it('mounts every Debate/Evidence section without the injection manifest and shows no error', async () => {
+    const d = publicDebate() as unknown as { transcript: { metadata?: Record<string, unknown> }[]; projection_degraded?: string[] };
+    for (const e of d.transcript) if (e.metadata) delete e.metadata.injection_manifest;
+    d.projection_degraded = ['injection_manifest'];
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const def of SECTIONS) {
+      const { container, unmount } = render(<def.Component debate={d as unknown as DebateSession} host="workspace" />);
+      await waitFor(() => expect(container.querySelector('[data-diagnostics-section]')).not.toBeNull(), { timeout: 10000 });
+      expect(container.textContent).not.toMatch(/No .* data recorded for this debate/);
+      unmount();
+    }
+    expect(errors).not.toHaveBeenCalled();
+    errors.mockRestore();
   });
 });
