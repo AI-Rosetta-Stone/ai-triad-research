@@ -85,6 +85,13 @@
   color: inherit;
 }
 
+/* t/1852 (Design): the current crumb's <li> is overflow:hidden (it ellipsizes), which clips an outer focus ring, so its ring is drawn inside. */
+.nav-locbar-current > .nav-locbar-subcrumb:focus-visible,
+.nav-locbar-current > a.nav-locbar-link:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
 /* t/1852 (Design): the clickable current crumb keeps a 44px target under a coarse pointer, like the bar's buttons. */
 @media (pointer: coarse) {
   .nav-locbar-current > .nav-locbar-link {
