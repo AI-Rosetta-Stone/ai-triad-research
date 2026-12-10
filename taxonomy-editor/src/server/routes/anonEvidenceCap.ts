@@ -31,9 +31,12 @@ function capText(s: string, counter: { cuts: number }): string { const c = cut(s
 
 function capSpan(span: EvidenceSpan, counter: { cuts: number }): EvidenceSpan {
   const c = cut(span.text);
-  if (!c.cut) return span;
-  counter.cuts++;
-  return { ...span, text: c.text, truncated: true };
+  // t/1778: displayText is the stored span extended to the end of its sentence (up to a paragraph), so it is capped like `text`, or the
+  // cap would be a way round itself.
+  const d = span.displayText === undefined ? undefined : cut(span.displayText);
+  if (!c.cut && !d?.cut) return span;
+  counter.cuts += (c.cut ? 1 : 0) + (d?.cut ? 1 : 0);
+  return { ...span, text: c.text, ...(d ? { displayText: d.text } : {}), truncated: true };
 }
 
 function capVerbatim(v: string | string[], counter: { cuts: number }): string | string[] {
