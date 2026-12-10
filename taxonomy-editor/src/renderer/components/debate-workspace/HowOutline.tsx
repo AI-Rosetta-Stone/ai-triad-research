@@ -33,6 +33,7 @@ export function HowOutlineList({ model, onPicked }: { model: HowOutlineModel; on
 export function howCrumbs(model: HowOutlineModel, viewLabel: string, onViewTop: () => void): SubCrumb[] {
   const item = model.entries.find(e => e.kind === 'item' && e.id === model.current);
   const crumbs: SubCrumb[] = [{ key: 'view-how', text: viewLabel, onSelect: onViewTop }];
-  if (item && item.kind === 'item') crumbs.push({ key: `how-${item.id}`, text: item.crumb });
+  // t/1853: the deepest crumb scrolls back to the start of the view too (an in-page scroll, no history).
+  if (item && item.kind === 'item') crumbs.push({ key: `how-${item.id}`, text: item.crumb, onSelect: onViewTop });
   return crumbs;
 }
