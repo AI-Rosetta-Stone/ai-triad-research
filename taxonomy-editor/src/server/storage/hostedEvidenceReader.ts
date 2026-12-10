@@ -12,7 +12,8 @@
  * evidence, which the dual-build rule forbids. So:
  *   - `claims/v2/<doc>/current.json` (the pointer that decides v2 versus legacy, re-read on every call) goes through
  *     `readFileStrict` where the backend has it: a real 404 is `null`, anything else throws a transient error.
- *     That read skips the disk cache by design (t/4778), so it is one fetch per call.
+ *     That read skips the disk cache by design (t/4778), so it is one fetch per call, except that a positive result is
+ *     kept in the process-wide pointer cache for 30 s (pointerCache.ts, t/1774), so a burst of reads shares one fetch.
  *   - every other file (run manifests, claims, canonical.txt: immutable per run; the legacy summary) is read through
  *     the cached `readFile`. A `null` there for a file the backend says exists is a degraded read, not an absence,
  *     and throws.
@@ -25,6 +26,7 @@ import { loadDataConfig, resolveDataPath } from '../config.js';
 import { log } from '../logger.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 import { getBackend } from './fileIO.js';
+import { sharedPointerCache, type PointerCache } from './pointerCache.js';
 import type { StorageBackend } from './storageBackend.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
 
@@ -62,14 +64,20 @@ function transient(relPath: string, reason: string): never {
 }
 
 /** Builds the reader over the server's data backend (read at call time, so a test or boot swap of the backend applies). */
-export function createHostedEvidenceReader(store: () => StorageBackend = getBackend): EvidenceReader {
+export function createHostedEvidenceReader(
+  store: () => StorageBackend = getBackend,
+  opts: { pointerCache?: PointerCache } = {},
+): EvidenceReader {
+  const pointerCache = opts.pointerCache ?? sharedPointerCache;
   return {
     async readText(relPath: string): Promise<string | null> {
       const checked = checkedRelPath(relPath);
       const backend = store();
       const abs = resolveDataPath(checked);
       if (checked.startsWith(CLAIMS_PREFIX) && checked.endsWith('/current.json') && backend.readFileStrict) {
-        return backend.readFileStrict(abs); // 404 -> null; anything else throws { kind: 'transient' }
+        // 404 -> null; anything else throws { kind: 'transient' }. Positive results are cached for 30 s process-wide
+        // (t/1774); null and throws are not, so an outage or a missing pointer is re-read on the next call.
+        return pointerCache.getOrLoad(checked, () => backend.readFileStrict!(abs));
       }
       const text = await backend.readFile(abs, { ref: BASE_BRANCH_REF, optional: true });
       if (text === null && await backend.fileExists(abs, { ref: BASE_BRANCH_REF })) return transient(checked, 'read returned nothing for a file the backend lists');

@@ -11,12 +11,18 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
-import { json, error, param, query, statusForError, codeForError } from '../httpKit.js';
+import { json, error, param, query, statusForError, codeForError, limiterKeyIp, sendJsonBuffer } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
 import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
+import { sharedPointerCache } from '../storage/pointerCache.js';
 import { refuseAnonymousSignInRequired } from './signInRequired.js';
+import { isHostedAnonymousRequest } from '../security/userContext.js';
+import { isAnonGetAllowlisted } from '../security/anonGetAllowlist.js';
+import { getConfig } from '../runtimeConfig.js';
+import { checkAnonEvidence, warnLimiter } from './anonEvidenceLimits.js';
+import { capAnonymousEvidence } from './anonEvidenceCap.js';
 import { log } from '../logger.js';
 
 /** Same pattern the read layer enforces (it throws an ActionableError otherwise), checked first so a bad id is a 400. */
@@ -36,6 +42,9 @@ export const NEGATIVE_CACHE_MAX = 2000;
 export interface DocumentEvidenceRouteDeps {
   /** Tests inject a reader; production builds the hosted one per call (it reads the backend at call time). */
   reader?: () => EvidenceReader;
+  /** t/1440: true when this document's current.json pointer is in the fresh pointer cache (ServerStorage, t/1774), so a read costs no GitHub request.
+   *  Default: the process-wide cache the hosted reader fills (a legacy document has no pointer, so it is never cached: each read of it spends the uncached budget). */
+  pointerFresh?: (docId: string) => boolean;
 }
 
 /** The validated document id, or null after the 400 has been written. */
@@ -81,23 +90,62 @@ function respondFailure(res: ServerResponse, err: unknown): void {
   error(res, 'Failed to read document evidence', statusForError(err, 500), err, codeForError(err));
 }
 
-export function registerDocumentEvidenceRoutes(r: Router, _ctx: ServerCtx, deps: DocumentEvidenceRouteDeps = {}): void {
+export function registerDocumentEvidenceRoutes(r: Router, ctx: ServerCtx, deps: DocumentEvidenceRouteDeps = {}): void {
   const { get } = r;
   const makeReader = deps.reader ?? createHostedEvidenceReader;
   const unknown = createUnknownMemory();
+  const pointerFresh = deps.pointerFresh ?? ((docId: string) => sharedPointerCache.has(`claims/v2/${docId}/current.json`));
+
+  /** t/1440: the anonymous limits (address, quota guard, uncached budget). True when it answered 429/503. */
+  function refuseAnonymousOverLimit(req: IncomingMessage, res: ServerResponse, docId: string): boolean {
+    const cfg = getConfig().sessions;
+    const verdict = checkAnonEvidence(
+      limiterKeyIp(req), pointerFresh(docId) || unknown.has(docId), // a document just found unknown is answered from memory: no GitHub read
+      ctx.getGithubBackend?.()?.getRateLimitRemaining() ?? null,
+      { uncachedPerMinute: cfg.anonEvidenceUncachedPerMinute, perAddressPerMinute: cfg.anonEvidencePerAddressPerMinute },
+    );
+    if (verdict.ok) return false;
+    warnLimiter(verdict.code);
+    res.setHeader('Retry-After', String(verdict.retryAfterSec));
+    error(res, verdict.status === 429 ? 'Too many evidence requests; retry shortly.' : 'Evidence is temporarily unavailable. Retry in a moment.', verdict.status, undefined, { code: verdict.code });
+    return true;
+  }
+
+  /** t/1440: an anonymous response, capped (items, spans, text, bytes); the cuts are logged (rate-limited) and signalled. */
+  function sendCapped(res: ServerResponse, evidence: Parameters<typeof capAnonymousEvidence>[0]): void {
+    const capped = capAnonymousEvidence(evidence);
+    const cuts = [capped.droppedItems > 0 ? 'items' : '', capped.droppedSpans > 0 ? 'spans' : '', capped.textsCut > 0 ? 'text' : ''].filter(Boolean);
+    if (cuts.length > 0) {
+      warnLimiter('truncated');
+      res.setHeader('X-Evidence-Truncated', cuts.join(',')); // what was cut, so a screen can say the evidence is shortened
+    }
+    sendJsonBuffer(res, Buffer.from(capped.body, 'utf8'));
+  }
+
+  /** t/1440: who may read, and the validated id; null after the 4xx has been written. A hosted anonymous caller is let in ONLY when the allowlist entry
+   *  says so (it stays 'deny' until the live check passes), so this handler can ship before the entry flips and nothing is exposed early; then the limits apply. */
+  function admit(req: IncomingMessage, res: ServerResponse): { docId: string; anonymous: boolean } | null {
+    const anonymous = isHostedAnonymousRequest();
+    if (anonymous && !isAnonGetAllowlisted('/api/documents/x/evidence').allowed && refuseAnonymousSignInRequired(res)) return null;
+    const docId = readDocId(req, res);
+    if (docId === null) return null;
+    if (anonymous && refuseAnonymousOverLimit(req, res, docId)) return null;
+    return { docId, anonymous };
+  }
 
   get('/api/documents/:docId/evidence', async (req, res) => {
-    if (refuseAnonymousSignInRequired(res)) return;
-    const docId = readDocId(req, res);
-    if (docId === null) return;
+    const admitted = admit(req, res);
+    if (admitted === null) return;
+    const { docId, anonymous } = admitted;
     if (unknown.has(docId)) { error(res, 'Document not found', 404); return; }
-    // includeRejected is the diagnostics view (rejected and unresolved claims) for a signed-in caller.
-    const includeRejected = query(req, 'includeRejected') === '1';
+    // includeRejected is the diagnostics view (rejected and unresolved claims): signed-in only, ignored for an anonymous caller.
+    const includeRejected = !anonymous && query(req, 'includeRejected') === '1';
     try {
       const evidence = await getDocumentEvidence(docId, makeReader(), { includeRejected });
       // The read layer reports an unknown document as legacy with no items and fallback 'no_evidence' (and logs a WARN).
       if (evidence.fallback?.reason === 'no_evidence') { unknown.add(docId); error(res, 'Document not found', 404); return; }
       res.setHeader('Cache-Control', 'no-store'); // current.json is re-read on every call so a new run takes effect at once
+      if (anonymous) { sendCapped(res, evidence); return; }
       json(res, evidence);
     } catch (err) {
       getGlobalRecorder()?.record({
