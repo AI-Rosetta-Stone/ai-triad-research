@@ -162,6 +162,11 @@ function Import-Entity {
             }
             $status = 'deprecated'
         }
+        # t/1776 (TL, #6540 review): an update that does not name a status keeps the stored one. Without this the 'proposed' default silently un-rejected a rejected
+        # entity (dropping its reason and day) and demoted an approved one. A proposal that DOES name a status still changes it (that is how a record is un-rejected).
+        if ($isUpdate -and -not $statusGiven -and -not $effMerged -and $existing[$idx].PSObject.Properties['status'] -and -not [string]::IsNullOrWhiteSpace([string]$existing[$idx].status)) {
+            $status = [string]$existing[$idx].status
+        }
 
         # For updates, resolve the effective type against the existing record so the
         # person gate can't be dodged by omitting entity_type on an approval update.
