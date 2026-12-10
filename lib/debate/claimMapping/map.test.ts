@@ -90,6 +90,16 @@ describe('mapNode', () => {
     expect(m.stats).toMatchObject({ candidates: 4, relationCalls: 1, relationClaimsJudged: 4, relationCacheHits: 0 });
   });
 
+  it('counts a relation re-call in stats.relationRecalls', async () => {
+    const cs = [claim('a')];
+    const good = relationCall({ a: 'direct_support' });
+    let n = 0;
+    const call = vi.fn(async (req: never) => (n++ === 0 ? 'not json' : good(req)));
+    const m = await mapNode(node, deps(cs, call as never));
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(m.stats).toMatchObject({ relationCalls: 1, relationRecalls: 1 });
+  });
+
   it('a second run is served from the cache: no relation call at all', async () => {
     const cs = [claim('a'), claim('b')];
     const call = relationCall({ a: 'direct_support' });

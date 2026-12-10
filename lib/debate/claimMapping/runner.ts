@@ -57,13 +57,15 @@ export interface RunSummary {
   dryRun: boolean;
   nodesRequested: number;
   nodesDone: number;
+  /** Nodes whose mapping threw (for example two unusable relation replies in a row): an error for that node, the run goes on (CL, p/183#186). */
+  failed: { nodeId: string; problem: string; costUsd: number }[];
   /** Ids of the nodes not run because the run stopped. */
   notRun: string[];
   stopped: StopReason | null;
   totalCostUsd: number;
   costPerNodeUsd: number | null;
   perNode: NodeRun[];
-  totals: { relatedByRank: Record<RankBucket, number>; directByRank: Record<RankBucket, number>; directBySource: Record<RetrievalSource, number>; candidatesBySource: Record<RetrievalSource, number>; relatedBySource: Record<RetrievalSource, number>; candidates: number; relationCalls: number; faithfulnessJudged: number };
+  totals: { relatedByRank: Record<RankBucket, number>; directByRank: Record<RankBucket, number>; directBySource: Record<RetrievalSource, number>; candidatesBySource: Record<RetrievalSource, number>; relatedBySource: Record<RetrievalSource, number>; candidates: number; relationCalls: number; relationRecalls: number; faithfulnessJudged: number };
   /** Dry run only: candidates found per node, no model call. */
   preview: { nodeId: string; candidates: number }[];
 }
@@ -73,6 +75,7 @@ const zeroBuckets = (): Record<RankBucket, number> => ({ '1-5': 0, '6-10': 0, '1
 function addStats(t: RunSummary['totals'], s: MappingStats): void {
   t.candidates += s.candidates;
   t.relationCalls += s.relationCalls;
+  t.relationRecalls += s.relationRecalls;
   t.faithfulnessJudged += s.faithfulnessJudged;
   for (const k of Object.keys(t.relatedByRank) as RankBucket[]) { t.relatedByRank[k] += s.relatedByRank[k]; t.directByRank[k] += s.directByRank[k]; }
   for (const k of Object.keys(t.directBySource) as RetrievalSource[]) { t.directBySource[k] += s.directBySource[k]; t.candidatesBySource[k] += s.candidatesBySource[k]; t.relatedBySource[k] += s.relatedBySource[k]; }
@@ -97,8 +100,8 @@ function checkRealRun(opts: RunnerOptions): { maxUsd: number; firstNodeMaxUsd: n
 export async function runNodes(nodes: readonly RelationNode[], deps: RunnerDeps, opts: RunnerOptions): Promise<RunSummary> {
   checkJudgeFamily(deps.extractorModels, deps.judgeModel); // before anything else, so a failure costs nothing
   const summary: RunSummary = {
-    dryRun: !opts.confirmSpend, nodesRequested: nodes.length, nodesDone: 0, notRun: [], stopped: null, totalCostUsd: 0, costPerNodeUsd: null, perNode: [],
-    totals: { relatedByRank: zeroBuckets(), directByRank: zeroBuckets(), directBySource: { both: 0, dense_only: 0, bm25_only: 0 }, candidatesBySource: { both: 0, dense_only: 0, bm25_only: 0 }, relatedBySource: { both: 0, dense_only: 0, bm25_only: 0 }, candidates: 0, relationCalls: 0, faithfulnessJudged: 0 },
+    dryRun: !opts.confirmSpend, nodesRequested: nodes.length, nodesDone: 0, notRun: [], failed: [], stopped: null, totalCostUsd: 0, costPerNodeUsd: null, perNode: [],
+    totals: { relatedByRank: zeroBuckets(), directByRank: zeroBuckets(), directBySource: { both: 0, dense_only: 0, bm25_only: 0 }, candidatesBySource: { both: 0, dense_only: 0, bm25_only: 0 }, relatedBySource: { both: 0, dense_only: 0, bm25_only: 0 }, candidates: 0, relationCalls: 0, relationRecalls: 0, faithfulnessJudged: 0 },
     preview: [],
   };
   if (!opts.confirmSpend) {
@@ -110,7 +113,13 @@ export async function runNodes(nodes: readonly RelationNode[], deps: RunnerDeps,
   for (let i = 0; i < nodes.length; i++) {
     if (deps.costUsd() - startCost >= maxUsd) { summary.stopped = 'cap'; summary.notRun = nodes.slice(i).map(n => n.id); break; }
     const before = deps.costUsd();
-    const mapping = await deps.mapNode(nodes[i]);
+    let mapping: NodeMapping;
+    try { mapping = await deps.mapNode(nodes[i]); } catch (err) {
+      const problem = err instanceof Error ? err.message : String(err);
+      console.warn(`WARN runNodes: node ${nodes[i].id} failed and was skipped: ${problem}`);
+      summary.failed.push({ nodeId: nodes[i].id, problem, costUsd: deps.costUsd() - before });
+      continue;
+    }
     const cost = deps.costUsd() - before;
     summary.perNode.push({ nodeId: nodes[i].id, costUsd: cost, served: mapping.served.length, related: mapping.links.length, mapping });
     summary.nodesDone++;

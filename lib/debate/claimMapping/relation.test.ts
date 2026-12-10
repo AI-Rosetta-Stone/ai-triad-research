@@ -142,6 +142,17 @@ describe('judgeRelations', () => {
     expect(call).toHaveBeenCalledTimes(2);
   });
 
+  it('counts each re-call through onRecall: none on a first success, one after an unusable reply, and never a third call', async () => {
+    const ok = vi.fn(async () => reply([]));
+    const onRecall = vi.fn();
+    await judgeRelations(node, claims, { ...deps(ok), onRecall });
+    expect(onRecall).not.toHaveBeenCalled();
+    const bad = vi.fn(async () => 'nope');
+    await expect(judgeRelations(node, claims, { ...deps(bad), onRecall })).rejects.toThrow();
+    expect(bad).toHaveBeenCalledTimes(2);
+    expect(onRecall).toHaveBeenCalledTimes(1);
+  });
+
   it('makes no call for no claims', async () => {
     const call = vi.fn();
     expect(await judgeRelations(node, [], deps(call))).toEqual([]);

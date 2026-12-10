@@ -71,6 +71,8 @@ export interface RelationDeps {
   call: RelationCall;
   /** Where WARN lines go (default console.warn). */
   warn?: (line: string) => void;
+  /** Called once for each re-call made after an unusable first reply (CL t/1272, p/183#186: counted and costed). */
+  onRecall?: () => void;
 }
 
 const asList = (v: string | readonly string[] | undefined): string => (v === undefined ? '' : typeof v === 'string' ? v : v.join('; ')).trim();
@@ -118,6 +120,7 @@ export async function judgeRelations(node: RelationNode, claims: readonly Relati
   const req: RelationRequest = { model: deps.model, system: RELATION_PROMPT, user: buildRelationMessage(node, claims) };
   let problem = '';
   for (let attempt = 1; attempt <= 2; attempt++) {
+    if (attempt === 2) deps.onRecall?.();
     let raw: string;
     try { raw = await deps.call(req); } catch (err) { problem = `the call failed: ${String(err)}`; warn(`Relation judge ${node.id} attempt ${attempt}: ${problem}`); continue; }
     const parsed = parseRelations(raw, claims.length);

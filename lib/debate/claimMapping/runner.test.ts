@@ -13,7 +13,7 @@ const nodes: RelationNode[] = ['n1', 'n2', 'n3', 'n4', 'n5'].map(id => ({ id, la
 
 function stats(over: Partial<MappingStats> = {}): MappingStats {
   return {
-    candidates: 20, relationCacheHits: 0, relationClaimsJudged: 20, relationCalls: 1, faithfulnessJudged: 0, repairReJudged: 0,
+    candidates: 20, relationCacheHits: 0, relationClaimsJudged: 20, relationCalls: 1, relationRecalls: 0, faithfulnessJudged: 0, repairReJudged: 0,
     relatedByRank: { '1-5': 0, '6-10': 0, '11+': 0 }, directByRank: { '1-5': 0, '6-10': 0, '11+': 0 }, directBySource: { both: 0, dense_only: 0, bm25_only: 0 }, candidatesBySource: { both: 0, dense_only: 0, bm25_only: 0 }, relatedBySource: { both: 0, dense_only: 0, bm25_only: 0 }, ...over,
   };
 }
@@ -152,6 +152,16 @@ describe('stop rules', () => {
     expect(s.stopped).toBe('cap');
     expect(s.totalCostUsd).toBe(0.5);
     expect(s.notRun).toEqual(['n3', 'n4', 'n5']);
+  });
+  it('a node that throws is an error for THAT node: it is listed with its cost, the run goes on (CL p/183#186)', async () => {
+    const { deps, mapNode } = makeDeps([0.01]);
+    mapNode.mockImplementationOnce(async () => { throw new Error('no usable reply twice'); });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const s = await runNodes(nodes.slice(0, 3), deps, { ...real, firstNodeMaxUsd: 1 });
+    warn.mockRestore();
+    expect(s.failed).toEqual([{ nodeId: 'n1', problem: 'no usable reply twice', costUsd: 0 }]);
+    expect(s.nodesDone).toBe(2);
+    expect(mapNode).toHaveBeenCalledTimes(3);
   });
   it('just under the cap goes on', async () => {
     const { deps, mapNode } = makeDeps([0.2]);

@@ -56,6 +56,8 @@ export interface MappingStats {
   /** Claims sent to the relation judge (0 when every candidate was cached). */
   relationClaimsJudged: number;
   relationCalls: number;
+  /** Re-calls of the relation judge after an unusable reply (each is a paid call counted against the cap). */
+  relationRecalls: number;
   faithfulnessJudged: number;
   repairReJudged: number;
   /** Where the relation judge's picks sat in the candidate list (t/1272#9, TL p/32#496): claims it called anything but unrelated, by rank bucket. */
@@ -114,7 +116,7 @@ async function relateAll(ctx: Ctx, claims: readonly MappableClaim[]): Promise<Ma
   }
   if (missing.length === 0) return out;
   const evidence = await Promise.all(missing.map(c => ctx.deps.evidenceFor(c)));
-  const results = await judgeRelations(ctx.node, missing.map((c, i) => ({ proposition: c.proposition, evidence: evidence[i] })), ctx.deps.relation);
+  const results = await judgeRelations(ctx.node, missing.map((c, i) => ({ proposition: c.proposition, evidence: evidence[i] })), { ...ctx.deps.relation, onRecall: () => { ctx.stats.relationRecalls++; } });
   ctx.stats.relationCalls++;
   ctx.stats.relationClaimsJudged += missing.length;
   results.forEach(r => {
@@ -183,7 +185,7 @@ async function reJudgeRepaired(ctx: Ctx, d: Direct, repaired: JudgeClaim): Promi
   const key = keyFor(ctx, claimHash(repaired));
   let r = ctx.deps.relationCache.get(key);
   if (!r) {
-    const [res] = await judgeRelations(ctx.node, [{ proposition: repaired.proposition, evidence: repaired.evidence }], ctx.deps.relation);
+    const [res] = await judgeRelations(ctx.node, [{ proposition: repaired.proposition, evidence: repaired.evidence }], { ...ctx.deps.relation, onRecall: () => { ctx.stats.relationRecalls++; } });
     ctx.stats.repairReJudged++;
     r = { relation: res.relation, why: res.why };
     ctx.deps.relationCache.set(key, r);
@@ -193,7 +195,7 @@ async function reJudgeRepaired(ctx: Ctx, d: Direct, repaired: JudgeClaim): Promi
 
 /** Map one node: the result lists every non-unrelated claim and serves the accepted direct ones in retrieval order. */
 export async function mapNode(node: RelationNode, deps: MapDeps): Promise<NodeMapping> {
-  const stats: MappingStats = { candidates: 0, relationCacheHits: 0, relationClaimsJudged: 0, relationCalls: 0, faithfulnessJudged: 0, repairReJudged: 0, relatedByRank: emptyBuckets(), directByRank: emptyBuckets(), directBySource: emptySources(), candidatesBySource: emptySources(), relatedBySource: emptySources() };
+  const stats: MappingStats = { candidates: 0, relationCacheHits: 0, relationClaimsJudged: 0, relationCalls: 0, relationRecalls: 0, faithfulnessJudged: 0, repairReJudged: 0, relatedByRank: emptyBuckets(), directByRank: emptyBuckets(), directBySource: emptySources(), candidatesBySource: emptySources(), relatedBySource: emptySources() };
   const ctx: Ctx = { node, nHash: nodeHash(node), deps, stats };
   const vector = await deps.embedNode(nodeQueryText(node));
   const retrieved: Retrieved[] = retrieveForNode(node, deps.index, () => vector, deps.retrieve);

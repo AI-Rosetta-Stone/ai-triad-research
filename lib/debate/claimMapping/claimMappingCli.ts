@@ -82,10 +82,10 @@ function nodesOf(args: CliArgs, all: readonly RelationNode[], candidatesOf: (n: 
 function printSummary(s: RunSummary): void {
   const t = s.totals;
   console.log(JSON.stringify({
-    dryRun: s.dryRun, nodesRequested: s.nodesRequested, nodesDone: s.nodesDone, stopped: s.stopped, notRun: s.notRun,
+    dryRun: s.dryRun, nodesRequested: s.nodesRequested, nodesDone: s.nodesDone, failed: s.failed, stopped: s.stopped, notRun: s.notRun,
     totalCostUsd: Number(s.totalCostUsd.toFixed(6)), costPerNodeUsd: s.costPerNodeUsd === null ? null : Number(s.costPerNodeUsd.toFixed(6)),
-    relatedByRank: t.relatedByRank, directByRank: t.directByRank, candidatesBySource: t.candidatesBySource, relatedBySource: t.relatedBySource, directBySource: t.directBySource, relationCalls: t.relationCalls,
-    perNode: s.perNode.map(p => ({ node: p.nodeId, costUsd: Number(p.costUsd.toFixed(6)), candidates: p.mapping.stats.candidates, candidatesBySource: p.mapping.stats.candidatesBySource, relatedBySource: p.mapping.stats.relatedBySource, directBySource: p.mapping.stats.directBySource, related: p.related, served: p.served })),
+    relatedByRank: t.relatedByRank, directByRank: t.directByRank, candidatesBySource: t.candidatesBySource, relatedBySource: t.relatedBySource, directBySource: t.directBySource, relationCalls: t.relationCalls, relationRecalls: t.relationRecalls,
+    perNode: s.perNode.map(p => ({ node: p.nodeId, costUsd: Number(p.costUsd.toFixed(6)), candidates: p.mapping.stats.candidates, relationRecalls: p.mapping.stats.relationRecalls, candidatesBySource: p.mapping.stats.candidatesBySource, relatedBySource: p.mapping.stats.relatedBySource, directBySource: p.mapping.stats.directBySource, related: p.related, served: p.served })),
     preview: s.preview,
   }, null, 1));
 }
