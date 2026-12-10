@@ -145,6 +145,21 @@ export default tseslint.config(
       'local/no-inline-style': 'warn',
     },
   },
+  // ── Block A-bridge-import: renderer code imports the bridge through the '@bridge' alias only ──
+  // Vite resolves '@bridge' per build target (web vs electron). A relative import of the bridge index
+  // bypasses that and pulled electron-bridge.ts + localEmbedding.ts into the web debate-workspace chunk (+30 KB, t/1812).
+  {
+    files: ['src/renderer/**/*.ts', 'src/renderer/**/*.tsx'],
+    ignores: [...TEST_GLOBS, 'src/renderer/bridge/**'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '(^|/)bridge(/index(\\.ts)?)?$',
+          message: "Import the bridge through the '@bridge' alias; a relative import defeats the per-target resolution and bloats the web bundle (t/1812).",
+        }],
+      }],
+    },
+  },
   // ── Block A-storage: ban module-level throw-capable calls in server/storage (t/2113, t/2114) ──
   {
     files: ['src/server/storage/**/*.ts'],
