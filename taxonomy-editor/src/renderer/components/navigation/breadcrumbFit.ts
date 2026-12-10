@@ -5,7 +5,8 @@
 //   1. the title crumb (the place's last own crumb) ellipsizes first, down to 12 characters;
 //   2. the group crumb (the sub-crumb just before the deepest) ellipsizes next, down to 8 characters;
 //   3. the view and group sub-crumbs collapse into one `…` menu;
-//   4. the tool crumb (first) and the deepest crumb never collapse.
+//   4. when the title still cannot keep its 12 characters, it joins the `…` menu too (t/1791, Design's amended §7: 'Debate > … > Opening statement');
+//   5. the tool crumb (first) and the deepest crumb never collapse.
 // planBreadcrumb is a pure function of measured widths (px, each including its separator) so it unit-tests with injected numbers; useBreadcrumbFit
 // measures the real DOM and feeds it.
 
@@ -32,6 +33,8 @@ export interface FitPlan {
   groupMax: number | null;
   /** The view and group sub-crumbs are folded into the `…` menu. */
   collapsed: boolean;
+  /** The title is folded into the `…` menu as well (it could not keep its minimum). Only ever present as true, with `collapsed`. */
+  titleFolded?: true;
 }
 
 const FULL: FitPlan = { titleMax: null, groupMax: null, collapsed: false };
@@ -63,12 +66,14 @@ export function planBreadcrumb({ widths, subStart, available, minTitle, minGroup
   const groupRoom = group >= 0 ? Math.max(0, widths[group] - minGroup) : 0;
   if (groupRoom >= over) return { titleMax, groupMax: widths[group] - over, collapsed: false };
 
-  if (firstCollapsible < 0) return { titleMax, groupMax: null, collapsed: false }; // only the deepest sub-crumb: nothing to fold, the CSS ellipsizes it
+  // Only the deepest sub-crumb: nothing but the title can fold. It does when it could not keep its minimum.
+  if (firstCollapsible < 0) return title >= 0 ? { titleMax: null, groupMax: null, collapsed: true, titleFolded: true } : { titleMax, groupMax: null, collapsed: false };
 
   // 3. view and group fold into the … menu; the title may still need to give a little more
   const folded = sum(widths.slice(firstCollapsible, lastCollapsible + 1));
   const over2 = sum(widths) - folded + moreWidth - available;
-  const titleAfter = title >= 0 && over2 > 0 ? Math.max(minTitle, widths[title] - over2) : null;
+  if (title >= 0 && over2 > widths[title] - minTitle) return { titleMax: null, groupMax: null, collapsed: true, titleFolded: true }; // 4. the title cannot keep its minimum either
+  const titleAfter = title >= 0 && over2 > 0 ? widths[title] - over2 : null;
   return { titleMax: titleAfter, groupMax: null, collapsed: true };
 }
 
@@ -119,7 +124,7 @@ export function useBreadcrumbFit(navRef: RefObject<HTMLElement | null>, crumbKey
       const next = available > 0 && widths.every(w => w > 0)
         ? planBreadcrumb({ widths, subStart, available, minTitle: 12 * CH_PER_EM * fontPx, minGroup: 8 * CH_PER_EM * fontPx, moreWidth: 2 * fontPx + 24 })
         : FULL;
-      setPlan(prev => (prev.titleMax === next.titleMax && prev.groupMax === next.groupMax && prev.collapsed === next.collapsed ? prev : next));
+      setPlan(prev => (prev.titleMax === next.titleMax && prev.groupMax === next.groupMax && prev.collapsed === next.collapsed && prev.titleFolded === next.titleFolded ? prev : next));
     };
     measure();
     if (typeof ResizeObserver === 'undefined') return;

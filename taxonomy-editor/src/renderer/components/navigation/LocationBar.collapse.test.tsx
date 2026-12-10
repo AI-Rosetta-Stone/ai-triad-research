@@ -74,7 +74,7 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
   });
 
   it('narrowest: Brief and Cross examination fold into … ; Debate and the deepest crumb stay, the deepest keeps aria-current', () => {
-    barWidth = 300;
+    barWidth = 330;
     renderBar();
     expect(shown()).toEqual(['Debate', 'A long debate title about open weights', '…', 'Round 2']);
     expect(screen.getByText('Round 2').closest('li')).toHaveAttribute('aria-current', 'location');
@@ -82,7 +82,7 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
   });
 
   it('a folded crumb whose key changes keeps the fold: it is not measured as 0 and the plan does not go FULL (TL review of #6527)', () => {
-    barWidth = 300;
+    barWidth = 330;
     NATURAL.Direct = 152;
     const { rerender } = renderBar();
     expect(shown()).toEqual(['Debate', 'A long debate title about open weights', '…', 'Round 2']);
@@ -92,7 +92,7 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
   });
 
   it('the folded-crumb fallback warns once per trail, however often the bar re-measures', () => {
-    barWidth = 300;
+    barWidth = 330;
     NATURAL.Direct = 152;
     const { rerender } = renderBar();
     const warns = () => record.mock.calls.filter(([e]) => e.component === 'breadcrumbFit' && e.level === 'warn');
@@ -107,8 +107,17 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
     delete NATURAL.Direct;
   });
 
-  it('widening again unfolds them', () => {
+  it('narrower still: the title cannot keep its 12 characters, so it folds into … with the view and group (t/1791)', async () => {
     barWidth = 300;
+    renderBar();
+    expect(shown()).toEqual(['Debate', '…', 'Round 2']);
+    expect(screen.getByText('Round 2').closest('li')).toHaveAttribute('aria-current', 'location');
+    await userEvent.click(screen.getByRole('button', { name: 'More of the breadcrumb' }));
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['A long debate title about open weights', 'Brief', 'Cross examination']);
+  });
+
+  it('widening again unfolds them', () => {
+    barWidth = 330;
     renderBar();
     resize(1000);
     expect(shown()).toHaveLength(5);
@@ -117,7 +126,7 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
 });
 
 describe('the … menu (t/1767 §7 step 3)', () => {
-  const folded = () => { barWidth = 300; return renderBar(); };
+  const folded = () => { barWidth = 330; return renderBar(); };
 
   it('is a menu button: aria-haspopup, aria-expanded toggles, it lists the folded crumbs as menu items', async () => {
     folded();
