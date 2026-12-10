@@ -153,6 +153,8 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         $row = Get-Content (Join-Path $script:Fx.Out 'proposals.jsonl') | ForEach-Object { $_ | ConvertFrom-Json }
         $row.attempts | Should -Be 2
         $row.cost_usd | Should -Be 0.0088
+        $row.input_tokens | Should -Be 2000 -Because 'both attempts are summed'
+        $row.output_tokens | Should -Be 400
     }
 
     It 'stops before a call once the measured cost has reached the cap, says so, and a re-run skips the clusters already stored' {
@@ -189,6 +191,24 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         (Get-Content (Join-Path $script:Fx.Out 'proposals.invalid.jsonl') | ConvertFrom-Json).cluster_id | Should -Be 'c002'
         (Get-Command Invoke-ConceptProposalRun).Parameters['MaxTokens'].Attributes.MaxRange | Should -Contain 16384
         (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'Public' 'Invoke-ConceptProposalRun.ps1')) | Should -Match '-MaxTokens \$MaxTokens'
+    }
+    It 'the model is asked for 4096 output tokens by default and for -MaxTokens when given (the real caller, mocked at the model call)' {
+        $global:CprMaxSeen = @()
+        Mock Invoke-ClaimModelCall -ModuleName AITriad { $global:CprMaxSeen += $MaxTokens; [pscustomobject]@{ Text = $global:CprAnswers[0]; FinishedByLength = $false; Usage = $global:CprUsage } }
+        $global:CprAnswers = @($script:NoConcept)
+        $null = script:Run @{ Apply = $true; First = 1 }
+        @($global:CprMaxSeen) | Should -Be @(4096)
+        Remove-Item $script:Fx.Out -Recurse -Force
+        $global:CprMaxSeen = @()
+        $null = script:Run @{ Apply = $true; First = 1; MaxTokens = 8192 }
+        @($global:CprMaxSeen) | Should -Be @(8192)
+    }
+    It 'a run whose measured cost EQUALS the cap stops before the next call' {
+        $global:CprUsage = [pscustomobject]@{ InputTokens = 500000; OutputTokens = 0 }   # exactly $1.00 at $2 per 1M
+        $r = script:Run @{ Apply = $true; Caller = $script:Caller; CapUsd = 1.0 }
+        $r.Calls | Should -Be 1
+        $r.MeasuredCostUsd | Should -Be 1.0
+        $r.Stopped | Should -BeLike 'cap:*c002*'
     }
     It '-Skip and -First select clusters from the largest-first file' {
         @((script:Run @{ First = 1; Skip = 1 }).ClusterIds) | Should -Be @('c002')
