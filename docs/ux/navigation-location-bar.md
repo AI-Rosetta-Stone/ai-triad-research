@@ -118,7 +118,7 @@ The existing `label` stays: it's the short form used in tooltips and the Recent 
 
 ## Clickable breadcrumb: the one way up
 
-**Rule:** an ancestor crumb is a link **only when it leads to a different place**. The current crumb is never a link.
+**Rule:** a crumb is a link or button **when it has an action** (t/1851, PI): an ancestor that leads to a different place is a link, a pane's sub-crumb is a button (`onSelect`, no history entry), and the current crumb is clickable the same way when it has an action, keeping `aria-current="location"` on its item. A crumb with no action is plain text. The `…` menu lists its folded crumbs the same way (a crumb with no action is shown inert, `aria-disabled`).
 
 | Place | Linked ancestor → target |
 |---|---|

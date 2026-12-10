@@ -1,14 +1,14 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1767 (docs/ux/debate-three-views.md §7 step 3): the `…` button that stands for the view and group crumbs when the bar is too narrow. It opens a
+// t/1851: a folded crumb with an href also goes up (onUp). t/1767 (docs/ux/debate-three-views.md §7 step 3): the `…` button that stands for the view and group crumbs when the bar is too narrow. It opens a
 // small menu listing them; choosing one runs its onSelect and closes the menu, focus returns to `…`. Same keyboard model as the Recent menu.
 
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ChevronRight } from 'lucide-react';
 import type { Crumb } from '../../navigation/types';
 
-export function CollapsedCrumbsMenu({ crumbs }: { crumbs: Crumb[] }) {
+export function CollapsedCrumbsMenu({ crumbs, onUp }: { crumbs: Crumb[]; onUp?: (href: string) => void }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -63,17 +63,21 @@ export function CollapsedCrumbsMenu({ crumbs }: { crumbs: Crumb[] }) {
         </button>
         {open && (
           <div ref={menuRef} className="nav-locbar-menu" role="menu" aria-label="Breadcrumb" onKeyDown={onKeyDown}>
-            {crumbs.map((crumb, i) => (
-              <button
-                key={crumb.key ?? i}
-                type="button"
-                role="menuitem"
-                className="nav-locbar-menu-item"
-                onClick={() => { close(true); crumb.onSelect?.(); }}
-              >
-                <span className="nav-locbar-menu-label">{crumb.text}</span>
-              </button>
-            ))}
+            {crumbs.map((crumb, i) => {
+              const act = crumb.onSelect ?? (crumb.href && onUp ? () => onUp(crumb.href!) : undefined);
+              return (
+                <button
+                  key={crumb.key ?? i}
+                  type="button"
+                  role="menuitem"
+                  className={`nav-locbar-menu-item${act ? '' : ' nav-locbar-menu-plain'}`}
+                  aria-disabled={act ? undefined : true}
+                  onClick={() => { if (!act) return; close(true); act(); }}
+                >
+                  <span className="nav-locbar-menu-label">{crumb.text}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </span>

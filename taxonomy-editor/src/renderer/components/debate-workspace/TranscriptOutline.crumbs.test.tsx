@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { navHistory } from '../../navigation';
-import { subCrumbsFor, __resetSubCrumbsForTests } from '../../navigation/subCrumbs';
+import { subCrumbsFor, titleSelectFor, __resetSubCrumbsForTests } from '../../navigation/subCrumbs';
 import { TranscriptOutline, crumbsFor, type OutlineTranscriptEntry } from './TranscriptOutline';
 import type { ReportSection } from './reportSections';
 
@@ -67,5 +67,79 @@ describe('the outline sets the sub-crumbs', () => {
     expect(texts()).toEqual([]);
     render(<TranscriptOutline transcript={[entry('c1', 'clarification')]} view="brief" />);
     expect(texts()).toEqual([]);
+  });
+});
+
+describe('every crumb acts (t/1853)', () => {
+  const items = [
+    { key: 'a', label: 'Cross examination', kind: 'section' as const, targetEntryId: 'o1' },
+    { key: 'b', label: 'Round 1', kind: 'round' as const, targetEntryId: 'd1' },
+    { key: 'c', label: 'Round 2', kind: 'round' as const, targetEntryId: 'd2' },
+  ];
+  it('the group crumb goes to its first item (the group), the deepest crumb back to its own start; the view crumb to the top', () => {
+    const goTo = vi.fn(); const top = vi.fn();
+    const crumbs = crumbsFor('brief', items, 2, top, goTo);
+    expect(crumbs.map(c => c.text)).toEqual(['Brief', 'Cross examination', 'Round 2']);
+    expect(crumbs.every(c => typeof c.onSelect === 'function')).toBe(true);
+    crumbs[1].onSelect!(); expect(goTo).toHaveBeenLastCalledWith(0);
+    crumbs[2].onSelect!(); expect(goTo).toHaveBeenLastCalledWith(2);
+    crumbs[0].onSelect!(); expect(top).toHaveBeenCalledTimes(1);
+    expect(goTo).toHaveBeenCalledTimes(2);
+  });
+  it('a section with no group: its crumb scrolls to its start', () => {
+    const goTo = vi.fn();
+    const crumbs = crumbsFor('brief', items, 0, () => {}, goTo);
+    expect(crumbs.map(c => c.text)).toEqual(['Brief', 'Cross examination']);
+    crumbs[1].onSelect!();
+    expect(goTo).toHaveBeenCalledWith(0);
+  });
+  it('in the outline, a group crumb scrolls its item into view and adds no history entry; the deepest crumb scrolls again to its own start', async () => {
+    const { scrollWithin } = await import('../../utils/scrollWithin');
+    document.body.insertAdjacentHTML('beforeend', '<div id="debate-entry-o1"></div><div id="debate-entry-d1"></div><div id="debate-entry-f1"></div>');
+    render(<TranscriptOutline transcript={transcript} view="brief" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Fact check 1' }));
+    expect(texts()).toEqual(['Brief', 'Fact check', 'Fact check 1']);
+    vi.mocked(scrollWithin).mockClear();
+    const n = navHistory.entries().length;
+    const crumbs = subCrumbsFor(KEY);
+    crumbs[1].onSelect!();
+    expect(scrollWithin).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(scrollWithin).mock.calls[0][0]).toBe(document.getElementById('debate-entry-f1'));
+    crumbs[2].onSelect!();
+    expect(scrollWithin).toHaveBeenCalledTimes(2);
+    expect(navHistory.entries().length).toBe(n);
+    document.querySelectorAll('[id^="debate-entry-"]').forEach(e => e.remove());
+  });
+});
+
+describe('the debate title crumb acts (t/1853)', () => {
+  const sections: ReportSection[] = [{ key: 'conclusions', label: 'Conclusions', count: null }];
+  it('from the Transcript it goes to the Report when one is written (a view switch), else to the Brief', () => {
+    const onSelectView = vi.fn();
+    const first = render(<TranscriptOutline transcript={transcript} view="transcript" onSelectView={onSelectView} reportSections={sections} reportState={{ available: true }} />);
+    titleSelectFor(KEY)!();
+    expect(onSelectView).toHaveBeenCalledWith('report');
+    first.unmount();
+    onSelectView.mockClear();
+    render(<TranscriptOutline transcript={transcript} view="transcript" onSelectView={onSelectView} reportState={{ available: false }} />);
+    titleSelectFor(KEY)!();
+    expect(onSelectView).toHaveBeenCalledWith('brief');
+  });
+  it('already in the default view it only scrolls to the top: no view switch and no history entry', () => {
+    const onSelectView = vi.fn();
+    const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content'; scroller.scrollTo = vi.fn() as never; document.body.appendChild(scroller);
+    render(<TranscriptOutline transcript={transcript} view="brief" onSelectView={onSelectView} reportState={{ available: false }} />);
+    const n = navHistory.entries().length;
+    titleSelectFor(KEY)!();
+    expect(onSelectView).not.toHaveBeenCalled();
+    expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(navHistory.entries().length).toBe(n);
+    scroller.remove();
+  });
+  it('is cleared when the outline unmounts', () => {
+    const { unmount } = render(<TranscriptOutline transcript={transcript} view="brief" reportState={{ available: false }} />);
+    expect(titleSelectFor(KEY)).toBeTypeOf('function');
+    unmount();
+    expect(titleSelectFor(KEY)).toBeUndefined();
   });
 });

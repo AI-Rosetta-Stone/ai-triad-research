@@ -6,6 +6,7 @@ import { carryView, installNavSubscriber, setRestoringFlag, expectReplace, repla
 import { MemoryHistory } from './navHistory';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import type { TaxonomyStore } from '../hooks/useTaxonomyStore';
+import { goToPath } from './restore';
 
 // Mocks mirror Zustand's plain subscribe(listener) — the only form these stores support
 // (none is created with subscribeWithSelector). A mock with a (selector, listener) signature
@@ -143,6 +144,22 @@ describe('installNavSubscriber real store integration (t/4640 AC7)', () => {
     expect(history.current()?.placeKey).toBe('chat:none');
     expect(history.canGoBack()).toBe(true);
     expect(history.canGoForward()).toBe(true);
+  });
+
+  it('t/1852: a click on the current crumb own href (goToPath to the place we are on) adds no history entry', () => {
+    useTaxonomyStore.getState().setActiveTab('rosetta-stone');
+    const history = new MemoryHistory();
+    unsubscribe = installNavSubscriber({ taxonomy: useTaxonomyStore }, history);
+
+    goToPath('/taxonomy/skp');
+    expect(history.current()?.placeKey).toBe('taxonomy:none');
+    const before = history.entries().length;
+    const at = history.index();
+
+    goToPath('/taxonomy/skp');
+    goToPath('/taxonomy/skp');
+    expect(history.entries().length).toBe(before);
+    expect(history.index()).toBe(at);
   });
 });
 

@@ -47,6 +47,11 @@ describe('How (details) in the outline', () => {
     render(<TranscriptOutline transcript={entry} view="how" how={model('transcript')} />);
     expect(crumbsOf(crumbs.mock.calls.at(-1)?.[0])).toEqual(['How (details)', 'Transcript']);
   });
+  it('both crumbs act (t/1853): the view and the item scroll back to the top, in-page', () => {
+    render(<TranscriptOutline transcript={entry} view="how" how={model('transcript')} />);
+    const c = (crumbs.mock.calls.at(-1)?.[0] as { text: string; onSelect?: () => void }[]);
+    expect(c.map(x => typeof x.onSelect)).toEqual(['function', 'function']);
+  });
   it('a debate with nothing else to outline still shows the How view', () => {
     const { container } = render(<TranscriptOutline transcript={[]} view="how" how={model('theory')} />);
     expect(container.firstChild).not.toBeNull();
