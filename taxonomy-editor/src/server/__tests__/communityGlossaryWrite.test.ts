@@ -146,6 +146,19 @@ describe('setCommunityDebateGlossary', () => {
     expect(rest).toEqual(JSON.parse(before)); // everything else, including the owner-only key, updated_at and community_metadata, as read
   });
 
+  it('leaves a stored public manifest, extraction trace and degraded marker byte-identical (t/1837, TL: glossary apply must not touch them)', async () => {
+    const manifest = { povNodeIds: ['acc-beliefs-001'], povPrimaryIds: [], situationNodeIds: [], filtered_out_count: 3 };
+    seedItem('c1', {
+      transcript: [{ id: 'e1', speaker: 'safetyist', content: 'First point.', metadata: { round: 1, injection_manifest: manifest } }, { id: 'e2', speaker: 'skeptic', content: 'Second.' }, { id: 'e3', speaker: 'accelerationist', content: 'Third.' }],
+      extraction_trace_public: [{ entry_id: 'e1', status: 'ok', attribution_decisions: [{ claim_id: 'n1', primary_ref: 'acc-beliefs-001' }] }],
+      public_additions_degraded: { manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' },
+    });
+    const before = files.get(itemPath('c1'))!;
+    expect((await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR, expectedVersion: sha(before) })).outcome).toBe('written');
+    const { glossary: _g, ...rest } = JSON.parse(files.get(itemPath('c1'))!) as Record<string, unknown>;
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(JSON.parse(before)));
+  });
+
   it('a written glossary is served as the generated layer by the public read projection', async () => {
     seedItem('c1');
     await setCommunityDebateGlossary(backend, 'c1', GLOSSARY('c1'), { dir: DIR });

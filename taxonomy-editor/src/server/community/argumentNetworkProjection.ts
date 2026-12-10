@@ -5,6 +5,7 @@
 // copy. Used by the debate branch of projectAllowedValue in community.ts.
 
 import { log } from '../logger.js';
+import { projectInjectionManifest, type PublishedOrStored } from './debatePublicAdditions.js';
 import { GLOSSARY_PUBLIC_ENTRY_FIELDS, GLOSSARY_MAX_ENTRIES, validateDebateGlossary } from '../../../../lib/debate/debateGlossary.js';
 
 /** Argument-network node keys the community renderer reads. Excluded as owner-only: embedding and
@@ -97,8 +98,8 @@ export function projectContextSummaries(value: unknown): Record<string, unknown>
 }
 
 /** Entry-level metadata keys that the community renderer reads (StatementCard, ClarificationPanel,
- *  DebateWorkspace). Anything else in metadata (moderator_trace, injection_manifest, key_assumptions,
- *  and every engine key with no reader) is owner-only (t/196#25 item 3). `synthesis` is kept through
+ *  DebateWorkspace). Anything else in metadata (moderator_trace, key_assumptions, and every engine key with no
+ *  reader) is owner-only (t/196#25 item 3). `round` and `injection_manifest` are added below (t/1832). `synthesis` is kept through
  *  projectSynthesis below (t/940, Security ruling t/939#3). */
 const COMMUNITY_TRANSCRIPT_METADATA_KEYS: ReadonlySet<string> = new Set([
   'policy_refs', 'probing_questions', 'fact_check', 'qbaf_net_delta', 'turn_symbols',
@@ -157,9 +158,12 @@ export function projectSynthesis(value: unknown): Record<string, unknown> | unde
 }
 
 /** An entry's `metadata` narrowed to what a community viewer may see (t/196#25 item 3; t/940). */
-export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
+export function narrowTranscriptMetadata(meta: Record<string, unknown> | undefined, published?: PublishedOrStored): Record<string, unknown> | undefined {
   if (!meta) return undefined;
   const out = Object.fromEntries(Object.entries(meta).filter(([k]) => COMMUNITY_TRANSCRIPT_METADATA_KEYS.has(k)));
+  if (typeof meta.round === 'number' && Number.isFinite(meta.round)) out.round = meta.round; // t/1832: a finite number only
+  const manifest = projectInjectionManifest(meta.injection_manifest, published); // t/1832, Security t/1832#8: nested allowlist, published ids only
+  if (manifest !== undefined) out.injection_manifest = manifest;
   const synthesis = projectSynthesis(meta.synthesis);
   if (synthesis !== undefined) out.synthesis = synthesis;
   return out;
