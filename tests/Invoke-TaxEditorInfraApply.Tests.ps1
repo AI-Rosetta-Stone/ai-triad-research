@@ -25,6 +25,15 @@ BeforeAll {
         $global:InfGh = [System.Collections.Generic.List[string]]::new()
         $global:InfTicket = @{ Author = $global:InfTl; UpdatedBy = $global:InfTl; LastKind = 'comment'; LastRef = 't/1726#40'; Body = "infra go $($global:InfSha)"; At = [DateTime]::UtcNow.AddMinutes(-10).ToString('o'); Head = $global:InfSha; Conclusion = 'success' }
         foreach ($k in $Ticket.Keys) { $global:InfTicket[$k] = $Ticket[$k] }
+        $global:InfHeadCalls = 0
+        $global:InfFake = @{ Exit = 0; Url = $true; TimedOut = $false; ReadThrows = $false; ById = $null; List = @(); Final = $null }
+    }
+    function global:Use-InfRun([string]$Apply = 'true', [string]$Conclusion = 'success', [string]$Head = $global:InfSha) {
+        $global:InfFake.ById = New-InfRun -Apply $Apply -Head $Head -Status 'in_progress' -Conclusion $null
+        $global:InfFake.Final = New-InfRun -Apply $Apply -Head $Head -Conclusion $Conclusion
+    }
+    function global:New-InfRun([string]$Apply = 'true', [string]$Head = $global:InfSha, [string]$Status = 'completed', [string]$Conclusion = 'success', [int]$Id = 777, [int]$SecondsAfter = 2) {
+        [pscustomobject]@{ id = $Id; status = $Status; conclusion = $Conclusion; display_title = "Deploy infra (apply=$Apply)"; path = '.github/workflows/deploy-infra.yml'; head_sha = $Head; event = 'workflow_dispatch'; created_at = [DateTime]::UtcNow.AddSeconds($SecondsAfter).ToString('o'); html_url = "https://github.com/AI-Rosetta-Stone/ai-triad-research/actions/runs/$Id" }
     }
     Mock -ModuleName AITriad Get-ReleasePolicyRequired { @($global:InfTl) }
     Mock -ModuleName AITriad Resolve-ReleaseSha { $global:InfTicket.Head }
@@ -35,8 +44,18 @@ BeforeAll {
         [pscustomobject]@{ id = 't/1726'; updatedBy = [pscustomobject]@{ id = $t.UpdatedBy }; lastChange = [pscustomobject]@{ kind = $t.LastKind; ref = $t.LastRef }
             thread = @([pscustomobject]@{ id = 't/1726#40'; author = [pscustomobject]@{ id = $t.Author }; body = $t.Body; createdAt = $t.At }) }
     }
-    Mock -ModuleName AITriad Invoke-ReleaseCommand { $global:InfGh.Add(($Arguments -join ' ')); [pscustomobject]@{ ExitCode = 0; StdOut = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/actions/runs/777'; StdErr = ''; TimedOut = $false } }
-    Mock -ModuleName AITriad Invoke-ReleaseGhApi { [pscustomobject]@{ Status = 200; Body = [pscustomobject]@{ id = 777; status = 'completed'; conclusion = $global:InfTicket.Conclusion; html_url = 'https://github.com/x/actions/runs/777'; created_at = [DateTime]::UtcNow.ToString('o') } } }
+    Mock -ModuleName AITriad Invoke-ReleaseCommand {
+        $global:InfGh.Add(($Arguments -join ' '))
+        $f = $global:InfFake
+        [pscustomobject]@{ ExitCode = $f.Exit; StdOut = $(if ($f.Url) { 'https://github.com/AI-Rosetta-Stone/ai-triad-research/actions/runs/777' } else { '' }); StdErr = $(if ($f.Exit) { 'HTTP 422 boom' } else { '' }); TimedOut = [bool]$f.TimedOut }
+    }
+    Mock -ModuleName AITriad Invoke-ReleaseGhApi {
+        $f = $global:InfFake
+        if ($Path -eq 'rate_limit') { return [pscustomobject]@{ Status = 200; Headers = @{ date = [DateTime]::UtcNow.ToString('R') }; Body = [pscustomobject]@{} } }
+        if ($Path -like '*/actions/runs/777') { if ($f.ById) { return [pscustomobject]@{ Status = 200; Body = $f.ById } } else { return [pscustomobject]@{ Status = 404; Body = $null } } }
+        [pscustomobject]@{ Status = 200; Body = [pscustomobject]@{ workflow_runs = @($f.List) } }
+    }
+    Mock -ModuleName AITriad Get-ReleaseRun { if ($global:InfFake.ReadThrows) { throw 'HTTP 502 from GitHub' }; $global:InfFake.Final }
 }
 
 Describe 'Invoke-TaxEditorInfraApply' -Tag 'unit' {
@@ -78,6 +97,7 @@ Describe 'Invoke-TaxEditorInfraApply' -Tag 'unit' {
         @{ Name = 'with a delete'; Over = @{ deletes = @('x') }; Msg = '*lists deletes*' }
         @{ Name = 'with an unintended change'; Over = @{ unintended = @('x') }; Msg = '*unintended*' }
         @{ Name = 'touching the key vault'; Over = @{ keyVaultTouched = $true }; Msg = '*key vault*' }
+        @{ Name = 'old (30 h, the same limit as the go)'; Over = @{ generatedAt = ([DateTime]::UtcNow.AddHours(-30).ToString('yyyy-MM-ddTHH:mm:ssZ')) }; Msg = '*older than 24 h*' }
         @{ Name = 'old (100 h)'; Over = @{ generatedAt = ([DateTime]::UtcNow.AddHours(-100).ToString('yyyy-MM-ddTHH:mm:ssZ')) }; Msg = '*older than*' }
         @{ Name = 'of another kind'; Over = @{ kind = 'something-else' }; Msg = '*not a bicep-whatif-verdict*' }
     ) {
@@ -86,6 +106,7 @@ Describe 'Invoke-TaxEditorInfraApply' -Tag 'unit' {
         $global:InfGh.Count | Should -Be 0
     }
     It '-WhatIf dispatches apply=false only: no go, no verdict needed, no go_ref, no apply=true' {
+        Use-InfRun -Apply 'false'
         $r = Invoke-TaxEditorInfraApply -Sha $global:InfSha -WhatIf -VerdictDirectory (Join-Path $TestDrive 'nothing')
         $r.Mode | Should -Be 'WhatIf'; $r.Applied | Should -BeFalse; $r.Conclusion | Should -Be 'success'
         $global:InfGh.Count | Should -Be 1
@@ -93,16 +114,68 @@ Describe 'Invoke-TaxEditorInfraApply' -Tag 'unit' {
         $global:InfGh[0] | Should -Not -BeLike '*apply=true*'
         $global:InfGh[0] | Should -Not -BeLike '*go_ref*'
     }
+    It '-WhatIf: a failed or cancelled what-if run is a stop, not a result' {
+        Use-InfRun -Apply 'false' -Conclusion 'cancelled'
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -WhatIf } | Should -Throw "*concluded 'cancelled'*"
+    }
     It 'an apply with a valid go and verdict dispatches apply=true once with the go_ref (comment + sha) and reads the conclusion' {
+        Use-InfRun -Apply 'true'
         $r = Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false
-        $r.Applied | Should -BeTrue; $r.Go | Should -Be 't/1726#40'; $r.Conclusion | Should -Be 'success'
+        $r.Applied | Should -BeTrue; $r.Go | Should -Be 't/1726#40'; $r.Conclusion | Should -Be 'success'; $r.RunId | Should -Be '777'
         $global:InfGh.Count | Should -Be 1
         $global:InfGh[0] | Should -BeLike '*apply=true*'
         $global:InfGh[0] | Should -BeLike "*go_ref=t/1726#40 infra go $($global:InfSha)*"
     }
     It 'a run that does not conclude success is an error that names the run, after the one dispatch' {
-        Set-InfFakes @{ Conclusion = 'failure' }
+        Use-InfRun -Apply 'true' -Conclusion 'failure'
         { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw "*concluded 'failure'*"
         $global:InfGh.Count | Should -Be 1
+    }
+    It 'identification: a concurrent apply=false what-if is NEVER returned as the apply (no URL from gh, the list holds only that run): a stop that says it may have landed' {
+        $global:InfFake.Url = $false
+        $global:InfFake.List = @(New-InfRun -Apply 'false' -Id 900)
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*may have landed*'
+        $global:InfGh.Count | Should -Be 1
+    }
+    It 'identification: a run created before the dispatch (an older apply=true run in the list) is not ours' {
+        $global:InfFake.Url = $false
+        $global:InfFake.List = @(New-InfRun -Apply 'true' -Id 901 -SecondsAfter -60)
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*may have landed*'
+    }
+    It 'identification: no URL from gh, one matching run in the list: it is found by the list, with the fallback logged as a WARN' {
+        $global:InfFake.Url = $false
+        $global:InfFake.List = @(New-InfRun -Apply 'false' -Id 900; New-InfRun -Apply 'true' -Id 777)
+        $global:InfFake.Final = New-InfRun -Apply 'true'
+        $r = Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false
+        $r.RunId | Should -Be '777'
+    }
+    It 'identification: two matching runs are an ambiguous-run stop' {
+        $global:InfFake.Url = $false
+        $global:InfFake.List = @(New-InfRun -Apply 'true' -Id 777; New-InfRun -Apply 'true' -Id 778)
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*Ambiguous run*'
+    }
+    It 'a gh exit 1 with no run URL is final: the dispatch did not land, and the list is not searched for a run to adopt' {
+        $global:InfFake.Exit = 1; $global:InfFake.Url = $false
+        $global:InfFake.List = @(New-InfRun -Apply 'true' -Id 777)
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*did not land*'
+        Should -Invoke -ModuleName AITriad Get-ReleaseRun -Times 0 -Exactly
+    }
+    It 'a gh timeout with no run says the dispatch may have landed and gives the Actions URL' {
+        $global:InfFake.Exit = 1; $global:InfFake.Url = $false; $global:InfFake.TimedOut = $true
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*may have landed*actions/workflows/deploy-infra.yml*'
+    }
+    It 'main moving before the dispatch (re-resolved after the checks) stops with nothing dispatched' {
+        Mock -ModuleName AITriad Resolve-ReleaseSha { $global:InfHeadCalls++; if ($global:InfHeadCalls -ge 2) { '2222222222222222222222222222222222222222' } else { $global:InfSha } }
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*main moved to*'
+        $global:InfGh.Count | Should -Be 0
+    }
+    It 'a found run for another head says main moved, as a precondition, not a workflow bug' {
+        Use-InfRun -Apply 'true' -Head '3333333333333333333333333333333333333333'
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*main moved between the check and the dispatch*'
+    }
+    It 'a lost run read during the wait is a stop that names the run, says an apply was dispatched and keeps the inner error' {
+        Use-InfRun -Apply 'true'
+        $global:InfFake.ReadThrows = $true
+        { Invoke-TaxEditorInfraApply -Sha $global:InfSha -Go 't/1726#40' -VerdictDirectory $script:Vd -Confirm:$false } | Should -Throw '*run 777*HTTP 502*APPLY was dispatched*'
     }
 }

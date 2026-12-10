@@ -10,7 +10,7 @@ function Invoke-TaxEditorInfraApply {
           1. -Sha is the full 40-hex head of origin/main (the workflow runs at main's head, so a go for another sha would not be what runs);
           2. -Go names the ticket comment (t/N#M) that is the ticket's LAST write, written by the Tech Lead, saying 'infra go <full sha>', at most 24 h old (the
              same go check as the production release, #6499);
-          3. deploy-verdicts/whatif-<sha>.json from DeployAzure is a PASS for that sha, 0 unintended, 0 deletes, key vault untouched, and not older than 72 h
+          3. deploy-verdicts/whatif-<sha>.json from DeployAzure is a PASS for that sha, 0 unintended, 0 deletes, key vault untouched, and not older than 24 h
              (its content is read, not its name).
         Then it dispatches, finds the run it created and waits for the conclusion. Every stop is an ActionableError; there is no -Force. With -WhatIf nothing needs a go
         or a verdict: it dispatches the workflow with apply=false only (the what-if and the verdict, no apply), which Security's hook allows.
@@ -63,6 +63,10 @@ function Invoke-TaxEditorInfraApply {
 
     if ($whatIfOnly) {
         $r = Invoke-InfraWorkflowRun -Ctx $ctx -Apply 'false' -TimeoutMinutes $TimeoutMinutes
+        if ($r.Conclusion -ne 'success') {
+            throw (New-ReleaseStop -Ctx $ctx -Class WorkflowBug -Goal 'Run the infra what-if' -Problem "deploy-infra.yml (apply=false) run $($r.RunId) concluded '$($r.Conclusion)' ($($r.Url))." -Location 'Invoke-TaxEditorInfraApply (t/1784)' `
+                    -NextSteps @("Read the run and its summary: $($r.Url)"))
+        }
         return [pscustomobject]@{ Sha = $Sha; Mode = 'WhatIf'; Applied = $false; RunId = $r.RunId; Url = $r.Url; Conclusion = $r.Conclusion }
     }
 
@@ -73,7 +77,7 @@ function Invoke-TaxEditorInfraApply {
     $verdict = Read-InfraWhatIfVerdict -Ctx $ctx -Sha $Sha -Directory $VerdictDirectory
     $goRef = "$commentId infra go $Sha"      # deploy-infra.yml wants t/N#M plus the full sha it runs
 
-    if (-not $PSCmdlet.ShouldProcess("deploy-infra.yml apply=true at $Sha", 'Dispatch the production infra apply')) { return }
+    if (-not $PSCmdlet.ShouldProcess("deploy-infra.yml apply=true at $Sha", 'Dispatch the production infra apply')) { Write-ReleaseLog -Ctx $ctx -EventName 'infra-dispatch-declined' -Detail "the apply of sha-$Sha was declined at the prompt; nothing was dispatched"; return }
     $r = Invoke-InfraWorkflowRun -Ctx $ctx -Apply 'true' -GoRef $goRef -TimeoutMinutes $TimeoutMinutes
     if ($r.Conclusion -ne 'success') {
         throw (New-ReleaseStop -Ctx $ctx -Class WorkflowBug -Goal 'Apply production infrastructure' -Problem "deploy-infra.yml run $($r.RunId) concluded '$($r.Conclusion)' ($($r.Url))." -Location 'Invoke-TaxEditorInfraApply (t/1784)' `
