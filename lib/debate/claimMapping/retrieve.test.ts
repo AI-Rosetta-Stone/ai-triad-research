@@ -49,8 +49,8 @@ describe('fuseRanks', () => {
     expect(fuseRanks([hits('b'), hits('a')]).map(r => r.claimId)).toEqual(['a', 'b']);
     expect(fuseRanks([[], []])).toEqual([]);
   });
-  it('the spec parameters are pinned: rrf constant 60, top 20, near-duplicate 0.88, 100 candidates per list; the default constant drives the scores', () => {
-    expect([DEFAULT_RRF_K, DEFAULT_TOP_K, DEFAULT_DUPLICATE_SIMILARITY, DEFAULT_PER_LIST_K]).toEqual([60, 20, 0.88, 100]);
+  it('the spec parameters are pinned: rrf constant 60, top 20, near-duplicate 0.88, 10 candidates from each list (TL p/32#498); the default constant drives the scores', () => {
+    expect([DEFAULT_RRF_K, DEFAULT_TOP_K, DEFAULT_DUPLICATE_SIMILARITY, DEFAULT_PER_LIST_K]).toEqual([60, 20, 0.88, 10]);
     expect(fuseRanks([hits('a')])[0].rrf).toBeCloseTo(1 / 61, 12);
   });
   it('the rrf constant changes the scores', () => {
@@ -65,8 +65,33 @@ describe('retrieveForNode', () => {
     const text = nodeQueryText(node);
     expect(text).toBe(`${node.label}\n${node.definition}`);
     expect(embed).toHaveBeenCalledWith(text);
-    expect(idx.dense).toHaveBeenCalledWith([0.1, 0.2], 100);
-    expect(idx.bm25).toHaveBeenCalledWith(text, 100);
+    expect(idx.dense).toHaveBeenCalledWith([0.1, 0.2], 10);
+    expect(idx.bm25).toHaveBeenCalledWith(text, 10);
+  });
+
+  it('takes the union of the first 10 of the dense list and the first 10 of the BM25 list (TL p/32#498): a claim ranked 11th in a list is not a candidate', () => {
+    const denseIds = Array.from({ length: 30 }, (_, i) => `d${i + 1}-${i + 1}`);
+    const bm25Ids = Array.from({ length: 30 }, (_, i) => `b${i + 1}-${i + 1}`);
+    const byId = new Map([...denseIds, ...bm25Ids].map(id => [id, { claimId: id, docId: id }]));
+    const index: ClaimIndexLike = {
+      dense: (_v, k) => hits(...denseIds).slice(0, k),
+      bm25: (_t, k) => hits(...bm25Ids).slice(0, k),
+      get: id => byId.get(id), similarity: () => 0,
+    };
+    const r = retrieveForNode(node, index, embed);
+    expect(r).toHaveLength(20);
+    expect(new Set(r.map(x => x.claimId))).toEqual(new Set([...denseIds.slice(0, 10), ...bm25Ids.slice(0, 10)]));
+    expect(r.filter(x => x.denseRank !== null && x.bm25Rank === null)).toHaveLength(10);
+    expect(r.filter(x => x.bm25Rank !== null && x.denseRank === null)).toHaveLength(10);
+  });
+
+  it('a claim in both lists is one candidate: the union is smaller than 20 when the lists overlap', () => {
+    const shared = Array.from({ length: 10 }, (_, i) => `s${i + 1}-${i + 1}`);
+    const byId = new Map(shared.map(id => [id, { claimId: id, docId: id }]));
+    const index: ClaimIndexLike = { dense: (_v, k) => hits(...shared).slice(0, k), bm25: (_t, k) => hits(...shared).slice(0, k), get: id => byId.get(id), similarity: () => 0 };
+    const r = retrieveForNode(node, index, embed);
+    expect(r).toHaveLength(10);
+    expect(r.every(x => x.denseRank !== null && x.bm25Rank !== null)).toBe(true);
   });
 
   it('returns the fused order with 1-based ranks after collapse', () => {

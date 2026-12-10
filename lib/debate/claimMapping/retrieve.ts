@@ -60,7 +60,11 @@ export interface Retrieved {
 
 export const DEFAULT_TOP_K = 20;
 export const DEFAULT_DUPLICATE_SIMILARITY = 0.88;
-export const DEFAULT_PER_LIST_K = 100;
+/**
+ * Candidates taken from EACH ranker before fusion (TL ruling on t/1272, p/32#498): about 10 from the dense list and 10 from BM25, deduplicated,
+ * so up to 20 reach the relation call and neither ranker can crowd the other out. Overlap and the near-duplicate collapse can leave fewer.
+ */
+export const DEFAULT_PER_LIST_K = 10;
 export const DEFAULT_RRF_K = 60;
 
 /** The text the node is searched with: its label and its definition. */

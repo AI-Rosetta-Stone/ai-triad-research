@@ -64,16 +64,24 @@ export interface MappingStats {
   directByRank: Record<RankBucket, number>;
   /** Direct picks by which ranker found them: both, dense only, BM25 only. */
   directBySource: Record<RetrievalSource, number>;
+  /** Every candidate sent to the relation judge, by which ranker found it (TL p/32#498). */
+  candidatesBySource: Record<RetrievalSource, number>;
+  /** The claims the judge kept (anything but unrelated), by which ranker found them: kept / candidates is each ranker's yield. */
+  relatedBySource: Record<RetrievalSource, number>;
 }
+
+const emptySources = (): Record<RetrievalSource, number> => ({ both: 0, dense_only: 0, bm25_only: 0 });
 
 const emptyBuckets = (): Record<RankBucket, number> => ({ '1-5': 0, '6-10': 0, '11+': 0 });
 
 /** Count the judge's picks by rank bucket and by source. Uses the first judgement of each retrieved claim (a repair re-judge is not a retrieval pick). */
 function countPicks(stats: MappingStats, retrieved: readonly Retrieved[], relations: ReadonlyMap<string, { relation: Relation }>): void {
   for (const r of retrieved) {
+    stats.candidatesBySource[retrievalSource(r)]++;
     const relation = relations.get(r.claimId)?.relation ?? 'unrelated';
     if (relation === 'unrelated') continue;
     stats.relatedByRank[rankBucket(r.rank)]++;
+    stats.relatedBySource[retrievalSource(r)]++;
     if (!isDirect(relation)) continue;
     stats.directByRank[rankBucket(r.rank)]++;
     stats.directBySource[retrievalSource(r)]++;
@@ -185,7 +193,7 @@ async function reJudgeRepaired(ctx: Ctx, d: Direct, repaired: JudgeClaim): Promi
 
 /** Map one node: the result lists every non-unrelated claim and serves the accepted direct ones in retrieval order. */
 export async function mapNode(node: RelationNode, deps: MapDeps): Promise<NodeMapping> {
-  const stats: MappingStats = { candidates: 0, relationCacheHits: 0, relationClaimsJudged: 0, relationCalls: 0, faithfulnessJudged: 0, repairReJudged: 0, relatedByRank: emptyBuckets(), directByRank: emptyBuckets(), directBySource: { both: 0, dense_only: 0, bm25_only: 0 } };
+  const stats: MappingStats = { candidates: 0, relationCacheHits: 0, relationClaimsJudged: 0, relationCalls: 0, faithfulnessJudged: 0, repairReJudged: 0, relatedByRank: emptyBuckets(), directByRank: emptyBuckets(), directBySource: emptySources(), candidatesBySource: emptySources(), relatedBySource: emptySources() };
   const ctx: Ctx = { node, nHash: nodeHash(node), deps, stats };
   const vector = await deps.embedNode(nodeQueryText(node));
   const retrieved: Retrieved[] = retrieveForNode(node, deps.index, () => vector, deps.retrieve);

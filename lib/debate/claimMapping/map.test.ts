@@ -177,9 +177,24 @@ describe('mapNode', () => {
   it('a pick at rank 11 or later counts in the 11+ bucket', async () => {
     const ids = Array.from({ length: 12 }, (_, i) => `x${i + 1}`);
     const cs = ids.map(id => claim(id));
-    const m = await mapNode(node, deps(cs, relationCall({ x11: 'direct_support' })));
+    const m = await mapNode(node, deps(cs, relationCall({ x11: 'direct_support' }), { retrieve: { perListK: 12 } }));
     expect(m.stats.directByRank).toEqual({ '1-5': 0, '6-10': 0, '11+': 1 });
     expect(m.stats.directBySource).toEqual({ both: 1, dense_only: 0, bm25_only: 0 });
+  });
+
+  it('reports the candidates and the judge\'s keepers by ranker: dense only, BM25 only, both (TL p/32#498)', async () => {
+    const cs = ['a', 'b', 'c', 'd', 'e'].map(id => claim(id));
+    const byId = new Map(cs.map(c => [c.claimId, c]));
+    const index: MapDeps['index'] = {
+      dense: () => [{ claimId: 'a', score: 3 }, { claimId: 'b', score: 2 }, { claimId: 'c', score: 1 }],
+      bm25: () => [{ claimId: 'c', score: 3 }, { claimId: 'd', score: 2 }, { claimId: 'e', score: 1 }],
+      get: id => byId.get(id), similarity: () => 0,
+    };
+    // a, b: dense only; c: both; d, e: BM25 only. The judge keeps a (direct), c (indirect) and e (direct).
+    const m = await mapNode(node, deps(cs, relationCall({ a: 'direct_support', c: 'indirect', e: 'direct_opposition' }), { index }));
+    expect(m.stats.candidatesBySource).toEqual({ both: 1, dense_only: 2, bm25_only: 2 });
+    expect(m.stats.relatedBySource).toEqual({ both: 1, dense_only: 1, bm25_only: 1 });
+    expect(m.stats.directBySource).toEqual({ both: 0, dense_only: 1, bm25_only: 1 });
   });
 
   it('with a partial cache only the uncached claims count as judged', async () => {
