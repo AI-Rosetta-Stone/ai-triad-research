@@ -64,7 +64,7 @@ export function useShareToCommunity(debate: { id: string; topic: string; transcr
 /** The Share menu item's label and title for the controller's state. */
 export function shareMenuItem(c: ShareController): { label: string; title: string; disabled: boolean; onSelect: () => void } {
   return {
-    label: c.state === 'sharing' ? 'Sharing...' : 'Share',
+    label: c.state === 'sharing' ? 'Sharing...' : 'Share with Community',
     title: !c.configured ? 'Set Community Server URL in Settings first' : 'Submit this debate for community review',
     disabled: c.state !== 'idle' || !c.configured,
     onSelect: () => { void c.share(); },

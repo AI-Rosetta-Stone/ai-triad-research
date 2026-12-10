@@ -7,6 +7,9 @@ import { useTermsRows } from './glossary/TermsRowsContext';
 import { TERMS_SECTION_ID } from './glossary/DebateTermsSection';
 import './TranscriptOutline.css';
 import { scrollWithin, scrollerOf, targetScrollTop } from '../../utils/scrollWithin';
+import { postNavNotice } from '../../navigation/navNotice';
+import { VIEW_LABEL, DEBATE_VIEWS, type DebateView } from './debateViews';
+import type { ReportSection } from './reportSections';
 import { READING_LINE, JUMP_SETTLE_MS, currentOutlineIndex, groupIndexOf, isAtBottom } from './outlineSpy';
 
 /**
@@ -28,19 +31,13 @@ type OutlineItem = {
   kind: 'section' | 'round' | 'factcheck';
   /** A DOM id to scroll to instead of a transcript entry (the Terms section). */
   targetDomId?: string;
+  /** A CSS selector to scroll to (a Report section's heading). */
+  targetSelector?: string;
   /** Tooltip; the label when absent. */
   title?: string;
 };
 
 const DEBATE_TYPES = new Set(['statement', 'cross_respond']);
-const SYNTHESIS_TYPES = new Set(['synthesis', 'concluding']);
-
-/** t/938: Synthesis leads only when the v2 panel leads the page. A debate without one keeps its synthesis at the
- *  bottom, so the item follows the rounds (and precedes the grouped Fact Check section), where its entry is. */
-function placeSynthesis(items: OutlineItem[], synthesisItems: OutlineItem[], first: boolean): void {
-  if (first) items.unshift(...synthesisItems);
-  else items.push(...synthesisItems);
-}
 
 /**
  * Derives a phase → round outline from the transcript. Sections mirror the
@@ -48,31 +45,29 @@ function placeSynthesis(items: OutlineItem[], synthesisItems: OutlineItem[], fir
  * Synthesis). Rounds within the debate section use a speaker-cycle heuristic:
  * a new round begins when a speaker repeats within the current cycle.
  */
-function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFirst: boolean): OutlineItem[] {
+function buildOutline(transcript: readonly OutlineTranscriptEntry[]): OutlineItem[] {
   const items: OutlineItem[] = [];
-  let section: 'opening' | 'debate' | 'synthesis' | null = null;
+  let section: 'opening' | 'debate' | null = null;
   let roundSpeakers = new Set<string>();
   let roundNum = 0;
   // Fact-checks are collected across the whole pass and emitted as a single
   // grouped section appended at the end (t/2275) — so they stay grouped and
   // sort after Synthesis even when interleaved among debate turns.
   const factChecks: OutlineTranscriptEntry[] = [];
-  // t/826 (spec §13.4): the synthesis panel is the first thing on the page, so its entry leads.
-  const synthesisItems: OutlineItem[] = [];
 
   for (const entry of transcript) {
     const t = entry.type;
     if (t === 'opening') {
       if (section !== 'opening') {
         section = 'opening';
-        items.push({ key: `sec-opening-${entry.id}`, label: 'Opening Statements', targetEntryId: entry.id, kind: 'section' });
+        items.push({ key: `sec-opening-${entry.id}`, label: 'Opening statement', targetEntryId: entry.id, kind: 'section' });
       }
     } else if (DEBATE_TYPES.has(t)) {
       if (section !== 'debate') {
         section = 'debate';
         roundSpeakers = new Set();
         roundNum = 0;
-        items.push({ key: `sec-debate-${entry.id}`, label: 'Cross-Examination', targetEntryId: entry.id, kind: 'section' });
+        items.push({ key: `sec-debate-${entry.id}`, label: 'Cross examination', targetEntryId: entry.id, kind: 'section' });
       }
       const speaker = entry.speaker ?? '';
       if (speaker && roundSpeakers.has(speaker)) {
@@ -83,11 +78,6 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFi
         items.push({ key: `round-${roundNum}-${entry.id}`, label: `Round ${roundNum}`, targetEntryId: entry.id, kind: 'round' });
       }
       if (speaker) roundSpeakers.add(speaker);
-    } else if (SYNTHESIS_TYPES.has(t)) {
-      if (section !== 'synthesis') {
-        section = 'synthesis';
-        synthesisItems.push({ key: `sec-synthesis-${entry.id}`, label: 'Synthesis', targetEntryId: entry.id, kind: 'section' });
-      }
     } else if (t === 'fact-check') {
       factChecks.push(entry);
     }
@@ -95,17 +85,15 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFi
     // anchors; they stay inline in the transcript.
   }
 
-  placeSynthesis(items, synthesisItems, synthesisFirst);
-
   // Grouped "Fact Check" section appended last, with a numbered sub-item per
   // fact-check anchoring to its entry. Omitted entirely when there are none.
   if (factChecks.length > 0) {
     const first = factChecks[0];
-    items.push({ key: `sec-factcheck-${first.id}`, label: 'Fact Check', targetEntryId: first.id, kind: 'section' });
+    items.push({ key: `sec-factcheck-${first.id}`, label: 'Fact check', targetEntryId: first.id, kind: 'section' });
     factChecks.forEach((fc, i) => {
       // The tooltip is the check's one-sentence finding (the stored `finding`, else the first sentence of the explanation).
       const finding = findingOf(fc.metadata?.fact_check as FactCheckFindingFields | undefined);
-      items.push({ key: `factcheck-${i + 1}-${fc.id}`, label: `Fact Check ${i + 1}`, targetEntryId: fc.id, kind: 'factcheck', title: finding ?? undefined });
+      items.push({ key: `factcheck-${i + 1}-${fc.id}`, label: `Fact check ${i + 1}`, targetEntryId: fc.id, kind: 'factcheck', title: finding ?? undefined });
     });
   }
 
@@ -114,11 +102,9 @@ function buildOutline(transcript: readonly OutlineTranscriptEntry[], synthesisFi
 
 /** The element an item jumps to, and whose top the scroll-spy measures (t/1700). */
 function anchorOf(item: OutlineItem): HTMLElement | null {
+  if (item.targetSelector) return document.querySelector<HTMLElement>(item.targetSelector);
   if (item.targetDomId) return document.getElementById(item.targetDomId);
-  const el = document.getElementById(`debate-entry-${item.targetEntryId}`);
-  // t/809 §12: with the synthesis panel on top, the concluding entry is a one-line pointer;
-  // the outline's SYNTHESIS item goes to the panel itself.
-  return el?.querySelector?.('.syn-pointer') ? document.getElementById('synthesis-v2-top') : el;
+  return document.getElementById(`debate-entry-${item.targetEntryId}`);
 }
 
 /** The transcript scroller (the debate pane), found from the items' anchors; null when none is on the page. */
@@ -230,18 +216,35 @@ function useNarrow(): boolean {
   return narrow;
 }
 
-export function TranscriptOutline({ transcript, synthesisFirst = true }: {
+const REPORT_NOT_READY = 'Not ready yet';
+
+/** What a not-yet-available Report says: the debate is still running, or it closed without a synthesis. */
+export interface ReportState { available: boolean; hint?: string }
+
+export function TranscriptOutline({ transcript, view = 'brief', onSelectView = () => {}, reportSections = null, reportState = { available: false, hint: REPORT_NOT_READY }, announcement = '' }: {
   transcript: readonly OutlineTranscriptEntry[];
-  /** True (default) when the synthesis panel leads the page; false when the debate has none (t/938). */
-  synthesisFirst?: boolean;
+  /** The view shown (t/1768); its sections are the outline's items. */
+  view?: DebateView;
+  onSelectView?: (view: DebateView) => void;
+  /** The Report's sections, when it has any (the Report view's items). */
+  reportSections?: readonly ReportSection[] | null;
+  reportState?: ReportState;
+  /** A polite live-region message for a user-initiated switch ('Brief view, 30 statements'). */
+  announcement?: string;
 }) {
   const termsCount = useTermsRows()?.rows.length ?? 0;
-  const items = useMemo(() => {
-    const base = buildOutline(transcript, synthesisFirst);
-    // t/1602: the reader's Terms section is the last item, after Fact Check; omitted when there is nothing to index.
+  const items = useMemo((): OutlineItem[] => {
+    if (view === 'report') {
+      return (reportSections ?? []).map(sec => ({
+        key: `report-${sec.key}`, label: sec.count !== null ? `${sec.label} (${sec.count})` : sec.label, targetEntryId: '',
+        targetSelector: `[data-syn-heading="${sec.key}"]`, kind: 'section' as const,
+      }));
+    }
+    const base = buildOutline(transcript);
+    // t/1602: the reader's Terms section is the last item, after Fact check; omitted when there is nothing to index.
     if (termsCount > 0) base.push({ key: 'sec-terms', label: `Terms (${termsCount})`, targetEntryId: '', targetDomId: TERMS_SECTION_ID, kind: 'section', title: 'Terms, organizations and people this debate refers to' });
     return base;
-  }, [transcript, synthesisFirst, termsCount]);
+  }, [transcript, view, reportSections, termsCount]);
   const narrow = useNarrow();
   const [open, setOpen] = useState(false);
   const listId = useId();
@@ -249,37 +252,92 @@ export function TranscriptOutline({ transcript, synthesisFirst = true }: {
   const { current, jumpTo } = useOutlineSpy(items);
   const listShown = !narrow || open;
   useFollowInOutline(navRef, current, listShown);
-  if (items.length === 0) return null;
   const group = groupIndexOf(items.map(i => i.kind), current);
   const currentLabel = items[current]?.label;
 
-  return (
-    <nav ref={navRef} className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Transcript outline">
-      {narrow ? (
-        <button type="button" className="transcript-outline-toggle" aria-expanded={open} aria-controls={listId} onClick={() => setOpen(o => !o)}>
-          Outline
-          {/* t/1700 §4: the current section after the word, muted and ellipsized; not announced (no live region). */}
-          {currentLabel && <span className="transcript-outline-toggle-current"> · {currentLabel}</span>}
+  const pickView = (v: DebateView) => {
+    if (v === 'report' && !reportState.available) { postNavNotice('The report is written when the debate finishes.'); return; }
+    if (v === view) { scrollTopOfView(); return; }
+    onSelectView(v);
+  };
+  const itemList = (
+    <ul className="transcript-outline-list">
+      {items.map((item, i) => (
+        <li key={item.key} className={`transcript-outline-item transcript-outline-${item.kind}`}>
+          <button
+            type="button"
+            data-outline-index={i}
+            className={`transcript-outline-link${i === group ? ' transcript-outline-link--group' : ''}`}
+            aria-current={i === current ? 'location' : undefined}
+            onClick={() => { jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); if (narrow) setOpen(false); }}
+            title={item.title ?? item.label}
+          >
+            {item.label}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+  const viewRows = DEBATE_VIEWS.map(v => {
+    const active = v === view;
+    const disabled = v === 'report' && !reportState.available;
+    return (
+      <li key={v} className="transcript-outline-viewrow" data-view={v}>
+        <button
+          type="button"
+          className={`transcript-outline-view${active ? ' transcript-outline-view--active' : ''}`}
+          aria-current={active ? 'page' : undefined}
+          aria-disabled={disabled || undefined}
+          onClick={() => pickView(v)}
+        >
+          <span className="transcript-outline-caret" aria-hidden="true">{active ? '\u25be' : '\u25b8'}</span>
+          {VIEW_LABEL[v]}
+          {disabled && <span className="transcript-outline-hint">{reportState.hint ?? REPORT_NOT_READY}</span>}
         </button>
+        {active && itemList}
+      </li>
+    );
+  });
+
+  return (
+    <nav ref={navRef} className={`transcript-outline${narrow ? ' transcript-outline-narrow' : ''}`} aria-label="Debate outline">
+      <span className="sr-only" role="status" aria-live="polite">{announcement}</span>
+      {narrow ? (
+        <>
+          <button type="button" className="transcript-outline-toggle" aria-expanded={open} aria-controls={listId}
+            aria-label={`Outline: ${VIEW_LABEL[view]}${currentLabel ? `, ${currentLabel}` : ''}`} onClick={() => setOpen(o => !o)}>
+            <span className="transcript-outline-toggle-view">{VIEW_LABEL[view]}</span>
+            {/* t/1700 §4: the current section after the view, muted and ellipsized; not announced (no live region). */}
+            {currentLabel && <span className="transcript-outline-toggle-current"> · {currentLabel}</span>}
+          </button>
+          {open && (
+            <div id={listId} className="transcript-outline-sheet">
+              <div className="transcript-outline-segments">
+                {DEBATE_VIEWS.map(v => (
+                  <button key={v} type="button" className={`transcript-outline-segment${v === view ? ' transcript-outline-segment--active' : ''}`}
+                    aria-pressed={v === view} aria-disabled={(v === 'report' && !reportState.available) || undefined} onClick={() => pickView(v)}>
+                    {VIEW_LABEL[v]}
+                  </button>
+                ))}
+              </div>
+              {itemList}
+            </div>
+          )}
+        </>
       ) : (
-        <div className="transcript-outline-title">Outline</div>
+        <>
+          <div className="transcript-outline-title">Outline</div>
+          <ul className="transcript-outline-views">{viewRows}</ul>
+        </>
       )}
-      {listShown && <ul id={listId} className="transcript-outline-list">
-        {items.map((item, i) => (
-          <li key={item.key} className={`transcript-outline-item transcript-outline-${item.kind}`}>
-            <button
-              type="button"
-              data-outline-index={i}
-              className={`transcript-outline-link${i === group ? ' transcript-outline-link--group' : ''}`}
-              aria-current={i === current ? 'location' : undefined}
-              onClick={() => { jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); if (narrow) setOpen(false); }}
-              title={item.title ?? item.label}
-            >
-              {item.label}
-            </button>
-          </li>
-        ))}
-      </ul>}
     </nav>
   );
+}
+
+/** Scroll the page's scroller to the top (a view switch, or the active view's row). */
+function scrollTopOfView(): void {
+  const scroller = document.querySelector<HTMLElement>('.debate-scroll-content');
+  if (!scroller) return;
+  if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ top: 0 });
+  else scroller.scrollTop = 0;
 }

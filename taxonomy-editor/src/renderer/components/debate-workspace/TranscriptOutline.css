@@ -142,3 +142,30 @@
 .transcript-outline-narrow .transcript-outline-list {
   margin-top: 4px;
 }
+
+/* t/1768 (docs/ux/debate-three-views.md §1): three view rows; the active one is expanded to its sections. */
+.transcript-outline-views { list-style: none; margin: 0; padding: 0; }
+.transcript-outline-view {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; width: 100%; text-align: left; background: none; border: none; cursor: pointer;
+  padding: 6px 12px 6px 11px; border-left: 3px solid transparent; color: var(--text-secondary); font: inherit; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.3px;
+}
+.transcript-outline-view:hover { background: color-mix(in srgb, var(--focus-ring) 12%, transparent); }
+.transcript-outline-view:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.transcript-outline-view--active { font-weight: 700; color: var(--text-primary); border-left-color: var(--focus-ring); }
+.transcript-outline-view[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.transcript-outline-caret { color: var(--text-secondary); }
+.transcript-outline-hint { flex-basis: 100%; padding-left: 1.2em; font-weight: 400; text-transform: none; letter-spacing: 0; font-size: var(--text-2xs); color: var(--text-secondary); }
+/* The sections of the active view sit under its row. */
+.transcript-outline-viewrow > .transcript-outline-list { margin-bottom: 4px; }
+
+/* 390: the three views as a segmented control at the top of the opened outline, then the active view's sections. */
+.transcript-outline-sheet { margin-top: 4px; }
+.transcript-outline-segments { display: flex; gap: 0; margin-bottom: 4px; }
+.transcript-outline-segment {
+  flex: 1 1 0; min-height: 44px; border: 1px solid var(--border-color); background: none; color: var(--text-primary); font: inherit; cursor: pointer;
+}
+.transcript-outline-segment--active { background: var(--bg-tertiary, var(--bg-secondary)); font-weight: 700; border-color: var(--focus-ring); }
+.transcript-outline-segment[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.transcript-outline-segment:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.transcript-outline-toggle-view { font-weight: 600; }

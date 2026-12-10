@@ -5,13 +5,12 @@
 // page, under the header and toolbar, only once a synthesis exists (nothing reserved before). The
 // concluding entry stays in the transcript as a one-line pointer row. On by default since t/826.
 
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type { TranscriptEntry } from '../../types/debate';
 import { buildSynthesisView, type SynthesisView } from '@lib/debate/synthesisView';
 import { hasStructuredSynthesis } from '@lib/debate/synthesisBrief';
 import { synthesisFindOffsets } from './synthesisFind';
 import { useWhyCamps, type WhyState } from './whyGrounding';
-import { readCollapsed, writeCollapsed } from './synthesisStorage';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { SynthesisStaleNotice } from './SynthesisStaleNotice';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -64,17 +63,8 @@ export function panelFindOffsets(top: SynthesisTopData | null, query: string, wh
   return top ? synthesisFindOffsets(top.view, query, why) : { total: 0, offsets: new Map() };
 }
 
-/** The Transcript heading (t/1195) is the target; a debate without one falls back to the first entry. */
-function skipToTranscript(): void {
-  const first = document.getElementById('debate-transcript-heading')
-    ?? document.querySelector<HTMLElement>('.debate-transcript-column [id^="debate-entry-"]');
-  if (!first) return;
-  first.tabIndex = -1;
-  scrollWithin(first, { block: 'start', behavior: 'auto' });
-  first.focus({ preventScroll: true });
-}
-
-export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrentIndex, onDebateTopic, debate }: {
+/** The Report view's body (t/1768): the flat synthesis sections. Find matches inside it count from 0 (the Report is the only thing on the page). */
+export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrentIndex, onDebateTopic, debate, why }: {
   top: SynthesisTopData; debateId: string;
   /** t/1635: the debate, for the out-of-date notice (fact checks since the synthesis). */
   debate?: DebateLike; findQuery: string; findCurrentIndex: number;
@@ -82,13 +72,12 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
   transcript?: readonly TranscriptEntry[];
   /** Opens the New Debate dialog on a question (t/824); the buttons are hidden without it. */
   onDebateTopic?: (topic: string) => void;
+  /** The Why state the outline also reads. */
+  why?: WhyState;
 }) {
-  const [collapsed, setCollapsed] = useState(() => readCollapsed(debateId));
-  const toggle = useCallback(() => {
-    setCollapsed(c => { writeCollapsed(debateId, !c); return !c; });
-  }, [debateId]);
-  const why = useWhyCamps(transcript);
-  const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, why), [top.view, findQuery, why]);
+  const ownWhy = useWhyCamps(why ? undefined : transcript);
+  const whyState = why ?? ownWhy;
+  const { offsets } = useMemo(() => synthesisFindOffsets(top.view, findQuery, whyState), [top.view, findQuery, whyState]);
   const find: PanelFind | null = findQuery ? { query: findQuery, current: findCurrentIndex, offsets } : null;
   return (
     <div id={TOP_ID} tabIndex={-1} className="syn-top">
@@ -97,10 +86,8 @@ export function SynthesisTop({ top, debateId, transcript, findQuery, findCurrent
         debateId={debateId}
         transcript={transcript}
         find={find}
-        collapsed={collapsed}
-        onToggleCollapsed={toggle}
-        onSkip={skipToTranscript}
         onDebateTopic={onDebateTopic}
+        why={whyState}
         notice={debate ? <SynthesisStaleNotice debate={debate} /> : undefined}
       />
     </div>

@@ -215,3 +215,7 @@
     gap: 6px;
   }
 }
+
+/* t/1768: the Report's slim bar: one line of title (ellipsis) and the actions. */
+.debate-hdr--slim .debate-hdr-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.debate-hdr--slim .debate-hdr-title-block { min-width: 0; }

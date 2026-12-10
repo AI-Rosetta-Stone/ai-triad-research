@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useCallback, useMemo, useEffect, useRef, useLayoutEffect, type ReactNode } from 'react';
+import { useState, useCallback, useContext, useMemo, useEffect, useRef, useLayoutEffect, type ReactNode } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { escapeMarkdownEmphasis } from '../../hooks/useDebateStore/shared/factCheckFormat';
 import { useShallow } from 'zustand/react/shallow';
@@ -20,6 +20,7 @@ import {
   fixMarkdownLinks, stripLeadingHeadings,
   META_TIERS, WHY_TIERS, TIER_LABELS, modeOfTier, shownTier, lengthTier, kindLabel, splitTagline, countOccurrences,
 } from './utils';
+import { ViewTierContext } from './viewTier';
 import type { AnchorHTMLAttributes, HTMLAttributes } from 'react';
 import { parseEntityRef } from '@lib/entities/types';
 import type { FactVerdict, FactDiscrepancy } from '@lib/debate/types';
@@ -798,7 +799,10 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // (t/2269 Option 2 / t/2282): responseLength governs generation verbosity only, so a
   // fresh debate renders at Medium by default without shortening what the model writes.
   // Per-entry entry.display_tier still wins below.
-  const defaultTier = useDebateStore(s => s.defaultDisplayTier);
+  const storedTier = useDebateStore(s => s.defaultDisplayTier);
+  const viewTier = useContext(ViewTierContext);
+  // t/1768: in Statement mode the view sets the length (Brief / Transcript); the stored Why / How tier still applies.
+  const defaultTier = viewTier && modeOfTier(lengthTier(shownTier(storedTier))) === 'text' ? viewTier : storedTier;
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const askQuestion = useDebateStore(s => s.askQuestion);
   const debateGenerating = useDebateStore(s => s.debateGenerating);
