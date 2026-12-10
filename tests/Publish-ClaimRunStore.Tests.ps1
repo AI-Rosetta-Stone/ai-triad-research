@@ -205,6 +205,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
 
     Context '-Include InGit (t/1781: archival kinds stay out of git)' {
         BeforeEach {
+            $script:Ig = @{ Include = 'InGit'; ArchiveRef = 'claims-v2-r5/batch3.tar.gz'; ArchiveSha256 = ('ab' * 32) }
             script:Doc $script:Store 'doc-a' 'r2'
             $rd = 'doc-a/runs/r2'
             $script:Archival = @('calls.jsonl', 'windows.jsonl', 'dropped.jsonl', 'enrich/embeddings.abc123def456.npy', 'enrich/relations.calls.abc123def456.jsonl',
@@ -216,7 +217,7 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             }
         }
         It 'copies the readers files and every enrich result file, leaves out the archival kinds, and lists them in Excluded' {
-            $r = script:Run @{ Apply = $true; Include = 'InGit' }
+            $r = script:Run ($script:Ig + @{ Apply = $true })
             $run = Join-Path $script:Data 'claims/v2/doc-a/runs/r2'
             foreach ($f in $script:Kept) { Test-Path (Join-Path $run $f) | Should -BeTrue -Because "$f is a reader or result file" }
             foreach ($f in $script:Archival) { Test-Path (Join-Path $run $f) | Should -BeFalse -Because "$f is archival" }
@@ -230,22 +231,96 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             foreach ($f in $script:Archival) { Test-Path (Join-Path $script:Data "claims/v2/doc-a/runs/r2/$f") | Should -BeTrue }
         }
         It 'a dry run lists the same Excluded and writes nothing' {
-            $r = script:Run @{ Include = 'InGit' }
+            $r = script:Run $script:Ig
             @($r.Excluded).Count | Should -Be $script:Archival.Count
             Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
         }
         It 'an archival file already in the data worktree under the same run is a removal and is deleted' {
             script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/embeddings.abc123def456.npy') 'old'
-            $r = script:Run @{ Apply = $true; Include = 'InGit' }
+            $r = script:Run ($script:Ig + @{ Apply = $true })
             @($r.Removals) | Should -Contain 'claims/v2/doc-a/runs/r2/enrich/embeddings.abc123def456.npy'
             Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/embeddings.abc123def456.npy') | Should -BeFalse
         }
         It 'a name that only looks archival is kept (a result file with calls or dropped in a different place)' {
             script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/calls_summary.abc123def456.jsonl') "x`n"
             script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/relations.abc123def456.npy.json') "x`n"
-            $r = script:Run @{ Apply = $true; Include = 'InGit' }
+            $r = script:Run ($script:Ig + @{ Apply = $true })
             Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/calls_summary.abc123def456.jsonl') | Should -BeTrue
             Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/relations.abc123def456.npy.json') | Should -BeTrue
+        }
+        It 'archived.json lists exactly the Excluded files of the run (run-relative, sorted, bytes, sha256) and names the archive' {
+            $null = script:Run ($script:Ig + @{ Apply = $true })
+            $f = Join-Path $script:Data 'claims/v2/doc-a/runs/r2/archived.json'
+            Test-Path $f | Should -BeTrue
+            $j = Get-Content -Raw $f | ConvertFrom-Json
+            $j.archive | Should -Be 'claims-v2-r5/batch3.tar.gz'
+            $j.archiveSha256 | Should -Be ('ab' * 32)
+            $paths = @($j.files | ForEach-Object path)
+            $paths | Should -Be @($script:Archival | Sort-Object { $_ } -CaseSensitive)   # sorted, run-relative
+            foreach ($e in $j.files) {
+                $b = [System.IO.File]::ReadAllBytes((Join-Path $script:Store "doc-a/runs/r2/$($e.path)"))
+                $e.bytes | Should -Be $b.Length
+                $e.sha256 | Should -Be ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($b)).Replace('-', '').ToLower())
+            }
+            (Get-Content -Raw $f) | Should -Not -Match "`r"
+            (Get-Content -Raw $f) | Should -Match "`n$"
+        }
+        It 'archived.json is a freeze target with its own sha256 in FileSha256 and in the record' {
+            $rec = Join-Path $script:Root 'rec/frozen.json'
+            $r = script:Run ($script:Ig + @{ Apply = $true; FreezeRecordPath = $rec; Ticket = 't/9'; Go = 't/9#2' })
+            $rel = 'claims/v2/doc-a/runs/r2/archived.json'
+            @($r.Targets) | Should -Contain $rel
+            $disk = [System.IO.File]::ReadAllBytes((Join-Path $script:Data $rel))
+            $r.FileSha256[$rel] | Should -Be ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::HashData($disk)).Replace('-', '').ToLower())
+            (Get-Content -Raw $rec | ConvertFrom-Json).file_sha256.PSObject.Properties.Name | Should -Contain $rel
+        }
+        It 'a second publish rewrites nothing: archived.json is unchanged, so it is no target and no removal' {
+            $null = script:Run ($script:Ig + @{ Apply = $true })
+            $r = script:Run ($script:Ig + @{ Apply = $true })
+            @($r.Targets).Count | Should -Be 0
+            @($r.Removals).Count | Should -Be 0
+            Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/archived.json') | Should -BeTrue
+        }
+        It 'a dry run plans archived.json and writes nothing' {
+            $r = script:Run $script:Ig
+            @($r.Targets) | Should -Contain 'claims/v2/doc-a/runs/r2/archived.json'
+            Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
+        }
+        It 'archived.json is written before current.json' {
+            $null = script:Run ($script:Ig + @{ Apply = $true })
+            $d = Join-Path $script:Data 'claims/v2/doc-a'
+            (Get-Item (Join-Path $d 'runs/r2/archived.json')).LastWriteTimeUtc | Should -BeLessOrEqual (Get-Item (Join-Path $d 'current.json')).LastWriteTimeUtc
+        }
+        It 'a run with nothing left out gets no archived.json' {
+            script:Doc $script:Store 'doc-b' 'r1'
+            $r = script:Run ($script:Ig + @{ Apply = $true; DocId = @('doc-b') })
+            Test-Path (Join-Path $script:Data 'claims/v2/doc-b/runs/r1/archived.json') | Should -BeFalse
+            @($r.Excluded).Count | Should -Be 0
+        }
+        It 'a changed archive sha256 rewrites archived.json (a changed target), nothing else' {
+            $null = script:Run ($script:Ig + @{ Apply = $true })
+            $r = script:Run (@{ Include = 'InGit'; ArchiveRef = 'claims-v2-r5/batch3.tar.gz'; ArchiveSha256 = ('cd' * 32); Apply = $true })
+            @($r.Targets) | Should -Be @('claims/v2/doc-a/runs/r2/archived.json')
+            (Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/archived.json') | ConvertFrom-Json).archiveSha256 | Should -Be ('cd' * 32)
+        }
+        It '<Why> is refused with -Include InGit, and nothing is written' -ForEach @(
+            @{ Why = 'no -ArchiveRef'; A = @{ Include = 'InGit'; ArchiveSha256 = ('ab' * 32) } }
+            @{ Why = 'no -ArchiveSha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz' } }
+            @{ Why = 'an uppercase sha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = ('AB' * 32) } }
+            @{ Why = 'a short sha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = 'abc' } }
+        ) {
+            { script:Run ($A + @{ Apply = $true }) } | Should -Throw '*-ArchiveRef*'
+            Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
+        }
+        It '-ArchiveRef or -ArchiveSha256 with -Include All is refused' {
+            { script:Run @{ ArchiveRef = 'x.tar.gz' } } | Should -Throw '*only apply with -Include InGit*'
+            { script:Run @{ ArchiveSha256 = ('ab' * 32) } } | Should -Throw '*only apply with -Include InGit*'
+        }
+        It 'a manifest-named archival file is answered: every Excluded path of the run appears in archived.json' {
+            $r = script:Run ($script:Ig + @{ Apply = $true })
+            $j = Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/archived.json') | ConvertFrom-Json
+            $listed = @($j.files | ForEach-Object { "claims/v2/doc-a/runs/r2/$($_.path)" } | Sort-Object)
+            $listed | Should -Be @($r.Excluded | Sort-Object)
         }
         It 'rejects an unknown -Include value' {
             { script:Run @{ Include = 'Some' } } | Should -Throw
