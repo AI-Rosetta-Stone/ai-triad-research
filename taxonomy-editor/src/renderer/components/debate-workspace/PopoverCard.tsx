@@ -3,10 +3,11 @@
 
 // t/1308, t/1321 (Design): the popup shell the Why view's node rows and lineage rows share. A non-modal popover card anchored to the
 // row that opened it on a desktop-width window, a bottom sheet under 700 px. One is open at a time (the parent holds one anchor).
-// Esc and a click outside close it; focus moves to the Close button on open and returns to the row on close.
+// Esc and a click outside close it; focus moves to the Close (×) button on open and returns to the row on close.
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { CloseX } from '../shared/CloseX';
 import './WhyNodePopover.css';
 
 const SHEET_BELOW_PX = 700;
@@ -86,7 +87,7 @@ export function PopoverCard({ anchor, onClose, code, title, children }: {
     <div ref={cardRef} role="dialog" aria-labelledby={titleId} className={`why-node-card${sheet ? ' why-node-card--sheet' : ''}`} style={style} data-testid="why-node-card">
       <div className="why-node-card-head">
         {code ? <code className="why-node-card-id">{code}</code> : <span />}
-        <button ref={closeRef} type="button" className="why-node-card-close" onClick={onClose}>Close</button>
+        <CloseX ref={closeRef} onClose={onClose} />
       </div>
       {/* Only the body scrolls: Close stays in the head, whatever the text length (Design, t/1360). */}
       <div className="why-node-card-body">

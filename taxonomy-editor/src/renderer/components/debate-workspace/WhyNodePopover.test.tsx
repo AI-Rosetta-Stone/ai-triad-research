@@ -14,6 +14,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
 vi.mock('../../navigation/restore', () => ({ goToPath: vi.fn() }));
 
 import { WhyNodePopover } from './WhyNodePopover';
+import { PopoverCard } from './PopoverCard';
 
 function openWith(width: number, onClose = vi.fn()) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
@@ -55,5 +56,15 @@ describe('WhyNodePopover', () => {
     openWith(1000);
     expect(screen.getByTestId('why-node-card').style.visibility).not.toBe('hidden');
     expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+});
+
+describe('the card closes with the shared × (t/1826)', () => {
+  it('the Close button is the CloseX icon button, named Close, with no text', () => {
+    render(<PopoverCard anchor={document.body} onClose={() => {}} title="T">body</PopoverCard>);
+    const close = screen.getByRole('button', { name: 'Close' });
+    expect(close.classList.contains('close-x')).toBe(true);
+    expect(close.textContent).toBe('');
+    expect(close.querySelector('svg')).not.toBeNull();
   });
 });
