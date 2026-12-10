@@ -76,6 +76,29 @@ describe('runInteractiveTitleDraft', () => {
     expect(s.state.saveDebate).not.toHaveBeenCalled();
   });
 
+  it('a title that arrived while the call was out (the user edited it) is never overwritten', async () => {
+    generate.mockImplementation(async () => { s.state.activeDebate = { ...s.state.activeDebate, topic: { ...s.state.activeDebate.topic, title: 'Edited meanwhile', title_provenance: 'human-edited' } }; return { text: GOOD }; });
+    const s = store();
+    await runInteractiveTitleDraft(s.get, s.set, 'm', CREATION);
+    expect(s.state.activeDebate.topic.title).toBe('Edited meanwhile');
+    expect(s.state.activeDebate.topic.title_provenance).toBe('human-edited');
+    expect(s.state.saveDebate).not.toHaveBeenCalled();
+  });
+
+  it('calls the bridge once with the label, the debate model, the 60 s timeout, temperature 0.2 and a 1,024-token cap', async () => {
+    generate.mockResolvedValue({ text: GOOD });
+    const s = store();
+    await runInteractiveTitleDraft(s.get, s.set, 'm-chosen', CREATION);
+    expect(generate).toHaveBeenCalledTimes(1);
+    const [label, prompt, model, timeout, temperature, opts] = generate.mock.calls[0];
+    expect(label).toBe('debate title');
+    expect(String(prompt)).toContain('"title"');
+    expect(model).toBe('m-chosen');
+    expect(timeout).toBe(60_000);
+    expect(temperature).toBe(0.2);
+    expect(opts).toEqual({ maxTokens: 1024 });
+  });
+
   it('a failing save does not throw', async () => {
     generate.mockResolvedValue({ text: GOOD });
     const s = store({ saveDebate: vi.fn(async () => { throw new Error('disk'); }) });
