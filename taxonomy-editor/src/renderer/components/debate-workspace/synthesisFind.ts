@@ -7,7 +7,7 @@
 // is active the panel renders fully expanded so every counted match has an element.
 
 import { countOccurrences } from './utils';
-import { reasonBody } from './disputeReasonText';
+import { strongerLine } from './disputeReasonText';
 import type { SynthesisView } from '@lib/debate/synthesisView';
 import { whyFindTexts } from './whyFind';
 import type { WhyState } from './whyGrounding';
@@ -24,7 +24,7 @@ function keyedTexts(view: SynthesisView, why?: WhyState): [string, string, Synth
   if (bl.decisiveCrux) out.push(['crux', bl.decisiveCrux, null]);
   for (const d of view.disputes) {
     out.push([`${d.n}.point`, d.point, null]);
-    if (d.why) out.push([`${d.n}.why`, reasonBody(d.why), null]); // the text the winner's popover shows (t/1679)
+    if (d.why) out.push([`${d.n}.why`, strongerLine(d.why), null]); // the line under the winning badge (t/1806)
     d.positions.forEach((p, i) => out.push([`${d.n}.pos${i}`, p.stance, null]));
   }
   view.agreements.items.forEach((t, i) => out.push([`ag${i}`, t, 'common-ground']));

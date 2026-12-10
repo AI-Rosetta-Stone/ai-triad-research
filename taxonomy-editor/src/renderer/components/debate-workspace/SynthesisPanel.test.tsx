@@ -47,15 +47,14 @@ describe('SynthesisPanelView', () => {
     const { container } = mount();
     expect(screen.getByRole('heading', { name: /Does it work\?/ })).toBeTruthy();
     expect(container.querySelectorAll('[data-dispute]')).toHaveLength(2);
-    // t/1679: the first row starts open, so its verdict is on the winning position's pill, not in a header chip; the reason is in that pill's popover.
+    // t/1679, t/1806: the first row starts open, so its verdict is on the winning camp's plain badge, not in a header chip; the reason is the line under the badge, always visible.
     expect(screen.queryByText('Skeptic stronger')).toBeNull();
     expect(screen.getAllByText('No verdict')).toHaveLength(2); // the card chip and the legend entry
-    fireEvent.click(screen.getByRole('button', { name: /Skeptic · Stronger/ }));
-    const dialog = screen.getByRole('dialog', { name: "Why the Skeptic's argument was stronger" });
-    expect(dialog.querySelector('.syn-reason-body')?.textContent).toBe('Its argument cited more or better evidence.');
-    expect(dialog.querySelector('.pov-name.pov-skp')?.textContent).toBe("Skeptic's"); // t/846
+    expect(screen.getByText('Skeptic · Stronger').tagName).toBe('SPAN');
+    expect(container.querySelector('.syn-stronger-reason')?.textContent).toBe('Stronger: its argument cited more or better evidence.');
+    expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.querySelector('.syn-why')).toBeNull();
-    expect(screen.getByText("about what's true").closest('.syn-dispute-chips')).not.toBeNull(); // the qualifier sits with the chips
+    expect(screen.getAllByText(/^A dispute about/)[0].textContent).toBe("A dispute about beliefs (what is true), resolved via new evidence."); // the D line's sentence replaces the type chip and the qualifier
     expect(container.textContent).not.toMatch(/\[EMPIRICAL\]|\{belief\}|D2-skeptic/);
   });
 

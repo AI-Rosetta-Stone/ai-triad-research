@@ -1,16 +1,14 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/1679 (docs/ux/debate-dispute-row-layout.md): the qualifier sits beside the type chip; in an open row the verdict is on the winning position's pill, which
-// opens the reason as a popover (a bottom sheet under 640px); a collapsed, Unresolved or No-verdict row keeps the header chip.
+// t/1679, amended by t/1806 (docs/ux/debate-dispute-card-round2.md): the D line is a sentence in BDI terms with the question below; in an open row the verdict is on the winning
+// camp's plain badge with its reason line under it, always visible; a collapsed, Unresolved or No-verdict row keeps the header chip.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import { synthesisFindOffsets } from './synthesisFind';
-import { reasonBody, reasonHeading } from './disputeReasonText';
+import { reasonBody, strongerLine } from './disputeReasonText';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const synthesis = (over: Record<string, unknown> = {}) => ({
@@ -42,40 +40,67 @@ const setNarrow = (narrow: boolean) => { window.matchMedia = vi.fn().mockImpleme
 beforeEach(() => { localStorage.clear(); setNarrow(false); });
 
 describe('reason text', () => {
-  it('drops the subject and prefix; the heading supplies the subject', () => {
+  it('drops the subject and prefix', () => {
     expect(reasonBody("Why: the Safetyist's argument had fewer logical gaps.")).toBe('Its argument had fewer logical gaps.');
     expect(reasonBody('Why: some unlisted criterion')).toBe('some unlisted criterion');
-    expect(reasonHeading('Safetyist')).toBe("Why the Safetyist's argument was stronger");
+  });
+  it('the line under the winning badge: Stronger: its argument ...; an unlisted criterion reads Stronger: {code}.', () => {
+    expect(strongerLine("Why: the Safetyist's argument had fewer logical gaps.")).toBe('Stronger: its argument had fewer logical gaps.');
+    expect(strongerLine('Why: some unlisted criterion')).toBe('Stronger: some unlisted criterion.');
   });
 });
 
-describe('the qualifier (§2)', () => {
-  it('sits after the type chip on the chip line, in the row header, collapsed or open', () => {
+describe('the D line: a sentence in BDI terms, the question below (t/1806 section 1)', () => {
+  const sentence = (q: string) => row(q).querySelector('.syn-dispute-sentence')?.textContent;
+  it('desire: about what matters more, via a judgment call; the Values chip and the about text are gone', () => {
     mount();
-    const collapsedOrOpen = row('Won row\\?');
-    const chips = collapsedOrOpen.querySelector('.syn-dispute-chips') as HTMLElement;
-    const qual = chips.querySelector('.syn-dispute-qual') as HTMLElement;
-    expect([...qual.children].map(c => c.className)).toEqual(['syn-type-chip', 'syn-about-inline']);
-    expect(qual.textContent).toBe('Valuesabout what matters more');
-    expect(collapsedOrOpen.querySelector('.syn-dispute-body .syn-about')).toBeNull();
-    // the toggle's accessible name now includes the qualifier (it is inside the button)
-    expect(within(collapsedOrOpen).getAllByRole('button')[0].textContent).toContain('about what matters more');
+    const r = row('Won row\\?');
+    expect(sentence('Won row\\?')).toBe('A dispute about desires (what matters more), resolved via a judgment call.');
+    expect(r.querySelector('.syn-dispute-sentence strong')?.textContent).toBe('desires');
+    expect(r.querySelector('.syn-type-chip')).toBeNull();
+    expect(r.querySelector('.syn-about-inline')).toBeNull();
+    expect(r.querySelector('.syn-dispute-qual')).toBeNull();
+  });
+  it('the question is its own element after the sentence inside the heading button', () => {
+    mount();
+    const btn = row('Won row\\?').querySelector('.syn-dispute-toggle') as HTMLElement;
+    const kids = [...btn.children].map(c => c.className);
+    expect(kids.indexOf('syn-dispute-sentence')).toBeGreaterThan(-1);
+    expect(kids.indexOf('syn-dispute-text')).toBe(kids.indexOf('syn-dispute-sentence') + 1);
+  });
+  it('belief by type (no layer), intention by layer, definitional by type', () => {
+    mount({}, synthesis({
+      areas_of_disagreement: [
+        { point: 'Belief by type?', type: 'EMPIRICAL', positions: [] },
+        { point: 'Intention by layer?', type: 'VALUES', bdi_layer: 'intention', positions: [] },
+        { point: 'Definition by type?', type: 'DEFINITIONAL', positions: [] },
+      ],
+      preferences: [],
+    }));
+    expect(sentence('Belief by type\\?')).toBe('A dispute about beliefs (what is true), resolved via new evidence.');
+    expect(sentence('Intention by layer\\?')).toBe("A dispute about intentions (what the plan should be), resolved via a comparison of the plans' costs and risks.");
+    expect(sentence('Definition by type\\?')).toBe('A dispute about terms (what a word means), resolved via clearer terms.');
+  });
+  it('a card with no layer and no known type has no sentence: the id and the question, as before', () => {
+    mount({}, synthesis({ areas_of_disagreement: [{ point: 'Neither?', positions: [] }], preferences: [] }));
+    expect(row('Neither\\?').querySelector('.syn-dispute-sentence')).toBeNull();
+    expect(row('Neither\\?').querySelector('.syn-dispute-text')?.textContent).toBe('Neither?');
   });
 });
 
-describe('the verdict (§3)', () => {
-  it('open row with a camp verdict: no header chip; exactly one pill says Stronger and is a button', () => {
+describe('the verdict (section 3)', () => {
+  it('open row with a camp verdict: no header chip; exactly one plain badge says Stronger, no caret, no button', () => {
     mount();
     const r = openRow('Won row\\?');
     expect(r.querySelector('.syn-verdict-chip')).toBeNull();
     const pills = r.querySelectorAll('.syn-stronger-pill');
     expect(pills).toHaveLength(1);
-    const btn = within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' });
-    expect(btn).toHaveAttribute('aria-haspopup', 'dialog');
-    expect(btn).toHaveAttribute('aria-expanded', 'false');
+    expect(pills[0].textContent).toBe('Safetyist · Stronger');
+    expect(pills[0].tagName).toBe('SPAN');
+    expect(within(r).queryByRole('button', { name: /Stronger/ })).toBeNull();
     expect(within(r).queryByText(/Skeptic · Stronger/)).toBeNull();
   });
-  it('a collapsed row keeps the header chip, and opening it moves the verdict onto the pill', () => {
+  it('a collapsed row keeps the header chip, and opening it moves the verdict onto the badge', () => {
     mount();
     const collapsed = row('Won row\\?');
     if (collapsed.hasAttribute('data-open')) fireEvent.click(within(collapsed).getAllByRole('button')[0]); // close it
@@ -84,188 +109,63 @@ describe('the verdict (§3)', () => {
     expect(row('Won row\\?').querySelector('.syn-verdict-chip')).toBeNull();
     expect(row('Won row\\?').querySelector('.syn-stronger-pill')).not.toBeNull();
   });
-  it('Unresolved and No-verdict rows keep the header chip, open or not, and no pill says Stronger', () => {
+  it('Unresolved and No-verdict rows keep the header chip, open or not, with no badge and no reason line', () => {
     mount();
     for (const [q, text] of [['Unresolved row\\?', 'Unresolved'], ['No verdict row\\?', 'No verdict']] as const) {
       const r = openRow(q);
       expect(r.querySelector('.syn-verdict-chip')?.textContent).toBe(text);
       expect(r.querySelector('.syn-stronger-pill')).toBeNull();
+      expect(r.querySelector('.syn-stronger-reason')).toBeNull();
     }
   });
-  it('a verdict camp with no position in the row keeps the header chip and marks no pill', () => {
+  it('a verdict camp with no position in the row keeps the header chip and marks no badge', () => {
     mount();
     const r = openRow('Camp without a position\\?');
     expect(r.querySelector('.syn-verdict-chip')?.textContent).toBe('Safetyist stronger');
     expect(r.querySelector('.syn-stronger-pill')).toBeNull();
   });
-  it('with no reason text the pill still says Stronger but is plain text, not a button, no arrow', () => {
+  it('with no reason text the badge still says Stronger and there is no reason line', () => {
     mount();
     const r = openRow('No reason row\\?');
-    const pill = r.querySelector('.syn-stronger-pill') as HTMLElement;
-    expect(pill.textContent).toBe('Skeptic · Stronger');
-    expect(pill.tagName).toBe('SPAN');
+    expect(r.querySelector('.syn-stronger-pill')?.textContent).toBe('Skeptic · Stronger');
+    expect(r.querySelector('.syn-stronger-reason')).toBeNull();
     expect(r.querySelector('.syn-verdict-chip')).toBeNull();
   });
 });
 
-describe('the reason popover (§4)', () => {
-  it('opens on click with the heading and reason, closes on Escape and returns focus to the pill', () => {
+describe('the stronger reason is always visible (section 2)', () => {
+  it('an open decided card shows "Stronger: its argument ..." directly under the winning badge, without a click, in no dialog', () => {
     mount();
     const r = openRow('Won row\\?');
-    const btn = within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' });
-    fireEvent.click(btn);
-    expect(btn).toHaveAttribute('aria-expanded', 'true');
-    const dialog = screen.getByRole('dialog', { name: "Why the Safetyist's argument was stronger" });
-    expect(btn.getAttribute('aria-controls')).toBe(dialog.id);
-    expect(dialog.textContent).toContain('Its argument had fewer logical gaps.');
-    expect(dialog.textContent).not.toContain('Why: the');
-    fireEvent.keyDown(dialog, { key: 'Escape' });
+    const pill = r.querySelector('.syn-stronger-pill') as HTMLElement;
+    const line = r.querySelector('.syn-stronger-reason') as HTMLElement;
+    expect(line.textContent).toBe('Stronger: its argument had fewer logical gaps.');
+    expect(pill.nextElementSibling).toBe(line);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(btn);
+    expect(within(r).queryByRole('button', { name: /Stronger/ })).toBeNull();
   });
-  it('closes on a click outside and when focus leaves; does not open on hover', () => {
+  it('the losing camp has no reason line', () => {
     mount();
     const r = openRow('Won row\\?');
-    const btn = within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' });
-    fireEvent.mouseEnter(btn); fireEvent.mouseOver(btn);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(btn);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.mouseDown(document.body);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    fireEvent.click(btn);
-    btn.focus();
-    fireEvent.blur(btn, { relatedTarget: document.body });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-  it('a click inside the popover keeps it open', () => {
-    mount();
-    const r = openRow('Won row\\?');
-    fireEvent.click(within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' }));
-    const dialog = screen.getByRole('dialog');
-    dialog.focus();
-    fireEvent.blur(within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' }), { relatedTarget: dialog });
-    expect(screen.getByRole('dialog')).toBeTruthy();
-  });
-  it('under 640px it is a bottom sheet with a backdrop and a Close button', () => {
-    setNarrow(true);
-    mount();
-    const r = openRow('Won row\\?');
-    const btn = within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' });
-    fireEvent.click(btn);
-    const dialog = screen.getByRole('dialog');
-    expect(dialog.classList.contains('syn-reason-sheet')).toBe(true);
-    expect(document.querySelector('.syn-sheet-backdrop')).not.toBeNull();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(document.activeElement).toBe(btn);
-    fireEvent.click(btn);
-    fireEvent.click(document.querySelector('.syn-sheet-backdrop') as HTMLElement);
-    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(r.querySelectorAll('.syn-stronger-reason')).toHaveLength(1);
   });
 });
 
-describe('find in the debate (§4)', () => {
+describe('find in the debate (section 2: plain text, nothing to open)', () => {
   const findFor = (query: string): PanelFind => {
     const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
     return { query, current: 0, offsets: synthesisFindOffsets(view, query).offsets };
   };
-  it('counts the reason text the popover shows, and opens the popover for a match in it', () => {
+  it('counts the line as it reads on the card (Stronger: ...), not the Why: prefix', () => {
     const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
     expect(synthesisFindOffsets(view, 'logical gaps').total).toBe(1);
-    expect(synthesisFindOffsets(view, 'Why: the').total).toBe(0); // the prefix is no longer on screen
+    expect(synthesisFindOffsets(view, 'Stronger: its argument').total).toBe(2); // the Won row and the camp-without-a-position row both carry a reason
+    expect(synthesisFindOffsets(view, 'Why: the').total).toBe(0);
+  });
+  it('a match in the reason line is highlighted in place, with no dialog involved', () => {
     mount({ find: findFor('logical gaps') });
-    const dialog = screen.getByRole('dialog', { name: "Why the Safetyist's argument was stronger" });
-    expect(dialog.querySelector('mark, .find-match, [data-find-current]')).not.toBeNull();
-  });
-  it('a match elsewhere leaves the popover closed', () => {
-    mount({ find: findFor('Safe stance') });
+    const r = row('Won row\\?');
+    expect(r.querySelector('.syn-stronger-reason mark, .syn-stronger-reason .find-match, .syn-stronger-reason [data-find-current]')).not.toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
-  });
-});
-
-describe('survivors pinned (t/1679, Quality on #6427)', () => {
-  const openPill = () => {
-    const r = openRow('Won row\?');
-    const btn = within(r).getByRole('button', { name: 'Safetyist · Stronger ▾' });
-    return { r, btn };
-  };
-  it('a second click on the pill closes the popover', () => {
-    mount();
-    const { btn } = openPill();
-    fireEvent.click(btn);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.click(btn);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(btn).toHaveAttribute('aria-expanded', 'false');
-  });
-  it('a mousedown inside the popover does not close it, one outside does', () => {
-    mount();
-    const { btn } = openPill();
-    fireEvent.click(btn);
-    const dialog = screen.getByRole('dialog');
-    fireEvent.mouseDown(dialog.querySelector('.syn-reason-body') as HTMLElement);
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.mouseDown(btn); // the pill itself is inside the wrapper too: its own click toggles
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.mouseDown(document.body);
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-  it('Escape closes the popover and does not reach outer handlers (the dialogs behind it keep their own Escape)', () => {
-    mount();
-    const { btn } = openPill();
-    fireEvent.click(btn);
-    const outer = vi.fn();
-    document.addEventListener('keydown', outer);
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    document.removeEventListener('keydown', outer);
-    expect(screen.queryByRole('dialog')).toBeNull();
-    expect(outer).not.toHaveBeenCalled();
-  });
-  it('Escape with the popover closed is left alone', () => {
-    mount();
-    const { btn } = openPill();
-    const outer = vi.fn();
-    document.addEventListener('keydown', outer);
-    fireEvent.keyDown(btn, { key: 'Escape' });
-    document.removeEventListener('keydown', outer);
-    expect(outer).toHaveBeenCalledTimes(1);
-  });
-  it('with no type chip the qualifier stands alone on its line; with neither, nothing', () => {
-    mount({}, synthesis({
-      areas_of_disagreement: [
-        { point: 'Qualifier only?', bdi_layer: 'desire', positions: [] },
-        { point: 'Neither?', positions: [] },
-      ],
-      preferences: [],
-    }));
-    const only = row('Qualifier only\?').querySelector('.syn-dispute-qual') as HTMLElement;
-    expect([...only.children].map(c => c.className)).toEqual(['syn-about-inline']);
-    expect(row('Neither\?').querySelector('.syn-dispute-qual')).toBeNull();
-  });
-  it('find opens the popover only for a match in the text it shows, not in the stripped prefix', () => {
-    const view = buildSynthesisView({ synthesis: synthesis(), debaters: CAMPS });
-    const find = (query: string): PanelFind => ({ query, current: 0, offsets: synthesisFindOffsets(view, query).offsets });
-    mount({ find: find('Why: the') }); // only in 'Why: the Safetyist's argument ...', which is no longer on screen
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-  it('the bottom sheet is portalled to <body> (a size container would trap position: fixed) and stays open while focus is inside it', () => {
-    setNarrow(true);
-    mount();
-    const { r, btn } = openPill();
-    fireEvent.click(btn);
-    const dialog = screen.getByRole('dialog');
-    expect(r.contains(dialog)).toBe(false);
-    expect(dialog.parentElement).toBe(document.body);
-    dialog.focus();
-    fireEvent.blur(btn, { relatedTarget: dialog });
-    expect(screen.getByRole('dialog')).toBeTruthy();
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).toBeNull();
-  });
-  it('the sheet and backdrop sit above the rail (z-index 201), with the dialogs (202)', () => {
-    const css = readFileSync(resolve(__dirname, 'DisputeReason.css'), 'utf8'); // jsdom does not apply the stylesheet: pin the source
-    expect(css).toMatch(/\.syn-sheet-backdrop \{[^}]*z-index: 202/);
-    expect(css).toMatch(/\.syn-reason\.syn-reason-sheet \{[^}]*z-index: 203/);
   });
 });

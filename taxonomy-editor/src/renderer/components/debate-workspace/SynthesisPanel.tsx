@@ -24,10 +24,10 @@ import { usePreferencesStore } from '../../store/preferencesStore';
 import { whenEntryMounted } from './viewSwitcher';
 import { PERSPECTIVE_ORDER, type PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
-import { StrongerPill } from './DisputeReason';
+import { DisputeSentence, SettleRowsContext } from './DisputeSentence';
 import { WhyContext, WhyTab } from './WhyTab';
 import { useWhyGrounding, type WhyState } from './whyGrounding';
-import { reasonBody } from './disputeReasonText';
+import { strongerLine } from './disputeReasonText';
 import { countOccurrences } from './utils';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
@@ -134,11 +134,6 @@ function WithDisputeRefs({ text }: { text: string }) {
   return <>{text.split(/(D\d+)/).map((part, i) => (/^D\d+$/.test(part) ? <DisputeRef key={i} n={part} /> : part))}</>;
 }
 
-/** t/1679: the find bar has a match in this dispute's reason (shown in the winner's popover), so the popover opens for it. */
-function findHitsReason(find: PanelFind | null, d: DisputeCardView): boolean {
-  return !!find?.query && !!d.why && countOccurrences(reasonBody(d.why), find.query) > 0;
-}
-
 /** Under 480px every dispute row starts collapsed (the first would push the tab bar two screens down); wider, the first starts open. Read once, when the panel mounts. */
 function isPhone(): boolean {
   return typeof window !== 'undefined' && window.matchMedia?.('(max-width: 480px)').matches === true;
@@ -241,20 +236,15 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   );
 }
 
-/** t/1679: the chips of a row's header: the type chip with its qualifier, then the verdict chip when the row is not showing the verdict on the winning pill. */
+/** t/1679, t/1806: the verdict chip of a row's header, when the row is not showing the verdict on the winning badge. The type chip and its qualifier are gone: the D line's sentence carries them. */
 function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHeader: boolean }) {
   const v = d.verdict;
+  if (!chipInHeader) return null;
   return (
     <span className="syn-dispute-chips">
-      {(d.type || d.about) && (
-        <span className="syn-dispute-qual">
-          {d.type && <span className="syn-type-chip" data-type={d.type.raw}>{d.type.label}</span>}
-          {d.about && <span className="syn-about-inline">{d.about}</span>}
-        </span>
-      )}
-      {chipInHeader && (v.kind === 'camp' && v.camp
+      {v.kind === 'camp' && v.camp
         ? <span className={`syn-verdict-chip ${campClass(v.camp.id)}`}>{v.camp.label} stronger</span>
-        : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>)}
+        : <span className="syn-verdict-chip syn-verdict-none">{v.kind === 'none' ? 'No verdict' : 'Unresolved'}</span>}
     </span>
   );
 }
@@ -264,7 +254,6 @@ function DisputeHeaderChips({ d, chipInHeader }: { d: DisputeCardView; chipInHea
  *  and Expand all can open rows. */
 function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; onToggle: () => void }) {
   const findOpen = useFindOpen();
-  const find = useContext(FindContext);
   const shown = open || findOpen;
   const bodyId = useId();
   const v = d.verdict;
@@ -278,6 +267,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
         <button type="button" className="syn-dispute-toggle" aria-expanded={shown} aria-controls={bodyId} onClick={onToggle}>
           <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
           <span className="syn-dispute-n">{d.n}</span>
+          <DisputeSentence n={d.n} />
           <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} plain /></span>
           <DisputeHeaderChips d={d} chipInHeader={chipInHeader} />
         </button>
@@ -289,7 +279,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
             {d.positions.map((p, i) => (
               <div key={i} className="syn-position">
                 {i === winner
-                  ? <StrongerPill camp={p.camp.label} campClass={campClass(p.camp.id)} hasReason={!!d.why} findHit={findHitsReason(find, d)}><Hl k={`${d.n}.why`} text={reasonBody(d.why ?? '')} /></StrongerPill>
+                  ? <><span className={`syn-camp-chip syn-stronger-pill ${campClass(p.camp.id)}`}>{p.camp.label} · Stronger</span>{d.why && <p className="syn-stronger-reason"><Hl k={`${d.n}.why`} text={strongerLine(d.why)} /></p>}</>
                   : <CampChip camp={p.camp} />}
                 <p><Hl k={`${d.n}.pos${i}`} text={p.stance} /></p>
                 {p.sourceEntryId && <TranscriptLink entryId={p.sourceEntryId} text={p.stance} />}
@@ -840,6 +830,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
      <DisputeFilterContext.Provider value={disputeFilter}>
      <DrewOnContext.Provider value={drewOn.api}>
      <WhyContext.Provider value={why}>
+     <SettleRowsContext.Provider value={view.bottomLine.settleByLayer}>
       <div className="syn-panel" ref={rootRef} data-testid="synthesis-v2">
         {notice}
         <div className="syn-body">
@@ -849,6 +840,7 @@ export function SynthesisPanelView({ view, debateId, transcript, find = null, on
         </div>
       </div>
       {drewOn.drawer}
+     </SettleRowsContext.Provider>
      </WhyContext.Provider>
      </DrewOnContext.Provider>
      </DisputeFilterContext.Provider>
