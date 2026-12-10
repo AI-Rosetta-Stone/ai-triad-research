@@ -36,6 +36,8 @@ function Get-EntityProposalFieldName {
         'source_refs_status'   # t/4404
         'relations'
         'merged_into'
+        'rejected_reason'      # t/1776 (the Entity contract's fields; Import-Entity still refuses status 'rejected' until the writer lands)
+        'rejected_at'          # t/1776
         'discovered_by'
         'confidence'
     )
