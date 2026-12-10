@@ -419,3 +419,47 @@ test('t/1831: sweepFacts lets the named list failure through (no PR is read, the
   const ok = listOpenPrs(REPO, { gh: stubGh([fx]).gh });
   assert.deepEqual(ok.prs.map((p) => p.number), [fx.meta.pr]);
 });
+
+// ---- t/1836 (Security p/275#97): a JSON-style or quoted "token":"value" is redacted too ----
+
+test('t/1836: JSON-style and quoted credentials are redacted whole, in stderr, in the message and as the first stderr line: the value never appears, the marker does', () => {
+  const v = 'Zq9Xw8Vu7Ts6Rq5Po4Nm3Lk2Ji1Hg0'; const spaced = 'two words ' + v;
+  const forms = [
+    ['"token":"' + v + '"', v], ["'token': '" + v + "'", v], ['"token" : "' + v + '"', v], ['{"token":"' + v + '","x":1}', v],
+    ['"Authorization": "Bearer ' + v + '"', v], ["'authorization':'Bearer " + v + "'", v], ['"bearer": "' + v + '"', v],
+    ['"token": "' + spaced + '"', v], ['token: "' + spaced + '" and more', v], ['"token":"' + v, v],
+    ['token=' + v, v], ['token ' + v, v], ['Authorization: Bearer ' + v, v], ['TOKEN: ' + v, v],
+  ];
+  for (const [text, value] of forms) {
+    for (const where of ['stderr-first', 'stderr-later', 'message']) {
+      const e = where === 'stderr-first' ? Object.assign(new Error('Command failed: gh api x'), { stderr: text + '\nHTTP 401\n', status: 1 })
+        : where === 'stderr-later' ? Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: HTTP 401\n' + text + '\n', status: 1 })
+          : new Error('Command failed: gh api x\n' + text);
+      const w = whyOf(e);
+      assert.ok(!w.includes(value), where + ': the value leaked for ' + text.slice(0, 30) + ' -> ' + w);
+      if (where === 'stderr-first') assert.match(w, /stderr: .*\[redacted\]/, 'the marker shows where the line is printed: ' + text.slice(0, 30));
+    }
+  }
+});
+
+test('t/1836: the tail of a quoted value with spaces is redacted too (the words after the first space), and text OUTSIDE the quotes stays', () => {
+  const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'bad request "token": "alpha beta gamma" see docs\n', status: 1 }));
+  assert.ok(!/alpha|beta|gamma/.test(w), w);
+  assert.match(w, /see docs/);
+  assert.match(w, /bad request "?\[redacted\] see docs/);
+});
+
+test('t/1836: the unquoted forms behave as before (one value word, a scheme word skipped), and ordinary text without a credential word is untouched', () => {
+  assert.equal(whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: Authorization: Bearer abc123def\n', status: 1 })).includes('abc123def'), false);
+  assert.match(whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: HTTP 502: Bad Gateway\n', status: 1 })), /stderr: gh: HTTP 502: Bad Gateway/);
+  assert.match(whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: could not resolve host api.github.com\n', status: 1 })), /could not resolve host api\.github\.com/);
+});
+
+test('t/1836: no ReDoS: a very long line of quotes, spaces and credential words is cut and redacted in well under a second', () => {
+  for (const unit of ['token "', "token '", 'token: ', 'bearer ', '"token":"a b ', 'token"      ']) {
+    const t0 = Date.now();
+    const w = whyOf(Object.assign(new Error('Command failed: gh api x'), { stderr: 'gh: first\n' + unit.repeat(120000) + '\n', status: 1 }));
+    assert.ok(Date.now() - t0 < 1500, 'took ' + (Date.now() - t0) + ' ms for ' + JSON.stringify(unit));
+    assert.ok(w.length <= 400);
+  }
+});
