@@ -60,7 +60,7 @@ vi.mock('../debate/SituationDetail', () => ({ SituationDetail: () => null }));
 vi.mock('../shared/PinnedPanel', () => ({ PinnedPanel: () => <i data-testid="pinned" /> }));
 vi.mock('../edge-browser/SearchPreview', () => ({ SearchPreview: (p: any) => { H.props.searchPreview = p; return <i data-testid="search-preview">{String(p.searchPreviewId)}</i>; } }));
 vi.mock('../analysis/AnalysisPanel', () => ({ AnalysisPanel: (p: any) => <i data-testid="analysis" data-w={p.width} /> }));
-vi.mock('../edge-browser/EdgeDetailPanel', () => ({ EdgeDetailPanel: () => <i data-testid="edge-detail" /> }));
+vi.mock('../edge-browser/EdgeDetailPanel', () => ({ EdgeDetailPanel: (p: any) => <i data-testid="edge-detail" data-w={p.width} /> }));
 vi.mock('../chat/PromptsPanel', () => ({ PromptDetailPanel: (p: any) => <i data-testid="prompt-detail">{p.entry?.id ?? 'none'}</i> }));
 vi.mock('../analysis/FallacyPanel', () => ({ FallacyDetailPanel: (p: any) => { H.props.fallacy = p; return <i data-testid="fallacy-detail">{String(p.fallacyKey)}</i>; } }));
 vi.mock('../debate/CruxesTab', () => ({ CruxDetail: (p: any) => <i data-testid="crux-detail">{p.crux.id}</i> }));
@@ -149,6 +149,7 @@ describe('DataRecovery (no file loaded)', () => {
     await waitFor(() => expect(screen.getByText('boom')).toBeTruthy());
     expect(screen.getByText('Load failed')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry from load taxonomy' })).toBeTruthy();
+    expect(document.querySelector('.recovery-actions .data-load-retry-error')!.textContent).toBe('boom');
     expect(screen.getByRole('button', { name: 'Restart' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Copy Diagnostics' })).toBeNull();
     expect(H.fns.recorder.record).toHaveBeenCalledWith(expect.objectContaining({ component: 'data-recovery', message: 'Taxonomy load failed' }));
@@ -185,6 +186,34 @@ describe('DataRecovery (no file loaded)', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Retry from/ })).toBeNull();
     expect(H.fns.recorder.record).toHaveBeenCalledWith(expect.objectContaining({ message: 'Loading pipeline timed out after 30s' }));
+  });
+
+  it('step icons: a spinner while a step runs, a check once done, a cross on failure, a dot while pending', async () => {
+    H.state.loadAll = vi.fn(() => new Promise<void>(() => {}));
+    const { container, unmount } = show();
+    const icons = () => Array.from(container.querySelectorAll('.recovery-step-icon'));
+    await waitFor(() => expect(icons()[3].querySelector('.data-load-retry-spinner')).toBeTruthy());
+    expect(icons().slice(0, 3).map((i) => i.textContent)).toEqual(['✓', '✓', '✓']);
+    unmount();
+    H.state.loadAll = vi.fn().mockRejectedValue(new Error('x'));
+    const r2 = show();
+    await waitFor(() => expect(r2.container.querySelectorAll('.recovery-step-icon')[3].textContent).toBe('✗'));
+    expect(r2.container.querySelector('.data-load-retry-spinner')).toBeNull();
+  });
+
+  it('a prior failure shows no spinner and a pending-free list', () => {
+    H.state.loadError = 'e';
+    const { container } = show();
+    expect(Array.from(container.querySelectorAll('.recovery-step-icon')).map((i) => i.textContent)).toEqual(['✓', '✓', '✓', '✗']);
+  });
+
+  it('the timeout message is the full sentence', async () => {
+    vi.useFakeTimers();
+    H.state.loadAll = vi.fn(() => new Promise<void>(() => {}));
+    show();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(screen.getByText('Server is taking too long. It may be starting up — try again in 30 seconds.')).toBeTruthy();
+    expect(document.querySelector('.recovery-actions .data-load-retry-error')).toBeTruthy();
   });
 
   it('the elapsed counter shows after 5 s while loading', async () => {
@@ -298,6 +327,13 @@ describe('the lists, sorting and filters (desktop)', () => {
     expect(H.fns.keyboardNav.mock.calls.at(-1)![3]).toBe(false);
   });
 
+  it('without a cluster view the tree gets null clusters and misfits', () => {
+    show();
+    expect(H.props.nodeTree.clusters).toBeNull();
+    expect(H.props.nodeTree.misfits).toBeNull();
+    expect(H.fns.ordered.mock.calls.at(-1)![3]).toBeNull();
+  });
+
   it('empty similar results give no scores map; no file orders nothing', () => {
     H.state.similarResults = [];
     show();
@@ -384,6 +420,11 @@ describe('the detail pane', () => {
     expect(H.fns.openProfile).toHaveBeenCalledTimes(1);
   });
 
+  it('an empty pinned stack shows no pinned panel', () => {
+    show();
+    expect(screen.queryByTestId('pinned')).toBeNull();
+  });
+
   it('pinned panels show under the detail unless a toolbar panel is open', () => {
     H.state.pinnedStack = [{}];
     const r = show();
@@ -450,7 +491,20 @@ describe('toolbar panels', () => {
     H.state.relatedNodeId = 'n1';
     H.state.selectedEdge = { id: 'e' };
     show();
-    expect(screen.getByTestId('edge-detail')).toBeTruthy();
+    expect(screen.getByTestId('edge-detail').getAttribute('data-w')).toBe('0');
+  });
+
+  it('related: an edge without a related node, or a related node without an edge, still shows the prompt', () => {
+    H.state.toolbarPanel = 'related';
+    H.state.selectedEdge = { id: 'e' };
+    const r = show();
+    expect(screen.getByText('Pick an edge')).toBeTruthy();
+    r.unmount();
+    resetState();
+    H.state.toolbarPanel = 'related';
+    H.state.relatedNodeId = 'n1';
+    show();
+    expect(screen.getByText('Pick an edge')).toBeTruthy();
   });
 
   it('prompts: the prompt detail shows the first catalog entry until another is chosen; hidden while the inspector is active', () => {
@@ -557,11 +611,12 @@ describe('extra panes and container classes', () => {
     H.state.selectedNodeId = 'n1';
     const { container } = show();
     expect(screen.queryByTitle('Expand detail')).toBeNull();
+    expect(container.querySelector('.phone-list-backdrop')!.className).toBe('phone-list-backdrop');
     fireEvent.click(screen.getByTitle('Show node list'));
-    expect(container.firstElementChild!.className).toContain('phone-list-open');
-    expect(container.querySelector('.phone-list-backdrop')!.className).toContain('open');
+    expect(container.firstElementChild!.className).toBe('two-column phone-mode has-selection phone-list-open');
+    expect(container.querySelector('.phone-list-backdrop')!.className).toBe('phone-list-backdrop open');
     fireEvent.click(container.querySelector('.phone-list-backdrop')!);
-    expect(container.firstElementChild!.className).not.toContain('phone-list-open');
+    expect(container.firstElementChild!.className).toBe('two-column phone-mode has-selection');
     fireEvent.click(screen.getByTitle('Back to list'));
     expect(H.fns.nav.pop).toHaveBeenCalled();
     expect(H.state.setSelectedNodeId).toHaveBeenCalledWith('prev');
