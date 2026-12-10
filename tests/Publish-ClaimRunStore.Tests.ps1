@@ -202,6 +202,55 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
         script:Doc $script:Store 'doc-a' 'r2'
         { script:Run @{ Apply = $true; FreezeRecordPath = (Join-Path $script:Root 'r.json'); Ticket = 't/9'; Go = 'soon' } } | Should -Throw '*-Go*'
     }
+
+    Context '-Include InGit (t/1781: archival kinds stay out of git)' {
+        BeforeEach {
+            script:Doc $script:Store 'doc-a' 'r2'
+            $rd = 'doc-a/runs/r2'
+            $script:Archival = @('calls.jsonl', 'windows.jsonl', 'dropped.jsonl', 'enrich/embeddings.abc123def456.npy', 'enrich/relations.calls.abc123def456.jsonl',
+                'enrich/doc_analysis.dropped.abc123def456.jsonl', 'enrich/evidence_profile.calls.abc123def456.jsonl')
+            $script:Kept = @('canonical.txt', 'claims.jsonl', 'manifest.json', 'enrich/relations.abc123def456.jsonl', 'enrich/embeddings.index.abc123def456.json',
+                'enrich/evidence_profile.abc123def456.jsonl', 'enrich/vocabulary_model.abc123def456.jsonl')
+            foreach ($f in @($script:Archival) + @('canonical.txt', 'enrich/relations.abc123def456.jsonl', 'enrich/embeddings.index.abc123def456.json', 'enrich/evidence_profile.abc123def456.jsonl', 'enrich/vocabulary_model.abc123def456.jsonl')) {
+                script:Put (Join-Path $script:Store "$rd/$f") "x $f`n"
+            }
+        }
+        It 'copies the readers files and every enrich result file, leaves out the archival kinds, and lists them in Excluded' {
+            $r = script:Run @{ Apply = $true; Include = 'InGit' }
+            $run = Join-Path $script:Data 'claims/v2/doc-a/runs/r2'
+            foreach ($f in $script:Kept) { Test-Path (Join-Path $run $f) | Should -BeTrue -Because "$f is a reader or result file" }
+            foreach ($f in $script:Archival) { Test-Path (Join-Path $run $f) | Should -BeFalse -Because "$f is archival" }
+            @($r.Excluded | Sort-Object) | Should -Be @($script:Archival | ForEach-Object { "claims/v2/doc-a/runs/r2/$_" } | Sort-Object)
+            foreach ($t in @($r.Targets)) { $t | Should -Not -Match '\.npy$|calls\.jsonl$|windows\.jsonl$|dropped' }
+            Test-Path (Join-Path $script:Data 'claims/v2/doc-a/current.json') | Should -BeTrue
+        }
+        It 'the default (All) copies every file and excludes none' {
+            $r = script:Run @{ Apply = $true }
+            @($r.Excluded).Count | Should -Be 0
+            foreach ($f in $script:Archival) { Test-Path (Join-Path $script:Data "claims/v2/doc-a/runs/r2/$f") | Should -BeTrue }
+        }
+        It 'a dry run lists the same Excluded and writes nothing' {
+            $r = script:Run @{ Include = 'InGit' }
+            @($r.Excluded).Count | Should -Be $script:Archival.Count
+            Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
+        }
+        It 'an archival file already in the data worktree under the same run is a removal and is deleted' {
+            script:Put (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/embeddings.abc123def456.npy') 'old'
+            $r = script:Run @{ Apply = $true; Include = 'InGit' }
+            @($r.Removals) | Should -Contain 'claims/v2/doc-a/runs/r2/enrich/embeddings.abc123def456.npy'
+            Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/embeddings.abc123def456.npy') | Should -BeFalse
+        }
+        It 'a name that only looks archival is kept (a result file with calls or dropped in a different place)' {
+            script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/calls_summary.abc123def456.jsonl') "x`n"
+            script:Put (Join-Path $script:Store 'doc-a/runs/r2/enrich/relations.abc123def456.npy.json') "x`n"
+            $r = script:Run @{ Apply = $true; Include = 'InGit' }
+            Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/calls_summary.abc123def456.jsonl') | Should -BeTrue
+            Test-Path (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/enrich/relations.abc123def456.npy.json') | Should -BeTrue
+        }
+        It 'rejects an unknown -Include value' {
+            { script:Run @{ Include = 'Some' } } | Should -Throw
+        }
+    }
 }
 
 Describe 'Get-ClaimFreezeRecordHash' -Tag 'ingestion' {
