@@ -31,27 +31,7 @@ function write(key: string, value: string, what: string): void {
   }
 }
 
-const questionsKey = (debateId: string): string => `synthesisV2.questions.${debateId}`;
 const collapsedKey = (debateId: string): string => `synthesisV2.collapsed.${debateId}`;
-
-export function readCheckedQuestions(debateId: string): Set<string> {
-  const raw = read(questionsKey(debateId), 'open-question state');
-  if (!raw) return new Set();
-  try {
-    const v = JSON.parse(raw) as unknown;
-    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'SynthesisPanel', level: 'error', message: 'open-question state corrupt; starting unchecked',
-      error: { name: (err as Error).name, message: (err as Error).message, stack: (err as Error).stack },
-    });
-    return new Set();
-  }
-}
-
-export function writeCheckedQuestions(debateId: string, checked: Set<string>): void {
-  write(questionsKey(debateId), JSON.stringify([...checked]), 'open-question state');
-}
 
 /** Default expanded (spec §12); only an explicit '1' means collapsed. */
 export function readCollapsed(debateId: string): boolean {

@@ -10,7 +10,6 @@ import { createContext, useCallback, useContext, useEffect, useId, useMemo, useR
 import { flushSync } from 'react-dom';
 import { Check } from 'lucide-react';
 import { settleSentenceParts, type CampRef, type DisputeCardView, type StripLegendItem, type StripSegment, type StrongestArgumentsCamp, type SynthesisView } from '@lib/debate/synthesisView';
-import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage';
 import { type SynthesisTab } from './synthesisFind';
 import { buildDisputeLinkIndex, cruxChipText, questionChipText, EMPTY_LINKS, type DisputeLinkIndex } from './synthesisDisputeLinks';
 import { CampText } from './campText';
@@ -108,22 +107,20 @@ function FilterBar({ n, note }: { n: string; note?: string }) {
 interface DisputeLinks { points: Map<string, string>; jump: (n: string) => void }
 const DisputeLinksContext = createContext<DisputeLinks | null>(null);
 
-/** A D# as a link. `block` fills its parent (a strip segment); otherwise it sits inline in text. `label` replaces the visible text (the strip says 'Dispute D1', t/1759). */
-function DisputeRef({ n, block = false, label, fullName }: { n: string; block?: boolean; label?: string; fullName?: string }) {
+/** A D# as a link, inline in text. */
+function DisputeRef({ n }: { n: string }) {
   const ctx = useContext(DisputeLinksContext);
   const tipId = useId();
   const point = ctx?.points.get(n);
-  if (!ctx || !point) return <>{label ?? n}</>;
+  if (!ctx || !point) return <>{n}</>;
   return (
-    <span className={block ? 'syn-ref syn-ref-block' : 'syn-ref'}>
+    <span className="syn-ref">
       <a
         href={`#syn-dispute-${n}`}
         className="syn-ref-link"
         aria-describedby={tipId}
-        aria-label={fullName}
-        title={fullName}
         onClick={e => { e.preventDefault(); ctx.jump(n); }}
-      >{label ?? n}</a>
+      >{n}</a>
       <span id={tipId} role="tooltip" className="syn-tip">{point}</span>
     </span>
   );
@@ -194,30 +191,16 @@ function Capped<T>({ items, render, listClass, showAll, showMore, tag = 'ul', on
   );
 }
 
-/** True while the window is under 480 px wide (reactive, unlike isPhone, which is read once). */
-function useUnder480(): boolean {
-  const query = '(max-width: 479px)';
-  const [narrow, setNarrow] = useState(() => typeof window !== 'undefined' && window.matchMedia?.(query).matches === true);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const on = () => setNarrow(mq.matches);
-    on();
-    mq.addEventListener?.('change', on);
-    return () => mq.removeEventListener?.('change', on);
-  }, []);
-  return narrow;
-}
-
+/** t/1816 (docs/ux/debate-dispute-tiles.md): one card per dispute, a camp-coloured header and the whole question below. No tooltip, no link, no tab stop. */
 function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> }) {
-  // Four or more segments under 480 px are too narrow for 'Dispute D4': all of them read 'D4' (never mixed in one strip); the full name stays in the link's name and title (Design p/14#477).
-  const short = useUnder480() && strip.segments.length >= 4;
-  const seg = (s: StripSegment) => (
-    <li
-      key={s.n}
-      className={`syn-seg ${s.outcome === 'camp' && s.camp ? `syn-seg-camp ${campClass(s.camp.id)}` : 'syn-seg-unresolved'}`}
-      data-no-verdict={s.noVerdict || undefined}
-    ><DisputeRef n={s.n} block label={short ? s.n : `Dispute ${s.n}`} fullName={short ? `Dispute ${s.n}` : undefined} /></li>
+  const ctx = useContext(DisputeLinksContext);
+  const headingId = useId();
+  const verdictText = (s: StripSegment): string => (s.outcome === 'camp' && s.camp ? `${s.camp.label} stronger` : s.noVerdict ? 'no verdict' : 'unresolved');
+  const card = (s: StripSegment) => (
+    <li key={s.n} className={`syn-tile ${s.outcome === 'camp' && s.camp ? `syn-tile-camp ${campClass(s.camp.id)}` : 'syn-tile-unresolved'}`} data-no-verdict={s.noVerdict || undefined}>
+      <div className="syn-tile-head">{`Dispute ${s.n}`}<span className="sr-only">, {verdictText(s)}</span></div>
+      <p className="syn-tile-body">{ctx?.points.get(s.n) ?? ''}</p>
+    </li>
   );
   const dot = (l: StripLegendItem) => (
     <li key={l.key} className="syn-legend-item">
@@ -227,10 +210,8 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   );
   return (
     <div className="syn-strip">
-      <h4 className="syn-strip-heading">{strip.heading}</h4>
-      <div role="group" aria-label={strip.ariaLabel}>
-        <ol className="syn-strip-bar">{strip.segments.map(seg)}</ol>
-      </div>
+      <h4 id={headingId} className="syn-strip-heading">{strip.heading}</h4>
+      <ol className="syn-tiles" aria-labelledby={headingId}>{strip.segments.map(card)}</ol>
       {!strip.pending && <ul className="syn-legend">{strip.legend.map(dot)}</ul>}
     </div>
   );
@@ -332,26 +313,15 @@ function OpenQuestionsFilter() {
   return filter ? <FilterBar n={filter} note="Linked by the model; some links may be missing or wrong." /> : null;
 }
 
-function OpenQuestions({ groups: allGroups, debateId }: { groups: SynthesisView['openQuestionGroups']; debateId: string }) {
+function OpenQuestions({ groups: allGroups }: { groups: SynthesisView['openQuestionGroups'] }) {
   const { filter, index } = useContext(DisputeFilterContext);
   const groups = filter ? allGroups.map(g => ({ ...g, questions: g.questions.filter(q => index.resolve(q) === filter) })).filter(g => g.questions.length > 0) : allGroups;
-  const [checked, setChecked] = useState<Set<string>>(() => readCheckedQuestions(debateId));
-  const toggle = useCallback((id: string) => {
-    setChecked(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      writeCheckedQuestions(debateId, next);
-      return next;
-    });
-  }, [debateId]);
   const list = (qs: { id: string; text: string }[]) => (
     <ul className="syn-questions">
       {qs.map(q => {
-        const id = `synthesisV2.questions.${debateId}.${q.id}`;
         return (
           <li key={q.id} className="syn-question">
-            <input id={id} type="checkbox" checked={checked.has(q.id)} onChange={() => toggle(q.id)} />
-            <label htmlFor={id}><Hl k={q.id} text={q.text} plain /></label>
+            <span className="syn-question-text"><Hl k={q.id} text={q.text} plain /></span>
             <NoDisputeTag item={q} />
             <DebateThisQuestion text={q.text} />
           </li>
@@ -411,7 +381,6 @@ function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: b
       <h3 className="syn-h" data-syn-heading="conclusions" tabIndex={-1}>Conclusions</h3>
       <BottomLineText view={view} collapsed={collapsed} />
       {!collapsed && bl.decisiveCrux && <p className="syn-crux-line"><strong>Decisive crux.</strong> <Hl k="crux" text={bl.decisiveCrux} /></p>}
-      {!collapsed && view.strip && <h4 className="syn-disputes-label">Disputes</h4>}
       {!collapsed && view.strip && <OutcomeStrip strip={view.strip} />}
       {!collapsed && bl.settleByLayer.length > 0 && (
         <div className="syn-settle">
@@ -707,7 +676,7 @@ function TabPane({ tab, view, ids, debateId }: { tab: SynthesisTab; view: Synthe
       <section aria-labelledby={ids['open-questions']}>
         <SectionHead id={ids['open-questions']} sectionKey="open-questions" text="Open questions" intro="Nobody answered these. Expect reviewers to ask." />
         <OpenQuestionsFilter />
-        <OpenQuestions groups={view.openQuestionGroups} debateId={debateId} />
+        <OpenQuestions groups={view.openQuestionGroups} />
       </section>
     );
   }

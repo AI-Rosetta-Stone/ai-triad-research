@@ -61,7 +61,8 @@ describe('SynthesisPanelView', () => {
   it('the outcome strip names the heading as a model assessment and spells out each outcome', () => {
     mount();
     expect(screen.getByText(/Which camp made the stronger case \(model.s assessment\)/)).toBeTruthy();
-    expect(screen.getByRole('group', { name: 'D1: Skeptic stronger. D2: no verdict.' })).toBeTruthy();
+    const verdicts = [...document.querySelectorAll('.syn-tile-head .sr-only')].map(e => e.textContent);
+    expect(verdicts).toEqual([', Skeptic stronger', ', no verdict']);
   });
 
   it('the strip legend colours each camp name and leaves the other outcomes plain (t/873)', () => {
@@ -151,16 +152,12 @@ describe('SynthesisPanelView', () => {
     expect(screen.getByText("Agreements couldn't be read for this synthesis.")).toBeTruthy();
   });
 
-  it('open-question checkboxes are labelled and their state is saved by debate id', () => {
-    const { unmount } = mount();
-    const box = screen.getByLabelText('Who pays?') as HTMLInputElement;
-    expect(box.checked).toBe(false);
-    fireEvent.click(box);
-    expect(JSON.parse(localStorage.getItem('synthesisV2.questions.d1') as string)).toEqual(['Q1']);
-    unmount();
+  it('Open questions are plain text: no checkbox and no stored state (t/1817)', () => {
     mount();
-    expect((screen.getByLabelText('Who pays?') as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByLabelText('When?') as HTMLInputElement).checked).toBe(false);
+    expect(document.querySelector('.syn-question input')).toBeNull();
+    expect(document.querySelectorAll('.syn-question .syn-question-text').length).toBeGreaterThan(0);
+    expect(screen.getByText('Who pays?').closest('li')?.className).toContain('syn-question');
+    expect(localStorage.getItem('synthesisV2.questions.d1')).toBeNull();
   });
 
   it('Read more shows the rest of a long bottom line', () => {
@@ -182,20 +179,16 @@ describe('SynthesisPanelView', () => {
 });
 
 describe('D# links (spec §13.1, t/823)', () => {
-  it('each strip segment is a link to its dispute, with the full question as its tooltip', () => {
+  it('the strip cards are not links: the D# links are the settle sentences and the chips (t/1816)', () => {
     mount();
-    const nav = screen.getByRole('group', { name: /D1:/ });
-    const link = within(nav).getByRole('link', { name: 'Dispute D1' });
-    expect(link.getAttribute('href')).toBe('#syn-dispute-D1');
-    const tip = document.getElementById(link.getAttribute('aria-describedby') as string) as HTMLElement;
-    expect(tip.getAttribute('role')).toBe('tooltip');
-    expect(tip.textContent).toBe('Does it work?');
+    expect(document.querySelector('.syn-tile a, .syn-tile [role="tooltip"]')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Dispute D1' })).toBeNull();
   });
 
   it('clicking a D# scrolls to the dispute card and focuses its heading', () => {
     mount();
     vi.mocked(scrollWithin).mockClear();
-    fireEvent.click(within(screen.getByRole('group', { name: /D1:/ })).getByRole('link', { name: 'Dispute D2' }));
+    fireEvent.click(screen.getAllByRole('link', { name: 'D2' })[0]);
     expect(document.activeElement?.id).toBe('syn-dispute-D2');
     expect(document.activeElement?.textContent).toContain('Is it fair?');
     expect(document.querySelector('[data-dispute="D2"] .syn-dispute-toggle')?.getAttribute('aria-expanded')).toBe('true'); // the link opens its row
@@ -204,7 +197,7 @@ describe('D# links (spec §13.1, t/823)', () => {
 
   it('the D# references in settle rows and next-move chips are links too', () => {
     mount();
-    expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(2); // settle row, Answers D1 (the strip's own link reads 'Dispute D1')
+    expect(screen.getAllByRole('link', { name: 'D1' }).length).toBeGreaterThanOrEqual(2); // settle row, Answers D1
     expect(screen.getAllByRole('link', { name: 'D2' }).length).toBeGreaterThanOrEqual(2);
   });
 });
@@ -264,17 +257,27 @@ describe('SynthesisTop placement (spec §12)', () => {
 });
 
 describe('synthesis card wording (t/1759, PI request t/1757)', () => {
-  it('the card is Conclusions, with a Disputes label above the strip and strip segments reading Dispute D1', () => {
+  it('the card is Conclusions; the Disputes label is gone and the lead line heads the cards (t/1816)', () => {
     mount();
     expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Conclusions' }).tagName).toBe('H3');
     expect(screen.queryByText('Bottom line')).toBeNull();
-    const label = screen.getByRole('heading', { name: 'Disputes' });
-    expect(label.tagName).toBe('H4');
-    const strip = document.querySelector('.syn-strip') as HTMLElement;
-    expect(label.compareDocumentPosition(strip) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy(); // the label sits above the strip
-    expect(label.nextElementSibling).toBe(strip);
-    expect([...strip.querySelectorAll('.syn-seg .syn-ref-link')].map(a => a.textContent)).toEqual(['Dispute D1', 'Dispute D2']);
+    expect(screen.queryByRole('heading', { name: 'Disputes' })).toBeNull();
+    const lead = document.querySelector('.syn-strip-heading') as HTMLElement;
+    expect(lead.textContent).toMatch(/^Which camp made the stronger case/);
+    const list = screen.getByRole('list', { name: lead.textContent as string });
+    expect(list.tagName).toBe('OL');
+    expect([...list.querySelectorAll('.syn-tile-head')].map(h => h.firstChild?.textContent)).toEqual(['Dispute D1', 'Dispute D2']);
+  });
+  it('each card shows its whole question as plain text, with the verdict as hidden header text, and adds no tab stop, tooltip or title', () => {
+    mount();
+    const cards = [...document.querySelectorAll('.syn-tile')] as HTMLElement[];
+    expect(cards).toHaveLength(2);
+    for (const c of cards) {
+      expect(c.querySelector('a, button, [tabindex], [title], [role="tooltip"]')).toBeNull();
+      expect(c.querySelector('.syn-tile-head .sr-only')?.textContent).toMatch(/^, (.+ stronger|unresolved|no verdict)$/);
+      expect((c.querySelector('.syn-tile-body')?.textContent ?? '').length).toBeGreaterThan(0);
+    }
   });
   it('the dispute section is What is disputed (N) and the dispute rows keep D1', () => {
     mount();
@@ -317,65 +320,21 @@ describe('the settle box as BDI sentences (t/1759, settleByLayer from t/1758)', 
   });
 });
 
-describe('strip segments with four or more disputes under 480 px (Design p/14#477)', () => {
-  const dispute = (point: string) => ({ point, type: 'EMPIRICAL', positions: [] });
-  // (the fixture's preference row adds a fifth dispute row for 'Does it work?'; any count of four or more will do)
-  const four = () => synthesis({ areas_of_disagreement: ['One?', 'Two?', 'Three?', 'Four?'].map(dispute) });
-  const setWidth = (narrow: boolean) => {
-    window.matchMedia = ((q: string) => ({ matches: narrow && q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false })) as never;
-  };
-  const labels = () => [...document.querySelectorAll('.syn-seg .syn-ref-link')].map(a => [a.textContent, a.getAttribute('aria-label'), a.getAttribute('title')]);
-  it('reads D1.. for every segment, with the full name kept in the link name and title', () => {
-    setWidth(true); mount(four());
-    expect(labels()).toEqual(['D1', 'D2', 'D3', 'D4', 'D5'].map(d => [d, `Dispute ${d}`, `Dispute ${d}`]));
-  });
-  it('keeps Dispute D1.. when the window is wide, or when there are fewer than four disputes', () => {
-    setWidth(false); const wide = mount(four());
-    expect(labels().map(l => l[0])).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3', 'Dispute D4', 'Dispute D5']);
-    wide.unmount();
-    setWidth(true); mount();
-    expect(labels().map(l => l[0])).toEqual(['Dispute D1', 'Dispute D2']);
-  });
-});
-
-describe('strip label edges and settle sentences (t/1759 follow-ups, Quality on #6518, t/1768#3)', () => {
+describe('dispute cards and settle sentences (t/1816, was t/1759 follow-ups)', () => {
   const dispute = (point: string, extra: Record<string, unknown> = {}) => ({ point, type: 'EMPIRICAL', positions: [], ...extra });
   const withN = (n: number) => synthesis({ areas_of_disagreement: Array.from({ length: n }, (_, i) => dispute(`Q${i}?`)), preferences: [] });
-  const setWidth = (px: number) => {
-    window.matchMedia = ((q: string) => {
-      const max = /max-width:\s*(\d+)px/.exec(q);
-      return { matches: !!max && px <= Number(max[1]), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false };
-    }) as never;
-  };
-  const segTexts = () => [...document.querySelectorAll('.syn-seg .syn-ref-link')].map(a => a.textContent);
-  it('three disputes keep Dispute D1.. under 480 px; four switch to D1..; both sides of the 4 edge', () => {
-    setWidth(390);
-    mount(withN(3));
-    expect(segTexts()).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3']);
-    cleanup();
-    mount(withN(4));
-    expect(segTexts()).toEqual(['D1', 'D2', 'D3', 'D4']);
+  it('every card reads Dispute D1.. at any width and any count, with the question under it', () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('max-width'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false })) as never;
+    mount(withN(5));
+    const heads = [...document.querySelectorAll('.syn-tile-head')].map(h => h.firstChild?.textContent);
+    expect(heads).toEqual(['Dispute D1', 'Dispute D2', 'Dispute D3', 'Dispute D4', 'Dispute D5']);
+    expect([...document.querySelectorAll('.syn-tile-body')].map(b => b.textContent)).toEqual(['Q0?', 'Q1?', 'Q2?', 'Q3?', 'Q4?']);
   });
-  it('479 px is under the breakpoint and 480 px is not', () => {
-    setWidth(479);
-    mount(withN(4));
-    expect(segTexts()[0]).toBe('D1');
-    cleanup();
-    setWidth(480);
-    mount(withN(4));
-    expect(segTexts()[0]).toBe('Dispute D1');
-  });
-  it('the long label carries no aria-label or title of its own; the short one carries the full name', () => {
-    setWidth(1000);
-    mount(withN(4));
-    const link = document.querySelector('.syn-seg .syn-ref-link') as HTMLElement;
-    expect(link.getAttribute('aria-label')).toBeNull();
-    expect(link.getAttribute('title')).toBeNull();
-    cleanup();
-    setWidth(390);
-    mount(withN(4));
-    const short = document.querySelector('.syn-seg .syn-ref-link') as HTMLElement;
-    expect([short.getAttribute('aria-label'), short.getAttribute('title')]).toEqual(['Dispute D1', 'Dispute D1']);
+  it('a long question is shown whole: no clamp class, no Read more', () => {
+    const long = 'Whether '.concat('a very long dispute question keeps running on '.repeat(12), 'to its end?');
+    mount(synthesis({ areas_of_disagreement: [dispute(long)], preferences: [] }));
+    expect(document.querySelector('.syn-tile-body')?.textContent).toBe(long);
+    expect(document.querySelector('.syn-tile .syn-more, .syn-tile button')).toBeNull();
   });
   it('a dispute with a bdi_layer but no type is in the settle sentences, under its layer', () => {
     mount(synthesis({ areas_of_disagreement: [{ point: 'Layered?', bdi_layer: 'intention', positions: [] }], preferences: [] }));
