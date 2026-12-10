@@ -169,3 +169,7 @@
 .transcript-outline-segment[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .transcript-outline-segment:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .transcript-outline-toggle-view { font-weight: 600; }
+
+/* The Report's sections are sentence case, so 'Strongest arguments' and 'Open questions' fit the rail (Design nit, t/1768). */
+.transcript-outline-viewrow[data-view="report"] .transcript-outline-section .transcript-outline-link { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.transcript-outline-viewrow[data-view="report"] .transcript-outline-section .transcript-outline-link[aria-current="location"] { font-weight: 700; }

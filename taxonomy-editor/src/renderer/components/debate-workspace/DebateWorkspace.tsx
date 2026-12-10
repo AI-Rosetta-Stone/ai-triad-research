@@ -1086,7 +1086,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
-    findNext, findPrev, openFind, closeFind, searchingTextView,
+    findNext, findPrev, openFind, closeFind, searchingTextView, findElsewhere,
   } = useDebateFind(activeDebate, synthTop, { defaultTier: tier, setEntryDisplayTier, pane: view });
   const { coverageMap, strengthWeighted } = useDebateCoverage(activeDebate);
   const {
@@ -1151,6 +1151,9 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
           onNext={findNext}
           onClose={closeFind}
           searchingTextView={searchingTextView}
+          view={view}
+          elsewhere={findElsewhere}
+          onShowElsewhere={selectView}
         />
       )}
 
