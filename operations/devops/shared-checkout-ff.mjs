@@ -188,12 +188,14 @@ export function describeFetchFailure(err, ms) {
 }
 
 /** Impure. One app command through the local daemon's MCP endpoint, as the wrapper does. Throws on a refusal. */
-export async function appRun(app, command, input, { fetchFn = fetch, nowFn = Date.now } = {}) {
+export async function appRun(app, command, input, { fetchFn = fetch, nowFn = Date.now, url = DAEMON_MCP } = {}) {
   const rpc = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'app_run', arguments: { app, command, args: [JSON.stringify(input)] } } };
   const t0 = nowFn();
   let res;
   try {
-    res = await fetchFn(DAEMON_MCP, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream' }, body: JSON.stringify(rpc) });
+    // t/1798: a FRESH connection for every call (connection: close). Node's fetch pools keep-alive sockets, and one the daemon closed while it sat idle through the 5-minute notice
+    // wait is reused and reset ('ECONNRESET after 4 ms', 12-10 04:06Z); a retry of a POST is not safe, so the call never reuses a socket (daemon-connection.test.mjs reproduces it).
+    res = await fetchFn(url, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', connection: 'close' }, body: JSON.stringify(rpc) });
   } catch (err) {
     throw Object.assign(new Error(`${app} ${command}: ${describeFetchFailure(err, nowFn() - t0)}`), { cause: err });
   }

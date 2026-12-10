@@ -302,7 +302,9 @@ export function makeAppRun(daemon) {
   return async (app, command, args) => {
     const res = await fetch(`${daemon}/api/mcp`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      // t/1798: a FRESH connection for every call (connection: close). Node's fetch pools keep-alive sockets; a socket the daemon closed while it sat idle is reused and the next POST
+      // is reset ('ECONNRESET after 4 ms', 12-10 04:06Z). A retry of a POST is not safe, so the call never reuses a socket. Reproduced and fixed in daemon-connection.test.mjs.
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Connection: 'close' },
       body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method: 'tools/call', params: { name: 'app_run', arguments: { app, command, args: [JSON.stringify(args)] } } }),
     });
     if (!res.ok) throw new Error(`Interweave ${app} ${command}: HTTP ${res.status}`);
