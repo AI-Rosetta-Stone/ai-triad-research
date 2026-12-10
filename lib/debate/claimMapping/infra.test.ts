@@ -65,6 +65,13 @@ describe('the persistent relation cache', () => {
     expect(c.file).toBe(path.join(dir, RELATION_CACHE_FILE));
     expect(fs.existsSync(dir)).toBe(true);
   });
+  it('a result set on an instance is readable from the same instance at once (no second paid call in one run)', () => {
+    const c = createFileRelationCache(relationCacheDir(root, 'p0'));
+    expect(c.get('k')).toBeUndefined();
+    c.set('k', { relation: 'direct_opposition', why: 'w' });
+    expect(c.get('k')).toEqual({ relation: 'direct_opposition', why: 'w' });
+    expect(c.size()).toBe(1);
+  });
   it('appends each result as it is set, and a new instance reads them back', () => {
     const dir = relationCacheDir(root, 'p1');
     const a = createFileRelationCache(dir);
@@ -85,6 +92,7 @@ describe('the persistent relation cache', () => {
       JSON.stringify({ key: 'k', relation: 'indirect', why: 'a' }),
       'not json',
       JSON.stringify({ key: 'bad', relation: 'maybe', why: '' }),
+      JSON.stringify({ key: 5, relation: 'indirect', why: '' }),
       JSON.stringify({ key: 'k', relation: 'direct_opposition', why: 'b' }),
       '',
     ].join('\n'));
@@ -92,7 +100,8 @@ describe('the persistent relation cache', () => {
     const c = createFileRelationCache(dir, warn);
     expect(c.get('k')).toEqual({ relation: 'direct_opposition', why: 'b' });
     expect(c.get('bad')).toBeUndefined();
-    expect(c.skipped).toBe(2);
+    expect(c.skipped).toBe(3); // not JSON, an unknown relation, a key that is not a string
+    expect(c.size()).toBe(1);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(fs.readFileSync(file, 'utf8')).toContain('not json');
   });

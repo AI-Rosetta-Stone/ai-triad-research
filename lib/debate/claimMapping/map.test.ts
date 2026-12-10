@@ -235,6 +235,35 @@ describe('mapNode, step 6 for unjudged claims', () => {
     expect(second.stats.repairReJudged).toBe(0);
   });
 
+  it('the repair memo is per claim AND per label: two claims with the same label each get their own repair, and one claim with a second label is repaired again', async () => {
+    const repairOf = (c: { proposition: string; evidence: unknown[]; windowId: string }) => ({ proposition: `Repaired ${c.proposition}`, evidence: c.evidence, windowId: c.windowId });
+    // (a) two different claims, the same label, one batch
+    const two = [claim('b', { status: 'unjudged', docId: 'doc-x' }), claim('c', { status: 'unjudged', docId: 'doc-x' })]; // one document: one judge batch
+    const rel = relationCall({ b: 'direct_support', c: 'direct_support' });
+    const failBoth = vi.fn()
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'strength_changed', reason: 'r' }, { n: 2, v: 'fail', label: 'strength_changed', reason: 'r' }] }))
+      .mockResolvedValue(JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }, { n: 2, v: 'accept' }] }));
+    const repairA = vi.fn(async (c: { proposition: string; evidence: unknown[]; windowId: string }) => repairOf(c));
+    const rep = vi.fn(async (req: { user: string }) => JSON.stringify({ relations: [{ n: 1, relation: 'direct_support', why: 'x' }, { n: 2, relation: 'direct_support', why: 'x' }].filter(r => req.user.includes(`${r.n}. `)) }));
+    const m = await mapNode(node, deps(two, rel, { judge: judgeDeps(failBoth as never, repairA as never), relation: { model: 'm-rel', call: ((req: { user: string }) => (req.user.includes('Repaired') ? rep(req) : rel(req))) as never } }));
+    expect(repairA).toHaveBeenCalledTimes(2);
+    expect(m.served.map(s => s.text).sort()).toEqual(['Repaired Claim b.', 'Repaired Claim c.']); // each its own repair, not the first one's
+
+    // (b) the same claim, two different labels on two maps (no verdict cache), repaired once per label
+    const one = [claim('b', { status: 'unjudged' })];
+    const jc = vi.fn()
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'strength_changed', reason: 'r' }] }))
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }))
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'missing_qualification', reason: 'r' }] }))
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }));
+    const repairB = vi.fn(async (c: { proposition: string; evidence: unknown[]; windowId: string }, label: string) => repairOf({ ...c, proposition: `${c.proposition} [${label}]` }));
+    const d = deps(one, relationCall({ b: 'direct_support' }), { judge: { ...judgeDeps(jc as never, repairB as never), cache: undefined } });
+    await mapNode(node, d);
+    await mapNode(node, d);
+    expect(repairB).toHaveBeenCalledTimes(2);
+    expect(repairB.mock.calls.map(c => c[1])).toEqual(['strength_changed', 'missing_qualification']);
+  });
+
   it('a repair call that failed is not remembered: the next map asks again', async () => {
     const cs = [claim('b', { status: 'unjudged' })];
     const rel = vi.fn(async () => JSON.stringify({ relations: [{ n: 1, relation: 'direct_support', why: 'x' }] }));
