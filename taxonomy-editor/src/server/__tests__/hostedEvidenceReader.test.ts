@@ -14,6 +14,7 @@ import os from 'os';
 import path from 'path';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
+import { createPointerCache } from '../storage/pointerCache.js';
 
 vi.mock('../logger.js', async (orig) => {
   const real = await orig<typeof import('../logger.js')>();
@@ -35,7 +36,7 @@ function fakeBackend(files: Record<string, string>, opts: { strict?: boolean; hi
   return b as Fake;
 }
 
-const reader = (b: StorageBackend) => createHostedEvidenceReader(() => b);
+const reader = (b: StorageBackend) => createHostedEvidenceReader(() => b, { pointerCache: createPointerCache() }); // a private cache per reader: no state shared between tests
 
 describe('hostedEvidenceReader.readText (t/1428)', () => {
   it('returns the text of a present file, pinned to the base branch (not a session branch)', async () => {
@@ -100,8 +101,44 @@ describe('hostedEvidenceReader over the real FilesystemBackend (t/1428)', () => 
   afterEach(() => { fs.rmSync(dataRoot, { recursive: true, force: true }); delete process.env.AI_TRIAD_DATA_ROOT; });
 
   it('reads a present file and returns null for an absent one', async () => {
-    const r = createHostedEvidenceReader();
+    const r = createHostedEvidenceReader(undefined, { pointerCache: createPointerCache() });
     expect(await r.readText('claims/v2/doc-1/current.json')).toBe('{"run_id":"r1"}');
     expect(await r.readText('claims/v2/doc-9/current.json')).toBeNull();
+  });
+});
+
+describe('hostedEvidenceReader pointer cache (t/1774)', () => {
+  const PTR = 'claims/v2/doc-1/current.json';
+  let dataRoot: string;
+  beforeEach(() => { dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 't1774-')); process.env.AI_TRIAD_DATA_ROOT = dataRoot; });
+  afterEach(() => { fs.rmSync(dataRoot, { recursive: true, force: true }); delete process.env.AI_TRIAD_DATA_ROOT; });
+
+  it('a second current.json read within the TTL does not touch the backend; other files are unaffected', async () => {
+    const b = fakeBackend({ [PTR]: '{"run_id":"r1"}' }, { strict: true });
+    const r = createHostedEvidenceReader(() => b, { pointerCache: createPointerCache() });
+    expect(await r.readText(PTR)).toBe('{"run_id":"r1"}');
+    expect(await r.readText(PTR)).toBe('{"run_id":"r1"}');
+    expect(b.readFileStrict).toHaveBeenCalledTimes(1);
+  });
+
+  it('is shared by readers built separately when they share the cache (the route builds a reader per request)', async () => {
+    const b = fakeBackend({ [PTR]: '{"run_id":"r1"}' }, { strict: true });
+    const cache = createPointerCache();
+    await createHostedEvidenceReader(() => b, { pointerCache: cache }).readText(PTR);
+    await createHostedEvidenceReader(() => b, { pointerCache: cache }).readText(PTR);
+    expect(b.readFileStrict).toHaveBeenCalledTimes(1);
+  });
+
+  it('an absent pointer and a transient failure are not cached', async () => {
+    const files: Record<string, string> = {};
+    const b = fakeBackend(files, { strict: true });
+    const r = createHostedEvidenceReader(() => b, { pointerCache: createPointerCache() });
+    expect(await r.readText(PTR)).toBeNull();
+    files[PTR] = '{"run_id":"r2"}';
+    expect(await r.readText(PTR)).toBe('{"run_id":"r2"}'); // the null was not remembered
+    b.readFileStrict!.mockRejectedValueOnce(Object.assign(new Error('503'), { kind: 'transient' }));
+    const r2 = createHostedEvidenceReader(() => b, { pointerCache: createPointerCache() });
+    await expect(r2.readText(PTR)).rejects.toMatchObject({ kind: 'transient' });
+    expect(await r2.readText(PTR)).toBe('{"run_id":"r2"}');
   });
 });
