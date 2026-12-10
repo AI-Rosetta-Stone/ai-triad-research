@@ -16,6 +16,8 @@ interface Props {
   children: ReactNode;
   /** Human-readable section label — surfaced in the fallback UI and the FR record. */
   section: string;
+  /** t/1812: when given, the fallback offers Retry, which calls this (the owner rebuilds whatever failed and remounts the boundary). */
+  onRetry?: () => void;
 }
 
 interface State {
@@ -45,6 +47,7 @@ export class SectionErrorBoundary extends Component<Props, State> {
       return (
         <div className="taxrefs-section-error" role="alert">
           Couldn&rsquo;t render {this.props.section}.
+          {this.props.onRetry && <> <button type="button" className="btn btn-sm" onClick={this.props.onRetry}>Retry</button></>}
         </div>
       );
     }

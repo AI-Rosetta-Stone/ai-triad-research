@@ -54,6 +54,11 @@ describe('classifyTheoryLink', () => {
     expect(classifyTheoryLink('https://example.com/a')).toEqual({ kind: 'external', href: 'https://example.com/a' });
     expect(classifyTheoryLink('#transcript')).toEqual({ kind: 'page', id: 'transcript' });
   });
+  it('only https and mailto links are live; http, javascript, data and other schemes are blocked', () => {
+    expect(classifyTheoryLink('mailto:a@b.c')).toEqual({ kind: 'external', href: 'mailto:a@b.c' });
+    expect(classifyTheoryLink('HTTPS://x.y/z')).toEqual({ kind: 'external', href: 'HTTPS://x.y/z' });
+    for (const bad of ['http://x.y', 'javascript:alert(1)', 'data:text/html,x', 'file:///c:/x', 'vbscript:x']) expect(classifyTheoryLink(bad)).toEqual({ kind: 'blocked' });
+  });
   it('every link of the real page is one of the two kinds, none relative to the file', () => {
     const hrefs = [...theoryMd.matchAll(/\]\(([^)\s]+)/g)].map(m => m[1]);
     expect(hrefs.length).toBeGreaterThan(15);

@@ -12,38 +12,47 @@ import { howEntries, resolveHow, THEORY_ID } from './howModel';
 import type { HowOutlineModel } from './HowOutline';
 import type { HowRequest } from './useDebateView';
 import { warnFallback } from './fallbackWarn';
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 type Registry = typeof import('../debate-diagnostics/diagnosticsRegistry');
 
-/** The registry module, imported once the How view is first shown; null until then. */
-function useRegistry(wanted: boolean): Registry | null {
+/** The registry module, imported once the How view is first shown; null until then. A failed import is `failed` (the view falls back to the theory page) and `retry` tries again. */
+function useRegistry(wanted: boolean): { registry: Registry | null; failed: boolean; retry: () => void } {
   const [registry, setRegistry] = useState<Registry | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!wanted || registry) return;
     let live = true;
+    setFailed(false);
     import('../debate-diagnostics/diagnosticsRegistry')
       .then(m => { if (live) setRegistry(m); })
-      .catch((err: unknown) => warnFallback('useHowModel', 'RegistryLoadFailed', `the Diagnostics list could not be loaded; How (details) shows only the theory page: ${String(err)}`));
+      .catch((err: unknown) => {
+        warnFallback('useHowModel', 'RegistryLoadFailed', `the Diagnostics list could not be loaded; How (details) shows only the theory page: ${String(err)}`);
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'useHowModel', level: 'error', message: 'Diagnostics registry import failed', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+        if (live) setFailed(true);
+      });
     return () => { live = false; };
-  }, [wanted, registry]);
-  return registry;
+  }, [wanted, registry, attempt]);
+  return { registry, failed, retry: () => setAttempt(a => a + 1) };
 }
 
 export function useHowModel(
   debate: DebateSession | null, view: string, how: HowRequest,
   setHow: (item: string, at?: string) => void, normaliseHow: (item: string) => void,
-): { model: HowOutlineModel | null; item: string; at: string | null; open: (item: string, at?: string) => void; ready: boolean } {
+): { model: HowOutlineModel | null; item: string; at: string | null; open: (item: string, at?: string) => void; ready: boolean; registryFailed: boolean; retryRegistry: () => void } {
   const hosted = !isElectronMode();
-  const registry = useRegistry(view === 'how');
+  const { registry, failed: registryFailed, retry: retryRegistry } = useRegistry(view === 'how');
   const entries = useMemo(() => (debate && registry ? howEntries(registry.visibleDiagnosticsSections(debate, { hosted })) : howEntries([])), [debate, registry, hosted]);
   const item = resolveHow(how.item, entries);
   // Until the list is loaded a deep link to a Diagnostics item must neither be shown nor rewritten.
-  const ready = registry !== null || (how.item ?? THEORY_ID) === THEORY_ID;
+  // A failed import is not 'loading forever': the theory page is shown, with an error line and Retry.
+  const ready = registry !== null || registryFailed || (how.item ?? THEORY_ID) === THEORY_ID;
   // A ?how= that names nothing the list has (a hidden or hosted-only item, a typo) shows the theory page; the entry is rewritten with a replace, no Back step.
   useEffect(() => {
     if (view === 'how' && registry && how.item && how.item !== item) normaliseHow(THEORY_ID);
   }, [view, registry, how.item, item, normaliseHow]);
   const open = useCallback((id: string, at?: string) => setHow(id, at), [setHow]);
   const model = useMemo(() => (debate ? { entries, current: item, onOpen: (id: string) => open(id) } : null), [debate, entries, item, open]);
-  return { model, item, at: item === THEORY_ID ? how.at : null, open, ready };
+  return { model, item, at: item === THEORY_ID ? how.at : null, open, ready, registryFailed, retryRegistry };
 }

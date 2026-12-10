@@ -43,11 +43,11 @@ export function splitTheoryDoc(md: string): TheoryDoc {
 }
 
 /** A link target of the page: an absolute URL stays, '#x' is an in-page jump, anything else is relative to docs/ and becomes its GitHub URL. */
-export type TheoryLink = { kind: 'external'; href: string } | { kind: 'page'; id: string };
+export type TheoryLink = { kind: 'external'; href: string } | { kind: 'page'; id: string } | { kind: 'blocked' };
 
 export function classifyTheoryLink(href: string): TheoryLink {
   if (href.startsWith('#')) return { kind: 'page', id: href.slice(1) };
-  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return { kind: 'external', href };
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href)) return /^(https:|mailto:)/i.test(href) ? { kind: 'external', href } : { kind: 'blocked' };
   return { kind: 'external', href: REPO_BLOB_URL + resolveRelative(DOC_DIR, href) };
 }
 
