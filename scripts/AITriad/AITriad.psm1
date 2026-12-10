@@ -1167,7 +1167,8 @@ Export-ModuleMember -Function @(
 # ─────────────────────────────────────────────────────────────────────────────
 $_modelCompleter = {
     param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
-    $script:ValidModelIds | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+    # t/1516: plus the models the Ollama server at OLLAMA_HOST lists (short timeout, cached, silent on failure)
+    (@($script:ValidModelIds) + @(Get-OllamaLiveModel | ForEach-Object { $_.Id })) | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
         [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
     }
 }
