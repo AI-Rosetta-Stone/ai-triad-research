@@ -8,7 +8,7 @@
  */
 
 .transcript-outline {
-  flex: 0 0 160px;
+  flex: 0 0 200px;
   align-self: stretch;
   overflow-y: auto;
   border-right: 1px solid var(--border-color);
