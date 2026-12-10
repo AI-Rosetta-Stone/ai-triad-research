@@ -963,7 +963,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
 
   it('a page with no resizable columns renders an identical grid template (regression guard)', () => {
     const { container } = renderPage();
-    expect(gridTemplate(container)).toBe('1fr 110px 150px');
+    expect(gridTemplate(container)).toBe('1fr 110px minmax(150px, max-content)');
   });
 
   it('a resizable column renders a separator handle with the spec ARIA wiring', () => {
@@ -982,7 +982,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(handle, { clientX: 100 });
     fireEvent.pointerMove(window, { clientX: 150 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('1fr 160px 150px');
+    expect(gridTemplate(container)).toBe('1fr 160px minmax(150px, max-content)');
     expect(window.localStorage.getItem('lib-col-width:chat:date')).toBe('160');
   });
 
@@ -993,12 +993,12 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(handle, { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: 1000 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('1fr 150px 150px');
+    expect(gridTemplate(container)).toBe('1fr 150px minmax(150px, max-content)');
 
     fireEvent.pointerDown(handle, { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: -1000 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('1fr 80px 150px');
+    expect(gridTemplate(container)).toBe('1fr 80px minmax(150px, max-content)');
   });
 
   it('keyboard arrows step the width by 16px', () => {
@@ -1006,10 +1006,10 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     const { container } = renderPage(resizableDateColumn(80, 300));
     const handle = screen.getByRole('separator', { name: 'Resize Date column' });
     fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(gridTemplate(container)).toBe('1fr 126px 150px');
+    expect(gridTemplate(container)).toBe('1fr 126px minmax(150px, max-content)');
     fireEvent.keyDown(handle, { key: 'ArrowLeft' });
     fireEvent.keyDown(handle, { key: 'ArrowLeft' });
-    expect(gridTemplate(container)).toBe('1fr 94px 150px');
+    expect(gridTemplate(container)).toBe('1fr 94px minmax(150px, max-content)');
   });
 
   it('double-click resets to the declared default width and clears persistence', () => {
@@ -1017,9 +1017,9 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     const { container } = renderPage(resizableDateColumn(80, 300), { restoreKey: 'chat' });
     const handle = screen.getByRole('separator', { name: 'Resize Date column' });
     fireEvent.keyDown(handle, { key: 'ArrowRight' });
-    expect(gridTemplate(container)).toBe('1fr 126px 150px');
+    expect(gridTemplate(container)).toBe('1fr 126px minmax(150px, max-content)');
     fireEvent.doubleClick(handle);
-    expect(gridTemplate(container)).toBe('1fr 110px 150px');
+    expect(gridTemplate(container)).toBe('1fr 110px minmax(150px, max-content)');
     expect(window.localStorage.getItem('lib-col-width:chat:date')).toBeNull();
   });
 
@@ -1030,24 +1030,24 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(screen.getByRole('separator', { name: 'Resize Date column' }), { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: 40 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('1fr 150px 150px');
+    expect(gridTemplate(container)).toBe('1fr 150px minmax(150px, max-content)');
     unmount();
 
     const { container: remounted } = renderPage(cfg, { restoreKey: 'chat' });
-    expect(gridTemplate(remounted)).toBe('1fr 150px 150px');
+    expect(gridTemplate(remounted)).toBe('1fr 150px minmax(150px, max-content)');
   });
 
   it('a corrupt persisted value falls back to the default and WARNs, rather than crashing', () => {
     window.localStorage.setItem('lib-col-width:chat:date', 'not-a-number');
     const { container } = renderPage(resizableDateColumn(80, 300), { restoreKey: 'chat' });
-    expect(gridTemplate(container)).toBe('1fr 110px 150px');
+    expect(gridTemplate(container)).toBe('1fr 110px minmax(150px, max-content)');
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });
 
   it('an out-of-range persisted value falls back to the default and WARNs', () => {
     window.localStorage.setItem('lib-col-width:chat:date', '99999');
     const { container } = renderPage(resizableDateColumn(80, 300), { restoreKey: 'chat' });
-    expect(gridTemplate(container)).toBe('1fr 110px 150px');
+    expect(gridTemplate(container)).toBe('1fr 110px minmax(150px, max-content)');
     expect(recordMock).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn' }));
   });
 
@@ -1057,7 +1057,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(screen.getByRole('separator', { name: 'Resize Date column' }), { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: 40 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('1fr 150px 150px');
+    expect(gridTemplate(container)).toBe('1fr 150px minmax(150px, max-content)');
     expect(Object.keys(window.localStorage).some(k => k.startsWith(STORAGE_PREFIX))).toBe(false);
   });
 
@@ -1069,7 +1069,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
   it('a stored title width reaches the one grid the header row and the body rows share', () => {
     window.localStorage.setItem('lib-col-width:debate:title', '500');
     const { container } = renderPage({ titleResizable: { min: 200, max: 900 } }, { restoreKey: 'debate' });
-    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px 150px');
+    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px minmax(150px, max-content)');
     const grid = container.querySelector('.lib-grid') as HTMLElement;
     const rows = Array.from(grid.querySelectorAll('[role="row"]'));
     expect(rows.length).toBeGreaterThan(1);
@@ -1085,7 +1085,7 @@ describe('LibraryListPage — resizable columns (t/4830)', () => {
     fireEvent.pointerDown(handle, { clientX: 0 });
     fireEvent.pointerMove(window, { clientX: 100 });
     fireEvent.pointerUp(window);
-    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px 150px'); // t/1306: the dragged width is the minimum
+    expect(gridTemplate(container)).toBe('minmax(min(500px, 60%), 1fr) 110px minmax(150px, max-content)'); // t/1306: the dragged width is the minimum
     expect(window.localStorage.getItem('lib-col-width:debate:title')).toBe('500');
   });
 });
