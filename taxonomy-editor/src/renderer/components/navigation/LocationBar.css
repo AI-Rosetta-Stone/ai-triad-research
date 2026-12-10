@@ -138,3 +138,12 @@
   position: relative;
   display: inline-flex;
 }
+/* The collapsed-crumbs trigger is a bare '…': give a mouse a 24x24 target (Design, #6527) */
+.nav-locbar-more {
+  min-width: 24px;
+  min-height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
