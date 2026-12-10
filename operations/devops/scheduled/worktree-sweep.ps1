@@ -34,7 +34,11 @@ $script:StageTimes = [System.Collections.Generic.List[string]]::new()
 function Invoke-BoundedProcess {
     param([string]$File, [string[]]$ArgumentList, [int]$TimeoutSeconds, [string]$Stage)
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $psi = [Diagnostics.ProcessStartInfo]::new($File)
+    # t/1756 (Security p/275#75): the program is resolved to a FULL path first, on PATH only (as the old `& git` did), so the process start never searches the application directory or the
+    # current directory; a program that is not found is a clear error, never a fall-back to the bare name.
+    $cmd = Get-Command -Name $File -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $cmd) { throw ("  Goal:       start '{0}' for the stage '{1}'`n  Problem:    '{0}' was not found on PATH.`n  Location:   operations/devops/scheduled (Invoke-BoundedProcess)`n  Next Steps: 1. Put '{0}' on the PATH of the task's user (the task runs as the logged-on user). 2. Check it with Get-Command {0} in that user's pwsh." -f $File, $Stage) }
+    $psi = [Diagnostics.ProcessStartInfo]::new($cmd.Source)
     foreach ($a in $ArgumentList) { $psi.ArgumentList.Add($a) }
     $psi.WorkingDirectory = (Get-Location).ProviderPath   # a child process starts in the process directory, not in PowerShell's location: the old `& git` form honoured the location
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
@@ -44,6 +48,7 @@ function Invoke-BoundedProcess {
     $timedOut = $false
     if (-not $p.WaitForExit([int]($TimeoutSeconds * 1000))) { $timedOut = $true; try { $p.Kill($true) } catch { }; [void]$p.WaitForExit(5000) } else { $p.WaitForExit() }
     try { [void][Threading.Tasks.Task]::WaitAll(@($so, $se), 5000) } catch { }
+    # the output is stdout THEN stderr (two reads), not interleaved as the old `2>&1` merge kept it
     $text = ''; if ($so.IsCompleted -and -not $so.IsFaulted) { $text += $so.Result }; if ($se.IsCompleted -and -not $se.IsFaulted) { $text += $se.Result }
     $code = if ($timedOut) { 124 } else { $p.ExitCode }
     $script:StageTimes.Add(('{0} {1:N0} s{2}' -f $Stage, $sw.Elapsed.TotalSeconds, $(if ($timedOut) { ' (timed out)' } else { '' })))
