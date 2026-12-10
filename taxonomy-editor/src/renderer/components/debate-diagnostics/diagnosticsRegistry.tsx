@@ -76,6 +76,8 @@ const lineageLen = (d: DebateSession): number => d.topic.critique?.lineage_frame
 // Section body: the one Component every entry uses (the id picks the section)
 // ---------------------------------------------------------------------------
 
+type Spec = Omit<DiagnosticsSectionDef, 'Component' | 'availability'> & { availability?: DiagnosticsSectionDef['availability'] };
+
 const NOOP = () => { /* workspace host has no tab switching or selection pane */ };
 
 function DesktopOnlyNote({ label }: { label: string }) {
@@ -86,8 +88,8 @@ function NoDataNote({ label }: { label: string }) {
   return <p className="ovr-italic-muted">No {label} data recorded for this debate.</p>;
 }
 
-function DiagnosticsSectionBody({ id, debate: debateProp, host, onSelectEntry }: DiagnosticsSectionHostProps & { id: DiagnosticsSectionId }) {
-  const def = SECTION_BY_ID[id];
+function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, onSelectEntry }: DiagnosticsSectionHostProps & { spec: Spec }) {
+  const id = def.id;
   const [debate, setDebate] = useState(debateProp);
   useEffect(() => { setDebate(debateProp); }, [debateProp]);
   const [nodeLabels, setNodeLabels] = useState<Map<string, string>>(new Map());
@@ -155,13 +157,11 @@ function DiagnosticsSectionBody({ id, debate: debateProp, host, onSelectEntry }:
   );
 }
 
-function bodyFor(id: DiagnosticsSectionId): React.ComponentType<DiagnosticsSectionHostProps> {
-  const Body = (props: DiagnosticsSectionHostProps) => <DiagnosticsSectionBody {...props} id={id} />;
-  Body.displayName = `DiagnosticsSection(${id})`;
+function bodyFor(spec: Spec): React.ComponentType<DiagnosticsSectionHostProps> {
+  const Body = (props: DiagnosticsSectionHostProps) => <DiagnosticsSectionBody {...props} spec={spec} />;
+  Body.displayName = `DiagnosticsSection(${spec.id})`;
   return Body;
 }
-
-type Spec = Omit<DiagnosticsSectionDef, 'Component' | 'availability'> & { availability?: DiagnosticsSectionDef['availability'] };
 
 // Order is the window's sidebar order: DEBATE, EVIDENCE, ENGINE.
 const SPECS: readonly Spec[] = [
@@ -189,7 +189,7 @@ const SPECS: readonly Spec[] = [
 export const DIAGNOSTICS_SECTIONS: readonly DiagnosticsSectionDef[] = SPECS.map(s => ({
   availability: 'all' as const,
   ...s,
-  Component: bodyFor(s.id),
+  Component: bodyFor(s),
 }));
 
 const SECTION_BY_ID = Object.fromEntries(DIAGNOSTICS_SECTIONS.map(s => [s.id, s])) as Record<DiagnosticsSectionId, DiagnosticsSectionDef>;
