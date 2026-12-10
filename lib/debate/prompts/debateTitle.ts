@@ -35,6 +35,7 @@ Write:
 Rules:
 - Use only what the text above says. State no claim, number, name or judgement that is not in it.
 - Be neutral: no praise, no criticism, no opinion, no words like "important" or "groundbreaking". Do not say whether the source is right.
+- A position the source argues for belongs to its author: write "the author argues that ..." or "makes the case for ...", never state it as a fact (not "discusses the necessity of X" but "argues that X is necessary").
 - Plain text only: no Markdown, no HTML, no web addresses, no quotation marks around the whole title.
 - Do not begin with "This article" or "This document".
 

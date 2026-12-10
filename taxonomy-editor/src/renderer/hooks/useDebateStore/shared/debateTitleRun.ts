@@ -24,42 +24,53 @@ function warnTitle(debateId: string, operation: string, error: unknown, recovery
   console.warn(`[DebateTitle] ${operation}: ${recovery}`, error);
 }
 
+type DraftedTitle = NonNullable<Awaited<ReturnType<typeof draftDebateTitle>>>;
+
+/** The debate with the draft stored on its topic; the session title is replaced only while it still equals the creation default (TL t/1855#4). */
+function withDraft(current: any, drafted: DraftedTitle, creationTitle: string): any {
+  const topic = {
+    ...current.topic,
+    title: drafted.title,
+    title_provenance: drafted.provenance,
+    ...(drafted.description ? { description: drafted.description } : {}),
+    ...(drafted.model ? { title_model: drafted.model } : {}),
+  };
+  return { ...current, topic, ...(current.title === creationTitle ? { title: drafted.title } : {}) };
+}
+
+/** Another debate opened while the call was out, or a title arrived meanwhile: the draft is dropped. */
+const isStale = (current: any, debateId: string): boolean => !current || current.id !== debateId || Boolean(current.topic?.title);
+
+function draftInput(debate: any, model: string) {
+  const debateId: string = debate.id;
+  return {
+    debateId,
+    sourceType: debate.source_type,
+    sourceRef: debate.source_ref,
+    sourceContent: debate.source_content,
+    model,
+    existing: { title: debate.topic?.title },
+    generate: async (prompt: string) => {
+      const r = await debateGenerateText('debate title', prompt, model, TITLE_TIMEOUT_MS, TITLE_TEMPERATURE, { maxTokens: TITLE_MAX_TOKENS });
+      return { text: r.text, ...(r.servedModel ? { model: r.servedModel } : {}) };
+    },
+    warn: (operation: string, error: unknown, recovery: string) => warnTitle(debateId, operation, error, recovery),
+  };
+}
+
 /**
- * Draft and store the title and description of the active debate. `creationTitle` is the `session.title` createDebate gave it: the session
- * title is replaced only while it still equals that default, so a title the user typed or edited meanwhile is never overwritten (TL t/1855#4).
+ * Draft and store the title and description of the active debate. `creationTitle` is the `session.title` createDebate gave it. Never throws.
  */
 export async function runInteractiveTitleDraft(get: () => any, set: (partial: any) => void, model: string, creationTitle: string): Promise<void> {
   try {
-    if (get().communityReadOnly) return;
     const debate = get().activeDebate;
-    if (!debate) return;
-    const debateId: string = debate.id;
-    const drafted = await draftDebateTitle({
-      debateId,
-      sourceType: debate.source_type,
-      sourceRef: debate.source_ref,
-      sourceContent: debate.source_content,
-      model,
-      existing: { title: debate.topic?.title },
-      generate: async (prompt) => {
-        const r = await debateGenerateText('debate title', prompt, model, TITLE_TIMEOUT_MS, TITLE_TEMPERATURE, { maxTokens: TITLE_MAX_TOKENS });
-        return { text: r.text, ...(r.servedModel ? { model: r.servedModel } : {}) };
-      },
-      warn: (operation, error, recovery) => warnTitle(debateId, operation, error, recovery),
-    });
-    if (!drafted) return;
-    const current = get().activeDebate;
-    if (!current || current.id !== debateId || current.topic?.title) return; // another debate opened, or a title arrived meanwhile
-    const topic = {
-      ...current.topic,
-      title: drafted.title,
-      title_provenance: drafted.provenance,
-      ...(drafted.description ? { description: drafted.description } : {}),
-      ...(drafted.model ? { title_model: drafted.model } : {}),
-    };
-    set({ activeDebate: { ...current, topic, ...(current.title === creationTitle ? { title: drafted.title } : {}) } });
+    if (get().communityReadOnly || !debate) return;
+    const drafted = await draftDebateTitle(draftInput(debate, model));
+    if (!drafted || isStale(get().activeDebate, debate.id)) return;
+    set({ activeDebate: withDraft(get().activeDebate, drafted, creationTitle) });
     await get().saveDebate('debateTitle');
   } catch (err) {
-    warnTitle(get().activeDebate?.id ?? 'unknown', 'Debate title', err, 'Non-critical: the debate keeps its creation title');
+    getGlobalRecorder()?.record({ type: 'system.error', debate_id: get().activeDebate?.id, component: 'debate-store', level: 'warn', message: 'Debate title: Non-critical, the debate keeps its creation title', error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack } });
+    console.warn('[DebateTitle] Non-critical failure:', err);
   }
 }

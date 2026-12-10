@@ -728,7 +728,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'Debate created', data: { topic: title, povers, protocol: protocolId, model: effectiveModel } });
     getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: 'setup', topic: title, povers, protocol: protocolId, model: effectiveModel, audience: session.audience, source_type: sourceType, source_ref: sourceRef } });
     // t/1856: a document or URL debate gets a readable title and description, drafted once now and never again; never awaited, never fails creation.
-    if (sourceType === 'document' || sourceType === 'url') void runInteractiveTitleDraft(get, set, effectiveModel, title);
+    void runInteractiveTitleDraft(get, set, effectiveModel, title); // a topic, situations or other debate returns without a call
     return id;
   },
 
