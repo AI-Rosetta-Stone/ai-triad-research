@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1154: the synthesis panel's tab bar (Common ground, Strongest arguments, Cruxes, Open questions, Next moves)
-// under the Bottom line and the dispute rows: roles, counts, keyboard, skip links, find in a hidden tab.
+// under the Conclusions and the dispute rows: roles, counts, keyboard, skip links, find in a hidden tab.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
@@ -154,13 +154,13 @@ describe('dispute rows on a phone (t/1154, Design p/14#244)', () => {
 });
 
 describe('a synthesis with no disputes (t/1154)', () => {
-  it('shows the Bottom line and the tabs, with no contested section, no Disputes skip link and no Expand all', () => {
+  it('shows the Conclusions and the tabs, with no contested section, no Disputes skip link and no Expand all', () => {
     mount(synthesis({ areas_of_disagreement: [], preferences: [] }));
-    expect(screen.queryByText(/What is still contested/)).toBeNull();
+    expect(screen.queryByText(/What is disputed/)).toBeNull();
     expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
     expect(within(screen.getByRole('navigation', { name: 'Synthesis sections' })).queryByRole('link', { name: /Disputes/ })).toBeNull();
     expect(screen.getByRole('tablist')).toBeTruthy();
-    expect(screen.getByRole('region', { name: 'Bottom line' })).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Conclusions' })).toBeTruthy();
   });
 });
 
@@ -191,7 +191,7 @@ describe('skip links (t/1154)', () => {
     fireEvent.click(within(nav).getByRole('link', { name: /Open questions/ }));
     expect(document.activeElement?.textContent).toBe('Open questions');
     fireEvent.click(within(nav).getByRole('link', { name: /Disputes/ }));
-    expect(document.activeElement?.textContent).toMatch(/^What is still contested/);
+    expect(document.activeElement?.textContent).toMatch(/^What is disputed/);
   });
 });
 
@@ -230,7 +230,7 @@ describe('the rest of the panel (t/1154)', () => {
   it('collapsing the synthesis hides the dispute rows and the tabs, and expanding brings them back on the same tab', () => {
     const { rerender } = render(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed onToggleCollapsed={() => {}} />);
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.queryByText(/What is still contested/)).toBeNull();
+    expect(screen.queryByText(/What is disputed/)).toBeNull();
     rerender(<SynthesisPanelView debateId="d1" view={viewOf()} collapsed={false} onToggleCollapsed={() => {}} />);
     expect(screen.getByRole('tablist')).toBeTruthy();
   });
