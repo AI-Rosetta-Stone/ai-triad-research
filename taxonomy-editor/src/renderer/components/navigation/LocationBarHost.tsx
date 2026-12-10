@@ -10,8 +10,8 @@ import { useOpEdStore } from '../../hooks/useOpEdStore';
 import { useInquiryStore } from '../../hooks/useInquiryStore';
 import { placeOf } from '../../navigation/placeOf';
 import { navHistory } from '../../navigation';
-import { useShownSubCrumbs } from '../../navigation/subCrumbs';
-import { scrollPaneToTop, withTopActions } from '../../navigation/crumbActions';
+import { useShownSubCrumbs, useShownTitleSelect } from '../../navigation/subCrumbs';
+import { scrollPaneToTop, withTitleSelect, withTopActions } from '../../navigation/crumbActions';
 import { goToPath } from '../../navigation/restore';
 import type { Crumb, HistoryEntry } from '../../navigation/types';
 import { isRunning, subscribeRunning, type RunningToolId } from '../../navigation/runningSignal';
@@ -241,7 +241,8 @@ export function LocationBarHost() {
   const canGoForward = isElectron && navHistory.canGoForward();
 
   // The op-ed camp is a view of the set (?pov=), not part of the store — read it off the entry.
-  const crumbs = withTopActions([...place.crumbs], place, () => scrollPaneToTop());
+  const titleSelect = useShownTitleSelect(place.placeKey, isPhone);
+  const crumbs = withTitleSelect(withTopActions([...place.crumbs], place, () => scrollPaneToTop()), titleSelect);
   if (place.tool === 'opeds' && place.placeKey !== 'opeds:none') {
     const pov = new URLSearchParams(navHistory.current()?.path.split('?')[1] ?? '').get('pov');
     if (pov && CAMP_CRUMBS[pov]) crumbs.push({ ...CAMP_CRUMBS[pov], onSelect: () => scrollPaneToTop() });

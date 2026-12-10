@@ -27,3 +27,11 @@ export function withTopActions(crumbs: Crumb[], place: Pick<PlaceInfo, 'tool' | 
   const debateItem = place.tool === 'debate' && place.placeKey !== 'debate:none';
   return crumbs.map(c => (c.href || c.onSelect || (debateItem && c === crumbs[crumbs.length - 1]) ? c : { ...c, onSelect: scrollTop }));
 }
+
+/** t/1852: the debate item's title crumb (a place's last own crumb) gets the pane's published `titleSelect` as its action, unless it already has one. */
+export function withTitleSelect(crumbs: Crumb[], titleSelect: (() => void) | undefined): Crumb[] {
+  if (!titleSelect || crumbs.length === 0) return crumbs;
+  const last = crumbs[crumbs.length - 1];
+  if (last.href || last.onSelect) return crumbs;
+  return [...crumbs.slice(0, -1), { ...last, onSelect: titleSelect }];
+}

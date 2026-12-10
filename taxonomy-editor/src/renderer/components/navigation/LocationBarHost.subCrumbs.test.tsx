@@ -9,7 +9,7 @@ import { render, screen, within, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LocationBarHost } from './LocationBarHost';
 import { navHistory } from '../../navigation';
-import { useSubCrumbs, __resetSubCrumbsForTests, type SubCrumb } from '../../navigation/subCrumbs';
+import { useSubCrumbs, __resetSubCrumbsForTests, titleSelectFor, type SubCrumb } from '../../navigation/subCrumbs';
 import type { HistoryEntry } from '../../navigation/types';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
@@ -48,6 +48,26 @@ function openChat(id: string, title: string): void {
   vi.mocked(useChatStore).mockReturnValue({ activeChat: { id, topic: title } } as never);
   vi.mocked(useOpEdStore).mockReturnValue({ selectedSetId: null, sets: [] } as never);
   vi.mocked(useInquiryStore).mockReturnValue({ result: null, jobId: null } as never);
+}
+
+const DEBATE1 = entry('/debate/d1', 'debate:d1', 'Debate: First debate');
+
+function openDebate(id: string, topic: string): void {
+  vi.mocked(useTaxonomyStore).mockReturnValue({ activeTab: 'debate', selectedNodeId: null } as never);
+  vi.mocked(useDebateStore).mockReturnValue({ activeDebate: { id, topic: { original: topic, final: topic } } } as never);
+  // The Share button of a debate item reads the stores' getState() (debatePublisher); a signed-out viewer has no share action.
+  const active = { id, topic: { original: topic, final: topic } };
+  Object.assign(useDebateStore, { getState: () => ({ activeDebate: active }) });
+  Object.assign(useTaxonomyStore, { getState: () => ({ communityServerUrl: null }) });
+  vi.mocked(useChatStore).mockReturnValue({ activeChat: null } as never);
+  vi.mocked(useOpEdStore).mockReturnValue({ selectedSetId: null, sets: [] } as never);
+  vi.mocked(useInquiryStore).mockReturnValue({ result: null, jobId: null } as never);
+}
+
+/** A pane that publishes sub-crumbs and a title action. */
+function TitlePane({ onTitle, crumbs = SUB }: { onTitle?: () => void; crumbs?: SubCrumb[] | null }) {
+  useSubCrumbs(crumbs, onTitle ? { titleSelect: onTitle } : undefined);
+  return null;
 }
 
 const SUB: SubCrumb[] = [
@@ -210,5 +230,64 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
     act(() => {});
     rerender(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Chat', 'First chat']);
+  });
+});
+
+describe('the title action a pane publishes for a debate item (t/1852)', () => {
+  beforeEach(() => {
+    historyAt([HOME, DEBATE1], 1);
+    openDebate('d1', 'First debate');
+  });
+
+  it('without a titleSelect the debate title crumb stays plain text', () => {
+    render(<><LocationBarHost /><TitlePane /></>);
+    expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
+    expect(screen.getByText('First debate').closest('li')!.querySelector('button')).toBeNull();
+  });
+
+  it('with a titleSelect the title crumb is a button that calls it and pushes no history', async () => {
+    const onTitle = vi.fn();
+    render(<><LocationBarHost /><TitlePane onTitle={onTitle} /></>);
+    await userEvent.click(screen.getByRole('button', { name: 'First debate' }));
+    expect(onTitle).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
+  });
+
+  it('works with no sub-crumbs at all, and the click calls the latest closure', async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    const { rerender } = render(<><LocationBarHost /><TitlePane crumbs={null} onTitle={first} /></>);
+    rerender(<><LocationBarHost /><TitlePane crumbs={null} onTitle={second} /></>);
+    await userEvent.click(screen.getByRole('button', { name: 'First debate' }));
+    expect(first).not.toHaveBeenCalled();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('is removed when the pane unmounts', () => {
+    const { rerender } = render(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
+    expect(screen.getByRole('button', { name: 'First debate' })).toBeInTheDocument();
+    rerender(<LocationBarHost />);
+    expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
+    expect(titleSelectFor('debate:d1')).toBeUndefined();
+  });
+
+  it('is removed when the pane stops publishing it', () => {
+    const { rerender } = render(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
+    rerender(<><LocationBarHost /><TitlePane /></>);
+    expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
+  });
+
+  it('place isolation: it never applies to another place', () => {
+    const onTitle = vi.fn();
+    expect(titleSelectFor('debate:d1')).toBeUndefined();
+    render(<><LocationBarHost /><TitlePane onTitle={onTitle} /></>);
+    expect(titleSelectFor('debate:d1')).toBeDefined();
+    expect(titleSelectFor('debate:d2')).toBeUndefined();
+  });
+
+  it('is not applied at phone width (the bar stays back + title)', () => {
+    vi.mocked(useBreakpoint).mockReturnValue('phone' as never);
+    render(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
+    expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
   });
 });

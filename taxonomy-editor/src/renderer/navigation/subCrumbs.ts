@@ -20,7 +20,13 @@ export interface SubCrumb {
   onSelect?: () => void;
 }
 
-interface SubCrumbState { owner: string; placeKey: string; crumbs: SubCrumb[] }
+/** Extras a pane publishes with its sub-crumbs. */
+export interface SubCrumbOptions {
+  /** t/1852: the action of the place's own last crumb (a debate's title): in-page, so it renders as a button. Cleared with the sub-crumbs. */
+  titleSelect?: () => void;
+}
+
+interface SubCrumbState { owner: string; placeKey: string; crumbs: SubCrumb[]; titleSelect?: () => void }
 
 let state: SubCrumbState | null = null;
 const listeners = new Set<() => void>();
@@ -39,6 +45,11 @@ export function clearSubCrumbsExcept(placeKey: string): void {
 /** The sub-crumbs for `placeKey`, or []: a pane's crumbs never show on another place. */
 export function subCrumbsFor(placeKey: string): readonly SubCrumb[] {
   return state && state.placeKey === placeKey ? state.crumbs : [];
+}
+
+/** The title action published for `placeKey`, or undefined: another place's action never applies. */
+export function titleSelectFor(placeKey: string): (() => void) | undefined {
+  return state && state.placeKey === placeKey ? state.titleSelect : undefined;
 }
 
 export function subscribeSubCrumbs(listener: () => void): () => void {
@@ -61,29 +72,43 @@ export function useShownSubCrumbs(placeKey: string, isPhone: boolean): Crumb[] {
 }
 
 /**
+ * For LocationBarHost: the title action the pane published for `placeKey` (none at phone width, where the bar stays `← title`), re-rendering when it
+ * changes. The place's last crumb gets it as its `onSelect`.
+ */
+export function useShownTitleSelect(placeKey: string, isPhone: boolean): (() => void) | undefined {
+  const snapshot = useSyncExternalStore(subscribeSubCrumbs, () => state, () => null);
+  if (isPhone || !snapshot || snapshot.placeKey !== placeKey) return undefined;
+  return snapshot.titleSelect;
+}
+
+/**
  * Extend the breadcrumb from a pane. `null` (or an empty list) removes this pane's sub-crumbs. Updates are silent (no live-region announcement) and the
  * back button and the new-window target ignore them. The pane's sub-crumbs go away when it unmounts or the place changes.
  */
-export function useSubCrumbs(crumbs: SubCrumb[] | null): void {
+export function useSubCrumbs(crumbs: SubCrumb[] | null, options?: SubCrumbOptions): void {
   const owner = useId();
   // onSelect closures change every render; the effect keys on the visible content only and calls the latest closure.
   const latest = useRef<SubCrumb[] | null>(crumbs);
   latest.current = crumbs;
+  const latestTitle = useRef<(() => void) | undefined>(options?.titleSelect);
+  latestTitle.current = options?.titleSelect;
+  const hasTitle = !!options?.titleSelect;
   const signature = crumbs ? crumbs.map(c => `${c.key}\u0001${c.text}\u0001${c.onSelect ? 1 : 0}`).join('\u0002') : '';
-  const hasCrumbs = !!crumbs && crumbs.length > 0;
+  const hasCrumbs = (!!crumbs && crumbs.length > 0) || hasTitle;
 
   useEffect(() => {
     const current = latest.current;
-    if (!current || current.length === 0) {
+    if ((!current || current.length === 0) && !hasTitle) {
       if (state?.owner === owner) setSubCrumbs(null);
       return;
     }
     const placeKey = navHistory.current()?.placeKey ?? '';
     setSubCrumbs({
       owner, placeKey,
-      crumbs: current.map((c, i) => ({ key: c.key, text: c.text, onSelect: c.onSelect ? () => latest.current?.[i]?.onSelect?.() : undefined })),
+      titleSelect: hasTitle ? () => latestTitle.current?.() : undefined,
+      crumbs: (current ?? []).map((c, i) => ({ key: c.key, text: c.text, onSelect: c.onSelect ? () => latest.current?.[i]?.onSelect?.() : undefined })),
     });
-  }, [owner, signature, hasCrumbs]);
+  }, [owner, signature, hasCrumbs, hasTitle]);
 
   useEffect(() => () => { if (state?.owner === owner) setSubCrumbs(null); }, [owner]);
 }
