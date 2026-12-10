@@ -1,0 +1,354 @@
+{
+  "_comment": "Shared test vectors for lib/entities/entityStatus.ts (vitest) and the PowerShell writer (Pester), t/1776. Each case: `entity` (a record, or null/list for a bad value) must give exactly `expectedCodes`, in this order (rejected_reason, rejected_at, merged_into; for a non-rejected status rejected_reason then rejected_at). Rules: status is one of proposed, approved, deprecated, rejected (exact case); rejected needs a non-blank string reason of at most 500 characters, a real YYYY-MM-DD day, and no merged_into (null or empty counts as absent); any other status must not carry rejected_reason or rejected_at at all (null counts as present).",
+  "cases": [
+    {
+      "name": "proposed is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "proposed"
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "approved is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "approved"
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "deprecated with merged_into is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "deprecated",
+        "merged_into": "ent-001"
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "rejected with a reason and a day is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "A generic term, not a named entity.",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "rejected with a null merged_into is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2026-12-10",
+        "merged_into": null
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "rejected with an empty merged_into is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2026-12-10",
+        "merged_into": ""
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "rejected reason of exactly 500 is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "leap day is valid",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2028-02-29"
+      },
+      "expectedCodes": []
+    },
+    {
+      "name": "unknown status",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "archived"
+      },
+      "expectedCodes": [
+        "status_unknown"
+      ]
+    },
+    {
+      "name": "missing status",
+      "entity": {
+        "id": "ent-900",
+        "name": "X"
+      },
+      "expectedCodes": [
+        "status_unknown"
+      ]
+    },
+    {
+      "name": "status of the wrong type",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": 1
+      },
+      "expectedCodes": [
+        "status_unknown"
+      ]
+    },
+    {
+      "name": "status in another case",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "Rejected"
+      },
+      "expectedCodes": [
+        "status_unknown"
+      ]
+    },
+    {
+      "name": "the entity is null",
+      "entity": null,
+      "expectedCodes": [
+        "status_unknown"
+      ]
+    },
+    {
+      "name": "the entity is a list",
+      "entity": [],
+      "expectedCodes": [
+        "status_unknown"
+      ]
+    },
+    {
+      "name": "rejected without a reason",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": [
+        "rejected_reason_missing"
+      ]
+    },
+    {
+      "name": "rejected with a blank reason",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "   ",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": [
+        "rejected_reason_missing"
+      ]
+    },
+    {
+      "name": "rejected with a non-string reason",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": 5,
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": [
+        "rejected_reason_missing"
+      ]
+    },
+    {
+      "name": "rejected reason of 501",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": [
+        "rejected_reason_too_long"
+      ]
+    },
+    {
+      "name": "rejected without a day",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r"
+      },
+      "expectedCodes": [
+        "rejected_at_invalid"
+      ]
+    },
+    {
+      "name": "rejected day not ISO",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "10/12/2026"
+      },
+      "expectedCodes": [
+        "rejected_at_invalid"
+      ]
+    },
+    {
+      "name": "rejected day with a time",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2026-12-10T00:00:00Z"
+      },
+      "expectedCodes": [
+        "rejected_at_invalid"
+      ]
+    },
+    {
+      "name": "rejected day that does not exist",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2026-02-30"
+      },
+      "expectedCodes": [
+        "rejected_at_invalid"
+      ]
+    },
+    {
+      "name": "rejected day on a non-leap year",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2027-02-29"
+      },
+      "expectedCodes": [
+        "rejected_at_invalid"
+      ]
+    },
+    {
+      "name": "rejected day month 13",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2026-13-01"
+      },
+      "expectedCodes": [
+        "rejected_at_invalid"
+      ]
+    },
+    {
+      "name": "rejected with merged_into",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "rejected_reason": "r",
+        "rejected_at": "2026-12-10",
+        "merged_into": "ent-001"
+      },
+      "expectedCodes": [
+        "rejected_has_merged_into"
+      ]
+    },
+    {
+      "name": "rejected with everything wrong, reported in this order",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "rejected",
+        "merged_into": "ent-001"
+      },
+      "expectedCodes": [
+        "rejected_reason_missing",
+        "rejected_at_invalid",
+        "rejected_has_merged_into"
+      ]
+    },
+    {
+      "name": "approved with a rejected reason",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "approved",
+        "rejected_reason": "r"
+      },
+      "expectedCodes": [
+        "rejected_fields_on_other_status"
+      ]
+    },
+    {
+      "name": "proposed with a rejected day",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "proposed",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": [
+        "rejected_fields_on_other_status"
+      ]
+    },
+    {
+      "name": "deprecated with both rejected fields",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "deprecated",
+        "merged_into": "ent-001",
+        "rejected_reason": "r",
+        "rejected_at": "2026-12-10"
+      },
+      "expectedCodes": [
+        "rejected_fields_on_other_status",
+        "rejected_fields_on_other_status"
+      ]
+    },
+    {
+      "name": "a null rejected field on an approved entity still counts as present",
+      "entity": {
+        "id": "ent-900",
+        "name": "X",
+        "status": "approved",
+        "rejected_reason": null
+      },
+      "expectedCodes": [
+        "rejected_fields_on_other_status"
+      ]
+    }
+  ]
+}
