@@ -4,7 +4,7 @@
 // t/1835: every Debate and Evidence section mounts on a debate shaped like the PUBLIC community projection
 // (t/1832#10: no `diagnostics`, no stage data, no moderator_trace; extraction_trace_public, counts-only gap fields).
 // Nothing renders empty, broken or with a "no diagnostics" note.
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 
@@ -21,8 +21,8 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 import { DIAGNOSTICS_SECTIONS, visibleDiagnosticsSections } from './diagnosticsRegistry';
 import { isCountsOnlyGaps } from './window/publicProjection';
 // TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set). Copied
-// verbatim from origin/feat/t1832-public-diagnostics src/server/__tests__/fixtures/communityDebatePublicExample.json;
-// replace this copy with the server's file once it is on main.
+// byte-for-byte from src/server/__tests__/fixtures/communityDebatePublicExample.json (#6614, b90b8bbfb); replace this
+// copy with an import of the server's file once #6614 is on main.
 import PUBLIC_EXAMPLE from './__fixtures__/communityDebatePublicExample.json';
 
 const T = '2026-01-01T00:00:00.000Z';
@@ -62,16 +62,17 @@ function publicDebate(): DebateSession {
   d.argument_network.nodes[0].id = 'n1'; d.argument_network.nodes[0].source_entry_id = 'e1';
   d.argument_network.nodes[1].source_entry_id = 'e2'; d.argument_network.edges[0].target = 'n1';
   d.transcript[0].metadata = metaExample as Record<string, unknown>;
-  // The example's concession outcome is 'held', which no stored debate carries (taken | missed | none) and which
-  // ConvergenceSignalsPanel's OutcomeBadge cannot render; use a real value so the rest of the shape is exercised.
-  const signals = (additions.convergence_signals as { concession_opportunity: { outcome: string } }[]).map(sg => ({ ...sg, concession_opportunity: { ...sg.concession_opportunity, outcome: 'missed' } }));
-  return { ...d, ...additions, convergence_signals: signals } as unknown as DebateSession;
+  return { ...d, ...additions } as unknown as DebateSession;
 }
 
 const GROUPS = ['debate', 'evidence'] as const;
 const SECTIONS = DIAGNOSTICS_SECTIONS.filter(s => (GROUPS as readonly string[]).includes(s.group));
 
 describe('Debate and Evidence sections on the public projection (t/1835)', () => {
+  // The first mount of any section imports the whole section graph (the lazy chunk). Warm it once here, with a generous
+  // hook timeout, so no single test pays that cold import against its own 5 s limit when the machine is loaded.
+  beforeAll(async () => { await import('./diagnosticsSectionBody'); }, 120000);
+
   let errors: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { errors = vi.spyOn(console, 'error').mockImplementation(() => {}); });
   afterEach(() => { errors.mockRestore(); });

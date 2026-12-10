@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 import { steelmanCount } from '../shared/Steelman';
@@ -130,6 +130,10 @@ describe('diagnostics registry (t/1810)', () => {
 const loadedText = (c: HTMLElement): number => (/^Loading /.test(c.textContent ?? '') ? 0 : (c.textContent?.trim().length ?? 0));
 
 describe('each section renders in a plain div host', () => {
+  // The first mount of any section imports the whole section graph (the lazy chunk). Warm it once here, with a generous
+  // hook timeout, so no single test pays that cold import against its own 5 s limit when the machine is loaded.
+  beforeAll(async () => { await import('./diagnosticsSectionBody'); }, 120000);
+
   beforeEach(() => { mockIsElectron.mockReturnValue(true); });
   afterEach(() => { vi.restoreAllMocks(); });
 
