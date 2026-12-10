@@ -11,6 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { runGlossaryPass } from './glossaryPass.js';
 import { quotedTopicPhrases, emptyRetryHint } from './glossaryTopicRetry.js';
 import { glossaryPrompt } from './prompts/glossary.js';
+import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 import type { TranscriptEntry } from './types.js';
 
 const TOPIC = 'Should frontier labs be required to hold their model weights in a public-interest "weight escrow" and issue each deployed model a "capability passport" that regulators can revoke?';
@@ -118,6 +119,28 @@ describe('one more ask when the reply is empty but the topic quotes phrases the 
     expect(none).toHaveBeenCalledTimes(2); // one per run
   });
 
+  it('records the model that served the retry; when the retry names none, the first reply\'s model', async () => {
+    const replies = (second: { text: string; model?: string }) => vi.fn()
+      .mockResolvedValueOnce({ text: JSON.stringify({ terms: [] }), model: 'm-first' })
+      .mockResolvedValueOnce(second);
+    const withModel = await runGlossaryPass({ ...base, generate: replies({ text: JSON.stringify(PROPOSED), model: 'm-second' }), warn: vi.fn() });
+    expect(withModel?.entries.map(e => e.model)).toEqual(['m-second', 'm-second']);
+    const withoutModel = await runGlossaryPass({ ...base, generate: replies({ text: JSON.stringify(PROPOSED) }), warn: vi.fn() });
+    expect(withoutModel?.entries.map(e => e.model)).toEqual(['m-first', 'm-first']);
+    const neither = await runGlossaryPass({ ...base, generate: vi.fn().mockResolvedValueOnce(JSON.stringify({ terms: [] })).mockResolvedValueOnce(JSON.stringify(PROPOSED)), warn: vi.fn() });
+    expect(neither?.entries.map(e => e.model)).toEqual(['m-1', 'm-1']); // the configured model
+  });
+
+  it('puts retried in the recorder data: true after a retry, false without one', async () => {
+    const events: Array<Record<string, unknown>> = [];
+    setGlobalRecorder({ record: (e: Record<string, unknown>) => { if (e.level === 'info') events.push(e); } } as never);
+    try {
+      await runGlossaryPass({ ...base, generate: flaky(), warn: vi.fn() });
+      await runGlossaryPass({ ...base, generate: async () => JSON.stringify(PROPOSED), warn: vi.fn() });
+    } finally { clearGlobalRecorder(); }
+    expect(events.map(e => e.data)).toEqual([{ proposed: 2, kept: 2, retried: true }, { proposed: 2, kept: 2, retried: false }]);
+  });
+
   it('a failure of the second call is the pass failing, as for the first: a WARN and no glossary', async () => {
     const generate = vi.fn().mockResolvedValueOnce(JSON.stringify({ terms: [] })).mockRejectedValueOnce(new Error('429'));
     const warn = vi.fn();
@@ -131,6 +154,13 @@ describe('quotedTopicPhrases and emptyRetryHint', () => {
   it('finds straight and curly quoted phrases that a turn uses (case and spacing ignored), in topic order, once each', () => {
     const topic = 'A "weight escrow" and a “capability passport” and "Weight Escrow" again and "unused phrase"';
     expect(quotedTopicPhrases(topic, turns)).toEqual(['weight escrow', 'capability passport']);
+  });
+  it('accepts the length edges (3 and 80 characters), trims the quoted text, and refuses 2 and 81', () => {
+    const p80 = 'y'.repeat(80);
+    expect(quotedTopicPhrases('"AIs" and "' + p80 + '"', ['the AIs said ' + p80])).toEqual(['AIs', p80]);
+    expect(quotedTopicPhrases('" Foo "', ['foo'])).toEqual(['Foo']);
+    expect(quotedTopicPhrases('"ab"', ['ab'])).toEqual([]);
+    expect(quotedTopicPhrases('"' + 'y'.repeat(81) + '"', ['y'.repeat(81)])).toEqual([]);
   });
   it('skips phrases that are too short or too long, and returns at most 8', () => {
     expect(quotedTopicPhrases(`"ab" and "${'x'.repeat(81)}"`, [`ab ${'x'.repeat(81)}`])).toEqual([]);
