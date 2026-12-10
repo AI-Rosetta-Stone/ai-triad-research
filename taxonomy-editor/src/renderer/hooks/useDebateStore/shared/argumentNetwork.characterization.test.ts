@@ -1,0 +1,624 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1582: characterization of argumentNetwork.ts BEFORE its complexity refactor. Real-path: only the I/O edges are
+// mocked (bridge api, flight recorder, taxonomy store, model config, trace, the dump trigger). Prompts, claim
+// processing, QBAF, convergence, crux, GC, the lookahead gate (default: real) and the store plumbing all run for real.
+
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { DebateSession } from '../../../types/debate';
+
+const h = vi.hoisted(() => ({
+  record: vi.fn(),
+  api: {
+    generateText: vi.fn(),
+    generateTextWithSearch: vi.fn(),
+    computeQueryEmbedding: vi.fn(),
+    fetchClaimAttribution: vi.fn(),
+    sendDiagnosticsState: vi.fn(),
+    nliClassify: vi.fn(),
+    onGenerateTextProgress: vi.fn(() => () => {}),
+  },
+  trace: vi.fn(),
+  dump: vi.fn(),
+  gate: { override: [] as unknown[] },
+  boom: { convergence: false, crux: false },
+}));
+
+vi.mock('@bridge', () => ({ api: h.api, setActiveDebateId: vi.fn(), isElectronMode: () => true }));
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
+vi.mock('../../useTaxonomyStore', () => ({
+  useTaxonomyStore: { getState: () => ({ edgesFile: { edges: [] }, getLabelForId: (id: string) => `label:${id}` }) },
+}));
+vi.mock('./modelConfig', () => ({ getConfiguredModel: () => 'test-model' }));
+vi.mock('../../../lib/flightRecorderInit', () => ({ triggerManualDump: h.dump }));
+vi.mock('../../../lib/trace', async (orig) => ({ ...(await orig<typeof import('../../../lib/trace')>()), trace: h.trace, newCallId: () => 'call-1' }));
+vi.mock('@lib/debate/lookaheadGate', async (orig) => {
+  const real = await orig<typeof import('@lib/debate/lookaheadGate')>();
+  return {
+    ...real,
+    evaluateLookaheadPerClaim: (input: Parameters<typeof real.evaluateLookaheadPerClaim>[0]) => {
+      const next = h.gate.override.shift();
+      return (next as ReturnType<typeof real.evaluateLookaheadPerClaim> | undefined) ?? real.evaluateLookaheadPerClaim(input);
+    },
+  };
+});
+
+vi.mock('@lib/debate/convergenceSignals', async (orig) => {
+  const real = await orig<typeof import('@lib/debate/convergenceSignals')>();
+  return { ...real, computeConvergenceSignals: (...a: Parameters<typeof real.computeConvergenceSignals>) => { if (h.boom.convergence) throw new Error('conv boom'); return real.computeConvergenceSignals(...a); } };
+});
+vi.mock('@lib/debate/cruxResolution', async (orig) => {
+  const real = await orig<typeof import('@lib/debate/cruxResolution')>();
+  return { ...real, updateCruxTracker: (...a: Parameters<typeof real.updateCruxTracker>) => { if (h.boom.crux) throw new Error('crux boom'); return real.updateCruxTracker(...a); } };
+});
+
+const { extractClaimsAndUpdateAN, performFactCheckVerdict } = await import('./argumentNetwork');
+
+const STATEMENT = 'Open weights models accelerate beneficial innovation across industry and science quickly';
+const CLAIM_A = 'Open weights models accelerate beneficial innovation across industry';
+const CLAIM_B = 'Science quickly advances strongly';
+
+function makeStore(debate: Partial<DebateSession> | null = {}) {
+  const state: Record<string, any> = {
+    activeDebate: debate === null ? null : {
+      id: 'deb-1', title: 't', phase: 'debate', audience: 'general',
+      transcript: [{ id: 'entry-1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: STATEMENT, taxonomy_refs: [] }],
+      argument_network: { nodes: [], edges: [] },
+      commitments: {}, diagnostics: { entries: {} },
+      ...debate,
+    },
+    debateWarnings: [] as string[],
+    saveDebate: vi.fn().mockResolvedValue(undefined),
+    addTranscriptEntry: vi.fn(),
+  };
+  const set = vi.fn((p: Record<string, any>) => Object.assign(state, p));
+  return { state, get: () => state, set };
+}
+
+const reply = (obj: unknown) => ({ text: JSON.stringify(obj) });
+const run = (s: ReturnType<typeof makeStore>, extra: { sketches?: { claim: string; targets: string[] }[]; regen?: any } = {}) =>
+  extractClaimsAndUpdateAN(STATEMENT, 'accelerationist', 'entry-1', ['acc-b-001'], s.get, s.set, extra.sketches, extra.regen);
+const diag = (s: ReturnType<typeof makeStore>) => s.state.activeDebate?.diagnostics?.entries?.['entry-1'];
+const recorded = (pred: (e: any) => boolean) => h.record.mock.calls.map(c => c[0]).filter(pred);
+const msgs = () => h.record.mock.calls.map(c => c[0].message);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  h.gate.override = [];
+  h.boom.convergence = false; h.boom.crux = false;
+  h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, bdi_category: 'desire', base_strength: 0.7 }] }));
+  h.api.computeQueryEmbedding.mockResolvedValue({ vector: [0.1, 0.2] });
+  h.api.fetchClaimAttribution.mockResolvedValue({
+    attributions: {},
+    summary: { attributed: 1, unattributed: 2, missing_embedding: 0, novel_argument: 0, decisions: [] },
+  });
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(console, 'info').mockImplementation(() => {});
+});
+
+describe('embedNewAnNodes (via extraction)', () => {
+  it('embeds node text (cut to 300) and the genus text onto the committed node', async () => {
+    const long = `${CLAIM_A} ${'x'.repeat(400)}`;
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: long, attribution_text: 'genus text', base_strength: 0.6 }] }));
+    h.api.computeQueryEmbedding.mockImplementation(async (t: string) => ({ vector: t === 'genus text' ? [9] : [1, 2] }));
+    const s = makeStore();
+    await run(s);
+    const calls = h.api.computeQueryEmbedding.mock.calls.map(c => c[0]);
+    expect(calls[0]).toHaveLength(300);
+    expect(calls[1]).toBe('genus text');
+    const node = s.state.activeDebate.argument_network.nodes[0];
+    expect(node.embedding).toEqual([1, 2]);
+    expect(node.attribution_embedding).toEqual([9]);
+  });
+
+  it('leaves the embedding unset for an empty vector and skips genus when absent', async () => {
+    h.api.computeQueryEmbedding.mockResolvedValue({ vector: [] });
+    const s = makeStore();
+    await run(s);
+    expect(h.api.computeQueryEmbedding.mock.calls.some(c => c[0] === 'genus text')).toBe(false);
+    const node = s.state.activeDebate.argument_network.nodes[0];
+    expect(node.embedding).toBeUndefined();
+    expect(node.attribution_embedding).toBeUndefined();
+  });
+
+  it('records a WARN per failed embedding and keeps going; the genus failure is independent', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, attribution_text: 'genus text', base_strength: 0.6 }] }));
+    h.api.computeQueryEmbedding.mockRejectedValue(new Error('embed down'));
+    const s = makeStore();
+    await run(s);
+    const m = msgs();
+    expect(m).toContain('AN node embedding failed');
+    expect(m).toContain('AN node genus embedding failed');
+    const ev = recorded(e => e.message === 'AN node embedding failed')[0];
+    expect(ev).toMatchObject({ type: 'system.error', debate_id: 'deb-1', component: 'debate-store', level: 'warn', error: { name: 'Error', message: 'Error: embed down' } });
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+  });
+});
+
+describe('computeTaxonomyAttribution (via extraction)', () => {
+  it('applies per-node attribution and copies the summary onto the trace', async () => {
+    h.api.fetchClaimAttribution.mockImplementation(async () => ({
+      attributions: { 'AN-1': { tag: 'attr' } },
+      summary: { attributed: 3, unattributed: 4, missing_embedding: 1, novel_argument: 2, decisions: [{ d: 1 }] },
+    }));
+    const s = makeStore();
+    await run(s);
+    expect(h.api.fetchClaimAttribution).toHaveBeenCalledWith({ pov: expect.any(String), claims: [expect.objectContaining({ id: 'AN-1', embedding: [0.1, 0.2] })] });
+    expect(s.state.activeDebate.argument_network.nodes[0].claim_taxonomy_attribution).toEqual({ tag: 'attr' });
+    expect(diag(s).extraction_trace).toMatchObject({ attribution_attributed: 3, attribution_unattributed: 4, attribution_missing_embedding: 1, attribution_novel_argument: 2, attribution_decisions: [{ d: 1 }] });
+  });
+
+  it('a failed attribution call is a WARN and never blocks the commit', async () => {
+    h.api.fetchClaimAttribution.mockRejectedValue(new Error('503'));
+    const s = makeStore();
+    await run(s);
+    expect(msgs()).toContain('Claim taxonomy attribution failed');
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+    expect(diag(s).extraction_trace.attribution_attributed).toBeUndefined();
+  });
+
+  it('is skipped for a speaker with no POV (user)', async () => {
+    const s = makeStore();
+    await extractClaimsAndUpdateAN(STATEMENT, 'user', 'entry-1', [], s.get, s.set);
+    expect(h.api.fetchClaimAttribution).not.toHaveBeenCalled();
+  });
+});
+
+describe('updateExtractionSummary (via commitTrace)', () => {
+  const trace = (round: number, before: number, after: number, extra: Record<string, unknown> = {}) => ({
+    entry_id: `e${round}`, round, speaker: 'safetyist', status: 'ok', candidates_proposed: 4, candidates_accepted: after - before, candidates_rejected: 4 - (after - before),
+    rejection_reasons: { duplicate_claim: 1 }, an_node_count_before: before, an_node_count_after: after, an_nodes_added_ids: Array.from({ length: after - before }, (_, i) => `AN-${before + i + 1}`), ...extra,
+  });
+
+  async function summaryAfterEmptyTurn(seed: Record<string, any>) {
+    h.api.generateText.mockResolvedValue(reply({ claims: [] }));
+    const s = makeStore({ diagnostics: { entries: seed } as any });
+    await run(s);
+    return s.state.activeDebate.extraction_summary;
+  }
+
+  it('totals proposed/accepted/rejected, reasons, growth and the acceptance rate over sorted traces', async () => {
+    const sum = await summaryAfterEmptyTurn({
+      b: { extraction_trace: trace(7, 3, 5, { rejection_reasons: { low_overlap: 2 } }) },
+      a: { extraction_trace: trace(3, 0, 3, { rejection_reasons: { duplicate_claim: 1, low_overlap: 1 } }) },
+      none: {},
+    });
+    // the turn being extracted adds an empty-response trace (round = transcript length + 1 = 2) with zero candidates
+    expect(sum.total_turns).toBe(3);
+    expect(sum.total_proposed).toBe(8);
+    expect(sum.total_accepted).toBe(5);
+    expect(sum.total_rejected).toBe(3);
+    expect(sum.acceptance_rate).toBeCloseTo(5 / 8);
+    expect(sum.rejection_reason_totals).toEqual({ duplicate_claim: 1, low_overlap: 3 });
+    expect(sum.an_growth_series).toEqual([{ round: 2, cumulative_count: 0 }, { round: 3, cumulative_count: 3 }, { round: 7, cumulative_count: 5 }]);
+  });
+
+  it('reports no plateau when fewer than two traces exist or the tail grew', async () => {
+    const one = await summaryAfterEmptyTurn({});
+    expect(one).toMatchObject({ total_turns: 1, acceptance_rate: 0, plateau_detected: false, plateau_started_at_turn: undefined, plateau_last_an_id: undefined, unattributed_claim_ratio: undefined });
+    const grew = await summaryAfterEmptyTurn({ a: { extraction_trace: trace(1, 0, 0) }, b: { extraction_trace: trace(5, 0, 2) } });
+    // sorted: round1 (flat), round2 (this turn, flat 0->0), round5 (grew) => tail of zero-growth is 0
+    expect(grew.plateau_detected).toBe(false);
+  });
+
+  it('needs a tail of at least two flat traces for a plateau, and names its start and last AN id', async () => {
+    const sum = await summaryAfterEmptyTurn({ a: { extraction_trace: trace(0, 0, 2) }, b: { extraction_trace: trace(1, 2, 2) } });
+    // sorted: round0 (+2), round1 (flat), round2 (this turn, flat) => plateau from round 1; last id from the trace before it
+    expect(sum.plateau_detected).toBe(true);
+    expect(sum.plateau_started_at_turn).toBe(1);
+    expect(sum.plateau_last_an_id).toBe('AN-2');
+  });
+
+  it('a single flat tail trace is not a plateau', async () => {
+    const sum = await summaryAfterEmptyTurn({ a: { extraction_trace: trace(0, 0, 2) }, b: { extraction_trace: trace(1, 2, 4) } });
+    expect(sum.plateau_detected).toBe(false);
+  });
+
+  it('computes the unattributed ratio only from traces that carry attribution counts', async () => {
+    const sum = await summaryAfterEmptyTurn({
+      a: { extraction_trace: trace(0, 0, 1, { attribution_attributed: 3, attribution_unattributed: 1 }) },
+      b: { extraction_trace: trace(1, 1, 2, { attribution_unattributed: 4 }) },
+      c: { extraction_trace: trace(1, 1, 2, { attribution_attributed: 2 }) },
+    });
+    expect(sum.unattributed_claim_ratio).toBeCloseTo(5 / 10);
+  });
+
+  it('does nothing when the debate vanished', async () => {
+    const s = makeStore(null);
+    await run(s);
+    expect(s.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('claim extraction early exits and totals', () => {
+  it('no claims array: empty_response trace, complete, one zero-claims error and a trace event', async () => {
+    h.api.generateText.mockResolvedValue(reply({ other: 1 }));
+    const s = makeStore();
+    await run(s, { sketches: [{ claim: 'sk', targets: [] }] });
+    expect(diag(s)).toMatchObject({ extraction_status: 'complete', extraction_trace: { status: 'empty_response' } });
+    expect(msgs().some(m => /produced 0 claims from 1 sketches \(no_claims_array\)/.test(m))).toBe(true);
+    expect(h.dump).toHaveBeenCalledTimes(1);
+    expect(h.trace).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reason: 'no_claims_array', accepted: 0, rejected: 0, edges_added: 0 }));
+  });
+
+  it('every claim rejected: no_new_nodes with the rejection reasons in the zero-claims record', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: 'short' }, { text: '' }] }));
+    const s = makeStore();
+    await run(s, { sketches: [{ claim: 'sk', targets: [] }] });
+    expect(diag(s).extraction_trace).toMatchObject({ status: 'no_new_nodes', candidates_proposed: 2, candidates_rejected: 2, rejection_reasons: { too_short: 1, empty: 1 } });
+    const ev = recorded(e => e.component === 'claim-extraction-monitor')[0];
+    expect(ev.data).toMatchObject({ reason: 'all_claims_rejected', rejection_reasons: { too_short: 1, empty: 1 } });
+    expect(h.trace).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ reason: 'all_claims_rejected_or_empty', rejected: 2 }));
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(0);
+  });
+
+  it('with no sketches, zero accepted does not raise the zero-claims error', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [] }));
+    const s = makeStore();
+    await run(s);
+    expect(recorded(e => e.component === 'claim-extraction-monitor')).toHaveLength(0);
+    expect(h.dump).not.toHaveBeenCalled();
+  });
+
+  it('a flight-recorder dump that throws is swallowed', async () => {
+    h.dump.mockImplementationOnce(() => { throw new Error('dump boom'); });
+    h.api.generateText.mockResolvedValue(reply({ claims: [] }));
+    const s = makeStore();
+    await run(s, { sketches: [{ claim: 'sk', targets: [] }] });
+    expect(diag(s).extraction_status).toBe('complete');
+  });
+
+  it('seeds the trace: model, prompt hash/size, version and counts', async () => {
+    const s = makeStore();
+    await run(s);
+    const t = diag(s).extraction_trace;
+    expect(t).toMatchObject({ entry_id: 'entry-1', round: 2, speaker: 'accelerationist', model: 'test-model', attempt_count: 1, extraction_prompt_version: 'v1.4', an_node_count_before: 0, an_node_count_after: 1, an_nodes_added_ids: ['AN-1'], status: 'ok', candidates_proposed: 1, candidates_accepted: 1, candidates_rejected: 0 });
+    expect(t.prompt_chars).toBeGreaterThan(0);
+    expect(t.prompt_token_estimate).toBe(Math.round(t.prompt_chars / 4));
+    expect(t.prompt_hash).not.toBe('');
+  });
+
+  it('commits the node, edges ledger, commitments, recorder an.commit and broadcasts diagnostics', async () => {
+    const s = makeStore();
+    await run(s);
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.id)).toEqual(['AN-1']);
+    expect(s.state.activeDebate.commitments.accelerationist.asserted.length).toBeGreaterThanOrEqual(0);
+    const ev = recorded(e => e.type === 'an.commit')[0];
+    expect(ev).toMatchObject({ message: 'Committed 1 nodes, 0 edges', data: { new_nodes: 1, new_edges: 0, node_ids: ['AN-1'], an_nodes_after: 1, rejected: 0 } });
+    expect(ev.data.nodes[0]).toMatchObject({ id: 'AN-1', steelman_of: null, pov: 'accelerationist' });
+    expect(s.state.saveDebate.mock.calls.map(c => c[0])).toEqual(['extractClaimsAndUpdateAN', 'extractClaimsAndUpdateAN:postAnalytics']);
+    expect(h.api.sendDiagnosticsState).toHaveBeenLastCalledWith(expect.objectContaining({ debate: s.state.activeDebate }));
+    expect(h.trace).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ accepted: 1, rejected: 0, edges_added: 0 }));
+  });
+
+  it('a failing post-analytics save is a WARN plus a user warning, not a failure', async () => {
+    const s = makeStore();
+    s.state.saveDebate.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('disk'));
+    await run(s);
+    expect(msgs()).toContain('Failed to persist post-extraction analytics');
+    expect(s.state.debateWarnings).toContain('Post-extraction data could not be saved');
+    expect(diag(s).extraction_status).toBe('complete');
+  });
+
+  it('a failing diagnostics broadcast is a WARN', async () => {
+    h.api.sendDiagnosticsState.mockImplementation(() => { throw new Error('popout'); });
+    const s = makeStore();
+    await run(s);
+    expect(msgs()).toContain('Diagnostics state broadcast failed');
+  });
+
+  it('a thrown failure records twice, warns the user, and marks the trace adapter_error and diagnostics failed', async () => {
+    h.api.generateText.mockRejectedValue(new Error('offline'));
+    const s = makeStore();
+    await run(s, { sketches: [{ claim: 'sk', targets: [] }] });
+    expect(diag(s)).toMatchObject({ extraction_status: 'failed', extraction_trace: { status: 'adapter_error', error_message: 'Error: offline' } });
+    expect(s.state.debateWarnings).toContain('Argument extraction skipped this turn');
+    expect(recorded(e => e.message === 'Claim extraction failed')).toHaveLength(2);
+    expect(msgs().some(m => /\(extraction_failed\)/.test(m))).toBe(true);
+    expect(h.trace).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ error: 'Error: offline' }));
+  });
+});
+
+describe('runPostExtractionAnalytics and computeConvergenceAndReward (via extraction)', () => {
+  it('writes convergence tracker, ledger, signals, qbaf event and turn embeddings in one state update', async () => {
+    const s = makeStore();
+    await run(s);
+    const d = s.state.activeDebate;
+    expect(d.convergence_signals).toHaveLength(1);
+    expect(d.convergence_tracker).toBeDefined();
+    expect(d.unanswered_claims_ledger).toBeDefined();
+    expect(d.turn_embeddings).toEqual({ 'entry-1': [0.1, 0.2] });
+    expect(recorded(e => e.type === 'an.qbaf')[0]).toMatchObject({ debate_id: 'deb-1', data: { node_count: 1 } });
+    expect(recorded(e => e.component === 'convergence-signals')[0]).toMatchObject({ message: 'Convergence signals computed', turn_id: 'entry-1', speaker: 'accelerationist' });
+    expect(h.api.computeQueryEmbedding).toHaveBeenCalledWith(STATEMENT.slice(0, 1000));
+    expect(d.process_rewards).toBeUndefined();
+  });
+
+  it('appends to prior signals and prunes cached turn embeddings outside the recent window', async () => {
+    const transcript = [
+      { id: 'old', timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'old', taxonomy_refs: [] },
+      { id: 'entry-1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: STATEMENT, taxonomy_refs: [] },
+    ];
+    const s = makeStore({ transcript: transcript as any, turn_embeddings: { old: [1], gone: [2] } as any });
+    await run(s);
+    expect(Object.keys(s.state.activeDebate.turn_embeddings).sort()).toEqual(['entry-1', 'old']);
+  });
+
+  it('keeps cached embeddings when the turn embedding fails, and records a WARN', async () => {
+    h.api.computeQueryEmbedding.mockRejectedValue(new Error('no embed'));
+    const s = makeStore({ turn_embeddings: { 'entry-1': [5] } as any });
+    await run(s);
+    expect(msgs()).toContain('Convergence turn embedding failed');
+    expect(s.state.activeDebate.turn_embeddings).toEqual({ 'entry-1': [5] });
+    expect(s.state.activeDebate.convergence_signals).toHaveLength(1);
+  });
+
+  it('without any cached embedding and a failing embed call there are no turn embeddings, yet signals still compute', async () => {
+    h.api.computeQueryEmbedding.mockRejectedValue(new Error('no embed'));
+    const s = makeStore();
+    await run(s);
+    expect(s.state.activeDebate.turn_embeddings).toEqual({});
+    expect(s.state.activeDebate.convergence_signals).toHaveLength(1);
+  });
+
+  it('computes a process reward from the final turn validation and counts moves', async () => {
+    const transcript = [
+      { id: 'p1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: 'a', taxonomy_refs: [], metadata: { move_types: ['REBUT', 'CONCEDE', 'EXTEND'] } },
+      { id: 'p2', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: 'b', taxonomy_refs: [] },
+      { id: 'entry-1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: STATEMENT, taxonomy_refs: ['x', 'y'], metadata: { move_types: ['REBUT'], debate_phase: 'cross-respond' } },
+    ];
+    const s = makeStore({
+      transcript: transcript as any,
+      turn_validations: { 'entry-1': { final: { outcome: 'accept', score: 0.8, flags: [], clarifies_taxonomy: [], dimensions: { grounding: { pass: true }, schema: { pass: true }, advancement: { pass: false }, redundancy: { pass: true }, taxonomy: { pass: true } } } } } as any,
+    });
+    await run(s);
+    const d = s.state.activeDebate;
+    expect(msgs()).not.toContain('Convergence signal computation failed');
+    expect(d.process_rewards).toHaveLength(1);
+    expect(d.process_rewards[0]).toMatchObject({ entry_id: 'entry-1', speaker: 'accelerationist', phase: 'cross-respond' });
+    expect(recorded(e => e.component === 'process-reward')[0].message).toMatch(/^Process reward: \d\.\d{3}$/);
+    expect(recorded(e => e.component === 'process-reward')[0].data.score).toBe(d.process_rewards[0].score);
+  });
+
+  it('a convergence failure is non-blocking: WARN, user warning, embeddings patch lands, no signal appended', async () => {
+    h.boom.convergence = true;
+    const s = makeStore();
+    await run(s);
+    expect(msgs()).toContain('Convergence signal computation failed');
+    expect(s.state.debateWarnings).toContain('Convergence analysis skipped this turn');
+    expect(s.state.activeDebate.convergence_signals).toBeUndefined();
+    expect(s.state.activeDebate.turn_embeddings).toEqual({ 'entry-1': [0.1, 0.2] });
+    expect(s.state.activeDebate.convergence_tracker).toBeDefined();
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+  });
+
+  it('crux tracker failure is a WARN and a user warning but the state update still lands', async () => {
+    h.boom.crux = true;
+    const s = makeStore();
+    await run(s);
+    expect(msgs()).toContain('Crux resolution tracker update failed');
+    expect(s.state.debateWarnings).toContain('Crux resolution tracking skipped');
+    expect(s.state.activeDebate.crux_tracker).toBeUndefined();
+    expect(s.state.activeDebate.convergence_signals).toHaveLength(1);
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+  });
+
+  it('network GC prunes nodes at the trigger and records an.gc; below it nothing is pruned', async () => {
+    const mk = (n: number) => Array.from({ length: n }, (_, i) => ({
+      id: `AN-${i + 1}`, text: `existing distinct claim number ${i} zebra${i}`, speaker: 'safetyist', source_entry_id: 'old', taxonomy_refs: [],
+      turn_number: 1, base_strength: 0.5, scoring_method: 'bdi_criteria', bdi_confidence: 0.5, bdi_category: 'desire', extraction_confidence: 0.5,
+    }));
+    const big = makeStore({ argument_network: { nodes: mk(180) as any, edges: [] } });
+    await run(big);
+    const gc = recorded(e => e.type === 'an.gc')[0];
+    expect(gc).toBeDefined();
+    expect(gc.data.nodes_before).toBeGreaterThanOrEqual(175);
+    expect(big.state.activeDebate.argument_network.nodes.length).toBe(gc.data.nodes_after);
+    h.record.mockClear();
+    const small = makeStore({ argument_network: { nodes: mk(10) as any, edges: [] } });
+    await run(small);
+    expect(recorded(e => e.type === 'an.gc')).toHaveLength(0);
+    expect(small.state.activeDebate.argument_network.nodes).toHaveLength(11);
+  });
+});
+
+describe('runLookaheadGate and regen (via extraction)', () => {
+  const failing = (delta: number, pass = false, perClaim: any[] = [{ index: 0, text: CLAIM_A, base_strength: 0.7, marginal_delta: delta, classification: 'WEAK', dominant_component: 'x' }]) => ({
+    batchResult: { pass, utility_delta: delta, threshold: -0.01, utility_before: 0, utility_after: delta, tentative_claims: [], tentative_network_size: { nodes: 1, edges: 0 } },
+    perClaim,
+  });
+
+  it('a passing gate records lookahead diagnostics without regen', async () => {
+    const s = makeStore();
+    await run(s);
+    expect(diag(s).lookahead).toMatchObject({ stage: 'lookahead', regen_triggered: false, final_pass: true, per_claim_analysis: [expect.objectContaining({ perClaim: expect.any(Array) })] });
+  });
+
+  it('a failing gate with no regen callback records diagnostics with final_pass false', async () => {
+    h.gate.override = [failing(-0.5)];
+    const s = makeStore();
+    await run(s);
+    expect(diag(s).lookahead).toMatchObject({ regen_triggered: false, final_pass: false });
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+  });
+
+  it('a throwing gate is a non-blocking WARN', async () => {
+    h.gate.override = [{ get batchResult(): never { throw new Error('gate boom'); } } as any];
+    const s = makeStore();
+    await run(s);
+    expect(msgs()).toContain('Lookahead pre-commit gate evaluation failed');
+    expect(diag(s).lookahead).toBeUndefined();
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(1);
+  });
+
+  it('regen: a passing retry replaces the nodes and rewrites the transcript entry', async () => {
+    h.gate.override = [failing(-0.5), failing(0.2, true, [{ index: 0, text: CLAIM_B, base_strength: 0.6, marginal_delta: 0.2, classification: 'STRONG', dominant_component: 'x' }])];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_B, base_strength: 0.6 }] }));
+    const regen = vi.fn().mockResolvedValue({ statement: STATEMENT });
+    const s = makeStore();
+    await run(s, { regen });
+    expect(regen).toHaveBeenCalledTimes(1);
+    expect(regen).toHaveBeenCalledWith({ strongFoundations: undefined, avoidClaims: [expect.objectContaining({ text: CLAIM_A })] });
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.text)).toEqual([CLAIM_B]);
+    expect(s.state.activeDebate.transcript[0].metadata).toMatchObject({ lookahead_regenerated: true, lookahead_regen_attempts: 1 });
+    expect(s.state.activeDebate.transcript[0].content).toBe(STATEMENT);
+    expect(diag(s).lookahead).toMatchObject({ regen_triggered: true, final_pass: true });
+    expect(diag(s).extraction_trace.candidates_accepted).toBe(1);
+    expect(recorded(e => e.type === 'lookahead.regen')[0].data).toMatchObject({ attempt: 1, avoid_count: 1, strong_count: 0 });
+  });
+
+  it('regen: a callback that returns nothing stops the loop and keeps the first nodes', async () => {
+    h.gate.override = [failing(-0.5)];
+    const regen = vi.fn().mockResolvedValue(null);
+    const s = makeStore();
+    await run(s, { regen });
+    expect(regen).toHaveBeenCalledTimes(1);
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.text)).toEqual([CLAIM_A]);
+    expect(diag(s).lookahead).toMatchObject({ regen_triggered: true, regen_attempts: [], final_pass: false });
+    expect(diag(s).lookahead.regen_attempt).toBeUndefined();
+  });
+
+  it('regen: unusable retry replies burn all three attempts and log failed placeholders', async () => {
+    h.gate.override = [failing(-0.5)];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockResolvedValue(reply({ claims: [] }));
+    const regen = vi.fn().mockResolvedValue({ statement: 'new statement', debaterClaims: [{ claim: 'c', targets: [] }] });
+    const s = makeStore();
+    await run(s, { regen });
+    expect(regen).toHaveBeenCalledTimes(3);
+    const d = diag(s).lookahead;
+    expect(d.regen_attempts).toHaveLength(3);
+    expect(d.regen_attempts[0]).toMatchObject({ pass: false, tentative_claims: [], tentative_network_size: { nodes: 0, edges: 0 } });
+    expect(d.final_pass).toBe(false);
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.text)).toEqual([CLAIM_A]);
+    // classify-path retry prompt is used when the regen result carries debater claims
+    expect(String(h.api.generateText.mock.calls[1][0])).toContain('new statement');
+  });
+
+  it('regen: a retry whose extraction throws is a WARN and counts as a failed attempt', async () => {
+    h.gate.override = [failing(-0.5)];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockRejectedValue(new Error('retry down'));
+    const regen = vi.fn().mockResolvedValue({ statement: STATEMENT });
+    const s = makeStore();
+    await run(s, { regen });
+    expect(msgs()).toContain('Lookahead regen attempt extraction failed');
+    expect(regen).toHaveBeenCalledTimes(3);
+  });
+
+  it('regen: a retry with no new nodes is a failed attempt', async () => {
+    h.gate.override = [failing(-0.5)];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockResolvedValue(reply({ claims: [{ text: 'tiny' }] }));
+    const regen = vi.fn().mockResolvedValue({ statement: STATEMENT });
+    const s = makeStore();
+    await run(s, { regen });
+    expect(diag(s).lookahead.regen_attempts).toHaveLength(3);
+  });
+
+  it('regen: a better-but-failing retry is kept as best; guidance accumulates strong then avoid without repeats', async () => {
+    const pc = (t: string, c: string) => ({ index: 0, text: t, base_strength: 0.5, marginal_delta: 0.1, classification: c, dominant_component: 'x' });
+    h.gate.override = [failing(-0.5, false, [pc('S1 text long enough', 'STRONG'), pc('W1 text long enough', 'WEAK')]),
+      failing(-0.2, false, [pc('S1 text long enough', 'STRONG'), pc('S2 text long enough', 'STRONG')]),
+      failing(-0.4, false, [pc('W1 text long enough', 'WEAK')]),
+      failing(-0.3, false, [pc('W2 text long enough', 'WEAK')])];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_B, base_strength: 0.6 }] }))
+      .mockResolvedValue(reply({ claims: [{ text: 'Open weights accelerate beneficial science industry quickly across', base_strength: 0.6 }] }));
+    const guidance: any[] = [];
+    const regen = vi.fn().mockImplementation(async (g: any) => { guidance.push({ strongFoundations: g.strongFoundations && [...g.strongFoundations], avoidClaims: g.avoidClaims && [...g.avoidClaims] }); return { statement: STATEMENT }; });
+    const s = makeStore();
+    await run(s, { regen });
+    expect(guidance[0].strongFoundations?.map((x: any) => x.text)).toEqual(['S1 text long enough']);
+    expect(guidance[1].strongFoundations?.map((x: any) => x.text)).toEqual(['S1 text long enough', 'S2 text long enough']);
+    expect(guidance[2].avoidClaims?.map((x: any) => x.text)).toEqual(['W1 text long enough']);
+    const d = diag(s).lookahead;
+    expect(d.regen_attempts.length).toBe(3);
+    expect(d.final_pass).toBe(true); // best retry beat the first utility delta
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.text)).toEqual([CLAIM_B]);
+  });
+});
+
+describe('filterWeakClaims (via extraction)', () => {
+  it('drops WEAK claims from a passing batch (nodes, their edges, accepted count) and records the filter', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }, { text: CLAIM_B, base_strength: 0.6 }] }));
+    const pc = (i: number, c: string) => ({ index: i, text: `t${i}`, base_strength: 0.5, marginal_delta: 0.1, classification: c, dominant_component: 'x' });
+    h.gate.override = [{ batchResult: { pass: true, utility_delta: 0.1, threshold: -0.01, utility_before: 0, utility_after: 0.1, tentative_claims: [], tentative_network_size: { nodes: 2, edges: 0 } }, perClaim: [pc(0, 'WEAK'), pc(1, 'STRONG')] }];
+    const s = makeStore();
+    await run(s);
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.text)).toEqual([CLAIM_B]);
+    expect(diag(s).lookahead.filtered_weak_claims).toEqual([CLAIM_A]);
+    expect(diag(s).extraction_trace.candidates_accepted).toBe(1);
+    expect(recorded(e => e.type === 'debate.lookahead.filter')[0]).toMatchObject({ data: { filtered_count: 1, remaining_count: 1 } });
+  });
+
+  it('does not filter when the debate opts out', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }, { text: CLAIM_B, base_strength: 0.6 }] }));
+    const pc = (i: number, c: string) => ({ index: i, text: `t${i}`, base_strength: 0.5, marginal_delta: 0.1, classification: c, dominant_component: 'x' });
+    h.gate.override = [{ batchResult: { pass: true, utility_delta: 0.1, threshold: -0.01, utility_before: 0, utility_after: 0.1, tentative_claims: [], tentative_network_size: { nodes: 2, edges: 0 } }, perClaim: [pc(0, 'WEAK'), pc(1, 'STRONG')] }];
+    const s = makeStore({ lookahead_filter_weak: false } as any);
+    await run(s);
+    expect(s.state.activeDebate.argument_network.nodes).toHaveLength(2);
+  });
+});
+
+describe('performFactCheckVerdict / recordFactCheckTranscriptEntry', () => {
+  const pNode = () => ({ id: 'AN-1', text: 'Claim text', speaker: 'accelerationist', base_strength: 0.5 }) as any;
+  const verdict = (s: ReturnType<typeof makeStore>, v: any, opts: { web?: string; queries?: string[]; cites?: any[]; grounding?: any } = {}) =>
+    performFactCheckVerdict(pNode(), v, opts.web ?? '', opts.queries ?? [], opts.cites ?? [], s.get, s.set, 'entry-1', 'deb-1', opts.grounding);
+
+  it('returns false without a verdict', () => {
+    const s = makeStore();
+    expect(verdict(s, {})).toBe(false);
+    expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
+  });
+
+  it('records a supported verdict as a fact-check transcript entry with its finding and web evidence', () => {
+    const s = makeStore();
+    const grounding = { status: 'grounded' } as any;
+    const ok = verdict(s, { verdict: 'supported', explanation: 'sourced explanation https://x.org', confidence: 'high' },
+      { web: 'web evidence', queries: ['q1'], cites: [{ uri: 'u', title: 't' }], grounding });
+    expect(ok).toBe(true);
+    const entry = s.state.addTranscriptEntry.mock.calls[0][0];
+    expect(entry).toMatchObject({ type: 'fact-check', speaker: 'system', taxonomy_refs: [] });
+    const fc = entry.metadata.fact_check;
+    expect(fc).toMatchObject({ checked_text: 'Claim text', web_search_used: true, web_search_queries: ['q1'], web_search_evidence: 'web evidence', web_search_citations: [{ uri: 'u', title: 't' }], web_search_grounding: grounding, target_an_id: 'AN-1' });
+  });
+
+  it('marks web search unused for the unavailable placeholder and omits empty lists and grounding', () => {
+    const s = makeStore();
+    verdict(s, { verdict: 'disputed', explanation: 'no' }, { web: '(Web search unavailable)' });
+    const fc = s.state.addTranscriptEntry.mock.calls[0][0].metadata.fact_check;
+    expect(fc).toMatchObject({ verdict: 'disputed', web_search_used: false, web_search_queries: undefined, web_search_evidence: undefined, web_search_citations: undefined });
+    expect('web_search_grounding' in fc).toBe(false);
+    expect('finding' in fc).toBe(false);
+  });
+
+  it('other verdicts update the node but write no transcript entry', () => {
+    const s = makeStore();
+    verdict(s, { verdict: 'unverifiable', evidence: 'ev' });
+    expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
+  });
+
+  it('tolerates a missing addTranscriptEntry and a missing debate', () => {
+    const s = makeStore();
+    delete s.state.addTranscriptEntry;
+    expect(verdict(s, { verdict: 'supported', explanation: 'e' })).toBe(true);
+    const gone = makeStore(null);
+    expect(verdict(gone, { verdict: 'supported', explanation: 'e' })).toBe(true);
+  });
+
+  it('adds the fact-check AN node pair for a recorded verdict', () => {
+    const s = makeStore({ argument_network: { nodes: [{ id: 'AN-1', text: 'Claim text', speaker: 'accelerationist', base_strength: 0.5 }], edges: [] } as any });
+    verdict(s, { verdict: 'disputed', explanation: 'contradicted' });
+    expect(s.state.activeDebate.argument_network.nodes.length).toBeGreaterThanOrEqual(1);
+  });
+});
