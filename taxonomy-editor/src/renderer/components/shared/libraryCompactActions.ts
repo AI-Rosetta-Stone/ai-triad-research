@@ -16,6 +16,9 @@ export const COMPACT_ACTIONS_COL_WIDTH = 'minmax(44px, max-content)';
 /** The last grid column: the menu button's when collapsed, else the page's full-width actions column (#6520). */
 export const actionsColumnWidth = (compact: boolean, fullWidth: string): string => (compact ? COMPACT_ACTIONS_COL_WIDTH : fullWidth);
 
+/** A class list with the table's `--compact` modifier added when the actions are collapsed (it drops the 820px minimum and the clipping wrapper). */
+export const compactClass = (base: string, compact: boolean): string => (compact ? `${base} ${base}--compact` : base);
+
 /** True when a measured content width calls for the collapsed menu. 0 or less means 'not measured' (no layout, e.g. jsdom): keep the buttons. */
 export function isCompactActionsWidth(contentWidth: number): boolean {
   return contentWidth > 0 && contentWidth < COMPACT_ACTIONS_BELOW_PX;

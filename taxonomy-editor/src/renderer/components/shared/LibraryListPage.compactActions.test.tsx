@@ -4,6 +4,8 @@
 // t/1764 (Design): below ~1100px of content width the table's three hover buttons collapse into the phone list's ... menu (always visible);
 // at and above it they stay (#6520). The switch decision is a pure function; the page measures its own pane (not the window).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { LibraryListPage } from './LibraryListPage';
 import type { LibraryListPageConfig } from './LibraryListPage.types';
@@ -83,6 +85,24 @@ describe('library table row actions by pane width (t/1764)', () => {
     expect(menus.map(m => m.getAttribute('aria-label'))).toEqual(['Actions for First', 'Actions for Second']);
     expect(document.querySelector('.lib-actions')).toBeNull(); // the hover-only wrapper is gone: the menu button is not opacity 0
     expect(gridCols().endsWith(COMPACT_ACTIONS_COL_WIDTH)).toBe(true);
+  });
+
+  it('collapsed, the table no longer carries the 820px minimum or the clipping wrapper (the menu button must not sit off a sideways-scrolling edge)', () => {
+    page(900);
+    expect(document.querySelector('.lib-grid')!.classList.contains('lib-grid--compact')).toBe(true);
+    expect(document.querySelector('.lib-table-wrap')!.classList.contains('lib-table-wrap--compact')).toBe(true);
+  });
+
+  it('at 1100 and above the table keeps its 820px minimum and wrapper as before', () => {
+    page(1100);
+    expect(document.querySelector('.lib-grid')!.classList.contains('lib-grid--compact')).toBe(false);
+    expect(document.querySelector('.lib-table-wrap')!.classList.contains('lib-table-wrap--compact')).toBe(false);
+  });
+
+  it('the compact CSS drops the minimum width and the overflow clip', () => {
+    const css = readFileSync(resolve(__dirname, 'LibraryListPage.css'), 'utf8');
+    expect(/\.lib-grid--compact\s*\{\s*min-width:\s*0;\s*\}/.test(css)).toBe(true);
+    expect(/\.lib-table-wrap--compact\s*\{\s*overflow:\s*visible;\s*\}/.test(css)).toBe(true);
   });
 
   it('the menu holds the same items: Open in new window, Export, Submit to Community', () => {

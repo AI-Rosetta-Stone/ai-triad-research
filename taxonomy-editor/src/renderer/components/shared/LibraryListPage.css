@@ -163,6 +163,11 @@
   column-gap: 16px;
   min-width: 820px;
 }
+/* t/1764: with the actions collapsed into the ... menu the fixed columns need far less than 820px; keeping it made the table scroll sideways inside its wrapper
+   at 900/800 and hid the menu button off the right edge. The title column (1fr) takes what is left. */
+.lib-grid--compact { min-width: 0; }
+/* Same reason: overflow-x: auto also clips vertically, which cut the ... menu of the last row; the compact grid fits, so nothing needs to scroll. */
+.lib-table-wrap--compact { overflow: visible; }
 
 .lib-header-cell {
   font-size: 0.6875rem;

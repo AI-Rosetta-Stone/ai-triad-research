@@ -24,7 +24,7 @@ import type {
 } from './LibraryListPage.types';
 import { SubmitToCommunityProvider, SubmitToCommunityControl, useSubmitToCommunityActive } from './LibrarySubmitToCommunity'; // t/1741
 import { newestFirst } from './libraryDefaultOrder'; // t/1741
-import { actionsColumnWidth, useCompactActions } from './libraryCompactActions'; // t/1764
+import { actionsColumnWidth, compactClass, useCompactActions } from './libraryCompactActions'; // t/1764
 import './LibraryListPage.css';
 
 // t/1761: the actions column is at least the spec's 150px and grows to its widest row's buttons (open-in-window, Export, 'Submit to Community', admin
@@ -1219,9 +1219,9 @@ export function LibraryListPage<TMy extends { id: string }, TCommunity extends {
           />
         </>
       ) : (
-      <div className="lib-table-wrap">
+      <div className={compactClass('lib-table-wrap', compactActions)}>
         {/* eslint-disable-next-line local/no-inline-style -- per-page grid-template-columns, not a static class */}
-        <div className="lib-grid" role="table" aria-label={`${config.title} ${listView === 'my' ? 'My' : 'Community'} table`} style={{ '--lib-cols': gridCols } as React.CSSProperties}>
+        <div className={compactClass('lib-grid', compactActions)} role="table" aria-label={`${config.title} ${listView === 'my' ? 'My' : 'Community'} table`} style={{ '--lib-cols': gridCols } as React.CSSProperties}>
           <GridHeaderRow
             config={config}
             sort={sort}
