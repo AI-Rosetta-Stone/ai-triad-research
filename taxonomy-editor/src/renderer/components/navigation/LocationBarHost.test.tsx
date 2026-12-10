@@ -355,3 +355,75 @@ describe('Help in the header bar where there is no left rail (t/1186, Design t/1
     vi.mocked(useBreakpoint).mockReturnValue(undefined);
   });
 });
+
+// t/1852: a crumb with no destination scrolls the place's main pane to the top (navigation/crumbActions.ts), in-page, so no
+// history entry. These pin the HOST wiring (withTopActions + the op-ed camp crumb), which the pure crumbActions tests do not reach.
+describe('crumbs with no destination scroll the pane to the top (t/1852)', () => {
+  let pane: HTMLDivElement;
+  let scrollTo: ReturnType<typeof vi.fn>;
+  const matchMediaOriginal = window.matchMedia;
+
+  beforeEach(() => {
+    pane = document.createElement('div');
+    pane.className = 'tab-content';
+    scrollTo = vi.fn();
+    Object.defineProperty(pane, 'scrollTop', { value: 240, writable: true, configurable: true });
+    pane.scrollTo = scrollTo as never;
+    document.body.appendChild(pane);
+  });
+
+  afterEach(() => {
+    pane.remove();
+    window.matchMedia = matchMediaOriginal;
+  });
+
+  it('a single-crumb collection place: the tool crumb is a button that scrolls the pane to the top and adds no history', async () => {
+    render(<LocationBarHost />);
+    const crumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Rosetta Stone' });
+    await userEvent.click(crumb);
+    expect(scrollTo).toHaveBeenCalledTimes(1);
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
+    expect(goToPath).not.toHaveBeenCalled();
+  });
+
+  it('a taxonomy node: the Taxonomy crumb scrolls the pane to the top and adds no history', async () => {
+    stores({
+      activeTab: 'accelerationist',
+      selectedNodeId: 'acc-desires-010',
+      accelerationist: { nodes: [{ id: 'acc-desires-010', label: 'Unlock abundance through compute' }] },
+    });
+    render(<LocationBarHost />);
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Taxonomy' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
+    expect(goToPath).not.toHaveBeenCalled();
+  });
+
+  it('the op-ed camp crumb (read from ?pov=) scrolls the pane to the top and adds no history', async () => {
+    stores({ activeTab: 'opeds' }, { opEd: { selectedSetId: 's1', sets: [{ set_id: 's1', topic: 'Compute caps' }] } });
+    historyAt([entry('/opeds/s1?pov=saf', 'opeds:s1', 'Compute caps')], 0);
+    render(<LocationBarHost />);
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Safetyist' }));
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
+    expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
+    expect(goToPath).not.toHaveBeenCalled();
+  });
+
+  it('under prefers-reduced-motion the scroll is instant (behavior auto), otherwise smooth', async () => {
+    window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as never;
+    render(<LocationBarHost />);
+    await userEvent.click(screen.getByRole('button', { name: 'Rosetta Stone' }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
+    window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as never;
+    await userEvent.click(screen.getByRole('button', { name: 'Rosetta Stone' }));
+    expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'smooth' });
+  });
+
+  it('a pane without scrollTo is reset through scrollTop', async () => {
+    (pane as { scrollTo?: unknown }).scrollTo = undefined;
+    render(<LocationBarHost />);
+    await userEvent.click(screen.getByRole('button', { name: 'Rosetta Stone' }));
+    expect(pane.scrollTop).toBe(0);
+  });
+});
