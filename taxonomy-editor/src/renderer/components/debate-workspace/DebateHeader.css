@@ -222,3 +222,54 @@
 .debate-hdr--slim .debate-hdr-title-row { min-width: 0; flex-wrap: nowrap; }
 .debate-hdr--slim .debate-hdr-title-row .debate-hdr-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .debate-hdr--slim .debate-toolbar.debate-hdr-actions { flex: 0 0 auto; }
+
+/* t/1857 (Design docs/ux/debate-generated-title.md): a generated title wraps to 2 lines (3 at 390) then ellipsis, with the AI-drafted chip after it (its own line at 390),
+   the description in full under it, and one Source link. Tokens only. */
+.debate-hdr-title-row--generated { flex-wrap: wrap; align-items: baseline; }
+.debate-hdr-title--generated {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  flex: 0 1 auto;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.debate-hdr-ai-chip {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.debate-hdr-desc { margin: var(--sp-1) 0 0; font-size: var(--text-sm); color: var(--text-secondary); overflow-wrap: anywhere; }
+.debate-hdr-source-link {
+  align-self: flex-start;
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.debate-hdr-source-link:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (max-width: 639px) {
+  .debate-hdr-title--generated { -webkit-line-clamp: 3; line-clamp: 3; }
+  .debate-hdr-ai-chip { flex-basis: auto; }
+  .debate-hdr-title-row--generated .debate-hdr-title--generated { flex-basis: 100%; }
+  .debate-hdr-source-link { display: inline-flex; align-items: center; min-height: 44px; }
+}
+
+/* t/1857: the Report's slim bar is one line with an ellipsis for today's heading; a generated title keeps the spec's 2 lines (3 at 390) beside its chip. */
+.debate-hdr--slim .debate-hdr-title-row--generated { flex-wrap: wrap; }
+.debate-hdr--slim .debate-hdr-title-row .debate-hdr-title--generated { white-space: normal; text-overflow: clip; overflow: hidden; }

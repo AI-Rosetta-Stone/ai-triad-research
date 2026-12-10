@@ -1,0 +1,144 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * A readable title and a 2 to 4 sentence description for a document or URL debate (t/1855, t/1856). Drafted ONCE, at creation, from the
+ * source's own title and the first section of its text, and stored on `session.topic` (title, description, title_provenance, title_model).
+ *
+ * Pure of I/O: the model call is injected. One attempt, no retry. A thrown call, an unparsable reply or an invalid reply gives the
+ * FALLBACK, never a blank: the source's own title, else the URL without its scheme, else the file name, with a WARN. The source text is
+ * untrusted (a fetched page can carry instructions and its text is shown to readers): the prompt fences it as data and the validator
+ * rejects web addresses, markup and line breaks in the title (TL, t/1855#4).
+ */
+
+import type { DebateSourceType } from './types/session.js';
+import { documentTitlePrompt } from './prompts/debateTitle.js';
+import { parseJsonRobust } from './helpers.js';
+
+export const TITLE_MAX_CHARS = 90;
+export const DESCRIPTION_MAX_CHARS = 600;
+export const DESCRIPTION_MIN_SENTENCES = 2;
+export const DESCRIPTION_MAX_SENTENCES = 4;
+/** The first section of the source that goes to the model. */
+export const FIRST_SECTION_MAX_CHARS = 4000;
+
+export type TitleProvenance = 'ai-drafted' | 'human-edited' | 'fallback';
+
+export interface DraftedTitle {
+  title: string;
+  /** Absent on a fallback. */
+  description?: string;
+  provenance: 'ai-drafted' | 'fallback';
+  /** The model that drafted it; absent on a fallback. */
+  model?: string;
+}
+
+export interface DebateTitleInput {
+  debateId: string;
+  sourceType: DebateSourceType;
+  /** For a document: the file path; for a URL: the URL. */
+  sourceRef: string;
+  sourceContent: string;
+  /** The model named for the call (recorded as the provenance model unless the call reports the serving model). */
+  model: string;
+  /** What the topic already carries: when a title is there (any provenance) nothing is drafted. */
+  existing?: { title?: string };
+  /** One model call: prompt in, text (or text plus the serving model) out. */
+  generate: (prompt: string) => Promise<string | { text: string; model?: string }>;
+  /** Logs a WARN. */
+  warn: (operation: string, error: unknown, recovery: string) => void;
+}
+
+/** The URL as a person reads it: no scheme, no trailing slash, no tracking query or fragment. */
+export function urlLabel(url: string): string {
+  const noScheme = url.trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').replace(/^www\./i, '');
+  const noTail = noScheme.replace(/[?#].*$/, '').replace(/\/+$/, '');
+  return noTail || url.trim();
+}
+
+/** The source's own title: its first Markdown heading or `Title:` line in the first 2,000 characters; else null. */
+export function sourceTitleOf(sourceContent: string): string | null {
+  const head = sourceContent.slice(0, 2000);
+  const heading = /^\s{0,3}#{1,2}\s+(.+?)\s*#*\s*$/m.exec(head);
+  const titleLine = /^\s*title:\s*(.+?)\s*$/im.exec(head);
+  const raw = (heading?.[1] ?? titleLine?.[1] ?? '').replace(/\s+/g, ' ').trim();
+  return raw.length >= 3 ? raw : null;
+}
+
+/** A file name without its folder and extension: the last-resort title of a document. */
+function fileLabel(path: string): string {
+  const base = path.split(/[\\/]/).pop() ?? path;
+  return base.replace(/\.[A-Za-z0-9]{1,5}$/, '').replace(/[-_]+/g, ' ').trim() || path;
+}
+
+/** The title when nothing was drafted: the source's own title, else the URL, else the file name. Never blank. */
+export function fallbackTitle(input: Pick<DebateTitleInput, 'sourceType' | 'sourceRef' | 'sourceContent'>): string {
+  const own = sourceTitleOf(input.sourceContent);
+  if (own) return own.length > TITLE_MAX_CHARS ? own.slice(0, TITLE_MAX_CHARS - 1).trimEnd() + '…' : own;
+  const ref = input.sourceRef.trim();
+  const label = input.sourceType === 'url' ? urlLabel(ref) : fileLabel(ref);
+  return label || 'Untitled source';
+}
+
+const URL_PATTERN = /\bhttps?:\/\/|\bwww\.|\b[a-z0-9-]+\.(?:com|org|net|io|gov|edu|ai|co)\b\//i;
+const MARKUP_PATTERN = /<[^>]*>|[`*]|\[[^\]]*\]\(|^\s{0,3}(?:#{1,6}\s|>\s|[-+]\s)/m;
+
+/** Sentence count: a stop followed by space and a capital or digit, not after an initial or a common abbreviation. */
+export function countSentences(text: string): number {
+  const t = text.trim();
+  if (!t) return 0;
+  let count = 1;
+  const re = /([.!?]["')\]]*)\s+(?=[A-Z0-9"'(])/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(t)) !== null) {
+    const before = t.slice(0, m.index + 1);
+    if (/(?:\b[A-Z]\.){1,}$/.test(before) || /\b(?:Mr|Mrs|Ms|Dr|Prof|vs|St|No|Inc|Ltd|etc)\.$/.test(before)) continue;
+    count++;
+  }
+  return count;
+}
+
+/** The validated title and description, or the reason the reply is not accepted. */
+export function validateDraft(raw: unknown): { ok: true; title: string; description: string } | { ok: false; problem: string } {
+  const r = (raw ?? {}) as { title?: unknown; description?: unknown };
+  if (typeof r.title !== 'string' || typeof r.description !== 'string') return { ok: false, problem: 'the reply has no string "title" and "description"' };
+  const title = r.title.trim().replace(/\.$/, '').trim();
+  const description = r.description.trim().replace(/\s*\n\s*/g, ' ');
+  if (title.length < 1 || title.length > TITLE_MAX_CHARS) return { ok: false, problem: `the title is ${title.length} characters (1 to ${TITLE_MAX_CHARS})` };
+  if (/[\r\n]/.test(r.title.trim())) return { ok: false, problem: 'the title has a line break' };
+  if (URL_PATTERN.test(title) || URL_PATTERN.test(description)) return { ok: false, problem: 'the reply contains a web address' };
+  if (MARKUP_PATTERN.test(title) || MARKUP_PATTERN.test(description)) return { ok: false, problem: 'the reply contains markup' };
+  if (description.length > DESCRIPTION_MAX_CHARS) return { ok: false, problem: `the description is ${description.length} characters (at most ${DESCRIPTION_MAX_CHARS})` };
+  const sentences = countSentences(description);
+  if (sentences < DESCRIPTION_MIN_SENTENCES || sentences > DESCRIPTION_MAX_SENTENCES) return { ok: false, problem: `the description has ${sentences} sentences (${DESCRIPTION_MIN_SENTENCES} to ${DESCRIPTION_MAX_SENTENCES})` };
+  return { ok: true, title, description };
+}
+
+/**
+ * Draft the title and description. Returns null when nothing is to be drafted (no call is made): a topic, situations or other debate,
+ * an empty source, or a debate whose topic already has a title (a reload, a user's edit). Otherwise always returns a title.
+ */
+export async function draftDebateTitle(input: DebateTitleInput): Promise<DraftedTitle | null> {
+  if (input.sourceType !== 'document' && input.sourceType !== 'url') return null;
+  if (input.existing?.title) return null;
+  if (input.sourceContent.trim() === '') return null;
+  const fall = (problem: unknown): DraftedTitle => {
+    const title = fallbackTitle(input);
+    input.warn('Debate title', problem, `Using "${title}" (the source's own title or its address) instead of a drafted title`);
+    return { title, provenance: 'fallback' };
+  };
+  // The dialog stores a failed fetch as '[Failed to fetch URL content: ...]': that is not the source, so no call is made on it.
+  if (input.sourceContent.trimStart().startsWith('[Failed to fetch URL content')) return fall('the source could not be fetched, so there is nothing to describe');
+  try {
+    const prompt = documentTitlePrompt(sourceTitleOf(input.sourceContent), input.sourceContent.slice(0, FIRST_SECTION_MAX_CHARS));
+    const out = await input.generate(prompt);
+    const { text, model } = typeof out === 'string' ? { text: out, model: undefined } : out;
+    let parsed: unknown;
+    try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
+    const v = validateDraft(parsed);
+    if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
+    return { title: v.title, description: v.description, provenance: 'ai-drafted', model: model ?? input.model };
+  } catch (err) {
+    return fall(err);
+  }
+}

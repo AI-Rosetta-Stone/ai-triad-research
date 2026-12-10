@@ -365,6 +365,18 @@ export interface DebateSession {
     final: string;
     /** Optional supporting context provided by the user — separate from the debate question. */
     background?: string;
+    /**
+     * Readable title of a document/URL debate (t/1855, t/1856), drafted once at creation from the source's own title and first section.
+     * 1 to 90 characters, one line, plain text (render it as text, never as Markdown or HTML). Absent on topic debates, on every debate
+     * from before t/1856, and until the draft arrives. `topic.final` stays the URL or document reference and drives the debate.
+     */
+    title?: string;
+    /** 2 to 4 neutral sentences about the source, plain text. Absent on a fallback title and on every other debate. */
+    description?: string;
+    /** Where `title` came from: 'ai-drafted' (show the AI-drafted chip), 'human-edited' (a later edit; nothing regenerates), 'fallback' (the source's own title or its address; no chip). */
+    title_provenance?: 'ai-drafted' | 'human-edited' | 'fallback';
+    /** The model that drafted `title` and `description`; only with 'ai-drafted'. */
+    title_model?: string;
     /** Decomposition of `final` into N atomic clauses. Set by runClarification.
      *  Used by the moderator prompt to keep interventions anchored to the
      *  resolution's specific clauses rather than drifting to abstractions. */
