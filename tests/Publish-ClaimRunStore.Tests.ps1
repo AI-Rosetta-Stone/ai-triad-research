@@ -308,9 +308,36 @@ Describe 'Publish-ClaimRunStore' -Tag 'ingestion' {
             @{ Why = 'no -ArchiveSha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz' } }
             @{ Why = 'an uppercase sha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = ('AB' * 32) } }
             @{ Why = 'a short sha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = 'abc' } }
+            @{ Why = 'a 63-character sha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = ('a' * 63) } }
+            @{ Why = 'a 65-character sha256'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = ('a' * 65) } }
+            @{ Why = 'a 64-character string that is not hex'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = (('ab' * 31) + 'zz') } }
+            @{ Why = 'a sha256 with a trailing newline'; A = @{ Include = 'InGit'; ArchiveRef = 'x.tar.gz'; ArchiveSha256 = (('ab' * 32) + "`n") } }
         ) {
             { script:Run ($A + @{ Apply = $true }) } | Should -Throw '*-ArchiveRef*'
             Test-Path (Join-Path $script:Data 'claims') | Should -BeFalse
+        }
+        It 'two runs in one document that both leave files out each get their own archived.json, listing only their own files' {
+            script:Put (Join-Path $script:Store 'doc-a/runs/r1/manifest.json') '{"run_id":"r1","checks":{"passed":true}}'
+            script:Put (Join-Path $script:Store 'doc-a/runs/r1/claims.jsonl') "{}`n"
+            script:Put (Join-Path $script:Store 'doc-a/runs/r1/calls.jsonl') "old calls`n"
+            script:Put (Join-Path $script:Store 'doc-a/runs/r1/enrich/embeddings.zzz999zzz999.npy') 'old npy'
+            $r = script:Run ($script:Ig + @{ Apply = $true })
+            $d = Join-Path $script:Data 'claims/v2/doc-a/runs'
+            Test-Path (Join-Path $d 'r1/archived.json') | Should -BeTrue
+            Test-Path (Join-Path $d 'r2/archived.json') | Should -BeTrue
+            @((Get-Content -Raw (Join-Path $d 'r1/archived.json') | ConvertFrom-Json).files | ForEach-Object path) | Should -Be @('calls.jsonl', 'enrich/embeddings.zzz999zzz999.npy')
+            @((Get-Content -Raw (Join-Path $d 'r2/archived.json') | ConvertFrom-Json).files | ForEach-Object path) | Should -Not -Contain 'enrich/embeddings.zzz999zzz999.npy'
+            @($r.Targets) | Should -Contain 'claims/v2/doc-a/runs/r1/archived.json'
+            @($r.Targets) | Should -Contain 'claims/v2/doc-a/runs/r2/archived.json'
+        }
+        It 'archived.json lists files in ORDINAL path order (it feeds the freeze hash): Z before _ before a, not the culture order' {
+            foreach ($f in 'enrich/a.calls.x.jsonl', 'enrich/Z.calls.x.jsonl', 'enrich/_.calls.x.jsonl', 'enrich/B.calls.x.jsonl') { script:Put (Join-Path $script:Store "doc-a/runs/r2/$f") "x`n" }
+            $null = script:Run ($script:Ig + @{ Apply = $true })
+            $paths = @((Get-Content -Raw (Join-Path $script:Data 'claims/v2/doc-a/runs/r2/archived.json') | ConvertFrom-Json).files | ForEach-Object path)
+            $calls = @($paths | Where-Object { $_ -like 'enrich/?.calls.x.jsonl' })
+            $calls | Should -Be @('enrich/B.calls.x.jsonl', 'enrich/Z.calls.x.jsonl', 'enrich/_.calls.x.jsonl', 'enrich/a.calls.x.jsonl')
+            $sorted = [string[]]@($paths); [System.Array]::Sort($sorted, [System.StringComparer]::Ordinal)
+            $paths | Should -Be @($sorted)
         }
         It '-ArchiveRef or -ArchiveSha256 with -Include All is refused' {
             { script:Run @{ ArchiveRef = 'x.tar.gz' } } | Should -Throw '*only apply with -Include InGit*'

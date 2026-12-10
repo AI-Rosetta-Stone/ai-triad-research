@@ -72,7 +72,7 @@ function Publish-ClaimRunStore {
     # t/1781#9: with InGit every run that left files out also gets runs/<run>/archived.json naming the archive they went to, so a manifest that names a
     # left-out file is answered by a file in git, never by silence. The archive ref and the tarball's sha256 are therefore required, and refused otherwise.
     if ($Include -eq 'InGit') {
-        if ([string]::IsNullOrWhiteSpace($ArchiveRef) -or $ArchiveSha256 -cnotmatch '^[0-9a-f]{64}$') {
+        if ([string]::IsNullOrWhiteSpace($ArchiveRef) -or $ArchiveSha256 -cnotmatch '^[0-9a-f]{64}\z') {
             throw (New-ActionableError -AsErrorRecord -Goal 'Publish with -Include InGit' -Problem "-Include InGit needs -ArchiveRef (the archive the left-out files went to) and -ArchiveSha256 (64 lowercase hex); got '$ArchiveRef' and '$ArchiveSha256'." -Location 'Publish-ClaimRunStore.ps1' -NextSteps @('Pass the archive name, e.g. claims-v2-r5/batch3.tar.gz, and the sha256 of that file'))
         }
     }
