@@ -6,7 +6,6 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  margin-left: auto; /* t/4786: pushes to the right end of .nav-locbar, same as ⧉ (t/4772) */
 }
 
 .nav-locbar-share-revoke {

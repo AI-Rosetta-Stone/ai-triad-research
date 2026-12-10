@@ -7,6 +7,7 @@ import userEvent from '@testing-library/user-event';
 import { LocationBarShareButton } from './LocationBarShareButton';
 import { registerShareProvider, __resetShareProvidersForTest, type ShareProvider } from '../../navigation/shareProvider';
 import type { PlaceInfo } from '../../navigation/types';
+import { subscribeNavNotice, __resetNavNoticeForTest } from '../../navigation/navNotice';
 
 const isElectronModeMock = vi.fn(() => false);
 const clipboardWriteTextMock = vi.fn();
@@ -31,20 +32,36 @@ function noConfirmProvider(overrides: Partial<ShareProvider> = {}): ShareProvide
 describe('LocationBarShareButton', () => {
   beforeEach(() => {
     __resetShareProvidersForTest();
+    __resetNavNoticeForTest();
     isElectronModeMock.mockReturnValue(false);
     clipboardWriteTextMock.mockReset().mockResolvedValue(undefined);
   });
 
-  it('renders nothing with no provider for the place', () => {
-    const { container } = render(<LocationBarShareButton place={place} />);
-    expect(container).toBeEmptyDOMElement();
+  it('with no provider the icon is still shown, disabled, with its reason (t/1804)', async () => {
+    render(<LocationBarShareButton place={place} />);
+    const button = screen.getByRole('button', { name: 'Share' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('title', 'Sign in to share this.');
+    expect(screen.getByText('Sign in to share this.')).toBeInTheDocument(); // the aria-describedby text
+    expect(button.getAttribute('aria-describedby')).toBe(screen.getByText('Sign in to share this.').id);
   });
 
-  it('renders nothing in Electron, even with a provider', async () => {
+  it('activating a disabled icon raises an info toast with the reason', async () => {
+    const posted: string[] = [];
+    const off = subscribeNavNotice(n => posted.push(n.text));
+    render(<LocationBarShareButton place={place} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Share' }));
+    off();
+    expect(posted).toContain('Sign in to share this.');
+  });
+
+  it('in Electron the icon is disabled with the web-app reason, even with a provider', async () => {
     isElectronModeMock.mockReturnValue(true);
     registerShareProvider('opeds', () => noConfirmProvider());
-    const { container } = render(<LocationBarShareButton place={place} />);
-    await waitFor(() => expect(container.querySelector('button')).toBeNull());
+    render(<LocationBarShareButton place={place} />);
+    const button = screen.getByRole('button', { name: 'Share' });
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(button).toHaveAttribute('title', 'Public links are made in the web app.');
   });
 
   it('a provider with needsConfirm:false copies directly on click, no popover', async () => {

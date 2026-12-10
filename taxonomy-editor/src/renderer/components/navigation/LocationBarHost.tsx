@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useRef, useEffect, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown, ExternalLink } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useChatStore } from '../../hooks/useChatStore';
@@ -14,7 +14,9 @@ import { useShownSubCrumbs } from '../../navigation/subCrumbs';
 import { goToPath } from '../../navigation/restore';
 import type { Crumb, HistoryEntry } from '../../navigation/types';
 import { isRunning, subscribeRunning, type RunningToolId } from '../../navigation/runningSignal';
-import { canOpenInNewWindow, openPlaceInNewWindow, type ItemPlace, type ItemToolId } from '../../navigation/openInWindow';
+import { isElectronMode } from '@bridge';
+import { windowActionFor } from '../../navigation/placeActions';
+import { NewWindowIcon } from './PlaceIcons';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { LocationBar } from './LocationBar';
 import { LocationBarShareButton } from './LocationBarShareButton';
@@ -26,10 +28,6 @@ import './LocationBarHost.css';
 const isElectron = import.meta.env.VITE_TARGET !== 'web';
 const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 const RECENT_MAX = 15;
-
-// t/4772: the four tools with item places (Tool › item). Any other place (a library, taxonomy,
-// conflicts, …) never shows ⧉.
-const ITEM_TOOLS: ReadonlySet<string> = new Set<ItemToolId>(['chat', 'debate', 'opeds', 'inquiry']);
 
 const TOOL_NAMES: Record<string, string> = {
   'rosetta-stone': 'Rosetta Stone', chat: 'Chat', opeds: 'Op-Ed Studies', inquiry: 'Ask a Question',
@@ -56,38 +54,9 @@ function toolNameOf(placeKey: string): string {
   return TOOL_NAMES[tool] ?? '';
 }
 
-/** t/4772: the ⧉ target for `place`, or null when ⧉ shouldn't show — a library or any
- *  non-item place (`placeKey` ends in `:none`, or the tool has no item concept at all),
- *  phone width, or `canOpenInNewWindow` itself declines (Electron: opeds/inquiry have no
- *  popout window type). Folded into one function, rather than inline in LocationBarHost, to
- *  keep that component's own branching under the complexity budget. */
-function newWindowPlaceFor(place: { tool: string; placeKey: string; path: string }, isPhone: boolean): ItemPlace | null {
-  if (isPhone || !ITEM_TOOLS.has(place.tool)) return null;
-  const id = place.placeKey.slice(place.placeKey.indexOf(':') + 1);
-  if (!id || id === 'none') return null;
-  const itemPlace: ItemPlace = { tool: place.tool as ItemToolId, id, path: place.path };
-  return canOpenInNewWindow(itemPlace) ? itemPlace : null;
-}
-
 /** t/1186: no left rail at these widths (the bottom bar and the More sheet stand in), so Help sits in the header bar. */
 function hasNoRail(breakpoint: string | undefined): boolean {
   return breakpoint === 'phone' || breakpoint === 'phone-lg' || breakpoint === 'tablet';
-}
-
-/** ⧉ at the location bar's right end, item places only (§ spec "⧉ Open in new window"). */
-function NewWindowButton({ place }: { place: ItemPlace }) {
-  const label = isElectron ? 'Open in new window' : 'Open in new tab';
-  return (
-    <button
-      type="button"
-      className="nav-locbar-btn nav-locbar-newwin"
-      onClick={() => openPlaceInNewWindow(place)}
-      aria-label={label}
-      title={label}
-    >
-      <ExternalLink aria-hidden="true" />
-    </button>
-  );
 }
 
 interface RecentMenuProps {
@@ -276,7 +245,7 @@ export function LocationBarHost() {
     if (pov && CAMP_CRUMBS[pov]) crumbs.push(CAMP_CRUMBS[pov]);
   }
 
-  // t/1767: the pane's sub-crumbs follow the place's own crumbs; display only (`back` and `newWindowPlace` are computed from `crumbs` / `place`).
+  // t/1767: the pane's sub-crumbs follow the place's own crumbs; display only (`back` and `windowAction` are computed from `crumbs` / `place`).
   const subCrumbs = useShownSubCrumbs(place.placeKey, isPhone);
   const shownCrumbs = subCrumbs.length > 0 ? [...crumbs, ...subCrumbs] : crumbs;
 
@@ -288,7 +257,7 @@ export function LocationBarHost() {
   const back = backAction({ isPhone, canGoBack, backDest: entries[index - 1], crumbs });
   const forwardName = historyButtonName('Forward', canGoForward ? entries[index + 1] : undefined);
 
-  const newWindowPlace = newWindowPlaceFor(place, isPhone);
+  const windowAction = windowActionFor(place, { desktop: isElectronMode(), isPhone });
 
   return (
     <div className="nav-locbar location-bar-host">
@@ -318,8 +287,10 @@ export function LocationBarHost() {
       <LocationBar crumbs={shownCrumbs} subStart={crumbs.length} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
 
       {helpInBar && <MobileHelpButton />}
-      {newWindowPlace && <NewWindowButton place={newWindowPlace} />}
-      <LocationBarShareButton place={place} />
+      <span className="nav-locbar-trailing">
+        <LocationBarShareButton place={place} />
+        <NewWindowIcon place={place} action={windowAction} desktop={isElectron} />
+      </span>
 
       <div className="nav-locbar-live" aria-live="polite">{announcement}</div>
     </div>
