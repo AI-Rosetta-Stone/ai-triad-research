@@ -91,8 +91,8 @@ Describe 'live Ollama models: listing, caching, resolution (t/1516)' -Tag 'unit'
         $info.Backend | Should -Be 'ollama'
         $info.ApiModelId | Should -Be 'llama3:8b' -Because 'the wire name is the model name, not the overlay id'
         (script:Enrich { param($id) Get-AIModelInfo -Model $id } @("ollama:$($script:Hash):not-listed:1b")) | Should -BeNullOrEmpty
-        (script:Enrich { Get-AIModelInfo -Model 'ollama:deadbeef:llama3:8b' }) | Should -BeNullOrEmpty -Because 'another host'
-        (script:Enrich { Get-AIModelInfo -Model 'ollama-llama3-8b' }) | Should -BeNullOrEmpty -Because 'a prefix is never a guess (t/4087)'
+        (script:Enrich { Get-AIModelInfo -Model 'ollama:deadbeef:llama3:8b' }) | Should -BeNullOrEmpty -Because 'another host'   # model-lint:allow-nonselect negative case: a live id of another host must stay unknown
+        (script:Enrich { Get-AIModelInfo -Model 'ollama-llama3-8b' }) | Should -BeNullOrEmpty -Because 'a prefix is never a guess (t/4087)'   # model-lint:allow-nonselect negative case: an unregistered prefix id must stay unknown
     }
 
     It 'the cmdlets see it: Get-AIModelBackend resolves a live id to ollama, Test-AIModelId accepts it and still refuses an unlisted one, the -Model completer offers it' {
