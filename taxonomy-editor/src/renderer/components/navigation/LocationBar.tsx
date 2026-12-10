@@ -47,6 +47,36 @@ function capFor(plan: FitPlan, index: number, title: number, group: number): num
   return index === group ? plan.groupMax : null;
 }
 
+interface AncestorCrumbProps { crumb: Crumb; id: string; cap: number | null; yields: boolean; onUp: (href: string) => void }
+
+/** A crumb before the current one: a sub-crumb button, an up link, or plain text; with its separator. */
+function AncestorCrumb({ crumb, id, cap, yields, onUp }: AncestorCrumbProps) {
+  const handleUpClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
+    // Web: Ctrl/⌘/Shift-click keep the browser's default (a new tab or window). Electron has no
+    // window type for a collection, so every click there navigates in place.
+    if (isWeb && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
+    e.preventDefault();
+    onUp(href);
+  };
+  return (
+    // eslint-disable-next-line local/no-inline-style -- the fit plan's cap is a measured width, passed as a CSS variable
+    <li data-crumb={id} className={`nav-locbar-crumb${cap !== null ? ' nav-locbar-capped' : ''}${yields ? ' nav-locbar-yields' : ''}`} style={capStyle(cap)}>
+      {crumb.onSelect ? (
+        <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
+          <CrumbText crumb={crumb} />
+        </button>
+      ) : crumb.href ? (
+        <a href={crumb.href} className="nav-locbar-link" title={`Up to ${crumb.text}`} onClick={e => handleUpClick(e, crumb.href!)}>
+          <CrumbText crumb={crumb} />
+        </a>
+      ) : (
+        <span className="nav-locbar-text" title={crumb.title ?? crumb.text} aria-label={crumb.title}><CrumbText crumb={crumb} /></span>
+      )}
+      <ChevronRight className="nav-locbar-separator" aria-hidden="true" />
+    </li>
+  );
+}
+
 export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) {
   const navRef = useRef<HTMLElement>(null);
   const start = subStart ?? crumbs.length;
@@ -57,14 +87,6 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
   const foldStart = plan.titleFolded ? title : firstCollapsible;
   const foldEnd = lastCollapsible >= 0 ? lastCollapsible : title;
   const ToolIcon = NAV_ITEMS.find(item => item.id === tool)?.icon;
-
-  const handleUpClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
-    // Web: Ctrl/⌘/Shift-click keep the browser's default (a new tab or window). Electron has no
-    // window type for a collection, so every click there navigates in place.
-    if (isWeb && (e.ctrlKey || e.metaKey || e.shiftKey)) return;
-    e.preventDefault();
-    onUp(href);
-  };
 
   return (
     <nav ref={navRef} className="nav-locbar-crumbs" aria-label="Breadcrumb">
@@ -85,23 +107,7 @@ export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) 
               </li>
             );
           }
-          return (
-            // eslint-disable-next-line local/no-inline-style -- the fit plan's cap is a measured width, passed as a CSS variable
-            <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className={`nav-locbar-crumb${cap !== null ? ' nav-locbar-capped' : ''}${index === title || index === group ? ' nav-locbar-yields' : ''}`} style={capStyle(cap)}>
-              {crumb.onSelect ? (
-                <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
-                  <CrumbText crumb={crumb} />
-                </button>
-              ) : crumb.href ? (
-                <a href={crumb.href} className="nav-locbar-link" title={`Up to ${crumb.text}`} onClick={e => handleUpClick(e, crumb.href!)}>
-                  <CrumbText crumb={crumb} />
-                </a>
-              ) : (
-                <span className="nav-locbar-text" title={crumb.title ?? crumb.text} aria-label={crumb.title}><CrumbText crumb={crumb} /></span>
-              )}
-              <ChevronRight className="nav-locbar-separator" aria-hidden="true" />
-            </li>
-          );
+          return <AncestorCrumb key={crumb.key ?? index} crumb={crumb} id={crumbId(crumb, index)} cap={cap} yields={index === title || index === group} onUp={onUp} />;
         })}
       </ol>
     </nav>
