@@ -1254,3 +1254,32 @@ test('t/1785: the #6548 case end to end: Quality approved, then the Tech Lead as
   // the Tech Lead approves later: the request is cleared and the owner gets the ready ping
   assert.equal(approvedPings(decide([withReviews([quality, security, tlRequest, review('APPROVED', 'Approved (Tech Lead): fixed', 6)])], EMPTY(), T6196, { actClasses: ACT_ALL })).length, 1);
 });
+
+// ---------------- t/1831: the REFUSED line of a failed open-PR list names the stage and the cause (12-10 13:40Z) ----------------
+
+test('t/1831: run() with the open-PR list failing: exit 3, nothing acted on, and the REFUSED line says "list open PRs:", the stderr line and the exit code (up to 500 characters)', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const failing = () => { throw Object.assign(new Error('Command failed: gh api --paginate --slurp repos/o/r/pulls?state=open&per_page=100'), { stderr: 'gh: HTTP 401: Bad credentials\n', status: 1 }); };
+    const code = await run(base(t, { sendPings: true }), deps(s, { ghRead: failing, budget: async () => {}, now: () => T6196 }));
+    assert.equal(code, 3);
+    assert.deepEqual(s.writes, []);
+    const line = s.lines.find((l) => / REFUSED: /.test(l));
+    assert.ok(line, 'a REFUSED line: ' + s.lines.join(' | '));
+    assert.match(line, / REFUSED: list open PRs: Command failed: gh api --paginate --slurp repos\/o\/r\/pulls\?state=open&per_page=100 \| stderr: gh: HTTP 401: Bad credentials \| exit 1$/);
+    assert.match(line, /calls=0/);
+  } finally { t.done(); }
+});
+
+test('t/1831: the REFUSED reason is cut at 500 characters, not 200', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    // not the list call (whyOf already caps its own text at 400): any other failure of the facts step, as one long line
+    const failing = async () => { throw new Error('the facts step failed: ' + 'x'.repeat(900)); };
+    await run(base(t, { sendPings: true }), deps(s, { facts: failing, now: () => T6196 }));
+    const line = s.lines.find((l) => / REFUSED: /.test(l));
+    const reason = line.slice(line.indexOf(' REFUSED: ') + ' REFUSED: '.length);
+    assert.ok(reason.length > 200, 'longer than the old cut: ' + reason.length);
+    assert.equal(reason.length, 500, 'cut at exactly 500');
+  } finally { t.done(); }
+});

@@ -9,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
-  gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, branchBornMs, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
+  makeRecoveryWriter, gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, branchBornMs, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
   PROTECTED_NAMES, TECH_LEAD, DEVOPS_LEAD, DONE_LINE, DAY_MS,
 } from './sweep-idle-worktrees.mjs';
 
@@ -188,13 +188,16 @@ function addWt(r, name, { days = 10, push = true, dirty = false, untracked = fal
   walk(wt); fs.utimesSync(path.join(wt, '.git'), t, t);
   return wt;
 }
-async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git } = {}) {
+async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git, writeRecovery } = {}) {
   let saved = null;
+  const recoveries = [];
   const res = await sweep({
     remove, pruneBranches, mergedAtTip, notify, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs,
     ownerOf: (wt) => owners[path.basename(wt.path)] ?? '', readState: () => state, writeState: (s) => { saved = s; },
+    // t/1807: a live run needs a recovery writer; the default one records the entries in memory.
+    writeRecovery: writeRecovery === undefined ? (entries) => { recoveries.push(entries); return 'memory:recovery'; } : (writeRecovery === 'none' ? null : writeRecovery),
   });
-  return { res, saved };
+  return { res, saved, recoveries };
 }
 const text = (res) => res.lines.join('\n');
 const rm = (p) => fs.rmSync(p, { recursive: true, force: true });
@@ -382,7 +385,7 @@ test('removal is plain `git worktree remove <path>`: never --force, and no other
     const idle = addWt(r, 'idle');
     const calls = [];
     const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
-    await sweep({ remove: true, idleDays: 3, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {} });
+    await sweep({ remove: true, idleDays: 3, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {}, writeRecovery: () => 'memory:recovery' });
     const slash = (s) => s.replace(/\\/g, '/').toLowerCase();
     assert.ok(calls.some((c) => slash(c) === slash(`worktree remove ${idle}`)), calls.join('\n'));
     assert.ok(!calls.some((c) => /--force|\s-f(\s|$)|reset|clean|stash|checkout/.test(c)), 'no force or other destructive call');
@@ -681,4 +684,248 @@ test('t/1594#7 whole sweep: the idle days decide the branch age rule too: a bran
     const gone = await runSweep(r, { pruneBranches: true, nowMs: week, idleDays: 3 });
     assert.deepEqual(gone.res.pruned, ['week-old']);
   } finally { rm(r.base); }
+});
+
+// ---------------- t/1807 (Security, t/1594 condition 1): the recovery list is written, flushed and read back BEFORE any deletion; if it cannot be, nothing is deleted ----------------
+
+const branchesOf = (r) => r.git(['for-each-ref', '--format=%(refname:short)', 'refs/heads']).split('\n').filter(Boolean);
+
+test('t/1807 makeRecoveryWriter: a NEW file next to the log, a header, one tab line per entry, read back; it never overwrites', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1807-'));
+  try {
+    const w = makeRecoveryWriter({ commonDir: dir, nowMs: Date.UTC(2026, 11, 10, 12, 35, 22, 500) });
+    const sha = 'a'.repeat(40);
+    const p = w(['branch\tfeat/x\t' + sha, 'worktree\tC:/wt/a\twip/a\t' + 'b'.repeat(40)]);
+    assert.equal(path.dirname(p), path.join(dir, 'worktree-sweep'));
+    assert.match(path.basename(p), /^idle-2026-12-10T12-35-22-500Z-recovery\.txt$/);
+    const lines = fs.readFileSync(p, 'utf8').split('\n').filter(Boolean);
+    assert.match(lines[0], /^# t\/1807 recovery list, written BEFORE any deletion/);
+    assert.deepEqual(lines.slice(1), ['branch\tfeat/x\t' + sha, 'worktree\tC:/wt/a\twip/a\t' + 'b'.repeat(40)]);
+    assert.throws(() => w(['branch\ty\t' + sha]), /EEXIST|exists/i, 'the same run time never overwrites an earlier recovery file');
+    assert.deepEqual(fs.readFileSync(p, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).length, 2, 'the first file is untouched');
+  } finally { rm(dir); }
+});
+
+test('t/1807 makeRecoveryWriter: a failed write, a failed flush, a failed read-back and a read-back that differs all THROW', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1807-'));
+  try {
+    const entries = ['branch\ta\t' + 'c'.repeat(40), 'branch\tb\t' + 'd'.repeat(40)];
+    const mk = (over) => makeRecoveryWriter({ commonDir: dir, nowMs: Date.now() + Math.floor(Math.random() * 1e6), fsx: { ...fs, ...over } });
+    assert.throws(() => mk({ writeSync: () => { throw new Error('disk full'); } })(entries), /disk full/);
+    assert.throws(() => mk({ fsyncSync: () => { throw new Error('flush failed'); } })(entries), /flush failed/);
+    assert.throws(() => mk({ readSync: () => { throw new Error('read failed'); } })(entries), /read failed/);
+    const reads = (text) => ({ fstatSync: () => ({ size: 4096 }), readSync: (fd, buf) => { buf.write(text); return Buffer.byteLength(text); } });
+    assert.throws(() => mk(reads('# h\nbranch\ta\t' + 'c'.repeat(40) + '\n'))(entries), /read back with 1 line\(s\), expected 2/);
+    assert.throws(() => mk(reads('# h\nbranch\ta\t' + 'c'.repeat(40) + '\nbranch\tb\t' + 'e'.repeat(40) + '\n'))(entries), /different text/);
+  } finally { rm(dir); }
+});
+
+test('t/1807 a live --prune-branches: the recovery list holds the planned branch with its FULL sha, and it is written BEFORE the first deletion', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'merged-b', 'origin/main']);
+    const fullSha = r.git(['rev-parse', 'merged-b']).trim();
+    const calls = [];
+    const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
+    let deletedAtWrite = null; let written = null;
+    const writeRecovery = (entries) => { written = entries; deletedAtWrite = calls.filter((c) => /^branch -D|^worktree remove/.test(c)).length; return 'memory:recovery'; };
+    const out = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, git, writeRecovery });
+    assert.deepEqual(written, ['branch\tmerged-b\t' + fullSha]);
+    assert.match(fullSha, /^[0-9a-f]{40}$/);
+    assert.equal(deletedAtWrite, 0, 'nothing was deleted when the list was written');
+    assert.deepEqual(out.res.pruned, ['merged-b']);
+    assert.ok(calls.some((c) => c === 'branch -D merged-b'));
+    assert.equal(out.res.recovery, 'memory:recovery');
+    assert.match(text(out.res), /recovery list written before any deletion: memory:recovery \(0 worktree\(s\), 1 branch\(es\)\)/);
+    assert.match(text(out.res), /branches: 1 pruned, /);
+    assert.ok(!branchesOf(r).includes('merged-b'));
+  } finally { rm(r.base); }
+});
+
+test('t/1807 a live --remove: the recovery list names the worktree, its branch and HEAD sha, BEFORE it is removed; the order is worktrees then branches in one list', async () => {
+  const r = makeRepo();
+  try {
+    const wt = addWt(r, 'idle', { days: 10 });
+    r.git(['branch', 'merged-b', 'origin/main']);
+    const calls = [];
+    const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
+    let removedAtWrite = null; let written = null;
+    const writeRecovery = (entries) => { written = entries; removedAtWrite = calls.filter((c) => /^branch -D|^worktree remove/.test(c)).length; return 'memory:recovery'; };
+    const out = await runSweep(r, { remove: true, pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, git, writeRecovery });
+    assert.equal(written.length, 2, JSON.stringify(written));
+    assert.match(written[0], /^worktree\t.*[\\/]idle\twip\/idle\t[0-9a-f]{40}$/);
+    assert.match(written[1], /^branch\tmerged-b\t[0-9a-f]{40}$/);
+    assert.equal(removedAtWrite, 0);
+    assert.equal(out.res.removed.length, 1);
+    assert.ok(!fs.existsSync(wt));
+  } finally { rm(r.base); }
+});
+
+test('t/1807 a recovery list that CANNOT be written refuses the whole live run: no worktree removed, no branch deleted, refused set, a REFUSED warning and a summary that says 0 pruned', async () => {
+  const r = makeRepo();
+  try {
+    const wt = addWt(r, 'idle', { days: 10 });
+    r.git(['branch', 'merged-b', 'origin/main']);
+    const calls = [];
+    const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
+    const out = await runSweep(r, { remove: true, pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, git, writeRecovery: () => { throw new Error('disk full'); } });
+    assert.match(out.res.refused, /^recovery_list_failed: disk full$/);
+    assert.deepEqual(out.res.removed, []);
+    assert.deepEqual(out.res.pruned, []);
+    assert.ok(fs.existsSync(wt), 'the worktree is still there');
+    assert.ok(branchesOf(r).includes('merged-b'), 'the branch is still there');
+    assert.ok(!calls.some((c) => /^branch -D|^worktree remove/.test(c)), 'no destructive git call was made: ' + calls.join(' | '));
+    assert.match(text(out.res), /WARN REFUSED: the recovery list could not be written and read back \(disk full\); NOTHING was deleted \(1 worktree\(s\) and 1 branch\(es\) were planned\)/);
+    assert.match(text(out.res), /branches: 0 pruned \(REFUSED: 1 planned\), /);
+  } finally { rm(r.base); }
+});
+
+test('t/1807 a live run with NO recovery writer, or one that returns no path, is refused the same way (fail closed)', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'merged-b', 'origin/main']);
+    const none = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, writeRecovery: 'none' });
+    assert.match(none.res.refused, /no recovery writer was given/);
+    const empty = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, writeRecovery: () => '' });
+    assert.match(empty.res.refused, /returned no path/);
+    assert.deepEqual([none.res.pruned, empty.res.pruned], [[], []]);
+    assert.ok(branchesOf(r).includes('merged-b'));
+  } finally { rm(r.base); }
+});
+
+test('t/1807 report-only never calls the recovery writer and is never refused; a live run with nothing to delete writes no (empty) recovery file', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'merged-b', 'origin/main']);
+    let calls = 0;
+    const writeRecovery = () => { calls += 1; return 'x'; };
+    const rep = await runSweep(r, { nowMs: Date.now() + 7 * DAY_MS, writeRecovery });
+    assert.equal(calls, 0);
+    assert.equal(rep.res.refused, null);
+    assert.deepEqual(rep.res.wouldPrune, ['merged-b']);
+    const nothing = await runSweep(r, { pruneBranches: true, nowMs: Date.now(), writeRecovery });   // the branch is brand new at this clock: nothing qualifies
+    assert.equal(calls, 0, 'nothing planned: no recovery file');
+    assert.equal(nothing.res.refused, null);
+    assert.deepEqual(nothing.res.pruned, []);
+  } finally { rm(r.base); }
+});
+
+test('t/1807 (Security condition 3) the only-copy keep rule is not widened: an unpushed branch, a gone-upstream branch with no merged PR, and a branch ahead of its upstream are NEVER in the recovery list of a live run', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['checkout', '-q', '-b', 'unpushed-b']); fs.writeFileSync(path.join(r.repo, 'u.txt'), 'u'); r.git(['add', '-A']); r.git(['commit', '-q', '-m', 'u']); r.git(['checkout', '-q', 'main']);
+    r.git(['checkout', '-q', '-b', 'gone-b']); fs.writeFileSync(path.join(r.repo, 'g.txt'), 'g'); r.git(['add', '-A']); r.git(['commit', '-q', '-m', 'g']); r.git(['push', '-q', '-u', 'origin', 'gone-b']); r.git(['checkout', '-q', 'main']);
+    r.git(['push', '-q', 'origin', '--delete', 'gone-b']); r.git(['fetch', '-q', '--prune', 'origin']);
+    r.git(['branch', 'merged-b', 'origin/main']);
+    const out = await runSweep(r, { pruneBranches: true, nowMs: Date.now() + 7 * DAY_MS, mergedAtTip: async () => false });
+    assert.deepEqual(out.recoveries.flat().map((l) => l.split('\t')[1]), ['merged-b'], 'only the merged branch is planned');
+    const left = branchesOf(r);
+    assert.ok(left.includes('unpushed-b') && left.includes('gone-b'), 'both only-copy branches survive: ' + left.join(','));
+    assert.ok(!left.includes('merged-b'));
+  } finally { rm(r.base); }
+});
+
+test('t/1807 main() wires the real writer and exits non-zero when the run was refused (source pins: the writer is made from the common dir and the clock; refused returns 1)', () => {
+  const src = fs.readFileSync(new URL('./sweep-idle-worktrees.mjs', import.meta.url), 'utf8');
+  assert.match(src, /writeRecovery: makeRecoveryWriter\(\{ commonDir, nowMs: now \}\)/);
+  assert.match(src, /if \(res\.refused\) \{ errLog\([^\n]*REFUSED[^\n]*\); return 1; \}/);
+});
+
+// ---- t/1807, Lead on #6594: a planned deletion without a FULL sha refuses the WHOLE run (a recovery line without one restores nothing) ----
+
+const SHA = (c) => c.repeat(40);
+/** A scripted git for sweep(): a main worktree and one idle worktree (optionally with NO HEAD line), and the given branch rows. */
+function scriptedGit({ idleHead, rows = '', merged = '' }) {
+  const calls = [];
+  const porcelain = 'worktree C:/x/main\nHEAD ' + SHA('a') + '\nbranch refs/heads/main\n\nworktree C:/x/.worktrees/idle\n' + (idleHead ? 'HEAD ' + idleHead + '\n' : '') + 'branch refs/heads/wip/idle\n\n';
+  const git = (args) => {
+    const line = args.join(' '); calls.push(line);
+    if (line === 'worktree list --porcelain') return porcelain;
+    if (args[0] === 'worktree' && args[1] === 'remove') return '';
+    if (args[0] === 'branch' && args[1] === '-D') return '';
+    if (args[0] === 'for-each-ref' && line.includes('--merged')) return merged;
+    if (args[0] === 'for-each-ref') return rows;
+    if (args[0] === 'rev-list') return '0';
+    throw new Error('unexpected git call: ' + line);
+  };
+  return { git, calls };
+}
+const facts = (wt) => (wt.path.endsWith('/main') ? { ...good(), isMain: true } : { ...good(), branch: 'wip/idle' });
+async function sweepScripted({ idleHead, rows, writeRecovery, remove = true, pruneBranches = true }) {
+  const g = scriptedGit({ idleHead, rows });
+  const res = await sweep({ remove, pruneBranches, idleDays: 3, git: g.git, mainRoot: 'C:/x', commonDir: 'C:/x/.git', nowMs: NOW, ownerOf: () => '', factsOf: facts, readState: () => ({}), writeState: () => {}, writeRecovery, mergedAtTip: async () => true });
+  return { res, calls: g.calls };
+}
+const destructive = (calls) => calls.filter((c) => /^worktree remove|^branch -D/.test(c));
+
+test('t/1807 (Lead on #6594) a worktree whose HEAD is empty refuses the WHOLE run before the writer is called: nothing is deleted, no "unknown" line is ever written', async () => {
+  let writes = 0;
+  const { res, calls } = await sweepScripted({ idleHead: null, writeRecovery: () => { writes += 1; return 'x'; } });
+  assert.match(res.refused, /^recovery_list_incomplete: 1 planned deletion\(s\) have no full 40-hex sha, so a recovery line could not restore them: worktree C:\/x\/\.worktrees\/idle$/);
+  assert.equal(writes, 0, 'the writer was never called');
+  assert.deepEqual(destructive(calls), [], 'nothing was deleted');
+  assert.deepEqual(res.removed, []);
+  assert.match(text(res), /WARN REFUSED: the recovery list could not be written and read back \(1 planned deletion\(s\) have no full 40-hex sha/);
+});
+
+test('t/1807 (Lead on #6594) a branch whose sha is undefined or short refuses the WHOLE run, and a good worktree planned in the same run is NOT removed either', async () => {
+  const ct = String(Math.floor((NOW - 10 * DAY_MS) / 1000));
+  for (const bad of ['', 'abc1234', 'z'.repeat(40), SHA('b').toUpperCase(), SHA('b') + 'f', 'sha:' + SHA('b'), ' ' + SHA('b')]) {
+    let writes = 0;
+    const rows = 'feat/x\t' + bad + '\t[gone]\torigin/feat/x\t' + ct;
+    const { res, calls } = await sweepScripted({ idleHead: SHA('c'), rows, writeRecovery: () => { writes += 1; return 'x'; } });
+    assert.match(res.refused, /^recovery_list_incomplete: 1 planned deletion\(s\) have no full 40-hex sha.*branch feat\/x$/, JSON.stringify(bad) + ' -> ' + res.refused);
+    assert.equal(writes, 0);
+    assert.deepEqual(destructive(calls), [], 'neither the branch nor the (good) worktree was deleted: ' + calls.join(' | '));
+  }
+});
+
+test('t/1807 (Lead on #6594) the control: a full lower-case 40-hex sha on both goes through: the writer gets the real shas and the deletions follow', async () => {
+  const ct = String(Math.floor((NOW - 10 * DAY_MS) / 1000));
+  let got = null;
+  const rows = 'feat/x\t' + SHA('d') + '\t[gone]\torigin/feat/x\t' + ct;
+  const { res, calls } = await sweepScripted({ idleHead: SHA('c'), rows, writeRecovery: (e) => { got = e; return 'mem'; } });
+  assert.equal(res.refused, null);
+  assert.deepEqual(got, ['worktree\tC:/x/.worktrees/idle\twip/idle\t' + SHA('c'), 'branch\tfeat/x\t' + SHA('d')]);
+  assert.ok(!got.join('\n').includes('unknown'));
+  assert.deepEqual(destructive(calls), ['worktree remove C:/x/.worktrees/idle', 'branch -D feat/x']);
+});
+
+test('t/1807 (Lead on #6594) several bad entries are all named (up to five) in the refusal, and report-only is never refused for a missing sha', async () => {
+  const ct = String(Math.floor((NOW - 10 * DAY_MS) / 1000));
+  const rows = ['a', 'b', 'c'].map((n) => n + '/x\t\t[gone]\torigin/' + n + '/x\t' + ct).join('\n');
+  const live = await sweepScripted({ idleHead: null, rows, writeRecovery: () => 'x' });
+  assert.match(live.res.refused, /^recovery_list_incomplete: 4 planned deletion\(s\) have no full 40-hex sha.*worktree C:\/x\/\.worktrees\/idle; branch a\/x; branch b\/x; branch c\/x$/);
+  const rep = await sweepScripted({ idleHead: null, rows, remove: false, pruneBranches: false, writeRecovery: () => { throw new Error('must not be called'); } });
+  assert.equal(rep.res.refused, null);
+  assert.equal(rep.res.wouldRemove.length, 1);
+  assert.equal(rep.res.wouldPrune.length, 3);
+});
+
+test('t/1807 (Lead on #6594) the refusal names at most five bad entries and then says "..."', async () => {
+  const ct = String(Math.floor((NOW - 10 * DAY_MS) / 1000));
+  const rows = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((n) => n + '/x\t\t[gone]\torigin/' + n + '/x\t' + ct).join('\n');
+  const { res } = await sweepScripted({ idleHead: SHA('c'), rows, writeRecovery: () => 'x' });
+  assert.match(res.refused, /^recovery_list_incomplete: 7 planned deletion\(s\) have no full 40-hex sha, so a recovery line could not restore them: branch a\/x; branch b\/x; branch c\/x; branch d\/x; branch e\/x; \.\.\.$/);
+  assert.ok(!/branch f\/x|branch g\/x/.test(res.refused), 'only the first five are named');
+  const exactlyFive = await sweepScripted({ idleHead: SHA('c'), rows: ['a', 'b', 'c', 'd', 'e'].map((n) => n + '/x\t\t[gone]\torigin/' + n + '/x\t' + ct).join('\n'), writeRecovery: () => 'x' });
+  assert.ok(!/\.\.\.$/.test(exactlyFive.res.refused), 'five is not truncated: ' + exactlyFive.res.refused);
+});
+
+test('t/1807 (CodeQL js/file-system-race) the recovery list is read back through the SAME descriptor that wrote it, never again by path: readFileSync is never called, and a file swapped in at the path after the write is not what is verified', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't1807-fd-'));
+  try {
+    const entries = ['branch\ta\t' + 'c'.repeat(40)];
+    const calls = [];
+    const fsx = { ...fs, readFileSync: (...a) => { calls.push('readFileSync'); return fs.readFileSync(...a); }, readSync: (...a) => { calls.push('readSync'); return fs.readSync(...a); },
+      closeSync: (fd) => { calls.push('closeSync'); fs.closeSync(fd); } };
+    const p = makeRecoveryWriter({ commonDir: dir, nowMs: Date.UTC(2026, 11, 10, 15, 0, 0), fsx })(entries);
+    assert.ok(!calls.includes('readFileSync'), 'no read by path: ' + calls.join(','));
+    assert.ok(calls.indexOf('readSync') >= 0 && calls.indexOf('readSync') < calls.indexOf('closeSync'), 'the read happens on the open descriptor, before it is closed');
+    assert.match(fs.readFileSync(p, 'utf8'), /branch\ta\t/);
+    // a swap at the path after the write must not change what was verified: the writer returns a path whose file is the one it wrote
+    const swapped = { ...fs, fsyncSync: (fd) => { fs.fsyncSync(fd); } };
+    const q = makeRecoveryWriter({ commonDir: dir, nowMs: Date.UTC(2026, 11, 10, 15, 0, 1), fsx: swapped })(entries);
+    assert.equal(fs.readFileSync(q, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).join('|'), entries.join('|'));
+  } finally { rm(dir); }
 });

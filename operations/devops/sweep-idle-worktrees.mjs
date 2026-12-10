@@ -38,6 +38,8 @@ import { checkRunningCopy, currencyRefusalMessage, currencyOkLine, REPO_ROOT } f
 
 export const SELF = 'operations/devops/sweep-idle-worktrees.mjs';
 export const TAG = 'sweep-idle-worktrees:';
+/** t/1807: a recovery line is only worth writing with a FULL object name. */
+const FULL_SHA = /^[0-9a-f]{40}$/;
 export const DONE_LINE = `${TAG} done`;
 export const TECH_LEAD = 'ad4e628f-977f-474e-ae78-f0600f1b1066';
 export const DEVOPS_LEAD = 'cad2074a-520d-414b-a665-d505a9d24de5';
@@ -234,15 +236,45 @@ export function gatherFacts(wt, { git, mainRoot, scan = scanTree }) {
   return f;
 }
 
+/**
+ * t/1807. The recovery writer a live run uses: a NEW file (never overwritten) next to the sweep's log, `idle-<time>-recovery.txt`, with one tab-separated line per planned
+ * deletion (`worktree<TAB>path<TAB>branch<TAB>head-sha` and `branch<TAB>name<TAB>sha`), written, fsync-flushed, then read back and compared line for line. Throws on any failure.
+ * Restore: `git branch <name> <sha>`; `git worktree add <path> <sha>` (a worktree's UNCOMMITTED work is not in git: only clean ones are ever removed).
+ */
+export function makeRecoveryWriter({ commonDir, nowMs, fsx = fs }) {
+  return (entries) => {
+    const dir = path.join(commonDir, 'worktree-sweep');
+    fsx.mkdirSync(dir, { recursive: true });
+    const p = path.join(dir, `idle-${new Date(nowMs).toISOString().replace(/[:.]/g, '-')}-recovery.txt`);
+    const text = `# t/1807 recovery list, written BEFORE any deletion. branch lines: git branch <name> <sha>. worktree lines: git worktree add <path> <sha>.\n${entries.join('\n')}\n`;
+    // CodeQL js/file-system-race (#6594): the read-back goes through the SAME descriptor that wrote the file (opened 'wx+': new file only, readable), never through the path
+    // again, so a file swapped in at the path between the write and the read cannot be what is verified.
+    const fd = fsx.openSync(p, 'wx+');
+    let readBack;
+    try {
+      fsx.writeSync(fd, text); fsx.fsyncSync(fd);
+      const size = fsx.fstatSync(fd).size;
+      const buf = Buffer.alloc(size);
+      const n = fsx.readSync(fd, buf, 0, size, 0);
+      readBack = buf.subarray(0, n).toString('utf8');
+    } finally { fsx.closeSync(fd); }
+    const back = readBack.split('\n').filter((l) => l && !l.startsWith('#'));
+    if (back.length !== entries.length || back.some((l, i) => l !== entries[i])) throw new Error(`the recovery list read back with ${back.length} line(s), expected ${entries.length}, or different text`);
+    return p;
+  };
+}
+
 function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'idle-state.json'); }
 
 /**
  * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
  * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
  */
-export async function sweep({ remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, log = () => {} } = {}) {
+export async function sweep({ remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
-  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0 };
+  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, refused: null, recovery: null };
+  // t/1807 (Security, t/1594): in a LIVE run nothing is deleted until the recovery list (what will be deleted, with full shas) is written, flushed and read back.
+  const pendingRemovals = []; const pendingPrunes = []; let branchSummary = null;
   const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
   say(`${TAG} worktrees=${remove ? 'LIVE (--remove)' : 'report-only'} branches=${pruneBranches ? 'LIVE (--prune-branches)' : 'report-only'} idle-days=${idleDays} at ${new Date(nowMs).toISOString()}`);
   const wts = parseWorktrees(git(['worktree', 'list', '--porcelain'])).filter((w) => !w.bare);
@@ -282,13 +314,7 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
     const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
     if (ev.action === 'remove') {
       if (!remove) { out.wouldRemove.push(wt.path); say(`${TAG} WOULD remove ${label}: ${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`); continue; }
-      try {
-        git(['worktree', 'remove', wt.path]);   // never --force
-        out.removed.push(wt.path); say(`${TAG} removed ${label}: ${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`);
-      } catch (err) {
-        warn(`could not remove ${label} (${String(err.stderr || err.message).trim().split('\n')[0]}); left in place`);
-      }
-      delete nextState[wt.path];
+      pendingRemovals.push({ wt, label, why: `${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}` });   // t/1807: removed below, AFTER the recovery list is on disk
     } else if (ev.action === 'report') {
       const key = `${ev.report}`;
       out.reports.push({ path: wt.path, owner, kind: ev.report, reason: ev.reason });
@@ -368,13 +394,54 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
     }
     for (const p of plan.prune) {
       if (!pruneBranches) { out.wouldPrune.push(p.name); say(`${TAG} WOULD delete local branch ${p.name} (${p.sha}): ${p.why}`); continue; }
-      try { git(['branch', '-D', p.name]); out.pruned.push(p.name); say(`${TAG} deleted local branch ${p.name} (was ${p.sha}): ${p.why}`); }
-      catch (err) { warn(`could not delete branch ${p.name} (${String(err.stderr || err.message).trim().split('\n')[0]})`); }
+      pendingPrunes.push(p);   // t/1807: deleted below, AFTER the recovery list is on disk
     }
-    say(`${TAG} branches: ${plan.prune.length} ${pruneBranches ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`);
+    branchSummary = `${plan.prune.length} ${pruneBranches ? 'pruned' : 'would be pruned'}, ${plan.keep.length} kept of ${branches.length}`;
+    if (!pruneBranches) { say(`${TAG} branches: ${branchSummary}`); branchSummary = null; }
   } catch (err) {
     warn(`the branch pass could not run (${String(err.stderr || err.message).trim().split('\n')[0]}); no branch was touched`);
   }
+  // t/1807: write-ahead. The list of everything this live run will delete, one line each with the FULL sha, is written, flushed and read back FIRST. If that cannot be
+  // done (or there is no writer), NOTHING is deleted and the run ends refused (non-zero): a deletion that cannot be undone from a recovery list is never started.
+  let go = true;
+  if (pendingRemovals.length + pendingPrunes.length > 0) {
+    const entries = [
+      ...pendingRemovals.map(({ wt }) => `worktree\t${wt.path}\t${wt.branch || '(detached)'}\t${(wt.head ?? '').trim()}`),
+      ...pendingPrunes.map((p) => `branch\t${p.name}\t${p.sha}`),
+    ];
+    // A recovery line without a FULL sha restores nothing: when any planned deletion lacks one, the WHOLE run is refused and nothing is deleted (Lead, #6594).
+    const noSha = [
+      ...pendingRemovals.filter(({ wt }) => !FULL_SHA.test((wt.head ?? '').trim())).map(({ wt }) => `worktree ${wt.path}`),
+      ...pendingPrunes.filter((p) => !FULL_SHA.test(String(p.sha ?? ''))).map((p) => `branch ${p.name}`),
+    ];
+    try {
+      if (noSha.length) throw new Error(`${noSha.length} planned deletion(s) have no full 40-hex sha, so a recovery line could not restore them: ${noSha.slice(0, 5).join('; ')}${noSha.length > 5 ? '; ...' : ''}`);
+      if (!writeRecovery) throw new Error('no recovery writer was given');
+      out.recovery = writeRecovery(entries);
+      if (!out.recovery) throw new Error('the recovery writer returned no path');
+      say(`${TAG} recovery list written before any deletion: ${out.recovery} (${pendingRemovals.length} worktree(s), ${pendingPrunes.length} branch(es))`);
+    } catch (err) {
+      go = false;
+      out.refused = `${noSha.length ? 'recovery_list_incomplete' : 'recovery_list_failed'}: ${String(err.message).split('\n')[0]}`;
+      warn(`REFUSED: the recovery list could not be written and read back (${String(err.message).split('\n')[0]}); NOTHING was deleted (${pendingRemovals.length} worktree(s) and ${pendingPrunes.length} branch(es) were planned)`);
+    }
+  }
+  if (go) {
+    for (const { wt, label, why } of pendingRemovals) {
+      try {
+        git(['worktree', 'remove', wt.path]);   // never --force
+        out.removed.push(wt.path); say(`${TAG} removed ${label}: ${why}`);
+      } catch (err) {
+        warn(`could not remove ${label} (${String(err.stderr || err.message).trim().split('\n')[0]}); left in place`);
+      }
+      delete nextState[wt.path];
+    }
+    for (const p of pendingPrunes) {
+      try { git(['branch', '-D', p.name]); out.pruned.push(p.name); say(`${TAG} deleted local branch ${p.name} (was ${p.sha}): ${p.why}`); }
+      catch (err) { warn(`could not delete branch ${p.name} (${String(err.stderr || err.message).trim().split('\n')[0]})`); }
+    }
+  }
+  if (branchSummary) say(`${TAG} branches: ${go ? branchSummary : `0 pruned (REFUSED: ${pendingPrunes.length} planned), ${branchSummary.replace(/^\d+ pruned, /, '')}`}`);
   try { writeState(nextState); } catch (err) { warn(`could not write the state file (${err.message}); reports may repeat`); }
   say(`${TAG} worktrees: ${wts.length} listed, ${remove ? `${out.removed.length} removed` : `${out.wouldRemove.length} would be removed`}, ${out.reports.length} reported, ${out.kept} kept, ${out.over.length} agent(s) over the limit`);
   say(DONE_LINE);
@@ -458,6 +525,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
     ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
     readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),
     writeState: (s) => { fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(s)); },
+    writeRecovery: makeRecoveryWriter({ commonDir, nowMs: now }),
   });
   try {
     const dir = path.join(commonDir, 'worktree-sweep'); fs.mkdirSync(dir, { recursive: true });
@@ -466,6 +534,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
     log(`${TAG} log ${lp}`);
   } catch (err) { errLog(`${TAG} WARN could not write the log file (${err.message}); the output above is the record.`); }
   log(JSON.stringify({ ok: true, mode: { worktrees: o.remove ? 'live' : 'report-only', branches: o.pruneBranches ? 'live' : 'report-only' }, removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, mainHolders: res.mainHolders.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
+  if (res.refused) { errLog(`${TAG} REFUSED (${res.refused}); nothing was deleted.`); return 1; }
   return 0;
 }
 

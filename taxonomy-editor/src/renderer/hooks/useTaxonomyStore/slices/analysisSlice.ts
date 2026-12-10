@@ -8,7 +8,7 @@ import { distinctionAnalysisPrompt, nodeCritiquePrompt } from '../../../prompts/
 import type { NodeCritiqueContext } from '../../../prompts/analysis';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { api } from '@bridge';
-import { POV_META } from '@lib/electron-shared/povMeta';
+import { buildNodeCritiqueInputs, conflictMaxClusters, cleanLabelJson, assembleConflictClusters } from './analysisInputs';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 // ── Exported types ──
@@ -57,6 +57,49 @@ function saveAnalysisCache(cache: Map<string, AnalysisCacheEntry>): void {
     localStorage.setItem(ANALYSIS_CACHE_KEY, JSON.stringify(trimmed));
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to save analysis cache to localStorage', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+}
+
+// ── Conflict cluster helpers (t/1591): the async steps of runClusterConflicts ──
+
+/**
+ * The embedding cache for the conflict view: the stored one, or a fresh one computed (and stored) when it is dirty or empty.
+ * null after reporting that there is nothing to embed.
+ */
+async function embeddingCacheForConflicts(state: TaxonomyStore, set: (partial: Partial<TaxonomyStore>) => void): Promise<TaxonomyStore['embeddingCache'] | null> {
+  if (!state.embeddingDirty && state.embeddingCache.size !== 0) return state.embeddingCache;
+  const { ids, texts } = state.buildEmbeddingTexts(new Set(), new Set());
+  if (texts.length === 0) {
+    set({ conflictClusterLoading: false, conflictClusterError: 'No embeddings available' });
+    return null;
+  }
+  const { vectors } = await api.computeEmbeddings(texts, ids);
+  const cache: TaxonomyStore['embeddingCache'] = new Map();
+  for (let i = 0; i < ids.length; i++) {
+    cache.set(ids[i], vectors[i]);
+  }
+  set({ embeddingCache: cache, embeddingDirty: false });
+  return cache;
+}
+
+/** One label per multi-node cluster from the AI (an empty list without any); `Cluster N` for all of them when the answer does not parse. */
+async function requestClusterLabels(
+  multiRawClusters: string[][],
+  labelMap: Map<string, string>,
+  buildClusterLabelPrompt: (clusters: { nodeIds: string[]; labels: string[] }[]) => string,
+): Promise<string[]> {
+  const clustersForPrompt = multiRawClusters.map(ids => ({
+    nodeIds: ids,
+    labels: ids.map(id => labelMap.get(id) || id),
+  }));
+  if (clustersForPrompt.length === 0) return [];
+  const prompt = buildClusterLabelPrompt(clustersForPrompt);
+  const { text } = await api.generateText(prompt);
+  try {
+    return JSON.parse(cleanLabelJson(text));
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to parse conflict cluster labels from AI response', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+    return multiRawClusters.map((_, i) => `Cluster ${i + 1}`);
   }
 }
 
@@ -201,9 +244,6 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
   runNodeCritique: async (pov, node) => {
     const model = get().geminiModel;
     const state = get();
-    const POV_LABELS: Record<string, string> = Object.fromEntries(
-      Object.entries(POV_META).map(([k, v]) => [k, v.label]),
-    );
 
     set({
       analysisLoading: true,
@@ -222,70 +262,14 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
 
     set({ analysisStep: 2 });
 
-    const nodeId = node.id;
-    const neighborIds = new Set<string>();
-    neighborIds.add(nodeId);
-    if (node.parent_id) neighborIds.add(node.parent_id);
-    for (const childId of node.children) neighborIds.add(childId);
-    for (const sitRef of node.situation_refs) neighborIds.add(sitRef);
-
-    const relevantEdges = state.edgesFile?.edges.filter(
-      e => neighborIds.has(e.source) || neighborIds.has(e.target)
-    ) ?? [];
-    const edgesJson = relevantEdges.length > 0
-      ? JSON.stringify(relevantEdges.map(e => ({
-          source: e.source, target: e.target, type: e.type,
-          confidence: e.confidence, rationale: e.rationale,
-        })), null, 2)
-      : '(no edges involving this node)';
-
-    const situationsJson = state.situations
-      ? JSON.stringify(state.situations.nodes
-          .filter(n => (node.situation_refs ?? []).includes(n.id))
-          .map(n => ({
-            id: n.id, label: n.label, description: n.description,
-          })), null, 2)
-      : '(situations not loaded)';
-
-    const povFile = state[pov];
-    const hierarchyIds = new Set(neighborIds);
-    if (povFile) {
-      if (node.parent_id) {
-        for (const n of povFile.nodes) {
-          if (n.parent_id === node.parent_id) hierarchyIds.add(n.id);
-        }
-      }
-    }
-    const povJson = povFile
-      ? JSON.stringify(povFile.nodes
-          .filter(n => hierarchyIds.has(n.id))
-          .map(n => ({
-            id: n.id, label: n.label, category: n.category, parent_id: n.parent_id,
-          })), null, 2)
-      : '(POV file not loaded)';
-
-    const nodePolIds = new Set((node.graph_attributes?.policy_actions ?? []).map(pa => pa.policy_id).filter(Boolean));
-    for (const e of relevantEdges) {
-      if (e.source.startsWith('pol-')) nodePolIds.add(e.source);
-      if (e.target.startsWith('pol-')) nodePolIds.add(e.target);
-    }
-    const policyRegistryJson = state.policyRegistry
-      ? JSON.stringify(state.policyRegistry
-          .filter(p => nodePolIds.has(p.id) || nodePolIds.size === 0)
-          .map(p => ({
-            id: p.id, action: p.action, source_povs: p.source_povs,
-          })), null, 2)
-      : '(policy registry not loaded)';
-
-    const nodeJson = JSON.stringify(node, null, 2);
-
+    const inputs = buildNodeCritiqueInputs(state, pov, node);
     const prompt = nodeCritiquePrompt({
-      edgesJson,
-      crossCuttingJson: situationsJson,
-      povJson,
-      nodeJson,
-      povName: POV_LABELS[pov] || pov,
-      policyRegistryJson,
+      edgesJson: inputs.edgesJson,
+      crossCuttingJson: inputs.situationsJson,
+      povJson: inputs.povJson,
+      nodeJson: inputs.nodeJson,
+      povName: inputs.povName,
+      policyRegistryJson: inputs.policyRegistryJson,
     });
 
     const unsubscribe = api.onGenerateTextProgress((progress) => {
@@ -313,25 +297,13 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
     set({ conflictClusterLoading: true, conflictClusterError: null });
 
     try {
-      let cache = state.embeddingCache;
-      if (state.embeddingDirty || cache.size === 0) {
-        const { ids, texts } = state.buildEmbeddingTexts(new Set(), new Set());
-        if (texts.length === 0) {
-          set({ conflictClusterLoading: false, conflictClusterError: 'No embeddings available' });
-          return;
-        }
-        const { vectors } = await api.computeEmbeddings(texts, ids);
-        cache = new Map();
-        for (let i = 0; i < ids.length; i++) {
-          cache.set(ids[i], vectors[i]);
-        }
-        set({ embeddingCache: cache, embeddingDirty: false });
-      }
+      const cache = await embeddingCacheForConflicts(state, set);
+      if (!cache) return;
 
       const { clusterByEmbedding, buildClusterLabelPrompt } = await import('../../../utils/clustering');
 
       const nodeIds = conflicts.map(c => c.claim_id);
-      const maxClusters = Math.max(8, Math.min(15, Math.ceil(conflicts.length / 50)));
+      const maxClusters = conflictMaxClusters(conflicts.length);
       const rawClusters = clusterByEmbedding(nodeIds, cache, maxClusters, 0.45);
 
       if (rawClusters.length === 0) {
@@ -341,52 +313,9 @@ export const createAnalysisSlice: StateCreator<TaxonomyStore, [], [], AnalysisSl
 
       const labelMap = new Map(conflicts.map(c => [c.claim_id, c.claim_label]));
       const multiRawClusters = rawClusters.filter(ids => ids.length > 1);
-      const clustersForPrompt = multiRawClusters.map(ids => ({
-        nodeIds: ids,
-        labels: ids.map(id => labelMap.get(id) || id),
-      }));
+      const labels = await requestClusterLabels(multiRawClusters, labelMap, buildClusterLabelPrompt);
 
-      let labels: string[];
-      if (clustersForPrompt.length > 0) {
-        const prompt = buildClusterLabelPrompt(clustersForPrompt);
-        const { text } = await api.generateText(prompt);
-        try {
-          const cleaned = text.replace(/```json?\s*/g, '').replace(/```/g, '').trim();
-          labels = JSON.parse(cleaned);
-        } catch (err) {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'taxonomy-store', level: 'warn', message: 'Failed to parse conflict cluster labels from AI response', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-          labels = multiRawClusters.map((_, i) => `Cluster ${i + 1}`);
-        }
-      } else {
-        labels = [];
-      }
-
-      const multiClusters: { label: string; nodeIds: string[] }[] = [];
-      const singletonIds: string[] = [];
-      let multiIdx = 0;
-
-      for (const ids of rawClusters) {
-        if (ids.length > 1) {
-          multiClusters.push({
-            label: labels[multiIdx] || `Cluster ${multiIdx + 1}`,
-            nodeIds: ids,
-          });
-          multiIdx++;
-        } else {
-          singletonIds.push(...ids);
-        }
-      }
-
-      multiClusters.sort((a, b) => a.label.localeCompare(b.label));
-
-      for (const cluster of multiClusters) {
-        cluster.nodeIds.sort((a, b) => (labelMap.get(a) || '').localeCompare(labelMap.get(b) || ''));
-      }
-
-      if (singletonIds.length > 0) {
-        singletonIds.sort((a, b) => (labelMap.get(a) || '').localeCompare(labelMap.get(b) || ''));
-        multiClusters.push({ label: 'Other', nodeIds: singletonIds });
-      }
+      const multiClusters = assembleConflictClusters(rawClusters, labels, labelMap);
 
       set({ conflictClusters: multiClusters, conflictClusterLoading: false });
     } catch (err) {

@@ -13,6 +13,7 @@
 import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, param } from '../httpKit.js';
+import { sendConditionalJson } from './conditionalJson.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { getUserContentBackend } from '../storage/fileIO.js';
@@ -186,7 +187,7 @@ export function registerCommunityRoutes(r: Router, ctx: ServerCtx): void {
       const id = param(req, 'id', '/api/community/debates/:id');
       const item = await community.loadCommunityItem('debates', id);
       if (!item) { json(res, { found: false }, 200); return; }
-      json(res, item);
+      await sendConditionalJson(req, res, item); // t/1833: ETag/304, gzip, Cache-Control (public, identical for every caller)
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',

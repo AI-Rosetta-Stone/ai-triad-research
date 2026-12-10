@@ -56,10 +56,22 @@ function Test-ClaimBillingText {
     $Text -match '(?i)prepayment credits|credits? (are |is )?(depleted|exhausted)|insufficient (funds|credits?)|payment required|\bbilling\b.{0,40}(account|project)|"code":\s*402\b'
 }
 
+function Get-ClaimOutputTokenLimit {
+    # t/1797: the output-token limit of a call when the caller names none. A reply that lists or labels what the prompt carries grows with the prompt (the doc_analysis
+    # reply of a 777-claim document is far longer than 4,096 tokens), so the limit is half the estimated input tokens, never under the floor, never over the ceiling.
+    [CmdletBinding()]
+    [OutputType([int])]
+    param([Parameter(Mandatory)][ValidateRange(0, 100000000)][long]$InputChars, [int]$Floor = 4096, [int]$Ceiling = 32768)
+    Set-StrictMode -Version Latest
+    $est = [long][Math]::Ceiling($InputChars / 4.0)
+    [int][Math]::Min($Ceiling, [Math]::Max($Floor, [Math]::Ceiling($est * 0.5)))
+}
+
 function Invoke-ClaimModelCall {
     # Default model caller. Returns { Text; FinishedByLength }. $Model must be an explicit registry id (pilot arms pin one).
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Prompt, [string]$System = '', [Parameter(Mandatory)][string]$Model, [hashtable]$Schema, [int]$MaxTokens = 4096)
+    param([Parameter(Mandatory)][string]$Prompt, [string]$System = '', [Parameter(Mandatory)][string]$Model, [hashtable]$Schema, [int]$MaxTokens = 0)
+    if ($MaxTokens -le 0) { $MaxTokens = Get-ClaimOutputTokenLimit -InputChars (([string]$Prompt).Length + ([string]$System).Length) }   # t/1797: 0 = scale with the prompt (4,096 to 32,768)
     # Invoke-AIApi writes the provider's own error text to the host/warning streams and returns $null. Take those streams along with the result,
     # so a billing failure can be named as billing (t/1555: a depleted-credits halt said "check the model id"); everything is re-emitted unchanged,
     # except that the same billing text is shown once per process, not once per call.
