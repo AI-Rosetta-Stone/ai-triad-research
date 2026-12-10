@@ -84,7 +84,17 @@ describe('runTopicCritique run (t/1588)', () => {
     expect(mockApi.saveDebateSession).toHaveBeenCalledTimes(1);
     const summary = mockRecord.mock.calls.map((c) => c[0]).find((r) => String(r.message).startsWith('Topic critique:'));
     expect(summary.message).toBe('Topic critique: good (14/20)');
+    expect(summary).toMatchObject({ type: 'topic.critique', component: 'debate-store', level: 'info', debate_id: 'session-1' });
     expect(summary.data).toEqual({ structural: 8, frame: 6, rating: 'good' });
+  });
+
+  it('a critique without a frame score records frame 0 in the summary', async () => {
+    arm();
+    vi.mocked(parseTopicCritique).mockReturnValueOnce(critique({ frame_score: undefined }));
+    useDebateStore.setState({ activeDebate: makeSession() as any });
+    await run();
+    const summary = mockRecord.mock.calls.map((c) => c[0]).find((r) => String(r.message).startsWith('Topic critique:'));
+    expect(summary.data.frame).toBe(0);
   });
 
   it('a rewritten topic that differs is scored again and kept when it scores at least the original', async () => {
