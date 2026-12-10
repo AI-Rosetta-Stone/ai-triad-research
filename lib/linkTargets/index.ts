@@ -10,5 +10,6 @@ export {
   addToRegistry, addEntity, addOrganization, addVocabularyTerm, isRefusal, glossaryAddKey, debateRefOf, COINED_BY,
   type LinkPaths, type AddInput, type AddOptions, type AddResult, type AddRefusal, type AddKind, type AuditEvent,
 } from './addEntry.js';
+export { rejectedNameMatches, type RejectableEntity, type RejectedMatch } from './rejectedMatches.js';
 export { reverseAdd, type ReverseDeps, type ReverseOptions, type ReverseResult, type ReverseSelector, type InboundLink } from './reverseAdd.js';
 export { aliasBlockReason, aliasBlockRule, checkName, checkNames, NAME_REASONS, type NameRule, type NameCheck } from '../entities/nameRules.js';
