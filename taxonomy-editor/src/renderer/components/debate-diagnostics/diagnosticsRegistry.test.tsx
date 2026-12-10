@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
+import { steelmanCount } from '../shared/Steelman';
 
 const mockIsElectron = vi.fn(() => true);
 vi.mock('@bridge', () => ({
@@ -21,7 +22,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { handleTabNav } from './window/useDiagnosticsState';
 import {
-  DIAGNOSTICS_SECTIONS, HOSTED_DIAGNOSTICS_EXPOSURE, visibleDiagnosticsSections, getDiagnosticsSection,
+  DIAGNOSTICS_SECTIONS, HOSTED_DIAGNOSTICS_EXPOSURE, visibleDiagnosticsSections, getDiagnosticsSection, steelmanTotal,
   type DiagnosticsSectionId,
 } from './diagnosticsRegistry';
 
@@ -108,15 +109,25 @@ describe('diagnostics registry (t/1810)', () => {
     expect(DIAGNOSTICS_SECTIONS.filter(s => s.availability === 'desktop-only').map(s => s.id)).toEqual(['prompt-diff', 'fr-context']);
   });
 
-  it('hides every hosted section until the PI exposes a group (D-111), then only that group', () => {
-    expect(Object.values(HOSTED_DIAGNOSTICS_EXPOSURE).every(v => v === false)).toBe(true);
-    expect(visibleDiagnosticsSections(richDebate(), { hosted: true })).toEqual([]);
-    HOSTED_DIAGNOSTICS_EXPOSURE.evidence = true;
-    try {
-      expect(visibleDiagnosticsSections(richDebate(), { hosted: true }).map(v => v.def.group)).toEqual(['evidence', 'evidence', 'evidence']);
-    } finally { HOSTED_DIAGNOSTICS_EXPOSURE.evidence = false; }
+  it('exposes Debate and Evidence on hosted and no Engine section (D-111)', () => {
+    expect(HOSTED_DIAGNOSTICS_EXPOSURE).toEqual({ debate: true, evidence: true, engine: false });
+    const hosted = visibleDiagnosticsSections(richDebate(), { hosted: true });
+    expect(hosted.map(v => v.def.group)).not.toContain('engine');
+    expect(hosted.map(v => v.def.id)).toEqual(
+      visibleDiagnosticsSections(richDebate(), { hosted: false }).filter(v => v.def.group !== 'engine').map(v => v.def.id),
+    );
+    expect(hosted.map(v => v.def.id)).toEqual(expect.arrayContaining(['transcript', 'extraction', 'grounding', 'lineage']));
+  });
+
+  it('counts steelmans the same as the shared steelmanCount (the registry does not import that module)', () => {
+    const d = richDebate();
+    expect(steelmanTotal(d)).toBe(steelmanCount(d));
+    expect(steelmanTotal(bareDebate())).toBe(steelmanCount(bareDebate()));
   });
 });
+
+/** Length of the rendered text once the lazy chunk has loaded (the Suspense fallback does not count). */
+const loadedText = (c: HTMLElement): number => (/^Loading /.test(c.textContent ?? '') ? 0 : (c.textContent?.trim().length ?? 0));
 
 describe('each section renders in a plain div host', () => {
   beforeEach(() => { mockIsElectron.mockReturnValue(true); });
@@ -127,7 +138,7 @@ describe('each section renders in a plain div host', () => {
     document.body.appendChild(host);
     const bare = bareDebate();
     const { container, unmount } = render(<def.Component debate={bare} host="workspace" />, { container: host });
-    await waitFor(() => expect(container.textContent?.trim().length ?? 0).toBeGreaterThan(0));
+    await waitFor(() => expect(loadedText(container)).toBeGreaterThan(0), { timeout: 10000 });
     if (!def.visible(bare)) {
       expect(container.textContent).toBe(`No ${def.label} data recorded for this debate.`);
     }
@@ -137,14 +148,14 @@ describe('each section renders in a plain div host', () => {
 
   it.each(DIAGNOSTICS_SECTIONS.map(s => [s.id, s] as const))('%s: rich fixture mounts without throwing', async (_id, def) => {
     const { container } = render(<div><def.Component debate={richDebate()} host="workspace" /></div>);
-    await waitFor(() => expect(container.textContent?.trim().length ?? 0).toBeGreaterThan(0));
+    await waitFor(() => expect(loadedText(container)).toBeGreaterThan(0), { timeout: 10000 });
   });
 
-  it.each(['prompt-diff', 'fr-context'] as DiagnosticsSectionId[])('%s: hosted build shows a desktop-only note, not an empty body', (id) => {
+  it.each(['prompt-diff', 'fr-context'] as DiagnosticsSectionId[])('%s: hosted build shows a desktop-only note, not an empty body', async (id) => {
     mockIsElectron.mockReturnValue(false);
     const def = getDiagnosticsSection(id);
     const { container } = render(<def.Component debate={richDebate()} host="workspace" />);
-    expect(container.textContent).toContain('available in the desktop app only');
+    await waitFor(() => expect(container.textContent).toContain('available in the desktop app only'));
   });
 
   it.each(['grounding', 'argument-network'] as DiagnosticsSectionId[])('%s works on the web bridge (isElectronMode false)', async (id) => {

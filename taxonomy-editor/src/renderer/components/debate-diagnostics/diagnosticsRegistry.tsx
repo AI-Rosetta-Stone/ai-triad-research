@@ -10,17 +10,16 @@
  *
  * - `availability` is what a section NEEDS ('desktop-only' = Electron IPC).
  * - `HOSTED_DIAGNOSTICS_EXPOSURE` is what the PI lets the hosted build SHOW (per group, D-111).
+ * - Metadata (ids, labels, counts, visibility) is eager; each Component is a lazy chunk (t/1829), so
+ *   importing this module pulls in no section code.
  * - The section id is also the heading anchor in docs/debate-how-theory-and-mechanisms.md (t/1811).
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { isElectronMode } from '@bridge';
+import React from 'react';
 import type { DebateSession } from '../../types/debate';
-import { steelmanCount } from '../shared/Steelman';
-import { OverviewTabRouter } from './window/OverviewTabRouter';
-import { loadTaxNodesData } from './window/loadTaxNodes';
-import { computePerTurnUtilities } from './window/perTurnUtilities';
+import { normalizeSteelmanTarget } from '@lib/debate/steelman';
 import type { OverviewTab } from './window/types';
+import type { SectionSpec } from './diagnosticsSectionBody'; // type only: erased, no runtime import
 
 export type DiagnosticsGroup = 'debate' | 'evidence' | 'engine';
 export type DiagnosticsSectionId = OverviewTab;
@@ -31,11 +30,11 @@ export const DIAGNOSTICS_GROUP_HEADERS: Record<DiagnosticsGroup, string> = {
 };
 
 /**
- * Which groups the hosted (web) build shows. All false until the PI answers D-111; the answer
- * changes this constant, not the entries.
+ * Which groups the hosted (web) build shows. PI decision D-111: Debate and Evidence are public,
+ * Engine is desktop-only. The decision changes this constant, not the entries.
  */
 export const HOSTED_DIAGNOSTICS_EXPOSURE: Record<DiagnosticsGroup, boolean> = {
-  debate: false, evidence: false, engine: false,
+  debate: true, evidence: true, engine: false,
 };
 
 export interface DiagnosticsSectionHostProps {
@@ -70,95 +69,29 @@ const hasGaps = (d: DebateSession): boolean => !!(d.taxonomy_gap_analysis
   || (d.cross_cutting_proposals && d.cross_cutting_proposals.length > 0));
 const stmtCount = (d: DebateSession): number => d.transcript.filter(e => e.type === 'statement' || e.type === 'opening').length;
 const groundedTurns = (d: DebateSession): number => d.transcript.reduce((n, e) => n + (e.taxonomy_refs?.length ? 1 : 0), 0);
+/** Same rule as shared/Steelman.tsx steelmanCount, without importing that module (it carries SteelmansPanel); a test pins them equal. */
+export const steelmanTotal = (d: DebateSession): number =>
+  (d.argument_network?.nodes ?? []).filter(n => normalizeSteelmanTarget(n.steelman_of, '').target).length;
 const lineageLen = (d: DebateSession): number => d.topic.critique?.lineage_frame?.length ?? 0;
 
 // ---------------------------------------------------------------------------
-// Section body: the one Component every entry uses (the id picks the section)
+// Section Component: one lazy chunk behind every entry (the spec picks the section)
 // ---------------------------------------------------------------------------
 
 type Spec = Omit<DiagnosticsSectionDef, 'Component' | 'availability'> & { availability?: DiagnosticsSectionDef['availability'] };
 
-const NOOP = () => { /* workspace host has no tab switching or selection pane */ };
+/** One lazy chunk, shared by every section (the router is one module), fetched on first mount. */
+const loadBody = () => import('./diagnosticsSectionBody');
 
-function DesktopOnlyNote({ label }: { label: string }) {
-  return <p className="ovr-italic-muted">{label} is available in the desktop app only.</p>;
-}
-
-function NoDataNote({ label }: { label: string }) {
-  return <p className="ovr-italic-muted">No {label} data recorded for this debate.</p>;
-}
-
-function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, onSelectEntry }: DiagnosticsSectionHostProps & { spec: Spec }) {
-  const id = def.id;
-  const [debate, setDebate] = useState(debateProp);
-  useEffect(() => { setDebate(debateProp); }, [debateProp]);
-  const [nodeLabels, setNodeLabels] = useState<Map<string, string>>(new Map());
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
-  const [anFilterNodeId, setAnFilterNodeId] = useState('');
-  const [anFilterMode, setAnFilterMode] = useState<'all' | 'unattributed' | 'novel' | 'anchored'>('all');
-  const [speakerFilter, setSpeakerFilter] = useState<string | null>(null);
-  const [selectedEntry, setSelected] = useState<string | null>(null);
-
-  useEffect(() => {
-    const signal = { cancelled: false };
-    void loadTaxNodesData(signal).then(r => { if (r && !signal.cancelled) setNodeLabels(r.labels); });
-    return () => { signal.cancelled = true; };
-  }, []);
-
-  const handleUpdateSubScore = useCallback((nodeId: string, key: string, value: number) => {
-    setDebate(prev => {
-      if (!prev.argument_network) return prev;
-      const nodes = prev.argument_network.nodes.map(n => {
-        if (n.id !== nodeId || !n.bdi_sub_scores) return n;
-        const updated = { ...n.bdi_sub_scores, [key]: value };
-        const vals = Object.values(updated).filter((v): v is number => v != null);
-        const avg = vals.length > 0 ? vals.reduce((a, b) => a + b, 0) / vals.length : n.base_strength;
-        return { ...n, bdi_sub_scores: updated, base_strength: avg };
-      });
-      return { ...prev, argument_network: { ...prev.argument_network, nodes } };
-    });
-  }, []);
-  const setSelectedEntry = useCallback((entryId: string | null) => {
-    setSelected(entryId);
-    if (entryId && onSelectEntry) onSelectEntry(entryId);
-  }, [onSelectEntry]);
-
-  const an = debate.argument_network;
-  const perTurnUtilities = useMemo(() => computePerTurnUtilities(debate, an), [debate, an]);
-
-  if (def.availability === 'desktop-only' && !isElectronMode()) return <DesktopOnlyNote label={def.label} />;
-  if (!def.visible(debate)) return <NoDataNote label={def.label} />;
-
-  return (
-    <div className="diag-section-host" data-diagnostics-section={id} data-host={host}>
-      <OverviewTabRouter
-        debate={debate}
-        an={an}
-        commitments={debate.commitments}
-        effectiveOverviewTab={id}
-        selectedEntry={selectedEntry}
-        setSelectedEntry={setSelectedEntry}
-        setOverviewTab={NOOP}
-        setLocalOverride={NOOP}
-        focusedNodeId={focusedNodeId}
-        setFocusedNodeId={setFocusedNodeId}
-        anFilterMode={anFilterMode}
-        anFilterNodeId={anFilterNodeId}
-        setAnFilterMode={setAnFilterMode}
-        setAnFilterNodeId={setAnFilterNodeId}
-        handleUpdateSubScore={handleUpdateSubScore}
-        transcriptSpeakerFilter={speakerFilter}
-        setTranscriptSpeakerFilter={setSpeakerFilter}
-        perTurnUtilities={perTurnUtilities}
-        nodeLabels={nodeLabels}
-        searchQuery=""
-      />
-    </div>
+function bodyFor(spec: SectionSpec): React.ComponentType<DiagnosticsSectionHostProps> {
+  const Lazy = React.lazy(async () => {
+    const { DiagnosticsSectionBody } = await loadBody();
+    const Bound = (props: DiagnosticsSectionHostProps) => <DiagnosticsSectionBody {...props} spec={spec} />;
+    return { default: Bound };
+  });
+  const Body = (props: DiagnosticsSectionHostProps) => (
+    <React.Suspense fallback={<p className="ovr-italic-muted">Loading {spec.label}…</p>}><Lazy {...props} /></React.Suspense>
   );
-}
-
-function bodyFor(spec: Spec): React.ComponentType<DiagnosticsSectionHostProps> {
-  const Body = (props: DiagnosticsSectionHostProps) => <DiagnosticsSectionBody {...props} spec={spec} />;
   Body.displayName = `DiagnosticsSection(${spec.id})`;
   return Body;
 }
@@ -169,7 +102,7 @@ const SPECS: readonly Spec[] = [
   { id: 'argument-network', group: 'debate', label: 'Arg Net', visible: hasAn },
   { id: 'arg-strength', group: 'debate', label: 'Arg Strength', visible: hasAn },
   { id: 'commitments', group: 'debate', label: 'Commitments', visible: hasCommitments },
-  { id: 'steelmans', group: 'debate', label: 'Steelmans', count: steelmanCount, visible: d => steelmanCount(d) > 0 },
+  { id: 'steelmans', group: 'debate', label: 'Steelmans', count: steelmanTotal, visible: d => steelmanTotal(d) > 0 },
   { id: 'transcript', group: 'debate', label: 'Transcript', count: d => `${stmtCount(d)} stmts / ${d.transcript.length} total`, visible: () => true },
   { id: 'convergence', group: 'debate', label: 'Convergence', count: d => d.convergence_signals?.length ?? 0, visible: d => !!(d.convergence_signals && d.convergence_signals.length > 0) },
   { id: 'gaps', group: 'debate', label: 'Gaps', visible: hasGaps },
@@ -186,11 +119,10 @@ const SPECS: readonly Spec[] = [
   { id: 'fr-context', group: 'engine', label: 'Flight Recorder', visible: () => true, availability: 'desktop-only' },
 ];
 
-export const DIAGNOSTICS_SECTIONS: readonly DiagnosticsSectionDef[] = SPECS.map(s => ({
-  availability: 'all' as const,
-  ...s,
-  Component: bodyFor(s),
-}));
+export const DIAGNOSTICS_SECTIONS: readonly DiagnosticsSectionDef[] = SPECS.map(s => {
+  const full = { availability: 'all' as const, ...s };
+  return { ...full, Component: bodyFor(full) };
+});
 
 const SECTION_BY_ID = Object.fromEntries(DIAGNOSTICS_SECTIONS.map(s => [s.id, s])) as Record<DiagnosticsSectionId, DiagnosticsSectionDef>;
 
