@@ -439,3 +439,64 @@ Describe 'Invoke-BDIWeightAssignment -Field / -AsOf: an append-only, reproducibl
         ($node | ConvertTo-Json -Depth 6 -Compress) | Should -Match '"confidence_history":\[' -Because 'a one-entry history stays an array in the saved JSON (t/1348)'
     }
 }
+
+Describe 'Invoke-BDIWeightAssignment -Field: counts, dry run, legacy path (t/1719, Quality p/43#546)' -Tag 'taxonomy' {
+    BeforeEach {
+        $script:TaxDir = Join-Path $TestDrive "bdi-count-$(New-Guid)"
+        New-BdiFixture -Dir $script:TaxDir
+        Mock -ModuleName AITriad Get-TaxonomyDir { $script:TaxDir }
+        $script:AsOf = [datetime]::new(2026, 3, 4)
+        function script:Load([string]$Pov) { Get-Content -Raw -LiteralPath (Join-Path $script:TaxDir "$Pov.json") | ConvertFrom-Json }
+        function script:Node($Data, [string]$Id) { @($Data.nodes | Where-Object { $_.id -eq $Id })[0] }
+        function script:Summary($Extra) { (Invoke-BDIWeightAssignment -POV skeptic -AsOf $script:AsOf @Extra 6>&1 3>$null 2>$null | Out-String) }
+    }
+
+    It 'the summary counts the nodes that CHANGED: all 9 beliefs on a first run, then only the 2 whose stored value differs, with the new-entry delta 0 for a node with no old value' {
+        $first = Summary @{ Field = 'Confidence' }
+        $first | Should -Match 'Belief nodes:\s+9 confidence scores'
+        $d = Load 'skeptic'
+        (Node $d 'skp-beliefs-001').confidence_history[0].delta | Should -Be 0 -Because 'a node with no old value has no delta'
+        (Node $d 'skp-beliefs-001').change_history[0].fields | Should -Be @('confidence', 'confidence_history') -Because 'both fields are listed'
+        foreach ($id in 'skp-beliefs-002', 'skp-beliefs-006') { (Node $d $id).confidence = 0.01 }
+        $d | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $script:TaxDir 'skeptic.json') -Encoding UTF8
+        $second = Summary @{ Field = 'Confidence' }
+        $second | Should -Match 'Belief nodes:\s+2 confidence scores'
+    }
+
+    It '-DryRun with -Field leaves the nodes untouched and still reports what would change, without the -AsOf warning' {
+        $before = (Load 'skeptic') | ConvertTo-Json -Depth 20 -Compress
+        $w = $null
+        $out = (Invoke-BDIWeightAssignment -POV skeptic -Field Confidence -DryRun -WarningVariable w -WarningAction SilentlyContinue 6>&1 | Out-String)
+        $out | Should -Match 'Belief nodes:\s+9 confidence scores' -Because 'a dry run counts the nodes that would change'
+        @($w | Where-Object { $_.Message -like '*-AsOf was not given*' }).Count | Should -Be 0 -Because 'a dry run writes no history, so the reproducibility warning is not needed'
+        ((Load 'skeptic') | ConvertTo-Json -Depth 20 -Compress) | Should -Be $before
+        # the node-level seam: a dry run in append mode leaves the node object itself untouched
+        $node = [pscustomobject]@{ id = 'x-beliefs-001'; category = 'Beliefs'; confidence = 0.2 }
+        $kind = & (Get-Module AITriad) {
+            param($n)
+            $ctx = @{ SourceDocCounts = @{}; Supports = @{}; Attacks = @{}; BoundarySet = [System.Collections.Generic.HashSet[string]]::new() }
+            Invoke-BdiNodeWeight -Node $n -Context $ctx -Today '2026-03-04' -DryRun -FieldFilter @('confidence') -Append -At '2026-03-04T00:00:00'
+        } $node
+        $kind | Should -Be 'Beliefs'
+        $node.confidence | Should -Be 0.2
+        $node.PSObject.Properties['confidence_history'] | Should -BeNullOrEmpty
+        $node.PSObject.Properties['change_history'] | Should -BeNullOrEmpty
+    }
+
+    It 'without -Field the legacy path runs: every field of every node is reassigned and the history is REWRITTEN (one entry), counts are all nodes' {
+        $null = Summary @{ Field = 'Confidence' }
+        $d = Load 'skeptic'
+        (Node $d 'skp-beliefs-002').confidence = 0.01
+        (Node $d 'skp-beliefs-002').confidence_history = @([pscustomobject]@{ date = '2020-01-01'; value = 0.5; delta = 0; reason = 'old one' }, [pscustomobject]@{ date = '2020-02-01'; value = 0.01; delta = -0.49; reason = 'old two' })
+        $d | ConvertTo-Json -Depth 20 | Set-Content (Join-Path $script:TaxDir 'skeptic.json') -Encoding UTF8
+        $legacy = Summary @{}
+        $legacy | Should -Match 'Belief nodes:\s+9 confidence scores'
+        $legacy | Should -Match 'Desire nodes:\s+4 priorities'
+        $legacy | Should -Match 'Intention nodes:\s+4 operationality scores'
+        $a = Load 'skeptic'
+        @((Node $a 'skp-beliefs-002').confidence_history).Count | Should -Be 1 -Because 'the legacy path rewrites the history'
+        (Node $a 'skp-beliefs-002').confidence_history[0].reason | Should -Be 'Initial multi-signal assignment'
+        (Node $a 'skp-desires-004').priority | Should -Not -BeNullOrEmpty
+        (Node $a 'skp-intentions-001').operationality | Should -Not -BeNullOrEmpty
+    }
+}
