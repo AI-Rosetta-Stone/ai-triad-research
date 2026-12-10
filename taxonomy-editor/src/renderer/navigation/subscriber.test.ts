@@ -334,4 +334,49 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
     history.back();
     expect(history.current()?.path).toBe('/chat/c-1?community=1&view=brief');
   });
+
+  describe('a deep link opened with ?view= (t/1765, TL review of #6527)', () => {
+    const openAt = (url: string) => window.history.replaceState(null, '', url);
+    afterEach(() => openAt('/'));
+
+    const boot = (url: string) => {
+      openAt(url);
+      history = new MemoryHistory();
+      installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    };
+    /** What the route's restore does for a deep link: the item arrives later, and its place is the expected one. */
+    const arrive = (id: string, community: boolean) => {
+      setRestoringFlag(true);
+      taxonomy.state = { ...taxonomy.state, activeTab: 'chat' } as unknown as TaxonomyStore;
+      setRestoringFlag(false);
+      expectReplace(`chat:${id}`);
+      chat.state = (community
+        ? { ...chat.state, activeCommunityChat: { id, title: 'A chat' } }
+        : { ...chat.state, activeChat: { id, topic: 'A chat' } }) as unknown as ChatState;
+      chat.notify();
+    };
+
+    it('plain: the boot write and the expected replace keep ?view=transcript', () => {
+      boot('/chat/c-1?view=transcript');
+      arrive('c-1', false);
+      expect(history.current()?.path).toBe('/chat/c-1?view=transcript');
+      expect(history.entries()).toHaveLength(1); // a replace, not a Back step
+    });
+
+    it('community: ?community=1 is its own query and ?view= rides beside it', () => {
+      boot('/chat/c-1?community=1&view=transcript');
+      arrive('c-1', true);
+      expect(history.current()?.path).toBe('/chat/c-1?community=1&view=transcript');
+      expect(history.entries()).toHaveLength(1);
+    });
+
+    it('a link with no view, and a link to another place, gain none', () => {
+      boot('/chat/c-1');
+      arrive('c-1', false);
+      expect(history.current()?.path).toBe('/chat/c-1');
+      boot('/chat/c-9?view=transcript');
+      arrive('c-1', false);
+      expect(history.current()?.path).toBe('/chat/c-1');
+    });
+  });
 });

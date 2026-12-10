@@ -107,6 +107,30 @@ function samePath(place: PlaceInfo, entry: HistoryEntry): boolean {
 }
 
 /**
+ * `path` with the `view` query of `source` added, when `source` names the same place (same path before the `?`) and `path` names no view of its own.
+ * A pasted or reloaded deep link (`/debate/x?view=transcript`) reaches the subscriber as the browser's URL while the stores still show the library;
+ * the boot write and the 'expected' replace that follow would otherwise write the place's own path and drop the view (t/1765, TL review of #6527).
+ */
+function carryView(path: string, source: string | null): string {
+  if (!source) return path;
+  const [base, query = ''] = path.split('?');
+  const [sourceBase, sourceQuery = ''] = source.split('?');
+  if (base !== sourceBase) return path;
+  const view = new URLSearchParams(sourceQuery).get('view');
+  const params = new URLSearchParams(query);
+  if (view === null || params.has('view')) return path;
+  params.set('view', view);
+  return `${base}?${params.toString()}`;
+}
+
+/** The URL the page was opened at (web), for carryView; '' where there is no address bar worth reading. */
+function openedAt(navHistory: NavHistory): string {
+  const entry = navHistory.current();
+  if (entry) return entry.path;
+  return typeof window === 'undefined' ? '' : window.location.pathname + window.location.search;
+}
+
+/**
  * Install the two-way sync between app state and the history stack.
  *
  * - **State → history:** a new place pushes; the same place with a new path or label replaces
@@ -144,8 +168,10 @@ export function installNavSubscriber(
   };
 
   const initialPlace = placeOf(readAppState(stores));
+  // The deep link the page was opened at: its ?view= is carried onto the first write that names its place, then forgotten.
+  let deepLink: string | null = openedAt(navHistory) || null;
   recordNav('nav.install', { placeKey: initialPlace.placeKey, path: initialPlace.path, expectedPlaceKey });
-  write('replace', { path: initialPlace.path, placeKey: initialPlace.placeKey, label: initialPlace.label }, 'boot');
+  write('replace', { path: carryView(initialPlace.path, deepLink), placeKey: initialPlace.placeKey, label: initialPlace.label }, 'boot');
   clearExpectedIfReached();
 
   resyncHook = () => {
@@ -179,11 +205,12 @@ export function installNavSubscriber(
     if (newPlace.placeKey !== currentEntry.placeKey) {
       if (newPlace.placeKey === expectedPlaceKey) {
         expectedPlaceKey = null;
-        write('replace', entry, 'expected');
+        write('replace', { ...entry, path: carryView(entry.path, deepLink) }, 'expected');
       } else {
         expectedPlaceKey = null;
         write('push', entry, 'user');
       }
+      deepLink = null; // whichever write this was, the opening URL has had its turn
       return;
     }
     if (newPlace.placeKey === expectedPlaceKey) expectedPlaceKey = null;

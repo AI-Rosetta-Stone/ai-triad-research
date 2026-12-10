@@ -77,6 +77,16 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
     expect(screen.queryByRole('button', { name: 'Brief' })).toBeNull();
   });
 
+  it('a folded crumb whose key changes keeps the fold: it is not measured as 0 and the plan does not go FULL (TL review of #6527)', () => {
+    barWidth = 300;
+    NATURAL.Direct = 152;
+    const { rerender } = renderBar();
+    expect(shown()).toEqual(['Debate', 'A long debate title about open weights', '…', 'Round 2']);
+    rerender(<LocationBar crumbs={crumbs().map(c => (c.key === 'group' ? { ...c, key: 'group2', text: 'Direct' } : c))} subStart={2} tool="debate" onUp={vi.fn()} />);
+    expect(shown()).toEqual(['Debate', 'A long debate title about open weights', '…', 'Round 2']);
+    delete NATURAL.Direct;
+  });
+
   it('widening again unfolds them', () => {
     barWidth = 300;
     renderBar();

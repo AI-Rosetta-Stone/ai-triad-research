@@ -9,6 +9,7 @@
 // planBreadcrumb is a pure function of measured widths (px, each including its separator) so it unit-tests with injected numbers; useBreadcrumbFit
 // measures the real DOM and feeds it.
 
+import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 
 export interface FitInput {
@@ -80,6 +81,8 @@ const CH_PER_EM = 0.55; // an average character; the real `ch` needs a font prob
 export function useBreadcrumbFit(navRef: RefObject<HTMLElement | null>, crumbKeys: string[], subStart: number): FitPlan {
   const [plan, setPlan] = useState<FitPlan>(FULL);
   const cache = useRef(new Map<string, number>());
+  const warnedFor = useRef('');
+  const slotCache = useRef(new Map<number, number>()); // last width seen at a crumb position: stands in for a folded crumb whose key just changed
   const signature = crumbKeys.join('\u0002');
 
   useLayoutEffect(() => {
@@ -92,9 +95,24 @@ export function useBreadcrumbFit(navRef: RefObject<HTMLElement | null>, crumbKey
         const content = li.classList.contains('nav-locbar-current') ? li : (li.firstElementChild as HTMLElement | null);
         const sep = li.querySelector<HTMLElement>('.nav-locbar-separator');
         const sepW = sep ? sep.getBoundingClientRect().width + 8 : 0;
-        cache.current.set(li.dataset.crumb!, (content ? content.scrollWidth : li.scrollWidth) + sepW);
+        const width = (content ? content.scrollWidth : li.scrollWidth) + sepW;
+        cache.current.set(li.dataset.crumb!, width);
+        const slot = crumbKeys.indexOf(li.dataset.crumb!);
+        if (slot >= 0) slotCache.current.set(slot, width);
       }
-      const widths = crumbKeys.map(k => cache.current.get(k) ?? 0);
+      // A crumb folded into the `…` menu is not in the DOM. When its key changes (the scroll-spy moves Round 2 -> Round 3) it has no measurement of its own:
+      // use the width last seen at its position rather than 0, which would read as 'fits' and leave the bar clipped (TL review of #6527).
+      let estimated = false;
+      const widths = crumbKeys.map((k, i) => {
+        const own = cache.current.get(k);
+        if (own !== undefined) return own;
+        estimated = true;
+        return slotCache.current.get(i) ?? 0;
+      });
+      if (estimated && widths.every(w => w > 0) && warnedFor.current !== signature) {
+        warnedFor.current = signature; // once per trail, not on every resize
+        getGlobalRecorder()?.record({ type: 'system.error', component: 'breadcrumbFit', level: 'warn', message: 'breadcrumb fit: a folded crumb had no measurement; used the width last seen at its position' });
+      }
       const icon = nav.querySelector<HTMLElement>('.nav-locbar-tool-icon');
       const available = nav.clientWidth - (icon ? icon.getBoundingClientRect().width + 6 : 0);
       const fontPx = parseFloat(getComputedStyle(nav).fontSize) || 12.8;
