@@ -4,6 +4,9 @@
 // t/1767 (t/1765 B): sub-crumbs. A pane extends the breadcrumb after the place's own crumbs (Debate > title > Brief > Cross examination > Round 2) with
 // useSubCrumbs(). LocationBarHost appends them; they are cleared when the pane unmounts or the place changes. Tiny external store, no React context,
 // so a pane anywhere under the shell can set them without threading props through the bar.
+//
+// SINGLE GLOBAL SLOT: there is one set of sub-crumbs for the whole app. A second caller replaces the first (last write wins), and the slot is cleared
+// when its owner unmounts or the place changes. Do not call useSubCrumbs from two panes that can be mounted at once.
 
 import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import type { Crumb } from './types';

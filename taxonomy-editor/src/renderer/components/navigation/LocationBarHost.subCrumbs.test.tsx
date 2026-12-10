@@ -61,6 +61,11 @@ function Pane({ crumbs }: { crumbs: SubCrumb[] | null }) {
   useSubCrumbs(crumbs);
   return null;
 }
+/** A second pane that can be mounted alongside the first. */
+function Other({ crumbs }: { crumbs: SubCrumb[] | null }) {
+  useSubCrumbs(crumbs);
+  return null;
+}
 const crumbTexts = () => within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('listitem').map(li => li.textContent);
 
 beforeEach(() => {
@@ -113,6 +118,48 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
     rerender(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     expect(screen.queryByText('Round 2')).toBeNull();
     expect(crumbTexts()).toEqual(['Chat', 'Second chat']);
+  });
+
+  it('place isolation: crumbs set on place A never show on place B, and returning to A does not resurrect them', () => {
+    const tree = () => <><LocationBarHost /><Pane key="a" crumbs={SUB} /></>; // the same pane, the same crumbs, never re-set (a fresh element so the bar re-renders)
+    const { rerender } = render(tree());
+    expect(screen.getByText('Round 2')).toBeInTheDocument();
+    historyAt([HOME, CHAT1, CHAT2], 2);
+    openChat('c2', 'Second chat');
+    rerender(tree());
+    expect(crumbTexts()).toEqual(['Chat', 'Second chat']); // not shown on B
+    historyAt([HOME, CHAT1, CHAT2], 1);
+    openChat('c1', 'First chat');
+    rerender(tree());
+    expect(crumbTexts()).toEqual(['Chat', 'First chat']); // cleared on the way out: not resurrected on the way back
+  });
+
+  it('owner isolation: a second pane replaces the first; the first unmounting or setting null leaves the second pane crumbs', () => {
+    const OTHER: SubCrumb[] = [{ key: 'view', text: 'Report' }, { key: 'section', text: 'Disputes' }];
+    const { rerender } = render(<><LocationBarHost /><Pane key="a" crumbs={SUB} /></>);
+    rerender(<><LocationBarHost /><Pane key="a" crumbs={SUB} /><Other key="b" crumbs={OTHER} /></>); // b mounts later: last write wins
+    expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Report', 'Disputes']);
+    rerender(<><LocationBarHost /><Pane key="a" crumbs={null} /><Other key="b" crumbs={OTHER} /></>); // a sets null: not b's slot to clear
+    expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Report', 'Disputes']);
+    rerender(<><LocationBarHost /><Other key="b" crumbs={OTHER} /></>); // a unmounts: same
+    expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Report', 'Disputes']);
+    rerender(<><LocationBarHost /></>); // b unmounts: now it is gone
+    expect(crumbTexts()).toEqual(['Chat', 'First chat']);
+  });
+
+  it('a changed crumb text under the same key updates the bar', () => {
+    const { rerender } = render(<><LocationBarHost /><Pane crumbs={[{ key: 'section', text: 'Round 2' }]} /></>);
+    rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'section', text: 'Round 3' }]} /></>);
+    expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Round 3']);
+  });
+
+  it('gaining or losing an onSelect under the same key and text switches the crumb between text and button', async () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief' }, { key: 'section', text: 'Round 2' }]} /></>);
+    expect(screen.queryByRole('button', { name: 'Brief' })).toBeNull();
+    rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect }, { key: 'section', text: 'Round 2' }]} /></>);
+    await userEvent.click(screen.getByRole('button', { name: 'Brief' }));
+    expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
   it('a sub-crumb with onSelect is a button that calls onSelect and adds no history; the last one is plain text', async () => {
