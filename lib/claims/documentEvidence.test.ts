@@ -68,8 +68,28 @@ describe('getDocumentEvidence: a v2 document (t/1424)', () => {
     expect(r.fallback).toBeUndefined();
     const first = r.items[0];
     expect(first).toMatchObject({ id: 'doc-a@0-17#0', kind: 'claim', text: 'Alpha beta gamma.', status: 'accepted', attribution: 'document', type: 'empirical', speechAct: 'assertion' });
-    expect(first.spans).toEqual([{ segmentId: 's1', start: 0, end: 17, text: 'Alpha beta gamma.', textSha256: 'h1' }]);
+    expect(first.spans).toEqual([{ segmentId: 's1', start: 0, end: 17, text: 'Alpha beta gamma.', textSha256: 'h1', displayEnd: 17, displayText: 'Alpha beta gamma.' }]); // already at a terminal: display = stored
     expect(first.legacyPassage).toBeUndefined();
+  });
+
+  it('adds a display span for a stored span that ends mid-sentence, and leaves the stored span exactly as it was (t/1778)', async () => {
+    const canon = ['Intro line.', '', 'The committee considered the proposal and voted to adopt it. Then it adjourned.', '', '- compute thresholds', '- evaluations', '', 'Next paragraph here.'].join('\n');
+    const mid = canon.indexOf('The committee');
+    const midEnd = mid + 'The committee considered'.length;
+    const listStart = canon.indexOf('- compute');
+    const listEnd = listStart + '- compute thresholds'.length;
+    const claims = [
+      { claim_id: 'd@a#0', proposition: 'p1', status: 'accepted', evidence: [{ segment_id: 's1', start: mid, end: midEnd, text_sha256: 'h' }] },
+      { claim_id: 'd@b#0', proposition: 'p2', status: 'accepted', evidence: [{ segment_id: 's2', start: listStart, end: listEnd, text_sha256: 'h' }] },
+    ];
+    const r = await getDocumentEvidence('doc-a', memReader(v2Files('doc-a', { canon, claims })), { warn: vi.fn() });
+    const [a, b] = r.items.map((i) => i.spans[0]);
+    expect(a).toMatchObject({ start: mid, end: midEnd, text: 'The committee considered' }); // stored, unchanged
+    expect(a.displayEnd).toBe(canon.indexOf('adopt it.') + 'adopt it.'.length);
+    expect(a.displayText).toBe('The committee considered the proposal and voted to adopt it.');
+    expect(b).toMatchObject({ start: listStart, end: listEnd, text: '- compute thresholds' });
+    expect(b.displayText).toBe('- compute thresholds\n- evaluations'); // the paragraph break, not the next paragraph
+    for (const sp of [a, b]) expect(sp.displayText).toBe(canon.substring(sp.start, sp.displayEnd as number));
   });
 
   it('serves an unjudged claim from an audited document, never a rejected one, unless includeRejected', async () => {

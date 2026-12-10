@@ -35,6 +35,13 @@ export interface EvidenceSpan {
   text: string;
   /** From claims.jsonl evidence[].text_sha256. For a truncated span this is the hash of the FULL passage, not of `text`. */
   textSha256: string;
+  /** DISPLAY end (t/1778, TL ruling t/1598#4): `end` extended at read time to the next sentence terminal in canonical.txt, never past the
+   *  next paragraph break, because a stored span can end mid-sentence. Always >= `end`; equal to `end` when the span already ends at a
+   *  terminal. `start`, `end` and `text` stay exactly as stored. Set by the read layer on every v2 span; absent on a span from an older
+   *  producer (use `end`). Offsets are UTF-16, like the stored ones. */
+  displayEnd?: number;
+  /** canonical.txt.substring(start, displayEnd): what a screen shows. Present with `displayEnd`. The server caps it like `text`. */
+  displayText?: string;
   /** Set only by the server, for an anonymous hosted caller: `text` was cut to a length cap (Security's review, t/1427), so a
    *  screen can say the passage is shortened. Absent means the text is whole. The read layer itself never sets it. */
   truncated?: boolean;

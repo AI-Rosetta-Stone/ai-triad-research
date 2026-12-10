@@ -36,6 +36,22 @@ describe('capAnonymousEvidence', () => {
     expect(r.textsCut).toBe(1);
   });
 
+  it('displayText is capped like text, and a span whose text fits but whose displayText does not is still marked truncated (t/1778)', () => {
+    const withDisplay = (len: number, displayLen: number): EvidenceSpan => ({ ...span(1, len), displayEnd: 1 + displayLen, displayText: 'y'.repeat(displayLen) });
+    const r = capAnonymousEvidence(evidence([item(1, { spans: [withDisplay(50, 300), withDisplay(50, 301), withDisplay(301, 400)] })]));
+    const [fits, displayOver, bothOver] = r.evidence.items[0].spans;
+    expect(fits.displayText).toHaveLength(300);
+    expect(fits.truncated).toBeUndefined();
+    expect(displayOver.text).toHaveLength(50); // the stored text was short enough
+    expect(displayOver.displayText).toHaveLength(300);
+    expect(displayOver.truncated).toBe(true);
+    expect(displayOver.displayEnd).toBe(302); // the numbers are not changed, only the text is cut
+    expect(bothOver.text).toHaveLength(300);
+    expect(bothOver.displayText).toHaveLength(300);
+    expect(bothOver.truncated).toBe(true);
+    expect(r.textsCut).toBe(3); // 1 + 2
+  });
+
   it('an item keeps at most 4 spans', () => {
     expect(ANON_MAX_SPANS_PER_ITEM).toBe(4);
     const r = capAnonymousEvidence(evidence([item(1, { spans: [1, 2, 3, 4, 5, 6].map((n) => span(n)) })]));

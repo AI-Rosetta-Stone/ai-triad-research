@@ -20,6 +20,7 @@
 
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../debate/errors.js';
+import { displayEndOf } from './displaySpan.js';
 import type {
   Attribution,
   DocumentEvidence,
@@ -193,7 +194,12 @@ function checkCanonical(reader: EvidenceReader, docId: string, runId: string, m:
 function claimItem(c: ClaimRecord, canonical: string, links: readonly StanceRow[], stanceShipped: boolean): EvidenceItem {
   const spans: EvidenceSpan[] = (c.evidence ?? [])
     .filter((e) => e.start !== null && e.end !== null)
-    .map((e) => ({ segmentId: e.segment_id, start: e.start as number, end: e.end as number, text: canonical.substring(e.start as number, e.end as number), textSha256: e.text_sha256 }));
+    .map((e): EvidenceSpan => {
+      const start = e.start as number;
+      const end = e.end as number;
+      const displayEnd = displayEndOf(canonical, start, end); // t/1778: read-time only, the stored start/end/text are untouched
+      return { segmentId: e.segment_id, start, end, text: canonical.substring(start, end), textSha256: e.text_sha256, displayEnd, displayText: canonical.substring(start, displayEnd) };
+    });
   const [best, ...others] = nodeLinksFor(links, stanceShipped);
   const item: EvidenceItem = { id: c.claim_id, kind: 'claim', text: c.proposition, status: c.status as EvidenceStatus, spans, nodeLink: best ?? null, otherNodeLinks: others };
   if (c.attribution) item.attribution = c.attribution;
