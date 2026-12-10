@@ -21,6 +21,7 @@ import { callerTierIdentity } from '../security/accessControl.js';
 import { getCurrentUser } from '../security/userContext.js';
 import { isAnonDebatesEnabled } from '../featureFlags.js';
 import { log } from '../logger.js';
+import { warnModelSubstitution } from '../ai/modelSubstitution.js';
 
 export type ResolvedTier = ReturnType<typeof proxyTiers.resolveTier>;
 
@@ -57,6 +58,8 @@ export function resolveGenerationContext(req: http.IncomingMessage, model: strin
     ? (principalName ? `free:user:${principalName}` : `free:${limiterKeyIp(req)}`)
     : (principalName || '_anonymous');
   const effectiveModel = isFree ? (tier.pinnedModel ?? model) : model;
+  // t/1769: the free tier's pin is the policy that replaces the requested model; say so (the served model is unchanged).
+  if (isFree) warnModelSubstitution(model, effectiveModel, 'free-tier-pinned-model', tier.level);
   // t/4196 Stage 1 (AC3): null, not the real registry — this module is mocked (partial factory,
   // no getModelRegistry) across many route-level test suites; wiring the real registry through
   // here has a blast radius disproportionate to a routing decision that's already prefix-correct
