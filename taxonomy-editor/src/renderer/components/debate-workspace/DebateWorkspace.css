@@ -114,10 +114,9 @@
     align-self: center;
   }
 }
-/* Running text keeps a readable measure inside the wide cards; cards, chips and grids use the full column. */
+/* Statement text keeps a readable measure inside the wide cards; cards, chips and grids use the full column. The Synthesis cards fill the card: the 880px column is their measure (t/1854; `ch` shrinks with the font, so a 72ch cap left the 14px lines narrower still). */
 .debate-scroll-content .debate-statement-body p,
-.debate-scroll-content .debate-statement-content p,
-.debate-scroll-content .syn-panel p {
+.debate-scroll-content .debate-statement-content p {
   max-width: 72ch;
 }
 

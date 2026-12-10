@@ -11,6 +11,8 @@ import { AI_POVERS, normalizeDebateOrigin } from '@lib/debate/types';
 import { TheoryLink } from '../shared/TheoryLink';
 import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
 import { PerspectiveChip } from './PerspectiveCard';
+import { generatedHeading, sourceLink, type TopicTitleFields } from './debateHeading';
+import { SourceLink } from './SourceLink';
 import './DebateHeader.css';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
@@ -104,6 +106,50 @@ export function notClosedChip(phase: string): string | null {
   return phase === 'cancelled' ? 'Cancelled' : 'In progress';
 }
 
+/** The heading and, for an AI-drafted title, its chip (t/1857). With a generated title the heading is the title (2 lines, then ellipsis); otherwise today's text. */
+function HeaderTitle({ generated, displayTitle, topicFinal, onShowSetup }: {
+  generated: ReturnType<typeof generatedHeading>; displayTitle: string; topicFinal: string; onShowSetup?: () => void;
+}) {
+  const className = `debate-hdr-title${generated ? ' debate-hdr-title--generated' : ''}`;
+  const text = generated ? generated.title : displayTitle;
+  const title = generated ? generated.title : topicFinal;
+  return (
+    <>
+      {onShowSetup ? (
+        <h2
+          className={className}
+          title={title}
+          role="button"
+          tabIndex={0}
+          aria-label="Show full topic and setup"
+          style={{ cursor: 'pointer' }}
+          onClick={onShowSetup}
+          onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onShowSetup()}
+        >
+          {text}
+        </h2>
+      ) : (
+        <h2 className={className} title={title}>{text}</h2>
+      )}
+      {generated?.aiDrafted && <span className="debate-hdr-ai-chip" title={generated.chipTitle ?? undefined}>AI-drafted</span>}
+    </>
+  );
+}
+
+/** Under the heading: a generated title's description and Source link (t/1857), or today's source line. Plain text only. */
+function HeaderSubtitle({ generated, topicFinal, sourceDisplay, sourceRef, slim }: {
+  generated: ReturnType<typeof generatedHeading>; topicFinal: string; sourceDisplay: string | null; sourceRef: string | null | undefined; slim: boolean;
+}) {
+  const source = generated ? sourceLink(topicFinal) : null;
+  return (
+    <>
+      {generated?.description && <p className="debate-hdr-desc">{generated.description}</p>}
+      {source && <SourceLink host={source.host} url={source.url} />}
+      {!generated && !slim && sourceDisplay && <span className="debate-hdr-source" title={sourceRef ?? undefined}>{sourceDisplay}</span>}
+    </>
+  );
+}
+
 /** Redesigned debate window header (t/2293) — title+source with the action controls, and a per-POV DEBATERS strip
  *  (the status+metadata band moved into Details, t/1316). Rendered in the fixed header slot so the
  *  action controls stay always-visible (no scroll regression). The action cluster and
@@ -126,29 +172,16 @@ export function DebateHeader({
   const bandPovers = AI_POVERS.filter(p => presentPovers.includes(p) || poverTurnCount(activeDebate, p) > 0);
   const { displayTitle, sourceDisplay } = deriveHeaderTitle(activeDebate.topic.final, activeDebate.source_ref);
   const runningChip = notClosedChip(activeDebate.phase);
+  // t/1857: a generated title replaces the raw address as the heading, with the description and a Source link under it; no title, or 'fallback', is today's heading.
+  const generated = generatedHeading(activeDebate.topic as TopicTitleFields);
 
   return (
     <div className={`debate-hdr${slim ? ' debate-hdr--slim' : ''}`}>
       {/* Band 1 — title + source, action controls right */}
       <div className="debate-hdr-band debate-hdr-band1">
         <div className="debate-hdr-title-block">
-          <div className="debate-hdr-title-row">
-            {onShowSetup ? (
-              <h2
-                className="debate-hdr-title"
-                title={activeDebate.topic.final}
-                role="button"
-                tabIndex={0}
-                aria-label="Show full topic and setup"
-                style={{ cursor: 'pointer' }}
-                onClick={onShowSetup}
-                onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onShowSetup()}
-              >
-                {displayTitle}
-              </h2>
-            ) : (
-              <h2 className="debate-hdr-title" title={activeDebate.topic.final}>{displayTitle}</h2>
-            )}
+          <div className={`debate-hdr-title-row${generated ? ' debate-hdr-title-row--generated' : ''}`}>
+            <HeaderTitle generated={generated} displayTitle={displayTitle} topicFinal={activeDebate.topic.final} onShowSetup={onShowSetup} />
             {runningChip && <span className="debate-hdr-state-chip">{runningChip}</span>}
             <TheoryLink
               docPath="docs/debate-system-overview.md"
@@ -156,9 +189,7 @@ export function DebateHeader({
               className="debate-hdr-theory-link"
             />
           </div>
-          {!slim && sourceDisplay && (
-            <span className="debate-hdr-source" title={activeDebate.source_ref ?? undefined}>{sourceDisplay}</span>
-          )}
+          <HeaderSubtitle generated={generated} topicFinal={activeDebate.topic.final} sourceDisplay={sourceDisplay} sourceRef={activeDebate.source_ref} slim={slim} />
           {!slim && <FromQuestionLink activeDebate={activeDebate} />}
         </div>
         {actions}

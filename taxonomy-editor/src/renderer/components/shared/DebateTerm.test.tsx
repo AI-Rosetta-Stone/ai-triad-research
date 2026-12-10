@@ -156,6 +156,16 @@ describe('Term entry (text)', () => {
     expect(screen.getByRole('tooltip')).toBeTruthy();
   });
 
+  it('a pinned card has a close button at any width (no width-dependent rendering) and a keyboard-focus preview has none (t/1864)', () => {
+    render(<Term entry={text()} />);
+    const trigger = screen.getByRole('button', { name: 'the merged design' });
+    act(() => { trigger.focus(); });
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /close/i })).toBeNull();
+    fireEvent.click(trigger);
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: /close/i })).toBeTruthy();
+  });
+
   it('an outside press closes the card', () => {
     render(<Term entry={text()} />);
     fireEvent.click(screen.getByRole('button', { name: 'the merged design' }));

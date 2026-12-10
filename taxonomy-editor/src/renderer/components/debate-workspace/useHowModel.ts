@@ -45,7 +45,7 @@ export function useHowModel(
   debate: DebateSession | null, view: string, how: HowRequest,
   setHow: (item: string, at?: string) => void, normaliseHow: (item: string) => void, entryApi?: EntryApi,
 ): { model: HowOutlineModel | null; item: string; at: string | null; open: (item: string, at?: string) => void; ready: boolean; registryFailed: boolean; retryRegistry: () => void;
-  entryId: string | null; tab: string | null } {
+  entryId: string | null; tab: string | null; hosted: boolean } {
   const hosted = !isElectronMode();
   const { registry, failed: registryFailed, retry: retryRegistry } = useRegistry(view === 'how');
   const entries = useMemo(() => (debate && registry ? howEntries(registry.visibleDiagnosticsSections(debate, { hosted })) : howEntries([])), [debate, registry, hosted]);
@@ -66,5 +66,5 @@ export function useHowModel(
   }, [view, registry, ready, how.entry, entryId, entryApi]);
   const label = entryId && debate ? entryLabel(debate, entryId) : null;
   const model = useMemo(() => (debate ? { entries, current: item, onOpen: (id: string) => open(id), entryLabel: label } : null), [debate, entries, item, open, label]);
-  return { model, item, at: item === THEORY_ID ? how.at : null, open, ready, registryFailed, retryRegistry, entryId, tab: entryId ? how.tab ?? null : null };
+  return { model, item, at: item === THEORY_ID ? how.at : null, open, ready, registryFailed, retryRegistry, entryId, tab: entryId ? how.tab ?? null : null, hosted };
 }
