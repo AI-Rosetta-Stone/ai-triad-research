@@ -8,7 +8,7 @@
  * (aliasPolicyFixtures.json is run by both). It is pure: no I/O.
  *
  * Matching, per surface:
- *   insensitive  the surface normalized by normalizeName (NFC, lowercase, whitespace runs collapsed) is matched against the
+ *   insensitive  the surface in NFC, lowered per code point like .NET ToLowerInvariant (lowerSameLength), whitespace runs collapsed is matched against the
  *                NFC + lowercased text, tolerating any run of the pinned whitespace set between tokens.
  *   exact_case   the surface's NFC tokens are matched against the NFC text as written, case for case.
  * Both need a word boundary on each side: no letter, digit or underscore adjacent. (JavaScript's \w is ASCII; the
@@ -16,7 +16,6 @@
  */
 
 import { lowerSameLength } from './lowerSameLength.js';
-import { normalizeName } from './nameResolver.js';
 import { ALIAS_POLICY, hasRequiredContext, maskText, matchMode, PINNED_WHITESPACE_CLASS, type AliasPolicy, type MatchMode } from './aliasPolicy.js';
 
 export interface AliasSource {
@@ -61,7 +60,8 @@ export function buildAliasMatchers(entities: readonly AliasSource[], opts: { sta
       if (!surface) continue;
       const mode = matchMode(surface, policy);
       if (mode === 'stop') continue;
-      const norm = mode === 'insensitive' ? normalizeName(lowerSameLength(surface.normalize('NFC'))) : surface.normalize('NFC').trim(); // the same lowering as the text (t/1763)
+      // insensitive: NFC and the same per-code-point lowering as the text (t/1763; normalizeName's plain toLowerCase would expand U+0130 and never match); the whitespace runs are collapsed by the token split below
+      const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
       if (norm === '') continue;
       const tokens = norm.split(new RegExp(PINNED_WHITESPACE_CLASS, 'u')).filter((t) => t !== '');
       out.push({ ref: e.id, surface, mode, regex: new RegExp(patternOf(tokens), 'gu') });

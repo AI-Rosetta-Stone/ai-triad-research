@@ -20,10 +20,10 @@ describe('lowerSameLength (t/1763)', () => {
     expect('ΣΑΣ'.toLowerCase()).toBe('σας');
   });
 
-  it("keeps the length when toLowerCase would grow it: 'İ' becomes 'i', not 'i' plus a combining dot", () => {
+  it("keeps the length when toLowerCase would grow it: 'İ' stays 'İ', as .NET ToLowerInvariant leaves it", () => {
     expect('İ'.toLowerCase()).toHaveLength(2); // the premise
-    expect(lowerSameLength('İ')).toBe('i');
-    expect(lowerSameLength('İstanbul İZMİR')).toBe('istanbul izmir');
+    expect(lowerSameLength('İ')).toBe('İ');
+    expect(lowerSameLength('İstanbul İZMİR')).toBe('İstanbul İzmİr');
     for (const s of ['İ', 'aİb', 'İİİ', 'xİ😀İ', 'ǅİ']) expect(lowerSameLength(s), s).toHaveLength(s.length);
   });
 
@@ -43,11 +43,12 @@ describe('the alias scanner keeps offsets and written-case quotes after a length
     for (const h of hits) expect(text.slice(h.offset, h.offset + h.length)).toBe(h.quote);
   });
 
-  it('an alias that itself contains a length-changing letter matches the written text', () => {
+  it('an alias that itself contains a length-changing letter matches as .NET would: İstanbul and İSTANBUL, not istanbul', () => {
     const m = buildAliasMatchers([ent('e-ist', 'İstanbul')]);
-    const hits = scanAliases('Visit İstanbul and ISTANBUL and istanbul.', m);
-    expect(hits.map((h) => h.quote)).toEqual(['İstanbul', 'ISTANBUL', 'istanbul']);
-    for (const h of hits) expect('Visit İstanbul and ISTANBUL and istanbul.'.slice(h.offset, h.offset + h.length)).toBe(h.quote);
+    const t = 'Visit İstanbul, İSTANBUL and istanbul.';
+    const hits = scanAliases(t, m);
+    expect(hits.map((h) => h.quote)).toEqual(['İstanbul', 'İSTANBUL']);
+    for (const h of hits) expect(t.slice(h.offset, h.offset + h.length)).toBe(h.quote);
   });
 
   it('many length-changing characters before the mention do not shift it', () => {
