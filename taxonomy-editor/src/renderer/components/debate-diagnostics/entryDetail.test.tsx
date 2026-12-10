@@ -120,6 +120,17 @@ describe('EntryDetail in a plain div host', () => {
   });
 });
 
+describe('the window Back button', () => {
+  it('shows in the window host and is dropped in the workspace host (which has its own Back to transcript list)', async () => {
+    const w = await mount(<EntryDetail debate={bare()} entryId="e1" host="window" hosted={false} />);
+    expect(w.container.querySelector('.edr-back-btn')).not.toBeNull();
+    w.unmount();
+    const ws = await mount(<EntryDetail debate={bare()} entryId="e1" host="workspace" hosted={false} />);
+    expect(ws.container.querySelector('.edr-back-btn')).toBeNull();
+    expect(screen.getByRole('button', { name: /Prev/ })).toBeTruthy();
+  });
+});
+
 describe('entryLabel and isEntryTab', () => {
   it('labels an entry with its statement number and speaker; unknown id is null', () => {
     expect(entryLabel(bare(), 'e1')).toBe('S1 · Accelerationist');

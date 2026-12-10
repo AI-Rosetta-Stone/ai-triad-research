@@ -31,7 +31,7 @@ import {
   type EntryDetailRouterModel,
   type EntryTabDescriptor,
 } from './EntryDetailRouter.model';
-import { withoutHiddenTabs, canJumpToPromptDiff, wantsNoDiagnosticsReason } from './entryHostRules';
+import { withoutHiddenTabs, canJumpToPromptDiff, wantsNoDiagnosticsReason, showWindowBack } from './entryHostRules';
 
 const VISIBLE_TAB_IDS: Set<EntryTab> = new Set(['details', 'brief', 'plan', 'evidence', 'claims', 'draft']);
 
@@ -93,6 +93,12 @@ function TopicAlignmentBadge({ entry, diag, meta }: Pick<EntryDetailRouterProps,
 // Entry header (statement badge, speaker, scope/repair badges, nav)
 // ---------------------------------------------------------------------------
 
+/** The window's 'Back' (clears its selection); the workspace has its own 'Back to transcript list' instead. */
+function WindowBack({ host, onBack }: { host: 'window' | 'workspace' | undefined; onBack: () => void }) {
+  if (!showWindowBack(host)) return null;
+  return <button onClick={onBack} title="Back to overview" className="edr-back-btn">{'◀'} Back</button>;
+}
+
 export function EntryHeader({ p, m }: PartProps) {
   const { entry, diag, meta, proxiedModeratorTrace, entryIdx, debate, setSelectedEntry, setLocalOverride, setOverviewTab } = p;
   const { stmtId, totalEntries, pipelineError } = m;
@@ -144,11 +150,7 @@ export function EntryHeader({ p, m }: PartProps) {
       )}
       {noDiag && <span className="edr-no-diag-note" data-reason={noDiag.kind}>{noDiag.text}</span>}
       <span className="edr-spacer" />
-      <button
-        onClick={() => { setSelectedEntry(null); setLocalOverride(true); }}
-        title="Back to overview"
-        className="edr-back-btn"
-      >{'◀'} Back</button>
+      <WindowBack host={p.host} onBack={() => { setSelectedEntry(null); setLocalOverride(true); }} />
       <button
         onClick={() => goToIdx(entryIdx - 1)}
         disabled={entryIdx <= 0}

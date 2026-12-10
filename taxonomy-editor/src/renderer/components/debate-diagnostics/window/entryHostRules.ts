@@ -19,3 +19,8 @@ export function canJumpToPromptDiff(host: 'window' | 'workspace' | undefined, ha
 export function wantsNoDiagnosticsReason(missingDiag: boolean, hidden: readonly EntryTab[] | undefined): boolean {
   return missingDiag && !(hidden && hidden.length > 0);
 }
+
+/** The window's 'Back' clears its selection to return to the overview; the workspace has its own 'Back to transcript list'. */
+export function showWindowBack(host: 'window' | 'workspace' | undefined): boolean {
+  return host !== 'workspace';
+}
