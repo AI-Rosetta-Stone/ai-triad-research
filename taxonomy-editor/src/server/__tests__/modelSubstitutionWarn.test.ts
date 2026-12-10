@@ -94,3 +94,46 @@ describe('hostile and repeated requests (Second Opinion p/252#225)', () => {
     expect(warnModelSubstitution('junk-0', 'pin', 'free-tier-pinned-model', 'free', 1001)).toBe(true); // evicted long ago
   });
 });
+
+// Quality p/17#193: pin the limiter's exact shape.
+describe('pin limiter: exact key, bound, eviction order, edges (Quality p/17#193)', () => {
+  const pin = (req: string, srv: string, now: number) => warnModelSubstitution(req, srv, 'free-tier-pinned-model', 'free', now);
+
+  it('the interval constant is exactly one hour', () => {
+    expect(PIN_WARN_INTERVAL_MS).toBe(3_600_000);
+  });
+
+  it('the key is the requested/served PAIR: one requested model with two different served models logs both in the same hour', () => {
+    expect(pin('m-x', 'pin-a', 1000)).toBe(true);
+    expect(pin('m-x', 'pin-b', 1001)).toBe(true);
+    expect(pin('m-x', 'pin-a', 1002)).toBe(false);
+    expect(pin('m-x', 'pin-b', 1003)).toBe(false);
+  });
+
+  it('the bound is 200 pairs and eviction removes only the OLDEST: the 201st pair evicts the first, the second is kept', () => {
+    for (let i = 0; i < 200; i++) expect(pin(`p-${i}`, 'pin', 1000 + i)).toBe(true);
+    expect(pin('p-200', 'pin', 2000)).toBe(true); // the 201st pair: evicts p-0 only
+    expect(pin('p-1', 'pin', 2001)).toBe(false); // second pair kept (not cleared)
+    expect(pin('p-200', 'pin', 2002)).toBe(false);
+    expect(pin('p-0', 'pin', 2003)).toBe(true); // first pair was evicted, so it warns again
+  });
+
+  it('a refreshed pair counts as the newest: refreshing p-0 after the interval keeps it through the next eviction while p-1 goes', () => {
+    for (let i = 0; i < 200; i++) pin(`p-${i}`, 'pin', 1000 + i);
+    const later = 1000 + PIN_WARN_INTERVAL_MS + 500;
+    expect(pin('p-0', 'pin', later)).toBe(true); // interval passed: warns and becomes the newest
+    expect(pin('p-new', 'pin', later + 1)).toBe(true); // 201st distinct key: evicts the OLDEST, which is p-1 (not the refreshed p-0)
+    expect(pin('p-0', 'pin', later + 2)).toBe(false); // refreshed key survived
+    expect(pin('p-1', 'pin', later + 3)).toBe(true); // p-1 was evicted
+  });
+
+  it('the 120-character cap is exact: a 120-char id is logged whole, a 121-char id is cut to 120', () => {
+    expect(MODEL_ID_LOG_MAX).toBe(120);
+    const exact = 'a'.repeat(120);
+    const over = 'b'.repeat(121);
+    warnModelSubstitution(exact, 'served', 'served-model-differs', 'free');
+    warnModelSubstitution(over, 'served', 'served-model-differs', 'free');
+    expect((subst()[0][0] as { requested_model: string }).requested_model).toBe(exact);
+    expect((subst()[1][0] as { requested_model: string }).requested_model).toBe('b'.repeat(120));
+  });
+});
