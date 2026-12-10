@@ -1,0 +1,79 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1804 (docs/ux/debate-round2-breadcrumb-outline.md §2): what the two trailing icons of every breadcrumb do for a place. Pure: the share registry and the
+// environment go in, an action (or the reason there is none) comes out. The icons are always shown; an action that cannot run is a `disabled` one that names why.
+// Assumptions where the spec leaves the data to the code (listed in the t/1804 hand-off): only Home and the libraries are known to be open to a signed-out
+// visitor, so the other tool pages say 'Only signed-in people can open this page.' rather than hand out an address that may not open.
+
+import { canOpenInNewWindow, type ItemPlace, type ItemToolId } from './openInWindow';
+import { getShareProvider, type ShareProvider } from './shareProvider';
+import type { PlaceInfo } from './types';
+
+export const REASON_WEB_ONLY = 'Public links are made in the web app.';
+export const REASON_SIGN_IN_TO_SHARE = 'Sign in to share this.';
+export const REASON_CHAT_NOT_SHAREABLE = 'Sharing chats is not available yet.';
+export const REASON_PAGE_SIGNED_IN_ONLY = 'Only signed-in people can open this page.';
+export const REASON_DEBATE_PUBLISH_VIA_MORE = 'Use More, Share with Community, to publish this debate.';
+export const REASON_PAGE_OPENS_IN_MAIN = 'This page opens in the main window.';
+const REASON_ITEM_OPENS_IN_MAIN: Partial<Record<ItemToolId, string>> = {
+  opeds: 'Op-eds open in the main window in the desktop app.',
+  inquiry: 'Inquiries open in the main window in the desktop app.',
+};
+
+export interface ActionEnv { desktop: boolean; isPhone?: boolean }
+
+export type ShareAction =
+  | { kind: 'provider'; provider: ShareProvider }
+  /** Copy this page's own address (`origin + place.path`). `label` is the tooltip and accessible name. */
+  | { kind: 'address'; label: string }
+  | { kind: 'disabled'; reason: string };
+
+export type WindowAction =
+  | { kind: 'item'; place: ItemPlace }
+  | { kind: 'address' }
+  | { kind: 'disabled'; reason: string }
+  | { kind: 'hidden' };
+
+const ITEM_TOOLS: ReadonlySet<string> = new Set(['chat', 'debate', 'opeds', 'inquiry']);
+
+/** The item id of an item place, or null for a library, a non-item place and a place with no id. */
+export function itemIdOf(place: Pick<PlaceInfo, 'tool' | 'placeKey'>): string | null {
+  if (!ITEM_TOOLS.has(place.tool)) return null;
+  const id = place.placeKey.slice(place.placeKey.indexOf(':') + 1);
+  return id && id !== 'none' ? id : null;
+}
+
+const isPublicCommunityPath = (path: string) => /[?&]community=1(?:&|$)/.test(path);
+
+function shareForItem(place: PlaceInfo, provider: ShareProvider | null): ShareAction {
+  if (provider) return { kind: 'provider', provider };
+  if (place.tool === 'chat') return { kind: 'disabled', reason: REASON_CHAT_NOT_SHAREABLE };
+  if (place.tool === 'debate') {
+    return isPublicCommunityPath(place.path) ? { kind: 'address', label: 'Copy public link' } : { kind: 'disabled', reason: REASON_DEBATE_PUBLISH_VIA_MORE };
+  }
+  return { kind: 'disabled', reason: REASON_SIGN_IN_TO_SHARE };
+}
+
+export function shareActionFor(place: PlaceInfo, env: ActionEnv): ShareAction {
+  const isItem = itemIdOf(place) !== null;
+  // The desktop app has no public link of its own: a debate keeps its Share with Community step (in More), everything else says so.
+  if (env.desktop) return { kind: 'disabled', reason: place.tool === 'debate' && isItem ? REASON_DEBATE_PUBLISH_VIA_MORE : REASON_WEB_ONLY };
+  if (isItem) return shareForItem(place, getShareProvider(place));
+  const provider = getShareProvider(place); // a POV node
+  if (provider) return { kind: 'provider', provider };
+  if (ITEM_TOOLS.has(place.tool)) return { kind: 'address', label: 'Copy a link to this list' };
+  if (place.tool === 'rosetta-stone') return { kind: 'address', label: 'Copy a link to this page' };
+  return { kind: 'disabled', reason: REASON_PAGE_SIGNED_IN_ONLY };
+}
+
+export function windowActionFor(place: PlaceInfo, env: ActionEnv): WindowAction {
+  if (env.isPhone) return { kind: 'hidden' }; // a second tab is not a phone workflow (t/4772); Share stays
+  const id = itemIdOf(place);
+  if (id) {
+    const itemPlace: ItemPlace = { tool: place.tool as ItemToolId, id, path: place.path };
+    if (canOpenInNewWindow(itemPlace)) return { kind: 'item', place: itemPlace };
+    return { kind: 'disabled', reason: REASON_ITEM_OPENS_IN_MAIN[itemPlace.tool] ?? REASON_PAGE_OPENS_IN_MAIN };
+  }
+  return env.desktop ? { kind: 'disabled', reason: REASON_PAGE_OPENS_IN_MAIN } : { kind: 'address' };
+}
