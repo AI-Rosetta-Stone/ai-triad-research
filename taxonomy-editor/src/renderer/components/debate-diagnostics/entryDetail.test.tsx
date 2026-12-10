@@ -100,6 +100,21 @@ describe('EntryDetail in a plain div host', () => {
     }
   });
 
+  it('hosted with stage diagnostics: a hidden initialTab (brief, moderator) opens details, and no hidden content renders', async () => {
+    const d = rich();
+    (d.transcript[0] as { metadata?: unknown }).metadata = { moderator_trace: { selected: 'accelerationist', selection_reason: 'MODSECRET reason', selection_prompt: 'MODSECRET prompt' } };
+    for (const initialTab of ['brief', 'moderator'] as const) {
+      const onTab = vi.fn();
+      const { container, unmount } = await mount(<EntryDetail debate={d} entryId="e1" host="workspace" hosted initialTab={initialTab} onTabChange={onTab} />);
+      expect(onTab).toHaveBeenCalledWith('details');
+      for (const secret of ['BRIEF PROMPT', 'PLAN PROMPT', 'DRAFT PROMPT', 'MODSECRET']) expect(container.textContent).not.toContain(secret);
+      // the active tab button is the one with the raised z-index; it is Overview (the details tab)
+      const active = [...container.querySelectorAll<HTMLElement>('.edr-tab-bar > button')].find(b => b.style.zIndex === '2');
+      expect(active?.textContent).toMatch(/^Overview/);
+      unmount();
+    }
+  });
+
   it('desktop: the same entry still shows the proxied moderator trace (the hosted rule is not global)', async () => {
     const { container } = await mount(<EntryDetail debate={systemWithTrace()} entryId="s1" host="workspace" hosted={false} />);
     expect(container.textContent).toContain('Moderator Deliberation');

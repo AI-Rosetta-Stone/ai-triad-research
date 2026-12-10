@@ -3,7 +3,7 @@
 
 // t/1850 (#6622): the Transcript rows are keyboard controls: Tab reaches a row, Enter or Space selects it.
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { DebateSession } from '../../../types/debate';
 import { OverviewTabRouter } from './OverviewTabRouter';
@@ -22,10 +22,10 @@ const debate = {
 } as unknown as DebateSession;
 
 const noop = () => {};
-function mount(setSelectedEntry: (id: string | null) => void, setLocalOverride = noop) {
+function mount(setSelectedEntry: (id: string | null) => void, setLocalOverride = noop, d: DebateSession = debate) {
   return render(
     <OverviewTabRouter
-      debate={debate} an={undefined} commitments={undefined} effectiveOverviewTab="transcript" selectedEntry={null}
+      debate={d} an={undefined} commitments={undefined} effectiveOverviewTab="transcript" selectedEntry={null}
       setSelectedEntry={setSelectedEntry} setOverviewTab={noop} setLocalOverride={setLocalOverride} focusedNodeId={null} setFocusedNodeId={noop}
       anFilterMode="all" anFilterNodeId="" setAnFilterMode={noop} setAnFilterNodeId={noop} handleUpdateSubScore={noop}
       transcriptSpeakerFilter={null} setTranscriptSpeakerFilter={noop} perTurnUtilities={[]} nodeLabels={new Map()} searchQuery="" hideNoDiagnosticsNote
@@ -81,5 +81,43 @@ describe('Transcript rows are keyboard controls', () => {
     await user.click(screen.getByRole('button', { name: 'S2, Safetyist, open details' }));
     expect(select).toHaveBeenLastCalledWith('e2');
     expect(select).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('row description and key handling', () => {
+  const withMod = {
+    ...debate,
+    transcript: [
+      { ...debate.transcript[0], metadata: { moderator_trace: { selected: 'accelerationist', focus_point: 'FOCUSPT' } } },
+      debate.transcript[1],
+    ],
+  } as unknown as DebateSession;
+
+  it('describedby is "excerptId modId" with a moderator trace and only the excerpt id without one; every id exists', () => {
+    mount(vi.fn(), noop, withMod);
+    const [r1, r2] = screen.getAllByRole('button', { name: /open details$/ });
+    const ids1 = r1.getAttribute('aria-describedby')!.split(' ');
+    expect(ids1).toHaveLength(2);
+    expect(ids1[0]).toMatch(/-excerpt$/);
+    expect(ids1[1]).toMatch(/-mod$/);
+    for (const id of ids1) expect(document.getElementById(id)).not.toBeNull();
+    expect(document.getElementById(ids1[1])!.textContent).toContain('FOCUSPT');
+    const ids2 = r2.getAttribute('aria-describedby')!.split(' ');
+    expect(ids2).toHaveLength(1);
+    expect(ids2[0]).toMatch(/-excerpt$/);
+    expect(document.getElementById(ids2[0])).not.toBeNull();
+  });
+
+  it('Enter and Space on the row are default-prevented; a key inside a nested control is left alone', () => {
+    const select = vi.fn();
+    mount(select, noop, withMod);
+    const row = screen.getAllByRole('button', { name: /open details$/ })[0];
+    expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(false);
+    expect(fireEvent.keyDown(row, { key: ' ' })).toBe(false);
+    expect(select).toHaveBeenCalledTimes(2);
+    const nested = row.querySelector('.ovr-mod-row')!;
+    expect(fireEvent.keyDown(nested, { key: 'Enter' })).toBe(true);
+    expect(select).toHaveBeenCalledTimes(2);
+    expect(fireEvent.keyDown(row, { key: 'a' })).toBe(true);
   });
 });
