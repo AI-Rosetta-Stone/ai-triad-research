@@ -10,18 +10,13 @@
 
 import { useState, useCallback, useMemo, useRef, useId } from 'react';
 import Markdown from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { remarkColorizePov } from '../../utils/colorizePovPlugin';
-import { remarkLinkifyRefs } from '../shared/refLinkifyPlugin';
+import { useDebateRemarkPlugins } from './debateRemark';
 import { fixMarkdownLinks } from './utils';
 import { scrollWithin } from '../../utils/scrollWithin';
 import type { PerspectiveCamp } from '@lib/electron-shared/perspectiveProfiles';
 import { PerspectiveChip } from './PerspectiveCard';
 import './StatementCard.css';
 
-/** Same remark pipeline as StatementCard.tsx's DEBATE_REMARK_PLUGINS (t/1776) — kept
- * identical here rather than imported, to avoid a circular import with StatementCard.tsx. */
-const DEBATE_REMARK_PLUGINS = [remarkGfm, remarkColorizePov, remarkLinkifyRefs];
 
 const FULLY_COLLAPSED_SECTIONS = new Set(['Argument Map']);
 /** Sections that show only the top 3 items by default, with "Show N more" (spec §4). */
@@ -120,12 +115,13 @@ function CampChipGroup({ camps }: { camps: CampName[] }) {
 function SynthesisBulletItem({ top, subs, mdComponents }: { top: string; subs: string[]; mdComponents: object }) {
   const [expanded, setExpanded] = useState(false);
   const subsId = useId();
+  const remarkPlugins = useDebateRemarkPlugins();
   const { text, camps } = useMemo(() => extractCampChips(top.replace(/^-\s*/, '')), [top]);
   const hasSubs = subs.length > 0;
   return (
     <li className="concluding-bullet-item">
       <span className="concluding-bullet-text">
-        <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={mdComponents}>{fixMarkdownLinks(text)}</Markdown>
+        <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(text)}</Markdown>
       </span>
       <CampChipGroup camps={camps} />
       {hasSubs && (
@@ -141,7 +137,7 @@ function SynthesisBulletItem({ top, subs, mdComponents }: { top: string; subs: s
       )}
       {hasSubs && expanded && (
         <div id={subsId} className="concluding-bullet-subs">
-          <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={mdComponents}>{fixMarkdownLinks(subs.join('\n'))}</Markdown>
+          <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(subs.join('\n'))}</Markdown>
         </div>
       )}
     </li>
@@ -202,6 +198,7 @@ function SynthesisOverviewStrip({ sections, onJump }: { sections: { heading: str
 export function ConcludingSections({ content, mdComponents }: { content: string; mdComponents: object }) {
   const sections = splitByHeadings(content);
   const containerRef = useRef<HTMLDivElement>(null);
+  const remarkPlugins = useDebateRemarkPlugins();
 
   const stripSections = useMemo(() => sections.map(s => ({
     heading: s.heading,
@@ -224,7 +221,7 @@ export function ConcludingSections({ content, mdComponents }: { content: string;
           return (
             <details key={i} data-section={section.heading} className="concluding-collapsed-section">
               <summary className="concluding-section-summary"><h2>{section.heading}</h2></summary>
-              <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={mdComponents}>{fixMarkdownLinks(section.body)}</Markdown>
+              <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(section.body)}</Markdown>
             </details>
           );
         }
@@ -241,7 +238,7 @@ export function ConcludingSections({ content, mdComponents }: { content: string;
         }
         return (
           <div key={i} data-section={section.heading}>
-            <Markdown remarkPlugins={DEBATE_REMARK_PLUGINS} components={mdComponents}>{fixMarkdownLinks(`## ${section.heading}\n${section.body}`)}</Markdown>
+            <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(`## ${section.heading}\n${section.body}`)}</Markdown>
           </div>
         );
       })}

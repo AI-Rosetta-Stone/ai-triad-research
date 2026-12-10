@@ -23,10 +23,11 @@ const TIER_CLASS: Partial<Record<GroundingTier, string>> = { contested: 'contest
 
 export { groupsOf };
 
-/** One searchable string of the tab; `k` is its key in whyFindTexts. Not a glossary mark: the label sits in a button. */
-function Hl({ k, text }: { k: string; text: string }) {
+/** One searchable string of the tab; `k` is its key in whyFindTexts. `glossary` marks defined terms (t/1823): on for the reference
+ *  text, off for the node label, which sits in the toggle button (spec §5). */
+function Hl({ k, text, glossary = false }: { k: string; text: string; glossary?: boolean }) {
   const f = useContext(FindContext);
-  return <CampText text={text} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
+  return <CampText text={text} glossary={glossary} find={f && f.query ? { query: f.query, offset: f.offsets.get(k) ?? 0, current: f.current } : undefined} />;
 }
 
 /** t/1731 (§2a): the node's card, from its own button beside the toggle (the toggle owns the id and label line; a button never sits inside a button). */
@@ -64,7 +65,7 @@ function NodeRow({ node, camp, open, onToggle, debateId, showLabels }: {
         {node.refs.map((r, i) => (
           <li key={`${r.entryId}-${i}`} className="why-ref">
             <button type="button" className="glossary-link why-ref-link" aria-label={`Go to statement ${turnLabel(r.index)}`} onClick={() => landOnStatement(debateId, r.entryId)}>{turnLabel(r.index)}</button>
-            <span className="why-ref-text"><Hl k={whyRefKey(camp.id, node.id, i)} text={r.relevance} /></span>
+            <span className="why-ref-text"><Hl k={whyRefKey(camp.id, node.id, i)} text={r.relevance} glossary /></span>
           </li>
         ))}
       </ul>

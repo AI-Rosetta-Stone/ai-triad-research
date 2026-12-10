@@ -26,3 +26,10 @@ export function useGlossarySlicer(text: string, enabled: boolean): (from: number
     return parts;
   };
 }
+
+/** t/1823 (docs/ux/debate-term-marks-everywhere.md §4): plain-string prose with every defined term marked; no camp colouring, no find.
+ *  For prose outside any control. Text inside a button, link or label stays plain (§5). */
+export function GlossaryText({ text }: { text: string }) {
+  const slice = useGlossarySlicer(text, true);
+  return <>{slice(0, text.length, 'g')}</>;
+}

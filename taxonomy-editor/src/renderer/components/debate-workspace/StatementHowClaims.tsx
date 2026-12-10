@@ -5,6 +5,7 @@
 import { Fragment, useState } from 'react';
 import { collapseItems, orderItems, isConcedeThenAttack, type StatementHowClaim, type StatementHowItem } from './statementHow';
 import { anLabel } from './anLabel';
+import { GlossaryText } from './glossary/glossarySlice';
 import '../../utils/colorizePov.css';
 import './StatementHowLayout.css';
 import { NodePopupButton } from './NodePopupButton';
@@ -129,7 +130,7 @@ export function ClaimRow({ claim, onGoToClaim }: { claim: StatementHowClaim; onG
         {/* t/1315: a claim link's target. Focusable from script only; the badge is its heading. */}
         <div className="claim-map-claim-card" id={claimCardId(claim.node.id)} tabIndex={-1} aria-labelledby={`${claimCardId(claim.node.id)}-h`}>
           <div className="claim-map-claim-badge" role="heading" aria-level={4} id={`${claimCardId(claim.node.id)}-h`}>{claimId}</div>
-          <p className="claim-map-claim-point">{claim.node.text ?? ''}</p>
+          <p className="claim-map-claim-point"><GlossaryText text={claim.node.text ?? ''} /></p>
           <ClaimStrengthLine node={claim.node} />
           {!anchor && <span className="sh-no-anchor-chip">{noAnchorText(attr?.unattributed_reason)}</span>}
           {anchor && (
@@ -165,7 +166,7 @@ function HowItemCard({ item, onGoToClaim }: { item: StatementHowItem; onGoToClai
     return (
       <div className="claim-map-attack-card">
         <div className="claim-map-attack-eyebrow"><PairLabel item={item} onGoToClaim={onGoToClaim} /></div>
-        <p className="claim-map-attack-text">{item.text}</p>
+        <p className="claim-map-attack-text"><GlossaryText text={item.text} /></p>
         <div className="claim-map-attack-footer">
           {item.attackType && (
             <ExplainedChip className="claim-map-attack-status claim-map-attack-status-btn sh-attack-type" explanation={ATTACK_TYPE_EXPLANATION[item.attackType]}>
@@ -180,7 +181,7 @@ function HowItemCard({ item, onGoToClaim }: { item: StatementHowItem; onGoToClai
   return (
     <div className="sh-support-card">
       <div className="sh-support-eyebrow"><PairLabel item={item} onGoToClaim={onGoToClaim} /></div>
-      <p className="sh-support-text">{item.text}</p>
+      <p className="sh-support-text"><GlossaryText text={item.text} /></p>
     </div>
   );
 }
