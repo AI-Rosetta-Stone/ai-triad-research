@@ -315,7 +315,7 @@ export function LocationBarHost() {
         <RecentMenu entries={entries} index={index} onJump={i => navigate(() => navHistory.go(i - index))} />
       </div>
 
-      <LocationBar crumbs={shownCrumbs} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
+      <LocationBar crumbs={shownCrumbs} subStart={crumbs.length} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
 
       {helpInBar && <MobileHelpButton />}
       {newWindowPlace && <NewWindowButton place={newWindowPlace} />}

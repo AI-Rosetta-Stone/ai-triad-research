@@ -1,10 +1,12 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent, type CSSProperties } from 'react';
 import { ChevronRight } from 'lucide-react';
 import { NAV_ITEMS } from '../../data/navConfig';
 import type { Crumb, PlaceTool } from '../../navigation/types';
+import { CollapsedCrumbsMenu } from './CollapsedCrumbsMenu';
+import { roles, useBreadcrumbFit, type FitPlan } from './breadcrumbFit';
 import './LocationBar.css';
 
 interface LocationBarProps {
@@ -12,6 +14,8 @@ interface LocationBarProps {
   tool: PlaceTool;
   /** A plain click on an up-link: navigate in place to `href` (a push). */
   onUp: (href: string) => void;
+  /** How many leading crumbs are the place's own; the rest are a pane's sub-crumbs (t/1767). Default: all of them. */
+  subStart?: number;
 }
 
 const isWeb = import.meta.env.VITE_TARGET === 'web';
@@ -31,7 +35,24 @@ function CrumbText({ crumb }: { crumb: Crumb }) {
  * plain text with `aria-current="location"`. An ancestor is a link only when it leads UP to a
  * different place (`crumb.href`); other ancestors are plain text.
  */
-export function LocationBar({ crumbs, tool, onUp }: LocationBarProps) {
+const crumbId = (crumb: Crumb, index: number) => `${crumb.key ?? index}${crumb.text}`;
+
+/** The cap (px, separator taken off) a plan puts on one crumb's content, as a CSS variable; none leaves the crumb at its natural width. */
+function capStyle(max: number | null): CSSProperties | undefined {
+  return max === null ? undefined : ({ '--crumb-max': `${Math.max(0, max - 24)}px` } as CSSProperties);
+}
+
+function capFor(plan: FitPlan, index: number, title: number, group: number): number | null {
+  if (index === title) return plan.titleMax;
+  return index === group ? plan.groupMax : null;
+}
+
+export function LocationBar({ crumbs, tool, onUp, subStart }: LocationBarProps) {
+  const navRef = useRef<HTMLElement>(null);
+  const start = subStart ?? crumbs.length;
+  const hasSub = start < crumbs.length;
+  const plan = useBreadcrumbFit(navRef, crumbs.map(crumbId), hasSub ? start : crumbs.length);
+  const { title, group, firstCollapsible, lastCollapsible } = roles(crumbs.length, hasSub ? start : crumbs.length);
   const ToolIcon = NAV_ITEMS.find(item => item.id === tool)?.icon;
 
   const handleUpClick = (e: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -43,20 +64,27 @@ export function LocationBar({ crumbs, tool, onUp }: LocationBarProps) {
   };
 
   return (
-    <nav className="nav-locbar-crumbs" aria-label="Breadcrumb">
+    <nav ref={navRef} className="nav-locbar-crumbs" aria-label="Breadcrumb">
       {ToolIcon && <ToolIcon className="nav-locbar-tool-icon" aria-hidden="true" />}
-      <ol>
+      <ol className={hasSub ? 'nav-locbar-has-sub' : undefined}>
         {crumbs.map((crumb, index) => {
           const isCurrent = index === crumbs.length - 1;
+          const folded = plan.collapsed && index >= firstCollapsible && index <= lastCollapsible;
+          if (folded && index === firstCollapsible) {
+            return <CollapsedCrumbsMenu key="collapsed" crumbs={crumbs.slice(firstCollapsible, lastCollapsible + 1)} />;
+          }
+          if (folded) return null;
+          const cap = capFor(plan, index, title, group);
           if (isCurrent) {
             return (
-              <li key={crumb.key ?? index} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.text}>
+              <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className="nav-locbar-crumb nav-locbar-current" aria-current="location" title={crumb.text}>
                 <CrumbText crumb={crumb} />
               </li>
             );
           }
           return (
-            <li key={crumb.key ?? index} className="nav-locbar-crumb">
+            // eslint-disable-next-line local/no-inline-style -- the fit plan's cap is a measured width, passed as a CSS variable
+            <li key={crumb.key ?? index} data-crumb={crumbId(crumb, index)} className={`nav-locbar-crumb${cap !== null ? ' nav-locbar-capped' : ''}`} style={capStyle(cap)}>
               {crumb.onSelect ? (
                 <button type="button" className="nav-locbar-link nav-locbar-subcrumb" title={crumb.text} onClick={crumb.onSelect}>
                   <CrumbText crumb={crumb} />

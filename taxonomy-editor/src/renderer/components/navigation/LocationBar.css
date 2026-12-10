@@ -119,3 +119,18 @@
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* t/1767 §7: with a sub-trail the fit (breadcrumbFit.ts) decides what shrinks, so the usual 12rem cap on a middle crumb is lifted, and a crumb the
+   plan caps gets --crumb-max. The `…` menu's wrapper anchors the menu under its button. */
+.nav-locbar-has-sub .nav-locbar-link,
+.nav-locbar-has-sub .nav-locbar-text {
+  max-width: none;
+}
+.nav-locbar-has-sub .nav-locbar-capped > .nav-locbar-link,
+.nav-locbar-has-sub .nav-locbar-capped > .nav-locbar-text {
+  max-width: var(--crumb-max);
+}
+.nav-locbar-collapse-wrap {
+  position: relative;
+  display: inline-flex;
+}
