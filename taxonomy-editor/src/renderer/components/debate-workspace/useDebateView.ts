@@ -7,12 +7,14 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { navHistory, pushView, replaceCurrentView } from '../../navigation';
-import { parseView, parseHow, parseAt, resolveView, withView, withHow, type DebateView } from './debateViews';
+import { parseView, parseHow, parseAt, parseEntry, parseTab, resolveView, withView, withHow, withEntry, type DebateView } from './debateViews';
 import { warnFallback } from './fallbackWarn';
 
-export interface HowRequest { item: string | null; at: string | null }
+export interface HowRequest { item: string | null; at: string | null; entry?: string | null; tab?: string | null }
 
-export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false): { view: DebateView; setView: (v: DebateView) => void; how: HowRequest; setHow: (item: string, at?: string) => void; normaliseHow: (item: string) => void } {
+export function useDebateView(debateId: string, hasReport: boolean, hasTerms = false): { view: DebateView; setView: (v: DebateView) => void; how: HowRequest; setHow: (item: string, at?: string) => void; normaliseHow: (item: string) => void;
+  /** t/1850: open a transcript entry in How (details) (a push), return to the list (a push), keep the entry's tab (a replace), drop an unknown entry (a replace). */
+  openEntry: (entryId: string | null) => void; setEntryTab: (tab: string) => void; normaliseEntry: () => void } {
   const placeKey = `debate:${debateId}`;
   const [requested, setRequested] = useState<{ id: string; view: DebateView | null }>(() => ({ id: debateId, view: parseView(navHistory.current()?.path) }));
   // Another debate: start from its entry's query.
@@ -23,7 +25,7 @@ export function useDebateView(debateId: string, hasReport: boolean, hasTerms = f
   // t/1812: the How (details) item (?how=, ?at=) is read from the current entry; the entry is the one source, so Back and Forward restore it.
   const [howTick, setHowTick] = useState(0);
   const entryNow = navHistory.current();
-  const how: HowRequest = entryNow && entryNow.placeKey === placeKey ? { item: parseHow(entryNow.path), at: parseAt(entryNow.path) } : { item: null, at: null };
+  const how: HowRequest = entryNow && entryNow.placeKey === placeKey ? { item: parseHow(entryNow.path), at: parseAt(entryNow.path), entry: parseEntry(entryNow.path), tab: parseTab(entryNow.path) } : { item: null, at: null, entry: null, tab: null };
   void howTick;
 
   // Back and Forward inside the place carry their own ?view=; an entry without one keeps the view shown.
@@ -71,5 +73,28 @@ export function useDebateView(debateId: string, hasReport: boolean, hasTerms = f
     setHowTick(t => t + 1);
   }, [placeKey]);
 
-  return { view, setView, how, setHow, normaliseHow };
+  const openEntry = useCallback((entryId: string | null) => {
+    setRequested({ id: debateId, view: 'how' });
+    const entry = navHistory.current();
+    if (entry && entry.placeKey === placeKey) pushView(withEntry(entry.path, entryId), placeKey);
+    setHowTick(t => t + 1);
+  }, [debateId, placeKey]);
+
+  const setEntryTab = useCallback((tab: string) => {
+    const entry = navHistory.current();
+    if (!entry || entry.placeKey !== placeKey) return;
+    const id = parseEntry(entry.path);
+    if (id) replaceCurrentView(withEntry(entry.path, id, tab), placeKey);
+    setHowTick(t => t + 1);
+  }, [placeKey]);
+
+  const normaliseEntry = useCallback(() => {
+    const entry = navHistory.current();
+    if (!entry || entry.placeKey !== placeKey) return;
+    // An entry that cannot be shown (not in the transcript, or on another item): the item's own page, with a replace.
+    replaceCurrentView(withHow(entry.path, parseHow(entry.path) ?? 'theory'), placeKey);
+    setHowTick(t => t + 1);
+  }, [placeKey]);
+
+  return { view, setView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry };
 }

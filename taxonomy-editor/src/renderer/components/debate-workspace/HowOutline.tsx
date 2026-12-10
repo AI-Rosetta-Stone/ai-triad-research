@@ -12,6 +12,8 @@ export interface HowOutlineModel {
   /** The id of the item shown. */
   current: string;
   onOpen: (id: string) => void;
+  /** t/1850: the label of the transcript entry open in How (details) > Transcript ('S3 · Accelerationist'), for the last crumb. */
+  entryLabel?: string | null;
 }
 
 export function HowOutlineList({ model, onPicked }: { model: HowOutlineModel; onPicked?: () => void }) {
@@ -35,5 +37,6 @@ export function howCrumbs(model: HowOutlineModel, viewLabel: string, onViewTop: 
   const crumbs: SubCrumb[] = [{ key: 'view-how', text: viewLabel, onSelect: onViewTop }];
   // t/1853: the deepest crumb scrolls back to the start of the view too (an in-page scroll, no history).
   if (item && item.kind === 'item') crumbs.push({ key: `how-${item.id}`, text: item.crumb, onSelect: onViewTop });
+  if (model.entryLabel) crumbs.push({ key: 'how-entry', text: model.entryLabel });
   return crumbs;
 }

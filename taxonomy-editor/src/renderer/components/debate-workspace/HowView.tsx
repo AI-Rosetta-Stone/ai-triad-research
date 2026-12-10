@@ -17,6 +17,12 @@ export interface HowViewState {
   ready: boolean;
   registryFailed: boolean;
   retryRegistry: () => void;
+  /** t/1850 */
+  entryId?: string | null;
+  tab?: string | null;
+  hosted?: boolean;
+  openEntry?: (id: string | null) => void;
+  setEntryTab?: (tab: string) => void;
 }
 
 export function HowView({ debate, how }: { debate: DebateSession; how: HowViewState }) {
@@ -29,7 +35,8 @@ export function HowView({ debate, how }: { debate: DebateSession; how: HowViewSt
       )}
       {how.ready
         ? <RetryableLazy section="How (details)" load={loadHowDetails} fallback={<p className="how-loading" role="status">Loading…</p>}
-            props={{ debate, item: how.item, at: how.at, onOpen: how.open, onSelectEntry: (id: string) => landOnStatement(debate.id, id) }} />
+            props={{ debate, item: how.item, at: how.at, onOpen: how.open, onSelectEntry: (id: string) => landOnStatement(debate.id, id),
+              entry: how.entryId ?? null, tab: how.tab ?? null, hosted: !!how.hosted, onOpenEntry: how.openEntry, onTab: how.setEntryTab }} />
         : <p className="how-loading" role="status">Loading…</p>}
     </>
   );

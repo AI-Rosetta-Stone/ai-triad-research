@@ -12,3 +12,5 @@
 .how-loading { color: var(--text-secondary); font-size: var(--text-sm); }
 .how-explain { margin-top: var(--sp-4); font-size: var(--text-sm); }
 @media (max-width: 639px) { .how-details { padding: var(--sp-3); } }
+/* t/1850: the entry detail inside How (details) > Transcript. */
+.how-entry-nav { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: 0 0 var(--sp-3); font-size: var(--text-sm); }

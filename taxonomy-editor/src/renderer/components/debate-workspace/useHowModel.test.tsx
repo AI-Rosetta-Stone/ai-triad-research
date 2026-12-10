@@ -86,3 +86,33 @@ describe('useHowModel', () => {
     err.mockRestore();
   });
 });
+
+describe('useHowModel: the entry route (t/1850)', () => {
+  const withTranscript = { id: 'd', transcript: [{ id: 'S7' }, { id: 'S8' }] } as unknown as DebateSession;
+  it('an entry of the Transcript item that the debate has is open, with its tab and crumb label', async () => {
+    const { result } = renderHook(() => useHowModel(withTranscript, 'how', { item: 'transcript', at: null, entry: 'S8', tab: 'details' }, vi.fn(), vi.fn(), { normaliseEntry: vi.fn() }));
+    await waitFor(() => expect(result.current.entryId).toBe('S8'));
+    expect(result.current.tab).toBe('details');
+    expect(result.current.model?.entryLabel).toMatch(/^S2/);
+  });
+  it('an entry the debate does not have, or on another item, is dropped with a replace once the list is ready', async () => {
+    const normaliseEntry = vi.fn();
+    const missing = renderHook(() => useHowModel(withTranscript, 'how', { item: 'transcript', at: null, entry: 'zzz' }, vi.fn(), vi.fn(), { normaliseEntry }));
+    await waitFor(() => expect(normaliseEntry).toHaveBeenCalledTimes(1));
+    expect(missing.result.current.entryId).toBeNull();
+    missing.unmount();
+    normaliseEntry.mockClear();
+    const other = renderHook(() => useHowModel(withTranscript, 'how', { item: 'extraction', at: null, entry: 'S7' }, vi.fn(), vi.fn(), { normaliseEntry }));
+    await waitFor(() => expect(normaliseEntry).toHaveBeenCalledTimes(1));
+    expect(other.result.current.entryId).toBeNull();
+  });
+  it('is not dropped while the list is loading, and not from another view even once the registry is loaded', async () => {
+    const normaliseEntry = vi.fn();
+    const { rerender } = renderHook(({ view }) => useHowModel(withTranscript, view, { item: 'transcript', at: null, entry: 'zzz' }, vi.fn(), vi.fn(), { normaliseEntry }), { initialProps: { view: 'how' } });
+    await waitFor(() => expect(normaliseEntry).toHaveBeenCalled());
+    normaliseEntry.mockClear();
+    rerender({ view: 'report' });
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(normaliseEntry).not.toHaveBeenCalled();
+  });
+});

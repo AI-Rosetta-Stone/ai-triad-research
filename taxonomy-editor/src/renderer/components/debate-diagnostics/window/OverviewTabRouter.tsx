@@ -746,12 +746,29 @@ interface TranscriptRowProps {
   setLocalOverride: (v: boolean) => void;
 }
 
+/** Enter or Space on the focused row itself selects it (a key pressed inside a nested control is left to that control). */
+function rowKeyHandler(select: () => void) {
+  return (ev: React.KeyboardEvent<HTMLElement>) => {
+    if (ev.target !== ev.currentTarget || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+    ev.preventDefault();
+    select();
+  };
+}
+
 function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocalOverride }: TranscriptRowProps) {
   const stmtId = `S${i + 1}`;
   const { modT, hasStages, pipelineError } = deriveTranscriptRowMeta(e, debate);
+  const select = () => { setSelectedEntry(e.id); setLocalOverride(true); };
+  const excerptId = `ovr-row-${i}-excerpt`;
+  const modId = `ovr-row-${i}-mod`;
   return (
     <div
-      onClick={() => { setSelectedEntry(e.id); setLocalOverride(true); }}
+      role="button"
+      tabIndex={0}
+      aria-label={`${stmtId}, ${speakerLabel(e.speaker)}, open details`}
+      aria-describedby={modT ? `${excerptId} ${modId}` : excerptId}
+      onClick={() => select()}
+      onKeyDown={rowKeyHandler(select)}
       className="ovr-transcript-entry"
       // eslint-disable-next-line local/no-inline-style -- selection-driven background/border
       style={{ background: selectedEntry === e.id ? 'color-mix(in srgb, var(--color-acc) 8%, transparent)' : 'var(--bg-primary)', borderLeft: selectedEntry === e.id ? '3px solid var(--color-acc)' : '3px solid transparent' }}
@@ -766,12 +783,12 @@ function TranscriptRow({ e, i, debate, selectedEntry, setSelectedEntry, setLocal
             color: pipelineError ? 'var(--danger)' : 'var(--color-acc)',
           }}
         >{pipelineError && <span className="ovr-mr-3">●</span>}{stmtId}</span>
-        <span className="ovr-stmt-content">
+        <span id={excerptId} className="ovr-stmt-content">
           <strong>{speakerLabel(e.speaker)}</strong> [{e.type}] <Highlight text={e.content.slice(0, 80)} />...
         </span>
         {hasStages && <span title="4-stage pipeline" className="ovr-pipeline-badge">B/P/D/C</span>}
       </div>
-      {modT && <ModeratorTraceRow modT={modT} />}
+      {modT && <div id={modId}><ModeratorTraceRow modT={modT} /></div>}
     </div>
   );
 }
