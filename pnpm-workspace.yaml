@@ -104,6 +104,9 @@ overrides:
   # 4.33.0, whose ABI registry predates Electron 45, so `npm run pack` failed at native rebuild with
   # "Could not detect abi for version 45.2.2". 4.35.0 is the first release that knows Electron 45.
   node-abi: ">=4.35.0 <5"
+  # t/1859 (Dependabot #533/#534, Trivy #6932/#6933). protobufjs 7.6.6 closes GHSA-vr58-973w-rrxh (MEDIUM) and GHSA-85hq-9rm8-3w8q (LOW)
+  # on 7.6.5. Root already resolved 7.6.6; the standalone lockfile sat on 7.6.5. Capped to the 7 line so both resolve the same version.
+  protobufjs: ">=7.6.6 <8"
   # t/1041 (Dependabot #485-#527, 2026-12-03). All transitive (pnpm why). cross-spawn 7.1.0 closes #487/#488 (CRITICAL,
   # GHSA-ghv9-86vm-4v8m). tar 8.0.2 closes the 16 tar advisories on the 8 line (#492 and #495-#527), a major over the 7.x
   # copies that node-gyp and the electron rebuild chain asked for. terser 5.51.3 closes #491/#494. minimatch 11.0.8 closes
