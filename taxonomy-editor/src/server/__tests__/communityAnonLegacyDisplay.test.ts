@@ -58,7 +58,7 @@ async function anonGet(route: string, url: string): Promise<{ status: number; ra
     writableEnded: false, headersSent: false,
     writeHead: (c: number) => { out.status = c; },
     end: (b?: string | Buffer) => { out.raw = b === undefined ? '' : Buffer.from(b).toString('utf8'); }, // t/1833: the conditional JSON helper sends a Buffer
-    setHeader: () => undefined,
+    setHeader: () => undefined, getHeader: () => undefined,
   } as unknown as ServerResponse;
   const handler = getHandlers()[`GET ${route}`];
   expect(handler, `route GET ${route}`).toBeTypeOf('function');

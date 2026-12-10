@@ -12,7 +12,7 @@ vi.mock('../community/community.js', () => ({ loadCommunityItem: loadItem, listC
 vi.mock('../logger.js', () => ({ log: { api: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }, server: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() }, security: { warn: vi.fn(), info: vi.fn(), error: vi.fn(), debug: vi.fn() } } }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 import { registerCommunityRoutes } from '../routes/community.js';
-import { weakEtag, ifNoneMatchHits, acceptsGzip, COMPRESS_MIN_BYTES, PUBLIC_CACHE_CONTROL } from '../routes/conditionalJson.js';
+import { mergeVary, weakEtag, ifNoneMatchHits, acceptsGzip, COMPRESS_MIN_BYTES, PUBLIC_CACHE_CONTROL } from '../routes/conditionalJson.js';
 import type { ServerCtx } from '../routes/context.js';
 
 type Handler = (req: http.IncomingMessage, res: http.ServerResponse, body?: unknown) => Promise<void> | void;
@@ -30,6 +30,7 @@ beforeAll(async () => {
     const path = new URL(req.url!, 'http://x').pathname;
     const m = handlers.find((x) => x.re.test(path));
     if (!m) { res.writeHead(404); res.end(); return; }
+    res.setHeader('Vary', 'Origin'); // as server.ts does when ALLOWED_ORIGINS is set
     void Promise.resolve(m.h(req, res));
   });
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));
@@ -55,7 +56,7 @@ describe('GET /api/community/debates/:id (t/1833)', () => {
     const zipped = await raw('/api/community/debates/big', { 'accept-encoding': 'gzip' });
     expect(zipped.status).toBe(200);
     expect(zipped.headers['content-encoding']).toBe('gzip');
-    expect(zipped.headers['vary']).toBe('Accept-Encoding');
+    expect(zipped.headers['vary']).toBe('Origin, Accept-Encoding'); // a Vary: Origin set earlier survives (Security p/93#350)
     expect(zipped.headers['cache-control']).toBe(PUBLIC_CACHE_CONTROL);
     expect(zipped.body.length).toBeLessThan(plain.body.length / 4);
     expect(JSON.parse(zlib.gunzipSync(zipped.body).toString('utf8'))).toEqual(BIG);
@@ -73,6 +74,7 @@ describe('GET /api/community/debates/:id (t/1833)', () => {
       expect(again.body.length).toBe(0);
       expect(again.headers['etag']).toBe(etag);
       expect(again.headers['cache-control']).toBe(PUBLIC_CACHE_CONTROL);
+      expect(again.headers['vary']).toBe('Origin, Accept-Encoding');
     }
     const stale = await raw('/api/community/debates/big', { 'if-none-match': 'W/"not-the-tag"' });
     expect(stale.status).toBe(200);
@@ -98,6 +100,13 @@ describe('GET /api/community/debates/:id (t/1833)', () => {
 });
 
 describe('header parsing (t/1833)', () => {
+  it('mergeVary keeps existing tokens, adds Accept-Encoding once, and leaves * alone', () => {
+    expect(mergeVary(undefined)).toBe('Accept-Encoding');
+    expect(mergeVary('Origin')).toBe('Origin, Accept-Encoding');
+    expect(mergeVary(['Origin', 'Cookie'])).toBe('Origin, Cookie, Accept-Encoding');
+    expect(mergeVary('origin, accept-encoding')).toBe('origin, accept-encoding');
+    expect(mergeVary('*')).toBe('*');
+  });
   it('weakEtag is stable per body and changes with it', () => {
     expect(weakEtag('a')).toBe(weakEtag('a'));
     expect(weakEtag('a')).not.toBe(weakEtag('b'));

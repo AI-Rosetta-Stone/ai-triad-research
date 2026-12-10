@@ -54,6 +54,13 @@ export function acceptsGzip(header: string | string[] | undefined): boolean {
   return verdict === true;
 }
 
+/** writeHead REPLACES a header set earlier with setHeader, so Vary is merged by hand: a `Vary: Origin` set for CORS (server.ts) must survive next to Accept-Encoding (Security p/93#350). */
+export function mergeVary(existing: string | number | string[] | undefined): string {
+  const tokens = (Array.isArray(existing) ? existing.join(',') : String(existing ?? '')).split(',').map((t) => t.trim()).filter(Boolean);
+  if (!tokens.some((t) => t === '*' || t.toLowerCase() === 'accept-encoding')) tokens.push('Accept-Encoding');
+  return tokens.join(', ');
+}
+
 /**
  * Send `data` as JSON with a weak ETag, 304 on a matching If-None-Match, and gzip when accepted. The caller has already
  * decided the answer is public and the same for everyone. A duplicate write after the response ended is a no-op.
@@ -62,7 +69,7 @@ export async function sendConditionalJson(req: IncomingMessage, res: ServerRespo
   if (res.writableEnded || res.headersSent) return;
   const body = JSON.stringify(data, dropStackFields); // same no-stack rule as json() (t/376)
   const etag = weakEtag(body);
-  const headers: Record<string, string> = { ETag: etag, 'Cache-Control': PUBLIC_CACHE_CONTROL, Vary: 'Accept-Encoding' };
+  const headers: Record<string, string> = { ETag: etag, 'Cache-Control': PUBLIC_CACHE_CONTROL, Vary: mergeVary(res.getHeader('vary')) };
   if (ifNoneMatchHits(req.headers['if-none-match'], etag)) {
     res.writeHead(304, headers);
     res.end();
