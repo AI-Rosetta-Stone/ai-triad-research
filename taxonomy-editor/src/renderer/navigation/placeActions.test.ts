@@ -3,7 +3,7 @@
 
 // t/1804: the matrix of docs/ux/debate-round2-breadcrumb-outline.md §2.1 and §2.2, row by row.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { itemIdOf, shareActionFor, windowActionFor } from './placeActions';
+import { itemIdOf, shareActionFor, windowActionFor, REASON_WEB_ONLY } from './placeActions';
 import { registerShareProvider, registerPlacePublisher, __resetShareProvidersForTest, type PlacePublisher, type ShareProvider } from './shareProvider';
 import type { PlaceInfo, PlaceTool } from './types';
 
@@ -40,6 +40,18 @@ describe('shareActionFor (§2.1)', () => {
     expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), WEB)).toEqual({ kind: 'disabled', reason: 'Sign in to share this.' });
     __resetShareProvidersForTest();
     expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), WEB)).toEqual({ kind: 'disabled', reason: 'Sign in to share this.' });
+  });
+  it('only a community=1 query makes a debate public: community=10 and xcommunity=1 do not', () => {
+    registerPlacePublisher('debate', () => PUBLISHER);
+    for (const path of ['/debate/d1?community=10', '/debate/d1?xcommunity=1', '/debate/d1?view=brief&community=1x']) {
+      expect(shareActionFor(place('debate', 'debate:d1', path), WEB)).toEqual({ kind: 'publish', publisher: PUBLISHER });
+    }
+    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1?view=brief&community=1&x=1'), WEB)).toEqual({ kind: 'address', label: 'Copy public link' });
+  });
+  it('on the desktop a debate library (no item) is web-only; only an open debate gets Share with Community', () => {
+    registerPlacePublisher('debate', () => PUBLISHER);
+    expect(shareActionFor(place('debate', 'debate:none', '/debate'), DESKTOP)).toEqual({ kind: 'disabled', reason: REASON_WEB_ONLY });
+    expect(shareActionFor(place('debate', 'debate:d1', '/debate/d1'), DESKTOP)).toEqual({ kind: 'publish', publisher: PUBLISHER });
   });
   it('an op-ed or inquiry with a provider uses it; without one (guest, not the owner) it says to sign in', () => {
     registerShareProvider('opeds', () => PROVIDER);

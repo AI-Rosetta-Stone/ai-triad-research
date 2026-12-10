@@ -67,6 +67,11 @@ describe('shortLabel: the rules', () => {
     expect(shortLabel('Open weights, and the risks of release').short).toBe('Open weights…');
   });
 
+  it('the boundary: exactly 20 characters is kept whole, 21 is cut', () => {
+    expect(shortLabel('Twenty chars exactly!').short).toBe('Twenty chars…');
+    expect(shortLabel('Exactly twenty chars').short).toBe('Exactly twenty chars');
+  });
+
   it('7 never empty: the fallback label', () => {
     expect(shortLabel('   ')).toEqual({ short: 'Debate', full: '' });
     expect(shortLabel('""', 20, 'Chat').short).toBe('Chat');

@@ -63,11 +63,16 @@ export function AddressShareButton({ place, label }: { place: PlaceInfo; label: 
 /** Share on a place a step of its own publishes (a debate's Share with Community): runs the step, then toasts what happened. */
 export function PublishShareButton({ publisher }: { publisher: PlacePublisher }) {
   const [sharing, setSharing] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
   const run = async () => {
     if (sharing) return;
+    // Once this page has submitted or published the debate, another click must not do it again: it says so (the place itself only turns public on reload).
+    if (done) { postNavNotice(`Already ${done.charAt(0).toLowerCase()}${done.slice(1)}`); return; }
     setSharing(true);
     try {
-      postNavNotice(await publisher.publish());
+      const outcome = await publisher.publish();
+      setDone(outcome);
+      postNavNotice(outcome);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'location-bar', level: 'warn', message: 'Share icon: publishing failed',

@@ -46,11 +46,14 @@ function place(tool: PlaceTool, path: string, placeKey: string, crumbs: Crumb[])
  * route (appRoutes.ts), distinguished by this query param, same pattern TAXONOMY_ROUTE/
  * CONFLICTS_ROUTE already use for their own query-carried context.
  */
+/** What the title crumb says when a title cleans down to nothing (docs/ux/debate-round2-breadcrumb-outline.md section 1, rule 7). */
+const EMPTY_TITLE_LABEL: Partial<Record<PlaceTool, string>> = { debate: 'Debate', chat: 'Chat', opeds: 'Op-ed', inquiry: 'Inquiry' };
+
 function collectionPlace(tool: PlaceTool, toolName: string, collectionPath: string, item: { id: string; title?: string | null; community?: boolean } | null): PlaceInfo {
   if (!item) return place(tool, collectionPath, `${tool}:none`, [{ text: toolName }]);
   const crumbs: Crumb[] = [{ text: toolName, href: collectionPath }];
   // The bar shows a short label of the title (at most 20 characters); the full title rides along for the tooltip, Recent and the announcement.
-  if (item.title) crumbs.push({ text: shortLabel(item.title, DEFAULT_SHORT_LABEL_MAX, toolName).short, title: item.title });
+  if (item.title) crumbs.push({ text: shortLabel(item.title, DEFAULT_SHORT_LABEL_MAX, EMPTY_TITLE_LABEL[tool] ?? toolName).short, title: item.title });
   const query = item.community ? '?community=1' : '';
   return place(tool, `${collectionPath}/${encodeURIComponent(item.id)}${query}`, `${tool}:${item.id}`, crumbs);
 }

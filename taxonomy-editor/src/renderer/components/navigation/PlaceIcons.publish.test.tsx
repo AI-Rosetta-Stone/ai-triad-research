@@ -36,4 +36,27 @@ describe('PublishShareButton', () => {
     await waitFor(() => expect(post).toHaveBeenCalledWith('Could not share: Server said no'));
     await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
   });
+
+  it('after a successful submit or publish a second click does not do it again: it says it is already done', async () => {
+    const publish = vi.fn().mockResolvedValue('Published to the community');
+    render(<PublishShareButton publisher={{ label: 'Share with Community', unavailableReason: () => null, publish }} />);
+    const button = screen.getByRole('button', { name: 'Share with Community' });
+    fireEvent.click(button);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('Published to the community'));
+    fireEvent.click(button);
+    expect(post).toHaveBeenLastCalledWith('Already published to the community');
+    expect(publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed attempt can be retried', async () => {
+    const publish = vi.fn().mockRejectedValueOnce(new Error('Server said no')).mockResolvedValueOnce('Submitted for review');
+    render(<PublishShareButton publisher={{ label: 'Share with Community', unavailableReason: () => null, publish }} />);
+    const button = screen.getByRole('button', { name: 'Share with Community' });
+    fireEvent.click(button);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('Could not share: Server said no'));
+    await waitFor(() => expect(button).toHaveAttribute('aria-busy', 'false'));
+    fireEvent.click(button);
+    await waitFor(() => expect(post).toHaveBeenLastCalledWith('Submitted for review'));
+    expect(publish).toHaveBeenCalledTimes(2);
+  });
 });

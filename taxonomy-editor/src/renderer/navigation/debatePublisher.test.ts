@@ -16,7 +16,8 @@ let active: { id: string } | null = { id: 'd1' };
 vi.mock('../hooks/useDebateStore', () => ({ useDebateStore: { getState: () => ({ activeDebate: active }) } }));
 let flags: Record<string, boolean> = {};
 vi.mock('../hooks/useFeatureFlags', () => ({ useFeatureFlagStore: { getState: () => ({ flags }) } }));
-vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ communityServerUrl: '' }) } }));
+let serverUrl = '';
+vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ communityServerUrl: serverUrl }) } }));
 let anonymous = false;
 vi.mock('../bridge/sessionAnonymity', () => ({ isSessionAnonymous: () => anonymous }));
 
@@ -29,7 +30,8 @@ const publisher = (id = 'd1') => getPlacePublisher(place(id))!;
 
 beforeEach(() => {
   record.mockClear(); submitItem.mockReset(); approveSubmission.mockReset();
-  active = { id: 'd1' }; flags = {}; anonymous = false;
+  active = { id: 'd1' }; flags = {}; anonymous = false; serverUrl = '';
+  delete (window as unknown as { electronAPI?: unknown }).electronAPI;
   submitItem.mockResolvedValue('sub-1');
 });
 
@@ -69,5 +71,31 @@ describe('the debate publisher', () => {
   it('a debate that is no longer open cannot be published', async () => {
     active = null;
     await expect(publisher().publish()).rejects.toThrow('not open any more');
+  });
+
+  describe('on the desktop', () => {
+    beforeEach(() => { (window as unknown as { electronAPI: unknown }).electronAPI = {}; });
+
+    it('without a Community server URL the reason is to set it, and a guest flag does not matter', () => {
+      expect(publisher().unavailableReason()).toBe('Set Community Server URL in Settings first.');
+      serverUrl = 'https://community.example';
+      expect(publisher().unavailableReason()).toBeNull();
+    });
+
+    it('an admin flag never auto-approves on the desktop: the submission goes to review', async () => {
+      serverUrl = 'https://community.example';
+      flags = { 'permission-admin-features': true };
+      await expect(publisher().publish()).resolves.toBe('Submitted for review');
+      expect(approveSubmission).not.toHaveBeenCalled();
+    });
+  });
+
+  it('strips the Error: and remote-method prefixes from a failure, and says Unknown error when nothing is left', async () => {
+    submitItem.mockRejectedValueOnce(new Error('Error: Error: Quota exceeded'));
+    await expect(publisher().publish()).rejects.toThrow(/^Quota exceeded$/);
+    submitItem.mockRejectedValueOnce(new Error("Error invoking remote method 'community:submit': Server said no"));
+    await expect(publisher().publish()).rejects.toThrow(/^Server said no$/);
+    submitItem.mockRejectedValueOnce(new Error(''));
+    await expect(publisher().publish()).rejects.toThrow(/^Unknown error$/);
   });
 });
