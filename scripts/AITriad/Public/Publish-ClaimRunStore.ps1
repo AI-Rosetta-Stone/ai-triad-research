@@ -41,8 +41,12 @@ function Publish-ClaimRunStore {
         A directory outside the data repo; replaced runs go to <ArchiveRoot>/<doc>/<run_id>.
     .PARAMETER DocId
         Only these documents; default every folder in the store.
+    .PARAMETER Include
+        'All' (default) copies every file. 'InGit' (t/1781) leaves out the archival kinds: embedding matrices (.npy), enrich call logs and dropped rows,
+        raw replies (calls.jsonl), windows.jsonl and dropped.jsonl; the paths are returned in Excluded (data-repo-relative) for the archive step. A file of
+        those kinds already in the data worktree under a published run is a removal.
     .OUTPUTS
-        [pscustomobject] { Applied; Documents (published); Skipped; Targets; Removals; Archived; RecordHash; FileSha256 }
+        [pscustomobject] { Applied; Documents (published); Skipped; Targets; Removals; Archived; Excluded; RecordHash; FileSha256 }
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -54,9 +58,14 @@ function Publish-ClaimRunStore {
         [string]$FreezeRecordPath,
         [string]$Ticket,
         [string]$Go,
+        [ValidateSet('All', 'InGit')][string]$Include = 'All',
         [switch]$Apply
     )
     Set-StrictMode -Version Latest
+    # t/1781: -Include InGit leaves the archival kinds out of the copy (the TL's ruling, t/1781#5): the embedding matrices (.npy), the enrich call logs and
+    # dropped rows, the raw model replies (calls.jsonl), and the extraction windows and drops. The readers' files and every enrich RESULT file stay,
+    # so a published manifest never names a missing result file. The left-out paths are returned in Excluded for the archive step.
+    $archival = '(^|/)runs/[^/]+/(calls|windows|dropped)\.jsonl$|(^|/)enrich/[^/]+\.npy$|(^|/)enrich/[^/]+\.(calls|dropped)\.[^/]+$'
     $claimsRoot = Join-Path (Join-Path $DataRoot 'claims') 'v2'
     Assert-ClaimArchiveRoot -ArchiveRoot $ArchiveRoot -StoreRoot $DataRoot
     if (-not (Test-Path -LiteralPath $StoreRoot -PathType Container)) {
@@ -72,6 +81,8 @@ function Publish-ClaimRunStore {
     $published = [System.Collections.Generic.List[string]]::new(); $skipped = [System.Collections.Generic.List[object]]::new()
     $targets = [System.Collections.Generic.List[string]]::new(); $removals = [System.Collections.Generic.List[string]]::new()
     $archived = [System.Collections.Generic.List[string]]::new(); $fileSha = [ordered]@{}
+    $excluded = [System.Collections.Generic.List[string]]::new()
+    $skip = { param([string]$relInDoc) $Include -eq 'InGit' -and $relInDoc -match $archival }
     foreach ($d in $docs) {
         $src = Join-Path $StoreRoot $d
         $curPath = Join-Path $src 'current.json'
@@ -104,11 +115,13 @@ function Publish-ClaimRunStore {
             $dr = Join-Path $destRunsDir $rn
             foreach ($f in @(Get-ChildItem -LiteralPath $dr -File -Recurse -ErrorAction SilentlyContinue)) {
                 $inRun = & $rel $f.FullName $dr
-                if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $srcRunsDir $rn) $inRun) -PathType Leaf)) { $stale.Add($f.FullName); $removals.Add("claims/v2/$d/" + (& $rel $f.FullName $dest)) }
+                if ((& $skip "runs/$rn/$inRun") -or -not (Test-Path -LiteralPath (Join-Path (Join-Path $srcRunsDir $rn) $inRun) -PathType Leaf)) { $stale.Add($f.FullName); $removals.Add("claims/v2/$d/" + (& $rel $f.FullName $dest)) }
             }
         }
         # files: every run file first, verified; then the stale files; current.json last; the replaced runs are archived only after it is written
-        $all = @(Get-ChildItem -LiteralPath $src -File -Recurse)
+        $everything = @(Get-ChildItem -LiteralPath $src -File -Recurse)
+        $all = @($everything | Where-Object { -not (& $skip (& $rel $_.FullName $src)) })
+        foreach ($x in $everything) { $rx = & $rel $x.FullName $src; if (& $skip $rx) { $excluded.Add("claims/v2/$d/$rx") } }
         $isCur = { param($f) (& $rel $f.FullName $src) -eq 'current.json' }
         $ordered = @($all | Where-Object { -not (& $isCur $_) }) + @($all | Where-Object { & $isCur $_ })
         $copied = [System.Collections.Generic.List[object]]::new()
@@ -164,5 +177,5 @@ function Publish-ClaimRunStore {
         if ($dir) { New-Item -ItemType Directory -Force -Path $dir | Out-Null }
         [System.IO.File]::WriteAllText($FreezeRecordPath, (($rec | ConvertTo-Json -Depth 6) -replace "`r`n", "`n") + "`n", [System.Text.UTF8Encoding]::new($false))
     }
-    [pscustomobject]@{ Applied = [bool]$Apply; Documents = @($published); Skipped = @($skipped); Targets = @($targets); Removals = @($removals); Archived = @($archived); RecordHash = $hash; FileSha256 = $fileSha }
+    [pscustomobject]@{ Applied = [bool]$Apply; Documents = @($published); Skipped = @($skipped); Targets = @($targets); Removals = @($removals); Archived = @($archived); Excluded = @($excluded); RecordHash = $hash; FileSha256 = $fileSha }
 }

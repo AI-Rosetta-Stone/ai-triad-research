@@ -121,7 +121,7 @@ Get-Help <CmdletName> -Full                     # full docs for any cmdlet
 | `Invoke-DebateGroundingBatch` | Generate first-person camp-voice `graph_attributes.debate_grounding` for POV nodes (t/3366); skip-if-present, `-Force`/`-Id`/`-WhatIf`/`-Concurrency`, surgical upsert write |
 | `Invoke-AphorismBatch` | Backfill camp-voiced sober aphorisms (~3-8 words) on POV nodes — presentational only, never a scoring input; skips pillars/deprecated (t/1550) |
 | `New-SyntheticCorpus` | Generate synthetic training data |
-| `Publish-ClaimRunStore` | Make claims/v2/<doc> in a data worktree a byte copy of the run store's folder (replaced runs archived, never deleted) and write the freeze record for the /data-mutation PR (t/1271) |
+| `Publish-ClaimRunStore` | Make claims/v2/<doc> in a data worktree a byte copy of the run store's folder (replaced runs archived, never deleted) and write the freeze record for the /data-mutation PR (t/1271); `-Include InGit` leaves out the archival kinds (.npy, call logs, raw replies, windows/drops) and returns them in `Excluded` (t/1781) |
 | `Invoke-ClaimPilotRun` | Run the v2 claim reprocessing (extraction plus enrichment passes E1-E3, E6-E8) over a list of documents under one capped, resumable ledger (t/1412) |
 | `Invoke-ConceptProposalRun` | Step 8 of the r5 claim spec (t/1273): one schema-constrained model call per cluster of claims that no taxonomy node covers, stored as a concept proposal with claim citations; dry run by default, -Apply spends under -CapUsd, never writes to the taxonomy. |
 | `Export-ClaimJudgeItems` | Write the judge CLI items file (D-40 sample, or the rest of a document) from claim runs; no model call (t/1460) |
