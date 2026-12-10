@@ -90,6 +90,9 @@ import { FactCheckChecked, FactCheckPoints } from './FactCheckParts';
 import { ConcludingSections } from './SynthesisSections';
 import { LineageWhyView } from './LineageWhyView';
 import { resetTurnCollapse } from './turnCollapse';
+import { SynthesisPanelView, type PanelFind } from './SynthesisPanel';
+import { synthesisFindOffsets } from './synthesisFind';
+import { buildSynthesisView } from '@lib/debate/synthesisView';
 import type { WhyState } from './whyGrounding';
 import type { TranscriptEntry } from '@lib/debate/types';
 
@@ -136,6 +139,24 @@ function factCheckEntry(fc: Record<string, unknown>): TranscriptEntry {
   return { id: 'fc1', timestamp: '2026-01-01T00:00:00Z', type: 'fact-check', speaker: 'system', content: 'Fact Check body', taxonomy_refs: [], metadata: { fact_check: fc } };
 }
 const FC_BASE = { verdict: 'supported', explanation: 'Plain reasoning.', checked_text: 'x', finding: 'Accurate.', finding_points: [] as string[] };
+/** The Report's synthesis panel (t/1823 part 2): one dispute whose question is `point`, and one open question `question`. */
+const SYNTH_CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
+function synthView(point = 'A plain dispute?', question = 'A plain open question?') {
+  return buildSynthesisView({
+    synthesis: {
+      topic_resolution: { restated_question: 'Q?', where_it_landed: 'Landed.', what_would_resolve_it: 'Data.' },
+      argument_map: [{ claim_id: 'C1', claimant: 'safetyist' }],
+      areas_of_agreement: [],
+      areas_of_disagreement: [{ point, type: 'VALUES', bdi_layer: 'desire', positions: [{ pover: 'safetyist', stance: 'Safe stance.' }] }],
+      preferences: [{ conflict: point, prevails: 'C1', criterion: 'logical_validity', rationale: 'r' }],
+      cruxes: [], unresolved_questions: [question],
+    },
+    debaters: SYNTH_CAMPS,
+  });
+}
+function synthPanel(point?: string, question?: string, find?: PanelFind): ReactElement {
+  return <SynthesisPanelView debateId="d1" view={synthView(point, question)} find={find} />;
+}
 /** An older fact check (first of four entries), so it renders collapsed: the finding line in the click-to-open header (t/1823). */
 function collapsedFactCheck(finding: string): ReactElement {
   const fc = factCheckEntry({ ...FC_BASE, finding });
@@ -193,7 +214,10 @@ const SURFACES: {
   { name: 'FactCheckChecked claim', specRow: 'Fact checks: the claim', render: () => <FactCheckChecked text={TEXT} /> },
   { name: 'FactCheckPoints points', specRow: 'Fact checks: the verdict text (points)', render: () => <FactCheckPoints points={['We keep the merged design.', 'Because the merger holds.']} limit={null} /> },
   { name: 'FactCheckPoints limit', specRow: 'Fact checks: the verdict text (limit)', render: () => <FactCheckPoints points={[]} limit={TEXT} /> },
-  { name: 'FactCheckCard collapsed finding line', specRow: 'Fact checks: the verdict text (collapsed card)', render: () => collapsedFactCheck(TEXT) },
+  { name: 'Report: dispute question (What is disputed)', specRow: 'What is disputed: the dispute question', within: '.syn-dispute-text', render: () => synthPanel(TEXT) },
+  { name: "Report: dispute tile's question (Conclusions)", specRow: "Conclusions: the dispute tiles' questions", within: '.syn-tile-body', render: () => synthPanel(TEXT) },
+  { name: 'Report: open question text', specRow: 'Open questions (the question text)', within: '.syn-question-text', render: () => synthPanel(undefined, TEXT) },
+  { name: 'FactCheckCard collapsed finding line',specRow: 'Fact checks: the verdict text (collapsed card)', render: () => collapsedFactCheck(TEXT) },
   { name: 'FactCheckCard finding',specRow: 'Fact checks: the verdict text (finding)', render: () => <FactCheckCard entry={factCheckEntry({ ...FC_BASE, finding: TEXT })} /> },
   {
     name: 'FactCheckReasoning (markdown)', specRow: 'Fact checks: the full reasoning', render: () => <FactCheckCard entry={factCheckEntry({ ...FC_BASE, explanation: TEXT })} />,
@@ -304,5 +328,64 @@ describe('t/1823: a find match inside a marked term', () => {
     expect(finds).toHaveLength(plainCount);
     for (const m of finds) expect(within(m as HTMLElement).getByRole('button', { name: /merged design/i }).getAttribute('aria-haspopup')).toBe('dialog');
     expect(termMarks(container).map(m => m.textContent)).toEqual(['merged design', 'the merger', 'merged design']);
+  });
+});
+
+describe('t/1823 §6: the dispute row delegates its toggle', () => {
+  const article = (c: HTMLElement) => c.querySelector('article[data-dispute="D1"]') as HTMLElement;
+  const isOpen = (c: HTMLElement) => article(c).hasAttribute('data-open');
+  const caret = (c: HTMLElement) => within(article(c)).getByRole('button', { name: /^(Expand|Collapse) D1$/ });
+  // A panel with a single dispute opens it by default, so each test starts from the state it finds and checks the flip.
+  it('the caret button is the control: named Expand D1 / Collapse D1 by state, aria-expanded, and the question is not inside it', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    const was = isOpen(container);
+    const btn = caret(container);
+    expect(btn).toHaveAccessibleName(was ? 'Collapse D1' : 'Expand D1');
+    expect(btn.getAttribute('aria-expanded')).toBe(String(was));
+    expect(btn.querySelector('.syn-dispute-text')).toBeNull();
+    btn.focus();
+    await user.keyboard('{Enter}');
+    expect(isOpen(container)).toBe(!was);
+    expect(caret(container)).toHaveAccessibleName(was ? 'Expand D1' : 'Collapse D1');
+  });
+  it('a click on a mark in the question opens the card and does not toggle; a click on the question text toggles', async () => {
+    const user = userEvent.setup();
+    const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    const was = isOpen(container);
+    const text = article(container).querySelector('.syn-dispute-text') as HTMLElement;
+    await user.click(within(text).getAllByRole('button', { name: /merged design/i })[0]);
+    expect(await screen.findByRole('dialog', { name: /merged design/i })).toHaveTextContent(DEF);
+    expect(isOpen(container)).toBe(was);
+    await user.keyboard('{Escape}');
+    await user.click(text);
+    expect(isOpen(container)).toBe(!was);
+  });
+  it('a click that ends a text selection in the question does not toggle (TL amendment, t/1822#4)', async () => {
+    const { container } = render(<Wrap>{synthPanel(TEXT)}</Wrap>);
+    const was = isOpen(container);
+    const text = article(container).querySelector('.syn-dispute-text') as HTMLElement;
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    text.click();
+    expect(isOpen(container)).toBe(was);
+    window.getSelection()?.removeAllRanges();
+    await userEvent.setup().click(text); // a plain click, with no selection, still toggles
+    expect(isOpen(container)).toBe(!was);
+  });
+});
+
+describe('t/1823 (DW main p/408#25): a find counts and highlights the dispute tile question', () => {
+  it('the tile counts right after the crux line and before the dispute row, and its match is highlighted inside the tile', () => {
+    const view = synthView(TEXT);
+    const { offsets } = synthesisFindOffsets(view, 'merged design');
+    expect(offsets.get('tile.D1')).toBe(0);
+    expect(offsets.get('D1.point')).toBe(1);
+    const find: PanelFind = { query: 'merged design', current: 0, offsets };
+    const { container } = render(<Wrap>{synthPanel(TEXT, undefined, find)}</Wrap>);
+    expect(container.querySelector('.syn-tile-body mark[data-find-index="0"]')?.textContent?.toLowerCase()).toBe('merged design');
+    expect(container.querySelector('.syn-dispute-text mark[data-find-index="1"]')).not.toBeNull();
   });
 });

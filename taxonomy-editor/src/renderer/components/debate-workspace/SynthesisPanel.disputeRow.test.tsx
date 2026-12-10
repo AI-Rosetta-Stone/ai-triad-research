@@ -61,12 +61,14 @@ describe('the D line: a sentence in BDI terms, the question below (t/1806 sectio
     expect(r.querySelector('.syn-about-inline')).toBeNull();
     expect(r.querySelector('.syn-dispute-qual')).toBeNull();
   });
-  it('the question is its own element after the sentence inside the heading button', () => {
+  it('the question is its own element after the sentence, in the heading but outside the caret button (t/1823 delegated toggle)', () => {
     mount();
-    const btn = row('Won row\\?').querySelector('.syn-dispute-toggle') as HTMLElement;
-    const kids = [...btn.children].map(c => c.className);
-    expect(kids.indexOf('syn-dispute-sentence')).toBeGreaterThan(-1);
+    const heading = row('Won row\\?').querySelector('.syn-dispute-q') as HTMLElement;
+    const kids = [...heading.children].map(c => c.className);
+    expect(kids[0]).toBe('syn-dispute-toggle');
+    expect(kids.indexOf('syn-dispute-sentence')).toBeGreaterThan(0);
     expect(kids.indexOf('syn-dispute-text')).toBe(kids.indexOf('syn-dispute-sentence') + 1);
+    expect(heading.querySelector('.syn-dispute-toggle .syn-dispute-text, .syn-dispute-toggle .syn-dispute-sentence')).toBeNull();
   });
   it('belief by type (no layer), intention by layer, definitional by type', () => {
     mount({}, synthesis({

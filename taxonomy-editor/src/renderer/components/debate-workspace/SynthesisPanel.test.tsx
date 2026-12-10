@@ -173,7 +173,7 @@ describe('SynthesisPanelView', () => {
     const find: PanelFind = { query: 'fair', current: 0, offsets: synthesisFindOffsets(view, 'fair').offsets };
     render(<SynthesisPanelView debateId="d1" view={view} collapsed onToggleCollapsed={vi.fn()} find={find} />);
     expect(screen.getByRole('heading', { name: /Is it fair/ })).toBeTruthy();
-    expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(2) // the dispute and its next-move title;
+    expect(document.querySelectorAll('mark[data-find-index]')).toHaveLength(3); // the dispute tile's question (t/1823), the dispute and its next-move title
   });
 
 });
@@ -250,7 +250,7 @@ describe('SynthesisTop placement (spec §12)', () => {
 
   it('find offsets: the panel counts first and a missing panel counts nothing', () => {
     const top = { entry: entry('concluding') as never, view: viewOf() };
-    expect(panelFindOffsets(top, 'fair').total).toBe(2);
+    expect(panelFindOffsets(top, 'fair').total).toBe(3); // the tile's question (t/1823), the dispute, the next-move title
     expect(panelFindOffsets(null, 'fair').total).toBe(0);
     expect(findSynthesisEntry([entry('concluding') as never])).toBeNull();
   });

@@ -209,18 +209,20 @@
 /* ── t/1154: dispute rows and the section tabs ─────────────────────────────── */
 .syn-contested-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-2); }
 .syn-contested-head .syn-h { margin: 0; }
-.syn-dispute-q { margin: 0; font-size: var(--text-md); font-weight: 600; }
+/* t/1823 (docs/ux/debate-term-marks-everywhere.md §6): the heading is the row's grid and its click target; the caret button holds only the
+   caret and the id, and the sentence, the question (marked prose) and the chips sit in the second column beside it. Text stays selectable. */
+.syn-dispute-q { margin: 0; font-size: var(--text-md); font-weight: 600; display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: var(--sp-2); row-gap: var(--sp-1); cursor: pointer; }
 .syn-dispute-toggle {
-  display: grid; grid-template-columns: auto auto 1fr; align-items: baseline; gap: var(--sp-2);
-  width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  display: inline-flex; align-items: baseline; gap: var(--sp-2); grid-column: 1; grid-row: 1 / span 3;
+  min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
 }
 .syn-dispute-caret { color: var(--text-secondary); }
-.syn-dispute-text { min-width: 0; grid-column: 3; }
+.syn-dispute-text { min-width: 0; grid-column: 2; cursor: text; }
 /* t/1806 (Design docs/ux/debate-dispute-card-round2.md §1, §2): the D line is a sentence in BDI terms with the question under it; the winning camp's badge is plain, with its reason line below it, always visible. */
-.syn-dispute-sentence { grid-column: 3; min-width: 0; font-size: var(--text-sm); font-weight: 400; }
+.syn-dispute-sentence { grid-column: 2; min-width: 0; font-size: var(--text-sm); font-weight: 400; }
 .syn-stronger-pill { background: var(--syn-bg); font-weight: 600; }
 .syn-position .syn-stronger-reason { margin: var(--sp-1) 0 0; font-size: var(--text-xs); color: var(--text-secondary); overflow-wrap: anywhere; }
-.syn-dispute-chips { grid-column: 3; display: flex; flex-wrap: wrap; gap: var(--sp-2); font-weight: 400; font-size: var(--text-sm); }
+.syn-dispute-chips { grid-column: 2; display: flex; flex-wrap: wrap; gap: var(--sp-2); font-weight: 400; font-size: var(--text-sm); }
 /* A chip's words stay on one line inside its pill; the chips wrap as a group instead. */
 .syn-dispute-chips > .syn-type-chip, .syn-dispute-chips > .syn-verdict-chip, .syn-dispute-qual > .syn-type-chip { white-space: nowrap; }
 /* t/1679: the qualifier sits after the type chip on the chip's line; when the width runs out it wraps to the chip's left edge, never alone to the right. */

@@ -30,6 +30,7 @@ import { strongerLine } from './disputeReasonText';
 import { countOccurrences } from './utils';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
+import { rowClickToggles } from './rowToggle';
 import './SynthesisPanel.css';
 
 export type { PanelFind };
@@ -199,7 +200,8 @@ function OutcomeStrip({ strip }: { strip: NonNullable<SynthesisView['strip']> })
   const card = (s: StripSegment) => (
     <li key={s.n} className={`syn-tile ${s.outcome === 'camp' && s.camp ? `syn-tile-camp ${campClass(s.camp.id)}` : 'syn-tile-unresolved'}`} data-no-verdict={s.noVerdict || undefined}>
       <div className="syn-tile-head">{`Dispute ${s.n}`}<span className="sr-only">, {verdictText(s)}</span></div>
-      <p className="syn-tile-body">{ctx?.points.get(s.n) ?? ''}</p>
+      {/* t/1823: the tile's question is visible prose: its terms are marked and a find counts it (key `tile.D1`, synthesisFind). */}
+      <p className="syn-tile-body"><Hl k={`tile.${s.n}`} text={ctx?.points.get(s.n) ?? ''} /></p>
     </li>
   );
   const dot = (l: StripLegendItem) => (
@@ -244,14 +246,17 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
   const chipInHeader = !(shown && winner >= 0);
   return (
     <article className="syn-dispute" data-dispute={d.n} data-open={shown || undefined}>
-      <h4 id={`syn-dispute-${d.n}`} tabIndex={-1} data-dispute-heading={d.n} className="syn-dispute-q">
-        <button type="button" className="syn-dispute-toggle" aria-expanded={shown} aria-controls={bodyId} onClick={onToggle}>
+      {/* t/1823 (docs/ux/debate-term-marks-everywhere.md §6): the delegated toggle. The question is prose outside the button, so its
+          terms are marked; the caret button is the keyboard and screen-reader control; a mouse click anywhere else on the row still
+          toggles, except on a term mark, another control, or the end of a text selection. */}
+      <h4 id={`syn-dispute-${d.n}`} tabIndex={-1} data-dispute-heading={d.n} className="syn-dispute-q" onClick={(e) => { if (rowClickToggles(e.target, e.currentTarget)) onToggle(); }}>
+        <button type="button" className="syn-dispute-toggle" aria-expanded={shown} aria-controls={bodyId} aria-label={`${shown ? 'Collapse' : 'Expand'} ${d.n}`} onClick={onToggle}>
           <span className="syn-dispute-caret" aria-hidden="true">{shown ? '▾' : '▸'}</span>
           <span className="syn-dispute-n">{d.n}</span>
-          <DisputeSentence n={d.n} />
-          <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} plain /></span>
-          <DisputeHeaderChips d={d} chipInHeader={chipInHeader} />
         </button>
+        <DisputeSentence n={d.n} />
+        <span className="syn-dispute-text"><Hl k={`${d.n}.point`} text={d.point} /></span>
+        <DisputeHeaderChips d={d} chipInHeader={chipInHeader} />
       </h4>
       <DisputeLinkChips n={d.n} />
       <div id={bodyId} className="syn-dispute-body" hidden={!shown}>
@@ -321,7 +326,7 @@ function OpenQuestions({ groups: allGroups }: { groups: SynthesisView['openQuest
       {qs.map(q => {
         return (
           <li key={q.id} className="syn-question">
-            <span className="syn-question-text"><Hl k={q.id} text={q.text} plain /></span>
+            <span className="syn-question-text"><Hl k={q.id} text={q.text} /></span>
             <NoDisputeTag item={q} />
             <DebateThisQuestion text={q.text} />
           </li>
