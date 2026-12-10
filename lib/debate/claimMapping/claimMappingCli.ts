@@ -34,8 +34,8 @@ import { createEvidenceReader } from './evidence.js';
 import { mapNode, type MapDeps } from './map.js';
 import { RELATION_PROMPT_HASH, type RelationNode } from './relation.js';
 import { retrieveForNode, nodeQueryText } from './retrieve.js';
-import { readExtractorModels, relationNodesOf, selectNodes } from './inputs.js';
-import { runNodes, type RunSummary } from './runner.js';
+import { checkFamilyFromRecords, relationNodesOf, selectNodes } from './inputs.js';
+import { runNodes, summaryJson, type RunSummary } from './runner.js';
 
 const USAGE_ID = 'claims.relation';
 
@@ -80,14 +80,7 @@ function nodesOf(args: CliArgs, all: readonly RelationNode[], candidatesOf: (n: 
 }
 
 function printSummary(s: RunSummary): void {
-  const t = s.totals;
-  console.log(JSON.stringify({
-    dryRun: s.dryRun, nodesRequested: s.nodesRequested, nodesDone: s.nodesDone, stopped: s.stopped, notRun: s.notRun,
-    totalCostUsd: Number(s.totalCostUsd.toFixed(6)), costPerNodeUsd: s.costPerNodeUsd === null ? null : Number(s.costPerNodeUsd.toFixed(6)),
-    relatedByRank: t.relatedByRank, directByRank: t.directByRank, candidatesBySource: t.candidatesBySource, relatedBySource: t.relatedBySource, directBySource: t.directBySource, relationCalls: t.relationCalls,
-    perNode: s.perNode.map(p => ({ node: p.nodeId, costUsd: Number(p.costUsd.toFixed(6)), candidates: p.mapping.stats.candidates, candidatesBySource: p.mapping.stats.candidatesBySource, relatedBySource: p.mapping.stats.relatedBySource, directBySource: p.mapping.stats.directBySource, related: p.related, served: p.served })),
-    preview: s.preview,
-  }, null, 1));
+  console.log(summaryJson(s));
 }
 
 export async function main(argv: readonly string[]): Promise<number> {
@@ -96,10 +89,11 @@ export async function main(argv: readonly string[]): Promise<number> {
   const dataRoot = resolveDataRoot(repoRoot);
   const out = outDirOf(args, repoRoot);
   if (args.confirmSpend && !out) refuse('A real run needs --out (a folder outside the repository)', ['Pass --out <dir>']);
-  const index = loadClaimIndex(indexDirOf(dataRoot, args.index));
-  const docs = fs.readdirSync(path.join(dataRoot, 'claims', 'v2'));
+  // The family rule first, before the key is read, the index is loaded or anything is embedded or called (TL p/32#497, p/32#500): the extractor
+  // ids come from the claim runs' own records, the judge from the claims.relation usage id. runNodes checks the same pair again before its first call.
   const judgeModel = getUsage(USAGE_ID, repoRoot).model;
-  const extractorModels = readExtractorModels(dataRoot, docs); // from the run records, never a constant
+  const extractorModels = checkFamilyFromRecords(dataRoot, judgeModel);
+  const index = loadClaimIndex(indexDirOf(dataRoot, args.index));
 
   let spent = 0;
   const key = args.confirmSpend ? apiKey() : '';

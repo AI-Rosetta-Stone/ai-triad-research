@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { RelationNode } from './relation.js';
+import { checkJudgeFamily } from './runner.js';
 
 /**
  * The extractor model ids the current run of each document records: the `provenance.model_resolved` (else `model_requested`) of
@@ -70,4 +71,14 @@ interface TaxonomyLike {
 export function relationNodesOf(taxonomy: TaxonomyLike): RelationNode[] {
   const all = [...taxonomy.accelerationist.nodes, ...taxonomy.safetyist.nodes, ...taxonomy.skeptic.nodes, ...taxonomy.situations.nodes];
   return all.flatMap(n => (typeof n.label === 'string' && n.label !== '' && typeof n.description === 'string' && n.description !== '' ? [{ id: n.id, label: n.label, definition: n.description }] : []));
+}
+
+/**
+ * The family rule on the claim runs' own records (TL p/32#497, #500): reads the extractor ids from every document's current run and checks them
+ * against the judge's model, before the key, the index or any call. Throws an ActionableError on a same, unreadable or missing family; returns the extractor ids.
+ */
+export function checkFamilyFromRecords(dataRoot: string, judgeModel: string): string[] {
+  const extractorModels = readExtractorModels(dataRoot, fs.readdirSync(path.join(dataRoot, 'claims', 'v2')));
+  checkJudgeFamily(extractorModels, judgeModel);
+  return extractorModels;
 }

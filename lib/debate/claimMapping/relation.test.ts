@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ActionableError } from '../errors.js';
+import { loadUsageRegistry } from '../../ai-client/usageTypes.js';
 import {
   RELATION_SYSTEM_PROMPT, RELATION_PROMPT, RELATION_PROMPT_HASH, buildRelationMessage, parseRelations, judgeRelations, servedRelation,
   type RelationNode, type RelationClaim,
@@ -83,9 +84,10 @@ describe('parseRelations', () => {
     const p = parseRelations(reply([{ n: 1, relation: 'direct_support', why: 'lobbying rose with concentration' }, { n: 3, relation: 'indirect', why: 'trust' }]), 3);
     expect(p).toEqual({ ok: true, relations: new Map([[1, { relation: 'direct_support', why: 'lobbying rose with concentration' }], [3, { relation: 'indirect', why: 'trust' }]]) });
   });
-  it('accepts an empty list (every claim unrelated), a fenced reply, and a listed unrelated', () => {
+  it('accepts an empty list (every claim unrelated) and a listed unrelated; a fenced reply is not repaired (CL amendment, t/1272#17)', () => {
     expect(parseRelations(reply([]), 3)).toMatchObject({ ok: true });
-    expect(parseRelations('```json\n' + reply([{ n: 2, relation: 'unrelated' }]) + '\n```', 3)).toMatchObject({ ok: true });
+    expect(parseRelations(reply([{ n: 2, relation: 'unrelated' }]), 3)).toMatchObject({ ok: true });
+    expect(parseRelations('```json\n' + reply([]) + '\n```', 3).ok).toBe(false);
   });
   it.each([
     ['not json', 'not json at all'],
@@ -98,6 +100,18 @@ describe('parseRelations', () => {
     ['a repeated number', reply([{ n: 1, relation: 'indirect' }, { n: 1, relation: 'direct_support' }])],
   ])('is a problem, not a guess: %s', (_name, raw) => {
     expect(parseRelations(raw, 3).ok).toBe(false);
+  });
+});
+
+describe('the claims.relation usage (CL amendment, t/1272#17)', () => {
+  const usage = loadUsageRegistry(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..'))['claims.relation'];
+  it('pins the response schema: relations[{n, relation (the three), why}], all required', () => {
+    const schema = usage.responseSchema as { required: string[]; properties: { relations: { type: string; items: { required: string[]; properties: { relation: { enum: string[] } } } } } };
+    expect(usage.jsonMode).toBe(true);
+    expect(schema.required).toEqual(['relations']);
+    expect(schema.properties.relations.type).toBe('array');
+    expect(schema.properties.relations.items.required).toEqual(['n', 'relation', 'why']);
+    expect(schema.properties.relations.items.properties.relation.enum).toEqual(['direct_support', 'direct_opposition', 'indirect']);
   });
 });
 
@@ -139,6 +153,17 @@ describe('judgeRelations', () => {
     const call = vi.fn(async () => 'nope');
     await expect(judgeRelations(node, claims, deps(call))).rejects.toThrow(/no usable reply twice/);
     expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts each re-call through onRecall: none on a first success, one after an unusable reply, and never a third call', async () => {
+    const ok = vi.fn(async () => reply([]));
+    const onRecall = vi.fn();
+    await judgeRelations(node, claims, { ...deps(ok), onRecall });
+    expect(onRecall).not.toHaveBeenCalled();
+    const bad = vi.fn(async () => 'nope');
+    await expect(judgeRelations(node, claims, { ...deps(bad), onRecall })).rejects.toThrow();
+    expect(bad).toHaveBeenCalledTimes(2);
+    expect(onRecall).toHaveBeenCalledTimes(1);
   });
 
   it('makes no call for no claims', async () => {

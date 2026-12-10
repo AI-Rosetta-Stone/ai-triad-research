@@ -90,6 +90,16 @@ describe('mapNode', () => {
     expect(m.stats).toMatchObject({ candidates: 4, relationCalls: 1, relationClaimsJudged: 4, relationCacheHits: 0 });
   });
 
+  it('counts a relation re-call in stats.relationRecalls', async () => {
+    const cs = [claim('a')];
+    const good = relationCall({ a: 'direct_support' });
+    let n = 0;
+    const call = vi.fn(async (req: never) => (n++ === 0 ? 'not json' : good(req)));
+    const m = await mapNode(node, deps(cs, call as never));
+    expect(call).toHaveBeenCalledTimes(2);
+    expect(m.stats).toMatchObject({ relationCalls: 1, relationRecalls: 1 });
+  });
+
   it('a second run is served from the cache: no relation call at all', async () => {
     const cs = [claim('a'), claim('b')];
     const call = relationCall({ a: 'direct_support' });
@@ -258,6 +268,22 @@ describe('mapNode, step 6 for unjudged claims', () => {
     expect(m.stats.repairReJudged).toBe(1);
     expect(m.served).toEqual([expect.objectContaining({ claimId: 'b', text: 'Repaired text.' })]);
     expect(m.links[0]).toMatchObject({ relation: 'direct_opposition', faithfulness: 'accepted_after_repair' });
+  });
+
+  it('a re-call on the repaired text\'s relation is counted in relationRecalls (the repair path counts too)', async () => {
+    const cs = [claim('b', { status: 'unjudged' })];
+    let repairedCalls = 0;
+    const rel = vi.fn(async (req: { user: string }) => {
+      if (req.user.includes('Repaired text.') && repairedCalls++ === 0) return 'not json';
+      return JSON.stringify({ relations: [{ n: 1, relation: 'direct_opposition', why: 'x' }] });
+    });
+    const jc = vi.fn()
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'strength_changed', reason: 'too strong' }] }))
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }));
+    const repair = async (c: { evidence: unknown[]; windowId: string }) => ({ proposition: 'Repaired text.', evidence: c.evidence, windowId: c.windowId });
+    const m = await mapNode(node, deps(cs, rel as never, { judge: judgeDeps(jc as never, repair as never) }));
+    expect(rel).toHaveBeenCalledTimes(3); // the original, the repaired text (unusable), the repaired text again
+    expect(m.stats.relationRecalls).toBe(1);
   });
 
   it('the relation of the repaired text is cached: a second map of the node calls neither the judge nor the relation model again', async () => {
