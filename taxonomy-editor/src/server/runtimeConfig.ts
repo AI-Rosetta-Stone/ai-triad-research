@@ -95,6 +95,8 @@ export interface RuntimeConfig {
     anonEvidenceUncachedPerMinute: number;
     /** t/1440: anonymous requests to that route one client address may make per minute, cached or not (the address is limiterKeyIp's real one). */
     anonEvidencePerAddressPerMinute: number;
+    /** t/1440 (Security, SO): uncached evidence reads ONE client address may start per minute, so one client cannot spend the whole process-wide budget. */
+    anonEvidenceUncachedPerAddressPerMinute: number;
     /** t/915 (TL p/16#551): the per-minute AI limit for a signed-in BYOK caller whose call falls back to the shared free pool (no stored or client key), because that call spends the pool, not their key. A call on their own key gets tiers.byok.requestsPerMinute. */
     byokPoolFallbackRpm: number;
     /** t/746: the per-call ceiling (prompt bytes + output cap) of the durable daily token allowance; provisional until measured. */
@@ -265,6 +267,7 @@ const DEFAULTS: RuntimeConfig = {
     anonMintPerIpPerHour: 60,
     anonEvidenceUncachedPerMinute: 15, // t/1440 (TL accepted the design): 900 a hour per replica against the App's shared 5000
     anonEvidencePerAddressPerMinute: 30, // t/1440
+    anonEvidenceUncachedPerAddressPerMinute: 3, // t/1440: Security's number
     byokPoolFallbackRpm: 30,
     dailyTokenPerCallCeilingTokens: 128_000,
     dailyTokenDefaultOutputCapTokens: 65_536,
@@ -558,6 +561,7 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       anonMintPerIpPerHour: vNum(sess.anonMintPerIpPerHour, defaults.sessions.anonMintPerIpPerHour, { min: 1, max: 100_000, integer: true }, 'sessions.anonMintPerIpPerHour', errors),
       anonEvidenceUncachedPerMinute: vNum(sess.anonEvidenceUncachedPerMinute, defaults.sessions.anonEvidenceUncachedPerMinute, { min: 1, max: 1_000, integer: true }, 'sessions.anonEvidenceUncachedPerMinute', errors),
       anonEvidencePerAddressPerMinute: vNum(sess.anonEvidencePerAddressPerMinute, defaults.sessions.anonEvidencePerAddressPerMinute, { min: 1, max: 10_000, integer: true }, 'sessions.anonEvidencePerAddressPerMinute', errors),
+      anonEvidenceUncachedPerAddressPerMinute: vNum(sess.anonEvidenceUncachedPerAddressPerMinute, defaults.sessions.anonEvidenceUncachedPerAddressPerMinute, { min: 1, max: 1_000, integer: true }, 'sessions.anonEvidenceUncachedPerAddressPerMinute', errors),
       byokPoolFallbackRpm: vNum(sess.byokPoolFallbackRpm, defaults.sessions.byokPoolFallbackRpm, { min: 1, max: RPM_MAX, integer: true }, 'sessions.byokPoolFallbackRpm', errors),
       dailyTokenPerCallCeilingTokens: vNum(sess.dailyTokenPerCallCeilingTokens, defaults.sessions.dailyTokenPerCallCeilingTokens, { min: 1_000, max: 2_000_000, integer: true }, 'sessions.dailyTokenPerCallCeilingTokens', errors),
       dailyTokenDefaultOutputCapTokens: vNum(sess.dailyTokenDefaultOutputCapTokens, defaults.sessions.dailyTokenDefaultOutputCapTokens, { min: 256, max: 1_000_000, integer: true }, 'sessions.dailyTokenDefaultOutputCapTokens', errors),

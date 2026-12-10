@@ -4,7 +4,8 @@
 // t/1440 (Second Opinion's conditions 1 and 3, p/263#8): the limits on ANONYMOUS reads of GET /api/documents/:docId/evidence.
 //   1. per client address (limiterKeyIp, the real address behind the proxy, not a header): N requests a minute, cached or not;
 //   2. a GitHub quota guard: when the App's remaining quota is low, an uncached read is refused 503;
-//   3. a process-wide budget of uncached reads a minute: a read whose current.json pointer is not in the pointer cache spends one
+//   3. a per-address share of uncached reads (so one client cannot spend the whole budget below), then
+//   4. a process-wide budget of uncached reads a minute: a read whose current.json pointer is not in the pointer cache spends one
 //      GitHub request of the shared App quota, so only so many per minute may start.
 // A cached read costs no budget. Every refusal logs one WARN, rate-limited per reason (see warnLimiter), with counts only.
 
@@ -18,9 +19,9 @@ const MAX_ADDRESSES = 5000;
 
 export type AnonEvidenceVerdict =
   | { ok: true }
-  | { ok: false; status: 429 | 503; code: 'EVIDENCE_ADDRESS_LIMIT' | 'EVIDENCE_BUSY' | 'EVIDENCE_QUOTA_LOW'; retryAfterSec: number };
+  | { ok: false; status: 429 | 503; code: 'EVIDENCE_ADDRESS_LIMIT' | 'EVIDENCE_ADDRESS_UNCACHED' | 'EVIDENCE_BUSY' | 'EVIDENCE_QUOTA_LOW'; retryAfterSec: number };
 
-export interface AnonEvidenceLimitConfig { uncachedPerMinute: number; perAddressPerMinute: number }
+export interface AnonEvidenceLimitConfig { uncachedPerMinute: number; perAddressPerMinute: number; uncachedPerAddressPerMinute: number }
 
 /** A sliding one-minute window of timestamps (oldest first). */
 function take(window: number[], limit: number, now: number): { ok: true } | { ok: false; retryAfterSec: number } {
@@ -32,14 +33,15 @@ function take(window: number[], limit: number, now: number): { ok: true } | { ok
 }
 
 const byAddress = new Map<string, number[]>();
+const uncachedByAddress = new Map<string, number[]>();
 let uncached: number[] = [];
 
-function addressWindow(key: string): number[] {
-  let w = byAddress.get(key);
-  if (w) { byAddress.delete(key); byAddress.set(key, w); return w; } // keep the Map's order oldest-used first
+function addressWindow(key: string, table: Map<string, number[]> = byAddress): number[] {
+  let w = table.get(key);
+  if (w) { table.delete(key); table.set(key, w); return w; } // keep the Map's order oldest-used first
   w = [];
-  byAddress.set(key, w);
-  if (byAddress.size > MAX_ADDRESSES) byAddress.delete(byAddress.keys().next().value as string);
+  table.set(key, w);
+  if (table.size > MAX_ADDRESSES) table.delete(table.keys().next().value as string);
   return w;
 }
 
@@ -57,6 +59,9 @@ export function checkAnonEvidence(
   if (githubRemaining !== null && githubRemaining < QUOTA_GUARD_REMAINING) {
     return { ok: false, status: 503, code: 'EVIDENCE_QUOTA_LOW', retryAfterSec: QUOTA_GUARD_RETRY_AFTER_SEC };
   }
+  // This address's own share first: a refused address spends nothing of the process-wide budget.
+  const share = take(addressWindow(addressKey, uncachedByAddress), cfg.uncachedPerAddressPerMinute, now);
+  if (!share.ok) return { ok: false, status: 429, code: 'EVIDENCE_ADDRESS_UNCACHED', retryAfterSec: share.retryAfterSec };
   const budget = take(uncached, cfg.uncachedPerMinute, now);
   if (!budget.ok) return { ok: false, status: 429, code: 'EVIDENCE_BUSY', retryAfterSec: budget.retryAfterSec };
   return { ok: true };
@@ -78,4 +83,4 @@ export function warnLimiter(reason: string, now: number = Date.now()): boolean {
 }
 
 /** Test isolation only. */
-export function resetAnonEvidenceLimitsForTest(): void { byAddress.clear(); uncached = []; lastWarn.clear(); }
+export function resetAnonEvidenceLimitsForTest(): void { byAddress.clear(); uncachedByAddress.clear(); uncached = []; lastWarn.clear(); }

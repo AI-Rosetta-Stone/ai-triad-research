@@ -188,3 +188,22 @@ describe('the address limit keys on the real client address, not on a header (t/
     expect(statuses.filter((s) => s === 429).length).toBe(5);
   });
 });
+
+describe('one address cannot spend the uncached budget (t/1440, Security)', () => {
+  it('the 4th uncached read in a minute from ONE address is 429 EVIDENCE_ADDRESS_UNCACHED, while another address is still served', async () => {
+    files[`summaries/${DOC}.json`] = JSON.stringify(summary());
+    for (let i = 0; i < 3; i++) expect((await get(`/api/documents/${DOC}/evidence`, from('3.3.3.3'))).status).toBe(200);
+    const r = await get(`/api/documents/${DOC}/evidence`, from('3.3.3.3'));
+    expect(r.status).toBe(429);
+    expect(r.body.code).toBe('EVIDENCE_ADDRESS_UNCACHED');
+    expect(r.headers.get('retry-after')).not.toBeNull();
+    expect((await get(`/api/documents/${DOC}/evidence`, from('3.3.3.4'))).status).toBe(200);
+  });
+  it('spoofed leading X-Forwarded-For entries do not mint a fresh share: 6 requests from one real address, 3 are served', async () => {
+    files[`summaries/${DOC}.json`] = JSON.stringify(summary());
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push((await get(`/api/documents/${DOC}/evidence`, { 'x-forwarded-for': `10.0.0.${i}, 203.0.113.50` })).status);
+    expect(statuses.filter((s) => s === 200)).toHaveLength(3);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(3);
+  });
+});

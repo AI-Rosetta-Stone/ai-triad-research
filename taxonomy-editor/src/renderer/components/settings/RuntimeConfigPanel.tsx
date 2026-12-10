@@ -78,6 +78,7 @@ export const SECTIONS: SectionDef[] = [
       { key: 'anonMintPerIpPerHour', label: 'Anonymous Sessions per IP / Hour', type: 'number' },
       { key: 'anonEvidenceUncachedPerMinute', label: 'Anonymous Evidence Uncached Reads / Minute', type: 'number', unit: 'req/min' },
       { key: 'anonEvidencePerAddressPerMinute', label: 'Anonymous Evidence Requests per Address / Minute', type: 'number', unit: 'req/min' },
+      { key: 'anonEvidenceUncachedPerAddressPerMinute', label: 'Anonymous Evidence Uncached Reads per Address / Minute', type: 'number', unit: 'req/min' },
       { key: 'byokPoolFallbackRpm', label: 'BYOK Pool Fallback RPM', type: 'number', unit: 'req/min' },
       { key: 'anonOpEdRetentionMs', label: 'Anonymous Op-Ed Retention', type: 'number', unit: 'ms' },
       { key: 'anonOpEdLiveSetLimit', label: 'Anonymous Op-Ed Live Sets', type: 'number' },

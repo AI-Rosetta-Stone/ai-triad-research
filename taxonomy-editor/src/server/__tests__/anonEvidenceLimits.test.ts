@@ -10,7 +10,7 @@ vi.mock('../logger.js', () => ({ log: { api: { warn, info: vi.fn(), error: vi.fn
 
 import { checkAnonEvidence, warnLimiter, resetAnonEvidenceLimitsForTest, QUOTA_GUARD_REMAINING } from '../routes/anonEvidenceLimits.js';
 
-const CFG = { uncachedPerMinute: 15, perAddressPerMinute: 30 };
+const CFG = { uncachedPerMinute: 15, perAddressPerMinute: 30, uncachedPerAddressPerMinute: 3 };
 beforeEach(() => { resetAnonEvidenceLimitsForTest(); warn.mockReset(); });
 
 describe('per address (every anonymous call, cached or not)', () => {
@@ -46,13 +46,13 @@ describe('uncached budget (process-wide)', () => {
     expect(checkAnonEvidence('a97', false, null, CFG, 1000 + 60_001).ok).toBe(true); // a minute later the budget is back
   });
   it('the budget is the configured number', () => {
-    const small = { uncachedPerMinute: 2, perAddressPerMinute: 30 };
+    const small = { uncachedPerMinute: 2, perAddressPerMinute: 30, uncachedPerAddressPerMinute: 3 };
     expect(checkAnonEvidence('x1', false, null, small, 1000).ok).toBe(true);
     expect(checkAnonEvidence('x2', false, null, small, 1000).ok).toBe(true);
     expect(checkAnonEvidence('x3', false, null, small, 1000).ok).toBe(false);
   });
   it('a refused address call does not spend the budget (the address check comes first)', () => {
-    const tight = { uncachedPerMinute: 15, perAddressPerMinute: 1 };
+    const tight = { uncachedPerMinute: 15, perAddressPerMinute: 1, uncachedPerAddressPerMinute: 3 };
     expect(checkAnonEvidence('same', false, null, tight, 1000).ok).toBe(true);
     for (let i = 0; i < 20; i++) expect(checkAnonEvidence('same', false, null, tight, 1001).ok).toBe(false);
     for (let i = 0; i < 14; i++) expect(checkAnonEvidence(`other${i}`, false, null, tight, 1002).ok).toBe(true); // 14 left, none was burned by the refusals
@@ -88,5 +88,34 @@ describe('warnLimiter: one WARN per reason per minute, with the suppressed count
     expect(warnLimiter('EVIDENCE_BUSY', 1000)).toBe(true);
     expect(warnLimiter('truncated', 1001)).toBe(true);
     expect(JSON.stringify(warn.mock.calls)).not.toMatch(/\d+\.\d+\.\d+\.\d+/);
+  });
+});
+
+describe('per-address share of uncached reads (Security and Second Opinion on #6536)', () => {
+  it('one address may start 3 uncached reads a minute; the 4th is 429 EVIDENCE_ADDRESS_UNCACHED with a Retry-After', () => {
+    for (let i = 0; i < 3; i++) expect(checkAnonEvidence('hog', false, null, CFG, 1000 + i).ok).toBe(true);
+    const v = checkAnonEvidence('hog', false, null, CFG, 1010);
+    expect(v).toMatchObject({ ok: false, status: 429, code: 'EVIDENCE_ADDRESS_UNCACHED' });
+    expect((v as { retryAfterSec: number }).retryAfterSec).toBeGreaterThanOrEqual(1);
+  });
+  it('cached reads from the same address do not count against its share', () => {
+    for (let i = 0; i < 10; i++) expect(checkAnonEvidence('hog', true, null, CFG, 1000 + i).ok).toBe(true);
+    for (let i = 0; i < 3; i++) expect(checkAnonEvidence('hog', false, null, CFG, 1100 + i).ok).toBe(true);
+  });
+  it('a hog cannot starve the others: after it is refused, 12 other addresses still get all 12 remaining process-wide slots', () => {
+    for (let i = 0; i < 3; i++) checkAnonEvidence('hog', false, null, CFG, 1000);
+    for (let i = 0; i < 20; i++) expect(checkAnonEvidence('hog', false, null, CFG, 1001).ok).toBe(false); // refused: spends nothing of the budget
+    for (let i = 0; i < 12; i++) expect(checkAnonEvidence(`other${i}`, false, null, CFG, 1002).ok).toBe(true);
+    expect(checkAnonEvidence('other99', false, null, CFG, 1003)).toMatchObject({ ok: false, code: 'EVIDENCE_BUSY' }); // 3 + 12 = 15 used
+  });
+  it('the share is the configured number and slides after a minute', () => {
+    const one = { ...CFG, uncachedPerAddressPerMinute: 1 };
+    expect(checkAnonEvidence('a', false, null, one, 1000).ok).toBe(true);
+    expect(checkAnonEvidence('a', false, null, one, 1001).ok).toBe(false);
+    expect(checkAnonEvidence('a', false, null, one, 1000 + 60_000).ok).toBe(true);
+  });
+  it('a quota refusal does not spend the address share', () => {
+    for (let i = 0; i < 10; i++) checkAnonEvidence('q', false, 10, CFG, 1000);
+    for (let i = 0; i < 3; i++) expect(checkAnonEvidence('q', false, 5000, CFG, 1001).ok).toBe(true);
   });
 });
