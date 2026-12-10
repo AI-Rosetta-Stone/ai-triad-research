@@ -15,7 +15,7 @@ import type {
   SpeakerId,
 } from '../../../types/debate';
 import { POVER_INFO } from '../../../types/debate';
-import type { ModeratorState } from '@lib/debate/types';
+import type { ModeratorState, SelectionResult, EngineValidationResult } from '@lib/debate/types';
 import type { PoverResponseMeta } from '@lib/debate/helpers';
 import type { TurnPipelineInput } from '@lib/debate/turnPipeline';
 import { runTurnPipeline, assemblePipelineResult } from '@lib/debate/turnPipeline';
@@ -325,4 +325,37 @@ export function handleTurnPipelineError(
     addTranscriptEntry({ type: 'system', speaker: 'system', content: turnFailureContent, taxonomy_refs: [], metadata: { turn_failure: true, round: crossRespondRound } });
   }
   getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'error', debate_id: activeDebate.id, message: 'debate.turn_failed', data: { reason: 'pipeline_error', round: crossRespondRound, speaker: responderPover, error: String(err) } });
+}
+
+// Moved from debatePhaseSlice.ts (t/1574): pure, so it can be tested directly. Split in three parts, in the original key order (the trace is exported as JSON),
+// to keep each part's complexity down.
+function recommendationTrace(selectionResult: SelectionResult | null): Record<string, unknown> {
+  return {
+    intervention_recommended: selectionResult?.intervene ?? false,
+    intervention_source: selectionResult?.intervene ? (selectionResult.trigger_source ?? 'moderator') : null,
+    intervention_move: selectionResult?.suggested_move ?? null,
+  };
+}
+
+function validationTrace(engineValidation: EngineValidationResult): Record<string, unknown> {
+  return {
+    intervention_validated: engineValidation?.proceed ?? false,
+    intervention_suppressed_reason: engineValidation?.suppressed_reason ?? null,
+    intervention_suppression_explanation: engineValidation?.suppression_explanation ?? null,
+  };
+}
+
+function triggerTrace(selectionResult: SelectionResult | null): Record<string, unknown> {
+  return {
+    intervention_target: selectionResult?.target_debater ?? null,
+    trigger_reasoning: selectionResult?.trigger_reasoning ?? null,
+    trigger_evidence: selectionResult?.trigger_evidence ?? null,
+  };
+}
+
+export function buildInterventionTrace(
+  selectionResult: SelectionResult | null,
+  engineValidation: EngineValidationResult,
+): Record<string, unknown> {
+  return { ...recommendationTrace(selectionResult), ...validationTrace(engineValidation), ...triggerTrace(selectionResult) };
 }
