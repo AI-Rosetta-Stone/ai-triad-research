@@ -38,6 +38,7 @@ function Import-Entity {
         duplicate address); a link whose address is already on the stored record is skipped. A proposal that carries its own external_refs is validated the same way.
     .PARAMETER Path
         Override entities.json path (fixtures/tests). Defaults to Get-EntitiesFilePath.
+        Do not copy the whole data repo (about 3.4 GB) to write to it: make a git worktree with operations/devops/New-ScratchDataWorktree.ps1 -Role <role> -Ticket <ticket> -Branch <branch> (it lands under C:/tmp/<role>/<ticket>/data), or read through AI_TRIAD_DATA_ROOT pointed at the shared checkout (t/1839, t/1592).
     .PARAMETER EmbeddingsPath
         Override entity_embeddings.json path (fixtures/tests). Defaults to Get-EntityEmbeddingsFilePath.
     .PARAMETER SkipEmbedding
