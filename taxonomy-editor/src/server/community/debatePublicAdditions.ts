@@ -242,7 +242,7 @@ function projectDominant(d: unknown, anNodeIds: ReadonlySet<string>): Rec | null
 function projectConcession(c: Rec): Rec {
   const item = pickNums(c, ['strong_attacks_faced']);
   if (typeof c.concession_used === 'boolean') item.concession_used = c.concession_used;
-  const outcome = str(c.outcome, 40); if (outcome !== undefined) item.outcome = outcome;
+  if (c.outcome === 'taken' || c.outcome === 'missed' || c.outcome === 'none') item.outcome = c.outcome; // the reader's OutcomeBadge throws on any other value (DebateDiagnostics p/411#7)
   return item;
 }
 

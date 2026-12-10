@@ -371,6 +371,18 @@ describe('STORED trust: a stored manifest is kept byte-identical (TL t/1837#3); 
     expect((project(raw, STORED) as any).transcript[0].metadata.injection_manifest).toBeUndefined(); // raw: no filtered_out_count
     expect((projectStoredForRead('debates', stored(), STORED) as any).transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
   });
+  it('concession_opportunity.outcome is kept only as taken, missed or none; any other value omits the key', () => {
+    for (const ok of ['taken', 'missed', 'none']) {
+      const raw = rawDebate() as any; raw.convergence_signals[0].concession_opportunity.outcome = ok;
+      expect((project(raw) as any).convergence_signals[0].concession_opportunity.outcome).toBe(ok);
+    }
+    for (const bad of ['TAKEN', 'maybe', '', 5, null, { a: 1 }]) {
+      const raw = rawDebate() as any; raw.convergence_signals[0].concession_opportunity.outcome = bad;
+      const c = (project(raw) as any).convergence_signals[0].concession_opportunity;
+      expect('outcome' in c).toBe(false);
+      expect(c.strong_attacks_faced).toBe(1);
+    }
+  });
   it('dominant_counterargument.node_id is kept only when the served argument_network has it', () => {
     const raw = rawDebate() as any;
     expect((project(raw) as any).convergence_signals[0].dominant_counterargument.node_id).toBe('n1');
