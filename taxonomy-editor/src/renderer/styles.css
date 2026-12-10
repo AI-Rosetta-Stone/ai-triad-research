@@ -5,6 +5,7 @@
 
 :root,
 [data-theme="light"] {
+  color-scheme: light;
   /* POV colors — orange/blue/violet triad (Phase 2, WCAG AA verified) */
   --color-acc: #b84e13;
   --color-saf: #2b5fad;
@@ -106,6 +107,7 @@
 
 [data-theme="dark"] {
   /* POV colors — orange/blue/violet triad (Phase 2, WCAG AA verified) */
+  color-scheme: dark;
   --color-acc: #e89450;
   --color-saf: #7da3d6;
   --color-skp: #b69bd1;  /* t/48: was #a888c8 (4.06 on hover); same hue, lifted */
@@ -207,6 +209,7 @@
 
 [data-theme="bkc"] {
   /* POV colors — orange/blue/violet triad (Phase 2, WCAG AA verified) */
+  color-scheme: dark;
   --color-acc: #cc7e45;
   --color-saf: #6d94c2;
   --color-skp: #b18fc5;  /* t/48: was #a882be (4.13 on hover); same hue, lifted (Design p/25#47) */
@@ -306,6 +309,7 @@
 
 [data-theme="harvard"] {
   /* POV colors — orange/blue/violet triad (Phase 2, WCAG AA verified) */
+  color-scheme: light; /* t/1841: native controls follow the theme */
   --color-acc: #a35012;
   --color-saf: #275498;
   --color-skp: #6d4595;
