@@ -32,6 +32,7 @@ const MAX_CONVERGENCE = 500;
 const MAX_KEYS = 50;
 /** A projected field larger than this is omitted whole (with a WARN), like projectSynthesis (t/940): measured fields are 0.4 to 63 KB. */
 export const MAX_FIELD_BYTES = 256 * 1024;
+const MAX_DROPPED = 1_000_000;
 const SPEAKER_RE = /^[a-z0-9_-]{1,40}$/;
 
 // ── degraded reporting (TaxonomyServer reads the counter for /health and the response header) ──
@@ -86,15 +87,15 @@ function countMap(v: unknown): Record<string, number> | undefined {
 
 interface IdFilter { keep(ids: unknown): string[]; dropped(): number }
 
-/** Filters id arrays to the published set, counting every id dropped (not published, not a string, too long). */
-function idFilter(published: ReadonlySet<string>): IdFilter {
+/** Filters id arrays with `keep`, counting every id dropped (rejected by it, not a string, too long). */
+function idFilter(keep: (id: string) => boolean): IdFilter {
   let dropped = 0;
   return {
     keep(ids) {
       if (!Array.isArray(ids)) return [];
       const out: string[] = [];
       for (const id of ids.slice(0, MAX_IDS)) {
-        if (typeof id === 'string' && id.length <= MAX_STR && published.has(id)) out.push(id); else dropped++;
+        if (typeof id === 'string' && id.length <= MAX_STR && keep(id)) out.push(id); else dropped++;
       }
       dropped += Math.max(0, ids.length - MAX_IDS);
       return out;
@@ -114,8 +115,15 @@ const TESTING_ID_LISTS = ['well_tested_excluded_ids', 'well_tested_reeligible_id
  * Idempotent: filtered_out_count carries over from an already-projected manifest and grows only by ids newly dropped.
  */
 export function projectInjectionManifest(value: unknown, published: PublishedIds): Rec | undefined {
-  if (!isRec(value) || !published) return undefined;
-  const f = idFilter(published);
+  if (!isRec(value)) return undefined;
+  let f: IdFilter;
+  if (published) f = idFilter(id => published.has(id));
+  // No set supplied (cleanup, glossary apply: callers that rewrite or read a stored item and have no taxonomy in hand): a manifest this
+  // projector already wrote (it carries filtered_out_count) is kept as stored, key set re-checked and ids untouched, so a rewrite never
+  // loses public data (TL t/1837#3). A raw manifest (no filtered_out_count) is never passed unfiltered: it is omitted. A failed lookup
+  // (null) always omits.
+  else if (published === undefined && num(value.filtered_out_count) !== undefined) f = idFilter(() => true);
+  else return undefined;
   const out: Rec = {
     povNodeIds: f.keep(value.povNodeIds),
     povPrimaryIds: f.keep(value.povPrimaryIds),
@@ -131,7 +139,7 @@ export function projectInjectionManifest(value: unknown, published: PublishedIds
     out.testing_selection = { selected_tiers: pickNums(ts.selected_tiers, TIER_KEYS), ...pickNums(ts, TESTING_COUNTS), ...ids };
   }
   Object.assign(out, pickNums(value, ['vulnerabilityCount', 'policyCount']));
-  out.filtered_out_count = (num(value.filtered_out_count) ?? 0) + f.dropped();
+  out.filtered_out_count = Math.min(MAX_DROPPED, Math.max(0, Math.floor(num(value.filtered_out_count) ?? 0)) + f.dropped()); // a non-negative integer (Security p/238#112)
   return out;
 }
 
@@ -143,7 +151,7 @@ const TRACE_NUMS = [
   'attribution_attributed', 'attribution_unattributed', 'attribution_missing_embedding', 'attribution_novel_argument',
 ] as const;
 
-function projectDecisions(list: unknown[], published: PublishedIds): Rec[] {
+function projectDecisions(list: unknown[], keepRef: (ref: string) => boolean): Rec[] {
   const decisions: Rec[] = [];
   for (const d of list.slice(0, MAX_LIST)) {
     if (!isRec(d)) continue;
@@ -151,7 +159,7 @@ function projectDecisions(list: unknown[], published: PublishedIds): Rec[] {
     if (claimId === undefined) continue;
     const item: Rec = { claim_id: claimId };
     const ref = str(d.primary_ref);
-    if (ref !== undefined && published && published.has(ref)) item.primary_ref = ref; // a taxonomy node id: kept only if published
+    if (ref !== undefined && keepRef(ref)) item.primary_ref = ref; // a taxonomy node id: kept only if published
     Object.assign(item, pickNums(d, ['attribution_confidence', 'secondary_refs_count']));
     decisions.push(item);
   }
@@ -160,7 +168,7 @@ function projectDecisions(list: unknown[], published: PublishedIds): Rec[] {
 
 /** One extraction trace, raw or public, as the public shape. Never copies model, prompt_hash, extraction_prompt_version, prompt_chars,
  *  prompt_token_estimate, response_time_ms, extracted_claims or stage_diagnostics. */
-function projectTrace(t: unknown, published: PublishedIds, anNodeIds: ReadonlySet<string>): Rec | undefined {
+function projectTrace(t: unknown, keepRef: (ref: string) => boolean, anNodeIds: ReadonlySet<string>): Rec | undefined {
   if (!isRec(t)) return undefined;
   const entryId = str(t.entry_id);
   if (entryId === undefined) return undefined;
@@ -172,7 +180,7 @@ function projectTrace(t: unknown, published: PublishedIds, anNodeIds: ReadonlySe
   const reasons = countMap(t.rejection_reasons); if (reasons !== undefined) out.rejection_reasons = reasons;
   if (Array.isArray(t.rejected_overlap_pcts)) out.rejected_overlap_pcts = t.rejected_overlap_pcts.slice(0, 50).map(num).filter((n): n is number => n !== undefined);
   if (Array.isArray(t.an_nodes_added_ids)) out.an_nodes_added_ids = t.an_nodes_added_ids.slice(0, MAX_IDS).filter((id): id is string => typeof id === 'string' && anNodeIds.has(id));
-  if (Array.isArray(t.attribution_decisions)) out.attribution_decisions = projectDecisions(t.attribution_decisions, published);
+  if (Array.isArray(t.attribution_decisions)) out.attribution_decisions = projectDecisions(t.attribution_decisions, keepRef);
   return out;
 }
 
@@ -185,12 +193,15 @@ function anNodeIdsOf(src: Rec): ReadonlySet<string> {
 function extractionTraces(src: Rec, published: PublishedIds): Rec[] | undefined {
   const an = anNodeIdsOf(src);
   let raws: unknown[] | undefined;
-  if (Array.isArray(src.extraction_trace_public)) raws = src.extraction_trace_public; // the stored (already public) form
-  else if (isRec(src.diagnostics) && isRec(src.diagnostics.entries)) {
+  // A stored (already public) trace was filtered when it was written: with no set supplied its primary_ref is kept as stored. A raw trace is not.
+  const stored = Array.isArray(src.extraction_trace_public);
+  const keepRef = (ref: string): boolean => (published ? published.has(ref) : published === undefined && stored);
+  if (stored) raws = src.extraction_trace_public as unknown[];
+  else if (isRec(src.diagnostics) && isRec(src.diagnostics.entries)) { // the raw form
     raws = Object.values(src.diagnostics.entries).map(e => (isRec(e) ? e.extraction_trace : undefined));
   }
   if (!raws) return undefined;
-  const out = raws.slice(0, MAX_ENTRIES).map(t => projectTrace(t, published, an)).filter((t): t is Rec => t !== undefined);
+  const out = raws.slice(0, MAX_ENTRIES).map(t => projectTrace(t, keepRef, an)).filter((t): t is Rec => t !== undefined);
   return out.length > 0 ? out : undefined;
 }
 
@@ -200,7 +211,7 @@ function projectCommitments(v: unknown): Rec | undefined {
   if (!isRec(v)) return undefined;
   const out: Rec = {};
   for (const [speaker, c] of Object.entries(v).slice(0, 12)) {
-    if (!SPEAKER_RE.test(speaker) || !isRec(c)) continue;
+    if (speaker === '__proto__' || !SPEAKER_RE.test(speaker) || !isRec(c)) continue;
     const lists: Rec = {};
     for (const k of ['asserted', 'conceded', 'challenged'] as const) {
       lists[k] = Array.isArray(c[k]) ? (c[k] as unknown[]).slice(0, MAX_LIST).map(s => text(s)).filter((s): s is string => s !== undefined) : [];
@@ -210,6 +221,7 @@ function projectCommitments(v: unknown): Rec | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** dominant_counterargument.node_id is an ARGUMENT-NETWORK node id (the source of the strongest attacking edge, lib/debate/convergenceSignals.ts), not a taxonomy id, so it is not filtered by the published set. */
 function projectDominant(d: unknown): Rec | null | undefined {
   if (d === null) return null;
   if (!isRec(d)) return undefined;
@@ -269,7 +281,7 @@ function projectGapAnalysis(v: unknown): Rec | undefined {
   if (!isRec(v) || !isRec(v.bdi_balance)) return undefined;
   const balance: Rec = {};
   for (const [pov, layers] of Object.entries(v.bdi_balance).slice(0, 12)) {
-    if (!SPEAKER_RE.test(pov) || !isRec(layers)) continue;
+    if (pov === '__proto__' || !SPEAKER_RE.test(pov) || !isRec(layers)) continue;
     const l: Rec = {};
     for (const layer of ['beliefs', 'desires', 'intentions'] as const) {
       if (isRec(layers[layer])) l[layer] = pickNums(layers[layer], ['node_count', 'cited_count']);
@@ -299,6 +311,52 @@ export interface PublicAdditions {
   additions: Rec;
   /** True when `published` was null (the lookup failed) and the source held an injection_manifest that therefore was omitted. */
   degraded: boolean;
+  /** What a failed lookup made this projection omit: 'manifest' (an injection_manifest) and/or 'trace_refs' (an extraction primary_ref). */
+  omitted: ('manifest' | 'trace_refs')[];
+}
+
+export const DEGRADED_REASON = 'taxonomy_lookup_unavailable';
+
+/** The record a publish stores when it had to omit taxonomy references because the lookup was down, so t/1838's backfill can find and
+ *  re-derive it: { manifest?, trace_refs?, at }. Never holds an id. Server-set only: a submitted value is discarded. */
+export function degradedMarker(omitted: readonly string[], at: string = new Date().toISOString()): Rec | undefined {
+  if (omitted.length === 0) return undefined;
+  const out: Rec = {};
+  if (omitted.includes('manifest')) out.manifest = DEGRADED_REASON;
+  if (omitted.includes('trace_refs')) out.trace_refs = DEGRADED_REASON;
+  out.at = at;
+  return out;
+}
+
+/** Sets (or, for a submitted value, discards) the degraded marker on a debate being published: only the server sets it. */
+export function applyDegradedMarker(d: Rec, omitted: readonly string[]): void {
+  delete d.public_additions_degraded;
+  const marker = degradedMarker(omitted);
+  if (marker !== undefined) d.public_additions_degraded = marker;
+}
+
+/** The approval log of a debate published with its taxonomy references omitted: names it, so the backfill (t/1838) can re-derive it. */
+export function warnDegradedApproval(submissionId: string, communityId: string, marker: unknown): void {
+  log.server.warn({ submissionId, communityId, marker }, 'Community debate approved with public additions degraded (taxonomy lookup unavailable); t/1838 backfill re-derives it');
+}
+
+/** The stored marker as a read keeps it: the two reason keys (only the known value) and a string `at`; anything else is dropped. */
+export function projectDegradedMarker(v: unknown): Rec | undefined {
+  if (!isRec(v)) return undefined;
+  const out: Rec = {};
+  if (v.manifest === DEGRADED_REASON) out.manifest = DEGRADED_REASON;
+  if (v.trace_refs === DEGRADED_REASON) out.trace_refs = DEGRADED_REASON;
+  if (Object.keys(out).length === 0) return undefined;
+  const at = str(v.at, 40); if (at !== undefined) out.at = at;
+  return out;
+}
+
+/** True when some extraction trace (stored or raw) names a primary_ref, the other thing a failed lookup makes us omit. */
+function hasTraceRefs(src: Rec): boolean {
+  const traces: unknown[] = Array.isArray(src.extraction_trace_public)
+    ? src.extraction_trace_public
+    : (isRec(src.diagnostics) && isRec(src.diagnostics.entries) ? Object.values(src.diagnostics.entries).map(e => (isRec(e) ? e.extraction_trace : undefined)) : []);
+  return traces.some(t => isRec(t) && Array.isArray(t.attribution_decisions) && t.attribution_decisions.some(d => isRec(d) && typeof d.primary_ref === 'string'));
 }
 
 /** True when any transcript entry carries an injection_manifest (the thing a failed lookup makes us omit). */
@@ -329,5 +387,9 @@ export function projectDebatePublicAdditions(src: Rec, published: PublishedIds):
   set('gap_injections_count', countOf(src.gap_injections, src.gap_injections_count));
   set('cross_cutting_proposals_count', countOf(src.cross_cutting_proposals, src.cross_cutting_proposals_count));
   set('extraction_trace_public', extractionTraces(src, published));
-  return { additions, degraded: published === null && hasManifest(src) };
+  const manifestOmitted = published === null && hasManifest(src);
+  const omitted: ('manifest' | 'trace_refs')[] = [];
+  if (manifestOmitted) omitted.push('manifest');
+  if (published === null && hasTraceRefs(src)) omitted.push('trace_refs');
+  return { additions, degraded: manifestOmitted, omitted };
 }

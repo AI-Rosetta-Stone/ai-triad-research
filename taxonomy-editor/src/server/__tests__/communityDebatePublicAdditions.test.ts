@@ -9,7 +9,11 @@ const warnSpy = vi.hoisted(() => vi.fn());
 vi.mock('../logger.js', () => ({ log: { server: { warn: warnSpy, info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
 const store = vi.hoisted(() => ({ files: new Map<string, string>(), taxonomy: { fail: false as boolean } }));
 vi.mock('../storage/fileIO.js', () => ({
-  getUserContentBackend: () => ({ readFile: async (p: string) => store.files.get(p.replaceAll(String.fromCharCode(92), '/')) ?? null }),
+  getUserContentBackend: () => ({
+    readFile: async (p: string) => store.files.get(p.replaceAll(String.fromCharCode(92), '/')) ?? null,
+    writeFile: async (p: string, c: string) => { store.files.set(p.replaceAll(String.fromCharCode(92), '/'), c); },
+    listDirectory: async (dir: string) => { const pre = `${dir.replaceAll(String.fromCharCode(92), '/')}/`; return [...store.files.keys()].filter(k => k.startsWith(pre)).map(k => k.slice(pre.length)); },
+  }),
   assertSafeId: () => undefined,
   readTaxonomyFile: async (pov: string) => { if (store.taxonomy.fail) throw new Error('store down'); return { nodes: [{ id: `${pov}-1` }, ...(pov === 'safetyist' ? [{ id: 'saf-desires-002' }, { id: 'acc-beliefs-001' }, { id: 'sit-003' }, { id: 'skp-intentions-004' }] : [])] }; },
 }));
@@ -21,7 +25,8 @@ import {
   getPublicProjectionDegradedCount, notePublicProjectionDegraded, resetPublicProjectionDegradedForTest,
 } from '../community/debatePublicAdditions.js';
 import { loadPublishedTaxonomyIds, resetPublishedTaxonomyIdsForTest } from '../community/publishedTaxonomyIds.js';
-import { projectStoredForRead, loadCommunityItem } from '../community/community.js';
+import { projectStoredForRead, loadCommunityItem, approveSubmission } from '../community/community.js';
+import { cleanedBytes } from '../community/communityCleanup.js';
 
 const PUB = new Set(['acc-beliefs-001', 'saf-desires-002', 'sit-003', 'skp-intentions-004']);
 const UNPUB = 'acc-beliefs-999'; // a node that is not in the published taxonomy
@@ -50,7 +55,7 @@ const trace = (entry = 'e1') => ({
 
 const rawDebate = () => ({
   id: 'd1', title: 'T', transcript: [
-    { id: 'e1', type: 'statement', speaker: 'safetyist', content: 'x', taxonomy_refs: [{ node_id: 'saf-desires-002' }],
+    { id: 'e1', timestamp: 't', type: 'statement', speaker: 'safetyist', content: 'x', taxonomy_refs: [{ node_id: 'saf-desires-002' }],
       metadata: { round: 2, injection_manifest: manifest(), moderator_trace: { selection_prompt: PROMPT, selection_response: PROMPT }, probing_questions: ['q'] } },
   ],
   argument_network: { nodes: [{ id: 'n1', label: 'a' }], edges: [] },
@@ -308,5 +313,95 @@ describe('the read path (loadCommunityItem) resolves the published ids itself', 
     store.taxonomy.fail = true;
     await loadCommunityItem('chats', 'c1');
     expect(getPublicProjectionDegradedCount()).toBe(0);
+  });
+});
+
+describe('no id set supplied: a stored manifest is kept byte-identical (TL t/1837#3)', () => {
+  const stored = () => project(rawDebate()) as Record<string, any>;
+  it('projecting a stored item with NO set (cleanup, glossary apply) keeps its manifest and trace refs exactly', () => {
+    const once = stored();
+    const noSet = projectStoredForRead('debates', once, undefined);
+    expect(text(noSet)).toBe(text(once));
+    expect(noSet.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
+    expect(noSet.extraction_trace_public[0].attribution_decisions[0].primary_ref).toBe('acc-beliefs-001');
+  });
+  it('a RAW manifest with no set is still omitted (never passed unfiltered), and raw trace refs too', () => {
+    const out = project(rawDebate(), undefined) as any;
+    expect(out.transcript[0].metadata.injection_manifest).toBeUndefined();
+    expect(text(out)).not.toContain(UNPUB);
+    expect(out.extraction_trace_public[0].attribution_decisions.every((d: any) => d.primary_ref === undefined)).toBe(true);
+  });
+  it('a stored manifest re-checks its key set: an extra key a hand edit added is dropped, ids stay', () => {
+    const once = stored();
+    once.transcript[0].metadata.injection_manifest.nodeScores = { x: 1 };
+    const out = projectStoredForRead('debates', once, undefined) as any;
+    expect('nodeScores' in out.transcript[0].metadata.injection_manifest).toBe(false);
+    expect(out.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
+  });
+  it('a read with the lookup DOWN (null) still serves without the manifest', () => {
+    expect((projectStoredForRead('debates', stored(), null) as any).transcript[0].metadata.injection_manifest).toBeUndefined();
+  });
+  it('filtered_out_count is clamped to a non-negative integer (Security p/238#112)', () => {
+    for (const [bad, want] of [[-5, 0], [2.7, 2], [1e12, 1_000_000], ['9', 0]] as const) {
+      const once = stored();
+      once.transcript[0].metadata.injection_manifest.filtered_out_count = bad;
+      const m = (projectStoredForRead('debates', once, PUB) as any).transcript[0].metadata.injection_manifest;
+      expect(Number.isInteger(m.filtered_out_count) && m.filtered_out_count >= 0).toBe(true);
+      expect(m.filtered_out_count).toBe(want);
+    }
+  });
+  it('communityCleanup sees a stored debate with a manifest as already clean, and does not rewrite it', () => {
+    const raw = JSON.stringify(stored(), null, 2);
+    expect(cleanedBytes('debates', raw)).toBeNull();
+  });
+  it('communityCleanup of a debate that also holds owner-only keys removes those and keeps the manifest and additions exactly', () => {
+    const withPrivate = { ...stored(), diagnostics: { entries: { e1: { extraction_trace: trace('e1') } } }, model: MODEL };
+    const r = cleanedBytes('debates', JSON.stringify(withPrivate, null, 2));
+    expect(r).not.toBeNull();
+    const post = JSON.parse(r!.post);
+    expect(post.model).toBeUndefined();
+    expect(text(post.transcript[0].metadata.injection_manifest)).toBe(text(stored().transcript[0].metadata.injection_manifest));
+    expect(text(post.extraction_trace_public)).toBe(text(stored().extraction_trace_public));
+    expect(r!.idempotent).toBe(true);
+  });
+});
+
+describe('an approval made while the taxonomy lookup is down (TL t/1837#3, Security p/238#112)', () => {
+  const seedSub = (id: string, data: unknown) => store.files.set(`/data/community/_submissions/sub-${id}.json`, JSON.stringify({ id, type: 'debate', status: 'pending', submittedBy: 'alice', data }));
+  const publishedBlob = (communityId: string) => JSON.parse(store.files.get(`/data/community/debates/debate-${communityId}.json`)!);
+
+  it('stores no unfiltered id, records public_additions_degraded with the reason and a time, and logs a WARN naming the debate', async () => {
+    seedSub('s1', rawDebate()); store.taxonomy.fail = true;
+    const { communityId } = await approveSubmission('s1');
+    const blob = publishedBlob(communityId);
+    expect(blob.public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', trace_refs: 'taxonomy_lookup_unavailable', at: expect.any(String) });
+    expect(blob.transcript[0].metadata.injection_manifest).toBeUndefined();
+    expect(text(blob)).not.toContain(UNPUB);
+    expect(text(blob)).not.toContain('acc-beliefs-001'.concat('"') + ':'); // sanity: no id-keyed leftovers
+    const warn = warnSpy.mock.calls.find(c => String(c[1]).includes('public additions degraded'));
+    expect(warn?.[0]).toMatchObject({ submissionId: 's1', communityId });
+  });
+  it('with the lookup up there is no marker, and the manifest is stored filtered', async () => {
+    seedSub('s2', rawDebate());
+    const { communityId } = await approveSubmission('s2');
+    const blob = publishedBlob(communityId);
+    expect(blob.public_additions_degraded).toBeUndefined();
+    expect(blob.transcript[0].metadata.injection_manifest.povNodeIds).toEqual(['acc-beliefs-001', 'saf-desires-002']);
+  });
+  it('a debate with no manifest and no trace refs approved with the lookup down gets no marker', async () => {
+    const raw = rawDebate() as any; delete raw.transcript[0].metadata.injection_manifest; delete raw.diagnostics;
+    seedSub('s3', raw); store.taxonomy.fail = true;
+    expect(publishedBlob((await approveSubmission('s3')).communityId).public_additions_degraded).toBeUndefined();
+  });
+  it('a marker submitted by the client is discarded, and a stored marker survives a read and a cleanup rewrite, validated', async () => {
+    seedSub('s4', { ...(rawDebate() as object), public_additions_degraded: { manifest: 'taxonomy_lookup_unavailable', at: 'forged' } }); // a VALID-looking marker from the client
+    const blob = publishedBlob((await approveSubmission('s4')).communityId);
+    expect(blob.public_additions_degraded).toBeUndefined();
+    const marked = { ...blob, public_additions_degraded: { manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z', junk: 1 } };
+    store.files.set('/data/community/debates/debate-m1.json', JSON.stringify(marked));
+    const item = await loadCommunityItem('debates', 'm1') as any;
+    expect(item.public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' });
+    const r = cleanedBytes('debates', JSON.stringify(marked, null, 2));
+    expect(JSON.parse(r!.post).public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' });
   });
 });

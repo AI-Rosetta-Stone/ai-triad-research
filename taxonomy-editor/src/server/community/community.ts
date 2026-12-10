@@ -17,7 +17,7 @@ import { assertNotDuplicateSubmission, sourceIdOf } from './duplicateSubmission.
 import { communityPseudonym, communityItemOwnerKey, publicCommunityMetadata, keylessFallbackCount, warnIndexNotPersisted } from './submitterPseudonym.js';
 import { projectArgumentNetwork, projectDebateExtraKey, projectTopic, narrowTranscriptMetadata } from './argumentNetworkProjection.js';
 import { loadPublishedTaxonomyIds } from './publishedTaxonomyIds.js';
-import { projectDebatePublicAdditions, PUBLIC_ADDITION_KEYS, type PublishedIds } from './debatePublicAdditions.js';
+import { projectDebatePublicAdditions, projectDegradedMarker, applyDegradedMarker, warnDegradedApproval, PUBLIC_ADDITION_KEYS, type PublishedIds } from './debatePublicAdditions.js';
 import { writePublicCommunityOpEd, deletePublicCommunityOpEd, type CommunityOpEdItem } from '../storage/communityOpedShareStore.js';
 import { loadInquiryResult, listInquiryResults, saveInquiryResult, type InquiryResultSummary } from '../storage/inquiryResultStore.js';
 import { deriveTruncation } from '../../../../lib/inquiry/index.js';
@@ -864,6 +864,7 @@ const COMMUNITY_PROJECTION_ALLOWLIST: Record<Submission['type'], ReadonlySet<str
     'id', 'title', 'created_at', 'updated_at', 'topic', 'phase', 'audience', 'active_povers',
     'transcript', 'argument_network', 'neutral_evaluations', 'source_type', 'adaptive_staging', 'context_summaries',
     'glossary', // t/1534: the generated glossary (session.glossary), projected by projectSessionGlossary
+    'public_additions_degraded', // t/1837: server-set marker of a publish made while the taxonomy lookup was down (t/1838 re-derives those)
     ...PUBLIC_ADDITION_KEYS, // t/1832: built by projectDebatePublicAdditions, never copied from the input (the loop below skips them)
   ]),
   oped: new Set(['id', 'topic', 'params', 'opeds', 'camps', 'voice_count', 'outlet', 'tag', 'created_at', 'updated_at', 'community_metadata', 'set_id', 'schema_version']),
@@ -878,6 +879,7 @@ function projectDebateValue(key: string, value: unknown, published?: PublishedId
   if (key === 'neutral_evaluations' && Array.isArray(value)) return value.map(e => projectNeutralEvaluation(e)).filter((e): e is Record<string, unknown> => e !== undefined);
   if (key === 'adaptive_staging') return projectAdaptiveStaging(value);
   if (key === 'argument_network') return projectArgumentNetwork(value);
+  if (key === 'public_additions_degraded') return projectDegradedMarker(value);
   if (key === 'context_summaries' || key === 'glossary') return projectDebateExtraKey(key, value);
   return key === 'topic' ? projectTopic(value) : value;
 }
@@ -903,9 +905,9 @@ function projectToCommunityAllowlist(
   data: Record<string, unknown> | undefined,
   type: Submission['type'],
   published?: PublishedIds,
-): { out: Record<string, unknown>; degraded: boolean } {
-  if (!data) return { out: {}, degraded: false };
-  if (type === 'inquiry') return { out: data, degraded: false }; // inquiry is handled separately via fieldClassification
+): { out: Record<string, unknown>; degraded: boolean; omitted: string[] } {
+  if (!data) return { out: {}, degraded: false, omitted: [] };
+  if (type === 'inquiry') return { out: data, degraded: false, omitted: [] }; // inquiry is handled separately via fieldClassification
 
   const allowlist = COMMUNITY_PROJECTION_ALLOWLIST[type];
   const out: Record<string, unknown> = {};
@@ -936,14 +938,9 @@ function projectToCommunityAllowlist(
     }
   }
 
-  // t/1832: the public additions (commitments, convergence, extraction counts, counts-only gaps) come from their own projector,
-  // fed the raw debate at submit and the stored public item at read; a key it does not name is never copied.
-  if (type === 'debate') {
-    const { additions, degraded } = projectDebatePublicAdditions(data, published);
-    Object.assign(out, additions);
-    return { out, degraded };
-  }
-  return { out, degraded: false };
+  if (type !== 'debate') return { out, degraded: false, omitted: [] };
+  const { additions, degraded, omitted } = projectDebatePublicAdditions(data, published); // t/1832: their own projector, raw at submit, stored at read
+  return { out: Object.assign(out, additions), degraded, omitted };
 }
 
 /** t/940 (Security t/940#8): blobs stored before the t/196 allowlist reached prod hold owner-only fields (diagnostics,
@@ -968,7 +965,9 @@ function sanitizeForCommunity(data: unknown, submittedBy: string, type: Submissi
   ) as Record<string, unknown>;
 
   // t/196: allowlist-project per submission type (top-level keys only)
-  d = projectToCommunityAllowlist(d, type, published).out; // a submit never stores projection_degraded: it is a read-time flag
+  const projected = projectToCommunityAllowlist(d, type, published); // a submit never stores projection_degraded: it is a read-time flag
+  d = projected.out;
+  applyDegradedMarker(d, projected.omitted); // lookup down + something omitted: record it for t/1838's backfill (a submitted marker is discarded)
 
   // t/171: an op-ed's per-stage prompts carry the user's source material; never publish them.
   // This is now part of the allowlist-based filtering but needs special handling for nested arrays.
@@ -1058,7 +1057,8 @@ export async function approveSubmission(
     ? { ...(submission.data as Record<string, unknown>), ...edits }
     : submission.data;
   const published = submission.type === 'debate' ? await loadPublishedTaxonomyIds() : undefined; // t/1832
-  const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, published) as { id: string };
+  const sanitized = sanitizeForCommunity(dataToPublish, submission.submittedBy, submission.type, published) as { id: string; public_additions_degraded?: unknown };
+  if (sanitized.public_additions_degraded !== undefined) warnDegradedApproval(submissionId, sanitized.id, sanitized.public_additions_degraded);
   const { dir, prefix } = submissionDirAndPrefix(submission.type);
 
   await backend.writeFile(
