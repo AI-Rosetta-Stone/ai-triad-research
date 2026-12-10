@@ -206,6 +206,41 @@ async function admitFreePoolCall(req: http.IncomingMessage, res: http.ServerResp
   return { ok: true, reservationId: debateResult.fallbackReservationId, debateReservationId: debateResult.debateReservationId };
 }
 
+type ExplicitKeyResult = { ok: true; key: string | string[] | undefined; reservationId: string | null; debateReservationId: string | null } | { ok: false };
+
+/** The free tier's key (resolveExplicitAiKey, server-provided key): the geo-gated pool, then the pool budget. */
+async function resolveFreeTierKey(req: http.IncomingMessage, res: http.ServerResponse, budgetKey: string, debateId: string | undefined, estimateTokens?: number): Promise<ExplicitKeyResult> {
+  // t/4486: the ONLY injection-path reader of the free pool — applies the geo gate.
+  const poolResult = await getFreePoolKeys(req, res);
+  if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
+  // t/846: FREE_TIER_GEMINI_KEY may be a comma-separated list; >1 key round-robins
+  // across server keys via callWithKeyRotation in generateText.
+  const freeKeys = poolResult.keys;
+  if (freeKeys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
+  const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: 429/503 already written on refusal
+  if (!budgetResult.ok) return { ok: false };
+  return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
+}
+
+/** A BYOK Gemini caller with no key of their own (resolveExplicitAiKey): their stored Settings key, else the free pool. */
+async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http.ServerResponse, backend: AIBackend, budgetKey: string, debateId: string | undefined, estimateTokens?: number): Promise<ExplicitKeyResult> {
+  // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
+  const stored = await getStoredUserKeysBeforeFreePool(backend);
+  if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
+  const poolResult = await getFreePoolKeys(req, res);
+  if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
+  if (poolResult.keys.length > 0) {
+    const explicitKey = poolResult.keys.length === 1 ? poolResult.keys[0] : poolResult.keys;
+    const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: same budget as the free tier itself
+    if (!budgetResult.ok) return { ok: false };
+    return { ok: true, key: explicitKey, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
+  }
+  // An empty pool is NOT an error for this branch — unlike the free tier's own 503, a BYOK
+  // user with no fallback available just proceeds with no key, same as pre-t/4486 behavior.
+  // No budget reservation either — there's no free-pool key to reserve against.
+  return { ok: true, key: undefined, reservationId: null, debateReservationId: null };
+}
+
 /** Resolve the key to inject: free tier → server FREE_TIER_GEMINI_KEY, gated by the free-pool
  *  geo restriction (t/4486) — 403 `free_pool_region` when the caller's IP is EEA/CH/UK or
  *  unresolvable, 503 if the pool has no keys configured; platform → undefined (server-side
@@ -222,36 +257,12 @@ async function admitFreePoolCall(req: http.IncomingMessage, res: http.ServerResp
  *  mutually exclusive and non-null only when the caller still has something to settle later
  *  (trackFreePoolReservation dispatches on which one is set). */
 async function resolveExplicitAiKey(req: http.IncomingMessage, res: http.ServerResponse, tier: ResolvedTier, clientKey: string | undefined, backend: AIBackend, debateId: string | undefined, estimateTokens?: number):
-  Promise<{ ok: true; key: string | string[] | undefined; reservationId: string | null; debateReservationId: string | null } | { ok: false }> {
+  Promise<ExplicitKeyResult> {
   const budgetKey = debateId ?? 'generate';
-  if (tier.serverProvidedKey) {
-    // t/4486: the ONLY injection-path reader of the free pool — applies the geo gate.
-    const poolResult = await getFreePoolKeys(req, res);
-    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
-    // t/846: FREE_TIER_GEMINI_KEY may be a comma-separated list; >1 key round-robins
-    // across server keys via callWithKeyRotation in generateText.
-    const freeKeys = poolResult.keys;
-    if (freeKeys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
-    const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: 429/503 already written on refusal
-    if (!budgetResult.ok) return { ok: false };
-    return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
-  }
-  let explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
+  if (tier.serverProvidedKey) return resolveFreeTierKey(req, res, budgetKey, debateId, estimateTokens);
+  const explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
   if (!explicitKey && proxyTiers.byokGeminiFallbackApplies(tier.level, backend, explicitKey)) {
-    // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
-    const stored = await getStoredUserKeysBeforeFreePool(backend);
-    if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
-    const poolResult = await getFreePoolKeys(req, res);
-    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
-    if (poolResult.keys.length > 0) {
-      explicitKey = poolResult.keys.length === 1 ? poolResult.keys[0] : poolResult.keys;
-      const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: same budget as the free tier itself
-      if (!budgetResult.ok) return { ok: false };
-      return { ok: true, key: explicitKey, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
-    }
-    // An empty pool is NOT an error for this branch — unlike the free tier's own 503, a BYOK
-    // user with no fallback available just proceeds with no key, same as pre-t/4486 behavior.
-    // No budget reservation either — there's no free-pool key to reserve against.
+    return resolveByokGeminiFallbackKey(req, res, backend, budgetKey, debateId, estimateTokens);
   }
   return { ok: true, key: explicitKey, reservationId: null, debateReservationId: null };
 }
