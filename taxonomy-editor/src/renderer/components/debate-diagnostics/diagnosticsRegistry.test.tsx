@@ -19,6 +19,7 @@ vi.mock('@bridge', () => ({
 }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 
+import { handleTabNav } from './window/useDiagnosticsState';
 import {
   DIAGNOSTICS_SECTIONS, HOSTED_DIAGNOSTICS_EXPOSURE, visibleDiagnosticsSections, getDiagnosticsSection,
   type DiagnosticsSectionId,
@@ -152,5 +153,38 @@ describe('each section renders in a plain div host', () => {
     const { container } = render(<def.Component debate={richDebate()} host="workspace" />);
     await waitFor(() => expect(container.querySelector('[data-diagnostics-section]')).not.toBeNull());
     expect(container.textContent).not.toContain(`No ${def.label} data recorded`);
+  });
+});
+
+describe('Ctrl-arrow navigation walks the sidebar list (t/1810)', () => {
+  const nav = (debate: DebateSession, from: DiagnosticsSectionId, dir: number): DiagnosticsSectionId | null => {
+    const setOverviewTab = vi.fn();
+    handleTabNav(dir, { entry: null, debate, overviewTab: from, setOverviewTab, setEntryTab: vi.fn() } as never);
+    return setOverviewTab.mock.calls.length ? setOverviewTab.mock.calls[0][0] : null;
+  };
+
+  it('steps through every listed section in order on the rich fixture, including lineage, adaptive and arg-strength', () => {
+    const d = richDebate();
+    const ids = visibleDiagnosticsSections(d, { hosted: false }).map(v => v.def.id);
+    for (let i = 0; i < ids.length - 1; i++) expect(nav(d, ids[i], 1)).toBe(ids[i + 1]);
+    for (let i = 1; i < ids.length; i++) expect(nav(d, ids[i], -1)).toBe(ids[i - 1]);
+    expect(nav(d, ids[ids.length - 1], 1)).toBeNull();
+    expect(ids).toEqual(expect.arrayContaining(['arg-strength', 'lineage', 'adaptive']));
+  });
+
+  it('skips sections the bare fixture does not list', () => {
+    const d = bareDebate();
+    expect(nav(d, 'transcript', 1)).toBe('pov-progression');
+    expect(nav(d, 'pov-progression', 1)).toBe('extraction');
+  });
+});
+
+describe('workspace host has no per-entry Prompt Diff button', () => {
+  it('the transcript section shows no Prompt Diff button (it lives in the window-only entry pane)', async () => {
+    mockIsElectron.mockReturnValue(true);
+    const def = getDiagnosticsSection('transcript');
+    const { container } = render(<def.Component debate={richDebate()} host="workspace" />);
+    await waitFor(() => expect(container.querySelector('[data-diagnostics-section="transcript"]')).not.toBeNull());
+    expect([...container.querySelectorAll('button')].some(b => /prompt diff/i.test(b.textContent ?? ''))).toBe(false);
   });
 });

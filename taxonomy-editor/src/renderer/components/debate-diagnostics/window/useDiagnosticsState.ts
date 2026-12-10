@@ -13,8 +13,7 @@ import { countMatches } from './helpers';
 import type { OverviewTab, EntryTab, UtilitySnapshot } from './types';
 import { loadTaxNodesData } from './loadTaxNodes';
 import { computePerTurnUtilities } from './perTurnUtilities';
-import { isDiagnosticsSectionVisible } from '../diagnosticsRegistry';
-import { steelmanCount } from '../../shared/Steelman';
+import { isDiagnosticsSectionVisible, visibleDiagnosticsSections } from '../diagnosticsRegistry';
 import { parseHashParams } from '../../../lib/parseHash';
 import { usePopoutTheme } from '../../../hooks/usePopoutTheme';
 
@@ -215,37 +214,16 @@ interface KeydownCtx {
   setFocusedNodeId: (id: string | null) => void;
 }
 
-function hasGaps(debate: DebateSession): boolean {
-  return !!(debate.taxonomy_gap_analysis || (debate.gap_injections && debate.gap_injections.length > 0) || (debate.cross_cutting_proposals && debate.cross_cutting_proposals.length > 0));
-}
-
-function isOverviewTabVisible(
-  id: OverviewTab,
-  debate: DebateSession,
-  an: DebateSession['argument_network'],
-  commitments: DebateSession['commitments'],
-): boolean {
-  if (id === 'topic-scope') return !!debate.topic?.scope;
-  if (id === 'argument-network' || id === 'utility') return !!(an && an.nodes.length > 0);
-  if (id === 'commitments') return !!(commitments && Object.keys(commitments).length > 0);
-  if (id === 'convergence') return !!(debate.convergence_signals && debate.convergence_signals.length > 0);
-  if (id === 'reflections') return debate.transcript.some(e => e.type === 'reflection');
-  if (id === 'steelmans') return steelmanCount(debate) > 0;
-  if (id === 'gaps') return hasGaps(debate);
-  if (id === 'grounding') return debate.transcript.some(e => e.taxonomy_refs && e.taxonomy_refs.length > 0);
-  return true;
-}
-
-function handleTabNav(dir: number, ctx: KeydownCtx): void {
-  const { entry, entryTab, debate, an, commitments, setEntryTab, overviewTab, setOverviewTab } = ctx;
+/** Exported for tests. Ctrl-arrow walks the same list the sidebar shows (t/1810). */
+export function handleTabNav(dir: number, ctx: KeydownCtx): void {
+  const { entry, entryTab, debate, setEntryTab, overviewTab, setOverviewTab } = ctx;
   if (entry) {
     const ENTRY_TABS: EntryTab[] = ['moderator', 'details', 'brief', 'plan', 'evidence', 'citations', 'draft', 'lookahead', 'cite', 'claims', 'exclusion', 'affect', 'tax-refs'];
     const idx = ENTRY_TABS.indexOf(entryTab);
     const next = idx + dir;
     if (next >= 0 && next < ENTRY_TABS.length) setEntryTab(ENTRY_TABS[next]);
   } else if (debate) {
-    const OVERVIEW_TABS: OverviewTab[] = ['topic-scope', 'argument-network', 'commitments', 'steelmans', 'transcript', 'extraction', 'convergence', 'reflections', 'gaps', 'grounding', 'lineage', 'adaptive', 'pov-progression', 'fr-context', 'prompt-diff', 'utility', 'exclusion-overview', 'emotional-register'];
-    const visible = OVERVIEW_TABS.filter(id => isOverviewTabVisible(id, debate, an, commitments));
+    const visible = visibleDiagnosticsSections(debate, { hosted: false }).map(v => v.def.id);
     const idx = visible.indexOf(overviewTab);
     const next = idx + dir;
     if (next >= 0 && next < visible.length) setOverviewTab(visible[next]);
