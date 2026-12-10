@@ -63,7 +63,7 @@ function Invoke-ClaimModelCall {
     # Invoke-AIApi writes the provider's own error text to the host/warning streams and returns $null. Take those streams along with the result,
     # so a billing failure can be named as billing (t/1555: a depleted-credits halt said "check the model id"); everything is re-emitted unchanged,
     # except that the same billing text is shown once per process, not once per call.
-    $out = @(Invoke-AIApi -Prompt $Prompt -SystemInstruction $System -Model $Model -Temperature 0 -MaxTokens $MaxTokens -JsonMode -ResponseSchema $Schema 6>&1 3>&1)
+    $out = @(Invoke-AIApi -Prompt $Prompt -SystemInstruction $System -Model $Model -Temperature 0 -MaxTokens $MaxTokens -JsonMode -ResponseSchema $Schema -FallbackModels @() 6>&1 3>&1)
     $diag = [System.Collections.Generic.List[string]]::new()
     $r = $null
     foreach ($o in $out) {
@@ -72,6 +72,7 @@ function Invoke-ClaimModelCall {
         else { $r = $o }
     }
     if ($null -eq $r) {
+        $apiErr = (@($diag | Where-Object { $_ -match 'API call failed|HTTP \d{3}|invalid_request' } | Select-Object -First 1) -join '') -replace '\s+', ' '; if ($apiErr.Length -gt 300) { $apiErr = $apiErr.Substring(0, 300) + '...' }
         $bill = @($diag | Where-Object { Test-ClaimBillingText $_ })
         if ($bill.Count -gt 0) {
             $script:ClaimBillingShown = $true
@@ -79,8 +80,14 @@ function Invoke-ClaimModelCall {
             throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "Billing: the provider refused the call for '$Model' because the account's credits are depleted or payment is required ($msg)." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
                 -NextSteps @('Top up the provider account (billing), then rerun the same command with the same -LedgerPath and -RunId: finished work is not charged again'))
         }
-        throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "The model call for '$Model' returned nothing." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
+        throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "The model call for '$Model' returned nothing (no other model was tried: a research call never falls back).$(if ($apiErr) { ' API error: ' + $apiErr })" -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
             -NextSteps @('Check the model id against ai-models.json', 'Check the API key and quota'))
+    }
+    # t/1771#7 (the t/1769 hazard class): a labelling call that names a model is answered by that model or not at all. Invoke-AIApi is given no fallback, and a result that says another model served it is refused.
+    $served = if ($r -is [System.Collections.IDictionary]) { $r['ServedModel'] } elseif ($r.PSObject.Properties['ServedModel']) { $r.PSObject.Properties['ServedModel'].Value } else { $null }
+    if ($served -and [string]$served -cne $Model) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Extract claims from a window' -Problem "The call named '$Model' but '$served' answered; a research call is never served by another model." -Location 'ClaimExtraction.ps1 Invoke-ClaimModelCall' `
+            -NextSteps @('Call Invoke-AIApi without -AllowModelFallback', 'Discard this answer'))
     }
     $usage = if ($r -is [System.Collections.IDictionary]) { $r['Usage'] } else { $r.PSObject.Properties['Usage'].Value }
     $trunc = if ($r -is [System.Collections.IDictionary]) { [bool]$r['Truncated'] } else { [bool]$r.PSObject.Properties['Truncated'].Value }

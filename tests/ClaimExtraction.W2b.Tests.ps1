@@ -257,6 +257,34 @@ Describe 'Invoke-ClaimModelCall' -Tag 'ingestion' {
         }
     }
 
+    It 'never opts in to a model fallback: -FallbackModels @() and no -AllowModelFallback (t/1771#7)' {
+        InModuleScope AITriad {
+            Mock Invoke-AIApi { @{ Text = '{}'; Truncated = $false; Usage = $null } }
+            $null = Invoke-ClaimModelCall -Prompt 'P' -Model 'claude-sonnet-5-5' -Schema @{ type = 'object' }
+            Should -Invoke Invoke-AIApi -Times 1 -Exactly -ParameterFilter { $null -ne $FallbackModels -and @($FallbackModels).Count -eq 0 -and -not $AllowModelFallback }
+        }
+    }
+
+    It 'a failure on the named model throws naming the model and the API error, and no second model is asked' {
+        InModuleScope AITriad {
+            Mock Invoke-AIApi { Write-Warning "claude: API call failed (HTTP 400) tool_choice: type 'tool' and 'any' are not supported for this model"; $null }
+            $m = ''; try { Invoke-ClaimModelCall -Prompt 'P' -Model 'claude-sonnet-5-5' -Schema @{ type = 'object' } 3>$null } catch { $m = $_.Exception.Message + ' ' + ($_ | Out-String) }
+            $m | Should -Match 'claude-sonnet-5-5'
+            $m | Should -Match 'HTTP 400'
+            $m | Should -Match 'never falls back'
+            Should -Invoke Invoke-AIApi -Times 1 -Exactly
+        }
+    }
+
+    It 'a result that says another model served it is refused; one served by the named model is returned' {
+        InModuleScope AITriad {
+            Mock Invoke-AIApi { [pscustomobject]@{ Text = '{"best":0}'; Truncated = $false; Usage = $null; ServedModel = 'claude-haiku-4-5'; RequestedModel = 'claude-sonnet-5-5'; FallbackUsed = $true } }
+            { Invoke-ClaimModelCall -Prompt 'P' -Model 'claude-sonnet-5-5' -Schema @{ type = 'object' } } | Should -Throw "*'claude-haiku-4-5' answered*"
+            Mock Invoke-AIApi { [pscustomobject]@{ Text = '{"best":0}'; Truncated = $false; Usage = $null; ServedModel = 'claude-sonnet-5-5'; RequestedModel = 'claude-sonnet-5-5'; FallbackUsed = $false } }
+            (Invoke-ClaimModelCall -Prompt 'P' -Model 'claude-sonnet-5-5' -Schema @{ type = 'object' }).Text | Should -Be '{"best":0}'
+        }
+    }
+
     It 'a null result with a depleted-credits provider text throws a BILLING error (not "check the model id"), and the provider text is shown once per process' {
         InModuleScope AITriad {
             $script:ClaimBillingShown = $false

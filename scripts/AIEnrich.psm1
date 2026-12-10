@@ -926,15 +926,62 @@ function New-AIGeminiRequestBody {
     return $GeminiBody
 }
 
-$script:ClaudeSchemaToolName = 'respond'
+function ConvertTo-ClaudeJsonSchema {
+    <#
+    .SYNOPSIS
+        A copy of a response schema in the subset the Anthropic structured-outputs API accepts (t/1771#7; platform docs "structured-outputs").
+    .DESCRIPTION
+        Never changes the caller's schema. Translates the OpenAPI-ism `nullable: true` to a type union (`type: [<t>, 'null']`, and `null` joins an enum),
+        sets `additionalProperties: false` on every object (the API requires it), and drops the keywords the API does not take (minimum, maximum,
+        exclusiveMinimum, exclusiveMaximum, multipleOf, minLength, maxLength, maxItems, and a minItems other than 0 or 1); a caller that needs a
+        bound checks it on the parsed answer. Everything else (description, enum, required, items, anyOf, $defs) is kept.
+    #>
+    [CmdletBinding()]
+    param($Node)
+    $isMap = { param($x) $x -is [System.Collections.IDictionary] -or $x -is [pscustomobject] }
+    $keysOf = { param($x) if ($x -is [System.Collections.IDictionary]) { @($x.Keys) } else { @($x.PSObject.Properties.Name) } }
+    # the leading comma keeps a one-element array an array (the pipeline would unroll it to a scalar, and `required: "note"` is not a schema)
+    $get = { param($x, $k) if ($x -is [System.Collections.IDictionary]) { , $x[$k] } else { , $x.PSObject.Properties[$k].Value } }
+    if (-not (& $isMap $Node)) {
+        if ($Node -is [System.Collections.IEnumerable] -and $Node -isnot [string]) { return , @(foreach ($e in $Node) { ConvertTo-ClaudeJsonSchema -Node $e }) }
+        return $Node
+    }
+    $drop = @('minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength', 'maxLength', 'maxItems')
+    $out = [ordered]@{}
+    $nullable = $false
+    foreach ($k in (& $keysOf $Node)) {
+        $v = & $get $Node $k
+        if ($k -ceq 'nullable') { $nullable = ($v -eq $true); continue }
+        if ($k -in $drop) { continue }
+        if ($k -ceq 'minItems') { if ($v -in 0, 1) { $out[$k] = $v }; continue }
+        if ($k -in 'properties', '$defs', 'definitions') {
+            $map = [ordered]@{}
+            if (& $isMap $v) { foreach ($pk in (& $keysOf $v)) { $map[$pk] = ConvertTo-ClaudeJsonSchema -Node (& $get $v $pk) } }
+            $out[$k] = $map
+            continue
+        }
+        if ($k -in 'items', 'anyOf', 'allOf', 'not') { $out[$k] = ConvertTo-ClaudeJsonSchema -Node $v; continue }
+        $out[$k] = $v
+    }
+    if ($nullable -and $out.Contains('type')) {
+        $t = @($out['type'])
+        if ('null' -notin $t) { $t = @($t) + @('null') }
+        $out['type'] = $t
+        if ($out.Contains('enum') -and $null -notin @($out['enum'])) { $out['enum'] = @($out['enum']) + @($null) }
+    }
+    $types = if ($out.Contains('type')) { @($out['type']) } else { @() }
+    if ('object' -in $types -or $out.Contains('properties')) { $out['additionalProperties'] = $false }
+    $out
+}
 
 function New-AIClaudeRequestBody {
     <#
     .SYNOPSIS
-        The Anthropic Messages body. Claude has no JSON mode: a ResponseSchema is enforced at the API with forced
-        tool use (one tool, 'respond', whose input_schema is the schema, and tool_choice naming it; t/1771), and is
-        also appended to the prompt as an instruction. ConvertFrom-AIClaudeEnvelope returns the tool's input as the
-        text. The schema root must be an object (the API requires it); anything else is refused. Temperature is left out for a model
+        The Anthropic Messages body. Claude has no JSON mode: a ResponseSchema is enforced at the API with structured outputs
+        (output_config.format = { type: 'json_schema', schema }; t/1771#7), and is also appended to the prompt as an instruction.
+        Forced tool use is NOT used: tool_choice type 'tool' or 'any' is removed on claude-opus-5-5, claude-sonnet-5-5 and Fable 5.1/5.2 (HTTP 400).
+        The schema is sent through ConvertTo-ClaudeJsonSchema (nullable becomes a type union, objects get additionalProperties false). The answer
+        comes back as the text content. The schema root must be an object; anything else is refused. Temperature is left out for a model
         in $script:ClaudeSamplingRejected (t/4164); that memo read is its only module state.
     #>
     [CmdletBinding()]
@@ -944,7 +991,7 @@ function New-AIClaudeRequestBody {
     $ClaudePrompt = $Prompt
     if ($ResponseSchema) {
         if ([string]$ResponseSchema['type'] -cne 'object') {
-            throw (New-ActionableError -AsErrorRecord -Goal 'Send a schema-bearing request to Claude' -Problem "The response schema's root type is '$($ResponseSchema['type'])'; the Anthropic tool input_schema must be an object." -Location 'AIEnrich.psm1 New-AIClaudeRequestBody' `
+            throw (New-ActionableError -AsErrorRecord -Goal 'Send a schema-bearing request to Claude' -Problem "The response schema's root type is '$($ResponseSchema['type'])'; the Anthropic structured-output schema must be an object." -Location 'AIEnrich.psm1 New-AIClaudeRequestBody' `
                 -NextSteps @('Wrap the schema in an object with one property (for example { claims: [...] })'))
         }
         $SchemaJson = $ResponseSchema | ConvertTo-Json -Depth 40
@@ -966,8 +1013,7 @@ function New-AIClaudeRequestBody {
         $ClaudeBody['system'] = $SystemInstruction
     }
     if ($ResponseSchema) {
-        $ClaudeBody['tools'] = @(@{ name = $script:ClaudeSchemaToolName; description = 'Return the answer as this structured object.'; input_schema = $ResponseSchema })
-        $ClaudeBody['tool_choice'] = @{ type = 'tool'; name = $script:ClaudeSchemaToolName }
+        $ClaudeBody['output_config'] = @{ format = @{ type = 'json_schema'; schema = (ConvertTo-ClaudeJsonSchema -Node $ResponseSchema) } }
     }
     return $ClaudeBody
 }
@@ -1019,7 +1065,7 @@ function New-AIApiRequest {
         'openai-responses' { New-AIOpenAIResponsesRequestBody @Common -ApiModelId $ApiModelId -JsonMode:$JsonMode }
         'chat'             { New-AIChatRequestBody @Common -Temperature $Temperature -ApiModelId $ApiModelId -JsonMode:$JsonMode -IncludeModel:([bool]$BackendProfile.ModelInBody) }
     }
-    $Request.Body = $BodyObject | ConvertTo-Json -Depth 40   # body/tools[0]/input_schema nests a schema 3+ levels down; a shallower depth writes inner tables as 'System.Collections.Hashtable' (400 from the API)
+    $Request.Body = $BodyObject | ConvertTo-Json -Depth 40   # body/output_config/format/schema nests a schema 3+ levels down; a shallower depth writes inner tables as 'System.Collections.Hashtable' (400 from the API)
     return $Request
 }
 
@@ -1445,7 +1491,12 @@ function Invoke-AIModelCascade {
             -TimeoutSec $TimeoutSec -JsonMode:$JsonMode -ResponseSchema $ResponseSchema -CallLogger $CallLogger
 
         $FbResult = Invoke-AIApi @FbParams
-        if ($null -ne $FbResult) { return $FbResult }
+        if ($null -ne $FbResult) {
+            # t/1771#7: a result served by another model says so: ServedModel is the link, RequestedModel is what the caller named
+            $FbResult | Add-Member -NotePropertyName RequestedModel -NotePropertyValue $Model -Force
+            $FbResult | Add-Member -NotePropertyName FallbackUsed -NotePropertyValue $true -Force
+            return $FbResult
+        }
     }
     return $null
 }
@@ -1553,22 +1604,14 @@ function ConvertFrom-AIClaudeEnvelope {
     #>
     [CmdletBinding()]
     param($Response, [switch]$SchemaSent)
-    $TruncatedWithTool = $false
+    $SchemaStop = ''
     try {
         $Usage = $null
         $Text = ($Response.content | Where-Object { $_.type -eq 'text' } | Select-Object -First 1).text
-        # t/1771: a schema-bearing request forces the 'respond' tool; its input IS the answer (already structured by the API)
-        $Tool = @($Response.content | Where-Object { $_.type -eq 'tool_use' -and $_.name -eq $script:ClaudeSchemaToolName }) | Select-Object -First 1
         $Truncated = ($Response.stop_reason -eq 'max_tokens')
-        if ($SchemaSent) {
-            # no prose answer to a schema-bearing call (TL, #6551): without the tool block there is nothing to trust, and a partial input is not an answer
-            if (-not $Tool) {
-                Write-Warning "claude: a schema was sent but the reply has no '$($script:ClaudeSchemaToolName)' tool block (stop_reason '$($Response.stop_reason)'); the text is not used. Returning `$null so a fallback can be tried."
-                return $null
-            }
-            if ($Truncated) { $TruncatedWithTool = $true }
-            $Text = $Tool.input | ConvertTo-Json -Depth 30 -Compress
-        }
+        # t/1771#7: with a schema sent (output_config.format) the answer is the text content. A reply that stopped at max_tokens or refused is NOT
+        # schema-valid (the API says so), so it is never returned as an answer; the throw is below, outside this try.
+        if ($SchemaSent -and ($Truncated -or $Response.stop_reason -eq 'refusal')) { $SchemaStop = [string]$Response.stop_reason }
         $u = $Response.usage
         if ($u) {
             $Usage = [PSCustomObject]@{
@@ -1585,12 +1628,13 @@ function ConvertFrom-AIClaudeEnvelope {
             }
         }
     } catch {
-        Write-AIEnvelopeShapeWarning -DisplayName 'Claude' -Response $Response -Expected 'content[].text or a tool_use block'
+        Write-AIEnvelopeShapeWarning -DisplayName 'Claude' -Response $Response -Expected 'content[].text'
         return $null
     }
-    if ($TruncatedWithTool) {
-        throw (New-ActionableError -AsErrorRecord -Goal 'Read a schema-bearing Claude reply' -Problem "The reply stopped at max_tokens, so the '$($script:ClaudeSchemaToolName)' tool input is cut off; a partial input would look like a valid answer." -Location 'AIEnrich.psm1 ConvertFrom-AIClaudeEnvelope' `
-            -NextSteps @('Raise -MaxTokens for this call', 'Ask for a shorter answer'))
+    if ($SchemaStop) {
+        $why = if ($SchemaStop -eq 'refusal') { 'The model refused, and a refusal takes precedence over the schema, so the text (if any) is not a schema-valid answer.' } else { 'The reply stopped at max_tokens, so the JSON is cut off and does not match the schema.' }
+        throw (New-ActionableError -AsErrorRecord -Goal 'Read a schema-bearing Claude reply' -Problem "stop_reason '$SchemaStop' with a response schema sent. $why" -Location 'AIEnrich.psm1 ConvertFrom-AIClaudeEnvelope' `
+            -NextSteps @($(if ($SchemaStop -eq 'refusal') { 'Check the prompt and the content being labelled; do not retry blindly' } else { 'Raise -MaxTokens for this call' }), 'Never use the partial text as an answer'))
     }
     @{ Text = $Text; Truncated = $Truncated; Usage = $Usage }
 }
@@ -1765,7 +1809,8 @@ function ConvertFrom-AIResponseEnvelope {
 .PARAMETER ResponseSchema
     Optional JSON Schema hashtable for structured output enforcement.
     When provided, implies -JsonMode. Gemini and Groq enforce the schema
-    via constrained decoding; Claude injects the schema into the prompt.
+    via constrained decoding; Claude uses structured outputs (output_config.format)
+    and also gets the schema in the prompt.
 .PARAMETER TimeoutSec
     HTTP request timeout in seconds.  Defaults to the model's Get-AIDefaultTimeoutSec.
     When given, it also applies to every fallback link; when omitted, each link
@@ -1775,9 +1820,17 @@ function ConvertFrom-AIResponseEnvelope {
 .PARAMETER RetryDelays
     Array of delay durations (seconds) between retries.  Defaults to @(15, 45, 90, 120).
 .PARAMETER FallbackModels
-    Ordered list of models to try if the primary model fails permanently.
-    If omitted, uses the fallback chain from ai-models.json (if defined for
-    the primary model). Pass an empty array @() to disable fallback.
+    Ordered list of models to try if the primary model fails permanently. Naming a
+    non-empty list is itself the opt-in. If omitted, the fallback chain from
+    ai-models.json (if defined for the primary model) is used ONLY with
+    -AllowModelFallback. Pass an empty array @() to disable fallback.
+.PARAMETER AllowModelFallback
+    t/1771#7: opt in to the ai-models.json default fallback chain. Without it (and
+    without a named -FallbackModels list) a model that fails returns $null with the
+    warnings; no other model is ever asked. A result served by a fallback carries
+    ServedModel (the model that answered), RequestedModel (the one named) and
+    FallbackUsed, and the cascade WARNs. Research and labelling callers
+    (Invoke-ClaimModelCall) never opt in.
 .PARAMETER SkipTokenCheck
     Skip the pre-flight token count check that warns when a prompt exceeds
     80% of the model's context window.
@@ -1817,6 +1870,9 @@ function Invoke-AIApi {
         [int]   $MaxRetries  = 5,
         [int[]] $RetryDelays = @(15, 45, 90, 120),
         [string[]]$FallbackModels,
+        # t/1771#7: a named model that fails is a failure, not a different model's answer. The model cascade (an explicit non-empty -FallbackModels, or
+        # the ai-models.json default chain) runs only when the caller opts in here or names the list; the result then carries ServedModel and the WARN.
+        [switch]$AllowModelFallback,
         [switch]$SkipTokenCheck,
         # t/3242 — optional AI Call Log hook (IoC). A scriptblock invoked once per call with
         # ($RetryCount, $Status, $Context). Omitted → the logger registered with
@@ -1911,7 +1967,9 @@ function Invoke-AIApi {
         $StatusCode = Get-AIApiFailureStatusCode -LastError $LastError
         Write-AIApiFailure -Backend $Backend -LastError $LastError -StatusCode $StatusCode -ResolvedKey $ResolvedKey -TimeoutSec $TimeoutSec
 
-        # -- Model cascade: try fallback models ----------------------------------
+        # -- Model cascade: try fallback models, only when the caller opted in (t/1771#7) --
+        $NamedFallback = $PSBoundParameters.ContainsKey('FallbackModels') -and @($FallbackModels).Count -gt 0
+        if (-not ($AllowModelFallback -or $NamedFallback)) { return $null }
         $FbResult = Invoke-AIModelCascade -FallbackModels $FallbackModels -Model $Model -Backend $Backend `
             -StatusCode $StatusCode -Prompt $Prompt -SystemInstruction $SystemInstruction -Temperature $Temperature `
             -MaxTokens $MaxTokens -TimeoutSec $ExplicitTimeoutSec -JsonMode:$JsonMode -ResponseSchema $ResponseSchema `
@@ -1931,6 +1989,9 @@ function Invoke-AIApi {
             Text        = $ParsedEnvelope.Text
             Backend     = $Backend
             Model       = $Model
+            ServedModel = $Model
+            RequestedModel = $Model
+            FallbackUsed = $false
             Truncated   = $ParsedEnvelope.Truncated
             Usage       = $ParsedEnvelope.Usage
             RawResponse = $RawResp
@@ -1967,6 +2028,10 @@ function Invoke-AIApi {
         if ($null -ne $RetryParsed) { return & $BuildAIResult $RetryParsed $RetryCall.Response }
     }
 
+    if (-not ($AllowModelFallback -or ($PSBoundParameters.ContainsKey('FallbackModels') -and @($FallbackModels).Count -gt 0))) {
+        Write-Warning "$($Backend): retry also blocked ($BlockedReason) for $Model; no fallback model was asked for (-AllowModelFallback), so there is no answer"
+        return $null
+    }
     Write-Warning "$($Backend): retry also blocked ($BlockedReason) for $Model — falling back"
     $FbResult = Invoke-AIModelCascade -FallbackModels $FallbackModels -Model $Model -Backend $Backend `
         -StatusCode $null -Prompt $Prompt -SystemInstruction $SystemInstruction -Temperature $Temperature `
