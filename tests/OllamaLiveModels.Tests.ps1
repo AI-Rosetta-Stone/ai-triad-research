@@ -26,6 +26,9 @@ Describe 'Get-OllamaHostHash and Get-OllamaBaseUrl (t/1516)' -Tag 'unit' {
         @{ Url = 'http://192.168.1.20:11434'; Hash = '8e48625e' }
         @{ Url = 'https://example.com/ollama'; Hash = 'd6a47dc2' }
         @{ Url = 'http://gpu-box:11434'; Hash = '3e965070' }
+        # a hash with a leading zero must keep all 8 characters (ToString('x8'), not 'x'): the id pattern needs 8 and the TypeScript id has them
+        @{ Url = 'http://gpu-box-13:11434'; Hash = '0490dde9' }
+        @{ Url = 'http://gpu-box-17:11434'; Hash = '0268a50d' }
     ) {
         script:Enrich { param($u) Get-OllamaHostHash -BaseUrl $u } @($Url) | Should -Be $Hash
     }
@@ -83,6 +86,30 @@ Describe 'live Ollama models: listing, caching, resolution (t/1516)' -Tag 'unit'
         $out | Should -Be @('models=0') -Because 'no error or warning record is emitted'
         $null = script:Enrich { Get-OllamaLiveModel }
         $global:OllamaCalls | Should -Be 1
+    }
+
+    It 'a cached failure expires after 30 seconds: asked again after 31 s, still cached at 29 s' {
+        $global:OllamaAnswer = { throw 'connection refused' }
+        $null = script:Enrich { Get-OllamaLiveModel }
+        $global:OllamaCalls | Should -Be 1
+        script:Enrich { $script:OllamaLiveCache['http://gpu-box:11434'].At = (Get-Date).AddSeconds(-29) }
+        $null = script:Enrich { Get-OllamaLiveModel }
+        $global:OllamaCalls | Should -Be 1 -Because '29 s is inside the window'
+        script:Enrich { $script:OllamaLiveCache['http://gpu-box:11434'].At = (Get-Date).AddSeconds(-31) }
+        $null = script:Enrich { Get-OllamaLiveModel }
+        $global:OllamaCalls | Should -Be 2 -Because 'the failure is older than 30 s, so a server that came up is found'
+    }
+
+    It 'a success is cached for the session however old: no new call after 10 minutes' {
+        $null = script:Enrich { Get-OllamaLiveModel }
+        script:Enrich { $script:OllamaLiveCache['http://gpu-box:11434'].At = (Get-Date).AddMinutes(-10) }
+        $null = script:Enrich { Get-OllamaLiveModel }
+        $global:OllamaCalls | Should -Be 1
+    }
+
+    It 'the model name compare is case-sensitive: a listed llama3:8b does not resolve Llama3:8b' {
+        (script:Enrich { param($id) Get-AIModelInfo -Model $id } @("ollama:$($script:Hash):llama3:8b")).Backend | Should -Be 'ollama'
+        (script:Enrich { param($id) Get-AIModelInfo -Model $id } @("ollama:$($script:Hash):Llama3:8b")) | Should -BeNullOrEmpty
     }
 
     It 'resolution: the registry first; an overlay id only for the current host hash and a listed name; anything else is unknown' {
