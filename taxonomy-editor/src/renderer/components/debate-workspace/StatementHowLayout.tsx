@@ -6,6 +6,7 @@ import type { ArgumentNetworkNode, ArgumentNetworkEdge, TranscriptEntry } from '
 import { buildStatementHow, readDebateHow, statementCounts, type StatementHowModel } from './statementHow';
 import { ClaimRow, type GoToClaim } from './StatementHowClaims';
 import { anLabel } from './anLabel';
+import { GlossaryText } from './glossary/glossarySlice';
 import { ExplainedChip } from './AttackStatusPill';
 import { moveExplanation } from './moveGlossary';
 import { speakerLabel } from './utils';
@@ -41,7 +42,7 @@ function HowMoves({ moves, nodes }: { moves: StatementHowModel['moves']; nodes: 
               {m.move}{linked(m.target) && <span className="sh-move-target"> {linked(m.target)}</span>}
             </span>
           )}
-          {m.detail && <p className="sh-move-detail">{m.detail}</p>}
+          {m.detail && <p className="sh-move-detail"><GlossaryText text={m.detail} /></p>}
         </div>
       ))}
     </div>
@@ -54,8 +55,8 @@ function HowAssumptions({ assumptions }: { assumptions: StatementHowModel['assum
       {assumptions.map((a, i) => (
         <div key={i} className="claim-map-assumption-card">
           <div className="claim-map-assumption-eyebrow">ASSUMPTION</div>
-          <p className="claim-map-assumption-text">{a.assumption}</p>
-          {a.if_wrong && <p className="sh-if-wrong"><strong>If wrong:</strong> {a.if_wrong}</p>}
+          <p className="claim-map-assumption-text"><GlossaryText text={a.assumption} /></p>
+          {a.if_wrong && <p className="sh-if-wrong"><strong>If wrong:</strong> <GlossaryText text={a.if_wrong} /></p>}
         </div>
       ))}
     </div>
@@ -69,7 +70,7 @@ function HowAnticipated({ items }: { items: string[] }) {
         <span className="claim-map-more-toggle" aria-hidden="true" /> Anticipated responses ({items.length})
       </summary>
       <ul className="sh-anticipated">
-        {items.map((s, i) => <li key={i}>{s}</li>)}
+        {items.map((s, i) => <li key={i}><GlossaryText text={s} /></li>)}
       </ul>
     </details>
   );
@@ -86,7 +87,7 @@ function PlanHeader({ entry, model, counts, nodes }: { entry: TranscriptEntry; m
     <header className="sh-header">
       <div className="claim-map-eyebrow">{speakerLabel(entry.speaker).toUpperCase()} · STATEMENT</div>
       {counts && <div className="claim-map-counts">{counts}</div>}
-      {model.focus && <div className="sh-focus"><strong>Focus:</strong> {model.focus}</div>}
+      {model.focus && <div className="sh-focus"><strong>Focus:</strong> <GlossaryText text={model.focus} /></div>}
       {model.moves.length > 0 && <HowMoves moves={model.moves} nodes={nodes} />}
     </header>
   );

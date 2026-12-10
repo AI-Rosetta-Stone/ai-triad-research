@@ -37,6 +37,8 @@ export interface NavHistory {
 /** One breadcrumb (docs/ux/navigation-location-bar.md § Breadcrumb). Always a human title, never an id. */
 export interface Crumb {
   text: string;
+  /** The full text when `text` is a short label of it (t/1804): the tooltip and accessible name; Recent, Back and the announcement use it too. */
+  title?: string;
   /** Camp dot before the text. */
   camp?: 'acc' | 'saf' | 'skp';
   /** Set only on an ancestor that leads UP to a different place (§ Clickable breadcrumb). */

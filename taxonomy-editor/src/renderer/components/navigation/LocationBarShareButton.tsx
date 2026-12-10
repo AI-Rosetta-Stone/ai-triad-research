@@ -14,16 +14,18 @@ import { Share2, Check } from 'lucide-react';
 import { isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PlaceInfo } from '../../navigation/types';
-import { getShareProvider, type ShareProvider } from '../../navigation/shareProvider';
+import type { ShareProvider } from '../../navigation/shareProvider';
+import { shareActionFor } from '../../navigation/placeActions';
+import { postNavNotice } from '../../navigation/navNotice';
+import { AddressShareButton, DisabledShareIcon, PublishShareButton } from './PlaceIcons';
 import { useCopyWithFeedback } from '../../hooks/useCopyWithFeedback';
 import './LocationBarShareButton.css';
 
 type Popover = 'none' | 'confirm' | 'preview' | 'replace';
 
-function tooltipFor(failed: boolean, copied: boolean, label: string): string {
-  if (failed) return 'Copy failed — use the field below';
-  if (copied) return 'Copied!';
-  return label;
+/** The toast is the confirmation of a copy (t/1804); the tooltip no longer flips to 'Copied!'. */
+function tooltipFor(failed: boolean, label: string): string {
+  return failed ? 'Copy failed — use the field below' : label;
 }
 
 /** Already shared → copy at once (TL point 2: never re-confirm or re-mint). Not shared and no
@@ -106,9 +108,13 @@ function SharePopover({ popover, provider, error, onConfirm, onCancel, popoverRe
   return null;
 }
 
+/** The Share icon, always shown (t/1804): a provider's button, a copy-the-address button, or a disabled icon that says why it cannot act. */
 export function LocationBarShareButton({ place }: { place: PlaceInfo }) {
-  const provider = isElectronMode() ? null : getShareProvider(place);
-  return provider ? <ShareButtonInner key={place.placeKey} provider={provider} /> : null;
+  const action = shareActionFor(place, { desktop: isElectronMode() });
+  if (action.kind === 'provider') return <ShareButtonInner key={place.placeKey} provider={action.provider} />;
+  if (action.kind === 'publish') return <PublishShareButton key={place.placeKey} publisher={action.publisher} />;
+  if (action.kind === 'address') return <AddressShareButton key={place.placeKey} place={place} label={action.label} />;
+  return <DisabledShareIcon reason={action.reason} />;
 }
 
 function ShareButtonInner({ provider }: { provider: ShareProvider }) {
@@ -118,6 +124,7 @@ function ShareButtonInner({ provider }: { provider: ShareProvider }) {
   const [announcement, setAnnouncement] = useState('');
   const { copied, failed, copy, reset } = useCopyWithFeedback();
   const buttonRef = useRef<HTMLButtonElement>(null);
+  const toastText = useRef('Link copied');
   const popoverRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -125,6 +132,12 @@ function ShareButtonInner({ provider }: { provider: ShareProvider }) {
     void provider.current().then(url => { if (!cancelled) setSharedUrl(url); });
     return () => { cancelled = true; };
   }, [provider]);
+
+  useEffect(() => {
+    if (!copied) return;
+    postNavNotice(toastText.current);
+    toastText.current = 'Link copied';
+  }, [copied]);
 
   useEffect(() => {
     if (popover === 'none') return;
@@ -159,6 +172,7 @@ function ShareButtonInner({ provider }: { provider: ShareProvider }) {
       const url = await provider.create();
       setSharedUrl(url);
       setPopover('none');
+      if (!sharedUrl) toastText.current = 'Link created and copied';
       await copy(url);
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -225,12 +239,12 @@ function ShareButtonInner({ provider }: { provider: ShareProvider }) {
       <button
         ref={buttonRef}
         type="button"
-        className="nav-locbar-btn nav-locbar-share"
+        className="nav-locbar-btn nav-locbar-place-icon nav-locbar-share"
         onClick={onClick}
         aria-label={provider.label}
         aria-haspopup={popover !== 'none' ? 'dialog' : undefined}
         aria-expanded={popover !== 'none' || undefined}
-        title={tooltipFor(failed, copied, provider.label)}
+        title={tooltipFor(failed, provider.label)}
       >
         {copied ? <Check aria-hidden="true" /> : <Share2 aria-hidden="true" />}
       </button>

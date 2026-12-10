@@ -55,6 +55,8 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-outline-scroll-spy.md` | Debate outline highlights the section being read: rule, look, 390 button label, behaviour (human request, DW files the ticket) |
 | `debate-three-views.md` | Debate page as Report / Brief / Transcript views: three-level outline (desktop and 390), header per view, switching and focus, empty/running states, More menu order, breadcrumb overflow, Find (t/1766) |
 | `glossary-also-add-rejected-warning.md` | Glossary editor: Also add warns (never blocks) when the name matches a rejected entity: inline step, per-match content, Back to the editor / Add anyway, multi-match, focus, 390 (t/1783) |
+| `debate-round2-breadcrumb-outline.md` | Debate round 2: 20-character debate name rules, Share and Open-in-new-window icons on every breadcrumb per place type, outline as a three-level tree (t/1802) |
+| `debate-dispute-card-round2.md` | Dispute card round 2: BDI sentence on the D line, always-visible stronger reason under the camp badge, drew-on links in Advanced only (t/1801 items 5-7) |
 | `debate-why-tab.md` | Synthesis Why tab: what each camps case is grounded in (BDI nodes by POV, reasoning per statement), data source, 390, empty states (t/1683) |
 | `oped-submit-to-community.md` | Op-ed library Submit to Community: label, confirm copy (admin/non-admin), single toast, guest state, newest-first default order (t/1741) |
 | `fact-source-card.md` | Facts tab: source details card (title, authors, date, summary), Open document / Search for it, 390 (t/1746) |

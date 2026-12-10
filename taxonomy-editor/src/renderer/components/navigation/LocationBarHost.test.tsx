@@ -224,16 +224,30 @@ describe('⧉ Open in new window (§ "⧉ Open in new window")', () => {
     expect(screen.getByRole('button', { name: 'Open in new window' })).toBeInTheDocument();
   });
 
-  it('does not render on a library (no item open)', () => {
+  it('a library gets the icon too (t/1804): it opens the current address in a new tab', () => {
     stores({ activeTab: 'chat' }); // activeChat: null — the library
     render(<LocationBarHost />);
-    expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open in new window' })).not.toHaveAttribute('aria-disabled');
   });
 
-  it('does not render on a non-item place (taxonomy)', () => {
+  it('a non-item place gets the icon too, not folded into the crumbs', () => {
     stores({ activeTab: 'accelerationist' });
     render(<LocationBarHost />);
-    expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Open in new window' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
+  });
+
+  it('both icons sit after the crumbs, outside the crumb list, Share first (tab order: back, crumbs, Share, new window); the crumbs take what is left', () => {
+    stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
+    historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
+    const { container } = render(<LocationBarHost />);
+    const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
+    const trailing = container.querySelector('.nav-locbar-trailing') as HTMLElement;
+    expect(nav.compareDocumentPosition(trailing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(nav.contains(trailing)).toBe(false);
+    const names = Array.from(trailing.querySelectorAll('button')).map(b => b.getAttribute('aria-label'));
+    expect(names[0]).toBe('Share');
+    expect(names[names.length - 1]).toBe('Open in new window');
   });
 
   it('is hidden at phone width even on an item place', () => {
@@ -242,6 +256,7 @@ describe('⧉ Open in new window (§ "⧉ Open in new window")', () => {
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
     render(<LocationBarHost />);
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument(); // Share stays on a phone
     vi.mocked(useBreakpoint).mockReturnValue(undefined); // vi.clearAllMocks doesn't undo mockReturnValue
   });
 

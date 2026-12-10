@@ -82,6 +82,7 @@ vi.mock('../../utils/vocabularyAnnotations', () => ({ getDebateMarkdownComponent
 
 import { StatementCard, FactCheckCard, ProbingCard } from './StatementCard';
 import { resetTurnCollapse, expandAllTurns, collapseEarlierTurns, turnIdsOf } from './turnCollapse';
+import { ViewTierContext } from './viewTier';
 import { act } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 
@@ -375,5 +376,27 @@ describe('every card header starts with its statement label (t/1678)', () => {
     expect(labelOf(header)).toBe('Statement S3');
     const link = container.querySelector('.debate-fact-check-target-link') as HTMLElement;
     expect(link.getAttribute('title')).toBe('Go to statement S1 · Accelerationist, Response'); // the target is e1, the first statement
+  });
+});
+
+describe('the Transcript view starts every statement full and open (t/1803, PI t/1801)', () => {
+  const renderIn = (tier: 'brief' | 'detailed', transcript: TranscriptEntry[]) =>
+    render(<ViewTierContext.Provider value={tier}>{transcript.map(e => <StatementCard key={e.id} entry={e} />)}</ViewTierContext.Provider>);
+  it('Transcript: no turn is collapsed, earlier ones included; Brief keeps the rule (the oldest three collapsed)', () => {
+    const transcript = setTranscript(5);
+    const t = renderIn('detailed', transcript);
+    expect(collapsedIds(t.container)).toEqual([]);
+    t.unmount();
+    const b = renderIn('brief', transcript);
+    expect(collapsedIds(b.container)).toEqual(['e1', 'e2', 'e3']);
+  });
+  it('Collapse earlier turns stays a choice the reader makes: in the Transcript view it then collapses the earlier turns', () => {
+    const transcript = setTranscript(5);
+    const { container } = renderIn('detailed', transcript);
+    expect(collapsedIds(container)).toEqual([]);
+    act(() => collapseEarlierTurns('d1'));
+    expect(collapsedIds(container)).toEqual(['e1', 'e2', 'e3']);
+    act(() => expandAllTurns('d1', turnIdsOf(transcript)));
+    expect(collapsedIds(container)).toEqual([]);
   });
 });

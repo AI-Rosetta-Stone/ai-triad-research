@@ -19,3 +19,11 @@ export function reasonBody(why: string): string {
 export function reasonHeading(campLabel: string): string {
   return `Why the ${campLabel}'s argument was stronger`;
 }
+
+/** t/1806 (Design docs/ux/debate-dispute-card-round2.md §2): the line under the winning badge, `Stronger: its argument had fewer logical gaps.` The subject is the badge above, so it is not
+ *  repeated; an unlisted criterion reads `Stronger: {code}.`. */
+export function strongerLine(why: string): string {
+  const body = reasonBody(why).trim();
+  const lowered = /^Its argument /.test(body) ? `its${body.slice(3)}` : body;
+  return `Stronger: ${/[.!?]$/.test(lowered) ? lowered : `${lowered}.`}`;
+}

@@ -1,0 +1,20 @@
+/* t/1825: the shared close × for popover cards and tooltips; sized like the example-notice dismiss X (t/1793). Defined tokens only. */
+.close-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: var(--radius-sm);
+  color: var(--text-primary);
+  cursor: pointer;
+}
+.close-x svg { width: 16px; height: 16px; }
+.close-x:hover { background: var(--bg-hover); }
+.close-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+@media (pointer: coarse) {
+  .close-x { width: 44px; height: 44px; }
+}

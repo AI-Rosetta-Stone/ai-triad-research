@@ -1,7 +1,9 @@
 /* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
 /* t/1531 (Design docs/ux/debate-glossary.md §3): the debate glossary popup. Built on Term.css; existing tokens only. */
 
-.debate-term-tooltip { max-width: none; }
+/* t/1827: the card is drawn in a portal on document.body and fixed against its term (termCardPlacement.ts sets left, and bottom or top); above the dialogs (1000). */
+.debate-term-tooltip { position: fixed; max-width: none; z-index: 1100; }
+.debate-term-tooltip.glossary-term-tooltip--below { bottom: auto; }
 
 .debate-term-card {
   display: flex;
@@ -71,11 +73,11 @@
   cursor: pointer;
 }
 .debate-term-btn:hover { background: var(--bg-hover); }
-/* Close is for phones only: elsewhere Escape and an outside click are enough (Design §3.1). */
+/* Close (the shared × icon, t/1825) is for phones only: elsewhere Escape and an outside click are enough (Design §3.1). */
 .debate-term-close { margin-left: auto; display: none; }
 
 @media (max-width: 700px) {
-  .debate-term-close { display: inline-block; }
+  .debate-term-close { display: inline-flex; }
   .debate-term-btn { min-height: 44px; min-width: 44px; }
   /* t/1681: a turn link keeps the 44px height but not a 44px width: the padding opened a gap before the comma and inside a range */
   .debate-term-turn { min-height: 44px; }
