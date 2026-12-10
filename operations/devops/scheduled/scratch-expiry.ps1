@@ -28,6 +28,14 @@ $ErrorActionPreference = 'Stop'
 $script:TechLead = 'ad4e628f-977f-474e-ae78-f0600f1b1066'
 $script:Sender = 'd6bbb177-724b-466d-8382-67dd16bb3bb9'   # DevOps Worker (chat refuses a send to yourself)
 $script:KeepNames = @('KEEP', 'KEEP.txt', 'KEEP.md', 'KEEP.json')
+# t/1819 (TL ruling t/1595, p/143#170): folders this tool NEVER deletes, whatever their age or KEEP file. A NAMED list (leaf folder name, case-insensitive, at ANY depth under the scratch
+# root): a ticket folder that IS one, a role folder that IS one, or a ticket folder that CONTAINS one anywhere inside it is skipped with a WARN in every mode. Every run also WARNs, for each
+# one it finds near the top of the root (depth 3), its path, size and why. Deleting one is the PI's call, never this tool's.
+$script:NeverDelete = @(
+    [pscustomobject]@{ Name = 'ai-triad-data-usercontent-backup-20261130'; Why = "the PI's own backup of the app's user content (t/651 untrack procedure): it may be the only local copy" }
+    [pscustomobject]@{ Name = 'scratch'; Why = 'an 11-13 copy of ai-triad-data holding analytics, which t/651 took out of the public repo: it may contain user content' }
+)
+function Get-NeverDeleteEntry { param([string]$Name) $script:NeverDelete | Where-Object { $_.Name -ieq $Name } | Select-Object -First 1 }
 
 # LogPath and StatePath default to '' (a param default of Join-Path $env:LOCALAPPDATA throws on a runner where it is null, t/1593): resolved here.
 function Resolve-ScratchPaths {
@@ -62,7 +70,7 @@ function Get-NewestUtc { param($Info) $w = $Info.LastWriteTimeUtc; $c = & $scrip
 function Get-ScratchFacts {
     param([string]$Path, [datetime]$Deadline)
     $newest = [datetime]::MinValue; $bytes = [long]0; $links = [System.Collections.Generic.List[string]]::new(); $git = [System.Collections.Generic.List[string]]::new()
-    $partial = $false; $err = $null
+    $partial = $false; $err = $null; $nev = [System.Collections.Generic.List[string]]::new()
     $stack = [System.Collections.Generic.Stack[string]]::new(); $stack.Push($Path)
     while ($stack.Count -gt 0) {
         if ([datetime]::UtcNow -gt $Deadline) { $partial = $true; break }
@@ -73,12 +81,32 @@ function Get-ScratchFacts {
             foreach ($f in $di.EnumerateFileSystemInfos()) {
                 if (Test-IsLink $f) { $links.Add($f.FullName); continue }
                 if ($f.Name -eq '.git') { $git.Add($f.FullName) }
-                if ($f -is [IO.DirectoryInfo]) { $stack.Push($f.FullName) }
+                if ($f -is [IO.DirectoryInfo]) { $stack.Push($f.FullName); if (Get-NeverDeleteEntry $f.Name) { $nev.Add($f.FullName) } }
                 else { $bytes += $f.Length; $t1 = Get-NewestUtc $f; if ($t1 -gt $newest) { $newest = $t1 } }
             }
         } catch { $err = "$dir`: $($_.Exception.Message)"; break }
     }
-    [pscustomobject]@{ NewestUtc = $(if ($err -or $partial -or $newest -eq [datetime]::MinValue) { $null } else { $newest }); Bytes = $bytes; Links = @($links); NestedGit = @($git); Partial = $partial; Error = $err }
+    [pscustomobject]@{ NewestUtc = $(if ($err -or $partial -or $newest -eq [datetime]::MinValue) { $null } else { $newest }); Bytes = $bytes; Links = @($links); NestedGit = @($git); Partial = $partial; Error = $err; NeverDelete = @($nev) }
+}
+
+# t/1819: the protected folders that exist near the top of the root (depth <= 3, link folders never followed), with their size, so every run says that they were seen and skipped.
+function Find-NeverDeleteFolders {
+    param([string]$Root, [int]$MaxDepth = 3, [int]$BudgetSeconds = 30)
+    $found = [System.Collections.Generic.List[object]]::new(); $partial = $false
+    $deadline = [datetime]::UtcNow.AddSeconds($BudgetSeconds)
+    $stack = [System.Collections.Generic.Stack[object]]::new(); $stack.Push(@($Root, 0))
+    while ($stack.Count -gt 0) {
+        if ([datetime]::UtcNow -gt $deadline) { $partial = $true; break }
+        $item = $stack.Pop(); $dir = $item[0]; $depth = [int]$item[1]
+        try { $subs = [IO.DirectoryInfo]::new($dir).EnumerateDirectories() } catch { continue }
+        foreach ($s in $subs) {
+            if (Test-IsLink $s) { continue }
+            $e = Get-NeverDeleteEntry $s.Name
+            if ($e) { $f = Get-ScratchFacts -Path $s.FullName -Deadline ([datetime]::UtcNow.AddSeconds(20)); $found.Add([pscustomobject]@{ Path = $s.FullName; Bytes = $f.Bytes; Partial = [bool]($f.Partial -or $f.Error); Why = $e.Why }); continue }
+            if ($depth + 1 -lt $MaxDepth) { $stack.Push(@($s.FullName, ($depth + 1))) }
+        }
+    }
+    [pscustomobject]@{ Found = @($found); Partial = $partial }
 }
 
 # { Present, Until ([datetime] or $null), Problem }. The KEEP file is read as text; JSON {"until": ...} and a line `until: YYYY-MM-DD` both work.
@@ -103,6 +131,8 @@ function Read-KeepFile {
 function Get-ScratchAction {
     param($F, [datetime]$NowUtc, [int]$IdleDays)
     if (-not $F.UnderRoot) { return @{ Action = 'skip'; Reason = 'resolves outside the scratch root'; Warn = $true } }
+    $never = @($F.NeverDelete | Where-Object { $_ })
+    if ($never.Count -gt 0) { return @{ Action = 'skip'; Reason = "is or contains a permanently excluded folder, never deleted by this tool ($($never -join '; '))"; Warn = $true } }
     if ($F.IsWorktree) { return @{ Action = 'skip'; Reason = 'is a git worktree'; Warn = $false } }
     if ($F.NestedGit.Count -gt 0) { return @{ Action = 'skip'; Reason = "contains a git repo or worktree ($($F.NestedGit[0]))"; Warn = $true } }
     if ($F.TreeError) { return @{ Action = 'skip'; Reason = "the folder scan failed ($($F.TreeError)); fail closed"; Warn = $true } }
@@ -148,7 +178,7 @@ function Get-WorktreePaths {
 
 function Invoke-ScratchExpiry {
     param(
-        [string]$Root, [int]$IdleDays = 3, [switch]$Remove, [switch]$Notify, [string]$Repo, [int]$ScanBudgetSeconds = 120,
+        [string]$Root, [int]$IdleDays = 3, [switch]$Remove, [switch]$Notify, [string]$Repo, [int]$ScanBudgetSeconds = 120, [int]$NeverDeleteSearchSeconds = 30,
         [string]$LogPath, [string]$StatePath,
         [datetime]$NowUtc = [datetime]::UtcNow,
         [scriptblock]$GetWorktrees = { param($r) Get-WorktreePaths -Repo $r },
@@ -157,7 +187,7 @@ function Invoke-ScratchExpiry {
     )
     function Log([string]$m) { Add-Content -Path $LogPath -Value ("{0} {1}" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'), $m) }
     New-Item -ItemType Directory -Force -Path (Split-Path $LogPath -Parent) | Out-Null
-    $result = [ordered]@{ Deleted = @(); WouldDelete = @(); ExpiredKeep = @(); Legacy = @(); Kept = 0; Warns = 0 }
+    $result = [ordered]@{ Deleted = @(); WouldDelete = @(); ExpiredKeep = @(); Legacy = @(); NeverDelete = @(); Kept = 0; Warns = 0 }
     $warn = { param($m) $result.Warns++; Log "WARN: $m" }
     Log ("start: root={0} idle-days={1} mode={2}" -f $Root, $IdleDays, $(if ($Remove) { 'LIVE (-Remove)' } else { 'report-only' }))
     if (-not (Test-Path -LiteralPath $Root -PathType Container)) { & $warn "scratch root $Root does not exist; nothing to do"; return $result }
@@ -168,12 +198,20 @@ function Invoke-ScratchExpiry {
     }
     $next = @{}
     $worktrees = $null
+    # t/1819: say, on EVERY run, which protected folders exist and that they are skipped.
+    try {
+        $nd = Find-NeverDeleteFolders -Root $Root -BudgetSeconds $NeverDeleteSearchSeconds
+        foreach ($n in $nd.Found) { & $warn ("permanently excluded folder $($n.Path) ($(Format-Gb $n.Bytes)$(if ($n.Partial) { ', partial size' } else { '' })): $($n.Why); skipped in every mode, never deleted by this tool") }
+        if ($nd.Partial) { & $warn 'the search for permanently excluded folders hit its time budget; the per-folder guard below still protects every ticket folder it scans' }
+        $result.NeverDelete = @($nd.Found | ForEach-Object { $_.Path })
+    } catch { & $warn "the search for permanently excluded folders failed ($($_.Exception.Message)); the per-folder guard below still applies" }
     try { $worktrees = @(& $GetWorktrees $Repo | ForEach-Object { ConvertTo-Canon $_ }) } catch { & $warn "git worktree list could not be read ($($_.Exception.Message)); NO folder is deleted this run (fail closed)" }
     $deadlineAll = [datetime]::UtcNow
     $legacy = [System.Collections.Generic.List[object]]::new()
     $expiredNew = [System.Collections.Generic.List[string]]::new()
     foreach ($roleItem in @(Get-ChildItem -LiteralPath $Root -Force -Directory -ErrorAction SilentlyContinue)) {
         if (Test-IsLink $roleItem) { & $warn "$($roleItem.FullName) is a link; skipped, never followed"; continue }
+        if (Get-NeverDeleteEntry $roleItem.Name) { $result.Kept++; continue }   # t/1819: reported by the per-run search above; no ticket folder inside it is a candidate
         $kids = @(Get-ChildItem -LiteralPath $roleItem.FullName -Force -ErrorAction SilentlyContinue)
         $dirNames = @($kids | Where-Object { $_.PSIsContainer } | ForEach-Object { $_.Name })
         $fileNames = @($kids | Where-Object { -not $_.PSIsContainer } | ForEach-Object { $_.Name })
@@ -201,7 +239,7 @@ function Invoke-ScratchExpiry {
             $keepKey = "keep:$path"
             $in = [pscustomobject]@{
                 UnderRoot = (Test-UnderRoot -Path $path -Root $Root); IsWorktree = [bool]$isWt; NestedGit = @($facts.NestedGit); TreeError = $facts.Error; Partial = $facts.Partial;
-                Links = @($facts.Links); NewestUtc = $facts.NewestUtc; Keep = $keep; KeepReportedBefore = [bool]($state.ContainsKey($keepKey))
+                Links = @($facts.Links); NeverDelete = @(@($facts.NeverDelete | ForEach-Object { "$_ ($((Get-NeverDeleteEntry (Split-Path $_ -Leaf)).Why))" }) + @($(if (Get-NeverDeleteEntry $t.Name) { "$path ($((Get-NeverDeleteEntry $t.Name).Why))" }))); NewestUtc = $facts.NewestUtc; Keep = $keep; KeepReportedBefore = [bool]($state.ContainsKey($keepKey))
             }
             $act = Get-ScratchAction -F $in -NowUtc $NowUtc -IdleDays $IdleDays
             switch ($act.Action) {

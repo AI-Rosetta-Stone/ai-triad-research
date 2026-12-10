@@ -39,13 +39,13 @@ BeforeAll {
         (Get-Item $Dir).LastWriteTimeUtc = $when
     }
     function script:Invoke-Expiry {
-        param($S, [switch]$Remove, [switch]$Notify, [string[]]$Worktrees = @(), [bool]$WorktreesReadable = $true, [string]$Answer = '{"ping":"p/1#1"}', [int]$IdleDays = 3)
+        param($S, [switch]$Remove, [switch]$Notify, [string[]]$Worktrees = @(), [bool]$WorktreesReadable = $true, [string]$Answer = '{"ping":"p/1#1"}', [int]$IdleDays = 3, [int]$SearchSeconds = 30)
         $script:Pings = [System.Collections.Generic.List[object]]::new(); $pl = $script:Pings; $a = $Answer; $w = $Worktrees
         $script:Removed = [System.Collections.Generic.List[string]]::new(); $rl = $script:Removed
         $gw = if ($WorktreesReadable) { { param($r) $w }.GetNewClosure() } else { { param($r) throw 'git is gone' } }
         $send = { param($to, $body) $pl.Add([pscustomobject]@{ To = $to; Body = $body }); $a }.GetNewClosure()
         $rm = { param($p, $isLink) $rl.Add("$p|$isLink"); if ($isLink) { [IO.Directory]::Delete($p) } else { Remove-Item -LiteralPath $p -Recurse -Force } }.GetNewClosure()
-        Invoke-ScratchExpiry -Root $S.Root -IdleDays $IdleDays -Remove:$Remove -Notify:$Notify -Repo 'C:\nope' -ScanBudgetSeconds 30 -LogPath $S.Log -StatePath $S.State -NowUtc $script:Now -GetWorktrees $gw -Send $send -RemoveFolder $rm
+        Invoke-ScratchExpiry -Root $S.Root -IdleDays $IdleDays -Remove:$Remove -Notify:$Notify -Repo 'C:\nope' -ScanBudgetSeconds 30 -NeverDeleteSearchSeconds $SearchSeconds -LogPath $S.Log -StatePath $S.State -NowUtc $script:Now -GetWorktrees $gw -Send $send -RemoveFolder $rm
     }
     $script:LogText = { param($S) Get-Content -Raw -LiteralPath $S.Log }
 }
@@ -371,5 +371,150 @@ Describe 'Invoke-ScratchExpirySafe and path resolution' {
         } finally { if ($null -ne $saved) { $env:LOCALAPPDATA = $saved } }
         $out = & pwsh -NoProfile -Command "Remove-Item Env:LOCALAPPDATA -ErrorAction SilentlyContinue; . '$script:Script'; 'LOADED'" 2>&1 | Out-String
         $out | Should -Match 'LOADED'
+    }
+}
+
+
+# ---------------- t/1819 (TL ruling t/1595, p/143#170): the PI's user-content backup and the 11-13 'scratch' copy are NEVER deleted; every run says so ----------------
+
+Describe 'the permanent never-delete list (t/1819)' {
+    BeforeEach { $script:S = New-Scratch }
+    AfterEach { Remove-Item -LiteralPath $script:S.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'the list is exactly the two folders the TL named, each with a reason, matched by leaf name case-insensitively and EXACTLY (no substring match)' {
+        @($script:NeverDelete).Count | Should -Be 2
+        @($script:NeverDelete | ForEach-Object { $_.Name }) | Should -Be @('ai-triad-data-usercontent-backup-20261130', 'scratch')
+        foreach ($n in $script:NeverDelete) { $n.Why.Length | Should -BeGreaterThan 20 }
+        (Get-NeverDeleteEntry 'scratch').Name | Should -Be 'scratch'
+        (Get-NeverDeleteEntry 'SCRATCH').Name | Should -Be 'scratch'
+        (Get-NeverDeleteEntry 'Ai-Triad-Data-UserContent-Backup-20261130').Name | Should -Be 'ai-triad-data-usercontent-backup-20261130'
+        Get-NeverDeleteEntry 'scratch-2' | Should -BeNullOrEmpty
+        Get-NeverDeleteEntry 'my-scratch' | Should -BeNullOrEmpty
+        Get-NeverDeleteEntry 'ai-triad-data-usercontent-backup-20261201' | Should -BeNullOrEmpty
+        Get-NeverDeleteEntry '' | Should -BeNullOrEmpty
+    }
+
+    It 'Get-ScratchAction: a folder that is or contains a protected one is skipped with a WARN, whatever its age; an empty or absent list changes nothing' {
+        $f = @{ UnderRoot = $true; IsWorktree = $false; NestedGit = @(); TreeError = $null; Partial = $false; Links = @(); NewestUtc = $script:Now.AddDays(-30); Keep = @{ Present = $false }; KeepReportedBefore = $false }
+        (Get-ScratchAction -F $f -NowUtc $script:Now -IdleDays 3).Action | Should -Be 'delete'
+        $f.NeverDelete = @()
+        (Get-ScratchAction -F $f -NowUtc $script:Now -IdleDays 3).Action | Should -Be 'delete'
+        $f.NeverDelete = @('C:\x\scratch (an 11-13 copy)')
+        $a = Get-ScratchAction -F $f -NowUtc $script:Now -IdleDays 3
+        $a.Action | Should -Be 'skip'
+        $a.Warn | Should -BeTrue
+        $a.Reason | Should -Match 'is or contains a permanently excluded folder, never deleted by this tool \(C:\\x\\scratch \(an 11-13 copy\)\)'
+        $f.Keep = @{ Present = $true; Until = $script:Now.AddDays(-5); Problem = $null }
+        (Get-ScratchAction -F $f -NowUtc $script:Now -IdleDays 3).Action | Should -Be 'skip' -Because 'an expired KEEP does not make a protected folder deletable'
+    }
+
+    It '-Remove: an idle ticket folder NAMED like a protected folder is never deleted, in either case, and a normal idle ticket folder still is (the control)' {
+        $a = New-Ticket $script:S -Ticket 'scratch' -DaysOld 20
+        $b = New-Ticket $script:S -Role 'role-b' -Ticket 'AI-TRIAD-DATA-USERCONTENT-BACKUP-20261130' -DaysOld 20
+        $c = New-Ticket $script:S -Role 'role-c' -Ticket 't100' -DaysOld 20
+        $r = Invoke-Expiry $script:S -Remove
+        Test-Path $a | Should -BeTrue
+        Test-Path $b | Should -BeTrue
+        Test-Path $c | Should -BeFalse -Because 'the control: an ordinary idle folder is deleted'
+        @($r.Deleted | ForEach-Object { $_.Path }) | Should -Be @($c)
+        $log = & $script:LogText $script:S
+        $log | Should -Match 'WARN: skip .*scratch: is or contains a permanently excluded folder'
+        $log | Should -Match '(?i)WARN: skip .*usercontent-backup-20261130: is or contains a permanently excluded folder'
+    }
+
+    It '-Remove: an idle ticket folder that CONTAINS a protected folder at any depth is never deleted, and the log names it' {
+        $d = New-Ticket $script:S -Ticket 't200' -DaysOld 20
+        $deep = Join-Path $d 'a\b\c\Scratch'
+        New-Item -ItemType Directory -Path $deep -Force | Out-Null
+        [IO.File]::WriteAllText((Join-Path $deep 'analytics.json'), 'x')
+        (Get-Item (Join-Path $deep 'analytics.json')).LastWriteTimeUtc = $script:Now.AddDays(-20)
+        foreach ($p in @($deep, (Join-Path $d 'a\b\c'), (Join-Path $d 'a\b'), (Join-Path $d 'a'), $d)) { (Get-Item $p).LastWriteTimeUtc = $script:Now.AddDays(-20) }
+        $r = Invoke-Expiry $script:S -Remove
+        Test-Path $d | Should -BeTrue
+        Test-Path (Join-Path $deep 'analytics.json') | Should -BeTrue
+        @($r.Deleted).Count | Should -Be 0
+        (& $script:LogText $script:S) | Should -Match ([regex]::Escape((Join-Path $d 'a\b\c\Scratch')) + ' \(an 11-13 copy')
+    }
+
+    It '-Remove: a ROLE folder that is itself protected has no ticket folder deleted' {
+        $d = New-Ticket $script:S -Role 'scratch' -Ticket 't300' -DaysOld 20
+        $r = Invoke-Expiry $script:S -Remove
+        Test-Path $d | Should -BeTrue
+        @($r.Deleted).Count | Should -Be 0
+        $script:Removed.Count | Should -Be 0
+    }
+
+    It 'EVERY run, in report-only and in -Remove mode, WARNs for each protected folder it finds (path, size, why, skipped) in a legacy folder, and touches nothing' {
+        $c = Join-Path $script:S.Root 'c'
+        $a = Join-Path $c 'scratch'; $b = Join-Path $c 'ai-triad-data-usercontent-backup-20261130'
+        New-Item -ItemType Directory -Path $a, $b -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $a 'analytics.json'), [byte[]]::new(4096))
+        [IO.File]::WriteAllBytes((Join-Path $b 'chats.json'), [byte[]]::new(8192))
+        foreach ($mode in 1, 2) {
+            Remove-Item -LiteralPath $script:S.Log -Force -ErrorAction SilentlyContinue
+            $r = if ($mode -eq 1) { Invoke-Expiry $script:S } else { Invoke-Expiry $script:S -Remove }
+            $log = & $script:LogText $script:S
+            $log | Should -Match ('WARN: permanently excluded folder ' + [regex]::Escape($a) + ' \(0\.00 GB\): an 11-13 copy of ai-triad-data .*; skipped in every mode, never deleted by this tool')
+            $log | Should -Match ('WARN: permanently excluded folder ' + [regex]::Escape($b) + ' \(0\.00 GB\): the PI''s own backup')
+            @($r.NeverDelete | Sort-Object) | Should -Be @(@($a, $b) | Sort-Object)
+            Test-Path (Join-Path $a 'analytics.json') | Should -BeTrue
+            Test-Path (Join-Path $b 'chats.json') | Should -BeTrue
+            $r.Warns | Should -BeGreaterOrEqual 2
+        }
+    }
+
+    It 'the per-run search goes three levels down from the root (root\a\b\NAME is found, root\a\b\c\NAME is not listed by the search, though the per-folder guard still covers any ticket folder)' {
+        $near = Join-Path $script:S.Root 'a\b\scratch'; $far = Join-Path $script:S.Root 'a\b\c\scratch'
+        New-Item -ItemType Directory -Path $near, $far -Force | Out-Null
+        $found = (Find-NeverDeleteFolders -Root $script:S.Root).Found
+        @($found | ForEach-Object { $_.Path }) | Should -Be @($near)
+        (Find-NeverDeleteFolders -Root $script:S.Root -MaxDepth 4).Found.Count | Should -Be 2
+    }
+
+    It 'the search reports a spent time budget as partial, never as "nothing found"; a link folder named like a protected one is not followed' {
+        New-Item -ItemType Directory -Path (Join-Path $script:S.Root 'x\scratch') -Force | Out-Null
+        (Find-NeverDeleteFolders -Root $script:S.Root -BudgetSeconds 0).Partial | Should -BeTrue
+        (Find-NeverDeleteFolders -Root $script:S.Root).Partial | Should -BeFalse
+        $target = Join-Path $script:S.Base 'outside'; New-Item -ItemType Directory -Path $target | Out-Null
+        [IO.File]::WriteAllText((Join-Path $target 'keep.txt'), 'x')
+        $link = Join-Path $script:S.Root 'y\scratch'; New-Item -ItemType Directory -Path (Split-Path $link -Parent) -Force | Out-Null
+        New-Item -ItemType $script:LinkType -Path $link -Target $target | Out-Null
+        @((Find-NeverDeleteFolders -Root $script:S.Root).Found | ForEach-Object { $_.Path }) | Should -Be @((Join-Path $script:S.Root 'x\scratch'))
+        Test-Path (Join-Path $target 'keep.txt') | Should -BeTrue
+    }
+
+    It 'the legacy report still lists a legacy folder that holds a protected one (it was never deletable), and a run with no protected folder logs no such WARN' {
+        $r0 = Invoke-Expiry $script:S
+        (& $script:LogText $script:S) | Should -Not -Match 'permanently excluded folder'
+        @($r0.NeverDelete).Count | Should -Be 0
+        $c = Join-Path $script:S.Root 'c'; New-Item -ItemType Directory -Path (Join-Path $c 'scratch') -Force | Out-Null
+        [IO.File]::WriteAllBytes((Join-Path $c 'scratch\a.bin'), [byte[]]::new(10))
+        $r = Invoke-Expiry $script:S
+        @($r.Legacy | ForEach-Object { $_.Path }) | Should -Contain $c
+        (& $script:LogText $script:S) | Should -Match 'legacy flat folders under'
+    }
+}
+
+Describe 'the never-delete search, two more pins (t/1819)' {
+    BeforeEach { $script:S = New-Scratch }
+    AfterEach { Remove-Item -LiteralPath $script:S.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a run whose search spent its time budget says so in a WARN (never "nothing found" in silence), and the per-folder guard still protects a ticket folder' {
+        New-Item -ItemType Directory -Path (Join-Path $script:S.Root 'x\scratch') -Force | Out-Null
+        $d = New-Ticket $script:S -Ticket 'scratch' -DaysOld 20
+        $r = Invoke-Expiry $script:S -Remove -SearchSeconds 0
+        (& $script:LogText $script:S) | Should -Match 'WARN: the search for permanently excluded folders hit its time budget; the per-folder guard below still protects every ticket folder it scans'
+        Test-Path $d | Should -BeTrue
+        @($r.Deleted).Count | Should -Be 0
+        Remove-Item -LiteralPath $script:S.Log -Force
+        Invoke-Expiry $script:S | Out-Null
+        (& $script:LogText $script:S) | Should -Not -Match 'hit its time budget'
+    }
+
+    It 'a protected folder inside a protected folder is one WARN for the outer one only (the search does not descend into it)' {
+        $outer = Join-Path $script:S.Root 'a\scratch'; $inner = Join-Path $outer 'ai-triad-data-usercontent-backup-20261130'
+        New-Item -ItemType Directory -Path $inner -Force | Out-Null
+        $found = (Find-NeverDeleteFolders -Root $script:S.Root).Found
+        @($found | ForEach-Object { $_.Path }) | Should -Be @($outer)
     }
 }
