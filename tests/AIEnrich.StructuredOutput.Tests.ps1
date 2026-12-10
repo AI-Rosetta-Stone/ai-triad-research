@@ -91,6 +91,13 @@ Describe 'Claude: structured outputs (t/1771#7)' -Tag 'unit' {
         @($quote.type) | Should -Be @('string', 'null')
         $body.PSObject.Properties['tool_choice'] | Should -BeNullOrEmpty
     }
+    It 'the schema copied into the prompt is serialized in full too: a deeply nested leaf is there, no type-name strings' {
+        $s = @{ type = 'object'; properties = @{ deepleaf = @{ type = 'string' } } }; for ($i = 0; $i -lt 10; $i++) { $s = @{ type = 'object'; properties = @{ n = $s } } }
+        $b = script:InEnrich { param($x) New-AIClaudeRequestBody -ApiModelId 'claude-sonnet-5-5' -Prompt 'hi' -SystemInstruction '' -Temperature 0 -MaxTokens 400 -ResponseSchema $x } @($s)
+        $prompt = [string]$b.messages[0].content
+        $prompt | Should -Match 'deepleaf'
+        $prompt | Should -Not -Match 'System\.Collections|Hashtable'
+    }
     It 'the text content is the answer: returned as the JSON text, arrays and empty arrays intact' {
         $resp = [pscustomobject]@{ stop_reason = 'end_turn'; usage = [pscustomobject]@{ input_tokens = 5; output_tokens = 7 }
             content = @([pscustomobject]@{ type = 'text'; text = '{"claims":[],"tags":["a"],"deep":{"x":[{"y":{"z":[1,2]}}]}}' }) }
