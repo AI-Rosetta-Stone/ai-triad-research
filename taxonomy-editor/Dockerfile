@@ -68,6 +68,8 @@ COPY .aitriad.json ./
 COPY CHANGELOG.md ./
 # t/1392: the Help tab 'The three perspectives' imports this page at build time (HelpDialog.tsx, ?raw); docs/ is otherwise excluded.
 COPY docs/three-perspectives.md ./docs/
+# t/1812: the debate outline 'How this works' tab imports this page at build time (?raw), same as above.
+COPY docs/debate-how-theory-and-mechanisms.md ./docs/
 COPY taxonomy/schemas/ ./taxonomy/schemas/
 
 WORKDIR /build/taxonomy-editor

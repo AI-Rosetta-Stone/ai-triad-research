@@ -37,7 +37,7 @@ describe('HowDetails: the theory page', () => {
   });
   it('rewrites repo-root links to GitHub and opens them in a new tab', () => {
     const { container } = render(<HowDetails debate={debate} item="theory" at={null} onOpen={() => {}} onSelectEntry={() => {}} />);
-    const a = container.querySelector('a[href*="docs/theory-of-success.md"]') as HTMLAnchorElement;
+    const a = container.querySelector('a[href$="/docs/theory-of-success.md"]') as HTMLAnchorElement;
     expect(a.href).toBe('https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/theory-of-success.md');
     expect([a.target, a.rel]).toEqual(['_blank', 'noopener noreferrer']);
     expect(container.querySelectorAll('a[href]:not([href^="https://"])')).toHaveLength(0);
