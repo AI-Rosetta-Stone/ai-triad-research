@@ -91,6 +91,7 @@ export function DiagnosticsSectionBody({ spec: def, debate: debateProp, host, on
         perTurnUtilities={perTurnUtilities}
         nodeLabels={nodeLabels}
         searchQuery=""
+        hideNoDiagnosticsNote
       />
     </div>
   );

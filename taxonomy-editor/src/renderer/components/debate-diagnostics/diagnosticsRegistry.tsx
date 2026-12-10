@@ -19,6 +19,7 @@ import React from 'react';
 import type { DebateSession } from '../../types/debate';
 import { normalizeSteelmanTarget } from '@lib/debate/steelman';
 import type { OverviewTab } from './window/types';
+import { hasGapData } from './window/publicProjection';
 import type { SectionSpec } from './diagnosticsSectionBody'; // type only: erased, no runtime import
 
 export type DiagnosticsGroup = 'debate' | 'evidence' | 'engine';
@@ -64,9 +65,7 @@ export interface DiagnosticsSectionDef {
 
 const hasAn = (d: DebateSession): boolean => !!(d.argument_network && d.argument_network.nodes.length > 0);
 const hasCommitments = (d: DebateSession): boolean => !!(d.commitments && Object.keys(d.commitments).length > 0);
-const hasGaps = (d: DebateSession): boolean => !!(d.taxonomy_gap_analysis
-  || (d.gap_injections && d.gap_injections.length > 0)
-  || (d.cross_cutting_proposals && d.cross_cutting_proposals.length > 0));
+const hasGaps = hasGapData;
 const stmtCount = (d: DebateSession): number => d.transcript.filter(e => e.type === 'statement' || e.type === 'opening').length;
 const groundedTurns = (d: DebateSession): number => d.transcript.reduce((n, e) => n + (e.taxonomy_refs?.length ? 1 : 0), 0);
 /** Same rule as shared/Steelman.tsx steelmanCount, without importing that module (it carries SteelmansPanel); a test pins them equal. */
