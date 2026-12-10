@@ -6,7 +6,7 @@
 // an anonymous session (the route is on the anon allowlist: server/security/anonGetAllowlist.ts, '/api/node-source-index/:nodeId').
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -67,6 +67,17 @@ describe('the link', () => {
     expect(container.querySelector('.syn-drew-link')).toBeNull();
     expect(screen.getAllByRole('link', { name: /^Show in transcript/ }).length).toBeGreaterThan(0); // the rest of the position is intact
     usePreferencesStore.setState({ viewMode: 'advanced' });
+  });
+  it('t/1806 (Quality p/57#735): Advanced shows the link, and a switch either way updates the open panel without a reload', () => {
+    getNodeSources.mockResolvedValue(docs(1));
+    usePreferencesStore.setState({ viewMode: 'advanced' });
+    mount(refsOf(3));
+    expect(screen.getAllByRole('button', { name: /drew on/ }).length).toBeGreaterThan(0);
+    act(() => { usePreferencesStore.setState({ viewMode: 'simple' }); });
+    expect(screen.queryByRole('button', { name: /drew on/ })).toBeNull();
+    expect(screen.getAllByRole('link', { name: /^Show in transcript/ }).length).toBeGreaterThan(0);
+    act(() => { usePreferencesStore.setState({ viewMode: 'advanced' }); });
+    expect(screen.getAllByRole('button', { name: /drew on/ }).length).toBeGreaterThan(0);
   });
   it('is absent without a transcript (nothing implied)', () => {
     mount(refsOf(3), false);
