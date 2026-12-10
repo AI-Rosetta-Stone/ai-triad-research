@@ -22,7 +22,7 @@ Marked, with the text outside any interactive host. This list is the surface lis
 - What is disputed: **the dispute question**, camp positions, the stronger-reason line; the BDI sentence and the verdict pill are labels (§5).
 - Common ground, Strongest arguments, **Report > Why** (the reference text), Cruxes, Open questions (the question text), Next moves.
 - **Brief**, both forms: the structured claim and points (they are prose; today they mark only while Find is active) and the old `brief` string.
-- Transcript statements (the body), **the collapsed turn's claim line** (§6), a statement's **Why** and **How** tabs (BDI grounding, plan, moves, assumptions, claims) and the Vocabulary and Lineage descriptions.
+- Transcript statements (the body), **the collapsed turn's claim line** (§6), a statement's **Why** and **How** tabs (BDI grounding, plan, moves, assumptions, claims) and the Lineage row's `Matched in the statement` quote (debate text outside a control).
 - **Fact checks** (the claim, the verdict text) and the concluding sections of a synthesis.
 - The How (details) pages' prose (Theory and Mechanisms) and a diagnostics item's explanatory text.
 
@@ -37,6 +37,8 @@ A mark is a control (it opens a card), so it cannot live inside another control,
 | Any text inside a `<button>`, `<a>`, `<label>` or a menu item | interactive hosts cannot hold a second control (button in button) | restructure the host (§6) or plain text |
 | Tooltips and native `title` text (turn-symbol tooltips, the strip tile tooltip) | a tooltip cannot contain a tooltip; `title` cannot hold markup | the tile's description becomes visible text (t/1815), so its terms mark there; other tooltips stay plain |
 | The term card's own definition and the Terms list's definition column | a card inside a card; text-only on purpose (Second Opinion condition 6) | plain text, as built; this rule does **not** change it |
+| A Vocabulary row's summary and source sentence (inside the row's toggle button) | labels in a control | plain text |
+| A Vocabulary entry's dictionary definition and a Lineage popover's entry summary or example | definitions inside a card, like the term card | plain text |
 | Edit / editor fields, code and monospace ids | not reading prose | plain |
 
 ## 6. Hosts that hold prose: the delegated toggle
