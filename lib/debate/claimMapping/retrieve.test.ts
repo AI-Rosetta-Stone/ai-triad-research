@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi } from 'vitest';
-import { fuseRanks, nodeQueryText, retrieveForNode, DEFAULT_RRF_K, DEFAULT_TOP_K, DEFAULT_DUPLICATE_SIMILARITY, DEFAULT_PER_LIST_K, type ClaimIndexLike, type ClaimHitLike } from './retrieve.js';
+import { fuseRanks, nodeQueryText, retrieveForNode, rankBucket, retrievalSource, DEFAULT_RRF_K, DEFAULT_TOP_K, DEFAULT_DUPLICATE_SIMILARITY, DEFAULT_PER_LIST_K, type ClaimIndexLike, type ClaimHitLike } from './retrieve.js';
 
 const hits = (...ids: string[]): ClaimHitLike[] => ids.map((claimId, i) => ({ claimId, score: 1 - i / 100 }));
 
@@ -17,6 +17,26 @@ function makeIndex(dense: string[], bm25: string[], sims: Record<string, number>
 }
 const node = { id: 'saf-beliefs-296', label: 'Inequality erodes democracy', definition: 'Concentrated wealth weakens democratic institutions.' };
 const embed = vi.fn((_t: string) => [0.1, 0.2]);
+
+describe('rank statistics (t/1272#9)', () => {
+  it('fuseRanks reports the 1-based rank of each claim in each list, null where a list did not return it', () => {
+    const f = fuseRanks([hits('x', 'y'), hits('y', 'z')]);
+    const by = Object.fromEntries(f.map(r => [r.claimId, r.ranks]));
+    expect(by).toEqual({ x: [1, null], y: [2, 1], z: [null, 2] });
+  });
+  it('retrieveForNode carries the dense and BM25 ranks of each kept claim', () => {
+    const r = retrieveForNode(node, makeIndex(['a1', 'b1'], ['b1', 'c1']), embed);
+    expect(r.map(x => [x.claimId, x.denseRank, x.bm25Rank])).toEqual([['b1', 2, 1], ['a1', 1, null], ['c1', null, 2]]);
+  });
+  it('rankBucket splits at 5 and 10', () => {
+    expect([1, 5, 6, 10, 11, 20].map(rankBucket)).toEqual(['1-5', '1-5', '6-10', '6-10', '11+', '11+']);
+  });
+  it('retrievalSource says which ranker found the claim', () => {
+    expect(retrievalSource({ denseRank: 3, bm25Rank: 9 })).toBe('both');
+    expect(retrievalSource({ denseRank: 3, bm25Rank: null })).toBe('dense_only');
+    expect(retrievalSource({ denseRank: null, bm25Rank: 4 })).toBe('bm25_only');
+  });
+});
 
 describe('fuseRanks', () => {
   it('sums 1/(k+rank) over the lists, so a claim high in both lists beats one that is first in only one', () => {

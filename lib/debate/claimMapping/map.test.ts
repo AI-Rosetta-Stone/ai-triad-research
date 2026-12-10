@@ -155,6 +155,33 @@ describe('mapNode', () => {
     expect(JSON.stringify(m)).not.toContain('acc-beliefs-001');
   });
 
+  it('counts where the judge\'s picks sat: by rank bucket (related and direct) and by which ranker found the direct ones', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `x${i + 1}`);
+    const cs = ids.map(id => claim(id));
+    const byId = new Map(cs.map(c => [c.claimId, c]));
+    // dense returns every claim in order; bm25 returns only x2 and x12 first: x2 and x12 are in both lists, the rest dense only
+    const index: MapDeps['index'] = {
+      dense: () => ids.map((id, i) => ({ claimId: id, score: 1 - i / 100 })),
+      bm25: () => [{ claimId: 'x2', score: 2 }, { claimId: 'x12', score: 1 }],
+      get: id => byId.get(id), similarity: () => 0,
+    };
+    // Fused order (RRF k 60): x2 (dense 1 + bm25 1), x12 (dense 12 + bm25 2), then x1, x3, x4, x5, x6, x7, x8, x9, x10, x11.
+    // So x2 is rank 1, x12 rank 2, x7 rank 8, x9 rank 10.
+    const call = relationCall({ x2: 'direct_support', x7: 'direct_opposition', x12: 'indirect', x9: 'indirect' });
+    const m = await mapNode(node, deps(cs, call, { index }));
+    expect(m.stats.relatedByRank).toEqual({ '1-5': 2, '6-10': 2, '11+': 0 }); // x2, x12 | x7, x9
+    expect(m.stats.directByRank).toEqual({ '1-5': 1, '6-10': 1, '11+': 0 }); // x2 | x7 (indirect picks are related, not direct)
+    expect(m.stats.directBySource).toEqual({ both: 1, dense_only: 1, bm25_only: 0 }); // x2 in both lists, x7 in the dense list only
+  });
+
+  it('a pick at rank 11 or later counts in the 11+ bucket', async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `x${i + 1}`);
+    const cs = ids.map(id => claim(id));
+    const m = await mapNode(node, deps(cs, relationCall({ x11: 'direct_support' })));
+    expect(m.stats.directByRank).toEqual({ '1-5': 0, '6-10': 0, '11+': 1 });
+    expect(m.stats.directBySource).toEqual({ both: 1, dense_only: 0, bm25_only: 0 });
+  });
+
   it('with a partial cache only the uncached claims count as judged', async () => {
     const call = relationCall({ a: 'direct_support', b: 'direct_support', c: 'direct_support' });
     const cache = createMemoryRelationCache();
