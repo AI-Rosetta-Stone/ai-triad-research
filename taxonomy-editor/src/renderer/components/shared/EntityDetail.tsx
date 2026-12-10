@@ -19,6 +19,7 @@ const STATUS_LABEL: Record<Entity['status'], string> = {
   proposed: 'Proposed',
   approved: 'Approved',
   deprecated: 'Deprecated',
+  rejected: 'Rejected',
 };
 
 /** Humanize a DOLCE category slug for display; the raw value stays on `title=`. */

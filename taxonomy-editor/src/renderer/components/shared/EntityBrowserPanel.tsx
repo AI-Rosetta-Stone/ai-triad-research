@@ -39,7 +39,7 @@ const SORT_OPTIONS: readonly { key: SortKey; label: string }[] = [
 ];
 
 /** Status dot glyph; color comes from the `.ebp-dot-{status}` class (AA in all themes). */
-const STATUS_DOT: Record<EntityStatus, string> = { proposed: '○', approved: '●', deprecated: '×' };
+const STATUS_DOT: Record<EntityStatus, string> = { proposed: '○', approved: '●', deprecated: '×', rejected: '×' };
 
 function matchesSearch(e: EntitySummary, q: string): boolean {
   if (!q) return true;
