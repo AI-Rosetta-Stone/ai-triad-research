@@ -160,8 +160,7 @@ public class T4135WebException : System.Exception {
                 if (-not $NoUsage) { $o.usageMetadata = [pscustomobject]@{ promptTokenCount = 11; candidatesTokenCount = 22; totalTokenCount = 33; cachedContentTokenCount = 4 } }
             }
             'claude' {
-                # the 'respond' tool block is what a schema-bearing call (forced tool use, t/1771) gets back; a call without a schema reads the text block
-                $o = [ordered]@{ content = @([pscustomobject]@{ type = 'text'; text = $Text }, [pscustomobject]@{ type = 'tool_use'; id = 'tu1'; name = 'respond'; input = [pscustomobject]@{ answer = $Text } }); stop_reason = if ($Truncated) { 'max_tokens' } else { 'end_turn' } }
+                $o = [ordered]@{ content = @([pscustomobject]@{ type = 'text'; text = $Text }); stop_reason = if ($Truncated) { 'max_tokens' } else { 'end_turn' } }
                 if (-not $NoUsage) { $o.usage = [pscustomobject]@{ input_tokens = 11; output_tokens = 22 } }
             }
             'openai' {
@@ -493,17 +492,16 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
             ) -join "`n")
         }
 
-        It 'a schema call to claude whose reply has no respond tool block returns nothing: the prose text is not used (t/1771)' {
+        It 'a schema call to claude that stops at max_tokens throws, and one that refuses throws: -SchemaSent reaches the envelope parser (t/1771#7)' {
             $env:ANTHROPIC_API_KEY = 'anthropic-test-value'
-            $script:Responder = { param($Call) [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = '{"answer":"prose that looks like json","confidence":1}' }); stop_reason = 'end_turn'; usage = [pscustomobject]@{ input_tokens = 1; output_tokens = 2 } } }
-            $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @(); ResponseSchema = $script:GoldenSchema }
-            $out.Result | Should -BeNullOrEmpty
-            ($out.Warnings -join "`n") | Should -BeLike "*no 'respond' tool block*"
-            # the same reply without a schema is plain text and is returned
-            $out2 = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @() }
-            $out2.Result.Text | Should -BeLike '*prose that looks like json*'
+            $script:Responder = { param($Call) [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = '{"answer":"cut' }); stop_reason = 'max_tokens'; usage = [pscustomobject]@{ input_tokens = 1; output_tokens = 2 } } }
+            { script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @(); ResponseSchema = $script:GoldenSchema } } | Should -Throw '*stop_reason ''max_tokens''*'
+            $script:Responder = { param($Call) [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = 'I cannot help with that.' }); stop_reason = 'refusal'; usage = [pscustomobject]@{ input_tokens = 1; output_tokens = 2 } } }
+            { script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @(); ResponseSchema = $script:GoldenSchema } } | Should -Throw '*stop_reason ''refusal''*'
+            # the same truncated reply without a schema is a result with Truncated set
+            $script:Responder = { param($Call) [pscustomobject]@{ content = @([pscustomobject]@{ type = 'text'; text = 'cut o' }); stop_reason = 'max_tokens'; usage = [pscustomobject]@{ input_tokens = 1; output_tokens = 2 } } }
+            (script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = 'claude-haiku-4-5'; FallbackModels = @() }).Result.Truncated | Should -BeTrue
         }
-
         It 'a ResponseSchema nested 10 levels deep is sent intact (fixed by t/1771: request bodies use -Depth 40)' {
             # t/4078 pinned the old -Depth 10 cut here (the leaf became the string "System.Collections.Hashtable" and the API
             # answered 400 once the Claude schema moved three levels deeper, under tools[0].input_schema). A deliberate pin update.
@@ -764,7 +762,7 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
             ) -join "`n")
         }
 
-        It 'uses $script:FallbackChains when -FallbackModels is omitted, and -FallbackModels @() disables it' {
+        It 'uses $script:FallbackChains only with -AllowModelFallback (t/1771#7); -FallbackModels @() disables it; the result says which model served it' {
             $primary = 'groq-openai-gpt-oss-120b'
             $saved = script:Get-ModuleValue { param($m) if ($script:FallbackChains.ContainsKey($m)) { , @($script:FallbackChains[$m]) } else { $null } } @($primary)
             try {
@@ -772,9 +770,27 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
                 $env:ANTHROPIC_API_KEY = 'anthropic-test-value'
                 script:Set-HostReplies 'api.groq.com' @((script:New-HttpError 400 'nope'))
                 script:Set-HostReplies 'api.anthropic.com' @((script:New-OkEnvelope 'claude' -Text 'chain answered'))
-                $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = $primary; ApiKey = $script:TestKey }
+                $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = $primary; ApiKey = $script:TestKey; AllowModelFallback = $true }
                 $out.Result.Text | Should -BeExactly 'chain answered'
                 $out.Warnings | Should -Contain 'Cascade: falling back to claude-haiku-4-5 (claude)'
+                $out.Result.ServedModel | Should -BeExactly 'claude-haiku-4-5'
+                $out.Result.RequestedModel | Should -BeExactly $primary
+                $out.Result.FallbackUsed | Should -BeTrue
+
+                # no opt-in: the named model failed, so there is no answer and no other model is asked (the t/1769 hazard)
+                $script:RestCalls.Clear()
+                script:Set-HostReplies 'api.groq.com' @((script:New-HttpError 400 'nope'))
+                $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = $primary; ApiKey = $script:TestKey }
+                $out.Result | Should -BeNullOrEmpty
+                $script:RestCalls.Count | Should -Be 1
+                @($script:RestCalls | Where-Object { $_.Uri -like '*anthropic*' }).Count | Should -Be 0
+                ($out.Warnings -join "`n") | Should -Not -BeLike '*Cascade*'
+
+                # a named -FallbackModels list is itself the opt-in
+                $script:RestCalls.Clear()
+                script:Set-HostReplies 'api.groq.com' @((script:New-HttpError 400 'nope'))
+                $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = $primary; ApiKey = $script:TestKey; FallbackModels = @('claude-haiku-4-5') }
+                $out.Result.ServedModel | Should -BeExactly 'claude-haiku-4-5'
 
                 $script:RestCalls.Clear()
                 $out = script:Invoke-CharacterizedCall @{ Prompt = 'p'; Model = $primary; ApiKey = $script:TestKey; FallbackModels = @() }
@@ -974,7 +990,7 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
             $out = script:Invoke-Envelope $ModelId $env
             $out.Warnings | Should -BeNullOrEmpty
             $r = $out.Result
-            ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Text,Backend,Model,Truncated,Usage,RawResponse'
+            ($r.PSObject.Properties.Name -join ',') | Should -BeExactly 'Text,Backend,Model,ServedModel,RequestedModel,FallbackUsed,Truncated,Usage,RawResponse'
             $r.Text | Should -BeExactly 'the text'
             $r.Backend | Should -BeExactly $Backend
             $r.Model | Should -BeExactly $ModelId
@@ -1077,7 +1093,7 @@ Describe 'Invoke-AIApi characterization (t/4135)' -Tag 'enrichment' {
                 "Gemini: generation stopped with finishReason=$Reason (content may have been blocked)"
                 "gemini: retrying gemini-3.6-flash once after finishReason=$Reason (content may have been blocked)"
                 "Gemini: generation stopped with finishReason=$Reason (content may have been blocked)"
-                "gemini: retry also blocked ($Reason) for gemini-3.6-flash — falling back"
+                "gemini: retry also blocked ($Reason) for gemini-3.6-flash; no fallback model was asked for (-AllowModelFallback), so there is no answer"
             ) -join "`n")
         }
 
