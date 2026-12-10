@@ -102,7 +102,7 @@ export function registerDocumentEvidenceRoutes(r: Router, ctx: ServerCtx, deps: 
     const verdict = checkAnonEvidence(
       limiterKeyIp(req), pointerFresh(docId) || unknown.has(docId), // a document just found unknown is answered from memory: no GitHub read
       ctx.getGithubBackend?.()?.getRateLimitRemaining() ?? null,
-      { uncachedPerMinute: cfg.anonEvidenceUncachedPerMinute, perAddressPerMinute: cfg.anonEvidencePerAddressPerMinute },
+      { uncachedPerMinute: cfg.anonEvidenceUncachedPerMinute, perAddressPerMinute: cfg.anonEvidencePerAddressPerMinute, uncachedPerAddressPerMinute: cfg.anonEvidenceUncachedPerAddressPerMinute },
     );
     if (verdict.ok) return false;
     warnLimiter(verdict.code);
