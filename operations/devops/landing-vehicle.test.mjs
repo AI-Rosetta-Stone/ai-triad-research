@@ -355,3 +355,10 @@ test('t/1842: second_train_in_window is a ROUTE reason, so the T0 sweep skips it
   assert.ok(REFUSAL_REASONS.includes('second_train_in_window'));
   assert.ok(PING_REASONS.includes('second_train_in_window'));
 });
+
+test('t/1842 urgencyReason: a bare p/9 (no #M) and a non-word-bounded pat/5 or doc/5 are not citations (Quality p/119#269)', () => {
+  assert.equal(urgencyReason('Urgency: see p/9'), null);
+  assert.equal(urgencyReason('Urgency: pat/5 x'), null);
+  assert.equal(urgencyReason('Urgency: doc/5 x'), null);
+  assert.equal(urgencyReason('Urgency: see t/5.'), 'see t/5.');
+});
