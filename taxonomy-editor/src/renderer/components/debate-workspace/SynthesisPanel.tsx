@@ -9,7 +9,7 @@
 import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Check } from 'lucide-react';
-import type { CampRef, DisputeCardView, StripLegendItem, StripSegment, StrongestArgumentsCamp, SynthesisView } from '@lib/debate/synthesisView';
+import { settleSentenceParts, type CampRef, type DisputeCardView, type StripLegendItem, type StripSegment, type StrongestArgumentsCamp, type SynthesisView } from '@lib/debate/synthesisView';
 import { readCheckedQuestions, writeCheckedQuestions } from './synthesisStorage';
 import { type SynthesisTab } from './synthesisFind';
 import { buildDisputeLinkIndex, cruxChipText, questionChipText, EMPTY_LINKS, type DisputeLinkIndex } from './synthesisDisputeLinks';
@@ -422,11 +422,15 @@ function BottomLineCard({ view, collapsed }: { view: SynthesisView; collapsed: b
       {!collapsed && bl.settleByLayer.length > 0 && (
         <div className="syn-settle">
           <ul>
-            {bl.settleByLayer.map(r => (
-              <li key={r.layer}>
-                <span>(<WithDisputeRefs text={r.ids.join(', ')} />) {r.ids.length === 1 ? 'is a dispute' : 'are disputes'} about <strong>{r.layer}</strong> which can be resolved via {r.resolution}</span>
-              </li>
-            ))}
+            {bl.settleByLayer.map(r => {
+              // The words come from the lib (the Brief export writes the same sentence); the card adds its own links and bold.
+              const p = settleSentenceParts(r);
+              return (
+                <li key={r.layer}>
+                  <span>(<WithDisputeRefs text={p.ids.join(', ')} />) {p.verb} about <strong>{p.layer}</strong> which can be resolved via {p.resolution}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}
