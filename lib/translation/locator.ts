@@ -1,6 +1,7 @@
 import type { ColloquialTerm } from '../dictionary/types';
 import type { OccurrenceLocation } from './types';
 import { parseQuotationMarkers, isInsideQuotation } from '../dictionary/quotation';
+import { lowerSameLength } from '../entities/lowerSameLength.js';
 
 const BOUNDARY_RE = /[\s.,;:!?()\[\]{}"'`<>\/\\]/;
 const CONTEXT_CHARS_DEFAULT = 400;
@@ -24,7 +25,7 @@ export function locateOccurrences(
   const inlineCodeRanges = findInlineCodeRanges(text);
 
   const occurrences: OccurrenceLocation[] = [];
-  const textLower = text.toLowerCase();
+  const textLower = lowerSameLength(text); // same length as text, so offsets index the original (t/1763)
 
   const sortedTerms = [...bareTerms].sort(
     (a, b) => b.colloquial_term.length - a.colloquial_term.length,
@@ -33,7 +34,7 @@ export function locateOccurrences(
   const consumed = new Set<number>();
 
   for (const term of sortedTerms) {
-    const needle = term.colloquial_term.toLowerCase();
+    const needle = lowerSameLength(term.colloquial_term);
     let searchFrom = 0;
 
     while (searchFrom < textLower.length) {
