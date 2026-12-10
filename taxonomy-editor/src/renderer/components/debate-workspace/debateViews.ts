@@ -48,6 +48,32 @@ export function withHow(path: string, item: string, at?: string): string {
   params.set('view', 'how');
   params.set('how', item);
   if (at) params.set('at', at); else params.delete('at');
+  params.delete('entry');
+  params.delete('tab');
+  return `${pathname}?${params.toString()}`;
+}
+
+/** t/1850: the `entry` query value (the transcript entry shown in How (details) > Transcript), or null. */
+export function parseEntry(path: string | null | undefined): string | null {
+  const q = (path ?? '').split('?')[1];
+  return q ? new URLSearchParams(q).get('entry') || null : null;
+}
+
+/** t/1850: the `tab` query value (the entry detail's tab), or null. */
+export function parseTab(path: string | null | undefined): string | null {
+  const q = (path ?? '').split('?')[1];
+  return q ? new URLSearchParams(q).get('tab') || null : null;
+}
+
+/** t/1850: `path` showing How (details) > Transcript with `entry` open (null: the list), keeping other parameters. `tab` is the entry detail's tab. */
+export function withEntry(path: string, entry: string | null, tab?: string | null): string {
+  const [pathname, query = ''] = path.split('?');
+  const params = new URLSearchParams(query);
+  params.set('view', 'how');
+  params.set('how', 'transcript');
+  params.delete('at');
+  if (entry) params.set('entry', entry); else params.delete('entry');
+  if (entry && tab) params.set('tab', tab); else params.delete('tab');
   return `${pathname}?${params.toString()}`;
 }
 
@@ -62,7 +88,7 @@ export function withView(path: string, view: DebateView): string {
   const [pathname, query = ''] = path.split('?');
   const params = new URLSearchParams(query);
   params.set('view', view);
-  if (view !== 'how') { params.delete('how'); params.delete('at'); }
+  if (view !== 'how') { params.delete('how'); params.delete('at'); params.delete('entry'); params.delete('tab'); }
   return `${pathname}?${params.toString()}`;
 }
 

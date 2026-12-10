@@ -3,7 +3,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { HowView } from './HowView';
-import { api } from '@bridge';
+import { api, isElectronMode } from '@bridge';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { isRunLeaseHeldLocally, getRemoteRunLeaseHolder } from '../../hooks/useDebateStore/shared/debateRunLease';
 import { isCompressionDue } from '../../hooks/useDebateStore/shared/compressionTrigger';
@@ -1087,8 +1087,10 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   // t/1809: the Terms rows live inside the glossary scope below; a reporter there tells this level whether the Terms view exists.
   const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
-  const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail);
-  const howView = useHowModel(activeDebate, view, how, setHow, normaliseHow);
+  const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail);
+  const entryApi = useMemo(() => ({ normaliseEntry }), [normaliseEntry]);
+  const howRaw = useHowModel(activeDebate, view, how, setHow, normaliseHow, entryApi);
+  const howView = useMemo(() => ({ ...howRaw, hosted: !isElectronMode(), openEntry, setEntryTab }), [howRaw, openEntry, setEntryTab]);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,

@@ -7,6 +7,7 @@
 
 import { Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { SectionErrorBoundary } from './SectionErrorBoundary';
+import { EntryDetail, isEntryTab } from '../debate-diagnostics/entryDetail';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import theoryMd from '../../../../../docs/debate-how-theory-and-mechanisms.md?raw';
@@ -26,7 +27,14 @@ interface Props {
   at: string | null;
   /** Open an item (and, for the theory page, a heading). */
   onOpen: (item: string, at?: string) => void;
+  /** Jump to a statement in the Transcript view (the Diagnostics items other than Transcript, and the detail's 'Show in transcript'). */
   onSelectEntry: (entryId: string) => void;
+  /** t/1850: the transcript entry open in How > Transcript (null: the list), its tab, whether this is the website, and the route actions. */
+  entry?: string | null;
+  tab?: string | null;
+  hosted?: boolean;
+  onOpenEntry?: (entryId: string | null) => void;
+  onTab?: (tab: string) => void;
 }
 
 function Markdown({ text, onJump }: { text: string; onJump: (id: string) => void }) {
@@ -71,28 +79,50 @@ function SectionBoundary({ label, children }: { label: string; children: ReactNo
   return <SectionErrorBoundary key={attempt} section={label} onRetry={() => setAttempt(a => a + 1)}>{children}</SectionErrorBoundary>;
 }
 
-function DiagnosticsItem({ debate, id, onOpen, onSelectEntry }: { debate: DebateSession; id: DiagnosticsSectionId; onOpen: Props['onOpen']; onSelectEntry: Props['onSelectEntry'] }) {
+/** t/1850: one transcript entry's detail, as in the Diagnostics window, with a way back to the list and the old jump to the statement. */
+function EntryPanel({ debate, entry, tab, hosted, onOpenEntry, onTab, onSelectEntry }: { debate: DebateSession; entry: string; tab: string | null; hosted: boolean; onOpenEntry: (id: string | null) => void; onTab: (tab: string) => void; onSelectEntry: (id: string) => void }) {
+  return (
+    <div className="how-entry">
+      <p className="how-entry-nav">
+        <button type="button" className="how-link" onClick={() => onOpenEntry(null)}>‹ Back to transcript list</button>
+        <button type="button" className="how-link" onClick={() => onSelectEntry(entry)}>Show in transcript</button>
+      </p>
+      <SectionBoundary label="the entry detail">
+        <EntryDetail debate={debate} entryId={entry} host="workspace" hosted={hosted} onSelectEntry={onOpenEntry}
+          initialTab={isEntryTab(tab) ? tab : undefined} onTabChange={onTab} />
+      </SectionBoundary>
+    </div>
+  );
+}
+
+function DiagnosticsItem({ debate, id, onOpen, onSelectEntry, entry, tab, hosted, onOpenEntry, onTab }: { debate: DebateSession; id: DiagnosticsSectionId; onOpen: Props['onOpen']; onSelectEntry: Props['onSelectEntry'] } & Pick<Props, 'entry' | 'tab' | 'hosted' | 'onOpenEntry' | 'onTab'>) {
   const def = getDiagnosticsSection(id);
   const Body = def.Component;
+  // On the Transcript item a row opens its detail here (t/1850), not a jump to the Transcript view.
+  const entryRoute = id === 'transcript' && onOpenEntry && onTab;
   return (
     <article className="how-item" aria-label={def.label}>
       <h2 className="how-item-title">{def.label}</h2>
-      <SectionBoundary label={def.label}>
-        <Suspense fallback={<p className="how-loading" role="status">Loading {def.label}…</p>}>
-          <Body debate={debate} host="workspace" onSelectEntry={onSelectEntry} />
-        </Suspense>
-      </SectionBoundary>
+      {entryRoute && entry
+        ? <EntryPanel debate={debate} entry={entry} tab={tab ?? null} hosted={!!hosted} onOpenEntry={onOpenEntry} onTab={onTab} onSelectEntry={onSelectEntry} />
+        : (
+          <SectionBoundary label={def.label}>
+            <Suspense fallback={<p className="how-loading" role="status">Loading {def.label}…</p>}>
+              <Body debate={debate} host="workspace" onSelectEntry={entryRoute ? (e: string) => onOpenEntry(e) : onSelectEntry} />
+            </Suspense>
+          </SectionBoundary>
+        )}
       <p className="how-explain"><button type="button" className="how-link" onClick={() => onOpen(THEORY_ID, id)}>{`How the ${def.label} works ›`}</button></p>
     </article>
   );
 }
 
-export default function HowDetails({ debate, item, at, onOpen, onSelectEntry }: Props) {
+export default function HowDetails({ debate, item, at, onOpen, onSelectEntry, entry, tab, hosted, onOpenEntry, onTab }: Props) {
   return (
     <section className="how-details" aria-label="How (details)">
       {item === THEORY_ID
         ? <TheoryPage at={at} onOpen={onOpen} />
-        : <DiagnosticsItem debate={debate} id={item as DiagnosticsSectionId} onOpen={onOpen} onSelectEntry={onSelectEntry} />}
+        : <DiagnosticsItem debate={debate} id={item as DiagnosticsSectionId} onOpen={onOpen} onSelectEntry={onSelectEntry} entry={entry} tab={tab} hosted={hosted} onOpenEntry={onOpenEntry} onTab={onTab} />}
     </section>
   );
 }

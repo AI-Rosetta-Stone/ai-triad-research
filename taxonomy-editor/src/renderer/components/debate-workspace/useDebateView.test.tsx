@@ -194,7 +194,7 @@ describe('useDebateView: How (details) (t/1812)', () => {
     open('/debate/d1?view=how&how=transcript&at=x');
     const { result } = renderHook(() => useDebateView('d1', false, false));
     expect(result.current.view).toBe('how');
-    expect(result.current.how).toEqual({ item: 'transcript', at: 'x' });
+    expect(result.current.how).toMatchObject({ item: 'transcript', at: 'x' });
   });
   it('setHow pushes one Back step with the item; Back restores the previous view', () => {
     open('/debate/d1?view=brief');

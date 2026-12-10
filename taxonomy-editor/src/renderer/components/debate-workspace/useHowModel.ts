@@ -11,10 +11,14 @@ import { isElectronMode } from '@bridge';
 import { howEntries, resolveHow, THEORY_ID } from './howModel';
 import type { HowOutlineModel } from './HowOutline';
 import type { HowRequest } from './useDebateView';
+import { entryLabel } from '../debate-diagnostics/entryDetail';
 import { warnFallback } from './fallbackWarn';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
 type Registry = typeof import('../debate-diagnostics/diagnosticsRegistry');
+
+/** t/1850: the route's entry actions (a push to open or return, a replace to drop an entry that cannot be shown). */
+export interface EntryApi { normaliseEntry: () => void }
 
 /** The registry module, imported once the How view is first shown; null until then. A failed import is `failed` (the view falls back to the theory page) and `retry` tries again. */
 function useRegistry(wanted: boolean): { registry: Registry | null; failed: boolean; retry: () => void } {
@@ -39,8 +43,9 @@ function useRegistry(wanted: boolean): { registry: Registry | null; failed: bool
 
 export function useHowModel(
   debate: DebateSession | null, view: string, how: HowRequest,
-  setHow: (item: string, at?: string) => void, normaliseHow: (item: string) => void,
-): { model: HowOutlineModel | null; item: string; at: string | null; open: (item: string, at?: string) => void; ready: boolean; registryFailed: boolean; retryRegistry: () => void } {
+  setHow: (item: string, at?: string) => void, normaliseHow: (item: string) => void, entryApi?: EntryApi,
+): { model: HowOutlineModel | null; item: string; at: string | null; open: (item: string, at?: string) => void; ready: boolean; registryFailed: boolean; retryRegistry: () => void;
+  entryId: string | null; tab: string | null } {
   const hosted = !isElectronMode();
   const { registry, failed: registryFailed, retry: retryRegistry } = useRegistry(view === 'how');
   const entries = useMemo(() => (debate && registry ? howEntries(registry.visibleDiagnosticsSections(debate, { hosted })) : howEntries([])), [debate, registry, hosted]);
@@ -53,6 +58,12 @@ export function useHowModel(
     if (view === 'how' && registry && how.item && how.item !== item) normaliseHow(THEORY_ID);
   }, [view, registry, how.item, item, normaliseHow]);
   const open = useCallback((id: string, at?: string) => setHow(id, at), [setHow]);
-  const model = useMemo(() => (debate ? { entries, current: item, onOpen: (id: string) => open(id) } : null), [debate, entries, item, open]);
-  return { model, item, at: item === THEORY_ID ? how.at : null, open, ready, registryFailed, retryRegistry };
+  // t/1850: an entry opens only on the Transcript item and only when the debate has it; anything else is dropped with a replace once the list is ready.
+  const entryId = ready && item === 'transcript' && how.entry && debate?.transcript.some(e => e.id === how.entry) ? how.entry : null;
+  useEffect(() => {
+    if (view === 'how' && ready && how.entry && !entryId) entryApi?.normaliseEntry();
+  }, [view, ready, how.entry, entryId, entryApi]);
+  const label = entryId && debate ? entryLabel(debate, entryId) : null;
+  const model = useMemo(() => (debate ? { entries, current: item, onOpen: (id: string) => open(id), entryLabel: label } : null), [debate, entries, item, open, label]);
+  return { model, item, at: item === THEORY_ID ? how.at : null, open, ready, registryFailed, retryRegistry, entryId, tab: entryId ? how.tab ?? null : null };
 }
