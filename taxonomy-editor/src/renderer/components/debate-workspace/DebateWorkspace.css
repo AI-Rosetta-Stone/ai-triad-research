@@ -826,3 +826,17 @@ span.debate-tier-pills {
   min-height: 0;
   height: auto;
 }
+
+/* t/1792 (follow-up to t/1773): the phone layout holds the example bar and the workspace directly in .detail-panel (the scroller), and the workspace is 100% tall, so the first outline jump scrolled the bar away. Same fix as the table-detail rule above; verified on the staging guest page at 390x844 (scrollTop 102 before, 0 after). */
+.detail-panel:has(> .home-example-bar):has(> .debate-workspace-row, > .community-debate-in-place) {
+  display: flex;
+  flex-direction: column;
+}
+.detail-panel:has(> .home-example-bar):has(> .debate-workspace-row, > .community-debate-in-place) > .home-example-bar {
+  flex: none;
+}
+.detail-panel:has(> .home-example-bar):has(> .debate-workspace-row, > .community-debate-in-place) > :is(.debate-workspace-row, .community-debate-in-place) {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
