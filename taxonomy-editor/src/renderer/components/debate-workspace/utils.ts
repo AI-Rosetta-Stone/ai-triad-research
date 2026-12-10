@@ -170,11 +170,20 @@ export function stripLeadingHeadings(text: string): string {
   return text.replace(/^(?:#{1,3}\s+.*\n*)+/, '').trimStart();
 }
 
+/** t/1794: a link whose label holds another link, `[A [B](u1) c](u2)`, which models write when they wrap an already linked citation again. Markdown cannot nest
+ *  links, so the brackets and URLs printed as text. The inner link is kept (its label and URL are the specific ones) and the outer wrapper is dropped. */
+const NESTED_LINK = /\[[^\[\]]*\[([^\[\]]*)\]\(([^()\s]*)\)[^\[\]]*\]\([^()\s]*\)/;
+function flattenNestedLinks(text: string): string {
+  let out = text;
+  for (let i = 0; i < 5 && NESTED_LINK.test(out); i++) out = out.replace(new RegExp(NESTED_LINK, 'g'), '[$1]($2)');
+  return out;
+}
+
 /** Fix markdown links broken by newlines inside `[text](url)` — AI models often wrap long URLs.
  *  Also repairs garbled DOI links: if the link text contains a (doi:...) parenthetical, extract
  *  the DOI and use it to reconstruct the correct URL, then clean up the display text. */
 export function fixMarkdownLinks(text: string): string {
-  return text.replace(/\[([^\]]*)\]\(\s*([\s\S]*?)\s*\)/g, (_match, linkText: string, url: string) => {
+  return flattenNestedLinks(text).replace(/\[([^\]]*)\]\(\s*([\s\S]*?)\s*\)/g, (_match, linkText: string, url: string) => {
     let cleanUrl = url.replace(/\s+/g, '');
     let cleanText = linkText;
 

@@ -205,6 +205,14 @@ describe('stripLeadingHeadings', () => {
 // ── fixMarkdownLinks ─────────────────────────────────────────
 
 describe('fixMarkdownLinks', () => {
+  it('t/1794: a link whose label holds another link keeps the inner link and drops the wrapper (the staging text)', () => {
+    const input = 'research titled [2603.05175v1 (arXiv:[2603.05175v1 (arXiv:2603.05175v1)](https://arxiv.org/abs/2603.05175v1))](https://arxiv.org/abs/2603.05175v1), workable governance';
+    expect(fixMarkdownLinks(input)).toBe('research titled [2603.05175v1 (arXiv:2603.05175v1)](https://arxiv.org/abs/2603.05175v1), workable governance');
+  });
+  it('t/1794: two separate links on one line are not merged, and a plain link is untouched', () => {
+    const input = 'See [A](https://a.example/x) and [B](https://b.example/y).';
+    expect(fixMarkdownLinks(input)).toBe(input);
+  });
   it('collapses whitespace/newlines within a link URL', () => {
     const input = '[Some text](https://example.com/\nlong/path)';
     const result = fixMarkdownLinks(input);
