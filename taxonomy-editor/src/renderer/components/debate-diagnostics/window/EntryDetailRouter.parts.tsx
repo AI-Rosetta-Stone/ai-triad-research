@@ -31,6 +31,7 @@ import {
   type EntryDetailRouterModel,
   type EntryTabDescriptor,
 } from './EntryDetailRouter.model';
+import { canJumpToPromptDiff, wantsNoDiagnosticsReason, showWindowBack } from './entryHostRules';
 
 const VISIBLE_TAB_IDS: Set<EntryTab> = new Set(['details', 'brief', 'plan', 'evidence', 'claims', 'draft']);
 
@@ -92,11 +93,17 @@ function TopicAlignmentBadge({ entry, diag, meta }: Pick<EntryDetailRouterProps,
 // Entry header (statement badge, speaker, scope/repair badges, nav)
 // ---------------------------------------------------------------------------
 
+/** The window's 'Back' (clears its selection); the workspace has its own 'Back to transcript list' instead. */
+function WindowBack({ host, onBack }: { host: 'window' | 'workspace' | undefined; onBack: () => void }) {
+  if (!showWindowBack(host)) return null;
+  return <button onClick={onBack} title="Back to overview" className="edr-back-btn">{'◀'} Back</button>;
+}
+
 export function EntryHeader({ p, m }: PartProps) {
   const { entry, diag, meta, proxiedModeratorTrace, entryIdx, debate, setSelectedEntry, setLocalOverride, setOverviewTab } = p;
   const { stmtId, totalEntries, pipelineError } = m;
   // t/1323: say WHY there are no diagnostics (the server removes them from anonymous saves and community copies).
-  const noDiag = useNoDiagnosticsReason(debate, !diag && !proxiedModeratorTrace && entry.type !== 'intervention');
+  const noDiag = useNoDiagnosticsReason(debate, wantsNoDiagnosticsReason(!diag && !proxiedModeratorTrace && entry.type !== 'intervention', p.hiddenEntryTabs));
   const goToIdx = (i: number) => {
     if (i < 0 || i >= totalEntries) return;
     setSelectedEntry(debate.transcript[i].id);
@@ -143,11 +150,7 @@ export function EntryHeader({ p, m }: PartProps) {
       )}
       {noDiag && <span className="edr-no-diag-note" data-reason={noDiag.kind}>{noDiag.text}</span>}
       <span className="edr-spacer" />
-      <button
-        onClick={() => { setSelectedEntry(null); setLocalOverride(true); }}
-        title="Back to overview"
-        className="edr-back-btn"
-      >{'◀'} Back</button>
+      <WindowBack host={p.host} onBack={() => { setSelectedEntry(null); setLocalOverride(true); }} />
       <button
         onClick={() => goToIdx(entryIdx - 1)}
         disabled={entryIdx <= 0}
@@ -163,7 +166,7 @@ export function EntryHeader({ p, m }: PartProps) {
       <span className="edr-counter">
         {entryIdx + 1} / {totalEntries}
       </span>
-      {diag?.stage_diagnostics?.some(s => s.prompt) && debate && (
+      {canJumpToPromptDiff(p.host, !!diag?.stage_diagnostics?.some(s => s.prompt)) && debate && (
         <button
           onClick={() => { setSelectedEntry(entry.id); setOverviewTab('prompt-diff'); setLocalOverride(true); }}
           title="View Prompt Diff for this entry"
@@ -266,7 +269,8 @@ export function ProxiedModeratorTrace({ trace }: { trace: Record<string, unknown
 
 export function EntryTabBar({ p, m }: PartProps) {
   const { setEntryTab } = p;
-  const { tabs, activeTab, active, pipelineError } = m;
+  const { activeTab, active, pipelineError } = m;
+  const tabs = m.tabs; // already without the host's hidden tabs (the model filters before picking the active one)
   const tabEnabled = isTabEnabled;
   const handleCopy = () => { if (active.copy) navigator.clipboard?.writeText(active.copy).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-entry-detail', level: 'warn', message: 'Clipboard write failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); }); };
 

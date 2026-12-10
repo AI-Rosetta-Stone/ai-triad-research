@@ -143,3 +143,4 @@ a.vocab-term,
 .ovr-violation-sims { display: flex; gap: 12px; font-size: var(--text-2xs); margin-top: 2px; color: var(--text-muted); }
 .ovr-drift-sim { margin-left: auto; font-family: monospace; font-weight: 600; }
 .ovr-drift-excerpt { color: var(--text-muted); font-style: italic; font-size: var(--text-2xs); padding: 3px 6px; border-left: 1px solid var(--border-color); margin-top: 2px; }
+.ovr-transcript-entry:focus-visible { outline: 2px solid var(--focus-ring, var(--color-acc)); outline-offset: 1px; }

@@ -12,6 +12,8 @@ export interface HowOutlineModel {
   /** The id of the item shown. */
   current: string;
   onOpen: (id: string) => void;
+  /** t/1850: the label of the transcript entry open in How (details) > Transcript ('S3 · Accelerationist'), for the last crumb. */
+  entryLabel?: string | null;
 }
 
 export function HowOutlineList({ model, onPicked }: { model: HowOutlineModel; onPicked?: () => void }) {
@@ -34,5 +36,6 @@ export function howCrumbs(model: HowOutlineModel, viewLabel: string, onViewTop: 
   const item = model.entries.find(e => e.kind === 'item' && e.id === model.current);
   const crumbs: SubCrumb[] = [{ key: 'view-how', text: viewLabel, onSelect: onViewTop }];
   if (item && item.kind === 'item') crumbs.push({ key: `how-${item.id}`, text: item.crumb });
+  if (model.entryLabel) crumbs.push({ key: 'how-entry', text: model.entryLabel });
   return crumbs;
 }
