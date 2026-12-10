@@ -155,6 +155,15 @@ describe('rollback', () => {
   });
 });
 
+describe('a crash between the intent record and the write', () => {
+  it('rollback reports the leftover intent entry for hand checking and fails the run', async () => {
+    fs.writeFileSync(path.join(prior, RECORDS_FILE), JSON.stringify({ goHash: 'x', records: [{ id: 'd1', outcome: 'intent', priorVersion: 'v', priorSha256: 'h' }] }));
+    const r = await rollbackPublicAdditions(backend, { priorDir: prior, dryRun: false });
+    expect(r.counts).toEqual({ intent_unresolved: 1 });
+    expect(r.failed).toBe(true);
+  });
+});
+
 describe('assertKnownFlags', () => {
   it('refuses a misspelled boolean and a value flag with no value', () => {
     const argv = (...a: string[]) => ['node', 'cli', 'apply', ...a];

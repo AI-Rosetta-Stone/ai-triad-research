@@ -27,6 +27,7 @@ import { isDeepStrictEqual } from 'util';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
+import { assertSafeId } from '../storage/fileIO.js';
 import { projectStoredForRead, readCommunityFileWithVersion } from './community.js';
 import { restoreCommunityDebateRaw } from './communityGlossaryWrite.js';
 import type { PublishedIds } from './debatePublicAdditions.js';
@@ -43,7 +44,8 @@ export const sha256 = (s: string): string => crypto.createHash('sha256').update(
 export const idsSha256 = (ids: ReadonlySet<string>): string => sha256(JSON.stringify([...ids].sort()));
 
 export interface FrozenItem { id: string; priorSha256: string; additionsSha256: string; keys: string[] }
-export interface FrozenRecord { version: 1; generatedAt: string; publishedIdsSha256: string; items: FrozenItem[] }
+/** `publishedIdsSource`: where the published-ids file came from (a label the operator gives; the go names it). */
+export interface FrozenRecord { version: 1; generatedAt: string; publishedIdsSha256: string; publishedIdsSource?: string; items: FrozenItem[] }
 
 function refuse(problem: string): ActionableError {
   return new ActionableError({ goal: 'Backfill the public additions of published community debates', problem, location: LOCATION, nextSteps: ['Re-run the freeze and get a new go for the new frozen record'] });
@@ -76,18 +78,19 @@ async function listIds(backend: StorageBackend): Promise<string[]> {
 }
 
 /** READ-ONLY. The frozen record of every debate that is `recoverable` and round-trips; others are listed as `excluded` with a reason. */
-export async function freezePublicAdditions(backend: StorageBackend, published: ReadonlySet<string>): Promise<{ record: FrozenRecord; excluded: { id: string; reason: string }[] }> {
+export async function freezePublicAdditions(backend: StorageBackend, published: ReadonlySet<string>, publishedIdsSource?: string): Promise<{ record: FrozenRecord; excluded: { id: string; reason: string }[] }> {
   const { byOriginal } = await loadSources(backend, SUBMISSIONS_DIR);
   const items: FrozenItem[] = [];
   const excluded: { id: string; reason: string }[] = [];
   for (const id of await listIds(backend)) {
+    assertSafeId(id, 'community id');
     const l = await loadOne(backend, id, byOriginal, published);
     if (l === null) { excluded.push({ id, reason: 'unreadable' }); continue; }
     if (l.status !== 'recoverable') { excluded.push({ id, reason: l.status }); continue; }
     if (!l.roundTrips) { excluded.push({ id, reason: 'not_round_trip' }); continue; }
     items.push({ id, priorSha256: sha256(l.raw), additionsSha256: sha256(JSON.stringify(addedPart(l))), keys: [...l.wouldAdd] });
   }
-  return { record: { version: 1, generatedAt: new Date().toISOString(), publishedIdsSha256: idsSha256(published), items }, excluded };
+  return { record: { version: 1, generatedAt: new Date().toISOString(), publishedIdsSha256: idsSha256(published), ...(publishedIdsSource ? { publishedIdsSource } : {}), items }, excluded };
 }
 
 export interface ApplyRecord { id: string; outcome: string; priorVersion?: string; newVersion?: string; priorSha256?: string }
@@ -134,7 +137,7 @@ function saveRecords(priorDir: string, goHash: string, records: ApplyRecord[]): 
 /** One write. Returns the record; 'written' only when verified, 'restored_after_failed_verify' when it was put back. */
 async function writeOne(backend: StorageBackend, l: Loaded, published: ReadonlySet<string>, priorDir: string): Promise<ApplyRecord> {
   const base = { id: l.id, priorVersion: l.version, priorSha256: sha256(l.raw) };
-  savePrior(priorDir, l.id, l.raw); // before the write: the rollback source exists even if the process dies mid-write
+  // the caller saved the prior bytes and an intent record before this write
   const file = path.join(DEBATES_DIR, `debate-${l.id}.json`);
   let newVersion: string;
   try { newVersion = (await backend.writeFile(file, JSON.stringify({ ...l.stored, ...addedPart(l) }, null, 2), { baseSha: l.version })).version; } catch (err) {
@@ -167,10 +170,14 @@ export async function applyPublicAdditions(
   const records: ApplyRecord[] = [];
   let stopped = false;
   for (const f of [...frozen.items].sort((a, b) => a.id.localeCompare(b.id))) {
+    assertSafeId(f.id, 'community id');
     const l = await loadOne(backend, f.id, byOriginal, opts.published);
     const why = drift(l, f);
     if (why !== null || l === null) { records.push({ id: f.id, outcome: `skipped_${why}` }); continue; }
     if (opts.dryRun) { records.push({ id: f.id, outcome: 'would_write', priorVersion: l.version }); continue; }
+    // Intent record BEFORE the write: a crash between the write and the next records save leaves this entry, which a rollback reports.
+    savePrior(opts.priorDir, l.id, l.raw);
+    saveRecords(opts.priorDir, opts.goHash, [...records, { id: l.id, outcome: 'intent', priorVersion: l.version, priorSha256: sha256(l.raw) }]);
     const rec = await writeOne(backend, l, opts.published, opts.priorDir);
     records.push(rec);
     saveRecords(opts.priorDir, opts.goHash, records);
@@ -186,9 +193,10 @@ export async function rollbackPublicAdditions(
   const { records } = JSON.parse(fs.readFileSync(path.join(opts.priorDir, RECORDS_FILE), 'utf8')) as { records: ApplyRecord[] };
   const out: { id: string; outcome: string }[] = [];
   for (const r of records.filter(x => x.outcome === 'written')) out.push({ id: r.id, outcome: await rollbackOne(backend, r, opts) });
+  for (const r of records.filter(x => x.outcome === 'intent')) out.push({ id: r.id, outcome: 'intent_unresolved' }); // a crash left it: the operator checks that item by hand
   const counts: Record<string, number> = {}; const ids: Record<string, string[]> = {};
   for (const o of out) { counts[o.outcome] = (counts[o.outcome] ?? 0) + 1; (ids[o.outcome] ??= []).push(o.id); }
-  return { counts, ids, failed: out.some(o => o.outcome === 'restore_failed' || o.outcome === 'prior_missing') };
+  return { counts, ids, failed: out.some(o => o.outcome === 'restore_failed' || o.outcome === 'prior_missing' || o.outcome === 'intent_unresolved') };
 }
 
 async function rollbackOne(backend: StorageBackend, r: ApplyRecord, opts: { priorDir: string; dryRun: boolean }): Promise<string> {

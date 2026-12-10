@@ -20,6 +20,8 @@
 import path from 'path';
 import { log } from '../logger.js';
 import type { StorageBackend } from '../storage/storageBackend.js';
+import { withSanitizeBudget } from '../security/contentSanitizer.js';
+import { stripSensitiveKeys } from './community.js';
 import { projectDebatePublicAdditions, PUBLIC_ADDITION_KEYS, type PublishedIds } from './debatePublicAdditions.js';
 
 type Rec = Record<string, unknown>;
@@ -68,6 +70,14 @@ export async function loadSources(backend: StorageBackend, dir: string): Promise
 }
 
 /**
+ * The publish path (sanitizeForCommunity) strips sensitive keys and runs sanitizeUserText over every string of the raw submission BEFORE
+ * the projector sees it (Security p/238#120). The backfill must project the same stripped copy, or unsanitised strings would reach prod.
+ */
+export function publishPathCopy(raw: Rec): Rec {
+  return withSanitizeBudget(() => stripSensitiveKeys(JSON.parse(JSON.stringify(raw)))) as Rec;
+}
+
+/**
  * Classifies one readable stored debate against its sources. `additions` is the re-derived content (only for the statuses that carry
  * some); the dry-run drops it, the apply (communityPublicAdditionsApply.ts) writes the keys in `item.wouldAdd`.
  */
@@ -78,7 +88,7 @@ export function classifyWithAdditions(id: string, stored: Rec, byOriginal: Map<s
   const sources = typeof meta.original_id === 'string' ? (byOriginal.get(meta.original_id) ?? []) : [];
   const none = (status: PlanStatus): { item: PublicAdditionsPlanItem; additions: Rec } => ({ item: { ...blank, degraded, status }, additions: {} });
   if (sources.length === 0) return none('no_source');
-  const projected = sources.map(s => projectDebatePublicAdditions(s, published).additions);
+  const projected = sources.map(s => projectDebatePublicAdditions(publishPathCopy(s), published).additions);
   const first = JSON.stringify(projected[0]);
   if (projected.some(p => JSON.stringify(p) !== first)) return none('ambiguous_source');
   const additions = projected[0];

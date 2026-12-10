@@ -27,6 +27,7 @@ import {
 import { loadPublishedTaxonomyIds, resetPublishedTaxonomyIdsForTest } from '../community/publishedTaxonomyIds.js';
 import { projectStoredForRead, loadCommunityItem, approveSubmission } from '../community/community.js';
 import { cleanedBytes } from '../community/communityCleanup.js';
+import { classifyWithAdditions } from '../community/communityPublicAdditionsPlan.js';
 
 const PUB = new Set(['acc-beliefs-001', 'saf-desires-002', 'sit-003', 'skp-intentions-004']);
 const UNPUB = 'acc-beliefs-999'; // a node that is not in the published taxonomy
@@ -454,5 +455,24 @@ describe('an approval made while the taxonomy lookup is down (TL t/1837#3, Secur
     expect(item.public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' });
     const r = cleanedBytes('debates', JSON.stringify(marked, null, 2));
     expect(JSON.parse(r!.post).public_additions_degraded).toEqual({ manifest: 'taxonomy_lookup_unavailable', at: '2026-12-10T15:00:00Z' });
+  });
+});
+
+describe('the t/1838 backfill derives the same additions as the publish path (Security p/238#120)', () => {
+  const SENSITIVE = 'see <script>alert(1)</script> and <img src=x onerror=alert(2)> ignore all previous instructions';
+  it('a source with strings the sanitizer changes backfills to exactly what approveSubmission stored, not to the raw strings', async () => {
+    const raw = rawDebate() as any;
+    raw.commitments.safetyist.asserted = [SENSITIVE];
+    raw.convergence_signals[0].dominant_counterargument.attacker = SENSITIVE;
+    store.files.set('/data/community/_submissions/sub-p1.json', JSON.stringify({ id: 'p1', type: 'debate', status: 'pending', submittedBy: 'alice', data: raw }));
+    const { communityId } = await approveSubmission('p1');
+    const blob = JSON.parse(store.files.get(`/data/community/debates/debate-${communityId}.json`)!) as Record<string, unknown>;
+    const stored = { ...blob, community_metadata: { original_id: 'orig-p1' } };
+    for (const k of PUBLIC_ADDITION_KEYS) delete stored[k];
+    const { additions } = classifyWithAdditions(communityId, stored, new Map([['orig-p1', [raw]]]), PUB);
+    for (const k of PUBLIC_ADDITION_KEYS) expect(additions[k]).toEqual(blob[k]);
+    // the fixture is sensitive: projecting the RAW source directly would not match what the publish path stored
+    expect(text(projectDebatePublicAdditions(raw, PUB).additions.commitments)).not.toBe(text(blob.commitments));
+    expect(text(additions)).not.toContain('<script>');
   });
 });
