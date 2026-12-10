@@ -65,8 +65,21 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         }
     }
 
-    It 'pins the prompt and the user template: the hash is the one Comp-Linguist froze (980cb2abde286fc1)' {
-        (script:Run).PromptSha256 | Should -BeLike '980cb2abde286fc1*'
+    It 'pins both prompts with the user template: v2 (the default) is 45fc68836d92edee and v1 is 980cb2abde286fc1, as Comp-Linguist froze them, and the name is recorded' {
+        $v2 = script:Run
+        $v2.PromptName | Should -Be 'claim-concept-r5.v2'
+        $v2.PromptSha256 | Should -BeLike '45fc68836d92edee*'
+        (script:Run @{ PromptName = 'claim-concept-r5' }).PromptSha256 | Should -BeLike '980cb2abde286fc1*'
+    }
+    It '-OrderBy Documents ranks by distinct documents, then size, then id, and -ExcludeClusterId leaves clusters out' {
+        $cl = Get-Content -Raw $script:Fx.Clusters | ConvertFrom-Json
+        $cl.clusters[0].doc_count = 3; $cl.clusters[0].size = 9
+        $cl.clusters[1].doc_count = 5; $cl.clusters[1].size = 4
+        $cl.clusters[2].doc_count = 5; $cl.clusters[2].size = 6
+        $cl | ConvertTo-Json -Depth 8 | Set-Content $script:Fx.Clusters -Encoding utf8
+        @((script:Run @{ OrderBy = 'Documents' }).ClusterIds) | Should -Be @('c003', 'c002', 'c001')
+        @((script:Run).ClusterIds) | Should -Be @('c001', 'c002', 'c003') -Because 'the default keeps the file order'
+        @((script:Run @{ OrderBy = 'Documents'; ExcludeClusterId = @('c003'); First = 1 }).ClusterIds) | Should -Be @('c002')
     }
 
     It 'a dry run plans and calls nothing: no output directory, no call, an estimate under the cap' {
@@ -93,7 +106,8 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
         $rows[0].threshold_best_node | Should -Be 0.45
         $rows[0].tau | Should -Be 0.65
         $rows[0].model | Should -Be $script:Model
-        $rows[0].prompt_sha256 | Should -BeLike '980cb2abde286fc1*'
+        $rows[0].prompt_sha256 | Should -BeLike '45fc68836d92edee*'
+        $rows[0].prompt_name | Should -Be 'claim-concept-r5.v2'
         # 1000 in * $2/M + 200 out * $12/M = $0.0044 per call
         $rows[0].cost_usd | Should -Be 0.0044
         $r.MeasuredCostUsd | Should -Be 0.0132

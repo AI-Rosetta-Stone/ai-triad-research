@@ -92,7 +92,13 @@ function Invoke-ConceptProposalRun {
     .PARAMETER First
         The first N clusters of the file (it is sorted by claim count, largest first), after -Skip.
     .PARAMETER Skip
-        Skip this many clusters at the start.
+        Skip this many clusters at the start (after -ExcludeClusterId and -OrderBy).
+    .PARAMETER OrderBy
+        File (default): the file's order, largest by claim count first. Documents: distinct documents first, then claim count, then cluster id (broader clusters first; TL/CL ruling for clusters 6-50, t/1273).
+    .PARAMETER ExcludeClusterId
+        Cluster ids to leave out (already run).
+    .PARAMETER PromptName
+        The system prompt in Prompts/ (default claim-concept-r5.v2, hash 45fc68836d92edee with the frozen user template; claim-concept-r5 is v1, 980cb2abde286fc1). Its hash is stored with every output.
     .PARAMETER CapUsd
         Hard cap on the measured cost of this run.
     .PARAMETER Caller
@@ -111,6 +117,9 @@ function Invoke-ConceptProposalRun {
         [Parameter(Mandatory)][ValidateScript({ Test-AIModelId $_ })][string]$Model,
         [Parameter(Mandatory)][ValidateRange(1, 1000)][int]$First,
         [ValidateRange(0, 1000)][int]$Skip = 0,
+        [ValidateSet('File', 'Documents')][string]$OrderBy = 'File',
+        [string[]]$ExcludeClusterId = @(),
+        [ValidateSet('claim-concept-r5', 'claim-concept-r5.v2')][string]$PromptName = 'claim-concept-r5.v2',
         [Parameter(Mandatory)][ValidateRange(0.01, 100)][double]$CapUsd,
         [switch]$Apply,
         [scriptblock]$Caller
@@ -121,10 +130,12 @@ function Invoke-ConceptProposalRun {
     if (-not (Test-Path -LiteralPath $StoreRoot -PathType Container)) { & $fail 'Read the claim store' "No claim store at $StoreRoot." @('Pass the claim run store (claims-v2)') }
     $cl = [System.IO.File]::ReadAllText($ClustersPath) | ConvertFrom-Json
     foreach ($f in 'tau', 'threshold_best_node', 'embedding_model', 'clusters') { if (-not $cl.PSObject.Properties[$f]) { & $fail 'Read the clusters file' "The clusters file has no '$f'." @('Regenerate it with the t/1273 clustering script') } }
-    $system = (Get-Prompt -Name 'claim-concept-r5').TrimEnd("`n")
+    $system = (Get-Prompt -Name $PromptName).TrimEnd("`n")
     $promptSha = (& { $b = [System.Text.Encoding]::UTF8.GetBytes($system + "`n" + $script:ConceptUserTemplate); -join ([System.Security.Cryptography.SHA256]::HashData($b) | ForEach-Object { $_.ToString('x2') }) })
     $schema = Get-ConceptProposalSchema
-    $clusters = @($cl.clusters | Select-Object -Skip $Skip -First $First)
+    $pool = @($cl.clusters | Where-Object { [string]$_.cluster_id -notin $ExcludeClusterId })
+    if ($OrderBy -eq 'Documents') { $pool = @($pool | Sort-Object @{ Expression = { -[int]$_.doc_count } }, @{ Expression = { -[int]$_.size } }, @{ Expression = { [string]$_.cluster_id } }) }
+    $clusters = @($pool | Select-Object -Skip $Skip -First $First)
     if ($clusters.Count -eq 0) { & $fail 'Select clusters' "-Skip $Skip -First $First selects no cluster of $(@($cl.clusters).Count)." @('Lower -Skip') }
 
     # taxonomy nodes: id -> { label; description } from the POV files and situations.json
@@ -179,7 +190,7 @@ function Invoke-ConceptProposalRun {
     $perM = { param($row, $name) if ($row -is [System.Collections.IDictionary]) { [double]$row[$name] } else { [double]$row.PSObject.Properties[$name].Value } }
     $inRate = & $perM $price 'inputPer1M'; $outRate = & $perM $price 'outputPer1M'
     $estIn = [int](($plan | ForEach-Object { ($system.Length + $_.User.Length) / 4 } | Measure-Object -Sum).Sum)
-    $summary = [pscustomobject]@{ Clusters = @($plan).Count; ClusterIds = @($plan | ForEach-Object { $_.Cluster.cluster_id }); Model = $Model; PromptSha256 = $promptSha; EstimatedInputTokens = $estIn
+    $summary = [pscustomobject]@{ Clusters = @($plan).Count; ClusterIds = @($plan | ForEach-Object { $_.Cluster.cluster_id }); Model = $Model; PromptName = $PromptName; PromptSha256 = $promptSha; EstimatedInputTokens = $estIn
         EstimatedCostUsd = [Math]::Round($estIn * $inRate / 1e6 + @($plan).Count * 400 * $outRate / 1e6, 4); CapUsd = $CapUsd; Applied = [bool]$Apply; Calls = 0; MeasuredCostUsd = 0.0; Proposals = 0; Covered = 0; NoConcept = 0; Invalid = 0; Stopped = '' }
     if (-not $Apply) { return $summary }
 
@@ -216,7 +227,7 @@ function Invoke-ConceptProposalRun {
         $row = [ordered]@{ cluster_id = $cid; cluster_size = [int]$p.Cluster.size; doc_count = [int]$p.Cluster.doc_count; representative_claim_ids = @($p.ClaimIds); representative_docs = @($p.Docs); listed_node_ids = @($p.NodeIds)
             status = $(if ($answer) { 'ok' } else { 'invalid' }); invalid_reason = $(if ($answer) { $null } else { $reason }); attempts = $attempt
             answer = $answer; cited_claim_ids = @(if ($answer) { @($answer.cites) | ForEach-Object { $p.ClaimIds[[int]$_ - 1] } })
-            embedding_model = [string]$cl.embedding_model; threshold_best_node = [double]$cl.threshold_best_node; tau = [double]$cl.tau; model = $Model; prompt_sha256 = $promptSha
+            embedding_model = [string]$cl.embedding_model; threshold_best_node = [double]$cl.threshold_best_node; tau = [double]$cl.tau; model = $Model; prompt_name = $PromptName; prompt_sha256 = $promptSha
             input_tokens = $usageIn; output_tokens = $usageOut; cost_usd = [Math]::Round($callCost, 6) }
         [System.IO.File]::AppendAllText($outFile, (($row | ConvertTo-Json -Depth 8 -Compress) + "`n"), [System.Text.UTF8Encoding]::new($false))
         [System.IO.File]::WriteAllText($costFile, ([ordered]@{ usd = [Math]::Round($total, 6); model = $Model; cap_usd = $CapUsd; last_cluster = $cid } | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
