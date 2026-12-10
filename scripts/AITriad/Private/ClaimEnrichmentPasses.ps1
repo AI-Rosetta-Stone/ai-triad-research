@@ -63,6 +63,10 @@ function Invoke-ClaimEnrichUnits {
         try {
             $res = & $inv.Invoke $u.User $System $Schema
             $callId = [string]$calls[$calls.Count - 1].call_id
+            if ($res.PSObject.Properties['FinishedByLength'] -and $res.FinishedByLength) {   # t/1797: a reply cut by the output limit is a FAILED unit, never parsed as if whole
+                throw (New-ActionableError -AsErrorRecord -Goal "Run the $Pass pass" -Problem "The reply for unit $($u.Key) was cut by the output limit (FinishedByLength), so its rows are incomplete." -Location 'ClaimEnrichmentPasses.ps1: Invoke-ClaimEnrichUnits' `
+                    -NextSteps @('Raise the output limit (Invoke-ClaimModelCall -MaxTokens, or the ceiling of Get-ClaimOutputTokenLimit)', 'Rerun the same command with the same -LedgerPath and -RunId: finished units are not charged again, this one is redone'))
+            }
             $p = & $Parse $u ([string]$res.Text) $callId
             if ($null -eq $p) { $w['unparsed'] = 1; Write-Warning "$Pass`: the reply for unit $($u.Key) did not parse; no rows." }
             else {

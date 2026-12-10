@@ -70,3 +70,25 @@ Describe 'Invoke-ClaimModelCall passes the served and reported model through' -T
         }
     }
 }
+
+Describe 'Get-ClaimOutputTokenLimit and the default output limit of Invoke-ClaimModelCall (t/1797)' -Tag 'ingestion' {
+    It 'scales with the input between a floor of 4096 and a ceiling of 32768' {
+        InModuleScope AITriad {
+            Get-ClaimOutputTokenLimit -InputChars 100 | Should -Be 4096
+            Get-ClaimOutputTokenLimit -InputChars 32768 | Should -Be 4096          # 8,192 input tokens -> 4,096
+            Get-ClaimOutputTokenLimit -InputChars 80000 | Should -Be 10000         # 20,000 tokens -> 10,000
+            Get-ClaimOutputTokenLimit -InputChars 10000000 | Should -Be 32768
+            Get-ClaimOutputTokenLimit -InputChars 80000 -Ceiling 6000 | Should -Be 6000
+        }
+    }
+    It 'a call that names no -MaxTokens sends the scaled limit; an explicit -MaxTokens is sent as given' {
+        InModuleScope AITriad {
+            $script:seen = [System.Collections.Generic.List[int]]::new()
+            Mock Invoke-AIApi { $script:seen.Add([int]$MaxTokens); [pscustomobject]@{ Text = '{}'; Truncated = $false; Usage = $null } }
+            [void](Invoke-ClaimModelCall -Prompt ('x' * 80000) -Model 'gemini-3.5-flash-lite' -Schema @{ type = 'object' })
+            [void](Invoke-ClaimModelCall -Prompt 'short' -Model 'gemini-3.5-flash-lite' -Schema @{ type = 'object' })
+            [void](Invoke-ClaimModelCall -Prompt ('x' * 80000) -Model 'gemini-3.5-flash-lite' -Schema @{ type = 'object' } -MaxTokens 2048)
+            @($script:seen) | Should -Be @(10000, 4096, 2048)
+        }
+    }
+}
