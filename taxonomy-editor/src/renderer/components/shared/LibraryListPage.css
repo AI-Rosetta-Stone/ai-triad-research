@@ -163,6 +163,11 @@
   column-gap: 16px;
   min-width: 820px;
 }
+/* t/1764: with the actions collapsed into the ... menu the fixed columns need far less than 820px; keeping it made the table scroll sideways inside its wrapper
+   at 900/800 and hid the menu button off the right edge. The title column (1fr) takes what is left. */
+.lib-grid--compact { min-width: 0; }
+/* Same reason: overflow-x: auto also clips vertically, which cut the ... menu of the last row; the compact grid fits, so nothing needs to scroll. */
+.lib-table-wrap--compact { overflow: visible; }
 
 .lib-header-cell {
   font-size: 0.6875rem;
@@ -370,6 +375,7 @@
 /* ── §3 row interaction / actions column ── */
 
 .lib-actions-cell { justify-content: flex-end; gap: 4px; }
+.lib-actions-compact { display: flex; align-items: center; gap: 4px; } /* t/1764: the ... menu (always visible) beside any admin row actions */
 
 .lib-actions {
   display: flex;
@@ -614,53 +620,55 @@
     flex-direction: row;
     gap: var(--sp-1);
   }
-  .lib-phone-actions-menu-wrap {
-    position: relative;
-  }
-  .lib-phone-actions-btn {
-    appearance: none;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    border: 1px solid var(--lib-border-control);
-    border-radius: var(--radius-sm);
-    background: var(--lib-bg);
-    color: var(--lib-text);
-    cursor: pointer;
-    font-size: 1.125rem;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .lib-phone-actions-btn:hover { background: var(--lib-row-hover); border-color: var(--lib-text-faded); }
-  .lib-phone-actions-menu {
-    position: absolute;
-    top: calc(100% + 4px);
-    right: 0;
-    min-width: 120px;
-    background: var(--lib-bg);
-    border: 1px solid var(--lib-border-control);
-    border-radius: var(--radius-sm);
-    box-shadow: 0 8px 24px rgba(43, 38, 34, 0.12);
-    z-index: 20;
-    padding: 4px;
-  }
-  .lib-phone-menu-item {
-    display: block;
-    width: 100%;
-    text-align: left;
-    appearance: none;
-    border: none;
-    background: transparent;
-    font-size: 0.8125rem;
-    color: var(--lib-text);
-    padding: 8px 10px;
-    border-radius: var(--radius-sm);
-    cursor: pointer;
-  }
-  .lib-phone-menu-item:hover { background: var(--lib-bg); }
 }
+
+/* t/1764: the ... row menu (phone list rows AND, below ~1100px content width, table rows), so these rules are not phone-only. */
+.lib-phone-actions-menu-wrap {
+  position: relative;
+}
+.lib-phone-actions-btn {
+  appearance: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--lib-border-control);
+  border-radius: var(--radius-sm);
+  background: var(--lib-bg);
+  color: var(--lib-text);
+  cursor: pointer;
+  font-size: 1.125rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.lib-phone-actions-btn:hover { background: var(--lib-row-hover); border-color: var(--lib-text-faded); }
+.lib-phone-actions-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 120px;
+  background: var(--lib-bg);
+  border: 1px solid var(--lib-border-control);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgba(43, 38, 34, 0.12);
+  z-index: 20;
+  padding: 4px;
+}
+.lib-phone-menu-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  appearance: none;
+  border: none;
+  background: transparent;
+  font-size: 0.8125rem;
+  color: var(--lib-text);
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.lib-phone-menu-item:hover { background: var(--lib-bg); }
 
 /* t/1741: the guest state of Submit to Community. aria-disabled (not the disabled attribute) keeps it focusable, so it can say why on activation. */
 .lib-action-btn[aria-disabled='true'], .lib-phone-menu-item[aria-disabled='true'] { opacity: 0.6; cursor: not-allowed; }
