@@ -171,6 +171,19 @@ Describe 'Invoke-ConceptProposalRun' -Tag 'ingestion' {
     }
 }
 
+Describe 'Get-ConceptProposalSchema' -Tag 'ingestion' {
+    It 'survives the Gemini conversion with every property and every required name (a first live call was rejected when the properties were an ordered dictionary)' {
+        $schema = In { Get-ConceptProposalSchema }
+        $g = & (Get-Module -All | Where-Object Name -eq 'AIEnrich' | Select-Object -First 1) { param($s) ConvertTo-GeminiSchema -Schema $s } $schema
+        @($g['properties'].Keys).Count | Should -Be 10
+        foreach ($r in @($g['required'])) { $g['properties'].ContainsKey($r) | Should -BeTrue -Because "$r is required" }
+        $g['properties']['covered_by']['nullable'] | Should -BeTrue
+        $g['properties']['covered_by']['type'] | Should -Be 'STRING'
+        @($g['properties']['kind_hint']['enum']).Count | Should -Be 5
+        $g['properties']['cites']['items']['type'] | Should -Be 'INTEGER'
+    }
+}
+
 Describe 'Test-ConceptProposalAnswer' -Tag 'ingestion' {
     BeforeAll {
         $script:Good = '{"shared_concept":true,"why_not":"","covered_by":null,"covered_reason":"","label":"L","kind":"K","differentia":"D","excludes":"E","kind_hint":"belief","cites":[1,2]}'

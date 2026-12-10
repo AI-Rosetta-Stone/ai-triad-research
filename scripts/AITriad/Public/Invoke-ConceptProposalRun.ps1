@@ -21,7 +21,7 @@ function Get-ConceptProposalSchema {
     param()
     @{
         type = 'object'
-        properties = [ordered]@{
+        properties = @{   # a plain hashtable: ConvertTo-GeminiSchema drops an ordered dictionary, and the API then rejects 'required' (found on the first live call)
             shared_concept = @{ type = 'boolean' }
             why_not        = @{ type = 'string' }
             covered_by     = @{ type = @('string', 'null') }
