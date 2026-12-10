@@ -60,5 +60,7 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `fact-source-card.md` | Facts tab: source details card (title, authors, date, summary), Open document / Search for it, 390 (t/1746) |
 | `debate-statement-label.md` | Every debate statement shows its own label (S3) so S-links say where they land; landing highlight; reverses the hidden-id parts of the density and fact-check specs (t/1678) |
 | `debate-dispute-row-layout.md` | Dispute row: qualifier beside the type chip, the verdict on the winning position pill, the reason as a popover from it (t/1679) |
+| `debate-term-marks-everywhere.md` | Defined terms marked wherever debate prose appears: one mark, every occurrence, surface list, hosts that cannot hold a mark, the delegated toggle, card never clipped (t/1822) |
+| `debate-dispute-tiles.md` | Conclusions card: dispute tiles as cards with the whole question always shown, no Disputes label, 390, dark, 1-6 disputes, reading order (t/1815) |
 | `design-system.md` | Design system reference (living document) |
 | `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |
