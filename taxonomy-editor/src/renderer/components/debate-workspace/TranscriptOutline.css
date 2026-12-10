@@ -64,19 +64,31 @@
   outline-offset: -2px;
 }
 
+/* t/1803 (PI t/1801; Design docs/ux/debate-round2-breadcrumb-outline.md §3): the outline reads as a tree, three levels in 16px steps. Label x (rail edge 0, counting the 3px
+   scroll-spy bar slot): views 16 (caret at 0), sections 32, rounds and fact checks 48. Level 2 is sentence case (which also ends the 'OPENING STATE...' truncation), 500;
+   level 3 is 400. The same classes serve the 390 sheet. */
+.transcript-outline { --outline-indent: 16px; }
 .transcript-outline-section .transcript-outline-link {
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.3px;
-  color: var(--text-secondary);
-  margin-top: 4px;
+  padding-left: calc(2 * var(--outline-indent) - 3px);
+  text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--text-primary); margin-top: 4px;
 }
-
 .transcript-outline-round .transcript-outline-link,
 .transcript-outline-factcheck .transcript-outline-link {
-  padding-left: 23px;
+  padding-left: calc(3 * var(--outline-indent) - 3px);
+  font-weight: 400;
   color: var(--text-primary);
 }
+/* 1px guide lines (--border-color) at the parent's label x minus 8px: x 8 for a view's sections, x 24 for a section's rounds and fact checks. The 3px scroll-spy bar stays at the rail edge. */
+.transcript-outline-viewrow > .transcript-outline-list { position: relative; }
+.transcript-outline-viewrow > .transcript-outline-list::before {
+  content: ''; position: absolute; left: calc(var(--outline-indent) / 2); top: 0; bottom: 0; width: 1px; background: var(--border-color); pointer-events: none;
+}
+.transcript-outline-round, .transcript-outline-factcheck { position: relative; }
+.transcript-outline-round::before, .transcript-outline-factcheck::before {
+  content: ''; position: absolute; left: calc(1.5 * var(--outline-indent)); top: 0; bottom: 0; width: 1px; background: var(--border-color); pointer-events: none;
+}
+/* 390: 44px rows, same indents and guides. */
+.transcript-outline-narrow .transcript-outline-link { min-height: 44px; box-sizing: border-box; padding-top: 11px; padding-bottom: 11px; margin-top: 0; }
 
 /* t/1700 (spec §2): the section on screen. Weight and a bar, not colour alone; the focus ring above is untouched. */
 .transcript-outline-item .transcript-outline-link[aria-current="location"] {
@@ -147,7 +159,7 @@
 .transcript-outline-views { list-style: none; margin: 0; padding: 0; }
 .transcript-outline-view {
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px; width: 100%; text-align: left; background: none; border: none; cursor: pointer;
-  padding: 6px 12px 6px 11px; border-left: 3px solid transparent; color: var(--text-secondary); font: inherit; font-weight: 600;
+  padding: 6px 12px 6px 0; border-left: 3px solid transparent; color: var(--text-secondary); font: inherit; font-weight: 700;
   text-transform: uppercase; letter-spacing: 0.3px;
 }
 .transcript-outline-view:hover { background: color-mix(in srgb, var(--focus-ring) 12%, transparent); }
@@ -170,6 +182,4 @@
 .transcript-outline-segment:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .transcript-outline-toggle-view { font-weight: 600; }
 
-/* The Report's sections are sentence case, so 'Strongest arguments' and 'Open questions' fit the rail (Design nit, t/1768). */
-.transcript-outline-viewrow[data-view="report"] .transcript-outline-section .transcript-outline-link { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .transcript-outline-viewrow[data-view="report"] .transcript-outline-section .transcript-outline-link[aria-current="location"] { font-weight: 700; }
