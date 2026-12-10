@@ -4,7 +4,7 @@
 // t/1758 (t/1757 item 4): bottomLine.settleByLayer groups the disputes by BDI layer, each group with a resolution phrase.
 
 import { describe, it, expect } from 'vitest';
-import { buildSynthesisView } from './synthesisView.js';
+import { buildSynthesisView, settleSentence, settleSentenceParts, type SettleByLayerRow } from './synthesisView.js';
 
 const CAMPS = ['accelerationist', 'safetyist', 'skeptic'];
 const dis = (point: string, extra: Record<string, unknown> = {}) => ({ point, positions: [{ pover: 'safetyist', stance: 'yes' }], ...extra });
@@ -68,5 +68,39 @@ describe('bottomLine.settleByLayer', () => {
 
   it('is case-insensitive about the layer, as the about line is', () => {
     expect(rows([dis('a', { bdi_layer: 'Intention' })])).toEqual([['intentions', "a comparison of the plans' costs and risks", ['D1']]]);
+  });
+});
+
+describe('settleSentenceParts and settleSentence (t/1768): the card and the export say the same thing', () => {
+  const row = (ids: string[], layer: SettleByLayerRow['layer'] = 'beliefs', resolution = 'new evidence'): SettleByLayerRow => ({ layer, resolution, ids });
+
+  it('one id is "is a dispute", several are "are disputes"', () => {
+    expect(settleSentenceParts(row(['D1'])).verb).toBe('is a dispute');
+    expect(settleSentenceParts(row(['D2', 'D3'])).verb).toBe('are disputes');
+    expect(settleSentenceParts(row(['D1', 'D2', 'D3'])).verb).toBe('are disputes');
+  });
+  it('carries the ids in order, the layer and the resolution, and does not share the input array', () => {
+    const r = row(['D2', 'D3'], 'desires', 'a judgment call');
+    const p = settleSentenceParts(r);
+    expect(p).toEqual({ ids: ['D2', 'D3'], verb: 'are disputes', layer: 'desires', resolution: 'a judgment call' });
+    p.ids.push('D9');
+    expect(r.ids).toEqual(['D2', 'D3']);
+  });
+  it('writes the sentence the PI asked for, with the layer word wrapped by the caller', () => {
+    expect(settleSentence(row(['D2', 'D3']), w => `**${w}**`)).toBe('(D2, D3) are disputes about **beliefs** which can be resolved via new evidence');
+    expect(settleSentence(row(['D1'], 'desires', 'a judgment call'), w => `**${w}**`)).toBe('(D1) is a dispute about **desires** which can be resolved via a judgment call');
+    expect(settleSentence(row(['D4'], 'intentions', "a comparison of the plans' costs and risks"))).toBe("(D4) is a dispute about intentions which can be resolved via a comparison of the plans' costs and risks");
+    expect(settleSentence(row(['D5'], 'definitions', 'clearer terms'))).toBe('(D5) is a dispute about definitions which can be resolved via clearer terms');
+  });
+  it('names every id of a long row in order, separated by a comma and a space', () => {
+    expect(settleSentence(row(['D1', 'D2', 'D3']))).toBe('(D1, D2, D3) are disputes about beliefs which can be resolved via new evidence');
+    expect(settleSentence(row(['D1', 'D2', 'D3', 'D4', 'D5'], 'desires', 'a judgment call'))).toBe('(D1, D2, D3, D4, D5) are disputes about desires which can be resolved via a judgment call');
+  });
+  it('is built from the same rows buildSynthesisView returns', () => {
+    const v = view([dis('a', { bdi_layer: 'belief' }), dis('b', { bdi_layer: 'belief' }), dis('c', { bdi_layer: 'desire' })]);
+    expect(v.bottomLine.settleByLayer.map(r => settleSentence(r))).toEqual([
+      '(D1, D2) are disputes about beliefs which can be resolved via new evidence',
+      '(D3) is a dispute about desires which can be resolved via a judgment call',
+    ]);
   });
 });

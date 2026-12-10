@@ -87,6 +87,25 @@ export interface SettleRow { key: DisputeTypeKey; type: string; action: string; 
 export type SettleLayer = 'beliefs' | 'desires' | 'intentions' | 'definitions';
 export interface SettleByLayerRow { layer: SettleLayer; resolution: string; ids: string[] }
 
+/** The words of one settle row, so the card and the export say the same thing (t/1768): `(D2, D3) are disputes about **beliefs** which can be resolved via new evidence`. */
+export interface SettleSentenceParts {
+  ids: string[];
+  /** 'is a dispute' for one id, 'are disputes' for several. */
+  verb: 'is a dispute' | 'are disputes';
+  layer: SettleLayer;
+  resolution: string;
+}
+
+export function settleSentenceParts(row: SettleByLayerRow): SettleSentenceParts {
+  return { ids: [...row.ids], verb: row.ids.length === 1 ? 'is a dispute' : 'are disputes', layer: row.layer, resolution: row.resolution };
+}
+
+/** The whole sentence as text. `emphasise` wraps the layer word (Markdown bold in the export; the card renders its own element from the parts). */
+export function settleSentence(row: SettleByLayerRow, emphasise: (word: string) => string = word => word): string {
+  const p = settleSentenceParts(row);
+  return `(${p.ids.join(', ')}) ${p.verb} about ${emphasise(p.layer)} which can be resolved via ${p.resolution}`;
+}
+
 export interface SynthesisView {
   title: string;
   debaters: CampRef[];
