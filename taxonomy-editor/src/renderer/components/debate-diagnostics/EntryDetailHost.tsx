@@ -27,6 +27,8 @@ function startTab(initial: EntryTab | undefined, hosted: boolean): EntryTab {
 export function EntryDetailHost({ debate, entryId, host, hosted, onSelectEntry, initialTab, onTabChange }: EntryDetailHostProps) {
   const [entryTab, setTab] = useState<EntryTab>(() => startTab(initialTab, hosted));
   useEffect(() => { setTab(startTab(initialTab, hosted)); }, [initialTab, hosted]);
+  // A deep link to a hidden tab is replaced in the host's URL by the tab actually shown.
+  useEffect(() => { if (isEntryTab(initialTab) && startTab(initialTab, hosted) !== initialTab) onTabChange?.('details'); }, [initialTab, hosted, onTabChange]);
   const setEntryTab = useCallback((tab: EntryTab) => { setTab(tab); onTabChange?.(tab); }, [onTabChange]);
 
   const [selectedTaxRefId, setSelectedTaxRefId] = useState<string | null>(null);
@@ -86,7 +88,7 @@ export function EntryDetailHost({ debate, entryId, host, hosted, onSelectEntry, 
       setSelectedEntry={setSelectedEntry}
       setOverviewTab={NOOP}
       setLocalOverride={NOOP}
-      proxiedModeratorTrace={proxied}
+      proxiedModeratorTrace={hosted ? null : proxied}
       taxNodeMap={taxNodeMap}
       policyMap={policyMap}
       allEdges={allEdges}

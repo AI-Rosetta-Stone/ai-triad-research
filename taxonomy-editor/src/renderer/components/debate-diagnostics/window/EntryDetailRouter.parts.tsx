@@ -31,7 +31,7 @@ import {
   type EntryDetailRouterModel,
   type EntryTabDescriptor,
 } from './EntryDetailRouter.model';
-import { withoutHiddenTabs, canJumpToPromptDiff, wantsNoDiagnosticsReason, showWindowBack } from './entryHostRules';
+import { canJumpToPromptDiff, wantsNoDiagnosticsReason, showWindowBack } from './entryHostRules';
 
 const VISIBLE_TAB_IDS: Set<EntryTab> = new Set(['details', 'brief', 'plan', 'evidence', 'claims', 'draft']);
 
@@ -270,7 +270,7 @@ export function ProxiedModeratorTrace({ trace }: { trace: Record<string, unknown
 export function EntryTabBar({ p, m }: PartProps) {
   const { setEntryTab } = p;
   const { activeTab, active, pipelineError } = m;
-  const tabs = withoutHiddenTabs(m.tabs, p.hiddenEntryTabs);
+  const tabs = m.tabs; // already without the host's hidden tabs (the model filters before picking the active one)
   const tabEnabled = isTabEnabled;
   const handleCopy = () => { if (active.copy) navigator.clipboard?.writeText(active.copy).catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-entry-detail', level: 'warn', message: 'Clipboard write failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); }); };
 

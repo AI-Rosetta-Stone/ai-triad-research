@@ -44,6 +44,16 @@ function rich(): DebateSession {
   return d as unknown as DebateSession;
 }
 
+/** A system entry with no details data, followed by a debater turn that carries the moderator trace: only Engine-class data to show. */
+function systemWithTrace(): DebateSession {
+  const d = bare();
+  d.transcript = [
+    { id: 's1', timestamp: T, type: 'system', speaker: 'system', content: '', taxonomy_refs: [] },
+    { id: 'e1', timestamp: T, type: 'statement', speaker: 'safetyist', content: 'Slow down.', taxonomy_refs: [], metadata: { moderator_trace: { selected: 'safetyist', selection_reason: 'MODSECRET reason', selection_prompt: 'MODSECRET prompt' } } },
+  ] as unknown as DebateSession['transcript'];
+  return d;
+}
+
 beforeAll(async () => { await import('./EntryDetailHost'); }, 120000);
 
 const tabNames = (c: HTMLElement) => [...c.querySelectorAll('.edr-tab-bar > button')].map(b => b.textContent?.replace(/\(\d+\)|∅|⚠/g, '').trim());
@@ -76,6 +86,23 @@ describe('EntryDetail in a plain div host', () => {
     for (const hidden of ['Lookahead', 'Cite', 'Exclusion', 'Affect', 'Moderator-Pre']) expect(items.join('|')).not.toContain(hidden);
     expect(container.textContent).not.toContain('BRIEF PROMPT');
     expect(container.textContent).not.toContain('DRAFT PROMPT');
+  });
+
+  it('hosted: a hidden Engine tab never becomes the active tab, nothing of the moderator trace renders, and Copy is absent', async () => {
+    for (const initialTab of [undefined, 'moderator', 'draft'] as const) {
+      const onTab = vi.fn();
+      const { container, unmount } = await mount(<EntryDetail debate={systemWithTrace()} entryId="s1" host="workspace" hosted initialTab={initialTab} onTabChange={onTab} />);
+      expect(container.textContent).not.toContain('MODSECRET');
+      expect(container.textContent).not.toContain('Moderator Deliberation');
+      expect(container.querySelector('.edr-tab-copy-btn')?.textContent ?? null).not.toBe('Copy');
+      if (initialTab) expect(onTab).toHaveBeenCalledWith('details'); // the host replaces a hidden ?tab=
+      unmount();
+    }
+  });
+
+  it('desktop: the same entry still shows the proxied moderator trace (the hosted rule is not global)', async () => {
+    const { container } = await mount(<EntryDetail debate={systemWithTrace()} entryId="s1" host="workspace" hosted={false} />);
+    expect(container.textContent).toContain('Moderator Deliberation');
   });
 
   it('the hosted Engine list is the one source: every id is a real entry tab and the public tabs are not in it', () => {

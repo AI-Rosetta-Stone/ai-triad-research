@@ -16,6 +16,7 @@ import type { DebateSession, EntryDiagnostics } from '../../../types/debate';
 import { getGlobalRecorder, type FlightRecorderEvent } from '@lib/flight-recorder/index';
 import type { EntryTab } from './types';
 import type { EntryDetailRouterProps } from './EntryDetailRouter';
+import { withoutHiddenTabs } from './entryHostRules';
 
 type Entry = DebateSession['transcript'][number];
 
@@ -478,10 +479,11 @@ export function useEntryDetailRouterModel(props: EntryDetailRouterProps): EntryD
     );
   }, [debate.id, entryIdx]);
 
-  const tabs = buildEntryTabs({
+  // A hidden tab (hosted: Engine-class) is gone before the active tab is picked, so it can never become active or be copied.
+  const tabs = withoutHiddenTabs(buildEntryTabs({
     ...stageData, ...presence,
     entry, diag, meta, debate, hasModTab, modTrace, hasDetails, lookaheadDiag,
-  });
+  }), props.hiddenEntryTabs);
   const { activeTab, active } = pickActiveTab(tabs, entryTab);
 
   return {
