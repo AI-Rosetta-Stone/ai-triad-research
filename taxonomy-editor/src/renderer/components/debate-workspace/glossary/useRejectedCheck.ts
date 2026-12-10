@@ -19,7 +19,7 @@ export function useRejectedCheck(bridge: GlossaryBridge | null, form: EditorForm
   const saveRef = useRef<HTMLButtonElement>(null);
   const wasWarning = useRef(false);
   // Back to the editor (or Esc) returns focus to Save.
-  useEffect(() => { if (!rejected && wasWarning.current) saveRef.current?.focus(); wasWarning.current = !!rejected; }, [rejected]);
+  useEffect(() => { if (!rejected && wasWarning.current) saveRef.current?.focus({ preventScroll: true }); wasWarning.current = !!rejected; }, [rejected]);
 
   const check = async (): Promise<boolean> => {
     if (!bridge || buildRegistryAdd(form, 'check')?.kind !== 'entity') return false;

@@ -5,6 +5,7 @@
 // name matches a REJECTED one. A warning, never a block: 'Back to the editor' (the default) or 'Add anyway'. Focus goes to the heading on open; no role=alert.
 import { useEffect, useId, useRef, useState } from 'react';
 import type { RejectedMatch } from '../../../../../../lib/linkTargets/rejectedMatches';
+import { scrollWithin } from '../../../utils/scrollWithin';
 import { heading, matchedLine, rejectedLine } from './rejectedLines';
 import './RejectedWarning.css';
 
@@ -14,7 +15,7 @@ export function RejectedWarning({ matches, onBack, onAddAnyway }: { matches: rea
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [all, setAll] = useState(false);
-  useEffect(() => { headingRef.current?.focus(); headingRef.current?.scrollIntoView?.({ block: 'nearest' }); }, []);
+  useEffect(() => { const h = headingRef.current; if (!h) return; h.focus({ preventScroll: true }); scrollWithin(h, { block: 'nearest' }); }, []);
   const shown = all ? matches : matches.slice(0, SHOWN);
   return (
     <div role="group" aria-labelledby={headingId} className="glossary-rejected">

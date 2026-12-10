@@ -39,4 +39,16 @@ describe('RejectedWarning', () => {
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
     expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
   });
+  it('an alias hit shows the Matched line with the alias wording; a name hit shows none', () => {
+    const { unmount } = render(<RejectedWarning matches={[{ entityId: 'ent-907', name: 'Protocol 7', surface: 'HP-7', matched: 'HP-7', reason: 'wrong type', rejectedAt: '2026-12-09' }]} onBack={() => {}} onAddAnyway={() => {}} />);
+    expect(screen.getByText('Matched your term “HP-7” (an alias of Protocol 7).')).toBeTruthy();
+    unmount();
+    render(<RejectedWarning matches={[match(1)]} onBack={() => {}} onAddAnyway={() => {}} />);
+    expect(screen.queryByText(/Matched your term/)).toBeNull();
+  });
+  it('Back to the editor is the filled default button and Add anyway is not', () => {
+    render(<RejectedWarning matches={[match(1)]} onBack={() => {}} onAddAnyway={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Back to the editor' }).className).toContain('btn-primary');
+    expect(screen.getByRole('button', { name: 'Add anyway' }).className).not.toContain('btn-primary');
+  });
 });

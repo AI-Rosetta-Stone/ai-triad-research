@@ -4,10 +4,13 @@
 // t/1783 (Design docs/ux/glossary-also-add-rejected-warning.md): the editor calls the rejected-name check on Save for 'Also add' + Entity, before the write,
 // and shows the warning step; Back to the editor writes nothing, Add anyway saves as usual, a failed check saves with a WARN, other kinds skip the check.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DefineTermDialog } from './DefineTermDialog';
 import { GlossaryProvider } from './GlossaryContext';
+
+const record = vi.hoisted(() => vi.fn());
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 
 const bridge = {
   loadDebateGlossary: vi.fn(), saveDebateGlossary: vi.fn(), draftGlossaryDefinition: vi.fn(),
@@ -19,6 +22,7 @@ const MATCH = { entityId: 'ent-900', name: 'Smith', surface: 'Smith', matched: '
 
 beforeEach(() => {
   Object.values(bridge).forEach(f => f.mockReset());
+  record.mockClear();
   bridge.loadDebateGlossary.mockResolvedValue({ admin: null, version: 'v1' });
   bridge.getLinkCapabilities.mockResolvedValue({ nonEntityLinks: true, registryAdd: true });
   bridge.searchLinkTargets.mockResolvedValue({ groups: [], preselect: null });
@@ -100,11 +104,25 @@ describe('Also add an entity: the rejected-name warning', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(bridge.saveDebateGlossary).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0][0])).toContain('WARN fallback');
+    const warns = record.mock.calls.map(c => c[0]).filter(r => r.component === 'debate-glossary-editor' && r.level === 'warn');
+    expect(warns).toHaveLength(1);
+    expect(warns[0]).toMatchObject({ type: 'system.error', error: { message: 'offline' } });
   });
   it('an organization add does not run the check (rejected status is for entities only)', async () => {
     const { onDone } = await toSave('organization');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(onDone).toHaveBeenCalled());
     expect(bridge.rejectedMatches).not.toHaveBeenCalled();
+  });
+  it('while the check runs Save reads Saving… and is disabled, until the check answers', async () => {
+    let answer: (m: unknown[]) => void = () => {};
+    bridge.rejectedMatches.mockReturnValue(new Promise(r => { answer = r; }));
+    await toSave();
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    const busy = await screen.findByRole('button', { name: 'Saving…' });
+    expect(busy).toBeDisabled();
+    expect(bridge.saveDebateGlossary).not.toHaveBeenCalled();
+    await act(async () => { answer([MATCH]); });
+    expect(await screen.findByRole('button', { name: 'Back to the editor' })).toBeTruthy();
   });
 });
