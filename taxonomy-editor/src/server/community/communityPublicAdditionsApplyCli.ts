@@ -7,7 +7,7 @@
  * WRITE community blobs: only on the Tech Lead's hash-bound go for that environment (the go names the frozen record's sha256).
  *
 
- *   freeze   --account-url URL --published-ids-file IDS [--published-ids-source LABEL] --out FROZEN.json          prints the go hash (sha256 of FROZEN.json)
+ *   freeze   --account-url URL --published-ids-file IDS [--published-ids-source LABEL] [--only-ids-file IDS | --except-ids-file IDS] --out FROZEN.json          prints the go hash (sha256 of FROZEN.json)
  *   apply    --account-url URL --published-ids-file IDS --frozen FROZEN.json --go-hash H --prior-dir D --confirm ACCT/CONTAINER [--dry-run]
  *   rollback --account-url URL --prior-dir D --confirm ACCT/CONTAINER [--dry-run]
  *   recount  --account-url URL --published-ids-file IDS --frozen FROZEN.json        every frozen id should be already_complete after an apply
@@ -27,7 +27,7 @@ import { applyPublicAdditions, freezePublicAdditions, recountPublicAdditions, ro
 
 const CONTAINERS = ['community-container', 'user-content-container'];
 const FLAGS: Record<string, { values: string[]; bools: string[] }> = {
-  freeze: { values: ['account-url', 'published-ids-file', 'published-ids-source', 'out', ...CONTAINERS], bools: [] },
+  freeze: { values: ['account-url', 'published-ids-file', 'published-ids-source', 'only-ids-file', 'except-ids-file', 'out', ...CONTAINERS], bools: [] },
   apply: { values: ['account-url', 'published-ids-file', 'frozen', 'go-hash', 'prior-dir', 'confirm', ...CONTAINERS], bools: ['dry-run'] },
   rollback: { values: ['account-url', 'prior-dir', 'confirm', ...CONTAINERS], bools: ['dry-run'] },
   recount: { values: ['account-url', 'published-ids-file', 'frozen', ...CONTAINERS], bools: [] },
@@ -39,6 +39,11 @@ function outsideRepo(p: string, what: string): string {
     throw new ActionableError({ goal: `Use ${what}`, problem: `${what} is inside a git repository`, location: 'communityPublicAdditionsApplyCli', nextSteps: ['Choose a path outside every repo'] });
   }
   return abs;
+}
+
+/** An ids file (JSON array or one id per line) for the freeze filters; undefined when the flag is absent. */
+function idsFrom(file: string | undefined): Set<string> | undefined {
+  return file === undefined ? undefined : readPublishedIds(file);
 }
 
 async function main(): Promise<void> {
@@ -61,7 +66,7 @@ async function main(): Promise<void> {
   }
   const published = readPublishedIds(need('published-ids-file'));
   if (mode === 'freeze') {
-    const { record, excluded } = await freezePublicAdditions(backend, published, arg('published-ids-source'));
+    const { record, excluded } = await freezePublicAdditions(backend, published, arg('published-ids-source'), { only: idsFrom(arg('only-ids-file')), except: idsFrom(arg('except-ids-file')) });
     const text = JSON.stringify(record, null, 2);
     fs.writeFileSync(outsideRepo(need('out'), '--out'), text, 'utf8');
     console.log(JSON.stringify({ frozen: record.items.length, goHash: sha256(text), excluded, ids: record.items.map(i => i.id) }, null, 2));

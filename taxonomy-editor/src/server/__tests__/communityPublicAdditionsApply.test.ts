@@ -83,6 +83,23 @@ describe('freeze', () => {
   });
 });
 
+describe('freeze filters (the canary, then the rest)', () => {
+  it('only freezes just the canary; except freezes the rest; each record is applied on its own hash', async () => {
+    const canary = await freezePublicAdditions(backend, PUB, 'src', { only: new Set(['d1']) });
+    expect(canary.record.items.map(i => i.id)).toEqual(['d1']);
+    expect(canary.excluded.find(e => e.id === 'd2')?.reason).toBe('not_in_this_record');
+    const rest = await freezePublicAdditions(backend, PUB, 'src', { except: new Set(['d1']) });
+    expect(rest.record.items.map(i => i.id)).toEqual(['d2']);
+    const text = JSON.stringify(canary.record, null, 2);
+    const s = await applyPublicAdditions(backend, { frozenText: text, goHash: sha256(text), published: PUB, priorDir: prior, dryRun: false });
+    expect(s.counts).toEqual({ written: 1 });
+    expect(JSON.parse(read('d2')).commitments).toBeUndefined();
+  });
+  it('refuses an only-id that is not recoverable', async () => {
+    await expect(freezePublicAdditions(backend, PUB, 'src', { only: new Set(['d1', 'd3']) })).rejects.toThrow();
+  });
+});
+
 describe('apply', () => {
   it('writes only the missing keys, saves prior bytes first, and a recount shows all complete', async () => {
     const { text, rec, go } = await freeze();

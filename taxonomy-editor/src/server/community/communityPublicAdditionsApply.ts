@@ -78,18 +78,24 @@ async function listIds(backend: StorageBackend): Promise<string[]> {
 }
 
 /** READ-ONLY. The frozen record of every debate that is `recoverable` and round-trips; others are listed as `excluded` with a reason. */
-export async function freezePublicAdditions(backend: StorageBackend, published: ReadonlySet<string>, publishedIdsSource?: string): Promise<{ record: FrozenRecord; excluded: { id: string; reason: string }[] }> {
+/** Which debates a freeze may include: `only` (a canary) and/or `except` (the rest after a canary). Both absent = every recoverable debate. */
+export interface FreezeFilter { only?: ReadonlySet<string>; except?: ReadonlySet<string> }
+
+export async function freezePublicAdditions(backend: StorageBackend, published: ReadonlySet<string>, publishedIdsSource?: string, filter: FreezeFilter = {}): Promise<{ record: FrozenRecord; excluded: { id: string; reason: string }[] }> {
   const { byOriginal } = await loadSources(backend, SUBMISSIONS_DIR);
   const items: FrozenItem[] = [];
   const excluded: { id: string; reason: string }[] = [];
   for (const id of await listIds(backend)) {
     assertSafeId(id, 'community id');
+    if ((filter.only && !filter.only.has(id)) || filter.except?.has(id)) { excluded.push({ id, reason: 'not_in_this_record' }); continue; }
     const l = await loadOne(backend, id, byOriginal, published);
     if (l === null) { excluded.push({ id, reason: 'unreadable' }); continue; }
     if (l.status !== 'recoverable') { excluded.push({ id, reason: l.status }); continue; }
     if (!l.roundTrips) { excluded.push({ id, reason: 'not_round_trip' }); continue; }
     items.push({ id, priorSha256: sha256(l.raw), additionsSha256: sha256(JSON.stringify(addedPart(l))), keys: [...l.wouldAdd] });
   }
+  const missing = [...(filter.only ?? [])].filter(id => !items.some(i => i.id === id));
+  if (missing.length > 0) throw refuse(`--only-ids names ${missing.length} debate(s) that are not recoverable or not found: ${missing.join(', ').slice(0, 200)}`);
   return { record: { version: 1, generatedAt: new Date().toISOString(), publishedIdsSha256: idsSha256(published), ...(publishedIdsSource ? { publishedIdsSource } : {}), items }, excluded };
 }
 
