@@ -32,4 +32,14 @@
 
 @media (max-width: 639px) {
   .home-example-bar-ask { min-height: 44px; }
+  /* t/1793: on a phone the dismiss X sits top right beside the text (it used to wrap to its own line, making the bar ~125px tall); the Ask button, when
+     shown, takes the second row. */
+  .home-example-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+  }
+  .home-example-bar-text { grid-column: 1; grid-row: 1; align-self: center; }
+  .home-example-bar-dismiss { grid-column: 2; grid-row: 1; }
+  .home-example-bar-ask { grid-column: 1 / -1; grid-row: 2; justify-self: start; }
 }

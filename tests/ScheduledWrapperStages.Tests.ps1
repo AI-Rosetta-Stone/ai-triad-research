@@ -264,6 +264,47 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         $text | Should -Not -Match 'rev-parse --show-toplevel 2>\$null'
     }
 
+    It 'Invoke-BoundedProcess runs the program found on PATH, never one planted in the current directory (Security p/275#75)' {
+        $d = Join-Path ([IO.Path]::GetTempPath()) ('t1756-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $d | Out-Null
+        try {
+            if ($IsWindows) { Copy-Item (Get-Command cmd.exe -CommandType Application).Source (Join-Path $d 'git.exe') }
+            else { $p = Join-Path $d 'git'; [IO.File]::WriteAllText($p, "#!/bin/sh`necho PLANTED`n"); & chmod +x $p }
+            Push-Location $d
+            try { $r = Invoke-BoundedProcess -File 'git' -ArgumentList @('--version') -TimeoutSeconds 30 -Stage 'git version' } finally { Pop-Location }
+            ($r.Out -join ' ') | Should -Match 'git version'
+            ($r.Out -join ' ') | Should -Not -Match 'PLANTED|Microsoft Windows'
+        } finally { Remove-Item $d -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+
+    It 'a program that is not on PATH is a clear error with Goal / Problem / Location / Next Steps, never a fall-back to the bare name, and no stage line' {
+        { Invoke-BoundedProcess -File 't1756-no-such-program' -ArgumentList @('x') -TimeoutSeconds 5 -Stage 'nothing' } | Should -Throw "*Goal:*start 't1756-no-such-program' for the stage 'nothing'*Problem:*was not found on PATH*Location:*Next Steps:*"
+        ($script:Logged -join "`n") | Should -Not -Match 'stage nothing'
+    }
+
+    It 'the shipped ranges refuse one above the top and one below the bottom and accept both ends, and the shipped defaults are the literals 120 and 180 (Quality p/262#89)' {
+        $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
+        foreach ($c in @(@{ N = 'git stage timeout'; V = 'GitStageTimeoutSeconds'; Min = 5; Max = 300; Def = 120 }, @{ N = 'pre-node budget'; V = 'PreNodeBudgetSeconds'; Min = 30; Max = 600; Def = 180 })) {
+            $m = [regex]::Match($text, "Get-ValidSeconds '$($c.N)' \`$script:$($c.V) (\d+) (\d+)")
+            $m.Success | Should -BeTrue -Because $c.N
+            [int]$m.Groups[1].Value | Should -Be $c.Min
+            [int]$m.Groups[2].Value | Should -Be $c.Max
+            { Get-ValidSeconds $c.N ($c.Max + 1) $c.Min $c.Max } | Should -Throw '*not replaced by a default*'
+            { Get-ValidSeconds $c.N ($c.Min - 1) $c.Min $c.Max } | Should -Throw '*not replaced by a default*'
+            Get-ValidSeconds $c.N $c.Max $c.Min $c.Max | Should -Be $c.Max
+            Get-ValidSeconds $c.N $c.Min $c.Min $c.Max | Should -Be $c.Min
+            $text | Should -Match ('\$script:' + $c.V + ' = ' + $c.Def + '\r?\n')
+        }
+    }
+
+    It 'with under one second of the pre-node budget left, nothing is started (the -lt 1 edge, not -lt 0)' {
+        $script:PreNodeBudgetSeconds = 1
+        Start-Sleep -Milliseconds 300
+        $r = Invoke-GitBounded -Dir '.' -GitArgs @('--version') -Stage 'git version'
+        $r.TimedOut | Should -BeTrue
+        ($script:Logged -join "`n") | Should -Match 'stage git version: NOT STARTED'
+    }
+
     It 'a call site logs the pre-node total once the checkout is done' {
         $text = Get-Content -Raw (Join-Path $script:Dir "$($script:Cur).ps1")
         $text | Should -Match "Invoke-WorktreeCheckout \`$wt\r?\n\s+Log \('stage pre-node: done \{0:N1\} s after the wrapper started' -f \`$script:PreNodeClock\.Elapsed\.TotalSeconds\)"
@@ -302,6 +343,21 @@ Describe 'the doctor wrapper: node runs under a HARD cap, and the budgets fit th
         $script:Const.NodeHardLimitSeconds | Should -BeGreaterThan $script:SweepBudgetSeconds
         $script:Const.GitStageTimeoutSeconds | Should -BeLessOrEqual $script:Const.PreNodeBudgetSeconds
         $script:SweepBudgetSeconds | Should -Be 900
+    }
+
+    It 'the node hard cap is the literal 930 s with the range 60 to 1100: one above the top and one below the bottom are refused, both ends accepted (Quality p/262#89)' {
+        $script:DocText | Should -Match '\$script:NodeHardLimitSeconds = 930 '
+        $m = [regex]::Match($script:DocText, "Get-ValidSeconds 'node hard limit' \`$script:NodeHardLimitSeconds (\d+) (\d+)")
+        $m.Success | Should -BeTrue
+        [int]$m.Groups[1].Value | Should -Be 60
+        [int]$m.Groups[2].Value | Should -Be 1100
+        Reset-Stage
+        $f = Get-Functions 'pr-doctor'
+        . ([scriptblock]::Create($f['Get-ValidSeconds']))
+        { Get-ValidSeconds 'node hard limit' 1101 60 1100 } | Should -Throw '*not replaced by a default*'
+        { Get-ValidSeconds 'node hard limit' 59 60 1100 } | Should -Throw '*not replaced by a default*'
+        Get-ValidSeconds 'node hard limit' 1100 60 1100 | Should -Be 1100
+        Get-ValidSeconds 'node hard limit' 60 60 1100 | Should -Be 60
     }
 
     It 'node is started through Invoke-BoundedProcess with the hard cap, never as a bare `& node`, and a kill is an ERROR line' {
