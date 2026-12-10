@@ -207,8 +207,8 @@ function Invoke-ConceptProposalRun {
         $keep = [System.Collections.Generic.List[string]]::new(); $moved = [System.Collections.Generic.List[string]]::new()
         foreach ($ln in [System.IO.File]::ReadLines($outFile)) { if (-not $ln.Trim()) { continue }; if ((($ln | ConvertFrom-Json).status) -eq 'ok') { $keep.Add($ln) } else { $moved.Add($ln) } }
         if ($moved.Count -gt 0) {
-            [System.IO.File]::AppendAllText((Join-Path $OutDir 'proposals.invalid.jsonl'), (($moved -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
-            [System.IO.File]::WriteAllText($outFile, $(if ($keep.Count) { ($keep -join "`n") + "`n" } else { '' }), [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::AppendAllText((Join-Path $OutDir 'proposals.invalid.jsonl'), (($moved -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: writes the run output directory (-OutDir: proposals, raw answers, cost), not a data-repo file
+            [System.IO.File]::WriteAllText($outFile, $(if ($keep.Count) { ($keep -join "`n") + "`n" } else { '' }), [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: writes the run output directory (-OutDir: proposals, raw answers, cost), not a data-repo file
         }
     }
     if (Test-Path -LiteralPath $outFile) { foreach ($ln in [System.IO.File]::ReadLines($outFile)) { if ($ln.Trim()) { $done[[string](($ln | ConvertFrom-Json).cluster_id)] = $true } } }
@@ -226,7 +226,7 @@ function Invoke-ConceptProposalRun {
             $r = & $call $p.User $system $Model $schema
             $summary.Calls++
             $raw = [string]$r.Text
-            [System.IO.File]::WriteAllText((Join-Path (Join-Path $OutDir 'raw') "$cid.$attempt.txt"), $raw, [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText((Join-Path (Join-Path $OutDir 'raw') "$cid.$attempt.txt"), $raw, [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: writes the run output directory (-OutDir: proposals, raw answers, cost), not a data-repo file
             $u = if ($r -is [System.Collections.IDictionary]) { $r['Usage'] } else { $r.PSObject.Properties['Usage'].Value }
             $ti = 0; $to = 0
             if ($u) { foreach ($pn in 'InputTokens') { if ($u.PSObject.Properties[$pn]) { $ti = [int]$u.$pn } }; foreach ($pn in 'OutputTokens') { if ($u.PSObject.Properties[$pn]) { $to = [int]$u.$pn } } }
@@ -243,8 +243,8 @@ function Invoke-ConceptProposalRun {
             answer = $answer; cited_claim_ids = @(if ($answer) { @($answer.cites) | ForEach-Object { $p.ClaimIds[[int]$_ - 1] } })
             embedding_model = [string]$cl.embedding_model; threshold_best_node = [double]$cl.threshold_best_node; tau = [double]$cl.tau; model = $Model; prompt_name = $PromptName; prompt_sha256 = $promptSha
             input_tokens = $usageIn; output_tokens = $usageOut; cost_usd = [Math]::Round($callCost, 6) }
-        [System.IO.File]::AppendAllText($outFile, (($row | ConvertTo-Json -Depth 8 -Compress) + "`n"), [System.Text.UTF8Encoding]::new($false))
-        [System.IO.File]::WriteAllText($costFile, ([ordered]@{ usd = [Math]::Round($total, 6); model = $Model; cap_usd = $CapUsd; last_cluster = $cid } | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))
+        [System.IO.File]::AppendAllText($outFile, (($row | ConvertTo-Json -Depth 8 -Compress) + "`n"), [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: writes the run output directory (-OutDir: proposals, raw answers, cost), not a data-repo file
+        [System.IO.File]::WriteAllText($costFile, ([ordered]@{ usd = [Math]::Round($total, 6); model = $Model; cap_usd = $CapUsd; last_cluster = $cid } | ConvertTo-Json), [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: writes the run output directory (-OutDir: proposals, raw answers, cost), not a data-repo file
         if (-not $answer) { $summary.Invalid++ }
         elseif (-not $answer.shared_concept) { $summary.NoConcept++ }
         elseif ($null -ne $answer.covered_by) { $summary.Covered++ }
