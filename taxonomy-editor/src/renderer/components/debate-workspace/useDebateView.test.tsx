@@ -3,10 +3,11 @@
 
 // t/1768 (docs/ux/debate-three-views.md §3): the view is in the URL. A switch is a history push; Back and Forward restore the view; a missing or unknown
 // ?view= is normalised with a replace; sub-items never touch the history.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
 import { navHistory } from '../../navigation';
 import { useDebateView } from './useDebateView';
+import * as fallbackWarn from './fallbackWarn';
 
 const KEY = 'debate:d1';
 const open = (path: string) => { navHistory.push({ path, placeKey: KEY, label: 'Debate: One' }); };
@@ -125,5 +126,34 @@ describe('useDebateView', () => {
     rerender({ has: true });
     expect(result.current.view).toBe('brief');
     expect(navHistory.current()?.path).toBe('/debate/d1?view=brief');
+  });
+
+  describe('fallbacks are logged', () => {
+    it('a Report asked for with no synthesis warns once, naming the view shown', () => {
+      const warn = vi.spyOn(fallbackWarn, 'warnFallback').mockImplementation(() => {});
+      open('/debate/d1?view=report');
+      renderHook(() => useDebateView('d1', false));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toBe('useDebateView');
+      expect(warn.mock.calls[0][2]).toMatch(/report.*brief/);
+      warn.mockRestore();
+    });
+    it('an unknown ?view= warns once', () => {
+      const warn = vi.spyOn(fallbackWarn, 'warnFallback').mockImplementation(() => {});
+      open('/debate/d1?view=nonsense');
+      renderHook(() => useDebateView('d1', true));
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][2]).toMatch(/unknown/);
+      warn.mockRestore();
+    });
+    it('a missing ?view= and a valid one do not warn', () => {
+      const warn = vi.spyOn(fallbackWarn, 'warnFallback').mockImplementation(() => {});
+      open('/debate/d1');
+      renderHook(() => useDebateView('d1', true));
+      open('/debate/d1?view=transcript');
+      renderHook(() => useDebateView('d1', true));
+      expect(warn).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
   });
 });
