@@ -12,7 +12,14 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
-    function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
+    # t/1787: pins that a call record takes the answering model from Get-ClaimCallModel, not from the request: swap the helper in the module scope for one that
+    # answers 'sentinel-served', run the body, put the real helper back. (A Pester mock does not reach the function reference the capture sites take.)
+    function script:WithSentinelModel([scriptblock]$Body) {
+        $mod = Get-Module AITriad
+        $orig = & $mod { ${function:Get-ClaimCallModel} }
+        & $mod { Set-Item function:Get-ClaimCallModel -Value { param($Result, $Requested, [switch]$Assert) [pscustomobject]@{ Served = 'sentinel-served'; Reported = 'sentinel-reported'; Match = $true } } }
+        try { & $Body } finally { & $mod { param($sb) Set-Item function:Get-ClaimCallModel -Value $sb } $orig }
+    }    function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
     $script:Price = @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1.0; outputPer1M = 1.0 } }   # 1M input tokens = $1 per call in these tests
     # The mock extractor: cites the first segment id it sees in the prompt ('[s7] text') and says something plain about it.
     $script:Seen = [System.Collections.Generic.List[string]]::new()
@@ -86,6 +93,19 @@ Describe 'Invoke-ClaimDocumentRun' -Tag 'ingestion' {
         $calls = @([System.IO.File]::ReadAllLines((Join-Path $run 'calls.jsonl')) | ForEach-Object { $_ | ConvertFrom-Json })
         $calls.Count | Should -BeGreaterThan 0
         foreach ($c in $calls) { $c.model_requested | Should -Be 'gemini-3.5-flash-lite'; $c.model_resolved | Should -Be 'gemini-3.5-flash-lite'; $c.model_reported | Should -Be 'gemini-3.5-flash-lite-001' }
+    }
+    It 'the model that answered reaches each call record AND each claim''s provenance (the helper is the source, not the request)' {
+        $led = & $script:NewLedger 1000
+        script:WithSentinelModel {
+        $null = script:Run (& $script:MakeArgs $led @{})
+        $run = Join-Path (Join-Path $script:Store 'doc-a') 'runs/20261206T120000Z-aaaaaa'
+        $calls = @([System.IO.File]::ReadAllLines((Join-Path $run 'calls.jsonl')) | ForEach-Object { $_ | ConvertFrom-Json })
+        $calls.Count | Should -BeGreaterThan 0
+        foreach ($c in $calls) { $c.model_resolved | Should -Be 'sentinel-served'; $c.model_reported | Should -Be 'sentinel-reported'; $c.model_requested | Should -Be 'gemini-3.5-flash-lite' }
+        $claims = @([System.IO.File]::ReadAllLines((Join-Path $run 'claims.jsonl')) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+        $claims.Count | Should -BeGreaterThan 0
+        foreach ($cl in $claims) { $cl.provenance.model_resolved | Should -Be 'sentinel-served'; $cl.provenance.model_requested | Should -Be 'gemini-3.5-flash-lite' }
+        }
     }
     It 'a call served by another model than the pinned one fails the document run: the answer is never turned into claims, and the call log says who answered' {
         $led = & $script:NewLedger 1000

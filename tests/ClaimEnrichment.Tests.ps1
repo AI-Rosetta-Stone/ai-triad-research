@@ -13,7 +13,14 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue
-    function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
+    # t/1787: pins that a call record takes the answering model from Get-ClaimCallModel, not from the request: swap the helper in the module scope for one that
+    # answers 'sentinel-served', run the body, put the real helper back. (A Pester mock does not reach the function reference the capture sites take.)
+    function script:WithSentinelModel([scriptblock]$Body) {
+        $mod = Get-Module AITriad
+        $orig = & $mod { ${function:Get-ClaimCallModel} }
+        & $mod { Set-Item function:Get-ClaimCallModel -Value { param($Result, $Requested, [switch]$Assert) [pscustomobject]@{ Served = 'sentinel-served'; Reported = 'sentinel-reported'; Match = $true } } }
+        try { & $Body } finally { & $mod { param($sb) Set-Item function:Get-ClaimCallModel -Value $sb } $orig }
+    }    function script:M([scriptblock]$Block, [object[]]$Args2 = @()) { & (Get-Module AITriad) $Block @Args2 }
     $script:Price = @{ 'gemini-3.5-flash-lite' = @{ inputPer1M = 1.0; outputPer1M = 1.0 } }
     # Unit vectors on axes: claim c1 = axes 0 and 1 and 2 with weights, so its cosines to node vectors on those axes are known.
     function script:Vec([hashtable]$W) { $v = [double[]]::new(384); foreach ($k in $W.Keys) { $v[[int]$k] = [double]$W[$k] }; , $v }
@@ -123,6 +130,32 @@ Describe 'E1 stance' {
         $m.enrich_current.stance | Should -Match '^enrich/stance\.[0-9a-f]{12}\.jsonl$'
     }
 
+    It 'the stance call records name the model that answered and the API-reported name; a pinned-model answer is recorded as itself (t/1787)' {
+        $keep = $script:Caller
+        $script:Caller = { param($Prompt, $System, $Schema) [pscustomobject]@{ Text = $script:Reply; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 10 }; ServedModel = 'gemini-3.5-flash-lite'; ReportedModel = 'gemini-3.5-flash-lite-001' } }
+        try { $null = script:RunStance 3>$null } finally { $script:Caller = $keep }
+        $f = @(Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'stance.calls.*.jsonl')[0]
+        $recs = @([System.IO.File]::ReadAllLines($f.FullName) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+        $recs.Count | Should -BeGreaterThan 0
+        foreach ($r in $recs) { $r.model_requested | Should -Be 'gemini-3.5-flash-lite'; $r.model_resolved | Should -Be 'gemini-3.5-flash-lite'; $r.model_reported | Should -Be 'gemini-3.5-flash-lite-001' }
+    }
+    It 'the stance call record takes model_resolved and model_reported from the call, not from the request (the helper is the source)' {
+        script:WithSentinelModel {
+        $null = script:RunStance 3>$null
+        $f = @(Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'stance.calls.*.jsonl')[0]
+        $recs = @([System.IO.File]::ReadAllLines($f.FullName) | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+        $recs.Count | Should -BeGreaterThan 0
+        foreach ($r in $recs) { $r.model_resolved | Should -Be 'sentinel-served'; $r.model_reported | Should -Be 'sentinel-reported'; $r.model_requested | Should -Be 'gemini-3.5-flash-lite' }
+        }
+    }
+    It 'a stance call answered by ANOTHER model than the pinned one halts the pass and writes nothing' {
+        $keep = $script:Caller
+        $script:Caller = { param($Prompt, $System, $Schema) [pscustomobject]@{ Text = $script:Reply; FinishedByLength = $false; Usage = [pscustomobject]@{ InputTokens = 1000; OutputTokens = 10 }; ServedModel = 'gemini-3.1-flash-lite' } }
+        try { $res = script:RunStance 3>$null } finally { $script:Caller = $keep }
+        $res.Halted | Should -BeLike "*'gemini-3.1-flash-lite' answered*"
+        $res.File | Should -BeNullOrEmpty
+        Get-ChildItem (Join-Path $script:RunDir 'enrich') -Filter 'stance*' -ErrorAction SilentlyContinue | Should -BeNullOrEmpty
+    }
     It 'writes no row for a reply that does not parse or names a sixth label, and counts it' {
         $script:Reply = 'not json'
         $res = script:RunStance 3>$null
