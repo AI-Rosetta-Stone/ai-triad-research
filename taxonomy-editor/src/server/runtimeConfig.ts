@@ -91,6 +91,10 @@ export interface RuntimeConfig {
     anonDebateSaveMaxBytes: number;
     /** t/818: how many anonymous sessions ONE IP address may mint per hour (a request with a valid cookie is not a mint). */
     anonMintPerIpPerHour: number;
+    /** t/1440 (SO condition 1): process-wide anonymous reads of GET /api/documents/:docId/evidence whose current.json pointer is NOT cached, per minute. Each one is a GitHub read that spends the shared App quota. */
+    anonEvidenceUncachedPerMinute: number;
+    /** t/1440: anonymous requests to that route one client address may make per minute, cached or not (the address is limiterKeyIp's real one). */
+    anonEvidencePerAddressPerMinute: number;
     /** t/915 (TL p/16#551): the per-minute AI limit for a signed-in BYOK caller whose call falls back to the shared free pool (no stored or client key), because that call spends the pool, not their key. A call on their own key gets tiers.byok.requestsPerMinute. */
     byokPoolFallbackRpm: number;
     /** t/746: the per-call ceiling (prompt bytes + output cap) of the durable daily token allowance; provisional until measured. */
@@ -259,6 +263,8 @@ const DEFAULTS: RuntimeConfig = {
     anonDebatesPerIpPerDay: 6, // t/1496: TL default
     anonDebateSaveMaxBytes: 8_388_608, // t/1331 (D-26): diagnostics are kept; measured Quick Take shaped saves with them reach 6.9 MB, so 1.5 MB (before) refused most
     anonMintPerIpPerHour: 60,
+    anonEvidenceUncachedPerMinute: 15, // t/1440 (TL accepted the design): 900 a hour per replica against the App's shared 5000
+    anonEvidencePerAddressPerMinute: 30, // t/1440
     byokPoolFallbackRpm: 30,
     dailyTokenPerCallCeilingTokens: 128_000,
     dailyTokenDefaultOutputCapTokens: 65_536,
@@ -550,6 +556,8 @@ export function validateAndMerge(raw: unknown, defaults: RuntimeConfig): { confi
       anonDebatesPerIpPerDay: vNum(sess.anonDebatesPerIpPerDay, defaults.sessions.anonDebatesPerIpPerDay, { min: 1, max: 10_000, integer: true }, 'sessions.anonDebatesPerIpPerDay', errors),
       anonDebateSaveMaxBytes: vNum(sess.anonDebateSaveMaxBytes, defaults.sessions.anonDebateSaveMaxBytes, { min: 65_536, max: 52_428_800, integer: true }, 'sessions.anonDebateSaveMaxBytes', errors),
       anonMintPerIpPerHour: vNum(sess.anonMintPerIpPerHour, defaults.sessions.anonMintPerIpPerHour, { min: 1, max: 100_000, integer: true }, 'sessions.anonMintPerIpPerHour', errors),
+      anonEvidenceUncachedPerMinute: vNum(sess.anonEvidenceUncachedPerMinute, defaults.sessions.anonEvidenceUncachedPerMinute, { min: 1, max: 1_000, integer: true }, 'sessions.anonEvidenceUncachedPerMinute', errors),
+      anonEvidencePerAddressPerMinute: vNum(sess.anonEvidencePerAddressPerMinute, defaults.sessions.anonEvidencePerAddressPerMinute, { min: 1, max: 10_000, integer: true }, 'sessions.anonEvidencePerAddressPerMinute', errors),
       byokPoolFallbackRpm: vNum(sess.byokPoolFallbackRpm, defaults.sessions.byokPoolFallbackRpm, { min: 1, max: RPM_MAX, integer: true }, 'sessions.byokPoolFallbackRpm', errors),
       dailyTokenPerCallCeilingTokens: vNum(sess.dailyTokenPerCallCeilingTokens, defaults.sessions.dailyTokenPerCallCeilingTokens, { min: 1_000, max: 2_000_000, integer: true }, 'sessions.dailyTokenPerCallCeilingTokens', errors),
       dailyTokenDefaultOutputCapTokens: vNum(sess.dailyTokenDefaultOutputCapTokens, defaults.sessions.dailyTokenDefaultOutputCapTokens, { min: 256, max: 1_000_000, integer: true }, 'sessions.dailyTokenDefaultOutputCapTokens', errors),
