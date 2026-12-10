@@ -116,6 +116,30 @@ describe('the 5-crumb breadcrumb at different widths (t/1767 §7)', () => {
     expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['A long debate title about open weights', 'Brief', 'Cross examination']);
   });
 
+  it('a bar already folded with the title at its natural width folds the title when it narrows further (the plan fields match until titleFolded)', async () => {
+    // a wide group crumb: folding view+group alone makes room for the whole title, so the first plan is {titleMax null, groupMax null, collapsed true}
+    NATURAL['A short title'] = 150;
+    NATURAL['A very wide group crumb name'] = 400;
+    const wide: Crumb[] = [crumbs()[0], { text: 'A short title' }, crumbs()[2], { key: 'group', text: 'A very wide group crumb name', onSelect: onGroup }, crumbs()[4]];
+    barWidth = 380;
+    render(<LocationBar crumbs={wide} subStart={2} tool="debate" onUp={vi.fn()} />);
+    expect(shown()).toEqual(['Debate', 'A short title', '…', 'Round 2']);
+    resize(300);
+    expect(shown()).toEqual(['Debate', '…', 'Round 2']);
+    await userEvent.click(screen.getByRole('button', { name: 'More of the breadcrumb' }));
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['A short title', 'Brief', 'A very wide group crumb name']);
+    delete NATURAL['A short title'];
+    delete NATURAL['A very wide group crumb name'];
+  });
+
+  it('no view or group (Debate > title > deepest): the title alone folds, and the menu holds just the title', async () => {
+    barWidth = 200;
+    render(<LocationBar crumbs={[crumbs()[0], crumbs()[1], crumbs()[4]]} subStart={2} tool="debate" onUp={vi.fn()} />);
+    expect(shown()).toEqual(['Debate', '…', 'Round 2']);
+    await userEvent.click(screen.getByRole('button', { name: 'More of the breadcrumb' }));
+    expect(within(screen.getByRole('menu')).getAllByRole('menuitem').map(i => i.textContent)).toEqual(['A long debate title about open weights']);
+  });
+
   it('widening again unfolds them', () => {
     barWidth = 330;
     renderBar();
