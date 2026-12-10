@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { GlossaryProvider } from './GlossaryContext';
-import { TermsRowsProvider, resetTermsCaches } from './TermsRowsContext';
+import { TermsRowsProvider, TermsAvailabilityReporter, resetTermsCaches } from './TermsRowsContext';
 import { DebateTermsSection } from './DebateTermsSection';
 import { GROUP_HELP, GROUP_LABEL } from './termsSection';
 import { TranscriptOutline } from '../TranscriptOutline';
@@ -56,12 +56,15 @@ describe('DebateTermsSection', () => {
     expect(screen.getByRole('heading', { level: 3, name: /Coined terms/ })).toBeInTheDocument();
   });
 
-  it('adds Terms (N) as the last outline item', async () => {
+  it('adds Terms (N) as a view row after Transcript, not as a section of Brief or Transcript (t/1809)', async () => {
     render(view([E('g-a', 'alpha'), E('g-b', 'beta')]));
     await settle();
     const nav = screen.getByRole('navigation', { name: 'Debate outline' });
+    const rows = [...nav.querySelectorAll('.transcript-outline-view')].map(b => b.textContent);
+    expect(rows[rows.length - 2]).toMatch(/^.?Terms \(2\)$/); // How (details) is the last row (t/1812)
+    expect(rows.findIndex(r => /Transcript/.test(r ?? ''))).toBe(rows.length - 3);
     const labels = [...nav.querySelectorAll('.transcript-outline-list button')].map(b => b.textContent);
-    expect(labels[labels.length - 1]).toBe('Terms (2)');
+    expect(labels.some(l => /^Terms/.test(l ?? ''))).toBe(false);
   });
 
   it('draws nothing, and no outline item, when the debate has no terms', async () => {
@@ -287,5 +290,28 @@ describe('registry entities the debate mentions (t/1601)', () => {
     rerender(viewWith([E('g-a', 'alpha')]));
     await settle();
     expect(bridge.listEntityRegistry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TermsAvailabilityReporter (t/1809)', () => {
+  it('tells the level above the glossary scope how many terms there are', async () => {
+    const onChange = vi.fn();
+    render(
+      <GlossaryProvider debateId="d1" generated={[E('g-a', 'alpha'), E('g-b', 'beta')]} community={false}>
+        <TermsRowsProvider turnTexts={texts}><TermsAvailabilityReporter onChange={onChange} /></TermsRowsProvider>
+      </GlossaryProvider>,
+    );
+    await settle();
+    expect(onChange).toHaveBeenLastCalledWith({ available: true, count: 2 });
+  });
+  it('reports no terms for a debate with none', async () => {
+    const onChange = vi.fn();
+    render(
+      <GlossaryProvider debateId="d1" generated={[]} community={false}>
+        <TermsRowsProvider turnTexts={texts}><TermsAvailabilityReporter onChange={onChange} /></TermsRowsProvider>
+      </GlossaryProvider>,
+    );
+    await settle();
+    expect(onChange).toHaveBeenLastCalledWith({ available: false, count: 0 });
   });
 });

@@ -23,7 +23,7 @@ import type { OverviewTab } from './types';
 import type { DebateSession } from '../../../types/debate';
 import { useRef, type RefObject } from 'react';
 import { LoadingProgress } from '../../shared/LoadingProgress';
-import { steelmanCount } from '../../shared/Steelman';
+import { visibleDiagnosticsSections, DIAGNOSTICS_GROUP_HEADERS } from '../diagnosticsRegistry';
 import './DiagnosticsWindow.css';
 
 // ---------------------------------------------------------------------------
@@ -241,41 +241,16 @@ function HelpContent() {
 // Sidebar tab model + per-section builders (split to keep each ≤ complexity 15)
 // ---------------------------------------------------------------------------
 
-type SidebarTab = { id: OverviewTab; label: string; badge?: string; visible: boolean };
+type SidebarTab = { id: OverviewTab; label: string; badge?: string };
 type SidebarSection = { header: string; tabs: SidebarTab[] };
 
-function buildDebateSection(debate: DebateSession, hasAn: boolean, hasCommitments: boolean): SidebarSection {
-  return { header: 'DEBATE', tabs: [
-    { id: 'topic-scope', label: 'Topic Scope', visible: !!debate.topic?.scope },
-    { id: 'argument-network', label: 'Arg Net', visible: hasAn },
-    { id: 'arg-strength', label: 'Arg Strength', visible: hasAn },
-    { id: 'commitments', label: 'Commitments', visible: hasCommitments },
-    { id: 'steelmans', label: `Steelmans (${steelmanCount(debate)})`, visible: steelmanCount(debate) > 0 },
-    { id: 'transcript', label: `Transcript (${debate.transcript.filter(e => e.type === 'statement' || e.type === 'opening').length} stmts / ${debate.transcript.length} total)`, visible: true },
-    { id: 'convergence', label: `Convergence (${debate.convergence_signals?.length ?? 0})`, visible: !!(debate.convergence_signals && debate.convergence_signals.length > 0) },
-    { id: 'gaps', label: 'Gaps', visible: !!(debate.taxonomy_gap_analysis || (debate.gap_injections && debate.gap_injections.length > 0) || (debate.cross_cutting_proposals && debate.cross_cutting_proposals.length > 0)) },
-    { id: 'pov-progression', label: 'Perspective Progression', visible: true },
-    { id: 'reflections', label: 'Post-Debate Reflections', visible: debate.transcript.some(e => e.type === 'reflection') },
-  ]};
-}
-
-function buildEvidenceSection(debate: DebateSession, plateau: boolean): SidebarSection {
-  return { header: 'EVIDENCE', tabs: [
-    { id: 'extraction', label: 'Extraction', badge: plateau ? '⚠' : undefined, visible: true },
-    { id: 'grounding', label: `Grounding (${debate.transcript.reduce((n, e) => n + (e.taxonomy_refs?.length ? 1 : 0), 0)})`, visible: debate.transcript.some(e => e.taxonomy_refs && e.taxonomy_refs.length > 0) },
-    { id: 'lineage', label: `Lineage (${debate.topic.critique?.lineage_frame?.length ?? 0})`, visible: !!(debate.topic.critique?.lineage_frame && debate.topic.critique.lineage_frame.length > 0) },
-  ]};
-}
-
-function buildEngineSection(debate: DebateSession, hasAn: boolean): SidebarSection {
-  return { header: 'ENGINE', tabs: [
-    { id: 'utility', label: 'Agent Utility', visible: hasAn },
-    { id: 'exclusion-overview', label: 'Exclusion Guard', visible: true },
-    { id: 'emotional-register', label: 'Emotional Register', visible: true },
-    { id: 'adaptive', label: 'Adaptive', visible: !!(debate as unknown as Record<string, unknown>).adaptive_staging_diagnostics },
-    { id: 'prompt-diff', label: 'Prompt Diff', visible: true },
-    { id: 'fr-context', label: 'Flight Recorder', visible: true },
-  ]};
+/** t/1810: the sidebar is built from the shared registry, so it cannot drift from the workspace's "How (details)". */
+function buildSidebarSections(debate: DebateSession): SidebarSection[] {
+  const visible = visibleDiagnosticsSections(debate, { hosted: false });
+  return (['debate', 'evidence', 'engine'] as const).map(group => ({
+    header: DIAGNOSTICS_GROUP_HEADERS[group],
+    tabs: visible.filter(v => v.def.group === group).map(v => ({ id: v.def.id, label: v.label, badge: v.badge })),
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -396,18 +371,11 @@ export function DiagnosticsWindow({ initialData }: { initialData?: Record<string
 
           {/* Vertical tab sidebar — always visible */}
           {(() => {
-            const hasAn = !!(an && an.nodes.length > 0);
-            const hasCommitments = !!(commitments && Object.keys(commitments).length > 0);
-            const plateau = debate.extraction_summary?.plateau_detected === true;
-            const sections: SidebarSection[] = [
-              buildDebateSection(debate, hasAn, hasCommitments),
-              buildEvidenceSection(debate, plateau),
-              buildEngineSection(debate, hasAn),
-            ];
+            const sections = buildSidebarSections(debate);
             return (
               <div className="diag-tab-sidebar">
                 {sections.map(section => {
-                  const visibleTabs = section.tabs.filter(t => t.visible);
+                  const visibleTabs = section.tabs;
                   if (visibleTabs.length === 0) return null;
                   return (
                     <div key={section.header}>

@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
+import { HowView } from './HowView';
 import { api } from '@bridge';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { isRunLeaseHeldLocally, getRemoteRunLeaseHolder } from '../../hooks/useDebateStore/shared/debateRunLease';
@@ -19,7 +20,7 @@ import {
   shownTier, lengthTier, copyPromptForGemini,
 } from './utils';
 import { GlobalModeControl, TurnCollapseButton } from './GlobalModeControl';
-import { useDebateViewModel, isHiddenTranscriptType } from './useDebateViewModel';
+import { useDebateViewModel, isHiddenTranscriptType, type TermsAvailability } from './useDebateViewModel';
 import { tierOfView, VIEW_LABEL, type DebateView } from './debateViews';
 import { ViewTierContext } from './viewTier';
 import { useCanEditDebate } from './useCanEditDebate';
@@ -63,6 +64,8 @@ import { TranscriptOutline } from './TranscriptOutline';
 import { SynthesisTop, useSynthesisTop, type SynthesisTopData } from './SynthesisTop';
 import { useFlag } from '../../hooks/useFeatureFlags';
 import { GlossaryScope, useGlossaryActions } from './glossary/GlossaryHost';
+import { TermsAvailabilityReporter } from './glossary/TermsRowsContext';
+import { useHowModel } from './useHowModel';
 import { DebateTermsSection } from './glossary/DebateTermsSection';
 import './DebateWorkspace.css';
 import { scrollWithin } from '../../utils/scrollWithin';
@@ -1081,8 +1084,11 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   }, []);
 
   const synthTop = useSynthesisTop(activeDebate);
+  // t/1809: the Terms rows live inside the glossary scope below; a reporter there tells this level whether the Terms view exists.
+  const [termsAvail, setTermsAvail] = useState<TermsAvailability | null>(null);
   // t/1768: Report / Brief / Transcript; the view sets the statement length.
-  const { view, why, tier, sections, reportState, announcement, selectView } = useDebateViewModel(activeDebate, synthTop, defaultTier);
+  const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail);
+  const howView = useHowModel(activeDebate, view, how, setHow, normaliseHow);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,
@@ -1131,8 +1137,9 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   );
   return (
     <GlossaryScope debate={activeDebate} community={communityReadOnly}>
+    <TermsAvailabilityReporter onChange={setTermsAvail} />
     <div className="debate-workspace-row" data-phase={isClarificationPhase ? 'setup' : undefined}>
-    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} />}
+    {chatRedesign && <TranscriptOutline transcript={activeDebate.transcript} view={view} onSelectView={selectView} reportSections={sections} reportState={reportState} announcement={announcement} how={howView.model} />}
     <div className="debate-workspace">
       {showSetup && <DebateSetupDialog
         activeDebate={activeDebate} title={setupNaming.title} onClose={() => setShowSetup(false)}
@@ -1169,6 +1176,18 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
             <SynthesisTop key={activeDebate.id} top={synthTop} debateId={activeDebate.id} transcript={activeDebate.transcript} findQuery={findQuery} findCurrentIndex={findCurrentIndex} onDebateTopic={onDebateTopic} debate={activeDebate} why={why} />
           </>
+        ) : view === 'how' && activeDebate ? (
+          // t/1812: How (details): the theory page or one Diagnostics item, loaded when opened.
+          <>
+            <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
+            <HowView debate={activeDebate} how={howView} />
+          </>
+        ) : view === 'terms' ? (
+          // t/1809: Terms is its own view: the header and the terms index, no statements.
+          <>
+            <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} slim actions={toolbar(false)} />
+            <DebateTermsSection />
+          </>
         ) : (
           <ViewTierContext.Provider value={tierOfView(view)}>
             <DebateHeader activeDebate={activeDebate} onShowSetup={openSetup} actions={toolbar(true)} />
@@ -1185,7 +1204,6 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
               selectedDiagEntry={selectedDiagEntry}
               transcriptEndRef={transcriptEndRef}
             />
-            <DebateTermsSection />
             <DebateScrollPanels
               activeDebate={activeDebate}
               showEvaluation={showEvaluation}

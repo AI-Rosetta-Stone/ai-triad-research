@@ -11,10 +11,11 @@ import type { NavigateCommand } from '../chat';
 import type { TaxRefEdge } from '../../taxonomy/TaxonomyRefDetail';
 import { countMatches } from './helpers';
 import type { OverviewTab, EntryTab, UtilitySnapshot } from './types';
-import { UTILITY_WEIGHTS } from './types';
+import { loadTaxNodesData } from './loadTaxNodes';
+import { computePerTurnUtilities } from './perTurnUtilities';
+import { isDiagnosticsSectionVisible, visibleDiagnosticsSections } from '../diagnosticsRegistry';
 import { parseHashParams } from '../../../lib/parseHash';
 import { usePopoutTheme } from '../../../hooks/usePopoutTheme';
-import { steelmanCount } from '../../shared/Steelman';
 
 function countMatchesInValue(value: unknown, term: string): number {
   if (typeof value === 'string') return countMatches(value, term);
@@ -33,43 +34,6 @@ function countMatchesInValue(value: unknown, term: string): number {
 
 type TranscriptEntry = DebateSession['transcript'][number];
 type ArgumentNetwork = NonNullable<DebateSession['argument_network']>;
-
-// --- Taxonomy data loading (extracted from loadTaxonomyData for complexity) ---
-async function loadTaxNodesData(
-  signal: { cancelled: boolean },
-): Promise<{ nodeMap: Map<string, Record<string, unknown>>; labels: Map<string, string> } | null> {
-  try {
-    const files = await Promise.all([
-      api.loadTaxonomyFile('accelerationist').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load accelerationist taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-      api.loadTaxonomyFile('safetyist').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load safetyist taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-      api.loadTaxonomyFile('skeptic').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load skeptic taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-      api.loadTaxonomyFile('situations').catch((err) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'diagnostics-window', level: 'warn', message: 'Failed to load situations taxonomy', error: { name: (err as Error).name ?? 'Error', message: String(err) } }); return null; }),
-    ]);
-    if (signal.cancelled) return null;
-    const m = new Map<string, Record<string, unknown>>();
-    for (const f of files) {
-      const nodes = (f as { nodes?: Record<string, unknown>[] } | null)?.nodes;
-      if (!Array.isArray(nodes)) continue;
-      for (const n of nodes) {
-        const id = (n as { id?: string }).id;
-        if (typeof id === 'string') m.set(id, n);
-      }
-    }
-    const labels = new Map<string, string>();
-    for (const [id, n] of m) {
-      const label = (n as { label?: string }).label;
-      if (typeof label === 'string') labels.set(id, label);
-    }
-    return { nodeMap: m, labels };
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'diagnostics-window', level: 'warn',
-      message: 'Failed to load taxonomy files for node lookup',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-    return null;
-  }
-}
 
 async function loadPolicyData(
   signal: { cancelled: boolean },
@@ -250,37 +214,16 @@ interface KeydownCtx {
   setFocusedNodeId: (id: string | null) => void;
 }
 
-function hasGaps(debate: DebateSession): boolean {
-  return !!(debate.taxonomy_gap_analysis || (debate.gap_injections && debate.gap_injections.length > 0) || (debate.cross_cutting_proposals && debate.cross_cutting_proposals.length > 0));
-}
-
-function isOverviewTabVisible(
-  id: OverviewTab,
-  debate: DebateSession,
-  an: DebateSession['argument_network'],
-  commitments: DebateSession['commitments'],
-): boolean {
-  if (id === 'topic-scope') return !!debate.topic?.scope;
-  if (id === 'argument-network' || id === 'utility') return !!(an && an.nodes.length > 0);
-  if (id === 'commitments') return !!(commitments && Object.keys(commitments).length > 0);
-  if (id === 'convergence') return !!(debate.convergence_signals && debate.convergence_signals.length > 0);
-  if (id === 'reflections') return debate.transcript.some(e => e.type === 'reflection');
-  if (id === 'steelmans') return steelmanCount(debate) > 0;
-  if (id === 'gaps') return hasGaps(debate);
-  if (id === 'grounding') return debate.transcript.some(e => e.taxonomy_refs && e.taxonomy_refs.length > 0);
-  return true;
-}
-
-function handleTabNav(dir: number, ctx: KeydownCtx): void {
-  const { entry, entryTab, debate, an, commitments, setEntryTab, overviewTab, setOverviewTab } = ctx;
+/** Exported for tests. Ctrl-arrow walks the same list the sidebar shows (t/1810). */
+export function handleTabNav(dir: number, ctx: KeydownCtx): void {
+  const { entry, entryTab, debate, setEntryTab, overviewTab, setOverviewTab } = ctx;
   if (entry) {
     const ENTRY_TABS: EntryTab[] = ['moderator', 'details', 'brief', 'plan', 'evidence', 'citations', 'draft', 'lookahead', 'cite', 'claims', 'exclusion', 'affect', 'tax-refs'];
     const idx = ENTRY_TABS.indexOf(entryTab);
     const next = idx + dir;
     if (next >= 0 && next < ENTRY_TABS.length) setEntryTab(ENTRY_TABS[next]);
   } else if (debate) {
-    const OVERVIEW_TABS: OverviewTab[] = ['topic-scope', 'argument-network', 'commitments', 'steelmans', 'transcript', 'extraction', 'convergence', 'reflections', 'gaps', 'grounding', 'lineage', 'adaptive', 'pov-progression', 'fr-context', 'prompt-diff', 'utility', 'exclusion-overview', 'emotional-register'];
-    const visible = OVERVIEW_TABS.filter(id => isOverviewTabVisible(id, debate, an, commitments));
+    const visible = visibleDiagnosticsSections(debate, { hosted: false }).map(v => v.def.id);
     const idx = visible.indexOf(overviewTab);
     const next = idx + dir;
     if (next >= 0 && next < visible.length) setOverviewTab(visible[next]);
@@ -577,66 +520,11 @@ export function useDiagnosticsState(initialData?: Record<string, unknown>) {
 
   const effectiveOverviewTab: OverviewTab = useMemo(() => {
     if (!debate) return overviewTab;
-    const hasAn = !!(an && an.nodes.length > 0);
-    const hasCommitments = !!(commitments && Object.keys(commitments).length > 0);
-    const tabVisibility: Record<OverviewTab, boolean> = {
-      'topic-scope': !!debate.topic?.scope,
-      'argument-network': hasAn,
-      'arg-strength': hasAn,
-      'commitments': hasCommitments,
-      'transcript': true,
-      'extraction': true,
-      'convergence': !!(debate.convergence_signals && debate.convergence_signals.length > 0),
-      'reflections': debate.transcript.some(e => e.type === 'reflection'),
-      'steelmans': steelmanCount(debate) > 0,
-      'gaps': !!(debate.taxonomy_gap_analysis || (debate.gap_injections && debate.gap_injections.length > 0) || (debate.cross_cutting_proposals && debate.cross_cutting_proposals.length > 0)),
-      'grounding': debate.transcript.some(e => e.taxonomy_refs && e.taxonomy_refs.length > 0),
-      'lineage': !!(debate.topic.critique?.lineage_frame && debate.topic.critique.lineage_frame.length > 0),
-      'adaptive': !!(debate as unknown as Record<string, unknown>).adaptive_staging_diagnostics,
-      'pov-progression': true,
-      'prompt-diff': true,
-      'utility': hasAn,
-      'fr-context': true,
-      'exclusion-overview': true,
-      'emotional-register': true,
-    };
-    return tabVisibility[overviewTab] ? overviewTab : 'transcript';
+    // t/1810: one visibility rule per section, shared with the sidebar and the workspace.
+    return isDiagnosticsSectionVisible(overviewTab, debate) ? overviewTab : 'transcript';
   }, [overviewTab, debate, an, commitments]);
 
-  const perTurnUtilities: UtilitySnapshot[] = useMemo(() => {
-    if (!an || an.nodes.length === 0 || !debate) return [];
-    const turnNumbers = [...new Set(an.nodes.map(n => n.turn_number))].sort((a, b) => a - b);
-    const speakers = [...new Set(an.nodes.filter(n => n.speaker !== 'system' && n.speaker !== 'document').map(n => n.speaker))];
-    const cruxes = debate.crux_tracker ?? [];
-
-    return turnNumbers.map(turn => {
-      const nodesUpTo = an.nodes.filter(n => n.turn_number <= turn);
-      const turnNode = an.nodes.find(n => n.turn_number === turn);
-
-      const byAgent: Record<string, { position_strength: number; attack_effectiveness: number; crux_engagement: number; composite: number }> = {};
-      for (const speaker of speakers) {
-        const w = UTILITY_WEIGHTS[speaker] ?? { position: 0.33, attack: 0.34, crux: 0.33 };
-        const agentNodes = nodesUpTo.filter(n => n.speaker === speaker);
-        const undefeated = agentNodes.filter(n => (n.computed_strength ?? n.base_strength ?? 0.5) >= 0.3);
-        const position_strength = undefeated.length > 0
-          ? undefeated.reduce((s, n) => s + (n.computed_strength ?? n.base_strength ?? 0.5), 0) / undefeated.length : 0;
-        const opponentNodes = nodesUpTo.filter(n => n.speaker !== speaker && n.speaker !== 'system' && n.speaker !== 'document');
-        const attack_effectiveness = opponentNodes.length > 0
-          ? opponentNodes.filter(n => (n.computed_strength ?? n.base_strength ?? 0.5) < 0.3).length / opponentNodes.length : 0;
-        let crux_engagement = 0;
-        if (cruxes.length > 0) {
-          const addressed = cruxes.filter(c =>
-            c.speakers_involved.includes(speaker) ||
-            c.attacking_claim_ids.some((id: string) => nodesUpTo.some(n => n.id === id && n.speaker === speaker)),
-          ).length;
-          crux_engagement = addressed / cruxes.length;
-        }
-        const composite = w.position * position_strength + w.attack * attack_effectiveness + w.crux * crux_engagement;
-        byAgent[speaker] = { position_strength, attack_effectiveness, crux_engagement, composite };
-      }
-      return { turn, entryId: turnNode?.source_entry_id ?? '', speaker: turnNode?.speaker ?? '', byAgent };
-    });
-  }, [an, debate]);
+  const perTurnUtilities: UtilitySnapshot[] = useMemo(() => computePerTurnUtilities(debate, an), [an, debate]);
 
   const sq = searchQuery.trim();
 

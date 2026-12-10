@@ -29,10 +29,15 @@ function scrollPageToTop(): void {
   else scroller.scrollTop = 0;
 }
 
-export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, storedTier: string) {
+/** What the Terms rows say about the Terms view (t/1809): reported from inside the glossary scope, so null until the scope has measured. */
+export interface TermsAvailability { available: boolean; count: number }
+
+export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthTop: SynthesisTopData | null, storedTier: string, terms: TermsAvailability | null = null) {
   // The Why state is read once for the outline and the Report.
   const why = useWhyGrounding(synthTop ? activeDebate?.transcript : undefined);
-  const { view, setView } = useDebateView(activeDebate?.id ?? '', !!synthTop);
+  // t/1809: the Terms view exists while the debate has terms. Until the glossary scope has reported (terms is null) a ?view=terms deep link is kept, not dropped.
+  const termsCount = terms?.count ?? 0;
+  const { view, setView, how, setHow, normaliseHow } = useDebateView(activeDebate?.id ?? '', !!synthTop, terms ? terms.available : true);
   // A link that names a statement (Show in transcript, an S link, Go to fact checks) switches to the Transcript when the Report is showing (§3).
   useEffect(() => registerViewSwitcher(setView), [setView]);
   // t/1795: the announcement belongs to the view it was made for; Back or Forward to another view leaves it stale, so it is dropped (a live region cleared announces nothing).
@@ -45,8 +50,8 @@ export function useDebateViewModel(activeDebate: DWStore['activeDebate'], synthT
   /** A user-initiated switch: push the view, start at its top, announce it once. */
   const selectView = useCallback((next: DebateView) => {
     setView(next);
-    setAnnounced({ view: next, text: next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : `${VIEW_LABEL[next]} view, ${statementCount} statements` });
+    setAnnounced({ view: next, text: next === 'report' ? `Report view, ${sections?.length ?? 0} sections` : next === 'terms' ? `Terms view, ${termsCount} terms` : next === 'how' ? 'How (details) view' : `${VIEW_LABEL[next]} view, ${statementCount} statements` });
     scrollPageToTop();
-  }, [setView, sections, statementCount]);
-  return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView };
+  }, [setView, sections, statementCount, termsCount]);
+  return { view, why, tier: effectiveTier(storedTier, view) as DWStore['defaultDisplayTier'], sections, reportState, announcement, selectView, how, setHow, normaliseHow };
 }

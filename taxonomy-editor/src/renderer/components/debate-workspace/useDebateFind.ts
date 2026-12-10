@@ -94,6 +94,7 @@ export function useDebateFind(activeDebate: DWStore['activeDebate'], synthTop: S
     const rs: EntryRange[] = [];
     if (!findQuery || !activeDebate) return { findTotal: 0, findOffsets: offsets, ranges: rs };
     // t/1768: one pane at a time. The Report is the synthesis panel alone; Brief and Transcript are the statements (the synthesis entry is not shown there).
+    if (pane === 'terms') return { findTotal: 0, findOffsets: offsets, ranges: rs };
     if (pane === 'report') return { findTotal: panelFindOffsets(synthTop, findQuery, why).total, findOffsets: offsets, ranges: rs };
     let total = 0;
     for (const entry of activeDebate.transcript) {

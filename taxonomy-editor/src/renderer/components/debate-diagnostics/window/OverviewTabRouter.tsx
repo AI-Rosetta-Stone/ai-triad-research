@@ -29,6 +29,9 @@ import { PovProgressionView } from '../../PovProgression/PovProgressionView';
 import { PromptDiffContent } from '../../chat/PromptDiffWindow';
 import { CommitmentsPanel } from './shared';
 import { TheoryLink } from '../../shared/TheoryLink';
+import { GapsCountsOnly } from './overview-tabs/GapsCountsOnly';
+import { ExtractionPublicPanel } from './overview-tabs/ExtractionPublicPanel';
+import { hasDiagnosticsExtraction, isCountsOnlyGaps, publicExtractionTraces } from './publicProjection';
 import { CampText } from '../../debate-workspace/campText';
 import { SteelmansPanel } from '../../shared/Steelman';
 
@@ -1006,6 +1009,15 @@ interface OverviewTabRouterProps {
   perTurnUtilities: UtilitySnapshot[];
   nodeLabels: Map<string, string>;
   searchQuery: string;
+  /** The workspace host shows sections of a public debate, which has no diagnostics by design: no window-level note (t/1835). */
+  hideNoDiagnosticsNote?: boolean;
+}
+
+/** The full per-turn traces when the debate has diagnostics, else the public counts, else one honest line. */
+function ExtractionSection({ debate }: { debate: DebateSession }) {
+  if (hasDiagnosticsExtraction(debate)) return <ExtractionTimelinePanel debate={debate} />;
+  if (publicExtractionTraces(debate).length > 0) return <ExtractionPublicPanel debate={debate} />;
+  return <p className="ovr-italic-muted">No extraction data recorded for this debate.</p>;
 }
 
 export function OverviewTabRouter({
@@ -1029,11 +1041,12 @@ export function OverviewTabRouter({
   perTurnUtilities,
   nodeLabels,
   searchQuery,
+  hideNoDiagnosticsNote = false,
 }: OverviewTabRouterProps) {
   return (
     <>
       {/* t/1323: one line when the whole debate has no diagnostics (community copy / anonymous save) */}
-      <NoDiagnosticsNote debate={debate} />
+      {!hideNoDiagnosticsNote && <NoDiagnosticsNote debate={debate} />}
       {/* Overview content — always visible (master-detail layout on desktop) */}
       {<>
 
@@ -1041,9 +1054,7 @@ export function OverviewTabRouter({
       <TopicScopeSection debate={debate} effectiveOverviewTab={effectiveOverviewTab} />
 
       {/* Extraction Timeline — diagnoses AN-plateau failures */}
-      {effectiveOverviewTab === 'extraction' && (
-        <ExtractionTimelinePanel debate={debate} />
-      )}
+      {effectiveOverviewTab === 'extraction' && <ExtractionSection debate={debate} />}
 
       {/* Convergence Signals — per-turn diagnostic signals */}
       {effectiveOverviewTab === 'convergence' && (
@@ -1052,7 +1063,7 @@ export function OverviewTabRouter({
 
       {/* Taxonomy Gaps — post-debate coverage analysis */}
       {effectiveOverviewTab === 'gaps' && (
-        <TaxonomyGapPanel debate={debate} />
+        isCountsOnlyGaps(debate) ? <GapsCountsOnly debate={debate} /> : <TaxonomyGapPanel debate={debate} />
       )}
 
       {/* Taxonomy Grounding — which POV nodes are referenced and why */}

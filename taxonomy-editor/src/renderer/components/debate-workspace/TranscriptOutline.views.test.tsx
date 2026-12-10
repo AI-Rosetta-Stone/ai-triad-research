@@ -25,7 +25,7 @@ describe('the three view rows', () => {
   it('lists Report, Brief and Transcript in a nav named Debate outline; the active row is aria-current=page and expanded', () => {
     render(<TranscriptOutline transcript={transcript} view="brief" reportState={{ available: true }} reportSections={sections} />);
     expect(screen.getByRole('navigation', { name: 'Debate outline' })).toBeTruthy();
-    expect(rows()).toEqual(['▸Report', '▾Brief', '▸Transcript']);
+    expect(rows()).toEqual(['▸Report', '▾Brief', '▸Transcript', '▸How (details)']); // How (details) is always the last row (t/1812)
     const active = [...document.querySelectorAll('.transcript-outline-view')].filter(b => b.getAttribute('aria-current') === 'page');
     expect(active.map(b => b.textContent)).toEqual(['▾Brief']);
     expect(items()).toEqual(['Opening statement', 'Cross examination', 'Round 1']); // only the active view's sections
@@ -92,14 +92,14 @@ describe('announcement', () => {
 
 describe('at 390: the button, the segmented control and the sections', () => {
   const narrow = () => vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, media: '(max-width: 767px)', addEventListener() {}, removeEventListener() {} })));
-  it('the button names the view and the current section (aria-label Outline: Brief, ...); opening shows three segments and the sections', () => {
+  it('the button names the view and the current section (aria-label Outline: Brief, ...); opening shows the segments and the sections', () => {
     narrow();
     render(<TranscriptOutline transcript={transcript} view="brief" reportState={{ available: true }} />);
     const button = screen.getByRole('button', { name: /^Outline: Brief/ });
     expect(button.textContent).toBe('Brief · Opening statement');
     fireEvent.click(button);
     const seg = [...document.querySelectorAll('.transcript-outline-segment')];
-    expect(seg.map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Report', 'false'], ['Brief', 'true'], ['Transcript', 'false']]);
+    expect(seg.map(b => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Report', 'false'], ['Brief', 'true'], ['Transcript', 'false'], ['How (details)', 'false']]);
     expect(items()).toEqual(['Opening statement', 'Cross examination', 'Round 1']);
   });
   it('switching a view in the sheet keeps the sheet open (and asks for the view)', () => {

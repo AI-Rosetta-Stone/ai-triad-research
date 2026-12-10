@@ -173,3 +173,8 @@
 /* The Report's sections are sentence case, so 'Strongest arguments' and 'Open questions' fit the rail (Design nit, t/1768). */
 .transcript-outline-viewrow[data-view="report"] .transcript-outline-section .transcript-outline-link { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .transcript-outline-viewrow[data-view="report"] .transcript-outline-section .transcript-outline-link[aria-current="location"] { font-weight: 700; }
+
+/* t/1812: the How (details) list: group headings at level 2 (not clickable) and the Diagnostics items under them at level 3. */
+.transcript-outline-how-heading { padding: 6px 0 2px 32px; font-size: var(--text-sm); font-weight: 500; color: var(--text-secondary); }
+.transcript-outline-how-item .transcript-outline-link { padding-left: 48px; font-weight: 400; }
+.transcript-outline-how-theory .transcript-outline-link { padding-left: 32px; font-weight: 500; text-transform: none; letter-spacing: normal; }

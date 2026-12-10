@@ -1,0 +1,14 @@
+/* t/1812: How (details). */
+.how-details { padding: var(--sp-4) var(--sp-5); max-width: 880px; }
+.how-page, .how-item { font-size: var(--text-md); line-height: 1.55; color: var(--text-primary); }
+.how-page h1 { font-size: var(--text-xl); margin: 0 0 var(--sp-3); }
+.how-page h2 { font-size: var(--text-lg); margin: var(--sp-5) 0 var(--sp-2); }
+.how-page h3 { font-size: var(--text-md); margin: var(--sp-4) 0 var(--sp-2); font-weight: 600; }
+.how-page h4 { font-size: var(--text-md); margin: var(--sp-3) 0 var(--sp-1); font-weight: 600; }
+.how-page p, .how-page li { overflow-wrap: anywhere; }
+.how-link { color: var(--text-primary); text-decoration: underline; text-underline-offset: 2px; background: none; border: none; padding: 0; font: inherit; cursor: pointer; text-align: left; }
+.how-link:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
+.how-item-title { font-size: var(--text-lg); margin: 0 0 var(--sp-3); }
+.how-loading { color: var(--text-secondary); font-size: var(--text-sm); }
+.how-explain { margin-top: var(--sp-4); font-size: var(--text-sm); }
+@media (max-width: 639px) { .how-details { padding: var(--sp-3); } }
