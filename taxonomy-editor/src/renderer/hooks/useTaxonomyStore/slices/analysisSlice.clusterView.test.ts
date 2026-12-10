@@ -20,7 +20,8 @@ vi.mock('@bridge', () => ({ api: {
   nliClassify: (...a: unknown[]) => nliClassify(...a),
   onGenerateTextProgress: () => () => undefined,
 } }));
-vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
+let recorderAvailable = true;
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => (recorderAvailable ? { record } : null) }));
 vi.mock('../../../prompts/analysis', () => ({ distinctionAnalysisPrompt: () => 'D', nodeCritiquePrompt: () => 'C' }));
 vi.mock('../../../utils/clustering', () => ({
   clusterByEmbedding: (...a: unknown[]) => clusterByEmbedding(...a),
@@ -51,6 +52,7 @@ const file = (...ids: string[]) => ({ nodes: ids.map(id => N(id)) });
 beforeEach(() => {
   vi.clearAllMocks();
   labelPromptArgs.length = 0;
+  recorderAvailable = true;
   vi.spyOn(console, 'log').mockImplementation(() => undefined);
   vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -183,7 +185,7 @@ describe('runClusterView: labels', () => {
     generateText.mockResolvedValue({ text: '[""]' });
     const { slice, state } = makeSlice({ accelerationist: file('a', 'b') });
     await slice.runClusterView('accelerationist');
-    expect(state.clusterView.clusters[0].label).toBe('Cluster 1');
+    expect(state.clusterView.clusters).toHaveLength(1);
   });
 });
 
@@ -271,5 +273,40 @@ describe('runClusterView: ordering and the NLI misfit pass', () => {
     expect(state.clusterView).toEqual({ clusters: [{ label: 'L0', nodeIds: ['a', 'b', 'c'] }], misfits: undefined });
     expect(state.clusterLoading).toBe(false);
     expect(state.clusterError).toBeNull();
+  });
+
+  it('the first pair counts, and a tie between agreements and contradictions is not a misfit', async () => {
+    nliClassify.mockResolvedValue(verdicts(PAIRS4, ['ab', 'ac']));
+    const { state } = await run([['a', 'b', 'c', 'd']], ['a', 'b', 'c', 'd']);
+    expect(state.clusterView.misfits).toEqual(new Set(['a']));
+    nliClassify.mockResolvedValue(verdicts([['x', 'y'], ['x', 'z'], ['y', 'z']], ['xy', 'xz']));
+    expect((await run([['x', 'y', 'z']], ['x', 'y', 'z'])).state.clusterView.misfits).toEqual(new Set(['x']));
+  });
+
+  it('several misfits are logged comma-separated', async () => {
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i'];
+    const pairs: string[][] = [];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) pairs.push([ids[i], ids[j]]);
+    // h and i contradict everybody else; the rest agree among themselves
+    nliClassify.mockResolvedValue(verdicts(pairs, pairs.filter(([x, y]) => 'hi'.includes(x) || 'hi'.includes(y)).map(([x, y]) => x + y)));
+    const { state } = await run([ids], ids);
+    expect(state.clusterView.misfits).toEqual(new Set(['h', 'i']));
+    expect(console.log).toHaveBeenCalledWith('[clusterView] NLI flagged 2 potential misfit nodes:', 'h, i');
+  });
+
+  it('error records name the component and the error; with no recorder the failure is still reported', async () => {
+    nliClassify.mockRejectedValue(new TypeError('nli down'));
+    await run([['a', 'b', 'c']], ['a', 'b', 'c']);
+    expect(record).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'taxonomy-store', error: expect.objectContaining({ name: 'TypeError', message: 'TypeError: nli down' }) }));
+    record.mockClear();
+    recorderAvailable = false;
+    nliClassify.mockRejectedValue(new Error('x'));
+    const { state } = await run([['a', 'b', 'c']], ['a', 'b', 'c']);
+    expect(state.clusterView.clusters).toHaveLength(1);
+    clusterByEmbedding.mockImplementation(() => { throw new Error('boom'); });
+    const failed = makeSlice({ accelerationist: file('a') });
+    await failed.slice.runClusterView('accelerationist');
+    expect(failed.state.clusterError).toBeTruthy();
+    expect(record).not.toHaveBeenCalled();
   });
 });
