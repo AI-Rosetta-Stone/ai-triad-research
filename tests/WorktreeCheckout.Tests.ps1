@@ -21,7 +21,7 @@ BeforeAll {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
         $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-WorktreeCheckout' }, $true)
         if (-not $f) { throw "$Name.ps1 has no Invoke-WorktreeCheckout" }
-        $f.Extent.Text
+        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew()"
     }
     function script:Log([string]$m) { $script:Logged.Add($m) }
     # A scripted runner: each call is matched on its first git argument and returns the next canned { Out, Code } for it; every call is recorded.
@@ -69,7 +69,7 @@ Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach
     It "'would be overwritten' with a content-clean phantom: healed with a forced checkout and a WARN naming the file" {
         New-Plan @{ checkout = (A $script:Overwritten 1); status = (A ' M tests/x.ps1' 0); diff = (A '' 0); 'checkout-f' = (A '' 0) }
         Invoke-WorktreeCheckout -Dir 'x' -Runner $script:Runner
-        ($script:Calls -join ' | ') | Should -Be 'checkout -q --detach origin/main | status --porcelain --untracked-files=no | diff HEAD --ignore-cr-at-eol --ignore-all-space --quiet | rev-parse --git-dir | rev-parse --git-common-dir | -c core.quotepath=false diff --name-only --diff-filter=A HEAD origin/main | checkout -f --detach origin/main'
+        ($script:Calls -join ' | ') | Should -Be 'checkout -q --detach origin/main | status --porcelain --untracked-files=no | diff HEAD --ignore-cr-at-eol --ignore-all-space --quiet | rev-parse --git-dir | rev-parse --git-common-dir | -c core.quotepath=false diff --name-only --no-renames --diff-filter=A HEAD origin/main | checkout -f --detach origin/main'
         @($script:Logged | Where-Object { $_ -match '^WARN: healing 1 modified file\(s\) in x that differ from HEAD only in line endings or whitespace \( M tests/x\.ps1\); forcing the checkout$' }).Count | Should -Be 1
     }
     It "'would be overwritten' with a REAL content change: throws, never forces, names the file" {
@@ -174,6 +174,24 @@ Describe 'Invoke-WorktreeCheckout (the function as shipped in <_>.ps1)' -ForEach
             { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Throw '*holds 1 untracked or ignored file(s) a forced checkout would overwrite (docs/new.md)*'
             [IO.File]::ReadAllText((Join-Path $r.Wt 'docs/new.md')) | Should -Be 'my own notes'
             [IO.File]::ReadAllText((Join-Path $r.Wt 'f.txt')) | Should -Be "a`r`nb`r`n"
+            (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be $before
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'REAL git (Security t/1688#3): a file origin/main ADDS by RENAMING a tracked one counts as added: an untracked file at the renamed-to path is refused and kept (git diff alone shows it as R and lists only the old name)' {
+        $r = New-Repo
+        try {
+            $c = Join-Path $r.Base 'renamer'
+            & git clone -q -c core.autocrlf=false $r.Origin $c 2>&1 | Out-Null
+            Invoke-TestGit $c @('mv', 'f.txt', 'h.txt'); Invoke-TestGit $c @('commit', '-q', '-m', 'rename f to h'); Invoke-TestGit $c @('push', '-q', 'origin', 'main')
+            Invoke-TestGit $r.Wt @('fetch', '-q', 'origin')
+            # what a default diff says: the destination is hidden inside an R entry, so it is NOT in the A list
+            ((& git -C $r.Wt diff --name-only --diff-filter=A HEAD origin/main) -join ',') | Should -Not -Match 'h\.txt'
+            [IO.File]::WriteAllText((Join-Path $r.Wt 'f.txt'), "a`r`nb`r`n")
+            [IO.File]::WriteAllText((Join-Path $r.Wt 'h.txt'), 'my own notes')
+            $before = (& git -C $r.Wt rev-parse HEAD).Trim()
+            New-Plan @{}
+            { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Throw '*untracked or ignored file(s) a forced checkout would overwrite (*h.txt*'
+            [IO.File]::ReadAllText((Join-Path $r.Wt 'h.txt')) | Should -Be 'my own notes'
             (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be $before
         } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }

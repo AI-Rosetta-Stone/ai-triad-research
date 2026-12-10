@@ -58,9 +58,13 @@ function Resolve-EntityExtractionSeiPath {
 # to link-not-mint).
 
 function ConvertTo-EntityMatchKey {
-    # Lowercase + trim + collapse whitespace.
+    # Lowercase + trim + collapse whitespace + (t/1718, TL ruling t/1718#14) punctuation-insensitive: an abbreviation period (a '.' before a space or the end), commas, quotes and
+    # brackets are dropped, and hyphens, dashes, underscores and slashes become spaces, so 'Thaler v. Vidal' = 'Thaler v Vidal' and 'Kimi-K2' = 'Kimi K2'. A '.' between digits stays
+    # ('Claude Opus 4.5' is not 'Claude Opus 45'), and meaningful symbols stay ('C++', 'C#', 'AT&T'), so distinct names do not collapse.
     param($Text)
-    (([string]$Text).Trim().ToLowerInvariant() -replace '\s+', ' ')
+    $t = ([string]$Text).Trim().ToLowerInvariant()
+    $t = $t -replace '\.(?=\s|$)', '' -replace "[,;:!?'`"‘’“”()\[\]]", '' -replace '[-‐-―_/]', ' '
+    ($t -replace '\s+', ' ').Trim()
 }
 
 function Add-EntityMatch {
@@ -388,6 +392,20 @@ function Get-EntityProposalShapeError {
     $conf = 0.0
     try { $conf = [double]$Proposal.confidence } catch { return 'confidence not numeric' }
     if ($conf -lt 0.0 -or $conf -gt 1.0) { return "confidence $conf out of [0,1]" }
+    # t/1718 (TL go t/1718#9): the name or one alias must OCCUR in the proposal's own quote, else the model constructed a label (the pilot's 'Hoover Institution DeepSeek researcher
+    # analysis', 'NATO Science and Technology Office AI research team'). Compared NFC, case-insensitive, whitespace collapsed; no stemming or fuzziness, so a legitimate long form
+    # that the quote only abbreviates is rejected too (a known cost: 2 of the pilot's 67 were such; the WARN gives the count). Inline on purpose: this runs inside -Parallel runspaces.
+    $quote = if ($Proposal.PSObject.Properties['quote'] -and $Proposal.quote) { ([string]$Proposal.quote).Normalize([System.Text.NormalizationForm]::FormC).ToLowerInvariant() -replace '\s+', ' ' } else { '' }
+    $labels = @($name) + @(if ($Proposal.PSObject.Properties['aliases'] -and $Proposal.aliases) { @($Proposal.aliases | ForEach-Object { [string]$_ }) })
+    $found = $false
+    foreach ($l in $labels) {
+        $k = ($l.Normalize([System.Text.NormalizationForm]::FormC).ToLowerInvariant() -replace '\s+', ' ').Trim()
+        if ($k -and $quote.Contains($k)) { $found = $true; break }
+    }
+    if (-not $found) { return 'name and aliases do not occur in the quote' }
+    # t/1718 (TL ruling t/1718#14): a person proposal whose name is a single token is a bare surname lifted from a citation ('Favaro and Clark (2026)'), not a nameable person
+    # (CL's step A check: 16 of 216 mints, 4 of the 5 wrong ones in the sample). A hyphenated surname ('Hadfield-Menell') is one token. Two or more tokens pass.
+    if ($etype -eq 'person' -and @($name.Trim() -split '\s+' | Where-Object { $_ }).Count -lt 2) { return 'single-token person name' }
     return $null
 }
 

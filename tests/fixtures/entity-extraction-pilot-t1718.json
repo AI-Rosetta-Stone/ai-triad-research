@@ -1,0 +1,610 @@
+{
+ "_doc": "t/1718: the 67 entities the 20-node entity-extraction pilot minted (data main 563745f3, claude-sonnet-4-6), with CL precision labels (t/1718#7): cl_precise=false for the 7 wrong mints. Used to test the name-in-quote validator.",
+ "mints": [
+  {
+   "id": "ent-529",
+   "name": "Codex",
+   "entity_type": "artifact",
+   "aliases": [
+    "OpenAI Codex"
+   ],
+   "quote": "Codex generated 64 percent of combined Codex and ChatGPT output tokens among OpenAI enterprise customers.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-530",
+   "name": "Common Canvas",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "A research team from Cornell University trained a generative image model named Common Canvas on approximately 70 million Creative-Commons-licensed images",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-531",
+   "name": "Stable Diffusion 2",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "achieved performance comparable to Stability AI's Stable Diffusion 2 despite utilizing a dataset less than 3% the size",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-532",
+   "name": "Claude Sonnet 4.5",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Claude Sonnet 4.5 emotion vectors activate most strongly on passages clearly linked to the corresponding emotion.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-533",
+   "name": "Claude-Opus-4.6",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Equipping agents with the EVOLVE procedural skill bank raises average generation quality across Claude-Opus-4.6, Claude-Sonnet-4, and Qwen3.6-27B",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-534",
+   "name": "Claude-Sonnet-4",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Equipping agents with the EVOLVE procedural skill bank raises average generation quality across Claude-Opus-4.6, Claude-Sonnet-4, and Qwen3.6-27B",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-535",
+   "name": "Qwen3.6-27B",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Equipping agents with the EVOLVE procedural skill bank raises average generation quality across Claude-Opus-4.6, Claude-Sonnet-4, and Qwen3.6-27B",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-536",
+   "name": "EVOLVE",
+   "entity_type": "artifact",
+   "aliases": [
+    "EVOLVE procedural skill bank"
+   ],
+   "quote": "Equipping agents with the EVOLVE procedural skill bank raises average generation quality",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-537",
+   "name": "Evo 1",
+   "entity_type": "artifact",
+   "aliases": [
+    "Evo 1 7B 131K"
+   ],
+   "quote": "Researchers leveraged genome language models Evo 1 and Evo 2 to generate complete bacteriophage genomes",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-538",
+   "name": "ΦX174",
+   "entity_type": "artifact",
+   "aliases": [
+    "phage ΦX174",
+    "X174",
+    "ªX174"
+   ],
+   "quote": "using the natural phage ΦX174 as a design template, chemically synthesizing nearly 300 designs which yielded 16 viable phages",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-539",
+   "name": "Claude Mythos Preview",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Claude Mythos Preview achieved a 52x speedup in experimental research loops by April 2026.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-540",
+   "name": "American Philosophical Association annual AI prizes 2024",
+   "entity_type": "event",
+   "aliases": [],
+   "quote": "The American Philosophical Association announced two new annual $10,000 prizes for scholars working on AI-related questions in 2024.",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-541",
+   "name": "Javier Milei",
+   "entity_type": "person",
+   "aliases": [],
+   "quote": "Argentina's President Javier Milei introduced legislation creating a new legal category called the \"non-human corporation,\" which grants full legal personhood to AI entities without requiring human input or liability.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-542",
+   "name": "Promoting Advanced Artificial Intelligence Innovation and Security",
+   "entity_type": "legislation",
+   "aliases": [],
+   "quote": "In early June 2026, the White House issued an executive order titled 'Promoting Advanced Artificial Intelligence Innovation and Security' that establishes a framework for voluntary collaboration between the federal government and AI developers without creating a mandatory licensing regime.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-543",
+   "name": "Salomon v Salomon & Co Ltd",
+   "entity_type": "event",
+   "aliases": [
+    "Salomon v Salomon"
+   ],
+   "quote": "English law established that a corporation is a legal person distinct from its members in the 1897 case Salomon v Salomon & Co Ltd.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-544",
+   "name": "Gemini 3",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "More than 90 percent of notable AI models released in 2025 came from industry, including GPT-5, Gemini 3, Claude Opus 4.5, Grok 4, Llama 4, DeepSeek-V3.2, and Kimi K2.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-545",
+   "name": "Claude Opus 4.5",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "More than 90 percent of notable AI models released in 2025 came from industry, including GPT-5, Gemini 3, Claude Opus 4.5, Grok 4, Llama 4, DeepSeek-V3.2, and Kimi K2.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-546",
+   "name": "Grok 4",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "More than 90 percent of notable AI models released in 2025 came from industry, including GPT-5, Gemini 3, Claude Opus 4.5, Grok 4, Llama 4, DeepSeek-V3.2, and Kimi K2.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-547",
+   "name": "Llama 4",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "More than 90 percent of notable AI models released in 2025 came from industry, including GPT-5, Gemini 3, Claude Opus 4.5, Grok 4, Llama 4, DeepSeek-V3.2, and Kimi K2.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-548",
+   "name": "DeepSeek-V3.2",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "More than 90 percent of notable AI models released in 2025 came from industry, including GPT-5, Gemini 3, Claude Opus 4.5, Grok 4, Llama 4, DeepSeek-V3.2, and Kimi K2.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-549",
+   "name": "Kimi K2",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "More than 90 percent of notable AI models released in 2025 came from industry, including GPT-5, Gemini 3, Claude Opus 4.5, Grok 4, Llama 4, DeepSeek-V3.2, and Kimi K2.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-550",
+   "name": "Hoover Institution DeepSeek researcher analysis",
+   "entity_type": "event",
+   "aliases": [],
+   "quote": "A Hoover Institution analysis of 356 researchers on DeepSeek foundational papers found that 53.5 percent spent their entire recorded careers at Chinese institutions, and over 70 percent of those who spent time abroad returned to China.",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-551",
+   "name": "Francis Beaufort",
+   "entity_type": "person",
+   "aliases": [
+    "Sir Francis Beaufort"
+   ],
+   "quote": "The Royal Navy served a leading role in the establishment and use of weather forecasting, including the luminaries Sir Francis Beaufort and Vice Admiral Robert FitzRoy.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-552",
+   "name": "Robert FitzRoy",
+   "entity_type": "person",
+   "aliases": [
+    "Vice Admiral Robert FitzRoy"
+   ],
+   "quote": "The Royal Navy served a leading role in the establishment and use of weather forecasting, including the luminaries Sir Francis Beaufort and Vice Admiral Robert FitzRoy.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-553",
+   "name": "Genie 3",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Foundational world models like Genie 3 can generate diverse, interactive environments from simple prompts.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-554",
+   "name": "code-davinci-001",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Foundation models such as code-davinci-001 and code-davinci-002 are capable of generating C code snippets corresponding to complex Linux kernel functions and network driver routines.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-555",
+   "name": "code-davinci-002",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Foundation models such as code-davinci-001 and code-davinci-002 are capable of generating C code snippets corresponding to complex Linux kernel functions and network driver routines.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-556",
+   "name": "Bitcoin block 941168",
+   "entity_type": "event",
+   "aliases": [],
+   "quote": "The canonical CTS v1.0 alignment schema is anchored to Bitcoin block 941168, dated 2026-03-18.",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-557",
+   "name": "CTS v1.0",
+   "entity_type": "artifact",
+   "aliases": [
+    "canonical CTS v1.0 alignment schema"
+   ],
+   "quote": "The canonical CTS v1.0 alignment schema is anchored to Bitcoin block 941168, dated 2026-03-18.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-558",
+   "name": "Project Maven",
+   "entity_type": "institution",
+   "aliases": [
+    "Algorithmic Warfare Cross-Functional Team"
+   ],
+   "quote": "The U.S. Department of Defense established the Algorithmic Warfare Cross-Functional Team (Project Maven) in 2017.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-559",
+   "name": "Joint Artificial Intelligence Center",
+   "entity_type": "institution",
+   "aliases": [
+    "JAIC"
+   ],
+   "quote": "The U.S. Department of Defense established the Joint Artificial Intelligence Center (JAIC) in 2018.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-560",
+   "name": "DARPA In the Moment program",
+   "entity_type": "artifact",
+   "aliases": [
+    "In the Moment"
+   ],
+   "quote": "DARPA's 'In the Moment' program aims to help human decision-makers in medical triage emergencies.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-561",
+   "name": "U.S. Department of Defense AI Strategy 2018",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "The U.S. Department of Defense published its first-ever AI strategy in 2018.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-562",
+   "name": "Data, Analytics, and Artificial Intelligence Adoption Strategy",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "The U.S. Department of Defense released an updated Data, Analytics, and Artificial Intelligence Adoption Strategy in November 2023.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-563",
+   "name": "NATO Science and Technology Office AI research team",
+   "entity_type": "institution",
+   "aliases": [],
+   "quote": "The NATO Science and Technology Office has initiated a research team to 'investigate how reinforcement learning could be used to support decision-making.'",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-564",
+   "name": "Claude Opus 4.7",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Claude Opus 4.7 was about 20 times faster than the fastest human team at robotics tasks.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-565",
+   "name": "William Alsup",
+   "entity_type": "person",
+   "aliases": [
+    "U.S. Senior District Judge William Alsup",
+    "U.S. District Judge William Alsup"
+   ],
+   "quote": "In his June ruling, U.S. Senior District Judge William Alsup found that Anthropic's use of books to train its AI model was a fair use and exceedingly transformative",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-566",
+   "name": "Robert Brauneis",
+   "entity_type": "person",
+   "aliases": [],
+   "quote": "Legal scholars and industry commenters including Robert Brauneis argue that generative model training transcends human limitations underlying exclusive copyright rights",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-567",
+   "name": "Greg Rutkowski",
+   "entity_type": "person",
+   "aliases": [],
+   "quote": "artist Greg Rutkowski referenced 1.2 million times, demonstrating frequent user intent to generate images in specific artist styles",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-568",
+   "name": "Llama 3",
+   "entity_type": "artifact",
+   "aliases": [
+    "Meta's Llama 3"
+   ],
+   "quote": "Hugging Face download metrics indicate that one version of Meta's Llama 3 open-source model weights has been downloaded over 6 million times",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-569",
+   "name": "Library Genesis",
+   "entity_type": "institution",
+   "aliases": [
+    "LibGen"
+   ],
+   "quote": "ruling that using millions of pirated books from sites like Library Genesis was not... its use of millions of books from pirated shadow libraries like LibGen and PiLiMi did not",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-570",
+   "name": "PiLiMi",
+   "entity_type": "institution",
+   "aliases": [],
+   "quote": "its use of millions of books from pirated shadow libraries like LibGen and PiLiMi did not",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-571",
+   "name": "Google LLC v. Oracle America Inc.",
+   "entity_type": "event",
+   "aliases": [
+    "Google LLC v. Oracle Am., Inc."
+   ],
+   "quote": "Supreme Court jurisprudence, including Google LLC v. Oracle Am., Inc., Andy Warhol Foundation v. Goldsmith, and Campbell v. Acuff-Rose Music, Inc.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-572",
+   "name": "Andy Warhol Foundation for the Visual Arts Inc. v. Goldsmith",
+   "entity_type": "event",
+   "aliases": [
+    "Andy Warhol Foundation v. Goldsmith"
+   ],
+   "quote": "The United States Supreme Court ruled in Andy Warhol Foundation for the Visual Arts, Inc. v. Goldsmith that Andy Warhol's 'Orange Prince' silk screen series did not qualify for a fair use defense",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-573",
+   "name": "Campbell v. Acuff-Rose Music Inc.",
+   "entity_type": "event",
+   "aliases": [
+    "Campbell v. Acuff-Rose Music, Inc."
+   ],
+   "quote": "Supreme Court jurisprudence, including Google LLC v. Oracle Am., Inc., Andy Warhol Foundation v. Goldsmith, and Campbell v. Acuff-Rose Music, Inc.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-574",
+   "name": "Kadrey v. Meta Platforms Inc.",
+   "entity_type": "event",
+   "aliases": [],
+   "quote": "Meta's motion for partial summary judgment in Kadrey v. Meta Platforms Inc. argues that because any given work is a tiny fraction of total training data",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-575",
+   "name": "Field v. Google Inc.",
+   "entity_type": "event",
+   "aliases": [
+    "Field v. Google, Inc. (D. Nev. 2006)"
+   ],
+   "quote": "In Field v. Google, Inc. (D. Nev. 2006), a district court held that Google caching web content that did not disallow scraping via robots.txt established an implied license",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-576",
+   "name": "Japan Copyright Act Article 30-4",
+   "entity_type": "legislation",
+   "aliases": [
+    "Japan's 2018 Copyright Act amendment (Article 30-4)"
+   ],
+   "quote": "Japan's 2018 Copyright Act amendment (Article 30-4) introduced a broad exception for non-expressive use of copyrighted works, allowing for machine learning and statistical analysis without copyright infringement",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-577",
+   "name": "Orange Prince",
+   "entity_type": "artifact",
+   "aliases": [
+    "Orange Prince silk screen series"
+   ],
+   "quote": "Andy Warhol's 'Orange Prince' silk screen series did not qualify for a fair use defense",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-578",
+   "name": "Gemma 2 2B Instruct",
+   "entity_type": "artifact",
+   "aliases": [
+    "Gemma 2 2B"
+   ],
+   "quote": "the sole exception being Gemma 2 2B Instruct.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-579",
+   "name": "Suno",
+   "entity_type": "artifact",
+   "aliases": [
+    "Suno AI"
+   ],
+   "quote": "AI music generator Suno achieved a valuation of $2.45 billion following a funding round announced in November 2025",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-580",
+   "name": "Semafor World Economy Summit",
+   "entity_type": "event",
+   "aliases": [
+    "Semafor World Economy summit"
+   ],
+   "quote": "Anthropic co-founder Jack Clark stated at the Semafor World Economy summit in April 2026",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-581",
+   "name": "Jack Clark",
+   "entity_type": "person",
+   "aliases": [],
+   "quote": "Anthropic co-founder Jack Clark stated at the Semafor World Economy summit in April 2026 that Anthropic's newest model with powerful hacking capabilities is not a special model and that within a year and a half, open-source models from China will possess equivalent capabilities.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-582",
+   "name": "People v. Superior Court (Chubbs)",
+   "entity_type": "event",
+   "aliases": [
+    "Chubbs case"
+   ],
+   "quote": "In People v. Superior Court (Chubbs), the California Court of Appeals denied a criminal defendant's motion to compel discovery of the source code for the proprietary probabilistic DNA analysis system TrueAllele",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-583",
+   "name": "TrueAllele",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "the source code for the proprietary probabilistic DNA analysis system TrueAllele",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-584",
+   "name": "Restatement (Third) of Torts",
+   "entity_type": "legislation",
+   "aliases": [
+    "Restatement Third of Torts"
+   ],
+   "quote": "The Restatement (Third) of Torts adopts the risk-utility test and reasonable alternative design requirement as the dominant approach among state courts for adjudicating design defect claims.",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-585",
+   "name": "Walters v. OpenAI, L.L.C.",
+   "entity_type": "event",
+   "aliases": [
+    "Walters v. OpenAI"
+   ],
+   "quote": "In Walters v. OpenAI, L.L.C., a Georgia court granted summary judgment to OpenAI on a defamation claim, finding that ChatGPT's disclaimers meant no reasonable person would understand its output as communicating actual facts.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-586",
+   "name": "Houston Federation of Teachers v. Houston Independent School District",
+   "entity_type": "event",
+   "aliases": [
+    "Houston Federation of Teachers v. HISD"
+   ],
+   "quote": "In the Houston Federation of Teachers v. Houston Independent School District litigation, the school district licensed the proprietary value-added model EVAAS from SAS Institute to make high-stakes personnel decisions.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-587",
+   "name": "EVAAS",
+   "entity_type": "artifact",
+   "aliases": [
+    "Education Value-Added Assessment System"
+   ],
+   "quote": "the school district licensed the proprietary value-added model EVAAS from SAS Institute to make high-stakes personnel decisions. The source code was treated as a trade secret and withheld from both teachers and the school district, and even an independent expert operating under a protective order could not replicate the scoring outputs.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-588",
+   "name": "Stanford melanoma diagnosis algorithm",
+   "entity_type": "artifact",
+   "aliases": [
+    "Stanford skin cancer diagnosis algorithm"
+   ],
+   "quote": "Stanford researchers developed a skin cancer diagnosis algorithm that performs as well as or better than expert dermatologists. The Stanford melanoma diagnosis algorithm has an accuracy rate of less than 75%.",
+   "cl_precise": false
+  },
+  {
+   "id": "ent-589",
+   "name": "gpt-oss-20b",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "An analysis of activation states across four models including gpt-oss-20b, gpt-oss-120b, Nemotron-3, and Qwen3-30B-A3B showed that when user-style text was re-wrapped with tool tags, its Userness remained between 75% and 88% while Toolness never exceeded 20%.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-590",
+   "name": "gpt-oss-120b",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "An analysis of activation states across four models including gpt-oss-20b, gpt-oss-120b, Nemotron-3, and Qwen3-30B-A3B showed that when user-style text was re-wrapped with tool tags, its Userness remained between 75% and 88% while Toolness never exceeded 20%.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-591",
+   "name": "Nemotron-3",
+   "entity_type": "artifact",
+   "aliases": [
+    "Nemotron-3-Nano"
+   ],
+   "quote": "Across four high-performance open-weight models (gpt-oss-20b, gpt-oss-120b, Nemotron-3-Nano, and Qwen3-30B-A3B-Thinking), injecting user-style or assistant-style text into tool-tagged data containers fails to lower Userness to zero.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-592",
+   "name": "Qwen3-30B-A3B",
+   "entity_type": "artifact",
+   "aliases": [
+    "Qwen3-30B-A3B-Thinking"
+   ],
+   "quote": "Across four high-performance open-weight models (gpt-oss-20b, gpt-oss-120b, Nemotron-3-Nano, and Qwen3-30B-A3B-Thinking), injecting user-style or assistant-style text into tool-tagged data containers fails to lower Userness to zero.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-593",
+   "name": "Fool's Gold defense",
+   "entity_type": "artifact",
+   "aliases": [
+    "Fool's Gold"
+   ],
+   "quote": "An evaluation of the Fool's Gold defense across seven models from five families showed that the approach successfully converts refusal-removal attacks into confident decoys, yielding 0.508 to 0.899 of never-trained draws under the recipe of record.",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-594",
+   "name": "Fin",
+   "entity_type": "artifact",
+   "aliases": [
+    "Intercom Fin"
+   ],
+   "quote": "Fin (formerly Intercom) increased their R&D output by 3x in 9 months",
+   "cl_precise": true
+  },
+  {
+   "id": "ent-595",
+   "name": "Cursor",
+   "entity_type": "artifact",
+   "aliases": [],
+   "quote": "Cursor adoption leads to a 3-5x increase in lines added in the first adoption month",
+   "cl_precise": true
+  }
+ ]
+}

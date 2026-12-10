@@ -459,6 +459,20 @@
       "glossary"
     ]
   },
+  "claims.relation": {
+    "description": "Claim-extraction spec r5 step 7 relation judge (t/1272): one taxonomy node and up to 20 numbered claims with evidence, returns the claims that are not unrelated. The SAME model as the step-6 faithfulness judge (TL t/1272#8), a different family from the extractor (checked in lib/debate/claimMapping/family.ts). The prompt is the frozen spec text in lib/debate/claimMapping/relation.ts and is passed as the system message. maxTokens includes the model's thinking tokens (t/1474: 8192 cut replies off).",
+    "model": "gemini-3.1-pro-preview",
+    "temperature": 0,
+    "maxTokens": 32768,
+    "timeoutMs": 300000,
+    "jsonMode": true,
+    "systemMessageTemplate": "{{system}}",
+    "messageTemplate": "{{user}}",
+    "tags": [
+      "claims",
+      "relation"
+    ]
+  },
   "enrichment.edge-discovery.classify": {
     "description": "Classify edge relationships between batches of high-similarity taxonomy node pairs. Emits SUPPORTS/CONTRADICTS/etc per pair with confidence + rationale (t/1261)",
     "model": "gemini-3.6-flash",
