@@ -20,13 +20,13 @@ vi.mock('../featureFlags.js', () => ({ isAnonDebatesEnabled: () => true }));
 vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'gemini-2.5-flash' }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
-import { warnModelSubstitution } from '../ai/modelSubstitution.js';
+import { warnModelSubstitution, resetModelSubstitutionForTest, MODEL_ID_LOG_MAX, PIN_WARN_INTERVAL_MS } from '../ai/modelSubstitution.js';
 import { resolveGenerationContext } from '../routes/generationContext.js';
 
 const req = (): http.IncomingMessage => ({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }) as unknown as http.IncomingMessage;
 const subst = () => h.warn.mock.calls.filter((c) => (c[0] as { event?: string }).event === 'model-substituted');
 
-beforeEach(() => { h.warn.mockReset(); h.tier = FREE; });
+beforeEach(() => { h.warn.mockReset(); h.tier = FREE; resetModelSubstitutionForTest(); });
 
 describe('warnModelSubstitution', () => {
   it('logs one WARN with the requested id, the served id, the reason and the tier', () => {
@@ -62,5 +62,35 @@ describe('resolveGenerationContext: the free tier pin (t/1769)', () => {
     h.tier = PLATFORM;
     expect(resolveGenerationContext(req(), 'gemini-4-hydrogen').effectiveModel).toBe('gemini-4-hydrogen');
     expect(subst()).toHaveLength(0);
+  });
+});
+
+describe('hostile and repeated requests (Second Opinion p/252#225)', () => {
+  it('a 10 000-character requested model is logged capped, never in full', () => {
+    const huge = 'x'.repeat(10_000);
+    expect(warnModelSubstitution(huge, 'gemini-3.5-flash-lite', 'served-model-differs', 'free')).toBe(true);
+    const [fields, message] = subst()[0] as [Record<string, string>, string];
+    expect(fields.requested_model).toHaveLength(MODEL_ID_LOG_MAX);
+    expect(message.length).toBeLessThan(400);
+  });
+  it('only a non-empty string is logged: an object, number, array or empty string as the requested model is ignored', () => {
+    for (const bad of [{ a: 1 }, 7, ['m'], '', null]) expect(warnModelSubstitution(bad, 'gemini-3.5-flash-lite', 'served-model-differs', 'free')).toBe(false);
+    expect(subst()).toHaveLength(0);
+  });
+  it('the free-tier pin WARNs once per requested/served pair per hour, then again after the interval; another pair logs at once', () => {
+    expect(warnModelSubstitution('m-a', 'pin', 'free-tier-pinned-model', 'free', 1000)).toBe(true);
+    expect(warnModelSubstitution('m-a', 'pin', 'free-tier-pinned-model', 'free', 1000 + PIN_WARN_INTERVAL_MS - 1)).toBe(false);
+    expect(warnModelSubstitution('m-b', 'pin', 'free-tier-pinned-model', 'free', 2000)).toBe(true);
+    expect(warnModelSubstitution('m-a', 'pin', 'free-tier-pinned-model', 'free', 1000 + PIN_WARN_INTERVAL_MS)).toBe(true);
+    expect(subst()).toHaveLength(3);
+  });
+  it('a served-model difference is never rate-limited', () => {
+    for (let i = 0; i < 3; i++) expect(warnModelSubstitution('m', 'other', 'served-model-differs', 'byok', 1000)).toBe(true);
+    expect(subst()).toHaveLength(3);
+  });
+  it('the pin table is bounded: a flood of distinct hostile model names does not grow it without limit and the newest pairs still log', () => {
+    for (let i = 0; i < 500; i++) warnModelSubstitution(`junk-${i}`, 'pin', 'free-tier-pinned-model', 'free', 1000);
+    expect(warnModelSubstitution('junk-499', 'pin', 'free-tier-pinned-model', 'free', 1001)).toBe(false); // still remembered
+    expect(warnModelSubstitution('junk-0', 'pin', 'free-tier-pinned-model', 'free', 1001)).toBe(true); // evicted long ago
   });
 });
