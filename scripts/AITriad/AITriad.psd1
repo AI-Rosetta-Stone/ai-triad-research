@@ -142,6 +142,7 @@
         'Invoke-ClaimPilotRun'
         'Invoke-ConceptProposalRun'
         'Publish-ClaimRunStore'
+        'Test-ClaimSnapshotTrace'
         'Export-ClaimJudgeItems'
         'Import-ClaimJudgeVerdicts'
         'Compare-EmbeddingModel'
