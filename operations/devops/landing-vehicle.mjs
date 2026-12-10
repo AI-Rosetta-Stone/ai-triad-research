@@ -38,7 +38,7 @@ export const CUTOVER_ISO = '2026-11-25T20:00:00Z';
 export const GRANDFATHER_UNTIL_ISO = '2026-11-27T20:00:00Z'; // CUTOVER + 48 h (TL p/9#628)
 export const ALLOW_REASONS = Object.freeze(['dependabot', 'train', 'feature', 'incident', 'incident_exempt', 'automated', 'grandfathered']);
 /** Refusals that mean "land it on the right vehicle": the sweeps log them as skips, never as failures. */
-export const ROUTE_REASONS = Object.freeze(['not_a_vehicle', 'feature_too_small', 'incident_not_open']);
+export const ROUTE_REASONS = Object.freeze(['not_a_vehicle', 'feature_too_small', 'incident_not_open', 'second_train_in_window']);
 export const REFUSAL_REASONS = Object.freeze([...ROUTE_REASONS, 'vehicle_read_failed', 'budget_exempt_invalid', 'budget_exempt_not_incident']);
 
 const TRAIN_LIST = `${TRAIN_AREAS.map((a) => `train/${a}-YYYYMMDD`).join(', ')}, or docs/weekly-YYYY-WW`;
@@ -153,10 +153,13 @@ export function vehicleRefusalMessage({ repo, prNumber, verdict: v }) {
     incident_not_open: `${v.detail}.`,
     vehicle_read_failed: `could not read what the vehicle check needs (${v.detail ?? 'unknown error'}). An unreadable fact is a refusal, not a pass.`,
     budget_exempt_invalid: `the named budget-exempt review does not release #${prNumber}: ${v.detail ?? 'unknown'}.`,
+    second_train_in_window: `${v.detail}`,
     budget_exempt_not_incident: `--budget-exempt-review is accepted only for an incident PR (incident/t<N>-<slug>); #${prNumber}'s head branch is "${v.branch ?? '?'}".`,
   }[v.reason] ?? `unexpected vehicle verdict ${JSON.stringify(v.reason)}.`;
   const steps = v.reason === 'vehicle_read_failed'
     ? 'check `gh auth status`, the API rate limit and the local Interweave daemon, then rerun.'
+    : v.reason === 'second_train_in_window'
+    ? 'edit the PR body (it does not move the head) to add the Urgency line, or let this train wait for the next close (06:00Z / 18:00Z), then rerun.'
     : `land the change on your area's train (${TRAIN_LIST}; owners in t/567), which closes at 06:00Z and 18:00Z. ` +
       `A feature PR (feat/t<N>-<slug>) is for a change spanning ${FEATURE_MIN_TICKETS}+ tickets or ${FEATURE_MIN_OWNERS}+ owners, listed in the body's ticket table. ` +
       'An incident PR (incident/t<N>-<slug>) needs an open ticket titled INCIDENT.';
@@ -167,10 +170,10 @@ export function vehicleRefusalMessage({ repo, prNumber, verdict: v }) {
     `  Next steps: ${steps}`;
 }
 
-// ── t/1086: one landing per area train per close (WARN only) ────────────────────────────────────────────────────────────────
+// ── t/1086, t/1842: one landing per area train per close (refused without an Urgency line) ────────────────────────────────────────────────────────────────
 // The two closes are 01:00 and 13:00 US Eastern (06:00Z/18:00Z in winter, 05:00Z/17:00Z in summer), so the window is computed with the
 // zone's own rules (Intl), never a fixed UTC-5. A second `train/<area>-*` PR for an area that already merged one in the current close window
-// gets a WARN naming both PRs and the window. No refusal path; a read failure only warns.
+// is refused unless its body has an Urgency line (t/1842; a WARN only before). A read failure only warns.
 export const CLOSE_TZ = 'America/New_York';
 export const CLOSE_HOURS = Object.freeze([1, 13]);
 
@@ -212,19 +215,31 @@ export function trainArea(branch) {
   return m ? m[1] : null;
 }
 
+/** PURE. The urgency line of a PR body ("Urgency: <reason>"). The reason must cite a ticket (t/N: an open INCIDENT or a run-blocking one) or a TL go (p/N#M). The reason, or null. */
+export function urgencyReason(body) {
+  const m = /^[ \t]*Urgency:[ \t]*(\S.*)$/im.exec(String(body ?? ''));
+  const line = m ? m[1].trim() : '';
+  return /\bt\/\d+\b|\bp\/\d+#\d+\b/.test(line) ? line : null;
+}
+
 /**
- * PURE. The WARN text, or null. `merged`: gh's [{ number, headRefName, mergedAt }]. Exempt: a security train carrying a `Security-fix:` line,
- * and whatever the caller marks exempt (an incident or budget-exempt release). Counts only PRs merged inside the window.
+ * PURE. The second-train-in-the-window verdict (t/1842, TL p/9#1560; warn-only under t/1086): { text, refuse, urgency }, or null when this is not a second train.
+ * Exempt: a security train carrying a Security-fix: line, and whatever the caller marks exempt (an incident or budget-exempt release). Counts only PRs merged
+ * inside the window. A second train is REFUSED unless the body has an "Urgency: <reason citing t/N or p/N#M>" line; with one it is allowed and `text` is the logged notice.
+ * `merged`: gh's [{ number, headRefName, mergedAt }].
  */
-export function trainWindowWarning({ repo, prNumber, branch, body = '', merged, window: w, exempt = false }) {
+export function trainWindowCheck({ repo, prNumber, branch, body = '', merged, window: w, exempt = false }) {
   const area = trainArea(branch);
   if (!area || exempt) return null;
   if (area === 'security' && /^\s*Security-fix:/im.test(String(body))) return null;
   const earlier = (merged ?? []).filter((m) => m.number !== prNumber && trainArea(m.headRefName) === area && Date.parse(m.mergedAt) >= w.startMs && Date.parse(m.mergedAt) < w.endMs);
   if (!earlier.length) return null;
   const names = earlier.map((m) => `#${m.number} (${m.headRefName}, merged ${m.mergedAt})`).join(', ');
-  return `WARN: enqueue-pr: #${prNumber} on ${repo} (${branch}) is another ${area} train landing in the same close window (${w.label}; ${w.startIso} to ${w.endIso}): ${names} already merged in it. `
-    + 'One landing per area train per close (t/1086, t/567). Warn only: nothing is refused.';
+  const urgency = urgencyReason(body);
+  const what = `#${prNumber} on ${repo} (${branch}) is another ${area} train landing in the same close window (${w.label}; ${w.startIso} to ${w.endIso}): ${names} already merged in it. One landing per area train per close (t/1086, t/567).`;
+  return urgency
+    ? { refuse: false, urgency, text: `WARN: enqueue-pr: ${what} Allowed on the body's urgency reason: ${urgency}` }
+    : { refuse: true, urgency: null, text: `${what} Add a body line "Urgency: <reason>" citing an open INCIDENT, a run-blocking ticket (t/N) or a TL go (p/N#M), or hold the change for the next close. A feature or incident PR is exempt.` };
 }
 
 /** Reads the recently merged PRs (the newest 100). Throws on any failure. */
@@ -275,14 +290,15 @@ export async function checkLandingVehicle(repo, prNumber, { gh: ghFn, exemptRevi
     }
   }
   const verdict = vehicleVerdict({ pr, nowIso, ticket, ticketError, exempt });
-  // t/1086: warn-only second-train-in-the-window notice. It never changes the verdict; a read failure only warns.
+  // t/1086, t/1842: a second same-area train in the window is refused unless the body has an Urgency line; a read failure only warns (this one check stays fail-open).
   let windowCalls = 0;
   if (verdict.allow && verdict.reason === 'train' && trainArea(pr.headRefName) && !isDependabotAuthor(pr.author)) {
     try {
       windowCalls = 1;
       const merged = readMergedTrains(repo, ghFn ?? ghDefault);
-      const text = trainWindowWarning({ repo, prNumber, branch: pr.headRefName, body: pr.body, merged, window: closeWindow(now), exempt: Boolean(exempt?.valid) });
-      if (text) warn(text);
+      const second = trainWindowCheck({ repo, prNumber, branch: pr.headRefName, body: pr.body, merged, window: closeWindow(now), exempt: Boolean(exempt?.valid) });
+      if (second?.refuse) return { allow: false, reason: 'second_train_in_window', detail: second.text, pr, calls: (exempt ? 2 : 1) + windowCalls };
+      if (second) warn(second.text);
     } catch (err) {
       warn(`WARN: enqueue-pr could not read the merged train PRs for the one-landing-per-close check (${firstLine(err)}); not checked, nothing refused (t/1086).`);
     }
