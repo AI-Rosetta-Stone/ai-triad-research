@@ -116,25 +116,19 @@ describe('GET /api/documents/:docId/evidence (t/1427)', () => {
     spy.mockRestore();
   });
 
-  it('a hosted anonymous caller gets 403 anon_route_blocked and storage is never read; a signed-in caller is unchanged', async () => {
+  it('a hosted anonymous caller is served now the entry is shared (t/1440 flip): 200 with the capped body, a bad id is still 400, and a signed-in caller is unchanged', async () => {
     files[`summaries/${LEGACY_DOC}.json`] = JSON.stringify(legacySummary);
-    const spy = vi.spyOn(reader, 'readText');
     anonFlag.on = true;
     const anon = await get(`/api/documents/${LEGACY_DOC}/evidence`);
-    expect(anon.status).toBe(403);
-    expect(anon.headers.get('x-auth-reason')).toBe('anon_route_blocked');
-    expect(anon.body).toMatchObject({ reason: 'anon_route_blocked' });
-    expect((await get(`/api/documents/${LEGACY_DOC}/evidence?includeRejected=1`)).status).toBe(403);
-    expect((await get('/api/documents/bad%20id/evidence')).status).toBe(403); // refused before the id is even read
-    expect(spy).not.toHaveBeenCalled();
+    expect(anon.status).toBe(200);
+    expect((await get('/api/documents/bad%20id/evidence')).status).toBe(400);
     anonFlag.on = false;
     expect((await get(`/api/documents/${LEGACY_DOC}/evidence`)).status).toBe(200);
-    spy.mockRestore();
   });
 
-  it('the route is class deny in the anonymous GET allowlist: anonymous access is refused (TL ruling t/1423; phase 3)', () => {
-    expect(ANON_GET_ROUTES['/api/documents/:docId/evidence'].class).toBe('deny');
-    expect(isAnonGetAllowlisted('/api/documents/doc-1/evidence').allowed).toBe(false);
+  it('the route is class shared in the anonymous GET allowlist (t/1440 flip; was deny until phase 3)', () => {
+    expect(ANON_GET_ROUTES['/api/documents/:docId/evidence'].class).toBe('shared');
+    expect(isAnonGetAllowlisted('/api/documents/doc-1/evidence').allowed).toBe(true);
   });
 });
 

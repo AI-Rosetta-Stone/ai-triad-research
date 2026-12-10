@@ -35,6 +35,7 @@ export interface AnonGetEntry {
 /** Every non-public GET route, by its router pattern. Keep in route-table order of feature, not alphabetical. */
 export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   // ── shared: taxonomy and corpus ──
+  '/api/documents/:docId/evidence': { class: 'shared', why: 'document evidence for anonymous readers: capped and rate-limited in routes/documentEvidence.ts (t/1440, phase 3)' },
   '/api/taxonomy/:pov': { class: 'shared', why: 'core taxonomy (t/574#3 §1)' },
   '/api/taxonomy/synthetic/:pov': { class: 'shared', why: 'synthetic phrases panel' },
   '/api/edges': { class: 'shared', why: 'taxonomy edges' },
@@ -102,7 +103,6 @@ export const ANON_GET_ROUTES: Readonly<Record<string, AnonGetEntry>> = {
   '/api/sync/status': { class: 'status', why: 'fixed anonymous body (t/548)' },
 
   // ── deny: admin ──
-  '/api/documents/:docId/evidence': { class: 'deny', why: 'sign-in only until phase 3 (TL ruling, t/1423); the anonymous branches in routes/documentEvidence.ts are dormant (t/1427)' },
   '/api/community/submit/draft/:draftId': { class: 'deny', why: 'sign-in only: read by the signed-in submitter (t/184)' },
   '/api/admin/allowlist': { class: 'deny', why: 'admin' },
   '/api/admin/calibration/pending': { class: 'deny', why: 'admin' },
