@@ -85,6 +85,35 @@ Describe 'Import-Entity: rejected (t/1776)' -Tag 'unit' {
         $back.PSObject.Properties['rejected_at'] | Should -BeNullOrEmpty
     }
 
+    It 'an update that names no status keeps the stored one: a rejected entity stays rejected with its reason and day (TL #6540 blocker)' {
+        $tmp = Join-Path $TestDrive "rej-keep-$(New-Guid).json"
+        $id = (Import-Entity -Proposal @((script:Prop)) -Path $tmp -SkipEmbedding).Id
+        $null = Import-Entity -Proposal @((script:Prop @{ id = $id; status = 'rejected'; rejected_reason = 'Too generic.'; rejected_at = '2026-12-10' })) -Path $tmp -SkipEmbedding
+        $null = Import-Entity -Proposal @((script:Prop @{ id = $id; description = 'Edited, no status given.' })) -Path $tmp -SkipEmbedding
+        $e = @((script:Stored $tmp).entities)[0]
+        $e.status | Should -Be 'rejected'
+        $e.rejected_reason | Should -Be 'Too generic.'
+        $e.rejected_at | Should -Be '2026-12-10'
+        $e.description | Should -Be 'Edited, no status given.'
+    }
+
+    It 'an update that names no status keeps an approved entity approved, and a new record with no status is still proposed' {
+        $tmp = Join-Path $TestDrive "app-keep-$(New-Guid).json"
+        $id = (Import-Entity -Proposal @((script:Prop @{ status = 'approved' })) -Path $tmp -SkipEmbedding).Id
+        $null = Import-Entity -Proposal @((script:Prop @{ id = $id; description = 'Edited.' })) -Path $tmp -SkipEmbedding
+        @((script:Stored $tmp).entities)[0].status | Should -Be 'approved'
+        $tmp2 = Join-Path $TestDrive "new-default-$(New-Guid).json"
+        $null = Import-Entity -Proposal @((script:Prop)) -Path $tmp2 -SkipEmbedding
+        @((script:Stored $tmp2).entities)[0].status | Should -Be 'proposed'
+    }
+
+    It 'an explicit status on an update still wins (the way a rejected record is un-rejected)' {
+        $tmp = Join-Path $TestDrive "explicit-$(New-Guid).json"
+        $id = (Import-Entity -Proposal @((script:Prop @{ status = 'approved' })) -Path $tmp -SkipEmbedding).Id
+        $null = Import-Entity -Proposal @((script:Prop @{ id = $id; status = 'proposed' })) -Path $tmp -SkipEmbedding
+        @((script:Stored $tmp).entities)[0].status | Should -Be 'proposed'
+    }
+
     It 'rejecting an approved entity drops its vector and fingerprint from the embeddings store' {
         $tmp = Join-Path $TestDrive "rej-vec-$(New-Guid).json"; $emb = Join-Path $TestDrive "rej-vec-emb-$(New-Guid).json"
         $id = (Import-Entity -Proposal @((script:Prop @{ status = 'proposed' })) -Path $tmp -SkipEmbedding).Id
