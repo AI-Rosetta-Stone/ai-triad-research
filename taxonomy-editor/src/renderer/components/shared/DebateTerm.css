@@ -73,11 +73,10 @@
   cursor: pointer;
 }
 .debate-term-btn:hover { background: var(--bg-hover); }
-/* Close (the shared × icon, t/1825) is for phones only: elsewhere Escape and an outside click are enough (Design §3.1). */
-.debate-term-close { margin-left: auto; display: none; }
+/* Close (the shared × icon, t/1825): a PINNED card shows it at every width (t/1864, Design p/409#90); a preview card has none. Escape and an outside click still close. */
+.debate-term-close { margin-left: auto; }
 
 @media (max-width: 700px) {
-  .debate-term-close { display: inline-flex; }
   .debate-term-btn { min-height: 44px; min-width: 44px; }
   /* t/1681: a turn link keeps the 44px height but not a 44px width: the padding opened a gap before the comma and inside a range */
   .debate-term-turn { min-height: 44px; }
