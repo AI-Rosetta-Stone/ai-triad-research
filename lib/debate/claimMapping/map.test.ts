@@ -154,6 +154,20 @@ describe('mapNode', () => {
     expect(m.nodeId).toBe('saf-beliefs-296');
     expect(JSON.stringify(m)).not.toContain('acc-beliefs-001');
   });
+
+  it('with a partial cache only the uncached claims count as judged', async () => {
+    const call = relationCall({ a: 'direct_support', b: 'direct_support', c: 'direct_support' });
+    const cache = createMemoryRelationCache();
+    await mapNode(node, deps([claim('a')], call, { relationCache: cache }));
+    const m = await mapNode(node, deps([claim('a'), claim('b'), claim('c')], call, { relationCache: cache }));
+    expect(m.stats).toMatchObject({ candidates: 3, relationCacheHits: 1, relationClaimsJudged: 2, relationCalls: 1 });
+  });
+
+  it('a claim with two evidence quotes serves both, in order, and leaves the referent context out', async () => {
+    const two = vi.fn(async (c: MappableClaim) => [{ id: 's1', text: 'First quote.' }, { id: 'ref', text: 'Who.', referent: true }, { id: 's2', text: 'Second quote.' }]);
+    const m = await mapNode(node, deps([claim('a')], relationCall({ a: 'direct_support' }), { evidenceFor: two as never }));
+    expect(m.served[0].quotes).toEqual(['First quote.', 'Second quote.']);
+  });
 });
 
 describe('mapNode, step 6 for unjudged claims', () => {
@@ -202,6 +216,40 @@ describe('mapNode, step 6 for unjudged claims', () => {
     expect(m.stats.repairReJudged).toBe(1);
     expect(m.served).toEqual([expect.objectContaining({ claimId: 'b', text: 'Repaired text.' })]);
     expect(m.links[0]).toMatchObject({ relation: 'direct_opposition', faithfulness: 'accepted_after_repair' });
+  });
+
+  it('the relation of the repaired text is cached: a second map of the node calls neither the judge nor the relation model again', async () => {
+    const cs = [claim('b', { status: 'unjudged' })];
+    const rel = vi.fn(async (req: { user: string }) => JSON.stringify({ relations: [{ n: 1, relation: req.user.includes('Repaired text.') ? 'direct_opposition' : 'direct_support', why: 'x' }] }));
+    const jc = vi.fn()
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'strength_changed', reason: 'too strong' }] }))
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }));
+    const repair = vi.fn(async (c: { evidence: unknown[]; windowId: string }) => ({ proposition: 'Repaired text.', evidence: c.evidence, windowId: c.windowId }));
+    const d = deps(cs, rel as never, { judge: judgeDeps(jc as never, repair as never) });
+    const first = await mapNode(node, d);
+    const second = await mapNode(node, d);
+    expect(rel).toHaveBeenCalledTimes(2); // the original once, the repaired text once: nothing on the second map
+    expect(jc).toHaveBeenCalledTimes(2); // the judge's own cache answers the second map
+    expect(repair).toHaveBeenCalledTimes(1);
+    expect(second.served).toEqual(first.served);
+    expect(second.stats.repairReJudged).toBe(0);
+  });
+
+  it('a repair call that failed is not remembered: the next map asks again', async () => {
+    const cs = [claim('b', { status: 'unjudged' })];
+    const rel = vi.fn(async () => JSON.stringify({ relations: [{ n: 1, relation: 'direct_support', why: 'x' }] }));
+    const jc = vi.fn()
+      .mockResolvedValueOnce(JSON.stringify({ verdicts: [{ n: 1, v: 'fail', label: 'strength_changed', reason: 'r' }] }))
+      .mockResolvedValue(JSON.stringify({ verdicts: [{ n: 1, v: 'accept' }] }));
+    const repair = vi.fn()
+      .mockRejectedValueOnce(new Error('503'))
+      .mockImplementation(async (c: { evidence: unknown[]; windowId: string }) => ({ proposition: 'Repaired text.', evidence: c.evidence, windowId: c.windowId }));
+    const d = deps(cs, rel as never, { judge: judgeDeps(jc as never, repair as never) });
+    const first = await mapNode(node, d);
+    expect(first.links[0].faithfulness).toBe('error');
+    const second = await mapNode(node, d);
+    expect(repair).toHaveBeenCalledTimes(2);
+    expect(second.served.map(s => s.text)).toEqual(['Repaired text.']);
   });
 
   it('a repaired claim whose relation comes out indirect or unrelated is not served and, if unrelated, not listed', async () => {
