@@ -14,6 +14,7 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 import { HOVER_DELAY_MS } from './termConstants';
 import { EntityMoreInfo, AiDraftNote, PROVENANCE_LABEL, PROVENANCE_TITLE } from './EntityMoreInfo';
+import { CloseX } from './CloseX';
 import './Term.css';
 import './DebateTerm.css';
 
@@ -161,7 +162,7 @@ function CardActions({ entry, entity, canEdit, onEdit, onOpenEntity, close, extr
         <button type="button" className="debate-term-btn" onClick={() => { close(); onOpenEntity(entry.entity_ref!); }}>Open entity</button>
       )}
       {canEdit && <button type="button" className="debate-term-btn" onClick={() => { close(); onEdit!(entry); }}>Edit</button>}
-      <button type="button" className="debate-term-btn debate-term-close" onClick={() => close(true)}>Close</button>
+      <CloseX className="debate-term-close" onClose={() => close(true)} />
     </span>
   );
 }
