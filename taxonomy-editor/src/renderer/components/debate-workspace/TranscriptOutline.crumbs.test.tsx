@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { navHistory } from '../../navigation';
-import { subCrumbsFor, __resetSubCrumbsForTests } from '../../navigation/subCrumbs';
+import { subCrumbsFor, titleSelectFor, __resetSubCrumbsForTests } from '../../navigation/subCrumbs';
 import { TranscriptOutline, crumbsFor, type OutlineTranscriptEntry } from './TranscriptOutline';
 import type { ReportSection } from './reportSections';
 
@@ -109,5 +109,37 @@ describe('every crumb acts (t/1853)', () => {
     expect(scrollWithin).toHaveBeenCalledTimes(2);
     expect(navHistory.entries().length).toBe(n);
     document.querySelectorAll('[id^="debate-entry-"]').forEach(e => e.remove());
+  });
+});
+
+describe('the debate title crumb acts (t/1853)', () => {
+  const sections: ReportSection[] = [{ key: 'conclusions', label: 'Conclusions', count: null }];
+  it('from the Transcript it goes to the Report when one is written (a view switch), else to the Brief', () => {
+    const onSelectView = vi.fn();
+    const first = render(<TranscriptOutline transcript={transcript} view="transcript" onSelectView={onSelectView} reportSections={sections} reportState={{ available: true }} />);
+    titleSelectFor(KEY)!();
+    expect(onSelectView).toHaveBeenCalledWith('report');
+    first.unmount();
+    onSelectView.mockClear();
+    render(<TranscriptOutline transcript={transcript} view="transcript" onSelectView={onSelectView} reportState={{ available: false }} />);
+    titleSelectFor(KEY)!();
+    expect(onSelectView).toHaveBeenCalledWith('brief');
+  });
+  it('already in the default view it only scrolls to the top: no view switch and no history entry', () => {
+    const onSelectView = vi.fn();
+    const scroller = document.createElement('div'); scroller.className = 'debate-scroll-content'; scroller.scrollTo = vi.fn() as never; document.body.appendChild(scroller);
+    render(<TranscriptOutline transcript={transcript} view="brief" onSelectView={onSelectView} reportState={{ available: false }} />);
+    const n = navHistory.entries().length;
+    titleSelectFor(KEY)!();
+    expect(onSelectView).not.toHaveBeenCalled();
+    expect(scroller.scrollTo).toHaveBeenCalledWith({ top: 0 });
+    expect(navHistory.entries().length).toBe(n);
+    scroller.remove();
+  });
+  it('is cleared when the outline unmounts', () => {
+    const { unmount } = render(<TranscriptOutline transcript={transcript} view="brief" reportState={{ available: false }} />);
+    expect(titleSelectFor(KEY)).toBeTypeOf('function');
+    unmount();
+    expect(titleSelectFor(KEY)).toBeUndefined();
   });
 });

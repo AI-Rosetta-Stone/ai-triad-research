@@ -398,7 +398,9 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   useFollowInOutline(navRef, current, listShown);
   // The outline position extends the breadcrumb (silently; a click on the view crumb goes to the top of the view, no history entry).
   const goTo = useCallback((i: number) => { const item = items[i]; if (!item) return; jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); }, [items, jumpTo]);
-  useSubCrumbs(useMemo(() => subCrumbsOf(view, items, current, how, goTo), [view, items, current, how, goTo]));
+  // t/1853: the debate title crumb goes to the top of the debate's default view (the Report when one is written, else the Brief): a view switch is a push, as everywhere; when that view is already showing it only scrolls to the top (no history).
+  const titleSelect = () => { const home: DebateView = reportState.available ? 'report' : 'brief'; if (view !== home) onSelectView(home); else scrollTopOfView(); };
+  useSubCrumbs(useMemo(() => subCrumbsOf(view, items, current, how, goTo), [view, items, current, how, goTo]), { titleSelect });
   // A debate with nothing to point at yet (setup, clarification) has no outline.
   if (!hasOutline(view, items)) return null;
 
