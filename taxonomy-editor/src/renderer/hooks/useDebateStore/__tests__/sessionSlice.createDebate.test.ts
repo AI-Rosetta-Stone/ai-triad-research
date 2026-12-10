@@ -8,6 +8,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { mockApi, mockTaxonomyState } from './storeTestHarness';
 import { useDebateStore } from '../../useDebateStore';
 import { setActiveDebateId } from '@bridge';
+import { trackDebateStart } from '../../../lib/analyticsEmitter';
+
+vi.mock('../../../lib/analyticsEmitter', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../../lib/analyticsEmitter')>()), trackDebateStart: vi.fn() }));
 
 const { mockRecord, mockSetEventContext } = vi.hoisted(() => ({ mockRecord: vi.fn(), mockSetEventContext: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: mockRecord, setEventContext: mockSetEventContext }) }));
@@ -232,5 +235,55 @@ describe('createDebate: saving, state and recorder', () => {
     expect(useDebateStore.getState().activeDebateId).toBeNull();
     expect(api.trackEvent).not.toHaveBeenCalled();
     expect(setActiveDebateId).not.toHaveBeenCalled();
+  });
+});
+
+describe('createDebate: details pinned after the split (t/1590)', () => {
+  it('records the whole quota pre-check failure record', async () => {
+    api.getDebateQuotaStatus.mockRejectedValue(new TypeError('offline'));
+    await create();
+    const rec = mockRecord.mock.calls.map(c => c[0]).find(r => r.message?.startsWith('Quota pre-check failed'));
+    expect(rec).toMatchObject({ type: 'system.error', component: 'debate-store', level: 'warn', error: { name: 'TypeError', message: 'TypeError: offline' } });
+  });
+
+  it('stamps app_version from the build define when there is one, and leaves it undefined otherwise', async () => {
+    vi.stubGlobal('__APP_VERSION__', '9.9.9');
+    await create();
+    expect(session().app_version).toBe('9.9.9');
+    vi.unstubAllGlobals();
+    const saved = (globalThis as Record<string, unknown>).__APP_VERSION__;
+    delete (globalThis as Record<string, unknown>).__APP_VERSION__;
+    try {
+      await create();
+      expect(session().app_version).toBeUndefined();
+    } finally {
+      if (saved !== undefined) (globalThis as Record<string, unknown>).__APP_VERSION__ = saved;
+    }
+  });
+
+  it('tells analytics the title and the protocol, defaulting to structured', async () => {
+    vi.mocked(trackDebateStart).mockClear();
+    const id = await create('A topic', 'topic', '', '', undefined, 'p9');
+    expect(trackDebateStart).toHaveBeenCalledWith(id, 'A topic', 'p9');
+    await create('A topic');
+    expect(trackDebateStart).toHaveBeenLastCalledWith(session().id, 'A topic', 'structured');
+  });
+
+  it('shuffles the opening order with Fisher-Yates over the AI seats (random pinned to 0)', async () => {
+    const random = vi.spyOn(Math, 'random').mockReturnValue(0);
+    try {
+      await (useDebateStore.getState().createDebate as (...a: unknown[]) => Promise<string>)('T', ['accelerationist', 'safetyist', 'skeptic'], false);
+      expect(useDebateStore.getState().openingOrder).toEqual(['safetyist', 'skeptic', 'accelerationist']);
+      random.mockReturnValue(0.99);
+      await (useDebateStore.getState().createDebate as (...a: unknown[]) => Promise<string>)('T', ['accelerationist', 'safetyist', 'skeptic'], false);
+      expect(useDebateStore.getState().openingOrder).toEqual(['accelerationist', 'safetyist', 'skeptic']);
+    } finally {
+      random.mockRestore();
+    }
+  });
+
+  it('a single AI seat keeps its place', async () => {
+    await (useDebateStore.getState().createDebate as (...a: unknown[]) => Promise<string>)('T', ['skeptic'], true);
+    expect(useDebateStore.getState().openingOrder).toEqual(['skeptic']);
   });
 });
