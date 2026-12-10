@@ -101,6 +101,25 @@ interface Direct { claim: MappableClaim; relation: Relation; why: string; eviden
 
 interface Settled { faithfulness: Faithfulness; text: string; evidence: EvidenceItem[]; relation: Relation; why: string }
 
+const repairMemos = new WeakMap<RepairDeps, Map<string, ReturnType<RepairDeps['repair']>>>();
+
+/**
+ * The judge's verdicts are cached, its repair calls are not: a claim that failed once would be repaired (a paid call) again on every
+ * later map of any node in this process. The repair of a claim is remembered per judge deps for the life of the process; across
+ * processes it is asked again (the trial's claims are already judged, so this is the rare path).
+ */
+function withRepairMemo(judge: RepairDeps): RepairDeps {
+  let memo = repairMemos.get(judge);
+  if (!memo) { memo = new Map(); repairMemos.set(judge, memo); }
+  const m = memo;
+  return { ...judge, repair: (claim, label, reason) => {
+    const key = `${claimHash(claim)}|${label}`;
+    let hit = m.get(key);
+    if (!hit) { hit = judge.repair(claim, label, reason); m.set(key, hit); hit.catch(() => m.delete(key)); }
+    return hit;
+  } };
+}
+
 /** Step 6 over the direct claims that are still unjudged; the claims the index already holds as accepted need no call. */
 async function judgeFaithfulness(ctx: Ctx, direct: readonly Direct[]): Promise<Map<string, Settled>> {
   const out = new Map<string, Settled>();
@@ -113,7 +132,7 @@ async function judgeFaithfulness(ctx: Ctx, direct: readonly Direct[]): Promise<M
   }
   if (todo.length === 0 || !ctx.deps.judge) return out;
   const asJudge = (d: Direct): JudgeClaim => ({ proposition: d.claim.proposition, evidence: d.evidence, windowId: d.claim.docId });
-  const finals = await judgeWithRepair(todo.map(asJudge), ctx.deps.judge);
+  const finals = await judgeWithRepair(todo.map(asJudge), withRepairMemo(ctx.deps.judge));
   ctx.stats.faithfulnessJudged += todo.length;
   for (let i = 0; i < todo.length; i++) {
     out.set(todo[i].claim.claimId, await settle(ctx, todo[i], finals[i]));
