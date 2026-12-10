@@ -50,7 +50,7 @@ describe('runGlossaryPass', () => {
       entries: [{
         id: 'g-the-merged-design', term: 'the merged design', aliases: ['merged design'], kind: 'text',
         definition: 'The single plan the three debaters combined.', origin: 'ai', source_turns: [1, 2], first_turn: 1,
-        model: 'm-1', prompt_version: 'glossary-v2', updated_at: '2026-12-07T12:00:00.000Z',
+        model: 'm-1', prompt_version: 'glossary-v3', updated_at: '2026-12-07T12:00:00.000Z',
       }],
     });
   });
@@ -213,7 +213,7 @@ describe('draftGlossaryTerm (HLD 3.5 step 3)', () => {
   it('drafts one term: definition, cited turns, provenance; the prompt is scoped to the term and calls the transcript data', async () => {
     const { p, generate, warn } = draftInput(JSON.stringify({ definition: 'The single plan the debaters combined.', source_turns: [1, 2] }), { turnHint: [2], synthesis: 'It accepts the merged design.' });
     const r = await p;
-    expect(r).toEqual({ definition: 'The single plan the debaters combined.', source_turns: [1, 2], model: 'm-1', prompt_version: 'glossary-v2' });
+    expect(r).toEqual({ definition: 'The single plan the debaters combined.', source_turns: [1, 2], model: 'm-1', prompt_version: 'glossary-v3' });
     expect(warn).not.toHaveBeenCalled();
     const prompt = generate.mock.calls[0][0];
     expect(prompt).toContain('=== TERM TO DEFINE ===\nmerged design');

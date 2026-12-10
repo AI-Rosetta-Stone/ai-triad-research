@@ -16,6 +16,7 @@ import {
 } from './debateGlossary.js';
 import { glossaryPrompt, glossaryTermDraftPrompt, GLOSSARY_PROMPT_VERSION, GLOSSARY_PASS_MAX_TERMS } from './prompts/glossary.js';
 import { parseJsonRobust } from './helpers.js';
+import { quotedTopicPhrases, emptyRetryHint } from './glossaryTopicRetry.js';
 import { ActionableError } from './errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 
@@ -160,10 +161,27 @@ function validateDroppingBad(entries: DebateGlossaryEntry[], debateId: string, t
 }
 
 /** t/1664: one line per run, so 'the model proposed 0 terms' is told apart from a pass that never ran (t/1637). To the flight recorder, and to input.info when the caller has a console (t/1720). */
-function reportCount(input: GlossaryPassInput, proposed: number, kept: number): void {
-  const message = `glossary pass: ${proposed} proposed, ${kept} kept`;
-  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-engine', level: 'info', debate_id: input.debateId, message, data: { proposed, kept } });
+function reportCount(input: GlossaryPassInput, proposed: number, kept: number, retried: boolean): void {
+  const message = `glossary pass: ${proposed} proposed, ${kept} kept${retried ? ' (asked again with the quoted topic phrases)' : ''}`;
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-engine', level: 'info', debate_id: input.debateId, message, data: { proposed, kept, retried } });
   input.info?.(message);
+}
+
+/**
+ * One ask, and a second only when the first reply is an empty list while the topic quotes phrases the transcript uses
+ * (t/1720: the same prompt gave 5 terms once and none the next time). The second ask names those phrases; a failure of either call
+ * propagates to the caller, as before.
+ */
+async function askForTerms(input: GlossaryPassInput): Promise<{ terms: RawTerm[]; model?: string; retried: boolean }> {
+  const prompt = glossaryPrompt(input.topic, numberTranscript(input.transcript), input.transcript.length - 1);
+  const first = unwrapGenerated(await input.generate(prompt));
+  const terms = parseTerms(first.text);
+  if (terms.length > 0) return { terms, model: first.model, retried: false };
+  const phrases = quotedTopicPhrases(input.topic, input.transcript.map(e => String(e.content ?? '')));
+  if (phrases.length === 0) return { terms, model: first.model, retried: false };
+  input.warn('Glossary pass', 'The first reply was an empty list although the topic quotes phrases the debate uses', `Asking once more with the quoted phrases: ${phrases.join(', ')}`);
+  const second = unwrapGenerated(await input.generate(prompt + emptyRetryHint(phrases)));
+  return { terms: parseTerms(second.text), model: second.model ?? first.model, retried: true };
 }
 
 /**
@@ -178,16 +196,16 @@ export async function runGlossaryPass(input: GlossaryPassInput): Promise<DebateG
     return undefined;
   }
   try {
-    const generated = unwrapGenerated(await input.generate(glossaryPrompt(input.topic, numberTranscript(transcript), transcript.length - 1)));
-    const servedModel = generated.model ?? input.model;
-    const terms = parseTerms(generated.text);
+    const asked = await askForTerms(input);
+    const servedModel = asked.model ?? input.model;
+    const terms = asked.terms;
     const at = (input.now ?? (() => new Date().toISOString()))();
     const used = new Set<string>();
     const built = terms.slice(0, GLOSSARY_PASS_MAX_TERMS)
       .map(raw => toEntry(raw ?? {}, uniqueGlossaryId(String((raw ?? {}).term ?? 'term'), used), servedModel, at));
     const glossary = validateDroppingBad(dropUngrounded(built, transcript, input), input.debateId, transcript.length, warn);
     if (!glossary && terms.length > 0) warn('Glossary pass', 'No term survived validation', 'The debate has no generated glossary');
-    reportCount(input, terms.length, glossary?.entries.length ?? 0);
+    reportCount(input, terms.length, glossary?.entries.length ?? 0, asked.retried);
     return glossary;
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', debate_id: input.debateId, message: 'Glossary pass failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });

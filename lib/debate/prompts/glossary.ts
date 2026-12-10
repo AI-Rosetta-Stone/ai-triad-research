@@ -3,7 +3,7 @@
 
 import { GLOSSARY_MAX_DEFINITION_WORDS } from '../debateGlossary.js';
 
-export const GLOSSARY_PROMPT_VERSION = 'glossary-v2'; // v2 (t/1720): names coined in the topic or question count, not only the debaters' own
+export const GLOSSARY_PROMPT_VERSION = 'glossary-v3'; // v2 (t/1720): names coined in the topic or question count, not only the debaters' own; v3: no easy empty exit
 
 /** Most terms the pass is asked for; the validator's hard bound (200) is far above this. */
 export const GLOSSARY_PASS_MAX_TERMS = 25;
@@ -38,7 +38,7 @@ For each coined name give:
 - "source_turns": the turns where the CONTENT of the definition comes from: where the parts of the thing were proposed, explained or agreed, not only the turns where the name is used. Integers from 0 to ${maxTurnIndex}, at least one. A reader will check the definition against these turns
 - "first_turn": the turn number where the name first appears in a turn
 
-Return at most ${GLOSSARY_PASS_MAX_TERMS} names, most important first. If the debate coined none, return an empty list.
+Return at most ${GLOSSARY_PASS_MAX_TERMS} names, most important first. Read the topic and the turns before you answer, and return an empty list only if neither the topic nor the debaters coined any name.
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {"terms": [{"term": "...", "aliases": ["..."], "definition": "...", "source_turns": [0], "first_turn": 0}]}`;
