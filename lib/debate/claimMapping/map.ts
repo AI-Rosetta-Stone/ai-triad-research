@@ -12,7 +12,7 @@
 
 import { claimHash, judgeWithRepair, type EvidenceItem, type JudgeClaim, type RepairDeps } from '../../extraction/claimJudge.js';
 import { claimIdentity, nodeHash, relationKey, type RelationCache } from './cache.js';
-import { retrieveForNode, nodeQueryText, type ClaimIndexLike, type IndexedClaimLike, type RetrieveOptions, type Retrieved } from './retrieve.js';
+import { retrieveForNode, nodeQueryText, rankBucket, retrievalSource, type RankBucket, type RetrievalSource, type ClaimIndexLike, type IndexedClaimLike, type RetrieveOptions, type Retrieved } from './retrieve.js';
 import { judgeRelations, RELATION_PROMPT_HASH, type Relation, type RelationCall, type RelationNode } from './relation.js';
 import { toServed, type ServedClaim } from './serve.js';
 
@@ -58,6 +58,34 @@ export interface MappingStats {
   relationCalls: number;
   faithfulnessJudged: number;
   repairReJudged: number;
+  /** Where the relation judge's picks sat in the candidate list (t/1272#9, TL p/32#496): claims it called anything but unrelated, by rank bucket. */
+  relatedByRank: Record<RankBucket, number>;
+  /** The same for direct_support and direct_opposition only. */
+  directByRank: Record<RankBucket, number>;
+  /** Direct picks by which ranker found them: both, dense only, BM25 only. */
+  directBySource: Record<RetrievalSource, number>;
+  /** Every candidate sent to the relation judge, by which ranker found it (TL p/32#498). */
+  candidatesBySource: Record<RetrievalSource, number>;
+  /** The claims the judge kept (anything but unrelated), by which ranker found them: kept / candidates is each ranker's yield. */
+  relatedBySource: Record<RetrievalSource, number>;
+}
+
+const emptySources = (): Record<RetrievalSource, number> => ({ both: 0, dense_only: 0, bm25_only: 0 });
+
+const emptyBuckets = (): Record<RankBucket, number> => ({ '1-5': 0, '6-10': 0, '11+': 0 });
+
+/** Count the judge's picks by rank bucket and by source. Uses the first judgement of each retrieved claim (a repair re-judge is not a retrieval pick). */
+function countPicks(stats: MappingStats, retrieved: readonly Retrieved[], relations: ReadonlyMap<string, { relation: Relation }>): void {
+  for (const r of retrieved) {
+    stats.candidatesBySource[retrievalSource(r)]++;
+    const relation = relations.get(r.claimId)?.relation ?? 'unrelated';
+    if (relation === 'unrelated') continue;
+    stats.relatedByRank[rankBucket(r.rank)]++;
+    stats.relatedBySource[retrievalSource(r)]++;
+    if (!isDirect(relation)) continue;
+    stats.directByRank[rankBucket(r.rank)]++;
+    stats.directBySource[retrievalSource(r)]++;
+  }
 }
 
 export interface NodeMapping {
@@ -165,13 +193,14 @@ async function reJudgeRepaired(ctx: Ctx, d: Direct, repaired: JudgeClaim): Promi
 
 /** Map one node: the result lists every non-unrelated claim and serves the accepted direct ones in retrieval order. */
 export async function mapNode(node: RelationNode, deps: MapDeps): Promise<NodeMapping> {
-  const stats: MappingStats = { candidates: 0, relationCacheHits: 0, relationClaimsJudged: 0, relationCalls: 0, faithfulnessJudged: 0, repairReJudged: 0 };
+  const stats: MappingStats = { candidates: 0, relationCacheHits: 0, relationClaimsJudged: 0, relationCalls: 0, faithfulnessJudged: 0, repairReJudged: 0, relatedByRank: emptyBuckets(), directByRank: emptyBuckets(), directBySource: emptySources(), candidatesBySource: emptySources(), relatedBySource: emptySources() };
   const ctx: Ctx = { node, nHash: nodeHash(node), deps, stats };
   const vector = await deps.embedNode(nodeQueryText(node));
   const retrieved: Retrieved[] = retrieveForNode(node, deps.index, () => vector, deps.retrieve);
   const claims = retrieved.flatMap(r => { const c = deps.index.get(r.claimId); return c ? [c] : []; });
   stats.candidates = claims.length;
   const relations = await relateAll(ctx, claims);
+  countPicks(stats, retrieved, relations);
 
   const direct: Direct[] = [];
   const stored = claims.filter(c => (relations.get(c.claimId)?.relation ?? 'unrelated') !== 'unrelated');
