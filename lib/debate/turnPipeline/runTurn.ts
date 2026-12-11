@@ -818,9 +818,9 @@ export async function runTurnPipeline(
   let autoSplitApplied = false;
   let autoSplitParagraphs = 0;
   // t/1888: the WARN looks at what the model wrote, BEFORE this safety net splits it, so it counts how often the instruction is ignored.
-  if (draft?.statement) warnUnparagraphed(draft.statement, input.label);
   // The threshold is the prompt's: a statement of about 120 words or fewer stays one paragraph (spec docs/ux/debate-statement-readability.md).
   if (draft?.statement && !draft.statement.includes('\n\n') && draft.statement.trim().split(/\s+/).length > AUTO_SPLIT_MIN_WORDS) {
+    warnUnparagraphed(draft.statement, input.label); // only a statement with no blank line can warn, so it sits inside this branch
     const splitResult = splitIntoParagraphs(draft.statement);
     if (splitResult !== draft.statement) {
       autoSplitParagraphs = splitResult.split(/\n\s*\n/).length;
