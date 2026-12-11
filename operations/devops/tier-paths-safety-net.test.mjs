@@ -46,6 +46,9 @@ export function classify(files, config, dir = AI_DIR) {
   return { unclassified, badExempt };
 }
 
+/** PURE. A listing that looks like the real server/ai tree (a moved or renamed folder must not make the net pass over zero files). */
+export function treeLooksReal(files) { return files.filter((f) => !isTestPath(f)).length >= 10; }
+
 /** Impure. The tracked files under dir (git ls-files; an fs walk when git is unavailable). */
 export function listFiles(dir = AI_DIR, repo = REPO) {
   try {
@@ -60,7 +63,7 @@ const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8'));
 
 test('t/1912 the real tree: every non-test file under taxonomy-editor/src/server/ai/ is floored by r1Paths/r1Globs or listed in r1Exempt with a reason', () => {
   const files = listFiles();
-  assert.ok(files.filter((f) => !isTestPath(f)).length >= 10, `expected the server/ai tree to have files, found ${files.length}`);
+  assert.ok(treeLooksReal(files), `expected the server/ai tree to have 10+ non-test files, found ${files.length}: did the folder move? Update AI_DIR and the r1Globs together`);
   const { unclassified, badExempt } = classify(files, config);
   assert.deepEqual(unclassified, [], `these server/ai files are neither floored by .github/ci/tier-paths.json r1Globs/r1Paths nor listed in r1Exempt with a reason; floor them again or exempt them on purpose: ${unclassified.join(', ')}`);
   assert.deepEqual(badExempt, [], `unusable r1Exempt entries: ${badExempt.join('; ')}`);
@@ -102,4 +105,17 @@ test('t/1912 an exemption classifies a file ONLY with a non-empty string reason;
 test('t/1912 isTestPath: test files and __tests__ folders are out of the net, source files are in', () => {
   for (const p of ['a.test.ts', 'x/y.test.tsx', 'x/__tests__/h.ts', 'a.test.mjs', 'a.spec.ts']) assert.equal(isTestPath(p), true, p);
   for (const p of ['a.ts', 'x/contest.ts', 'x/latest.ts', 'x/data/geo.json', 'x/test-helpers.ts']) assert.equal(isTestPath(p), false, p);
+});
+
+test('t/1912 treeLooksReal: an empty or tiny listing (a moved folder) does not count, test files do not pad it', () => {
+  assert.equal(treeLooksReal([]), false);
+  assert.equal(treeLooksReal(Array.from({ length: 9 }, (_, i) => `${AI_DIR}/f${i}.ts`)), false);
+  assert.equal(treeLooksReal(Array.from({ length: 10 }, (_, i) => `${AI_DIR}/f${i}.ts`)), true);
+  assert.equal(treeLooksReal(Array.from({ length: 30 }, (_, i) => `${AI_DIR}/f${i}.test.ts`)), false, 'only non-test files count');
+});
+
+test('t/1912 an exemption for a TEST file is a stale entry (tests are not in the net)', () => {
+  const files = [`${AI_DIR}/a.ts`, `${AI_DIR}/a.test.ts`];
+  const r = classify(files, { r1Paths: [], r1Globs: [`${AI_DIR}/a.ts`], schemaDirPrefixes: [], r1Exempt: { [`${AI_DIR}/a.test.ts`]: 'a test file' } });
+  assert.equal(r.badExempt.length, 1); assert.match(r.badExempt[0], /a\.test\.ts: not a non-test file/);
 });
