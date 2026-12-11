@@ -73,6 +73,7 @@ export interface SourcesRepoReaderOptions {
 const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const MINUTE_MS = 60_000;
+const REPO_OK_MS = 5 * MINUTE_MS;
 
 function transient(reason: string, problem: string, extra: { retryAfterSeconds?: number } = {}): never {
   throw Object.assign(new ActionableError({
@@ -137,6 +138,9 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   let resetAtMs = 0;
   const counters = { reads: 0, cacheHits: 0, fallbacksToLegacy: 0, failures: 0 };
   const lastWarn = new Map<string, number>();
+  let repoOkUntil = 0;
+  let repoProbe: Promise<void> | null = null;
+  const contentsUrl = (path: string): string => `https://api.github.com/repos/${opts.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`;
 
   function warnOnce(klass: string, fields: Record<string, unknown>, message: string): void {
     const t = now();
@@ -226,17 +230,20 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     return Buffer.concat(chunks.map(c => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString('utf8');
   }
 
-  async function attempt(token: string, path: string): Promise<{ status: number; text: string | null; retryAfter?: number }> {
+  async function attempt(token: string, url: string, wantBody = true): Promise<{ status: number; text: string | null; retryAfter?: number }> {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     try {
-      const res = await fetchImpl(`https://api.github.com/repos/${opts.repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}`, {
+      const res = await fetchImpl(url, {
         method: 'GET',
         headers: { Accept: 'application/vnd.github.raw', Authorization: `Bearer ${token}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ai-triad-taxonomy-editor' },
         signal: ctrl.signal,
       });
       readHeaders(res);
-      if (res.status === 200) return { status: 200, text: await readBody(res) };
+      if (res.status === 200) {
+        if (!wantBody) { try { await res.body?.cancel(); } catch { /* telemetry — silent by design: the repo probe needs the status only */ } return { status: 200, text: null }; }
+        return { status: 200, text: await readBody(res) };
+      }
       const ra = Number(res.headers.get('retry-after'));
       try { await res.body?.cancel(); } catch { /* telemetry — silent by design: status already decided */ }
       return { status: res.status, text: null, retryAfter: Number.isFinite(ra) && ra > 0 ? ra : undefined };
@@ -248,11 +255,11 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   type Outcome = { status: number; text: string | null; retryAfter?: number };
 
   /** One request, retried once on a 5xx, timeout or network error. Never throws except for the transient too_large / truncated body refusals. */
-  async function fetchWithRetry(token: string, path: string): Promise<Outcome> {
+  async function fetchWithRetry(token: string, url: string): Promise<Outcome> {
     let last: Outcome = { status: -2, text: null };
     for (let i = 0; i < 2; i++) {
       try {
-        last = await attempt(token, path);
+        last = await attempt(token, url);
       } catch (e) {
         if ((e as { kind?: string }).kind === 'transient') throw e;
         const aborted = (e as { name?: string }).name === 'AbortError';
@@ -277,6 +284,27 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     return transient(klass, `The sources repo could not serve the text (${klass}${status > 0 ? ` ${status}` : ''})`, retryAfter ? { retryAfterSeconds: retryAfter } : {});
   }
 
+  /**
+   * GitHub answers 404 (not 403) when a token cannot see a private repo, so a contents 404 only means "absent" once
+   * GET /repos/<repo> is 200 with the same token. A positive answer is kept 5 minutes (single-flight); a negative one is
+   * never kept and is a transient 'repo_unreachable' (a mis-installed App or a wrong SOURCES_REPO must not read as "no text").
+   */
+  async function ensureRepoReachable(token: string): Promise<void> {
+    if (now() < repoOkUntil) return;
+    if (!repoProbe) {
+      repoProbe = (async () => {
+        let r: Outcome;
+        try { r = await attempt(token, `https://api.github.com/repos/${opts.repo}`, false); } catch (e) {
+          log.server.warn({ aborted: (e as { name?: string }).name === 'AbortError', repo: opts.repo }, 'sources repo probe failed (t/2042)');
+          r = { status: (e as { name?: string }).name === 'AbortError' ? -1 : -2, text: null };
+        }
+        if (r.status !== 200) return failTransient('repo_unreachable', r.status, 30);
+        repoOkUntil = now() + REPO_OK_MS;
+      })().finally(() => { repoProbe = null; });
+    }
+    return repoProbe;
+  }
+
   async function load(docId: string, runId: string, key: string): Promise<string | null> {
     const path = checkedPath(docId, runId, resolve);
     admitMiss();
@@ -284,7 +312,8 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
     try {
       const token = await opts.minter.getToken();
       if (!token) return failTransient('no_token', 0);
-      r = await fetchWithRetry(token, path);
+      r = await fetchWithRetry(token, contentsUrl(path));
+      if (r.status === 404) await ensureRepoReachable(token);
     } catch (e) {
       // A body refusal (too_large, truncated) counts as a failure; it was thrown by readBody, not classified yet.
       const reason = (e as { reason?: string }).reason;

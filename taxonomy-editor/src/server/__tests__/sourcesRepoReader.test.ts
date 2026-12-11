@@ -27,6 +27,11 @@ function setup(over: Partial<SourcesRepoReaderOptions> = {}, token: string | nul
 const ok = (text: string, headers: Record<string, string> = {}) => new Response(text, { status: 200, headers });
 const status = (s: number, headers: Record<string, string> = {}) => new Response('', { status: s, headers });
 
+/** A fetch that answers the contents URL and the repo probe URL separately (a contents 404 is only an absence when the repo probe is 200). */
+const routed = (contents: () => Response | Promise<Response>, repo: () => Response | Promise<Response> = () => status(200)) =>
+  (async (url: string | URL | Request) => (String(url).includes('/contents/') ? contents() : repo())) as typeof fetch;
+const isProbe = (c: unknown[]) => !String(c[0]).includes('/contents/');
+
 beforeEach(() => warn.mockClear());
 
 describe('sourcesRepoReader (t/2042)', () => {
@@ -45,14 +50,62 @@ describe('sourcesRepoReader (t/2042)', () => {
 
   it('404 is an absence (null), remembered for 60 s, then asked again', async () => {
     const { reader, fetchImpl, advance } = setup();
-    fetchImpl.mockResolvedValue(status(404));
+    fetchImpl.mockImplementation(routed(() => status(404)));
     expect(await reader.readCanonical('d', 'r')).toBeNull();
     expect(await reader.readCanonical('d', 'r')).toBeNull();
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(fetchImpl.mock.calls.filter(c => !isProbe(c))).toHaveLength(1); // the second answer is the negative cache
     advance(60_001);
-    fetchImpl.mockResolvedValue(ok('now present'));
+    fetchImpl.mockImplementation(routed(() => ok('now present')));
     expect(await reader.readCanonical('d', 'r')).toBe('now present');
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('a contents 404 is an absence only if GET /repos/<repo> is 200 with the same token; otherwise transient repo_unreachable (never null, no fallback)', async () => {
+    for (const repoAnswer of [404, 401, 403, 500]) {
+      const { reader, fetchImpl, minter } = setup({ missesPerMinute: 1000 });
+      fetchImpl.mockImplementation(routed(() => status(404), () => status(repoAnswer)));
+      const err = await reader.readCanonical('d', 'r').catch(e => e);
+      expect(err).toMatchObject({ kind: 'transient', reason: 'repo_unreachable', retryAfterSeconds: 30 });
+      expect(minter.getToken).toHaveBeenCalled();
+      const probe = fetchImpl.mock.calls.find(isProbe)!;
+      expect(String(probe[0])).toBe('https://api.github.com/repos/org/ai-triad-sources');
+      expect(((probe[1] as RequestInit).headers as Record<string, string>).Authorization).toBe(`Bearer ${SECRET}`);
+      expect(reader.stats().failures).toBe(1); // counted for the breaker
+      // the failed answer is not negative-cached: once the repo is visible, the next read asks again
+      fetchImpl.mockImplementation(routed(() => ok('visible now')));
+      expect(await reader.readCanonical('d', 'r')).toBe('visible now');
+    }
+  });
+
+  it('a repo probe that times out or fails on the network is transient repo_unreachable', async () => {
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockImplementation(routed(() => status(404), () => Promise.reject(new Error('ECONNRESET'))));
+    await expect(reader.readCanonical('d', 'r')).rejects.toMatchObject({ kind: 'transient', reason: 'repo_unreachable' });
+  });
+
+  it('a positive repo probe is cached 5 minutes (one probe for N misses), then asked again; concurrent 404s share one probe', async () => {
+    const { reader, fetchImpl, advance } = setup({ missesPerMinute: 1000 });
+    fetchImpl.mockImplementation(routed(() => status(404)));
+    for (let i = 0; i < 5; i++) expect(await reader.readCanonical(`d${i}`, 'r')).toBeNull();
+    expect(fetchImpl.mock.calls.filter(isProbe)).toHaveLength(1);
+    advance(5 * 60_000 + 1);
+    expect(await reader.readCanonical('late', 'r')).toBeNull();
+    expect(fetchImpl.mock.calls.filter(isProbe)).toHaveLength(2);
+    // single-flight: a burst of 404s on different documents shares one probe
+    const b = setup({ missesPerMinute: 1000 });
+    let release!: (r: Response) => void;
+    b.fetchImpl.mockImplementation(routed(() => status(404), () => new Promise<Response>(res => { release = res; })));
+    const calls = Array.from({ length: 6 }, (_, i) => b.reader.readCanonical(`x${i}`, 'r'));
+    await tick(); await tick();
+    release(status(200));
+    expect(await Promise.all(calls)).toEqual(Array(6).fill(null));
+    expect(b.fetchImpl.mock.calls.filter(isProbe)).toHaveLength(1);
+  });
+
+  it('a 200 or any non-404 contents answer does not spend a repo probe', async () => {
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockImplementation(routed(() => ok('t')));
+    await reader.readCanonical('d', 'r');
+    expect(fetchImpl.mock.calls.filter(isProbe)).toHaveLength(0);
   });
 
   it.each([[401, 'auth'], [403, 'auth'], [429, 'rate_limited']])('%i is a transient error, never null, and is not cached', async (code, reason) => {
@@ -211,7 +264,7 @@ describe('sourcesRepoReader (t/2042)', () => {
     const { reader, fetchImpl } = setup({ missesPerMinute: 1000 });
     fetchImpl.mockImplementation(async () => status(403));
     for (let i = 0; i < 4; i++) await reader.readCanonical(`f${i}`, 'r').catch(() => undefined);
-    fetchImpl.mockImplementation(async () => status(404));
+    fetchImpl.mockImplementation(routed(() => status(404)));
     await reader.readCanonical('gone', 'r');
     fetchImpl.mockImplementation(async () => status(403));
     for (let i = 0; i < 4; i++) await reader.readCanonical(`g${i}`, 'r').catch(() => undefined);
