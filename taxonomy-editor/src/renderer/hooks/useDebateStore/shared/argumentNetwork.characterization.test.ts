@@ -26,6 +26,7 @@ const h = vi.hoisted(() => ({
   convCalls: [] as unknown[][],
   prInputs: [] as any[],
   gc: { override: [] as unknown[] },
+  anon: { signedIn: false },
 }));
 
 vi.mock('@bridge', () => ({ api: h.api, setActiveDebateId: vi.fn(), isElectronMode: () => true }));
@@ -56,6 +57,10 @@ vi.mock('@lib/debate/cruxResolution', async (orig) => {
   return { ...real, updateCruxTracker: (...a: Parameters<typeof real.updateCruxTracker>) => { if (h.boom.crux) throw new Error('crux boom'); return real.updateCruxTracker(...a); } };
 });
 
+vi.mock('../../../utils/anonRouteGate', async (orig) => {
+  const real = await orig<typeof import('../../../utils/anonRouteGate')>();
+  return { ...real, skipForAnonymous: (...a: Parameters<typeof real.skipForAnonymous>) => (h.anon.signedIn ? Promise.resolve(false) : real.skipForAnonymous(...a)) };
+});
 vi.mock('@lib/debate/processReward', async (orig) => {
   const real = await orig<typeof import('@lib/debate/processReward')>();
   return { ...real, computeProcessReward: (i: Parameters<typeof real.computeProcessReward>[0]) => { h.prInputs.push(i); return real.computeProcessReward(i); } };
@@ -98,6 +103,7 @@ const msgs = () => h.record.mock.calls.map(c => c[0].message);
 beforeEach(() => {
   vi.clearAllMocks();
   h.gate.override = [];
+  h.anon.signedIn = false;
   h.boom.convergence = false; h.boom.crux = false; h.convCalls.length = 0; h.prInputs.length = 0; h.gc.override = [];
   h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, bdi_category: 'desire', base_strength: 0.7 }] }));
   h.api.computeQueryEmbedding.mockResolvedValue({ vector: [0.1, 0.2] });
@@ -1045,5 +1051,270 @@ describe('fact-check finding fields', () => {
     const dropped = s.state.addTranscriptEntry.mock.calls[0][0].metadata.fact_check;
     expect('finding' in dropped).toBe(false);
     expect('finding_points' in dropped).toBe(false);
+  });
+});
+
+// ── #6755 mutation-gate pins (t/1582): survivors of the CI mutation gate on argumentNetwork.ts ─────────────────
+
+describe('#6755 pins: summary, commit log, records and branch outcomes', () => {
+  const traceOf = (round: number, before: number, after: number) => ({
+    entry_id: `e${round}`, round, speaker: 'safetyist', status: 'ok', candidates_proposed: 4, candidates_accepted: after - before, candidates_rejected: 4 - (after - before),
+    rejection_reasons: {}, an_node_count_before: before, an_node_count_after: after, an_nodes_added_ids: [] as string[],
+  });
+  const logLines = () => (console.log as unknown as { mock: { calls: unknown[][] } }).mock.calls.map(c => String(c[0]));
+
+  it('a plateau that starts at the very first trace names that trace and has no last AN id', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [] }));
+    const s = makeStore({ diagnostics: { entries: { a: { extraction_trace: traceOf(0, 2, 2) } } } as any });
+    await run(s);
+    const sum = s.state.activeDebate.extraction_summary;
+    // sorted: round0 (flat), round2 (this turn, flat) => the whole series is flat
+    expect(sum.plateau_detected).toBe(true);
+    expect(sum.plateau_started_at_turn).toBe(0);
+    expect(sum.plateau_last_an_id).toBeUndefined();
+  });
+
+  it('the AN-COMMIT line states the before/after counts, max id and assigned ids', async () => {
+    const s = makeStore();
+    await run(s);
+    const line = logLines().find(l => l.startsWith('[AN-COMMIT '))!;
+    expect(line).toMatch(/^\[AN-COMMIT extract\[speaker=accelerationist,entry=ntry-1\]\] before=0\/0 \(maxId=0\) \+1n\/\d+e → after=1\/\d+ \(maxId=1\) assigned=\[AN-1\]$/);
+  });
+
+  it('a failed taxonomy attribution records the exact WARN payload', async () => {
+    h.api.fetchClaimAttribution.mockRejectedValue(new Error('503'));
+    const s = makeStore();
+    await run(s);
+    expect(h.record).toHaveBeenCalledWith(errorRecord('Claim taxonomy attribution failed', 'warn', '503'));
+  });
+
+  it('a rate-limited regen extraction retries under the "claim extraction (regenerate)" label', async () => {
+    h.gate.override = [failGate()];
+    const limited = Object.assign(new Error('429'), { httpStatus: 429, retryAfterS: 0 });
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockRejectedValueOnce(limited)
+      .mockResolvedValue(reply({ claims: [{ text: CLAIM_B, base_strength: 0.6 }] }));
+    const s = makeStore();
+    await run(s, { regen: vi.fn().mockResolvedValue({ statement: STATEMENT }) });
+    const retry = recorded(e => e.type === 'ai.retry')[0];
+    expect(retry.message).toContain('during "claim extraction (regenerate)"');
+    expect(retry.data.purpose).toBe('claim extraction (regenerate)');
+  });
+
+  it('the lookahead.regen record is an info event of the extraction component with the attempt and counts', async () => {
+    h.gate.override = [failGate()];
+    h.api.generateText.mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] })).mockResolvedValue({ text: 'nope' });
+    const s = makeStore();
+    await run(s, { regen: vi.fn().mockResolvedValue({ statement: STATEMENT }) });
+    expect(recorded(e => e.type === 'lookahead.regen')[0]).toEqual({
+      type: 'lookahead.regen', component: 'argument-network-extraction', level: 'info', debate_id: 'deb-1', turn_id: 'entry-1',
+      speaker: 'accelerationist', message: 'Lookahead gate failed, triggering regen attempt 1',
+      data: { attempt: 1, utility_delta: -0.5, threshold: -0.01, strong_count: 0, avoid_count: 1 },
+    });
+  });
+
+  it('a failing retry that only ties the best utility does not replace the first nodes', async () => {
+    h.gate.override = [failGate(-0.5), failGate(-0.5), failGate(-0.5), failGate(-0.5)];
+    h.api.generateText
+      .mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }))
+      .mockResolvedValue(reply({ claims: [{ text: CLAIM_B, base_strength: 0.6 }] }));
+    const s = makeStore();
+    await run(s, { regen: vi.fn().mockResolvedValue({ statement: STATEMENT }) });
+    expect(s.state.activeDebate.argument_network.nodes.map((n: any) => n.text)).toEqual([CLAIM_A]);
+    expect(diag(s).lookahead.final_pass).toBe(false);
+  });
+
+  it('the weak-claim filter record is an info event of the debate store with its exact message', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }, { text: CLAIM_B, base_strength: 0.6 }] }));
+    h.gate.override = [{ batchResult: { pass: true, utility_delta: 0.1, threshold: -0.01, utility_before: 0, utility_after: 0.1, tentative_claims: [], tentative_network_size: { nodes: 2, edges: 0 } }, perClaim: [pcOf(0, 'WEAK'), pcOf(1, 'STRONG')] }];
+    const s = makeStore();
+    await run(s);
+    expect(recorded(e => e.type === 'debate.lookahead.filter')[0]).toEqual({
+      type: 'debate.lookahead.filter', debate_id: 'deb-1', component: 'debate-store', level: 'info',
+      message: 'Filtered 1 WEAK claim(s) from passing lookahead batch', data: { filtered_count: 1, remaining_count: 1 },
+    });
+  });
+
+  it('the claim extraction AI call failure is an error record of the debate store', async () => {
+    h.api.generateText.mockRejectedValue(new Error('offline'));
+    const s = makeStore();
+    await run(s);
+    expect(h.record).toHaveBeenCalledWith({
+      type: 'system.error', debate_id: 'deb-1', component: 'debate-store', level: 'error', message: 'Claim extraction AI call failed',
+      error: { name: 'Error', message: 'Error: offline', stack: expect.any(String) },
+    });
+  });
+
+  it('every duration traced on a successful turn is a small non-negative elapsed time', async () => {
+    const s = makeStore();
+    await run(s);
+    const durations = h.trace.mock.calls.map(c => c[1]?.duration_ms).filter((d: unknown) => d !== undefined);
+    expect(durations.length).toBeGreaterThan(0);
+    for (const d of durations) { expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThan(60_000); }
+  });
+
+  it('the early-exit complete events carry a small non-negative duration', async () => {
+    const durationOf = (reason: string) => h.trace.mock.calls.map(c => c[1]).find(a => a.reason === reason).duration_ms;
+    h.api.generateText.mockResolvedValue(reply({ nope: true }));
+    await run(makeStore());
+    const d1 = durationOf('no_claims_array');
+    h.trace.mockClear();
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: 'x', base_strength: 0.7 }] }));
+    await run(makeStore());
+    const d2 = durationOf('all_claims_rejected_or_empty');
+    for (const d of [d1, d2]) { expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThan(60_000); }
+  });
+
+  it('the extraction AI call is traced with the claim_extraction purpose at start and completion', async () => {
+    const s = makeStore();
+    await run(s);
+    const purposes = h.trace.mock.calls.map(c => c[1]).filter(a => a.purpose).map(a => a.purpose);
+    expect(purposes).toEqual(['claim_extraction', 'claim_extraction']);
+  });
+});
+
+const { POVER_INFO } = await import('../../../types/debate');
+
+describe('#6755 pins: steelman, fact-check, verification and failure records', () => {
+  const steelClaim = reply({ claims: [{ text: CLAIM_A, bdi_category: 'desire', base_strength: 0.7, steelman_of: 'safetyist' }] });
+  const withCommitments = () => (h.anon.signedIn = true, makeStore({ commitments: { safetyist: { asserted: ['Safety first always.', 'Slow down deployment.'], conceded: [], challenged: [] } }, audience: 'policymakers' } as any));
+
+  it('a steelman that diverges from the target assertions adds the exact system check entry and its NLI diagnostic', async () => {
+    h.api.generateText.mockResolvedValue(steelClaim);
+    h.api.nliClassify.mockResolvedValue({ results: [{ nli_entailment: 0.1 }, { nli_entailment: 0.05 }] });
+    const s = withCommitments();
+    s.state.addTranscriptEntry.mockReturnValue('steel-1');
+    await run(s);
+    const speakerLbl = POVER_INFO.accelerationist.label;
+    const targetLabel = POVER_INFO.safetyist.label;
+    expect(s.state.addTranscriptEntry).toHaveBeenCalledTimes(1);
+    expect(s.state.addTranscriptEntry).toHaveBeenCalledWith({
+      type: 'system', speaker: 'system', taxonomy_refs: [],
+      content: `[Steelman check] ${speakerLbl}'s steelman of ${targetLabel}'s position (max entailment: 0.10) diverges from their actual assertions. ${targetLabel} actually asserted: "Safety first always."; "Slow down deployment."`,
+    });
+    expect(h.api.nliClassify).toHaveBeenCalledWith([{ text_a: CLAIM_A, text_b: 'Safety first always.' }, { text_a: CLAIM_A, text_b: 'Slow down deployment.' }]);
+    const d = s.state.activeDebate.diagnostics.entries['steel-1'];
+    expect(d.model).toBe('nli');
+    expect(JSON.parse(d.raw_response)).toEqual({ steelman_text: CLAIM_A, target_pover: 'safetyist', max_entailment: 0.1, nli_results: [] });
+  });
+
+  it('a faithful steelman writes no check entry', async () => {
+    h.api.generateText.mockResolvedValue(steelClaim);
+    h.api.nliClassify.mockResolvedValue({ results: [{ nli_entailment: 0.99 }] });
+    const s = withCommitments();
+    await run(s);
+    expect(s.state.addTranscriptEntry).not.toHaveBeenCalled();
+    expect(h.api.nliClassify).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failing NLI call records the WARN, logs it, marks the node unchecked and warns the user', async () => {
+    h.api.generateText.mockResolvedValue(steelClaim);
+    h.api.nliClassify.mockRejectedValue(new Error('nli down'));
+    const s = withCommitments();
+    await run(s);
+    expect(h.record).toHaveBeenCalledWith(errorRecord('Steelman NLI validation failed', 'warn', 'nli down'));
+    expect(warnCalls()).toContainEqual(['[Steelman] NLI validation failed (non-blocking):', expect.any(Error)]);
+    expect(s.state.debateWarnings).toContain('Steelman validation skipped this turn');
+  });
+
+  describe('fact-check AN pair', () => {
+    const net = () => makeStore({ argument_network: { nodes: [{ id: 'AN-1', text: 'Claim text', speaker: 'accelerationist', base_strength: 0.5 }], edges: [] } as any });
+    const check = (s: ReturnType<typeof makeStore>, v: string) =>
+      performFactCheckVerdict({ id: 'AN-1', text: 'Claim text', speaker: 'accelerationist', base_strength: 0.5 } as any, { verdict: v, explanation: 'because' }, '', [], [], s.get, s.set, 'entry-1', 'deb-1');
+
+    it('a disputed verdict adds an attacking rebuttal edge from an EMPIRICAL CHALLENGE fact-check node', () => {
+      const s = net();
+      check(s, 'disputed');
+      const { nodes, edges } = s.state.activeDebate.argument_network;
+      expect(nodes.at(-1)).toMatchObject({ text: 'Fact-check (disputed): because', base_strength: 0.7, bdi_category: 'belief', specificity: 'precise' });
+      expect(edges.at(-1)).toMatchObject({ type: 'attacks', attack_type: 'rebut', scheme: 'EMPIRICAL CHALLENGE', target: 'AN-1', argumentation_scheme: 'ARGUMENT_FROM_EVIDENCE' });
+      expect(edges.at(-1).warrant).toBe('Inline fact-check evidence (web search): because');
+    });
+
+    it('a supported verdict adds a supporting EXTEND edge with no attack type', () => {
+      const s = net();
+      check(s, 'supported');
+      const { nodes, edges } = s.state.activeDebate.argument_network;
+      expect(nodes.at(-1)).toMatchObject({ text: 'Fact-check (supported): because', base_strength: 0.6 });
+      expect(edges.at(-1)).toMatchObject({ type: 'supports', scheme: 'EXTEND', target: 'AN-1' });
+      expect(edges.at(-1).attack_type).toBeUndefined();
+    });
+  });
+
+  describe('inline fact-check evidence and failures', () => {
+    const beliefClaim = reply({ claims: [{ text: CLAIM_A, bdi_category: 'belief', specificity: 'precise', base_strength: 0.7 }] });
+
+    it('keeps the web search queries and citations on the recorded fact-check card', async () => {
+      h.api.generateText.mockResolvedValueOnce(beliefClaim).mockResolvedValue(reply({ verdict: 'supported', explanation: 'Sourced.', confidence: 'high' }));
+      h.api.generateTextWithSearch.mockResolvedValue({ text: 'web evidence', searchQueries: ['q1'], citations: [{ uri: 'u', title: 't' }] });
+      const s = makeStore({ audience: 'policymakers' } as any);
+      await run(s);
+      const fc = s.state.addTranscriptEntry.mock.calls.map((c: any[]) => c[0]).find((e: any) => e.type === 'fact-check').metadata.fact_check;
+      expect(fc.web_search_queries).toEqual(['q1']);
+      expect(fc.web_search_citations).toEqual([{ uri: 'u', title: 't' }]);
+    });
+
+    it('a failed web search records the WARN, logs it with the node id and continues without web evidence', async () => {
+      h.api.generateText.mockResolvedValueOnce(beliefClaim).mockResolvedValue(reply({ verdict: 'unverifiable', explanation: 'none' }));
+      h.api.generateTextWithSearch.mockRejectedValue(new Error('search down'));
+      const s = makeStore();
+      await run(s);
+      expect(h.record).toHaveBeenCalledWith(errorRecord('Inline verify web search failed for AN-1', 'warn', 'search down'));
+      expect(warnCalls()).toContainEqual(['[Verify] Web search failed for AN-1, proceeding without:', expect.any(Error)]);
+      expect(s.state.debateWarnings).toContain('Web verification unavailable for some claims');
+    });
+
+    it('a failed verification records the WARN, logs it, warns the user and leaves the node pending', async () => {
+      h.anon.signedIn = true;
+      h.api.generateText.mockResolvedValueOnce(beliefClaim).mockRejectedValue(new Error('verdict down'));
+      h.api.generateTextWithSearch.mockResolvedValue({ text: 'web', searchQueries: [], citations: [] });
+      const s = makeStore({ audience: 'policymakers' } as any);
+      await run(s);
+      expect(h.record).toHaveBeenCalledWith(errorRecord('Inline verification failed for AN-1', 'warn', 'verdict down'));
+      expect(warnCalls()).toContainEqual(['[Verify] Inline verification failed for AN-1 (non-blocking):', expect.any(Error)]);
+      expect(s.state.debateWarnings).toContain('Claim verification skipped');
+    });
+  });
+
+  it('an attacking response records the attacked claim as one of the speaker challenged commitments', async () => {
+    h.api.generateText.mockResolvedValue(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7, responds_to: [{ prior_claim_id: 'AN-1', relationship: 'attacks', scheme: 'EMPIRICAL CHALLENGE' }] }] }));
+    const s = makeStore({ argument_network: { nodes: [SEED_NODE], edges: [] } as any });
+    await run(s);
+    expect(s.state.activeDebate.commitments.accelerationist.challenged).toEqual([SEED_NODE.text]);
+  });
+
+  it('an unparseable reply records the exact JSON-parse error with its failure data', async () => {
+    const text = 'x'.repeat(500);
+    h.api.generateText.mockResolvedValue({ text });
+    const s = makeStore();
+    await run(s);
+    const rec = recorded(e => e.message === 'Claim extraction JSON parse failed')[0];
+    expect(rec).toMatchObject({
+      type: 'system.error', debate_id: 'deb-1', component: 'debate-store', level: 'error',
+      error: { name: 'SyntaxError', message: 'Claim extraction JSON recovery failed (raw length: 500)' },
+    });
+    expect(rec.data).toMatchObject({ response_chars: 500, terminal_status: 'truncated_response', has_debater_claims: false, sketch_count: 0, response_head: text, response_tail: '' });
+  });
+
+  it('a longer unparseable reply records its tail', async () => {
+    const text = `${'a'.repeat(300)}${'b'.repeat(301)}`;
+    h.api.generateText.mockResolvedValue({ text });
+    const s = makeStore();
+    await run(s);
+    const rec = recorded(e => e.message === 'Claim extraction JSON parse failed')[0];
+    expect(rec.data.response_tail).toBe(text.slice(-500));
+    expect(rec.data.response_head).toBe(text.slice(0, 500));
+  });
+
+  it('the failure handler records an error-level event and a non-negative duration on the failed trace event', async () => {
+    h.api.generateText.mockRejectedValue(new Error('offline'));
+    const s = makeStore();
+    await run(s);
+    const failed = recorded(e => e.message === 'Claim extraction failed');
+    expect(failed[1]).toEqual({ type: 'system.error', component: 'debate-store', level: 'error', message: 'Claim extraction failed', error: { name: 'Error', message: 'Error: offline', stack: expect.any(String) } });
+    const durations = h.trace.mock.calls.map(c => c[1]?.duration_ms).filter((d: unknown) => d !== undefined);
+    expect(durations.length).toBeGreaterThan(0);
+    for (const d of durations) { expect(d).toBeGreaterThanOrEqual(0); expect(d).toBeLessThan(60_000); }
   });
 });
