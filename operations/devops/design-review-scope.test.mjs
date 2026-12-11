@@ -11,8 +11,8 @@ test('renderer .tsx/.css under taxonomy-editor/src/renderer is user-facing', () 
   assert.equal(isUserFacingPath('taxonomy-editor/src/renderer/App.css'), true);
 });
 
-test('summary-viewer src is user-facing; the retired poviewer (D-138, t/2005) is no longer a user-facing root', () => {
-  assert.equal(isUserFacingPath('poviewer/src/components/Chart.tsx'), false);
+test('summary-viewer src is user-facing; a src tree under any other root is not (t/2005)', () => {
+  assert.equal(isUserFacingPath('some-other-app/src/components/Chart.tsx'), false);
   assert.equal(isUserFacingPath('summary-viewer/src/App.css'), true);
 });
 
