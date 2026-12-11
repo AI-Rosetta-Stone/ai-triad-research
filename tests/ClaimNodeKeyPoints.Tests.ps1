@@ -73,3 +73,70 @@ Describe 'Get-ClaimNodeKeyPointGroup' {
         { script:M { param($m, $s) Get-ClaimNodeKeyPointGroup -NodeId '../x' -MappingDir $m -StoreRoot $s } @($script:Map, $script:Store) } | Should -Throw
     }
 }
+
+Describe 'Get-ClaimNodeKeyPointGroup rule clauses (Quality t/1522, mutants)' {
+    BeforeAll {
+        $script:R2 = Join-Path ([System.IO.Path]::GetTempPath()) ("t1522b-" + [guid]::NewGuid().ToString('N'))
+        $script:Map2 = Join-Path $script:R2 'map'; $script:Store2 = Join-Path $script:R2 'store'
+        New-Item -ItemType Directory -Force -Path $script:Map2 | Out-Null
+        # doc-m: m1 has two spans (the later one listed first, plus a span with no start): its first start is 5. m2 starts at 30, m3 at 10, and their id order is the reverse of their start order.
+        $m1 = script:Claim 'doc-m@z1#0' 'doc-m' ('1' * 64) 100; $m1.evidence = @((@{ segment_id = 's2'; start = 100; end = 120 }), (@{ segment_id = 's1'; start = 5; end = 9 }), (@{ segment_id = 's0'; end = 3 }))
+        $m1.status = 'unjudged'
+        script:Doc $script:Store2 'doc-m' @($m1, (script:Claim 'doc-m@a2#0' 'doc-m' ('2' * 64) 30), (script:Claim 'doc-m@b3#0' 'doc-m' ('3' * 64) 10))
+        # doc-n: two claims with an EMPTY sha must stay two entries.
+        script:Doc $script:Store2 'doc-n' @((script:Claim 'doc-n@a#0' 'doc-n' '' 1), (script:Claim 'doc-n@b#0' 'doc-n' '' 2))
+        $l = @{ claimId = 'doc-m@z1#0'; docId = 'doc-m'; relation = 'indirect'; why = 'because'; faithfulness = 'accepted'; source = 'bm25_only'; fusedRank = 4; denseRank = 7; bm25Rank = 9 }
+        $links = @($l, (script:Link 'doc-m@a2#0' 'doc-m' 2), (script:Link 'doc-m@b3#0' 'doc-m' 3), (script:Link 'doc-n@a#0' 'doc-n' 4), (script:Link 'doc-n@b#0' 'doc-n' 5), (script:Link 'doc-q@x#0' 'doc-q' 7), (script:Link 'doc-q@y#0' 'doc-q' 8))
+        [System.IO.File]::WriteAllText((Join-Path $script:Map2 'acc-beliefs-002.json'), (@{ nodeId = 'acc-beliefs-002'; links = $links } | ConvertTo-Json -Depth 6))
+        $script:Res2 = script:M { param($m, $s) $w = $null; $r = Get-ClaimNodeKeyPointGroup -NodeId 'acc-beliefs-002' -MappingDir $m -StoreRoot $s -WarningVariable w -WarningAction SilentlyContinue; [pscustomobject]@{ R = $r; W = @($w) } } @($script:Map2, $script:Store2)
+    }
+    AfterAll { if ($script:R2 -and (Test-Path -LiteralPath $script:R2)) { Remove-Item -LiteralPath $script:R2 -Recurse -Force } }
+
+    It 'orders by the earliest start, not the claim id, and ignores a span with no start' {
+        # in doc-m the starts are m1 5, b3 10, a2 30 although the ids run a2, b3, z1.
+        @($script:Res2.R.entries.claim_id) | Should -Be @('doc-m@z1#0', 'doc-m@b3#0', 'doc-m@a2#0', 'doc-n@a#0', 'doc-n@b#0')
+        ($script:Res2.R.entries | Where-Object claim_id -ceq 'doc-m@z1#0').no_span | Should -BeFalse
+    }
+    It 'keeps every field of the link and the claim on the entry (A2)' {
+        $e = $script:Res2.R.entries | Where-Object claim_id -ceq 'doc-m@z1#0'
+        $e.doc_id | Should -Be 'doc-m'
+        $e.proposition | Should -Be 'P doc-m@z1#0'
+        $e.proposition_sha256 | Should -Be ('1' * 64)
+        $e.status | Should -Be 'unjudged'
+        $e.relation | Should -Be 'indirect'
+        $e.why | Should -Be 'because'
+        $e.faithfulness | Should -Be 'accepted'
+        $e.source | Should -Be 'bm25_only'
+        $e.fused_rank | Should -Be 4
+        $e.dense_rank | Should -Be 7
+        $e.bm25_rank | Should -Be 9
+        @($e.evidence).Count | Should -Be 3
+        $e.evidence[0].segment_id | Should -Be 's2'; $e.evidence[0].start | Should -Be 100; $e.evidence[0].end | Should -Be 120
+        $e.also_in_count | Should -Be 0
+    }
+    It 'never collapses claims with an empty proposition_sha256, and counts links, entries and collapsed apart' {
+        @($script:Res2.R.entries | Where-Object claim_id -clike 'doc-n@*').Count | Should -Be 2
+        $script:Res2.R.link_count | Should -Be 7
+        $script:Res2.R.entry_count | Should -Be 5
+        $script:Res2.R.collapsed_count | Should -Be 0
+    }
+    It 'warns and lists the links as missing when a document has no claims, and still resolves the other documents' {
+        @($script:Res2.R.missing_claims) | Should -Be @('doc-q@x#0', 'doc-q@y#0')
+        ($script:Res2.W -join ' ') | Should -BeLike "*doc-q*"
+        $script:Res2.R.state | Should -Be 'mapped'
+    }
+    It 'accepts only well-formed node ids' {
+        foreach ($bad in 'ACC-beliefs-043', 'acc-beliefs-043x', 'x acc-beliefs-043', 'beliefs043', 'acc-beliefs-043 ') {
+            { script:M { param($m, $s, $id) Get-ClaimNodeKeyPointGroup -NodeId $id -MappingDir $m -StoreRoot $s } @($script:Map2, $script:Store2, $bad) } | Should -Throw
+        }
+        (script:M { param($m, $s) Get-ClaimNodeKeyPointGroup -NodeId 'sit-098' -MappingDir $m -StoreRoot $s } @($script:Map2, $script:Store2)).state | Should -Be 'not_mapped_yet'
+    }
+    It 'reads a mapping file with no links property as mapped with 0 links, and prefers the file in the root over nodes/' {
+        $d = Join-Path $script:R2 'map3'; New-Item -ItemType Directory -Force -Path (Join-Path $d 'nodes') | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $d 'saf-beliefs-001.json'), '{"nodeId":"saf-beliefs-001"}')
+        $r = script:M { param($d, $s) Get-ClaimNodeKeyPointGroup -NodeId 'saf-beliefs-001' -MappingDir $d -StoreRoot $s } @($d, $script:Store2)
+        $r.state | Should -Be 'mapped'; $r.link_count | Should -Be 0; @($r.entries).Count | Should -Be 0
+        [System.IO.File]::WriteAllText((Join-Path $d 'nodes/saf-beliefs-001.json'), (@{ links = @((script:Link 'doc-m@a2#0' 'doc-m' 1)) } | ConvertTo-Json -Depth 5))
+        (script:M { param($d, $s) Get-ClaimNodeKeyPointGroup -NodeId 'saf-beliefs-001' -MappingDir $d -StoreRoot $s } @($d, $script:Store2)).link_count | Should -Be 0
+    }
+}

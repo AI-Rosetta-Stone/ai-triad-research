@@ -32,7 +32,7 @@ function Get-ClaimNodeKeyPointGroup {
         return [pscustomobject]@{ node_id = $NodeId; state = 'not_mapped_yet'; link_count = 0; entry_count = 0; collapsed_count = 0; missing_claims = @(); entries = @() }
     }
     $map = [System.IO.File]::ReadAllText($file) | ConvertFrom-Json
-    $links = if ($map.PSObject.Properties['links']) { @($map.links) } else { @() }
+    $links = @(if ($map.PSObject.Properties['links']) { $map.links })
     $prop = { param($o, $k) if ($null -ne $o -and $o.PSObject.Properties[$k]) { $o.$k } else { $null } }
     $claimsByDoc = @{}; $missing = [System.Collections.Generic.List[string]]::new(); $rows = [System.Collections.Generic.List[object]]::new()
     foreach ($l in $links) {
