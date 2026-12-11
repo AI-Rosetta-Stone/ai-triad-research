@@ -149,8 +149,11 @@ export function formatSilentMissWarning({ repo, prNumber, cliOutput, priorAutoMe
 // below `gh pr merge` would otherwise leave every existing test green. Every internal helper
 // takes `ghFn` as its last parameter, defaulting to the real `gh`, and `enqueuePR` threads one
 // override through all of them.
-function gh(args, options = {}) {
-  return execFileSync('gh', args, { encoding: 'utf8', ...options });
+// t/2024 (TL p/9#1649): execFileSync's default maxBuffer is 1 MiB, and fetchApprovalInputs reads a PR's changed files WITH patches (3,685,357 bytes for #6770's 496 files), so the
+// enqueue refused it with `spawnSync gh ENOBUFS`. 64 MiB, the same as t1-approval-at-head.mjs. `exec` is injectable for the test.
+export const GH_MAX_BUFFER = 64 * 1024 * 1024;
+export function gh(args, options = {}, exec = execFileSync) {
+  return exec('gh', args, { encoding: 'utf8', maxBuffer: GH_MAX_BUFFER, ...options });
 }
 
 function queryQueueState(repo, prNumber, ghFn = gh) {
