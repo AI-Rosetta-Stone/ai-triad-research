@@ -8,6 +8,8 @@
 // t/775); nothing here re-ranks on camp.
 
 import { POVER_INFO } from './types.js';
+import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export type DisputeTypeKey = 'definitional' | 'empirical' | 'values';
 
@@ -611,8 +613,34 @@ function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork']
   return result.some(c => c.items.length > 0) ? result : [];
 }
 
+const readerSafeCache = new WeakMap<object, Rec>();
+
+/**
+ * The synthesis as the reader should see it (t/1922, TL ruling t/1895): a stored synthesis written before the generation-time cleaner
+ * (t/1895) can still hold claim ids and pipeline meta-text, and the data cleanups never reach another user's local data, so the same cleaner
+ * runs here, on a COPY (the stored object is never changed or written back). The copy is memoised per stored object, so the cleaner runs once
+ * per loaded synthesis and a second pass is a no-op; a WARN is recorded when it changed something.
+ */
+function readerSafe(synthesis: Rec): Rec {
+  const hit = readerSafeCache.get(synthesis);
+  if (hit) return hit;
+  const copy = structuredClone(synthesis);
+  let safe: Rec = synthesis;
+  try {
+    const changed = sanitizeSynthesisReaderText(copy);
+    if (changed > 0) {
+      safe = copy;
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view: cleaned reader text of ${changed} stored field(s) at read time (claim ids or pipeline meta-text); the stored synthesis is unchanged`, data: { fields: changed } });
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: 'Synthesis view: the read-time reader-text cleaner failed, the stored text is shown as it is', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+  readerSafeCache.set(synthesis, safe);
+  return safe;
+}
+
 export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
-  const s: Rec = isRec(input.synthesis) ? input.synthesis : {};
+  const s: Rec = isRec(input.synthesis) ? readerSafe(input.synthesis) : {};
   const debaters = input.debaters.filter(d => d in POVER_INFO && d !== 'user').map(campRef);
   const tr: Rec = isRec(s.topic_resolution) ? s.topic_resolution : {};
   const statements = new Map<string, number>();

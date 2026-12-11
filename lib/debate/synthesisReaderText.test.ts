@@ -7,6 +7,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { cleanReaderText, sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { runSynthesisPhases, markMapDerivedPreferences } from './synthesisPhases.js';
 import { synthEvaluatePrompt, READER_TEXT_RULES } from './prompts/synthesis.js';
+import { buildSynthesisView } from './synthesisView.js';
+import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
 const LEAKED = [
   'Should the legal trigger be the compute used in training or what the model can do? The disagreement list was empty, so this entry comes from an attack in the argument map: C9 attacks C3.',
@@ -248,5 +250,91 @@ describe('survivors named by Quality on #6747 (p/132#297)', () => {
       expect(markMapDerivedPreferences(data)).toBe(1);
       expect((data.preferences as Record<string, unknown>[])[0].derived_from).toBe('argument_map');
     }
+  });
+});
+
+describe('the synthesis view cleans stored text at read time (t/1922)', () => {
+  const stored = () => ({
+    argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
+    areas_of_disagreement: [],
+    preferences: [{ conflict: LEAKED[0], rationale: 'C9 is stronger than C3.', what_would_change_this: 'A dated harm.' }],
+  });
+  const view = (synthesis: unknown) => buildSynthesisView({ synthesis, debaters: ['safetyist', 'skeptic'] });
+  const text = (v: ReturnType<typeof buildSynthesisView>) => JSON.stringify(v.disputes.map(({ n: _n, ...d }) => d)); // the card's own D1 label is not stored text
+
+  it('a stored synthesis with claim ids and meta-text reads clean in the view, and the stored object is not changed', () => {
+    const s = stored();
+    const before = JSON.stringify(s);
+    const v = view(s);
+    expect(text(v)).not.toMatch(IDS);
+    expect(text(v)).not.toMatch(META);
+    expect(JSON.stringify(s)).toBe(before);
+  });
+  it('is memoised per stored object: one WARN however many times it is viewed, and the same copy is read', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      const s = stored();
+      view(s); view(s); view(s);
+      expect(record.mock.calls.filter(c => c[0].level === 'warn' && /read time/.test(c[0].message))).toHaveLength(1);
+    } finally { clearGlobalRecorder(); }
+  });
+  it('clean text is shown as it is and logs nothing', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      view({ areas_of_disagreement: [{ point: 'Compute or capability?' }], preferences: [] });
+      expect(record).not.toHaveBeenCalled();
+    } finally { clearGlobalRecorder(); }
+  });
+  it('a view of the stored synthesis equals a view of the already cleaned one (idempotent)', () => {
+    const once = stored();
+    sanitizeSynthesisReaderText(once as never);
+    expect(text(view(stored()))).toBe(text(view(once)));
+  });
+});
+
+describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown claimant, #6706)', () => {
+  const one = () => ({
+    argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
+    areas_of_disagreement: [],
+    // exactly ONE leaking field: the rationale
+    preferences: [{ conflict: 'Should the trigger be compute or capability?', rationale: 'C9 is stronger than C3.', what_would_change_this: 'A dated harm.' }],
+  });
+  const disputesText = (s: unknown) => JSON.stringify(buildSynthesisView({ synthesis: s, debaters: ['safetyist', 'skeptic'] }).disputes);
+
+  it('pin 1: a stored synthesis with exactly one leaking field is cleaned', () => {
+    const t = disputesText(one());
+    expect(t).not.toMatch(/\bC\d/);
+    expect(t).toContain("The Safetyist's claim is stronger than the Skeptic's claim.");
+  });
+  it('pin 2: with no recorder installed the cleaning is still applied', () => {
+    clearGlobalRecorder();
+    const t = disputesText(one());
+    expect(t).not.toMatch(/\bC\d/);
+    expect(t).toContain("The Safetyist's claim is stronger");
+  });
+  it('pin 4: the recorded WARN carries the number of cleaned fields', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      const s = {
+        argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
+        areas_of_disagreement: [],
+        preferences: [{ conflict: LEAKED[0], rationale: 'C9 is stronger than C3.', what_would_change_this: 'If C3 holds.' }],
+      };
+      const expected = sanitizeSynthesisReaderText(structuredClone(s) as never);
+      expect(expected).toBe(3);
+      buildSynthesisView({ synthesis: s, debaters: ['safetyist', 'skeptic'] });
+      const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
+      expect(warns).toHaveLength(1);
+      expect(warns[0].data).toEqual({ fields: expected });
+      expect(warns[0].message).toContain(`${expected} stored field(s)`);
+    } finally { clearGlobalRecorder(); }
+  });
+  it('a claimant that is not a known camp reads as its raw id in the cleaned wording', () => {
+    const s = { argument_map: [{ claim_id: 'C9', claimant: 'mystery-camp' }], areas_of_disagreement: [], preferences: [{ conflict: 'Q?', rationale: 'C9 holds.', what_would_change_this: 'x' }] };
+    expect(sanitizeSynthesisReaderText(s as never)).toBe(1);
+    expect((s.preferences[0] as { rationale: string }).rationale).toBe("The mystery-camp's claim holds.");
   });
 });

@@ -589,7 +589,7 @@ Naming the tactic neutralizes it by making the rhetorical move visible to the au
 const OUTPUT_FORMAT = `## OUTPUT FORMAT
 Structure your response as the following JSON object. Every field must be present.
 
-PARAGRAPH STRUCTURE: Your "statement" MUST contain 3–5 paragraphs separated by \\n\\n. Each paragraph develops one distinct idea. A single unbroken block will be rejected — structure your argument into clear, quotable sections.
+PARAGRAPH STRUCTURE: Your "statement" follows the PARAGRAPHS rules given with your task: over about 120 words, 3–5 paragraphs separated by \\n\\n, one idea each; a shorter statement stays one paragraph.
 
 NODE-ID PROHIBITION: Node IDs are system metadata, not part of the conversation. Never surface them in your statement text — no "AN-64," no "According to taxonomy node X," no "Skeptic's AN-64 point." Instead, describe the actual argument in plain language. Use the taxonomy_refs field for attribution.
 
@@ -670,3 +670,15 @@ export function sourceReminder(sourceContent?: string): string {
   if (!sourceContent) return '';
   return `\n\nThis debate is grounded in a source document. Stay anchored to its specific claims and evidence. When you reference the document, cite specific passages rather than paraphrasing loosely.`;
 }
+
+/**
+ * Paragraphs for every statement-writing prompt (opening, response, closing; t/1888, spec docs/ux/debate-statement-readability.md section 3).
+ * The statement is a JSON string, so a blank line is written \n\n inside it. This only structures the same text: it adds no content rule
+ * and does not change the length budget. The engine stores the text with its blank lines as written (see warnUnparagraphed).
+ */
+export const STATEMENT_PARAGRAPHS = `PARAGRAPHS (readability):
+- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, \n\n). A shorter statement stays one paragraph.
+- No headings, bullets, numbering, bold or other markdown for structure.
+- One idea per paragraph, at most about 5 sentences and 110 words. The first sentence of each paragraph carries its point; the rest support it.
+- Natural order: respond to what was said; state your position (and say so in the paragraph where it changes); then the reasons, evidence and proposal; end with limits or exceptions.
+- This only structures the same text: the content rules and the length budget do not change.`;
