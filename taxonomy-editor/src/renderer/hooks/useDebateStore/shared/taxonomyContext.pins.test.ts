@@ -300,3 +300,31 @@ describe('buildLineageContext', () => {
     expect(buildLineageContext()).toBeUndefined();
   });
 });
+
+describe('edge approval / confidence filter', () => {
+  const edge = (source: string, target: string, type: string, confidence: number, status: string) => ({ source, target, type, confidence, status });
+  const setEdges = (edges: AnyRec[]) => useTaxonomyStore.setState({ edgesFile: { edges } } as never);
+  const EDGES = [
+    edge('acc-goals-001', 'saf-goals-001', 'CONTRADICTS', 0.6, 'approved'),   // approved, below 0.75: kept
+    edge('acc-goals-002', 'saf-goals-001', 'CONTRADICTS', 0.9, 'proposed'),   // unapproved, at or above 0.75: kept
+    edge('acc-goals-003', 'saf-goals-001', 'CONTRADICTS', 0.5, 'proposed'),   // unapproved and below 0.75: dropped
+  ];
+
+  it('moderator context keeps approved low-confidence and unapproved high-confidence edges, and drops unapproved low-confidence ones', () => {
+    setEdges(EDGES);
+    expect(formatEdgeContext(['Prometheus', 'Sentinel']).split('\n')).toEqual([
+      '',
+      '=== KNOWN TENSIONS BETWEEN POSITIONS ===',
+      'acc-goals-002 CONTRADICTS saf-goals-001 (confidence: 0.90)',
+      'acc-goals-001 CONTRADICTS saf-goals-001 (confidence: 0.60)',
+    ]);
+  });
+
+  it('debater context applies the same filter', () => {
+    setEdges(EDGES);
+    const out = formatDebaterEdgeContext('accelerationist');
+    expect(out).toContain('acc-goals-001 (L-acc-goals-001) CONTRADICTS');
+    expect(out).toContain('acc-goals-002 (L-acc-goals-002) CONTRADICTS');
+    expect(out).not.toContain('acc-goals-003');
+  });
+});
