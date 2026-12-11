@@ -199,7 +199,7 @@ export const MINT_WARN_INTERVAL_MS = 60_000;
  * label only: never an App id, an installation id, a key or a token.
  */
 export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig): InstallationTokenMinter {
-  const now = cfg.now ?? Date.now;
+  const now = cfg.now ?? (() => Date.now()); // read the clock at call time: a captured Date.now would ignore fake timers (t/679 test)
   const doFetch = cfg.fetchImpl ?? fetch;
   const label = cfg.label ?? 'github-app';
   const warnInterval = cfg.warnIntervalMs ?? MINT_WARN_INTERVAL_MS;

@@ -77,6 +77,18 @@ describe('createInstallationTokenMinter: the sources App shape', () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 
+  it('reads the clock at call time: fake timers move the expiry check (the default clock is not captured)', async () => {
+    const f = vi.fn(async () => resp(201, okBody()));
+    const m = sourcesCfg(f as unknown as typeof fetch);   // default clock
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      await m.getToken();
+      vi.setSystemTime(Date.now() + 2 * 3600_000);        // past the token's hour
+      await m.getToken();
+    } finally { vi.useRealTimers(); }
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
   it('is single-flight: 10 concurrent callers share one mint', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
