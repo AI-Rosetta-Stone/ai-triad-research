@@ -169,3 +169,25 @@ test('CI #6751: workflow mode `direct` (.orca/workflow-mode line 1, t/3638) lets
   ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'forward again']);                                   // a forward move still passes
   assert.notEqual(ok(s.repo, ['rev-parse', 'main']), afterCommit);
 });
+
+test('t/557 (TL p/7#695): a refusal with INTERWEAVE_COLLABORATOR unset logs the OS user and the caller process; with it set, only the id; never the environment', opts, () => {
+  const s = setup();
+  const SECRET = 'sk-test-DO-NOT-LOG-12345';
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', SECRET_TOKEN: SECRET };
+  delete env.INTERWEAVE_COLLABORATOR;
+  spawnSync(process.execPath, [runner], { env });
+  const lines = readFileSync(s.log, 'utf8').trim().split('\n');
+  const l = lines[lines.length - 1];
+  assert.match(l, /\tcollaborator=unknown\t/);
+  assert.match(l, /\tos_user=[^\t]+\t/, l);
+  assert.match(l, /\tparent=[^\t]*node[^\t]*\t/i, `the caller (node) is named: ${l}`);
+  assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, `the caller's command line is logged: ${l}`);
+  assert.ok(!l.includes(SECRET) && !/SECRET_TOKEN/.test(l), 'no environment in the log');
+  assert.ok(l.split('\t').pop().length < 400);
+  spawnSync(process.execPath, [runner], { env: { ...env, INTERWEAVE_COLLABORATOR: 'collab-9' } });
+  const l2 = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assert.match(l2, /\tcollaborator=collab-9\t/);
+  assert.ok(!/os_user=|parent=/.test(l2), 'a named session logs no extra fields');
+});
