@@ -94,7 +94,7 @@ let restoreStarted = false;
 
 /**
  * Restore the saved position once per page load. The content loads after mount, so it retries every RESTORE_POLL_MS until the pane is tall
- * enough to reach the position (then sets it and stops), and gives up after RESTORE_GIVE_UP_MS. The key is cleared at the first read, so a
+ * enough to reach the position (then sets it and stops), and gives up after RESTORE_GIVE_UP_MS. A pane the reader has already scrolled (scrollTop above 0) is left where it is. The key is cleared at the first read, so a
  * later reload never replays it. Returns a stop function.
  */
 export function restoreScrollAfterReload(root: HTMLElement = document.body): () => void {
@@ -106,7 +106,9 @@ export function restoreScrollAfterReload(root: HTMLElement = document.body): () 
   let waited = 0;
   const attempt = (): boolean => {
     const target = saved.path ? root.querySelector(saved.path) : document.scrollingElement;
-    if (!target || target.scrollHeight < saved.top + target.clientHeight) return false;
+    if (!target) return false;
+    if (target.scrollTop > 0) return true; // the reader (or the browser) has already scrolled this pane: never move them (Design, #6790)
+    if (target.scrollHeight < saved.top + target.clientHeight) return false;
     target.scrollTop = saved.top;
     return true;
   };

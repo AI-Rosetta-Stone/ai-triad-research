@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
-const { createTaxonomyVersions, READ_CACHE_TTL_MS } = await import('../taxonomyVersions');
+const { createTaxonomyVersions, deepFreeze, READ_CACHE_TTL_MS } = await import('../taxonomyVersions');
 
 const POVS = ['accelerationist', 'safetyist', 'skeptic', 'situations'];
 
@@ -156,6 +156,43 @@ describe('what bypasses or clears the cache', () => {
     await Promise.all(POVS.map(p => v.load(p)));
     expect(countFor(f, 'accelerationist')).toBe(1); expect(countFor(f, 'situations')).toBe(1);
     expect(countFor(f, 'safetyist')).toBe(3); expect(countFor(f, 'skeptic')).toBe(3);
+  });
+});
+
+describe('the shared object is frozen outside production (Quality, p/418#20)', () => {
+  it('a cached read is deeply frozen, so a mutating caller fails loudly', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    const data = await v.load('safetyist') as { nodes: Array<{ label: string }> };
+    expect(Object.isFrozen(data)).toBe(true);
+    expect(Object.isFrozen(data.nodes)).toBe(true);
+    expect(Object.isFrozen(data.nodes[0])).toBe(true);
+    expect(() => { data.nodes[0].label = 'changed'; }).toThrow(TypeError);
+    expect(() => { data.nodes.push({ label: 'x' }); }).toThrow(TypeError);
+  });
+
+  it('every sharing caller gets the same frozen object, and an editor load is NOT frozen', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    const a = await v.load('safetyist'); const b = await v.load('safetyist');
+    expect(b).toBe(a);
+    const edit = await v.loadForEdit('safetyist') as { nodes: unknown[] };
+    expect(Object.isFrozen(edit)).toBe(false);
+    edit.nodes.push('fine');
+  });
+
+  it('freeze: false leaves the object alone (the production default)', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn, { freeze: false });
+    expect(Object.isFrozen(await v.load('safetyist'))).toBe(false);
+  });
+
+  it('deepFreeze walks a deep, wide value without recursion and leaves primitives and null alone', () => {
+    let deep: Record<string, unknown> = { leaf: 1 };
+    for (let i = 0; i < 20_000; i++) deep = { child: deep };
+    const wide = { list: Array.from({ length: 5_000 }, (_, i) => ({ i })), nothing: null, text: 'x' };
+    expect(() => deepFreeze(deep)).not.toThrow();
+    deepFreeze(wide);
+    expect(Object.isFrozen(wide.list[4_999])).toBe(true);
+    expect(deepFreeze(5)).toBe(5);
+    expect(deepFreeze(null)).toBeNull();
   });
 });
 

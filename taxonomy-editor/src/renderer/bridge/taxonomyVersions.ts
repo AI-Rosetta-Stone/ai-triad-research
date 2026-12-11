@@ -26,7 +26,23 @@ export interface LoadOptions { fresh?: boolean }
 /** How long a finished read-only load is reused (TL, t/2020#2: 5 minutes). */
 export const READ_CACHE_TTL_MS = 5 * 60_000;
 
-export interface TaxonomyVersionsOptions { ttlMs?: number; now?: () => number }
+export interface TaxonomyVersionsOptions { ttlMs?: number; now?: () => number; /** Deep-freeze what the cache shares. Default: everywhere except a production build. */ freeze?: boolean }
+
+/**
+ * Deep-freeze a parsed JSON value (iterative: a taxonomy is tens of thousands of objects). The cache hands every caller the SAME object, so in tests and
+ * dev a caller that mutates it throws a TypeError at once instead of corrupting the next reader's copy (Quality, p/418#20). Production skips it: the walk costs
+ * time on a 5 MB file and a throw there would turn a latent bug into an outage.
+ */
+export function deepFreeze<T>(value: T): T {
+  const stack: unknown[] = [value];
+  while (stack.length > 0) {
+    const v = stack.pop();
+    if (v === null || typeof v !== 'object' || Object.isFrozen(v)) continue;
+    Object.freeze(v);
+    for (const child of Object.values(v as Record<string, unknown>)) stack.push(child);
+  }
+  return value;
+}
 
 export type BridgeFetch = (path: string, init: RequestInit) => Promise<Response>;
 
@@ -117,6 +133,7 @@ function assertNotLoginPage(res: Response, location: string): void {
 export function createTaxonomyVersions(fetchFn: BridgeFetch, options: TaxonomyVersionsOptions = {}): TaxonomyVersions {
   const ttlMs = options.ttlMs ?? READ_CACHE_TTL_MS;
   const now = options.now ?? Date.now;
+  const freeze = options.freeze ?? !import.meta.env.PROD;
   const cells = new Map<string, string>();
   const chains = new Map<string, Promise<unknown>>();
   // t/2020: the read-only cache, one entry per POV. A pending entry (doneAt null) is shared by every concurrent caller (in-flight de-duplication);
@@ -175,7 +192,7 @@ export function createTaxonomyVersions(fetchFn: BridgeFetch, options: TaxonomyVe
     if (!opts?.fresh && hit && (hit.doneAt === null || now() - hit.doneAt < ttlMs)) return hit.promise;
     const entry: { promise: Promise<unknown>; doneAt: number | null } = { promise: undefined as unknown as Promise<unknown>, doneAt: null };
     entry.promise = read(pov, false).then(
-      (data) => { entry.doneAt = now(); return data; },
+      (data) => { entry.doneAt = now(); return freeze ? deepFreeze(data) : data; },
       (err: unknown) => { if (reads.get(pov) === entry) reads.delete(pov); throw err; }, // never cache a failure
     );
     reads.set(pov, entry);

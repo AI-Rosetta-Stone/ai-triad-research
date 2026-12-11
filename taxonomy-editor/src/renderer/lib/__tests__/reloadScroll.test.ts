@@ -128,6 +128,29 @@ describe('restoring after the load', () => {
     expect(pane.scrollTop).toBe(1234);
   });
 
+  it('never moves a reader who has already scrolled the pane: no jump when the content later becomes tall enough', async () => {
+    document.body.innerHTML = '<div class="app"><nav class="side"></nav><main class="main"><div class="detail-panel"></div></main></div>';
+    const root = document.body; let height = 300;
+    const pane = root.querySelector('.detail-panel') as HTMLElement;
+    Object.defineProperty(pane, 'clientHeight', { configurable: true, value: 700 });
+    Object.defineProperty(pane, 'scrollHeight', { configurable: true, get: () => height });
+    seed(root);
+    m.restoreScrollAfterReload(root);
+    await vi.advanceTimersByTimeAsync(1_000);
+    pane.scrollTop = 40;                              // the reader scrolls on their own in the first seconds
+    height = 6000;
+    await vi.advanceTimersByTimeAsync(m.RESTORE_POLL_MS * 4);
+    expect(pane.scrollTop).toBe(40);
+    expect(vi.getTimerCount()).toBe(0);               // and the restore has stopped
+  });
+
+  it('a pane the browser already restored (scrollTop above 0 at the first attempt) is left alone', () => {
+    const { root, pane } = build(); pane.scrollTop = 777;
+    sessionStorage.setItem(m.RELOAD_SCROLL_KEY, JSON.stringify({ page: '/statement/d1?x=1', path: 'div.app:nth-child(1) > main.main:nth-child(2) > div.detail-panel:nth-child(1)', top: 1234, at: Date.now() }));
+    m.restoreScrollAfterReload(root);
+    expect(pane.scrollTop).toBe(777);
+  });
+
   it('gives up after the limit and never restores later', async () => {
     document.body.innerHTML = '<div class="app"><nav class="side"></nav><main class="main"><div class="detail-panel"></div></main></div>';
     const root = document.body; let height = 300;
