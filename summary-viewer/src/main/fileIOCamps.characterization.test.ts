@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BUILTIN_AI_CONTEXT as topic } from '../../../lib/topic/index.js';
 
 vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => os.tmpdir(), getAppPath: () => process.cwd() },
@@ -49,7 +50,7 @@ const req = (pov: string, category: string, label = 'New label') => ({ pov, cate
 
 describe('addTaxonomyNode: which file, which id', () => {
   it('names an unknown pov and does not touch any file', () => {
-    expect(io.addTaxonomyNode(req('zzz', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Unknown POV: zzz' });
+    expect(io.addTaxonomyNode(topic, req('zzz', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Unknown POV: zzz' });
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 
@@ -59,7 +60,7 @@ describe('addTaxonomyNode: which file, which id', () => {
     ['skeptic', 'skeptic.json', 'skp'],
   ])('%s writes %s with ids that start with %s-', (pov, file, prefix) => {
     write(file, []);
-    expect(io.addTaxonomyNode(req(pov, 'Beliefs'))).toEqual({ success: true, nodeId: `${prefix}-beliefs-001` });
+    expect(io.addTaxonomyNode(topic, req(pov, 'Beliefs'))).toEqual({ success: true, nodeId: `${prefix}-beliefs-001` });
     expect(read(file).nodes).toEqual([
       { id: `${prefix}-beliefs-001`, category: 'Beliefs', label: 'New label', description: 'New label description', parent_id: null, children: [], situation_refs: [] },
     ]);
@@ -67,8 +68,8 @@ describe('addTaxonomyNode: which file, which id', () => {
   });
 
   it('reports a missing taxonomy file by its file name', () => {
-    expect(io.addTaxonomyNode(req('skeptic', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file not found: skeptic.json' });
-    expect(io.addTaxonomyNode(req('situations', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file not found: situations.json' });
+    expect(io.addTaxonomyNode(topic, req('skeptic', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file not found: skeptic.json' });
+    expect(io.addTaxonomyNode(topic, req('situations', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file not found: situations.json' });
   });
 
   it.each([
@@ -77,13 +78,13 @@ describe('addTaxonomyNode: which file, which id', () => {
     ['Intentions', 'intentions'],
   ])('category %s becomes %s in the id', (category, stem) => {
     write('safetyist.json', []);
-    expect(io.addTaxonomyNode(req('safetyist', category)).nodeId).toBe(`saf-${stem}-001`);
+    expect(io.addTaxonomyNode(topic, req('safetyist', category)).nodeId).toBe(`saf-${stem}-001`);
   });
 
   it('names an unknown category, case-sensitively', () => {
     write('safetyist.json', []);
-    expect(io.addTaxonomyNode(req('safetyist', 'beliefs'))).toEqual({ success: false, nodeId: '', error: 'Unknown category: beliefs' });
-    expect(io.addTaxonomyNode(req('safetyist', 'Zzz'))).toEqual({ success: false, nodeId: '', error: 'Unknown category: Zzz' });
+    expect(io.addTaxonomyNode(topic, req('safetyist', 'beliefs'))).toEqual({ success: false, nodeId: '', error: 'Unknown category: beliefs' });
+    expect(io.addTaxonomyNode(topic, req('safetyist', 'Zzz'))).toEqual({ success: false, nodeId: '', error: 'Unknown category: Zzz' });
   });
 
   it('numbers after the highest id in the same camp and category only', () => {
@@ -91,28 +92,28 @@ describe('addTaxonomyNode: which file, which id', () => {
       { id: 'acc-beliefs-007', label: 'a' }, { id: 'acc-beliefs-003', label: 'b' }, { id: 'acc-desires-040', label: 'c' },
       { id: 'saf-beliefs-099', label: 'd' }, { id: 'zzz-beliefs-500', label: 'e' }, { label: 'no id' },
     ]);
-    expect(io.addTaxonomyNode(req('accelerationist', 'Beliefs')).nodeId).toBe('acc-beliefs-008');
-    expect(io.addTaxonomyNode(req('accelerationist', 'Desires', 'Another')).nodeId).toBe('acc-desires-041');
-    expect(io.addTaxonomyNode(req('accelerationist', 'Intentions', 'Third')).nodeId).toBe('acc-intentions-001');
+    expect(io.addTaxonomyNode(topic, req('accelerationist', 'Beliefs')).nodeId).toBe('acc-beliefs-008');
+    expect(io.addTaxonomyNode(topic, req('accelerationist', 'Desires', 'Another')).nodeId).toBe('acc-desires-041');
+    expect(io.addTaxonomyNode(topic, req('accelerationist', 'Intentions', 'Third')).nodeId).toBe('acc-intentions-001');
   });
 
   it('returns the existing node for a label that matches ignoring case and spaces, writing nothing', () => {
     write('skeptic.json', [{ id: 'skp-beliefs-002', label: 'Existing One' }]);
     const before = fs.readFileSync(path.join(dir, 'skeptic.json'), 'utf8');
-    expect(io.addTaxonomyNode(req('skeptic', 'Beliefs', '  existing one '))).toEqual({ success: true, nodeId: 'skp-beliefs-002' });
+    expect(io.addTaxonomyNode(topic, req('skeptic', 'Beliefs', '  existing one '))).toEqual({ success: true, nodeId: 'skp-beliefs-002' });
     expect(fs.readFileSync(path.join(dir, 'skeptic.json'), 'utf8')).toBe(before);
   });
 
   it('a file without a nodes array is refused', () => {
     fs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
-    expect(io.addTaxonomyNode(req('skeptic', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file has no nodes array' });
+    expect(io.addTaxonomyNode(topic, req('skeptic', 'Beliefs'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file has no nodes array' });
   });
 });
 
 describe('addTaxonomyNode: situations (the cross-cutting file)', () => {
   it('uses sit-NNN, ignores the category, and writes the situation node shape with empty interpretations', () => {
     write('situations.json', [{ id: 'sit-004', label: 'old' }, { id: 'cc-009', label: 'legacy' }]);
-    expect(io.addTaxonomyNode(req('situations', 'whatever'))).toEqual({ success: true, nodeId: 'sit-005' });
+    expect(io.addTaxonomyNode(topic, req('situations', 'whatever'))).toEqual({ success: true, nodeId: 'sit-005' });
     expect(read('situations.json').nodes[2]).toEqual({
       id: 'sit-005', label: 'New label', description: 'New label description',
       interpretations: { accelerationist: '', safetyist: '', skeptic: '' }, linked_nodes: [], conflict_ids: [],
@@ -122,7 +123,7 @@ describe('addTaxonomyNode: situations (the cross-cutting file)', () => {
   it('keeps the interpretations it is given', () => {
     write('situations.json', []);
     const interpretations = { accelerationist: 'a', safetyist: 's', skeptic: 'k' };
-    expect(io.addTaxonomyNode({ ...req('situations', 'x'), interpretations }).nodeId).toBe('sit-001');
+    expect(io.addTaxonomyNode(topic, { ...req('situations', 'x'), interpretations }).nodeId).toBe('sit-001');
     expect(read('situations.json').nodes[0].interpretations).toEqual(interpretations);
   });
 });
@@ -133,7 +134,7 @@ describe('addTaxonomyNode: an id that does not fit the schema is refused with th
 
   it('for a camp node (number past 999)', () => {
     write('safetyist.json', [{ id: 'saf-beliefs-999', label: 'last' }]);
-    expect(io.addTaxonomyNode(req('safetyist', 'Beliefs'))).toEqual({
+    expect(io.addTaxonomyNode(topic, req('safetyist', 'Beliefs'))).toEqual({
       success: false, nodeId: '',
       error: `${stem} "saf-beliefs-1000" ${rule} Check pov="safetyist" and category="Beliefs".`,
     });
@@ -142,7 +143,7 @@ describe('addTaxonomyNode: an id that does not fit the schema is refused with th
 
   it('for a situation (number past 999)', () => {
     write('situations.json', [{ id: 'sit-999', label: 'last' }]);
-    expect(io.addTaxonomyNode(req('situations', 'x'))).toEqual({
+    expect(io.addTaxonomyNode(topic, req('situations', 'x'))).toEqual({
       success: false, nodeId: '',
       error: `${stem} "sit-1000" ${rule} Check pov="situations" (category is ignored for situation nodes — check POV_PREFIX_MAP).`,
     });
@@ -151,9 +152,9 @@ describe('addTaxonomyNode: an id that does not fit the schema is refused with th
 
 describe('updateNodeFields: the file is found from the id prefix', () => {
   it('names an id whose prefix is no camp', () => {
-    expect(io.updateNodeFields('zzz-beliefs-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Cannot determine POV file for zzz-beliefs-001' });
-    expect(io.updateNodeFields('acc_beliefs_001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Cannot determine POV file for acc_beliefs_001' });
-    expect(io.updateNodeFields('cc-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Cannot determine POV file for cc-001' });
+    expect(io.updateNodeFields(topic, 'zzz-beliefs-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Cannot determine POV file for zzz-beliefs-001' });
+    expect(io.updateNodeFields(topic, 'acc_beliefs_001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Cannot determine POV file for acc_beliefs_001' });
+    expect(io.updateNodeFields(topic, 'cc-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Cannot determine POV file for cc-001' });
   });
 
   it.each([
@@ -163,21 +164,21 @@ describe('updateNodeFields: the file is found from the id prefix', () => {
     ['sit-003', 'situations.json'],
   ])('%s is looked up in %s, source_refs appended without duplicates', (id, file) => {
     write(file, [{ id, source_refs: ['one'] }]);
-    expect(io.updateNodeFields(id, { source_refs: ['two', 'one'] })).toEqual({ success: true });
+    expect(io.updateNodeFields(topic, id, { source_refs: ['two', 'one'] })).toEqual({ success: true });
     expect(read(file).nodes[0].source_refs).toEqual(['one', 'two']);
     expect(read(file).last_modified).toBe(today());
   });
 
   it('names a missing file and a missing node', () => {
-    expect(io.updateNodeFields('saf-beliefs-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'File not found: safetyist.json' });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'File not found: safetyist.json' });
     write('safetyist.json', [{ id: 'saf-beliefs-002' }]);
-    expect(io.updateNodeFields('saf-beliefs-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Node saf-beliefs-001 not found in safetyist.json' });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { source_refs: ['d'] })).toEqual({ success: false, error: 'Node saf-beliefs-001 not found in safetyist.json' });
   });
 
   it('adds the child to a parent in the same file once', () => {
     write('skeptic.json', [{ id: 'skp-beliefs-001' }, { id: 'skp-beliefs-002' }]);
-    io.updateNodeFields('skp-beliefs-002', { parent_id: 'skp-beliefs-001', parent_relationship: 'is_a' });
-    io.updateNodeFields('skp-beliefs-002', { parent_id: 'skp-beliefs-001' });
+    io.updateNodeFields(topic, 'skp-beliefs-002', { parent_id: 'skp-beliefs-001', parent_relationship: 'is_a' });
+    io.updateNodeFields(topic, 'skp-beliefs-002', { parent_id: 'skp-beliefs-001' });
     const nodes = read('skeptic.json').nodes;
     expect(nodes[0].children).toEqual(['skp-beliefs-002']);
     expect(nodes[1]).toMatchObject({ parent_id: 'skp-beliefs-001', parent_relationship: 'is_a' });
@@ -186,7 +187,7 @@ describe('updateNodeFields: the file is found from the id prefix', () => {
   it('adds the child to a parent in another camp file, and stamps that file', () => {
     write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
     write('accelerationist.json', [{ id: 'acc-beliefs-009', children: ['acc-beliefs-001'] }], { last_modified: '2000-01-01' });
-    expect(io.updateNodeFields('saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
     expect(read('accelerationist.json').nodes[0].children).toEqual(['acc-beliefs-001', 'saf-beliefs-001']);
     expect(read('accelerationist.json').last_modified).toBe(today());
   });
@@ -194,15 +195,15 @@ describe('updateNodeFields: the file is found from the id prefix', () => {
   it('a situation can be the parent of a camp node, and a camp node of a situation', () => {
     write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
     write('situations.json', [{ id: 'sit-001' }]);
-    io.updateNodeFields('saf-beliefs-001', { parent_id: 'sit-001' });
+    io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'sit-001' });
     expect(read('situations.json').nodes[0].children).toEqual(['saf-beliefs-001']);
-    io.updateNodeFields('sit-001', { parent_id: 'saf-beliefs-001' });
+    io.updateNodeFields(topic, 'sit-001', { parent_id: 'saf-beliefs-001' });
     expect(read('safetyist.json').nodes[0].children).toEqual(['sit-001']);
   });
 
   it('a parent whose prefix is no camp is set on the child and changes no other file', () => {
     write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
-    expect(io.updateNodeFields('saf-beliefs-001', { parent_id: 'zzz-beliefs-001' })).toEqual({ success: true });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'zzz-beliefs-001' })).toEqual({ success: true });
     expect(read('safetyist.json').nodes[0].parent_id).toBe('zzz-beliefs-001');
     expect(fs.readdirSync(dir)).toEqual(['safetyist.json']);
   });
@@ -216,14 +217,14 @@ describe('getNodesByPovCategory', () => {
     ['situations', 'situations.json'],
   ])('%s reads %s and filters by category', (pov, file) => {
     write(file, [{ id: 'a', category: 'Beliefs' }, { id: 'b', category: 'Desires' }]);
-    expect(io.getNodesByPovCategory(pov)).toEqual([{ id: 'a', category: 'Beliefs' }, { id: 'b', category: 'Desires' }]);
-    expect(io.getNodesByPovCategory(pov, 'Desires')).toEqual([{ id: 'b', category: 'Desires' }]);
+    expect(io.getNodesByPovCategory(topic, pov)).toEqual([{ id: 'a', category: 'Beliefs' }, { id: 'b', category: 'Desires' }]);
+    expect(io.getNodesByPovCategory(topic, pov, 'Desires')).toEqual([{ id: 'b', category: 'Desires' }]);
   });
 
   it('an unknown pov, a missing file and a file without nodes give an empty list', () => {
-    expect(io.getNodesByPovCategory('zzz')).toEqual([]);
-    expect(io.getNodesByPovCategory('skeptic')).toEqual([]);
+    expect(io.getNodesByPovCategory(topic, 'zzz')).toEqual([]);
+    expect(io.getNodesByPovCategory(topic, 'skeptic')).toEqual([]);
     fs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
-    expect(io.getNodesByPovCategory('skeptic')).toEqual([]);
+    expect(io.getNodesByPovCategory(topic, 'skeptic')).toEqual([]);
   });
 });

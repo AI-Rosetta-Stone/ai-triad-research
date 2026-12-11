@@ -26,7 +26,10 @@ vi.mock('../../../lib/electron-shared/utils/validatedIpc.js', () => ({
   twoStringsAndOptional: null, unknownArray: null,
 }));
 
-import { addNodeSchema } from './ipcHandlers.js';
+import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
+import { createAddNodeSchema } from './ipcHandlers.js';
+
+const addNodeSchema = createAddNodeSchema(BUILTIN_AI_CONTEXT);
 
 afterEach(() => { vi.clearAllMocks(); });
 
