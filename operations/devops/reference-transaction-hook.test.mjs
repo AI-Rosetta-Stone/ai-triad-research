@@ -160,4 +160,12 @@ test('CI #6751: workflow mode `direct` (.orca/workflow-mode line 1, t/3638) lets
   writeFileSync(mode, 'direct\n');
   ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'direct mode commit']);
   assert.notEqual(ok(s.repo, ['rev-parse', 'main']), s.head, 'direct mode: main moved');
+  // TL review of 769acdb4f: direct means commits, not rewinds or sideways moves.
+  const afterCommit = ok(s.repo, ['rev-parse', 'main']);
+  assert.notEqual(run(s.repo, ['reset', '--hard', 'HEAD~1']).status, 0, 'direct mode: reset --hard HEAD~1 is refused');
+  assert.notEqual(run(s.repo, ['reset', '--soft', 'HEAD~1']).status, 0, 'direct mode: reset --soft HEAD~1 is refused');
+  assert.notEqual(run(s.repo, ['update-ref', 'refs/heads/main', 'side']).status, 0, 'direct mode: a sideways move is refused');
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), afterCommit, 'main is where the commit left it');
+  ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'forward again']);                                   // a forward move still passes
+  assert.notEqual(ok(s.repo, ['rev-parse', 'main']), afterCommit);
 });
