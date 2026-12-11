@@ -8,8 +8,8 @@
     "countOver": 2
   },
   "src/main/embeddings.ts": {
-    "max": 21,
-    "countOver": 2
+    "max": 18,
+    "countOver": 1
   },
   "src/main/ipc/aiHandlers.ts": {
     "max": 18,
@@ -19,25 +19,17 @@
     "max": 19,
     "countOver": 1
   },
-  "src/main/ipc/opedHandlers.ts": {
-    "max": 28,
-    "countOver": 1
-  },
   "src/main/ipc/taxonomyHandlers.ts": {
     "max": 19,
     "countOver": 1
   },
   "src/renderer/App.tsx": {
-    "max": 58,
-    "countOver": 3
+    "max": 57,
+    "countOver": 1
   },
   "src/renderer/bridge/resilience.ts": {
     "max": 22,
     "countOver": 1
-  },
-  "src/renderer/bridge/web-bridge.ts": {
-    "max": 46,
-    "countOver": 3
   },
   "src/renderer/components/analysis/EngagementDashboard.tsx": {
     "max": 18,
@@ -56,8 +48,8 @@
     "countOver": 3
   },
   "src/renderer/components/debate/NewDebateDialog.tsx": {
-    "max": 31,
-    "countOver": 4
+    "max": 25,
+    "countOver": 2
   },
   "src/renderer/components/debate-diagnostics/window/EntryDetailRouter.parts.tsx": {
     "max": 17,
@@ -72,7 +64,7 @@
     "countOver": 1
   },
   "src/renderer/components/debate-workspace/DebateSetupDialog.tsx": {
-    "max": 40,
+    "max": 38,
     "countOver": 1
   },
   "src/renderer/components/debate-workspace/DebateWorkspace.tsx": {
@@ -81,14 +73,10 @@
   },
   "src/renderer/components/debate-workspace/StatementCard.tsx": {
     "max": 17,
-    "countOver": 2
-  },
-  "src/renderer/components/inquiry/InquiryAnswerPanel.tsx": {
-    "max": 21,
     "countOver": 1
   },
-  "src/renderer/components/opeds/OpEdTab.tsx": {
-    "max": 16,
+  "src/renderer/components/inquiry/InquiryAnswerPanel.tsx": {
+    "max": 20,
     "countOver": 1
   },
   "src/renderer/components/organizations/OrganizationDetail.tsx": {
@@ -112,15 +100,11 @@
     "countOver": 1
   },
   "src/renderer/components/shared/HarvestDialog.tsx": {
-    "max": 50,
-    "countOver": 3
+    "max": 39,
+    "countOver": 2
   },
   "src/renderer/components/shared/LineageDetailView.tsx": {
     "max": 16,
-    "countOver": 1
-  },
-  "src/renderer/components/shared/LinkedNodePreview.tsx": {
-    "max": 19,
     "countOver": 1
   },
   "src/renderer/components/shared/ReflectionsPanel.tsx": {
@@ -128,7 +112,7 @@
     "countOver": 1
   },
   "src/renderer/components/shared/Toolbar.tsx": {
-    "max": 27,
+    "max": 23,
     "countOver": 2
   },
   "src/renderer/components/shared/ToolbarPaneRenderer.tsx": {
@@ -140,7 +124,7 @@
     "countOver": 1
   },
   "src/renderer/components/support/SupportCaseForm.tsx": {
-    "max": 24,
+    "max": 22,
     "countOver": 1
   },
   "src/renderer/components/sync/SyncDiagnosticsDialog.tsx": {
@@ -156,32 +140,20 @@
     "countOver": 1
   },
   "src/renderer/components/taxonomy/NodeDescriptionSection.tsx": {
-    "max": 22,
-    "countOver": 1
-  },
-  "src/renderer/components/taxonomy/NodeDetail.tsx": {
-    "max": 24,
-    "countOver": 1
-  },
-  "src/renderer/components/taxonomy/NodeTree.tsx": {
     "max": 21,
     "countOver": 1
   },
   "src/renderer/components/taxonomy/PovTab.tsx": {
-    "max": 52,
-    "countOver": 2
+    "max": 25,
+    "countOver": 1
   },
   "src/renderer/components/taxonomy/QbafOverlay.tsx": {
     "max": 17,
     "countOver": 1
   },
-  "src/renderer/components/taxonomy/TaxonomyRefDetail.tsx": {
-    "max": 75,
-    "countOver": 4
-  },
   "src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts": {
-    "max": 55,
-    "countOver": 6
+    "max": 41,
+    "countOver": 2
   },
   "src/renderer/hooks/useDebateStore/shared/diagnostics.ts": {
     "max": 16,
@@ -189,7 +161,7 @@
   },
   "src/renderer/hooks/useDebateStore/shared/generation.ts": {
     "max": 19,
-    "countOver": 2
+    "countOver": 1
   },
   "src/renderer/hooks/useDebateStore/shared/neutralCheckpoint.ts": {
     "max": 17,
@@ -199,14 +171,6 @@
     "max": 30,
     "countOver": 1
   },
-  "src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": {
-    "max": 101,
-    "countOver": 7
-  },
-  "src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": {
-    "max": 94,
-    "countOver": 6
-  },
   "src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {
     "max": 21,
     "countOver": 1
@@ -215,25 +179,9 @@
     "max": 43,
     "countOver": 5
   },
-  "src/renderer/hooks/useDebateStore/slices/topicCritiqueSlice.ts": {
-    "max": 47,
-    "countOver": 2
-  },
-  "src/renderer/hooks/useInquiryStore.ts": {
-    "max": 18,
-    "countOver": 1
-  },
-  "src/renderer/hooks/useTaxonomyStore/slices/analysisSlice.ts": {
-    "max": 43,
-    "countOver": 3
-  },
   "src/renderer/hooks/useTaxonomyStore/slices/searchSlice.ts": {
     "max": 19,
     "countOver": 1
-  },
-  "src/renderer/hooks/useTaxonomyStore/slices/taxonomyDataSlice.ts": {
-    "max": 55,
-    "countOver": 5
   },
   "src/renderer/utils/clustering.ts": {
     "max": 18,
@@ -242,10 +190,6 @@
   "src/renderer/utils/convergenceScoring.ts": {
     "max": 23,
     "countOver": 2
-  },
-  "src/renderer/utils/errorMessages.ts": {
-    "max": 55,
-    "countOver": 1
   },
   "src/renderer/utils/localEmbedding.ts": {
     "max": 16,
@@ -268,16 +212,12 @@
     "countOver": 2
   },
   "src/server/routes/ai.ts": {
-    "max": 36,
-    "countOver": 3
-  },
-  "src/server/routes/briefExports.ts": {
-    "max": 16,
-    "countOver": 1
+    "max": 33,
+    "countOver": 4
   },
   "src/server/routes/chat.ts": {
-    "max": 30,
-    "countOver": 1
+    "max": 25,
+    "countOver": 2
   },
   "src/server/routes/diagnostics.ts": {
     "max": 16,
@@ -292,7 +232,7 @@
     "countOver": 1
   },
   "src/server/routes/relevantNodes.ts": {
-    "max": 18,
+    "max": 17,
     "countOver": 1
   },
   "src/server/security/accessControl.ts": {
@@ -301,10 +241,6 @@
   },
   "src/server/security/githubAppAuth.ts": {
     "max": 21,
-    "countOver": 1
-  },
-  "src/server/storage/fileIO.ts": {
-    "max": 17,
     "countOver": 1
   }
 }
