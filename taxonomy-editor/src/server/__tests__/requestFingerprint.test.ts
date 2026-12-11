@@ -6,6 +6,8 @@
 // full referrer and the IP never appear in what these functions return.
 import { describe, it, expect, vi } from 'vitest';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
 
 const warn = vi.hoisted(() => vi.fn());
 vi.mock('../logger.js', async (orig) => {
@@ -114,5 +116,132 @@ describe('requestClientFields: what the log line carries', () => {
     const viaFields = requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
     delete process.env.LOG_FINGERPRINT_SALT;
     expect(viaFields).toBe(uaHash(CHROME, 'configured-salt-1', FIXED));
+  });
+});
+
+// ── Quality's pins (p/17#211) ──
+
+describe('the per-process fallback salt is at least 16 random bytes', () => {
+  it('asks the system for 16 bytes and keeps them (a short salt would make the hash reversible by lookup)', async () => {
+    vi.resetModules();
+    delete process.env.LOG_FINGERPRINT_SALT;
+    const sizes: number[] = [];
+    const spy = vi.spyOn(crypto, 'randomBytes').mockImplementation(((n: number) => { sizes.push(n); return Buffer.alloc(n, 7); }) as never);
+    const fresh = await import('../requestFingerprint.js');
+    fresh.requestClientFields({ 'user-agent': CHROME }, undefined, FIXED);
+    spy.mockRestore();
+    expect(sizes).toEqual([16]);
+  });
+  it('is a different salt in each fresh process: two fresh modules hash one user-agent differently', async () => {
+    delete process.env.LOG_FINGERPRINT_SALT;
+    vi.resetModules();
+    const one = (await import('../requestFingerprint.js')).requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
+    vi.resetModules();
+    const two = (await import('../requestFingerprint.js')).requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
+    expect(one).not.toBe(two);
+  });
+});
+
+describe('the default day is today (UTC)', () => {
+  it('without a date argument the hash changes when the UTC day does, and not within a day', () => {
+    process.env.LOG_FINGERPRINT_SALT = 'configured-salt-1';
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-11T01:00:00Z'));
+      const morning = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
+      vi.setSystemTime(new Date('2026-12-11T23:30:00Z'));
+      const night = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
+      vi.setSystemTime(new Date('2026-12-12T00:30:00Z'));
+      const nextDay = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
+      expect(night).toBe(morning);
+      expect(nextDay).not.toBe(morning);
+      expect(morning).toBe(uaHash(CHROME, 'configured-salt-1', new Date('2026-12-11T12:00:00Z')));
+    } finally { vi.useRealTimers(); delete process.env.LOG_FINGERPRINT_SALT; }
+  });
+});
+
+describe('uaHash default day', () => {
+  it('called with only a salt, it uses today (UTC): the same within a day, different the next', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-11T01:00:00Z'));
+      const a = uaHash(CHROME, 'salt-one-1234');
+      vi.setSystemTime(new Date('2026-12-11T22:00:00Z'));
+      expect(uaHash(CHROME, 'salt-one-1234')).toBe(a);
+      vi.setSystemTime(new Date('2026-12-12T02:00:00Z'));
+      expect(uaHash(CHROME, 'salt-one-1234')).not.toBe(a);
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('server.ts wiring (a source-level pin: server.ts cannot be imported in a test)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.ts'), 'utf8');
+  const start = src.indexOf('function logRequestCompletionOnFinish');
+  const body = src.slice(start, src.indexOf('\n}\n', start));
+  it('reads the client build from the request context BEFORE the finish handler is registered', () => {
+    const readAt = body.indexOf('const clientBuild = getRequestContext()?.clientBuild');
+    const finishAt = body.indexOf("res.on('finish'");
+    expect(readAt).toBeGreaterThan(-1);
+    expect(finishAt).toBeGreaterThan(readAt);
+  });
+  it('spreads requestClientFields(req.headers, clientBuild) into the "Request completed" line', () => {
+    const lineAt = body.indexOf("'Request completed'");
+    const spreadAt = body.indexOf('...requestClientFields(req.headers, clientBuild)');
+    expect(lineAt).toBeGreaterThan(-1);
+    expect(spreadAt).toBeGreaterThan(-1);
+    expect(spreadAt).toBeLessThan(lineAt);
+    expect(body.indexOf('requestClientFields', spreadAt + 10)).toBe(-1); // once, in that one line
+  });
+  it('imports it from requestFingerprint.js', () => {
+    expect(src).toMatch(/import \{ requestClientFields \} from '\.\/requestFingerprint\.js';/);
+  });
+});
+
+describe('edges', () => {
+  const DAY = new Date('2026-12-11T12:00:00Z');
+  it('only the first 512 characters of a user-agent are hashed (511, 512 and 513 characters)', () => {
+    const ua = (n: number, last = 'x') => 'a'.repeat(n - 1) + last;
+    expect(uaHash(ua(513, 'p'), 'salt-one-1234', DAY)).toBe(uaHash(ua(513, 'q'), 'salt-one-1234', DAY)); // beyond 512: ignored
+    expect(uaHash(ua(512, 'p'), 'salt-one-1234', DAY)).not.toBe(uaHash(ua(512, 'q'), 'salt-one-1234', DAY)); // the 512th counts
+    expect(uaHash(ua(511, 'p'), 'salt-one-1234', DAY)).not.toBe(uaHash(ua(511, 'q'), 'salt-one-1234', DAY));
+    expect(uaHash('a'.repeat(512), 'salt-one-1234', DAY)).toBe(uaHash('a'.repeat(512) + 'tail', 'salt-one-1234', DAY));
+    expect(uaHash('a'.repeat(511), 'salt-one-1234', DAY)).not.toBe(uaHash('a'.repeat(512), 'salt-one-1234', DAY));
+  });
+  it.each(['Chrome/120.0', 'Safari/605.1', 'Firefox/121.0', 'Edg/120.0', 'Mozilla/5.0'])('the bare string %s is a browser', (ua) => {
+    expect(uaClass(ua)).toBe('browser');
+  });
+  it('a whitespace-only user-agent is unknown and an empty-after-trim one still gets no browser class', () => {
+    expect(uaClass(' \t \n ')).toBe('unknown');
+  });
+  it('an 8-character salt is used and a 7-character one is not', () => {
+    process.env.LOG_FINGERPRINT_SALT = 'abcdefgh';
+    const eight = requestClientFields({ 'user-agent': CHROME }, undefined, DAY).ua_hash;
+    process.env.LOG_FINGERPRINT_SALT = 'abcdefg';
+    const seven = requestClientFields({ 'user-agent': CHROME }, undefined, DAY).ua_hash;
+    delete process.env.LOG_FINGERPRINT_SALT;
+    expect(eight).toBe(uaHash(CHROME, 'abcdefgh', DAY));
+    expect(seven).not.toBe(uaHash(CHROME, 'abcdefg', DAY));
+  });
+  it('no client_build key without a build, an empty one included', () => {
+    expect('client_build' in requestClientFields({ 'user-agent': CHROME }, undefined, DAY)).toBe(false);
+    expect('client_build' in requestClientFields({ 'user-agent': CHROME }, '', DAY)).toBe(false);
+    expect(requestClientFields({ 'user-agent': CHROME }, 'b1', DAY).client_build).toBe('b1');
+  });
+  it('a referrer of 2048 characters is read and one of 2049 is not', () => {
+    const url = (n: number) => 'https://a.example/' + 'p'.repeat(n - 'https://a.example/'.length);
+    expect(url(2048)).toHaveLength(2048);
+    expect(referrerHost(url(2048))).toBe('a.example');
+    expect(referrerHost(url(2049))).toBeNull();
+  });
+  it('a host of exactly 100 characters is kept and one of 101 is not', () => {
+    const host = (n: number) => `${'a'.repeat(63)}.${'b'.repeat(n - 64)}`;
+    expect(host(100)).toHaveLength(100);
+    expect(referrerHost(`https://${host(100)}/x`)).toBe(host(100));
+    expect(referrerHost(`https://${host(101)}/x`)).toBeNull();
+  });
+  it('a name that merely ends in the letters localhost is a real host', () => {
+    expect(referrerHost('https://notlocalhost/')).toBe('notlocalhost');
+    expect(referrerHost('https://a.localhost/')).toBeNull();
+    expect(referrerHost('https://localhost/')).toBeNull();
   });
 });
