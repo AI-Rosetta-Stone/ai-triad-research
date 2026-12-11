@@ -607,6 +607,110 @@ function logAiSearchFailure(err: unknown, model: string | undefined): void {
   else log.server.error({ component: 'ai-search', model: model ?? 'default', err }, 'AI search failed');
 }
 
+/** POST /api/embeddings/compute: the corpus node count the cache reports (0 when it reports none). */
+function embeddingCorpusNodeCount(): number {
+  return ai.getEmbeddingsCacheStatus?.()?.nodeCount ?? 0;
+}
+
+/** POST /api/embeddings/compute: how many texts the request carries (0 when `texts` is not an array). */
+function embeddingItemCount(texts: unknown): number {
+  return Array.isArray(texts) ? texts.length : 0;
+}
+
+/** POST /api/embeddings/compute: refuse an oversized batch (413) or a non-string element (400). True when it wrote the refusal. */
+function refuseBadEmbeddingBatch(res: http.ServerResponse, texts: string[], ids: string[] | undefined, limits: { MAX_EMBED_BATCH: number }): boolean {
+  const { MAX_EMBED_BATCH } = limits;
+  // t/3074 Gap 1: reject oversized batches before they enter the compute path.
+  // Client (t/3072) chunks to ≤MAX_EMBED_BATCH; this is the server-side backstop.
+  if (!Array.isArray(texts) || texts.length > MAX_EMBED_BATCH) {
+    const count = Array.isArray(texts) ? texts.length : 'non-array';
+    error(res, `Batch too large (${count}) — max ${MAX_EMBED_BATCH} texts per request`, 413);
+    return true;
+  }
+  // t/748: a non-string element is the caller's mistake (400 naming the first bad index), not a worker failure (500).
+  const badInput = firstBadEmbeddingInput(texts, ids);
+  if (badInput) {
+    error(res, badInput, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
+    return true;
+  }
+  return false;
+}
+
+/** POST /api/embeddings/compute: the load-shed decision. True when it answered 503 (block mode); warn mode only logs and the call proceeds. */
+function shedEmbeddingCompute(res: http.ServerResponse): boolean {
+  // t/2905: load-shed to prevent the GC event-loop freeze that SIGKILL'd the
+  // container. Sheds when in-flight computes hit the concurrency cap OR the
+  // event-loop delay is already high. Warn-first by default (logs + proceeds);
+  // EMBEDDINGS_LOAD_SHED_MODE=block returns a typed 503 so the client circuit
+  // breaker retries instead of tripping on an opaque crash.
+  const shedDecision = evaluateEmbeddingLoadShed();
+  if (shedDecision.shed) {
+    if (shedDecision.mode === 'block') {
+      log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: load-shed 503');
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(shedDecision.retryAfterMs / 1000)) });
+      res.end(JSON.stringify({ error: 'Embedding service is at capacity; retry shortly.', retryable: true, reason: shedDecision.reason, retryAfterMs: shedDecision.retryAfterMs }));
+      return true;
+    }
+    log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: WOULD load-shed (warn-first; not blocking)');
+  }
+  return false;
+}
+
+/** POST /api/embeddings/compute: the two cache-behaviour WARNs after a compute (keyed texts that missed the cache; a large batch that fully re-computed). */
+function warnEmbeddingRecompute(texts: string[], ids: string[] | undefined, cacheHits: number, cacheMisses: number, LARGE_RECOMPUTE_WARN_ITEMS: number): void {
+  // t/3166 item 2 / t/3165: a boot-only "loaded N nodes" signal (t/3081) can't see a
+  // MID-LIFE cache miss — the exact shape of t/3165 (present-but-non-resolving cache
+  // re-embedding keyed corpus texts). Emit a WARN when KEYED texts (ids provided) fail to
+  // resolve, so a re-embed is directly greppable instead of inferred from latency. Gated on
+  // `ids` because ad-hoc query embeds pass none (cacheHits=0 by construction) and would spam.
+  if (ids && cacheMisses > 0) {
+    const missMsg = `embeddings.compute: cache miss — re-computing ${cacheMisses} of ${texts.length} keyed texts (resolved ${cacheHits} from cache)`;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings-compute', level: 'warn',
+      message: missMsg,
+      data: { cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() },
+    });
+    log.api.warn({ component: 'embeddings-compute', cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() }, missMsg);
+  }
+  // t/3165 (TL p/522#111): the keyed-miss WARN above is ids-gated, so it MISSES the actual
+  // t/3165 mechanism — a large batch of NOVEL, no-ids text (frames/paras/claims) that
+  // legitimately re-computes (correct-miss → VOLUME, ties t/2977). Flag that volume case:
+  // a big batch (≥ LARGE_RECOMPUTE_WARN_ITEMS) that fully re-computes (cacheHits==0),
+  // regardless of ids. Threshold ≥64 catches the ~200/792 debate batches but stays silent
+  // on small legit ad-hoc computes (both arms — TL GV condition).
+  if (texts.length >= LARGE_RECOMPUTE_WARN_ITEMS && cacheHits === 0) {
+    const volMsg = `embeddings.compute: large no-cache recompute — ${texts.length} texts, 0 cache hits (${ids ? 'keyed but unresolved' : 'novel no-ids text — volume, not a cache miss'})`;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings-compute', level: 'warn',
+      message: volMsg,
+      data: { item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() },
+    });
+    log.api.warn({ component: 'embeddings-compute', item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() }, volMsg);
+  }
+}
+
+/** POST /api/embeddings/compute: the HTTP answer for a failed compute: a chunk timeout is a retryable 503, a bad-input code a 400, anything else a 500. The failure itself is recorded in the route's catch. */
+function respondEmbeddingComputeFailure(res: http.ServerResponse, err: unknown, texts: string[]): void {
+  // t/3074 Sub-change B: per-chunk timeout is transient (server under load) → retryable 503
+  // so the client backs off instead of receiving an opaque 500. Branch on the typed
+  // .timeout marker set by resolveEmbeddingsChunked (not fragile-prose — t/2952).
+  // Deterministic errors (bad input, init failure) have no .timeout → remain 500.
+  if ((err as { timeout?: boolean }).timeout === true) {
+    // t/3079: log at warn (not error — this is a transient backpressure signal, not a fault)
+    // with requestId so the client 503 is correlatable to the server-side stall.
+    log.api.warn({ request_id: getRequestId(), item_count: Array.isArray(texts) ? texts.length : 0 }, 'embeddings.compute: chunk timeout → 503');
+    res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '5' });
+    res.end(JSON.stringify({ error: 'Embedding compute timed out — retry after backoff', retryable: true, retryAfterMs: 5000 }));
+    return;
+  }
+  // t/748: the lib rejects a non-string text before the worker with this stable code (#5595); the chain-exhaustion error keeps it.
+  if ((err as { code?: unknown }).code === 'INVALID_EMBEDDING_INPUT') {
+    error(res, `Invalid embedding input: ${(err as Error).message}`, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
+    return;
+  }
+  error(res, String(err), 500, err);
+}
+
 /** t/1631: a prompt the provider may be called with: a string with something in it. */
 function isUsablePrompt(prompt: unknown): prompt is string {
   return typeof prompt === 'string' && prompt.trim() !== '';
@@ -971,19 +1075,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const endpointTimeoutMs = numChunks * EMBEDDINGS_REQUEST_TIMEOUT_MS + 5_000;
     return withEndpointTimeout(res, endpointTimeoutMs, 'embeddings-compute', async () => {
     const { texts, ids } = body as { texts: string[]; ids?: string[] };
-    // t/3074 Gap 1: reject oversized batches before they enter the compute path.
-    // Client (t/3072) chunks to ≤MAX_EMBED_BATCH; this is the server-side backstop.
-    if (!Array.isArray(texts) || texts.length > MAX_EMBED_BATCH) {
-      const count = Array.isArray(texts) ? texts.length : 'non-array';
-      error(res, `Batch too large (${count}) — max ${MAX_EMBED_BATCH} texts per request`, 413);
-      return;
-    }
-    // t/748: a non-string element is the caller's mistake (400 naming the first bad index), not a worker failure (500).
-    const badInput = firstBadEmbeddingInput(texts, ids);
-    if (badInput) {
-      error(res, badInput, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
-      return;
-    }
+    if (refuseBadEmbeddingBatch(res, texts, ids, { MAX_EMBED_BATCH })) return;
     try {
       const gate = freeTierEmbeddingGate(req, res);
       if (gate.blocked) return;
@@ -993,24 +1085,10 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       // t/3079: requestId added so Get-DebateRateLimitSummary-style cmdlets can
       // correlate a client 504/500 to the server-side cause.
       log.api.info(
-        { ...embeddingLoadSnapshot(), item_count: Array.isArray(texts) ? texts.length : 0, request_id: getRequestId() },
+        { ...embeddingLoadSnapshot(), item_count: embeddingItemCount(texts), request_id: getRequestId() },
         'embeddings.compute: entry',
       );
-      // t/2905: load-shed to prevent the GC event-loop freeze that SIGKILL'd the
-      // container. Sheds when in-flight computes hit the concurrency cap OR the
-      // event-loop delay is already high. Warn-first by default (logs + proceeds);
-      // EMBEDDINGS_LOAD_SHED_MODE=block returns a typed 503 so the client circuit
-      // breaker retries instead of tripping on an opaque crash.
-      const shedDecision = evaluateEmbeddingLoadShed();
-      if (shedDecision.shed) {
-        if (shedDecision.mode === 'block') {
-          log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: load-shed 503');
-          res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(shedDecision.retryAfterMs / 1000)) });
-          res.end(JSON.stringify({ error: 'Embedding service is at capacity; retry shortly.', retryable: true, reason: shedDecision.reason, retryAfterMs: shedDecision.retryAfterMs }));
-          return;
-        }
-        log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: WOULD load-shed (warn-first; not blocking)');
-      }
+      if (shedEmbeddingCompute(res)) return;
       const modelWarm = isEmbeddingModelWarm();
       const t0 = Date.now();
       const inFlightAtEntry = embeddingLoadSnapshot().in_flight_embedding_computes;
@@ -1027,64 +1105,19 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
           message: 'embedding.compute',
           data: { duration_ms: Date.now() - t0, item_count: texts.length, model_cold_start: !modelWarm, in_flight_at_entry: inFlightAtEntry, cache_hits: cacheHits, cache_misses: cacheMisses },
         });
-        // t/3166 item 2 / t/3165: a boot-only "loaded N nodes" signal (t/3081) can't see a
-        // MID-LIFE cache miss — the exact shape of t/3165 (present-but-non-resolving cache
-        // re-embedding keyed corpus texts). Emit a WARN when KEYED texts (ids provided) fail to
-        // resolve, so a re-embed is directly greppable instead of inferred from latency. Gated on
-        // `ids` because ad-hoc query embeds pass none (cacheHits=0 by construction) and would spam.
-        if (ids && cacheMisses > 0) {
-          const missMsg = `embeddings.compute: cache miss — re-computing ${cacheMisses} of ${texts.length} keyed texts (resolved ${cacheHits} from cache)`;
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'embeddings-compute', level: 'warn',
-            message: missMsg,
-            data: { cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() },
-          });
-          log.api.warn({ component: 'embeddings-compute', cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() }, missMsg);
-        }
-        // t/3165 (TL p/522#111): the keyed-miss WARN above is ids-gated, so it MISSES the actual
-        // t/3165 mechanism — a large batch of NOVEL, no-ids text (frames/paras/claims) that
-        // legitimately re-computes (correct-miss → VOLUME, ties t/2977). Flag that volume case:
-        // a big batch (≥ LARGE_RECOMPUTE_WARN_ITEMS) that fully re-computes (cacheHits==0),
-        // regardless of ids. Threshold ≥64 catches the ~200/792 debate batches but stays silent
-        // on small legit ad-hoc computes (both arms — TL GV condition).
-        if (texts.length >= LARGE_RECOMPUTE_WARN_ITEMS && cacheHits === 0) {
-          const volMsg = `embeddings.compute: large no-cache recompute — ${texts.length} texts, 0 cache hits (${ids ? 'keyed but unresolved' : 'novel no-ids text — volume, not a cache miss'})`;
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'embeddings-compute', level: 'warn',
-            message: volMsg,
-            data: { item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() },
-          });
-          log.api.warn({ component: 'embeddings-compute', item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() }, volMsg);
-        }
+        warnEmbeddingRecompute(texts, ids, cacheHits, cacheMisses, LARGE_RECOMPUTE_WARN_ITEMS);
         // t/3165: expose cacheHits/cacheMisses + corpusNodeCount so the t/3091 resolution gate
         // (DevOps 2) can (1) assert a canary keyed lookup actually HITS the cache — presence≠resolution —
         // and (2) disambiguate a DEAD cache from a bad canary id: cacheHits==0 && corpusNodeCount==0 →
         // cache dead (rollback); cacheHits==0 && corpusNodeCount>0 → id not in corpus (config error, no rollback).
-        const corpusNodeCount = ai.getEmbeddingsCacheStatus?.()?.nodeCount ?? 0;
+        const corpusNodeCount = embeddingCorpusNodeCount();
         json(res, { vectors, cacheHits, cacheMisses, corpusNodeCount });
       } finally {
         endEmbeddingCompute();
       }
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to compute embeddings', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      // t/3074 Sub-change B: per-chunk timeout is transient (server under load) → retryable 503
-      // so the client backs off instead of receiving an opaque 500. Branch on the typed
-      // .timeout marker set by resolveEmbeddingsChunked (not fragile-prose — t/2952).
-      // Deterministic errors (bad input, init failure) have no .timeout → remain 500.
-      if ((err as { timeout?: boolean }).timeout === true) {
-        // t/3079: log at warn (not error — this is a transient backpressure signal, not a fault)
-        // with requestId so the client 503 is correlatable to the server-side stall.
-        log.api.warn({ request_id: getRequestId(), item_count: Array.isArray(texts) ? texts.length : 0 }, 'embeddings.compute: chunk timeout → 503');
-        res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '5' });
-        res.end(JSON.stringify({ error: 'Embedding compute timed out — retry after backoff', retryable: true, retryAfterMs: 5000 }));
-        return;
-      }
-      // t/748: the lib rejects a non-string text before the worker with this stable code (#5595); the chain-exhaustion error keeps it.
-      if ((err as { code?: unknown }).code === 'INVALID_EMBEDDING_INPUT') {
-        error(res, `Invalid embedding input: ${(err as Error).message}`, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
-        return;
-      }
-      error(res, String(err), 500, err);
+      respondEmbeddingComputeFailure(res, err, texts);
     }
     });
   });
