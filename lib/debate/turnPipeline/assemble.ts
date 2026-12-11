@@ -169,7 +169,6 @@ export function assemblePipelineResult(
   }
 
   const statement = stripLeadingHeadings(deduplicateStatement(result.draft.statement ?? ''));
-  warnUnparagraphed(statement);
   const rawClaims = result.draft.claim_sketches?.length ? result.draft.claim_sketches : undefined;
   const groundedClaims = rawClaims && statement
     ? rawClaims.filter(c => wordOverlap(c.claim, statement) >= 0.4)

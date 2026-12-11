@@ -250,7 +250,7 @@ ${getStyleReinforcement(input.audience)}
 ${input.narrativeVoicing ? `${NARRATIVE_CHECK_INSTRUCTION}\n` : ''}
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {
-  "statement": "your opening statement (3-5 paragraphs separated by \\n\\n)",
+  "statement": "your opening statement",
   "turn_symbols": [
     {"symbol": "emoji", "tooltip": "1-sentence analogy"}
   ],

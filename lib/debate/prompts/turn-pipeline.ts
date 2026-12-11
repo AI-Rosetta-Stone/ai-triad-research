@@ -445,8 +445,8 @@ Execute the argument plan above. Write your debate statement following the plan'
 PARAGRAPH STRUCTURE:
 ${pi?.isTargeted
   ? `- Paragraph 1 (exactly 2-3 sentences): Your direct response to the moderator's challenge. Address what was asked before pivoting.
-- Paragraphs 2-4 (normal depth): Your substantive argument. Each paragraph develops one distinct idea.
-- Total: 3-5 paragraphs separated by \\n\\n.`
+- After that: your substantive argument, one idea per paragraph.
+${STATEMENT_PARAGRAPHS}`
   : STATEMENT_PARAGRAPHS}
 
 OUTPUT CONSTRAINTS:
@@ -460,7 +460,7 @@ ${getStyleReinforcement(input.audience)}
 ${pi?.isTargeted && pi.responseField ? `\n⚠ ACTIVE INTERVENTION: Your response JSON MUST include a "${pi.responseField}" field. Omitting it will trigger a retry.\n` : ''}
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {
-  "statement": "your full debate response (3-5 paragraphs separated by \\n\\n)",${!pi?.isTargeted ? `
+  "statement": "your full debate response",${!pi?.isTargeted ? `
   "turn_symbols": [
     {"symbol": "emoji", "tooltip": "1-sentence analogy"}
   ],` : ''}
@@ -548,7 +548,7 @@ OUTPUT CONSTRAINTS:
 ${getStyleReinforcement(input.audience)}
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {
-  "statement": "your full debate response (3-5 paragraphs separated by \\n\\n)",
+  "statement": "your full debate response",
   "turn_symbols": [
     {"symbol": "emoji", "tooltip": "1-sentence analogy"}
   ],
