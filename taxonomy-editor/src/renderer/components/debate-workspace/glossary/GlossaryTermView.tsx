@@ -41,7 +41,7 @@ export function EntityMentionTerm({ entry, children }: { entry: DebateGlossaryEn
 const orgTypeLabel = (t: string): string => t.replace(/_/g, ' ');
 
 /** The More info link of an organization: its website, or its first external link (EntityMoreInfo validates http/https and shows nothing otherwise). */
-function orgRefs(org: Organization): { label: string; url: string }[] {
+export function orgRefs(org: Organization): { label: string; url: string }[] {
   const out: { label: string; url: string }[] = [];
   if (org.url) out.push({ label: 'Website', url: org.url });
   for (const l of org.external_links ?? []) if (typeof l === 'object' && l.url) out.push({ label: l.title || l.type || 'Link', url: l.url });

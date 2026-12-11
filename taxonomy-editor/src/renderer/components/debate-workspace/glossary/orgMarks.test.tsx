@@ -10,16 +10,18 @@ import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 import type { Organization } from '@lib/organizations/types';
 
 const bridge: Record<string, unknown> = {};
-vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => bridge }));
+const gate = vi.hoisted(() => ({ noBridge: false }));
+vi.mock('./glossaryBridge', () => ({ glossaryBridge: () => (gate.noBridge ? null : bridge) }));
 const record = vi.hoisted(() => vi.fn());
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
 const openLinkTarget = vi.hoisted(() => vi.fn(async () => true));
 vi.mock('../../../utils/openLinkTarget', () => ({ openLinkTarget }));
 
 import { makeMarkMatcher, ambiguousSurfaces } from './entityMarks';
-import { forgetRegistry } from './entityRegistry';
+import { forgetRegistry, loadOrganizations } from './entityRegistry';
 import { GlossaryProvider } from './GlossaryContext';
 import { CampText } from '../campText';
+import { orgRefs } from './GlossaryTermView';
 import type { DebateGlossaryEntry } from './types';
 
 const org = (id: string, name: string, over: Partial<Organization & { allow_short_name: boolean }> = {}): Organization => ({ id, name, status: 'active', ...over });
@@ -73,12 +75,12 @@ describe('organization marks (makeMarkMatcher)', () => {
   });
 });
 
-function Wrap({ children }: { children: React.ReactNode }) {
-  return <GlossaryProvider debateId="d1" generated={[]} community={false} entityMarks>{children}</GlossaryProvider>;
+function Wrap({ children, debateId = 'd1', entityMarks = true }: { children: React.ReactNode; debateId?: string | undefined; entityMarks?: boolean }) {
+  return <GlossaryProvider debateId={debateId} generated={[]} community={false} entityMarks={entityMarks}>{children}</GlossaryProvider>;
 }
 
 beforeEach(() => {
-  vi.clearAllMocks(); forgetRegistry();
+  vi.clearAllMocks(); forgetRegistry(); gate.noBridge = false;
   for (const k of Object.keys(bridge)) delete bridge[k];
   bridge.listEntityRegistry = vi.fn(async () => [] as EntityRegistryRow[]);
   bridge.listOrganizations = vi.fn(async () => ORGS);
@@ -121,5 +123,95 @@ describe('organization marks in running text', () => {
     rerender(<Wrap><p><CampText glossary text="ACME again" /></p></Wrap>);
     await new Promise(r => setTimeout(r, 20));
     expect(record.mock.calls.filter(c => (c[0] as { level: string }).level === 'debug')).toHaveLength(1);
+  });
+});
+
+describe('organization marks: pins (Quality p/19#119)', () => {
+  it('an adjacent glossary term and organization are both marked (overlap needs a shared character)', () => {
+    const g: DebateGlossaryEntry = { id: 'g-see', term: 'see.', aliases: [], kind: 'text', definition: 'x', origin: 'ai', source_turns: [], updated_at: '' };
+    expect(marks('see.NIST said', [g])).toEqual([['see.', 'g-see'], ['NIST', 'org:org-nist']]);
+    const g2: DebateGlossaryEntry = { id: 'g-nist', term: 'NIST.', aliases: [], kind: 'text', definition: 'x', origin: 'ai', source_turns: [], updated_at: '' };
+    expect(marks('see NIST.see', [g2], [], ORGS)).toEqual([['NIST.', 'g-nist']]);
+  });
+  it('orgRefs: the website first, then each external link that is an object with a url, labelled title, else type, else Link', () => {
+    const o = org('o', 'O', { url: 'https://o.example/', external_links: [
+      'https://string.example/',
+      { type: 'wiki' } as never,
+      { url: 'https://type.example/', type: 'wikipedia' },
+      { url: 'https://bare.example/' },
+      { url: 'https://both.example/', type: 'wikipedia', title: 'The page' },
+    ] });
+    expect(orgRefs(o)).toEqual([
+      { label: 'Website', url: 'https://o.example/' },
+      { label: 'wikipedia', url: 'https://type.example/' },
+      { label: 'Link', url: 'https://bare.example/' },
+      { label: 'The page', url: 'https://both.example/' },
+    ]);
+    expect(orgRefs(org('p', 'P'))).toEqual([]);
+  });
+  it('the card shows the description and sub-type spans only when the organization has them', async () => {
+    bridge.listOrganizations = vi.fn(async () => [org('org-nist', 'NIST Org', { short_name: 'NIST' }), org('org-yc', 'Y', { short_name: 'YCX', description: 'Has one.', type: 'think_tank' })]);
+    render(<Wrap><p><CampText glossary text="NIST and YCX" /></p></Wrap>);
+    fireEvent.click(await screen.findByRole('button', { name: 'NIST' }));
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector('.debate-term-desc')).toBeNull();
+    expect(dialog.querySelector('.debate-term-meta')).toBeNull();
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(await screen.findByRole('button', { name: 'YCX' }));
+    dialog = await screen.findByRole('dialog');
+    expect(dialog.querySelector('.debate-term-desc')?.textContent).toBe('Has one.');
+    expect(dialog.querySelector('.debate-term-meta')?.textContent).toBe('think tank');
+  });
+  it.each([
+    ['no debate', { debateId: '' }],
+    ['marks switched off', { entityMarks: false }],
+  ])('%s: no capability or organization read, nothing marked', async (_n, props) => {
+    const { container } = render(<Wrap {...props}><p><CampText glossary text="NIST" /></p></Wrap>);
+    await new Promise(r => setTimeout(r, 30));
+    expect(bridge.getLinkCapabilities).not.toHaveBeenCalled();
+    expect(bridge.listOrganizations).not.toHaveBeenCalled();
+    expect(container.querySelector('button')).toBeNull();
+  });
+  it('no bridge: nothing is read and nothing is marked', async () => {
+    gate.noBridge = true;
+    const { container } = render(<Wrap><p><CampText glossary text="NIST" /></p></Wrap>);
+    await new Promise(r => setTimeout(r, 30));
+    expect(bridge.getLinkCapabilities).not.toHaveBeenCalled();
+    expect(bridge.listOrganizations).not.toHaveBeenCalled();
+    expect(container.querySelector('button')).toBeNull();
+  });
+  it('a bridge without getLinkCapabilities: organizations are not read and not marked', async () => {
+    delete bridge.getLinkCapabilities;
+    const { container } = render(<Wrap><p><CampText glossary text="NIST" /></p></Wrap>);
+    await new Promise(r => setTimeout(r, 30));
+    expect(bridge.listOrganizations).not.toHaveBeenCalled();
+    expect(container.querySelector('button')).toBeNull();
+  });
+  it('loadOrganizations is null with no bridge, and null for a bridge without listOrganizations', async () => {
+    gate.noBridge = true;
+    expect(await loadOrganizations()).toBeNull();
+    gate.noBridge = false;
+    delete bridge.listOrganizations;
+    expect(await loadOrganizations()).toBeNull();
+  });
+  it('the ambiguity log waits for the registry and organizations, and fires once per debate', async () => {
+    let release: (r: EntityRegistryRow[]) => void = () => {};
+    bridge.listEntityRegistry = vi.fn(() => new Promise<EntityRegistryRow[]>(res => { release = res; }));
+    const debug = () => record.mock.calls.filter(c => (c[0] as { level: string }).level === 'debug').length;
+    const { rerender } = render(<Wrap debateId="d1"><p><CampText glossary text="ACME" /></p></Wrap>);
+    await waitFor(() => expect(bridge.listOrganizations).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 30));
+    expect(debug()).toBe(0); // organizations are in, the registry is not
+    release([]);
+    await waitFor(() => expect(debug()).toBe(1));
+    rerender(<Wrap debateId="d2"><p><CampText glossary text="ACME" /></p></Wrap>);
+    await waitFor(() => expect(debug()).toBe(2)); // a second debate logs again
+  });
+  it('the ambiguity log does not fire while organizations are off', async () => {
+    bridge.getLinkCapabilities = vi.fn(async () => ({ nonEntityLinks: false, registryAdd: false }));
+    render(<Wrap><p><CampText glossary text="ACME" /></p></Wrap>);
+    await waitFor(() => expect(bridge.listEntityRegistry).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 30));
+    expect(record.mock.calls.filter(c => (c[0] as { level: string }).level === 'debug')).toHaveLength(0);
   });
 });

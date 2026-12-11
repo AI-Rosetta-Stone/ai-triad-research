@@ -26,9 +26,9 @@ export function entityMarkEntry(row: EntityRegistryRow): DebateGlossaryEntry {
 export const ORG_MARK_PREFIX = 'org:';
 export const isOrgMarkId = (id: string): boolean => id.startsWith(ORG_MARK_PREFIX);
 
-/** The stand-in entry for an organization row: it only names the trigger and the dialog, the card body comes from the row. */
+/** The stand-in entry for an organization row: it only names the trigger and the dialog, the card body comes from the row (a non-empty definition, or GlossaryTermView shows the name as plain text). */
 export function orgMarkEntry(org: Organization): DebateGlossaryEntry {
-  return { id: `${ORG_MARK_PREFIX}${org.id}`, term: org.name, aliases: [], kind: 'text', definition: org.description, origin: 'ai', source_turns: [], updated_at: '' };
+  return { id: `${ORG_MARK_PREFIX}${org.id}`, term: org.name, aliases: [], kind: 'text', definition: org.description || org.name, origin: 'ai', source_turns: [], updated_at: '' };
 }
 
 export type MarkMatcher = (text: string) => GlossaryMatch[];
