@@ -989,3 +989,50 @@ test('Quality p/233#1130 (REAL git): the INDEX must equal the target EXACTLY: an
     assert.equal(safeCaseVerdict(f).heal, false);
   } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
 });
+
+// ---- Quality p/119#319 must-pins (t/2047) ----
+test('Quality #319 (1) REAL git, core.autocrlf=true: a WHITESPACE-ONLY content change (a space, a tab, trailing whitespace) in the worktree REFUSES the heal, while a CRLF-only difference heals', () => {
+  for (const [name, content] of [['a space added to one line', 'a \r\nb\r\nc\r\n'], ['a tab added to one line', 'a\t\r\nb\r\nc\r\n'], ['a space inside a line', 'a\r\nb c\r\nc\r\n'], ['trailing blank spaces', 'a\r\nb\r\nc  \r\n']]) {
+    const r = crlfRepo();
+    try {
+      const f0 = realFacts(r.clone); assert.equal(f0.healable, true, 'the unmodified CRLF state heals (control)');
+      fs.writeFileSync(path.join(r.clone, 'f.txt'), content);
+      const f = realFacts(r.clone);
+      assert.equal(f.healable, false, name); assert.deepEqual(f.differing, ['f.txt'], name);
+      assert.equal(safeCaseVerdict(f).heal, false, name);
+    } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+  }
+});
+
+test('Quality #319 (2) the quoted time field must be strictly ISO: a first field Date.parse accepts but is not YYYY-MM-DDTHH:MM:SS(.fff)Z returns the FIXED unparsable text, never the line', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  for (const first of ['Dec 11 2026 10:00 evil', 'Fri, 11 Dec 2026 20:20:00 GMT', '2026-12-11 20:20:00Z', '2026-12-11T20:20:00+00:00', '2026-12-11T20:20:00', '12/11/2026 20:20 UTC', '2026-12-11T20:20:00Zextra']) {
+    const line = `${first}\tcollaborator=unknown\tclass=ref-update\tparent_cmd=git pull --password hunter2`;
+    const r = lastRefusalLine(line, now);
+    assert.equal(r, 'a refusal line could not be parsed', first); assert.ok(!/hunter2|evil|parent_cmd/.test(String(r)), first);
+  }
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00.123Z\tclass=ref-update\tref=HEAD', now), '2026-12-11T20:20:00.123Z\tclass=ref-update\tref=HEAD', 'a fractional-second ISO time is fine');
+});
+
+test('Quality #319 (3) a line with TWO class fields (class=other then class=ref-update) is the fixed unparsable text, not the raw line; a repeated ref keeps the first', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tcollaborator=x\tclass=other\tclass=ref-update\tparent_cmd=secret', now), 'a refusal line could not be parsed');
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=ref-update\tclass=other\tparent_cmd=secret', now), '2026-12-11T20:20:00Z\tclass=ref-update', 'the FIRST class decides and is the one quoted');
+});
+
+test('Quality #319 (4) the verdict heal flag is FALSE whenever another reason refuses (a lock, ahead > 0, not an ancestor), even in the otherwise healable state', () => {
+  const base = { branch: 'main', ahead: 0, behind: 3, trackedMods: ['M  a'], locks: [], collisions: [], identical: [], ffable: true, healable: true, differing: [] };
+  assert.deepEqual(safeCaseVerdict(base), { safe: true, reasons: [], quarantine: [], heal: true });
+  for (const over of [{ locks: ['.git/index.lock'] }, { ahead: 2 }, { ffable: false }, { branch: 'x' }, { behind: 0 }]) {
+    const v = safeCaseVerdict({ ...base, ...over }); assert.equal(v.safe, false, JSON.stringify(over)); assert.equal(v.heal, false, JSON.stringify(over));
+  }
+});
+
+test('Quality #319 should-pin: a 121-character allowlisted value becomes ?, a 120-character one is kept, and a "class=ref-update" inside another field\'s value does not select a line', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  const long = lastRefusalLine(`2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(121)}\tclass=ref-update`, now);
+  assert.equal(long, '2026-12-11T20:20:00Z\tcollaborator=?\tclass=ref-update');
+  assert.equal(lastRefusalLine(`2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`, now), `2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`);
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=git class=ref-update', now), null, 'no tab before the inner class=ref-update');
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=x\tclass=ref-updated', now), null, 'class=ref-updated is not class=ref-update');
+});
