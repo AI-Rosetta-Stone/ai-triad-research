@@ -1,0 +1,38 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+import { api } from '@bridge';
+import { setSessionAnonymous } from '../bridge/sessionAnonymity';
+import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
+import { initDebateSessions, useDebateStore } from '../hooks/useDebateStore';
+import { useChatStore } from '../hooks/useChatStore';
+import { useOpEdStore } from '../hooks/useOpEdStore';
+import { useInquiryStore } from '../hooks/useInquiryStore';
+import { installNavSubscriber } from '../navigation/subscriber';
+import { restorePath } from '../navigation/restore';
+import { installUnsavedEditsGuard } from '../navigation/unloadGuard';
+import { navHistory } from '../navigation';
+import { initAnalyticsSession } from '../lib/initAnalyticsSession';
+
+/** t/4628: runs once `initAIModels()` has resolved (so the anonymous-default target reflects the
+ *  LIVE ai-models.json defaults, not the bundled pre-load snapshot), applies the anonymous-session
+ *  model/backend override if needed, then proceeds with the rest of app bootstrap. Shared by all
+ *  four `initAIModels().then(...)` call sites so none of them can drift from the others. */
+export async function bootstrapAfterModelsLoaded(loadAllFn: () => void | Promise<void>): Promise<void> {
+  const isAnonymous = await api.checkAnonymousSession();
+  setSessionAnonymous(isAnonymous); // t/1510: the free-pool refusal lines differ for a guest and a signed-in visitor
+  useTaxonomyStore.getState().applyAnonymousSessionDefaults(isAnonymous);
+  void loadAllFn();
+  initAnalyticsSession();
+  initDebateSessions();
+  // t/4640: install navigation subscriber to maintain history stack (buttons/shortcuts)
+  // The open item lives in each tool's own store, so the subscriber listens to all of them.
+  installNavSubscriber({
+    taxonomy: useTaxonomyStore,
+    debate: useDebateStore,
+    chat: useChatStore,
+    opEd: useOpEdStore,
+    inquiry: useInquiryStore,
+  }, navHistory, restorePath);
+  installUnsavedEditsGuard(useTaxonomyStore); // t/4640 AC6
+}
