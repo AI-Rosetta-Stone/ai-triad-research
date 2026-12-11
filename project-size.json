@@ -93,12 +93,6 @@
       "test_code": 3498,
       "prod_code": 97185
     },
-    "poviewer": {
-      "files": 63,
-      "code": 8455,
-      "test_code": 0,
-      "prod_code": 8455
-    },
     "summary-viewer": {
       "files": 34,
       "code": 8066,

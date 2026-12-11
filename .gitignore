@@ -5,7 +5,7 @@ __pycache__/
 .venv/
 venv/
 
-# Node (POViewer)
+# Node
 node_modules/
 .next/
 dist/

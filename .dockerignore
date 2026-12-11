@@ -7,7 +7,6 @@
 .gitattributes
 
 # Other Electron apps (not needed for container build)
-poviewer/
 summary-viewer/
 
 # Build outputs and caches
