@@ -1,0 +1,1 @@
+operations/devops/mutation-dryrun/pick.mjs:1 (dry run only): no equivalence notes; this file only proves the notes are copied verbatim.
