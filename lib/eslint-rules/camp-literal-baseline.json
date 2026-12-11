@@ -9,20 +9,20 @@
       "poviewer",
       "workflow-app"
     ],
-    "total": 2250,
-    "files": 315,
+    "total": 2443,
+    "files": 328,
     "byKind": {
-      "name": 1732,
-      "file": 36,
-      "prefix": 482
+      "name": 1871,
+      "file": 39,
+      "prefix": 533
     },
     "byArea": {
       "lib": {
-        "sites": 551,
-        "files": 91,
-        "name": 418,
-        "file": 18,
-        "prefix": 115
+        "sites": 744,
+        "files": 104,
+        "name": 557,
+        "file": 21,
+        "prefix": 166
       },
       "poviewer": {
         "sites": 163,
@@ -100,6 +100,17 @@
   "lib/debate/operationalityEvolution.ts": 12,
   "lib/debate/policyScoring.ts": 6,
   "lib/debate/poverInfo.ts": 3,
+  "lib/debate/promptParity/cases/envelopes.ts": 16,
+  "lib/debate/promptParity/cases/inquiry.ts": 9,
+  "lib/debate/promptParity/cases/narrative.ts": 2,
+  "lib/debate/promptParity/cases/opening.ts": 15,
+  "lib/debate/promptParity/cases/reflection.ts": 36,
+  "lib/debate/promptParity/cases/reflectionTagCheck.ts": 4,
+  "lib/debate/promptParity/cases/shared-helpers.ts": 12,
+  "lib/debate/promptParity/cases/synthesis.ts": 13,
+  "lib/debate/promptParity/cases/turn-pipeline.ts": 29,
+  "lib/debate/promptParity/cases/turn.ts": 19,
+  "lib/debate/promptParity/scenario.ts": 19,
   "lib/debate/prompts/inquiry.ts": 1,
   "lib/debate/prompts/moderator.ts": 4,
   "lib/debate/prompts/narrative.ts": 1,
@@ -145,6 +156,8 @@
   "lib/schema/extractors.ts": 3,
   "lib/schema/povTags.ts": 9,
   "lib/sourceIndex/evidenceUnion.ts": 9,
+  "lib/topic/builtinAi.ts": 18,
+  "lib/topic/schema.ts": 1,
   "poviewer/src/main/aiEngine.ts": 1,
   "poviewer/src/main/fileIO.ts": 6,
   "poviewer/src/main/promptTemplates.ts": 1,
