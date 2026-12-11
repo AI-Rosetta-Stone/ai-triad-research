@@ -1,0 +1,4 @@
+/* t/1893: the extra lines of an opened dispute row. */
+.syn-dispute-extras { margin: var(--sp-2) 0 0; display: grid; gap: var(--sp-2); }
+.syn-dispute-extra dt { font-size: var(--text-xs); font-weight: 600; color: var(--text-secondary); }
+.syn-dispute-extra dd { margin: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
