@@ -115,6 +115,7 @@
 @media (max-width: 600px) {
   .glossary-dialog, .glossary-terms-dialog { width: 100vw; max-width: 100vw; height: 100vh; max-height: 100vh; border-radius: 0; }
   .glossary-dialog input[type='text'], .glossary-dialog textarea { font-size: 1rem; min-height: 44px; }
+  .glossary-dialog select { font-size: 1rem; min-height: 44px; } /* t/1909: the kind and Type selects were about 18 px tall */
   .glossary-dialog .btn, .glossary-terms-dialog .btn, .glossary-select-btn { min-height: 44px; }
   .glossary-terms-table thead { display: none; }
   .glossary-terms-table tr { display: block; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
