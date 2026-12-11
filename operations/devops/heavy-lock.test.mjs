@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli,
+  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, DEFAULT_WAIT_MS,
   HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR,
 } from './heavy-lock.mjs';
 
@@ -360,5 +360,102 @@ test('Security p/275#121: an OWNERLESS verdict is put back when a hand-written (
     // a lock that is STILL ownerless after the rename is cleared as before
     assert.equal(clearStale(dir, verdict).cleared, true);
     assert.equal(fs.existsSync(dir), false);
+  } finally { rm(base); }
+});
+
+// ---- Quality p/262#148: the behaviours and boundaries a 72-mutant pass found unpinned ----
+
+test('Q148 owner.txt read errors: a NON-ENOENT error reading owner.txt is "unreadable" (held, never cleared), not "missing" (which can be cleared after the grace)', () => {
+  const { base, dir } = tmp();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'owner.txt'), JSON.stringify({ token: 't'.repeat(32), pid: 1, startTime: 'T' }));
+    const fsx = { ...fs, readFileSync: (p, ...a) => { if (String(p).endsWith('owner.txt')) { const e = new Error('EACCES: denied'); e.code = 'EACCES'; throw e; } return fs.readFileSync(p, ...a); } };
+    const r = readOwner(dir, fsx);
+    assert.ok(r.unreadable && !r.missing, JSON.stringify(r));
+    const old = clock(fs.statSync(dir).mtimeMs + OWNERLESS_GRACE_MS * 10);
+    const c = classify(dir, { procInfo: table({}), now: old.now, fsx });
+    assert.equal(c.stale, false, 'long after the grace, an unreadable owner.txt is still NOT cleared');
+    assert.equal(readOwner(path.join(base, 'nope'), fs).missing, true, 'ENOENT is the only "missing"');
+  } finally { rm(base); }
+});
+
+test('Q148 write-failed cleanup: when owner.txt cannot be written the empty lock directory is REMOVED again, so nobody is locked out', async () => {
+  const { base, dir } = tmp();
+  try {
+    const fsx = { ...fs, writeFileSync: (p, ...a) => { if (String(p).endsWith('owner.txt')) throw new Error('ENOSPC: disk full'); return fs.writeFileSync(p, ...a); } };
+    await assert.rejects(() => acquire({ dir, pid: 9 }, { fsx, procInfo: table({ 9: 'S' }), ...noSleep }), (e) => e.code === 'write_failed' && /ENOSPC/.test(e.message));
+    assert.equal(fs.existsSync(dir), false, 'the lock directory was not left behind');
+    assert.ok((await acquire({ dir, pid: 9 }, { procInfo: table({ 9: 'S' }), ...noSleep })).token, 'and the next taker gets it');
+  } finally { rm(base); }
+});
+
+test('Q148 release with another file in the lock dir: not_empty is thrown, owner.txt is gone, the other file survives in the moved-aside folder', async () => {
+  const { base, dir } = tmp();
+  try {
+    const a = await acquire({ dir, pid: 9 }, { procInfo: table({ 9: 'S' }), ...noSleep });
+    fs.writeFileSync(path.join(dir, 'extra.txt'), 'keep');
+    assert.throws(() => release({ dir, token: a.token }, { procInfo: table({ 9: 'S' }) }), (e) => e.code === 'not_empty' && /extra\.txt/.test(e.message));
+    const aside = fs.readdirSync(path.dirname(dir)).find((n) => n.includes('.released-'));
+    assert.ok(aside); assert.equal(fs.readFileSync(path.join(path.dirname(dir), aside, 'extra.txt'), 'utf8'), 'keep');
+    assert.equal(fs.existsSync(dir), false, 'the lock name is free');
+  } finally { rm(base); }
+});
+
+test('Q148 re-entrancy: a child with the live holder\'s token runs fn WITHOUT a second acquire (no wait, no sleep, the owner token is unchanged)', async () => {
+  const { base, dir } = tmp();
+  try {
+    const procInfo = table({ [process.pid]: 'ME' });
+    const holder = await acquire({ dir, agent: 'outer', pid: process.pid }, { procInfo, ...noSleep });
+    const c = clock(); let slept = 0;
+    let ran = 0;
+    await withHeavyLock(async () => { ran++; }, { dir, agent: 'inner', waitMs: 2000 }, { procInfo, env: { HEAVY_LOCK_TOKEN: holder.token }, now: c.now, sleep: async (ms) => { slept++; c.advance(ms); } });
+    assert.equal(ran, 1); assert.equal(slept, 0, 'it did not wait');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'owner.txt'), 'utf8')).token, holder.token);
+  } finally { rm(base); }
+});
+
+test('Q148 a waiter retries AT ONCE (no sleep) after a stale lock was cleared and after the lock vanished between its mkdir and its read', async () => {
+  const { base, dir } = tmp();
+  try {
+    // cleared: the dead owner's lock is cleared and the waiter takes it without sleeping
+    await acquire({ dir, agent: 'dead', pid: 111 }, { procInfo: table({ 111: 'T' }), ...noSleep });
+    let slept = 0; const c = clock();
+    const got = await acquire({ dir, pid: 222, waitMs: 5000 }, { procInfo: table({ 222: 'S' }), now: c.now, sleep: async (ms) => { slept++; c.advance(ms); } });
+    assert.ok(got.token); assert.equal(slept, 0, 'after a clear it retries immediately');
+    rm(path.dirname(dir));
+    // vanished: mkdir says EEXIST once, but by the time the waiter looks the directory is gone
+    let first = true; slept = 0;
+    const fsx = { ...fs, mkdirSync: (p, o) => { if (p === dir && first) { first = false; const e = new Error('exists'); e.code = 'EEXIST'; throw e; } return fs.mkdirSync(p, o); } };
+    const got2 = await acquire({ dir, pid: 222, waitMs: 5000 }, { fsx, procInfo: table({ 222: 'S' }), now: c.now, sleep: async (ms) => { slept++; c.advance(ms); } });
+    assert.ok(got2.token); assert.equal(slept, 0, 'after a vanish it takes the lock immediately');
+  } finally { rm(base); }
+});
+
+test('Q148 CLI run passes stdio through: the child\'s output reaches the parent', () => {
+  const { base, dir } = tmp();
+  try {
+    const r = nodeCli(['run', '--agent', 't', '--', process.execPath, '-e', 'console.log("hello-from-child"); console.error("err-from-child")'], { HEAVY_LOCK_DIR: dir });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /hello-from-child/); assert.match(r.stderr, /err-from-child/);
+  } finally { rm(base); }
+});
+
+test('Q148 boundaries are intentional: the ownerless grace is 10 s (strictly more, not 1 s, not equal), the default wait is 20 min, the wait ends AT the bound, the backoff never sleeps 0 ms', async () => {
+  assert.equal(OWNERLESS_GRACE_MS, 10000); assert.equal(DEFAULT_WAIT_MS, 20 * 60 * 1000);
+  const { base, dir } = tmp();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const m = fs.statSync(dir).mtimeMs;
+    for (const [age, stale] of [[1500, false], [5000, false], [OWNERLESS_GRACE_MS, false], [OWNERLESS_GRACE_MS + 1, true], [60000, true]]) {
+      assert.equal(classify(dir, { procInfo: table({}), now: () => m + age }).stale, stale, `age ${age} ms`);
+    }
+    // the wait ends exactly AT waitMs: a sleep that lands the clock on the bound is the LAST sleep, then it throws (no extra 1 ms sleep, no extra poll)
+    await acquire({ dir: path.join(base, 'l2'), agent: 'a', pid: 111 }, { procInfo: table({ 111: 'T' }), ...noSleep });
+    const c = clock(); const sleeps = [];
+    await assert.rejects(() => acquire({ dir: path.join(base, 'l2'), pid: 222, waitMs: 3000 }, { procInfo: table({ 111: 'T', 222: 'S' }), now: c.now, random: () => 0.5, sleep: async (ms) => { sleeps.push(ms); c.advance(ms); } }), /waited 3 s of 3 s/);
+    assert.equal(sleeps.reduce((s, x) => s + x, 0), 3000, 'the sleeps add up to exactly the bound');
+    assert.deepEqual(sleeps, [1000, 2000], 'the sleep is capped to the time left, and it stops AT the bound');
+    assert.equal(backoffMs(0, { baseMs: 0, maxMs: 0, random: () => 0.5 }), 1, 'never 0 ms');
   } finally { rm(base); }
 });
