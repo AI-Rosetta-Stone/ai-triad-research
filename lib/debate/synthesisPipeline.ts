@@ -198,7 +198,7 @@ export class SynthesisPipeline {
     });
 
     this.ctx.recordDiagnostic(entry.id, {
-      raw_response: JSON.stringify(result.rawResponses),
+      raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895
       model: this.ctx.config.model,
       response_time_ms: elapsed,
     });
