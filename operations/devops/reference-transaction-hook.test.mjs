@@ -219,3 +219,57 @@ test('TL review of #6797: secrets on the caller command line are redacted before
   if (WINDOWS) assert.match(l, /<redacted>/); // elsewhere the caller is never looked up (parent_cmd is ?), so there is nothing to redact
   assert.match(l, /collaborator=unknown/);
 });
+
+// Quality's mutants on #6797 (p/56#81): each case below runs the real hook with ONE argument that exactly one rule can match, so deleting that
+// rule (or the flatten, or the cut) fails a test. A rule shared with another rule in one test would stay green when removed.
+function refusedLogLines(s, args) {
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const env = { ...process.env };
+  env['AITRIAD_SHARED' + '_CHECKOUT_FF'] = '';
+  delete env.INTERWEAVE_COLLABORATOR;
+  const before = existsSync(s.log) ? readFileSync(s.log, 'utf8').split('\n').filter(Boolean).length : 0;
+  spawnSync(process.execPath, [runner, ...args], { env });
+  const all = readFileSync(s.log, 'utf8').split('\n').filter(Boolean);
+  return { fresh: all.slice(before), all };
+}
+
+const RULES = [
+  ['ghp token (bare)', 'ghp_BAREonlyfake1234567890', 'ghp_BAREonlyfake1234567890'],
+  ['github_pat token (bare)', 'github_pat_11BAREonly_fake99', 'github_pat_11BAREonly_fake99'],
+  ['Bearer header (no =)', 'Authorization: Bearer BearerOnlyFakeValue', 'BearerOnlyFakeValue'],
+  ['x-access-token:value@ (no scheme)', 'x-access-token:XatOnlyFake123@host', 'XatOnlyFake123'],
+  ['https://user:pass@host', 'https://someuser:UrlPassOnlyFake@host/x', 'UrlPassOnlyFake'],
+  ['--password=value', '--password=PwOnlyFake123', 'PwOnlyFake123'],
+];
+for (const [name, arg, secret] of RULES) {
+  test(`t/557 redaction rule on its own: ${name}`, opts, () => {
+    const s = setup();
+    const { fresh } = refusedLogLines(s, [arg, 'visible-marker']);
+    assert.equal(fresh.length, 1, `one new log line: ${fresh.join(' | ')}`);
+    assert.ok(!fresh[0].includes(secret), `${secret} must not be in the log line: ${fresh[0]}`);
+    if (WINDOWS) {
+      assert.match(fresh[0], /<redacted>/, fresh[0]);
+      assert.match(fresh[0], /visible-marker/, 'the rest of the command line stays');
+    }
+  });
+}
+
+test('t/557 flatten: a newline, a tab and a fake collaborator= field in the caller command line cannot forge a log line or field', opts, () => {
+  const s = setup();
+  const { fresh } = refusedLogLines(s, ['first\nsecond\tcollaborator=forged\tpid=1', 'visible-marker']);
+  assert.equal(fresh.length, 1, `exactly one new log line, not a forged second one: ${JSON.stringify(fresh)}`);
+  assert.equal(fresh[0].split('\t').filter((x) => x.startsWith('collaborator=')).length, 1, `exactly one collaborator= field (the forged text stays inside parent_cmd): ${fresh[0]}`);
+  assert.equal(fresh[0].split('\t').length, 8, `the fixed 8 tab-separated fields (no extra from the caller): ${JSON.stringify(fresh[0])}`);
+});
+
+test('t/557 cut: a 400-character command line is logged as at most 160 characters; os_user is the real user', opts, () => {
+  const s = setup();
+  const { fresh } = refusedLogLines(s, ['x'.repeat(400)]);
+  assert.equal(fresh.length, 1);
+  const cmd = fresh[0].split('\t').pop().replace(/^parent_cmd=/, '');
+  assert.ok(cmd.length <= 160, `parent_cmd is ${cmd.length} characters: ${cmd}`);
+  if (WINDOWS) assert.ok(cmd.length >= 150, `the line is cut, not dropped (${cmd.length})`);
+  const user = /\tos_user=([^\t]+)\t/.exec(fresh[0])?.[1];
+  assert.equal(user?.toLowerCase(), os.userInfo().username.toLowerCase(), `os_user is the OS user: ${fresh[0]}`);
+});
