@@ -43,6 +43,22 @@ export function extractDraftMeta(draft: DraftWorkProduct): PoverResponseMeta {
 // content is repeated verbatim — 3 paragraphs followed by the same 3 paragraphs.
 // Detect and truncate before the statement reaches the transcript.
 
+/** A statement longer than this with no blank line is a wall of text (spec docs/ux/debate-statement-readability.md section 3). */
+export const UNPARAGRAPHED_WARN_WORDS = 150;
+
+/**
+ * Logs a WARN (never a failure) when a statement over 150 words has no blank line, so we can see how often the model ignores the paragraph
+ * instruction (t/1888). The statement is stored as written, with its blank lines. Returns true when it warned.
+ */
+export function warnUnparagraphed(statement: string, speaker?: string): boolean {
+  const words = statement.trim().split(/\s+/).filter(Boolean).length;
+  if (words <= UNPARAGRAPHED_WARN_WORDS || /\n[ \t]*\n/.test(statement)) return false;
+  const message = `Statement of ${words} words has no blank line (one unbroken block)${speaker ? ` from ${speaker}` : ''}`;
+  getGlobalRecorder()?.record({ type: 'system.error', component: 'turn-pipeline', level: 'warn', message, data: { words, speaker } });
+  console.warn(`[pipeline] ${message}`);
+  return true;
+}
+
 /** Strip hallucinated markdown headings the LLM sometimes prepends despite prompt instructions. */
 export function stripLeadingHeadings(statement: string): string {
   return statement.replace(/^(?:#{1,3}\s+.*\n*)+/, '').trimStart();
@@ -153,6 +169,7 @@ export function assemblePipelineResult(
   }
 
   const statement = stripLeadingHeadings(deduplicateStatement(result.draft.statement ?? ''));
+  warnUnparagraphed(statement);
   const rawClaims = result.draft.claim_sketches?.length ? result.draft.claim_sketches : undefined;
   const groundedClaims = rawClaims && statement
     ? rawClaims.filter(c => wordOverlap(c.claim, statement) >= 0.4)

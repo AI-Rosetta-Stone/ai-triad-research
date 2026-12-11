@@ -20,6 +20,7 @@ import {
   MUST_CORE_BEHAVIORS,
   STEELMAN_INSTRUCTION,
   PHASE_INSTRUCTIONS,
+  STATEMENT_PARAGRAPHS,
 } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
 
@@ -446,8 +447,7 @@ ${pi?.isTargeted
   ? `- Paragraph 1 (exactly 2-3 sentences): Your direct response to the moderator's challenge. Address what was asked before pivoting.
 - Paragraphs 2-4 (normal depth): Your substantive argument. Each paragraph develops one distinct idea.
 - Total: 3-5 paragraphs separated by \\n\\n.`
-  : `- 3-5 paragraphs separated by \\n\\n. Each paragraph develops one distinct idea.
-- A single unbroken block will be rejected — structure your argument into clear, quotable sections.`}
+  : STATEMENT_PARAGRAPHS}
 
 OUTPUT CONSTRAINTS:
 - ATTRIBUTION FIDELITY: You may only attribute positions to other debaters that they have explicitly stated in the debate history. Do not infer, extrapolate, or fabricate positions. Phrases like "your solution is X" or "you're arguing for Y" must correspond to something actually said — not an implication you've constructed. Misrepresenting another debater's position undermines the debate's integrity and will be flagged.
@@ -535,9 +535,7 @@ ${avoidBlock}
 === YOUR ASSIGNMENT ===
 Build a speaker-voiced argument using the selected claims above as its backbone. Every selected claim must appear. Their order and framing are yours. Do not introduce additional primary claims beyond the selected set. Do not restate the selected claims as a bullet list — synthesize them into flowing argument paragraphs.
 
-PARAGRAPH STRUCTURE:
-- 3-5 paragraphs separated by \\n\\n. Each paragraph develops one distinct idea.
-- A single unbroken block will be rejected.
+${STATEMENT_PARAGRAPHS}
 
 OUTPUT CONSTRAINTS:
 - ATTRIBUTION FIDELITY: Attribute positions to other debaters only from what they have explicitly stated. Do not infer or fabricate positions.
