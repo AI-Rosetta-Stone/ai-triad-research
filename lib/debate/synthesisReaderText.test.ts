@@ -250,3 +250,26 @@ describe('survivors named by Quality on #6747 (p/132#297)', () => {
     }
   });
 });
+
+describe('a disagreement id keeps the displayed dispute label (t/1907, Design p/308#160)', () => {
+  const synth = () => ({
+    // the model's ids (d1, D3) differ from the labels the tiles show: D{n} is the position among the disagreements that have a point
+    areas_of_disagreement: [{ id: 'd1', point: 'First?' }, { id: 'x', point: '   ' }, { id: 'D3', point: 'Second?' }],
+    preferences: [{ conflict: 'Second?', rationale: 'See D3, and d1, but not D9.', what_would_change_this: 'Nothing.' }],
+  });
+  it('writes "dispute D{n}" with the displayed label when the id maps to a row, and "that dispute" otherwise', () => {
+    const s = synth();
+    sanitizeSynthesisReaderText(s);
+    expect(s.preferences[0].rationale).toBe('See dispute D2, and dispute D1, but not that dispute.');
+  });
+  it('a second pass changes nothing, the label it wrote is not read as an id', () => {
+    const s = synth();
+    sanitizeSynthesisReaderText(s);
+    expect(sanitizeSynthesisReaderText(s)).toBe(0);
+  });
+  it('leaves the structural ids alone', () => {
+    const s = synth();
+    sanitizeSynthesisReaderText(s);
+    expect(s.areas_of_disagreement.map(d => d.id)).toEqual(['d1', 'x', 'D3']);
+  });
+});
