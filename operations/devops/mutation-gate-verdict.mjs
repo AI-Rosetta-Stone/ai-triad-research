@@ -53,7 +53,7 @@ export function parseMutationOutput(text, exitCode = null) {
     if (sv) { const m = byId.get(Number(sv[1])); if (m) { m.before = sv[4]; m.after = sv[5]; } }
   }
   const noVerdict = !gateLine;
-  const timedOut = /^(UNKNOWN|TIMEOUT)/.test(gateLine) || /mutation=timeout/.test(gateLine);
+  const timedOut = /^(UNKNOWN|TIMEOUT)\b/.test(gateLine) || /mutation=timeout/.test(gateLine);
   const notRun = (exitCode !== 0 && noVerdict) || Boolean(errorLine && noVerdict);
   return { killed: lists.killed.length, hangKilled: lists.hangKilled.length, survived: lists.survived.length, invalid: lists.invalid.length, timedOut, notRun, gateLine, errorLine, lists,
     survivors: lists.survived.map((m) => `#${m.id} ${m.operator} line ${m.line}${m.before !== undefined ? `: \`${m.before}\` -> \`${m.after}\`` : ''}`) };

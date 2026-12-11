@@ -105,7 +105,10 @@ test('a check run that cannot be POSTED fails the step (exit 1, say why); the ar
     const errs = []; const g = ghFake({ failPost: true });
     assert.equal(run(env(w), { gh: g.gh, log: () => {}, errLog: (m) => errs.push(m) }), 1);
     assert.match(errs.join('\n'), /could not post the check run \(HTTP 403/); assert.ok(fs.existsSync(path.join(w.outDir, 'survivors.json')));
-    for (const bad of [{ REPO: 'nope' }, { PR: 'x' }, { HEAD_START: 'abc' }, { HEAD_START: undefined }]) assert.equal(run(env(w, bad), { gh: g.gh, ...quiet }), 1, JSON.stringify(bad));
+    for (const bad of [{ REPO: 'nope' }, { PR: 'x' }, { HEAD_START: 'abc' }, { HEAD_START: undefined }]) {
+      const ok = ghFake();   // a gh that WORKS: only the input check can refuse, and it must refuse before any gh call
+      assert.equal(run(env(w, bad), { gh: ok.gh, ...quiet }), 1, JSON.stringify(bad)); assert.equal(ok.calls.length, 0, JSON.stringify(bad));
+    }
   } finally { rm(w.base); }
 });
 
