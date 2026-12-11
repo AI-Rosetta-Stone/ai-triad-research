@@ -113,6 +113,26 @@ describe.each([
   });
 });
 
+describe('loadDebate: the load guard looks at the same debate only', () => {
+  it('an in-memory session of ANOTHER debate that is further along does not block loading this one', async () => {
+    useDebateStore.setState({ activeDebate: makeSession({ id: 'other', phase: 'concluding', transcript: [entry('a'), entry('b'), entry('c')] }) as never, activeDebateId: 'other' });
+    mockApi.loadDebateSession.mockResolvedValue(makeSession({ id: 'd-12', phase: 'setup', transcript: [] }));
+    await state().loadDebate('d-12');
+    expect(state().activeDebateId).toBe('d-12');
+    expect(recorded('state.load-guard')).toHaveLength(0);
+  });
+
+  it('the same debate further along in memory is kept and the load is skipped with a warning', async () => {
+    const ahead = makeSession({ id: 'd-13', phase: 'concluding', transcript: [entry('a'), entry('b')] });
+    useDebateStore.setState({ activeDebate: ahead as never, activeDebateId: 'd-13' });
+    mockApi.loadDebateSession.mockResolvedValue(makeSession({ id: 'd-13', phase: 'setup', transcript: [] }));
+    await state().loadDebate('d-13');
+    expect(state().activeDebate!.phase).toBe('concluding');
+    expect(state().debateLoading).toBe(false);
+    expect(recorded('state.load-guard')[0]).toMatchObject({ level: 'warn', debate_id: 'd-13' });
+  });
+});
+
 describe('loadDebate: what only the personal-load path does', () => {
   it('records the state.load with the argument-network node count, then debate.start with resumed:true', async () => {
     mockApi.loadDebateSession.mockResolvedValue(legacySession({ protocol_id: 'structured', debate_model: 'm1' }));
@@ -208,7 +228,9 @@ describe('loadDebate: interrupted-turn recovery', () => {
       mockApi.loadDebateSession.mockResolvedValue(legacySession({ protocol_id: 'structured', interrupted_turn: interrupted }));
       await state().loadDebate('d-1');
       expect(crossRespond).not.toHaveBeenCalled();
-      await vi.advanceTimersByTimeAsync(100);
+      await vi.advanceTimersByTimeAsync(99);
+      expect(crossRespond).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
       expect(crossRespond).toHaveBeenCalledTimes(1);
       expect(state().debateGenerating).toBe('safetyist');
       expect(state().debateActivity).toMatch(/ is resuming…$/);
@@ -261,6 +283,20 @@ describe('loadDebate: interrupted-turn recovery', () => {
       await vi.advanceTimersByTimeAsync(100);
       expect(crossRespond).not.toHaveBeenCalled();
       expect(recorded('lifecycle').find(r => r.message === 'Loop not auto-resumed').data).toMatchObject({ reason: 'already_generating', debateGenerating: 'skeptic' });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a socratic debate is not auto-resumed and the skip is recorded', async () => {
+    vi.useFakeTimers();
+    try {
+      const crossRespond = vi.fn();
+      useDebateStore.setState({ saveDebate: vi.fn().mockResolvedValue(undefined) as never, crossRespond: crossRespond as never });
+      mockApi.loadDebateSession.mockResolvedValue(legacySession({ protocol_id: 'socratic', interrupted_turn: interrupted }));
+      await state().loadDebate('d-1');
+      await vi.advanceTimersByTimeAsync(100);
+      expect(crossRespond).not.toHaveBeenCalled();
+      expect(messages()).toContain('Interrupted-turn auto-resume skipped for socratic protocol');
+      expect(state().debateGenerating).toBeNull();
     } finally { vi.useRealTimers(); }
   });
 
