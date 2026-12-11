@@ -261,4 +261,20 @@ Describe 'exact_case_aliases (t/1920)' -Tag 'ingestion' {
         } @((script:Ent @('In the Moment')))
         $r.Mode | Should -Be 'exact_case'
     }
+
+    It 'Test-EntityExactCaseAlias compares in NFC on BOTH sides: a decomposed surface matches a composed alias, and a decomposed alias matches a composed surface' {
+        $r = script:M {
+            $comp = "Caf$([char]0xE9) Lab"; $decomp = "Cafe$([char]0x301) Lab"
+            [pscustomobject]@{ SurfDecomp = (Test-EntityExactCaseAlias -Surface $decomp -ExactCaseAliases @($comp)); AliasDecomp = (Test-EntityExactCaseAlias -Surface $comp -ExactCaseAliases @($decomp))
+                Case = (Test-EntityExactCaseAlias -Surface $comp.ToLowerInvariant() -ExactCaseAliases @($comp)) }
+        }
+        $r.SurfDecomp | Should -BeTrue
+        $r.AliasDecomp | Should -BeTrue
+        $r.Case | Should -BeFalse -Because 'case for case: a lowercase surface is not the flagged one'
+    }
+    It 'New-EntityAliasMatcher with no -ExactCaseAliases leaves a surface insensitive (the parameter defaults to nothing, not to a listed surface)' {
+        $m = script:M { $pol = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @() }; [pscustomobject]@{ X = (New-EntityAliasMatcher -Surface 'x' -Policy $pol).Mode; Plain = (New-EntityAliasMatcher -Surface 'In the Moment' -Policy $pol).Mode } }
+        $m.X | Should -Be 'insensitive'
+        $m.Plain | Should -Be 'insensitive'
+    }
 }
