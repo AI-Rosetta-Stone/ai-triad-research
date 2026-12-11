@@ -117,7 +117,8 @@ function Test-EntityExactCaseAlias {
     Set-StrictMode -Version Latest
     if ($null -eq $ExactCaseAliases -or @($ExactCaseAliases).Count -eq 0) { return $false }
     $s = $Surface.Normalize([System.Text.NormalizationForm]::FormC).Trim()
-    foreach ($a in @($ExactCaseAliases)) { if ($null -ne $a -and $a.Normalize([System.Text.NormalizationForm]::FormC).Trim() -ceq $s) { return $true } }
+    # ordinal, not -ceq: PowerShell's -ceq is culture-aware and treats canonically equivalent strings as equal, so the explicit NFC above would not be what decides
+    foreach ($a in @($ExactCaseAliases)) { if ($null -ne $a -and [string]::Equals($a.Normalize([System.Text.NormalizationForm]::FormC).Trim(), $s, [System.StringComparison]::Ordinal)) { return $true } }
     $false
 }
 
