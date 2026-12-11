@@ -329,9 +329,9 @@ function currentLabelOf(view: DebateView, how: HowOutlineModel | null, items: re
 const TREE_AT = 5;
 
 /** The breadcrumb after the place's own: How (details) has its own item crumb; a view with no items has only the view crumb (Terms) or none. */
-function subCrumbsOf(view: DebateView, items: readonly OutlineItem[], current: number, how: HowOutlineModel | null): SubCrumb[] | null {
+function subCrumbsOf(view: DebateView, items: readonly OutlineItem[], current: number, how: HowOutlineModel | null, goTo: (index: number) => void): SubCrumb[] | null {
   if (view === 'how') return how ? howCrumbs(how, VIEW_LABEL.how, scrollTopOfView) : [{ key: 'view-how', text: VIEW_LABEL.how, onSelect: scrollTopOfView }];
-  return items.length === 0 && view !== 'terms' ? null : crumbsFor(view, items, current, scrollTopOfView);
+  return items.length === 0 && view !== 'terms' ? null : crumbsFor(view, items, current, scrollTopOfView, goTo);
 }
 
 /** t/1809: the view rows; Terms is the last, shown while the debate has terms (rows still being looked up count), with its count in its label. */
@@ -363,13 +363,14 @@ function useOutlineItems(transcript: readonly OutlineTranscriptEntry[], view: De
  * The breadcrumb after the place's own crumbs (docs/ux/debate-three-views.md §7): the view, then the current section's group (the Cross examination of a
  * Round, the Fact check of a Fact check N), then the section. The view crumb is a button to the top of that view; the deepest crumb is the location.
  */
-export function crumbsFor(view: DebateView, items: readonly OutlineItem[], current: number, onViewTop: () => void): SubCrumb[] {
+export function crumbsFor(view: DebateView, items: readonly OutlineItem[], current: number, onViewTop: () => void, onGoTo?: (index: number) => void): SubCrumb[] {
   const crumbs: SubCrumb[] = [{ key: `view-${view}`, text: VIEW_LABEL[view], onSelect: onViewTop }];
   const item = items[current];
   if (!item) return crumbs;
   const group = groupIndexOf(items.map(i => i.kind), current);
-  if (group >= 0) crumbs.push({ key: `group-${items[group].key}`, text: items[group].crumb ?? items[group].label });
-  crumbs.push({ key: `section-${item.key}`, text: item.crumb ?? item.label });
+  // t/1853: every crumb acts, in-page (no history): the group scrolls to its first item, the deepest crumb back to its own start.
+  if (group >= 0) crumbs.push({ key: `group-${items[group].key}`, text: items[group].crumb ?? items[group].label, onSelect: onGoTo && (() => onGoTo(group)) });
+  crumbs.push({ key: `section-${item.key}`, text: item.crumb ?? item.label, onSelect: onGoTo && (() => onGoTo(current)) });
   return crumbs;
 }
 
@@ -396,7 +397,10 @@ export function TranscriptOutline({ transcript, view = 'brief', onSelectView = (
   const listShown = !narrow || open;
   useFollowInOutline(navRef, current, listShown);
   // The outline position extends the breadcrumb (silently; a click on the view crumb goes to the top of the view, no history entry).
-  useSubCrumbs(useMemo(() => subCrumbsOf(view, items, current, how), [view, items, current, how]));
+  const goTo = useCallback((i: number) => { const item = items[i]; if (!item) return; jumpTo(i); scrollWithin(anchorOf(item), { block: 'start' }); }, [items, jumpTo]);
+  // t/1853: the debate title crumb goes to the top of the debate's default view (the Report when one is written, else the Brief): a view switch is a push, as everywhere; when that view is already showing it only scrolls to the top (no history).
+  const titleSelect = () => { const home: DebateView = reportState.available ? 'report' : 'brief'; if (view !== home) onSelectView(home); else scrollTopOfView(); };
+  useSubCrumbs(useMemo(() => subCrumbsOf(view, items, current, how, goTo), [view, items, current, how, goTo]), { titleSelect });
   // A debate with nothing to point at yet (setup, clarification) has no outline.
   if (!hasOutline(view, items)) return null;
 

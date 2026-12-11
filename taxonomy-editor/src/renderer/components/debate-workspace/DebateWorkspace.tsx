@@ -3,7 +3,7 @@
 
 import { useState, useRef, useEffect, useCallback, useMemo, Fragment } from 'react';
 import { HowView } from './HowView';
-import { api, isElectronMode } from '@bridge';
+import { api } from '@bridge';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { isRunLeaseHeldLocally, getRemoteRunLeaseHolder } from '../../hooks/useDebateStore/shared/debateRunLease';
 import { isCompressionDue } from '../../hooks/useDebateStore/shared/compressionTrigger';
@@ -1090,7 +1090,7 @@ export function DebateWorkspace({ onExport, exportStatus, onDebateTopic }: {
   const { view, why, tier, sections, reportState, announcement, selectView, how, setHow, normaliseHow, openEntry, setEntryTab, normaliseEntry } = useDebateViewModel(activeDebate, synthTop, defaultTier, termsAvail);
   const entryApi = useMemo(() => ({ normaliseEntry }), [normaliseEntry]);
   const howRaw = useHowModel(activeDebate, view, how, setHow, normaliseHow, entryApi);
-  const howView = useMemo(() => ({ ...howRaw, hosted: !isElectronMode(), openEntry, setEntryTab }), [howRaw, openEntry, setEntryTab]);
+  const howView = useMemo(() => ({ ...howRaw, openEntry, setEntryTab }), [howRaw, openEntry, setEntryTab]);
   const setEntryDisplayTier = useDebateStore(s => s.setEntryDisplayTier);
   const {
     findVisible, findInput, setFindInput, findQuery, findCurrentIndex, findTotal, findOffsets,

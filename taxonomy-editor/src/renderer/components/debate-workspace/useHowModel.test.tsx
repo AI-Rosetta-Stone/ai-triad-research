@@ -55,6 +55,15 @@ describe('useHowModel', () => {
     expect(state.factoryRuns).toBe(2);
   });
 
+  it('hosted is true on the web build and false on the desktop (it reaches the entry detail, which hides the Engine tabs)', async () => {
+    state.electron = false;
+    const web = renderHook(() => useHowModel(debate, 'how', { item: null, at: null }, vi.fn(), vi.fn()));
+    expect(web.result.current.hosted).toBe(true);
+    web.unmount();
+    state.electron = true;
+    expect(renderHook(() => useHowModel(debate, 'how', { item: null, at: null }, vi.fn(), vi.fn())).result.current.hosted).toBe(false);
+  });
+
   it('the web build leaves out the Engine group; the desktop build lists it', async () => {
     state.electron = false;
     const web = renderHook(() => useHowModel(debate, 'how', { item: null, at: null }, vi.fn(), vi.fn()));
@@ -105,6 +114,13 @@ describe('useHowModel: the entry route (t/1850)', () => {
     const other = renderHook(() => useHowModel(withTranscript, 'how', { item: 'extraction', at: null, entry: 'S7' }, vi.fn(), vi.fn(), { normaliseEntry }));
     await waitFor(() => expect(normaliseEntry).toHaveBeenCalledTimes(1));
     expect(other.result.current.entryId).toBeNull();
+  });
+  it('a valid entry is never rewritten: once ready, normaliseEntry is not called for an entry the debate has', async () => {
+    const normaliseEntry = vi.fn();
+    const { result } = renderHook(() => useHowModel(withTranscript, 'how', { item: 'transcript', at: null, entry: 'S7' }, vi.fn(), vi.fn(), { normaliseEntry }));
+    await waitFor(() => expect(result.current.entryId).toBe('S7'));
+    await act(async () => { await new Promise(r => setTimeout(r, 30)); });
+    expect(normaliseEntry).not.toHaveBeenCalled();
   });
   it('is not dropped while the list is loading, and not from another view even once the registry is loaded', async () => {
     const normaliseEntry = vi.fn();

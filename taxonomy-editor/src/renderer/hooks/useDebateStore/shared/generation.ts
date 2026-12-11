@@ -61,7 +61,8 @@ export async function generateTextWithProgress(
 
   set: (partial: any) => void,
   timeoutMs?: number,
-): Promise<{ text: string }> {
+  maxTokens?: number,
+): Promise<{ text: string; stopReason?: import('@lib/ai-client/types').StopReason }> {
   set({ debateGeneratingStartedAt: Date.now(), debateActivity: activity, debateProgress: null });
   const unsubscribe = api.onGenerateTextProgress((progress: Record<string, unknown>) => {
     set({ debateProgress: normalizeProgress(progress) });
@@ -74,7 +75,7 @@ export async function generateTextWithProgress(
     // activity line saying so; each attempt reads the live abort signal, as before.
     const result = await withShort429Retry(() => {
       set({ debateActivity: activity });
-      return api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity });
+      return api.generateText(prompt, model, timeoutMs, undefined, { signal: _abortController?.signal, purpose: activity, ...(maxTokens ? { maxTokens } : {}) });
     }, { label: activity, onRetrying: (message) => set({ debateActivity: message }), signal: _abortController?.signal });
     return result;
   } catch (err) {
