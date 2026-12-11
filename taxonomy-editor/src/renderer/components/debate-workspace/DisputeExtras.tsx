@@ -7,8 +7,8 @@ import type { DisputeCardView } from '@lib/debate/synthesisView';
 import { strongerLine } from './disputeReasonText';
 import './DisputeExtras.css';
 
-/** t/1895: a dispute built from the argument map because Phase 1 listed none (DisputeCardView.derivedFrom) says so; wording pending Design (p/255#106). */
-export const MAP_DERIVED_NOTE = 'From how the arguments attack each other; no positions were stated.';
+/** t/1895: a dispute built from the argument map because Phase 1 listed none (DisputeCardView.derivedFrom) says so; wording by Design (p/14#580). */
+export const MAP_DERIVED_NOTE = 'Worked out from which arguments attack which; no speaker stated a position on this.';
 
 /** The labelled lines under the positions. `whyInPill` = the winning position's pill already carries the reason. */
 export function DisputeExtras({ d, whyInPill }: { d: DisputeCardView; whyInPill: boolean }) {
