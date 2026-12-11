@@ -89,6 +89,52 @@ export function stampsOf(pr) {
   return { stamps, excluded };
 }
 
+/** PURE. The class of a PR for the comparison: dependabot, T0, T1, T2 or no-tier (first line of the body). Only T1 and T2 are expected to get a Quality stamp. */
+export function classOf(pr) {
+  if (/^dependabot/i.test(String(pr.author ?? ''))) return 'dependabot';
+  const first = String(pr.body ?? '').split('\n').map((l) => l.trim()).find(Boolean) ?? '';
+  const m = /^Tier:\s*T([012])\b/i.exec(first);
+  return m ? `T${m[1]}` : 'no-tier';
+}
+export const QUALITY_CLASSES = Object.freeze(['T1', 'T2']);
+
+/** PURE. The time a PR started waiting (ms): the later of its creation and its latest ready event, never after `beforeMs` when given. */
+export function waitingSince(pr, beforeMs = Infinity) {
+  const created = Date.parse(pr.createdAt);
+  const ready = (pr.draftEvents ?? []).filter((e) => e.type === 'ready').map((e) => Date.parse(e.at)).filter((t) => Number.isFinite(t) && t <= beforeMs).sort((a, b) => a - b).pop();
+  return Math.max(Number.isFinite(created) ? created : 0, ready ?? 0);
+}
+
+/**
+ * PURE. The FIRST-STAMP table with CENSORING handled (Lead p/233#1150). Cohort = when the PR started waiting (before or after the cutoff). For each cohort and class filter:
+ *   stamped: waits of PRs that already have a first Quality stamp; queued: open non-draft PRs of the cohort with NO Quality stamp yet, each a wait of AT LEAST its age so far;
+ *   lowerBound: stamped waits plus the queued ages (a lower bound of the true median: unstamped PRs can only wait longer); unstampedShare = queued / (stamped + queued).
+ * `classes`: the classes included ('all' = every class that has a stamp or is queued; QUALITY_CLASSES = T1+T2 only: the classes that are expected to get a stamp). Returns { before, after } each { stamped, lowerBound, n, queued, unstampedShare, byClass }.
+ */
+export function firstStampCohorts(prs, cutoffMs, nowMs, classes = null) {
+  const side = (isAfter) => ({ stamped: [], queuedAges: [], byClass: {} });
+  const out = { before: side(false), after: side(true) };
+  const keep = (pr) => (classes === null || classes.includes(classOf(pr)));
+  for (const pr of prs) {
+    if (!keep(pr)) continue;
+    const { stamps } = stampsOf(pr);
+    const cls = classOf(pr);
+    if (stamps.length) {
+      const first = [...stamps].sort((a, b) => a.at - b.at)[0];
+      const from = waitingSince(pr, first.at);
+      const bucket = out[from >= cutoffMs ? 'after' : 'before'];
+      bucket.stamped.push(Math.max(0, (first.at - from) / HOUR)); bucket.byClass[cls] = (bucket.byClass[cls] ?? 0) + 1;
+    } else if (pr.state === 'OPEN' && !pr.isDraft && (classes !== null || QUALITY_CLASSES.includes(cls))) {
+      const from = waitingSince(pr);
+      const bucket = out[from >= cutoffMs ? 'after' : 'before'];
+      bucket.queuedAges.push(Math.max(0, (nowMs - from) / HOUR)); bucket.byClass[cls] = (bucket.byClass[cls] ?? 0) + 1;
+    }
+  }
+  const fin = (b) => { const st = stats(b.stamped); const lb = stats([...b.stamped, ...b.queuedAges]); const n = b.stamped.length + b.queuedAges.length;
+    return { stamped: st, lowerBound: lb, n, queued: b.queuedAges.length, unstampedShare: n ? b.queuedAges.length / n : null, byClass: b.byClass }; };
+  return { before: fin(out.before), after: fin(out.after) };
+}
+
 /** PURE. The first Quality stamp of each PR measured from the later of PR creation and its first ready event: [{ pr, at, waitHours }]. */
 export function firstStamps(prs) {
   const out = [];
@@ -137,7 +183,7 @@ export function restampPairs(pr, stamps) {
 
 // ---- the impure edge --------------------------------------------------------------------------------------------------------------------------------------------------
 const QUERY = `query($q:String!,$cursor:String){search(query:$q,type:ISSUE,first:25,after:$cursor){pageInfo{hasNextPage endCursor} nodes{... on PullRequest{
-  number title state isDraft createdAt mergedAt headRefOid
+  number title state isDraft createdAt mergedAt headRefOid body author{login}
   reviews(first:100){nodes{state submittedAt body commit{oid}}}
   commits(first:100){nodes{commit{oid committedDate parents(first:2){totalCount}}}}
   timelineItems(first:50,itemTypes:[READY_FOR_REVIEW_EVENT,CONVERT_TO_DRAFT_EVENT]){nodes{__typename ... on ReadyForReviewEvent{createdAt} ... on ConvertToDraftEvent{createdAt}}}}}}}`;
@@ -151,7 +197,7 @@ export function fetchPrs(repo, since, ghText = (a) => execFileSync('gh', a, { en
     for (const n of r.nodes) {
       if (!n?.number) continue;
       prs.push({
-        number: n.number, title: n.title, state: n.state, isDraft: n.isDraft, createdAt: n.createdAt, mergedAt: n.mergedAt, headRefOid: n.headRefOid,
+        number: n.number, title: n.title, body: n.body ?? '', author: n.author?.login ?? '', state: n.state, isDraft: n.isDraft, createdAt: n.createdAt, mergedAt: n.mergedAt, headRefOid: n.headRefOid,
         reviews: (n.reviews?.nodes ?? []).map((x) => ({ state: x.state, submittedAt: x.submittedAt, body: x.body, commit: x.commit?.oid ?? null })),
         commits: (n.commits?.nodes ?? []).map((x) => ({ oid: x.commit.oid, committedDate: x.commit.committedDate, parents: x.commit.parents?.totalCount ?? null })),
         draftEvents: (n.timelineItems?.nodes ?? []).filter((x) => x.createdAt).map((x) => ({ at: x.createdAt, type: x.__typename === 'ConvertToDraftEvent' ? 'convert' : 'ready' })),
@@ -187,7 +233,7 @@ async function avoidedRestamps(repo, prs, stamps, ghText) {
 const f1 = (x) => (x == null ? '-' : x.toFixed(1));
 
 /** PURE. The markdown report. */
-export function renderReport({ repo, generatedAt, cutoff, summary, first, queue, restamps, prCount, stampCount, excluded = {} }) {
+export function renderReport({ repo, generatedAt, cutoff, summary, first, cohorts, queue, restamps, prCount, stampCount, excluded = {} }) {
   const L = [];
   L.push(`# Quality wait report (t/2072, D-153): ${repo}, generated ${generatedAt}`);
   const ex = excluded;
@@ -201,9 +247,15 @@ export function renderReport({ repo, generatedAt, cutoff, summary, first, queue,
   L.push(`| BEFORE ${cutoff} | ${summary.before.n} | ${f1(summary.before.median)} | ${f1(summary.before.p90)} |`);
   L.push(`| AFTER ${cutoff} | ${summary.after.n} | ${f1(summary.after.median)} | ${f1(summary.after.p90)} |`);
   L.push(`| ALL | ${summary.all.n} | ${f1(summary.all.median)} | ${f1(summary.all.p90)} |`, '');
-  L.push('', '## First Quality stamp per PR (from PR creation or its first ready time): what a PR author waits', '', '| Period | PRs | median h | p90 h |', '|---|---|---|---|');
-  const fb = stats((first ?? []).filter((x) => x.at < Date.parse(cutoff)).map((x) => x.waitHours)); const fa = stats((first ?? []).filter((x) => x.at >= Date.parse(cutoff)).map((x) => x.waitHours));
-  L.push(`| BEFORE | ${fb.n} | ${f1(fb.median)} | ${f1(fb.p90)} |`, `| AFTER (${fa.n} PRs: a hint) | ${fa.n} | ${f1(fa.median)} | ${f1(fa.p90)} |`);
+  const row = (label, c) => `| ${label} | ${c.n} (${c.queued} queued, ${c.unstampedShare == null ? '-' : Math.round(c.unstampedShare * 100)}%) | ${f1(c.stamped.median)} / ${f1(c.stamped.p90)} | ${f1(c.lowerBound.median)} / ${f1(c.lowerBound.p90)} |`;
+  const cls = (c) => Object.entries(c.byClass).sort(([x], [y]) => x.localeCompare(y)).map(([k, v]) => `${k} ${v}`).join(', ') || 'none';
+  L.push('', '## First Quality stamp per PR, side by side: STAMPED SO FAR vs INCLUDING THE QUEUE AS LOWER BOUNDS', '',
+    'Cohort = when the PR started waiting (its creation or last ready time) before or after the cutoff. "stamped so far" counts only PRs that already got a first stamp (biased low: the slow ones are missing); "incl. queue" adds every open non-draft PR with no stamp as a wait of AT LEAST its age so far (a lower bound: the true median is this or higher). The PI decides on the second column.', '',
+    '| Cohort | PRs (queued, % unstamped) | stamped so far: median / p90 h | incl. queue as lower bounds: median / p90 h |', '|---|---|---|---|');
+  if (cohorts) {
+    L.push(row('BEFORE, T1+T2 only', cohorts.t1.before), row('AFTER, T1+T2 only', cohorts.t1.after), row('BEFORE, every class', cohorts.all.before), row('AFTER, every class', cohorts.all.after), '');
+    L.push(`Classes in each cohort (PRs counted): BEFORE T1+T2: ${cls(cohorts.t1.before)}; AFTER T1+T2: ${cls(cohorts.t1.after)}; BEFORE every class: ${cls(cohorts.all.before)}; AFTER every class: ${cls(cohorts.all.after)}. T0 and Dependabot PRs are not expected to get a Quality stamp, so in "every class" they appear only when they DID get one, and are never counted as queued.`);
+  }
   L.push('', `## Queue: open, non-draft PRs whose head has no Quality stamp (${queue.length}, oldest first)`, '');
   if (queue.length) { L.push('| PR | ready/committed since | age h | head | title |', '|---|---|---|---|---|'); for (const q of queue) L.push(`| #${q.pr} | ${q.readySince} | ${f1(q.ageHours)} | ${q.head.slice(0, 9)} | ${q.title} |`); }
   L.push('', '## Re-stamps carry-over (t/2058) would have avoided', '');
@@ -227,18 +279,19 @@ async function main(argv) {
   const stamps = all.flatMap((x) => x.stamps);
   const excluded = all.reduce((a, x) => { for (const k of Object.keys(x.excluded)) a[k] = (a[k] ?? 0) + x.excluded[k]; return a; }, {});
   const first = firstStamps(prs);
+  const cohorts = { t1: firstStampCohorts(prs, Date.parse(cutoff), now, QUALITY_CLASSES), all: firstStampCohorts(prs, Date.parse(cutoff), now, null) };
   const now = Date.now();
   const summary = summarize(stamps, Date.parse(cutoff));
   const queue = queueOf(prs, now);
   const restamps = await avoidedRestamps(repo, prs, stamps, ghText);
   const generatedAt = new Date(now).toISOString();
-  const md = renderReport({ repo, generatedAt, cutoff, summary, first, queue, restamps, prCount: prs.length, stampCount: stamps.length, excluded });
+  const md = renderReport({ repo, generatedAt, cutoff, summary, first, cohorts, queue, restamps, prCount: prs.length, stampCount: stamps.length, excluded });
   console.log(md);
   if (!argv.includes('--no-write')) {
     const dir = arg('--out', path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'quality-wait'));
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${generatedAt.slice(0, 10)}.json`);
-    fs.writeFileSync(file, JSON.stringify({ repo, generatedAt, cutoff, since, summary, first, excluded, queue, restamps, stamps }, null, 2));
+    fs.writeFileSync(file, JSON.stringify({ repo, generatedAt, cutoff, since, summary, first, cohorts, excluded, queue, restamps, stamps }, null, 2));
     console.error(`wrote ${file}`);
   }
 }
