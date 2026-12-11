@@ -1,6 +1,6 @@
 # New Topic flow, Topic Home, topic switcher and the unsourced mark
 
-Status: UX spec, draft 1 (t/1990, phase 5 of t/1947). Author: Design. Input: `engineering/platform-architect/FS-new-topic-flow.draft.md` (draft 3). Direction approved by the PI (D-142). The unsourced mark on the AI topic is on in the desktop app only (D-143). Nothing here is built until phases 1 to 4 land.
+Status: UX spec, draft 2 (t/1990, phase 5 of t/1947). Author: Design. Input: `docs/design/FS-new-topic-flow.md` (draft 4). Direction approved by the PI (D-142). The unsourced mark on the AI topic is on in the desktop app only (D-143). Nothing here is built until phases 1 to 4 land.
 
 Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the unsourced mark in a list and detail (light and dark), 09 the 175 nodes grouped, 10 the palette, 11 states, 12 phone.
 
