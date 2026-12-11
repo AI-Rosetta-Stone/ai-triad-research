@@ -93,7 +93,7 @@ function TermField({ inputRef, value, error, onChange }: { inputRef: RefObject<H
 
 function EditorTail(p: {
   turns: number[]; form: EditorForm; row: LinkTargetRow | undefined; existing?: DebateGlossaryEntry; adminOverGenerated: boolean;
-  confirm: Confirm; failure: SaveFailure | null; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void; onReload: () => void;
+  confirm: Confirm; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void;
 }) {
   const line = appearsInLine(p.turns);
   return (
@@ -104,7 +104,6 @@ function EditorTail(p: {
       {p.existing && <p className="glossary-muted">{originLine(p.existing)}</p>}
       {p.existing && <EditActions adminOverGenerated={p.adminOverGenerated} onAsk={p.onAsk} />}
       {p.confirm && <ConfirmLine confirm={p.confirm} onYes={() => p.onAnswer(true)} onNo={() => p.onAnswer(false)} />}
-      {p.failure && <FailureLine failure={p.failure} onReload={p.onReload} />}
     </>
   );
 }
@@ -202,8 +201,10 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
         <RefusalList refusals={refusals} onLinkInstead={(kind, id) => le.linkTo(kind, id)} />
 
         <EditorTail turns={turns} form={form} row={le.selectedRow} existing={existing} adminOverGenerated={adminOverGenerated}
-          confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))} />
+          confirm={confirm} onAsk={setConfirm} onAnswer={answer} />
         </div>
+        {/* t/1885: outside the scrolling body, so a refusal's reason is on screen wherever the body is scrolled (focus moves to the link choice, Design p/14#564). */}
+        {failure && <div className="glossary-failure"><FailureLine failure={failure} onReload={() => void glossary?.reload().then(() => setFailure(null))} /></div>}
         <EditorBottom rejected={rejected} back={back} addAnyway={() => { back(); void save(); }} saveRef={saveRef} onCancel={requestClose} onSave={() => void trySave()}
           flags={footerFlags({ canEdit, problem, saving, checking, forbidden: failure?.kind === 'forbidden' })} />
       </div>

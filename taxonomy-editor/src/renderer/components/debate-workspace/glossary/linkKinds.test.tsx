@@ -109,6 +109,7 @@ describe('the dialog (t/1885)', () => {
     expect(await screen.findByText("Linking to organizations and vocabulary isn't available in this version of the app.")).toBeInTheDocument();
     expect(screen.queryByText(/Try again/)).toBeNull();
     expect(screen.getByRole('alert')).toHaveTextContent('Linking to organizations');
+    expect(screen.getByRole('alert').closest('.glossary-dialog-body')).toBeNull(); // always on screen: outside the scrolling body
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: /NIST/ }));
     expect(scrollWithinMock).toHaveBeenCalledWith(screen.getByRole('radio', { name: /NIST/ }), { block: 'nearest' });
