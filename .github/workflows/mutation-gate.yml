@@ -10,8 +10,13 @@ name: mutation-gate
 #
 # TRIGGERS (TL t/1928#3, pinned by operations/devops/mutation-gate-workflow.test.mjs): `pull_request` [labeled, synchronize] and `workflow_dispatch` ONLY, never pull_request_target.
 #   - `labeled` runs only when the label is `mutation` (maintainers apply labels); `synchronize` runs only when the PR already carries it. Same-repo heads only (no forks).
-#   - A new head (synchronize) CANCELS the old run (concurrency per PR, cancel-in-progress), so a stale result never posts as success; the report job's head re-read is the second guard
-#     (a head that moved while it ran is `neutral/stale`, never success).
+#   - CONCURRENCY (t/2048): the group is `mutation-<PR>-label` for the label/synchronize run and `mutation-<PR>-<packet_path>` for a dispatch (`default` when the packet input is empty), with
+#     cancel-in-progress. So a new push cancels the old LABEL run of that PR (a stale result never posts as success), two dispatches for DIFFERENT packets of one PR run side by side (one packet =
+#     one function range, a PR may carry many), and a second dispatch of the SAME packet replaces the first. A push no longer cancels in-flight DISPATCH runs of the old head: they finish and the
+#     report job's head re-read marks them `neutral/STALE` (a head that moved while it ran is never success), so no stale success can post. Before t/2048 the group was per PR only and every dispatch
+#     cancelled the previous run of that PR (19 of the last 30 runs on 12-11).
+#   - BATCH LIMIT: a dispatch is one job per packet, and the account allows about 20 concurrent jobs: dispatch at most ~15 packets of one PR at a time and wait for them before the next batch,
+#     or the runs queue behind each other and the job time limit starts to bite.
 #   - workflow_dispatch {pr, packet_path} is the manual run (and the dry run before this file reaches main: dispatch it from the branch).
 # PACKET: the dispatch input, or for the label trigger the ONE changed file of the PR named `*.mutation-packet.json` (none, or more than one: no packet, so a FAILURE, never a pass).
 # ADVISORY, AND NOT A BARRIER AGAINST A WRITER (Security p/275#135): the check and the artifact are produced by code the PR can change (the tooling guard below only covers the gate's own files), so a result
@@ -39,7 +44,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mutation-${{ github.event.pull_request.number || inputs.pr }}
+  group: ${{ github.event_name == 'workflow_dispatch' && format('mutation-{0}-{1}', inputs.pr, inputs.packet_path || 'default') || format('mutation-{0}-label', github.event.pull_request.number) }}
   cancel-in-progress: true
 
 jobs:
