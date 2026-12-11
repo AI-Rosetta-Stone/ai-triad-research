@@ -4,7 +4,7 @@
 // t/2072: the Quality-wait report. Pure core with fake PR data. Run: node --test operations/devops/quality-wait-report.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedRole, fetchPrs, firstStamps, queueOf, renderReport, restampPairs, reviewedSha, stampsOf, stats, summarize, wasDraftAt } from './quality-wait-report.mjs';
+import { approvedRole, classOf, fetchPrs, firstStampCohorts, firstStamps, waitingSince, queueOf, renderReport, restampPairs, reviewedSha, stampsOf, stats, summarize, wasDraftAt } from './quality-wait-report.mjs';
 
 const H = (c) => c.repeat(40);
 const iso = (d, h, m = 0) => `2026-12-${d}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`;
@@ -67,9 +67,9 @@ test('restampPairs: consecutive Quality-stamped heads of one PR', () => {
 
 test('renderReport: the tables, the queue, the carry-over line (available or not) and every caveat are printed', () => {
   const summary = summarize([{ at: Date.parse(iso('10', 10)), waitHours: 2 }, { at: Date.parse(iso('12', 10)), waitHours: 4 }], Date.parse('2026-12-11T18:00:00Z'));
-  const md = renderReport({ repo: 'o/r', generatedAt: '2026-12-12T00:00:00Z', cutoff: '2026-12-11T18:00:00Z', summary, queue: [{ pr: 9, readySince: iso('11', 1), ageHours: 3.04, head: H('e'), title: 'x' }], restamps: { available: false, count: null, pairs: [] }, prCount: 2, stampCount: 2, first: [{ at: Date.parse(iso('10', 10)), waitHours: 3 }], excluded: { other_role: 7, not_approved: 2, draft: 1, no_commit_time: 0, duplicate_head: 3 } });
+  const md = renderReport({ repo: 'o/r', generatedAt: '2026-12-12T00:00:00Z', cutoff: '2026-12-11T18:00:00Z', summary, queue: [{ pr: 9, readySince: iso('11', 1), ageHours: 3.04, head: H('e'), title: 'x' }], restamps: { available: false, count: null, pairs: [] }, prCount: 2, stampCount: 2, first: [], cohorts: { t1: { before: { n: 4, queued: 1, unstampedShare: 0.25, stamped: { median: 1, p90: 2 }, lowerBound: { median: 2, p90: 5 }, byClass: { T1: 4 } }, after: { n: 2, queued: 1, unstampedShare: 0.5, stamped: { median: 3, p90: 3 }, lowerBound: { median: 6, p90: 6 }, byClass: { T1: 2 } } }, all: { before: { n: 5, queued: 1, unstampedShare: 0.2, stamped: { median: 1, p90: 2 }, lowerBound: { median: 2, p90: 5 }, byClass: { T1: 4, T0: 1 } }, after: { n: 2, queued: 1, unstampedShare: 0.5, stamped: { median: 3, p90: 3 }, lowerBound: { median: 6, p90: 6 }, byClass: { T1: 2 } } } }, excluded: { other_role: 7, not_approved: 2, draft: 1, no_commit_time: 0, duplicate_head: 3 } });
   for (const re of [/\| 2026-12-10 \| 1 \| 2\.0 \| 2\.0 \|/, /\| BEFORE 2026-12-11T18:00:00Z \| 1 \|/, /\| AFTER 2026-12-11T18:00:00Z \| 1 \|/, /\| #9 \| .* \| 3\.0 \| eeeeeeeee \| x \|/, /not available: approval-carry-over\.mjs is not on this tree/,
-    /committedDate is author-controlled/, /review request or ping is not in the API/, /Quality may stamp as a PR comment on the data repos/, /heavy-run lock queue/, /EXCLUDED 13 review\(s\): 7 approvals by another role.*2 not APPROVED.*1 given while the PR was a draft.*3 repeat stamps/, /AFTER the cutoff there are only 1 stamps/, /## First Quality stamp per PR/, /\| BEFORE \| 1 \| 3\.0 \| 3\.0 \|/]) assert.match(md, re);
+    /committedDate is author-controlled/, /review request or ping is not in the API/, /Quality may stamp as a PR comment on the data repos/, /heavy-run lock queue/, /EXCLUDED 13 review\(s\): 7 approvals by another role.*2 not APPROVED.*1 given while the PR was a draft.*3 repeat stamps/, /AFTER the cutoff there are only 1 stamps/, /STAMPED SO FAR vs INCLUDING THE QUEUE AS LOWER BOUNDS/, /a lower bound: the true median is this or higher/, /The PI decides on the second column/, /\| BEFORE, T1\+T2 only \| 4 \(1 queued, 25%\) \| 1\.0 \/ 2\.0 \| 2\.0 \/ 5\.0 \|/, /\| AFTER, every class \| 2 \(1 queued, 50%\) \| 3\.0 \/ 3\.0 \| 6\.0 \/ 6\.0 \|/, /Classes in each cohort/]) assert.match(md, re);
   const md2 = renderReport({ repo: 'o/r', generatedAt: 'x', cutoff: 'c', summary, queue: [], restamps: { available: true, count: 1, pairs: [{ pr: 3, from: H('a'), to: H('b'), avoided: true }, { pr: 3, from: H('b'), to: H('c'), avoided: false }] }, prCount: 0, stampCount: 0 });
   assert.match(md2, /1 of 2 consecutive Quality-stamped head pairs/); assert.match(md2, /- #3: aaaaaaaaa -> bbbbbbbbb/); assert.doesNotMatch(md2, /bbbbbbbbb -> ccccccccc/);
 });
@@ -123,4 +123,46 @@ test('t/2072: firstStamps measures a PR from its creation (or first ready time) 
   const d = pr({ createdAt: iso('10', 8), draftEvents: [{ at: iso('10', 12), type: 'ready' }], isDraft: false, reviews: [rev(H('b'), iso('10', 14))] });
   assert.equal(firstStamps([d])[0].waitHours, 2, 'a draft converted at 12:00 waits from 12:00');
   assert.deepEqual(firstStamps([pr()]), []);
+});
+
+test('t/2072 classOf: dependabot by author, T0/T1/T2 by the first body line, else no-tier', () => {
+  assert.equal(classOf({ author: 'dependabot[bot]', body: 'Tier: T0' }), 'dependabot');
+  const NL = String.fromCharCode(10);
+  for (const [b, c] of [['Tier: T1' + NL + NL + 'x', 'T1'], [NL + '  Tier: T2', 'T2'], ['Tier: T0', 'T0'], ['no tier here', 'no-tier'], ['x' + NL + 'Tier: T1', 'no-tier'], ['', 'no-tier'], [undefined, 'no-tier']]) assert.equal(classOf({ author: 'a', body: b }), c, String(b));
+});
+
+test('t/2072 waitingSince: the later of creation and the latest ready event (optionally not after a time)', () => {
+  const p = pr({ createdAt: iso('10', 8), draftEvents: [{ at: iso('10', 12), type: 'ready' }, { at: iso('10', 20), type: 'ready' }] });
+  assert.equal(waitingSince(p), Date.parse(iso('10', 20))); assert.equal(waitingSince(p, Date.parse(iso('10', 15))), Date.parse(iso('10', 12))); assert.equal(waitingSince(pr({ createdAt: iso('10', 8) })), Date.parse(iso('10', 8)));
+});
+
+test('t/2072 CENSORING (Lead p/233#1150): unstamped open PRs are counted as waits of AT LEAST their age, the lower bound is never below the stamped-only median, the unstamped share is printed, T0/Dependabot are never queued, drafts are not waiting', () => {
+  const cutoff = Date.parse(iso('11', 18)); const now = Date.parse(iso('12', 6));
+  const t1 = (n, over = {}) => pr({ number: n, body: 'Tier: T1', author: 'a', createdAt: iso('11', 20), commits: [{ oid: H('a'), committedDate: iso('11', 20) }], headRefOid: H('a'), ...over });
+  const prs = [
+    t1(1, { reviews: [rev(H('a'), iso('11', 22))] }),
+    t1(2, { reviews: [rev(H('a'), iso('12', 2))] }),
+    t1(3), t1(4),
+    t1(5, { isDraft: true }),
+    t1(6, { state: 'MERGED' }),
+    pr({ number: 7, body: 'Tier: T0', author: 'a', createdAt: iso('11', 20) }), pr({ number: 8, body: 'Tier: T1', author: 'dependabot[bot]', createdAt: iso('11', 20) }),
+    t1(9, { createdAt: iso('10', 20), commits: [{ oid: H('a'), committedDate: iso('10', 20) }], reviews: [rev(H('a'), iso('10', 21))] }),
+  ];
+  const r = firstStampCohorts(prs, cutoff, now, ['T1', 'T2']);
+  assert.equal(r.after.n, 4); assert.equal(r.after.queued, 2); assert.equal(r.after.unstampedShare, 0.5);
+  assert.deepEqual([r.after.stamped.n, r.after.stamped.median], [2, 4]);
+  assert.deepEqual([r.after.lowerBound.n, r.after.lowerBound.median], [4, 8]);
+  assert.ok(r.after.lowerBound.median >= r.after.stamped.median);
+  assert.deepEqual([r.before.n, r.before.queued, r.before.stamped.median], [1, 0, 1]);
+  assert.deepEqual(r.after.byClass, { T1: 4 });
+  const all = firstStampCohorts(prs, cutoff, now, null);
+  assert.equal(all.after.queued, 2, 'T0 and Dependabot are never counted as queued, even in the every-class view');
+  assert.deepEqual(firstStampCohorts([], cutoff, now, null).after, { stamped: { n: 0, median: null, p90: null }, lowerBound: { n: 0, median: null, p90: null }, n: 0, queued: 0, unstampedShare: null, byClass: {} });
+});
+
+test('t/2072: the cohort of a PR is when it started waiting, not when it was stamped (a PR made ready before the cutoff and stamped after it is BEFORE)', () => {
+  const cutoff = Date.parse(iso('11', 18));
+  const p = pr({ number: 1, body: 'Tier: T1', author: 'a', createdAt: iso('11', 10), commits: [{ oid: H('a'), committedDate: iso('11', 10) }], headRefOid: H('a'), reviews: [rev(H('a'), iso('11', 20))] });
+  const r = firstStampCohorts([p], cutoff, Date.parse(iso('12', 0)), ['T1']);
+  assert.equal(r.before.n, 1); assert.equal(r.after.n, 0); assert.equal(r.before.stamped.median, 10);
 });
