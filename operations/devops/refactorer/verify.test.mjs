@@ -707,6 +707,7 @@ test('t/1896 the verify CLI takes the heavy-run lock: a held lock makes it fail 
     // 1. free lock: the run starts (and fails on the missing packet, exit 2) and the lock is gone afterwards
     const free = spawnSync(process.execPath, [verify, path.join(dir, 'no-such-packet.json')], { encoding: 'utf8', env, timeout: 60000 });
     assert.equal(free.status, 2, free.stderr);
+    assert.doesNotMatch(free.stderr + free.stdout, /heavy-lock/, 'a FREE lock is silent: drivers (drive.ps1, RefactorDrive.Tests t/1081) read the first output line of verify');
     assert.equal(fs.existsSync(lock), false, 'the lock was released after the run');
     // 2. held lock (by this live test process): verify does not run, it waits out the bound and names the owner
     const held = spawnSync(process.execPath, [hl, 'acquire', '--agent', 'other-run', '--pid', String(process.pid), '--command', 'mutation'], { encoding: 'utf8', env, timeout: 60000 });

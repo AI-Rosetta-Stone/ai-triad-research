@@ -488,6 +488,6 @@ if (process.argv[1] && path.resolve(fileURLToPath(import.meta.url)) === path.res
   // t/1896 (TL p/9#1582, Lead p/233#1021, owner-side ok TL p/9#1584): one heavy run at a time machine-wide. The CLI takes the heavy-run lock (waits with backoff, fails loudly
   // naming the owner after the bound); `main` itself does not, so callers and tests that import it are unaffected. --mutation goes through this same CLI, so it is covered too.
   const argv = process.argv.slice(2);
-  withHeavyLock(() => main(argv), { agent: process.env.HEAVY_LOCK_AGENT || 'refactorer', command: `verify.mjs ${argv.join(' ')}` }, { log: (m) => console.error(m) })
+  withHeavyLock(() => main(argv), { agent: process.env.HEAVY_LOCK_AGENT || 'refactorer', command: `verify.mjs ${argv.join(' ')}` }, { log: (m) => { if (!/^heavy-lock: acquired(?!.* after \d+ s)/.test(m)) console.error(m); } })   // the drivers read verify's FIRST output line: a free lock stays silent (CI: RefactorDrive.Tests t/1081), a wait or a stale clear is still said
     .then((c) => process.exit(c), (e) => { console.error(`ERROR: ${e.message}`); process.exit(e && e.code === 'busy' ? 3 : 2); });
 }
