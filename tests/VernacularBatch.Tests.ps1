@@ -297,11 +297,98 @@ Describe 'Invoke-VernacularBatch hand-edited marker (t/1897)' -Tag 'enrichment' 
             [pscustomobject]@{ E = $e; W = "$w" }
         }
         @($res.E).Count | Should -Be 5
+        ($res.E | Where-Object { $_.NodeId -eq 'h-001' -and $_.Field -eq 'plain_description' }).Value | Should -Be 'new text'
+        ($res.E | Where-Object { $_.NodeId -eq 'h-003' -and $_.Field -eq 'plain_description' }).Value | Should -Be 'other'
         @($res.E | Where-Object { $_.Field -eq 'plain_description_provenance' }).Count | Should -Be 1
         ($res.E | Where-Object { $_.Field -eq 'plain_description_provenance' }).NodeId | Should -Be 'h-001'
         ($res.E | Where-Object { $_.Field -eq 'plain_description_provenance' }).Value | Should -Be 'ai-generated'
         ($res.E | Where-Object { $_.NodeId -eq 'h-003' -and $_.Field -eq 'plain_description_version' }).Value | Should -Be 'v2'
         $res.W | Should -BeLike '*human-edited*h-001*ai-generated*'
         $res.W | Should -Not -BeLike '*h-003*'
+    }
+}
+
+Describe 'Invoke-VernacularBatch end to end through a fake local model server (t/1897, Quality must-adds)' -Tag 'enrichment' {
+    # ForEach-Object -Parallel runs each call in a fresh runspace, so a Pester mock never reaches it. A tiny Ollama-shaped HTTP server on a loopback port does:
+    # /api/tags lists one model and /v1/chat/completions answers 'FAKE PLAIN TEXT'. The batch finds it through OLLAMA_HOST.
+    BeforeAll {
+        $probe = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $probe.Start(); $script:Port = ([System.Net.IPEndPoint]$probe.LocalEndpoint).Port; $probe.Stop()
+        $script:Job = Start-Job -ArgumentList $script:Port -ScriptBlock {
+            param($port)
+            $l = [System.Net.HttpListener]::new(); $l.Prefixes.Add("http://127.0.0.1:$port/"); $l.Start()
+            while ($l.IsListening) {
+                $c = $l.GetContext(); $path = $c.Request.Url.AbsolutePath
+                $body = if ($path -like '*/api/tags') { '{"models":[{"name":"fake-model"}]}' }
+                        else { '{"id":"x","object":"chat.completion","model":"fake-model","choices":[{"index":0,"message":{"role":"assistant","content":"FAKE PLAIN TEXT"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":3,"total_tokens":8}}' }
+                $b = [System.Text.Encoding]::UTF8.GetBytes($body); $c.Response.ContentType = 'application/json'; $c.Response.OutputStream.Write($b, 0, $b.Length); $c.Response.Close()
+            }
+        }
+        for ($i = 0; $i -lt 100; $i++) { try { $t = [System.Net.Sockets.TcpClient]::new('127.0.0.1', $script:Port); $t.Close(); break } catch { Start-Sleep -Milliseconds 100 } }
+        $script:OldHost = $env:OLLAMA_HOST; $env:OLLAMA_HOST = "http://127.0.0.1:$($script:Port)"
+        $script:FakeModel = InModuleScope AITriad { "ollama:$(Get-OllamaHostHash -BaseUrl (Get-OllamaBaseUrl)):fake-model" }
+        $script:EDir = Join-Path ([System.IO.Path]::GetTempPath()) "vernacular-e2e-$(Get-Random)"
+        New-Item -ItemType Directory -Path $script:EDir -Force | Out-Null; $script:EFile = Join-Path $script:EDir 'accelerationist.json'
+        $script:EData = [PSCustomObject]@{ _schema_version = '3.0'; pov = 'test'; nodes = @(
+            [PSCustomObject]@{ id = 'e-001'; description = 'A sufficiently long description of the first, human-edited node'; plain_description = 'Fixed by hand'; plain_description_version = 'old'; plain_description_provenance = 'human-edited' }
+            [PSCustomObject]@{ id = 'e-002'; description = 'A sufficiently long description of the second, agent-corrected node'; plain_description = 'Fixed by an agent'; plain_description_version = 'old'; plain_description_provenance = 'agent-corrected' }
+            [PSCustomObject]@{ id = 'e-003'; description = 'A sufficiently long description of the third, ai-generated node'; plain_description = 'Machine text'; plain_description_version = 'old'; plain_description_provenance = 'ai-generated' }
+            [PSCustomObject]@{ id = 'e-004'; description = 'A sufficiently long description of the fourth node with no marker at all'; plain_description = 'Old text'; plain_description_version = 'old' }) }
+    }
+    BeforeEach { $script:EData | ConvertTo-Json -Depth 10 | Set-Content -Path $script:EFile -Encoding UTF8 }
+    AfterAll {
+        if ($script:Job) { Stop-Job $script:Job -ErrorAction SilentlyContinue; Remove-Job $script:Job -Force -ErrorAction SilentlyContinue }
+        $env:OLLAMA_HOST = $script:OldHost
+        if (Test-Path $script:EDir) { Remove-Item $script:EDir -Recurse -Force }
+    }
+
+    It '-Force overwrites the marked nodes: new text and version on disk, provenance flipped to ai-generated only on them, a WARN naming each node and its old marker, Written = the node count' {
+        $res = InModuleScope AITriad -Parameters @{ Dir = $script:EDir; M = $script:FakeModel } {
+            $out = @(Invoke-VernacularBatch -TaxonomyPath $Dir -Model $M -Version 'v2' -Force -Concurrency 1 -Confirm:$false 3>&1 6>&1)
+            [pscustomobject]@{ R = @($out | Where-Object { $_.PSObject.Properties['Written'] })[0]; W = (@($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }) | ForEach-Object { $_.Message }) -join "`n" }
+        }
+        $res.R.Generated | Should -Be 4
+        $res.R.Written | Should -Be 4
+        $nodes = @((Get-Content -Raw $script:EFile | ConvertFrom-Json).nodes)
+        foreach ($n in $nodes) { $n.plain_description | Should -Be 'FAKE PLAIN TEXT'; $n.plain_description_version | Should -Be 'v2' }
+        ($nodes | Where-Object id -eq 'e-001').plain_description_provenance | Should -Be 'ai-generated'
+        ($nodes | Where-Object id -eq 'e-002').plain_description_provenance | Should -Be 'ai-generated'
+        ($nodes | Where-Object id -eq 'e-003').plain_description_provenance | Should -Be 'ai-generated'
+        ($nodes | Where-Object id -eq 'e-004').PSObject.Properties['plain_description_provenance'] | Should -BeNullOrEmpty
+        $res.W | Should -BeLike '*human-edited*e-001*'
+        $res.W | Should -BeLike '*agent-corrected*e-002*'
+        $res.W | Should -Not -BeLike '*e-003*'
+        $res.W | Should -Not -BeLike '*e-004*'
+    }
+    It 'without -Force the marked nodes keep their text, version and marker; the others are regenerated; the Done line counts the skipped ones' {
+        $res = InModuleScope AITriad -Parameters @{ Dir = $script:EDir; M = $script:FakeModel } {
+            $out = @(Invoke-VernacularBatch -TaxonomyPath $Dir -Model $M -Version 'v2' -Concurrency 1 -Confirm:$false 3>&1 6>&1)
+            [pscustomobject]@{ R = @($out | Where-Object { $_.PSObject.Properties['Written'] })[0]; Text = ($out | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { "$_" }) -join "`n"; W = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and $_.Message -like '*overwrote*' }).Count }
+        }
+        $res.R.Written | Should -Be 2
+        $res.R.Skipped | Should -Be 2
+        $res.Text | Should -BeLike '*Done. Generated: 2 | Skipped: 2 | Failed: 0 | Written: 2*'
+        $nodes = @((Get-Content -Raw $script:EFile | ConvertFrom-Json).nodes)
+        foreach ($id in 'e-001', 'e-002') { $n = $nodes | Where-Object id -eq $id; $n.plain_description_version | Should -Be 'old'; $n.plain_description | Should -Not -Be 'FAKE PLAIN TEXT' }
+        ($nodes | Where-Object id -eq 'e-001').plain_description_provenance | Should -Be 'human-edited'
+        ($nodes | Where-Object id -eq 'e-002').plain_description_provenance | Should -Be 'agent-corrected'
+        foreach ($id in 'e-003', 'e-004') { ($nodes | Where-Object id -eq $id).plain_description | Should -Be 'FAKE PLAIN TEXT' }
+        $res.W | Should -Be 0
+    }
+    It '-WhatIf returns the same Skipped total as the real run would (the hand-edited nodes included) and WouldGenerate for the rest' {
+        $r = InModuleScope AITriad -Parameters @{ Dir = $script:EDir } { Invoke-VernacularBatch -TaxonomyPath $Dir -WhatIf 6>$null 3>$null }
+        $r.Skipped | Should -Be 2
+        $r.WouldGenerate | Should -Be 2
+    }
+}
+
+Describe 'plain_description_provenance reaches the typed node (t/1897)' -Tag 'enrichment' {
+    It 'ConvertTo-TaxonomyNode maps the field when present and leaves it empty when absent' {
+        InModuleScope AITriad {
+            $base = @{ id = 'acc-beliefs-001'; label = 'L'; description = 'd'; category = 'Beliefs'; parent_id = $null; children = @(); plain_description = 'p'; plain_description_version = 'v' }
+            $with = ConvertTo-TaxonomyNode -PovKey 'accelerationist' -Node ([pscustomobject]($base + @{ plain_description_provenance = 'human-edited' }))
+            $with.PlainDescriptionProvenance | Should -Be 'human-edited'
+            $without = ConvertTo-TaxonomyNode -PovKey 'accelerationist' -Node ([pscustomobject]$base)
+            $without.PlainDescriptionProvenance | Should -BeNullOrEmpty
+        }
     }
 }
