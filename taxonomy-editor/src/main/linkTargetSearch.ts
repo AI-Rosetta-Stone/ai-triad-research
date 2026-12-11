@@ -25,6 +25,8 @@ export interface LinkSearchDeps {
   embeddings: EntityEmbeddingsFile | null;
   embedQuery: (text: string) => Promise<number[]>;
   digest: (utf8Bytes: Uint8Array) => string;
+  /** The desktop's GLOSSARY_LINK_KINDS answer: off offers the entity group only, like the server (t/1884). */
+  nonEntityLinks: boolean;
 }
 
 function refuse(problem: string): never {
@@ -89,7 +91,7 @@ export function preselectOf(groups: SearchGroup[]): { kind: LinkKind; id: string
 
 export async function runLinkTargetSearch(req: unknown, deps: LinkSearchDeps): Promise<LinkTargetSearchResult> {
   const { term, aliases, limit } = checkSearchRequest(req);
-  const registries = await loadLinkRegistries(LINK_KINDS, deps.sources);
+  const registries = await loadLinkRegistries(deps.nonEntityLinks ? LINK_KINDS : ['entity'], deps.sources);
   const entityVectors = await entityVectorsFor(term, deps);
   const groups = searchLinkTargets(term, aliases, registries, { limit, ...(entityVectors ? { entityVectors } : {}) });
   const preselect = preselectOf(groups);

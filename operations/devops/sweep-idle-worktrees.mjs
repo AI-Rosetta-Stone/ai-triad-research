@@ -8,6 +8,8 @@
 //   node operations/devops/sweep-idle-worktrees.mjs [--remove] [--notify] [--idle-days N]
 //
 //   REPORT-ONLY BY DEFAULT. Without --remove it removes nothing and logs `WOULD remove` lines. --remove is the explicit, logged live mode.
+//   CONFIRM GATE (t/1847): every run prints `candidate list sha256: <hex>`; --remove and --prune-branches REFUSE (nothing deleted) unless `--confirm <hex>` equals the sha256
+//   of the candidate list as it is NOW, so a live run can only delete a list a person read, and a changed list refuses.
 //   A worktree is removed only when ALL hold (every read fails closed: an unreadable fact keeps the worktree, with a WARN):
 //     - it is not the shared checkout, not on the protected list (the scheduled tasks' own worktrees), not locked, and its folder exists;
 //     - it is IDLE over N days (default 3; SWEEP_IDLE_DAYS): the branch tip's commit time, the worktree's creation time (mtime of its .git file)
@@ -31,6 +33,7 @@
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readOwner } from './worktree-owner-core.mjs';
@@ -241,6 +244,15 @@ export function gatherFacts(wt, { git, mainRoot, scan = scanTree }) {
  * deletion (`worktree<TAB>path<TAB>branch<TAB>head-sha` and `branch<TAB>name<TAB>sha`), written, fsync-flushed, then read back and compared line for line. Throws on any failure.
  * Restore: `git branch <name> <sha>`; `git worktree add <path> <sha>` (a worktree's UNCOMMITTED work is not in git: only clean ones are ever removed).
  */
+/**
+ * t/1847 (TL p/9#1573, Lead p/233#990): the CONFIRM gate. A live run (--remove or --prune-branches) deletes only what a person read: the candidate list's sha256 that a
+ * report-only run prints must be passed back as --confirm. The list is every deletion the sweep would make NOW (worktrees and branches, in the recovery-list line form,
+ * sorted), so a candidate that appeared, vanished or moved since the read changes the hash and the live run refuses.
+ */
+export const worktreeEntry = (wt) => `worktree\t${wt.path}\t${wt.branch || '(detached)'}\t${(wt.head ?? '').trim()}`;
+export const branchEntry = (p) => `branch\t${p.name}\t${p.sha}`;
+export function candidateListSha(entries) { return createHash('sha256').update([...entries].sort().join('\n')).digest('hex'); }
+
 export function makeRecoveryWriter({ commonDir, nowMs, fsx = fs }) {
   return (entries) => {
     const dir = path.join(commonDir, 'worktree-sweep');
@@ -270,11 +282,11 @@ function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'i
  * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
  * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
  */
-export async function sweep({ remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
+export async function sweep({ confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
   const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, refused: null, recovery: null };
   // t/1807 (Security, t/1594): in a LIVE run nothing is deleted until the recovery list (what will be deleted, with full shas) is written, flushed and read back.
-  const pendingRemovals = []; const pendingPrunes = []; let branchSummary = null;
+  const pendingRemovals = []; const pendingPrunes = []; const candidates = []; let branchSummary = null;
   const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
   say(`${TAG} worktrees=${remove ? 'LIVE (--remove)' : 'report-only'} branches=${pruneBranches ? 'LIVE (--prune-branches)' : 'report-only'} idle-days=${idleDays} at ${new Date(nowMs).toISOString()}`);
   const wts = parseWorktrees(git(['worktree', 'list', '--porcelain'])).filter((w) => !w.bare);
@@ -313,6 +325,7 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
     const ev = evaluateWorktree(f, { nowMs, idleDays });
     const label = `${wt.path}${wt.branch ? ` (${wt.branch})` : wt.detached ? ' (detached)' : ''}`;
     if (ev.action === 'remove') {
+      candidates.push(worktreeEntry(wt));
       if (!remove) { out.wouldRemove.push(wt.path); say(`${TAG} WOULD remove ${label}: ${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}`); continue; }
       pendingRemovals.push({ wt, label, why: `${ev.reason}${landed ? ' (a PR at its HEAD is MERGED)' : ''}` });   // t/1807: removed below, AFTER the recovery list is on disk
     } else if (ev.action === 'report') {
@@ -393,6 +406,7 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
       } else say(`${TAG} (report only: no --notify, the TL was not pinged about ${goneNew.length} gone unmerged branch(es))`);
     }
     for (const p of plan.prune) {
+      candidates.push(branchEntry(p));
       if (!pruneBranches) { out.wouldPrune.push(p.name); say(`${TAG} WOULD delete local branch ${p.name} (${p.sha}): ${p.why}`); continue; }
       pendingPrunes.push(p);   // t/1807: deleted below, AFTER the recovery list is on disk
     }
@@ -403,11 +417,24 @@ export async function sweep({ remove = false, pruneBranches = false, mergedAtTip
   }
   // t/1807: write-ahead. The list of everything this live run will delete, one line each with the FULL sha, is written, flushed and read back FIRST. If that cannot be
   // done (or there is no writer), NOTHING is deleted and the run ends refused (non-zero): a deletion that cannot be undone from a recovery list is never started.
-  let go = true;
-  if (pendingRemovals.length + pendingPrunes.length > 0) {
+  // t/1847: the candidate list and its sha256 are printed in EVERY mode; a live run is refused unless --confirm equals it (nothing is deleted, no recovery file is written).
+  const listSha = candidateListSha(candidates);
+  out.listSha = listSha; out.candidates = candidates.length;
+  say(`${TAG} candidate list sha256: ${listSha} (${candidates.length} deletion(s); a live run needs --confirm <this value>)`);
+  let confirmRefusal = null;
+  if (remove || pruneBranches) {
+    if (confirm === null && candidates.length > 0) confirmRefusal = 'confirm_missing';
+    else if (confirm !== null && confirm !== listSha) confirmRefusal = 'confirm_mismatch';
+  }
+  if (confirmRefusal) {
+    out.refused = confirmRefusal;
+    warn(`REFUSED (${confirmRefusal}): a live run needs --confirm equal to the candidate list's sha256 (now ${listSha}, ${candidates.length} deletion(s)); ${confirm === null ? 'none was given' : `got ${confirm}`}; NOTHING was deleted`);
+  }
+  let go = !confirmRefusal;
+  if (go && pendingRemovals.length + pendingPrunes.length > 0) {
     const entries = [
-      ...pendingRemovals.map(({ wt }) => `worktree\t${wt.path}\t${wt.branch || '(detached)'}\t${(wt.head ?? '').trim()}`),
-      ...pendingPrunes.map((p) => `branch\t${p.name}\t${p.sha}`),
+      ...pendingRemovals.map(({ wt }) => worktreeEntry(wt)),
+      ...pendingPrunes.map((p) => branchEntry(p)),
     ];
     // A recovery line without a FULL sha restores nothing: when any planned deletion lacks one, the WHOLE run is refused and nothing is deleted (Lead, #6594).
     const noSha = [
@@ -490,12 +517,13 @@ export function mergedAtTipFn(_git, { ghRun = (args) => execFileSync('gh', args,
 
 /** PURE. CLI args to options, or { error }. */
 export function cliOptions(args, env = process.env) {
-  const o = { remove: false, pruneBranches: false, notify: false, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
+  const o = { remove: false, pruneBranches: false, notify: false, confirm: null, idleDays: Number(env.SWEEP_IDLE_DAYS) > 0 ? Math.floor(Number(env.SWEEP_IDLE_DAYS)) : 3 };
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--remove') o.remove = true;
     else if (a === '--prune-branches') o.pruneBranches = true;
     else if (a === '--notify') o.notify = true;
+    else if (a === '--confirm') { const h = String(args[++i] ?? ''); if (!/^[0-9a-f]{64}$/.test(h)) return { error: '--confirm needs the 64-hex sha256 that a report-only run printed as the candidate list sha256' }; o.confirm = h; }
     else if (a === '--idle-days') { const n = Number(args[++i]); if (!(n >= 1) || !Number.isInteger(n)) return { error: '--idle-days needs a whole number of days, 1 or more' }; o.idleDays = n; }
     else return { error: `unknown argument ${a}` };
   }
@@ -504,7 +532,7 @@ export function cliOptions(args, env = process.env) {
 
 export async function main(args, { currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
   const o = cliOptions(args);
-  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches] [--notify] [--idle-days N]`); return 1; }
+  if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches --confirm <sha256>] [--notify] [--idle-days N]`); return 1; }
   const cur = currency({ entries: [SELF] });
   if (!cur?.ok) { errLog(currencyRefusalMessage(cur ?? { reason: 'no_result', detail: 'the check returned nothing' })); log(JSON.stringify({ ok: false, refused: cur?.reason ?? 'no_result' })); return 1; }
   log(currencyOkLine(cur));
@@ -521,7 +549,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
   const mainRoot = path.resolve(commonDir, '..');
   const sf = stateFile(commonDir);
   const res = await sweep({
-    remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
+    confirm: o.confirm, remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
     ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
     readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),
     writeState: (s) => { fs.mkdirSync(path.dirname(sf), { recursive: true }); fs.writeFileSync(sf, JSON.stringify(s)); },

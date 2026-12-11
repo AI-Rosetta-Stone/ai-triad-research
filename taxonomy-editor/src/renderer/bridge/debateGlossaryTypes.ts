@@ -8,6 +8,7 @@
 
 import type { DebateGlossary, DebateGlossaryEntry, GlossaryLinkKind } from '@lib/debate/debateGlossary';
 import type { LinkCard } from '@lib/debate/glossaryLinks';
+import type { ExternalRef } from '@lib/entities/externalRefs';
 export type { DebateGlossary, DebateGlossaryEntry } from '@lib/debate/debateGlossary';
 
 /** The admin layer plus its version token (sha256 of the file text; '' when there is no file yet). Pass `version` back as `baseVersion` on save. */
@@ -54,7 +55,7 @@ export type OrganizationType = 'corporate' | 'regulatory' | 'advocacy' | 'civil_
 
 /** Create a registry entry for a term in the same save (desktop only in v1; at most ONE per save). */
 export type RegistryAddRequest =
-  | { entryId: string; kind: 'entity'; fields: { entity_type: EntityType } }
+  | { entryId: string; kind: 'entity'; fields: { entity_type: EntityType; external_refs?: ExternalRef[] } }
   | { entryId: string; kind: 'organization'; fields: { type: OrganizationType; short_name?: string; url?: string; headquarters?: string; founded?: number } }
   | { entryId: string; kind: 'vocabulary' };
 

@@ -2,7 +2,10 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { StateCreator } from 'zustand';
-import { sessionModelFingerprint } from '../shared/sessionFingerprint';
+import {
+  checkDebateQuota, createDebateTitle, newSessionIdentity, newSessionSource, newSessionModels, newSessionSettings,
+  trackDebateCreated, shuffledAiPovers, pushDebateTemperature, recordDebateCreated, type CreateDebateOptions,
+} from '../shared/createDebateSteps';
 import { latchUnobservedHistory } from '../shared/failoverTracking';
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 import type { DebateStore } from '../types';
@@ -28,7 +31,7 @@ import { enterClarificationOrBegin } from '../shared/clarificationGuard';
 import { getRemoteRunLeaseHolder, notifyDebateSaved } from '../shared/debateRunLease';
 import type { DocMetaMap } from '@lib/debate/evidenceFromSummaries';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { trackDebateAbandon, trackDebateStart } from '../../../lib/analyticsEmitter';
+import { trackDebateAbandon } from '../../../lib/analyticsEmitter';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import { resolveNode } from '../../useTaxonomyStore/superseded'; // t/4355
 import { usePromptConfigStore } from '../../usePromptConfigStore';
@@ -60,8 +63,6 @@ const BACKGROUND_SAVE_CALLERS = new Set(['auto-save', 'DebateWorkspace:autoSave'
 const BACKGROUND_SAVE_PREFIXES = ['crossRespond:', 'runOpeningStatements:', 'extractClaimsAndUpdateAN', 'extractTopicScope'];
 const isBackgroundSave = (caller: string): boolean =>
   BACKGROUND_SAVE_CALLERS.has(caller) || BACKGROUND_SAVE_PREFIXES.some(p => caller.startsWith(p));
-
-declare const __APP_VERSION__: string;
 
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
 export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
@@ -107,7 +108,7 @@ export interface SessionSlice {
   clearPendingOpenCommunity: () => void;
 
   loadSessions: () => Promise<void>;
-  createDebate: (topic: string, povers: SpeakerId[], userIsPover: boolean, sourceType?: DebateSourceType, sourceRef?: string, sourceContent?: string, debateModel?: string, protocolId?: string, debateTemperature?: number, debateAudience?: DebateAudience, options?: { title?: string; evaluatorModel?: string; pacing?: string; useAdaptiveStaging?: boolean; phaseBoundsOverride?: { maxConfrontationRounds?: number; maxArgumentationRounds?: number; maxConcludingRounds?: number }; speakerModels?: Record<string, string>; modelTier?: 'basic' | 'advanced'; /** t/4046: backends eligible for a multi-provider run; keys model_pool (t/4044). */ eligibleBackends?: string[]; stepMode?: boolean; stageModels?: { brief?: string; plan?: string; cite?: string }; background?: string; excludeGreatestHits?: boolean; narrativeVoicing?: boolean; /** t/3958: absent ⇒ every seat untagged. Never pass `{}` — t/3975's seatSouls treats any key presence as "tagged". */ seatTags?: Partial<Record<SpeakerId, SeatTag>> }) => Promise<string>;
+  createDebate: (topic: string, povers: SpeakerId[], userIsPover: boolean, sourceType?: DebateSourceType, sourceRef?: string, sourceContent?: string, debateModel?: string, protocolId?: string, debateTemperature?: number, debateAudience?: DebateAudience, options?: CreateDebateOptions) => Promise<string>;
   // Config is threaded into createDebate's existing options param at creation time (t/3783) —
   // never patched onto the session afterward. A post-creation mutate-then-save races every
   // concurrent `set({ activeDebate: { ...fresh } })` in the opening/clarification pipeline,
@@ -118,7 +119,7 @@ export interface SessionSlice {
     /** t/3929: passed through to createDebate unchanged, so the engine sees the same
      *  adaptive config from a situation debate as from a normal one (t/3882, PI: mirror
      *  the normal path). Same field and shape as createDebate's option. */
-    phaseBoundsOverride?: NonNullable<Parameters<SessionSlice['createDebate']>[10]>['phaseBoundsOverride'];
+    phaseBoundsOverride?: CreateDebateOptions['phaseBoundsOverride'];
   }) => Promise<string>;
   createConflictDebate: (claimId: string) => Promise<string>;
   loadDebate: (id: string) => Promise<void>;
@@ -546,16 +547,6 @@ export function applyVocabularyResolutions(
   writeVocabularyMetadata(entry, result);
 }
 
-// t/3958: kept out of createDebate's own body so it doesn't push that method past the
-// ESLint complexity-budget baseline (t/3821). Returns a spreadable fragment, not a bare
-// value — `seat_tags: undefined` would still leave the KEY present on the session object
-// (JSON.stringify drops it, but in-memory `'seat_tags' in session` would be true); spreading
-// `{}` keeps the key genuinely absent when every seat is untagged (p/521#34, Rosetta Stone).
-function normalizeSeatTags(options?: { seatTags?: Partial<Record<SpeakerId, SeatTag>> }): { seat_tags?: Partial<Record<SpeakerId, SeatTag>> } {
-  const t = options?.seatTags;
-  return t && Object.keys(t).length > 0 ? { seat_tags: t } : {};
-}
-
 // t/37: the dictionary is global data, not per-debate, so a load result is stored whichever debate is
 // active when it resolves. It used to be dropped unless activeDebateId still matched the debate that
 // started the load, and an empty result was dropped silently; either way the Vocabulary tab showed raw
@@ -644,89 +635,29 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
   },
 
   createDebate: async (topic, povers, userIsPover, sourceType = 'topic', sourceRef = '', sourceContent = '', debateModel, protocolId, debateTemperature, debateAudience, options) => {
-    try {
-      const quota = await api.getDebateQuotaStatus();
-      if (!quota.allowed) {
-        const msg = `You've reached the debate limit (${quota.current}/${quota.limit}). Delete existing debates to start a new one.`;
-        set({ debateError: msg });
-        throw new Error(msg);
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: 'Quota pre-check failed — proceeding (save-time check is safety net)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    }
+    await checkDebateQuota(msg => set({ debateError: msg }));
     resetDoctrinalAnchoringCache();
     resetNeutralMapping();
     resetSignalHistory();
     resetGapInjectionCount();
     const id = generateId();
     const now = nowISO();
-    const title = options?.title?.trim() || (topic.length > 60 ? topic.slice(0, 57) + '...' : topic);
+    const title = createDebateTitle(topic, options);
     const runId = generateId();
     const effectiveModel = debateModel || useTaxonomyStore.getState().geminiModel;
     const session: DebateSession = {
-      id,
-      run_id: runId,
-      title,
-      created_at: now,
-      updated_at: now,
-      app_version: typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : undefined,
-      audience: debateAudience ?? get().audience,
-      phase: 'setup',
-      topic: {
-        original: topic,
-        refined: null,
-        final: topic,
-        background: options?.background || undefined,
-      },
-      source_type: sourceType,
-      source_ref: sourceRef,
-      source_content: sourceContent,
-      active_povers: povers,
-      user_is_pover: userIsPover,
-      transcript: [],
-      context_summaries: [],
-      generated_with_prompt_version: 'dolce-phase-1',
-      debate_model: effectiveModel,
-      evaluator_model: options?.evaluatorModel || undefined,
-      speaker_models: options?.speakerModels || undefined,
-      stage_models: options?.stageModels ? { ...options.stageModels } as Record<string, string> : undefined,
-      model_tier: options?.modelTier || undefined,
-      // t/4044: calibration model fingerprint, computed here at creation and never on save.
-      ...sessionModelFingerprint(effectiveModel, options),
-      protocol_id: protocolId || 'structured',
-      // Greatest-hits exclusion toggle (t/1980, parent t/1979; engine rescope t/1438).
-      // Store is the single writer for app-created debates (which orchestrate via
-      // useDebateStore + in-renderer taxonomyRelevance, never the lib DebateEngine —
-      // t/1779); the CLI engine writes it for CLI-created sessions. Persisted here so
-      // it round-trips via save/load; absent on old debates ⇒ readers coalesce to false.
-      exclude_greatest_hits: options?.excludeGreatestHits ?? false,
-      // h3 opening narrative voicing (experiment). Absent ⇒ off.
-      ...(options?.narrativeVoicing ? { narrative_voicing_enabled: true } : {}),
-      // Per-seat POV tag (t/3958). Threaded through unchanged — buildDebateOptions already
-      // normalizes {} to undefined, but coalesce again here so no caller can regress it.
-      ...normalizeSeatTags(options),
-      debate_temperature: debateTemperature ?? undefined,
-      adaptive_staging: options?.useAdaptiveStaging
-        ? { enabled: true, pacing: (options.pacing as 'tight' | 'moderate' | 'thorough') ?? 'moderate', phase_bounds_override: options.phaseBoundsOverride, step_mode: options.stepMode || undefined }
-        : undefined,
-      origin: { mode: 'gui' },
+      ...newSessionIdentity(id, runId, title, now, debateAudience ?? get().audience),
+      ...newSessionSource(topic, povers, userIsPover, sourceType, sourceRef, sourceContent, options),
+      ...newSessionModels(effectiveModel, options),
+      ...newSessionSettings(protocolId, debateTemperature, options),
     };
     await api.saveDebateSession(session, 'createDebate');
-    api.trackEvent('debate_start', 'debate', { topic: session.title, protocol: protocolId || 'structured' });
-    trackDebateStart(id, session.title, protocolId || 'structured');
-    const aiPoversForOrder = AI_POVERS.filter(p => povers.includes(p));
-    const shuffledOrder = [...aiPoversForOrder];
-    for (let i = shuffledOrder.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffledOrder[i], shuffledOrder[j]] = [shuffledOrder[j], shuffledOrder[i]];
-    }
-    set({ activeDebateId: id, activeDebate: session, ...PERSONAL_SESSION_RESET, debateModel: effectiveModel, debateTemperature: debateTemperature ?? null, openingOrder: shuffledOrder });
+    trackDebateCreated(session, protocolId);
+    set({ activeDebateId: id, activeDebate: session, ...PERSONAL_SESSION_RESET, debateModel: effectiveModel, debateTemperature: debateTemperature ?? null, openingOrder: shuffledAiPovers(povers) });
     setActiveDebateId(id);
-    api.setDebateTemperature(debateTemperature ?? null).catch((err: unknown) => { getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', message: 'setDebateTemperature failed (non-critical)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); });
+    pushDebateTemperature(debateTemperature);
     await get().loadSessions();
-    getGlobalRecorder()?.setEventContext({ debate_id: id, run_id: runId });
-    getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'Debate created', data: { topic: title, povers, protocol: protocolId, model: effectiveModel } });
-    getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: id, run_id: runId, message: 'debate.start', data: { phase: 'setup', topic: title, povers, protocol: protocolId, model: effectiveModel, audience: session.audience, source_type: sourceType, source_ref: sourceRef } });
+    recordDebateCreated(session, { povers, protocolId, effectiveModel, sourceType, sourceRef });
     // t/1856: a document or URL debate gets a readable title and description, drafted once now and never again; never awaited, never fails creation.
     void runInteractiveTitleDraft(get, set, effectiveModel, title); // a topic, situations or other debate returns without a call
     return id;

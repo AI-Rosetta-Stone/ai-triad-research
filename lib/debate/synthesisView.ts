@@ -53,6 +53,8 @@ export interface DisputeCardView {
   positions: DisputePosition[];
   /** True for a preference that matched no disagreement: its own card, no type chip. */
   unmatched: boolean;
+  /** 'argument_map' when the dispute's preference was built from the argument map because Phase 1 listed no disagreements (t/1895): it has no positions of its own, and the row says so. Absent otherwise. */
+  derivedFrom?: 'argument_map';
 }
 
 export interface StripSegment { n: string; outcome: 'camp' | 'unresolved'; camp?: CampRef; noVerdict: boolean }
@@ -298,7 +300,7 @@ export interface BuildSynthesisInput {
   transcriptIds?: readonly string[];
 }
 
-interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null }
+interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null; derivedFrom: 'argument_map' | null }
 
 function readPrefs(v: unknown): Pref[] {
   const out: Pref[] = [];
@@ -313,6 +315,7 @@ function readPrefs(v: unknown): Pref[] {
       rationale: str(p.rationale),
       change: str(p.what_would_change_this),
       disagreementId: str(p.disagreement_id),
+      derivedFrom: p.derived_from === 'argument_map' ? 'argument_map' : null,
     });
   }
   return out;
@@ -327,6 +330,11 @@ function positionOf(p: Rec, statements: StatementIndex): DisputePosition {
   const at = entryId ? statements.get(entryId) : undefined;
   if (entryId && at !== undefined) { pos.sourceEntryId = entryId; pos.statementLabel = `S${at}`; }
   return pos;
+}
+
+/** `derivedFrom` only when the preference was built from the argument map (t/1895): the key is absent otherwise. */
+function derivedField(p: Pref | null): { derivedFrom?: 'argument_map' } {
+  return p?.derivedFrom ? { derivedFrom: p.derivedFrom } : {};
 }
 
 function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView {
@@ -350,6 +358,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
       .map(p => positionOf(p, statements))
       .filter(p => p.stance),
     unmatched: false,
+    ...derivedField(pref),
   };
 }
 
@@ -378,6 +387,7 @@ function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[],
       n: '', point: p.conflict, type: null, about: null, verdict,
       why: whyLine(verdict, p.criterion), rationale: p.rationale, whatWouldChange: p.change,
       resolvability: null, positions: [], unmatched: true,
+      ...derivedField(p),
     });
   });
   disputes.forEach((d, i) => { d.n = `D${i + 1}`; });

@@ -362,3 +362,24 @@ test('t/1842 urgencyReason: a bare p/9 (no #M) and a non-word-bounded pat/5 or d
   assert.equal(urgencyReason('Urgency: doc/5 x'), null);
   assert.equal(urgencyReason('Urgency: see t/5.'), 'see t/5.');
 });
+
+test('t/1862 pingVehicleRefusal: when the resolved owner is the enqueuer nothing is sent and nothing warns; a different owner is still pinged once', async () => {
+  const p = routeErr().vehicle.pr;
+  const sent = []; const warns = []; const logs = [];
+  const appRun = async (app, cmd, args) => { sent.push({ app, cmd, args }); return { ok: true }; };
+  const self = await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'feature_too_small', message: 'M', by: 'lead-id' },
+    { appRun, resolveOwner: async () => ({ id: 'lead-id', why: 'title/branch cites t/9' }), log: (m) => logs.push(m), warn: (m) => warns.push(m) });
+  assert.deepEqual(self, { sent: false, skipped: 'owner_is_sender' });
+  assert.equal(sent.length, 0, 'no chat call is made to yourself');
+  assert.equal(warns.length, 0, 'it is not an error, so no WARN');
+  assert.match(logs.join('\n'), /the owner of #42 is the enqueuer .*no ping \(the refusal stands\)/);
+  const other = await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'feature_too_small', message: 'M', by: 'lead-id' },
+    { appRun, resolveOwner: async () => ({ id: 'owner-id', why: 'x' }), log: () => {}, warn: (m) => warns.push(m) });
+  assert.deepEqual(other, { sent: true, to: 'owner-id' });
+  assert.equal(sent.length, 1);
+  // the sender is compared trimmed, as the send uses it: ' lead-id ' is still the owner 'lead-id'
+  const padded = await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'feature_too_small', message: 'M', by: '  lead-id  ' },
+    { appRun, resolveOwner: async () => ({ id: 'lead-id', why: 'x' }), log: () => {}, warn: (m) => warns.push(m) });
+  assert.equal(padded.skipped, 'owner_is_sender');
+  assert.equal(sent.length, 1);
+});

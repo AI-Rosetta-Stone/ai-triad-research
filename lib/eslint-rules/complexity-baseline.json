@@ -67,10 +67,6 @@
     "max": 17,
     "countOver": 1
   },
-  "src/renderer/components/debate-workspace/DebateSetupDialog.tsx": {
-    "max": 38,
-    "countOver": 1
-  },
   "src/renderer/components/debate-workspace/DebateWorkspace.tsx": {
     "max": 20,
     "countOver": 3
