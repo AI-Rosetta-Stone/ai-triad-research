@@ -32,7 +32,7 @@ function Export-ClaimJudgeItems {
         $r = & $mod {
             param($Store, $Doc, $Run, $Src, $Rem)
             $run = Get-ClaimEnrichRun -StoreRoot $Store -DocId $Doc -RunId $Run
-            $canon = [System.IO.File]::ReadAllText((Join-Path $run.RunDir 'canonical.txt'))
+            $canon = Read-ClaimCanonicalText -Run $run
             $pick = if ($Rem) { $null } else { Get-ClaimJudgeRunSample -Run $run -SourcesDir $Src }
             $out = [System.Collections.Generic.List[object]]::new(); $skip = [System.Collections.Generic.List[object]]::new()
             foreach ($c in @($run.Claims)) {
