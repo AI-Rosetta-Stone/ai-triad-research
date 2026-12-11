@@ -74,4 +74,22 @@ Describe 'WhatIf makes no model call (t/1993)' -Tag 'unit' {
         }
         Should -Invoke Invoke-AIApi -ModuleName AITriad -Times 0 -Exactly
     }
+    It 'Invoke-EdgeDiscovery -WhatIf calls no model' {
+        InModuleScope AITriad {
+            $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "edge-wi-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
+            @{ nodes = @(@{ id = 'acc-beliefs-001'; label = 'A'; description = 'A' }, @{ id = 'saf-beliefs-001'; label = 'B'; description = 'B' }) } |
+                ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $TempDir 'accelerationist.json')
+            foreach ($f in 'safetyist', 'skeptic', 'situations') { Set-Content -Path (Join-Path $TempDir "$f.json") -Value '{"nodes":[]}' }
+            @{ nodes = [ordered]@{ 'acc-beliefs-001' = @{ vector = @(1.0, 0.0, 0.0) }; 'saf-beliefs-001' = @{ vector = @(0.99, 0.01, 0.0) } } } |
+                ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $TempDir 'embeddings.json')
+            Mock Get-TaxonomyDir { $TempDir }
+            Mock Resolve-AIApiKey { 'fake-key' }
+            Mock Write-Utf8NoBom { }
+            Mock Invoke-AIByUsage { [PSCustomObject]@{ Text = '{"edges":[]}' } }
+            $null = Invoke-EdgeDiscovery -EmbeddingFirst -Force -RepoRoot $TempDir -WhatIf -WarningAction SilentlyContinue 3>$null 6>$null
+            Should -Invoke Invoke-AIByUsage -Times 0 -Exactly
+            Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
 }

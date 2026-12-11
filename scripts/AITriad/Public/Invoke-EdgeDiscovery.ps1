@@ -181,6 +181,9 @@ function Invoke-EdgeDiscovery {
     )
 
     Set-StrictMode -Version Latest
+
+    # t/1993: -WhatIf must never spend. It implies -DryRun here: no model call, no writes.
+    if ($WhatIfPreference -and -not $DryRun) { $DryRun = [switch]$true }
     $ErrorActionPreference = 'Stop'
 
     # t/2674 — surface silent-blank rationales. When the LLM omits the
