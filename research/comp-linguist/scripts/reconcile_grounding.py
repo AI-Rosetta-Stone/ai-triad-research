@@ -79,7 +79,7 @@ CON_TAU = 0.55
 HUB_FRAC = 0.05       # a term may be proposed on at most this share of nodes (hub dampening)
 HUB_MIN_NODES = 200   # dampening only runs on a real corpus; tiny hermetic fixtures are left alone
 MAX_PROPOSALS = 3     # at most this many embedding-proposed terms per node (highest cosine first)
-MATCHER_VERSION = "t1915-v2"  # folded into _vocab_sha so a matcher change re-resolves every node
+MATCHER_VERSION = "t1915-v3"  # folded into _vocab_sha so a matcher change re-resolves every node
 APPLY = "--apply" in sys.argv
 SELFTEST = "--selftest" in sys.argv
 
@@ -514,12 +514,37 @@ def load_vectors():
     return nv, sense
 
 # ---------- resolve one node ----------
+AMBIGUOUS = []   # (node id, kind, surface, sorted candidate refs) for a person to resolve (t/1915)
+_OWN_CACHE = {}
+
+def _owners(terms, ents):
+    """surface (lower-cased) -> set of dictionary terms / entity ids that claim it. Cached per vocabulary object."""
+    key = (id(terms), id(ents), len(terms), len(ents))
+    if key not in _OWN_CACHE:
+        to, eo = {}, {}
+        for t in terms:
+            for ph in t["phrases"]: to.setdefault(ph.lower(), set()).add("term:" + t["cf"])
+        for eid, surfs in ents:
+            for _, s in surfs: eo.setdefault(s.lower(), set()).add(eid)
+        _OWN_CACHE.clear(); _OWN_CACHE[key] = (to, eo)
+    return _OWN_CACHE[key]
+
 def resolve(n, terms, ents, nv, sense):
     txt = match_text(n); low = txt.lower()   # Excludes clauses blanked, offsets unchanged (t/1915)
+    town, eown = _owners(terms, ents)
     crefs = []
     surfaced = set()
+    seen_amb = set()
     for t in terms:
-        m = next((ph for ph in t["phrases"] if word_span(ph, low) is not None), None)
+        m = None
+        for ph in t["phrases"]:
+            if word_span(ph, low) is None: continue
+            cands = town[ph.lower()]
+            if len(cands) > 1:   # ambiguous surface: never auto-linked, logged for a person (TL t/1915#5, as t/1886)
+                if ph.lower() not in seen_amb:
+                    seen_amb.add(ph.lower()); AMBIGUOUS.append((n["id"], "term", ph, sorted(cands)))
+                continue
+            m = ph; break
         if m:
             crefs.append({"ref": "term:" + t["cf"], "surface": m, "method": "surface", "link_confidence": 1.0, "status": "linked"})
             surfaced.add(t["cf"])
@@ -539,7 +564,15 @@ def resolve(n, terms, ents, nv, sense):
             crefs.append({"ref": "term:" + cf, "surface": "", "method": "embedding", "link_confidence": round(cos, 4), "status": "proposed"})
     erefs, mentions = [], []
     for eid, surfs in ents:
-        hit = next(((meth, s, entity_span(s, txt, low)) for meth, s in surfs if entity_span(s, txt, low) is not None), None)
+        hit = None
+        for meth, s in surfs:
+            off = entity_span(s, txt, low)
+            if off is None: continue
+            if len(eown[s.lower()]) > 1:   # one surface, several registry items: not linked, logged
+                if ("e", s.lower()) not in seen_amb:
+                    seen_amb.add(("e", s.lower())); AMBIGUOUS.append((n["id"], "entity", s, sorted(eown[s.lower()])))
+                continue
+            hit = (meth, s, off); break
         if hit:
             meth, s, off = hit
             erefs.append({"ref": eid, "surface": s, "method": meth, "link_confidence": 1.0, "match_level": "exact", "status": "linked"})
@@ -752,6 +785,19 @@ def selftest():
     xc, _, _ = resolve(xn, xt, [], {}, {})
     got = {c["ref"] for c in xc}
     assert got == {"term:strict_liability"}, f"FAIL: Excludes-aware linking, got {got}"
+    # (b2) ambiguity: a surface claimed by more than one term / entity is NOT linked and is logged (TL t/1915#5).
+    at = [{"cf": "tp_valued", "phrases": ["technological progress", "economic growth"], "file": None},
+          {"cf": "tp_contested", "phrases": ["technological progress"], "file": None},
+          {"cf": "tp_descriptive", "phrases": ["technological progress"], "file": None}]
+    ae = [("ent-1", [("alias", "Acme Corp")]), ("ent-2", [("alias", "Acme Corp")]), ("ent-3", [("exact", "Zeta Institute")])]
+    AMBIGUOUS.clear()
+    an = {"id": "amb-1", "label": "amb-1", "description": "Acme Corp and the Zeta Institute argue that technological progress and economic growth matter."}
+    ac, ae_refs, _ = resolve(an, at, ae, {}, {})
+    assert {c["ref"] for c in ac} == {"term:tp_valued"} and ac[0]["surface"] == "economic growth", f"FAIL: ambiguity, concept refs {ac}"
+    assert [r["ref"] for r in ae_refs] == ["ent-3"], f"FAIL: ambiguity, entity refs {ae_refs}"
+    kinds = {(a[1], a[2].lower()) for a in AMBIGUOUS}
+    assert kinds == {("term", "technological progress"), ("entity", "acme corp")}, f"FAIL: ambiguity log {kinds}"
+    AMBIGUOUS.clear()
     # (c) hub dampening: one hub term that clears CON_TAU on every node keeps only its top HUB_FRAC share;
     #     MAX_PROPOSALS caps proposals per node; a rare term is untouched.
     rng = np.random.default_rng(0)
@@ -960,6 +1006,15 @@ def commit_mentions(ms):
         # observability for the t/3163 lock-hold gate: must stay well under the 120s stale-break.
         sys.stderr.write(f"grounding_lock held {held:.2f}s (node:* merge; PS-shared critical section)\n")
 
+def report_ambiguous():
+    """Print the ambiguous-surface log (surface claimed by several terms/entities, not linked) and, with
+    --ambiguous-out <path>, write it for a person to resolve (TL t/1915#5)."""
+    out = _arg("--ambiguous-out")
+    print(f"ambiguous surfaces not linked: {len(AMBIGUOUS)} node-surface pairs, {len({(a[1], a[2].lower()) for a in AMBIGUOUS})} distinct surfaces")
+    if out:
+        with open(out, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump([{"node": a[0], "kind": a[1], "surface": a[2], "candidates": a[3]} for a in AMBIGUOUS], fh, indent=1, ensure_ascii=False)
+
 def run_live():
     """Resolve grounding and write. Resolution + the reconciler-OWNED writes (pov concept_refs/
     entity_refs, dict used_by_nodes, sidecar) run OUTSIDE the lock — none of those are shared with
@@ -972,7 +1027,7 @@ def run_live():
         # G8a scoped mode (t/3171): re-resolve only the dirty-set; bound writes to touched POV + changed dict files.
         # Presence of --nodes forces scoped mode; an empty/malformed id list is a safe no-op, NEVER a full apply.
         stats, ubn, touched = reconcile_scoped(pov, ms, sc, SCOPED_IDS, terms, ents, nv, sense, sit)
-        print(json.dumps(stats, indent=2))
+        print(json.dumps(stats, indent=2)); report_ambiguous()
         print(f"scoped nodes: {len(SCOPED_IDS)}  touched POVs: {sorted(touched)}  used_by_nodes terms: {len(ubn)}")
         if APPLY:
             for p in touched:
@@ -992,7 +1047,7 @@ def run_live():
             print("DRY RUN (scoped)")
     else:
         stats, ubn = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
-        print(json.dumps(stats, indent=2))
+        print(json.dumps(stats, indent=2)); report_ambiguous()
         print(f"used_by_nodes terms: {len(ubn)}  total node-links: {sum(len(v) for v in ubn.values())}")
         if APPLY:
             for p, data in pov.items():
