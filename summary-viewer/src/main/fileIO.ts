@@ -10,7 +10,7 @@ import { renameSyncWithRetry } from '../../../lib/debate/persistence';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
-import { BDI_CATEGORIES, BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
+import { BDI_CATEGORIES, type TopicContext } from '../../../lib/topic/index.js';
 
 // Repo root via the shared electron resolver (walks to .aitriad.json/scripts/AITriad,
 // falls back to the packaged app path). Was a local findProjectRoot with a weak ../../.. fallback (t/1721).
@@ -362,27 +362,8 @@ export function readPolicyRegistry(): unknown {
   }
 }
 
-// Exported for the ID-invariant test (t/1682): POV_PREFIX_MAP, CATEGORY_PREFIX_MAP,
-// and NODE_ID_PATTERN are two sources of truth that must not drift (see the t/1677
-// regression). Exporting is behavior-neutral.
-export const POV_PREFIX_MAP: Record<string, string> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-  'situations': 'sit', // cc→sit migration (t/1677): map was missed when validator + comments were updated
-};
-
-export const CATEGORY_PREFIX_MAP: Record<string, string> = {
-  'Desires': 'desires',
-  'Beliefs': 'beliefs',
-  'Intentions': 'intentions',
-};
-
-/** Valid ID shapes per the taxonomy schema. Situations: sit-NNN (cc→sit migration applied; legacy cc- no longer accepted). POV: {acc|saf|skp}-{desires|beliefs|intentions}-NNN. */
-export const NODE_ID_PATTERN = /^(acc|saf|skp)-(desires|beliefs|intentions)-\d{3}$|^sit-\d{3}$/;
-
 // ── The camp list, file names and id shapes, read from a topic context (t/1972, platform separation phase 2) ──
-// Each takes the context as a REQUIRED argument (t/1944#13 A1). The module constants above stay until the tests have moved to these.
+// Each takes the context as a REQUIRED argument (t/1944#13 A1).
 
 /** The situations layer's own pov key: platform-owned (RESERVED_CAMP_KEYS in lib/topic), not a camp. */
 const SITUATIONS_POV = 'situations';
@@ -442,14 +423,7 @@ export interface AddTaxonomyNodeResult {
   error?: string;
 }
 
-/** @deprecated [topic-wrapper] Pass the topic context: addTaxonomyNode(topic, req). This form means the built-in AI topic and goes when the tests have moved (t/1972). */
-export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult;
-export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult;
-export function addTaxonomyNode(first: TopicContext | AddTaxonomyNodeRequest, second?: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
-  return second === undefined ? addTaxonomyNodeFor(BUILTIN_AI_CONTEXT, first as AddTaxonomyNodeRequest) : addTaxonomyNodeFor(first as TopicContext, second);
-}
-
-function addTaxonomyNodeFor(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
+export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
   if (req.docId != null) assertSafeId(req.docId, 'docId');
   const fileName = taxonomyFileForPov(topic, req.pov);
   if (!fileName) {
@@ -595,20 +569,7 @@ function addTaxonomyNodeFor(topic: TopicContext, req: AddTaxonomyNodeRequest): A
  */
 const ALLOWED_NODE_FIELDS = new Set(['source_refs', 'parent_id', 'parent_relationship', 'parent_rationale', 'graph_attributes']);
 
-/** @deprecated [topic-wrapper] Pass the topic context: updateNodeFields(topic, nodeId, fields). This form means the built-in AI topic and goes when the tests have moved (t/1972). */
-export function updateNodeFields(nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string };
-export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string };
-export function updateNodeFields(
-  first: TopicContext | string,
-  second: string | Record<string, unknown>,
-  third?: Record<string, unknown>,
-): { success: boolean; error?: string } {
-  return typeof first === 'string'
-    ? updateNodeFieldsFor(BUILTIN_AI_CONTEXT, first, second as Record<string, unknown>)
-    : updateNodeFieldsFor(first, second as string, third as Record<string, unknown>);
-}
-
-function updateNodeFieldsFor(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
+export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
   for (const key of Object.keys(fields)) {
     if (!ALLOWED_NODE_FIELDS.has(key)) {
       return { success: false, error: `Field "${key}" is not in the allowed update set` };
@@ -763,13 +724,7 @@ export function persistEdges(
  * Return full node objects for a POV (optionally filtered by category).
  * Unlike loadTaxonomy(), includes parent_id, children, graph_attributes, etc.
  */
-/** @deprecated [topic-wrapper] Pass the topic context: getNodesByPovCategory(topic, pov, category). This form means the built-in AI topic and goes when the tests have moved (t/1972). */
-export function getNodesByPovCategory(pov: string, category?: string): unknown[];
-export function getNodesByPovCategory(topic: TopicContext, pov: string, category?: string): unknown[];
-export function getNodesByPovCategory(first: TopicContext | string, second?: string, third?: string): unknown[] {
-  const topic = typeof first === 'string' ? BUILTIN_AI_CONTEXT : first;
-  const pov = typeof first === 'string' ? first : second as string;
-  const category = typeof first === 'string' ? second : third;
+export function getNodesByPovCategory(topic: TopicContext, pov: string, category?: string): unknown[] {
   const fileName = taxonomyFileForPov(topic, pov);
   if (!fileName) return [];
 
