@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { placeOf, type AppState } from '../navigation/placeOf';
 import { openedFromHome, clearOpenedFromHome } from '../components/homeReplay';
+import { markMemoryReturn, clearMemoryReturn } from '../navigation/toolMemory';
 
 type CampFile = { nodes: Array<{ id: string; label: string; superseded_by?: string }> } | null;
 
@@ -103,6 +104,7 @@ function restore(path: string): void {
 }
 
 beforeEach(() => {
+  clearMemoryReturn();
   vi.clearAllMocks();
   loadSucceeds = true;
   notices.length = 0;
@@ -175,6 +177,55 @@ describe('a deleted or unknown item falls back to its library with a notice (t/4
   });
 
   it('/debate/:id that fails to load posts the not-found notice', async () => {
+    loadSucceeds = false;
+    restore('/debate/gone');
+    await settle();
+    expect(notices).toEqual(['That debate couldn’t be found. It may have been deleted.']);
+  });
+
+  it('t/1936: a stale instance reached through the remembered state of a tool says the spec line, and the line is spent', async () => {
+    markMemoryReturn('debate');
+    loadSucceeds = false;
+    restore('/debate/gone');
+    await settle();
+    expect(notices).toEqual(['That debate is no longer available. Showing your list.']);
+    expect(resyncToState).toHaveBeenCalledTimes(1);
+    notices.length = 0;
+    restore('/debate/gone');
+    await settle();
+    expect(notices).toEqual(['That debate couldn’t be found. It may have been deleted.']); // a deep link keeps its own wording
+  });
+
+  // Mutation pins (Quality, t/1936): toolOfTab maps each tab a fallback can name to its rail tool.
+  it('t/1936: a stale chat reached through the remembered state says the spec line', async () => {
+    markMemoryReturn('chat');
+    loadSucceeds = false;
+    restore('/chat/gone');
+    await settle();
+    expect(notices).toEqual(['That chat is no longer available. Showing your list.']);
+  });
+
+  it.each([['saf', 'safetyist'], ['acc', 'accelerationist'], ['skp', 'skeptic']] as const)(
+    't/1936: a stale %s node reached through the Taxonomy memory says the spec line (the camp is the Taxonomy tool)',
+    async (slug, camp) => {
+      markMemoryReturn('taxonomy');
+      loadCamp(camp, [{ id: `${slug}-desires-011`, label: 'Real' }]);
+      restore(`/taxonomy/${slug}?node=${slug}-desires-034`);
+      await settle();
+      expect(notices).toEqual(['That node is no longer available. Showing your list.']);
+    },
+  );
+
+  it('t/1936: a stale node ignores the remembered return of another tool', async () => {
+    markMemoryReturn('debate');
+    loadCamp('safetyist', [{ id: 'saf-desires-011', label: 'Real' }]);
+    restore('/taxonomy/saf?node=saf-desires-034');
+    await settle();
+    expect(notices).toEqual(['That node couldn’t be found. It may have been removed or renamed.']);
+  });
+
+  it('t/1936: the remembered-state line is for the tool that was returned to, not the deep link of another tool', async () => {
+    markMemoryReturn('chat');
     loadSucceeds = false;
     restore('/debate/gone');
     await settle();
@@ -422,6 +473,19 @@ describe('placeOf() ↔ route round trip (t/4640#40 AC3)', () => {
     const match = findRoute(pathname);
     expect(match, `no route for ${place.path}`).not.toBeNull();
     expect(match!.route.placeKey(match!.params, new URLSearchParams(qs ?? ''))).toBe(place.placeKey);
+  });
+});
+
+describe('an item route matches /<tool>/<one segment> only (t/1936 mutation pins)', () => {
+  it('matches one non-empty segment and decodes it', () => {
+    expect(findRoute('/chat/c-1')?.params).toEqual({ chatId: 'c-1' });
+    expect(findRoute('/chat/a%20b')?.params).toEqual({ chatId: 'a b' });
+    expect(findRoute('/chat/c-1/')?.params).toEqual({ chatId: 'c-1' }); // a trailing slash is trimmed
+  });
+  it('does not match an empty or a nested segment as the item route', () => {
+    expect(findRoute('/chat/')?.route.id).toBe('chat'); // the collection, not an item with an empty id
+    expect(findRoute('/chat/a/b')).toBeNull();
+    expect(findRoute('/debate/x/y')).toBeNull();
   });
 });
 

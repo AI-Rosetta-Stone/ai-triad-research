@@ -4,8 +4,8 @@
     "scan": [
       "src/renderer"
     ],
-    "total": 143,
-    "files": 79
+    "total": 140,
+    "files": 78
   },
   "src/renderer/bridge/web-bridge.ts": 2,
   "src/renderer/components/PublicOpEdView.tsx": 1,
@@ -64,7 +64,6 @@
   "src/renderer/components/home/HomeHero.tsx": 1,
   "src/renderer/components/home/HomeStatusStrip.tsx": 4,
   "src/renderer/components/inquiry/InquiryAskPanel.tsx": 1,
-  "src/renderer/components/navigation/LocationBarHost.tsx": 3,
   "src/renderer/components/navigation/LocationBarShareButton.tsx": 2,
   "src/renderer/components/opeds/NewOpEdDialog.tsx": 1,
   "src/renderer/components/opeds/NewOpEdSource.tsx": 2,

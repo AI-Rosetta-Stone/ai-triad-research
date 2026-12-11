@@ -45,6 +45,7 @@ function fakeRes() {
     writeHead: vi.fn((code: number) => { res._statusCode = code; res.headersSent = true; }),
     end: vi.fn((b?: string) => { res._body = b !== undefined ? JSON.parse(b) : undefined; res.writableEnded = true; }),
     setHeader: vi.fn((name: string, value: string) => { (res._headers as Record<string, string>)[name] = value; }),
+    getHeader: vi.fn((name: string) => (res._headers as Record<string, string>)[name]), // t/2023: the route merges Vary
   };
   return res as unknown as ServerResponse & { _body: Record<string, unknown>; _statusCode: number; _headers: Record<string, string> };
 }

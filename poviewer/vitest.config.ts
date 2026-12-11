@@ -15,5 +15,7 @@ export default defineConfig({
     setupFiles: ['./test-setup.ts'], // t/4462: data-root write guard
     // t/158 (t/61): end-of-run DATA-ROOT-GUARD-SUMMARY + hits file (lib #4766)
     globalSetup: ['../lib/test-support/dataRootGuardGlobalSetup.ts'],
+    // t/1995: cap local workers so a run does not saturate the machine; CI keeps vitest's default.
+    maxWorkers: process.env.CI ? undefined : 4,
   },
 });

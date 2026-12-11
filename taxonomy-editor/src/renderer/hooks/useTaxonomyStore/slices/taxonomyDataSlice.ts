@@ -988,7 +988,7 @@ export const createTaxonomyDataSlice: StateCreator<TaxonomyStore, [], [], Taxono
           ...(interpPatch ? { interpretations: { ...n.interpretations, ...interpPatch } } : {}),
         };
         if ('description' in updates && updates.description !== n.description) {
-          patched.plain_description = null;
+          patched.plain_description = null; patched.plain_description_provenance = null; // t/1898: the old text and its marker go together
         }
         return patched;
       });
@@ -1325,7 +1325,7 @@ function applyDescriptionHistory(patched: PovNode, n: PovNode, updates: Partial<
   if ('description' in updates && updates.description !== n.description) {
     const entry: TextHistoryEntry = { date, previous: n.description, value: updates.description!, source, ...(editSource?.debateId ? { debate_id: editSource.debateId } : {}), ...(editSource?.reason ? { reason: editSource.reason } : {}) };
     patched.description_history = [...(n.description_history ?? []), entry];
-    patched.plain_description = null;
+    patched.plain_description = null; patched.plain_description_provenance = null; // t/1898: the old text and its marker go together
   }
 }
 
