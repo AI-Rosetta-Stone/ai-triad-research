@@ -55,6 +55,15 @@ function phase1RawUnparseable(d: Rec): boolean {
   try { JSON.parse(JSON.parse(entry.raw_response).extract); return false; } catch { return true; }
 }
 
+/** The synthesis health flags of one entry: degraded phases, and an empty Phase 1 with preferences (then whether its raw reply parses). */
+function noteHealth(scan: DebateScan, s: Rec, d: Rec): void {
+  if (Array.isArray(s.degraded_phases)) scan.degradedPhases.push(...s.degraded_phases);
+  const noDisagreements = !Array.isArray(s.areas_of_disagreement) || s.areas_of_disagreement.length === 0;
+  if (!noDisagreements || !Array.isArray(s.preferences) || s.preferences.length === 0) return;
+  scan.emptyPhase1WithPreferences = true;
+  scan.phase1RawUnparseable = phase1RawUnparseable(d);
+}
+
 /** Scans one parsed debate; with `clean` true the debate is cleaned IN MEMORY (the caller decides whether to write it). */
 export function scanDebate(d: Rec, clean: boolean): DebateScan {
   const scan: DebateScan = { id: String(d.id ?? ''), fieldsChanged: 0, contentReplacements: 0, contentNotFound: 0, degradedPhases: [], emptyPhase1WithPreferences: false, phase1RawUnparseable: false };
@@ -70,9 +79,7 @@ export function scanDebate(d: Rec, clean: boolean): DebateScan {
       scan.contentNotFound += c.notFound;
       if (clean) e.content = c.text;
     }
-    if (Array.isArray(s.degraded_phases) && s.degraded_phases.length) scan.degradedPhases.push(...s.degraded_phases);
-    const noDis = !Array.isArray(s.areas_of_disagreement) || s.areas_of_disagreement.length === 0;
-    if (noDis && Array.isArray(s.preferences) && s.preferences.length > 0) { scan.emptyPhase1WithPreferences = true; scan.phase1RawUnparseable = phase1RawUnparseable(d); }
+    noteHealth(scan, s, d);
   }
   return scan;
 }

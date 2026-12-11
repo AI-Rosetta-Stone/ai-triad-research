@@ -332,6 +332,11 @@ function positionOf(p: Rec, statements: StatementIndex): DisputePosition {
   return pos;
 }
 
+/** `derivedFrom` only when the preference was built from the argument map (t/1895): the key is absent otherwise. */
+function derivedField(p: Pref | null): { derivedFrom?: 'argument_map' } {
+  return p?.derivedFrom ? { derivedFrom: p.derivedFrom } : {};
+}
+
 function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView {
   const rawType = str(d.type);
   const key = typeKeyOf(rawType);
@@ -353,7 +358,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
       .map(p => positionOf(p, statements))
       .filter(p => p.stance),
     unmatched: false,
-    ...(pref?.derivedFrom ? { derivedFrom: pref.derivedFrom } : {}),
+    ...derivedField(pref),
   };
 }
 
@@ -382,7 +387,7 @@ function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[],
       n: '', point: p.conflict, type: null, about: null, verdict,
       why: whyLine(verdict, p.criterion), rationale: p.rationale, whatWouldChange: p.change,
       resolvability: null, positions: [], unmatched: true,
-      ...(p.derivedFrom ? { derivedFrom: p.derivedFrom } : {}),
+      ...derivedField(p),
     });
   });
   disputes.forEach((d, i) => { d.n = `D${i + 1}`; });
