@@ -121,4 +121,25 @@ describe('the collection gesture on Taxonomy skips the camp auto-select once (t/
     expect(takeCollectionArrival()).toBe(true);
     expect(takeCollectionArrival()).toBe(false);
   });
+
+  // The hook runs on a camp change only: when Taxonomy is already on screen the camp does not change, nothing consumes the mark, and a REAL
+  // navigation within the next 3 s (another camp tab) would wrongly skip its auto-select. So no mark unless the camp tab will mount.
+  it('Taxonomy already on screen (on a node or on its list): the gesture leaves NO mark behind for a later real navigation', async () => {
+    const { takeCollectionArrival } = await import('./toolMemory');
+    useTaxonomyStore.setState({ activeTab: 'accelerationist', selectedNodeId: 'acc-beliefs-001' } as never);
+    history.push({ path: '/taxonomy/acc?node=acc-beliefs-001', placeKey: 'taxonomy:acc-beliefs-001', label: 'Taxonomy: A node' });
+    activateTool('taxonomy', 'collection', depsFor(history));
+    expect(history.current()?.placeKey).toBe('taxonomy:none');
+    expect(takeCollectionArrival()).toBe(false);
+    activateTool('taxonomy', 'collection', depsFor(history)); // already on the list: a no-op
+    expect(takeCollectionArrival()).toBe(false);
+  });
+
+  it('Taxonomy NOT on screen: the camp tab mounts after the gesture, so the mark is set for it to consume', async () => {
+    const { takeCollectionArrival } = await import('./toolMemory');
+    useTaxonomyStore.setState({ activeTab: 'accelerationist', selectedNodeId: 'acc-beliefs-001' } as never);
+    history.push({ path: '/chat', placeKey: 'chat:none', label: 'Chat' });
+    activateTool('taxonomy', 'collection', depsFor(history));
+    expect(takeCollectionArrival()).toBe(true);
+  });
 });

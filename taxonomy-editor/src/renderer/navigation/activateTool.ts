@@ -164,7 +164,10 @@ function activateCollection(tool: ToolId, here: Situation, deps: ActivateDeps): 
   else if (withinDouble) deps.expect(null); // the first click's item is still loading: stop waiting for it
   clearMemoryReturn();
   announceToolActivation(`${TOOL_NAMES[tool]} list`);
-  if (tool === 'taxonomy') markCollectionArrival(here.now); // the camp opens with nothing selected: skip the first-node auto-select once
+  // The camp opens with nothing selected: skip the first-node auto-select once. Only when the camp tab is about to MOUNT (Taxonomy not on screen):
+  // the hook runs on a camp change only, so with Taxonomy already open nothing would consume the mark and a later real navigation within its 3 s
+  // window (another camp tab) would wrongly skip its own auto-select.
+  if (tool === 'taxonomy' && !here.active) markCollectionArrival(here.now);
   deps.goTo(collectionPathOf(tool, here.active ? here.cur?.path : undefined));
   lastActivation = { tool, placeKey: collectionKey, at: here.now };
 }
