@@ -8,7 +8,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, existsSync, chmodSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import path from 'node:path';
@@ -39,6 +39,7 @@ function setup() {
   const hooks = path.join(tmp, 'hooks');
   mkdirSync(hooks);
   copyFileSync(HOOK, path.join(hooks, 'reference-transaction'));
+  copyFileSync(path.join(path.dirname(HOOK), 'read-workflow-mode.sh'), path.join(hooks, 'read-workflow-mode.sh'));
   chmodSync(path.join(hooks, 'reference-transaction'), 0o755);
   ok(repo, ['config', 'core.hooksPath', hooks.replace(/\\/g, '/')]);
   ok(repo, ['worktree', 'add', '-q', '-b', 'feat', wt]);
@@ -93,7 +94,7 @@ test('TL review of 1439185ef (1): when the git dirs cannot be resolved, a HEAD o
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'reftx-none-'));
   const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', GIT_DIR: path.join(tmp, 'nope') };
   for (const ref of ['HEAD', 'refs/heads/main']) {
-    const r = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: `0 1 ${ref}\n`, encoding: 'utf8', env });
+    const r = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: `${'a'.repeat(40)} ${'b'.repeat(40)} ${ref}\n`, encoding: 'utf8', env });
     assert.equal(r.status, 1, ref);
     assert.match(r.stderr, /could not resolve the git dirs/);
   }
@@ -129,4 +130,34 @@ test('TL review of e5f5a1263 (a): ref maintenance sends old == new lines, which 
   const moved = spawnSync('sh', [HOOK, 'prepared'], { cwd: s.repo, input: `${s.head} ${'1'.repeat(40)} refs/heads/main\n`, encoding: 'utf8', env });
   assert.equal(moved.status, 1, 'a real move still refuses');
   assert.match(moved.stderr, /To update the shared checkout yourself: node operations\/devops\/shared-checkout-ff\.mjs/);
+});
+
+test('CI #6751: the first commit of a new repository (a CREATION of main) passes, so scratch repos that copy .githooks still work', opts, () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'reftx-new-'));
+  const hooks = path.join(tmp, 'hooks');
+  mkdirSync(hooks);
+  copyFileSync(HOOK, path.join(hooks, 'reference-transaction'));
+  copyFileSync(path.join(path.dirname(HOOK), 'read-workflow-mode.sh'), path.join(hooks, 'read-workflow-mode.sh'));
+  const repo = path.join(tmp, 'r');
+  mkdirSync(repo);
+  ok(repo, ['init', '-q', '-b', 'main']);
+  ok(repo, ['config', 'user.email', 't@t']);
+  ok(repo, ['config', 'user.name', 't']);
+  ok(repo, ['config', 'core.hooksPath', hooks.replace(/\\/g, '/')]);
+  ok(repo, ['commit', '-q', '--allow-empty', '-m', 'first']);
+  ok(repo, ['worktree', 'add', '-q', '--detach', path.join(tmp, 'w'), 'HEAD']);
+  assert.notEqual(run(repo, ['commit', '-q', '--allow-empty', '-m', 'second']).status, 0, 'the second commit on main is a move: refused');
+});
+
+test('CI #6751: workflow mode `direct` (.orca/workflow-mode line 1, t/3638) lets people commit on the shared main; worktree mode and a missing file refuse', opts, () => {
+  const s = setup();
+  mkdirSync(path.join(s.repo, '.orca'));
+  const mode = path.join(s.repo, '.orca', 'workflow-mode');
+  writeFileSync(mode, 'worktree\n');
+  assert.notEqual(run(s.repo, ['commit', '-q', '--allow-empty', '-m', 'x']).status, 0, 'worktree mode refuses');
+  writeFileSync(mode, 'banana\n');
+  assert.notEqual(run(s.repo, ['commit', '-q', '--allow-empty', '-m', 'x']).status, 0, 'garbage refuses');
+  writeFileSync(mode, 'direct\n');
+  ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'direct mode commit']);
+  assert.notEqual(ok(s.repo, ['rev-parse', 'main']), s.head, 'direct mode: main moved');
 });

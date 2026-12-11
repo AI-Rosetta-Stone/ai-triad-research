@@ -58,7 +58,10 @@ while read -r old new ref; do
       cur=$(git rev-parse -q --verify refs/heads/main 2>/dev/null)
       case "$old" in *[!0]*) oldz=no ;; *) oldz=yes ;; esac
       case "$new" in *[!0]*) newz=no ;; *) newz=yes ;; esac
-      if [ "$oldz" = yes ] && [ "$new" = "$cur" ]; then continue; fi
+      # old zero does NOT prove a creation: `git update-ref refs/heads/main <sha>` without an old value also reports zero
+      # (found by the test). It is one only when main does not exist yet (the first commit of a new repository) or already
+      # holds the new value (the pack-refs copy).
+      if [ "$oldz" = yes ] && { [ -z "$cur" ] || [ "$new" = "$cur" ]; }; then continue; fi
       if [ "$newz" = yes ] && [ "$old" = "$cur" ] && grep -q " refs/heads/main\$" "$(git rev-parse --git-common-dir 2>/dev/null)/packed-refs" 2>/dev/null; then continue; fi
       main_touched=yes ;;
     HEAD) head_touched=yes ;;
@@ -68,6 +71,12 @@ if [ "$main_touched" = no ] && [ "$head_touched" = no ]; then
   exit 0
 fi
 if [ "$AITRIAD_SHARED_CHECKOUT_FF" = "1" ]; then
+  exit 0
+fi
+# Workflow mode (t/3638): `direct` is the PI's explicit relaxation that lets people commit on the shared main (pre-commit
+# honours it). This hook honours it the same way; anything else, a missing helper included, is the strict `worktree`.
+mode_helper="$(dirname "$0")/read-workflow-mode.sh"
+if [ -r "$mode_helper" ] && [ "$(sh "$mode_helper" 2>/dev/null)" = "direct" ]; then
   exit 0
 fi
 
