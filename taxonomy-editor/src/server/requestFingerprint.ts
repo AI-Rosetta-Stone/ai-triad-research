@@ -3,8 +3,11 @@
 
 // t/1984 (t/1981): the client facts the request log line carries so DeployAzure can see which builds and bots keep the
 // replica awake: the client build id, the referrer HOST only, and a salted hash of the user-agent with a coarse class.
-// Data minimisation: the raw user-agent, the full referrer (path, query) and the client IP are never logged. The hash is a
-// salted HMAC cut to 12 hex characters, so it groups requests from one client string without revealing it.
+// Data minimisation (Security, p/93#361): the raw user-agent, the full referrer (path, query), an IP-literal or localhost referrer
+// host and the client IP are never logged. The hash is a salted HMAC cut to 12 hex characters, and the salt is DERIVED PER UTC
+// DAY from the configured secret: HMAC(LOG_FINGERPRINT_SALT, 'ua-hash:' + date). The same user-agent hashes the same all day,
+// on every replica, and differently the next day, so the log line (which also carries the userId and requestId) never becomes a
+// per-user device fingerprint across the log retention. ua_class is the cross-day signal. The salt is never logged.
 
 import crypto from 'crypto';
 import type http from 'http';
@@ -13,15 +16,17 @@ import { log } from './logger.js';
 export type UaClass = 'bot' | 'browser' | 'unknown';
 
 const REFERRER_HOST_MAX = 100;
+const IPV4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
 const BOT_RE = /bot|crawl|spider|slurp|scan|headless|monitor|uptime|preview|fetch|curl|wget|python|java\/|go-http|okhttp|axios|node-fetch|httpclient|libwww|postman/i;
 const BROWSER_RE = /mozilla\/|chrome\/|safari\/|firefox\/|edg\//i;
 
-/** The referrer's host alone: lowercase, [a-z0-9.-], at most 100 characters. No scheme, port, path or query. Null when there is none or it does not parse. */
+/** The referrer's host alone: lowercase, [a-z0-9.-], at most 100 characters. No scheme, port, path or query. Null when there is none, it does not parse, or it is an IP literal or localhost. */
 export function referrerHost(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length === 0 || raw.length > 2048) return null;
   let host: string;
   try { host = new URL(raw).hostname.toLowerCase(); } catch { return null; /* telemetry — silent by design: a referrer that does not parse is simply not logged */ }
   if (!/^[a-z0-9.-]+$/.test(host) || host.length > REFERRER_HOST_MAX) return null;
+  if (IPV4_RE.test(host) || host === 'localhost' || host.endsWith('.localhost')) return null; // an address names a client or an internal machine, not a site (IPv6 literals fail the charset above)
   return host;
 }
 
@@ -45,20 +50,25 @@ function fingerprintSalt(): string {
   return processSalt;
 }
 
-/** 12 hex characters of an HMAC-SHA256 of the user-agent under the salt. Null when there is no user-agent. The raw string is never kept. */
-export function uaHash(raw: unknown, salt: string = fingerprintSalt()): string | null {
+/** The salt for one UTC day, derived from the secret so every replica agrees with no coordination: HMAC-SHA256(salt, 'ua-hash:' + YYYY-MM-DD). */
+function daySalt(salt: string, now: Date): string {
+  return crypto.createHmac('sha256', salt).update(`ua-hash:${now.toISOString().slice(0, 10)}`).digest('hex');
+}
+
+/** 12 hex characters of an HMAC-SHA256 of the user-agent under that UTC day's salt. Null when there is no user-agent. The raw string is never kept. */
+export function uaHash(raw: unknown, salt: string = fingerprintSalt(), now: Date = new Date()): string | null {
   if (typeof raw !== 'string' || raw.length === 0) return null;
-  return crypto.createHmac('sha256', salt).update(raw.slice(0, 512)).digest('hex').slice(0, 12);
+  return crypto.createHmac('sha256', daySalt(salt, now)).update(raw.slice(0, 512)).digest('hex').slice(0, 12);
 }
 
 /** The fields the request-completion line adds: client_build (already sanitised, t/590), referrer_host, ua_hash, ua_class. Absent facts are omitted. */
-export function requestClientFields(headers: http.IncomingHttpHeaders, clientBuild: string | undefined): Record<string, string> {
+export function requestClientFields(headers: http.IncomingHttpHeaders, clientBuild: string | undefined, now: Date = new Date()): Record<string, string> {
   const ua = headers['user-agent'];
   const fields: Record<string, string> = { ua_class: uaClass(ua) };
   if (clientBuild) fields.client_build = clientBuild;
   const host = referrerHost(headers['referer']);
   if (host) fields.referrer_host = host;
-  const hash = uaHash(ua);
+  const hash = uaHash(ua, undefined, now);
   if (hash) fields.ua_hash = hash;
   return fields;
 }

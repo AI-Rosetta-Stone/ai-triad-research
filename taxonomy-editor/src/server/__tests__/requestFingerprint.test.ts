@@ -5,6 +5,7 @@
 // t/1984 (t/1981): the client facts on the request-completion line. Data minimisation is the point: the raw user-agent, the
 // full referrer and the IP never appear in what these functions return.
 import { describe, it, expect, vi } from 'vitest';
+import crypto from 'crypto';
 
 const warn = vi.hoisted(() => vi.fn());
 vi.mock('../logger.js', async (orig) => {
@@ -15,6 +16,7 @@ vi.mock('../logger.js', async (orig) => {
 
 import { referrerHost, uaClass, uaHash, requestClientFields } from '../requestFingerprint.js';
 
+const FIXED = new Date('2026-12-11T12:00:00Z');
 const CHROME = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
 
 describe('referrerHost: the host alone', () => {
@@ -29,6 +31,13 @@ describe('referrerHost: the host alone', () => {
     expect(referrerHost(`https://${'a'.repeat(101)}.com/`)).toBeNull();
     expect(referrerHost(`https://${'a'.repeat(60)}.com/`)).toBe(`${'a'.repeat(60)}.com`);
   });
+  it.each(['http://10.0.0.5/a', 'https://192.168.1.20:8080/x', 'http://127.0.0.1/', 'http://[::1]/a', 'http://[2001:db8::1]/', 'http://localhost/a', 'https://localhost:3000/', 'http://app.localhost/', 'http://2130706433/', 'http://0x7f.1/'])('is null for the address or local host %s (no client or internal address is logged)', (v) => {
+    expect(referrerHost(v)).toBeNull();
+  });
+  it('still keeps a real host that merely contains digits or the word local', () => {
+    expect(referrerHost('https://10x.example/a')).toBe('10x.example');
+    expect(referrerHost('https://localhost.example.com/')).toBe('localhost.example.com');
+  });
   it('never contains the path or query', () => {
     expect(referrerHost('https://a.example/secret/path?q=pii')).not.toMatch(/secret|pii|\?|\//);
   });
@@ -42,7 +51,26 @@ describe('uaClass: a coarse class', () => {
   it.each([undefined, '', '   ', 'SomethingElse/1.0', 42])('%j is unknown', (ua) => { expect(uaClass(ua)).toBe('unknown'); });
 });
 
-describe('uaHash: a salted, truncated HMAC', () => {
+describe('uaHash: a salted, truncated HMAC, with a salt derived per UTC day', () => {
+  const DAY1 = new Date('2026-12-11T00:00:01Z');
+  it('is the same within one UTC day and different on the next, for one secret and one user-agent', () => {
+    const a = uaHash(CHROME, 'salt-one-1234', DAY1)!;
+    expect(uaHash(CHROME, 'salt-one-1234', new Date('2026-12-11T23:59:59Z'))).toBe(a);
+    expect(uaHash(CHROME, 'salt-one-1234', new Date('2026-12-12T00:00:00Z'))).not.toBe(a);
+  });
+  it('matches the derivation HMAC(HMAC(secret, "ua-hash:" + date), user-agent) cut to 12 hex, so replicas agree with no coordination', () => {
+    const daily = crypto.createHmac('sha256', 'salt-one-1234').update('ua-hash:2026-12-11').digest('hex');
+    expect(uaHash(CHROME, 'salt-one-1234', DAY1)).toBe(crypto.createHmac('sha256', daily).update(CHROME).digest('hex').slice(0, 12));
+  });
+  it('requestClientFields passes the day through: one day groups, the next day does not', () => {
+    process.env.LOG_FINGERPRINT_SALT = 'configured-salt-1';
+    const d1 = requestClientFields({ 'user-agent': CHROME }, undefined, DAY1).ua_hash;
+    const d1b = requestClientFields({ 'user-agent': CHROME }, undefined, new Date('2026-12-11T20:00:00Z')).ua_hash;
+    const d2 = requestClientFields({ 'user-agent': CHROME }, undefined, new Date('2026-12-12T01:00:00Z')).ua_hash;
+    delete process.env.LOG_FINGERPRINT_SALT;
+    expect(d1).toBe(d1b);
+    expect(d2).not.toBe(d1);
+  });
   it('is 12 hex characters, stable for one salt and different for another salt or another agent', () => {
     const a = uaHash(CHROME, 'salt-one-1234')!;
     expect(a).toMatch(/^[0-9a-f]{12}$/);
@@ -70,21 +98,21 @@ describe('requestClientFields: what the log line carries', () => {
   it('with no configured salt it uses one per-process salt: stable within the process, one WARN', () => {
     delete process.env.LOG_FINGERPRINT_SALT;
     warn.mockClear();
-    const a = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
-    const b = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
+    const a = requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
+    const b = requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
     expect(a).toBe(b);
     expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
   });
   it('a configured salt shorter than 8 characters is not used (a guessable salt would make the hash reversible by lookup)', () => {
     process.env.LOG_FINGERPRINT_SALT = 'short';
-    const viaFields = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
+    const viaFields = requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
     delete process.env.LOG_FINGERPRINT_SALT;
-    expect(viaFields).not.toBe(uaHash(CHROME, 'short'));
+    expect(viaFields).not.toBe(uaHash(CHROME, 'short', FIXED));
   });
   it('a configured salt of 8 or more characters is used, so the hash matches an explicit HMAC with it', () => {
     process.env.LOG_FINGERPRINT_SALT = 'configured-salt-1';
-    const viaFields = requestClientFields({ 'user-agent': CHROME }, undefined).ua_hash;
+    const viaFields = requestClientFields({ 'user-agent': CHROME }, undefined, FIXED).ua_hash;
     delete process.env.LOG_FINGERPRINT_SALT;
-    expect(viaFields).toBe(uaHash(CHROME, 'configured-salt-1'));
+    expect(viaFields).toBe(uaHash(CHROME, 'configured-salt-1', FIXED));
   });
 });
