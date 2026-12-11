@@ -58,3 +58,26 @@ describe('a dispute row in the panel (t/1893)', () => {
     expect(screen.getByText('Resolvability')).toBeVisible();
   });
 });
+
+describe('whyInPill comes from the winning position (Quality p/19#112)', () => {
+  const viewWith = (positions: unknown[]) => buildSynthesisView({
+    synthesis: {
+      argument_map: [{ claim_id: 'C1', claimant: 'skeptic' }, { claim_id: 'C2', claimant: 'safetyist' }],
+      areas_of_disagreement: [{ id: 'd1', point: 'Does it work?', type: 'EMPIRICAL', positions }],
+      preferences: [{ conflict: 'Does it work?', claim_ids: ['C1', 'C2'], prevails: 'C2', criterion: 'empirical_evidence', rationale: 'Because.' }],
+    },
+    debaters: ['accelerationist', 'safetyist', 'skeptic'],
+  });
+  const extraLabels = (): (string | null)[] => [...document.querySelectorAll('.syn-dispute-extra dt')].map(e => e.textContent);
+
+  it('with a position for the winner, its pill carries the reason and the extras do not repeat Why', () => {
+    render(<SynthesisPanelView debateId="d1" view={viewWith([{ pover: 'safetyist', stance: 'Yes.' }, { pover: 'skeptic', stance: 'No.' }])} />);
+    expect(extraLabels()).toContain('Rationale');
+    expect(extraLabels()).not.toContain('Why');
+  });
+
+  it('with no position for the winner, the extras show Why', () => {
+    render(<SynthesisPanelView debateId="d1" view={viewWith([])} />);
+    expect(extraLabels()).toContain('Why');
+  });
+});
