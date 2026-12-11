@@ -7,6 +7,7 @@ import { app, ipcMain, clipboard } from 'electron';
 import { z } from 'zod';
 import { ActionableError } from '../../../lib/debate/errors';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import type { TopicContext } from '../../../lib/topic/index.js';
 import {
   discoverSources,
   loadSummary,
@@ -57,6 +58,24 @@ export const addNodeSchema = z.tuple([z.object({
   docId: z.string().optional(),
   conceptIndex: z.number().optional(),
 })]);
+
+/**
+ * The add-taxonomy-node schema with the `interpretations` object keyed by the topic's camps (t/1972). For the built-in AI context it
+ * accepts and rejects exactly what `addNodeSchema` does, with the same messages. The camp keys are read when the schema is built,
+ * so a handler registered for a context validates against that context. Typed as the built-in's schema by a cast (t/1944#13 B).
+ */
+export function createAddNodeSchema(topic: TopicContext): typeof addNodeSchema {
+  const interpretations = z.object(Object.fromEntries(topic.campKeys.map((key) => [key, z.string()])));
+  return z.tuple([z.object({
+    pov: z.string(),
+    category: z.string(),
+    label: z.string(),
+    description: z.string(),
+    interpretations: interpretations.optional(),
+    docId: z.string().optional(),
+    conceptIndex: z.number().optional(),
+  })]) as unknown as typeof addNodeSchema;
+}
 
 // PROJECT_ROOT imported from fileIO (findProjectRoot walk-up to .aitriad.json) —
 // NOT a hardcoded __dirname offset. The compiled layout (dist/main/summary-viewer/
