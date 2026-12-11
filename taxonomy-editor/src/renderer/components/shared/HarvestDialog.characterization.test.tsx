@@ -706,4 +706,90 @@ describe('HarvestDialog characterization (t/1587)', () => {
       expect(within(document.querySelector('.harvest-result') as HTMLElement).getAllByRole('button')).toHaveLength(1);
     });
   });
+  // #6755 mutation-gate pins (t/1587): exact failure records and manifest rows, class hooks, row isolation, truncation edges.
+  describe('#6755 pins', () => {
+    it('a failed conflict create and a failed steelman update record exact error events and a rejected created-conflict row', async () => {
+      const err = new TypeError('c fail');
+      api.harvestCreateConflict.mockRejectedValue(err);
+      const sErr = new RangeError('s fail');
+      api.harvestUpdateSteelman.mockRejectedValue(sErr);
+      mountDebate({
+        conflicts: [conflict('c1', { generatedLabel: 'L1 l l', generatedDescription: 'd' })],
+        steelmans: [steelman('s1', { proposedSteelman: 'p' })],
+      });
+      fireEvent.click(applyBtn());
+      await waitFor(() => expect(api.harvestSaveManifest).toHaveBeenCalled());
+      expect(h.record).toHaveBeenCalledWith({
+        type: 'system.error', component: 'harvest-dialog', level: 'error', message: 'Failed to create conflict conflict-l1-l-l-debate-1',
+        error: { name: 'TypeError', message: String(err), stack: err.stack },
+      });
+      expect(h.record).toHaveBeenCalledWith({
+        type: 'system.error', component: 'harvest-dialog', level: 'error', message: 'Failed to update steelman for saf-b-1',
+        error: { name: 'RangeError', message: String(sErr), stack: sErr.stack },
+      });
+      expect(api.harvestSaveManifest.mock.calls[0][0].items[0]).toEqual({ type: 'conflict', action: 'created', id: 'conflict-l1-l-l-debate-1', status: 'rejected' });
+    });
+
+    it('a nameless concept-queue rejection records the Error name fallback', async () => {
+      api.harvestQueueConcept.mockRejectedValue({ message: 'plain' });
+      mountDebate({ concepts: [concept('k1', { suggestedLabel: 'K' })] });
+      fireEvent.click(applyBtn());
+      await waitFor(() => expect(api.harvestSaveManifest).toHaveBeenCalled());
+      expect(h.record).toHaveBeenCalledWith({
+        type: 'system.error', component: 'harvest-dialog', level: 'error', message: 'Failed to queue concept k1',
+        error: { name: 'Error', message: String({ message: 'plain' }), stack: undefined },
+      });
+    });
+
+    it('sections carry their class hooks and the rationale / concession score lines', () => {
+      const hist = (type: string, debate: string) => ({ concession_type: type, debate_id: debate, bdi_impact: 'belief', text: `t-${type}`, speaker: 'sp', conceded_to: 'ct' });
+      (h.tax.skeptic as { nodes: unknown[] }).nodes.push(node('skp-q', 'Label skp-q', { concession_history: [hist('full', 'd1'), hist('full', 'd2'), hist('full', 'd3')] }));
+      mountDebate({ conflicts: [conflict('c1')] }, { transcript: [{ type: 'concluding', metadata: { synthesis: {
+        taxonomy_proposals: [{ label: 'P1', description: 'd1', pov: 'skeptic', category: 'Beliefs', rationale: 'because r1' }],
+        taxonomy_modifications: [{ node_id: 'acc-b-1', modification_type: 'refine_description', suggested_change: 'chg', rationale: 'mr' }],
+      } } }] });
+      expect(document.querySelectorAll('div.harvest-section')).toHaveLength(4); // conflicts, proposals, modifications, concessions
+      expect(document.querySelector('.harvest-proposal-rationale')!.textContent).toBe('Rationale: because r1');
+      expect(document.querySelector('.harvest-concession-score')!.textContent).toMatch(/^\s*Weighted score: 3\.0 \/ 3 across 3 debates\s*$/);
+    });
+
+    it('an item is marked checked only while it is checked (concession row)', () => {
+      const hist = (type: string, debate: string) => ({ concession_type: type, debate_id: debate, bdi_impact: 'belief', text: `t-${type}`, speaker: 'sp', conceded_to: 'ct' });
+      (h.tax.skeptic as { nodes: unknown[] }).nodes.push(node('skp-q', 'Label skp-q', { concession_history: [hist('full', 'd1'), hist('full', 'd2'), hist('full', 'd3')] }));
+      mountDebate();
+      const row = () => document.querySelector('.harvest-section .harvest-item') as HTMLElement;
+      expect(row().className).toBe('harvest-item harvest-item-checked');
+      fireEvent.click(screen.getAllByRole('checkbox')[0]);
+      expect(row().className.trim()).toBe('harvest-item');
+      expect(row().className).not.toContain('harvest-item-checked');
+    });
+
+    it('a concession text of exactly 120 characters and a node description of exactly 150 are not truncated', () => {
+      const exact = 'y'.repeat(120);
+      const hist = (type: string, debate: string, extra: Record<string, unknown> = {}) => ({ concession_type: type, debate_id: debate, bdi_impact: 'belief', text: `t-${type}`, speaker: 'sp', conceded_to: 'ct', ...extra });
+      (h.tax.accelerationist as { nodes: unknown[] }).nodes.push(node('acc-c', 'Acc concession', { description: 'z'.repeat(150), concession_history: [hist('full', 'd1', { text: exact }), hist('full', 'd2'), hist('full', 'd2')] }));
+      mountDebate();
+      expect(document.querySelector('.harvest-concession-text')!.textContent).toBe(`"${exact}"`);
+      expect(document.querySelector('.harvest-concession-node')!.textContent).toContain(`: ${'z'.repeat(150)}`);
+      expect(document.querySelector('.harvest-concession-node')!.textContent).not.toContain('...');
+    });
+
+    it('editing one conflict label leaves the other conflict label alone', () => {
+      mountDebate({ conflicts: [conflict('c1', { generatedLabel: 'First label', generatedDescription: 'd1' }), conflict('c2', { generatedLabel: 'Second label', generatedDescription: 'd2' })] });
+      fireEvent.change(screen.getByDisplayValue('First label'), { target: { value: 'First edited' } });
+      expect(screen.getByDisplayValue('First edited')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('Second label')).toBeInTheDocument();
+    });
+
+    it('items without warnings render no warnings container', () => {
+      mountDebate({ conflicts: [conflict('c1')], steelmans: [steelman('s1')], concepts: [concept('k1')] });
+      expect(document.querySelector('.harvest-warnings')).toBeNull();
+    });
+
+    it('file mode logs the candidate counts with its exact message', () => {
+      extract({});
+      mount({ fileData: { conflicts: [], steelmans: [], verdicts: [], concepts: [] } });
+      expect(console.log).toHaveBeenCalledWith('[HarvestDialog] File mode — setting:', 0, 'conflicts,', 0, 'steelmans,', 0, 'verdicts,', 0, 'concepts');
+    });
+  });
 });
