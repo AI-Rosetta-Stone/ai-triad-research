@@ -30,7 +30,9 @@ export const clock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: CLOSE_
 export function approvedAtHeadFromContexts(contexts) {
   const runs = (contexts ?? []).filter((c) => c && c.name === 'merge-approval' && c.checkSuite?.app?.databaseId === MERGE_APPROVAL_APP_ID);   // posted by the merge-approval App: a same-named run from any other poster does not count
   if (!runs.length) return false;
-  const newest = runs.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
+  // a run with no readable startedAt (a QUEUED re-run: GraphQL gives null until it starts) counts as the NEWEST, so it outranks an earlier success (fail closed, Quality p/262#191)
+  const stamp = (c) => { const t = Date.parse(c.startedAt ?? ''); return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY; };
+  const newest = runs.reduce((a, b) => (stamp(b) >= stamp(a) && !(stamp(a) === Number.POSITIVE_INFINITY && stamp(b) !== Number.POSITIVE_INFINITY) ? b : a));
   return newest.status === 'COMPLETED' && newest.conclusion === 'SUCCESS';
 }
 
