@@ -1,0 +1,15 @@
+{
+  "id": "g6755-argnet-3",
+  "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 751,
+  "endLine": 1100,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1582",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run argumentNetwork"
+}
