@@ -25,6 +25,11 @@ import { isAdmin } from '../community/community.js';
 import { isLocalDeployment } from '../config.js';
 import * as ai from '../ai/aiBackends.js';
 import { getAssembledCorpus } from './corpusAssemblyCache.js';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
+import { sendTaxonomyBuffer } from './taxonomyConditional.js';
+
+const gzipAsync = promisify(gzip);
 import { bestMatchingSyntheticStatement } from '../../../../lib/debate/syntheticStatementLookup.js';
 import { cosineSimilarity } from '../../../../lib/embeddings/similarity.js';
 
@@ -119,11 +124,23 @@ const TAXONOMY_GET_DEFAULT_VARIANT = 'default'; // no per-caller transform exist
 interface TaxonomyGetCacheEntry {
   hash: string;
   bufferPromise: Promise<Buffer>;
+  gzipPromise?: Promise<Buffer>; // t/2023: the gzip of that buffer, built on the first request that accepts gzip, then reused until the content hash changes
 }
 const taxonomyGetCache = new Map<string, TaxonomyGetCacheEntry>();
 
 /** @internal test hook — evict everything, so tests don't leak cache state across runs. */
 export function __resetTaxonomyGetCacheForTest(): void { taxonomyGetCache.clear(); }
+
+/** t/2023: the gzip of the cached response buffer for this content version, compressed once (async zlib: a 5 MB body does not block the event loop) and shared by concurrent callers. A body with no cache entry (an unversioned backend) is compressed per call. */
+function getTaxonomyGzipBuffer(pov: string, variant: string, hash: string, buffer: Buffer): Promise<Buffer> {
+  const entry = taxonomyGetCache.get(`${pov}:${variant}`);
+  if (!entry || entry.hash !== hash) return gzipAsync(buffer);
+  entry.gzipPromise ??= gzipAsync(buffer).catch((err: unknown) => { entry.gzipPromise = undefined; throw err; });
+  return entry.gzipPromise;
+}
+
+/** @internal t/2023 test hook: a request that read version A while a newer read replaced the cache entry with version B must not store A's gzip under B. */
+export const __getTaxonomyGzipBufferForTest = getTaxonomyGzipBuffer;
 
 async function getTaxonomyResponseBuffer(
   pov: string, variant: string, rawContent: string, hash: string,
@@ -445,7 +462,7 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
       const tSerializeStart = process.hrtime.bigint();
       const { buffer, cacheHit } = await getTaxonomyResponseBuffer(pov, TAXONOMY_GET_DEFAULT_VARIANT, rawContent, version);
       const tSerializeEnd = process.hrtime.bigint();
-      sendJsonBuffer(res, buffer);
+      await sendTaxonomyBuffer(req, res, buffer, version, () => getTaxonomyGzipBuffer(pov, TAXONOMY_GET_DEFAULT_VARIANT, version, buffer));
       const tWriteEnd = process.hrtime.bigint();
       log.api.debug({
         component: 'api', route: 'taxonomy-get', pov, cacheHit,
