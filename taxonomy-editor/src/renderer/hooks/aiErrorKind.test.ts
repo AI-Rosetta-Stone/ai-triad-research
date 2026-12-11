@@ -44,7 +44,7 @@ describe('t/131: bridge 429 on AI paths', () => {
     'useDebateStore/slices/clarificationSlice.ts',
     'useDebateStore/slices/debateReflectionSlice.ts',
     'useDebateStore/slices/debatePhaseSlice.ts',
-    'useDebateStore/slices/debateLoopSlice.ts',
+    'useDebateStore/slices/debateLoopTurn.ts', // t/1874: the askQuestion error mapping moved here from debateLoopSlice.ts
     'useTaxonomyStore/slices/analysisSlice.ts',
     'useChatStore.ts',
   ];
