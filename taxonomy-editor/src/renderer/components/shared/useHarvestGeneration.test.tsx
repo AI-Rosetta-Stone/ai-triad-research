@@ -20,7 +20,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({ getStoredModel: () => 'stored-m
 import { useHarvestGeneration } from './useHarvestGeneration';
 import { conceptFallbackPatch, conflictFallbackPatch, steelmanFallbackPatch } from './harvestGeneration';
 
-type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Any = any;
 
 const conflict = (id: string, over: Record<string, unknown> = {}): Any => ({
   id, point: `Point ${id}`, positions: [{ pover: 'accelerationist', stance: 'for' }], linkedNodes: [], checked: true, warnings: [], ...over,
