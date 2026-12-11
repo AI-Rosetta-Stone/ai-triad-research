@@ -7,6 +7,7 @@
  */
 
 import { orderSynthesisLists } from './synthesisOrder.js';
+import { cleanLegacySynthesis } from './synthesisReaderText.js';
 import { synthesisBrief, hasStructuredSynthesis } from './synthesisBrief.js';
 import { factCheckExportLines } from './factCheckExport.js';
 
@@ -170,16 +171,18 @@ export function debateToText(session: ExportableDebateSession, options?: DebateE
   }
 
   if (session.synthesis) {
+    // t/1926: the file exports read the same cleaned text the card does (no claim ids, no pipeline meta-text).
+    const clean = cleanLegacySynthesis(session.synthesis);
     // t/769: the same relevance order the synthesis card shows.
-    const synth = orderSynthesisLists(session.synthesis as unknown as Record<string, unknown>) as unknown as typeof session.synthesis;
+    const synth = orderSynthesisLists(clean as unknown as Record<string, unknown>) as unknown as typeof session.synthesis;
     lines.push('');
     lines.push(thinSep);
     lines.push('  SYNTHESIS');
     lines.push(thinSep);
 
-    if (session.synthesis.summary) {
+    if (clean.summary) {
       lines.push('');
-      lines.push(session.synthesis.summary);
+      lines.push(clean.summary);
     }
 
     if (synth.areas_of_agreement && synth.areas_of_agreement.length > 0) {
@@ -198,10 +201,10 @@ export function debateToText(session: ExportableDebateSession, options?: DebateE
       }
     }
 
-    if (session.synthesis.unresolved_questions && session.synthesis.unresolved_questions.length > 0) {
+    if (clean.unresolved_questions && clean.unresolved_questions.length > 0) {
       lines.push('');
       lines.push('Unresolved Questions:');
-      for (const q of session.synthesis.unresolved_questions) {
+      for (const q of clean.unresolved_questions) {
         lines.push(`  - ${q}`);
       }
     }
@@ -255,16 +258,18 @@ export function debateToMarkdown(session: ExportableDebateSession, options?: Deb
   }
 
   if (session.synthesis) {
+    // t/1926: the file exports read the same cleaned text the card does (no claim ids, no pipeline meta-text).
+    const clean = cleanLegacySynthesis(session.synthesis);
     // t/769: the same relevance order the synthesis card shows.
-    const synth = orderSynthesisLists(session.synthesis as unknown as Record<string, unknown>) as unknown as typeof session.synthesis;
+    const synth = orderSynthesisLists(clean as unknown as Record<string, unknown>) as unknown as typeof session.synthesis;
     lines.push('');
     lines.push('---');
     lines.push('');
     lines.push('## Synthesis');
 
-    if (session.synthesis.summary) {
+    if (clean.summary) {
       lines.push('');
-      lines.push(session.synthesis.summary);
+      lines.push(clean.summary);
     }
 
     if (synth.areas_of_agreement && synth.areas_of_agreement.length > 0) {
@@ -285,11 +290,11 @@ export function debateToMarkdown(session: ExportableDebateSession, options?: Deb
       }
     }
 
-    if (session.synthesis.unresolved_questions && session.synthesis.unresolved_questions.length > 0) {
+    if (clean.unresolved_questions && clean.unresolved_questions.length > 0) {
       lines.push('');
       lines.push('### Unresolved Questions');
       lines.push('');
-      for (const q of session.synthesis.unresolved_questions) {
+      for (const q of clean.unresolved_questions) {
         lines.push(`- ${q}`);
       }
     }

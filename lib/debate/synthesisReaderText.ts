@@ -14,6 +14,7 @@
  * "that dispute". A field is never blank: when every sentence is meta-text the original is kept. Every change is reported through `warn`.
  */
 
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { POVER_INFO } from './types.js'; // not synthesisView: that module applies this cleaner at read time (t/1922), so importing it back would be a cycle
 const campLabel = (id: string): string => (POVER_INFO as Record<string, { label?: string } | undefined>)[id]?.label ?? id;
 
@@ -164,4 +165,32 @@ export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?
   asRecords(data.areas_of_agreement).forEach((a, i) => { for (const k of ['point', 'original_disagreement']) n += cleanField(a, k, `areas_of_agreement[${i}]`, campOf, warn, onChange) ? 1 : 0; });
   asRecords(data.areas_of_disagreement).forEach((d, i) => { n += cleanField(d, 'point', `areas_of_disagreement[${i}]`, campOf, warn, onChange) ? 1 : 0; });
   return n;
+}
+
+/** The older flat synthesis shape the file exports still read (summary, plain lists, unresolved questions). */
+export interface LegacySynthesis {
+  areas_of_agreement?: unknown[];
+  areas_of_disagreement?: unknown[];
+  unresolved_questions?: string[];
+  summary?: string;
+}
+
+/**
+ * A cleaned COPY of a legacy-shape synthesis for the file exports (t/1926): the same reader-text rules as the read-time view (claim ids become
+ * wording, pipeline meta-text is dropped), applied to the summary, the list strings, the unresolved questions and the `point` of list objects.
+ * The stored object is never changed. There is no argument map in this shape, so a claim id reads "that claim". One WARN when it changed anything.
+ */
+export function cleanLegacySynthesis<T extends LegacySynthesis>(synthesis: T): T {
+  const copy = structuredClone(synthesis);
+  const clean = (v: unknown): unknown => (typeof v === 'string' ? cleanReaderText(v).text : v);
+  if (typeof copy.summary === 'string') copy.summary = cleanReaderText(copy.summary).text;
+  for (const key of ['areas_of_agreement', 'areas_of_disagreement', 'unresolved_questions'] as const) {
+    const list = copy[key];
+    if (Array.isArray(list)) (copy as Record<string, unknown>)[key] = list.map(clean);
+  }
+  sanitizeSynthesisReaderText(copy as Record<string, unknown>);
+  if (JSON.stringify(copy) !== JSON.stringify(synthesis)) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: 'Synthesis export: cleaned claim ids or pipeline meta-text from the stored synthesis at export time; the stored synthesis is unchanged' });
+  }
+  return copy;
 }
