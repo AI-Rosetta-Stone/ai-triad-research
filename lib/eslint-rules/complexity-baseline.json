@@ -31,10 +31,6 @@
     "max": 58,
     "countOver": 3
   },
-  "src/renderer/bridge/instrumentBridge.ts": {
-    "max": 29,
-    "countOver": 2
-  },
   "src/renderer/bridge/resilience.ts": {
     "max": 22,
     "countOver": 1
@@ -203,25 +199,13 @@
     "max": 30,
     "countOver": 1
   },
-  "src/renderer/hooks/useDebateStore/slices/buildDebateDelta.ts": {
-    "max": 38,
-    "countOver": 1
-  },
   "src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": {
     "max": 101,
     "countOver": 7
   },
-  "src/renderer/hooks/useDebateStore/slices/debateLoopSlice.ts": {
-    "max": 39,
-    "countOver": 1
-  },
   "src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": {
     "max": 94,
     "countOver": 6
-  },
-  "src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": {
-    "max": 31,
-    "countOver": 3
   },
   "src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {
     "max": 21,
@@ -230,10 +214,6 @@
   "src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": {
     "max": 43,
     "countOver": 5
-  },
-  "src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": {
-    "max": 30,
-    "countOver": 8
   },
   "src/renderer/hooks/useDebateStore/slices/topicCritiqueSlice.ts": {
     "max": 47,
