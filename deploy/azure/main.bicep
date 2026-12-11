@@ -9,14 +9,16 @@
 // Keys stored in Azure Key Vault via managed identity.
 //
 // Data access: GitHub API-first — reads/writes go to AI-Rosetta-Stone/ai-triad-data
-// via GitHub Contents/Trees APIs. No Azure Files, no local git clone.
+// via GitHub Contents/Trees APIs; there is no local git clone. Azure Files IS used (t/1932): prod mounts the
+// 'taxonomy-data' share at /mnt/shared (data root) and the prod-only 'taxonomy-state-prod' share at /mnt/prod-state
+// (state root and anonymous sessions); staging has its own writable state share and mounts 'taxonomy-data' read-only.
 //
 // Resources created:
 //   - Container Apps Environment (serverless)
 //   - Container App (the Taxonomy Editor, system-assigned managed identity)
 //   - Log Analytics Workspace (diagnostics)
 //   - Key Vault (per-user BYOK secrets + GitHub App PEM, accessed via managed identity)
-//   - Storage Account (Azure Blob — per-user content + community library)
+//   - Storage Account (Azure Blob — per-user content + community library; Azure Files shares for the data root and state)
 //
 // Usage:
 //   az deployment group create -g ai-triad -f main.bicep
