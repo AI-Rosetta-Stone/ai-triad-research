@@ -26,7 +26,6 @@ ai-triad-research/              CODE REPO
 ├── scripts/DocConverters.psm1  PDF/DOCX/HTML → Markdown
 ├── lib/                        Shared TypeScript (debate engine, ai-client, flight recorder)
 ├── taxonomy-editor/            Electron + React desktop app / hosted web app
-├── poviewer/                   POV analysis viewer (Electron)
 ├── summary-viewer/             Summary browser (Electron)
 ├── taxonomy/schemas/           JSON validation schemas
 ├── deploy/azure/               Bicep IaC for the hosted web app
@@ -265,7 +264,6 @@ Install-GraphDatabase
 
 # Install Electron app dependencies
 cd taxonomy-editor && npm install && cd ..
-cd poviewer && npm install && cd ..
 cd summary-viewer && npm install && cd ..
 ```
 
@@ -273,7 +271,6 @@ cd summary-viewer && npm install && cd ..
 
 ```powershell
 Show-TaxonomyEditor    # or: TaxonomyEditor
-Show-POViewer          # or: POViewer
 Show-SummaryViewer     # or: SummaryViewer
 ```
 

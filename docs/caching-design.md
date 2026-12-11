@@ -1027,7 +1027,7 @@ The PowerShell adapter (`AIEnrich.psm1`) has its own backend implementations tha
 
 ### Electron App AI Calls Are Out of Scope
 
-The summary-viewer (`generateContent.ts`) and POViewer (`aiEngine.ts`) have their own independent AI adapters. These are simpler workloads (single prompts, no multi-turn debate) and don't have the repeated-prefix pattern that makes caching valuable. They're out of scope for this design.
+The summary-viewer (`generateContent.ts`) has its own independent AI adapter. This is a simpler workload (single prompts, no multi-turn debate) and does not have the repeated-prefix pattern that makes caching valuable. It is out of scope for this design.
 
 ### Token Count Estimates Are Rough
 

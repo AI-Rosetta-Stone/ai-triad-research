@@ -81,7 +81,7 @@ Gated jobs run in parallel; `ci-gate` aggregates their results into the single r
 
 ### Why Matrix, Not Monolith
 
-The Electron apps share code via `lib/` but have independent `package.json`, `tsconfig`, and build pipelines. A change to `lib/debate/` could break `taxonomy-editor` without breaking `poviewer`. The matrix strategy (`fail-fast: false`) runs the apps in parallel and reports each independently — a failure in one app doesn't mask results from others.
+The Electron apps share code via `lib/` but have independent `package.json`, `tsconfig`, and build pipelines. A change to `lib/debate/` could break `taxonomy-editor` without breaking `summary-viewer`. The matrix strategy (`fail-fast: false`) runs the apps in parallel and reports each independently — a failure in one app doesn't mask results from others.
 
 ## Deployment Pipeline
 
