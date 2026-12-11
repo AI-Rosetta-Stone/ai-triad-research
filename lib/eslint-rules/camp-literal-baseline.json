@@ -9,12 +9,12 @@
       "poviewer",
       "workflow-app"
     ],
-    "total": 2443,
+    "total": 2452,
     "files": 328,
     "byKind": {
-      "name": 1871,
+      "name": 1875,
       "file": 39,
-      "prefix": 533
+      "prefix": 538
     },
     "byArea": {
       "lib": {
@@ -39,11 +39,11 @@
         "prefix": 20
       },
       "taxonomy-editor": {
-        "sites": 1407,
+        "sites": 1416,
         "files": 194,
-        "name": 1079,
+        "name": 1083,
         "file": 9,
-        "prefix": 319
+        "prefix": 324
       },
       "workflow-app": {
         "sites": 9,
@@ -296,7 +296,7 @@
   "taxonomy-editor/src/renderer/components/PovProgression/PovProgressionWindow.tsx": 6,
   "taxonomy-editor/src/renderer/components/settings/AdminPanel.tsx": 9,
   "taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx": 4,
-  "taxonomy-editor/src/renderer/components/shared/BottomNav.tsx": 4,
+  "taxonomy-editor/src/renderer/components/shared/BottomNav.tsx": 3,
   "taxonomy-editor/src/renderer/components/shared/CampGlyph.tsx": 12,
   "taxonomy-editor/src/renderer/components/shared/HamburgerMenu.tsx": 4,
   "taxonomy-editor/src/renderer/components/shared/HarvestDialog.tsx": 12,
@@ -305,7 +305,6 @@
   "taxonomy-editor/src/renderer/components/shared/ReflectionsPanel.tsx": 15,
   "taxonomy-editor/src/renderer/components/shared/SpeakerIdentity.tsx": 3,
   "taxonomy-editor/src/renderer/components/shared/TabBar.tsx": 6,
-  "taxonomy-editor/src/renderer/components/shared/Toolbar.tsx": 1,
   "taxonomy-editor/src/renderer/components/shared/VocabularyPanel.tsx": 12,
   "taxonomy-editor/src/renderer/components/taxonomy/ArgumentGraph.tsx": 3,
   "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx": 9,
@@ -340,13 +339,14 @@
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/superseded.ts": 6,
   "taxonomy-editor/src/renderer/lib/dwellTracker.ts": 6,
   "taxonomy-editor/src/renderer/lib/flightRecorderInit.ts": 12,
+  "taxonomy-editor/src/renderer/navigation/activateTool.ts": 8,
   "taxonomy-editor/src/renderer/navigation/placeOf.ts": 18,
   "taxonomy-editor/src/renderer/navigation/povShareProvider.ts": 1,
   "taxonomy-editor/src/renderer/navigation/types.ts": 3,
   "taxonomy-editor/src/renderer/prompts/analysis.ts": 1,
   "taxonomy-editor/src/renderer/prompts/aphorism.ts": 1,
   "taxonomy-editor/src/renderer/prompts/chat.ts": 1,
-  "taxonomy-editor/src/renderer/routing/appRoutes.ts": 7,
+  "taxonomy-editor/src/renderer/routing/appRoutes.ts": 10,
   "taxonomy-editor/src/renderer/types/taxonomy.ts": 3,
   "taxonomy-editor/src/renderer/types/validation.ts": 3,
   "taxonomy-editor/src/renderer/utils/chatNormalizer.ts": 1,
