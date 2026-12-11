@@ -4,7 +4,7 @@
 import type { StateCreator } from 'zustand';
 import {
   checkDebateQuota, createDebateTitle, newSessionIdentity, newSessionSource, newSessionModels, newSessionSettings,
-  trackDebateCreated, shuffledAiPovers, pushDebateTemperature, recordDebateCreated,
+  trackDebateCreated, shuffledAiPovers, pushDebateTemperature, recordDebateCreated, type CreateDebateOptions,
 } from '../shared/createDebateSteps';
 import { latchUnobservedHistory } from '../shared/failoverTracking';
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
@@ -108,7 +108,7 @@ export interface SessionSlice {
   clearPendingOpenCommunity: () => void;
 
   loadSessions: () => Promise<void>;
-  createDebate: (topic: string, povers: SpeakerId[], userIsPover: boolean, sourceType?: DebateSourceType, sourceRef?: string, sourceContent?: string, debateModel?: string, protocolId?: string, debateTemperature?: number, debateAudience?: DebateAudience, options?: { title?: string; evaluatorModel?: string; pacing?: string; useAdaptiveStaging?: boolean; phaseBoundsOverride?: { maxConfrontationRounds?: number; maxArgumentationRounds?: number; maxConcludingRounds?: number }; speakerModels?: Record<string, string>; modelTier?: 'basic' | 'advanced'; /** t/4046: backends eligible for a multi-provider run; keys model_pool (t/4044). */ eligibleBackends?: string[]; stepMode?: boolean; stageModels?: { brief?: string; plan?: string; cite?: string }; background?: string; excludeGreatestHits?: boolean; narrativeVoicing?: boolean; /** t/3958: absent ⇒ every seat untagged. Never pass `{}` — t/3975's seatSouls treats any key presence as "tagged". */ seatTags?: Partial<Record<SpeakerId, SeatTag>> }) => Promise<string>;
+  createDebate: (topic: string, povers: SpeakerId[], userIsPover: boolean, sourceType?: DebateSourceType, sourceRef?: string, sourceContent?: string, debateModel?: string, protocolId?: string, debateTemperature?: number, debateAudience?: DebateAudience, options?: CreateDebateOptions) => Promise<string>;
   // Config is threaded into createDebate's existing options param at creation time (t/3783) —
   // never patched onto the session afterward. A post-creation mutate-then-save races every
   // concurrent `set({ activeDebate: { ...fresh } })` in the opening/clarification pipeline,
@@ -119,7 +119,7 @@ export interface SessionSlice {
     /** t/3929: passed through to createDebate unchanged, so the engine sees the same
      *  adaptive config from a situation debate as from a normal one (t/3882, PI: mirror
      *  the normal path). Same field and shape as createDebate's option. */
-    phaseBoundsOverride?: NonNullable<Parameters<SessionSlice['createDebate']>[10]>['phaseBoundsOverride'];
+    phaseBoundsOverride?: CreateDebateOptions['phaseBoundsOverride'];
   }) => Promise<string>;
   createConflictDebate: (claimId: string) => Promise<string>;
   loadDebate: (id: string) => Promise<void>;

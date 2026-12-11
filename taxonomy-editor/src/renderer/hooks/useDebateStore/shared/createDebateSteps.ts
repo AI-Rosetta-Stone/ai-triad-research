@@ -6,7 +6,6 @@ import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateStart } from '../../../lib/analyticsEmitter';
 import { AI_POVERS } from '../../../types/debate';
 import type { DebateSession, DebateSourceType, DebateAudience, SpeakerId, SeatTag } from '../../../types/debate';
-import type { SessionSlice } from '../slices/sessionSlice';
 import { sessionModelFingerprint } from './sessionFingerprint';
 
 declare const __APP_VERSION__: string;
@@ -21,7 +20,17 @@ function normalizeSeatTags(options?: { seatTags?: Partial<Record<SpeakerId, Seat
   return t && Object.keys(t).length > 0 ? { seat_tags: t } : {};
 }
 
-type CreateDebateOptions = NonNullable<Parameters<SessionSlice['createDebate']>[10]>;
+/** createDebate's `options` parameter (the 11th). Declared here, a leaf, so slices/sessionSlice.ts depends on shared/ and not the reverse (dependency-cruiser debate-shared-not-to-slices). */
+export interface CreateDebateOptions {
+  title?: string; evaluatorModel?: string; pacing?: string; useAdaptiveStaging?: boolean;
+  phaseBoundsOverride?: { maxConfrontationRounds?: number; maxArgumentationRounds?: number; maxConcludingRounds?: number };
+  speakerModels?: Record<string, string>; modelTier?: 'basic' | 'advanced';
+  /** t/4046: backends eligible for a multi-provider run; keys model_pool (t/4044). */
+  eligibleBackends?: string[]; stepMode?: boolean; stageModels?: { brief?: string; plan?: string; cite?: string };
+  background?: string; excludeGreatestHits?: boolean; narrativeVoicing?: boolean;
+  /** t/3958: absent => every seat untagged. Never pass `{}`: t/3975's seatSouls treats any key presence as "tagged". */
+  seatTags?: Partial<Record<SpeakerId, SeatTag>>;
+}
 
 // t/1590: createDebate's steps, kept as small functions so the method stays under the complexity budget.
 // The catch blocks keep their own recorder calls (the renderer lint rule wants the record inside the catch).
