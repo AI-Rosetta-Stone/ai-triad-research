@@ -206,6 +206,13 @@ function ConvertTo-NormalizedEntityListFields {
         elseif ($refs -isnot [array]) { $Entity.source_refs = @($refs) }
     }
 
+    # exact_case_aliases (t/1920) — optional string[]; the same list-shape treatment when present: $null -> @(), a bare string -> a one-element array.
+    if ($Entity.PSObject.Properties['exact_case_aliases']) {
+        $flags = $Entity.exact_case_aliases
+        if ($null -eq $flags)          { $Entity.exact_case_aliases = @() }
+        elseif ($flags -isnot [array]) { $Entity.exact_case_aliases = [string[]]@($flags) }
+    }
+
     # external_refs — optional {label,url}[]; normalize only when present (t/1728). Its elements are left
     # as they are (only the list shape is coerced): Import-Entity reads proposal fields through a
     # scriptblock that unrolls a one-element array, so a single link arrived as a bare {label,url} object.
