@@ -30,6 +30,8 @@ export interface AliasMatcher {
   surface: string;
   mode: Exclude<MatchMode, 'stop'>;
   regex: RegExp;
+  /** Set only by buildRegistryMatchers (registryAliasScan.ts): which registry the surface came from. Absent for entity-only matchers. */
+  kind?: 'entity' | 'organization';
 }
 
 export interface AliasHit {
@@ -39,6 +41,8 @@ export interface AliasHit {
   /** The text as written (case preserved). */
   quote: string;
   surface: string;
+  /** Copied from the matcher when it has one. */
+  kind?: 'entity' | 'organization';
 }
 
 const escapeRe = (s: string): string => s.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
@@ -47,6 +51,17 @@ const BOUNDARY_AFTER = '(?![\\p{L}\\p{N}_])';
 
 function patternOf(tokens: string[]): string {
   return `${BOUNDARY_BEFORE}${tokens.map(escapeRe).join(`${PINNED_WHITESPACE_CLASS}+`)}${BOUNDARY_AFTER}`;
+}
+
+/** The matcher for one surface in a given mode, or undefined when the surface is blank. `kind` rides along to the hits (t/1920). */
+export function makeAliasMatcher(ref: string, surface: string, mode: Exclude<MatchMode, 'stop'>, kind?: AliasMatcher['kind']): AliasMatcher | undefined {
+  // insensitive: NFC and the same per-code-point lowering as the text (t/1763; normalizeName's plain toLowerCase would expand U+0130 and never match); the whitespace runs are collapsed by the token split below
+  const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
+  if (norm === '') return undefined;
+  const tokens = norm.split(new RegExp(PINNED_WHITESPACE_CLASS, 'u')).filter((t) => t !== '');
+  const m: AliasMatcher = { ref, surface, mode, regex: new RegExp(patternOf(tokens), 'gu') };
+  if (kind) m.kind = kind;
+  return m;
 }
 
 /** The matchers for every in-scope entity surface (name and aliases). `stop` surfaces get none. */
@@ -60,11 +75,8 @@ export function buildAliasMatchers(entities: readonly AliasSource[], opts: { sta
       if (!surface) continue;
       const mode = matchMode(surface, policy);
       if (mode === 'stop') continue;
-      // insensitive: NFC and the same per-code-point lowering as the text (t/1763; normalizeName's plain toLowerCase would expand U+0130 and never match); the whitespace runs are collapsed by the token split below
-      const norm = mode === 'insensitive' ? lowerSameLength(surface.normalize('NFC')) : surface.normalize('NFC').trim();
-      if (norm === '') continue;
-      const tokens = norm.split(new RegExp(PINNED_WHITESPACE_CLASS, 'u')).filter((t) => t !== '');
-      out.push({ ref: e.id, surface, mode, regex: new RegExp(patternOf(tokens), 'gu') });
+      const m = makeAliasMatcher(e.id, surface, mode);
+      if (m) out.push(m);
     }
   }
   return out;
@@ -85,7 +97,9 @@ export function scanCandidates(text: string, matchers: readonly AliasMatcher[], 
     for (const mt of hay.matchAll(m.regex)) {
       const offset = mt.index ?? 0;
       if (!hasRequiredContext(m.surface, lower, offset, mt[0].length, policy)) continue;
-      hits.push({ ref: m.ref, offset, length: mt[0].length, quote: nfc.substr(offset, mt[0].length), surface: m.surface });
+      const hit: AliasHit = { ref: m.ref, offset, length: mt[0].length, quote: nfc.substr(offset, mt[0].length), surface: m.surface };
+      if (m.kind) hit.kind = m.kind;
+      hits.push(hit);
     }
   }
   return hits;

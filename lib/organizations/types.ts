@@ -40,6 +40,8 @@ export interface Organization {
   id: string;
   name: string;
   short_name?: string;
+  /** The row's explicit permission to match a short_name of fewer than 3 characters (EU, UN) in debate text (t/1920). Absent or false: not matched. */
+  allow_short_name?: boolean;
   type?: string;
   description?: string;
   url?: string;
