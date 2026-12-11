@@ -104,7 +104,7 @@ test('t/1912 an exemption classifies a file ONLY with a non-empty string reason;
 
 test('t/1912 isTestPath: test files and __tests__ folders are out of the net, source files are in', () => {
   for (const p of ['a.test.ts', 'x/y.test.tsx', 'x/__tests__/h.ts', 'a.test.mjs', 'a.spec.ts']) assert.equal(isTestPath(p), true, p);
-  for (const p of ['a.ts', 'x/contest.ts', 'x/latest.ts', 'x/data/geo.json', 'x/test-helpers.ts']) assert.equal(isTestPath(p), false, p);
+  for (const p of ['a.ts', 'x/contest.ts', 'x/latest.ts', 'x/data/geo.json', 'x/test-helpers.ts', 'x/a.test.ts.map', 'x/a.test.ts.snap']) assert.equal(isTestPath(p), false, p);
 });
 
 test('t/1912 treeLooksReal: an empty or tiny listing (a moved folder) does not count, test files do not pad it', () => {
