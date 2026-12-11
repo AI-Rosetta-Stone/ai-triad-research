@@ -21,7 +21,9 @@
     "[Red]    ✗  AI returned invalid JSON. Raw response saved: <ROOT>/taxonomy/proposals/proposal-debug-20260102-030405.txt"
   ],
   "warnings": [],
-  "verbose": [],
+  "verbose": [
+    "Performing the operation \"Call gemini-3.6-flash (about 1054 prompt tokens) and write taxonomy proposal file\" on target \"<ROOT>/taxonomy/proposals/proposal-20260102-030405.json\"."
+  ],
   "error": "\n  Goal:     Parse the AI taxonomy proposal response\n  Error:    AI returned invalid JSON for taxonomy proposal, and repair failed: Conversion from JSON failed with error: Error parsing boolean value. Path '', line 1, position 1.\n  Location: Invoke-TaxonomyProposal (ConvertFrom-TaxonomyProposalResponse)\n  Resolve:\n   1. Inspect the raw response saved at <ROOT>/taxonomy/proposals/proposal-debug-20260102-030405.txt\n   2. Re-run; if it recurs, try another -Model or a lower -Temperature",
   "output": [],
   "calls": [
