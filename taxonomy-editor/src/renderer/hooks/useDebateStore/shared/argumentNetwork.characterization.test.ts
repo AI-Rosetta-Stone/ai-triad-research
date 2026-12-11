@@ -774,9 +774,10 @@ describe('claim extraction inputs', () => {
     const s = makeStore({ argument_network: { nodes: nodes as any, edges: [] } });
     await run(s);
     const prompt = String(h.api.generateText.mock.calls[0][0]);
-    expect(prompt).toContain('AN-1');
-    expect(prompt).toContain('Safetyist');
-    expect(prompt).toContain('document');
+    const line = (id: string) => prompt.split(String.fromCharCode(10)).find(l => l.includes(id)) ?? '';
+    expect(line('AN-1')).toContain('Safetyist');
+    expect(line('AN-1')).not.toContain('safetyist');
+    expect(line('AN-2')).toContain('document');
   });
 
   it('sketches select the classify prompt; an empty sketch list selects the extraction prompt', async () => {
@@ -870,17 +871,27 @@ describe('regen and gate contracts', () => {
   });
 
   it('a regen result with debater claims retries with the classify prompt; an empty list with the extract prompt', async () => {
-    h.gate.override = [failGate(), failGate(), failGate()];
+    h.gate.override = [failGate(), failGate(), failGate(), failGate()];
     h.api.generateText.mockResolvedValue(reply({ claims: [] }));
     h.api.generateText.mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] }));
     const regen = vi.fn()
       .mockResolvedValueOnce({ statement: STATEMENT, debaterClaims: [{ claim: 'REGENSKETCHMARK', targets: [] }] })
       .mockResolvedValueOnce({ statement: STATEMENT, debaterClaims: [] })
-      .mockResolvedValueOnce(null);
+      .mockResolvedValueOnce({ statement: STATEMENT });
     const s = makeStore();
     await run(s, { regen });
     expect(String(h.api.generateText.mock.calls[1][0])).toContain('REGENSKETCHMARK');
     expect(String(h.api.generateText.mock.calls[2][0])).not.toContain('REGENSKETCHMARK');
+    expect(h.api.generateText.mock.calls[2][0]).toBe(h.api.generateText.mock.calls[3][0]);
+  });
+
+  it('a regen failure without an error name is recorded as an Error', async () => {
+    h.gate.override = [failGate()];
+    h.api.generateText.mockResolvedValueOnce(reply({ claims: [{ text: CLAIM_A, base_strength: 0.7 }] })).mockRejectedValue({ message: 'bare' });
+    const s = makeStore();
+    await run(s, { regen: vi.fn().mockResolvedValue({ statement: STATEMENT }) });
+    const ev = recorded(e => e.message === 'Lookahead regen attempt extraction failed')[0];
+    expect(ev.error.name).toBe('Error');
   });
 
   it('adopting a regenerated batch brings its nodes, edges and embeddings; other transcript entries are untouched', async () => {
