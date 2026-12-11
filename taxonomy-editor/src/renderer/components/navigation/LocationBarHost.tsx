@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useRef, useEffect, type KeyboardEvent } from 'react';
-import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
+import { useState, useRef, useEffect } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useChatStore } from '../../hooks/useChatStore';
@@ -13,8 +13,8 @@ import { navHistory } from '../../navigation';
 import { useShownSubCrumbs, useShownTitleSelect } from '../../navigation/subCrumbs';
 import { scrollPaneToTop, withTitleSelect, withTopActions } from '../../navigation/crumbActions';
 import { goToPath } from '../../navigation/restore';
-import type { Crumb, HistoryEntry } from '../../navigation/types';
-import { isRunning, subscribeRunning, type RunningToolId } from '../../navigation/runningSignal';
+import type { Crumb } from '../../navigation/types';
+import { subscribeToolActivation } from '../../navigation/toolMemory';
 import { isElectronMode } from '@bridge';
 import { windowActionFor } from '../../navigation/placeActions';
 import { NewWindowIcon } from './PlaceIcons';
@@ -29,13 +29,6 @@ import './LocationBarHost.css';
 
 const isElectron = import.meta.env.VITE_TARGET !== 'web';
 const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
-const RECENT_MAX = 15;
-
-const TOOL_NAMES: Record<string, string> = {
-  'rosetta-stone': 'Rosetta Stone', chat: 'Chat', opeds: 'Op-Ed Studies', inquiry: 'Ask a Question',
-  debate: 'Debate', taxonomy: 'Taxonomy', conflicts: 'Conflicts', cruxes: 'Cruxes',
-  summaries: 'Summaries', validation: 'Validation', organizations: 'Organizations',
-};
 
 const CAMP_CRUMBS: Record<string, Crumb> = {
   acc: { text: 'Accelerationist', camp: 'acc' },
@@ -43,135 +36,9 @@ const CAMP_CRUMBS: Record<string, Crumb> = {
   skp: { text: 'Skeptic', camp: 'skp' },
 };
 
-// t/4689: "Running…" for a Recent entry whose place has a run finishing elsewhere.
-const RUNNING_TOOLS: ReadonlySet<string> = new Set<RunningToolId>(['chat', 'debate']);
-function entryIsRunning(placeKey: string): boolean {
-  const [tool, itemId] = placeKey.split(':');
-  if (!tool || !itemId || !RUNNING_TOOLS.has(tool)) return false;
-  return isRunning(tool as RunningToolId, itemId);
-}
-
-function toolNameOf(placeKey: string): string {
-  const tool = placeKey.startsWith('taxonomy:') ? 'taxonomy' : placeKey.split(':')[0];
-  return TOOL_NAMES[tool] ?? '';
-}
-
 /** t/1186: no left rail at these widths (the bottom bar and the More sheet stand in), so Help sits in the header bar. */
 function hasNoRail(breakpoint: string | undefined): boolean {
   return breakpoint === 'phone' || breakpoint === 'phone-lg' || breakpoint === 'tablet';
-}
-
-interface RecentMenuProps {
-  entries: HistoryEntry[];
-  index: number;
-  /** Jump to stack index `i` — one go(delta), never a replay. */
-  onJump: (i: number) => void;
-}
-
-/**
- * ▾ Recent locations (§ ▾ Recent locations menu): the stack newest first, at most 15 (web: only
- * entries with a label), the current one marked. Opening focuses the current entry; ↑/↓ and
- * Home/End move; Esc closes and refocuses ▾; Tab or a click outside closes.
- */
-function RecentMenu({ entries, index, onJump }: RecentMenuProps) {
-  const [open, setOpen] = useState(false);
-  const buttonRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  const recent = entries
-    .map((entry, i) => ({ entry, i }))
-    .filter(({ entry }) => entry.label)
-    .reverse()
-    .slice(0, RECENT_MAX);
-  const disabled = !recent.some(({ i }) => i !== index);
-
-  const close = (refocus: boolean) => {
-    setOpen(false);
-    if (refocus) buttonRef.current?.focus();
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    menuRef.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')?.focus();
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!menuRef.current?.contains(target) && !buttonRef.current?.contains(target)) close(false);
-    };
-    window.addEventListener('mousedown', handler);
-    return () => window.removeEventListener('mousedown', handler);
-  }, [open]);
-
-  const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const items = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
-    const at = items.indexOf(document.activeElement as HTMLButtonElement);
-    const focus = (n: number) => { e.preventDefault(); items[(n + items.length) % items.length]?.focus(); };
-    switch (e.key) {
-      case 'ArrowDown': focus(at + 1); break;
-      case 'ArrowUp': focus(at - 1); break;
-      case 'Home': focus(0); break;
-      case 'End': focus(items.length - 1); break;
-      case 'Escape': e.preventDefault(); close(true); break;
-      case 'Tab': close(false); break;
-    }
-  };
-
-  const pick = (i: number) => {
-    close(true);
-    if (i !== index) onJump(i);
-  };
-
-  return (
-    <div className="nav-locbar-recent-wrap">
-      <button
-        ref={buttonRef}
-        type="button"
-        className="nav-locbar-btn nav-locbar-recent-btn"
-        onClick={() => setOpen(o => !o)}
-        disabled={disabled}
-        aria-disabled={disabled}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label="Recent locations"
-        title="Recent locations"
-      >
-        <ChevronDown aria-hidden="true" />
-      </button>
-      {open && (
-        <div ref={menuRef} className="nav-locbar-menu" role="menu" aria-label="Recent locations" onKeyDown={handleKeyDown}>
-          {recent.map(({ entry, i }) => {
-            const isCurrent = i === index;
-            const running = entryIsRunning(entry.placeKey);
-            const toolName = toolNameOf(entry.placeKey);
-            // The label carries a "Tool: " prefix for Back/Forward names; the row shows the tool in
-            // its own right-hand column instead, so drop the prefix from the row text.
-            const rowText = toolName && entry.label.startsWith(`${toolName}: `)
-              ? entry.label.slice(toolName.length + 2)
-              : entry.label;
-            const side = running ? 'Running…' : (toolName !== rowText ? toolName : '');
-            return (
-              <button
-                key={i}
-                type="button"
-                role="menuitem"
-                className={`nav-locbar-menu-item${isCurrent ? ' nav-locbar-menu-current' : ''}`}
-                aria-current={isCurrent ? 'page' : undefined}
-                aria-label={`${entry.label}${isCurrent ? ', you are here' : ''}${running ? ', running' : ''}`}
-                onClick={() => pick(i)}
-              >
-                <span className="nav-locbar-menu-label">{rowText}</span>
-                {isCurrent && <span className="nav-locbar-menu-here"> · you are here</span>}
-                {side && <span className="nav-locbar-menu-tool">{side}</span>}
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
 }
 
 /**
@@ -206,6 +73,7 @@ export function LocationBarHost() {
   const [, setHistoryVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const announceNext = useRef(false);
+  const announceText = useRef<string | null>(null);
 
   const taxonomyState = useTaxonomyStore();
   const debateState = useDebateStore();
@@ -221,16 +89,21 @@ export function LocationBarHost() {
     activeTab: taxonomyState.activeTab,
   });
 
-  // Re-render on every history change (buttons, Recent, the op-ed camp crumb), and announce the
-  // new place after a Back / Forward / Recent / up navigation (§ Announcements).
+  // Re-render on every history change (buttons, the op-ed camp crumb), and announce the
+  // new place after a Back / Forward / up navigation or a tool activation (§ Announcements).
   useEffect(() => navHistory.subscribe((entry) => {
     setHistoryVersion(v => v + 1);
     if (announceNext.current) {
       announceNext.current = false;
-      setAnnouncement(entry.label);
+      setAnnouncement(announceText.current ?? entry.label);
+      announceText.current = null;
     }
   }), []);
-  useEffect(() => subscribeRunning(() => setHistoryVersion(v => v + 1)), []);
+  // t/1936: a tool activated from the rail, the bottom nav or the More menu is announced too: the instance's label, or "{Tool} list" for a collection.
+  useEffect(() => subscribeToolActivation((text) => {
+    announceNext.current = true;
+    announceText.current = text;
+  }), []);
 
   const breakpoint = useBreakpoint();
   const isPhone = breakpoint === 'phone';
@@ -284,7 +157,6 @@ export function LocationBarHost() {
             <ArrowRight aria-hidden="true" />
           </button>
         )}
-        <RecentMenu entries={entries} index={index} onJump={i => navigate(() => navHistory.go(i - index))} />
       </div>
 
       <LocationBar crumbs={shownCrumbs} subStart={crumbs.length} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />

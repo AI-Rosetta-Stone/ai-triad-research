@@ -1,4 +1,4 @@
-# Navigation location bar (Back / Forward / Recent / breadcrumb / ⧉)
+# Navigation location bar (Back / Forward / breadcrumb / ⧉)
 
 **Status:**
 - approved by the PI (option B of the mockup), 2026-10-30;
@@ -38,13 +38,13 @@ Option C gives every tool the same model as Taxonomy's single window, and makes 
 ```
 Taxonomy (or any collection):
 ┌──────┬──────────────────────────────────────────────────────────────┐
-│ rail │ [←] [→] [▾]  ⊞ Taxonomy  ›  ● Safetyist  ›  AI must not erode… │  ← .nav-locbar (one row)
+│ rail │ [←] [→]  ⊞ Taxonomy  ›  ● Safetyist  ›  AI must not erode… │  ← .nav-locbar (one row)
 │      ├──────────────────────────────────────────────────────────────┤
 │      │  tool content (unchanged)                                    │
 
 An item, opened in place:
 ┌──────┬──────────────────────────────────────────────────────────────┐
-│ rail │ [←] [→] [▾]  🗨 Debate  ›  Should frontier AI development… [⧉] │
+│ rail │ [←] [→]  🗨 Debate  ›  Should frontier AI development… [⧉] │
 │      ├──────────────────────────────────────────────────────────────┤
 │  ◉   │  debate transcript                                           │
           └─ link: up to the Debate collection        ⧉ = open in a new window or tab
@@ -65,8 +65,8 @@ Root font is 18px, so use rem and em values.
 | Bar height | `2.25rem` (desktop/tablet), `2.75rem` (`phone` breakpoint) |
 | Bar padding | `0 0.5rem` |
 | Bar background / border | `var(--bg-secondary)`, `border-bottom: 1px solid var(--border-color)` |
-| Buttons (← → ▾ ⧉) | `.btn-ghost` style: transparent, `color: var(--text-primary)`, `1.75rem` square (`2.75rem` at `phone` or `pointer: coarse`), radius 6px, hover `var(--bg-hover)`; ▾ is `1.25rem` wide |
-| Icons | lucide `ArrowLeft`, `ArrowRight`, `ChevronDown`, `ExternalLink` (⧉); `size="var(--icon-md)"` (▾ uses `--icon-sm`). **Not** chevrons for ← → |
+| Buttons (← → ⧉) | `.btn-ghost` style: transparent, `color: var(--text-primary)`, `1.75rem` square (`2.75rem` at `phone` or `pointer: coarse`), radius 6px, hover `var(--bg-hover)` |
+| Icons | lucide `ArrowLeft`, `ArrowRight`, `ExternalLink` (⧉); `size="var(--icon-md)"`. **Not** chevrons for ← → |
 | Gap | `0.125rem` between the buttons; `0.75rem` before the breadcrumb; ⧉ pushed to the right end (`margin-left: auto`) |
 | Disabled | the design-system disabled style (`opacity: 0.35; filter: grayscale(40%)`), plus `disabled` and `aria-disabled="true"` |
 | Breadcrumb text | `0.8rem`; ancestors `var(--text-secondary)`; the current (last) crumb `var(--text-primary)`, weight 600 |
@@ -83,7 +83,6 @@ Contrast: `--text-secondary` and `--text-primary` on `--bg-secondary` are AA in 
 |---|---|---|---|
 | ← Back | yes | yes | yes (and acts as up; see below) |
 | → Forward | yes | **no** (the browser owns Forward) | no |
-| ▾ Recent | yes | yes | no |
 | Breadcrumb | full, ancestors are links | full, ancestors are links | **the current crumb only** |
 | ⧉ Open in new window/tab | Chat and Debate items (the existing window types) | items in all four tools | no |
 
@@ -95,7 +94,7 @@ The breadcrumb is derived from the current place. Extend `placeOf()`'s result wi
 - `crumbs: { text: string; camp?: 'acc' | 'saf' | 'skp'; href?: string }[]`;
 - `tool`, for the icon.
 
-The existing `label` stays: it's the short form used in tooltips and the Recent menu, which is the last crumb, prefixed with the tool name when they differ.
+The existing `label` stays: it's the short form used in tooltips, the announcements and Back and Forward, which is the last crumb, prefixed with the tool name when they differ.
 
 | Place | Crumbs |
 |---|---|
@@ -109,7 +108,7 @@ The existing `label` stays: it's the short form used in tooltips and the Recent 
 | `/conflicts`, `?claim=` | Conflicts · *claim label* |
 | `/cruxes`, `/summaries`, `/validation`, `/organizations` | the tab's name |
 
-- **Human titles only.** Never show an id (`acc-desires-010`, a UUID). While an item's title is still loading, show just the tool crumb. When the title arrives, update the entry's label **without** adding a history step. A same-path label change is a `replace`, not a no-op, so the Recent menu and tooltips pick it up.
+- **Human titles only.** Never show an id (`acc-desires-010`, a UUID). While an item's title is still loading, show just the tool crumb. When the title arrives, update the entry's label **without** adding a history step. A same-path label change is a `replace`, not a no-op, so the tooltips and the tool memory pick it up.
 - **Truncation:** crumbs don't wrap.
   - The last crumb shrinks first (`min-width: 0; text-overflow: ellipsis`).
   - Middle crumbs cap at `12rem` with an ellipsis.
@@ -177,9 +176,6 @@ A run "elsewhere" means it's in the main window and its item isn't the current p
   - **static**, with no pulsing;
   - the rail item's accessible name becomes **"Debate, 1 running"** / **"Chat, 2 running"**;
   - it shows only while at least one run of that tool is elsewhere.
-- **▾ Recent:**
-  - a running entry shows **"Running…"** in `var(--text-secondary)` in place of the tool-name column;
-  - append ", running" to its accessible name.
 - **Finished toast:**
   - when a run elsewhere ends, show the existing toast with one action **"Open"**, which pushes the item place;
   - success copy: **"Debate finished: {label}"** / **"Chat reply ready: {label}"**;
@@ -213,6 +209,8 @@ The up crumb replaces these per-tool return controls. Remove them:
 - **Ask a Question:** "My Questions" at the bottom right of an open question.
 - **Chat and Debate (phone):** the item-header "back to list" buttons in the phone `has-selection` layout (`ChatTab.tsx`, `DebateTab.tsx`). The bar's ← takes over, with the phone up rule. Do this as part of t/4690 / t/4691.
 
+- **Every tool: the ▾ Recent locations menu** (t/1936), replaced by each tool's remembered last state.
+
 Keep `PhoneToolClose`. It closes the tool, not the item.
 
 ## Interim: Chat and Debate stay pop-ups until verified (TL condition, t/4685#2)
@@ -234,30 +232,15 @@ The in-place switch for Chat and Debate (t/4690, t/4691) brings their ⧉ in Ele
 - **Tooltip** (`title`) and **`aria-label`**:
   - with a destination: `Back to {peekBack().label}` / `Forward to {peekForward().label}`, with the label truncated at 60 characters and an ellipsis. The tooltip also gets the shortcut: ` (Alt+←)` / ` (Alt+→)`, or ` (⌘[)` / ` (⌘])` on macOS. The `aria-label` omits the shortcut and instead sets `aria-keyshortcuts="Alt+ArrowLeft"` etc.
   - with no destination, or a missing label: plain **"Back"** / **"Forward"**. Never "Back to Back". The phone up case reads "Up to {tool}".
-- The buttons sit in `<div role="group" aria-label="History">` with ▾.
+- The buttons sit in `<div role="group" aria-label="History">`.
 
-## ▾ Recent locations menu
+## ▾ Recent locations menu: retired (t/1936)
 
-- It's a button with `aria-haspopup="menu"`, `aria-expanded`, `aria-label="Recent locations"`, and tooltip "Recent locations".
-- It opens a popover anchored under the button, about `22rem` wide (capped at the viewport less 1rem), using the existing popover surface tokens (`--bg-primary`, `--border-color`, shadow).
-- **Contents:** the history stack, **newest first**, at most 15 entries. Each row is:
-  - the tool icon (`--icon-sm`, `--text-secondary`);
-  - the entry's label, truncated with an ellipsis;
-  - the tool name, right-aligned in `--text-secondary` at 0.75rem, when the label isn't already the tool name. A running entry shows "Running…" here instead.
-- **The current entry** is bold, has the suffix "· you are here" in `--text-secondary`, and carries `aria-current="page"`. Activating it just closes the menu.
-- **Activating an entry** jumps straight there: `NavHistory` needs **`go(delta)`** (web: `history.go(delta)`; memory: a clamped index move plus restore). One jump is one navigation. It does not replay the steps in between.
-- **Web:** list only the entries that have a label in the `sessionStorage` shadow array. If no other entry has a label, ▾ is disabled.
-- **Keyboard:**
-  - opening the menu focuses the current entry;
-  - ↑/↓ move, Home/End jump to the ends, Enter/Space activate;
-  - Esc closes and returns focus to ▾;
-  - Tab closes the menu.
-- **Mouse:** a click outside closes the menu.
-- `role="menu"` on the list and `role="menuitem"` on the rows.
+Removed by the PI's request (t/1934). Each tool now remembers its own last state instead (docs/ux/navigation-tool-memory.md): a click on a tool in the rail, the bottom nav or the More menu returns to where the user was in it. Back and Forward are unchanged and still walk the history stack. The ▾ button, its menu and keyboard handling, the "Running…" entry and the `Recent locations` text are gone; `NavHistory` keeps its labels (the Back and Forward tooltips use them).
 
 ## Announcements
 
-After a Back, Forward, Recent or up navigation, focus stays on the control the user pressed, so the new page isn't otherwise announced. Add one visually hidden `aria-live="polite"` region in the bar, and set it to **"{label}"** after each of these. Don't set it for ordinary pushes.
+After a Back, Forward, up navigation or a tool activation from the rail, the bottom nav or the More menu, focus stays on the control the user pressed, so the new page isn't otherwise announced. Add one visually hidden `aria-live="polite"` region in the bar, and set it to **"{label}"** after each of these (a tool activation that lands on the tool's list says **"{Tool} list"**). Don't set it for ordinary pushes.
 
 ## Phone
 
@@ -265,7 +248,7 @@ After a Back, Forward, Recent or up navigation, focus stays on the control the u
 - The touch target is `2.75rem` square.
 - ← acts as up when there's nothing to go back to (see Phone "up").
 - On the web build at phone width the browser's own Back is also available, which is fine.
-- There's no Recent menu, ⧉ or first-open hint on phone.
+- There's no ⧉ or first-open hint on phone.
 
 ## Unchanged from t/4640
 
@@ -278,15 +261,14 @@ After a Back, Forward, Recent or up navigation, focus stays on the control the u
 **Location bar** (replaces t/4640 AC4; t/4640 AC8 reviews against these):
 
 1. There's no NavController column or rail block. The bar is the first row of the main content column, in the main window only, on every place.
-2. Electron shows ← → ▾ and the breadcrumb. The web shows ← ▾ and the breadcrumb (no →). At `phone` width either build shows ← and the current crumb only.
+2. Electron shows ← → and the breadcrumb. The web shows ← and the breadcrumb (no →). At `phone` width either build shows ← and the current crumb only.
 3. The breadcrumb matches the table for every place, shows **no ids**, gets its title without adding a history step, and truncates with the full text in `title`.
 4. Tooltips and `aria-label`s name the destination. With no destination they read plain "Back"/"Forward".
-5. ▾ lists up to 15 entries, newest first, with the current one marked. Activating an entry is a single `go(delta)`. The menu's keyboard behaviour is as specified.
-6. The live region announces the label after Back, Forward, Recent or up.
+5. (Retired, t/1936: the Recent menu is removed; see docs/ux/navigation-tool-memory.md.)
+6. The live region announces the label after Back, Forward, up or a tool activation.
 7. Contrast meets AA for text and 3:1 for the icons in light, dark, bkc and harvard, measured after theme transitions settle. The focus ring is visible on every button and crumb link.
 8. Tests:
    - `go(delta)` for both backends;
-   - the Recent menu's ordering and current marker;
    - the breadcrumb for each route;
    - the tooltip with and without a destination;
    - the bar is absent in popout windows and on public pages.
@@ -295,13 +277,11 @@ After a Back, Forward, Recent or up navigation, focus stays on the control the u
 
 9. Linked ancestors match the "Clickable breadcrumb" table. Clicking one pushes the collection place and restores its last My/Community tab. Back then returns to the item. The phone up rule works from a deep link.
 10. ⧉ appears only on item places, in the builds listed. In Electron it focuses an already-open window instead of duplicating it. It doesn't change the main window or its history. Ctrl/⌘-click and middle-click on rows do the same.
-11. The running dot, its accessible name, the Recent "Running…" entry and the finished/stopped toast behave as specified, and are never shown for the current place or for runs in ⧉ windows.
+11. The running dot, its accessible name and the finished/stopped toast behave as specified, and are never shown for the current place or for runs in ⧉ windows.
 12. The first-open hint shows once per tool for Chat and Debate only, is not modal, and never appears at phone width.
 13. "‹ Op-Ed Studies" and "My Questions" are gone, along with the phone back-to-list buttons for Chat and Debate once t/4690 and t/4691 land. No tool has a second way up.
 
 ## Out of scope (later)
 
 - Electron windows for Op-Ed and Ask a Question items (⧉ is hidden there in Electron until then).
-- Opening Recent by right-clicking or long-pressing ←.
-- A Recent sheet on phone.
 - Folding the toolbar-panel `previousView` into `NavHistory`.
