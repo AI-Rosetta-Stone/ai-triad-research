@@ -36,6 +36,7 @@
       "@lib/organizations/*": ["../lib/organizations/*"],
       "@lib/inquiry": ["../lib/inquiry/index.ts"],
       "@lib/inquiry/*": ["../lib/inquiry/*"],
+      "@lib/topic/*": ["../lib/topic/*"],
       "@lib/entities/*": ["../lib/entities/*"],
       "@lib/policy/*": ["../lib/policy/*"],
       "@lib/sourceIndex/*": ["../lib/sourceIndex/*"],
