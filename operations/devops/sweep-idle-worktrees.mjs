@@ -276,15 +276,81 @@ export function makeRecoveryWriter({ commonDir, nowMs, fsx = fs }) {
   };
 }
 
+
+/**
+ * t/1904 (TL p/9#1586; Lead p/233#1023): a worktree removal must leave NO directory behind inside the shared tree. A shell standing in a leftover resolves git to the PARENT
+ * repo (the shared checkout), so a destructive git command there hits the shared tree (seen: .worktrees/rc-q1128 half-removed, node_modules junctions and 7,895 files left).
+ * 'Leftover' = the folder still exists but is no longer a worktree (its .git entry is gone): a folder that still has its .git is a worktree git REFUSED to remove (dirty or
+ * unpushed) and is never touched here.
+ */
+/** PURE. Is p exactly <anything>/.worktrees/<name> inside mainRoot (a direct child of a directory called .worktrees under the shared tree)? Refuses everything else, including .. escapes. */
+export function isUnderWorktreesDir(p, mainRoot) {
+  const abs = path.resolve(p); const rootAbs = path.resolve(mainRoot);
+  const norm = (x) => (process.platform === 'win32' ? x.toLowerCase() : x);
+  if (!norm(abs).startsWith(norm(rootAbs) + path.sep)) return false;
+  return path.basename(path.dirname(abs)) === '.worktrees' && path.basename(abs) !== '.worktrees';
+}
+
+/**
+ * Removes a directory tree WITHOUT ever following a link: a symlink or junction (lstat says link) is unlinked itself, never entered; only real directories are recursed; a read-only
+ * file gets one chmod retry. Returns the number of entries removed. Throws on the first thing it cannot remove (the caller reports it).
+ */
+export function removeTreeNoFollow(p, fsx = fs) {
+  let n = 0;
+  const st = fsx.lstatSync(p);
+  if (st.isSymbolicLink()) { try { fsx.unlinkSync(p); } catch { fsx.rmdirSync(p); } return 1; }   // a junction/dir link: removes the LINK only, the target is untouched
+  if (st.isDirectory()) {
+    for (const name of fsx.readdirSync(p)) n += removeTreeNoFollow(path.join(p, name), fsx);
+    fsx.rmdirSync(p);
+    return n + 1;
+  }
+  try { fsx.unlinkSync(p); } catch (e) { fsx.chmodSync(p, 0o666); fsx.unlinkSync(p); }
+  return 1;
+}
+
+/**
+ * After a removal attempt: is the folder gone? { state: 'gone' | 'still_a_worktree' | 'cleaned' | 'refused' | 'failed', why, removedEntries }.
+ * A leftover outside .worktrees/ is REFUSED (reported, not touched); a leftover that cannot be removed FAILS (reported, whatever is left stays).
+ */
+export function settleRemoval(dirPath, { mainRoot, fsx = fs, remover = removeTreeNoFollow } = {}) {
+  let st;
+  try { st = fsx.lstatSync(dirPath); } catch (e) { return e && e.code === 'ENOENT' ? { state: 'gone' } : { state: 'failed', why: `cannot look at ${dirPath} (${e.message})` }; }
+  if (st.isSymbolicLink()) return { state: 'refused', why: `${dirPath} is a link, not a worktree folder; not touched` };
+  if (fsx.existsSync(path.join(dirPath, '.git'))) return { state: 'still_a_worktree' };
+  if (!isUnderWorktreesDir(dirPath, mainRoot)) return { state: 'refused', why: `${dirPath} was left behind but is outside <shared tree>/.worktrees/, so this tool does not delete it; remove it by hand` };
+  try {
+    const n = remover(dirPath, fsx);
+    if (fsx.existsSync(dirPath)) return { state: 'failed', why: `${dirPath} still exists after removing ${n} entries` };
+    return { state: 'cleaned', removedEntries: n };
+  } catch (e) { return { state: 'failed', why: `could not remove the remainder of ${dirPath} (${String(e.message).split('\n')[0]}); what is left stays` }; }
+}
+
+/** Direct children of <mainRoot>/.worktrees that are directories but not in the worktree list (report only; never deleted by this tool). */
+export function strayWorktreeDirs(mainRoot, listedPaths, fsx = fs) {
+  const base = path.join(mainRoot, '.worktrees');
+  let names;
+  try { names = fsx.readdirSync(base); } catch { return []; }
+  const norm = (x) => path.resolve(x).replace(/\\/g, '/').toLowerCase();
+  const listed = new Set(listedPaths.map(norm));
+  const out = [];
+  for (const name of names.sort()) {
+    const p = path.join(base, name);
+    let st; try { st = fsx.lstatSync(p); } catch { continue; }
+    if (!st.isDirectory() && !st.isSymbolicLink()) continue;
+    if (!listed.has(norm(p))) out.push({ path: p.replace(/\\/g, '/'), isLink: st.isSymbolicLink() });
+  }
+  return out;
+}
+
 function stateFile(commonDir) { return path.join(commonDir, 'worktree-sweep', 'idle-state.json'); }
 
 /**
  * Runs the sweep. Injectable: git, notify(to, body) -> boolean, now, owner(wt) -> id, facts(wt) -> facts, state (read/write).
  * Returns { lines, counts, removed: [], wouldRemove: [], reports: [], over: [], pruned: [] }.
  */
-export async function sweep({ confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
+export async function sweep({ settleFs = fs, confirm = null, remove = false, pruneBranches = false, mergedAtTip = null, notify = null, idleDays = 3, git, mainRoot, commonDir, nowMs = Date.now(), ownerOf, factsOf, readState, writeState, writeRecovery = null, log = () => {} } = {}) {
   const lines = []; const say = (l) => { lines.push(l); log(l); };
-  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, refused: null, recovery: null };
+  const out = { lines, removed: [], wouldRemove: [], reports: [], over: [], pruned: [], wouldPrune: [], mainHolders: [], warns: 0, kept: 0, refused: null, recovery: null, leftovers: [], strays: [] };
   // t/1807 (Security, t/1594): in a LIVE run nothing is deleted until the recovery list (what will be deleted, with full shas) is written, flushed and read back.
   const pendingRemovals = []; const pendingPrunes = []; const candidates = []; let branchSummary = null;
   const warn = (l) => { out.warns++; say(`${TAG} WARN ${l}`); };
@@ -461,6 +527,10 @@ export async function sweep({ confirm = null, remove = false, pruneBranches = fa
       } catch (err) {
         warn(`could not remove ${label} (${String(err.stderr || err.message).trim().split('\n')[0]}); left in place`);
       }
+      // t/1904: verify the folder is GONE. A folder that is no longer a worktree (git removed it only in part) is cleaned without following links, inside .worktrees/ only.
+      const settled = settleRemoval(wt.path, { mainRoot, fsx: settleFs });
+      if (settled.state === 'cleaned') say(`${TAG} cleaned the remainder git left of ${label}: ${settled.removedEntries} entries removed, links not followed`);
+      else if (settled.state === 'refused' || settled.state === 'failed') { out.leftovers.push({ path: wt.path, state: settled.state, why: settled.why }); warn(`LEFTOVER ${settled.state}: ${settled.why}`); }
       delete nextState[wt.path];
     }
     for (const p of pendingPrunes) {
@@ -470,6 +540,9 @@ export async function sweep({ confirm = null, remove = false, pruneBranches = fa
   }
   if (branchSummary) say(`${TAG} branches: ${go ? branchSummary : `0 pruned (REFUSED: ${pendingPrunes.length} planned), ${branchSummary.replace(/^\d+ pruned, /, '')}`}`);
   try { writeState(nextState); } catch (err) { warn(`could not write the state file (${err.message}); reports may repeat`); }
+  // t/1904: report-only in EVERY mode: directories under <shared tree>/.worktrees/ that git does not list. A shell standing in one resolves git to the shared checkout. Never deleted here.
+  out.strays = strayWorktreeDirs(mainRoot, wts.map((w) => w.path), settleFs);
+  for (const st of out.strays) warn(`STRAY directory under .worktrees/ that is not in git worktree list: ${st.path}${st.isLink ? ' (a link)' : ''}; not deleted by this tool; remove it by hand, never following links`);
   say(`${TAG} worktrees: ${wts.length} listed, ${remove ? `${out.removed.length} removed` : `${out.wouldRemove.length} would be removed`}, ${out.reports.length} reported, ${out.kept} kept, ${out.over.length} agent(s) over the limit`);
   say(DONE_LINE);
   void commonDir;
@@ -562,6 +635,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
     log(`${TAG} log ${lp}`);
   } catch (err) { errLog(`${TAG} WARN could not write the log file (${err.message}); the output above is the record.`); }
   log(JSON.stringify({ ok: true, mode: { worktrees: o.remove ? 'live' : 'report-only', branches: o.pruneBranches ? 'live' : 'report-only' }, removed: res.removed.length, wouldRemove: res.wouldRemove.length, reports: res.reports.length, over: res.over.length, mainHolders: res.mainHolders.length, pruned: res.pruned.length, wouldPrune: res.wouldPrune.length, warns: res.warns }));
+  if (res.leftovers.length) { errLog(`${TAG} ${res.leftovers.length} LEFTOVER folder(s) could not be removed or are outside .worktrees/: ${res.leftovers.map((l) => l.path).join(', ')}; see the LEFTOVER lines`); return 1; }
   if (res.refused) { errLog(`${TAG} REFUSED (${res.refused}); nothing was deleted.`); return 1; }
   return 0;
 }

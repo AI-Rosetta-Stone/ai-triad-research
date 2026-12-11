@@ -188,7 +188,7 @@ function addWt(r, name, { days = 10, push = true, dirty = false, untracked = fal
   walk(wt); fs.utimesSync(path.join(wt, '.git'), t, t);
   return wt;
 }
-async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git, writeRecovery, confirm = 'auto' } = {}) {
+async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git, writeRecovery, confirm = 'auto', settleFs } = {}) {
   let saved = null;
   const recoveries = [];
   // t/1847: a live run needs --confirm. 'auto' (the default here) does what the operator does: a report-only run first (same repo, same clock), its candidate-list sha256 passed back.
@@ -201,7 +201,7 @@ async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip 
     }
   }
   const res = await sweep({
-    confirm, remove, pruneBranches, mergedAtTip, notify, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs,
+    settleFs, confirm, remove, pruneBranches, mergedAtTip, notify, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs,
     ownerOf: (wt) => owners[path.basename(wt.path)] ?? '', readState: () => state, writeState: (s) => { saved = s; },
     // t/1807: a live run needs a recovery writer; the default one records the entries in memory.
     writeRecovery: writeRecovery === undefined ? (entries) => { recoveries.push(entries); return 'memory:recovery'; } : (writeRecovery === 'none' ? null : writeRecovery),
@@ -1115,4 +1115,146 @@ test('t/1847 the WHOLE hash must match: a --confirm that differs from the real o
     assert.equal(ok.res.refused, null);
     assert.equal(ok.res.removed.length, 1);
   } finally { rm(r.base); }
+});
+
+// ---------------- t/1904 (TL p/9#1586, Lead p/233#1023): a removal leaves NO directory behind inside the shared tree. ----------------
+
+import { isUnderWorktreesDir, removeTreeNoFollow, settleRemoval, strayWorktreeDirs } from './sweep-idle-worktrees.mjs';
+
+const mkLink = (target, link) => fs.symlinkSync(target, link, 'junction');
+
+test('t/1904 isUnderWorktreesDir: only a direct child of a .worktrees folder inside the shared tree; outside, deeper, the folder itself and .. escapes are all refused', () => {
+  const root = path.join(os.tmpdir(), 'shared-x');
+  assert.equal(isUnderWorktreesDir(path.join(root, '.worktrees', 'a'), root), true);
+  assert.equal(isUnderWorktreesDir(path.join(root, 'refactorer', '.worktrees', 'b'), root), true, 'a nested .worktrees under the tree counts');
+  assert.equal(isUnderWorktreesDir(path.join(root, '.worktrees'), root), false, 'the .worktrees folder itself');
+  assert.equal(isUnderWorktreesDir(path.join(root, '.worktrees', 'a', 'deep'), root), false, 'deeper');
+  assert.equal(isUnderWorktreesDir(path.join(root, 'src', 'a'), root), false, 'not under a .worktrees folder');
+  assert.equal(isUnderWorktreesDir(path.join(os.tmpdir(), 'other', '.worktrees', 'a'), root), false, 'a .worktrees folder OUTSIDE the shared tree');
+  assert.equal(isUnderWorktreesDir(path.join(root, '.worktrees', '..', '..', 'escape', '.worktrees', 'a'), root), false, 'a .. escape');
+  assert.equal(isUnderWorktreesDir(root + '-sibling/.worktrees/a', root), false, 'a sibling folder that merely starts with the same text');
+});
+
+test('t/1904 removeTreeNoFollow: removes files, nested folders and read-only files, and UNLINKS a junction without entering it: the target and its files survive', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rm1904-'));
+  try {
+    const outside = path.join(base, 'outside'); fs.mkdirSync(path.join(outside, 'sub'), { recursive: true });
+    fs.writeFileSync(path.join(outside, 'keep.txt'), 'keep'); fs.writeFileSync(path.join(outside, 'sub', 'deep.txt'), 'deep');
+    const tree = path.join(base, 'tree'); fs.mkdirSync(path.join(tree, 'a', 'b'), { recursive: true });
+    fs.writeFileSync(path.join(tree, 'top.txt'), 't'); fs.writeFileSync(path.join(tree, 'a', 'b', 'f.txt'), 'f');
+    fs.writeFileSync(path.join(tree, 'ro.txt'), 'r'); fs.chmodSync(path.join(tree, 'ro.txt'), 0o444);
+    mkLink(outside, path.join(tree, 'node_modules'));
+    mkLink(path.join(outside, 'sub'), path.join(tree, 'a', 'link2'));
+    const n = removeTreeNoFollow(tree);
+    assert.ok(n >= 7, 'entries removed: ' + n);
+    assert.equal(fs.existsSync(tree), false);
+    assert.equal(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'keep', 'the junction target was NOT followed');
+    assert.equal(fs.readFileSync(path.join(outside, 'sub', 'deep.txt'), 'utf8'), 'deep', 'nor the second link target');
+  } finally { rm(base); }
+});
+
+test('t/1904 settleRemoval: gone, still a worktree (has .git: git refused, never touched), cleaned, refused outside .worktrees/, failed (named, what is left stays)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'settle1904-'));
+  try {
+    const mainRoot = path.join(base, 'shared');
+    const wtDir = path.join(mainRoot, '.worktrees');
+    fs.mkdirSync(wtDir, { recursive: true });
+    assert.deepEqual(settleRemoval(path.join(wtDir, 'nope'), { mainRoot }), { state: 'gone' });
+    // a folder that still has its .git entry is a worktree git refused to remove: NOT touched
+    const live = path.join(wtDir, 'live'); fs.mkdirSync(live); fs.writeFileSync(path.join(live, '.git'), 'gitdir: x'); fs.writeFileSync(path.join(live, 'work.txt'), 'wip');
+    assert.deepEqual(settleRemoval(live, { mainRoot }), { state: 'still_a_worktree' });
+    assert.equal(fs.readFileSync(path.join(live, 'work.txt'), 'utf8'), 'wip');
+    // a leftover inside .worktrees/: cleaned
+    const left = path.join(wtDir, 'left'); fs.mkdirSync(path.join(left, 'x'), { recursive: true }); fs.writeFileSync(path.join(left, 'x', 'f'), '1');
+    const c = settleRemoval(left, { mainRoot });
+    assert.equal(c.state, 'cleaned'); assert.ok(c.removedEntries >= 3); assert.equal(fs.existsSync(left), false);
+    // a leftover OUTSIDE .worktrees/: refused and untouched
+    const outside = path.join(base, 'elsewhere', 'left2'); fs.mkdirSync(outside, { recursive: true }); fs.writeFileSync(path.join(outside, 'f'), '1');
+    const o = settleRemoval(outside, { mainRoot });
+    assert.equal(o.state, 'refused'); assert.match(o.why, /outside <shared tree>\/\.worktrees\//); assert.ok(fs.existsSync(path.join(outside, 'f')));
+    // a leftover inside the shared tree but not under a .worktrees folder: refused
+    const inTree = path.join(mainRoot, 'src', 'left3'); fs.mkdirSync(inTree, { recursive: true });
+    assert.equal(settleRemoval(inTree, { mainRoot }).state, 'refused'); assert.ok(fs.existsSync(inTree));
+    // a leftover that cannot be removed: failed, named; the folder is still there
+    const stuck = path.join(wtDir, 'stuck'); fs.mkdirSync(stuck); fs.writeFileSync(path.join(stuck, 'f'), '1');
+    const f = settleRemoval(stuck, { mainRoot, remover: () => { throw new Error('EBUSY: resource busy'); } });
+    assert.equal(f.state, 'failed'); assert.match(f.why, /could not remove the remainder of .*stuck.*EBUSY.*what is left stays/);
+    assert.ok(fs.existsSync(path.join(stuck, 'f')));
+    // a remover that reports success but leaves the folder: failed, not trusted
+    const liar = settleRemoval(stuck, { mainRoot, remover: () => 3 });
+    assert.equal(liar.state, 'failed'); assert.match(liar.why, /still exists after removing 3 entries/);
+    // a link in place of the folder: refused, never entered
+    const target = path.join(base, 'tgt'); fs.mkdirSync(target); fs.writeFileSync(path.join(target, 'k'), 'k');
+    const lk = path.join(wtDir, 'lnk'); mkLink(target, lk);
+    assert.equal(settleRemoval(lk, { mainRoot }).state, 'refused');
+    assert.equal(fs.readFileSync(path.join(target, 'k'), 'utf8'), 'k');
+  } finally { rm(base); }
+});
+
+test('t/1904 whole sweep, live: git removes the worktree but LEAVES a remainder (files, a nested folder and a node_modules junction): the remainder is cleaned, the junction target survives, the item is logged, nothing is left', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const outside = path.join(r.base, 'outside-target'); fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, 'keep.txt'), 'keep');
+    const git = (args) => {
+      const out = r.git(args);
+      if (args[0] === 'worktree' && args[1] === 'remove') {   // git removed it, but left a remainder behind (what Windows does with open handles and junctions)
+        fs.mkdirSync(path.join(a, 'left', 'deep'), { recursive: true }); fs.writeFileSync(path.join(a, 'left', 'deep', 'f.txt'), 'x'); fs.writeFileSync(path.join(a, 'top.txt'), 't');
+        mkLink(outside, path.join(a, 'node_modules'));
+      }
+      return out;
+    };
+    const { res } = await runSweep(r, { remove: true, git });
+    assert.deepEqual(res.removed.map((p) => path.basename(p)), ['idle']);
+    assert.equal(fs.existsSync(a), false, 'nothing is left behind in the shared tree');
+    assert.equal(fs.readFileSync(path.join(outside, 'keep.txt'), 'utf8'), 'keep', 'the junction target was not followed');
+    assert.deepEqual(res.leftovers, []);
+    assert.match(text(res), /cleaned the remainder git left of .*idle.*: \d+ entries removed, links not followed/);
+  } finally { rm(r.base); }
+});
+
+test('t/1904 whole sweep, live: a remainder that cannot be removed FAILS LOUDLY: a LEFTOVER warning, res.leftovers names it, and the folder is not claimed as clean', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const git = (args) => { const out = r.git(args); if (args[0] === 'worktree' && args[1] === 'remove') { fs.mkdirSync(a, { recursive: true }); fs.writeFileSync(path.join(a, 'f.txt'), 'x'); } return out; };
+    const stubborn = { ...fs, rmdirSync: (p, ...rest) => { if (path.resolve(String(p)) === path.resolve(a)) { const e = new Error('EBUSY: resource busy or locked'); e.code = 'EBUSY'; throw e; } return fs.rmdirSync(p, ...rest); } };
+    const { res } = await runSweep(r, { remove: true, git, settleFs: stubborn });
+    assert.equal(res.leftovers.length, 1); assert.equal(res.leftovers[0].state, 'failed'); assert.match(res.leftovers[0].why, /EBUSY/);
+    assert.match(text(res), /WARN LEFTOVER failed: could not remove the remainder of .*idle/);
+    assert.doesNotMatch(text(res), /cleaned the remainder/);
+  } finally { rm(r.base); }
+});
+
+test('t/1904 whole sweep, report-only: directories under .worktrees/ that are NOT in git worktree list are LISTED (a stray folder, a link), listed worktrees are not, files are ignored, and NOTHING is deleted', async () => {
+  const r = makeRepo();
+  try {
+    const keep = addWt(r, 'idle', { days: 0 });   // a real, listed, active worktree
+    const stray = path.join(r.repo, '.worktrees', 'stray'); fs.mkdirSync(path.join(stray, 'sub'), { recursive: true }); fs.writeFileSync(path.join(stray, 'sub', 'f.txt'), 'x');
+    const target = path.join(r.base, 'tgt'); fs.mkdirSync(target); fs.writeFileSync(path.join(target, 'k'), 'k');
+    const lk = path.join(r.repo, '.worktrees', 'linky'); mkLink(target, lk);
+    fs.writeFileSync(path.join(r.repo, '.worktrees', 'a-file.txt'), 'not a folder');
+    const { res } = await runSweep(r, { confirm: null });
+    assert.deepEqual(res.strays.map((s) => path.basename(s.path)), ['linky', 'stray']);
+    assert.equal(res.strays.find((s) => path.basename(s.path) === 'linky').isLink, true);
+    assert.match(text(res), /WARN STRAY directory under \.worktrees\/ that is not in git worktree list: .*stray; not deleted by this tool/);
+    assert.match(text(res), /WARN STRAY .*linky \(a link\)/);
+    assert.doesNotMatch(text(res), /STRAY .*idle/);
+    assert.ok(fs.existsSync(path.join(stray, 'sub', 'f.txt')) && fs.existsSync(keep) && fs.existsSync(path.join(target, 'k')) && fs.existsSync(path.join(r.repo, '.worktrees', 'a-file.txt')), 'nothing was deleted');
+    // a LIVE run does not delete strays either (only the remainder of a worktree it just removed)
+    const live = await runSweep(r, { remove: true });
+    assert.ok(fs.existsSync(path.join(stray, 'sub', 'f.txt')), 'a stray folder is never deleted by this tool');
+    assert.equal(live.res.strays.length, 2);
+  } finally { rm(r.base); }
+});
+
+test('t/1904 strayWorktreeDirs: no .worktrees folder is an empty list; the comparison ignores slash style and case', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'stray1904-'));
+  try {
+    assert.deepEqual(strayWorktreeDirs(base, []), []);
+    fs.mkdirSync(path.join(base, '.worktrees', 'Listed'), { recursive: true }); fs.mkdirSync(path.join(base, '.worktrees', 'other'));
+    const listedAsGitPrintsIt = path.join(base, '.worktrees', 'listed').replace(/\\/g, '/');
+    const names = strayWorktreeDirs(base, [listedAsGitPrintsIt]).map((s) => path.basename(s.path));
+    assert.deepEqual(names, process.platform === 'win32' ? ['other'] : ['Listed', 'other']);
+  } finally { rm(base); }
 });
