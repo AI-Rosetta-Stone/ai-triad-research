@@ -12,7 +12,7 @@ vi.mock('@bridge', () => ({ api: { clipboardWriteText: mockClipboard, openExtern
 vi.mock('../../hooks/useDebateStore', () => ({ useDebateStore: (selector: (s: typeof store) => unknown) => selector(store) }));
 vi.mock('../debate/DebateSourceViewer', () => ({ DebateSourceViewer: (p: { content: string; sourceType: string; sourceRef: string }) => <i data-testid="viewer">{`${p.sourceType}|${p.sourceRef}|${p.content}`}</i> }));
 
-import { DebateSetupDialog } from './DebateSetupDialog';
+import { DebateSetupDialog, setupNamingFor } from './DebateSetupDialog';
 
 const base = {
   id: 'dbt-1234', phase: 'closed', created_at: '2026-12-01T19:36:00.000Z', audience: 'general_public',
@@ -203,5 +203,36 @@ describe('DebateSetupDialog characterization (t/1875)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     fireEvent.click(container.querySelector('.dialog-overlay') as HTMLElement);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('a community debate shows Shared by and Shared on (date and 2-digit time) from its metadata', () => {
+    store.communityReadOnly = true;
+    const at = '2026-12-01T19:36:00.000Z';
+    const d = new Date(at);
+    const expected = d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+    view({ community_metadata: { submitted_by_display: 'Pat Q', submitted_at: at } });
+    const row = (label: string) => screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent;
+    expect(row('Shared by')).toBe('Pat Q');
+    expect(row('Shared on')).toBe(expected);
+    expect(row('Access')).toBe('Read-only');
+  });
+
+  it('an unparseable submitted_at shows no Shared on row', () => {
+    view({ community_metadata: { submitted_by_display: 'Pat Q', submitted_at: 'not a date' } });
+    expect(screen.queryByText('Shared on', { selector: 'dt' })).toBeNull();
+    expect(screen.getByText('Shared by', { selector: 'dt' })).toBeTruthy();
+  });
+
+  it('setupNamingFor: Setup for an owner in the advanced view; Details when read-only or not advanced', () => {
+    expect(setupNamingFor(false)).toEqual({ label: 'Setup', title: 'Debate Setup' });
+    expect(setupNamingFor(false, true)).toEqual({ label: 'Setup', title: 'Debate Setup' });
+    expect(setupNamingFor(true, true)).toEqual({ label: 'Details', title: 'Debate Details' });
+    expect(setupNamingFor(false, false)).toEqual({ label: 'Details', title: 'Debate Details' });
+    expect(setupNamingFor(true, false)).toEqual({ label: 'Details', title: 'Debate Details' });
+  });
+
+  it('an empty debate_model reads Not recorded', () => {
+    view({ debate_model: '' });
+    expect(screen.getByText('AI model', { selector: 'dt' }).nextElementSibling?.textContent).toBe('Not recorded');
   });
 });
