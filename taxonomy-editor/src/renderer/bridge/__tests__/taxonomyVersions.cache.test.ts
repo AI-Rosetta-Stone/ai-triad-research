@@ -179,6 +179,23 @@ describe('the shared object is frozen outside production (Quality, p/418#20)', (
     edit.nodes.push('fine');
   });
 
+  it('in a production build (PROD true) the default is NOT to freeze; the option can still turn it on', async () => {
+    vi.stubEnv('PROD', true);
+    try {
+      const f = fake();
+      expect(Object.isFrozen(await createTaxonomyVersions(f.fetchFn).load('safetyist'))).toBe(false);
+      expect(Object.isFrozen(await createTaxonomyVersions(fake().fetchFn, { freeze: true }).load('safetyist'))).toBe(true);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('outside production (PROD false) the default IS to freeze; the option can still turn it off', async () => {
+    vi.stubEnv('PROD', false);
+    try {
+      expect(Object.isFrozen(await createTaxonomyVersions(fake().fetchFn).load('safetyist'))).toBe(true);
+      expect(Object.isFrozen(await createTaxonomyVersions(fake().fetchFn, { freeze: false }).load('safetyist'))).toBe(false);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it('freeze: false leaves the object alone (the production default)', async () => {
     const f = fake(); const v = createTaxonomyVersions(f.fetchFn, { freeze: false });
     expect(Object.isFrozen(await v.load('safetyist'))).toBe(false);
