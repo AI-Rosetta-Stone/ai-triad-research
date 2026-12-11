@@ -603,7 +603,7 @@ export function cliOptions(args, env = process.env) {
   return o;
 }
 
-export async function main(args, { currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
+export async function main(args, { sweepFn = sweep, currency = checkRunningCopy, makeGit = gitDefault, notifyFn = sendChat, log = console.log, errLog = console.error, now = Date.now() } = {}) {
   const o = cliOptions(args);
   if (o.error) { errLog(`${TAG} ${o.error}\nusage: node ${SELF} [--remove] [--prune-branches --confirm <sha256>] [--notify] [--idle-days N]`); return 1; }
   const cur = currency({ entries: [SELF] });
@@ -621,7 +621,7 @@ export async function main(args, { currency = checkRunningCopy, makeGit = gitDef
   }
   const mainRoot = path.resolve(commonDir, '..');
   const sf = stateFile(commonDir);
-  const res = await sweep({
+  const res = await sweepFn({
     confirm: o.confirm, remove: o.remove, pruneBranches: o.pruneBranches, mergedAtTip: mergedAtTipFn(git), notify: o.notify ? notifyFn : null, idleDays: o.idleDays, git, mainRoot, commonDir, nowMs: now, log,
     ownerOf: (wt) => { const n = adminName(wt.path); return n ? readOwner(mainRoot, n) : ''; },
     readState: () => (fs.existsSync(sf) ? JSON.parse(fs.readFileSync(sf, 'utf8')) : {}),

@@ -1258,3 +1258,52 @@ test('t/1904 strayWorktreeDirs: no .worktrees folder is an empty list; the compa
     assert.deepEqual(names, process.platform === 'win32' ? ['other'] : ['Listed', 'other']);
   } finally { rm(base); }
 });
+
+test('t/1904 isUnderWorktreesDir: a folder NAMED .worktrees inside a .worktrees folder is not a worktree folder', () => {
+  const root = path.join(os.tmpdir(), 'shared-y');
+  assert.equal(isUnderWorktreesDir(path.join(root, '.worktrees', '.worktrees'), root), false);
+});
+
+test('t/1904 removeTreeNoFollow with a fake fs: a link whose unlink is refused (a directory junction) is removed with rmdir, never entered; a read-only file gets ONE chmod then the unlink', () => {
+  const calls = [];
+  const linkStat = { isSymbolicLink: () => true, isDirectory: () => false };
+  const fsx = {
+    lstatSync: () => linkStat,
+    unlinkSync: (p) => { calls.push('unlink ' + p); const e = new Error('EPERM'); e.code = 'EPERM'; throw e; },
+    rmdirSync: (p) => { calls.push('rmdir ' + p); },
+    readdirSync: () => { calls.push('READDIR (must not happen)'); return []; },
+  };
+  assert.equal(removeTreeNoFollow('X:/link', fsx), 1);
+  assert.deepEqual(calls, ['unlink X:/link', 'rmdir X:/link']);
+  const log = [];
+  let first = true;
+  const fileFs = {
+    lstatSync: () => ({ isSymbolicLink: () => false, isDirectory: () => false }),
+    unlinkSync: (p) => { log.push('unlink'); if (first) { first = false; const e = new Error('EPERM'); e.code = 'EPERM'; throw e; } },
+    chmodSync: (p, m) => { log.push('chmod ' + m.toString(8)); },
+  };
+  assert.equal(removeTreeNoFollow('X:/ro.txt', fileFs), 1);
+  assert.deepEqual(log, ['unlink', 'chmod 666', 'unlink']);
+});
+
+test('t/1904 settleRemoval: a folder that cannot even be looked at (not ENOENT) is a FAILURE, never reported as gone', () => {
+  const fsx = { lstatSync: () => { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } };
+  const r = settleRemoval('X:/shared/.worktrees/a', { mainRoot: 'X:/shared', fsx });
+  assert.equal(r.state, 'failed'); assert.match(r.why, /cannot look at .*EACCES/);
+});
+
+test('t/1904 main exits 1 when the sweep reports a LEFTOVER (a remainder that could not be removed or is outside .worktrees/), and says which; no leftovers exits 0', async () => {
+  const res = (leftovers) => ({ lines: ['x'], removed: [], wouldRemove: [], reports: [], over: [], mainHolders: [], pruned: [], wouldPrune: [], warns: 0, refused: null, leftovers, strays: [] });
+  const run = async (leftovers) => {
+    const T = fs.mkdtempSync(path.join(os.tmpdir(), 't1904-main-')); const out = []; const err = [];
+    try {
+      fs.mkdirSync(path.join(T, '.git'));
+      const makeGit = () => (args) => (args[0] === 'rev-parse' ? path.join(T, '.git') : '');
+      const code = await main([], { currency: () => ({ ok: true, mainSha: 'abc1234', paths: [] }), makeGit, sweepFn: async () => res(leftovers), log: (l) => out.push(l), errLog: (l) => err.push(l) });
+      return { code, err: err.join('\n') };
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  };
+  const bad = await run([{ path: 'C:/x/.worktrees/stuck', state: 'failed', why: 'EBUSY' }]);
+  assert.equal(bad.code, 1); assert.match(bad.err, /1 LEFTOVER folder\(s\) could not be removed or are outside \.worktrees\/: C:\/x\/\.worktrees\/stuck/);
+  assert.equal((await run([])).code, 0);
+});
