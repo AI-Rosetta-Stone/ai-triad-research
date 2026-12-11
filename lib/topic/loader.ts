@@ -50,6 +50,8 @@ export interface TopicLoader {
 interface RefState {
   good?: { ctx: TopicContext; token: string; at: number };
   fallbackCtx?: TopicContext;
+  /** The cold-start error, served again until the next check so a bad manifest is not re-read on every request. */
+  coldError?: ActionableError;
   nextCheckAt: number;
   inflight?: Promise<TopicContext>;
   lastWarnAt: number;
@@ -108,6 +110,7 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
     const t = now();
     s.nextCheckAt = t + ttl;
     if (out.kind === 'ok') {
+      s.coldError = undefined;
       s.good = { ctx: s.good && s.good.token === out.token ? s.good.ctx : out.ctx, token: out.token, at: t };
       s.fallbackCtx = undefined;
       return s.good.ctx;
@@ -124,7 +127,8 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
       s.fallbackCtx ??= createTopicContext(opts.fallback, { packRoot: opts.packRoot });
       return s.fallbackCtx;
     }
-    throw unavailable(ref, `the topic manifest cannot be used: ${what}${out.kind === 'invalid' ? ` [${out.code}]` : ''}`);
+    s.coldError = unavailable(ref, `the topic manifest cannot be used: ${what}${out.kind === 'invalid' ? ` [${out.code}]` : ''}`);
+    throw s.coldError;
   }
 
   return {
@@ -144,6 +148,7 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
       if (now() < s.nextCheckAt) {
         if (s.good) return s.good.ctx;
         if (s.fallbackCtx) return s.fallbackCtx;
+        if (s.coldError) throw s.coldError;
       }
       const p = refresh(ref, s).finally(() => { s.inflight = undefined; });
       s.inflight = p;

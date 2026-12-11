@@ -203,7 +203,7 @@ describe('createTopicLoader', () => {
   const bad = JSON.stringify({ ...aiManifest, packFormat: 2 });
   const invalid = JSON.stringify({ ...aiManifest, license: undefined });
 
-  function fixture(initial: string | null | Error) {
+  function fixture(initial: string | null | Error, ttlMs?: number) {
     const state = { value: initial as string | null | Error, reads: 0, refs: [] as (string | undefined)[], gate: undefined as Promise<void> | undefined };
     const reader: TopicReader = {
       async readText(_p, o) {
@@ -215,7 +215,7 @@ describe('createTopicLoader', () => {
     };
     const warns: [string, string][] = [];
     let clock = 1_000_000;
-    const loader = createTopicLoader(reader, { packRoot: '/p', fallback: BUILTIN_AI_MANIFEST as TopicManifest, warn: (l, m) => warns.push([l, m]), now: () => clock });
+    const loader = createTopicLoader(reader, { packRoot: '/p', fallback: BUILTIN_AI_MANIFEST as TopicManifest, warn: (l, m) => warns.push([l, m]), now: () => clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
     return { state, warns, loader, tick: (ms: number) => { clock += ms; } };
   }
 
@@ -266,6 +266,17 @@ describe('createTopicLoader', () => {
     }
   });
 
+  it('a cold-start error is not re-read on every request, only after the ttl', async () => {
+    const f = fixture(invalid);
+    await expect(f.loader.load()).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
+    await expect(f.loader.load()).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
+    expect(f.state.reads).toBe(1);
+    f.state.value = GOOD;
+    f.tick(60_001);
+    expect((await f.loader.load()).id).toBe('ai-policy');
+    expect(f.state.reads).toBe(2);
+  });
+
   it('cold start without a fallback: absent and unreachable both throw', async () => {
     for (const v of [null, new Error('down')]) {
       const loader = createTopicLoader({ readText: async () => { if (v instanceof Error) throw v; return v; } }, { packRoot: '/p', warn: () => undefined });
@@ -308,6 +319,17 @@ describe('createTopicLoader', () => {
     g.tick(5_000); await g.loader.load(); // still inside the ttl: served from cache, no read, no failure
     expect(g.warns).toHaveLength(1);
     expect(g.loader.stats().main.failures).toBe(1);
+  });
+
+  it('failures that follow each other inside one minute produce one warn', async () => {
+    const f = fixture(GOOD, 1_000);
+    await f.loader.load();
+    f.state.value = new Error('down');
+    for (let i = 0; i < 3; i++) { f.tick(1_100); await f.loader.load(); }
+    expect(f.loader.stats().main.failures).toBe(3);
+    expect(f.warns).toHaveLength(1);
+    f.tick(60_000); await f.loader.load();
+    expect(f.warns).toHaveLength(2);
   });
 
   it('a ref other than main needs authorEdit and is kept apart from main', async () => {
