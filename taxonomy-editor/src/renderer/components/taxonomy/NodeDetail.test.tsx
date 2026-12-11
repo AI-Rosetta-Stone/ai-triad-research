@@ -889,6 +889,29 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     expect(screen.queryByText(/Fixed by hand/)).toBeNull();
   });
 
+  // t/1898 (Quality p/57#806): a description still being generated (plain_description null) is natively disabled with no reason line;
+  // a hand-fixed one is aria-disabled only (stays focusable), even when its plain text is null.
+  it('Regenerate is natively disabled with no reason line while the plain description is being generated', () => {
+    render(
+      <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: null } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+    );
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
+    expect(button).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/Fixed by hand/)).toBeNull();
+  });
+
+  it('a hand-fixed node whose plain text is null is aria-disabled with the reason, not natively disabled', () => {
+    render(
+      <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: null, plain_description_provenance: 'human-edited' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+    );
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/Fixed by hand/)).toBeInTheDocument();
+  });
+
   it('hides Edit, Regenerate and the Delete action when the reader cannot write', () => {
     writeState.canWrite = false;
     renderNode();

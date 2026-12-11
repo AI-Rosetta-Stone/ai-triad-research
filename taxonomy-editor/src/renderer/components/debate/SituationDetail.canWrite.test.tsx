@@ -68,6 +68,25 @@ describe('SituationDetail editing controls for a reader who cannot write (t/1172
     expect(triggerSituationNodeRegeneration).not.toHaveBeenCalled();
   });
 
+  // t/1898 (Quality p/57#806): generating (plain_description null) is natively disabled with no reason line; a hand-fixed node with a
+  // null plain text is aria-disabled only.
+  it('Regenerate is natively disabled with no reason line while the plain description is being generated', () => {
+    render(<SituationDetail node={{ ...node, plain_description: null } as never} />);
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
+    expect(button).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/Fixed by hand/)).toBeNull();
+  });
+
+  it('a hand-fixed node whose plain text is null is aria-disabled with the reason, not natively disabled', () => {
+    render(<SituationDetail node={{ ...node, plain_description: null, plain_description_provenance: 'human-edited' } as never} />);
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/Fixed by hand/)).toBeInTheDocument();
+  });
+
   it('hides Regenerate when the reader cannot write', () => {
     writeState.canWrite = false;
     render(<SituationDetail node={node} />);
