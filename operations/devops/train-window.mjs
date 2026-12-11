@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1139, t/1149 (TL): the pre-close window for area trains, shared by the T1 and T0 enqueue sweeps.
+// t/2057: NOT for a train whose merge-approval check run is success at its head: that one may enqueue at any time (approvedAtHeadFromContexts).
 // An area train (train/<area>-YYYYMMDD[x], not train/security) collects tickets all window and is enqueued by a sweep only in the 60 minutes
 // before each close: 00:00-01:00 and 12:00-13:00 America/New_York, computed with the zone's own rules (closeWindow), so a DST change moves
 // nothing by hand. Not affected: feat/, incident/, train/security, docs/weekly, `no-auto-enqueue` (its own skip) and a person or agent
@@ -22,9 +23,23 @@ export const clock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: CLOSE_
  * PURE. The skip reason for an area-train PR outside the pre-close window, or null (in the window, or not an area train). Within
  * MISSED_WINDOW_GRACE_MS after a close the reason starts with `WARN:` and says the window just closed, so a late sweep is visible.
  */
+/**
+ * PURE (t/2057). True when the PR's merge-approval check run at its head is COMPLETED/SUCCESS in the sweep's GraphQL contexts (the contexts are read from the head commit's rollup). The NEWEST run of that
+ * name decides (startedAt). Name-only on purpose: the sweep only uses it to LIFT the pre-close window; enqueuePR then re-reads the run with the App id and the pinned head (landing-vehicle.mjs
+ * mergeApprovalSuccessAtHead) before anything is enqueued, and the sweep has already required an approval at the head (approvalFromApiVerdict), so a forged same-named run gains nothing.
+ */
+export function approvedAtHeadFromContexts(contexts) {
+  const runs = (contexts ?? []).filter((c) => c && c.name === 'merge-approval');
+  if (!runs.length) return false;
+  const newest = runs.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
+  return newest.status === 'COMPLETED' && newest.conclusion === 'SUCCESS';
+}
+
 export function trainWindowSkipReason(pr, nowMs) {
   const area = trainArea(pr.headRefName);
   if (!area || area === 'security') return null;
+  // t/2057 (TL p/9#1692): a train with ALL its required approvals at the head (its merge-approval check is success) may be enqueued at any time; the pre-close window only holds back an unapproved one.
+  if (approvedAtHeadFromContexts(pr.contexts)) return null;
   const w = closeWindow(nowMs);
   const opens = w.endMs - TRAIN_WINDOW_MS;
   if (nowMs >= opens) return null;
