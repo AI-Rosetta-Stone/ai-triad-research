@@ -10,7 +10,7 @@ function Invoke-TaxonomyProposal {
         coverage imbalances) to an AI model which returns structured NEW/SPLIT/MERGE/RELABEL
         proposals in JSON format.
 
-        Proposals are written to taxonomy/proposals/proposal-{timestamp}.json.
+        Proposals are written to <data root>/taxonomy/proposals/proposal-{timestamp}.json.
     .PARAMETER Model
         AI model to use. Defaults to env default or 'gemini-3.5-flash-lite'.
     .PARAMETER ApiKey
@@ -22,7 +22,7 @@ function Invoke-TaxonomyProposal {
     .PARAMETER DryRun
         Build and display the prompt preview, but do NOT call the API or write files.
     .PARAMETER OutputFile
-        Path for the proposal JSON. Defaults to taxonomy/proposals/proposal-{timestamp}.json.
+        Path for the proposal JSON. Defaults to <data root>/taxonomy/proposals/proposal-{timestamp}.json (t/1978; a path inside the code repo gets a WARN).
     .PARAMETER HealthData
         Pre-computed health data hashtable from Get-TaxonomyHealth -PassThru.
         If omitted, health data is computed fresh.
