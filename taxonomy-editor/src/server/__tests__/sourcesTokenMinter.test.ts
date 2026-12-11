@@ -19,7 +19,7 @@ vi.mock('../logger.js', () => {
 });
 
 import {
-  createInstallationTokenMinter, getSourcesTokenMinter, getCredentials, getTokenExpiryMs,
+  createInstallationTokenMinter, getSourcesTokenMinter, getSourcesRepoSlug, DEFAULT_SOURCES_REPO, getCredentials, getTokenExpiryMs,
   __resetAppMintersForTest, MINT_WARN_INTERVAL_MS,
 } from '../security/githubAppAuth.js';
 
@@ -32,7 +32,7 @@ const okBody = (over: Record<string, unknown> = {}, expiresInMs = 3_600_000, now
   token: SECRET_TOKEN,
   expires_at: new Date(nowMs + expiresInMs).toISOString(),
   permissions: { contents: 'read', metadata: 'read' },
-  repositories: [{ name: 'ai-triad-sources' }],
+  repositories: [{ name: 'ai-triad-sources', full_name: 'AI-Rosetta-Stone/ai-triad-sources' }],
   ...over,
 });
 const resp = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -46,7 +46,7 @@ afterEach(() => { for (const k of ENV_KEYS) { if (saved[k] === undefined) delete
 function sourcesCfg(fetchImpl: typeof fetch, extra: Partial<Parameters<typeof createInstallationTokenMinter>[0]> = {}) {
   return createInstallationTokenMinter({
     appId: APP_ID, installationId: INST_ID, loadPrivateKey: async () => PEM,
-    repositories: ['ai-triad-sources'], permissions: { contents: 'read' }, fetchImpl, label: 'sources-app', ...extra,
+    repositories: ['ai-triad-sources'], owner: 'AI-Rosetta-Stone', permissions: { contents: 'read' }, fetchImpl, label: 'sources-app', ...extra,
   });
 }
 
@@ -144,6 +144,8 @@ describe('createInstallationTokenMinter: the sources App shape', () => {
     ['a permission map that is missing', { permissions: undefined }],
     ['another repository', { repositories: [{ name: 'ai-triad-sources' }, { name: 'ai-triad-data' }] }],
     ['only another repository', { repositories: [{ name: 'ai-triad-data' }] }],
+    ['a same-named repository under another owner', { repositories: [{ name: 'ai-triad-sources', full_name: 'someone-else/ai-triad-sources' }] }],
+    ['a repository with no full_name when an owner is configured', { repositories: [{ name: 'ai-triad-sources' }] }],
     ['no repository list (an all-repositories token)', { repositories: undefined }],
   ])('refuses a minted token that carries %s, and does not cache it', async (_label, over) => {
     const f = vi.fn(async () => resp(201, okBody(over)));
@@ -175,14 +177,38 @@ describe('getSourcesTokenMinter: configuration', () => {
 
   it('is null when unconfigured, and for each missing or malformed piece', () => {
     expect(getSourcesTokenMinter()).toBeNull();
-    for (const k of ['SOURCES_APP_ID', 'SOURCES_APP_INSTALLATION_ID', 'SOURCES_APP_PRIVATE_KEY', 'SOURCES_REPO']) {
+    for (const k of ['SOURCES_APP_ID', 'SOURCES_APP_INSTALLATION_ID', 'SOURCES_APP_PRIVATE_KEY']) {
       configure(); delete process.env[k]; __resetAppMintersForTest();
       expect(getSourcesTokenMinter(), k).toBeNull();
     }
-    configure(); process.env.SOURCES_REPO = 'no-slash'; __resetAppMintersForTest();
-    expect(getSourcesTokenMinter()).toBeNull();
-    configure(); process.env.SOURCES_REPO = 'a/b/../c'; __resetAppMintersForTest();
-    expect(getSourcesTokenMinter()).toBeNull();
+  });
+
+  it('SOURCES_REPO: unset or blank gives the default; a valid override wins; a malformed value is NOT the default, makes the minter null, and WARNs once', () => {
+    configure();
+    delete process.env.SOURCES_REPO;
+    expect(getSourcesRepoSlug()).toBe(DEFAULT_SOURCES_REPO);
+    expect(getSourcesTokenMinter()).not.toBeNull();            // env needs only app id, installation id and a key
+    process.env.SOURCES_REPO = '   ';
+    expect(getSourcesRepoSlug()).toBe(DEFAULT_SOURCES_REPO);
+    process.env.SOURCES_REPO = 'other-org/other-sources';
+    expect(getSourcesRepoSlug()).toBe('other-org/other-sources');
+    warnLines.length = 0;
+    for (const bad of ['no-slash', 'a/b/c', 'a/b/../c', '../x', 'a/..', 'a b/c']) {
+      process.env.SOURCES_REPO = bad; __resetAppMintersForTest();
+      expect(getSourcesRepoSlug(), bad).toBeNull();
+      expect(getSourcesTokenMinter(), bad).toBeNull();
+    }
+    process.env.SOURCES_REPO = 'no-slash'; __resetAppMintersForTest(); warnLines.length = 0;
+    getSourcesTokenMinter(); getSourcesTokenMinter(); getSourcesRepoSlug();
+    expect(warnLines.filter((l) => String(l[1]).includes('SOURCES_REPO'))).toHaveLength(1);
+  });
+
+  it('the repository name and owner sent to the mint come from the default when SOURCES_REPO is unset', async () => {
+    configure(); delete process.env.SOURCES_REPO;
+    const f = vi.fn(async () => resp(201, okBody()));
+    vi.stubGlobal('fetch', f);
+    expect(await getSourcesTokenMinter()!.getToken()).toBe(SECRET_TOKEN);
+    expect(JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string).repositories).toEqual(['ai-triad-sources']);
   });
 
   it('a secret NAME without a vault URL is not a key source', () => {

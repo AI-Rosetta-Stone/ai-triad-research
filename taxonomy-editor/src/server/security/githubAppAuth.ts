@@ -148,6 +148,8 @@ export interface InstallationTokenMinterConfig {
   loadPrivateKey: () => Promise<string | null>;
   /** Repository NAMES (no owner) the token is narrowed to. Absent: the installation's full set (the data App). */
   repositories?: string[];
+  /** The owner those repositories must belong to: a minted token listing a repository under another owner is refused. */
+  owner?: string;
   /** Permissions the token is narrowed to. Only 'read' is admitted by the type, so a write grant cannot be requested. */
   permissions?: Record<string, 'read'>;
   now?: () => number;
@@ -180,13 +182,15 @@ function permissionsMatch(asked: Record<string, 'read'> | undefined, granted: un
 }
 
 /** A repository-narrowed token must list at least one repository, and only ones we asked for. */
-function repositoriesMatch(asked: string[] | undefined, granted: unknown): boolean {
+function repositoriesMatch(asked: string[] | undefined, granted: unknown, owner?: string): boolean {
   if (!asked) return true;
   if (!Array.isArray(granted) || granted.length === 0) return false;
   const wanted = new Set(asked.map((r) => r.toLowerCase()));
   return granted.every((r) => {
-    const name = r && typeof r === 'object' ? (r as { name?: unknown }).name : undefined;
-    return typeof name === 'string' && wanted.has(name.toLowerCase());
+    const o = r && typeof r === 'object' ? (r as { name?: unknown; full_name?: unknown }) : {};
+    if (typeof o.name !== 'string' || !wanted.has(o.name.toLowerCase())) return false;
+    // An owner was configured: the installation's repository must live under THAT owner (a same-named repo elsewhere is refused).
+    return owner === undefined || (typeof o.full_name === 'string' && o.full_name.toLowerCase() === `${owner}/${o.name}`.toLowerCase());
   });
 }
 
@@ -218,7 +222,7 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
 
   /** Does the minted token carry exactly what was asked for (nothing wider)? */
   function grantMatches(data: { permissions?: unknown; repositories?: unknown }): boolean {
-    return permissionsMatch(cfg.permissions, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories);
+    return permissionsMatch(cfg.permissions, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories, cfg.owner);
   }
 
   async function mint(): Promise<string | null> {
@@ -334,6 +338,25 @@ async function getInstallationToken(): Promise<string | null> {
 // path (getCredentials / githubFetch) and no write method: the only thing it can produce is a read token for one repository.
 
 const SOURCES_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** The sources repository is fixed, not per environment (DeployAzure #6788 sets no SOURCES_REPO), so it is a code default. */
+export const DEFAULT_SOURCES_REPO = 'AI-Rosetta-Stone/ai-triad-sources';
+let warnedMalformedRepo: string | null = null;
+
+/**
+ * The sources repository as owner/name: SOURCES_REPO when it is set and well-formed; DEFAULT_SOURCES_REPO only when it is
+ * unset or blank; null when it is set but malformed (NOT a silent fall back to the default: a typo must not quietly point
+ * the reader at another repository, so the caller treats null as "sources not configured"). One WARN per bad value.
+ */
+export function getSourcesRepoSlug(): string | null {
+  const raw = (process.env.SOURCES_REPO ?? '').trim();
+  if (!raw) return DEFAULT_SOURCES_REPO;
+  if (SOURCES_REPO_RE.test(raw) && !raw.split('/').some((p) => p === '.' || p === '..')) return raw;
+  if (warnedMalformedRepo !== raw) {
+    warnedMalformedRepo = raw;
+    log.auth.warn({ app: 'sources-app' }, 'SOURCES_REPO is set but is not of the form owner/name; the sources App is treated as NOT configured (no fallback to the default repository)');
+  }
+  return null;
+}
 export const SOURCES_MINT_TIMEOUT_MS = 10_000;
 
 const loadSourcesAppPrivateKey = makePrivateKeyLoader('SOURCES_APP_PRIVATE_KEY', 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME');
@@ -341,22 +364,27 @@ const loadSourcesAppPrivateKey = makePrivateKeyLoader('SOURCES_APP_PRIVATE_KEY',
 let sourcesMinter: InstallationTokenMinter | null = null;
 
 /**
- * The read-only sources App's minter, or null when it is unconfigured (SOURCES_APP_ID, SOURCES_APP_INSTALLATION_ID and a
- * SOURCES_REPO of the form owner/repo are all required, plus a key: SOURCES_APP_PRIVATE_KEY inline for tests and local use,
- * or SOURCES_APP_PRIVATE_KEY_SECRET_NAME with AZURE_KEYVAULT_URL). Memoised per process once configured.
+ * The read-only sources App's minter, or null when it is unconfigured (SOURCES_APP_ID and SOURCES_APP_INSTALLATION_ID are
+ * required; SOURCES_REPO is optional and defaults to DEFAULT_SOURCES_REPO, but a malformed one makes this null; plus a key: SOURCES_APP_PRIVATE_KEY inline for tests and local use,
+ * or SOURCES_APP_PRIVATE_KEY_SECRET_NAME with AZURE_KEYVAULT_URL).
+ *
+ * Memoised on the FIRST SUCCESSFUL configuration and never re-reads the environment: a changed SOURCES_* value, a Key Vault
+ * rotation or a new key takes effect only on a container restart (the key is also cached once loaded). While unconfigured it
+ * keeps returning null and re-checks the environment on each call.
  */
 export function getSourcesTokenMinter(): InstallationTokenMinter | null {
   if (sourcesMinter) return sourcesMinter;
   const appId = (process.env.SOURCES_APP_ID ?? '').trim();
   const installationId = (process.env.SOURCES_APP_INSTALLATION_ID ?? '').trim();
-  const repo = (process.env.SOURCES_REPO ?? '').trim();
-  if (!appId || !installationId || !SOURCES_REPO_RE.test(repo)) return null;
+  const repo = getSourcesRepoSlug();
+  if (!appId || !installationId || repo === null) return null;
   const hasKeySource = Boolean((process.env.SOURCES_APP_PRIVATE_KEY ?? '').trim())
     || Boolean((process.env.AZURE_KEYVAULT_URL ?? '').trim() && (process.env.SOURCES_APP_PRIVATE_KEY_SECRET_NAME ?? '').trim());
   if (!hasKeySource) return null;
   sourcesMinter = createInstallationTokenMinter({
     appId, installationId, loadPrivateKey: loadSourcesAppPrivateKey,
     repositories: [repo.split('/')[1]],
+    owner: repo.split('/')[0],   // the installation's repository must belong to this owner (checked on the minted token)
     permissions: { contents: 'read' },
     timeoutMs: SOURCES_MINT_TIMEOUT_MS,
     label: 'sources-app',
@@ -368,6 +396,7 @@ export function getSourcesTokenMinter(): InstallationTokenMinter | null {
 export function __resetAppMintersForTest(): void {
   sourcesMinter = null;
   dataApp = null;
+  warnedMalformedRepo = null;
 }
 
 // ── Runtime credential store (set via /api/sync/credentials) ──
