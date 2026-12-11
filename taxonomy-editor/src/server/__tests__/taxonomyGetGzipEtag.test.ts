@@ -190,6 +190,34 @@ describe('t/2023: If-None-Match answers 304 with no body', () => {
   });
 });
 
+describe('t/2023: the validator is the hash of the bytes served to THIS caller (main body vs an overlay body)', () => {
+  // A session user's backend read returns their overlay file and its own version; main's reader returns main's. Two callers, one URL.
+  const OVERLAY = seed(bigNodes(60, 'overlay'));
+  async function asCaller(overlay: boolean, headers: Record<string, string>) {
+    const real = mem.readFileWithVersion.bind(mem);
+    mem.readFileWithVersion = async (p: string) => {
+      if (overlay && p.replace(/\\/g, '/') === filePath) return { content: OVERLAY, version: crypto.createHash('sha1').update(OVERLAY).digest('hex') };
+      return real(p);
+    };
+    try { return await get(headers); } finally { mem.readFileWithVersion = real; }
+  }
+  it("main's tag does not give an overlay caller a 304 (they get their own body and tag), and each caller's own tag gives that caller a 304", async () => {
+    const main = await asCaller(false, {});
+    const overlay = await asCaller(true, { 'if-none-match': main.headers['etag'] });
+    expect(overlay.status).toBe(200);
+    expect(overlay.headers['etag']).not.toBe(main.headers['etag']);
+    expect(JSON.parse(overlay.bytes.toString()).nodes[0].label).toBe('overlay node 0');
+    expect((await asCaller(true, { 'if-none-match': overlay.headers['etag'] })).status).toBe(304);
+    expect((await asCaller(false, { 'if-none-match': main.headers['etag'] })).status).toBe(304);
+    expect((await asCaller(false, { 'if-none-match': overlay.headers['etag'] })).status).toBe(200); // the overlay's tag does not validate main's body
+  });
+  it("the gzip an overlay caller gets is their own body, not main's cached gzip", async () => {
+    await asCaller(false, { 'accept-encoding': 'gzip' });
+    const z = await asCaller(true, { 'accept-encoding': 'gzip' });
+    expect(JSON.parse(zlib.gunzipSync(z.bytes).toString()).nodes[0].label).toBe('overlay node 0');
+  });
+});
+
 describe('t/2023: the ETag a save echoes back still works', () => {
   it('a PUT whose If-Match is the WEAK tag of the gzip answer is accepted (same version)', async () => {
     const z = await get({ 'accept-encoding': 'gzip' });
