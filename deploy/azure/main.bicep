@@ -142,8 +142,8 @@ param anonGetAllowlistEnforceStaging string = '1'
   '0'
   '1'
 ])
-@description('ANON_GET_ALLOWLIST_ENFORCE for PROD (t/590). 0 is report-only (today, and the rollback); 1 enforces. Flip only on the PI go on the exact SHA.')
-param anonGetAllowlistEnforce string = '0'
+@description('ANON_GET_ALLOWLIST_ENFORCE for PROD (t/590). 1 enforces (the flip, shipped on the PI go on the exact SHA); 0 is report-only (the rollback).')
+param anonGetAllowlistEnforce string = '1'
 
 // ── Staging blob-container isolation (t/4738 incident) ──
 // PERMANENT (unlike freePoolDailyCallsCapStaging above, this is the intended isolation, not an

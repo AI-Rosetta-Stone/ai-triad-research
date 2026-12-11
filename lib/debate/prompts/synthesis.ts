@@ -10,6 +10,16 @@ import { getReadingLevel } from './shared-helpers.js';
 import { truncationNotice } from './shared-instructions.js';
 
 /**
+ * t/1895: every text field of the evaluation is shown to readers, in the tiles, the rows, the Brief export and community debates. A model that was
+ * handed an empty disagreement list once wrote "C9 attacks C3. The disagreement list was empty, so this entry comes from the argument map." into
+ * every dispute. The code cleans such text again (synthesisReaderText.ts), so this rule keeps the prose good and the WARN rare.
+ */
+export const READER_TEXT_RULES = `=== READER TEXT (every text field below is shown to readers) ===
+- Write plain language about the substance. Never mention lists, phases, the argument map, or how or where an entry was built ("the list was empty", "this entry comes from the argument map").
+- Never write a claim id (C12) or a disagreement id (d3) in any text field. Ids belong only in "claim_ids" and "disagreement_id". Say what the claim says, in words.
+- If the DISAGREEMENTS list is empty, build the entries from the ARGUMENT MAP's attacks, rebuttals and undercuts. Write each "conflict" as the question the two sides are contesting, in one or two sentences, set "disagreement_id" to "", and fill "rationale" and "what_would_change_this" as for any other entry. Do not say that the list was empty.`;
+
+/**
  * t/1524: debaters coin names for what they build together (for example, "the bridge compromise"). A synthesis section is often
  * read alone, so a coined name must be spelled out where it first appears in that section.
  */
@@ -202,6 +212,8 @@ Tasks:
 2. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails.${policyContext ? ` Reference pol-NNN IDs from the policy registry when applicable.${policyContext}` : ''}
 
 ${SELF_CONTAINED_NAMES_RULE}
+
+${READER_TEXT_RULES}
 
 === NEUTRALIZATION PASS ===
 After completing your analysis, review every free-text field before writing the final JSON:

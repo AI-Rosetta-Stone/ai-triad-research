@@ -9,6 +9,7 @@ import { normTerm } from './matcher';
 import { GROUP_LABEL } from './linkPickerLogic';
 import { entryLink } from '@lib/debate/glossaryLinks';
 import { aliasBlockReason } from '@lib/entities/nameRules';
+import { linkRefs } from './moreInfoLinkLogic';
 import type { EntityType, GlossaryLinkKind, OrganizationType, RegistryAddRequest } from '../../../bridge/debateGlossaryTypes';
 
 /** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
@@ -65,8 +66,10 @@ export function entryId(term: string, taken: ReadonlySet<string>): string {
 }
 
 /** The fields "Also add it to <registry>" needs besides the term (Design §12.9; the contract's closed lists). */
-export interface AddFields { entityType: EntityType | ''; orgType: OrganizationType | ''; shortName: string; url: string; headquarters: string; founded: string }
-export const EMPTY_ADD_FIELDS: AddFields = { entityType: '', orgType: '', shortName: '', url: '', headquarters: '', founded: '' };
+export interface AddFields { entityType: EntityType | ''; orgType: OrganizationType | ''; shortName: string; url: string; headquarters: string; founded: string;
+  /** t/1861: the optional 'More info link' (one URL and its label), for an entity or an organization. */
+  refUrl: string; refLabel: string }
+export const EMPTY_ADD_FIELDS: AddFields = { entityType: '', orgType: '', shortName: '', url: '', headquarters: '', founded: '', refUrl: '', refLabel: '' };
 
 export interface EditorForm {
   term: string;
@@ -146,7 +149,9 @@ export function buildRegistryAdd(f: EditorForm, entryId: string): RegistryAddReq
   if (f.choice !== 'text' || !f.alsoAdd || !f.termKind) return null;
   const a = f.addFields;
   if (f.termKind === 'vocabulary') return { entryId, kind: 'vocabulary' };
-  if (f.termKind === 'entity') return a.entityType ? { entryId, kind: 'entity', fields: { entity_type: a.entityType } } : null;
+  const refs = linkRefs({ refUrl: a.refUrl, refLabel: a.refLabel });
+  const refField = refs ? { external_refs: refs } : {};
+  if (f.termKind === 'entity') return a.entityType ? { entryId, kind: 'entity', fields: { entity_type: a.entityType, ...refField } } : null;
   if (f.termKind === 'organization') {
     if (!a.orgType) return null;
     const founded = Number.parseInt(a.founded, 10);

@@ -1,0 +1,171 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1903: .githooks/reference-transaction. Every case runs real git from a node script (the process kind the text
+// guard cannot see) in a scratch repo whose core.hooksPath holds a copy of the hook.
+// Run: node --test operations/devops/reference-transaction-hook.test.mjs
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import os from 'node:os';
+import path from 'node:path';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const HOOK = path.resolve(here, '..', '..', '.githooks', 'reference-transaction');
+const haveGit = spawnSync('git', ['--version']).status === 0;
+const opts = { skip: !haveGit && 'git not available' };
+
+const run = (cwd, args, env = {}) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', ...env } });
+const ok = (cwd, args, env) => { const r = run(cwd, args, env); assert.equal(r.status, 0, `git ${args.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+
+function setup() {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'reftx-'));
+  const repo = path.join(tmp, 'shared');
+  const wt = path.join(tmp, 'wt');
+  mkdirSync(repo);
+  ok(repo, ['init', '-q', '-b', 'main']);
+  ok(repo, ['config', 'user.email', 't@t']);
+  ok(repo, ['config', 'user.name', 't']);
+  // Two commits and a side branch, made BEFORE the hook is installed.
+  ok(repo, ['commit', '-q', '--allow-empty', '-m', 'one']);
+  ok(repo, ['commit', '-q', '--allow-empty', '-m', 'two']);
+  ok(repo, ['branch', 'side', 'HEAD~1']);
+  ok(repo, ['switch', '-q', '-c', 'ahead']);
+  ok(repo, ['commit', '-q', '--allow-empty', '-m', 'three']);
+  ok(repo, ['switch', '-q', 'main']);
+  const hooks = path.join(tmp, 'hooks');
+  mkdirSync(hooks);
+  copyFileSync(HOOK, path.join(hooks, 'reference-transaction'));
+  copyFileSync(path.join(path.dirname(HOOK), 'read-workflow-mode.sh'), path.join(hooks, 'read-workflow-mode.sh'));
+  chmodSync(path.join(hooks, 'reference-transaction'), 0o755);
+  ok(repo, ['config', 'core.hooksPath', hooks.replace(/\\/g, '/')]);
+  ok(repo, ['worktree', 'add', '-q', '-b', 'feat', wt]);
+  return { tmp, repo, wt, log: path.join(repo, '.git', 'shared-checkout-guard.log'), head: ok(repo, ['rev-parse', 'main']) };
+}
+
+test('the shared checkout: reset --hard, switch, checkout, pull, merge, rebase and branch -f are refused from a script, and main does not move', opts, () => {
+  const s = setup();
+  for (const args of [['reset', '--hard', 'HEAD~1'], ['reset', '--soft', 'HEAD~1'], ['switch', '-c', 'x'], ['checkout', 'side'], ['checkout', '--detach'], ['merge', '--ff-only', 'ahead'],
+    ['rebase', 'ahead'], ['branch', '-f', 'main', 'side'], ['pull', '--ff-only', '.', 'ahead'], ['commit', '--allow-empty', '-m', 'direct']]) {
+    const r = run(s.repo, args);
+    assert.notEqual(r.status, 0, `git ${args.join(' ')} should be refused`);
+    assert.match(r.stderr, /BLOCKED \(t\/1903|cannot force update the branch/, args.join(' '));  // git itself also refuses branch -f on the checked-out branch
+  }
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head, 'main did not move');
+  assert.equal(ok(s.repo, ['symbolic-ref', '--short', 'HEAD']), 'main', 'HEAD did not move');
+  const log = readFileSync(s.log, 'utf8');
+  assert.match(log, /\tclass=ref-update\tref=/);
+});
+
+test('the approved tool path: with AITRIAD_SHARED_CHECKOUT_FF=1 a fast-forward of main succeeds', opts, () => {
+  const s = setup();
+  ok(s.repo, ['reset', '--hard', 'side'], { AITRIAD_SHARED_CHECKOUT_FF: '1' });         // step back (the token allows any update)
+  const behind = ok(s.repo, ['rev-parse', 'main']);
+  assert.notEqual(behind, s.head);
+  ok(s.repo, ['merge', '--ff-only', s.head], { AITRIAD_SHARED_CHECKOUT_FF: '1' });
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head);
+  assert.notEqual(run(s.repo, ['reset', '--hard', 'HEAD~1']).status, 0, 'the token is per-process: without it the next reset is refused again');
+});
+
+test('other refs in the shared checkout are untouched: a new branch, a tag, a side-branch update and a fetch pass', opts, () => {
+  const s = setup();
+  ok(s.repo, ['branch', 'other']);
+  ok(s.repo, ['tag', 'v1']);
+  ok(s.repo, ['branch', '-f', 'side', 'main']);
+  ok(s.repo, ['update-ref', 'refs/remotes/origin/main', 'main']);
+  ok(s.repo, ['stash', 'list']);
+});
+
+test('a linked worktree is NOT affected: its commits, reset --hard, switch and branch updates pass, and the shared main stays put', opts, () => {
+  const s = setup();
+  ok(s.wt, ['commit', '-q', '--allow-empty', '-m', 'in worktree']);
+  ok(s.wt, ['reset', '--hard', 'HEAD~1']);
+  ok(s.wt, ['switch', '-q', '-c', 'feat2']);
+  ok(s.wt, ['switch', '-q', 'feat']);
+  ok(s.wt, ['checkout', '-q', '--detach', 'main']);
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head);
+  assert.equal(existsSync(s.log) ? readFileSync(s.log, 'utf8') : '', '', 'no refusal was logged for worktree work');
+});
+
+test('TL review of 1439185ef (1): when the git dirs cannot be resolved, a HEAD or main update is REFUSED, and an unrelated ref is not judged', opts, () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'reftx-none-'));
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', GIT_DIR: path.join(tmp, 'nope') };
+  for (const ref of ['HEAD', 'refs/heads/main']) {
+    const r = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: `${'a'.repeat(40)} ${'b'.repeat(40)} ${ref}\n`, encoding: 'utf8', env });
+    assert.equal(r.status, 1, ref);
+    assert.match(r.stderr, /could not resolve the git dirs/);
+  }
+  const other = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: '0 1 refs/heads/feat\n', encoding: 'utf8', env });
+  assert.equal(other.status, 0, 'a transaction that touches neither HEAD nor main is never judged');
+  const withToken = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: '0 1 HEAD\n', encoding: 'utf8', env: { ...env, AITRIAD_SHARED_CHECKOUT_FF: '1' } });
+  assert.equal(withToken.status, 0);
+});
+
+test('TL review of 1439185ef (2): refs/heads/main is shared, so a LINKED worktree cannot move it either (HEAD stays per worktree)', opts, () => {
+  const s = setup();
+  for (const args of [['branch', '-f', 'main', 'ahead'], ['update-ref', 'refs/heads/main', 'ahead'], ['push', '.', 'ahead:main']]) {
+    const r = run(s.wt, args);
+    assert.notEqual(r.status, 0, `git ${args.join(' ')} from a worktree should be refused`);
+  }
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head, 'main did not move');
+  assert.match(readFileSync(s.log, 'utf8'), /ref=refs\/heads\/main/);
+  ok(s.wt, ['update-ref', 'refs/heads/main', 'ahead'], { AITRIAD_SHARED_CHECKOUT_FF: '1' });
+  assert.notEqual(ok(s.repo, ['rev-parse', 'main']), s.head, 'with the token it moves');
+});
+
+test('TL review of e5f5a1263 (a): ref maintenance sends old == new lines, which are not a move: pack-refs --all and gc pass in the shared repo and in a worktree, main unmoved', opts, () => {
+  const s = setup();
+  for (const cwd of [s.repo, s.wt]) {
+    ok(cwd, ['pack-refs', '--all']);
+    ok(cwd, ['gc', '--quiet']);
+    ok(cwd, ['reflog', 'expire', '--expire=now', '--all']);
+  }
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head, 'main did not move');
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '' };
+  const same = spawnSync('sh', [HOOK, 'prepared'], { cwd: s.repo, input: `${s.head} ${s.head} refs/heads/main\n${s.head} ${s.head} HEAD\n`, encoding: 'utf8', env });
+  assert.equal(same.status, 0, 'old == new lines pass');
+  const moved = spawnSync('sh', [HOOK, 'prepared'], { cwd: s.repo, input: `${s.head} ${'1'.repeat(40)} refs/heads/main\n`, encoding: 'utf8', env });
+  assert.equal(moved.status, 1, 'a real move still refuses');
+  assert.match(moved.stderr, /To update the shared checkout yourself: node operations\/devops\/shared-checkout-ff\.mjs/);
+});
+
+test('CI #6751: the first commit of a new repository (a CREATION of main) passes, so scratch repos that copy .githooks still work', opts, () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'reftx-new-'));
+  const hooks = path.join(tmp, 'hooks');
+  mkdirSync(hooks);
+  copyFileSync(HOOK, path.join(hooks, 'reference-transaction'));
+  copyFileSync(path.join(path.dirname(HOOK), 'read-workflow-mode.sh'), path.join(hooks, 'read-workflow-mode.sh'));
+  const repo = path.join(tmp, 'r');
+  mkdirSync(repo);
+  ok(repo, ['init', '-q', '-b', 'main']);
+  ok(repo, ['config', 'user.email', 't@t']);
+  ok(repo, ['config', 'user.name', 't']);
+  ok(repo, ['config', 'core.hooksPath', hooks.replace(/\\/g, '/')]);
+  ok(repo, ['commit', '-q', '--allow-empty', '-m', 'first']);
+  ok(repo, ['worktree', 'add', '-q', '--detach', path.join(tmp, 'w'), 'HEAD']);
+  assert.notEqual(run(repo, ['commit', '-q', '--allow-empty', '-m', 'second']).status, 0, 'the second commit on main is a move: refused');
+});
+
+test('CI #6751: workflow mode `direct` (.orca/workflow-mode line 1, t/3638) lets people commit on the shared main; worktree mode and a missing file refuse', opts, () => {
+  const s = setup();
+  mkdirSync(path.join(s.repo, '.orca'));
+  const mode = path.join(s.repo, '.orca', 'workflow-mode');
+  writeFileSync(mode, 'worktree\n');
+  assert.notEqual(run(s.repo, ['commit', '-q', '--allow-empty', '-m', 'x']).status, 0, 'worktree mode refuses');
+  writeFileSync(mode, 'banana\n');
+  assert.notEqual(run(s.repo, ['commit', '-q', '--allow-empty', '-m', 'x']).status, 0, 'garbage refuses');
+  writeFileSync(mode, 'direct\n');
+  ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'direct mode commit']);
+  assert.notEqual(ok(s.repo, ['rev-parse', 'main']), s.head, 'direct mode: main moved');
+  // TL review of 769acdb4f: direct means commits, not rewinds or sideways moves.
+  const afterCommit = ok(s.repo, ['rev-parse', 'main']);
+  assert.notEqual(run(s.repo, ['reset', '--hard', 'HEAD~1']).status, 0, 'direct mode: reset --hard HEAD~1 is refused');
+  assert.notEqual(run(s.repo, ['reset', '--soft', 'HEAD~1']).status, 0, 'direct mode: reset --soft HEAD~1 is refused');
+  assert.notEqual(run(s.repo, ['update-ref', 'refs/heads/main', 'side']).status, 0, 'direct mode: a sideways move is refused');
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), afterCommit, 'main is where the commit left it');
+  ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'forward again']);                                   // a forward move still passes
+  assert.notEqual(ok(s.repo, ['rev-parse', 'main']), afterCommit);
+});

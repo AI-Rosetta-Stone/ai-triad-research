@@ -46,6 +46,7 @@ import { getConfiguredModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
+import { SYNTHESIS_OUTPUT_TOKENS } from '@lib/debate/synthesisBudget';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
@@ -883,10 +884,13 @@ function setAiFailure(set: (partial: any) => void, err: unknown, stopSubject: st
 function runSynthesisPipeline(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, synthInput: SynthesisInput, isStillValid: () => boolean) {
   return runSynthesisPhases(
     synthInput,
-    async (prompt, label) => {
-      const { text } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, 180_000);
+    async (prompt, label, maxTokens) => {
+      // t/1895: the phase budget (24,576 tokens, thinking included) is sent, and the stop reason comes back so a cut-off reply is asked again once
+      // and then fails the phase. The retry (twice the budget) gets a longer timeout.
+      const timeoutMs = maxTokens && maxTokens > SYNTHESIS_OUTPUT_TOKENS ? 600_000 : 300_000;
+      const { text, stopReason } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, timeoutMs, maxTokens);
       if (!isStillValid()) throw new Error('Debate changed during synthesis');
-      return text;
+      return { text, stopReason };
     },
     (_phase, label) => set({ debateActivity: label }),
     (context, problem, nextStep) => {
@@ -981,7 +985,7 @@ async function synthesizeAndClose(get: () => DebateStore, set: (partial: any) =>
 
   recordDiagnostic(get, set, synthEntryId, {
     prompt: '(3-phase synthesis pipeline — see raw_response for per-phase output)',
-    raw_response: JSON.stringify(result.rawResponses),
+    raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895: why each phase stopped
     model,
     response_time_ms: synthElapsedMs,
   });
@@ -1038,7 +1042,7 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
 }
 
 /** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. */
-function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry): SynthesisInput {
+function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string): SynthesisInput {
   const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
   const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
 
@@ -1056,6 +1060,7 @@ function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: Deba
     // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
     // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
     transcriptEntries: activeDebate.transcript,
+    model, // t/1895: the output budget is looked up from the model
   };
 }
 
@@ -1136,7 +1141,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     if (!activeDebate) return;
 
     const { isStillValid, finalCruxTracker, model, policyRegistry } = await beginSynthesis(get, set, activeDebate);
-    const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, policyRegistry);
+    const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, policyRegistry, model);
 
     try {
       await synthesizeAndClose(get, set, activeDebate, model, synthInput, isStillValid);
