@@ -1,6 +1,6 @@
 # Functional spec: the New Topic flow, Topic Home and the pack switcher
 
-**Status:** Draft 4. Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction on 2026-12-11 (D-142). The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
+**Status:** Draft 5 (adds the PI's decisions D-147 and D-148 on the unsourced mark). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction on 2026-12-11 (D-142). The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
 
 This document says what the getting-started experience does. It does not say how it looks:
 the screens are Design's, and the direction is the PI's. It expands the section "Getting-started
@@ -327,22 +327,34 @@ created by approving a proposal gets a change-history entry and no source refere
 | Fact | Values | Where it comes from |
 |---|---|---|
 | **Origin**: how the node was first drafted | `seed` (stage 4), `document` (a proposal from ingested documents), `debate` (a harvested concept), `person` (typed by hand) | A new optional field on the node, written once at creation and never changed. The values are a closed list that a later pack format can extend. A node without the field has an unknown origin; that is every node of the AI pack today, and they are not backfilled. |
-| **Support**: how many distinct documents back it | A count, zero or more | Computed from `source_index.json`. It is never stored on the node, so it cannot go stale. |
+| **Support**: what backs the node | One of three states (PI, D-147): **evidenced**, **cited, not yet evidenced**, **no source** | Computed, and never stored on the node as a state, so it cannot go stale. Evidenced: the source index links one or more passages of summarised documents to the node. Cited: no passage is linked, and the node cites one or more documents. No source: neither. |
 
-- A node with zero support is **unsourced**, whatever its origin. A seed node stops being
-  unsourced when a document passage is linked to it; it stays a seed by origin.
-- **Sourced share** is the fraction of camp nodes with support of one or more. It is reported
-  for the topic, per camp and per category.
-- Unsourced nodes carry a visible mark wherever a node is shown: in the taxonomy, in debate
-  references, in exports and in the hosted reader. How the mark looks is Design's.
+- A node with **no source** carries the unsourced mark, whatever its origin. A **cited** node is
+  shown in a second, lighter state, "cited, not yet evidenced" (Design, mock 08b). An evidenced
+  node shows neither. A seed node leaves "no source" when a passage is linked to it or a
+  document is cited for it; it stays a seed by origin.
+- **The sourced share is three numbers**: evidenced, cited and no source. They are reported for
+  the topic, per camp and per category. For the AI topic today: 886 evidenced (83.5%), 60 cited
+  (5.7%) and 115 with no source (10.8%).
+- Both states are shown wherever a node is shown: in the taxonomy, in debate references and in
+  exports. How they look is Design's.
+- **Where a citation comes from.** In the AI pack it is `source_refs`, an older field on the
+  node that nothing writes today; every document it names exists and is summarised
+  (PowerShell, t/2001#2). The source index gains a third kind of link for it, beside key
+  points and factual claims, with no quote and no position, so that there is one place to read
+  (a schema change for Shared Lib and a builder change for PowerShell, then a rebuild of the
+  index). Letting a person add a citation to a node by hand is not part of phase 5.
 - **The mark is a setting of the pack** (TL, t/1974#3) with three values: off, on in the
   desktop app only, and on everywhere. The template for a new pack sets it on everywhere, and
   a person using the flow cannot turn it off from the app. A pack that does not state the
-  setting shows no mark. **For the AI topic the PI chose "desktop app only"** (D-143): editors
-  see the mark and the sourced share, and readers of the hosted site see no change. The PI
-  decides on the hosted site after seeing Design's mark and the list of nodes. The setting is
-  written to the AI pack when the feature is built, not before. Where it lives is Shared Lib's
-  to say; a module switch in the manifest fits.
+  setting shows no mark. **For the AI topic the PI decided in two steps.** First, on in the
+  desktop app (D-143). Then, after seeing Design's mark and the list, on the hosted site as
+  well when the feature is built, for nodes with no source, with a page that explains the mark
+  (D-148). So the AI pack's setting is "on everywhere" when it is written. I read D-148 as
+  covering the mark only: hosted readers see the mark on nodes with no source, and the lighter
+  "cited" state is shown in the desktop app. Design confirms that reading in the mockups. The
+  setting is written to the AI pack when the feature is built, not before. Where it lives is
+  Shared Lib's to say; a module switch in the manifest fits.
 - **A new topic starts with every node unsourced**, so a loud mark on all of them would say
   nothing. Design's answer (t/1990#2): a small quiet glyph on each unsourced node, the count
   on Topic Home ("Sourced: 0 of 55"), an "Unsourced" filter in the taxonomy, and the word with
@@ -375,10 +387,12 @@ Three things the figures show, and each changes the design.
 - **The number moves daily.** The index was last built on 2026-12-09, and nodes added since
   count as not linked until it is rebuilt. Topic Home shows the date of the index beside the
   share and offers to rebuild it (`Build-NodeSourceIndex`, no model call).
-- **A node can name its sources itself.** 60 of the 175 carry `source_refs`, a list of
-  documents on the node that the index does not count. Counting those as support leaves 115
-  nodes (10.8%). Whether they count is open: it needs someone to establish what writes that
-  field and whether the documents it names are in the sources repository.
+- **A node can cite its sources itself.** 60 of the 175 carry `source_refs`, a list of
+  documents on the node that the index does not count. The PI decided they are a state of
+  their own, "cited, not yet evidenced" (D-147), which leaves 115 nodes (10.8%) with the mark.
+  For 46 of the 60, no passage of any summary was ever linked to the node. For the other 14 a
+  cited summary does name the node and the index still has no entry; PowerShell is checking
+  whether the builder drops them, so the 60 may fall a little.
 - **Being used in a debate is not a source.** 102 of the 175 carry `debate_refs`. That field
   lists the debates that referred to the node; the harvest step appends to it
   (`taxonomy-editor/src/server/storage/harvestStore.ts:71-73`). It does not say the node came
@@ -581,8 +595,8 @@ These are questions to settle when the spec is reviewed. None is work to start n
 
 | Owner | Question |
 |---|---|
-| Shared Lib | Should the scope, the sub-topic descriptions and the camp profiles be optional manifest fields, or separate pack files as drafted here? Add the optional `origin` field to the node schema, and a home for the per-pack unsourced-mark setting. Where the thresholds live in the pack. |
-| PowerShell | Answered on t/1974#5 and folded in. Remaining for build time: the five changes to seeding under stage 4, and the `-WhatIf` fix. |
+| Shared Lib | Should the scope, the sub-topic descriptions and the camp profiles be optional manifest fields, or separate pack files as drafted here? Add the optional `origin` field to the node schema, and a home for the per-pack unsourced-mark setting. Where the thresholds live in the pack. A third kind of link in the source index for a document cited on the node (D-147). |
+| PowerShell | Answered on t/1974#5 and folded in. Remaining for build time: the five changes to seeding under stage 4, the `-WhatIf` fix, and `Build-NodeSourceIndex` emitting cited documents as the third kind of link, with a rebuild of the index (D-147). |
 | Debate Engine | Adapt the topic critique for an issue sentence, or write a new one. The persona draft. The debate-topic ranking. |
 | Rosetta Stone (renderer) | Topic Home on the existing Home page. The storage-key classification and its test. |
 | ElectronMain | The switcher, the restart, the pack check on open, the recent-packs list. |
@@ -595,7 +609,10 @@ The direction of the flow is the PI's (product and UX).
 | Item | Question | State |
 |---|---|---|
 | D-142 (t/1991) | The direction of the flow | **Decided 2026-12-11: approved as described.** The person chooses the documents and the tool does not search by itself in the first version. Design proceeds to mockups. |
-| D-143 (t/1992) | Whether the AI topic shows the unsourced mark | **Decided 2026-12-11: on in the desktop app only for now.** The hosted site is decided after the PI has seen Design's mark and the list of nodes; that is a new decision item when both exist. |
+| D-143 (t/1992) | Whether the AI topic shows the unsourced mark | **Decided 2026-12-11: on in the desktop app.** The hosted site was left for D-148. |
+| D-147 (t/2033) | What the mark means | **Decided 2026-12-11: two levels.** A node with no source gets the mark; a node that cites a document with no passage linked is "cited, not yet evidenced". |
+| D-148 (t/2001) | The mark on the hosted AI site | **Decided 2026-12-11: yes, when the feature is built**, for nodes with no source, with a page that explains the mark. |
+| D-149 (t/1990) | Design's mockups: the look of the flow, Topic Home, the switcher and the mark | Open, raised by Design |
 | In the mockups | Harvested items unticked by default; the words on screen | Today's behaviour |
 
 ## Not in this spec
