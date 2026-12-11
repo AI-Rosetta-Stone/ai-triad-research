@@ -8,7 +8,7 @@ import {
   evaluateVitestIncludeCoverage, extractIncludeGlobs, extractRootOption, resolveIncludeGlobs,
 } from './code-root-allowlist-predicate.mjs';
 
-const MAIN_ROOTS = ['taxonomy-editor', 'poviewer', 'summary-viewer', 'workflow-app', 'lib', 'scripts', 'operations', 'tests', 'docs'];
+const MAIN_ROOTS = ['taxonomy-editor', 'summary-viewer', 'lib', 'scripts', 'operations', 'tests', 'docs'];
 
 // ── Arm 1: root allowlist ──
 
@@ -83,8 +83,8 @@ test('extractIncludeGlobs: no include array present -> null (not an empty array 
 
 test('evaluateVitestIncludeCoverage: a test file matching a resolved include glob is covered', () => {
   const { uncovered } = evaluateVitestIncludeCoverage(
-    ['poviewer/src/foo/bar.test.ts'],
-    ['poviewer/src/**/*.test.ts'],
+    ['summary-viewer/src/foo/bar.test.ts'],
+    ['summary-viewer/src/**/*.test.ts'],
   );
   assert.deepEqual(uncovered, []);
 });
@@ -92,21 +92,21 @@ test('evaluateVitestIncludeCoverage: a test file matching a resolved include glo
 test('REAL SHAPE: a test file under a recognized root but matching no resolved include glob is uncovered', () => {
   const { uncovered } = evaluateVitestIncludeCoverage(
     ['lib/orphan/weird.test.ts'],
-    ['poviewer/src/**/*.test.ts', 'summary-viewer/src/**/*.test.ts'],
+    ['taxonomy-editor/src/**/*.test.ts', 'summary-viewer/src/**/*.test.ts'],
   );
   assert.deepEqual(uncovered, ['lib/orphan/weird.test.ts']);
 });
 
 test('evaluateVitestIncludeCoverage: multiple apps, each only matches its own resolved glob', () => {
   const { uncovered } = evaluateVitestIncludeCoverage(
-    ['poviewer/src/foo/a.test.ts', 'summary-viewer/src/foo/b.test.ts'],
-    ['poviewer/src/**/*.test.ts', 'summary-viewer/src/**/*.test.ts'],
+    ['taxonomy-editor/src/foo/a.test.ts', 'summary-viewer/src/foo/b.test.ts'],
+    ['taxonomy-editor/src/**/*.test.ts', 'summary-viewer/src/**/*.test.ts'],
   );
   assert.deepEqual(uncovered, []);
 });
 
 test('evaluateVitestIncludeCoverage: zero-intermediate-directory ** match (standard semantics, unlike the shared matchGlob)', () => {
-  const { uncovered } = evaluateVitestIncludeCoverage(['poviewer/src/bar.test.ts'], ['poviewer/src/**/*.test.ts']);
+  const { uncovered } = evaluateVitestIncludeCoverage(['summary-viewer/src/bar.test.ts'], ['summary-viewer/src/**/*.test.ts']);
   assert.deepEqual(uncovered, []);
 });
 
@@ -120,8 +120,8 @@ test('REAL SHAPE: taxonomy-editor\'s root:"src/renderer" + "../../../lib/debate/
 });
 
 test('resolveIncludeGlobs: no root option -> base is the config\'s own directory', () => {
-  const resolved = resolveIncludeGlobs('poviewer', null, ['src/**/*.test.ts']);
-  assert.deepEqual(resolved, ['poviewer/src/**/*.test.ts']);
+  const resolved = resolveIncludeGlobs('summary-viewer', null, ['src/**/*.test.ts']);
+  assert.deepEqual(resolved, ['summary-viewer/src/**/*.test.ts']);
 });
 
 test('extractRootOption: pulls a simple root: option', () => {
