@@ -11,11 +11,18 @@ import { debateResponsePrompt } from '../../../prompts/debate';
 import { formatCommitments, formatEstablishedPoints } from '../../../prompts/argumentNetwork';
 import { formatRecentTranscript } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
+import { getRelevantTaxonomyContext } from '../shared/taxonomyContext';
+import { entrySummarizationPrompt } from '../../../prompts/debate';
 
-vi.mock('../shared/taxonomyContext', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../shared/taxonomyContext')>()),
-  formatDebaterEdgeContext: vi.fn().mockReturnValue('|EDGE'),
-}));
+vi.mock('../shared/taxonomyContext', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../shared/taxonomyContext')>();
+  return {
+    ...actual,
+    formatDebaterEdgeContext: vi.fn().mockReturnValue('|EDGE'),
+    // Wraps the real one so the older tests are untouched; the effects tests override it once.
+    getRelevantTaxonomyContext: vi.fn((...a: Parameters<typeof actual.getRelevantTaxonomyContext>) => actual.getRelevantTaxonomyContext(...a)),
+  };
+});
 
 type Debate = ReturnType<typeof useDebateStore.getState>['activeDebate'];
 
@@ -141,5 +148,61 @@ describe('debateLoopTurn transcript windows (t/1874 mutation pins)', () => {
     const counts = vi.mocked(formatRecentTranscript).mock.calls.map((c) => c[1]);
     expect(counts).toContain(4);
     expect(counts).toContain(8);
+  });
+});
+
+describe('debateLoopTurn response effects (t/1874 mutation pins)', () => {
+  const stmtEntry = () => useDebateStore.getState().activeDebate!.transcript.find((e) => e.type === 'statement')!;
+
+  it('copies the context relevance score onto each cited ref that has one, and only those', async () => {
+    const real = await vi.importActual<typeof import('../shared/taxonomyContext')>('../shared/taxonomyContext');
+    const base = await real.getRelevantTaxonomyContext('accelerationist', 't', '');
+    vi.mocked(getRelevantTaxonomyContext).mockResolvedValueOnce({ ...base, nodeScores: new Map([['n1', 0.8]]), nodeSourceMap: new Map([['n1', { source: 'topic', anScore: 0.1, topicScore: 0.9 }]]) } as never);
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ statement: 'S', taxonomy_refs: [{ node_id: 'n1', relevance: 'r1' }, { node_id: 'n2', relevance: 'r2' }], policy_refs: [], my_claims: [] }) });
+    setup({ active_povers: ['accelerationist'] });
+    await useDebateStore.getState().askQuestion('Why?');
+    const refs = stmtEntry().taxonomy_refs;
+    expect(refs.map((r) => r.node_id)).toEqual(['n1', 'n2']);
+    expect(refs[0].relevance_score).toBe(0.8);
+    expect(refs[1]).not.toHaveProperty('relevance_score');
+    expect(stmtEntry().metadata?.relevance_sources).toEqual([expect.objectContaining({ node_id: 'n1', source: 'topic', an_score: 0.1, topic_score: 0.9 })]);
+  });
+
+  it('summarizes the new statement: the prompt gets the statement and the pover label, the result lands on the entry', async () => {
+    vi.mocked(entrySummarizationPrompt).mockReturnValue('SUMM-PROMPT');
+    mockApi.generateText.mockImplementation(async (prompt: string) => ({
+      text: prompt === 'SUMM-PROMPT' ? JSON.stringify({ brief: 'BRIEF', medium: 'MED' }) : povResponse('The statement.'),
+    }));
+    setup({ active_povers: ['accelerationist'] });
+    await useDebateStore.getState().askQuestion('Why?');
+    expect(vi.mocked(entrySummarizationPrompt).mock.calls.at(-1)).toEqual(['The statement.', 'Accelerationist']);
+    expect(stmtEntry().summaries).toMatchObject({ brief: 'BRIEF', medium: 'MED' });
+    vi.mocked(entrySummarizationPrompt).mockReturnValue('mock-summarization-prompt');
+  });
+
+  it('hands the source text to the prompt only when there is no document analysis', async () => {
+    vi.mocked(debateResponsePrompt).mockClear();
+    setup({ active_povers: ['accelerationist'], source_content: 'SRC TEXT', document_analysis: undefined });
+    await useDebateStore.getState().askQuestion('Why?');
+    const a = vi.mocked(debateResponsePrompt).mock.calls.at(-1)!;
+    expect(a[8]).toBe('SRC TEXT');
+    expect(a[10]).toBeUndefined();
+  });
+
+  it('with a document analysis it passes the analysis and suppresses the raw source text', async () => {
+    vi.mocked(debateResponsePrompt).mockClear();
+    const analysis = { summary: 'DOC' };
+    setup({ active_povers: ['accelerationist'], source_content: 'SRC TEXT', document_analysis: analysis });
+    await useDebateStore.getState().askQuestion('Why?');
+    const a = vi.mocked(debateResponsePrompt).mock.calls.at(-1)!;
+    expect(a[8]).toBeUndefined();
+    expect(a[10]).toEqual(analysis);
+  });
+
+  it('an empty source text is passed as undefined, not an empty string', async () => {
+    vi.mocked(debateResponsePrompt).mockClear();
+    setup({ active_povers: ['accelerationist'], source_content: '', document_analysis: undefined });
+    await useDebateStore.getState().askQuestion('Why?');
+    expect(vi.mocked(debateResponsePrompt).mock.calls.at(-1)![8]).toBeUndefined();
   });
 });
