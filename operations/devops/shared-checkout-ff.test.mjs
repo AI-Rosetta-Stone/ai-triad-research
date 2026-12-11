@@ -874,7 +874,7 @@ test('t/2047 lastRefusalLine: the LAST class=ref-update line within the hour; ol
   assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:25:00Z')), null, 'both older than an hour');
   assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:19:00Z')), '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD', 'just inside the hour');
   assert.equal(lastRefusalLine('', now), null); assert.equal(lastRefusalLine(undefined, now), null);
-  assert.equal(lastRefusalLine('garbage\tclass=ref-update\n', now), null, 'a line without a readable time is not used');
+  assert.equal(lastRefusalLine('garbage\tclass=ref-update\n', now), 'a refusal line could not be parsed', 'a matching line without a readable time is reported as unparsable, never quoted');
   assert.equal(lastRefusalLine('2026-12-11T20:40:00Z\tclass=ref-update\tref=refs/heads/main', now), null, 'a time in the future (clock skew over a minute) is not used');
   assert.equal(lastRefusalLine('2026-12-11T20:10:00Z\tclass=pull\tcommand=git pull', now), null, 'another class');
 });
@@ -903,4 +903,89 @@ test('t/2022 writeMovedList passes the private modes to the file system (0700 di
   assert.deepEqual(calls[1][2], { recursive: true, mode: 0o700 });
   assert.deepEqual(calls[2][3], { flag: 'wx', mode: 0o600 });
   assert.equal(calls[2][2], 'a\nb\n');
+});
+
+// ---- Security p/131#342: the heal WARN quotes ONLY allowlisted fields of the guard-log line ----
+const SECRET_LINE = '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=refs/heads/main\tos_user=jsnov\tparent=git.exe\tparent_cmd=git pull --password hunter2\textra_unknown=zzz-secret';
+
+test('Security p/131#342: lastRefusalLine keeps only time, collaborator, pid, class and ref: os_user, parent, parent_cmd and ANY unknown field are dropped (allowlist, not a denylist)', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  const q = lastRefusalLine(SECRET_LINE, now);
+  assert.equal(q, '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=refs/heads/main');
+  for (const bad of ['hunter2', 'parent_cmd', 'os_user', 'parent=', 'extra_unknown', 'zzz-secret', 'password']) assert.ok(!q.includes(bad), bad);
+  // a line with only the old fields is quoted unchanged
+  const old = '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD';
+  assert.equal(lastRefusalLine(old, now), old);
+  // an allowlisted field with an odd value is masked, never quoted raw; a repeated field keeps the first
+  const odd = lastRefusalLine('2026-12-11T20:20:00Z\tcollaborator=a b;rm -rf\tpid=2\tclass=ref-update\tref=x\tref=y', now);
+  assert.equal(odd, '2026-12-11T20:20:00Z\tcollaborator=?\tpid=2\tclass=ref-update\tref=x');
+  // an unparsable matching line is NEVER quoted raw
+  for (const raw of ['garbage\tclass=ref-update\tparent_cmd=git pull --password hunter2', '\tclass=ref-update\tparent_cmd=secret', '2026-13-45\tclass=ref-update\tparent_cmd=secret']) {
+    const r = lastRefusalLine(raw, now); assert.equal(r, 'a refusal line could not be parsed', raw); assert.ok(!/secret|hunter2|parent_cmd/.test(r));
+  }
+});
+
+test('Security p/131#342: through the whole heal run, neither the console WARN, the posted ticket comment nor any chat body ever contains the dropped fields', async () => {
+  const w = healWorld(); const app = fakeApp();
+  const { out, logs } = await go(w, app, { depsExtra: { lastRefusal: async (nowMs) => lastRefusalLine(SECRET_LINE, Date.parse('2026-12-11T20:30:00Z') + 0 * nowMs) } });
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  const everything = [...logs, ...app.calls.map((c) => JSON.stringify(c.input))].join('\n');
+  for (const bad of ['hunter2', 'parent_cmd', 'os_user', 'extra_unknown', 'zzz-secret']) assert.ok(!everything.includes(bad), `${bad} leaked`);
+  assert.match(app.calls.find((c) => c.appName === 'tickets').input.body, /the guard log's last ref-update refusal: 2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=refs\/heads\/main/);
+  assert.ok(logs.some((l) => /^WARN: .*class=ref-update\tref=refs\/heads\/main$/.test(l)), 'the console WARN carries the sanitized line');
+});
+
+// ---- Quality p/233#1130: 'equal' is equal AS GIT SEES IT, proven with a real repository under core.autocrlf=true ----
+function crlfRepo() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ffeol-'));
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=true', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const origin = path.join(base, 'origin.git'); const seed = path.join(base, 'seed'); const clone = path.join(base, 'clone');
+  fs.mkdirSync(origin); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  fs.mkdirSync(seed); g(seed, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(seed, '.gitattributes'), '* text=auto\n'); fs.writeFileSync(path.join(seed, 'f.txt'), 'a\nb\n');
+  g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+  execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=true', origin, clone]);
+  fs.writeFileSync(path.join(seed, 'f.txt'), 'a\nb\nc\n'); g(seed, 'commit', '-q', '-am', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+  g(clone, 'fetch', '-q', 'origin');
+  // the refused-pull state: index and worktree moved to origin/main's tree, HEAD left behind (the eol filter writes CRLF into the worktree)
+  g(clone, 'read-tree', '-u', '--reset', 'origin/main');
+  return { base, clone, g };
+}
+const realFacts = (clone) => collectFacts(clone, { git: makeGit(clone), fsx: realFsx() });
+
+test('Quality p/233#1130 (REAL git, core.autocrlf=true, * text=auto): a CRLF-only difference between worktree and index is EQUAL as git sees it, so the heal state holds: LF in the index == the target exactly, CRLF in the worktree', () => {
+  const r = crlfRepo();
+  try {
+    const onDisk = fs.readFileSync(path.join(r.clone, 'f.txt'));
+    assert.ok(onDisk.includes(Buffer.from('\r\n')), 'the worktree really holds CRLF while the index holds LF');
+    const f = realFacts(r.clone);
+    assert.equal(f.error, undefined, f.error); assert.deepEqual(f.trackedMods.length > 0, true, 'git status shows the staged difference from HEAD');
+    assert.equal(f.healable, true); assert.deepEqual(f.differing, []);
+    assert.equal(safeCaseVerdict(f).heal, true);
+  } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+});
+
+test('Quality p/233#1130 (REAL git): a ONE-CHARACTER content difference refuses, in the worktree (unstaged) and in the index, and names the file', () => {
+  const r = crlfRepo();
+  try {
+    fs.writeFileSync(path.join(r.clone, 'f.txt'), 'a\r\nb\r\nX\r\n');   // same length and line endings as the target, one character different
+    const wt = realFacts(r.clone);
+    assert.equal(wt.healable, false); assert.deepEqual(wt.differing, ['f.txt']);
+    const v = safeCaseVerdict(wt); assert.equal(v.safe, false); assert.ok(v.reasons.includes('differs-from-target: f.txt'));
+    r.g(r.clone, 'add', 'f.txt');   // now the INDEX differs from the target (exact comparison), worktree == index
+    const ix = realFacts(r.clone);
+    assert.equal(ix.healable, false); assert.deepEqual(ix.differing, ['f.txt']); assert.equal(safeCaseVerdict(ix).heal, false);
+  } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+});
+
+test('Quality p/233#1130 (REAL git): the INDEX must equal the target EXACTLY: an index blob that differs from the target only by CRLF is NOT equal (no eol filter on that comparison), so it refuses', () => {
+  const r = crlfRepo();
+  try {
+    const crlf = execFileSync('git', ['hash-object', '-w', '--no-filters', '--stdin'], { cwd: r.clone, input: 'a\r\nb\r\nc\r\n', encoding: 'utf8' }).trim();
+    r.g(r.clone, 'update-index', '--cacheinfo', `100644,${crlf},f.txt`);   // the index now holds CRLF bytes where the target holds LF
+    fs.writeFileSync(path.join(r.clone, 'f.txt'), 'a\r\nb\r\nc\r\n');       // and the worktree matches the index
+    const f = realFacts(r.clone);
+    assert.equal(f.healable, false, 'worktree == index, but index != target exactly'); assert.deepEqual(f.differing, ['f.txt']);
+    assert.equal(safeCaseVerdict(f).heal, false);
+  } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
 });

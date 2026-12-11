@@ -28,8 +28,9 @@
 // t/2047 (TL ruling p/9#1676, incident t/557#73): the ONE state the tracked-modifications rule used to refuse that is safe to heal: a bare pull rewrote the index and tree to origin/main and the
 // reference-transaction hook then refused the ref update, so HEAD lags with the target's whole tree staged. When branch=main, 0 ahead, HEAD is an ancestor, there are no locks, the WORKTREE equals the
 // INDEX (`git diff --quiet`) AND the INDEX equals the TARGET's tree (`git diff --cached --quiet <target>`, every path), the merge is a ref-only fast-forward and is done after the usual notice and hold read,
-// with a WARN (and the guard log's last ref-update refusal of the last hour, if any). ONE differing path (a single byte of one file) keeps the refusal: exit 2, the differing paths listed (first 20).
-// Equality is as git compares it (the repository's filters and eol settings apply, as `git diff` does); the tool changes no file, only HEAD.
+// with a WARN (and the guard log's last ref-update refusal of the last hour, if any). ONE differing path (one changed character of one file) keeps the refusal: exit 2, the differing paths listed (first 20).
+// EQUAL AS GIT SEES IT, not byte for byte (Quality p/233#1130): index == target EXACTLY (`git diff --cached` compares blob ids), worktree == index AFTER the repository's eol filters (`git diff --quiet`, the standard
+// `git status` uses; a CRLF-only worktree copy of an LF index file counts as equal, 1,826 files here are like that by design, so a byte rule could never be met). The tool changes no file, only HEAD.
 //
 // Pure core: safeCaseVerdict, writersSince, findHolds. Impure shims (all injectable): collectFacts,
 // recentWrites, appRun (the local Interweave daemon), run.
@@ -254,14 +255,32 @@ export function capList(items, max = 10) {
   return a.length <= max ? a.join(', ') : `${a.slice(0, max).join(', ')} and ${a.length - max} more (${a.length} in all)`;
 }
 
+export const REFUSAL_UNPARSABLE = 'a refusal line could not be parsed';
+const REFUSAL_FIELDS = ['collaborator', 'pid', 'class', 'ref'];   // the ALLOWLIST: every other field (os_user, parent, parent_cmd, a command line, anything unknown) is dropped before the line is quoted anywhere
+const SAFE_VALUE = /^[A-Za-z0-9_.:/@-]{1,120}$/;
+
 /**
- * PURE (t/2047). The last `class=ref-update` line of the shared-checkout guard log that is not older than `windowMs` (default 1 h), or null. Lines start with an ISO time, tab-separated.
+ * PURE (t/2047, Security p/131#342). The last `class=ref-update` line of the shared-checkout guard log that is not older than `windowMs` (default 1 h), as a SAFE quotation, or null.
+ * A guard-log line can carry the caller's command line (parent_cmd=...), and the heal WARN is printed on the console AND posted in a permanent ticket comment, so only the time and the ALLOWLISTED fields
+ * (collaborator, pid, class, ref) are kept, each value limited to a plain character set (anything else becomes '?'); every other field is dropped, known or not. A matching line whose time cannot be
+ * read is quoted as REFUSAL_UNPARSABLE, never raw.
  */
 export function lastRefusalLine(text, nowMs, windowMs = 60 * 60 * 1000) {
   const lines = String(text ?? '').split('\n').filter((l) => /\tclass=ref-update(\t|$)/.test(l));
   for (let i = lines.length - 1; i >= 0; i--) {
-    const t = Date.parse(lines[i].split('\t')[0]);
-    if (Number.isFinite(t) && nowMs - t <= windowMs && nowMs - t >= -60 * 1000) return lines[i].trim();
+    const fields = lines[i].trim().split('\t');
+    const t = Date.parse(fields[0]);
+    if (!Number.isFinite(t) || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(fields[0])) return REFUSAL_UNPARSABLE;
+    if (!(nowMs - t <= windowMs && nowMs - t >= -60 * 1000)) continue;
+    const kept = new Map();
+    for (const f of fields.slice(1)) {
+      const eq = f.indexOf('=');
+      if (eq <= 0) continue;
+      const key = f.slice(0, eq);
+      if (REFUSAL_FIELDS.includes(key) && !kept.has(key)) kept.set(key, SAFE_VALUE.test(f.slice(eq + 1)) ? f.slice(eq + 1) : '?');
+    }
+    if (kept.get('class') !== 'ref-update') return REFUSAL_UNPARSABLE;
+    return [fields[0], ...REFUSAL_FIELDS.filter((k2) => kept.has(k2)).map((k2) => `${k2}=${kept.get(k2)}`)].join('\t');
   }
   return null;
 }
