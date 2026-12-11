@@ -168,7 +168,7 @@ describe('useTaxonomyStore save conflicts (t/4186/t/4197)', () => {
     mockApi.loadTaxonomyFile.mockResolvedValue({ nodes: [] });
     useTaxonomyStore.setState({ accelerationist: makePovFile(), dirty: new Set(['accelerationist']) });
     await useTaxonomyStore.getState().save();
-    expect(mockApi.loadTaxonomyFile).toHaveBeenCalledWith('accelerationist');
+    expect(mockApi.loadTaxonomyFile).toHaveBeenCalledWith('accelerationist', { fresh: true }); // t/2020: the re-read skips the bridge's read cache
     expect(mockApi.loadTaxonomyFileForEdit).not.toHaveBeenCalled();
   });
 });
