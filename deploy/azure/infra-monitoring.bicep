@@ -813,8 +813,7 @@ resource anonSensitiveRoute 'Microsoft.Insights/scheduledQueryRules@2023-03-15-p
     severity: 2
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
-    evaluationFrequency: 'PT15M'
+    evaluationFrequency: 'PT5M'
     windowSize: 'PT15M'
     criteria: {
       allOf: [
