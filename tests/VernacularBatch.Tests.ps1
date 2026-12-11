@@ -392,3 +392,23 @@ Describe 'plain_description_provenance reaches the typed node (t/1897)' -Tag 'en
         }
     }
 }
+
+Describe 'Invoke-VernacularBatch system prompt (t/1919)' -Tag 'enrichment' {
+    It 'keeps rules 1 to 9 byte-for-byte (sha256 of the prompt before t/1919) and adds rule 10: describe the node only' {
+        $p = InModuleScope AITriad { (Get-VernacularSystemPrompt) -replace "`r`n", "`n" }
+        $lines = @($p -split "`n")
+        $rule10 = @($lines | Where-Object { $_ -like '10. *' })
+        $rule10.Count | Should -Be 1
+        $rule10[0] | Should -BeLike '*Describe the node only*no example, intensifier*figure, date or time span*does not state*'
+        $without = ($lines | Where-Object { $_ -notlike '10. *' }) -join "`n"
+        $without = $without.TrimEnd("`n")
+        ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($without))) -replace '-', '').ToLowerInvariant() |
+            Should -Be '47f6153148c93c89138972c1837f05502344614a87e6a83d70bc69ba3fbffdf5'
+        $lines[-1].TrimEnd() | Should -BeLike '10. *'
+    }
+    It 'Invoke-VernacularBatch uses that prompt and still defaults the version to flash-lite:v1 (a prompt change alone regenerates nothing)' {
+        $cmd = Get-Command Invoke-VernacularBatch -Module AITriad
+        $cmd.ScriptBlock.ToString() | Should -Match '\$SystemPrompt = Get-VernacularSystemPrompt'
+        $cmd.ScriptBlock.ToString() | Should -Match "\[string\]\`$Version = 'flash-lite:v1'"
+    }
+}
