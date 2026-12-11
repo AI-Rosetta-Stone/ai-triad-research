@@ -71,3 +71,18 @@ describe('a synthesis end to end', () => {
     expect(s.preferences[0].claim_ids).toEqual(['C25', 'C28b']);
   });
 });
+
+describe('an id after "the" does not bring a second article', () => {
+  it('"as the C9 shows" -> "as the Safetyist\'s claim shows"', () => {
+    expect(clean('as the C9 shows, costs rise.')).toBe("as the Safetyist's claim shows, costs rise.");
+  });
+  it('before \'s it reads the camp as an adjective: "the C5\'s trigger" -> "the Accelerationist claim\'s trigger"', () => {
+    expect(clean("It shows the C5's trigger fires late.")).toBe("It shows the Accelerationist claim's trigger fires late.");
+  });
+  it('a second claim of the camp after "the" reads "the Safetyist claim", never "the another"', () => {
+    expect(clean('C9 holds, but the C28 does not.')).toBe("The Safetyist's claim holds, but the Safetyist claim does not.");
+  });
+  it('"the" inside another word (other, then) does not count', () => {
+    expect(clean('See other C9 now.')).toBe("See other the Safetyist's claim now.");
+  });
+});

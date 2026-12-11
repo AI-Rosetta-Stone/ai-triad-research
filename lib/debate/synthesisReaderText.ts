@@ -97,6 +97,8 @@ function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced
     }
     const w = wording.get(token);
     if (ENDS_IN_CAMP_POSSESSIVE.test(whole.slice(Math.max(0, offset - 24), offset))) return 'claim';
+    // "as the C9 shows": the article is already there, so the wording does not bring a second one ("the the Safetyist's claim")
+    if (w && /\bthe\s$/i.test(whole.slice(Math.max(0, offset - 8), offset))) return w.n === 1 ? (whole.startsWith("'s", offset + token.length) ? `${w.camp} claim` : `${w.camp}'s claim`) : `${w.camp} claim`;
     if (!w) return 'that claim';
     // an id followed by 's (C5's trigger) reads "the Accelerationist claim's trigger", not a possessive on a possessive
     const possessiveNext = whole.startsWith("'s", offset + token.length);
