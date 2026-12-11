@@ -9,6 +9,7 @@
  * so it can't depend on itself. Same approved-exception pattern as flightRecorderInit.ts.
  */
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { withClientBuild } from '../bridge/clientBuild';
 
 export interface ClientConfig {
   resilience: {
@@ -176,7 +177,7 @@ const isWeb = typeof window !== 'undefined' && !(window as unknown as { electron
 export async function initClientConfig(): Promise<void> {
   if (!isWeb || initialized) return;
   try {
-    const resp = await fetch('/api/config/client');
+    const resp = await fetch('/api/config/client', withClientBuild({}));
     if (resp.ok) {
       const data = await resp.json() as ClientConfig;
       cached = { ...DEFAULTS, ...data };
@@ -197,7 +198,7 @@ export async function initClientConfig(): Promise<void> {
 export async function refreshClientConfig(): Promise<void> {
   if (!isWeb) return;
   try {
-    const resp = await fetch('/api/config/client');
+    const resp = await fetch('/api/config/client', withClientBuild({}));
     if (resp.ok) {
       const data = await resp.json() as ClientConfig;
       cached = { ...DEFAULTS, ...data };

@@ -6,6 +6,7 @@
 
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { Organization } from '@lib/organizations/types';
 import { glossaryBridge } from './glossaryBridge';
 
 const REGISTRY_TTL_MS = 10 * 60 * 1000;
@@ -32,8 +33,22 @@ export function loadRegistry(): Promise<EntityRegistryRow[] | null> {
   return inflight;
 }
 
+let orgCache: { rows: Organization[]; at: number } | null = null;
+let orgInflight: Promise<Organization[] | null> | null = null;
+
+/** t/1921: the organizations the inline marks scan for, kept like the registry (10 minutes, one request for two readers). Null when this build has no organization list. Rejects when they cannot be read. */
+export function loadOrganizations(): Promise<Organization[] | null> {
+  const bridge = glossaryBridge();
+  if (!bridge || typeof bridge.listOrganizations !== 'function') return Promise.resolve(null);
+  if (orgCache && Date.now() - orgCache.at < REGISTRY_TTL_MS) return Promise.resolve(orgCache.rows);
+  if (!orgInflight) {
+    orgInflight = Promise.resolve(bridge.listOrganizations()).then(rows => { orgCache = { rows, at: Date.now() }; return rows; }).finally(() => { orgInflight = null; });
+  }
+  return orgInflight;
+}
+
 /** When the cached registry was read (0 when none): part of the Terms scan's cache key. */
 export function registryStamp(): number { return registryCache?.at ?? 0; }
 
 /** Forget the cached registry (a Try again, or a test). */
-export function forgetRegistry(): void { registryCache = null; inflight = null; warnedNoBridge = false; }
+export function forgetRegistry(): void { registryCache = null; inflight = null; warnedNoBridge = false; orgCache = null; orgInflight = null; }

@@ -21,6 +21,7 @@ import { resolvePovMeta } from './opeds/povResolve';
 import type { OpEdGroundingRef } from '../../../../lib/oped/types';
 import { loadPovTagRegistry, type PovTagRegistry, type TagMode } from '@lib/schema/povTags';
 import { opedTagScopeText, tagLabelFor } from './opeds/opedTagScopeText';
+import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdView.css';
 
 /**
@@ -320,7 +321,7 @@ export function PublicOpEdView() {
       try {
         const res = await fetch(
           `/api/public/oped/${encodeURIComponent(shareId)}`,
-          { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal },
+          withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;
         if (res.status === 404) { setState({ status: 'missing' }); return; }
