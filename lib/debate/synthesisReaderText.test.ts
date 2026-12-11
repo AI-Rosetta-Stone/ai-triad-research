@@ -293,3 +293,48 @@ describe('the synthesis view cleans stored text at read time (t/1922)', () => {
     expect(text(view(stored()))).toBe(text(view(once)));
   });
 });
+
+describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown claimant, #6706)', () => {
+  const one = () => ({
+    argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
+    areas_of_disagreement: [],
+    // exactly ONE leaking field: the rationale
+    preferences: [{ conflict: 'Should the trigger be compute or capability?', rationale: 'C9 is stronger than C3.', what_would_change_this: 'A dated harm.' }],
+  });
+  const disputesText = (s: unknown) => JSON.stringify(buildSynthesisView({ synthesis: s, debaters: ['safetyist', 'skeptic'] }).disputes);
+
+  it('pin 1: a stored synthesis with exactly one leaking field is cleaned', () => {
+    const t = disputesText(one());
+    expect(t).not.toMatch(/\bC\d/);
+    expect(t).toContain("The Safetyist's claim is stronger than the Skeptic's claim.");
+  });
+  it('pin 2: with no recorder installed the cleaning is still applied', () => {
+    clearGlobalRecorder();
+    const t = disputesText(one());
+    expect(t).not.toMatch(/\bC\d/);
+    expect(t).toContain("The Safetyist's claim is stronger");
+  });
+  it('pin 4: the recorded WARN carries the number of cleaned fields', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      const s = {
+        argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
+        areas_of_disagreement: [],
+        preferences: [{ conflict: LEAKED[0], rationale: 'C9 is stronger than C3.', what_would_change_this: 'If C3 holds.' }],
+      };
+      const expected = sanitizeSynthesisReaderText(structuredClone(s) as never);
+      expect(expected).toBe(3);
+      buildSynthesisView({ synthesis: s, debaters: ['safetyist', 'skeptic'] });
+      const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
+      expect(warns).toHaveLength(1);
+      expect(warns[0].data).toEqual({ fields: expected });
+      expect(warns[0].message).toContain(`${expected} stored field(s)`);
+    } finally { clearGlobalRecorder(); }
+  });
+  it('a claimant that is not a known camp reads as its raw id in the cleaned wording', () => {
+    const s = { argument_map: [{ claim_id: 'C9', claimant: 'mystery-camp' }], areas_of_disagreement: [], preferences: [{ conflict: 'Q?', rationale: 'C9 holds.', what_would_change_this: 'x' }] };
+    expect(sanitizeSynthesisReaderText(s as never)).toBe(1);
+    expect((s.preferences[0] as { rationale: string }).rationale).toBe("The mystery-camp's claim holds.");
+  });
+});
