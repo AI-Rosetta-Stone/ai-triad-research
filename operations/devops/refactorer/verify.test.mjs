@@ -725,3 +725,49 @@ test('t/1896 `main` itself does not take the lock (only the CLI branch does), so
   assert.doesNotMatch(mainBody, /withHeavyLock|heavy-lock/);
   assert.match(src.slice(src.indexOf('if (process.argv[1]')), /withHeavyLock\(\(\) => main\(argv\)/);
 });
+
+// ---- Quality p/262#163: the log filter says what it claims: a WAIT and a STALE CLEAR are still printed by the verify CLI (only a no-wait acquire is silent) ----
+import { spawn } from 'node:child_process';
+
+function lockFixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-heavy-log-'));
+  const lock = path.join(dir, 'locks', 'heavy-run');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const env = { ...process.env, HEAVY_LOCK_DIR: lock, HEAVY_LOCK_WAIT_MS: '30000', HEAVY_LOCK_AGENT: 'verify-test' }; delete env.HEAVY_LOCK_TOKEN;
+  return { dir, lock, env, verify: path.join(here, 'verify.mjs'), hl: path.join(here, '..', 'heavy-lock.mjs'), packet: path.join(dir, 'no-such-packet.json') };
+}
+const runVerify = (f) => new Promise((resolve) => {
+  const c = spawn(process.execPath, [f.verify, f.packet], { env: f.env });
+  let err = ''; let out = ''; c.stderr.on('data', (d) => { err += d; }); c.stdout.on('data', (d) => { out += d; });
+  c.on('close', (code) => resolve({ code, err, out }));
+});
+
+test('t/1896 the verify CLI SAYS it waited: a lock held by another LIVE owner, released after a moment, gives `heavy-lock: acquired ... after N s` on stderr, and the run then proceeds', async () => {
+  const f = lockFixture();
+  try {
+    const held = spawnSync(process.execPath, [f.hl, 'acquire', '--agent', 'other-run', '--pid', String(process.pid), '--command', 'mutation'], { encoding: 'utf8', env: f.env, timeout: 60000 });
+    assert.equal(held.status, 0, held.stderr);
+    const token = JSON.parse(held.stdout).token;
+    const pending = runVerify(f);
+    await new Promise((r) => setTimeout(r, 1800));   // longer than the first 0.75-1.25 s poll, so there IS a wait
+    const rel = spawnSync(process.execPath, [f.hl, 'release', '--token', token], { encoding: 'utf8', env: f.env, timeout: 60000 });
+    assert.equal(rel.status, 0, rel.stderr);
+    const r = await pending;
+    assert.match(r.err, /heavy-lock: acquired by verify-test .* after \d+ s/, r.err);
+    assert.equal(r.code, 2, 'the run itself started and failed on the missing packet: ' + r.err);
+    assert.match(r.err, /no-such-packet/);
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('t/1896 the verify CLI SAYS it cleared a stale lock: an owner whose pid is gone is cleared, `heavy-lock: cleared a stale lock (its owner pid N is gone)` is on stderr, and the run proceeds', async () => {
+  const f = lockFixture();
+  try {
+    const dead = spawnSync(process.execPath, ['-e', '0']);   // a process that has exited: its pid is gone
+    fs.mkdirSync(f.lock, { recursive: true });
+    fs.writeFileSync(path.join(f.lock, 'owner.txt'), JSON.stringify({ token: 'e'.repeat(32), pid: dead.pid, startTime: '2000-01-01T00:00:00.000Z', agent: 'ghost', command: 'x', utc: '2026-12-11T00:00:00.000Z' }));
+    const r = await runVerify(f);
+    assert.match(r.err, new RegExp(`heavy-lock: cleared a stale lock \\(its owner pid ${dead.pid} is gone\\); was held by ghost`), r.err);
+    assert.equal(r.code, 2, r.err); assert.match(r.err, /no-such-packet/);
+    assert.equal(fs.existsSync(f.lock), false, 'the lock is released after the run');
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
