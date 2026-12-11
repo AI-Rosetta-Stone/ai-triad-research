@@ -280,6 +280,16 @@ Describe 'Invoke-VernacularBatch hand-edited marker (t/1897)' -Tag 'enrichment' 
         $r.SkippedHandEdited | Should -Be 0
         ($r.Generated + $r.Failed) | Should -Be 1
     }
+    It '-WhatIf counts the hand-edited nodes it would skip, and under -Force says how many it would overwrite' {
+        $res = InModuleScope AITriad -Parameters @{ Dir = $script:HDir } {
+            $plain = Invoke-VernacularBatch -TaxonomyPath $Dir -Id 'h-001', 'h-002', 'h-003' -WhatIf 6>&1 3>$null
+            $forced = Invoke-VernacularBatch -TaxonomyPath $Dir -Id 'h-001', 'h-002' -Force -WhatIf 6>&1 3>$null
+            [pscustomobject]@{ Plain = (($plain | ForEach-Object { "$_" }) -join "`n"); Forced = (($forced | ForEach-Object { "$_" }) -join "`n") }
+        }
+        $res.Plain | Should -BeLike '*skipped 2 (of which 2 hand-edited)*'
+        $res.Forced | Should -BeLike '*2 hand-edited node(s) would be OVERWRITTEN by -Force*'
+    }
+
     It 'the edit list for an overwritten hand-edited node warns and flips its provenance to ai-generated; an unmarked node gets no provenance edit' {
         $res = InModuleScope AITriad {
             $w = $null

@@ -201,7 +201,7 @@ Rules:
     # t/1420: -WhatIf (and -Confirm) must stop BEFORE any model call or write. The cmdlet declared SupportsShouldProcess but never asked,
     # so -WhatIf ran the whole batch and spent. Say what would happen, then return without touching anything.
     if (-not $PSCmdlet.ShouldProcess("$Total node(s) in $TaxonomyPath", "Generate plain descriptions with $Model (one call per node, written to the taxonomy files)")) {
-        Write-Host "WhatIf: would generate plain descriptions for $Total node(s) with $Model; skipped $($SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter)." -ForegroundColor Yellow
+        Write-Host "WhatIf: would generate plain descriptions for $Total node(s) with $Model; skipped $($SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter + $SkippedHandEdited) (of which $SkippedHandEdited hand-edited)$(if ($MarkedIds.Count -gt 0) { "; $($MarkedIds.Count) hand-edited node(s) would be OVERWRITTEN by -Force" })." -ForegroundColor Yellow
         return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter + $SkippedHandEdited; Failed = 0; Written = 0; WouldGenerate = $Total }
     }
 
