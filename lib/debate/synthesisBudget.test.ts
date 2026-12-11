@@ -69,6 +69,12 @@ describe('synthesisBudgetFor (reads the registry, t/1902)', () => {
     expect(synthesisBudgetFor('gem-a', r)).toBeNull();
     expect(synthesisBudgetFor('gem-b', r)).toBeNull();
   });
+  it('pin 3: a string or NaN maxOutputTokens counts as unset (null budget), not as a number', () => {
+    const r = reg();
+    (r as unknown as { modelCapabilities: Record<string, unknown> }).modelCapabilities = { 'gem-a': { maxOutputTokens: '5' }, 'gem-b': { maxOutputTokens: Number.NaN } };
+    expect(synthesisBudgetFor('gem-a', r)).toBeNull();
+    expect(synthesisBudgetFor('gem-b', r)).toBeNull();
+  });
   it("the shipped ai-models.json gives today's synthesis models a limit (no WARN, no silent null)", () => {
     const real = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ai-models.json'), 'utf8')) as ModelRegistry;
     expect(synthesisBudgetFor('gemini-3.6-flash', real)).toEqual({ first: 24_576, retry: 49_152 });

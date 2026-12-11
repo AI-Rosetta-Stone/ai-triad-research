@@ -361,3 +361,27 @@ describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown clai
     expect((s.preferences[0] as { rationale: string }).rationale).toBe("The mystery-camp's claim holds.");
   });
 });
+
+describe('dispute label idempotency and registry guards (Quality pins on #6787)', () => {
+  it('pin 1: text that already says "dispute D2" is unchanged on a second pass, with no WARN', () => {
+    const c = cleanReaderText('See dispute D2 for the details.');
+    expect(c).toEqual({ text: 'See dispute D2 for the details.', changed: false, reasons: [] });
+    const warn = vi.fn();
+    const s = { areas_of_disagreement: [{ id: 'd1', point: 'First?' }], preferences: [{ conflict: 'First?', rationale: 'See dispute D1.', what_would_change_this: 'x' }] };
+    expect(sanitizeSynthesisReaderText(s as never, warn)).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it('pin 2: only the exact "dispute " prefix protects a label: "disputes D2" and "dispute  D2" are still ids', () => {
+    expect(cleanReaderText('dispute D2 stays.').changed).toBe(false);
+    expect(cleanReaderText('disputes D2 changes.').text).toBe('disputes that dispute changes.');
+    expect(cleanReaderText('dispute  D2 changes.').text).toBe('dispute  that dispute changes.');
+  });
+  it('pin 4: a disagreement whose point is not a string (null, a number) is skipped, not thrown on, and does not shift the labels', () => {
+    const s = {
+      areas_of_disagreement: [{ id: 'd1', point: null }, { id: 'd2', point: 5 }, { id: 'd3', point: 'Real?' }],
+      preferences: [{ conflict: 'Real?', rationale: 'See d3 and d1.', what_would_change_this: 'x' }],
+    };
+    expect(() => sanitizeSynthesisReaderText(s as never)).not.toThrow();
+    expect((s.preferences[0] as { rationale: string }).rationale).toBe('See dispute D1 and that dispute.');
+  });
+});
