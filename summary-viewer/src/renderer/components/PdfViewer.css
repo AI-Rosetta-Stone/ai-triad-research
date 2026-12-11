@@ -1,8 +1,8 @@
 /* Copyright (c) 2026 Jeffrey Snover. All rights reserved. */
 /* Licensed under the MIT License. See LICENSE file in the project root. */
 
-/* PDF viewer (pane 3) — ported from poviewer's pdf styles, trimmed to the
-   subset this viewer uses (no point chips, no context menu, no highlight).
+/* PDF viewer (pane 3) — trimmed to the subset this viewer uses
+   (no point chips, no context menu, no highlight).
    All tokens resolve against summary-viewer's :root. The `spin` keyframe is
    defined once in styles.css and reused here. */
 
