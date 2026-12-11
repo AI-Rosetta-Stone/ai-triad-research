@@ -218,6 +218,7 @@
 .hamburger-list-btn {
   flex: 0 0 auto;
   align-self: center; /* t/1936: 44 px high and centred in the row, never stretched to a taller two-line row */
+  margin-inline-end: 8px; /* t/1936: inside the row's right padding, not flush with the drawer edge (Design p/25#1075 item 4) */
   min-width: 44px;
   height: 44px;
   min-height: 44px;

@@ -17,7 +17,7 @@ import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useInquiryStore } from '../hooks/useInquiryStore';
 import type { TabId } from '../types/taxonomy';
 import {
-  type ToolId, getToolState, keepScroll, toolOfPlaceKey, isCollectionKey, collectionKeyOf, markMemoryReturn, clearMemoryReturn, announceToolActivation, TOOL_NAMES,
+  type ToolId, getToolState, keepScroll, toolOfPlaceKey, isCollectionKey, collectionKeyOf, markMemoryReturn, clearMemoryReturn, markCollectionArrival, announceToolActivation, TOOL_NAMES,
 } from './toolMemory';
 import { capturePaneScroll, restorePaneScroll } from './toolScroll';
 
@@ -164,6 +164,7 @@ function activateCollection(tool: ToolId, here: Situation, deps: ActivateDeps): 
   else if (withinDouble) deps.expect(null); // the first click's item is still loading: stop waiting for it
   clearMemoryReturn();
   announceToolActivation(`${TOOL_NAMES[tool]} list`);
+  if (tool === 'taxonomy') markCollectionArrival(here.now); // the camp opens with nothing selected: skip the first-node auto-select once
   deps.goTo(collectionPathOf(tool, here.active ? here.cur?.path : undefined));
   lastActivation = { tool, placeKey: collectionKey, at: here.now };
 }

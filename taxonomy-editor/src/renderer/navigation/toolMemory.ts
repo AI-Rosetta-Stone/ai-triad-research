@@ -206,12 +206,16 @@ export function toolMemoryVersion(): number {
   return version;
 }
 
+/** See markCollectionArrival. */
+let collectionArrivalAt = -Infinity;
+
 /** Test-only: forget everything and drop the persisted copy. */
 export function __resetToolMemoryForTest(): void {
   tools = {};
   variants = {};
   owners = {};
   version = 0;
+  collectionArrivalAt = -Infinity;
   listeners.clear();
   if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(STORAGE_KEY);
 }
@@ -231,6 +235,16 @@ const NOUN: Record<ToolId, string> = {
   'rosetta-stone': 'page', debate: 'debate', chat: 'chat', opeds: 'op-ed set', inquiry: 'answer', taxonomy: 'node',
 };
 const MEMORY_RETURN_TTL_MS = 60_000;
+
+/** A collection gesture on Taxonomy asked for the camp list with NOTHING selected (spec section 2): the camp's first-node auto-select must skip this one arrival. */
+const COLLECTION_ARRIVAL_TTL_MS = 3_000;
+export function markCollectionArrival(now: number = Date.now()): void { collectionArrivalAt = now; }
+/** True once per mark, within a few seconds of it (the camp tab mounts right after the gesture; a mark that nothing consumed must not linger). */
+export function takeCollectionArrival(now: number = Date.now()): boolean {
+  const fresh = now - collectionArrivalAt <= COLLECTION_ARRIVAL_TTL_MS;
+  collectionArrivalAt = -Infinity;
+  return fresh;
+}
 
 export function markMemoryReturn(tool: ToolId, now: number = Date.now()): void {
   memoryReturn = { tool, at: now };

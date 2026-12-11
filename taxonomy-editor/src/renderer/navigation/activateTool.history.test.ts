@@ -89,3 +89,36 @@ describe('the collection of another tool is one history entry', () => {
     expect(history.current()?.placeKey).toBe('taxonomy:none');
   });
 });
+
+describe('Taxonomy remembered on a node, user went to Chat: every collection gesture lands on the camp list (t/1936, capture p/25#1078)', () => {
+  function openNodeThenChat(): void {
+    useTaxonomyStore.setState({ activeTab: 'accelerationist', selectedNodeId: null } as never);
+    useTaxonomyStore.getState().navigateToNode('accelerationist', 'acc-beliefs-001');
+    // the subscriber records the node as Taxonomy's place; the user then clicks Chat
+    activateTool('chat', 'last', depsFor(history));
+  }
+
+  it('a collection activation from Chat shows the camp list: URL without the node, one entry, Back returns to Chat', () => {
+    openNodeThenChat();
+    expect(history.current()?.placeKey).toBe('chat:none');
+    const before = lengthOf(history);
+    activateTool('taxonomy', 'collection', depsFor(history));
+    expect(history.current()?.path).toBe('/taxonomy/acc');
+    expect(history.current()?.placeKey).toBe('taxonomy:none');
+    expect(useTaxonomyStore.getState().selectedNodeId).toBeNull();
+    expect(lengthOf(history)).toBe(before + 1);
+    history.back();
+    expect(history.current()?.placeKey).toBe('chat:none');
+  });
+});
+
+describe('the collection gesture on Taxonomy skips the camp auto-select once (t/1936)', () => {
+  it('Taxonomy collection activation marks the arrival so the camp opens with nothing selected; Chat does not', async () => {
+    const { takeCollectionArrival } = await import('./toolMemory');
+    activateTool('chat', 'collection', depsFor(history));
+    expect(takeCollectionArrival()).toBe(false);
+    activateTool('taxonomy', 'collection', depsFor(history));
+    expect(takeCollectionArrival()).toBe(true);
+    expect(takeCollectionArrival()).toBe(false);
+  });
+});
