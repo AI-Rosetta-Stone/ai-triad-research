@@ -191,3 +191,19 @@ test('t/557 (TL p/7#695): a refusal with INTERWEAVE_COLLABORATOR unset logs the 
   assert.match(l2, /\tcollaborator=collab-9\t/);
   assert.ok(!/os_user=|parent=/.test(l2), 'a named session logs no extra fields');
 });
+
+test('TL review of #6797: secrets on the caller command line are redacted before they reach the log, and the rest of the line stays', opts, () => {
+  const s = setup();
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const fakes = ['ghp_FAKEfake1234567890FAKE', 'github_pat_11FAKE_fake99', 'FakeBearerValue.abc.def', 'hunter2fake', 'ghs_FAKEinurl', 'urlpassfake', 'apikeyfake123'];
+  const args = [`--token=${fakes[0]}`, `--auth=${fakes[1]}`, 'Authorization:', 'Bearer', fakes[2], `password=${fakes[3]}`, `https://x-access-token:${fakes[4]}@github.com/o/r`, `https://user:${fakes[5]}@host/x`, `api_key=${fakes[6]}`, 'visible-marker'];
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '' };
+  delete env.INTERWEAVE_COLLABORATOR;
+  spawnSync(process.execPath, [runner, ...args], { env });
+  const l = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, l);
+  for (const f of fakes) assert.ok(!l.includes(f), `${f} must not be in the log line: ${l}`);
+  assert.match(l, /<redacted>/);
+  assert.match(l, /collaborator=unknown/);
+});
