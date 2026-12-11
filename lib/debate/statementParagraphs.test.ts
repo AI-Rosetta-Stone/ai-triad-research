@@ -173,9 +173,11 @@ describe('no statement-writing prompt keeps the old always-3-to-5 rule (Quality 
   });
 
   it('the validator retry hint no longer tells a retry to write 3-5 paragraphs regardless of length', async () => {
-    const src = await import('node:fs').then(fs => fs.readFileSync(new URL('./turnValidator/repair.ts', import.meta.url), 'utf8'));
-    expect(src).not.toMatch(/Keep `statement` to 3/);
-    expect(src).toContain('over about 120 words');
+    const { buildRepairPrompt } = await import('./turnValidator/repair.js');
+    const v = { repairHints: ['x'], dimensions: { schema: { pass: true }, grounding: { pass: true }, advancement: { pass: true }, clarifies: { pass: true } } } as never;
+    const text = buildRepairPrompt('base', v, 1);
+    expect(text).not.toMatch(OLD);
+    expect(text).toContain('over about 120 words');
   });
 });
 
