@@ -1,7 +1,7 @@
 # ADR-0003: Repository layout for the platform and its topics
 
 **Status:** Accepted (TL review t/1940#3, 2026-12-11) · **Date:** 2026-12-11
-**Deciders:** Tech Lead for the layout (t/1931#3; D-129 withdrawn from the PI). PI for what is frozen (D-127), the names (D-128), separate topics (D-130) and ownership (D-131).
+**Deciders:** Tech Lead for the layout (t/1931#3; D-129 withdrawn from the PI). PI for what is frozen (D-127), the names (D-128), separate topics (D-130), ownership (D-131), the AI data licence (D-135) and the two retired apps (D-138).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -74,9 +74,12 @@ data repository has 11 workflows of its own, for example `bdi-boundary-check` an
 
 The PI decided to add a platform module and keep `AITriad` as a thin wrapper whose commands keep
 working (D-127). The platform module is named `RosettaStone` (TL, t/1940#3). It holds the
-topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 256
-exported names (248 functions and 8 aliases), and binds them to the AI pack. Scripts written against `AITriad` run unchanged. Publishing `RosettaStone` to the
-PowerShell Gallery is the PI's decision.
+topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 252
+exported names (246 functions and 6 aliases), and binds them to the AI pack. Scripts written
+against `AITriad` run unchanged. The count was 256 until the PI retired two unused apps (D-138).
+Their two launch commands and two aliases went with them, so a script that calls one of those
+four names no longer runs. Publishing `RosettaStone` to the PowerShell Gallery is the PI's
+decision.
 
 The decision speaks of "the module and app". For the desktop app I read it the same way. The
 installed identity (`com.berkmanklein.ai-triad.taxonomy-editor`) is left as it is, so installed
@@ -125,9 +128,10 @@ A partner's topic lives in the partner's organisation.
   hosted deployment it is the GitHub App installed in the owner's organisation.
 - A private pack must not be readable by anonymous visitors, so anonymous reading becomes a
   setting of each deployment. It is on for the AI topic today.
-- Each pack carries its own licence, chosen by its owner. The PI decided that the AI data
-  repository gets a licence. Which licence has not been chosen yet. That is a separate item with
-  the PI, and the repository stays unlicensed until it is answered.
+- Each pack carries its own licence, chosen by its owner. The PI chose CC BY 4.0 for the AI data
+  repository (D-135). It covers the project's own work, and a note in the licence file says that
+  third-party text quoted in the data remains its owners'. The licence files are added under
+  t/1997.
 
 ## Consequences
 
@@ -149,7 +153,8 @@ A partner's topic lives in the partner's organisation.
 
 ## Related decisions
 
-One item is still open with the PI: which licence the AI data repository carries (D-135, section 8).
+The licence of the AI data repository, the last item that was open with the PI, is CC BY 4.0
+(D-135, section 8).
 
 Hosting (D-124) was decided after this draft was first written. Each topic gets one deployment
 from a shared image, and the deployment selects its pack from configuration. See

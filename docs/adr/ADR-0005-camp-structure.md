@@ -1,7 +1,7 @@
 # ADR-0005: Camp structure per topic, and how camps are identified
 
 **Status:** Accepted (TL review t/1940#3, 2026-12-11) · **Date:** 2026-12-11
-**Deciders:** PI (D-126, t/1931#8; also D-133)
+**Deciders:** PI (D-126, t/1931#8; also D-133 and D-137)
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -69,10 +69,9 @@ camps with the same role. The role does carry meaning for the engine. The skepti
 reframe is something prompts can ask for by role, where today they ask for it by the AI camp's
 name.
 
-For the AI topic I propose accelerationist as `for`, safetyist as `against` and skeptic as
-`skeptic`, toward an overall issue such as the rapid development and deployment of advanced AI.
-That wording is my reading. It needs the PI's confirmation before the manifest is written,
-because it frames the research.
+For the AI topic, accelerationist is `for`, safetyist is `against` and skeptic is `skeptic`,
+toward the overall issue "The rapid development and deployment of advanced AI". The wording
+frames the research, so I put it to the PI, who confirmed it (D-137).
 
 ### 5. Identifying camps is a job the platform does, at two moments
 
