@@ -20,7 +20,7 @@ import {
 } from '../../data/navConfig';
 import type { TabId } from '../../types/taxonomy';
 import { useToolActivation } from './useToolActivation';
-import { TOOL_NAMES, type ToolId } from '../../navigation/toolMemory';
+import { TOOL_NAMES, clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import './HamburgerMenu.css';
 
 /** t/1186: the Advanced / Simple switch as a row of the More sheet, with its one-line explanation (Design t/1186#2 item 6). */
@@ -62,7 +62,7 @@ function AuthSection() {
             <span>{auth.user}{auth.idp ? ` (${auth.idp})` : ''}</span>
           </div>
           <a className="hamburger-item hamburger-link" href="/api/auth/logout"
-            onClick={() => getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'hamburger-menu' } })}>
+            onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'hamburger-menu' } }); }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
             <span>Sign out</span>
           </a>

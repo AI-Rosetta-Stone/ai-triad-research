@@ -22,7 +22,7 @@ import { useTierInfo } from '../../hooks/useTierInfo';
 import { FeedbackPopover } from './FeedbackPopover';
 import { useRailHint } from './useRailHint';
 import { useToolActivation } from './useToolActivation';
-import type { ToolId } from '../../navigation/toolMemory';
+import { clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import { NAV_ITEMS, RosetteIcon, getVisibleNavItems, getSecondaryByGroup, type NavItem, type NavAction } from '../../data/navConfig';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { subscribeRunning, elsewhereCountByTool } from '../../navigation/runningSignal';
@@ -186,7 +186,7 @@ function ToolbarAuthButton() {
               )}
               <div className="toolbar-auth-divider" />
               <a className="toolbar-more-item toolbar-more-link" href="/api/auth/logout"
-                onClick={() => { getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
+                onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
                 <LogOut size="1.25em" />
                 <span>Sign out</span>
               </a>

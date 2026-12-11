@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { placeOf, type AppState } from '../navigation/placeOf';
 import { openedFromHome, clearOpenedFromHome } from '../components/homeReplay';
+import { markMemoryReturn, clearMemoryReturn } from '../navigation/toolMemory';
 
 type CampFile = { nodes: Array<{ id: string; label: string; superseded_by?: string }> } | null;
 
@@ -103,6 +104,7 @@ function restore(path: string): void {
 }
 
 beforeEach(() => {
+  clearMemoryReturn();
   vi.clearAllMocks();
   loadSucceeds = true;
   notices.length = 0;
@@ -175,6 +177,27 @@ describe('a deleted or unknown item falls back to its library with a notice (t/4
   });
 
   it('/debate/:id that fails to load posts the not-found notice', async () => {
+    loadSucceeds = false;
+    restore('/debate/gone');
+    await settle();
+    expect(notices).toEqual(['That debate couldn’t be found. It may have been deleted.']);
+  });
+
+  it('t/1936: a stale instance reached through the remembered state of a tool says the spec line, and the line is spent', async () => {
+    markMemoryReturn('debate');
+    loadSucceeds = false;
+    restore('/debate/gone');
+    await settle();
+    expect(notices).toEqual(['That debate is no longer available. Showing your list.']);
+    expect(resyncToState).toHaveBeenCalledTimes(1);
+    notices.length = 0;
+    restore('/debate/gone');
+    await settle();
+    expect(notices).toEqual(['That debate couldn’t be found. It may have been deleted.']); // a deep link keeps its own wording
+  });
+
+  it('t/1936: the remembered-state line is for the tool that was returned to, not the deep link of another tool', async () => {
+    markMemoryReturn('chat');
     loadSucceeds = false;
     restore('/debate/gone');
     await settle();

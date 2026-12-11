@@ -39,22 +39,22 @@ export interface ToolState {
 interface Persisted {
   tools: Partial<Record<ToolId, ToolState>>;
   variants: Partial<Record<LibraryVariantKey, 'my' | 'community'>>;
+  /** Who and which data root the memory was made for: a different one clears it (a user switch, a data-root switch). */
+  owners?: Partial<Record<OwnerKind, string>>;
 }
+
+export type OwnerKind = 'user' | 'root';
 
 const STORAGE_KEY = 'tool_memory_v1';
 const isWeb = import.meta.env.VITE_TARGET === 'web';
 
 let tools: Partial<Record<ToolId, ToolState>> = {};
 let variants: Partial<Record<LibraryVariantKey, 'my' | 'community'>> = {};
+let owners: Partial<Record<OwnerKind, string>> = {};
+/** A return through the memory that may turn out stale (see the stale-return notes below). */
+let memoryReturn: { tool: ToolId; at: number } | null = null;
 let version = 0;
 const listeners = new Set<() => void>();
-
-const warn = (message: string, err: unknown): void => {
-  getGlobalRecorder()?.record({
-    type: 'system.error', component: 'tool-memory', level: 'warn', message,
-    error: { name: (err as Error)?.name ?? 'Error', message: String(err), stack: (err as Error)?.stack },
-  });
-};
 
 function load(): void {
   if (!isWeb || typeof sessionStorage === 'undefined') return;
@@ -64,10 +64,15 @@ function load(): void {
     const parsed = JSON.parse(raw) as Partial<Persisted>;
     tools = parsed.tools ?? {};
     variants = parsed.variants ?? {};
+    owners = parsed.owners ?? {};
   } catch (err) {
-    warn('tool memory: stored state unreadable, starting empty', err);
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'tool-memory', level: 'warn', message: 'tool memory: stored state unreadable, starting empty',
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
     tools = {};
     variants = {};
+    owners = {};
   }
 }
 
@@ -75,9 +80,12 @@ function save(): void {
   version++;
   if (isWeb && typeof sessionStorage !== 'undefined') {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ tools, variants } satisfies Persisted));
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ tools, variants, owners } satisfies Persisted));
     } catch (err) {
-      warn('tool memory: could not persist to sessionStorage; keeping it in memory only', err);
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'tool-memory', level: 'warn', message: 'tool memory: could not persist to sessionStorage; keeping it in memory only',
+        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+      });
     }
   }
   listeners.forEach(l => l());
@@ -113,6 +121,8 @@ function titleFromLabel(tool: ToolId, placeKey: string, label: string): string |
 export function recordPlace(entry: { path: string; placeKey: string; label: string }, now: number = Date.now()): void {
   const tool = toolOfPlaceKey(entry.placeKey);
   if (!tool) return;
+  // The remembered instance arrived: it was not stale, so the stale line is not for any later fallback of that tool.
+  if (memoryReturn?.tool === tool && !isCollectionKey(entry.placeKey)) memoryReturn = null;
   const prev = tools[tool];
   const samePlace = prev?.placeKey === entry.placeKey;
   tools = {
@@ -163,6 +173,19 @@ export function clearToolMemory(): void {
   save();
 }
 
+/**
+ * Binds the memory to a user or a data root. The first binding just records it; a DIFFERENT one than the memory was made for
+ * (a user switch, a sign-out that left the page signed in as someone else, a data-root switch) clears everything (spec section 7).
+ */
+export function bindToolMemoryOwner(kind: OwnerKind, id: string): void {
+  const prev = owners[kind];
+  if (prev === id) return;
+  const stale = prev !== undefined;
+  owners = { ...owners, [kind]: id };
+  if (stale) { tools = {}; variants = {}; }
+  save();
+}
+
 export function setLastVariant(tool: LibraryVariantKey, variant: 'my' | 'community'): void {
   if (variants[tool] === variant) return;
   variants = { ...variants, [tool]: variant };
@@ -187,6 +210,7 @@ export function toolMemoryVersion(): number {
 export function __resetToolMemoryForTest(): void {
   tools = {};
   variants = {};
+  owners = {};
   version = 0;
   listeners.clear();
   if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(STORAGE_KEY);
@@ -196,6 +220,7 @@ export function __resetToolMemoryForTest(): void {
 export function __reloadToolMemoryForTest(): void {
   tools = {};
   variants = {};
+  owners = {};
   load();
 }
 
@@ -205,7 +230,6 @@ export function __reloadToolMemoryForTest(): void {
 const NOUN: Record<ToolId, string> = {
   'rosetta-stone': 'page', debate: 'debate', chat: 'chat', opeds: 'op-ed set', inquiry: 'answer', taxonomy: 'node',
 };
-let memoryReturn: { tool: ToolId; at: number } | null = null;
 const MEMORY_RETURN_TTL_MS = 60_000;
 
 export function markMemoryReturn(tool: ToolId, now: number = Date.now()): void {
@@ -223,4 +247,20 @@ export function takeMemoryReturnNotice(tool: ToolId | null, now: number = Date.n
 /** A tool arrived at its place: the pending stale-return flag is spent. */
 export function clearMemoryReturn(): void {
   memoryReturn = null;
+}
+
+// ── Activation announcements ──
+// A tool activated from outside the location bar (the rail, the bottom nav, the More menu) is announced by the bar's live region
+// (docs/ux/navigation-tool-memory.md section 6): `text` is "{Tool} list" for a collection, or null for the arriving place's own label.
+type ActivationListener = (text: string | null) => void;
+const activationListeners = new Set<ActivationListener>();
+
+export function subscribeToolActivation(listener: ActivationListener): () => void {
+  activationListeners.add(listener);
+  return () => { activationListeners.delete(listener); };
+}
+
+/** Called just before a navigation a tool activation starts, so the bar announces the place it lands on. */
+export function announceToolActivation(text: string | null): void {
+  activationListeners.forEach(l => l(text));
 }

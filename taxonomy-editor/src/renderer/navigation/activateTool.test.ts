@@ -7,7 +7,7 @@ import {
   activateTool, collectionPathOf, isToolActive, isOnCollection, DOUBLE_CLICK_WINDOW_MS, __resetActivationForTest, type ActivateDeps,
 } from './activateTool';
 import {
-  recordPlace, getToolState, keepScroll, __resetToolMemoryForTest, clearMemoryReturn, QUICK_PASS_MS, type ToolId,
+  recordPlace, getToolState, keepScroll, __resetToolMemoryForTest, clearMemoryReturn, subscribeToolActivation, takeMemoryReturnNotice, QUICK_PASS_MS, type ToolId,
 } from './toolMemory';
 import type { TabId } from '../types/taxonomy';
 
@@ -291,5 +291,47 @@ describe('activateTool: helpers', () => {
     h.clock.t += QUICK_PASS_MS + 1;
     keepScroll('chat' as ToolId, 55, h.clock.t);
     expect(getToolState('chat')?.scrollTop).toBe(55);
+  });
+});
+
+describe('activateTool: the live-region announcement and the stale instance', () => {
+  it('announces "{Tool} list" before a navigation to a collection and the place own label before an instance', () => {
+    const seen: Array<string | null> = [];
+    const off = subscribeToolActivation(t => seen.push(t));
+    const h = harness('/debate/d1');
+    activateTool('chat', 'last', h.deps); // chat has nothing remembered: its list
+    activateTool('debate', 'last', h.deps); // the remembered instance: the place's own label
+    h.land();
+    h.clock.t += DOUBLE_CLICK_WINDOW_MS + 1;
+    activateTool('debate', 'collection', h.deps);
+    off();
+    expect(seen).toEqual(['Chat list', null, 'Debate list']);
+  });
+
+  it('announces nothing when the gesture does nothing (the tool is already there)', () => {
+    const seen: Array<string | null> = [];
+    const off = subscribeToolActivation(t => seen.push(t));
+    const h = harness('/debate/d1');
+    activateTool('debate', 'last', h.deps);
+    activateTool('chat', 'collection', h.deps); // chat is not active: this one navigates
+    seen.length = 0;
+    activateTool('chat', 'collection', h.deps); // already on the collection
+    off();
+    expect(seen).toEqual([]);
+  });
+
+  it('a stale instance: the route falls back to the library, the memory becomes the collection, and the line is the spec one', () => {
+    const h = harness('/debate/gone');
+    activateTool('chat', 'last', h.deps);
+    h.clock.t += 5000;
+    activateTool('debate', 'last', h.deps); // returns through the memory, the item will not load
+    expect(h.gone).toEqual(['/debate/gone']);
+    // what resyncToState does when the load fails: the current (interim) entry is replaced by the library the app shows
+    h.history.replace({ path: '/debate', placeKey: 'debate:none', label: 'Debate' });
+    expect(getToolState('debate')?.placeKey).toBe('debate:none'); // forgotten: being at the collection is the forgetting
+    expect(takeMemoryReturnNotice('debate', h.clock.t)).toBe('That debate is no longer available. Showing your list.');
+    activateTool('chat', 'last', h.deps);
+    activateTool('debate', 'last', h.deps);
+    expect(h.history.current()?.placeKey).toBe('debate:none'); // the next click lands on the list, no second error
   });
 });

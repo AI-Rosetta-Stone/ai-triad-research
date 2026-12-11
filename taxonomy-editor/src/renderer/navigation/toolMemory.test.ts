@@ -5,6 +5,7 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import {
   recordPlace, getToolState, keepScroll, scrollToKeep, clearTool, clearToolMemory, toolOfPlaceKey, isCollectionKey, collectionKeyOf,
   setLastVariant, getLastVariant, subscribeToolMemory, toolMemoryVersion, markMemoryReturn, takeMemoryReturnNotice, clearMemoryReturn,
+  bindToolMemoryOwner, subscribeToolActivation, announceToolActivation,
   QUICK_PASS_MS, __resetToolMemoryForTest, __reloadToolMemoryForTest,
 } from './toolMemory';
 
@@ -163,5 +164,51 @@ describe('toolMemory: the stale-return line', () => {
   it('expires', () => {
     markMemoryReturn('debate', 0);
     expect(takeMemoryReturnNotice('debate', 61_000)).toBeNull();
+  });
+});
+
+describe('toolMemory: an owner change clears the memory (user switch, data-root switch)', () => {
+  it('the first binding keeps what is there', () => {
+    recordPlace({ path: '/debate/abc', placeKey: 'debate:abc', label: 'Debate: A' });
+    bindToolMemoryOwner('user', 'alice');
+    expect(getToolState('debate')).toBeDefined();
+  });
+
+  it('the same user again keeps the memory', () => {
+    bindToolMemoryOwner('user', 'alice');
+    recordPlace({ path: '/debate/abc', placeKey: 'debate:abc', label: 'Debate: A' });
+    bindToolMemoryOwner('user', 'alice');
+    expect(getToolState('debate')).toBeDefined();
+  });
+
+  it('a different user clears every tool and the variants', () => {
+    bindToolMemoryOwner('user', 'alice');
+    recordPlace({ path: '/debate/abc', placeKey: 'debate:abc', label: 'Debate: A' });
+    setLastVariant('chat', 'community');
+    bindToolMemoryOwner('user', 'anonymous');
+    expect(getToolState('debate')).toBeUndefined();
+    expect(getLastVariant('chat')).toBeUndefined();
+  });
+
+  it('a different data root clears it, and a user binding does not touch the root binding', () => {
+    bindToolMemoryOwner('root', 'C:/data-a');
+    bindToolMemoryOwner('user', 'alice');
+    recordPlace({ path: '/chat/c1', placeKey: 'chat:c1', label: 'Chat: B' });
+    bindToolMemoryOwner('root', 'C:/data-a');
+    expect(getToolState('chat')).toBeDefined();
+    bindToolMemoryOwner('root', 'C:/data-b');
+    expect(getToolState('chat')).toBeUndefined();
+  });
+});
+
+describe('toolMemory: activation announcements', () => {
+  it('tells the subscriber the text (or null for the place own label)', () => {
+    const seen: Array<string | null> = [];
+    const off = subscribeToolActivation(t => seen.push(t));
+    announceToolActivation('Debate list');
+    announceToolActivation(null);
+    off();
+    announceToolActivation('ignored');
+    expect(seen).toEqual(['Debate list', null]);
   });
 });

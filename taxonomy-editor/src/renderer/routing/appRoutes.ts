@@ -22,6 +22,7 @@ import { markOpenedFromHome } from '../components/homeReplay';
 import { postNavNotice } from '../navigation/navNotice';
 import { resyncToState } from '../navigation/subscriber';
 import { recordNav } from '../navigation/navRecord';
+import { takeMemoryReturnNotice, type ToolId } from '../navigation/toolMemory';
 import { allPovNodes, type PovKey } from '../hooks/useTaxonomyStore/superseded';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
@@ -95,7 +96,14 @@ function fallBackToLibrary(tab: TabId, itemId: string, text: string): void {
   if (taxonomy().activeTab !== tab) return;
   recordNav('nav.fallback', { tool: tab, itemId }, 'warn');
   resyncToState();
-  postNavNotice(text);
+  // t/1936: a return through a tool's remembered state says the spec's line ("That debate is no longer available. Showing your list."); a deep link keeps its own.
+  postNavNotice(takeMemoryReturnNotice(toolOfTab(tab)) ?? text);
+}
+
+/** The rail tool a tab belongs to (the perspectives and Situations are the Taxonomy tool); null for a tab outside the six tools. */
+function toolOfTab(tab: TabId): ToolId | null {
+  if (tab === 'debate' || tab === 'chat' || tab === 'opeds' || tab === 'inquiry' || tab === 'rosetta-stone') return tab;
+  return tab === 'accelerationist' || tab === 'safetyist' || tab === 'skeptic' || tab === 'situations' ? 'taxonomy' : null;
 }
 
 /** `/a/b/` → `/a/b`; `/` stays `/`. Routes compare plain strings — no regex built from input. */

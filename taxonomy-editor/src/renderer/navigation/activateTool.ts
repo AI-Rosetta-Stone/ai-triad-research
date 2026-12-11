@@ -17,7 +17,7 @@ import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useInquiryStore } from '../hooks/useInquiryStore';
 import type { TabId } from '../types/taxonomy';
 import {
-  type ToolId, getToolState, keepScroll, toolOfPlaceKey, isCollectionKey, collectionKeyOf, markMemoryReturn, clearMemoryReturn,
+  type ToolId, getToolState, keepScroll, toolOfPlaceKey, isCollectionKey, collectionKeyOf, markMemoryReturn, clearMemoryReturn, announceToolActivation, TOOL_NAMES,
 } from './toolMemory';
 import { capturePaneScroll, restorePaneScroll } from './toolScroll';
 
@@ -106,53 +106,70 @@ export function isOnCollection(tool: ToolId, history: Pick<NavHistory, 'current'
   return !!cur && toolOfPlaceKey(cur.placeKey) === tool && isCollectionKey(cur.placeKey);
 }
 
-export function activateTool(tool: ToolId, mode: ActivateMode, deps: ActivateDeps = defaultDeps()): void {
+interface Situation {
+  cur: ReturnType<ActivateDeps['history']['current']>;
+  curTool: ToolId | null;
+  active: boolean;
+  onCollection: boolean;
+  now: number;
+}
+
+function situation(deps: ActivateDeps, tool: ToolId): Situation {
   const cur = deps.history.current();
   const curTool = cur ? toolOfPlaceKey(cur.placeKey) : null;
   const active = curTool === tool;
-  const onCollection = active && !!cur && isCollectionKey(cur.placeKey);
-  const now = deps.now();
+  return { cur, curTool, active, onCollection: active && !!cur && isCollectionKey(cur.placeKey), now: deps.now() };
+}
 
-  if (mode === 'last') {
-    if (active) return; // you are there
-    if (curTool) keepScroll(curTool, deps.scrollTop(), now); // leaving a tool: keep where it was scrolled to
-    const memory = getToolState(tool);
-    if (!memory || isCollectionKey(memory.placeKey)) {
-      const path = collectionPathOf(tool, memory?.path);
-      deps.goTo(path);
-      lastActivation = { tool, placeKey: collectionKeyOf(tool), at: now };
-      return;
-    }
-    // The tool's own store may still hold the instance (a running debate, an open chat): then switching tabs shows it as it is.
-    const tab = tabOf(tool, memory.path);
-    markMemoryReturn(tool, now);
-    if (deps.placeKeyIfActive(tab) === memory.placeKey) {
-      clearMemoryReturn(); // nothing to load, so nothing can turn out stale
-      deps.setTab(tab);
-    } else {
-      // The item loads after the route restores: its arrival replaces the interim entry instead of adding a second Back step.
-      deps.expect(memory.placeKey);
-      deps.goTo(memory.path);
-    }
-    lastActivation = { tool, placeKey: memory.placeKey, at: now };
-    if (memory.scrollTop > 0) deps.restoreScroll(memory.scrollTop);
+/** Click: the tool's last state (its collection when it has none). */
+function activateLast(tool: ToolId, here: Situation, deps: ActivateDeps): void {
+  if (here.active) return; // you are there
+  if (here.curTool) keepScroll(here.curTool, deps.scrollTop(), here.now); // leaving a tool: keep where it was scrolled to
+  const memory = getToolState(tool);
+  if (!memory || isCollectionKey(memory.placeKey)) {
+    announceToolActivation(`${TOOL_NAMES[tool]} list`);
+    deps.goTo(collectionPathOf(tool, memory?.path));
+    lastActivation = { tool, placeKey: collectionKeyOf(tool), at: here.now };
     return;
   }
+  // The tool's own store may still hold the instance (a running debate, an open chat): then switching tabs shows it as it is.
+  const tab = tabOf(tool, memory.path);
+  markMemoryReturn(tool, here.now);
+  announceToolActivation(null);
+  if (deps.placeKeyIfActive(tab) === memory.placeKey) {
+    clearMemoryReturn(); // nothing to load, so nothing can turn out stale
+    deps.setTab(tab);
+  } else {
+    // The item loads after the route restores: its arrival replaces the interim entry instead of adding a second Back step.
+    deps.expect(memory.placeKey);
+    deps.goTo(memory.path);
+  }
+  lastActivation = { tool, placeKey: memory.placeKey, at: here.now };
+  if (memory.scrollTop > 0) deps.restoreScroll(memory.scrollTop);
+}
 
-  // 'collection'
+/** Double-click, Shift+Enter, the context menu, a tap on the active tool: the collection. */
+function activateCollection(tool: ToolId, here: Situation, deps: ActivateDeps): void {
   const collectionKey = collectionKeyOf(tool);
   const withinDouble = !!lastActivation
     && lastActivation.tool === tool
     && lastActivation.placeKey !== collectionKey
-    && now - lastActivation.at < DOUBLE_CLICK_WINDOW_MS;
-  if (onCollection) {
+    && here.now - lastActivation.at < DOUBLE_CLICK_WINDOW_MS;
+  if (here.onCollection) {
     // The first click's item is still loading, so the interim place is the collection: stop waiting for the item's arrival.
     if (withinDouble) deps.expect(null);
     return;
   }
-  if (withinDouble && cur?.placeKey === lastActivation!.placeKey) deps.expect(collectionKey); // the first click's entry is replaced, not followed by a second one
+  if (withinDouble && here.cur?.placeKey === lastActivation!.placeKey) deps.expect(collectionKey); // the first click's entry is replaced, not followed by a second one
   else if (withinDouble) deps.expect(null); // the first click's item is still loading: stop waiting for it
   clearMemoryReturn();
-  deps.goTo(collectionPathOf(tool, active ? cur?.path : undefined));
-  lastActivation = { tool, placeKey: collectionKey, at: now };
+  announceToolActivation(`${TOOL_NAMES[tool]} list`);
+  deps.goTo(collectionPathOf(tool, here.active ? here.cur?.path : undefined));
+  lastActivation = { tool, placeKey: collectionKey, at: here.now };
+}
+
+export function activateTool(tool: ToolId, mode: ActivateMode, deps: ActivateDeps = defaultDeps()): void {
+  const here = situation(deps, tool);
+  if (mode === 'last') activateLast(tool, here, deps);
+  else activateCollection(tool, here, deps);
 }
