@@ -695,3 +695,32 @@ test('newOverLimit (pure): named by name and count, unnamed by count only', () =
   assert.equal(newOverLimit([m('<anonymous@77>', 15, 77)], packetWith([{ function: '<anonymous@19>', startLine: 19, cc: 20 }])).length, 0, 'the same unnamed function, moved');
   assert.equal(newOverLimit([m('<anonymous@77>', 15, 77), m('<anonymous@99>', 13, 99)], packetWith([{ function: '<anonymous@19>', startLine: 19, cc: 20 }])).length, 1, 'one more unnamed function over the target than before');
 });
+
+test('t/1896 the verify CLI takes the heavy-run lock: a held lock makes it fail loudly (exit 3, owner named) instead of running; a free lock is taken and released around the run', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-heavy-'));
+  const lock = path.join(dir, 'locks', 'heavy-run');
+  try {
+    const env = { ...process.env, HEAVY_LOCK_DIR: lock, HEAVY_LOCK_WAIT_MS: '1200', HEAVY_LOCK_AGENT: 'verify-test' };
+    delete env.HEAVY_LOCK_TOKEN;
+    const verify = path.join(path.dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
+    const hl = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'heavy-lock.mjs');
+    // 1. free lock: the run starts (and fails on the missing packet, exit 2) and the lock is gone afterwards
+    const free = spawnSync(process.execPath, [verify, path.join(dir, 'no-such-packet.json')], { encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(free.status, 2, free.stderr);
+    assert.equal(fs.existsSync(lock), false, 'the lock was released after the run');
+    // 2. held lock (by this live test process): verify does not run, it waits out the bound and names the owner
+    const held = spawnSync(process.execPath, [hl, 'acquire', '--agent', 'other-run', '--pid', String(process.pid), '--command', 'mutation'], { encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(held.status, 0, held.stderr);
+    const busy = spawnSync(process.execPath, [verify, path.join(dir, 'no-such-packet.json')], { encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(busy.status, 3, busy.stderr);
+    assert.match(busy.stderr, /held by other-run \(pid \d+/);
+    assert.doesNotMatch(busy.stderr, /no-such-packet/, 'the run itself never started');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('t/1896 `main` itself does not take the lock (only the CLI branch does), so importers and these tests never wait', () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'utf8');
+  const mainBody = src.slice(src.indexOf('export async function main('), src.indexOf('if (process.argv[1]'));
+  assert.doesNotMatch(mainBody, /withHeavyLock|heavy-lock/);
+  assert.match(src.slice(src.indexOf('if (process.argv[1]')), /withHeavyLock\(\(\) => main\(argv\)/);
+});

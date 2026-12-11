@@ -1,0 +1,298 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1896: the heavy-run lock. Real directories under a temp folder; the process table and the clock are injected.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import {
+  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli,
+  HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR,
+} from './heavy-lock.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+function tmp() { const base = fs.mkdtempSync(path.join(os.tmpdir(), 'heavylock-')); return { base, dir: path.join(base, 'locks', 'heavy-run') }; }
+const rm = (p) => fs.rmSync(p, { recursive: true, force: true });
+// a fake process table: pid -> start time ('gone' = not alive)
+const table = (m) => (pid) => (m[pid] === undefined || m[pid] === 'gone' ? { alive: false, startTime: null } : { alive: true, startTime: m[pid] });
+const noSleep = { sleep: async () => {} };
+function clock(start = 1_000_000) { let t = start; return { now: () => t, advance: (ms) => { t += ms; }, sleep: async (ms) => { t += ms; } }; }
+
+test('the default lock directory is the one in the TL rule', () => {
+  assert.equal(DEFAULT_LOCK_DIR, 'C:/tmp/c/locks/heavy-run');
+});
+
+test('acquire is atomic: of two takers on a free lock exactly one holds it, the other waits and then fails loudly NAMING the owner', async () => {
+  const { base, dir } = tmp();
+  try {
+    const procInfo = table({ 111: 'T1', 222: 'T2' });
+    const c = clock();
+    const a = await acquire({ dir, agent: 'worker', command: 'mut.mjs', pid: 111, waitMs: 5000 }, { procInfo, ...c });
+    assert.match(a.token, /^[0-9a-f]{32}$/);
+    const owner = JSON.parse(fs.readFileSync(path.join(dir, 'owner.txt'), 'utf8'));
+    assert.equal(owner.pid, 111); assert.equal(owner.startTime, 'T1'); assert.equal(owner.agent, 'worker'); assert.equal(owner.command, 'mut.mjs'); assert.match(owner.utc, /^\d{4}-\d\d-\d\dT/);
+    await assert.rejects(() => acquire({ dir, agent: 'quality', pid: 222, waitMs: 5000 }, { procInfo, ...c }), (e) => {
+      assert.ok(e instanceof HeavyLockError); assert.equal(e.code, 'busy');
+      assert.match(e.message, /held by worker \(pid 111, started T1\), running "mut\.mjs"/);
+      assert.match(e.message, /waited 5 s of 5 s/);
+      return true;
+    });
+    assert.ok(fs.existsSync(path.join(dir, 'owner.txt')), 'the owner still holds it');
+  } finally { rm(base); }
+});
+
+test('a second taker that arrives while the first is still between mkdir and its owner.txt write waits (no clearing inside the grace), and clears an OWNERLESS lock only after it', async () => {
+  const { base, dir } = tmp();
+  try {
+    fs.mkdirSync(dir, { recursive: true });   // the lock directory exists, owner.txt does not (yet)
+    const c = clock(fs.statSync(dir).mtimeMs + 1000);
+    const early = classify(dir, { procInfo: table({}), now: c.now });
+    assert.equal(early.stale, false); assert.match(early.why, /has not written owner\.txt yet/);
+    c.advance(OWNERLESS_GRACE_MS + 1000);
+    const late = classify(dir, { procInfo: table({}), now: c.now });
+    assert.equal(late.stale, true); assert.match(late.why, /ownerless/);
+    const got = await acquire({ dir, pid: 5, waitMs: 60000 }, { procInfo: table({ 5: 'S' }), ...c });
+    assert.ok(got.token, 'an ownerless lock is cleared and taken');
+  } finally { rm(base); }
+});
+
+test('STALE: an owner whose pid is gone is cleared and the waiter takes the lock; the clearing is logged', async () => {
+  const { base, dir } = tmp();
+  try {
+    const procInfo = table({ 111: 'T1', 222: 'T2' });
+    await acquire({ dir, agent: 'dead-agent', pid: 111 }, { procInfo, ...noSleep });
+    procInfo.dead = true;
+    const logs = [];
+    const got = await acquire({ dir, agent: 'new-agent', pid: 222, waitMs: 5000 }, { procInfo: table({ 222: 'T2' }), log: (m) => logs.push(m), ...noSleep });
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'owner.txt'), 'utf8')).agent, 'new-agent');
+    assert.ok(got.token);
+    assert.match(logs.join('\n'), /cleared a stale lock \(its owner pid 111 is gone\); was held by dead-agent/);
+    assert.deepEqual(fs.readdirSync(path.dirname(dir)).filter((n) => n.includes('.stale-')), [], 'no stale directory is left behind');
+  } finally { rm(base); }
+});
+
+test('PID REUSE: a live pid whose start time differs from the recorded one is stale; the same pid with the same start time is BUSY and is never cleared', async () => {
+  const { base, dir } = tmp();
+  try {
+    await acquire({ dir, agent: 'a', pid: 111 }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    const reused = classify(dir, { procInfo: table({ 111: 'OTHER-START' }) });
+    assert.equal(reused.stale, true); assert.match(reused.why, /pid 111 is alive but started OTHER-START, not T1: the pid was reused/);
+    const same = classify(dir, { procInfo: table({ 111: 'T1' }) });
+    assert.equal(same.stale, false); assert.match(same.why, /owner is alive/);
+    const c = clock();
+    await assert.rejects(() => acquire({ dir, agent: 'b', pid: 222, waitMs: 3000 }, { procInfo: table({ 111: 'T1', 222: 'X' }), ...c }), /held by a \(pid 111/);
+    const taken = await acquire({ dir, agent: 'b', pid: 222, waitMs: 3000 }, { procInfo: table({ 111: 'REUSED', 222: 'X' }), ...noSleep });
+    assert.ok(taken.token, 'a reused-pid lock was cleared');
+  } finally { rm(base); }
+});
+
+test('a start time that cannot be READ never makes a lock stale (fail safe: only proof clears)', async () => {
+  const { base, dir } = tmp();
+  try {
+    await acquire({ dir, agent: 'a', pid: 111 }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    const unreadable = classify(dir, { procInfo: (pid) => ({ alive: true, startTime: null }) });
+    assert.equal(unreadable.stale, false);
+    const noRecorded = JSON.parse(fs.readFileSync(path.join(dir, 'owner.txt'), 'utf8')); noRecorded.startTime = null;
+    fs.writeFileSync(path.join(dir, 'owner.txt'), JSON.stringify(noRecorded));
+    assert.equal(classify(dir, { procInfo: table({ 111: 'ANY' }) }).stale, false, 'no recorded start time: alive pid = busy');
+  } finally { rm(base); }
+});
+
+test('a lock whose owner.txt is unreadable or not an owner record is NOT cleared automatically', async () => {
+  const { base, dir } = tmp();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'owner.txt'), '{not json');
+    const a = classify(dir, { procInfo: table({}) });
+    assert.equal(a.stale, false); assert.match(a.why, /unreadable|not JSON/);
+    fs.writeFileSync(path.join(dir, 'owner.txt'), JSON.stringify({ pid: 'x' }));
+    assert.equal(classify(dir, { procInfo: table({}) }).stale, false);
+    await assert.rejects(() => acquire({ dir, pid: 9, waitMs: 1500 }, { procInfo: table({ 9: 'S' }), ...clock() }), /held by an unreadable owner/);
+  } finally { rm(base); }
+});
+
+test('clearing deletes ONLY owner.txt and the empty directory: a stale lock with another file in it is left in place and reported (nothing is deleted recursively)', async () => {
+  const { base, dir } = tmp();
+  try {
+    await acquire({ dir, agent: 'a', pid: 111 }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    fs.writeFileSync(path.join(dir, 'precious.txt'), 'keep me');
+    const c = classify(dir, { procInfo: table({}) });
+    assert.equal(c.stale, true);
+    const r = clearStale(dir, c);
+    assert.equal(r.cleared, false); assert.match(r.why, /holds other files \(precious\.txt\); not deleted, a person decides/);
+    const aside = fs.readdirSync(path.dirname(dir)).find((n) => n.includes('.stale-'));
+    assert.ok(aside, 'the directory was moved aside, not destroyed');
+    assert.equal(fs.readFileSync(path.join(path.dirname(dir), aside, 'precious.txt'), 'utf8'), 'keep me');
+    assert.equal(fs.existsSync(dir), false, 'the lock name is free again');
+  } finally { rm(base); }
+});
+
+test('clearing puts the directory BACK when a new owner took it between the stale read and the rename (it is never deleted)', async () => {
+  const { base, dir } = tmp();
+  try {
+    await acquire({ dir, agent: 'old', pid: 111 }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    const staleRead = classify(dir, { procInfo: table({}) });   // 'old' looks stale
+    // ... then 'old' is replaced by a live owner before the clearer renames
+    fs.rmSync(dir, { recursive: true, force: true });
+    const fresh = await acquire({ dir, agent: 'fresh', pid: 222 }, { procInfo: table({ 222: 'T2' }), ...noSleep });
+    const r = clearStale(dir, staleRead);
+    assert.equal(r.cleared, false); assert.match(r.why, /changed owner while it was being cleared/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'owner.txt'), 'utf8')).token, fresh.token, 'the live owner still holds it, intact');
+  } finally { rm(base); }
+});
+
+test('release: only the owner (token or recorded pid) releases; a non-owner is refused with the owner named; --force clears a STALE lock but never a live one', async () => {
+  const { base, dir } = tmp();
+  try {
+    const procInfo = table({ 111: 'T1', 222: 'T2' });
+    const a = await acquire({ dir, agent: 'a', pid: 111, command: 'x' }, { procInfo, ...noSleep });
+    assert.throws(() => release({ dir, token: 'f'.repeat(32) }, { procInfo }), (e) => e.code === 'not_owner' && /held by a \(pid 111/.test(e.message) && /not stale, so --force would not clear it/.test(e.message));
+    assert.throws(() => release({ dir, pid: 222 }, { procInfo }), /not the owner/);
+    assert.throws(() => release({ dir, pid: 222, force: true }, { procInfo }), /not the owner/, '--force does not clear a LIVE lock');
+    assert.ok(fs.existsSync(dir));
+    assert.deepEqual(release({ dir, token: a.token }, { procInfo }), { released: true });
+    assert.equal(fs.existsSync(dir), false);
+    assert.deepEqual(release({ dir, token: a.token }, { procInfo }), { released: false, note: 'no lock was held' });
+    const b = await acquire({ dir, agent: 'b', pid: 111 }, { procInfo, ...noSleep });
+    assert.deepEqual(release({ dir, pid: 111 }, { procInfo }), { released: true }, 'the holder pid may release');
+    await acquire({ dir, agent: 'c', pid: 111 }, { procInfo, ...noSleep });
+    assert.deepEqual(release({ dir, pid: 999, force: true }, { procInfo: table({}) }), { released: true, forced: 'stale' });
+    void b;
+  } finally { rm(base); }
+});
+
+test('status: free, held and alive, held and stale', async () => {
+  const { base, dir } = tmp();
+  try {
+    assert.deepEqual(status({ dir }, { procInfo: table({}) }), { held: false });
+    await acquire({ dir, agent: 'a', pid: 111, command: 'verify' }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    const live = status({ dir }, { procInfo: table({ 111: 'T1' }) });
+    assert.equal(live.held, true); assert.equal(live.stale, false); assert.equal(live.owner.agent, 'a'); assert.equal(live.owner.pid, 111);
+    assert.equal(Object.hasOwn(live.owner, 'token'), false, 'status never prints the release token');
+    assert.equal(status({ dir }, { procInfo: table({}) }).stale, true);
+  } finally { rm(base); }
+});
+
+test('backoff: grows by doubling from the base, is capped, jitters within +-25%, and a bounded wait polls only so often', async () => {
+  const mid = () => 0.5;   // jitter factor 1.0
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map((n) => backoffMs(n, { random: mid })), [1000, 2000, 4000, 8000, 15000, 15000, 15000]);
+  assert.equal(backoffMs(0, { random: () => 0 }), 750);
+  assert.equal(backoffMs(0, { random: () => 0.999999 }), 1250);
+  assert.ok(backoffMs(1000, { random: mid }) <= 15000 * 1.25);
+  const { base, dir } = tmp();
+  try {
+    await acquire({ dir, agent: 'a', pid: 111 }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    const sleeps = []; const c = clock();
+    await assert.rejects(() => acquire({ dir, agent: 'b', pid: 222, waitMs: 60000 }, { procInfo: table({ 111: 'T1' }), random: mid, now: c.now, sleep: async (ms) => { sleeps.push(ms); c.advance(ms); } }), /busy|held by/);
+    assert.deepEqual(sleeps.slice(0, 5), [1000, 2000, 4000, 8000, 15000]);
+    assert.ok(sleeps.reduce((s, x) => s + x, 0) <= 60000 + 1, 'the polls never run past the wait bound');
+  } finally { rm(base); }
+});
+
+test('withHeavyLock: runs fn holding the lock, releases it after, also when fn throws; the lock is held DURING fn; the env token is set during and restored after', async () => {
+  const { base, dir } = tmp();
+  try {
+    const procInfo = table({ [process.pid]: 'ME' });
+    const env = {};
+    let during = null;
+    const r = await withHeavyLock(async () => { during = { held: status({ dir }, { procInfo }).held, token: env.HEAVY_LOCK_TOKEN }; return 42; }, { dir, agent: 'a' }, { procInfo, env, ...noSleep });
+    assert.equal(r, 42); assert.equal(during.held, true); assert.match(during.token, /^[0-9a-f]{32}$/);
+    assert.equal(fs.existsSync(dir), false, 'released after'); assert.equal(env.HEAVY_LOCK_TOKEN, undefined);
+    await assert.rejects(() => withHeavyLock(async () => { throw new Error('boom'); }, { dir }, { procInfo, env, ...noSleep }), /boom/);
+    assert.equal(fs.existsSync(dir), false, 'released after a throw');
+  } finally { rm(base); }
+});
+
+test('withHeavyLock is RE-ENTRANT for a child of the holder (its inherited token matches the live owner), so verify inside a `run` does not deadlock; a stale or foreign token does not pass', async () => {
+  const { base, dir } = tmp();
+  try {
+    const procInfo = table({ [process.pid]: 'ME', 77: 'P' });
+    const holder = await acquire({ dir, agent: 'outer', pid: process.pid }, { procInfo, ...noSleep });
+    let ran = 0;
+    await withHeavyLock(async () => { ran++; }, { dir, agent: 'inner' }, { procInfo, env: { HEAVY_LOCK_TOKEN: holder.token }, ...noSleep });
+    assert.equal(ran, 1);
+    assert.ok(fs.existsSync(dir), 'the inner call did not release the outer lock');
+    await assert.rejects(() => withHeavyLock(async () => { ran++; }, { dir, agent: 'inner', waitMs: 1500 }, { procInfo, env: { HEAVY_LOCK_TOKEN: 'f'.repeat(32) }, ...clock() }), /held by outer/);
+    assert.equal(ran, 1, 'a foreign token does not get through');
+  } finally { rm(base); }
+});
+
+test('defaultProcInfo: this very process is alive with a start time that is the same on every read; a pid that does not exist is not alive; junk pids are not alive', () => {
+  const a = defaultProcInfo(process.pid); const b = defaultProcInfo(process.pid);
+  assert.equal(a.alive, true);
+  assert.equal(a.startTime, b.startTime);
+  assert.ok(a.startTime === null || typeof a.startTime === 'string' && a.startTime.length > 3);
+  assert.equal(defaultProcInfo(0).alive, false); assert.equal(defaultProcInfo(-5).alive, false); assert.equal(defaultProcInfo(1.5).alive, false);
+  assert.equal(defaultProcInfo(2 ** 22 - 3, { kill: () => { const e = new Error('x'); e.code = 'ESRCH'; throw e; } }).alive, false);
+  assert.equal(defaultProcInfo(5, { kill: () => { const e = new Error('x'); e.code = 'EPERM'; throw e; }, platform: 'linux', readFile: () => { throw new Error('no /proc'); } }).startTime, null, 'EPERM = it exists; an unreadable start time is null, not stale');
+  const stat = '123 (some (odd) name) S 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 99999 23 24';
+  assert.equal(defaultProcInfo(123, { kill: () => {}, platform: 'linux', readFile: () => stat }).startTime, '99999', 'field 22 (starttime) after the last ")"');
+});
+
+test('parseCli: the four commands, the options, and every bad input is a usage error', () => {
+  assert.equal(parseCli(['status']).cmd, 'status');
+  const a = parseCli(['acquire', '--agent', 'w', '--command', 'mut', '--pid', '12', '--wait-ms', '500']);
+  assert.deepEqual([a.agent, a.command, a.pid, a.waitMs], ['w', 'mut', 12, 500]);
+  assert.deepEqual(parseCli(['run', '--agent', 'w', '--', 'node', 'x.mjs', '--flag']).rest, ['node', 'x.mjs', '--flag']);
+  for (const bad of [[], ['frobnicate'], ['run'], ['run', '--agent', 'w'], ['release'], ['acquire', '--wait-ms', '0'], ['acquire', '--pid', 'x'], ['acquire', '--nope']]) {
+    assert.throws(() => parseCli(bad), (e) => e instanceof HeavyLockError && e.code === 'usage', JSON.stringify(bad));
+  }
+  assert.equal(parseCli(['release', '--force']).force, true);
+});
+
+function nodeCli(args, env) {
+  return spawnSync(process.execPath, [path.join(HERE, 'heavy-lock.mjs'), ...args], { encoding: 'utf8', env: { ...process.env, ...env }, timeout: 60000 });
+}
+
+test('CLI end to end (real processes): run holds the lock while the command runs, passes its exit code through, and ALWAYS releases; status and release work; a second runner times out with exit 3 naming the owner', () => {
+  const { base, dir } = tmp();
+  try {
+    const env = { HEAVY_LOCK_DIR: dir };
+    const free = nodeCli(['status'], env);
+    assert.equal(JSON.parse(free.stdout).held, false);
+    const sentinel = path.join(base, 'during.json');
+    const script = `const fs=require('fs');const {spawnSync}=require('child_process');fs.writeFileSync(${JSON.stringify(sentinel)},JSON.stringify({held:fs.existsSync(${JSON.stringify(dir)}),tok:!!process.env.HEAVY_LOCK_TOKEN}));process.exit(7)`;
+    const run = nodeCli(['run', '--agent', 'test', '--', process.execPath, '-e', script], env);
+    assert.equal(run.status, 7, run.stderr);
+    assert.deepEqual(JSON.parse(fs.readFileSync(sentinel, 'utf8')), { held: true, tok: true });
+    assert.equal(fs.existsSync(dir), false, 'released after the command exited non-zero');
+    const missing = nodeCli(['run', '--', 'definitely-not-a-program-xyz'], env);
+    assert.equal(missing.status, 127); assert.equal(fs.existsSync(dir), false, 'released after a command that could not start');
+    // acquire as a holder pid that is alive (this test process), then a second acquirer must time out with exit 3
+    const got = nodeCli(['acquire', '--agent', 'holder', '--pid', String(process.pid), '--command', 'hold'], env);
+    assert.equal(got.status, 0, got.stderr);
+    const tok = JSON.parse(got.stdout).token;
+    const busy = nodeCli(['acquire', '--agent', 'waiter', '--wait-ms', '1200'], env);
+    assert.equal(busy.status, 3); assert.match(busy.stderr, /held by holder \(pid \d+/);
+    const wrong = nodeCli(['release', '--token', 'f'.repeat(32)], env);
+    assert.equal(wrong.status, 4); assert.match(wrong.stderr, /not the owner/);
+    const ok = nodeCli(['release', '--token', tok], env);
+    assert.equal(ok.status, 0, ok.stderr); assert.equal(fs.existsSync(dir), false);
+    assert.equal(nodeCli(['bogus'], env).status, 2);
+  } finally { rm(base); }
+});
+
+test('cli() maps errors to exit codes without spawning: usage 2, busy 3, not_owner 4', async () => {
+  const { base, dir } = tmp();
+  try {
+    process.env.HEAVY_LOCK_DIR = dir;
+    const out = []; const err = [];
+    const io = { out: (m) => out.push(m), err: (m) => err.push(m) };
+    assert.equal(await cli(['nonsense'], io), 2);
+    assert.equal(await cli(['status'], io), 0);
+    assert.equal(JSON.parse(out.at(-1)).held, false);
+    assert.equal(await cli(['release', '--token', 'x'], io), 0, 'releasing nothing is not an error');
+  } finally { delete process.env.HEAVY_LOCK_DIR; rm(base); }
+});
+
+test('the SCHEDULED wrappers and the PR doctor never take the lock (they must run on a loaded machine)', () => {
+  const scheduled = path.join(HERE, 'scheduled');
+  const files = [...fs.readdirSync(scheduled).filter((n) => /\.(ps1|mjs|js)$/.test(n)).map((n) => path.join(scheduled, n)),
+    ...['pr-doctor.mjs', 'pr-doctor-sweep.mjs', 'pr-doctor-decide.mjs', 'pr-facts.mjs', 'sweep-idle-worktrees.mjs', 'run-worktree-sweep.mjs', 'shared-checkout-ff.mjs'].map((n) => path.join(HERE, n)).filter((p) => fs.existsSync(p))];
+  assert.ok(files.length >= 9, `found ${files.length} files to check`);
+  for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /heavy-lock|heavy-run|withHeavyLock/i, `${path.basename(f)} must not use the heavy-run lock`);
+});
