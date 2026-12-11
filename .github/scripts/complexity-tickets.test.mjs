@@ -69,13 +69,13 @@ test('two messages for one file collapse into one issue with both details', () =
 test('readReports reads both report shapes and skips junk', () => {
   const dir = mkdtempSync(join(tmpdir(), 'cxt-'))
   try {
-    writeFileSync(join(dir, 'eslint-poviewer.json'), JSON.stringify([{ filePath: '/repo/poviewer/src/a.ts', messages: [
+    writeFileSync(join(dir, 'eslint-summary-viewer.json'), JSON.stringify([{ filePath: '/repo/summary-viewer/src/a.ts', messages: [
       { ruleId: 'local/complexity-budget', messageId: 'overThreshold', message: 'over' }] }]))
     writeFileSync(join(dir, 'ps-scripts.json'), JSON.stringify({ root: 'scripts', violations: [
       { File: 'b.ps1', Reason: 'new-offender', Observed: { max: 16, countOver: 1 } }] }))
     writeFileSync(join(dir, 'broken.json'), '{not json')
     const paths = readReports(dir, ROOT).map(v => v.path).sort()
-    assert.deepEqual(paths, ['poviewer/src/a.ts', 'scripts/b.ps1'])
+    assert.deepEqual(paths, ['scripts/b.ps1', 'summary-viewer/src/a.ts'])
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 

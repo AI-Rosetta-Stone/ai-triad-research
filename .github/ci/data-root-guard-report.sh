@@ -151,13 +151,13 @@ self_test() {
   check "livefire: unparseable file -> loud (fails closed as not installed)" 1 "$me" livefire "$t/lf-empty"
 
   # t/161 app modes: same logic, per-app titles; an unsharded app must carry its own live-fire hit.
-  check "app: poviewer, installed, 0 hits -> quiet" 0 "$me" app "$t/clean.log" poviewer
-  hdr | grep -q '(vitest, poviewer): 0 hits$' || { echo "FAIL app header"; fails=$((fails+1)); }
-  check "app: no marker -> loud, names the app" 1 "$me" app "$t/none.log" workflow-app
+  check "app: summary-viewer, installed, 0 hits -> quiet" 0 "$me" app "$t/clean.log" summary-viewer
+  hdr | grep -q '(vitest, summary-viewer): 0 hits$' || { echo "FAIL app header"; fails=$((fails+1)); }
+  check "app: no marker -> loud, names the app" 1 "$me" app "$t/none.log" other-app
   mkdir -p "$t/app-ok" "$t/app-zero"
-  cp "$t/lf-ok/hits-2.jsonl" "$t/app-ok/hits-poviewer.jsonl"
-  check "app-livefire: own control present -> quiet" 0 "$me" app-livefire "$t/app-ok" poviewer
-  hdr | grep -q '(vitest, poviewer): livefire=1' || { echo "FAIL app-livefire header"; fails=$((fails+1)); }
+  cp "$t/lf-ok/hits-2.jsonl" "$t/app-ok/hits-summary-viewer.jsonl"
+  check "app-livefire: own control present -> quiet" 0 "$me" app-livefire "$t/app-ok" summary-viewer
+  hdr | grep -q '(vitest, summary-viewer): livefire=1' || { echo "FAIL app-livefire header"; fails=$((fails+1)); }
   cp "$t/lf-ok/hits-1.jsonl" "$t/app-zero/hits-summary-viewer.jsonl"
   check "app-livefire: installed but no control -> loud" 1 "$me" app-livefire "$t/app-zero" summary-viewer
   check "app-livefire: no hits file -> loud" 1 "$me" app-livefire "$t/absent-app" summary-viewer
@@ -170,7 +170,7 @@ self_test() {
 case "${1:-}" in
   shard) report_shard "${2:-}" "${3:-?}" ;;
   livefire) report_livefire "${2:-}" ;;
-  # t/161: the unsharded matrix apps (poviewer, summary-viewer, workflow-app) in test-electron.
+  # t/161: the unsharded matrix apps (summary-viewer) in test-electron.
   app) report_shard "${2:-}" "${3:-?}" "${3:-?}" ;;
   app-livefire) report_livefire "${2:-}" "${3:-?}" ;;
   --self-test) self_test; exit $? ;;

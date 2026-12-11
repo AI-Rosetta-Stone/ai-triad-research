@@ -28,8 +28,8 @@ version: 2
 # ecosystem at a time. GitHub treats `time` as best-effort, so a job may start late.
 updates:
   # ── npm workspace ROOT — a single entry owns the ENTIRE pnpm workspace ──
-  # All workspace members (pnpm-workspace.yaml: taxonomy-editor, lib, poviewer,
-  # summary-viewer, workflow-app) share the ONE root pnpm-lock.yaml. A per-app
+  # All workspace members (pnpm-workspace.yaml: taxonomy-editor, lib,
+  # summary-viewer) share the ONE root pnpm-lock.yaml. A per-app
   # `directory:` entry bumps only that member's package.json and can't reach the
   # root lockfile → ERR_PNPM_OUTDATED_LOCKFILE on frozen install (t/3116;
   # electron 43→44 #1645/#1648/#1649). This single ROOT entry updates member

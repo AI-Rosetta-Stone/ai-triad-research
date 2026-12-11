@@ -21,7 +21,7 @@ jobs:
           filters: |
             electron:
               - 'taxonomy-editor/**'
-              - 'poviewer/**'
+              - 'viewer-b/**'
               - 'summary-viewer/**'
 `;
 
@@ -30,7 +30,7 @@ const CLEAN_JOB = `
     needs: [changes]
     strategy:
       matrix:
-        app: [taxonomy-editor, poviewer, summary-viewer]
+        app: [taxonomy-editor, viewer-b, summary-viewer]
     steps:
       - uses: actions/checkout
 
@@ -39,7 +39,7 @@ const CLEAN_JOB = `
 `;
 
 const CLEAN_YML = CLEAN_FILTER + CLEAN_JOB;
-const CLEAN_DIRS = ['taxonomy-editor', 'poviewer', 'summary-viewer'];
+const CLEAN_DIRS = ['taxonomy-editor', 'viewer-b', 'summary-viewer'];
 
 test('clean: matrix matches build-script dirs and the electron filter -> exit 0', () => {
   const { exitCode, messages } = checkMatrixMembership(CLEAN_YML, CLEAN_DIRS);
@@ -48,10 +48,10 @@ test('clean: matrix matches build-script dirs and the electron filter -> exit 0'
 });
 
 test('1. a build-script app missing from the matrix -> exit 1', () => {
-  const dirsWithExtra = [...CLEAN_DIRS, 'workflow-app'];
+  const dirsWithExtra = [...CLEAN_DIRS, 'extra-app'];
   const { exitCode, messages } = checkMatrixMembership(CLEAN_YML, dirsWithExtra);
   assert.equal(exitCode, 1);
-  assert.ok(messages.some((m) => m.includes('workflow-app') && m.includes('NOT in the test-electron matrix')));
+  assert.ok(messages.some((m) => m.includes('extra-app') && m.includes('NOT in the test-electron matrix')));
 });
 
 test('2. a matrix app with no build script -> exit 1', () => {
@@ -60,7 +60,7 @@ test('2. a matrix app with no build script -> exit 1', () => {
     needs: [changes]
     strategy:
       matrix:
-        app: [taxonomy-editor, poviewer, summary-viewer, not-a-real-app]
+        app: [taxonomy-editor, viewer-b, summary-viewer, not-a-real-app]
     steps:
       - uses: actions/checkout
 `;
@@ -79,7 +79,7 @@ jobs:
           filters: |
             electron:
               - 'taxonomy-editor/**'
-              - 'poviewer/**'
+              - 'viewer-b/**'
 `;
   const yml = filterMissingOne + CLEAN_JOB;
   const { exitCode, messages } = checkMatrixMembership(yml, CLEAN_DIRS);
@@ -129,8 +129,8 @@ test('5b. two app: arrays inside test-electron -> exit 1', () => {
     needs: [changes]
     strategy:
       matrix:
-        app: [taxonomy-editor, poviewer, summary-viewer]
-        app: [taxonomy-editor, poviewer, summary-viewer]
+        app: [taxonomy-editor, viewer-b, summary-viewer]
+        app: [taxonomy-editor, viewer-b, summary-viewer]
     steps:
       - uses: actions/checkout
 
@@ -189,30 +189,30 @@ jobs:
 // implementation requires real parsing, hiding exactly the regression this file guards.
 test('fault-arm: a hard-coded matrix list is distinguishable from the real parse by matrix drift', () => {
   function brokenCheckMatrixMembership(_ciYmlContent, buildScriptDirs) {
-    const matrix = ['taxonomy-editor', 'poviewer', 'summary-viewer'].sort(); // t/3897#6: hard-coded, ciYmlContent unused
+    const matrix = ['taxonomy-editor', 'viewer-b', 'summary-viewer'].sort(); // t/3897#6: hard-coded, ciYmlContent unused
     const missing = buildScriptDirs.filter((d) => !matrix.includes(d));
     return { exitCode: missing.length ? 1 : 0, messages: missing.length ? [`${missing.join(', ')} NOT in the test-electron matrix`] : [], matrix };
   }
 
-  // Change ONLY ci.yml's matrix (add workflow-app to both it and buildScriptDirs, so a
+  // Change ONLY ci.yml's matrix (add extra-app to both it and buildScriptDirs, so a
   // CORRECT parse reads the new app and passes clean).
-  const dirsWithExtra = [...CLEAN_DIRS, 'workflow-app'];
+  const dirsWithExtra = [...CLEAN_DIRS, 'extra-app'];
   const ymlWithExtraAppAndFilter = CLEAN_FILTER.replace(
     "- 'summary-viewer/**'",
-    "- 'summary-viewer/**'\n              - 'workflow-app/**'",
+    "- 'summary-viewer/**'\n              - 'extra-app/**'",
   ) + `
   test-electron:
     needs: [changes]
     strategy:
       matrix:
-        app: [taxonomy-editor, poviewer, summary-viewer, workflow-app]
+        app: [taxonomy-editor, viewer-b, summary-viewer, extra-app]
     steps:
       - uses: actions/checkout
 `;
 
   const real = checkMatrixMembership(ymlWithExtraAppAndFilter, dirsWithExtra);
-  assert.equal(real.exitCode, 0, 'the real parse correctly reads workflow-app from ci.yml -- clean');
+  assert.equal(real.exitCode, 0, 'the real parse correctly reads extra-app from ci.yml -- clean');
 
   const broken = brokenCheckMatrixMembership(ymlWithExtraAppAndFilter, dirsWithExtra);
-  assert.equal(broken.exitCode, 1, 'the hard-coded version never read ci.yml, so it still reports workflow-app missing -- exactly the false positive t/3897#6 could never self-correct from');
+  assert.equal(broken.exitCode, 1, 'the hard-coded version never read ci.yml, so it still reports extra-app missing -- exactly the false positive t/3897#6 could never self-correct from');
 });
