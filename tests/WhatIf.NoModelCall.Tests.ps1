@@ -92,4 +92,87 @@ Describe 'WhatIf makes no model call (t/1993)' -Tag 'unit' {
             Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
         }
     }
+
+    # Quality p/43#626: the -WhatIf guards of these three commands must be pinned here, where the model
+    # call is counted. Each test also runs the same call WITHOUT -WhatIf (control) and requires exactly
+    # one model call, so a fixture that never reaches the model cannot make the zero-call assertion vacuous.
+    It 'Invoke-EdgeDiscovery -WhatIf calls no model in batch mode (<Mode>)' -ForEach @(
+        @{ Mode = 'whatif'; Expected = 0 }
+        @{ Mode = 'control'; Expected = 1 }
+    ) {
+        $mode = $_.Mode; $expected = $_.Expected
+        InModuleScope AITriad -Parameters @{ Mode = $mode; Expected = $expected } {
+            param($Mode, $Expected)
+            $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) "edge-wib-$([guid]::NewGuid().ToString('N').Substring(0,8))"
+            New-Item -ItemType Directory -Path $TempDir -Force | Out-Null
+            @{ nodes = @(@{ id = 'acc-beliefs-001'; label = 'A'; description = 'A' }, @{ id = 'acc-beliefs-002'; label = 'B'; description = 'B' }) } |
+                ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $TempDir 'accelerationist.json')
+            foreach ($f in 'safetyist', 'skeptic', 'situations') { Set-Content -Path (Join-Path $TempDir "$f.json") -Value '{"nodes":[]}' }
+            @{ nodes = [ordered]@{ 'acc-beliefs-001' = @{ vector = @(1.0, 0.0) }; 'acc-beliefs-002' = @{ vector = @(0.9, 0.1) } } } |
+                ConvertTo-Json -Depth 5 | Set-Content -Path (Join-Path $TempDir 'embeddings.json')
+            Mock Get-TaxonomyDir { $TempDir }
+            Mock Resolve-AIApiKey { 'fake-key' }
+            Mock Write-Utf8NoBom { }
+            Mock Invoke-NodeEdgeDiscovery {
+                [PSCustomObject]@{ NodeId = $Node.id; RawEdges = @(); NewEdgeTypes = @(); Error = $null; ElapsedSec = 0.1 }
+            }
+            Mock Invoke-AIByUsage { [PSCustomObject]@{ Text = '{"edges":[]}' } }
+            if ($Mode -eq 'whatif') {
+                $null = Invoke-EdgeDiscovery -BatchSize 5 -Force -MaxConcurrent 1 -RepoRoot $TempDir -WhatIf -WarningAction SilentlyContinue 3>$null 6>$null
+            } else {
+                $null = Invoke-EdgeDiscovery -BatchSize 5 -Force -MaxConcurrent 1 -RepoRoot $TempDir -WarningAction SilentlyContinue 3>$null 6>$null
+            }
+            if ($Expected -eq 0) { Should -Invoke Invoke-NodeEdgeDiscovery -Times 0 -Exactly } else { Should -Invoke Invoke-NodeEdgeDiscovery -Times 1 }
+            Should -Invoke Invoke-AIByUsage -Times 0 -Exactly
+            Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
+
+    It 'Invoke-HierarchyProposal -WhatIf calls no model (<Mode>)' -ForEach @(
+        @{ Mode = 'whatif'; Expected = 0 }
+        @{ Mode = 'control'; Expected = 1 }
+    ) {
+        $hdir = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        New-Item -ItemType Directory -Path $hdir -Force | Out-Null
+        $nodes = @(1..3 | ForEach-Object { [ordered]@{ id = "acc-b-$_"; category = 'Beliefs'; label = "L$_"; description = "D$_" } })
+        Write-Json (Join-Path $hdir 'accelerationist.json') ([ordered]@{ nodes = $nodes })
+        foreach ($f in 'safetyist', 'skeptic', 'situations') { Write-Json (Join-Path $hdir "$f.json") ([ordered]@{ nodes = @() }) }
+        $vecs = [ordered]@{}; foreach ($n in $nodes) { $vecs[$n.id] = [ordered]@{ vector = @(1.0, 0.0) } }
+        Write-Json (Join-Path $hdir 'embeddings.json') ([ordered]@{ model = 'm'; nodes = $vecs })
+        $script:hdir = $hdir
+        Mock Get-TaxonomyDir -ModuleName AITriad ({ $script:hdir }.GetNewClosure())
+        Mock Assert-DataWriteAllowed -ModuleName AITriad { }
+        Mock Invoke-AIApi -ModuleName AITriad { [PSCustomObject]@{ Text = '{"pov":"accelerationist","category":"Beliefs","parents":[],"outliers":[]}'; Backend = 'stub' } }
+        $out = Join-Path $hdir 'out'
+        if ($Mode -eq 'whatif') {
+            $null = Invoke-HierarchyProposal -Model gemini-3.6-flash -OutputDir $out -WhatIf -WarningAction SilentlyContinue 6>$null 3>$null
+        } else {
+            $null = Invoke-HierarchyProposal -Model gemini-3.6-flash -OutputDir $out -WarningAction SilentlyContinue 6>$null 3>$null
+        }
+        if ($Expected -eq 0) { Should -Invoke Invoke-AIApi -ModuleName AITriad -Times 0 -Exactly } else { Should -Invoke Invoke-AIApi -ModuleName AITriad -Times 1 }
+    }
+
+    It 'Invoke-POVSummary -WhatIf calls no model (<Mode>)' -ForEach @(
+        @{ Mode = 'whatif'; Expected = 0 }
+        @{ Mode = 'control'; Expected = 1 }
+    ) {
+        $proot = Join-Path $TestDrive ([guid]::NewGuid().ToString('N'))
+        $doc = Join-Path $proot 'sources' 'doc-1'
+        New-Item -ItemType Directory -Path $doc, (Join-Path $proot 'summaries'), (Join-Path $proot 'conflicts'), (Join-Path $proot 'taxonomy') -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $doc 'snapshot.md') -Value "# Doc`n`nThe snapshot body."
+        Write-Json (Join-Path $doc 'metadata.json') ([ordered]@{ title = 'T'; pov_tags = @('accelerationist'); source_type = 'blog'; summary_status = 'pending' })
+        Set-Content -LiteralPath (Join-Path $proot 'TAXONOMY_VERSION') -Value '2.4.0'
+        $script:proot = $proot
+        Mock Get-SourcesDir   -ModuleName AITriad ({ Join-Path $script:proot 'sources' }.GetNewClosure())
+        Mock Get-SummariesDir -ModuleName AITriad ({ Join-Path $script:proot 'summaries' }.GetNewClosure())
+        Mock Get-ConflictsDir -ModuleName AITriad ({ Join-Path $script:proot 'conflicts' }.GetNewClosure())
+        Mock Get-VersionFile  -ModuleName AITriad ({ Join-Path $script:proot 'TAXONOMY_VERSION' }.GetNewClosure())
+        Mock Invoke-SummaryPipeline -ModuleName AITriad { [pscustomobject]@{ Success = $false; Error = 'stub: stop after the model call' } }
+        if ($Mode -eq 'whatif') {
+            $null = Invoke-POVSummary -DocId doc-1 -RepoRoot $proot -Model gemini-3.6-flash -WhatIf -WarningAction SilentlyContinue 6>$null 3>$null
+        } else {
+            try { $null = Invoke-POVSummary -DocId doc-1 -RepoRoot $proot -Model gemini-3.6-flash -WarningAction SilentlyContinue 6>$null 3>$null } catch { $null = $_ }  # the stub pipeline fails on purpose
+        }
+        if ($Expected -eq 0) { Should -Invoke Invoke-SummaryPipeline -ModuleName AITriad -Times 0 -Exactly } else { Should -Invoke Invoke-SummaryPipeline -ModuleName AITriad -Times 1 }
+    }
 }
