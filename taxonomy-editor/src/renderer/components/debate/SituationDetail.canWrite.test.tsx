@@ -37,7 +37,7 @@ vi.mock('../taxonomy/GraphAttributesPanel', () => ({ GraphAttributesPanel: () =>
 vi.mock('../policy/SourcesPanel', () => ({ SourcesPanel: () => null }));
 vi.mock('./SituationDebatePanel', () => ({ SituationDebatePanel: () => null }));
 vi.mock('../organizations/StakeholderSection', () => ({ StakeholderSection: () => null }));
-vi.mock('../../utils/regeneratePlainDescription', () => ({ triggerSituationNodeRegeneration: vi.fn() }));
+vi.mock('../../utils/regeneratePlainDescription', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/regeneratePlainDescription')>()), triggerSituationNodeRegeneration: vi.fn() }));
 vi.mock('../../data/lineageLookup', () => ({ getLineageInfo: () => null }));
 
 import { SituationDetail } from './SituationDetail';
@@ -53,6 +53,13 @@ describe('SituationDetail editing controls for a reader who cannot write (t/1172
   it('shows Regenerate when the reader can write', () => {
     render(<SituationDetail node={node} />);
     expect(screen.getByRole('button', { name: /regenerate/i })).toBeInTheDocument();
+  });
+
+  it.each(['human-edited', 'agent-corrected'] as const)('Regenerate is disabled with the reason for a %s plain description (t/1898)', (provenance) => {
+    render(<SituationDetail node={{ ...node, plain_description: 'Plain.', plain_description_provenance: provenance } as never} />);
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(/fixed by hand/));
   });
 
   it('hides Regenerate when the reader cannot write', () => {

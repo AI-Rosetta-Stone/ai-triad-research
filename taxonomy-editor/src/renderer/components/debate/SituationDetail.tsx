@@ -30,7 +30,7 @@ import { wordingSimilarity, WORDING_TITLE } from '../shared/wordingSimilarity';
 import { SituationDebatePanel } from './SituationDebatePanel';
 import { nodeTypeFromId } from '@lib/debate/nodeIdUtils';
 import { api } from '@bridge';
-import { triggerSituationNodeRegeneration } from '../../utils/regeneratePlainDescription';
+import { triggerSituationNodeRegeneration, isRegenerateDisabled, regenerateBlockedReason } from '../../utils/regeneratePlainDescription';
 import { useDescriptionMode, DescriptionToggle, type DescriptionMode } from '../shared/DescriptionToggle';
 import { StakeholderSection } from '../organizations/StakeholderSection';
 import { bandColor, DIVERGENCE_BANDS } from '../../lib/bandColor';
@@ -253,8 +253,9 @@ function SitDescriptionField({ node, readOnly, descMode, setDescMode, err, updat
             <button
               type="button"
               className="plain-description-regen"
-              disabled={node.plain_description === null}
-              onClick={() => triggerSituationNodeRegeneration(node.id, node.description, updateSituationNode)}
+              disabled={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+              title={regenerateBlockedReason(node.plain_description_provenance)}
+              onClick={() => triggerSituationNodeRegeneration(node.id, node.description, updateSituationNode, node.plain_description_provenance)}
             >
               ↻ Regenerate
             </button>

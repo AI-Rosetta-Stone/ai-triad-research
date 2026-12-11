@@ -129,7 +129,7 @@ vi.mock('../shared/MentionField', () => ({
   }),
   MentionField: () => null,
 }));
-vi.mock('../../utils/regeneratePlainDescription', () => ({ triggerPovNodeRegeneration: vi.fn() }));
+vi.mock('../../utils/regeneratePlainDescription', async (importOriginal) => ({ ...(await importOriginal<typeof import('../../utils/regeneratePlainDescription')>()), triggerPovNodeRegeneration: vi.fn() }));
 vi.mock('../../data/lineageLookup', () => ({ getLineageInfo: () => null }));
 vi.mock('../../prompts/research', () => ({ researchPrompt: () => '' }));
 // t/4167: who may edit POV tags (default: may, so the other tests are unaffected).
@@ -861,6 +861,22 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
     renderNode();
     expect(screen.getByRole('button', { name: /regenerate/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Edit$/ })).toBeInTheDocument();
+  });
+
+  it.each(['human-edited', 'agent-corrected'] as const)('Regenerate is disabled with the reason for a %s plain description (t/1898)', (provenance) => {
+    render(
+      <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.', plain_description_provenance: provenance } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+    );
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeDisabled();
+    expect(button).toHaveAttribute('title', expect.stringMatching(/fixed by hand/));
+  });
+
+  it('Regenerate stays enabled for an ai-generated plain description (t/1898)', () => {
+    render(
+      <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.', plain_description_provenance: 'ai-generated' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
+    );
+    expect(screen.getByRole('button', { name: /regenerate/i })).toBeEnabled();
   });
 
   it('hides Edit, Regenerate and the Delete action when the reader cannot write', () => {

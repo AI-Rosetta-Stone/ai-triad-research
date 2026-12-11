@@ -15,7 +15,7 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { buildSearchRegex } from '../../utils/searchRegex';
 import { DescriptionToggle } from '../shared/DescriptionToggle';
 import { HighlightedTextarea } from '../shared/HighlightedField';
-import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
+import { triggerPovNodeRegeneration, isRegenerateDisabled, regenerateBlockedReason } from '../../utils/regeneratePlainDescription';
 
 /** Entity-mention render segments for the read-only `description` field + their click handler (t/1908). */
 export interface DescriptionMention {
@@ -136,10 +136,12 @@ interface AdvancedToolbarProps {
   onToggleEdit: () => void;
   showRegenerate: boolean;
   regenerateDisabled: boolean;
+  /** Why Regenerate is off for a hand-fixed plain description (t/1898); shown as the button's title. */
+  regenerateTitle?: string;
   onRegenerate: () => void;
 }
 
-function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription, showEdit, isEditing, onToggleEdit, showRegenerate, regenerateDisabled, onRegenerate }: AdvancedToolbarProps) {
+function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription, showEdit, isEditing, onToggleEdit, showRegenerate, regenerateDisabled, regenerateTitle, onRegenerate }: AdvancedToolbarProps) {
   return (
     <div className="nd-description-toolbar">
       <DescriptionToggle mode={descMode} onToggle={setDescMode} hasPlainDescription={hasPlainDescription} />
@@ -149,7 +151,7 @@ function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription
         </button>
       )}
       {showRegenerate && (
-        <button type="button" className="nd-desc-action-btn" disabled={regenerateDisabled} onClick={onRegenerate}>
+        <button type="button" className="nd-desc-action-btn" disabled={regenerateDisabled} title={regenerateTitle} onClick={onRegenerate}>
           &#8635; Regenerate
         </button>
       )}
@@ -196,8 +198,9 @@ export function DescriptionSection({ pov, node, readOnly, err, nodeDetailMode, d
           isEditing={isEditing}
           onToggleEdit={() => setIsEditing(v => !v)}
           showRegenerate={!readOnly}
-          regenerateDisabled={node.plain_description === null}
-          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode)}
+          regenerateDisabled={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+          regenerateTitle={regenerateBlockedReason(node.plain_description_provenance)}
+          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode, node.plain_description_provenance)}
         />
       )}
 

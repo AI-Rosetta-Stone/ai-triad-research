@@ -113,6 +113,17 @@ describe('updatePovNode state update (t/1035)', () => {
     expect(n.label_history).toBeUndefined();
   });
 
+  it('a description change clears the plain description provenance marker with it; a label change keeps both (t/1898)', () => {
+    const initial = base();
+    initial.accelerationist.nodes[0].plain_description_provenance = 'human-edited';
+    const { s } = makeSlice(initial);
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { label: 'New' });
+    expect(s.accelerationist.nodes[0].plain_description_provenance).toBe('human-edited');
+    s.updatePovNode('accelerationist', 'acc-beliefs-001', { description: 'New D' });
+    expect(s.accelerationist.nodes[0].plain_description).toBeNull();
+    expect(s.accelerationist.nodes[0].plain_description_provenance).toBeNull();
+  });
+
   it('history appends to the existing entries; an unchanged value adds none', () => {
     const initial = base();
     initial.accelerationist.nodes[0].label_history = [{ date: 'old', previous: 'a', value: 'b', source: 'x' }];
