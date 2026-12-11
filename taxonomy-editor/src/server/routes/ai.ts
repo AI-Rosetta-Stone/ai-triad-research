@@ -587,6 +587,26 @@ function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; time
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
 }
 
+/** True for the two expected AI search failures: an over-long context and an upstream 429 (a WARN, not an ERROR). */
+function isExpectedAiSearchError(err: unknown): boolean {
+  return ai.isContextTooLongError(err) || ai.is429Error(err);
+}
+
+/** The `data` of the /api/ai/search failure record: the model, the prompt length, where the failure came from, and the 429 details. */
+function aiSearchErrorData(err: unknown, model: string | undefined, prompt: string | undefined): Record<string, unknown> {
+  return { model: model ?? 'default', promptLength: prompt?.length, source: ai.isContextTooLongError(err) ? 'context_overflow' : ai.is429Error(err) ? 'upstream' : 'error', ...(ai.is429Error(err) ? { rate_limit_source: 'api_key_exhausted', retryAfterMs: ai.retryAfterMs(err) } : {}) };
+}
+
+/** The Pino/stdout line for a failed /api/ai/search: WARN for the two expected cases, ERROR for an unexpected failure. */
+function logAiSearchFailure(err: unknown, model: string | undefined): void {
+  if (ai.isContextTooLongError(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default' }, 'AI search input exceeds model context window');
+  else if (ai.is429Error(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default', retryAfterMs: ai.retryAfterMs(err) }, 'AI search upstream rate-limited — returning 429');
+  // e/134 #5: an UNEXPECTED failure is a genuine 500 — always log at error level to Pino/stdout so
+  // it's visible in `az containerapp logs show` (the FR record above is ring-buffer only). Mirrors
+  // the /api/ai/generate catch. The two expected sub-cases above already log their own WARN.
+  else log.server.error({ component: 'ai-search', model: model ?? 'default', err }, 'AI search failed');
+}
+
 /** t/1631: a prompt the provider may be called with: a string with something in it. */
 function isUsablePrompt(prompt: unknown): prompt is string {
   return typeof prompt === 'string' && prompt.trim() !== '';
@@ -820,19 +840,14 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       json(res, await ai.generateTextWithSearchByUsage('server.search', { prompt }, effectiveModel ? { model: effectiveModel } : undefined));
     } catch (err) {
       // ADR-003: record literally in the catch; the (non-recording) err→HTTP mapping is extracted.
-      const expected = ai.isContextTooLongError(err) || ai.is429Error(err);
+      const expected = isExpectedAiSearchError(err);
       getGlobalRecorder()?.record({
         type: 'ai.error', component: 'ai-search', level: expected ? 'warn' : 'error',
         message: `AI search failed: ${String(err)}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        data: { model: model ?? 'default', promptLength: prompt?.length, source: ai.isContextTooLongError(err) ? 'context_overflow' : ai.is429Error(err) ? 'upstream' : 'error', ...(ai.is429Error(err) ? { rate_limit_source: 'api_key_exhausted', retryAfterMs: ai.retryAfterMs(err) } : {}) },
+        data: aiSearchErrorData(err, model, prompt),
       });
-      if (ai.isContextTooLongError(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default' }, 'AI search input exceeds model context window');
-      else if (ai.is429Error(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default', retryAfterMs: ai.retryAfterMs(err) }, 'AI search upstream rate-limited — returning 429');
-      // e/134 #5: an UNEXPECTED failure is a genuine 500 — always log at error level to Pino/stdout so
-      // it's visible in `az containerapp logs show` (the FR record above is ring-buffer only). Mirrors
-      // the /api/ai/generate catch. The two expected sub-cases above already log their own WARN.
-      else log.server.error({ component: 'ai-search', model: model ?? 'default', err }, 'AI search failed');
+      logAiSearchFailure(err, model);
       respondAiSearchError(res, err);
     }
   });
