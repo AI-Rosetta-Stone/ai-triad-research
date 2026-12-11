@@ -5,6 +5,7 @@
 // list with nothing selected; every other arrival keeps the first-node auto-select (t/4640#40).
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { StrictMode } from 'react';
 import { renderHook } from '@testing-library/react';
 
 vi.mock('../../navigation', () => ({ expectReplace: vi.fn() }));
@@ -28,10 +29,29 @@ describe('useAutoSelectFirstNode and the collection gestures (t/1936)', () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it('the skip is spent by one arrival: the next camp change selects again', () => {
+  it('the skip is spent by one arrival: the next camp change (a later task) selects again', async () => {
     markCollectionArrival();
     const select = vi.fn();
     const { rerender } = renderHook(({ pov }) => useAutoSelectFirstNode(pov, ['x-1'], null, select), { initialProps: { pov: 'acc' } });
+    await new Promise(r => setTimeout(r, 0));
+    rerender({ pov: 'saf' });
+    expect(select).toHaveBeenCalledWith('x-1');
+  });
+
+  // The capture at 17398dedd: in dev, StrictMode runs the mount effect twice back to back. Spending the mark on the first run let the second
+  // run select the first node, so the camp list opened with a node selected (/taxonomy/acc?node=acc-beliefs-001).
+  it('StrictMode (effect run twice on mount): the camp still opens with nothing selected', () => {
+    markCollectionArrival();
+    const select = vi.fn();
+    renderHook(() => useAutoSelectFirstNode('acc', ['acc-1', 'acc-2'], null, select), { wrapper: StrictMode });
+    expect(select).not.toHaveBeenCalled();
+  });
+
+  it('StrictMode: after the arrival is spent, a later camp change selects its first node', async () => {
+    markCollectionArrival();
+    const select = vi.fn();
+    const { rerender } = renderHook(({ pov }) => useAutoSelectFirstNode(pov, ['x-1'], null, select), { wrapper: StrictMode, initialProps: { pov: 'acc' } });
+    await new Promise(r => setTimeout(r, 0));
     rerender({ pov: 'saf' });
     expect(select).toHaveBeenCalledWith('x-1');
   });

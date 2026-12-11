@@ -239,6 +239,10 @@ const MEMORY_RETURN_TTL_MS = 60_000;
 /** A collection gesture on Taxonomy asked for the camp list with NOTHING selected (spec section 2): the camp's first-node auto-select must skip this one arrival. */
 const COLLECTION_ARRIVAL_TTL_MS = 3_000;
 export function markCollectionArrival(now: number = Date.now()): void { collectionArrivalAt = now; }
+/** True while a fresh mark is pending. Does NOT spend it: React StrictMode (dev) runs a mount effect twice back to back, and the first run must not hide the mark from the second (spendCollectionArrival ends it). */
+export function collectionArrivalPending(now: number = Date.now()): boolean { return now - collectionArrivalAt <= COLLECTION_ARRIVAL_TTL_MS; }
+/** Ends the mark: the arrival it described has been handled. */
+export function spendCollectionArrival(): void { collectionArrivalAt = -Infinity; }
 /** True once per mark, within a few seconds of it (the camp tab mounts right after the gesture; a mark that nothing consumed must not linger). */
 export function takeCollectionArrival(now: number = Date.now()): boolean {
   const fresh = now - collectionArrivalAt <= COLLECTION_ARRIVAL_TTL_MS;

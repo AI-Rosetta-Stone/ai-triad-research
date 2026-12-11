@@ -3,7 +3,7 @@
 
 import { useEffect } from 'react';
 import { expectReplace } from '../../navigation';
-import { takeCollectionArrival } from '../../navigation/toolMemory';
+import { collectionArrivalPending, spendCollectionArrival } from '../../navigation/toolMemory';
 
 /**
  * When a camp's tab opens with nothing selected, select its first node. The selection is
@@ -20,7 +20,9 @@ export function useAutoSelectFirstNode(
 ): void {
   useEffect(() => {
     // t/1936: a collection gesture asked for the camp list with nothing selected (docs/ux/navigation-tool-memory.md section 2).
-    if (takeCollectionArrival()) return;
+    // Peek, then spend after the effect pass: StrictMode (dev) runs this effect twice in a row on mount, and spending the mark on the first run
+    // made the second run select the first node anyway (the capture at 17398dedd). A later navigation is a later task, so it sees no mark.
+    if (collectionArrivalPending()) { setTimeout(spendCollectionArrival, 0); return; }
     if (!selectedNodeId && orderedIds.length > 0) {
       expectReplace(`taxonomy:${orderedIds[0]}`);
       setSelectedNodeId(orderedIds[0]);
