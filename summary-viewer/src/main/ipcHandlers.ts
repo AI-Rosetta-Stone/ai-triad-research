@@ -82,7 +82,7 @@ export function createAddNodeSchema(topic: TopicContext): typeof addNodeSchema {
 // src/main) puts __dirname 5 levels deep, so the old `path.resolve(__dirname,
 // '../../..')` resolved to dist/main/ and broke all prompt + ai-models.json loads (t/1719).
 
-export function registerIpcHandlers(): void {
+export function registerIpcHandlers(topic: TopicContext): void {
   // === No-arg handlers (no validation needed) ===
 
   ipcMain.handle('get-taxonomy-dirs', () => getTaxonomyDirs());
@@ -180,7 +180,7 @@ export function registerIpcHandlers(): void {
 
   validatedHandle('get-nodes-by-pov-category', optionalString, (_event, pov?, category?) => {
     if (!pov) return [];
-    return getNodesByPovCategory(pov, category);
+    return getNodesByPovCategory(topic, pov, category);
   });
 
   // === String array ===
@@ -244,13 +244,13 @@ export function registerIpcHandlers(): void {
   // === String + record ===
 
   validatedHandle('update-node-fields', stringAndRecord, (_event, nodeId, fields) => {
-    return updateNodeFields(nodeId, fields);
+    return updateNodeFields(topic, nodeId, fields);
   });
 
   // === Object / unknown args ===
 
-  validatedHandle('add-taxonomy-node', addNodeSchema, (_event, req) => {
-    return addTaxonomyNode(req);
+  validatedHandle('add-taxonomy-node', createAddNodeSchema(topic), (_event, req) => {
+    return addTaxonomyNode(topic, req);
   });
 
   validatedHandle('persist-edges', unknownArray, (_event, edges) => {
