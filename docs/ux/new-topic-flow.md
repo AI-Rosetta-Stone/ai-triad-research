@@ -1,0 +1,196 @@
+# New Topic flow, Topic Home, topic switcher and the unsourced mark
+
+Status: UX spec, draft 1 (t/1990, phase 5 of t/1947). Author: Design. Input: `engineering/platform-architect/FS-new-topic-flow.draft.md` (draft 3). Direction approved by the PI (D-142). The unsourced mark on the AI topic is on in the desktop app only (D-143). Nothing here is built until phases 1 to 4 land.
+
+Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the unsourced mark in a list and detail (light and dark), 09 the 175 nodes grouped, 10 the palette, 11 states, 12 phone.
+
+## 1. What this covers and the words used
+
+Stages 1 to 6 of the functional spec, Topic Home, the switcher, the unsourced mark and a camp palette. Stages 7 to 9 appear as placeholders (section 9). Words on screen (agreed with the Platform Architect): **perspective** (camp), **sub-topic**, **starting point** (seed node), **belief, desire, intention** (with a one-line explanation the first time, in a "Why beliefs?" disclosure), **voice** (persona), **topic** (pack). Code and file names keep their own terms.
+
+The flow is for one researcher on their own machine. Clarity and density beat flair: plain sentences, one thing to decide per screen.
+
+## 2. Where things live
+
+1. **The topic chip.** Desktop only. At the right end of the location bar, before the ⧉ button: `▣ {topic name} ▾`, with a small status tag while the topic is in setup (`Setting up`). It is always visible, on every tool, so a person never wonders which topic they are editing. The name truncates at 24 characters with the full name in `title`. It opens the switcher (section 7). It is a `button` with `aria-haspopup="menu"`, `aria-expanded`, accessible name `Topic: {name}. Switch topic`.
+2. **The setup flow** is a view of the Rosetta Stone (Home) tool, not a new rail item: breadcrumb `Home › Set up: {topic} › Step 3`. It opens from the Topic Home "Continue setup" card and from the New topic dialog.
+3. **Topic Home** is the existing Home page (section 5).
+4. The flow and Topic Home are **desktop only** in this version. The hosted app and a signed-out reader keep today's Home and show no chip.
+
+## 3. The setup flow: frame (criterion 1)
+
+### 3.1 Layout
+
+A full-pane view, desktop at 1100 px and up:
+
+- **Left column, 230 px: the stepper**, for steps 1 to 5 only. Each step: a numbered circle (a check when approved, a ring when current), the step name, and a one-line subtitle. A completed step is a button that reopens it (section 3.6). Below the list: `Saved 2 minutes ago` and `Spent so far $0.34 of $5.00` with a thin bar.
+- **Main column, up to 880 px**: the step's title (`Step 3 of 5: Perspectives`), one sentence of purpose, then the step's content.
+- **Footer bar**, always visible: `Leave and continue later` on the left; on the right the next step's name in small text and the primary `Approve and continue`.
+
+Below 900 px the stepper collapses to a header: `Step 3 of 5`, the step title, a progress bar and an `All steps ▾` button that opens the list as a sheet (mock 12). At 390 px the footer is two 44 px buttons: `Later` and `Approve and continue`.
+
+Stages 6 to 9 never appear in the stepper: they are a loop (documents, checks, debates) and live on Topic Home as measures and the next action (section 5). Setup is steps 1 to 5.
+
+### 3.2 What every step shows
+
+1. A **purpose sentence** and the person's task in the imperative ("Check that each reads as a worldview. Edit anything.").
+2. The **tool's proposal**, visibly separate from what the person has approved: proposals sit in soft panels; approved text sits in plain fields.
+3. For every action that calls a model, a **cost card** *before* it runs: `Check my wording: 3 calls, about $0.02 to $0.06` with the primary button on it. A range, never one number. After it ran, the actual is added to the footer total.
+4. **Approving never spends** and says so where it could be doubted ("No model is called when you decide. What you see is what is saved.").
+5. **Saving** is automatic after every edit. The word is `Saved`, with the time; there is no Save button. Git is never named (it is named only at stage 9).
+6. `Leave and continue later` returns to Topic Home. Nothing is lost; Home shows "Continue setup: step 3 of 5".
+
+### 3.3 Starting a topic (mock 02)
+
+`New topic…` in the switcher opens a dialog: **Name** (80 characters, counter), **Where to keep it** (a default folder under Documents, `Change…`), and a plain note: when you press `Create and restart` the app restarts and opens the new topic at step 1; the current topic stays as it is. A name that makes an existing folder is refused inline ("There is already a topic folder with that name"). The tool never deletes a topic; `Remove from the list` (section 7) leaves the folder alone.
+
+### 3.4 The five steps
+
+**Step 1, Frame the topic (mock 03).** Fields: *The issue* (a sentence, 300 characters, counter); *Topic name on screen*; *Short id* (a slug, editable until approval, tagged `fixed once you approve`); the *domain phrase* (inside a collapsed "More" with its explanation); *In scope* and *Out of scope* (two short lists); and the **budget** (`Stop and ask me at $5`, a dollar amount, default $5, set once here and changeable later from Home). The `Check wording` card calls the critique. Results: a checklist of the four checks (one issue and not a field; two reasonable people could disagree; wording does not lean one way; scope is clear), each with a check or a warning and the reason in a sentence; up to three **sharper wordings** as cards with `Use this` and `Edit`. Choosing one fills the issue field; the person can still type. `Approve and continue` needs the issue, the id and the scope; it opens a one-line confirmation: "The short id cannot change after this. Continue?"
+
+**Step 2, Sub-topics.** The tool proposes 10 to 15 sub-topics. Each row: a checkbox (unticked: the person chooses), the label (editable in place), a one-paragraph description and the main tension, collapsed to one line with `More`. A counter `6 chosen (choose 5 to 8)` and an `Add your own` row. `Approve and continue` is enabled at 5 to 8 chosen, and says why when it is not. A chosen sub-topic's description can be edited because it sorts documents later.
+
+**Step 3, Perspectives (mock 04).** Three cards side by side at 1280 (stacked at 390). Each card: the **name** and **symbol** (shape and colour, section 8), a role tag (`Argues for`, `Argues against`, `Sees both sides`), a description (600 characters), typical voices, key texts, and the read-only `Key pro · prefix pro` with the tag `fixed after step 4`. All text is editable. Below the cards the **teaching view**: "See how each perspective sees a sub-topic": two selectors (any two of the chosen sub-topics), a `Show (3 calls, about $0.03)` button, then three paragraphs side by side, one per perspective, each with that perspective's colour on its top border. If a proposed perspective reads like a sub-topic, a note above its card says so ("This reads like a subject, not a way of seeing the issue"). Then two plain questions: "Will this topic recommend policy actions?" and "Can its claims be checked against evidence?" (yes or no; the module switches).
+
+**Step 4, Starting points (mock 05).** The tool drafts about 55 starting points (5 beliefs, 5 desires, 5 intentions for each of three perspectives, plus 10 situations). The review is one list grouped by perspective then category, each group a collapsible header with `n of 5 decided`. Each item: the text, a state tag (`Not decided`, `Accepted`, `Edited`, `Rejected`), and `Accept`, `Edit`, `Reject`. A decided item stays in place; **`Not decided` is the only state that blocks Continue.** Controls above the list: `23 of 55 decided`, filters for perspective, category and state (the default view is `Not decided`, so the list shrinks as the person decides). Keyboard: J and K move between items, A accepts, E edits, R rejects, and the focused item shows its ring; every button has its text label and is also reachable by Tab. Bulk action: `Accept the rest of this group`, which asks first and lists how many; it applies only to the group the person is looking at. Footer: `Apply 23 decided` (saves what is decided now; the rest wait) and `Continue (decide all first)`. No glyph is drawn on each starting point in this view: every one is unsourced by definition, so the header says "nothing here has a document behind it yet" once. **Situations** sit under a second tab, reviewed the same way, each showing its three interpretations as three short paragraphs.
+
+**Step 5, Voices.** For each perspective a **voice** panel: the drafted text in an editor and a one-sentence summary above it. A `Hear them debate` button runs one short debate on a sub-topic question, with a cost card ("about 46 calls, about $0.09"). The result is a short transcript the person reads, then adjusts the voices and can run it again. Each voice has `Approve`; the step completes when all three are approved. A running debate follows section 3.5.
+
+### 3.5 States every step has (mock 11)
+
+| State | Screen |
+|---|---|
+| Running | What is happening and how far ("Writing the three perspectives. Call 2 of 3"), a determinate bar when the count is known, `Cancel` (stops before the next call and keeps what is done), and "You can leave this screen. It keeps running." Focus stays on the control; progress is in an `aria-live="polite"` region updated at most every 5 seconds. |
+| Failed | A red `Did not finish` tag, one sentence of what failed in plain words, what was kept ("2 of 3 perspectives were written"), `Try again`. Never a stack trace; details under `Show details`. |
+| Partly done | Which parts exist and which do not, with `Continue`. |
+| Stopped at the budget | "This step would take the total to about $5.40. Your budget is $5.00." with `Raise budget to…` (a dollar field) and `Stop here`. |
+| No AI key | "This step needs an AI key" and `Enter a key in Settings`. Steps that need no model still run. |
+| Offline | "No network. You can still review and edit what you have." and `Try again`. |
+| PowerShell 7 missing | Checked at app start. "Topic setup needs PowerShell 7. Install it from Microsoft, then restart this app." `Open the download page` and `How to check`. The flow is not offered until it is present. |
+
+All of these use the warning and error tokens, an icon and text (never colour alone), and keep the footer reachable.
+
+### 3.6 Leaving, resuming, reopening
+
+- **Leave** with the footer button, the breadcrumb or the back arrow: no confirmation (everything is saved). The next visit to Topic Home shows the Continue card.
+- **Reopen** a completed step from the stepper. The step shows its approved text with an `Edit` mode. Before a change is saved, one sentence says what it will flag, from the functional spec's table: **"This will mark 15 starting points for review. They were drafted from the old description. Nothing is deleted."** with `Change and flag` and `Cancel`. A change that flags nothing (a name, a colour, a symbol) saves without the sentence. Flagged items carry the tag `Drafted from an earlier version` and appear in Topic Home's "Waiting for review".
+- A camp key, an id prefix or the topic id, once used, is shown as text with a lock icon and the title `Cannot change after step 4`; there is no edit control.
+
+## 4. Cost, budget and spend (criterion 1)
+
+- One **budget per topic**, set in step 1, shown in the stepper footer and on Topic Home ("Spent $0.34 of $5.00") with a thin bar. The bar turns to the warning tokens at 80 percent.
+- **Before** any model step: calls and a dollar range on the button's card. **After**: the actual is added to the total and the card shows `Done. 3 calls, $0.03`.
+- A step that would pass the budget does not start; the **Stopped at the budget** state appears first, with the choice to raise it.
+- All amounts in dollars, two decimals under $10, no decimals above $100. The estimate is labelled "about".
+
+## 5. Topic Home (criterion 2)
+
+Topic Home is the existing Home page with the topic's standing above today's introduction. Desktop only; hosted and signed-out readers keep the page as it is. Width: the 880 px column.
+
+Order, top to bottom:
+
+1. **Header:** the topic name (large), a tag (`Setting up`, `Ready` or `Built in`), the issue sentence or the topic's one-line description.
+2. **Next step card** (mock 06, 07): the one recommendation by the fixed rules, as a card with a left accent: the label `NEXT STEP`, a title, one sentence of reason, one primary button. Example: "Continue setup: step 3 of 5, Perspectives. You approved the issue and 8 sub-topics. Perspectives come next." Only one card, never a list.
+3. **Four measures** in a row (cards): Sourced, Documents, Waiting for review, Spend or Balance. The card set is the same for every topic. Values read as `886 of 1,061` with a one-line second value.
+4. **Sourced share block** (section 8.4): the share, its date, the three classes and the link to the list.
+5. **Coverage grid** (only for a topic with sub-topics): perspectives down the side, sub-topics across the top; each cell shows distinct documents as the main number with a pale-to-strong tint in three steps (none, thin, fair), and the sourced-node count as the second line. A cell is a button that opens the documents for that perspective and sub-topic. An `Unassigned` column at the right; when it is large, one sentence under the grid says "Many documents do not fit a sub-topic. A sub-topic may be missing." Colours in the grid never carry meaning alone: the tint step is also written in the cell's accessible name ("thin, 4 documents").
+6. **Balance, Documents, Debates** as a compact table of counts per perspective and category, with the warning on the smallest.
+7. **Coming later** (new topics only): the placeholders for stages 7 to 9, each tagged `Not yet available` (section 9).
+8. **About this tool:** today's Home content, below, unchanged.
+
+**The AI topic** (mock 07): no setup progress, no coverage grid (it declares no sub-topics), no Coming later. The Sourced block and the 175-node list are the new content. The next step card works the same.
+
+**A new topic** (mock 06): measures show zeros with their meaning ("Nothing to source yet"), the grid is replaced by one sentence ("The grid appears when you start adding documents"), and the Continue setup card is the next step.
+
+## 6. Harvest dialog default (open point)
+
+The harvest dialog starts every item **unticked**, for every topic. Ticked by default is approval by omission. For a mature topic: a `Select all in this group` button and shift-click range selection per group, a counter `0 of 37 chosen`, and an Apply button labelled with the count (`Apply 12`), disabled at zero. This changes today's AI topic behaviour and rides the PI's product decision.
+
+## 7. The topic switcher (criterion 3, mock 01)
+
+- Opens from the topic chip as a popover (not a page): a list titled `Topics on this computer`, then `New topic…` and `Open a topic folder…`, then a footnote "Switching restarts the app onto the other topic. Your work is saved first."
+- Each row: a check on the open one, the name (bold), a tag (`Built in`, `Setting up: step 3 of 5`, `Ready`), the one-line description, and the folder path in small muted type. A `⋯` menu per row: `Remove from the list` (the folder is left alone, said in the item's hint) and `Show in folder`.
+- Choosing another topic runs the **restart check**. If there is unsaved work or a running job it lists them ("1 debate is running. Wait for it, or stop it and switch.") with `Wait` and `Stop it and switch`; with nothing in the way it switches at once with a short "Opening {topic}…" screen. A job is never stopped without the person's answer.
+- **Opening a folder** checks it: a manifest that does not parse, a newer pack format than the app understands, or a file the manifest names that is missing each give a one-sentence reason and leave the person where they were. A topic still in setup is accepted. A folder with no manifest opens as the AI topic with a warning line in the popover ("No topic file here. Opened as the AI topic.").
+- When the data folder is fixed by the `AI_TRIAD_DATA_ROOT` environment variable, the chip stays and the switcher items are disabled with the reason ("This computer is set to always use C:\Data\ai-triad-data").
+- **Drafts of topics past the cap:** when a topic falls out of the five most recent, its cached data is dropped silently, but anything the person wrote there (a draft question) is listed in a dialog `Notes saved from older topics`: each note with its topic, date and first 80 characters, and `Keep` or `Discard` (keep is the default focus). Reached from the switcher footer when any exist, and shown once after a switch that pushes a topic past the cap.
+- Keyboard: the chip opens the popover with Enter or Space, arrow keys move between rows, Enter chooses, Esc closes and returns focus to the chip. The rows are `menuitemradio` with the open topic checked.
+
+## 8. The unsourced mark and the seed label (criterion 4)
+
+### 8.1 The mark
+
+A node with no document in the source index carries a **quiet glyph**: a small dashed circle, `11 px`, 1.5 px dashed outline in `--text-muted`, no fill, no text. It is not a warning and it is not coloured: for a new topic every node has it, and a loud mark on everything says nothing. Its accessible name is `No document in the source index`; it has a `title` with the same words. It sits at the left of the node's row in lists, before the category tag, and before the title in the node detail header. A sourced node shows a space of the same width so text aligns. The glyph is a single `Glyph` element used everywhere a node appears.
+
+Where it is drawn (on a pack where the setting is on for this surface): the taxonomy list and detail, debate references to a node, exports, and (only where the setting is `on everywhere`) the hosted reader. **Not drawn** on the step 4 review (every item would carry it; the header says so once).
+
+### 8.2 The detail says which kind it is (mock 08)
+
+The node detail opens with a notice panel (warning tokens, the glyph, a bold line `No document in the source index`) and one sentence for each of three cases, so a mature topic can tell them apart:
+
+| Case | Sentence |
+|---|---|
+| The node names sources itself (`source_refs`) | "This node names sources itself: {n} documents listed on the node. The index does not count them, so no document is linked to it yet." The number is a link to the list. |
+| The node came from a debate (`debate_refs`) | "This node came from {n} debates and has no document linked to it yet." The number is a link to the debates. |
+| Neither | "This node has no source recorded and no document linked to it." |
+
+Under it, in muted text: "Where the label comes from: summaries link nodes to documents. This node has no such link in the index built on {date}. Nothing here was checked by a person." Actions: `Find documents for this node` (opens stage 6's search suggestions for that node's perspective and sub-topic) and `What does this mean?`, which opens a short explanation: what the index is, what the three cases are, that the links are made by a model while summarising and are not checked by a person. A node with origin `starting point` also gets the chip `Starting point` (origin, not support: a starting point that gets a document stays a starting point, the glyph goes away).
+
+### 8.3 Finding the nodes (mock 09)
+
+- The taxonomy list has an **`Unsourced only`** filter (an item in the existing filter menu), and the header count `416 nodes · 62 without a document`.
+- **The list view** (what the PI sees before deciding about the hosted site, t/2001): a page `Nodes with no document in the index`, reached from Topic Home and from the filter. It shows the topic, `175 of 1,061 camp nodes (16.5%)`, the index date with `Rebuild the index`, four tabs with counts (`All 175`, `Names sources itself 60`, `Came from a debate 102`, `No reference 13`) and a table: node, perspective (with its symbol), kind, and a column that fits the tab (documents named, debates, nothing). Each tab states in one line what its nodes are and, for the first, "Counting them would leave 115 nodes (10.8%)". `Export as a table` produces the list.
+- The same page works for a new topic (a count of 55 starting points shown as all in the `No reference` tab with the note "These are starting points").
+
+### 8.4 The sourced share (Topic Home)
+
+A card: `Sourced`, the glyph, `886 of 1,061`, `83.5%`, then in one line `175 nodes have no document in the index. Index built 9 Dec · Rebuild`. **The date of the index always sits beside the share**, because nodes added since the last build count as unlinked. Per perspective and category figures appear in the table under Balance. Below the card, the three-class bar (names sources itself, came from a debate, no reference) with its three counts and `See the 175 nodes`.
+
+### 8.5 The setting
+
+The setting has three values: off, on in the desktop app only, on everywhere. A new topic: on everywhere (the person cannot turn it off). The AI topic: on in the desktop app only (D-143); hosted readers see no glyph, no filter and no share; the PI decides on the hosted site after seeing mock 08 and 09. When the hosted site is turned on later the glyph is the same element, plus the page `What this mark means` linked from its tooltip.
+
+### 8.6 Contrast and states
+
+The glyph and every muted line use `--text-muted`, which is 4.5:1 or better on each theme's surfaces. The notice panel uses the warning tokens with text in `--text-primary`. In forced-colours the glyph keeps its dashed outline in `CanvasText`.
+
+## 9. Stages 7 to 9 as placeholders (criterion 7)
+
+On a new topic's Home, a section `Coming later` lists three rows, each with the tag `Not yet available`: **Check the perspectives** (needs about 20 documents; shows `{n} documents so far`), **Debate to improve the starting points**, **Share or host**. They are text rows, not buttons. Each has a one-line description in the functional spec's plain words. They are not in the stepper. When a stage becomes available its row gains a button and its tag becomes `Ready`.
+
+## 10. The camp palette and symbols (criterion 5, mock 10)
+
+Five slots, fixed order: **orange, blue, purple, teal, rose**. A perspective's colour is chosen from five swatches (no typed colours); the next unused swatch is the default. Symbols: ◆ ▲ ● ■ ✚ (five distinct shapes), also chosen from a row, default in slot order.
+
+| Slot | Light | Harvard | Dark | BKC |
+|---|---|---|---|---|
+| Orange | #b84e13 | #a35012 | #e89450 | #cc7e45 |
+| Blue | #2b5fad | #275498 | #7da3d6 | #6d94c2 |
+| Purple | #7b4fa6 | #6d4595 | #b69bd1 | #b18fc5 |
+| Teal | #0b7a75 | #0a6e69 | #4fc1b8 | #4bb0a8 |
+| Rose | #b3245c | #a21f55 | #ee7fa6 | #de7a9f |
+
+Computed: as text, every swatch is 4.5:1 or better on each theme's two surfaces (lowest: harvard orange 4.97, light orange on `--bg-secondary` 4.85, dark 5.65, bkc 5.04). Slots 1 to 3 equal today's AI perspective colours in each theme, so the AI topic does not change. Under simulated red-green colour blindness the blue and purple slots converge (minimum separation under protan vision is about 2), as the AI topic's own do today; for that reason **colour is never the only signal**: every perspective carries its symbol and its name wherever its colour appears (chips, tiles, grid rows, node rows). The picker shows a swatch as selected by a ring and a check, not by colour. A theme change re-resolves the swatch to the theme's value; the manifest stores the slot, not a hex value (Shared Lib: store `colour: "slot-2"` or the slot name).
+
+## 11. Accessibility and phone
+
+- Everything in the flow is keyboard reachable; focus order follows reading order; the stepper steps are buttons with `aria-current="step"` on the current one; the step title is the page heading and receives focus on each step change.
+- The status announcements are in one `aria-live="polite"` region: `Saved`, `Step 4 of 5: Starting points`, `23 of 55 decided`, a finished model step, an error.
+- Targets are 44 px under a coarse pointer; at 390 px the main column is full width, perspective cards stack, the review rows put their three buttons on one 44 px row under the text.
+- The review list is a list with `role="list"`; each item names its state ("Not decided") so a screen reader hears state before the buttons.
+- Text is at the app's body size; nothing is conveyed by colour alone (state tags have text, perspectives have symbols, the glyph has a name).
+
+## 12. Copy deck (the strings, for review)
+
+`New topic`, `Create and restart`, `Leave and continue later`, `Approve and continue`, `Continue (decide all first)`, `Apply {n} decided`, `Not decided`, `Accepted`, `Edited`, `Rejected`, `Saved`, `About $0.02 to $0.06, 3 calls`, `Stopped at the budget`, `Drafted from an earlier version`, `Starting point`, `No document in the source index`, `Nodes with no document in the index`, `Index built {date}`, `Rebuild the index`, `Not yet available`, `Topics on this computer`, `Remove from the list`, `Notes saved from older topics`.
+
+## 13. What needs `Approved (Design):` at build time
+
+User-facing PRs on these, each with packed captures at 1280 and 390, light and dark: the topic chip and switcher (with the restart check and the folder check states); the New topic dialog; each of the five step screens and the stepper, including the states of section 3.5; Topic Home for a new topic and for the AI topic; the unsourced glyph, the node detail notice and the 175-node list; the palette picker and the swatches in all four themes; the Coming later rows. Documents, command-line changes and engine prompts need none.
+
+## 14. Open points for the Platform Architect
+
+1. Whether `Show (3 calls…)` in step 3 runs on both chosen sub-topics at once (three paragraphs each) or one at a time; I drew both at once.
+2. The cap of five and the drafts dialog (section 7) assume the storage classification is in; confirm the dialog's contents (topic, date, first 80 characters) are available.
+3. The three classes in 8.2 rely on `source_refs` and `debate_refs` being present on the node; the "no reference" count (13) is the nodes with neither.
+4. A visible name for the pack's folder in the chip (the path is in the switcher only).
