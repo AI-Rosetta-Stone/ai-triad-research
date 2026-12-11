@@ -181,3 +181,72 @@ describe('a cut-off Phase 1 fails the synthesis, and Phase 3 never runs on the t
     expect(generate.mock.calls[0][2]).toBeUndefined();
   });
 });
+
+describe('survivors named by Quality on #6747 (p/132#297)', () => {
+  const camp = (id: string) => ({ C1: 'Safetyist', C9: 'Skeptic', C1234: 'Skeptic' } as Record<string, string>)[id];
+
+  it('ids: lowercase d3 is a disagreement id; C1234 is an id (4 digits); C12345, xC9 and C9x are not ids', () => {
+    expect(cleanReaderText('See d3 for it.', camp).text).toBe('See that dispute for it.');
+    expect(cleanReaderText('See D3 for it.', camp).text).toBe('See that dispute for it.');
+    expect(cleanReaderText('Then C1234 wins.', camp).text).toBe("Then the Skeptic's claim wins.");
+    for (const t of ['The C12345 label stays.', 'The xC9 label stays.', 'The C9x label stays.']) expect(cleanReaderText(t, camp)).toEqual({ text: t, changed: false, reasons: [] });
+  });
+
+  it('meta phrases: "as an AI" and "this entry comes from ..." are dropped as sentences', () => {
+    expect(cleanReaderText('A real question here? As an AI I cannot say.').text).toBe('A real question here?');
+    expect(cleanReaderText('A real question here? This entry comes from a rebuttal.').text).toBe('A real question here?');
+    expect(cleanReaderText('A real question here? As a language model I cannot say.').text).toBe('A real question here?');
+  });
+
+  it('splitting: abbreviations and initials do not end a sentence, and a sentence may begin with a quote or a digit', () => {
+    expect(cleanReaderText('Dr. Smith argues the case. C9 disagrees.', camp).text).toBe("Dr. Smith argues the case. The Skeptic's claim disagrees.");
+    expect(cleanReaderText('Compare e.g. the EU rule vs. the US rule. C9 disagrees.', camp).text).toBe("Compare e.g. the EU rule vs. the US rule. The Skeptic's claim disagrees.");
+    expect(cleanReaderText('A question? "Quoted start" holds. 3 steps follow. The argument map shows it.').text).toBe('A question? "Quoted start" holds. 3 steps follow.');
+  });
+
+  it('never blank: when every sentence is meta-text the original is kept with its ids replaced, spacing intact', () => {
+    const c = cleanReaderText('The disagreement list was empty. This entry comes from C9.', camp);
+    expect(c.changed).toBe(true);
+    expect(c.text).toBe("The disagreement list was empty. This entry comes from the Skeptic's claim.");
+  });
+
+  it('unchanged text comes back byte-identical, and an empty or non-string field is left alone', () => {
+    const t = 'Two  spaces   and\na newline stay exactly as they were.';
+    expect(cleanReaderText(t)).toEqual({ text: t, changed: false, reasons: [] });
+    const d: Record<string, unknown> = { preferences: [{ conflict: '', rationale: 5, what_would_change_this: null }] };
+    expect(sanitizeSynthesisReaderText(d)).toBe(0);
+    expect(d.preferences).toEqual([{ conflict: '', rationale: 5, what_would_change_this: null }]);
+  });
+
+  it('every reader field is cleaned, one id-bearing sentence per field', () => {
+    const leak = 'Real content here. C9 attacks C1.';
+    const d = {
+      argument_map: [{ claim_id: 'C9', claimant: 'skeptic' }, { claim_id: 'C1', claimant: 'safetyist' }],
+      topic_resolution: { restated_question: leak, where_it_landed: leak, what_would_resolve_it: leak },
+      preferences: [{ conflict: leak, rationale: leak, what_would_change_this: leak }],
+      policy_implications: [{ disagreement: leak, implication: leak, what_would_change_this: leak, positions: [{ pover: 'skeptic', stance: leak }] }],
+      areas_of_agreement: [{ point: leak, original_disagreement: leak }],
+      areas_of_disagreement: [{ point: leak }],
+    } as Record<string, any>;
+    const warn = vi.fn();
+    const n = sanitizeSynthesisReaderText(d, warn);
+    expect(n).toBe(13);
+    expect(warn).toHaveBeenCalledTimes(13);
+    const clean = "Real content here. The Skeptic's claim attacks the Safetyist's claim.";
+    const fields = [
+      d.topic_resolution.restated_question, d.topic_resolution.where_it_landed, d.topic_resolution.what_would_resolve_it,
+      d.preferences[0].conflict, d.preferences[0].rationale, d.preferences[0].what_would_change_this,
+      d.policy_implications[0].disagreement, d.policy_implications[0].implication, d.policy_implications[0].what_would_change_this, d.policy_implications[0].positions[0].stance,
+      d.areas_of_agreement[0].point, d.areas_of_agreement[0].original_disagreement, d.areas_of_disagreement[0].point,
+    ];
+    fields.forEach(f => expect(f).toBe(clean));
+  });
+
+  it('markMapDerivedPreferences with a missing or non-array areas_of_disagreement counts as no disagreements', () => {
+    for (const bad of [undefined, {}, 'x', null]) {
+      const data: Record<string, unknown> = { areas_of_disagreement: bad, preferences: [{}] };
+      expect(markMapDerivedPreferences(data)).toBe(1);
+      expect((data.preferences as Record<string, unknown>[])[0].derived_from).toBe('argument_map');
+    }
+  });
+});
