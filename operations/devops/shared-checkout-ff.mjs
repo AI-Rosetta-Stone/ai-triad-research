@@ -236,6 +236,18 @@ export async function appRun(app, command, input, { fetchFn = fetch, nowFn = Dat
 
 const short = (sha) => String(sha ?? '').slice(0, 9);
 
+/**
+ * Impure (t/2022, CodeQL alert 6938). Writes the full moved list as `moved-<stamp>.txt` and returns its path. The folder is `baseDir` (created 0700, recursive) or, when there is none (no LOCALAPPDATA, no --quarantine-dir),
+ * a fresh private directory made by mkdtemp inside the temp dir: never a fixed name in the shared temp folder. The file is created EXCLUSIVELY (flag wx: an existing file or a planted link is refused, never followed or overwritten) with mode 0600.
+ */
+export function writeMovedList(baseDir, lines, stamp, fsApi = fs, tmp = os.tmpdir()) {
+  const dir = baseDir ?? fsApi.mkdtempSync(path.join(tmp, 'aitriad-ff-moved-'));
+  fsApi.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const f = path.join(dir, `moved-${stamp}.txt`);
+  fsApi.writeFileSync(f, lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
+  return f;
+}
+
 /** PURE (t/2022). At most `max` items of a list for a chat or ticket body, then the count of the rest: a body never grows with the number of moved files (a long list in one message is what failed with ENAMETOOLONG). */
 export function capList(items, max = 10) {
   const a = [...items];
@@ -417,8 +429,8 @@ if (isCliEntry) {
     app: (a, c, i) => appRun(a, c, i),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
-    // t/2022: the full moved list, one 'path<TAB>quarantine path' per line, next to the quarantine folders.
-    saveList: (lines) => { const f = path.join(opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'), `moved-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, lines.join('\n') + '\n'); return f; },
+    // t/2022: the full moved list, one 'path<TAB>quarantine path' per line, next to the quarantine folders (never a fixed name in the shared temp dir: CodeQL js/insecure-temporary-file, alert 6938).
+    saveList: (lines) => writeMovedList(opt('--quarantine-dir') ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
     // t/2047: the guard log lives in the common git dir of the shared checkout.
     lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
     hooks: {

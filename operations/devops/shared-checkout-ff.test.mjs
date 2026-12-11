@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine } from './shared-checkout-ff.mjs';
+import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -872,9 +872,35 @@ test('t/2047 lastRefusalLine: the LAST class=ref-update line within the hour; ol
   ].join('\n');
   assert.equal(lastRefusalLine(log, now), '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD');
   assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:25:00Z')), null, 'both older than an hour');
-  assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:19:00Z')), '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD'.replace('20:20:00Z', '20:20:00Z'), 'just inside the hour');
+  assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:19:00Z')), '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD', 'just inside the hour');
   assert.equal(lastRefusalLine('', now), null); assert.equal(lastRefusalLine(undefined, now), null);
   assert.equal(lastRefusalLine('garbage\tclass=ref-update\n', now), null, 'a line without a readable time is not used');
   assert.equal(lastRefusalLine('2026-12-11T20:40:00Z\tclass=ref-update\tref=refs/heads/main', now), null, 'a time in the future (clock skew over a minute) is not used');
   assert.equal(lastRefusalLine('2026-12-11T20:10:00Z\tclass=pull\tcommand=git pull', now), null, 'another class');
+});
+
+test('t/2022 writeMovedList (CodeQL 6938): with a folder it writes moved-<stamp>.txt there, exclusively (a second write of the same name is refused, never overwritten), 0600; with NO folder it makes a private mkdtemp directory, never a fixed name in the temp dir', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wml-'));
+  try {
+    const dir = path.join(base, 'q', 'deep');
+    const f = writeMovedList(dir, ['a\tb', 'c\td'], 'S1');
+    assert.equal(f, path.join(dir, 'moved-S1.txt')); assert.equal(fs.readFileSync(f, 'utf8'), 'a\tb\nc\td\n');
+    if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+    assert.throws(() => writeMovedList(dir, ['x'], 'S1'), (e) => e.code === 'EEXIST', 'an existing file is never overwritten');
+    assert.equal(fs.readFileSync(f, 'utf8'), 'a\tb\nc\td\n');
+    const g = writeMovedList(null, ['z'], 'S2', fs, base);
+    assert.match(path.relative(base, g), /^aitriad-ff-moved-[A-Za-z0-9]{6}[/\\]moved-S2\.txt$/);
+    const h = writeMovedList(null, ['z'], 'S2', fs, base);
+    assert.notEqual(path.dirname(g), path.dirname(h), 'every call gets its own private directory');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('t/2022 writeMovedList passes the private modes to the file system (0700 directories, 0600 file, exclusive create), whatever the platform enforces', () => {
+  const calls = [];
+  const spy = { mkdtempSync: (p) => { calls.push(['mkdtemp', p]); return p + 'ABC123'; }, mkdirSync: (d, o) => calls.push(['mkdir', d, o]), writeFileSync: (f, t, o) => calls.push(['write', f, t, o]) };
+  writeMovedList(null, ['a', 'b'], 'S', spy, '/tmp');
+  assert.deepEqual(calls.map((c) => c[0]), ['mkdtemp', 'mkdir', 'write']);
+  assert.deepEqual(calls[1][2], { recursive: true, mode: 0o700 });
+  assert.deepEqual(calls[2][3], { flag: 'wx', mode: 0o600 });
+  assert.equal(calls[2][2], 'a\nb\n');
 });
