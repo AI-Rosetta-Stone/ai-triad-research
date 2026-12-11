@@ -2,12 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/2038 (D-146 C): boot wiring of the private sources repo reader (hosted mode only). With SOURCES_APP_ID,
-// SOURCES_APP_INSTALLATION_ID, a private-key source and SOURCES_REPO all set, the hosted evidence reader serves canonical.txt from
+// SOURCES_APP_INSTALLATION_ID and a private-key source set (the repo defaults to AI-Rosetta-Stone/ai-triad-sources; SOURCES_REPO overrides it
+// and a malformed override means 'not configured'), the hosted evidence reader serves canonical.txt from
 // the sources repo (legacy data path only on a real 404); with any of them missing nothing changes and one WARN says so
 // (configureSourcesReader(null)). A reader that cannot be built is logged and the server still boots on the legacy path: the
 // reader is an added source, and the evidence route's own fail-closed rules cover an outage once it IS configured.
 
-import { getSourcesTokenMinter } from './security/githubAppAuth.js';
+import { getSourcesRepoSlug, getSourcesTokenMinter } from './security/githubAppAuth.js';
 import { configureSourcesReader } from './storage/hostedEvidenceReader.js';
 import { createSourcesRepoReader, type SourcesRepoReader, type SourcesTokenMinter } from './storage/sourcesRepoReader.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
@@ -15,7 +16,8 @@ import { log } from './logger.js';
 
 export interface SourcesBootDeps {
   getMinter?: () => SourcesTokenMinter | null;
-  repo?: string | undefined;
+  /** The repo slug, or null when it is not configured (a malformed SOURCES_REPO). Defaults to getSourcesRepoSlug(). */
+  getRepo?: () => string | null;
   create?: typeof createSourcesRepoReader;
   configure?: (reader: SourcesRepoReader | null) => void;
 }
@@ -25,7 +27,7 @@ export function bootSourcesReader(deps: SourcesBootDeps = {}): SourcesRepoReader
   const getMinter = deps.getMinter ?? getSourcesTokenMinter;
   const configure = deps.configure ?? configureSourcesReader;
   const create = deps.create ?? createSourcesRepoReader;
-  const repo = (deps.repo ?? process.env.SOURCES_REPO ?? '').trim();
+  const repo = (deps.getRepo ?? getSourcesRepoSlug)();
   const minter = getMinter();
   if (!minter || !repo) { configure(null); return null; }
   try {

@@ -28,28 +28,50 @@ beforeEach(() => { records.length = 0; configureSourcesReader(null); });
 describe('t/2038: bootSourcesReader', () => {
   it('without a minter, or without a repo, nothing is configured', () => {
     const configure = vi.fn();
-    expect(bootSourcesReader({ getMinter: () => null, repo: 'o/r', configure })).toBeNull();
-    expect(bootSourcesReader({ getMinter: () => MINTER, repo: '', configure })).toBeNull();
-    expect(bootSourcesReader({ getMinter: () => MINTER, repo: '   ', configure })).toBeNull();
-    expect(configure.mock.calls).toEqual([[null], [null], [null]]);
+    expect(bootSourcesReader({ getMinter: () => null, getRepo: () => 'o/r', configure })).toBeNull();
+    expect(bootSourcesReader({ getMinter: () => MINTER, getRepo: () => null, configure })).toBeNull(); // a malformed SOURCES_REPO
+    expect(configure.mock.calls).toEqual([[null], [null]]);
   });
   it('with a minter and a repo it builds the reader for that repo and configures it', () => {
     const reader = FAKE_READER();
     const create = vi.fn(() => reader);
     const configure = vi.fn();
-    expect(bootSourcesReader({ getMinter: () => MINTER, repo: ' owner/sources ', create: create as never, configure })).toBe(reader);
+    expect(bootSourcesReader({ getMinter: () => MINTER, getRepo: () => 'owner/sources', create: create as never, configure })).toBe(reader);
     expect(create).toHaveBeenCalledWith({ minter: MINTER, repo: 'owner/sources' });
     expect(configure).toHaveBeenCalledWith(reader);
   });
+  it('with no repo override the repo is the fixed default, and a valid SOURCES_REPO override wins', () => {
+    const saved = process.env.SOURCES_REPO;
+    try {
+      const create = vi.fn(() => FAKE_READER());
+      delete process.env.SOURCES_REPO;
+      bootSourcesReader({ getMinter: () => MINTER, create: create as never, configure: vi.fn() });
+      expect(create).toHaveBeenLastCalledWith({ minter: MINTER, repo: 'AI-Rosetta-Stone/ai-triad-sources' });
+      process.env.SOURCES_REPO = 'other-owner/other-sources';
+      bootSourcesReader({ getMinter: () => MINTER, create: create as never, configure: vi.fn() });
+      expect(create).toHaveBeenLastCalledWith({ minter: MINTER, repo: 'other-owner/other-sources' });
+    } finally { if (saved === undefined) delete process.env.SOURCES_REPO; else process.env.SOURCES_REPO = saved; }
+  });
+  it('a malformed SOURCES_REPO means not configured: nothing is built and nothing falls back to the default', () => {
+    const saved = process.env.SOURCES_REPO;
+    try {
+      process.env.SOURCES_REPO = 'not a repo';
+      const create = vi.fn(() => FAKE_READER());
+      const configure = vi.fn();
+      expect(bootSourcesReader({ getMinter: () => MINTER, create: create as never, configure })).toBeNull();
+      expect(create).not.toHaveBeenCalled();
+      expect(configure).toHaveBeenCalledWith(null);
+    } finally { if (saved === undefined) delete process.env.SOURCES_REPO; else process.env.SOURCES_REPO = saved; }
+  });
   it('a reader that cannot be built (a malformed repo) leaves the legacy path: null, an error record, no throw', () => {
     const configure = vi.fn();
-    const r = bootSourcesReader({ getMinter: () => MINTER, repo: 'not-a-repo', configure });
+    const r = bootSourcesReader({ getMinter: () => MINTER, getRepo: () => 'not-a-repo', configure });
     expect(r).toBeNull();
     expect(configure).toHaveBeenLastCalledWith(null);
     expect(records.find((x) => x.component === 'sources-boot')).toMatchObject({ type: 'system.error', level: 'error' });
   });
   it('end to end with the real reader: a configured reader is the one the hosted reader module returns', () => {
-    const r = bootSourcesReader({ getMinter: () => MINTER, repo: 'owner/sources' });
+    const r = bootSourcesReader({ getMinter: () => MINTER, getRepo: () => 'owner/sources' });
     expect(r).not.toBeNull();
     expect(getSourcesReader()).toBe(r);
   });
