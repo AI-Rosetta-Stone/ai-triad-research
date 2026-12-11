@@ -35,6 +35,7 @@ const rules = {
   reportRunsTheBase: (wf) => { const j = jobText(wf, 'report'); return /ref: \$\{\{ github\.event\.pull_request\.base\.sha \|\| github\.sha \}\}/.test(j) && /node operations\/devops\/mutation-gate-report\.mjs/.test(j) && !/head_sha \}\}\n\s+persist/.test(j.split('actions/checkout')[1] ?? ''); },
   mutateChecksOutTheHeadSha: (wf) => /ref: \$\{\{ needs\.resolve\.outputs\.head_sha \}\}/.test(jobText(wf, 'mutate').split('uses: pnpm')[0]),
   stableNames: (wf) => /^name: mutation-gate$/m.test(wf) && /^    name: report$/m.test(jobText(wf, 'report') ? wf : '') && !/^    name: mutation-gate$/m.test(wf),
+  toolingGuard: (wf) => { const r = jobText(wf, 'resolve'); return /grep -Eq '\^\(operations\/devops\/refactorer\/\|\\.github\/workflows\/mutation-gate\\.yml\$\|operations\/devops\/mutation-gate-\)'/.test(r) && /tooling_changed: \$\{\{ steps\.pr\.outputs\.tooling_changed \}\}/.test(r) && /echo "tooling_changed=\$tooling"/.test(r) && /^    if: needs\.resolve\.outputs\.tooling_changed == 'false'$/m.test(jobText(wf, 'mutate')) && /TOOLING_CHANGED: \$\{\{ needs\.resolve\.outputs\.tooling_changed \}\}/.test(jobText(wf, 'report')); },
   actionsPinnedToShas: (wf) => (stripComments(wf).match(/^\s*(?:- )?uses: \S+/gm) ?? []).every((u) => /@[0-9a-f]{40}\s*$/.test(u)),
 };
 
@@ -64,6 +65,11 @@ test('FAILING ARMS: each rule rejects a doctored copy', () => {
     ['mutateChecksOutTheHeadSha', mut('ref: ${{ needs.resolve.outputs.head_sha }}\n          persist-credentials: false\n\n      - uses: pnpm', 'ref: ${{ github.sha }}\n          persist-credentials: false\n\n      - uses: pnpm')],
     ['stableNames', mut('    name: report', '    name: mutation-gate')],
     ['stableNames', mut('name: mutation-gate\n\n# t/1929', 'name: mutation gate\n\n# t/1929')],
+    ['toolingGuard', mut("    if: needs.resolve.outputs.tooling_changed == 'false'\n", '')],
+    ['toolingGuard', mut("tooling_changed == 'false'", "tooling_changed != 'true'")],
+    ['toolingGuard', mut('          TOOLING_CHANGED: ${{ needs.resolve.outputs.tooling_changed }}\n', '')],
+    ['toolingGuard', mut('operations/devops/mutation-gate-)', 'operations/devops/mutation-gate-x)')],
+    ['toolingGuard', mut('operations/devops/refactorer/|', 'operations/devops/refactorer-x/|')],
     ['actionsPinnedToShas', mut('actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6\n        with:\n          node-version: \'26\'\n          cache', 'actions/setup-node@v6\n        with:\n          node-version: \'26\'\n          cache')],
   ];
   for (const [rule, doctored] of arms) assert.equal(rules[rule](doctored), false, `rule ${rule} did not reject its doctored copy`);

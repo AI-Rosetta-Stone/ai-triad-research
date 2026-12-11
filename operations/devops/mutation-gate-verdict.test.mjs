@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { decideVerdict, parseMutationOutput, buildArtifact, SHA40, MAX_SURVIVORS_IN_SUMMARY, MAX_SUMMARY_CHARS, MAX_NOTES_CHARS } from './mutation-gate-verdict.mjs';
 
 const H1 = 'a'.repeat(40); const H2 = 'b'.repeat(40);
-const good = (over = {}) => ({ headAtStart: H1, headAtEnd: H1, exitCode: 0, baselinePassed: true, killed: 9, hangKilled: 0, survived: 1, errored: 0, ambiguous: 0, timedOut: false, packetFound: true, ...over });
+const good = (over = {}) => ({ headAtStart: H1, headAtEnd: H1, toolingChanged: false, exitCode: 0, baselinePassed: true, killed: 9, hangKilled: 0, survived: 1, errored: 0, ambiguous: 0, timedOut: false, packetFound: true, ...over });
 
 test('success only on the full clean case, and it says so with the head and the counts', () => {
   const v = decideVerdict(good());
@@ -20,6 +20,10 @@ test('every rule fails closed: no case other than the clean one is success', () 
     ['headAtStart missing', { headAtStart: undefined }, /head at the start was not read/],
     ['headAtStart short sha', { headAtStart: 'abc1234' }, /head at the start was not read/],
     ['headAtStart upper-case', { headAtStart: 'A'.repeat(40) }, /head at the start was not read/],
+    ['the PR changes the gate tooling', { toolingChanged: true }, /changes the gate tooling, this result cannot be trusted/],
+    ['tooling status unknown (missing)', { toolingChanged: undefined }, /could not tell whether the PR changes the gate tooling/],
+    ['tooling status not a boolean', { toolingChanged: 'false' }, /could not tell whether/],
+    ['tooling status null', { toolingChanged: null }, /could not tell whether/],
     ['packet not found', { packetFound: false }, /packet was not found/],
     ['packet found is not a boolean true', { packetFound: 'yes' }, /packet was not found/],
     ['baseline did not pass', { baselinePassed: false }, /NOT RUN \(the baseline did not pass\)/],
@@ -59,7 +63,7 @@ test('a MOVED head with nothing else wrong is neutral/stale, naming BOTH shas, n
 });
 
 test('a moved head NEVER turns a failure into neutral: a crash at a moved head is still a failure', () => {
-  for (const over of [{ exitCode: 1 }, { exitCode: 2 }, { timedOut: true }, { killed: 0, survived: 0 }, { packetFound: false }, { baselinePassed: false }, { errored: 1 }, { ambiguous: 1 }]) {
+  for (const over of [{ toolingChanged: true }, { exitCode: 1 }, { exitCode: 2 }, { timedOut: true }, { killed: 0, survived: 0 }, { packetFound: false }, { baselinePassed: false }, { errored: 1 }, { ambiguous: 1 }]) {
     assert.equal(decideVerdict(good({ headAtEnd: H2, ...over })).conclusion, 'failure', JSON.stringify(over));
   }
 });

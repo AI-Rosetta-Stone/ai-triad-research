@@ -57,6 +57,7 @@ jobs:
       pr: ${{ steps.pr.outputs.pr }}
       head_sha: ${{ steps.pr.outputs.head_sha }}
       packet: ${{ steps.pr.outputs.packet }}
+      tooling_changed: ${{ steps.pr.outputs.tooling_changed }}
     steps:
       - name: Read the PR through the API (same-repo head only) and find the packet
         id: pr
@@ -81,11 +82,15 @@ jobs:
             if [ "${#found[@]}" -eq 1 ]; then packet="${found[0]}"; else echo "::warning::found ${#found[@]} *.mutation-packet.json file(s) in the PR: no packet"; packet=""; fi
           fi
           if [ -n "$packet" ] && ! [[ "$packet" =~ ^[A-Za-z0-9._/-]+\.json$ && "$packet" != *..* && "$packet" != /* ]]; then echo "::error::the packet path is not a plain repo-relative .json path"; packet=""; fi
-          { echo "pr=$PR_INPUT"; echo "head_sha=$head_sha"; echo "packet=$packet"; } >> "$GITHUB_OUTPUT"
+          # TRUST BOUNDARY: the mutate job runs the PR's OWN gate tooling, so a PR that changes it cannot be judged by it. Only an explicit true/false is ever output; a failed read stops this job.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_INPUT/files" --jq '.[].filename')
+          if grep -Eq '^(operations/devops/refactorer/|\.github/workflows/mutation-gate\.yml$|operations/devops/mutation-gate-)' <<<"$files"; then tooling=true; else tooling=false; fi
+          { echo "pr=$PR_INPUT"; echo "head_sha=$head_sha"; echo "packet=$packet"; echo "tooling_changed=$tooling"; } >> "$GITHUB_OUTPUT"
 
   mutate:
     name: mutate
     needs: resolve
+    if: needs.resolve.outputs.tooling_changed == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -185,6 +190,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR: ${{ needs.resolve.outputs.pr }}
           HEAD_START: ${{ needs.resolve.outputs.head_sha }}
+          TOOLING_CHANGED: ${{ needs.resolve.outputs.tooling_changed }}
           RAW_DIR: ${{ runner.temp }}/raw
           OUT_DIR: ${{ runner.temp }}/out
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run, readRaw, readHeadNow, factsFrom, postCheck, CHECK_NAME, MAX_NOTES_BYTES } from './mutation-gate-report.mjs';
+import { run, readRaw, readHeadNow, factsFrom, postCheck, toolingFlag, CHECK_NAME, MAX_NOTES_BYTES } from './mutation-gate-report.mjs';
 
 const H1 = 'a'.repeat(40); const H2 = 'b'.repeat(40);
 const OUT = ['PASS mutation=9/10 (90%) valid=10 invalid=0 bar=80% min=5 base=12s bands=4/4',
@@ -31,7 +31,7 @@ function ghFake({ head = H1, failPost = false, failRead = false } = {}) {
   };
   return { gh, calls, posted: () => calls.filter((c) => c.args.includes('POST')).map((c) => JSON.parse(c.input)) };
 }
-const env = (w, over = {}) => ({ REPO: 'o/r', PR: '12', HEAD_START: H1, RAW_DIR: w.raw, OUT_DIR: w.outDir, RUN_URL: 'https://example.invalid/run/1', ...over });
+const env = (w, over = {}) => ({ REPO: 'o/r', PR: '12', HEAD_START: H1, TOOLING_CHANGED: 'false', RAW_DIR: w.raw, OUT_DIR: w.outDir, RUN_URL: 'https://example.invalid/run/1', ...over });
 const quiet = { log: () => {}, errLog: () => {} };
 
 test('a clean run at an unmoved head posts ONE check run named mutation-gate on the START sha with success, and writes survivors.json + verdict.json carrying head_sha', () => {
@@ -100,6 +100,17 @@ test('the equivalence notes file is carried VERBATIM into the check summary and 
   } finally { rm(w.base); }
 });
 
+test('the gate tooling changed (or the flag is missing or junk): a FAILURE even with a perfect-looking raw account, posted on the start head', () => {
+  for (const flag of ['true', undefined, '', 'maybe', 'TRUE']) {
+    const w = world(); try {
+      const g = ghFake(); run(env(w, { TOOLING_CHANGED: flag }), { gh: g.gh, ...quiet });
+      const p = g.posted()[0]; assert.equal(p.conclusion, 'failure', String(flag)); assert.equal(p.head_sha, H1);
+      assert.match(p.output.title, /gate tooling/, String(flag));
+    } finally { rm(w.base); }
+  }
+  assert.equal(toolingFlag('true'), true); assert.equal(toolingFlag('false'), false); assert.equal(toolingFlag(undefined), undefined); assert.equal(toolingFlag('True'), undefined);
+});
+
 test('a check run that cannot be POSTED fails the step (exit 1, say why); the artifact is still written; bad inputs refuse', () => {
   const w = world(); try {
     const errs = []; const g = ghFake({ failPost: true });
@@ -119,5 +130,5 @@ test('readHeadNow: a 40-hex head, or null for junk, an error or a short sha; pos
   assert.equal(sent.details_url, undefined); assert.equal(sent.output.title.length, 250);
   const r = readRaw(path.join(os.tmpdir(), 'definitely-missing-dir-1929'));
   assert.deepEqual([r.out, r.exitCode, r.meta], [null, null, null]);
-  assert.equal(factsFrom(r, H1, H1).facts.baselinePassed, false);
+  assert.equal(factsFrom(r, H1, H1, 'false').facts.baselinePassed, false);
 });

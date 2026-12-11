@@ -5,7 +5,7 @@
 // through the API (the head-moved guard), asks the PURE helper (mutation-gate-verdict.mjs) for the verdict, writes the artifact JSON, and posts ONE check run named `mutation-gate`
 // on the head sha the run STARTED at. It runs from the BASE branch's checkout, never from the PR's own tree (the report job holds `checks: write`).
 //
-//   env: REPO (owner/name) PR (number) HEAD_START (40-hex) RAW_DIR OUT_DIR  [RUN_URL] [GH_TOKEN for gh]
+//   env: REPO (owner/name) PR (number) HEAD_START (40-hex) TOOLING_CHANGED ('true'|'false', from the resolve job) RAW_DIR OUT_DIR  [RUN_URL] [GH_TOKEN for gh]
 //   raw files (all written by the mutate job, none trusted beyond being DATA): verify.out (verify.mjs's stdout+stderr), verify.exit (integer), meta.json {packetFound, packet, command, jobTimedOut},
 //   notes.txt (optional: the equivalence notes a human committed next to the packet, copied verbatim)
 //   Missing or unreadable raw files are NOT a pass: they become facts the helper refuses.
@@ -41,14 +41,18 @@ export function readRaw(dir, fsx = fs) {
   return { out, exitCode, meta: meta && typeof meta === 'object' ? meta : null, notes: notes ?? '' };
 }
 
+/** PURE. The resolve job's TOOLING_CHANGED output: exactly 'true' or 'false', anything else (empty, missing) stays undefined and the verdict refuses it. */
+export const toolingFlag = (v) => (v === 'true' ? true : v === 'false' ? false : undefined);
+
 /** PURE. Facts for decideVerdict from the raw files and the two head reads. */
-export function factsFrom(raw, headStart, headEnd) {
+export function factsFrom(raw, headStart, headEnd, toolingEnv) {
   const parsed = parseMutationOutput(raw.out ?? '', raw.exitCode);
   const noResult = raw.out === null || raw.exitCode === null || raw.meta === null;   // the mutate job left nothing readable: it crashed, was cancelled, or timed out as a whole
   return {
     parsed,
     facts: {
       headAtStart: headStart, headAtEnd: headEnd,
+      toolingChanged: toolingFlag(toolingEnv),
       exitCode: raw.exitCode ?? undefined,
       baselinePassed: !noResult && !parsed.notRun,
       killed: parsed.killed, hangKilled: parsed.hangKilled, survived: parsed.survived, errored: 0, ambiguous: 0,
@@ -83,7 +87,7 @@ export function run(env, { fsx = fs, gh = defaultGh, log = console.log, errLog =
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo ?? '') || !/^\d+$/.test(pr ?? '') || !SHA40.test(headStart ?? '')) { errLog('mutation-gate-report: REPO, PR and a 40-hex HEAD_START are required'); return 1; }
   const raw = readRaw(env.RAW_DIR ?? '', fsx);
   const headEnd = readHeadNow(repo, pr, gh);
-  const { parsed, facts } = factsFrom(raw, headStart, headEnd);
+  const { parsed, facts } = factsFrom(raw, headStart, headEnd, env.TOOLING_CHANGED);
   const verdict = decideVerdict(facts);
   const artifact = buildArtifact({ headSha: headStart, command: raw.meta?.command ?? '', parsed, equivalenceNotes: raw.notes, verdict });
   try {

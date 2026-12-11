@@ -13,7 +13,7 @@
 // turned into neutral by a moved head (a crash is reported as a crash). The check is advisory (not a required check): Quality still decides the stamp, reading it.
 //
 //   decideVerdict(facts) -> { conclusion: 'success' | 'failure' | 'neutral', title, summary }
-//   facts: { headAtStart, headAtEnd, exitCode, baselinePassed, killed, hangKilled, survived, errored, ambiguous, timedOut, packetFound,
+//   facts: { headAtStart, headAtEnd, toolingChanged, exitCode, baselinePassed, killed, hangKilled, survived, errored, ambiguous, timedOut, packetFound,
 //            survivors?: string[], gateLine?: string, target?: string, equivalenceNotes?: string }
 //   parseMutationOutput(text, exitCode) -> { killed, hangKilled, survived, invalid, timedOut, notRun, gateLine, errorLine, lists }   (reads verify.mjs's own output)
 //   buildArtifact({ headSha, command, parsed, equivalenceNotes, verdict }) -> the JSON the artifact carries (head_sha, killed, survived, errored, timed_out lists, ...)
@@ -92,6 +92,11 @@ export function decideVerdict(facts) {
   const f = facts && typeof facts === 'object' ? facts : {};
   const fail = (title, ...lines) => ({ conclusion: 'failure', title, summary: body(f, lines) });
   if (!SHA40.test(f.headAtStart ?? '')) return fail('mutation-gate: the head at the start was not read', `headAtStart is ${JSON.stringify(f.headAtStart ?? null)}, not a 40-hex sha, so this run cannot be bound to a head. Nothing was proven.`);
+  // TRUST BOUNDARY (Lead p/233#1058): the mutate job runs the PR's OWN gate tooling (verify.mjs, mutation.mjs) and the report trusts the raw account that code wrote, so a PR that changes the tooling
+  // could forge `killed`. The workflow reads the PR's changed files: operations/devops/refactorer/**, mutation-gate.yml and operations/devops/mutation-gate-** set toolingChanged=true. Only an explicit
+  // `false` is trusted: true, missing or unreadable is a failure.
+  if (f.toolingChanged === true) return fail('mutation-gate: the PR changes the gate tooling, this result cannot be trusted', `The PR changes the mutation gate's own tooling (operations/devops/refactorer/, the mutation-gate workflow or its helpers), so the code that produced a result is the code under review. Run the gate from the BASE by hand.`);
+  if (f.toolingChanged !== false) return fail('mutation-gate: could not tell whether the PR changes the gate tooling', `toolingChanged is ${JSON.stringify(f.toolingChanged ?? null)}, not an explicit false: the changed-file list was not read, so the result cannot be trusted.`);
   if (f.packetFound !== true) return fail('mutation-gate: the packet was not found', `No packet or script to run at ${short(f.headAtStart)}${f.target ? ` (${clip(f.target, 200)})` : ''}. Nothing was proven.`);
   if (f.baselinePassed !== true) return fail('mutation-gate: NOT RUN (the baseline did not pass)', `The packet's tests did not pass on the UNMUTATED code at ${short(f.headAtStart)}, or the environment is broken (no node_modules, a vitest or Pester error). No mutant was judged: this is "not run", never "zero survivors".`);
   if (f.timedOut !== false) return fail('mutation-gate: timed out or did not finish', `The gate did not finish inside its time limit at ${short(f.headAtStart)} (timedOut=${JSON.stringify(f.timedOut ?? null)}), so no verdict. A timeout is never a pass.`);
