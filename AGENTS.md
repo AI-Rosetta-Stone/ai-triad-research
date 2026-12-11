@@ -20,7 +20,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **New role or instance:** `ogit add -f <role>/AGENTS.md`, then run `sh .githooks/agent-file-owner.sh --audit` before your next commit. Never `--no-verify`. Never ogit-add a `.worktrees/<name>/AGENTS.md`.
 - **Skills change by editing the source** (t/1098): `manage_skill` is an Orca tool that Interweave sessions don't have. Edit `.orca/skills/<name>/SKILL.md`, commit it to the overlay with `ogit add -f` and a pathspec, then run `node .interweave/tools/sync-skills.mjs` (`--check` lists drift).
 - **There is no feedback-rule system under Interweave** (TL ruling t/1098#3; `create_feedback_rule` and `list_feedback_rules` were Orca tools). A standing instruction is a line in the relevant `AGENTS.md`. A rule that must be enforced mechanically is a Claude Code hook (the claude app's `settings-set`, written by the PI or AI Rosetta Stone) or a script under `.githooks/`. Only an observed block or injection proves a hook works. Ref §1.
-- **Secrets:** never print a secret's value (don't `cat` a key file or echo an env var that holds one), and check an edit to a code or config file for a pasted secret before you save it.
+- **Secrets:** never print a secret's value (don't `cat` a key file or echo an env var that holds one), and check an edit to a code or config file for a pasted secret before you save it, and never write a secret to `C:\tmp` or any scratch dir: it is world-modifiable on this machine (t/1595).
 
 ## Shared Checkout and Git Hygiene
 
@@ -40,6 +40,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **Find your PRs** with `node operations/devops/my-prs.mjs --agent <your collaborator id>`. Every PR's GitHub author is the one shared login, so `gh pr list --author @me` lists everyone's.
 - **Verify against the authoritative source:** `origin/main` (not the shared checkout), the cloud API (not the workflow YAML), and the failing arm of a gate. A file that *configures* Y is not evidence that Y happens.
 - **Errors:** use `New-ActionableError` / `ActionableError` (Goal / Problem / Location / Next Steps), never a bare `throw`. **Log every fallback with a `WARN`** saying it was taken and why. See `docs/error-handling.md`.
+- **Heavy runs:** full test suites, mutation runs and tsc run through `node operations/devops/heavy-lock.mjs run -- <command>` (one heavy run machine-wide; it waits, clears a stale lock and releases for you). Never hold `C:/tmp/c/locks/heavy-run` by hand. Single-file and related-file runs don't need it (t/1495, t/1896).
 - **Tokens:** prefer pings to email, reference entities (`t/KEY`) instead of inlining them, read files in ranges, pipe long output through head/tail/grep, quote test summaries not runs, and read CI with `gh run view --log-failed`.
 - **Tickets:** read and write tickets through the `tix` app (lean replies; author defaults to you and a mismatch is refused); use `tickets` only for what `tix` lacks (create, hover, a whole thread). `tix cheatsheet {app}` lists any app's commands.
 - **Playbooks:** `/name` in these docs is the skill `interweave:name` that Claude and Copilot sessions load (t/366). Either name means the same playbook.

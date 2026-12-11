@@ -105,18 +105,39 @@ function Get-EntityAliasMode {
     'insensitive'
 }
 
+function Test-EntityExactCaseAlias {
+    <#
+    .SYNOPSIS
+        t/1920: $true when Surface (the record's name or one alias) is listed in the entity's exact_case_aliases, compared in NFC after a trim; $false for a null or empty list.
+        Mirrors lib/entities/exactCaseAliases.ts isExactCaseAlias.
+    #>
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Surface, [AllowNull()][string[]]$ExactCaseAliases)
+    Set-StrictMode -Version Latest
+    if ($null -eq $ExactCaseAliases -or @($ExactCaseAliases).Count -eq 0) { return $false }
+    $s = $Surface.Normalize([System.Text.NormalizationForm]::FormC).Trim()
+    # ordinal, not -ceq: PowerShell's -ceq is culture-aware and treats canonically equivalent strings as equal, so the explicit NFC above would not be what decides
+    foreach ($a in @($ExactCaseAliases)) { if ($null -ne $a -and [string]::Equals($a.Normalize([System.Text.NormalizationForm]::FormC).Trim(), $s, [System.StringComparison]::Ordinal)) { return $true } }
+    $false
+}
+
 function New-EntityAliasMatcher {
     <#
     .SYNOPSIS
         { Mode; Regex } for one surface, or $null for a stop surface or one that normalises to nothing. insensitive: the D1-normalised surface, matched against
         the NFC + lowercased text. exact_case: the NFC tokens as written, matched against the NFC text. Both tolerate any run of the pinned whitespace
         set between tokens and need a word boundary on each side. The caller picks the haystack by Mode.
+        t/1920: -ExactCaseAliases is the entity's exact_case_aliases (its own name or aliases that match only as written, NFC, case for case, whatever the general
+        policy says). A listed surface that the policy would match case-insensitively becomes exact_case; a stop surface stays stop (the stop list still wins); absent or
+        empty changes nothing. Mirrors lib/entities/exactCaseAliases.ts isExactCaseAlias.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][AllowEmptyString()][string]$Surface, $Policy)
+    param([Parameter(Mandatory)][AllowEmptyString()][string]$Surface, $Policy, [AllowNull()][string[]]$ExactCaseAliases)
     Set-StrictMode -Version Latest
     $mode = Get-EntityAliasMode -Surface $Surface -Policy $Policy
     if ($mode -eq 'stop') { return $null }
+    if ($mode -eq 'insensitive' -and (Test-EntityExactCaseAlias -Surface $Surface -ExactCaseAliases $ExactCaseAliases)) { $mode = 'exact_case' }
     $norm = if ($mode -eq 'insensitive') { Get-NormalizedName -Name $Surface } else { $Surface.Normalize([System.Text.NormalizationForm]::FormC).Trim() }
     if (-not $norm) { return $null }
     $tokens = @([regex]::Split($norm, $script:PinnedWhitespaceClass) | Where-Object { $_ -ne '' })

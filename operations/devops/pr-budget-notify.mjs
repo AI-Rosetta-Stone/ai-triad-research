@@ -115,6 +115,11 @@ export async function pingVehicleRefusal({ repo, pr, reason, message, by }, deps
       warn(`WARN: enqueue-pr: could not resolve an agent owner for #${pr.number} (${owner?.why ?? 'unknown'}); nobody pinged (the refusal stands).`);
       return { sent: false, skipped: 'owner_unresolved' };
     }
+    // t/1862 (t/1842#6): the enqueuer IS the owner (the Lead enqueuing its own PR): the chat app refuses a conversation with yourself, and the refusal was already printed to this very caller. Skip, say so, no WARN.
+    if (owner.id === sender) {
+      log(`enqueue-pr: the owner of #${pr.number} is the enqueuer (${owner.why}); no ping (the refusal stands).`);
+      return { sent: false, skipped: 'owner_is_sender' };
+    }
     await appRun('chat', 'send', { sender, to: owner.id, body: refusalPingBody({ repo, pr, message }) });
     log(`enqueue-pr: pinged ${owner.id} (owner of #${pr.number}: ${owner.why}) about the landing-vehicle refusal.`);
     return { sent: true, to: owner.id };

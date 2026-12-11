@@ -232,6 +232,12 @@ export interface ModelCapabilities {
   supportsVision: boolean;
   supportsStreaming: boolean;
   maxContextTokens: number;
+  /**
+   * The most tokens one response may carry (t/1899). OPTIONAL: absent means the registry does not say, and the value is
+   * undefined, never a guessed number (SYSTEM_DEFAULTS sets none). A positive integer, and not above maxContextTokens (checked
+   * by validateModelConfig).
+   */
+  maxOutputTokens?: number;
 }
 
 export type FetchFn = typeof globalThis.fetch;

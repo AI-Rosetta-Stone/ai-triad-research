@@ -124,6 +124,18 @@ describe('MemoryHistory', () => {
       expect(history.current()?.placeKey).toBe('b');
       expect(calls).toEqual(['b']);
     });
+
+    it('go(+1) from the last entry is a no-op (the bound is length, not length + 1)', () => {
+      const history = new MemoryHistory();
+      const calls: string[] = [];
+      history.push({ path: '/a', placeKey: 'a', label: 'A' });
+      history.push({ path: '/b', placeKey: 'b', label: 'B' });
+      history.subscribe((entry) => calls.push(entry.placeKey));
+      history.go(1);
+      expect(history.index()).toBe(1);
+      expect(history.current()?.placeKey).toBe('b');
+      expect(calls).toEqual([]);
+    });
   });
 
   describe('subscribe and unsubscribe', () => {

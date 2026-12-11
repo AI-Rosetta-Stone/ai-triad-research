@@ -14,6 +14,13 @@ export function isSignInRequiredError(err: unknown): boolean {
   return /anon_route_blocked/.test(`${String(e.problem ?? '')} ${String(e.message ?? '')}`);
 }
 
+/** t/1986: true when a bridge error is HTTP 401 or 403 (the server refused this caller). A poller that gets one stops for good: asking again changes nothing. */
+export function isAuthRefusalError(err: unknown): boolean {
+  if (!err || typeof err !== 'object') return false;
+  const status = (err as { httpStatus?: unknown }).httpStatus;
+  return status === 401 || status === 403;
+}
+
 export type SnapshotResult = { content: string; signInRequired?: boolean } | null;
 
 /** The web snapshot load: a sign-in refusal becomes `{ signInRequired }`; any other failure takes `onOtherError`. */

@@ -40,7 +40,7 @@ export interface FieldIssue { field: string; message: string }
  * credentials. Returns the first problem, or undefined.
  */
 export function checkOrgFields(f: {
-  short_name?: unknown; url?: unknown; headquarters?: unknown; founded?: unknown;
+  short_name?: unknown; url?: unknown; headquarters?: unknown; founded?: unknown; allow_short_name?: unknown;
 }, debateId: string): FieldIssue | undefined {
   for (const field of ['short_name', 'headquarters'] as const) {
     const v = f[field];
@@ -53,6 +53,9 @@ export function checkOrgFields(f: {
   if (f.url !== undefined) {
     const message = urlProblem(f.url);
     if (message) return { field: 'url', message };
+  }
+  if (f.allow_short_name !== undefined && typeof f.allow_short_name !== 'boolean') {
+    return { field: 'allow_short_name', message: 'allow_short_name must be true or false' };
   }
   if (f.founded !== undefined && (!Number.isInteger(f.founded) || (f.founded as number) < 1000 || (f.founded as number) > 2100)) {
     return { field: 'founded', message: 'founded must be a year between 1000 and 2100' };

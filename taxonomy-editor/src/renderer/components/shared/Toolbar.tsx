@@ -19,8 +19,11 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { useNavVisibilityContext } from '../../hooks/useNavVisibilityContext';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useTierInfo } from '../../hooks/useTierInfo';
+import { useAdminReviewCount } from './useAdminReviewCount';
 import { FeedbackPopover } from './FeedbackPopover';
 import { useRailHint } from './useRailHint';
+import { useToolActivation } from './useToolActivation';
+import { clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import { NAV_ITEMS, RosetteIcon, getVisibleNavItems, getSecondaryByGroup, type NavItem, type NavAction } from '../../data/navConfig';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import { subscribeRunning, elsewhereCountByTool } from '../../navigation/runningSignal';
@@ -34,42 +37,6 @@ function useToolRunningElsewhere(tool: 'chat' | 'debate'): number {
 }
 
 type ToolbarPanel = 'search' | 'related' | 'attrFilter' | 'attrInfo' | 'lineage' | 'prompts' | 'console' | 'fallacy' | 'edges' | 'policyAlignment' | 'policyDashboard' | 'vocabulary' | 'calibration';
-
-function useAdminReviewCount(): number {
-  const adminFeatures = useFlag('permission-admin-features');
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!isElectronMode() && !adminFeatures) return;
-    let cancelled = false;
-    let configState: boolean | null = null;
-    const doPoll = () => {
-      // t/678: denied to anonymous visitors (the admin flag alone didn't keep them out, t/678#10).
-      skipForAnonymous('/api/admin/review/stats', 'Toolbar')
-        .then(skip => (skip || cancelled ? null : api.adminReviewStats()))
-        .then(s => { if (!cancelled && s) setCount(s.total ?? 0); })
-        .catch((err) => {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'Toolbar', level: 'warn', message: 'Admin review stats poll failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        });
-    };
-    const poll = () => {
-      if (isElectronMode()) {
-        if (configState === false) return;
-        if (configState === null) {
-          api.adminReviewConfigured().then(configured => {
-            configState = configured;
-            if (configured) doPoll();
-          }).catch(() => {});
-          return;
-        }
-      }
-      doPoll();
-    };
-    poll();
-    const id = setInterval(poll, 300_000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [adminFeatures]);
-  return count;
-}
 
 function ToolbarAuthButton() {
   const auth = useAuthStatus();
@@ -184,7 +151,7 @@ function ToolbarAuthButton() {
               )}
               <div className="toolbar-auth-divider" />
               <a className="toolbar-more-item toolbar-more-link" href="/api/auth/logout"
-                onClick={() => { getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
+                onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
                 <LogOut size="1.25em" />
                 <span>Sign out</span>
               </a>
@@ -201,14 +168,18 @@ function ToolbarAuthButton() {
 // counted against Toolbar's complexity budget (local/complexity-budget), and a 6th primary
 // item (Rosetta Stone) pushed the file over its baseline. Pure presentational; no behavior
 // change — same className, same aria-label, same click handling as before.
+/** The tabs that are not part of the Taxonomy tool (the rest are its perspectives). */
+const TAXONOMY_EXCLUDED_TABS = ['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'inquiry'];
+
 interface PrimaryNavButtonProps {
-  id: string;
+  id: ToolId;
   ariaLabel: string;
   label: ReactNode;
   icon: LucideIcon;
   activeTab: string;
   toolbarPanel: string | null;
-  onClick: () => void;
+  /** Runs before the tool is activated (closes the open panel, clears the related-edges selection). */
+  before: () => void;
   /** t/4772: a dot + augmented aria-label when this tool has N runs elsewhere (not the current
    *  place). Omit/0 for tools with no running concept (Rosetta Stone, Op-Eds, Taxonomy). */
   running?: number;
@@ -217,26 +188,35 @@ interface PrimaryNavButtonProps {
 /** t/1186: the one-line purpose of a primary rail entry, from navConfig (tooltip on hover and keyboard focus, and aria-description). */
 const hintOf = (id: string): string | undefined => NAV_ITEMS.find((i) => i.id === id)?.hint;
 
-function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbarPanel, onClick, running }: PrimaryNavButtonProps) {
-  const active = activeTab === id && toolbarPanel === null;
+/**
+ * One primary rail entry. t/1936: its click, double-click, Shift+Enter, context menu and tooltip come from useToolActivation (the same
+ * rules as the bottom nav and the More menu); the tooltip card carries the remembered instance when there is one.
+ */
+function PrimaryNavButton({ id, ariaLabel, label, icon: Icon, activeTab, toolbarPanel, before, running }: PrimaryNavButtonProps) {
+  const active = (id === 'taxonomy' ? !TAXONOMY_EXCLUDED_TABS.includes(activeTab) : activeTab === id) && toolbarPanel === null;
   const hint = hintOf(id);
-  const railHint = useRailHint(hint);
+  const tool = useToolActivation(id, { before });
+  const railHint = useRailHint(tool.tip ?? hint);
   const hasRunningElsewhere = !!running && running > 0;
   return (
-    <button
-      className={`toolbar-nav${active ? ' toolbar-nav-active' : ''}`}
-      onClick={onClick}
-      aria-label={hasRunningElsewhere ? `${ariaLabel}, ${running} running` : ariaLabel}
-      aria-description={hint}
-      {...railHint.handlers}
-    >
-      <span className="toolbar-nav-icon-wrap">
-        <Icon size="1.25em" />
-        {hasRunningElsewhere && <span className="toolbar-nav-running-dot" aria-hidden="true" />}
-      </span>
-      <span className="toolbar-nav-label">{label}</span>
-      {railHint.card}
-    </button>
+    <>
+      <button
+        className={`toolbar-nav${active ? ' toolbar-nav-active' : ''}`}
+        aria-label={hasRunningElsewhere ? `${ariaLabel}, ${running} running` : ariaLabel}
+        aria-description={tool.tip ?? hint}
+        {...railHint.handlers}
+        {...tool.props}
+        onKeyDown={(e) => { railHint.handlers.onKeyDown(e); tool.props.onKeyDown(e); }}
+      >
+        <span className="toolbar-nav-icon-wrap">
+          <Icon size="1.25em" />
+          {hasRunningElsewhere && <span className="toolbar-nav-running-dot" aria-hidden="true" />}
+        </span>
+        <span className="toolbar-nav-label">{label}</span>
+        {railHint.card}
+      </button>
+      {tool.extras}
+    </>
   );
 }
 
@@ -335,8 +315,12 @@ export function Toolbar() {
     else if (action.type === 'togglePanel') toggle(action.target as ToolbarPanel);
   };
 
-  const taxonomyHint = useRailHint(hintOf('taxonomy'));
-  const isTaxonomyActive = toolbarPanel === null && !['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'inquiry'].includes(activeTab);
+  // t/1936: a primary tool is activated through activateTool; what ran before the tab switch (close the open panel, clear the related selection) runs first.
+  const beforeTool = () => {
+    clearCurrentPanel();
+    useTaxonomyStore.setState({ relatedNodeId: null, selectedEdge: null });
+    setToolbarPanel(null);
+  };
 
   return (
     <nav className="toolbar" aria-label="Primary">
@@ -351,51 +335,39 @@ export function Toolbar() {
         <PrimaryNavButton
           id="rosetta-stone" ariaLabel="Rosetta Stone" label={<>Rosetta<br />Stone</>}
           icon={RosetteIcon} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          onClick={() => switchTab('rosetta-stone')}
+          before={beforeTool}
         />
         <PrimaryNavButton
           id="debate" ariaLabel="Debate" label="Debate"
           icon={MessageSquare} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          onClick={() => switchTab('debate')}
+          before={beforeTool}
           running={debateRunning}
         />
         {inquiryVisible && (
           <PrimaryNavButton
             id="inquiry" ariaLabel="Ask a Question" label={<>Ask a<br />Question</>}
             icon={Sparkles} activeTab={activeTab} toolbarPanel={toolbarPanel}
-            onClick={() => switchTab('inquiry')}
+            before={beforeTool}
           />
         )}
         <PrimaryNavButton
           id="chat" ariaLabel="Chat" label="Chat"
           icon={MessageCircle} activeTab={activeTab} toolbarPanel={toolbarPanel}
-          onClick={() => switchTab('chat')}
+          before={beforeTool}
           running={chatRunning}
         />
         {opedsVisible && (
           <PrimaryNavButton
             id="opeds" ariaLabel="Op-Ed Studies" label={<>Op-Ed<br />Studies</>}
             icon={Newspaper} activeTab={activeTab} toolbarPanel={toolbarPanel}
-            onClick={() => switchTab('opeds')}
+            before={beforeTool}
           />
         )}
-        <button
-          className={`toolbar-nav${isTaxonomyActive ? ' toolbar-nav-active' : ''}`}
-          onClick={() => {
-            clearCurrentPanel();
-            setToolbarPanel(null);
-            if (['rosetta-stone', 'situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) {
-              setActiveTab('accelerationist');
-            }
-          }}
-          aria-label="Taxonomy"
-          aria-description={hintOf('taxonomy')}
-          {...taxonomyHint.handlers}
-        >
-          <LayoutGrid size="1.25em" />
-          <span className="toolbar-nav-label">Taxonomy</span>
-          {taxonomyHint.card}
-        </button>
+        <PrimaryNavButton
+          id="taxonomy" ariaLabel="Taxonomy" label="Taxonomy"
+          icon={LayoutGrid} activeTab={activeTab} toolbarPanel={toolbarPanel}
+          before={beforeTool}
+        />
       </div>
       <div className="toolbar-bottom">
         <button

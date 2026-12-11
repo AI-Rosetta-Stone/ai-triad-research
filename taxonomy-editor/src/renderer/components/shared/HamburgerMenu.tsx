@@ -19,6 +19,8 @@ import {
   type NavItem, type NavAction, type NavGroup,
 } from '../../data/navConfig';
 import type { TabId } from '../../types/taxonomy';
+import { useToolActivation } from './useToolActivation';
+import { TOOL_NAMES, clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import './HamburgerMenu.css';
 
 /** t/1186: the Advanced / Simple switch as a row of the More sheet, with its one-line explanation (Design t/1186#2 item 6). */
@@ -60,7 +62,7 @@ function AuthSection() {
             <span>{auth.user}{auth.idp ? ` (${auth.idp})` : ''}</span>
           </div>
           <a className="hamburger-item hamburger-link" href="/api/auth/logout"
-            onClick={() => getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'hamburger-menu' } })}>
+            onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'hamburger-menu' } }); }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /><polyline points="16 17 21 12 16 7" /><line x1="21" y1="12" x2="9" y2="12" /></svg>
             <span>Sign out</span>
           </a>
@@ -86,6 +88,35 @@ function HashNavButton({ hash, icon: Icon, label, act }: {
       <Icon size="1.25em" />
       <span>{label}</span>
     </button>
+  );
+}
+
+/** The six tools of the primary tier: their rows follow the tool-memory rules (docs/ux/navigation-tool-memory.md section 5). */
+const isToolId = (id: string): id is ToolId => id in TOOL_NAMES;
+
+/**
+ * t/1936: a tool row of the More sheet. A tap goes to the tool's last state and closes the sheet; a tool with a remembered instance shows its
+ * title as a muted second line and a List button (44 px, aria-label "{Tool} list") that goes to the collection and closes the sheet.
+ */
+function MoreToolRow({ item, active, before, onDone }: { item: NavItem; active: boolean; before: () => void; onDone: () => void }) {
+  const tool = item.id as ToolId;
+  const activation = useToolActivation(tool, { before, after: onDone, activeClickGoesToList: false });
+  return (
+    <div className="hamburger-tool-row">
+      <button
+        className={`hamburger-item${active ? ' active' : ''}`}
+        title={activation.tip}
+        {...activation.props}
+      >
+        <item.icon size="1.25em" />
+        <span>{item.label}</span>
+        {activation.instanceTitle ? <span className="hamburger-item-instance">{activation.instanceTitle}</span> : item.hint && <span className="hamburger-item-hint">{item.hint}</span>}
+      </button>
+      {activation.instanceTitle !== null && (
+        <button type="button" className="hamburger-list-btn" aria-label={`${TOOL_NAMES[tool]} list`} onClick={activation.goToList}>List</button>
+      )}
+      {activation.extras}
+    </div>
   );
 }
 
@@ -243,7 +274,16 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
 
   const showAdminReview = isElectronMode() || adminFeatures;
 
-  const renderNavItem = (item: NavItem) => (
+  // What ran before a tab switch: close the open panel and clear the related selection. The navigation itself is activateTool.
+  const beforeTool = () => {
+    clearCurrentPanel();
+    useTaxonomyStore.setState({ relatedNodeId: null, selectedEdge: null });
+    setToolbarPanel(null);
+  };
+
+  const renderNavItem = (item: NavItem) => isToolId(item.id) ? (
+    <MoreToolRow key={item.id} item={item} active={isNavItemActive(item)} before={beforeTool} onDone={onClose} />
+  ) : (
     <button
       key={item.id}
       className={`hamburger-item${isNavItemActive(item) ? ' active' : ''}`}
