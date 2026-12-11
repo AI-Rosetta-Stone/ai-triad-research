@@ -1307,3 +1307,41 @@ test('t/1904 main exits 1 when the sweep reports a LEFTOVER (a remainder that co
   assert.equal(bad.code, 1); assert.match(bad.err, /1 LEFTOVER folder\(s\) could not be removed or are outside \.worktrees\/: C:\/x\/\.worktrees\/stuck/);
   assert.equal((await run([])).code, 0);
 });
+
+test('t/1904 Security p/275#131 (1): a leftover under a .worktrees that is a JUNCTION to somewhere else is REFUSED and its real target is untouched', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'junc1904-'));
+  try {
+    const mainRoot = path.join(base, 'shared'); fs.mkdirSync(mainRoot, { recursive: true });
+    const elsewhere = path.join(base, 'elsewhere', '.worktrees'); fs.mkdirSync(path.join(elsewhere, 'left', 'sub'), { recursive: true }); fs.writeFileSync(path.join(elsewhere, 'left', 'sub', 'f.txt'), 'precious');
+    mkLink(elsewhere, path.join(mainRoot, '.worktrees'));            // <shared>/.worktrees is a junction to a folder outside the shared tree
+    const r = settleRemoval(path.join(mainRoot, '.worktrees', 'left'), { mainRoot });
+    assert.equal(r.state, 'refused'); assert.match(r.why, /is under a link: its parent resolves to .*elsewhere/);
+    assert.equal(fs.readFileSync(path.join(elsewhere, 'left', 'sub', 'f.txt'), 'utf8'), 'precious', 'the junction target was not deleted');
+    // a parent that cannot be resolved is refused, not guessed
+    const noParent = settleRemoval(path.join(mainRoot, '.worktrees', 'left'), { mainRoot, fsx: { ...fs, realpathSync: () => { throw new Error('EPERM: cannot resolve'); } } });
+    assert.equal(noParent.state, 'refused'); assert.match(noParent.why, /parent folder cannot be resolved/);
+  } finally { rm(base); }
+});
+
+test('t/1904 Security p/275#131 (2): a .git marker that is a DANGLING link (lstat sees it, exists says no) still means "a worktree": nothing is touched; any lookup error other than ENOENT is the same', () => {
+  const calls = [];
+  const fsx = { ...fs,
+    lstatSync: (p, ...a) => { if (String(p).endsWith('.git')) { calls.push('lstat .git'); return { isSymbolicLink: () => true }; } return { isSymbolicLink: () => false, isDirectory: () => true }; },
+    existsSync: (p) => { if (String(p).endsWith('.git')) return false; return true; } };   // exists says "no .git": the dangling-link case
+  const r = settleRemoval('X:/shared/.worktrees/a', { mainRoot: 'X:/shared', fsx, remover: () => { throw new Error('must not remove'); } });
+  assert.equal(r.state, 'still_a_worktree'); assert.deepEqual(calls, ['lstat .git']);
+  const eacces = { ...fsx, lstatSync: (p) => { if (String(p).endsWith('.git')) { const e = new Error('EACCES'); e.code = 'EACCES'; throw e; } return { isSymbolicLink: () => false }; } };
+  assert.equal(settleRemoval('X:/shared/.worktrees/a', { mainRoot: 'X:/shared', fsx: eacces, remover: () => { throw new Error('must not remove'); } }).state, 'still_a_worktree');
+});
+
+test('t/1904 a .worktrees that is a junction to ANOTHER folder INSIDE the shared tree is refused too (the real parent must itself be a .worktrees folder)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'junc2-1904-'));
+  try {
+    const mainRoot = path.join(base, 'shared'); const realDir = path.join(mainRoot, 'src', 'stuff');
+    fs.mkdirSync(path.join(realDir, 'left'), { recursive: true }); fs.writeFileSync(path.join(realDir, 'left', 'f.txt'), 'source code');
+    mkLink(realDir, path.join(mainRoot, '.worktrees'));
+    const r = settleRemoval(path.join(mainRoot, '.worktrees', 'left'), { mainRoot });
+    assert.equal(r.state, 'refused'); assert.match(r.why, /is under a link/);
+    assert.equal(fs.readFileSync(path.join(realDir, 'left', 'f.txt'), 'utf8'), 'source code');
+  } finally { rm(base); }
+});

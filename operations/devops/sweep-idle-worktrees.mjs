@@ -316,8 +316,16 @@ export function settleRemoval(dirPath, { mainRoot, fsx = fs, remover = removeTre
   let st;
   try { st = fsx.lstatSync(dirPath); } catch (e) { return e && e.code === 'ENOENT' ? { state: 'gone' } : { state: 'failed', why: `cannot look at ${dirPath} (${e.message})` }; }
   if (st.isSymbolicLink()) return { state: 'refused', why: `${dirPath} is a link, not a worktree folder; not touched` };
-  if (fsx.existsSync(path.join(dirPath, '.git'))) return { state: 'still_a_worktree' };
+  // Security p/275#131 (2): lstat, not exists: a DANGLING link named .git reads as 'no .git' through existsSync, but it is still a worktree's marker. Anything but ENOENT on the lookup is also 'still a worktree' (never delete on doubt).
+  try { fsx.lstatSync(path.join(dirPath, '.git')); return { state: 'still_a_worktree' }; } catch (e) { if (!e || e.code !== 'ENOENT') return { state: 'still_a_worktree' }; }
   if (!isUnderWorktreesDir(dirPath, mainRoot)) return { state: 'refused', why: `${dirPath} was left behind but is outside <shared tree>/.worktrees/, so this tool does not delete it; remove it by hand` };
+  // Security p/275#131 (1): the PARENT must really be a .worktrees folder inside the REAL shared tree. If .worktrees (or a folder above it) is a junction or symlink, a path under it is deleted at the
+  // junction's TARGET, so resolve both with realpath and refuse unless the real parent is <real shared tree>/.../.worktrees. A parent that cannot be resolved is refused too.
+  try {
+    const realParent = fsx.realpathSync(path.dirname(dirPath)); const realRoot = fsx.realpathSync(mainRoot);
+    const norm = (p) => (process.platform === 'win32' ? p.toLowerCase() : p);
+    if (!(norm(realParent).startsWith(norm(realRoot) + path.sep) && path.basename(realParent) === '.worktrees')) return { state: 'refused', why: `${dirPath} is under a link: its parent resolves to ${realParent}, outside the real shared tree's .worktrees/; not touched, remove it by hand` };
+  } catch (e) { return { state: 'refused', why: `${dirPath}: its parent folder cannot be resolved (${String(e.message).split('\n')[0]}); not touched` }; }
   try {
     const n = remover(dirPath, fsx);
     if (fsx.existsSync(dirPath)) return { state: 'failed', why: `${dirPath} still exists after removing ${n} entries` };
