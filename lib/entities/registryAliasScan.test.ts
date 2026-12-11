@@ -141,6 +141,28 @@ describe('entity exact_case_aliases (t/1920)', () => {
   });
 });
 
+describe('stop list and report order (Quality mutation survivors, t/1920)', () => {
+  const policy = { version: 1, commonWords: [], exactCase: [], stop: ['STOPX', 'Stop Name', 'ZZ'] };
+  const refsWith = (rows: RegistryRow[], text: string): string[] => scanAliases(text, buildRegistryMatchers(rows, { policy }).matchers).map((h) => h.ref);
+
+  it('a stop-listed short name is never matched: all-caps, mixed-case, and under 3 characters with the allow flag', () => {
+    expect(refsWith([org('org-070', 'Alpha Org', 'STOPX')], 'STOPX')).toEqual([]);
+    expect(refsWith([org('org-071', 'Beta Org', 'Stop Name')], 'Stop Name and stop name')).toEqual([]);
+    expect(refsWith([org('org-072', 'Gamma Org', 'ZZ', { allow_short_name: true })], 'ZZ')).toEqual([]);
+    // the same shapes without the stop entry do match, so the stop list is what removed them
+    expect(refsWith([org('org-073', 'Delta Org', 'QRST')], 'QRST')).toEqual(['org-073']);
+  });
+
+  it('the ambiguous list is ordered by note, whatever the order of the rows', () => {
+    const a = [org('org-080', 'Alpha One', 'AAAX'), org('org-081', 'Alpha Two', 'AAAX')];
+    const b = [org('org-082', 'Beta One', 'BBBX'), org('org-083', 'Beta Two', 'BBBX')];
+    const forward = buildRegistryMatchers([...a, ...b]).ambiguous.map((x) => x.surfaces[0]);
+    const reverse = buildRegistryMatchers([...b, ...a]).ambiguous.map((x) => x.surfaces[0]);
+    expect(forward).toEqual(['AAAX', 'BBBX']);
+    expect(reverse).toEqual(['AAAX', 'BBBX']);
+  });
+});
+
 describe('registryMatchersFor', () => {
   it('builds once per rows array and scope', () => {
     const rows = [org('org-050', 'Cache Org', 'CCHE')];
