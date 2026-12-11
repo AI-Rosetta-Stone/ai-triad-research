@@ -61,7 +61,7 @@ export async function generateTextWithProgress(
 
   set: (partial: any) => void,
   timeoutMs?: number,
-): Promise<{ text: string }> {
+): Promise<{ text: string; stopReason?: import('@lib/ai-client/types').StopReason }> {
   set({ debateGeneratingStartedAt: Date.now(), debateActivity: activity, debateProgress: null });
   const unsubscribe = api.onGenerateTextProgress((progress: Record<string, unknown>) => {
     set({ debateProgress: normalizeProgress(progress) });

@@ -1,0 +1,134 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1895: reader-facing synthesis text never carries claim ids or pipeline meta-text. The fixture is the real failure (debate 96b21e3b):
+// Phase 1 came back cut off with no disagreements, and Phase 3 wrote its own fallback story into every dispute.
+import { describe, it, expect, vi } from 'vitest';
+import { cleanReaderText, sanitizeSynthesisReaderText } from './synthesisReaderText.js';
+import { runSynthesisPhases, markMapDerivedPreferences } from './synthesisPhases.js';
+import { synthEvaluatePrompt, READER_TEXT_RULES } from './prompts/synthesis.js';
+
+const LEAKED = [
+  'Should the legal trigger be the compute used in training or what the model can do? The disagreement list was empty, so this entry comes from an attack in the argument map: C9 attacks C3.',
+  "Can a 'halt duty' (a duty to stop serving a dangerous model) placed on cloud hosts, importers, and sellers reach foreign labs? C11 narrows C10. The disagreement list was empty, so this entry comes from the argument map.",
+  "Should the 'capability screen' narrow itself after three clean test cycles? C17 attacks C16. The disagreement list was empty, so this entry comes from the argument map.",
+];
+const IDS = /\b(?:[CD]|d)\d{1,4}\b/;
+const META = /disagreement list|argument map|this entry comes|list was empty/i;
+
+describe('cleanReaderText', () => {
+  it.each(LEAKED)('removes the leaked sentences and keeps the question: %s', (text) => {
+    const c = cleanReaderText(text);
+    expect(c.changed).toBe(true);
+    expect(c.text).not.toMatch(IDS);
+    expect(c.text).not.toMatch(META);
+    expect(c.text.endsWith('?')).toBe(true);
+    expect(c.text.length).toBeGreaterThan(20);
+  });
+  it('leaves clean text untouched, unchanged and not flagged', () => {
+    const t = 'Should the trigger be compute or capability? The Safetyist says compute is a poor proxy. The Skeptic wants a dated harm first.';
+    expect(cleanReaderText(t)).toEqual({ text: t, changed: false, reasons: [] });
+  });
+  it('does not split on abbreviations or initials, and does not flag ordinary words', () => {
+    const t = 'The U.S. Congress and e.g. the EU weigh a 3D printing rule. Dr. Smith disagrees with the 10^26 threshold.';
+    expect(cleanReaderText(t).changed).toBe(false);
+  });
+  it('reports which kind fired', () => {
+    expect(cleanReaderText('A real question here? C2 rebuts C1.').reasons).toEqual(['claim id']);
+    expect(cleanReaderText('A real question here? The argument map shows it.').reasons).toEqual(['meta phrase']);
+    expect(cleanReaderText('A real question here? C2 rebuts C1 in the argument map.').reasons.sort()).toEqual(['claim id', 'meta phrase']);
+  });
+  it('never returns a blank field: when every sentence is a leak it keeps the first with its ids removed', () => {
+    const c = cleanReaderText('C9 attacks C3. The disagreement list was empty.');
+    expect(c.changed).toBe(true);
+    expect(c.text.trim().length).toBeGreaterThan(0);
+    expect(c.text).not.toMatch(IDS);
+  });
+  it('catches each meta phrase', () => {
+    for (const p of ['The list was empty.', 'The disagreements list had nothing.', 'This entry comes from a rebuttal.', 'Built in Phase 3.', 'See the argument-map.', 'No disagreements were found.']) {
+      expect(cleanReaderText(`A real question here? ${p}`).changed).toBe(true);
+    }
+  });
+});
+
+describe('sanitizeSynthesisReaderText', () => {
+  const warn = vi.fn();
+  const data = () => ({
+    topic_resolution: { restated_question: 'Q?', where_it_landed: 'All three agree on a floor. C4 supports C2.', what_would_resolve_it: 'A test.' },
+    preferences: LEAKED.map((conflict, i) => ({ conflict, disagreement_id: '', claim_ids: ['C9', 'C3'], prevails: 'C9', criterion: 'scope', rationale: i === 0 ? 'Evidence favours it. C9 is stronger than C3.' : 'Fine.', what_would_change_this: 'A trial.' })),
+    policy_implications: [{ disagreement: 'Trigger design. The disagreement list was empty.', implication: 'Fine.', positions: [{ pover: 'skeptic', stance: 'Opposes. See C4.' }] }],
+    areas_of_agreement: [{ point: 'A floor exists. D3 agrees.' }],
+    areas_of_disagreement: [{ point: 'Compute or capability? C1 vs C2.' }],
+    argument_map: [{ claim_id: 'C9', claim: 'x', supported_by: [{ claim_id: 'C3' }] }],
+  });
+  it('cleans every reader field, WARNs once per field, and never touches the structural id fields', () => {
+    warn.mockClear();
+    const d = data() as Record<string, any>;
+    const n = sanitizeSynthesisReaderText(d, warn);
+    expect(n).toBeGreaterThanOrEqual(8);
+    expect(warn).toHaveBeenCalledTimes(n);
+    expect(String(warn.mock.calls[0][1])).toContain('topic_resolution.where_it_landed');
+    for (const p of d.preferences) { expect(p.conflict).not.toMatch(IDS); expect(p.conflict).not.toMatch(META); expect(p.rationale).not.toMatch(IDS); }
+    expect(d.preferences[0].claim_ids).toEqual(['C9', 'C3']);
+    expect(d.preferences[0].prevails).toBe('C9');
+    expect(d.argument_map[0].supported_by[0].claim_id).toBe('C3');
+    expect(d.policy_implications[0].disagreement).not.toMatch(META);
+    expect(d.policy_implications[0].positions[0].stance).not.toMatch(IDS);
+    expect(d.areas_of_agreement[0].point).not.toMatch(IDS);
+    expect(d.areas_of_disagreement[0].point).not.toMatch(IDS);
+  });
+  it('is a no-op on clean data (returns 0, no WARN)', () => {
+    warn.mockClear();
+    expect(sanitizeSynthesisReaderText({ preferences: [{ conflict: 'A clean question?', rationale: 'Good reasons.' }] }, warn)).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe('an empty Phase 1 (the real failure): disputes carry no claim id and no meta phrase, and are marked map-derived', () => {
+  const INPUT = { topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...' };
+  // Phase 1 cut off inside the agreements, as in the debate: no disagreements, no cruxes.
+  const truncatedPhase1 = '{"areas_of_agreement":[{"point":"All three camps back one federal statute."}],"areas_of_disagreement":[{"point":"Lawsuits to recover costs wait until the evaluator trace';
+  const phase2 = JSON.stringify({ argument_map: [{ claim_id: 'C9', claim: 'x', supported_by: [] }] });
+  const phase3 = JSON.stringify({ preferences: LEAKED.map(conflict => ({ conflict, claim_ids: ['C9', 'C3'], prevails: 'undecidable', criterion: 'scope', rationale: 'Both sides cite evidence.', what_would_change_this: 'A trial.' })) });
+
+  it('through runSynthesisPhases: no C-id and no meta phrase in any reader field, claim_ids kept, derived_from set, WARNs raised', async () => {
+    const generate = vi.fn().mockResolvedValueOnce(truncatedPhase1).mockResolvedValueOnce(phase2).mockResolvedValueOnce(phase3);
+    const warn = vi.fn();
+    const { data } = await runSynthesisPhases(INPUT as never, generate, undefined, warn);
+    const prefs = data.preferences as Record<string, any>[];
+    expect(prefs).toHaveLength(3);
+    for (const p of prefs) {
+      expect(p.conflict).not.toMatch(IDS);
+      expect(p.conflict).not.toMatch(META);
+      expect(p.derived_from).toBe('argument_map');
+      expect(p.claim_ids).toEqual(['C9', 'C3']);
+    }
+    expect(JSON.stringify(prefs.map(p => [p.conflict, p.rationale, p.what_would_change_this]))).not.toMatch(IDS);
+    const messages = warn.mock.calls.map(c => String(c[0]) + ' ' + String(c[1]));
+    expect(messages.some(m => m.includes('Synthesis reader text'))).toBe(true);
+    expect(messages.some(m => m.includes('derived_from: argument_map'))).toBe(true);
+  });
+
+  it('a normal Phase 1 marks nothing as map-derived', async () => {
+    const phase1 = JSON.stringify({ areas_of_agreement: [], areas_of_disagreement: [{ point: 'Speed?' }], cruxes: [], unresolved_questions: [] });
+    const generate = vi.fn().mockResolvedValueOnce(phase1).mockResolvedValueOnce(phase2).mockResolvedValueOnce(JSON.stringify({ preferences: [{ conflict: 'Speed?', claim_ids: [], prevails: 'x', criterion: 'scope', rationale: 'r' }] }));
+    const { data } = await runSynthesisPhases(INPUT as never, generate);
+    expect((data.preferences as Record<string, unknown>[])[0].derived_from).toBeUndefined();
+  });
+
+  it('markMapDerivedPreferences returns how many it marked and is silent with no preferences', () => {
+    const warn = vi.fn();
+    expect(markMapDerivedPreferences({ areas_of_disagreement: [], preferences: [{}, {}] }, warn)).toBe(2);
+    expect(markMapDerivedPreferences({ areas_of_disagreement: [], preferences: [] }, warn)).toBe(0);
+    expect(markMapDerivedPreferences({ areas_of_disagreement: [{ point: 'p' }], preferences: [{}] }, warn)).toBe(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the evaluate prompt carries the reader-text rules', () => {
+  it('has the rules once, naming ids, meta-text and the empty-list case', () => {
+    const p = synthEvaluatePrompt('T', '[]', '[]');
+    expect(p).toContain(READER_TEXT_RULES);
+    for (const phrase of ['Never write a claim id', 'Never mention lists, phases, the argument map', 'If the DISAGREEMENTS list is empty', 'Do not say that the list was empty']) expect(READER_TEXT_RULES).toContain(phrase);
+  });
+});

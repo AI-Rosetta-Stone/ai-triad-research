@@ -43,7 +43,7 @@ import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
-import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
+import { pushWarning, recordDiagnostic, warnSynthesisTruncated } from '../shared/diagnostics';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
@@ -957,8 +957,10 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       const result = await runSynthesisPhases(
         synthInput,
         async (prompt, label) => {
-          const { text } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, 180_000);
+          const { text, stopReason } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, 180_000);
           if (!isStillValid()) throw new Error('Debate changed during synthesis');
+          // t/1895: a reply cut off at the output limit is parsed from a partial; say so (the debate in t/1895 lost its disagreements this way).
+          if (stopReason === 'max_tokens') warnSynthesisTruncated(get, set, activeDebate.id, label, model);
           return text;
         },
         (_phase, label) => set({ debateActivity: label }),
