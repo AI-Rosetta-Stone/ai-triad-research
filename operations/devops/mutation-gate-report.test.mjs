@@ -144,3 +144,37 @@ test('readHeadNow: a 40-hex head, or null for junk, an error or a short sha; pos
   assert.deepEqual([r.out, r.exitCode, r.meta], [null, null, null]);
   assert.equal(factsFrom(r, H1, H1, 'false').facts.baselinePassed, false);
 });
+
+test('readRaw opens each file ONCE and works on the descriptor (no stat-then-read): a directory and an oversize file read as missing, a normal file is read whole, and every descriptor is closed', () => {
+  const w = world({ out: OUT }); try {
+    fs.mkdirSync(path.join(w.raw, 'notes.txt'), { recursive: true }); // a directory where a file is expected
+    fs.writeFileSync(path.join(w.raw, 'verify.exit'), '0'.repeat(65));  // over the 64-byte cap
+    const opened = []; const closed = []; let pathStats = 0;
+    const spy = {
+      openSync: (f, m) => { const fd = fs.openSync(f, m); opened.push(fd); return fd; },
+      fstatSync: (fd) => fs.fstatSync(fd),
+      readSync: (...a) => fs.readSync(...a),
+      closeSync: (fd) => { closed.push(fd); fs.closeSync(fd); },
+      statSync: () => { pathStats++; throw new Error('no path-based stat'); },
+      readFileSync: () => { pathStats++; throw new Error('no path-based read'); },
+    };
+    const r = readRaw(w.raw, spy);
+    assert.equal(r.out, OUT);            // read whole
+    assert.equal(r.exitCode, null);      // oversize: treated as missing
+    assert.equal(r.notes, '');           // a directory: treated as missing
+    assert.equal(pathStats, 0);          // never a second look at the path
+    assert.ok(opened.length >= 3);       // verify.out, verify.exit, meta.json (and the directory, if the OS lets it open)
+    assert.deepEqual([...closed].sort(), [...opened].sort()); // every descriptor closed, also on the early returns
+  } finally { rm(w.base); }
+});
+
+test('readRaw: a file that cannot be opened is missing, and a read that returns nothing stops instead of looping', () => {
+  const w = world(); try {
+    const r1 = readRaw(w.raw, { openSync: () => { throw new Error('EACCES'); }, closeSync: () => { throw new Error('never opened'); } });
+    assert.deepEqual([r1.out, r1.exitCode, r1.meta], [null, null, null]);
+    let closes = 0;
+    const r2 = readRaw(w.raw, { openSync: () => 7, fstatSync: () => ({ isFile: () => true, size: 10 }), readSync: () => 0, closeSync: () => { closes++; } });
+    assert.equal(r2.out, '');            // short read: only what was read is returned
+    assert.equal(closes, 4);             // all four files closed
+  } finally { rm(w.base); }
+});

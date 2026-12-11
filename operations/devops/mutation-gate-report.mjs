@@ -23,9 +23,20 @@ export const MAX_NOTES_BYTES = 64 * 1024;
 
 const readText = (file, max, fsx) => {
   try {
-    const st = fsx.statSync(file);
-    if (!st.isFile() || st.size > max) return null;
-    return fsx.readFileSync(file, 'utf8');
+    // open once and work on the descriptor: no check-then-use gap between the size check and the read (CodeQL js/file-system-race)
+    const fd = fsx.openSync(file, 'r');
+    try {
+      const st = fsx.fstatSync(fd);
+      if (!st.isFile() || st.size > max) return null;
+      const buf = Buffer.alloc(st.size);
+      let got = 0;
+      while (got < st.size) {
+        const n = fsx.readSync(fd, buf, got, st.size - got, got);
+        if (n <= 0) break;
+        got += n;
+      }
+      return buf.toString('utf8', 0, got);
+    } finally { fsx.closeSync(fd); }
   } catch { return null; }
 };
 
