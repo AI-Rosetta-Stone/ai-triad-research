@@ -35,7 +35,89 @@ describe('capturePaneScroll', () => {
   });
 });
 
+describe('capturePaneScroll: which element scrolls (t/1936 mutation pins)', () => {
+  it('a pane that does not scroll hands over to its first scrolled descendant', () => {
+    const el = pane(500, 500, 0); // content fits: the pane itself does not scroll
+    const inner = document.createElement('div');
+    inner.scrollTop = 321;
+    el.appendChild(inner);
+    expect(capturePaneScroll()).toBe(321);
+  });
+
+  it('a pane that scrolls itself wins over a scrolled descendant', () => {
+    const el = pane(2000, 500, 740);
+    const inner = document.createElement('div');
+    inner.scrollTop = 321;
+    el.appendChild(inner);
+    expect(capturePaneScroll()).toBe(740);
+  });
+
+  it('a pane taller than its box is the scroller even at the top, and a descendant at 0 is not picked', () => {
+    const el = pane(2000, 500, 0);
+    const inner = document.createElement('div');
+    el.appendChild(inner);
+    expect(capturePaneScroll()).toBe(0);
+    inner.scrollTop = 50;
+    expect(capturePaneScroll()).toBe(0); // the pane scrolls (it is taller), so the pane's own 0 is the answer
+  });
+
+  it('a pane scrolled but with no overflow reported is still the scroller', () => {
+    const el = pane(500, 500, 90);
+    const inner = document.createElement('div');
+    inner.scrollTop = 321;
+    el.appendChild(inner);
+    expect(capturePaneScroll()).toBe(90);
+  });
+
+  it('skips unscrolled descendants to the first scrolled one', () => {
+    const el = pane(500, 500, 0);
+    const first = document.createElement('div');
+    const second = document.createElement('div');
+    second.scrollTop = 321;
+    el.append(first, second);
+    expect(capturePaneScroll()).toBe(321);
+  });
+
+  it('no scrolled descendant: the 0 of the pane', () => {
+    const el = pane(500, 500, 0);
+    el.appendChild(document.createElement('div'));
+    expect(capturePaneScroll()).toBe(0);
+  });
+});
+
 describe('restorePaneScroll', () => {
+  it('scrolls on the first poll when the content is exactly tall enough to reach the target', () => {
+    const el = pane(1300, 500); // 1300 - 500 = 800 = the target
+    restorePaneScroll(800);
+    vi.advanceTimersByTime(100);
+    expect(el.scrollTo).toHaveBeenCalledWith({ top: 800, behavior: 'auto' });
+  });
+
+  it('the give-up bound: an unreachable target scrolls to the end at 4.1 s, not before', () => {
+    const el = pane(900, 500);
+    restorePaneScroll(2000);
+    vi.advanceTimersByTime(4099);
+    expect(el.scrollTo).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(el.scrollTo).toHaveBeenCalledWith({ top: 400, behavior: 'auto' });
+  });
+
+  it('with no pane it gives up at the bound: a pane that appears later is left alone', () => {
+    restorePaneScroll(800);
+    vi.advanceTimersByTime(4150);
+    const el = pane(2000, 500);
+    vi.advanceTimersByTime(1000);
+    expect(el.scrollTo).not.toHaveBeenCalled();
+  });
+
+  it('a cancel before the first poll leaves nothing scheduled', () => {
+    const el = pane(2000, 500);
+    const stop = restorePaneScroll(800);
+    stop();
+    vi.advanceTimersByTime(5000);
+    expect(el.scrollTo).not.toHaveBeenCalled();
+  });
+
   it('scrolls once the content is tall enough to reach the target', () => {
     const el = pane(300, 500); // still loading: not tall enough
     restorePaneScroll(800);

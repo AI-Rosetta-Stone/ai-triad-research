@@ -10,10 +10,11 @@ import { renderHook } from '@testing-library/react';
 
 vi.mock('../../navigation', () => ({ expectReplace: vi.fn() }));
 
+import { expectReplace } from '../../navigation';
 import { useAutoSelectFirstNode } from './useAutoSelectFirstNode';
 import { markCollectionArrival, __resetToolMemoryForTest } from '../../navigation/toolMemory';
 
-beforeEach(() => __resetToolMemoryForTest());
+beforeEach(() => { __resetToolMemoryForTest(); vi.mocked(expectReplace).mockClear(); });
 
 describe('useAutoSelectFirstNode and the collection gestures (t/1936)', () => {
   it('selects the first node when a camp opens with nothing selected', () => {
@@ -61,5 +62,20 @@ describe('useAutoSelectFirstNode and the collection gestures (t/1936)', () => {
     const select = vi.fn();
     renderHook(() => useAutoSelectFirstNode('acc', ['acc-1'], null, select));
     expect(select).toHaveBeenCalledWith('acc-1');
+  });
+
+  // Mutation pins (Quality, t/1936): the guard is `!selectedNodeId && orderedIds.length > 0`.
+  it('a selected node blocks the auto-select', () => {
+    const select = vi.fn();
+    renderHook(() => useAutoSelectFirstNode('acc', ['acc-1', 'acc-2'], 'acc-2', select));
+    expect(select).not.toHaveBeenCalled();
+    expect(expectReplace).not.toHaveBeenCalled();
+  });
+
+  it('an empty list never selects and never arms a replace', () => {
+    const select = vi.fn();
+    renderHook(() => useAutoSelectFirstNode('acc', [], null, select));
+    expect(select).not.toHaveBeenCalled();
+    expect(expectReplace).not.toHaveBeenCalled();
   });
 });

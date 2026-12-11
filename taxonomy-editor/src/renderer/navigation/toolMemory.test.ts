@@ -165,6 +165,32 @@ describe('toolMemory: the stale-return line', () => {
     markMemoryReturn('debate', 0);
     expect(takeMemoryReturnNotice('debate', 61_000)).toBeNull();
   });
+
+  // Mutation pins (Quality, t/1936).
+  it('is still good at exactly the 60 s limit and gone one millisecond after', () => {
+    markMemoryReturn('debate', 1000);
+    expect(takeMemoryReturnNotice('debate', 61_000)).not.toBeNull();
+    markMemoryReturn('debate', 1000);
+    expect(takeMemoryReturnNotice('debate', 61_001)).toBeNull();
+  });
+
+  it('the remembered instance arriving spends the flag (it was not stale)', () => {
+    markMemoryReturn('debate', 100);
+    recordPlace({ path: '/debate/abc', placeKey: 'debate:abc', label: 'Debate: A' }, 150);
+    expect(takeMemoryReturnNotice('debate', 200)).toBeNull();
+  });
+
+  it('the list of the tool arriving does not spend the flag (the fallback is what the line is for)', () => {
+    markMemoryReturn('debate', 100);
+    recordPlace({ path: '/debate', placeKey: 'debate:none', label: 'Debate' }, 150);
+    expect(takeMemoryReturnNotice('debate', 200)).not.toBeNull();
+  });
+
+  it('another tool arriving does not spend the flag', () => {
+    markMemoryReturn('debate', 100);
+    recordPlace({ path: '/chat/c1', placeKey: 'chat:c1', label: 'Chat: B' }, 150);
+    expect(takeMemoryReturnNotice('debate', 200)).not.toBeNull();
+  });
 });
 
 describe('toolMemory: an owner change clears the memory (user switch, data-root switch)', () => {
