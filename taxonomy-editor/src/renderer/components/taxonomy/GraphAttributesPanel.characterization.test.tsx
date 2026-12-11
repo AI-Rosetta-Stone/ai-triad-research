@@ -9,6 +9,7 @@ import { render, screen, fireEvent, cleanup, within } from '@testing-library/rea
 import { GraphAttributesPanel } from './GraphAttributesPanel';
 import { usePreferencesStore } from '../../store/preferencesStore';
 import type { GraphAttributes } from '@lib/debate/taxonomyTypes';
+import { FALLACY_CATALOG } from '../../data/fallacyInfo';
 
 const openExternal = vi.fn().mockResolvedValue(undefined);
 vi.mock('@bridge', () => ({ api: { openExternal: (...args: unknown[]) => openExternal(...args) } }));
@@ -369,5 +370,44 @@ describe('survivor-closing cases (t/1878)', () => {
   it('an empty possible_fallacies array renders no section', () => {
     const { container } = render(<GraphAttributesPanel attrs={{ possible_fallacies: [] } as unknown as GraphAttributes} defaultOpen />);
     expect(container.querySelector('.ga-fallacy-list')).toBeNull();
+  });
+});
+
+// #6755 mutation-gate pins (t/1878): class hooks and labels the structure tests did not touch.
+describe('#6755 pins: structure hooks and labels', () => {
+  it('the toggle button, the field labels and the assumptions edit button carry their class hooks', () => {
+    const { container } = render(<GraphAttributesPanel attrs={{ assumes: ["a1"] } as GraphAttributes} nodeId="n1" onUpdateAssumptions={vi.fn()} />);
+    expect(container.querySelector('button.ga-toggle')).not.toBeNull();
+    fireEvent.click(container.querySelector('button.ga-toggle')!);
+    expect(container.querySelector('.ga-cell')!.querySelector(':scope > .ga-label')).not.toBeNull();
+    expect(container.querySelector('button.ga-edit-toggle-btn')!.textContent).toBe('Edit');
+    expect(container.querySelector('button.ga-edit-toggle-btn')!.className).toBe('btn btn-ghost btn-sm ga-edit-toggle-btn');
+    fireEvent.click(container.querySelector('button.ga-edit-toggle-btn')!);
+    expect(container.querySelector('ul.ga-list')).not.toBeNull();
+  });
+
+  it('a catalogued fallacy shows its catalog label, not the humanised id', () => {
+    const attrs = { possible_fallacies: [{ fallacy: 'ad_hominem', confidence: 'likely', explanation: 'x', type: 'informal' }] } as unknown as GraphAttributes;
+    const { container } = render(<GraphAttributesPanel attrs={attrs} defaultOpen />);
+    expect(container.querySelector('.ga-fallacy-badge')!.textContent!.trim()).toBe(FALLACY_CATALOG.ad_hominem.label);
+    expect(container.querySelector('.ga-fallacy-badge')!.textContent!.trim()).not.toBe('ad hominem');
+    expect(container.querySelector('.ga-fallacy-confidence')!.textContent).toBe('likely');
+    expect(container.querySelector('.ga-fallacy-badge')!.className).toContain('ga-fallacy-likely');
+  });
+
+  it('the node-scope badge reports the node_scope field when clicked', () => {
+    const onBadgeClick = vi.fn();
+    render(<GraphAttributesPanel attrs={{ node_scope: 'claim' } as GraphAttributes} defaultOpen onBadgeClick={onBadgeClick} />);
+    fireEvent.click(screen.getByText('claim'));
+    expect(onBadgeClick).toHaveBeenCalledWith('node_scope', 'claim');
+  });
+
+  it('the policy picker panel and the context menu items carry their class hooks', () => {
+    const { container } = render(<GraphAttributesPanel attrs={{ epistemic_type: 'empirical_claim' } as GraphAttributes} nodeId="n1" defaultOpen
+      onUpdatePolicyActions={vi.fn()} onShowAttributeInfo={vi.fn()} onBadgeClick={vi.fn()} />);
+    fireEvent.click(screen.getByText('+ Add Policy Action'));
+    expect(container.querySelector('.ga-policy-picker')).not.toBeNull();
+    fireEvent.contextMenu(screen.getByText('empirical claim'), { clientX: 1, clientY: 2 });
+    expect(container.querySelectorAll('.context-menu .context-menu-item')).toHaveLength(2);
   });
 });
