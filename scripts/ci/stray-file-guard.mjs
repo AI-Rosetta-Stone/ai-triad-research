@@ -28,7 +28,6 @@ const ALLOWLIST = [
   'lib/',
   'management/',
   'operations/',
-  'poviewer/',
   'research/',
   'scripts/',
   'summary-viewer/',
@@ -38,7 +37,6 @@ const ALLOWLIST = [
   'test-baselines/',
   'tests/',
   'tools/',
-  'workflow-app/',
   '.github/',
 ];
 
@@ -49,7 +47,6 @@ const TEST_EXTENSIONS = ['.test.ts', '.test.tsx', '.spec.ts', '.spec.tsx'];
 // Vitest projects with their config paths and include patterns
 const VITEST_PROJECTS = [
   { name: 'taxonomy-editor', configPath: 'taxonomy-editor/vite.config.ts' },
-  { name: 'poviewer', configPath: 'poviewer/vite.config.ts' },
   { name: 'summary-viewer', configPath: 'summary-viewer/vite.config.ts' },
   { name: 'lib/debate', configPath: 'lib/debate/vitest.config.ts' },
 ];

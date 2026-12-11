@@ -828,11 +828,9 @@ if (Test-Path $RegistryFile) {
 # ─────────────────────────────────────────────────────────────────────────────
 Set-Alias -Name 'Import-Document'  -Value 'Import-AITriadDocument'  -Scope Global
 Set-Alias -Name 'TaxonomyEditor'   -Value 'Show-TaxonomyEditor'    -Scope Global
-Set-Alias -Name 'POViewer'         -Value 'Show-POViewer'           -Scope Global
 Set-Alias -Name 'SummaryViewer'    -Value 'Show-SummaryViewer'      -Scope Global
 Set-Alias -Name 'Redo-Snapshots'   -Value 'Update-Snapshot'         -Scope Global
 Set-Alias -Name 'Install-AITdependencies' -Value 'Install-AIDependencies' -Scope Global
-Set-Alias -Name 'Workflow'             -Value 'Show-WorkflowRunner'    -Scope Global
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Deprecation wrappers — old cmdlet names delegate to new names
@@ -857,7 +855,6 @@ Export-ModuleMember -Function @(
     'Invoke-PIIAudit'
     'Update-Snapshot'
     'Show-TaxonomyEditor'
-    'Show-POViewer'
     'Show-SummaryViewer'
     'Show-AITriadHelp'
     'Get-TaxonomyHealth'
@@ -939,7 +936,6 @@ Export-ModuleMember -Function @(
     'Get-RelevantTaxonomyNodes'
     'Invoke-QbafConflictAnalysis'
     'Test-ExtractionQuality'
-    'Show-WorkflowRunner'
     'Test-EdgeDirection'
     'Test-AITJudgeModel'
     'Repair-AITSummaryMappings'
@@ -1158,11 +1154,9 @@ Export-ModuleMember -Function @(
 ) -Alias @(
     'Import-Document'
     'TaxonomyEditor'
-    'POViewer'
     'SummaryViewer'
     'Redo-Snapshots'
     'Show-MD'
-    'Workflow'
 )
 
 # ─────────────────────────────────────────────────────────────────────────────

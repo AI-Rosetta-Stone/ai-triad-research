@@ -22,7 +22,7 @@
 
     UPDATING THE BASELINE is still the intended way to record backfill progress:
     - 411->412 (t/1655): corpus grew by one net compliant non-deprecated situation.
-    - 412->435 (t/1805): workflow-app v1.0.0 wrote sit-448..470 un-enriched; decomposed
+    - 412->435 (t/1805): the retired Workflow Runner app (v1.0.0) wrote sit-448..470 un-enriched; decomposed
       via enrichment.situation-bdi-decomposition, merged with CL sign-off.
     - 435->440 (t/2323): sit-471..475 added with flat-string interpretations; decomposed
       via enrichment.situation-bdi-decomposition.
@@ -40,7 +40,7 @@
       already-open issue, scheduled check red and unwatched. Enforcement + alerting
       fixes tracked as t/3671; scheduled-run visibility as t/3672.
     - 450->454 (t/3886): sit-486..489 added with flat-string interpretations. They
-      entered main via f9cb8ef4 (workflow-app committing the dirty shared tree, 09-29:
+      entered main via f9cb8ef4 (the retired Workflow Runner app committing the dirty shared tree, 09-29:
       sit-486/487) and 7fee2c54 (a hand-composed agent commit, 10-01: sit-488/489); the
       process that WROTE them flat is not established. Decomposed via
       enrichment.situation-bdi-decomposition (CL, data db332c7f; TL delegation t/3886#3).

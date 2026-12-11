@@ -104,7 +104,7 @@ Describe 'Invoke-DependencyCheck (t/3910)' -Tag 'summary' {
 
         $script:RepoDir = Join-Path $TestDrive "repo-$(New-Guid)"
         New-Item -ItemType Directory -Path $script:RepoDir -Force | Out-Null
-        foreach ($app in 'taxonomy-editor','poviewer','summary-viewer','edge-viewer') {
+        foreach ($app in 'taxonomy-editor','summary-viewer','edge-viewer') {
             $appDir = Join-Path $script:RepoDir $app
             New-Item -ItemType Directory -Path $appDir -Force | Out-Null
             Set-Content -Path (Join-Path $appDir 'package.json') -Value '{}'
@@ -234,9 +234,9 @@ Describe 'Invoke-DependencyCheck (t/3910)' -Tag 'summary' {
                 } -ParameterFilter { $args[0] -eq 'outdated' }
             }
             $Ctx = InModuleScope AITriad -Parameters @{ RepoDir = $script:RepoDir } { param($RepoDir) Invoke-DependencyCheck -Mode test -Quiet -RepoRoot $RepoDir }
-            # 4 fixture apps, each with node_modules -> one DStale per app.
-            $Ctx.Outdated | Should -Be 4
-            foreach ($app in 'taxonomy-editor','poviewer','summary-viewer','edge-viewer') {
+            # 3 fixture apps, each with node_modules -> one DStale per app.
+            $Ctx.Outdated | Should -Be 3
+            foreach ($app in 'taxonomy-editor','summary-viewer','edge-viewer') {
                 # The count is a real integer, not a member-enumerated "1 1 1 1" string (t/3999 AC2).
                 Find-DepResult $Ctx 'outdated' "$app — 4 outdated package(s)" | Should -Not -BeNullOrEmpty
             }
@@ -255,14 +255,14 @@ Describe 'Invoke-DependencyCheck (t/3910)' -Tag 'summary' {
                 Invoke-DependencyCheck -Mode test -Quiet -RepoRoot $RepoDir 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }
             })
             (Get-Location).Path | Should -Be $before -Because 'Pop-Location must run even when npm throws'
-            @($warnings | Where-Object { "$_" -match 'outdated-package check skipped: registry unreachable' }).Count | Should -Be 4
+            @($warnings | Where-Object { "$_" -match 'outdated-package check skipped: registry unreachable' }).Count | Should -Be 3
         }
 
         It 'node_modules missing is a WARN (install mode without -Fix leaves it unskipped-but-not-attempted)' {
             $env:GEMINI_API_KEY = 'fake-key'
-            Remove-Item -Recurse (Join-Path $script:RepoDir 'poviewer' 'node_modules')
+            Remove-Item -Recurse (Join-Path $script:RepoDir 'summary-viewer' 'node_modules')
             $Ctx = InModuleScope AITriad -Parameters @{ RepoDir = $script:RepoDir } { param($RepoDir) Invoke-DependencyCheck -Mode test -Quiet -RepoRoot $RepoDir }
-            Find-DepResult $Ctx 'warn' 'poviewer — node_modules missing' | Should -Not -BeNullOrEmpty
+            Find-DepResult $Ctx 'warn' 'summary-viewer — node_modules missing' | Should -Not -BeNullOrEmpty
         }
     }
 

@@ -427,7 +427,7 @@ phases = [
         "Multi-AI backend (Gemini, Claude, Groq)",
     ]),
     ("NEXT", ACCENT3, [
-        "Merge POViewer & Summary Viewer into Taxonomy Editor",
+        "Merge Summary Viewer into Taxonomy Editor",
         "Rosetta Lens visualization prototype",
         "Advocacy campaign (NeurIPS, policy editorials)",
         "BKC AI Triad Working Group launch",
