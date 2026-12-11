@@ -243,6 +243,8 @@ export default defineConfig({
     },
   },
   test: {
+    // t/1995: local runs use at most 4 workers so several agents' suites do not pin every core; CI (CI=true) keeps vitest's default.
+    maxWorkers: process.env.CI ? undefined : 4,
     include: [
       '**/*.test.{ts,tsx}',
       '../main/**/*.test.ts',
