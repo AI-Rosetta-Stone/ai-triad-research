@@ -16,12 +16,15 @@
  */
 
 import { lowerSameLength } from './lowerSameLength.js';
+import { isExactCaseAlias } from './exactCaseAliases.js';
 import { ALIAS_POLICY, hasRequiredContext, maskText, matchMode, PINNED_WHITESPACE_CLASS, type AliasPolicy, type MatchMode } from './aliasPolicy.js';
 
 export interface AliasSource {
   id: string;
   name: string;
   aliases?: string[] | null;
+  /** Names or aliases matched exact-case whatever the general policy says (t/1920; see exactCaseAliases.ts). */
+  exact_case_aliases?: readonly string[] | null;
   status?: string;
 }
 
@@ -73,9 +76,9 @@ export function buildAliasMatchers(entities: readonly AliasSource[], opts: { sta
     if (!e.id || !statuses.includes(e.status ?? '')) continue;
     for (const surface of [e.name, ...(e.aliases ?? [])]) {
       if (!surface) continue;
-      const mode = matchMode(surface, policy);
-      if (mode === 'stop') continue;
-      const m = makeAliasMatcher(e.id, surface, mode);
+      const general = matchMode(surface, policy);
+      if (general === 'stop') continue;
+      const m = makeAliasMatcher(e.id, surface, isExactCaseAlias(surface, e.exact_case_aliases) ? 'exact_case' : general);
       if (m) out.push(m);
     }
   }

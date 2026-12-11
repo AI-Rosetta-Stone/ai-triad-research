@@ -128,6 +128,19 @@ describe('ambiguity (t/1886 A): two different registry items never match', () =>
   });
 });
 
+describe('entity exact_case_aliases (t/1920)', () => {
+  it('a flagged entity alias matches only as written; unflagged is unchanged', () => {
+    const flagged = ent('ent-560', 'In the Moment', [], { exact_case_aliases: ['In the Moment'] });
+    expect(refs([flagged], 'We stay in the moment; In the Moment ran')).toEqual(['ent-560']);
+    expect(refs([ent('ent-560', 'In the Moment')], 'We stay in the moment')).toEqual(['ent-560']);
+  });
+
+  it('a flagged entity alias and an insensitive org surface with the same letters are ambiguous', () => {
+    const rows = [ent('ent-560', 'In the Moment', [], { exact_case_aliases: ['In the Moment'] }), org('org-060', 'Moment Org', 'In the Moment', { allow_short_name: true })];
+    expect(refs(rows, 'In the Moment')).toEqual([]);
+  });
+});
+
 describe('registryMatchersFor', () => {
   it('builds once per rows array and scope', () => {
     const rows = [org('org-050', 'Cache Org', 'CCHE')];

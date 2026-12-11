@@ -26,6 +26,7 @@
  */
 
 import { lowerSameLength } from './lowerSameLength.js';
+import { isExactCaseAlias } from './exactCaseAliases.js';
 import { ALIAS_POLICY, matchMode, type AliasPolicy } from './aliasPolicy.js';
 import { makeAliasMatcher, type AliasMatcher } from './aliasScan.js';
 
@@ -37,6 +38,8 @@ export interface RegistryRow {
   id: string;
   name: string;
   aliases?: readonly string[] | null;
+  /** Names or aliases matched exact-case whatever the general policy says (t/1920; exactCaseAliases.ts). */
+  exact_case_aliases?: readonly string[] | null;
   /** Organization only. */
   short_name?: string | null;
   /** Organization only: the row's explicit permission to match a short_name of fewer than 3 characters (EU, UN). */
@@ -95,7 +98,7 @@ function candidatesOf(row: RegistryRow, policy: AliasPolicy): Candidate[] {
   const general = (surface: string | null | undefined): void => {
     if (!surface) return;
     const mode = matchMode(surface, policy);
-    add(surface, mode === 'stop' ? 'skip' : mode);
+    add(surface, mode === 'stop' ? 'skip' : isExactCaseAlias(surface, row.exact_case_aliases) ? 'exact_case' : mode);
   };
   general(row.name);
   for (const a of row.aliases ?? []) general(a);
