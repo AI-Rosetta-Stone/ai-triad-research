@@ -17,6 +17,8 @@ vi.mock('@bridge', async (importOriginal) => ({
 import { MemoryHistory } from './navHistory';
 import { installNavSubscriber } from './subscriber';
 import { activateTool, __resetActivationForTest } from './activateTool';
+import { expectReplace } from './index';
+import { placeOf, type AppState } from './placeOf';
 import { goToPath } from './restore';
 import { __resetToolMemoryForTest, recordPlace } from './toolMemory';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
@@ -44,6 +46,11 @@ function depsFor(h: MemoryHistory) {
     scrollTop: () => 0,
     restoreScroll: () => {},
   };
+}
+
+function readAppStateForTest(): AppState {
+  const taxonomyStore = useTaxonomyStore.getState();
+  return { taxonomyStore, debateStore: useDebateStore.getState(), chatStore: useChatStore.getState(), opEdStore: useOpEdStore.getState(), inquiryStore: useInquiryStore.getState(), activeTab: taxonomyStore.activeTab };
 }
 
 const lengthOf = (h: MemoryHistory): number => h.entries().length;
@@ -141,5 +148,28 @@ describe('the collection gesture on Taxonomy skips the camp auto-select once (t/
     history.push({ path: '/chat', placeKey: 'chat:none', label: 'Chat' });
     activateTool('taxonomy', 'collection', depsFor(history));
     expect(takeCollectionArrival()).toBe(true);
+  });
+});
+
+describe('Taxonomy remembered on a node, user went to Chat: a DOUBLE-CLICK is one entry and Back returns to Chat (t/1936, capture p/25#1078 #10)', () => {
+  const realDeps = () => ({ ...depsFor(history), placeKeyIfActive: (tab: never) => placeOf({ ...readAppStateForTest(), activeTab: tab }).placeKey, expect: expectReplace });
+
+  function openNodeThenChat(): void {
+    useTaxonomyStore.setState({ activeTab: 'accelerationist', selectedNodeId: null } as never);
+    useTaxonomyStore.getState().navigateToNode('accelerationist', 'acc-beliefs-001');
+    activateTool('chat', 'last', realDeps());
+  }
+
+  it('click then double-click on Taxonomy: one entry more than before, the collection shows, Back returns to Chat', () => {
+    openNodeThenChat();
+    expect(history.current()?.placeKey).toBe('chat:none');
+    const before = lengthOf(history);
+    activateTool('taxonomy', 'last', realDeps()); // the first click of the double-click
+    activateTool('taxonomy', 'collection', realDeps()); // the double-click
+    expect(history.current()?.path).toBe('/taxonomy/acc');
+    expect(useTaxonomyStore.getState().selectedNodeId).toBeNull();
+    expect(lengthOf(history)).toBe(before + 1);
+    history.back();
+    expect(history.current()?.placeKey).toBe('chat:none');
   });
 });

@@ -39,7 +39,7 @@ export interface ActivateDeps {
   setTab: (tab: TabId) => void;
   /** The place the app would show if `tab` were active, without changing anything. */
   placeKeyIfActive: (tab: TabId) => string;
-  expect: (placeKey: string | null) => void;
+  expect: (placeKey: string | null, opts?: { sameToolOnly?: boolean }) => void;
   now: () => number;
   scrollTop: () => number;
   restoreScroll: (top: number) => void;
@@ -141,7 +141,7 @@ function activateLast(tool: ToolId, here: Situation, deps: ActivateDeps): void {
     deps.setTab(tab);
   } else {
     // The item loads after the route restores: its arrival replaces the interim entry instead of adding a second Back step.
-    deps.expect(memory.placeKey);
+    deps.expect(memory.placeKey, { sameToolOnly: true }); // no interim entry when the route restores in one step: then the arrival is a push
     deps.goTo(memory.path);
   }
   lastActivation = { tool, placeKey: memory.placeKey, at: here.now };
