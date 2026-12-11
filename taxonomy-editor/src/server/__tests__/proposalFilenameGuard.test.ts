@@ -71,8 +71,10 @@ beforeAll(() => { dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'proposal-gua
 afterAll(() => { fs.rmSync(dataRoot, { recursive: true, force: true }); delete process.env.AI_TRIAD_DATA_ROOT; });
 beforeEach(() => { mem = new MemoryBackend(); fileIO.setBackend(mem); });
 
-const REFUSED = ['topic.json', 'TOPIC.json', 'Topic.JSON', 'topic.json.', 'taxonomy-editor.json', '.aitriad.json', 'edges.json', 'proposal-2026-11-25.json', 'Taxonomy-Proposal-1.json', 'taxonomy-proposal-1.txt', 'taxonomy-proposal', 'taxonomy-proposal-1.json.bak', 'taxonomy-proposal..json', 'topic-proposal-1.json'];
-const ACCEPTED = ['taxonomy-proposal.json', 'taxonomy-proposal-2026-11-25.json', 'taxonomy-proposal_a.b-c.json'];
+const REFUSED = ['topic.json', 'TOPIC.json', 'Topic.JSON', 'topic.json.', 'taxonomy-editor.json', '.aitriad.json', 'edges.json', 'proposal-2026-11-25.json', 'Taxonomy-Proposal-1.json', 'taxonomy-proposal-1.txt', 'taxonomy-proposal', 'taxonomy-proposal-1.json.bak', 'taxonomy-proposal..json', 'topic-proposal-1.json',
+  // Quality (p/17#229): path-separator forms; the pattern's ^ anchor and the absence of / in its class are what refuse these
+  'sub/taxonomy-proposal.json', 'x/y/taxonomy-proposal-1.json', 'taxonomy-proposal/x.json', 'taxonomy-proposal\\x.json', '../taxonomy-proposal.json', '..\\taxonomy-proposal.json', 'C:taxonomy-proposal.json'];
+const ACCEPTED = ['taxonomy-proposal.json', 'taxonomy-proposal-2026-11-25.json', 'taxonomy-proposal_a.b-c.json', 'taxonomy-proposal-2026-12-11.json'];
 
 describe('t/2034: PUT /api/proposals/:filename takes only proposal names', () => {
   it.each(REFUSED)('refuses %s with 400 INVALID_PROPOSAL_FILENAME and writes nothing', async (name) => {
