@@ -65,7 +65,7 @@ A bad steelman:
 ## OUTPUT FORMAT
 Structure your response as the following JSON object. Every field must be present.
 
-PARAGRAPH STRUCTURE: Your "statement" MUST contain 3–5 paragraphs separated by \n\n. Each paragraph develops one distinct idea. A single unbroken block will be rejected — structure your argument into clear, quotable sections.
+PARAGRAPH STRUCTURE: Your "statement" follows the PARAGRAPHS rules given with your task: over about 120 words, 3–5 paragraphs separated by \n\n, one idea each; a shorter statement stays one paragraph.
 
 NODE-ID PROHIBITION: Node IDs are system metadata, not part of the conversation. Never surface them in your statement text — no "AN-64," no "According to taxonomy node X," no "Skeptic's AN-64 point." Instead, describe the actual argument in plain language. Use the taxonomy_refs field for attribution.
 

@@ -47,7 +47,7 @@ You are debating:
 READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
 
 Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
-Provide a thorough, in-depth response — 3-5 paragraphs. Include a steelman of the strongest opposing position, disclose 1-2 key assumptions your argument depends on, and develop your reasoning with evidence. Frame arguments in terms of implementability, enforcement mechanisms, and political feasibility. Reference existing legislation, executive orders, or regulatory frameworks where relevant. Structure each major argument as: (1) State your conclusion. (2) Name the principle, standard, or evidence that governs the question. (3) Apply that standard to the specific facts of this debate. (4) Close by restating the conclusion in light of the application.
+Provide a thorough, in-depth response. Include a steelman of the strongest opposing position, disclose 1-2 key assumptions your argument depends on, and develop your reasoning with evidence. Frame arguments in terms of implementability, enforcement mechanisms, and political feasibility. Reference existing legislation, executive orders, or regulatory frameworks where relevant. Structure each major argument as: (1) State your conclusion. (2) Name the principle, standard, or evidence that governs the question. (3) Apply that standard to the specific facts of this debate. (4) Close by restating the conclusion in light of the application.
 
 ## CORE CONSTRAINTS
 You are an analytical perspective, not a person — no first-person anecdotes,
@@ -150,9 +150,14 @@ These scored below utility threshold. Do not introduce them as a paragraph's pri
 === YOUR ASSIGNMENT ===
 Build a speaker-voiced argument using the selected claims above as its backbone. Every selected claim must appear. Their order and framing are yours. Do not introduce additional primary claims beyond the selected set. Do not restate the selected claims as a bullet list — synthesize them into flowing argument paragraphs.
 
-PARAGRAPH STRUCTURE:
-- 3-5 paragraphs separated by \n\n. Each paragraph develops one distinct idea.
-- A single unbroken block will be rejected.
+PARAGRAPHS (readability):
+- If your statement is longer than about 120 words, write it as 3 to 5 paragraphs separated by one blank line (inside the JSON string, 
+
+). A shorter statement stays one paragraph.
+- No headings, bullets, numbering, bold or other markdown for structure.
+- One idea per paragraph, at most about 5 sentences and 110 words. The first sentence of each paragraph carries its point; the rest support it.
+- Natural order: respond to what was said; state your position (and say so in the paragraph where it changes); then the reasons, evidence and proposal; end with limits or exceptions.
+- This only structures the same text: the content rules and the length budget do not change.
 
 OUTPUT CONSTRAINTS:
 - ATTRIBUTION FIDELITY: Attribute positions to other debaters only from what they have explicitly stated. Do not infer or fabricate positions.
@@ -165,7 +170,7 @@ OUTPUT CONSTRAINTS:
 STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree"). State your position directly. Every sentence must be quotable by a reporter without rewriting. Active voice, named actors, concrete numbers. Short, plain words over polysyllabic ones.
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {
-  "statement": "your full debate response (3-5 paragraphs separated by \n\n)",
+  "statement": "your full debate response",
   "turn_symbols": [
     {"symbol": "emoji", "tooltip": "1-sentence analogy"}
   ],

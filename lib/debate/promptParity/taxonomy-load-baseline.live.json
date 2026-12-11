@@ -1,5 +1,5 @@
 {
-  "dataCommit": "913237d505bd4cc091f1c234f11f58f7c182dc16",
+  "dataCommit": "89f0c0ff5d9fa5ae1f276e9c95d7bb13bbbf7708",
   "summary": {
     "camps": {
       "accelerationist": {
@@ -7,19 +7,19 @@
         "idsSha256": "6125a9b8abf689c51825502ee8ee5525aa37c5cf92a0ad99a2a1ff77c8106224"
       },
       "safetyist": {
-        "count": 403,
-        "idsSha256": "d7b8007aa561d92b9dfe8135ac2e764d82ba2c326b4fdc1410bca7115c394ca0"
+        "count": 412,
+        "idsSha256": "a9776b74623b6486c006a6c071296caf47e0fa01f934b3c15ab5e7c1b6107035"
       },
       "skeptic": {
-        "count": 407,
-        "idsSha256": "1c1ee4336ddca35dcb8117aee0be3c3d821c4db142d4202c03daca8adafcbda6"
+        "count": 408,
+        "idsSha256": "d9c2ab8571a904f64ad17ecafed1c527c0ed768e9cf157cf82f606b2a02f888d"
       }
     },
     "situations": {
-      "count": 469,
-      "idsSha256": "a2da0d4565cd1e25ef48cd33d86a9792a7d2ae1934e421138e9548a3d74d8fd3"
+      "count": 475,
+      "idsSha256": "83610203162b83861e000dc65bb0c3d56c9add90358edd57f75fa20f5054629d"
     },
-    "allNodesById": 1523,
+    "allNodesById": 1539,
     "edges": {
       "selectable": 34827,
       "all": 34898
@@ -1657,7 +1657,7 @@
       "pol-997",
       "pol-998"
     ],
-    "embeddings": 4394,
+    "embeddings": 4410,
     "prefixesByCamp": {
       "accelerationist": [
         "acc-beliefs",
