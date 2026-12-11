@@ -122,3 +122,66 @@ Describe 'R4 options on (t/1245)' {
         $on.Manifest.checks.passed | Should -BeTrue
     }
 }
+
+Describe 'Quality pins for the R4 options (t/1245)' {
+    BeforeAll {
+        function script:Seg10([int]$n) { @{ id = "s$n"; kind = 'sentence'; text = ('w' * 39) + "$n" } }   # exactly 40 characters = exactly 10 tokens
+    }
+    It 'the overlap budget is inclusive: segments totalling EXACTLY Tokens are all taken, one token less takes one fewer' {
+        $segs = 1..6 | ForEach-Object { script:Seg10 $_ }; $win = @{ owned = @('s5'); context_before = @('s4') }
+        $two = script:M { param($w, $s) Get-ClaimOverlapText -Window $w -Segments $s -Tokens 20 } @($win, $segs)
+        @($two -split "`n").Count | Should -Be 3
+        $one = script:M { param($w, $s) Get-ClaimOverlapText -Window $w -Segments $s -Tokens 19 } @($win, $segs)
+        @($one -split "`n").Count | Should -Be 2
+        @($one -split "`n")[1] | Should -Be (('w' * 39) + '3')
+    }
+    It 'a segment that does not fit STOPS the take: older text beyond it is never taken (the overlap stays contiguous)' {
+        $segs = @((script:Seg10 1), @{ id = 's2'; kind = 'sentence'; text = ('w' * 400) }, (script:Seg10 3), (script:Seg10 4))
+        $win = @{ owned = @('s4'); context_before = @() }
+        $o = script:M { param($w, $s) Get-ClaimOverlapText -Window $w -Segments $s -Tokens 30 } @($win, $segs)
+        @($o -split "`n").Count | Should -Be 2                  # header plus s3 only: s2 (100 tokens) does not fit, so s1 behind it is not taken either
+        $o | Should -Not -Match ('w' * 39 + '1')
+    }
+    It 'the outline prints exactly 40 headings with no "more" line, and 41 print 40 plus "(+1 more headings not shown)"' {
+        $h40 = 1..40 | ForEach-Object { @{ id = "s$_"; kind = 'heading'; text = "Heading $_" } }
+        $o40 = script:M { param($s) Get-ClaimDocumentOutline -Segments $s } @(, $h40)
+        @($o40 -split "`n").Count | Should -Be 41
+        $o40 | Should -Not -Match 'more headings'
+        $h41 = @($h40) + @(@{ id = 's41'; kind = 'heading'; text = 'Heading 41' })
+        $o41 = script:M { param($s) Get-ClaimDocumentOutline -Segments $s } @(, $h41)
+        @($o41 -split "`n").Count | Should -Be 42
+        @($o41 -split "`n")[-1] | Should -Be '(+1 more headings not shown)'
+        $o41 | Should -Not -Match 'Heading 41'
+    }
+    It 'in the window prompt the outline comes before the overlap, both after the Document line and before the segment lines' {
+        $res = script:M {
+            $seg = @(@{ id = 's1'; kind = 'sentence'; text = 'Earlier sentence.'; eligible = $true }, @{ id = 's2'; kind = 'sentence'; text = 'Owned sentence here.'; eligible = $true })
+            $w = @{ index = 0; owned = @('s2'); context_before = @(); context_after = @(); heading_path = ''; table_caption = $null; table_header = $null }
+            $script:captured = $null
+            $inv = { param($p, $s, $sc) $script:captured = [string]$p; [pscustomobject]@{ Text = '{"claims":[]}'; FinishedByLength = $false; Usage = $null } }
+            $null = Invoke-ClaimWindowExtraction -Window $w -Segments $seg -Metadata @{ title = 'T' } -Invoke $inv -Outline 'OUTLINE-BLOCK' -Overlap 'OVERLAP-BLOCK' 3>$null 6>$null
+            $script:captured
+        }
+        $res.IndexOf('Document: ') | Should -BeLessThan $res.IndexOf('OUTLINE-BLOCK')
+        $res.IndexOf('OUTLINE-BLOCK') | Should -BeLessThan $res.IndexOf('OVERLAP-BLOCK')
+        $res.IndexOf('OVERLAP-BLOCK') | Should -BeLessThan $res.IndexOf('[s2] Owned sentence here.')
+    }
+    It 'the experiment label in the config hash is r4: then key=value pairs, comma-joined in a fixed order' {
+        $cfg = {
+            param($extra)
+            $root = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); $src = Join-Path $root 'sources'; $store = Join-Path $root 'claims-v2'; script:NewSources $src
+            $led = script:M { param($p) New-ClaimLedger -Path $p -RunId 'run-1' -CapUsd 1000 -CapCalls 500 } @((Join-Path $root 'ledger/ledger.jsonl'))
+            $h = @{ DocId = 'doc-a'; StoreRoot = $store; Ledger = $led; Caller = $script:Mock; Model = 'gemini-3.5-flash-lite'; JudgeRate = 0.10; SourcesDir = $src; WindowTokens = 40; PriceTable = $script:Price; ArchiveRoot = (Join-Path $root 'archive'); RunId = '20261206T120000Z-aaaaaa' }
+            foreach ($k in $extra.Keys) { $h[$k] = $extra[$k] }
+            (script:M { param($P) Invoke-ClaimDocumentRun @P -WarningAction SilentlyContinue 6>$null } @($h)).Manifest.config_sha256
+        }
+        $expect = { param($label) script:M {
+            param($label)
+            $p = (Resolve-ClaimExtractPrompt).Sha256; $schema = $script:ClaimExtractionSchema | ConvertTo-Json -Depth 8 -Compress
+            Get-ClaimSha256Hex -Text (@($p, 'gemini-3.5-flash-lite', 40, '', 'r5.2', $schema, $label) -join '|')
+        } @($label) }
+        (& $cfg @{ OutlineInWindow = $true }) | Should -Be (& $expect 'r4:outline_in_window=True')
+        (& $cfg @{ OverlapTokens = 60 }) | Should -Be (& $expect 'r4:overlap_tokens=60')
+        (& $cfg @{ OutlineInWindow = $true; OverlapTokens = 60 }) | Should -Be (& $expect 'r4:outline_in_window=True,overlap_tokens=60')
+    }
+}
