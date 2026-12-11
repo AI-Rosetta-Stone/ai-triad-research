@@ -52,6 +52,13 @@ describe('readCanonicalText', () => {
     expect(r?.origin).toBe('data');
     expect(warns).toEqual([]);
   });
+  it('lets a THROWN sources read propagate: an outage is never turned into a read of the public data copy', async () => {
+    let dataReads = 0;
+    const boom = async (): Promise<string | null> => { throw new Error('sources unavailable'); };
+    const readData = async (): Promise<string | null> => { dataReads += 1; return 'OLD'; };
+    await expect(readCanonicalText({ docId: c.docId, runId: c.runId, readSources: boom, readData })).rejects.toThrow('sources unavailable');
+    expect(dataReads).toBe(0);
+  });
   it('returns null, with no WARN, when neither place has it', async () => {
     const warns: string[] = [];
     expect(await readCanonicalText({ docId: c.docId, runId: c.runId, readSources: files({}), readData: files({}), warn: (l) => warns.push(l) })).toBeNull();
