@@ -43,7 +43,8 @@ import { stopLineOr } from '../shared/structuredStop';
 import { getConfiguredModel } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
-import { pushWarning, recordDiagnostic, warnSynthesisTruncated } from '../shared/diagnostics';
+import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
+import { SYNTHESIS_OUTPUT_TOKENS } from '@lib/debate/synthesisBudget';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
@@ -951,17 +952,19 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
       // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
       transcriptEntries: activeDebate.transcript,
+      model, // t/1895: the output budget is looked up from the model
     };
 
     try {
       const result = await runSynthesisPhases(
         synthInput,
-        async (prompt, label) => {
-          const { text, stopReason } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, 180_000);
+        async (prompt, label, maxTokens) => {
+          // t/1895: the phase budget (24,576 tokens, thinking included) is sent, and the stop reason comes back so a cut-off reply is asked again once
+          // and then fails the phase. The retry (twice the budget) gets a longer timeout.
+          const timeoutMs = maxTokens && maxTokens > SYNTHESIS_OUTPUT_TOKENS ? 600_000 : 300_000;
+          const { text, stopReason } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, timeoutMs, maxTokens);
           if (!isStillValid()) throw new Error('Debate changed during synthesis');
-          // t/1895: a reply cut off at the output limit is parsed from a partial; say so (the debate in t/1895 lost its disagreements this way).
-          if (stopReason === 'max_tokens') warnSynthesisTruncated(get, set, activeDebate.id, label, model);
-          return text;
+          return { text, stopReason };
         },
         (_phase, label) => set({ debateActivity: label }),
         (context, problem, nextStep) => {
@@ -1009,7 +1012,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
 
       recordDiagnostic(get, set, synthEntryId, {
         prompt: '(3-phase synthesis pipeline — see raw_response for per-phase output)',
-        raw_response: JSON.stringify(result.rawResponses),
+        raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895: why each phase stopped
         model,
         response_time_ms: synthElapsedMs,
       });

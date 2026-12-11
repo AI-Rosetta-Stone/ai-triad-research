@@ -341,3 +341,20 @@ describe('buildSynthesisView dispute links on cruxes and open questions (t/1155)
     expect('disputeN' in v.openQuestions[0]).toBe(false);
   });
 });
+
+describe('derivedFrom: a map-derived dispute is marked (t/1895)', () => {
+  it('an unmatched preference built from the argument map carries derivedFrom on its own card', () => {
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [], preferences: [pref('Should the trigger be compute or capability?', 'C3', { derived_from: 'argument_map' }), pref('A second question?', 'C1', { derived_from: 'argument_map' })] } });
+    expect(v.disputes).toHaveLength(2);
+    for (const d of v.disputes) { expect(d.unmatched).toBe(true); expect(d.derivedFrom).toBe('argument_map'); expect(d.positions).toEqual([]); }
+  });
+  it('a preference joined to a real disagreement carries derivedFrom when its preference says so', () => {
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('Does a pause work?')], preferences: [pref('Does a pause work?', 'C3', { derived_from: 'argument_map' })] } });
+    expect(v.disputes[0].derivedFrom).toBe('argument_map');
+  });
+  it('an ordinary dispute has no derivedFrom key at all, and an unknown value is ignored', () => {
+    const v = buildSynthesisView({ debaters: CAMPS, synthesis: { argument_map: argumentMap, areas_of_disagreement: [dis('Does a pause work?')], preferences: [pref('Does a pause work?', 'C3'), pref('Another matter entirely', 'C1', { derived_from: 'something_else' })] } });
+    expect(v.disputes).toHaveLength(2);
+    for (const d of v.disputes) expect('derivedFrom' in d).toBe(false);
+  });
+});

@@ -132,3 +132,36 @@ describe('the evaluate prompt carries the reader-text rules', () => {
     for (const phrase of ['Never write a claim id', 'Never mention lists, phases, the argument map', 'If the DISAGREEMENTS list is empty', 'Do not say that the list was empty']) expect(READER_TEXT_RULES).toContain(phrase);
   });
 });
+
+describe('a cut-off Phase 1 fails the synthesis, and Phase 3 never runs on the truncated-empty list (TL ruling, t/1895)', () => {
+  const INPUT = { topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...', model: 'claude-opus-5-5' };
+  const cut = { text: '{"areas_of_agreement":[{"point":"All three camps back one federal statute.', stopReason: 'max_tokens' };
+
+  it('Phase 1 cut twice: the run throws after two calls; no Phase 2 or Phase 3 call is made', async () => {
+    const generate = vi.fn(async () => cut);
+    await expect(runSynthesisPhases(INPUT as never, generate as never)).rejects.toThrow(/cut off/);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls.map(c => c[2])).toEqual([24_576, 32_000]);
+  });
+
+  it('Phase 1 cut once, whole on the retry: the run goes on with the retried reply, the WARN is raised, and the stop reasons are recorded', async () => {
+    const whole = { text: JSON.stringify({ areas_of_agreement: [], areas_of_disagreement: [{ point: 'Speed?' }], cruxes: [], unresolved_questions: [] }), stopReason: 'stop' };
+    const generate = vi.fn()
+      .mockResolvedValueOnce(cut).mockResolvedValueOnce(whole)
+      .mockResolvedValueOnce({ text: JSON.stringify({ argument_map: [{ claim_id: 'C1', claim: 'x', supported_by: [] }] }), stopReason: 'stop' })
+      .mockResolvedValueOnce({ text: JSON.stringify({ preferences: [{ conflict: 'Speed?', claim_ids: [], prevails: 'x', criterion: 'scope', rationale: 'r' }] }), stopReason: 'stop' });
+    const warn = vi.fn();
+    const result = await runSynthesisPhases(INPUT as never, generate as never, undefined, warn);
+    expect(generate).toHaveBeenCalledTimes(4);
+    expect((result.data.areas_of_disagreement as unknown[]).length).toBe(1);
+    expect(result.stopReasons).toEqual({ 'synthesis.extract': 'stop', 'synthesis.map': 'stop', 'synthesis.evaluate': 'stop' });
+    expect(warn.mock.calls.some(c => String(c[1]).includes('cut off at 24576'))).toBe(true);
+  });
+
+  it('a model whose ceiling is unknown sends no budget and, when cut, still fails the phase', async () => {
+    const generate = vi.fn(async () => cut);
+    await expect(runSynthesisPhases({ ...INPUT, model: 'groq-openai-gpt-oss-120b' } as never, generate as never)).rejects.toThrow(/cut off/);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(generate.mock.calls[0][2]).toBeUndefined();
+  });
+});

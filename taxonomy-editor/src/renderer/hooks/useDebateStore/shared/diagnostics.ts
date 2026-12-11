@@ -109,13 +109,3 @@ export function recordDiagnostic(
   // Broadcast to popout window
   try { api.sendDiagnosticsState({ debate: updatedDebate, selectedEntry: get().selectedDiagEntry }); } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate?.id, component: 'debate-store', level: 'warn', message: 'Diagnostics broadcast to popout failed (recordDiagnostic)', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
 }
-
-/**
- * t/1895: a synthesis phase whose reply was cut off at the output limit. The phases parse what arrived, so lists after the cut are
- * missing (the debate in t/1895 lost every disagreement this way). The flight recorder gets a WARN and the debate's warning list a line.
- */
-export function warnSynthesisTruncated(get: () => any, set: (partial: any) => void, debateId: string, label: string, model: string): void {
-  const message = `${label}: the reply from ${model} was cut off at the output limit, so lists after the cut are missing`;
-  getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'warn', debate_id: debateId, message: `Synthesis truncated: ${message}`, data: { label, model, stopReason: 'max_tokens' } });
-  pushWarning(get, set, message);
-}
