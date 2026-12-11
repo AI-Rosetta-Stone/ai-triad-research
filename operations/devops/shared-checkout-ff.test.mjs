@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET } from './shared-checkout-ff.mjs';
+import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -35,8 +35,11 @@ function world(o = {}) {
     calls: [],
     ...o,
   };
-  w.git = (argv) => {
+  w.mergeEnvs = [];
+  w.otherEnvs = [];
+  w.git = (argv, env) => {
     w.calls.push(argv.join(' '));
+    { let k = argv; while (k[0] === '-c') k = k.slice(2); (k[0] === 'merge' ? w.mergeEnvs : w.otherEnvs).push(env ?? null); }
     // Leading `-c key=value` pairs are config for this one call (the ff's core.hooksPath); route on the rest.
     let args = argv;
     while (args[0] === '-c') args = args.slice(2);
@@ -679,4 +682,13 @@ test('a failed ticket comment after a good fast-forward: the Lead gets the repor
   assert.equal(leadMsgs.length, 1);
   assert.match(leadMsgs[0].input.body, /\(WARN: could not post this on t\/557: tickets comment: fetch failed \(cause: ECONNRESET read ECONNRESET\) after 77 ms, calling http:\/\/127\.0\.0\.1:7420\/api\/mcp\)/);
   assert.match(leadMsgs[0].input.body, /Shared checkout fast-forwarded/);
+});
+
+test('t/1903: only the merge carries AITRIAD_SHARED_CHECKOUT_FF=1 (the reference-transaction layer, #6751); no other git call does', async () => {
+  const w = world({});
+  const { out } = await go(w, fakeApp({ owners: {} }));
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  assert.deepEqual(w.mergeEnvs, [{ AITRIAD_SHARED_CHECKOUT_FF: '1' }], 'exactly one merge, with the variable');
+  assert.ok(w.otherEnvs.length > 0 && w.otherEnvs.every((e) => e === null), 'fetch, status and the reads run without it');
+  assert.deepEqual(FF_ENV, { AITRIAD_SHARED_CHECKOUT_FF: '1' });
 });

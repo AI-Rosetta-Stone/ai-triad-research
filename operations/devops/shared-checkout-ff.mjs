@@ -37,6 +37,9 @@ import { fileURLToPath } from 'node:url';
 export const NOTICE_MINUTES = 5;
 export const WRITERS_WINDOW_MS = 2 * 60 * 60 * 1000;
 export const TICKET = 't/557';
+// t/1903: .githooks/reference-transaction (the TL's git-level layer, #6751) refuses any HEAD or refs/heads/main update in the shared checkout unless this variable is set;
+// this tool's own fast-forward is the one legitimate update, so ONLY the merge call carries it (never the fetch or the status reads).
+export const FF_ENV = Object.freeze({ AITRIAD_SHARED_CHECKOUT_FF: '1' });
 export const NOTICE_TEXT = "DevOps fast-forwarding the shared checkout in 5 min (t/557); reply hold to stop.";
 const DAEMON_MCP = 'http://127.0.0.1:7420/api/mcp';
 
@@ -305,7 +308,7 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
     return { exit: 3, action: 'stopped', reasons: [`no-hooks-dir: ${err.message}`], notices };
   }
   try {
-    git(ffArgv(hooksDir, again.target));
+    git(ffArgv(hooksDir, again.target), FF_ENV);
   } catch (err) {
     const why = String(err?.stderr || err?.message || err).trim().split('\n')[0];
     // Security p/275#36 (b): put the moved files back, newest first, so the tree is exactly as it was. A restore that fails leaves the file in quarantine and says so.
@@ -345,7 +348,7 @@ if (isCliEntry) {
     process.exit(1);
   }
   const deps = {
-    git: (a) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }),
+    git: (a, env) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) }),
     fsx: realFsx(),
     quarantineDir: opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
     stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),
