@@ -253,6 +253,20 @@ describe('the More menu', () => {
     expect(onClose).toHaveBeenCalled();
   });
 
+  it('Shift+Enter and Shift+Space on a focused tool row go to the LIST and close the menu (double-click on a row is not supported: the sheet closes on the first click, the List button is the touch path)', () => {
+    seedDebateRemembered();
+    const onClose = vi.fn();
+    render(<HamburgerMenu isOpen onClose={onClose} />);
+    const row = screen.getAllByRole('button', { name: /^Debate/ })[0];
+    expect(fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })).toBe(false);
+    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+    expect(activate).not.toHaveBeenCalledWith('debate', 'last');
+    expect(onClose).toHaveBeenCalled();
+    activate.mockClear();
+    expect(fireEvent.keyDown(row, { key: ' ', shiftKey: true })).toBe(false);
+    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+  });
+
   it('a tool without a remembered instance shows no second line and no List button', () => {
     seedDebateRemembered();
     render(<HamburgerMenu isOpen onClose={vi.fn()} />);

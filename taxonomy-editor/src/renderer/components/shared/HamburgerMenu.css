@@ -186,7 +186,7 @@
    muted second line (the hint line's slot, one line, ellipsis) and a List button at the row's right end (44 px) that goes to its collection. */
 .hamburger-tool-row {
   display: flex;
-  align-items: stretch;
+  align-items: center;
   gap: 4px;
 }
 
@@ -217,7 +217,9 @@
 
 .hamburger-list-btn {
   flex: 0 0 auto;
+  align-self: center; /* t/1936: 44 px high and centred in the row, never stretched to a taller two-line row */
   min-width: 44px;
+  height: 44px;
   min-height: 44px;
   padding: 0 12px;
   font: inherit;

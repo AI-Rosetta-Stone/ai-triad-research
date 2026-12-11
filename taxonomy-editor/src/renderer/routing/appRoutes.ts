@@ -142,8 +142,9 @@ export const ROOT_ROUTE = exactRoute('rosetta-stone', '', 'rosetta-stone', () =>
 
 // ── Chat ──
 export const CHAT_ROUTE = exactRoute('chat', '/chat', 'chat:none', () => {
-  taxonomy().setActiveTab('chat');
+  // t/1936: clear the open chat BEFORE switching tabs: switching first made the nav subscriber record the previous chat as a transitional place (a second Back step).
   useChatStore.setState({ activeChatId: null, activeChat: null, activeCommunityChat: null });
+  taxonomy().setActiveTab('chat');
 });
 /** `/chat/:chatId?community=1` — t/4888: a community chat shares the My item's URL shape,
  *  distinguished by the query param, matching TAXONOMY_ROUTE/CONFLICTS_ROUTE's existing pattern.
@@ -170,8 +171,9 @@ export const CHAT_ITEM_ROUTE = itemRoute('chat-item', 'chat', 'chatId', 'chat', 
 // ── Debate ──
 /** `/debate` — the Debate library. */
 export const DEBATE_ROUTE = exactRoute('debate', '/debate', 'debate:none', () => {
-  taxonomy().setActiveTab('debate');
+  // t/1936: close the open debate BEFORE switching tabs (see CHAT_ROUTE): no transitional instance place, one history entry.
   if (useDebateStore.getState().activeDebate) useDebateStore.getState().closeDebate();
+  taxonomy().setActiveTab('debate');
   // t/4888 (Design review, prod regression): a Community selection lives in DebateTab's own
   // local state, mirrored (not owned) by activeCommunityDebate here — this route can't clear
   // that local state directly, so it asks DebateTab to, via a one-shot signal (see
@@ -208,8 +210,8 @@ export const DEBATE_ITEM_ROUTE = itemRoute('debate-item', 'debate', 'debateId', 
 
 // ── Op-Ed Studies ──
 export const OPEDS_ROUTE = exactRoute('opeds-library', '/opeds', 'opeds:none', () => {
+  useOpEdStore.getState().selectSet(null); // t/1936: before the tab switch (see CHAT_ROUTE)
   taxonomy().setActiveTab('opeds');
-  useOpEdStore.getState().selectSet(null);
 });
 /**
  * `/opeds/:setId?pov=acc|saf|skp` — the op-eds route. Restoring only opens
@@ -224,8 +226,8 @@ export const OPED_ROUTE = itemRoute('opeds', 'opeds', 'setId', 'opeds', (setId, 
 
 // ── Ask a Question ──
 export const INQUIRY_ROUTE = exactRoute('inquiry', '/inquiry', 'inquiry:none', () => {
+  useInquiryStore.getState().openList(); // t/1936: before the tab switch (see CHAT_ROUTE)
   taxonomy().setActiveTab('inquiry');
-  useInquiryStore.getState().openList();
 });
 /** `/inquiry/:jobId?community=1` — t/4888: a community answer shares the My item's URL shape,
  *  distinguished by the query param, matching TAXONOMY_ROUTE/CONFLICTS_ROUTE's existing pattern. */
@@ -256,6 +258,8 @@ export const TAXONOMY_ROUTE: AppRoute = {
     const tab = POV_TABS[params.pov];
     const node = query.get('node');
     if (!node) {
+      // t/1936: a camp with no node is the collection: clear a leftover selection (before the tab switch, so the bar never records the node as a place).
+      taxonomy().setSelectedNodeId(null);
       taxonomy().setActiveTab(tab);
       return;
     }
