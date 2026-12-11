@@ -212,6 +212,14 @@ export async function appRun(app, command, input, { fetchFn = fetch, nowFn = Dat
 
 const short = (sha) => String(sha ?? '').slice(0, 9);
 
+/**
+ * t/1903 (Quality p/119#274): the REAL git shim as a factory so a test can reach it. A call WITH `env` gets the whole process environment plus those variables (the child keeps
+ * PATH); a call without one passes no `env` option at all (it inherits). `execFile` is injectable for tests.
+ */
+export function makeGit(root, execFile = execFileSync) {
+  return (args, env) => execFile('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) });
+}
+
 /** PURE. The fast-forward's argv: hooks disabled via an empty core.hooksPath, merge to the exact SHA. */
 export function ffArgv(hooksDir, target) {
   return ['-c', `core.hooksPath=${hooksDir}`, 'merge', '--ff-only', '-q', target];
@@ -348,7 +356,7 @@ if (isCliEntry) {
     process.exit(1);
   }
   const deps = {
-    git: (a, env) => execFileSync('git', a, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], ...(env ? { env: { ...process.env, ...env } } : {}) }),
+    git: makeGit(root),
     fsx: realFsx(),
     quarantineDir: opt('--quarantine-dir') ?? path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'ff-quarantine'),
     stamp: () => new Date().toISOString().replace(/[:.]/g, '-'),

@@ -330,3 +330,10 @@ test('t/1865 run: a train-only day reads no feature body (no extra calls)', asyn
   const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [t], calls: 1 }), readBody: () => { throw new Error('unused'); }, ...quiet });
   assert.equal(res.report.githubCalls.bodyReads, 0);
 });
+
+test('t/1865 run: a readBody that returns null does not throw and the PR counts from its title/branch', async () => {
+  const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => null, ...quiet });
+  assert.equal(res.report.featureMerges[0].tickets.length, 1);
+  assert.deepEqual(res.report.featureBodyUnreadable, [], 'a null body is read, not unreadable');
+});

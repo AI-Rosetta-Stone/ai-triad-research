@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV } from './shared-checkout-ff.mjs';
+import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -691,4 +691,21 @@ test('t/1903: only the merge carries AITRIAD_SHARED_CHECKOUT_FF=1 (the reference
   assert.deepEqual(w.mergeEnvs, [{ AITRIAD_SHARED_CHECKOUT_FF: '1' }], 'exactly one merge, with the variable');
   assert.ok(w.otherEnvs.length > 0 && w.otherEnvs.every((e) => e === null), 'fetch, status and the reads run without it');
   assert.deepEqual(FF_ENV, { AITRIAD_SHARED_CHECKOUT_FF: '1' });
+});
+
+test('t/1903 makeGit (the real shim): with env the child gets process.env plus the token (PATH kept); without env no env option is passed', () => {
+  const seen = [];
+  const fake = (cmd, args, opts) => { seen.push({ cmd, args, opts }); return 'ok'; };
+  const git = makeGit('/repo', fake);
+  assert.equal(git(['merge', '--ff-only', '-q', 'abc'], FF_ENV), 'ok');
+  assert.equal(seen[0].cmd, 'git');
+  assert.deepEqual(seen[0].args, ['merge', '--ff-only', '-q', 'abc']);
+  assert.equal(seen[0].opts.cwd, '/repo');
+  assert.equal(seen[0].opts.env.AITRIAD_SHARED_CHECKOUT_FF, '1', 'the token reaches the child');
+  assert.equal(seen[0].opts.env.PATH ?? seen[0].opts.env.Path, process.env.PATH ?? process.env.Path, 'the child keeps the parent environment (PATH)');
+  git(['status', '--short']);
+  assert.equal('env' in seen[1].opts, false, 'a call without env carries no env key');
+  assert.equal(seen[1].opts.encoding, 'utf8');
+  git(['fetch', 'origin']);
+  assert.ok(seen.slice(1).every((c) => !('env' in c.opts)), 'only the call given the env carries it');
 });
