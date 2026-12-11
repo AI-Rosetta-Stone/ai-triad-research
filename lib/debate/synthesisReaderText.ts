@@ -19,8 +19,13 @@ import { POVER_INFO } from './types.js'; // not synthesisView: that module appli
 const campLabel = (id: string): string => (POVER_INFO as Record<string, { label?: string } | undefined>)[id]?.label ?? id;
 
 /** A claim or disagreement id as the synthesis phases write them: C9, D3 (and the lower-case disagreement id d3). */
-const ID_TOKEN = /\b(?:[CD]|d)\d{1,4}\b/;
-const ID_TOKEN_GLOBAL = /\b(?:[CD]|d)\d{1,4}\b/g;
+// A claim id may carry a letter for a sub-claim (C12b); a disagreement id does not.
+const ID_TOKEN = /\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/;
+const ID_TOKEN_GLOBAL = /\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/g;
+/** A reference that is only ids in parentheses, "(C9)" or "(C9, C3)": a citation, dropped with its space (the sentence reads the same without it). */
+const ID_ONLY_PARENTHETICAL = /\s*\(\s*C\d{1,4}[a-z]?(?:\s*(?:,|;|&|and)\s*C\d{1,4}[a-z]?)*\s*\)/g;
+/** Text that ends in a camp's possessive ("the skeptic's "): an id right after it is the claim itself, so it reads "claim", not "the Skeptic's claim". */
+const ENDS_IN_CAMP_POSSESSIVE = /(?:accelerationist|safetyist|skeptic)'s\s$/i;
 
 /** Phrases that tell the reader how the pipeline built the entry. */
 const META_PHRASES: readonly RegExp[] = [
@@ -75,23 +80,28 @@ export type CampOf = (claimId: string) => string | undefined;
  * argument map does not know reads "that claim"; a disagreement id (D3, d3) reads "that dispute". The same id keeps the same wording.
  */
 function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {
-  const phrases = new Map<string, string>();
+  const wording = new Map<string, { camp: string; n: number } | null>();
   const perCamp = new Map<string, number>();
   let replaced = false;
-  const text = sentence.replace(ID_TOKEN_GLOBAL, (token) => {
+  const dropped = sentence.replace(ID_ONLY_PARENTHETICAL, '');
+  // a sentence that is nothing but a citation keeps it, reworded below, rather than becoming blank
+  const noCitations = dropped.trim() === '' ? sentence : dropped;
+  if (noCitations !== sentence) replaced = true;
+  const text = noCitations.replace(ID_TOKEN_GLOBAL, (token, offset: number, whole: string) => {
     replaced = true;
     if (token[0] !== 'C') return 'that dispute';
-    const known = phrases.get(token);
-    if (known) return known;
-    const camp = campOf?.(token);
-    let phrase = 'that claim';
-    if (camp) {
-      const n = (perCamp.get(camp) ?? 0) + 1;
-      perCamp.set(camp, n);
-      phrase = n === 1 ? `the ${camp}'s claim` : n === 2 ? `another ${camp} claim` : `a further ${camp} claim`;
+    if (!wording.has(token)) {
+      // a sub-claim (C12b) the map does not list takes the camp of its parent (C12)
+      const camp = campOf?.(token) ?? campOf?.(token.replace(/[a-z]$/, ''));
+      if (camp) { const n = (perCamp.get(camp) ?? 0) + 1; perCamp.set(camp, n); wording.set(token, { camp, n }); } else wording.set(token, null);
     }
-    phrases.set(token, phrase);
-    return phrase;
+    const w = wording.get(token);
+    if (ENDS_IN_CAMP_POSSESSIVE.test(whole.slice(Math.max(0, offset - 24), offset))) return 'claim';
+    if (!w) return 'that claim';
+    // an id followed by 's (C5's trigger) reads "the Accelerationist claim's trigger", not a possessive on a possessive
+    const possessiveNext = whole.startsWith("'s", offset + token.length);
+    if (w.n === 1) return possessiveNext ? `the ${w.camp} claim` : `the ${w.camp}'s claim`;
+    return w.n === 2 ? `another ${w.camp} claim` : `a further ${w.camp} claim`;
   });
   return { text: replaced ? capitalise(text, sentence) : text, replaced };
 }
