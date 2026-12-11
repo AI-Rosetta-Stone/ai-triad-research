@@ -14,6 +14,7 @@ import { loadDebateSession } from './debateIO.js';
 import { computeQueryEmbedding } from './embeddings.js';
 import { readEntityEmbeddings } from './entityEmbeddingsIO.js';
 import { getActiveTaxonomyDirPath, getDataRootPath, resolveDataPath } from './fileIO.js';
+import { desktopLinkKindsEnabled } from './desktopLinkKinds.js';
 import { linkCapabilities, loadGlossary, saveGlossary, type GlossarySaveDeps } from './glossarySave.js';
 import { linkSources, type LinkDirs } from './linkRegistries.js';
 import { runLinkTargetSearch } from './linkTargetSearch.js';
@@ -36,6 +37,11 @@ function saveDeps(): GlossarySaveDeps {
   return { debatesDir: resolveDataPath('debates'), dirs: dirs(), dataRoot: getDataRootPath(), env: process.env, warn };
 }
 
+/** At startup: say so when the rollback switch GLOSSARY_LINK_KINDS=0 has turned term links off (t/1884). */
+export function warnIfLinkKindsOff(env: Record<string, string | undefined> = process.env): void {
+  if (!desktopLinkKindsEnabled(env)) warn('GLOSSARY_LINK_KINDS is off (rollback switch): glossary terms can link to entities only; organization, vocabulary and lineage links are not offered or saved');
+}
+
 export const glossaryLinkCapabilities = (): GlossaryLinkCapabilities => linkCapabilities(process.env);
 
 export const loadGlossaryWithCards = (debateId: string): LoadedDebateGlossary => loadGlossary(debateId, saveDeps());
@@ -52,6 +58,7 @@ export function searchLinkTargetsIpc(req: unknown): Promise<LinkTargetSearchResu
     sources: linkSources(dirs()),
     embeddings: readEntityEmbeddings(),
     embedQuery: computeQueryEmbedding,
+    nonEntityLinks: desktopLinkKindsEnabled(process.env),
     digest: (bytes) => crypto.createHash('sha256').update(bytes).digest('hex'),
   });
 }
