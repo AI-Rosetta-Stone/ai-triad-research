@@ -6,7 +6,7 @@
 // guard in SituationDetail (Quality showed it was unpinned: swapping it for the caller's own prop passed every test).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import type { SituationNode } from '../../types/taxonomy';
 
 const writeState = vi.hoisted(() => ({ canWrite: true }));
@@ -41,6 +41,7 @@ vi.mock('../../utils/regeneratePlainDescription', async (importOriginal) => ({ .
 vi.mock('../../data/lineageLookup', () => ({ getLineageInfo: () => null }));
 
 import { SituationDetail } from './SituationDetail';
+import { triggerSituationNodeRegeneration } from '../../utils/regeneratePlainDescription';
 
 const node = {
   id: 'cc-001', label: 'A situation', description: 'A situation that happens.', plain_description: 'Plain words.',
@@ -58,8 +59,13 @@ describe('SituationDetail editing controls for a reader who cannot write (t/1172
   it.each(['human-edited', 'agent-corrected'] as const)('Regenerate is disabled with the reason for a %s plain description (t/1898)', (provenance) => {
     render(<SituationDetail node={{ ...node, plain_description: 'Plain.', plain_description_provenance: provenance } as never} />);
     const button = screen.getByRole('button', { name: /regenerate/i });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', expect.stringMatching(/fixed by hand/));
+    expect(button).not.toBeDisabled(); // aria-disabled keeps it focusable, so keyboard and touch users reach the reason
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')).toHaveTextContent('Fixed by hand. Edit the formal description to replace it.');
+    button.focus();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(triggerSituationNodeRegeneration).not.toHaveBeenCalled();
   });
 
   it('hides Regenerate when the reader cannot write', () => {

@@ -166,6 +166,7 @@ function openAttributesTab() {
 // ── Component under test ──────────────────────────────────────────────────────
 
 import { NodeDetail } from './NodeDetail';
+import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
 
 describe('NodeDetail — Zustand scalar selector regression (t/2142)', () => {
   beforeEach(() => {
@@ -868,15 +869,24 @@ describe('NodeDetail editing controls for a reader who cannot write (t/1172)', (
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.', plain_description_provenance: provenance } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
     const button = screen.getByRole('button', { name: /regenerate/i });
-    expect(button).toBeDisabled();
-    expect(button).toHaveAttribute('title', expect.stringMatching(/fixed by hand/));
+    expect(button).not.toBeDisabled(); // aria-disabled keeps it focusable, so keyboard and touch users reach the reason
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')).toHaveTextContent('Fixed by hand. Edit the formal description to replace it.');
+    button.focus();
+    expect(button).toHaveFocus();
+    fireEvent.click(button);
+    expect(triggerPovNodeRegeneration).not.toHaveBeenCalled();
   });
 
   it('Regenerate stays enabled for an ai-generated plain description (t/1898)', () => {
     render(
       <NodeDetail pov="acc" node={{ ...mockNode, description: 'A description.', plain_description: 'Plain.', plain_description_provenance: 'ai-generated' } as never} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />,
     );
-    expect(screen.getByRole('button', { name: /regenerate/i })).toBeEnabled();
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeEnabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
+    expect(button).not.toHaveAttribute('aria-describedby');
+    expect(screen.queryByText(/Fixed by hand/)).toBeNull();
   });
 
   it('hides Edit, Regenerate and the Delete action when the reader cannot write', () => {

@@ -26,13 +26,6 @@ export function isRegenerateDisabled(plainDescription: string | null | undefined
   return plainDescription === null || isProtectedPlainDescription(provenance);
 }
 
-/** Why the Regenerate button is off for a protected description; undefined when it is allowed. */
-export function regenerateBlockedReason(provenance: PlainDescriptionProvenance): string | undefined {
-  return isProtectedPlainDescription(provenance)
-    ? 'This plain description was fixed by hand, so Regenerate would overwrite the fix. Edit the formal description to replace it.'
-    : undefined;
-}
-
 export async function regeneratePlainDescription(
   nodeId: string,
   description: string,

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { regeneratePlainDescription, triggerPovNodeRegeneration, triggerSituationNodeRegeneration, isProtectedPlainDescription, regenerateBlockedReason } from './regeneratePlainDescription';
+import { regeneratePlainDescription, triggerPovNodeRegeneration, triggerSituationNodeRegeneration, isProtectedPlainDescription } from './regeneratePlainDescription';
 
 const mockGenerateText = vi.fn();
 vi.mock('@bridge', () => ({ api: { generateText: (...args: unknown[]) => mockGenerateText(...args) } }));
@@ -131,13 +131,11 @@ describe('plain_description_provenance (t/1898)', () => {
     expect(updateSitNode).not.toHaveBeenCalled();
   });
 
-  it('isProtectedPlainDescription and regenerateBlockedReason agree', () => {
+  it('isProtectedPlainDescription is true only for a hand-fixed provenance', () => {
     expect(isProtectedPlainDescription('human-edited')).toBe(true);
     expect(isProtectedPlainDescription('agent-corrected')).toBe(true);
     expect(isProtectedPlainDescription('ai-generated')).toBe(false);
     expect(isProtectedPlainDescription(null)).toBe(false);
     expect(isProtectedPlainDescription(undefined)).toBe(false);
-    expect(regenerateBlockedReason('human-edited')).toMatch(/fixed by hand/);
-    expect(regenerateBlockedReason('ai-generated')).toBeUndefined();
   });
 });
