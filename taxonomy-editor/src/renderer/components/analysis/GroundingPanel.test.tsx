@@ -7,14 +7,14 @@ import type { DebateSession } from '../../types/debate';
 
 let mockAccNode: Record<string, unknown> = { id: 'acc-belief-001', label: 'Growth belief' };
 let mockSafNodes: Record<string, unknown>[] = [];
-let mockLoadMode: 'ok' | 'fail' | 'hang' = 'ok';
+let mockLoadMode: 'ok' | 'fail' | 'hang' | 'partial' = 'ok';
 
 const recorded: { level: string; message: string }[] = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: { level: string; message: string }) => { recorded.push(e); } }) }));
 vi.mock('@bridge', () => ({
   api: {
     loadTaxonomyFile: (name: string) =>
-      mockLoadMode === 'fail' ? Promise.reject(new Error('HTTP 500'))
+      mockLoadMode === 'fail' || (mockLoadMode === 'partial' && name === 'safetyist') ? Promise.reject(new Error('HTTP 500'))
       : mockLoadMode === 'hang' ? new Promise(() => {})
       : name === 'accelerationist'
         ? Promise.resolve({ nodes: [mockAccNode] })
@@ -228,6 +228,20 @@ describe('GroundingPanel (t/1025)', () => {
       await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
       expect(screen.getByText(/Names could not be loaded\. Showing ids\./)).toBeInTheDocument();
       expect(screen.queryByText('Loading names…')).toBeNull();
+    });
+
+    it('when 1 to 3 of the 4 files fail: an accurate partial note with Try again, labels from the files that loaded, raw ids for the rest', async () => {
+      mockLoadMode = 'partial'; // safetyist rejects; accelerationist, skeptic, situations answer
+      render(<GroundingPanel debate={refs('acc-belief-001', 'saf-desires-001')} />);
+      await waitFor(() => expect(screen.getByText('Some names could not be loaded. Those rows show ids.')).toBeInTheDocument());
+      expect(screen.queryByText(/^Names could not be loaded/)).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(screen.getByText('Growth belief')).toBeInTheDocument(); // from the file that loaded
+      expect(screen.getAllByText('saf-desires-001').length).toBeGreaterThan(1); // id and label columns: raw id for the failed file
+      expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('');
+      // One WARN, naming the file count.
+      await waitFor(() => expect(unlabelledWarns()).toHaveLength(1));
+      expect(unlabelledWarns()[0].message).toMatch(/3 of 4 taxonomy files returned a node list/);
     });
 
     it('a single missing label after a good load shows the raw id with no failure note', async () => {

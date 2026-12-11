@@ -197,11 +197,12 @@ function CampDescCell({ nodeId }: { nodeId: string }) {
 /** How long the 4 taxonomy files may take before the table says names could not be loaded (Design, t/1999). */
 export const LABEL_LOAD_TIMEOUT_MS = 15_000;
 
-type LabelStatus = 'loading' | 'loaded' | 'failed';
+type LabelStatus = 'loading' | 'loaded' | 'partial' | 'failed';
 
 /** Loads the 4 taxonomy files for node labels and the debate-tested tier. 'failed' means nothing usable came back
- *  (every file rejected or lacked a node list) or the load did not settle in LABEL_LOAD_TIMEOUT_MS; a single missing
- *  label is not a failure. A late success after a timeout still applies. `retry` starts the load again. */
+ *  (every file rejected or lacked a node list) or the load did not settle in LABEL_LOAD_TIMEOUT_MS; 'partial' means
+ *  1 to 3 of the 4 files came back, so rows from the missing files show raw ids. A single missing label in a file that
+ *  loaded is not a failure. A late success after a timeout still applies. `retry` starts the load again. */
 function useTaxonomyLabels() {
   const [labelMap, setLabelMap] = useState<Map<string, string>>(new Map());
   const [nodeTestedMap, setNodeTestedMap] = useState<Map<string, DebateTestedTier>>(new Map());
@@ -242,7 +243,7 @@ function useTaxonomyLabels() {
       setLabelMap(m);
       setNodeTestedMap(tested);
       setFilesWithNodes(withNodes);
-      setStatus(withNodes === 0 ? 'failed' : 'loaded');
+      setStatus(withNodes === 0 ? 'failed' : withNodes < 4 ? 'partial' : 'loaded');
     })();
     return () => { cancelled = true; clearTimeout(timer); };
   }, [attempt]);
@@ -271,13 +272,15 @@ function useWarnUnlabelledOnce(rows: { id: string; label: string }[], status: La
 
 /** t/1999 (Design): one polite announcement of the load (not one per row), plus the failed state's own status line. */
 function LabelLoadStatus({ status, retry }: { status: LabelStatus; retry: () => void }) {
-  const announcement = { loading: 'Loading names', loaded: 'Names loaded', failed: '' }[status];
+  // The failed and partial notes are their own status lines, so the hidden one stays empty for them.
+  const announcement = { loading: 'Loading names', loaded: 'Names loaded', partial: '', failed: '' }[status];
+  const note = { failed: 'Names could not be loaded. Showing ids.', partial: 'Some names could not be loaded. Those rows show ids.' }[status as 'failed' | 'partial'];
   return (
     <>
       <span className="grounding-sr-only" role="status">{announcement}</span>
-      {status === 'failed' && (
+      {note && (
         <div className="grounding-names-failed" role="status">
-          Names could not be loaded. Showing ids.{' '}
+          {note}{' '}
           <button type="button" className="grounding-retry-link" onClick={retry}>Try again</button>
         </div>
       )}
