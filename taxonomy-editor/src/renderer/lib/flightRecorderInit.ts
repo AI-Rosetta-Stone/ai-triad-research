@@ -16,6 +16,7 @@ import type { RecordInput, TriggerType } from '@lib/flight-recorder/types';
 import { api } from '@bridge';
 import { getClientConfig } from './clientConfig';
 import { getResilienceState } from '../bridge/resilience';
+import { withClientBuild } from '../bridge/clientBuild'; // tiny pure module, safe when the bridge is broken
 import { showDumpToast, showDumpErrorToast, showDumpPendingToast } from './dumpToast';
 import { getCurrentPhase } from '@lib/debate/phaseTransitions';
 import { localRunContext } from './flightRecorderAppContext';
@@ -57,7 +58,7 @@ let _authStateReady: Promise<void> = Promise.resolve();
 if (getElectronAPI()) {
   _authState = { mode: 'local', user_type: 'authenticated' };
 } else {
-  _authStateReady = fetch('/api/auth/me').then(r => r.ok ? r.json() : null).then(data => {
+  _authStateReady = fetch('/api/auth/me', withClientBuild({})).then(r => r.ok ? r.json() : null).then(data => {
     if (!data) return;
     const isAnon = !!(data as { anonymous?: boolean }).anonymous;
     const idp = (data as { idp?: unknown }).idp;

@@ -209,6 +209,8 @@ export function registerEntityRoutes(r: Router, _ctx: ServerCtx): void {
             // t/1964: aliases is polymorphic in the store (array | null | string) — coerce
             // so EntityBrowserPanel's `e.aliases.some(...)` off the summary never crashes.
             id: e.id, name: e.name, aliases: coerceStringArray(e.aliases),
+            // t/1925: the matcher's case-for-case aliases; the key is absent (not []) when the record has none, as in the stored row.
+            ...(e.exact_case_aliases ? { exact_case_aliases: coerceStringArray(e.exact_case_aliases) } : {}),
             entity_type: e.entity_type, status: e.status,
             confidence: e.confidence, last_modified: e.last_modified,
           }))

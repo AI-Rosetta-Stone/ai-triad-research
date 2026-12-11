@@ -19,6 +19,7 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { useNavVisibilityContext } from '../../hooks/useNavVisibilityContext';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useTierInfo } from '../../hooks/useTierInfo';
+import { useAdminReviewCount } from './useAdminReviewCount';
 import { FeedbackPopover } from './FeedbackPopover';
 import { useRailHint } from './useRailHint';
 import { NAV_ITEMS, RosetteIcon, getVisibleNavItems, getSecondaryByGroup, type NavItem, type NavAction } from '../../data/navConfig';
@@ -34,42 +35,6 @@ function useToolRunningElsewhere(tool: 'chat' | 'debate'): number {
 }
 
 type ToolbarPanel = 'search' | 'related' | 'attrFilter' | 'attrInfo' | 'lineage' | 'prompts' | 'console' | 'fallacy' | 'edges' | 'policyAlignment' | 'policyDashboard' | 'vocabulary' | 'calibration';
-
-function useAdminReviewCount(): number {
-  const adminFeatures = useFlag('permission-admin-features');
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    if (!isElectronMode() && !adminFeatures) return;
-    let cancelled = false;
-    let configState: boolean | null = null;
-    const doPoll = () => {
-      // t/678: denied to anonymous visitors (the admin flag alone didn't keep them out, t/678#10).
-      skipForAnonymous('/api/admin/review/stats', 'Toolbar')
-        .then(skip => (skip || cancelled ? null : api.adminReviewStats()))
-        .then(s => { if (!cancelled && s) setCount(s.total ?? 0); })
-        .catch((err) => {
-          getGlobalRecorder()?.record({ type: 'system.error', component: 'Toolbar', level: 'warn', message: 'Admin review stats poll failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        });
-    };
-    const poll = () => {
-      if (isElectronMode()) {
-        if (configState === false) return;
-        if (configState === null) {
-          api.adminReviewConfigured().then(configured => {
-            configState = configured;
-            if (configured) doPoll();
-          }).catch(() => {});
-          return;
-        }
-      }
-      doPoll();
-    };
-    poll();
-    const id = setInterval(poll, 300_000);
-    return () => { cancelled = true; clearInterval(id); };
-  }, [adminFeatures]);
-  return count;
-}
 
 function ToolbarAuthButton() {
   const auth = useAuthStatus();

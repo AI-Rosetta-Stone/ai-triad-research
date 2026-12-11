@@ -10,6 +10,8 @@
  */
 
 import { getClientConfig } from './clientConfig';
+import { withClientBuild } from '../bridge/clientBuild';
+import { gatedInterval, setViewerAnonymous } from './pollGate';
 
 interface AnalyticsEvent {
   user: string;
@@ -26,7 +28,7 @@ const isWeb = import.meta.env.VITE_TARGET === 'web';
 let sessionId = '';
 let user = '_anonymous';
 let buffer: AnalyticsEvent[] = [];
-let flushTimer: ReturnType<typeof setInterval> | null = null;
+let stopFlushTimer: (() => void) | null = null;
 let initialized = false;
 
 function getSessionId(): string {
@@ -51,16 +53,27 @@ function emit(eventType: string, category: string, detail: Record<string, unknow
   buffer.push(evt);
 }
 
+/** Sends the buffer by sendBeacon (survives a hidden or closing tab) and empties it (t/1982). */
+function beaconFlush(): void {
+  if (buffer.length === 0) return;
+  // sendBeacon cannot carry request headers, so these beacon posts have no X-Client-Build (t/1987); the 30 s flush above does.
+  navigator.sendBeacon(
+    '/api/analytics/event',
+    new Blob([JSON.stringify({ events: buffer })], { type: 'application/json' }),
+  );
+  buffer = [];
+}
+
 async function flush(): Promise<void> {
   if (buffer.length === 0) return;
   const batch = buffer;
   buffer = [];
   try {
-    await fetch('/api/analytics/event', {
+    await fetch('/api/analytics/event', withClientBuild({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ events: batch }),
-    });
+    }));
   } catch {
     /* telemetry — silent by design */
     // Re-queue on failure (drop if buffer gets too large)
@@ -83,12 +96,13 @@ async function flush(): Promise<void> {
 export async function resolveAnalyticsUser(): Promise<string> {
   try {
     const [profRes, meRes] = await Promise.all([
-      fetch('/api/user/profile'),
-      fetch('/api/auth/me'),
+      fetch('/api/user/profile', withClientBuild({})),
+      fetch('/api/auth/me', withClientBuild({})),
     ]);
     const prof = profRes.ok ? (await profRes.json()) as { userId?: string; isAnonymous?: boolean } : null;
     if (prof && prof.isAnonymous === false && prof.userId) return prof.userId;
-    const me = meRes.ok ? (await meRes.json()) as { user?: string } : null;
+    const me = meRes.ok ? (await meRes.json()) as { user?: string; anonymous?: boolean } : null;
+    if (me) setViewerAnonymous(me.anonymous === true); // t/1982: a successful answer only, so a failed load never marks anyone anonymous
     return me?.user || '_anonymous';
   } catch { /* telemetry — silent by design */ return '_anonymous'; }
 }
@@ -122,20 +136,15 @@ export async function initAnalytics(): Promise<void> {
     );
   } catch { /* telemetry — silent by design (store not available yet) */ }
 
-  // Flush every 30s
-  flushTimer = setInterval(() => { void flush(); }, 30_000);
+  // Flush every 30s, only while the poll gate allows (t/1982: no timer in a hidden or idle anonymous tab);
+  // a hidden tab flushes once by beacon below instead.
+  stopFlushTimer = gatedInterval(() => { void flush(); }, 30_000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') beaconFlush(); });
 
   // Flush on page unload
   window.addEventListener('beforeunload', () => {
     emit('session.end', 'navigation');
-    // Use sendBeacon for reliable delivery on unload
-    if (buffer.length > 0) {
-      navigator.sendBeacon(
-        '/api/analytics/event',
-        new Blob([JSON.stringify({ events: buffer })], { type: 'application/json' }),
-      );
-      buffer = [];
-    }
+    beaconFlush();
   });
 }
 
@@ -242,10 +251,8 @@ export function trackViewDwell(category: string, detail: ViewDwellDetail): void 
 
 /** Stop the flush timer. */
 export function stopAnalytics(): void {
-  if (flushTimer) {
-    clearInterval(flushTimer);
-    flushTimer = null;
-  }
+  stopFlushTimer?.();
+  stopFlushTimer = null;
   void flush();
   initialized = false;
 }

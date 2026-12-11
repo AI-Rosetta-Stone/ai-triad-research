@@ -18,6 +18,7 @@ import {
   _buildMoveHistoryBlock,
   _buildInterventionResponseField,
   extractCitePlanContext,
+  STATEMENT_PARAGRAPHS,
 } from './prompts.js';
 
 // ── Layer 1 constants (immutable per prompt family) ──────
@@ -281,7 +282,7 @@ Your first sentence should briefly acknowledge the moderator's point as it relat
       phaseDirective,
       `Execute the argument plan above. Write your debate statement following the plan's structure and moves. Stay in character as ${input.label}.
 
-PARAGRAPH STRUCTURE: Your "statement" MUST contain 3–5 paragraphs separated by \\n\\n. Each paragraph develops one distinct idea.${paragraphNote}
+${STATEMENT_PARAGRAPHS}${paragraphNote}
 
 NODE-ID PROHIBITION: Never surface AN-IDs or taxonomy node IDs in your statement text. Use plain language.
 
@@ -291,7 +292,7 @@ TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that visually capture the essen
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
-  "statement": "your full debate response (3-5 paragraphs)",
+  "statement": "your full debate response",
   "turn_symbols": [
     {"symbol": "single emoji", "tooltip": "<core concept> is like a <word describing the symbol>, it <explain the analogy in one sentence>"}
   ],

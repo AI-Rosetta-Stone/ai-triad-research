@@ -12,7 +12,7 @@ import {
   buildRecapSection,
   formatDoctrinalBoundaries,
 } from './shared-helpers.js';
-import { allInstructions, sourceContext, sourceReminder } from './shared-instructions.js';
+import { allInstructions, sourceContext, sourceReminder, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { _buildMoveHistoryBlock } from './opening.js';
 
 export function clarificationPrompt(
@@ -175,6 +175,8 @@ State 1-2 key assumptions your position depends on. For each, briefly note how y
 ${buildRecapSection(taxonomyContext, undefined, pov, soul!)}
 TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that visually capture the essence of your argument this turn. Each symbol must be relevant to both your argument and the target audience. Each symbol gets a tooltip — use ONLY plain words, NO emoji or Unicode symbols in the tooltip text. The tooltip MUST follow this direction: "[your argument's idea] is like a [what the emoji depicts], it [explains the analogy]" — the debate concept comes FIRST, the symbol's real-world referent comes SECOND. Example: for 🚀, write "rapid market adoption is like a rocket launch, it accelerates beyond the point of return" — NOT "a rocket is like market adoption". Each tooltip ends with a provocative question connecting the symbol to the debate's core tension. Make it vivid and memorable.
 
+${STATEMENT_PARAGRAPHS}
+
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "statement": "your opening statement text",
@@ -251,6 +253,8 @@ ${documentBlock}
 Respond from your perspective. Be specific, substantive, and engage with the debate history. Reference points made by other debaters when relevant.
 ${buildRecapSection(taxonomyContext, undefined, pov, soul!)}
 TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that visually capture the essence of your argument this turn. Each symbol must be relevant to both your argument and the target audience. Each symbol gets a tooltip — use ONLY plain words, NO emoji or Unicode symbols in the tooltip text. The tooltip MUST follow this direction: "[your argument's idea] is like a [what the emoji depicts], it [explains the analogy]" — the debate concept comes FIRST, the symbol's real-world referent comes SECOND. Example: for 🚀, write "rapid market adoption is like a rocket launch, it accelerates beyond the point of return" — NOT "a rocket is like market adoption". Each tooltip ends with a provocative question connecting the symbol to the debate's core tension. Make it vivid and memorable.
+
+${STATEMENT_PARAGRAPHS}
 
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
@@ -586,6 +590,8 @@ Respond substantively. ${phaseDirective}
 
 ATTRIBUTION FIDELITY: You may only attribute positions to other debaters that they have explicitly stated in the RECENT DEBATE HISTORY above. Do not infer, extrapolate, or fabricate positions. Phrases like "your solution is X" or "you're arguing for Y" must correspond to something actually said.
 ${buildRecapSection(taxonomyContext, phase, pov, soul!)}
+${STATEMENT_PARAGRAPHS}
+
 Respond ONLY with a JSON object (no markdown, no code fences):
 {
   "statement": "your response text",
