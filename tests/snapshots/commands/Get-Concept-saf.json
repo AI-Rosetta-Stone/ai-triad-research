@@ -1,0 +1,16 @@
+[
+  {
+    "Camp": "safetyist",
+    "CanonicalForm": "risk_existential",
+    "CharacteristicPhrases": "x-risk",
+    "CoinedAt": "2026-04-28",
+    "CoinedBy": "fixture",
+    "Definition": "def-x",
+    "DisplayForm": "risk (existential)",
+    "Kind": "standardized",
+    "ResolvesTo": null,
+    "SeeAlso": null,
+    "Status": "accepted",
+    "UsedByNodes": "saf-beliefs-001"
+  }
+]
