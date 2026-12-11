@@ -6,6 +6,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 
 let mockAccNode: Record<string, unknown> = { id: 'acc-belief-001', label: 'Growth belief' };
+let mockSafNodes: Record<string, unknown>[] = [];
 
 const recorded: { level: string; message: string }[] = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: { level: string; message: string }) => { recorded.push(e); } }) }));
@@ -14,7 +15,9 @@ vi.mock('@bridge', () => ({
     loadTaxonomyFile: (name: string) =>
       name === 'accelerationist'
         ? Promise.resolve({ nodes: [mockAccNode] })
-        : Promise.resolve({ nodes: [] }),
+        : name === 'safetyist'
+          ? Promise.resolve({ nodes: mockSafNodes })
+          : Promise.resolve({ nodes: [] }),
   },
 }));
 
@@ -29,6 +32,7 @@ describe('GroundingPanel (t/1025)', () => {
     vi.restoreAllMocks();
     recorded.length = 0;
     mockAccNode = { id: 'acc-belief-001', label: 'Growth belief' };
+    mockSafNodes = [];
   });
 
   it('shows an empty state when no taxonomy refs exist', () => {
@@ -143,6 +147,18 @@ describe('GroundingPanel (t/1025)', () => {
       expect(unlabelledWarns()[0].message).toMatch(/2 of 3 node ids/);
       expect(unlabelledWarns()[0].message).toContain('saf-beliefs-012');
       expect(unlabelledWarns()[0].message).toMatch(/4 of 4 taxonomy files returned a node list/);
+    });
+
+    it('resolves a published-format id from the safetyist file and keeps a missing one as a raw id (t/1999)', async () => {
+      // Ids in the form the published taxonomy uses ({pov}-{category}-{NNN}); the numbering has gaps, so
+      // saf-beliefs-012 is absent from the file while saf-desires-001 is present.
+      mockSafNodes = [{ id: 'saf-desires-001', label: "Humanity's Survival Above All Else" }, { id: 'saf-beliefs-013', label: 'Another belief' }];
+      render(<GroundingPanel debate={refs('saf-desires-001', 'saf-beliefs-012')} />);
+      await waitFor(() => expect(screen.getByText("Humanity's Survival Above All Else")).toBeInTheDocument());
+      expect(screen.getAllByText('saf-beliefs-012').length).toBeGreaterThan(0);
+      await waitFor(() => expect(unlabelledWarns()).toHaveLength(1));
+      expect(unlabelledWarns()[0].message).toMatch(/1 of 2 node ids/);
+      expect(unlabelledWarns()[0].message).toContain('saf-beliefs-012');
     });
 
     it('does not warn when every id resolves', async () => {
