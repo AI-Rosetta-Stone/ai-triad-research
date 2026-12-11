@@ -40,6 +40,7 @@ import { greatestHitsPath } from '../../../../lib/debate/corpusCoverage.js';
 import * as fileIO from '../storage/fileIO.js';
 import { requireAdminOrOperator } from './adminGate.js';
 import { validateProposalFile } from './proposalSchema.js';
+import { assertProposalFilename } from './proposalFilename.js';
 import { refuseAnonymousSignInRequired, anonSourceDocumentView } from './signInRequired.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
 
@@ -391,7 +392,9 @@ export function registerSourcesRoutes(r: Router, _ctx: ServerCtx): void {
   // filename+content from the list above) before editing, then carries the version
   // back as If-Match on the PUT below.
   get('/api/proposals/:filename', async (req, res) => {
-    const loaded = await fileIO.readProposalWithVersion(param(req, 'filename', '/api/proposals/:filename'));
+    const filename = param(req, 'filename', '/api/proposals/:filename');
+    assertProposalFilename(filename); // t/2034: only proposal names, never another root-level file
+    const loaded = await fileIO.readProposalWithVersion(filename);
     if (!loaded) { error(res, 'Proposal not found', 404); return; }
     if (loaded.version) res.setHeader('ETag', `"${loaded.version}"`);
     json(res, loaded.data);
@@ -406,7 +409,9 @@ export function registerSourcesRoutes(r: Router, _ctx: ServerCtx): void {
     const baseSha = requireBaseVersion(req, res);
     if (!baseSha) return;
     try {
-      const { version } = await fileIO.saveProposal(param(req, 'filename', '/api/proposals/:filename'), checked.value, { baseSha });
+      const filename = param(req, 'filename', '/api/proposals/:filename');
+      assertProposalFilename(filename); // t/2034: only proposal names, never another root-level file (topic.json)
+      const { version } = await fileIO.saveProposal(filename, checked.value, { baseSha });
       if (version) res.setHeader('ETag', `"${version}"`);
       json(res, { saved: true });
     } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to save proposal', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), statusForError(err), err, codeForError(err)); }
