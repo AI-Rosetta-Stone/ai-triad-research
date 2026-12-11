@@ -2,18 +2,21 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 
 let mockAccNode: Record<string, unknown> = { id: 'acc-belief-001', label: 'Growth belief' };
 let mockSafNodes: Record<string, unknown>[] = [];
+let mockLoadMode: 'ok' | 'fail' | 'hang' = 'ok';
 
 const recorded: { level: string; message: string }[] = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: { level: string; message: string }) => { recorded.push(e); } }) }));
 vi.mock('@bridge', () => ({
   api: {
     loadTaxonomyFile: (name: string) =>
-      name === 'accelerationist'
+      mockLoadMode === 'fail' ? Promise.reject(new Error('HTTP 500'))
+      : mockLoadMode === 'hang' ? new Promise(() => {})
+      : name === 'accelerationist'
         ? Promise.resolve({ nodes: [mockAccNode] })
         : name === 'safetyist'
           ? Promise.resolve({ nodes: mockSafNodes })
@@ -33,6 +36,8 @@ describe('GroundingPanel (t/1025)', () => {
     recorded.length = 0;
     mockAccNode = { id: 'acc-belief-001', label: 'Growth belief' };
     mockSafNodes = [];
+    mockLoadMode = 'ok';
+    vi.useRealTimers();
   });
 
   it('shows an empty state when no taxonomy refs exist', () => {
@@ -180,6 +185,55 @@ describe('GroundingPanel (t/1025)', () => {
       render(<GroundingPanel debate={refs('saf-beliefs-012')} />);
       await waitFor(() => expect(screen.queryByText('Loading names…')).toBeNull());
       expect(screen.getAllByText('saf-beliefs-012').length).toBeGreaterThan(1); // id column and label column
+    });
+
+    it('announces the load once: a hidden status says "Loading names", then "Names loaded"; tbody carries aria-busy', async () => {
+      render(<GroundingPanel debate={refs('acc-belief-001', 'saf-desires-001')} />);
+      expect(screen.getByRole('status', { name: '' , hidden: true }).textContent).toBe('Loading names');
+      const tbody = document.querySelector('tbody')!;
+      expect(tbody).toHaveAttribute('aria-busy', 'true');
+      expect(document.querySelectorAll('td[aria-busy]').length).toBe(0); // not per cell
+      await waitFor(() => expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('Names loaded'));
+      expect(tbody).toHaveAttribute('aria-busy', 'false');
+    });
+
+    it('when every taxonomy request fails: raw ids, one explanation line with Try again, no endless "Loading names…"', async () => {
+      mockLoadMode = 'fail';
+      render(<GroundingPanel debate={refs('acc-belief-001')} />);
+      await waitFor(() => expect(screen.getByText(/Names could not be loaded\. Showing ids\./)).toBeInTheDocument());
+      expect(screen.queryByText('Loading names…')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      expect(screen.getAllByText('acc-belief-001').length).toBeGreaterThan(1); // id and label columns
+      expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('');
+    });
+
+    it('Try again reloads, and the labels appear when the retry succeeds', async () => {
+      mockLoadMode = 'fail';
+      render(<GroundingPanel debate={refs('acc-belief-001')} />);
+      const tryAgain = await screen.findByRole('button', { name: 'Try again' });
+      mockLoadMode = 'ok'; // the next load succeeds
+      fireEvent.click(tryAgain);
+      await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
+      expect(screen.queryByText(/Names could not be loaded/)).toBeNull();
+      expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('Names loaded');
+    });
+
+    it('a load that never settles becomes the failed state after 15 s', async () => {
+      vi.useFakeTimers();
+      mockLoadMode = 'hang';
+      render(<GroundingPanel debate={refs('acc-belief-001')} />);
+      expect(screen.getByText('Loading names…')).toBeInTheDocument();
+      await act(async () => { await vi.advanceTimersByTimeAsync(14_000); });
+      expect(screen.queryByText(/Names could not be loaded/)).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(1_500); });
+      expect(screen.getByText(/Names could not be loaded\. Showing ids\./)).toBeInTheDocument();
+      expect(screen.queryByText('Loading names…')).toBeNull();
+    });
+
+    it('a single missing label after a good load shows the raw id with no failure note', async () => {
+      render(<GroundingPanel debate={refs('acc-belief-001', 'saf-beliefs-012')} />);
+      await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
+      expect(screen.queryByText(/Names could not be loaded/)).toBeNull();
     });
 
     it('does not warn while the labels are still loading', () => {

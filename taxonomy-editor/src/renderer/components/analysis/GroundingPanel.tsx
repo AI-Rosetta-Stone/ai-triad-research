@@ -194,37 +194,25 @@ function CampDescCell({ nodeId }: { nodeId: string }) {
   return <span className="grounding-detail-camp">{desc}</span>;
 }
 
-// t/1999: a row whose id has no label shows the raw id. Say so once per panel (not per row), with how many of the
-// 4 taxonomy files returned a node list, so an empty or refused load (e.g. signed-out) is visible instead of silent.
-// `filesWithNodes` is null until the load settles, so nothing is reported while labels are still loading.
-function useWarnUnlabelledOnce(rows: { id: string; label: string }[], filesWithNodes: number | null) {
-  const warned = useRef(false);
-  useEffect(() => {
-    if (filesWithNodes === null || warned.current) return;
-    const unlabelled = rows.filter((r) => r.label === r.id).map((r) => r.id);
-    if (unlabelled.length === 0) return;
-    warned.current = true;
-    getGlobalRecorder()?.record({
-      type: 'system.error', component: 'groundingPanel', level: 'warn',
-      message: `Grounding table: ${unlabelled.length} of ${rows.length} node ids have no label and show as raw ids (${filesWithNodes} of 4 taxonomy files returned a node list). First: ${unlabelled.slice(0, 5).join(', ')}`,
-    });
-  }, [rows, filesWithNodes]);
-}
+/** How long the 4 taxonomy files may take before the table says names could not be loaded (Design, t/1999). */
+export const LABEL_LOAD_TIMEOUT_MS = 15_000;
 
-export function GroundingPanel({ debate }: { debate: DebateSession }) {
-  const [sortCol, setSortCol] = useState<'count' | 'id' | 'label'>('count');
-  const [sortAsc, setSortAsc] = useState(false);
-  const [filter, setFilter] = useState('');
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+type LabelStatus = 'loading' | 'loaded' | 'failed';
 
+/** Loads the 4 taxonomy files for node labels and the debate-tested tier. 'failed' means nothing usable came back
+ *  (every file rejected or lacked a node list) or the load did not settle in LABEL_LOAD_TIMEOUT_MS; a single missing
+ *  label is not a failure. A late success after a timeout still applies. `retry` starts the load again. */
+function useTaxonomyLabels() {
   const [labelMap, setLabelMap] = useState<Map<string, string>>(new Map());
   const [nodeTestedMap, setNodeTestedMap] = useState<Map<string, DebateTestedTier>>(new Map());
-  // t/1999: how many of the 4 taxonomy files came back with a nodes array. null until the load settles, so a
-  // row is never reported as unlabelled while its labels are still loading.
+  const [status, setStatus] = useState<LabelStatus>('loading');
+  // How many of the 4 files came back with a nodes array; null until the load settles.
   const [filesWithNodes, setFilesWithNodes] = useState<number | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    const timer = setTimeout(() => { if (!cancelled) setStatus((s) => (s === 'loading' ? 'failed' : s)); }, LABEL_LOAD_TIMEOUT_MS);
     void (async () => {
       const loadWithRecorder = (name: string) => api.loadTaxonomyFile(name).catch((err) => {
         getGlobalRecorder()?.record({ type: 'system.error', component: 'groundingPanel', level: 'warn', message: `Failed to load taxonomy file: ${name}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
@@ -250,12 +238,60 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
           if (n.id && tier) tested.set(n.id, tier);
         }
       }
+      clearTimeout(timer);
       setLabelMap(m);
       setNodeTestedMap(tested);
       setFilesWithNodes(withNodes);
+      setStatus(withNodes === 0 ? 'failed' : 'loaded');
     })();
-    return () => { cancelled = true; };
-  }, []);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [attempt]);
+
+  const retry = () => { setStatus('loading'); setFilesWithNodes(null); setAttempt((n) => n + 1); };
+  return { labelMap, nodeTestedMap, status, filesWithNodes, retry };
+}
+
+// t/1999: a row whose id has no label shows the raw id. Say so once per panel (not per row), with how many of the
+// 4 taxonomy files returned a node list, so an empty or refused load (e.g. signed-out) is visible instead of silent.
+// Nothing is reported while the labels are still loading.
+function useWarnUnlabelledOnce(rows: { id: string; label: string }[], status: LabelStatus, filesWithNodes: number | null) {
+  const warned = useRef(false);
+  useEffect(() => {
+    if (status === 'loading' || warned.current) return;
+    const unlabelled = rows.filter((r) => r.label === r.id).map((r) => r.id);
+    if (unlabelled.length === 0) return;
+    warned.current = true;
+    const files = filesWithNodes === null ? 'the taxonomy files did not finish loading' : `${filesWithNodes} of 4 taxonomy files returned a node list`;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'groundingPanel', level: 'warn',
+      message: `Grounding table: ${unlabelled.length} of ${rows.length} node ids have no label and show as raw ids (${files}). First: ${unlabelled.slice(0, 5).join(', ')}`,
+    });
+  }, [rows, status, filesWithNodes]);
+}
+
+/** t/1999 (Design): one polite announcement of the load (not one per row), plus the failed state's own status line. */
+function LabelLoadStatus({ status, retry }: { status: LabelStatus; retry: () => void }) {
+  const announcement = { loading: 'Loading names', loaded: 'Names loaded', failed: '' }[status];
+  return (
+    <>
+      <span className="grounding-sr-only" role="status">{announcement}</span>
+      {status === 'failed' && (
+        <div className="grounding-names-failed" role="status">
+          Names could not be loaded. Showing ids.{' '}
+          <button type="button" className="grounding-retry-link" onClick={retry}>Try again</button>
+        </div>
+      )}
+    </>
+  );
+}
+
+export function GroundingPanel({ debate }: { debate: DebateSession }) {
+  const [sortCol, setSortCol] = useState<'count' | 'id' | 'label'>('count');
+  const [sortAsc, setSortAsc] = useState(false);
+  const [filter, setFilter] = useState('');
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+
+  const { labelMap, nodeTestedMap, status, filesWithNodes, retry } = useTaxonomyLabels();
 
   const entryIndexMap = useMemo(() => {
     const m = new Map<string, number>();
@@ -294,7 +330,7 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
     return { rows: r, detailMap: details };
   }, [debate.transcript, labelMap, entryIndexMap]);
 
-  useWarnUnlabelledOnce(rows, filesWithNodes);
+  useWarnUnlabelledOnce(rows, status, filesWithNodes);
 
   const testingLevels = useMemo(() => {
     const m = new Map<string, TestingInfo>();
@@ -377,6 +413,7 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
         onChange={e => setFilter(e.target.value)}
         className="grounding-filter"
       />
+      <LabelLoadStatus status={status} retry={retry} />
       <div className="grounding-table-wrap">
         <table className="grounding-table">
           <thead>
@@ -387,7 +424,7 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
               <th className="grounding-th-testing">Testing</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody aria-busy={status === 'loading'}>
             {filtered.map(row => {
               const testing = testingLevels.get(row.id);
               return (
@@ -400,8 +437,8 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
                   <td className="grounding-cell-id">{row.id}</td>
                   {/* t/1999: until the 4 taxonomy files have loaded (several MB each on the hosted page) say so, instead of
                       showing the raw id as if it were the label. */}
-                  <td className="grounding-cell-label" aria-busy={filesWithNodes === null}>
-                    {filesWithNodes === null ? <span className="grounding-label-loading">Loading names…</span> : row.label}
+                  <td className="grounding-cell-label">
+                    {status === 'loading' ? <span className="grounding-label-loading">Loading names…</span> : row.label}
                   </td>
                   <td className="grounding-cell-testing">
                     {testing && (
