@@ -7,7 +7,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { mapSaveError, actionableReason } from './editorLogic';
+import { mapSaveError } from './editorLogic';
+import { actionableReason } from './actionableReason';
 import { offeredGroups } from './useLinkEditor';
 import { DefineTermDialog } from './DefineTermDialog';
 import { GlossaryProvider } from './GlossaryContext';
@@ -30,7 +31,7 @@ const groups = [
 describe('mapSaveError with a desktop ActionableError (t/1885)', () => {
   it('maps the flag-off refusal to a refused outcome with its own reason and no retry wording', () => {
     const f = mapSaveError(ipc(ORG));
-    expect(f).toEqual({ kind: 'refused', message: "Linking to organizations and vocabulary isn't enabled in this build." });
+    expect(f).toEqual({ kind: 'refused', message: "Linking to organizations and vocabulary isn't available in this version of the app." });
     expect(f.message).not.toMatch(/try again/i);
     expect(f.message).not.toMatch(/Location|glossarySave|GLOSSARY_LINK_KINDS/);
   });
@@ -44,9 +45,18 @@ describe('mapSaveError with a desktop ActionableError (t/1885)', () => {
   it('a status still wins over the ActionableError shape', () => {
     expect(mapSaveError(Object.assign(ipc(ORG), { status: 403 })).kind).toBe('forbidden');
   });
-  it('actionableReason is null for a message with no ActionableError or no Error line', () => {
+  it('actionableReason is null when the error is not an ActionableError', () => {
     expect(actionableReason('boom')).toBeNull();
-    expect(actionableReason('ActionableError: no fields here')).toBeNull();
+  });
+  it('a refusal with no reason, or code or stack text, reads the plain fallback with no Try again', () => {
+    const fb = "Couldn't save this term. Your text is still here.";
+    expect(actionableReason('ActionableError: no fields here')).toBe(fb);
+    expect(mapSaveError(ipc('see src/main/glossarySave.ts line 4')).message).toBe(fb);
+    expect(mapSaveError(ipc('Error: nested boom')).message).toBe(fb);
+    expect(mapSaveError(ipc('x')).kind).toBe('refused');
+  });
+  it('a plain-language reason gets a full stop when it lacks one', () => {
+    expect(actionableReason(ipc('the entry is too long').message)).toBe('The entry is too long.');
   });
 });
 
@@ -93,7 +103,10 @@ describe('the dialog (t/1885)', () => {
     open();
     await within(await screen.findByRole('radiogroup', { name: 'Link targets' })).findByText('NIST');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText("Linking to organizations and vocabulary isn't enabled in this build.")).toBeInTheDocument();
+    expect(await screen.findByText("Linking to organizations and vocabulary isn't available in this version of the app.")).toBeInTheDocument();
     expect(screen.queryByText(/Try again/)).toBeNull();
+    expect(screen.getByRole('alert')).toHaveTextContent('Linking to organizations');
+    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    expect(document.activeElement).toBe(screen.getByRole('radio', { name: /NIST/ }));
   });
 });

@@ -15,6 +15,7 @@ import { appearsInLine, blockedNames, formFromEntry, isDirty, originLine, valida
 import { AliasField, ChoiceRadios, DefinitionPanel, PreviewCard } from './EditorPanels';
 import { LinkPicker } from './LinkPicker';
 import { useLinkEditor } from './useLinkEditor';
+import { useFocusLinkOnRefusal } from './useFocusLinkOnRefusal';
 import { AlsoAddPanel, RefusalList } from './AlsoAddPanel';
 import { RejectedWarning } from './RejectedWarning';
 import { useRejectedCheck } from './useRejectedCheck';
@@ -158,6 +159,7 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
   const blocked = blockedNames(form);
   const { draft, run: runDraft, edited, meta } = useTermDraft(bridge, glossary, form.term, turns, setForm);
   const { saving, failure, setFailure, save, hide, revert, refusals } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
+  useFocusLinkOnRefusal(failure, form.choice);
 
   const canEdit = !!glossary && !!bridge;
   /** Save, first checking an entity add against the rejected names (a warning, never a block: a failed check saves anyway, with a WARN). */
