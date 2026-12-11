@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POVER_INFO } from '../../types/debate';
@@ -194,6 +194,23 @@ function CampDescCell({ nodeId }: { nodeId: string }) {
   return <span className="grounding-detail-camp">{desc}</span>;
 }
 
+// t/1999: a row whose id has no label shows the raw id. Say so once per panel (not per row), with how many of the
+// 4 taxonomy files returned a node list, so an empty or refused load (e.g. signed-out) is visible instead of silent.
+// `filesWithNodes` is null until the load settles, so nothing is reported while labels are still loading.
+function useWarnUnlabelledOnce(rows: { id: string; label: string }[], filesWithNodes: number | null) {
+  const warned = useRef(false);
+  useEffect(() => {
+    if (filesWithNodes === null || warned.current) return;
+    const unlabelled = rows.filter((r) => r.label === r.id).map((r) => r.id);
+    if (unlabelled.length === 0) return;
+    warned.current = true;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'groundingPanel', level: 'warn',
+      message: `Grounding table: ${unlabelled.length} of ${rows.length} node ids have no label and show as raw ids (${filesWithNodes} of 4 taxonomy files returned a node list). First: ${unlabelled.slice(0, 5).join(', ')}`,
+    });
+  }, [rows, filesWithNodes]);
+}
+
 export function GroundingPanel({ debate }: { debate: DebateSession }) {
   const [sortCol, setSortCol] = useState<'count' | 'id' | 'label'>('count');
   const [sortAsc, setSortAsc] = useState(false);
@@ -202,6 +219,9 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
 
   const [labelMap, setLabelMap] = useState<Map<string, string>>(new Map());
   const [nodeTestedMap, setNodeTestedMap] = useState<Map<string, DebateTestedTier>>(new Map());
+  // t/1999: how many of the 4 taxonomy files came back with a nodes array. null until the load settles, so a
+  // row is never reported as unlabelled while its labels are still loading.
+  const [filesWithNodes, setFilesWithNodes] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -219,9 +239,11 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
       if (cancelled) return;
       const m = new Map<string, string>();
       const tested = new Map<string, DebateTestedTier>();
+      let withNodes = 0;
       for (const f of files) {
         const nodes = (f as { nodes?: { id: string; label: string; graph_attributes?: { debate_tested?: { tier?: DebateTestedTier } } }[] } | null)?.nodes;
         if (!Array.isArray(nodes)) continue;
+        withNodes++;
         for (const n of nodes) {
           if (n.id && n.label) m.set(n.id, n.label);
           const tier = n.graph_attributes?.debate_tested?.tier;
@@ -230,6 +252,7 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
       }
       setLabelMap(m);
       setNodeTestedMap(tested);
+      setFilesWithNodes(withNodes);
     })();
     return () => { cancelled = true; };
   }, []);
@@ -270,6 +293,8 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
 
     return { rows: r, detailMap: details };
   }, [debate.transcript, labelMap, entryIndexMap]);
+
+  useWarnUnlabelledOnce(rows, filesWithNodes);
 
   const testingLevels = useMemo(() => {
     const m = new Map<string, TestingInfo>();

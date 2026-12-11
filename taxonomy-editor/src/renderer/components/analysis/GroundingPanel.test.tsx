@@ -7,7 +7,8 @@ import type { DebateSession } from '../../types/debate';
 
 let mockAccNode: Record<string, unknown> = { id: 'acc-belief-001', label: 'Growth belief' };
 
-vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
+const recorded: { level: string; message: string }[] = [];
+vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: { level: string; message: string }) => { recorded.push(e); } }) }));
 vi.mock('@bridge', () => ({
   api: {
     loadTaxonomyFile: (name: string) =>
@@ -26,6 +27,7 @@ function debateWith(transcript: unknown[]): DebateSession {
 describe('GroundingPanel (t/1025)', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    recorded.length = 0;
     mockAccNode = { id: 'acc-belief-001', label: 'Growth belief' };
   });
 
@@ -124,6 +126,36 @@ describe('GroundingPanel (t/1025)', () => {
     expect(screen.queryByText(/prioritizes AI safety/)).not.toBeInTheDocument();
     expect(screen.queryByText(/questions assumptions/)).not.toBeInTheDocument();
   });
+
+  describe('ids with no label (t/1999)', () => {
+    const refs = (...ids: string[]) => debateWith([
+      { id: 'e1', speaker: 'system', type: 'statement', taxonomy_refs: ids.map((node_id) => ({ node_id, relevance: '' })), metadata: {} },
+    ]);
+    const unlabelledWarns = () => recorded.filter((e) => e.level === 'warn' && e.message.includes('have no label'));
+
+    it('shows the label for the id that resolves, the raw id for the one that does not, and warns once about the miss', async () => {
+      render(<GroundingPanel debate={refs('acc-belief-001', 'saf-beliefs-012', 'saf-beliefs-013')} />);
+      await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
+      // The unresolved ids stay as raw ids in the table.
+      expect(screen.getAllByText('saf-beliefs-012').length).toBeGreaterThan(0);
+      // One warn for the panel, not one per row, naming the count and the ids.
+      await waitFor(() => expect(unlabelledWarns()).toHaveLength(1));
+      expect(unlabelledWarns()[0].message).toMatch(/2 of 3 node ids/);
+      expect(unlabelledWarns()[0].message).toContain('saf-beliefs-012');
+      expect(unlabelledWarns()[0].message).toMatch(/4 of 4 taxonomy files returned a node list/);
+    });
+
+    it('does not warn when every id resolves', async () => {
+      render(<GroundingPanel debate={refs('acc-belief-001')} />);
+      await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
+      expect(unlabelledWarns()).toHaveLength(0);
+    });
+
+    it('does not warn while the labels are still loading', () => {
+      render(<GroundingPanel debate={refs('saf-beliefs-012')} />);
+      expect(unlabelledWarns()).toHaveLength(0);
+    });
+  });
 });
 
 describe('GroundingPanel — Well-Tested Exclusion box', () => {
@@ -158,4 +190,5 @@ describe('GroundingPanel — Well-Tested Exclusion box', () => {
     await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
     expect(screen.queryByText(/Well-tested nodes still dominate/)).not.toBeInTheDocument();
   });
+
 });
