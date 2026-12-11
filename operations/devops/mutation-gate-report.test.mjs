@@ -178,3 +178,52 @@ test('readRaw: a file that cannot be opened is missing, and a read that returns 
     assert.equal(closes, 4);             // all four files closed
   } finally { rm(w.base); }
 });
+
+// A fake fs that serves named files from memory, honours the offset, position and length of every read, and hands back at most `chunk` bytes per call (Quality p/119, #6766 survivors in readText).
+function memFs(files, { chunk = 3, dir = [] } = {}) {
+  const calls = []; const open = new Map(); let next = 100;
+  return {
+    calls,
+    openSync: (f, flag) => { calls.push(['open', path.basename(f), flag]); const key = path.basename(f); if (!(key in files) && !dir.includes(key)) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); const fd = next++; open.set(fd, key); return fd; },
+    fstatSync: (fd) => { calls.push(['fstat']); const key = open.get(fd); const isDir = dir.includes(key); return { isFile: () => !isDir, size: isDir ? 0 : Buffer.byteLength(files[key]) }; },
+    readSync: (fd, buf, off, len, pos) => { calls.push(['read', off, len, pos]); const src = Buffer.from(files[open.get(fd)]); const n = Math.min(chunk, len, Math.max(0, src.length - pos)); src.copy(buf, off, pos, pos + n); return n; },
+    closeSync: (fd) => { calls.push(['close']); open.delete(fd); },
+  };
+}
+
+test('readRaw reads a 20-byte file whole through 3-byte reads: offset, position and length advance together, and the call order is open, fstat, reads, close', () => {
+  const body = 'abcdefghijklmnopqrst'; // 20 bytes
+  const fsx = memFs({ 'notes.txt': body }, { chunk: 3 });
+  const r = readRaw('/raw', fsx);
+  assert.equal(r.notes, body);
+  const mine = fsx.calls.filter((c) => c[0] !== 'open' || c[1] === 'notes.txt');
+  const seq = []; let inNotes = false; // only the notes.txt descriptor's own calls
+  for (const c of fsx.calls) { if (c[0] === 'open') inNotes = c[1] === 'notes.txt'; if (inNotes) seq.push(c); if (c[0] === 'close') inNotes = false; }
+  assert.ok(mine.length > 0);
+  assert.deepEqual(seq.map((c) => c[0]), ['open', 'fstat', 'read', 'read', 'read', 'read', 'read', 'read', 'read', 'close']); // 20 bytes / 3 = 7 reads
+  assert.deepEqual(seq.filter((c) => c[0] === 'read').map((c) => c.slice(1)), [[0, 20, 0], [3, 17, 3], [6, 14, 6], [9, 11, 9], [12, 8, 12], [15, 5, 15], [18, 2, 18]]);
+  assert.equal(seq[0][2], 'r'); // the open flag is exactly 'r' (r+ would open for writing)
+});
+
+test('readRaw: a directory is never read (isFile false returns null before any readSync), and the descriptor is still closed', () => {
+  const fsx = memFs({}, { dir: ['verify.out'] });
+  const r = readRaw('/raw', fsx);
+  assert.equal(r.out, null);
+  assert.equal(fsx.calls.filter((c) => c[0] === 'read').length, 0);
+  assert.deepEqual(fsx.calls.filter((c) => c[0] !== 'open').map((c) => c[0]), ['fstat', 'close']); // the other three files do not exist: their opens throw, nothing else is called
+});
+
+test('readRaw: a file exactly at the cap is read, one byte over is refused (notes cap, MAX_NOTES_BYTES)', () => {
+  const at = 'n'.repeat(MAX_NOTES_BYTES); const over = 'n'.repeat(MAX_NOTES_BYTES + 1);
+  assert.equal(readRaw('/raw', memFs({ 'notes.txt': at }, { chunk: 1 << 20 })).notes, at);
+  const f = memFs({ 'notes.txt': over }, { chunk: 1 << 20 });
+  assert.equal(readRaw('/raw', f).notes, '');
+  assert.equal(f.calls.filter((c) => c[0] === 'read').length, 0); // refused before any read
+});
+
+test('readRaw opens every file read-only: the flag of every openSync call is exactly r', () => {
+  const fsx = memFs({ 'verify.out': 'x', 'verify.exit': '0', 'meta.json': '{}', 'notes.txt': 'n' });
+  readRaw('/raw', fsx);
+  const flags = fsx.calls.filter((c) => c[0] === 'open').map((c) => c[2]);
+  assert.equal(flags.length, 4); assert.deepEqual([...new Set(flags)], ['r']);
+});
