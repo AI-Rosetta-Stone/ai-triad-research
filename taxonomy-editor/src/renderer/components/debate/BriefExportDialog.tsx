@@ -15,38 +15,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, isElectronMode } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { AI_BACKENDS, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { BRIEF_ARTIFACTS, type BriefPreset, type BriefArtifactName } from '../../../../../lib/brief/types';
 import type { BriefExportJobView, BriefExportRecord, BriefTemplateRecord } from '../../bridge/types';
+import {
+  CURRENT, buildExportBody, errorText, failureMessage, jobFailureMessage, nextPollStep,
+  recordOutcome, resolveTemplateFields,
+} from './briefExportHelpers';
+import { DoneView, FailedView, FormView, ProgressView, type FormValues, type TemplateControls } from './BriefExportDialogParts';
 import './BriefExportDialog.css';
 
-const PRESETS: { value: BriefPreset; label: string; hint: string }[] = [
-  { value: 'policymaker', label: 'Policymaker', hint: 'Tight, decision-oriented brief.' },
-  { value: 'conference', label: 'Conference', hint: 'Balanced talk-style deck.' },
-  { value: 'classroom', label: 'Classroom', hint: 'Teaching deck with framing.' },
-];
-
-/** Human labels for the frozen T6 job states (spec §5). */
-const PHASE_LABEL: Record<string, string> = {
-  queued: 'Queued', extracting: 'Extracting deck spec', narrating: 'Narrating',
-  checking: 'Maker-checker review', rendering: 'Rendering slides', verifying: 'Verifying',
-  done: 'Done', failed: 'Failed',
-};
-
-const ARTIFACT_LABEL: Record<BriefArtifactName, string> = {
-  [BRIEF_ARTIFACTS.deckSpec]: 'Deck spec (JSON)',
-  [BRIEF_ARTIFACTS.narration]: 'Narration (JSON)',
-  [BRIEF_ARTIFACTS.manifest]: 'Audit manifest (JSON)',
-  [BRIEF_ARTIFACTS.pptx]: 'Slides (PPTX)',
-  // brief.html is the "Save as PDF" source (browser print on web, native printToPDF on
-  // Electron); label kept so Record<BriefArtifactName> stays exhaustive after htmlDoc
-  // was added to BRIEF_ARTIFACTS.
-  [BRIEF_ARTIFACTS.htmlDoc]: 'HTML (PDF source)',
-};
-
 const POLL_MS = 1500;
-const CURRENT = '__current__';
 
 type Phase = 'form' | 'running' | 'done' | 'failed';
 
@@ -60,35 +39,13 @@ interface Props {
   onExported?: () => void;
 }
 
-export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose, onExported }: Props) {
-  const { geminiModel } = useTaxonomyStore();
-  const isClosed = debatePhase === 'closed';
-
-  const [preset, setPreset] = useState<BriefPreset>('conference');
-  const [modelChoice, setModelChoice] = useState<string>(CURRENT);
-  const [makerChecker, setMakerChecker] = useState(false);
-  const [checkerModel, setCheckerModel] = useState<string>(geminiModel || '');
-  const [skipNarration, setSkipNarration] = useState(false);
-  const [framingMeta, setFramingMeta] = useState(true);
-  const [pdfSaving, setPdfSaving] = useState(false);
-  const [pdfError, setPdfError] = useState<string | null>(null);
-
-  // Template (t/2853): on web, upload → templateId; on desktop, read bytes inline.
+/** Slide-template state (t/2853): on web, upload → templateId; on desktop, read bytes inline. */
+function useTemplates(isElectron: boolean): TemplateControls {
   const [templateFile, setTemplateFile] = useState<File | null>(null);
   const [storedTemplates, setStoredTemplates] = useState<BriefTemplateRecord[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [templateUploading, setTemplateUploading] = useState(false);
   const [templateError, setTemplateError] = useState<string | null>(null);
-  const isElectron = isElectronMode();
-
-  const [phase, setPhase] = useState<Phase>('form');
-  const [job, setJob] = useState<BriefExportJobView | null>(null);
-  const [record, setRecord] = useState<BriefExportRecord | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const stopPoll = useCallback(() => { if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; } }, []);
-  useEffect(() => stopPoll, [stopPoll]);
 
   // Load stored templates on web (t/2853).
   useEffect(() => {
@@ -96,7 +53,7 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
     api.listBriefTemplates().then(setStoredTemplates).catch(() => { /* telemetry — silent by design */ });
   }, [isElectron]);
 
-  const handleTemplateFileChange = useCallback(async (file: File | null) => {
+  const onFileChange = useCallback(async (file: File | null) => {
     setTemplateFile(file);
     setTemplateError(null);
     if (!file || isElectron) return;
@@ -114,26 +71,84 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
     }
   }, [isElectron]);
 
-  const deleteStoredTemplate = useCallback(async (templateId: string) => {
+  const onDeleteStored = useCallback(async (templateId: string) => {
     await api.deleteBriefTemplate(templateId).catch(() => { /* telemetry — silent by design */ });
     setStoredTemplates(prev => prev.filter(t => t.templateId !== templateId));
     if (selectedTemplateId === templateId) setSelectedTemplateId('');
   }, [selectedTemplateId]);
 
+  const onClear = useCallback(() => { setTemplateFile(null); setSelectedTemplateId(''); setTemplateError(null); }, []);
+  const onSelectStored = useCallback((id: string) => { setSelectedTemplateId(id); setTemplateFile(null); }, []);
+
+  return {
+    templateFile, storedTemplates, selectedTemplateId, templateUploading, templateError,
+    onFileChange: f => void onFileChange(f), onClear, onSelectStored, onDeleteStored: id => void onDeleteStored(id),
+  };
+}
+
+/** The export form's own values (preset, model, review and narration switches). */
+function useFormValues(geminiModel: string): FormValues {
+  const [preset, setPreset] = useState<BriefPreset>('conference');
+  const [modelChoice, setModelChoice] = useState<string>(CURRENT);
+  const [makerChecker, setMakerChecker] = useState(false);
+  const [checkerModel, setCheckerModel] = useState<string>(geminiModel || '');
+  const [skipNarration, setSkipNarration] = useState(false);
+  const [framingMeta, setFramingMeta] = useState(true);
+  return { preset, setPreset, modelChoice, setModelChoice, makerChecker, setMakerChecker, checkerModel, setCheckerModel, skipNarration, setSkipNarration, framingMeta, setFramingMeta };
+}
+
+export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose, onExported }: Props) {
+  const { geminiModel } = useTaxonomyStore();
+  const isClosed = debatePhase === 'closed';
+  const isElectron = isElectronMode();
+  const f = useFormValues(geminiModel);
+  const t = useTemplates(isElectron);
+
+  const [pdfSaving, setPdfSaving] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const [phase, setPhase] = useState<Phase>('form');
+  const [job, setJob] = useState<BriefExportJobView | null>(null);
+  const [record, setRecord] = useState<BriefExportRecord | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const pollRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopPoll = useCallback(() => { if (pollRef.current) { clearTimeout(pollRef.current); pollRef.current = null; } }, []);
+  useEffect(() => stopPoll, [stopPoll]);
+
+  // A durable record is the source of truth once the in-memory job expires: a failed one
+  // surfaces its REAL reason (t/2888/t/2889), anything else finishes the dialog.
+  const settleWithRecord = useCallback((rec: BriefExportRecord | null) => {
+    setRecord(rec);
+    const outcome = recordOutcome(rec);
+    if (outcome.phase === 'failed') { setError(outcome.error); setPhase('failed'); }
+    else { setPhase('done'); onExported?.(); }
+  }, [onExported]);
+
   const finishFromRecord = useCallback(async (exportId: string) => {
     // Terminal: pull the durable record (source of truth once the in-memory job expires).
     try {
       const list = await api.listBriefExports(debateId);
-      const rec = list.find(r => r.exportId === exportId) ?? null;
-      setRecord(rec);
-      if (rec?.status === 'failed') { setError(`Export failed: ${rec.reason ?? rec.errorCode ?? 'unknown gate'}`); setPhase('failed'); }
-      else { setPhase('done'); onExported?.(); }
+      settleWithRecord(list.find(r => r.exportId === exportId) ?? null);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'brief-export-ui', level: 'error', message: 'Failed to load export record', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
       // Job said done but the list read failed — still show done (artifacts are addressable by id).
       setPhase('done'); onExported?.();
     }
-  }, [debateId, onExported]);
+  }, [debateId, onExported, settleWithRecord]);
+
+  // 404 (per-replica registry TTL, T6 §5): the job view is gone — fall back to the
+  // durable exports list rather than treating expiry as an error.
+  const pollFallback = useCallback(async () => {
+    try {
+      const rec = (await api.listBriefExports(debateId))[0];
+      if (rec) { settleWithRecord(rec); return; }
+    } catch { /* telemetry — silent by design */ }
+    // No durable record either: the in-memory job view is gone (per-replica TTL / cross-replica)
+    // AND nothing was persisted. Don't imply expiry — it may still be finishing on another
+    // replica; point at the Exports list rather than asserting a cause we don't know (t/2889).
+    setError('Could not retrieve this export’s status — it may still be finishing on the server. Check the Exports list in a moment.');
+    setPhase('failed');
+  }, [debateId, settleWithRecord]);
 
   const poll = useCallback(async (jobId: string) => {
     let view: BriefExportJobView;
@@ -141,68 +156,30 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
       view = await api.getBriefExportJob(jobId);
     } catch {
       /* telemetry — silent by design */
-      // 404 (per-replica registry TTL, T6 §5): the job view is gone — fall back to the
-      // durable exports list rather than treating expiry as an error.
-      try {
-        const list = await api.listBriefExports(debateId);
-        const rec = list[0];
-        if (rec) {
-          setRecord(rec);
-          // A durable record exists — surface the REAL reason for a failure (t/2888/t/2889),
-          // not a generic "lost track". reason (verify message) ?? errorCode (the gate).
-          if (rec.status === 'failed') { setError(`Export failed: ${rec.reason ?? rec.errorCode ?? 'unknown gate'}`); setPhase('failed'); }
-          else { setPhase('done'); onExported?.(); }
-          return;
-        }
-      } catch { /* telemetry — silent by design */ }
-      // No durable record either: the in-memory job view is gone (per-replica TTL / cross-replica)
-      // AND nothing was persisted. Don't imply expiry — it may still be finishing on another
-      // replica; point at the Exports list rather than asserting a cause we don't know (t/2889).
-      setError('Could not retrieve this export’s status — it may still be finishing on the server. Check the Exports list in a moment.');
-      setPhase('failed');
+      await pollFallback();
       return;
     }
     setJob(view);
-    if (view.status === 'done' && view.exportId) { await finishFromRecord(view.exportId); return; }
-    if (view.status === 'failed') { setError(view.error ?? `Export failed: ${view.errorCode ?? 'unknown gate'}`); setPhase('failed'); return; }
+    const step = nextPollStep(view);
+    if (step === 'finish') { await finishFromRecord(view.exportId!); return; }
+    if (step === 'fail') { setError(jobFailureMessage(view)); setPhase('failed'); return; }
     pollRef.current = setTimeout(() => void poll(jobId), POLL_MS);
-  }, [debateId, finishFromRecord, onExported]);
+  }, [finishFromRecord, pollFallback]);
 
   const submit = useCallback(async () => {
     setError(null); setJob(null); setRecord(null); setPhase('running');
     try {
-      // Build template fields: web uses templateId; desktop passes bytes inline via IPC.
-      let templateId: string | undefined;
-      let templateBytes: Uint8Array | undefined;
-      if (templateFile) {
-        if (isElectron) {
-          templateBytes = new Uint8Array(await templateFile.arrayBuffer());
-        } else {
-          templateId = selectedTemplateId || undefined;
-        }
-      } else if (!isElectron && selectedTemplateId) {
-        templateId = selectedTemplateId;
-      }
-
-      const body = {
-        preset,
-        model: modelChoice === CURRENT ? (geminiModel || undefined) : modelChoice,
-        modelSource: (modelChoice === CURRENT ? 'global' : 'explicit') as 'global' | 'explicit',
-        ...(makerChecker && checkerModel ? { checkerModel } : {}),
-        ...(preset === 'classroom' && !framingMeta ? { framingMeta: false } : {}),
-        options: { skipNarration },
-        ...(templateId ? { templateId } : {}),
-        // Desktop only: bytes survive IPC structured-clone; never included in web JSON body.
-        ...(templateBytes ? { template: templateBytes } : {}),
-      };
+      // Web uses templateId; desktop passes bytes inline via IPC.
+      const fields = await resolveTemplateFields(t.templateFile, isElectron, t.selectedTemplateId);
+      const body = buildExportBody({ ...f, geminiModel }, fields);
       const { jobId } = await api.createBriefExport(debateId, body as Parameters<typeof api.createBriefExport>[1]);
       pollRef.current = setTimeout(() => void poll(jobId), POLL_MS);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'brief-export-ui', level: 'error', message: 'Failed to start brief export', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
       setPhase('failed');
     }
-  }, [preset, modelChoice, geminiModel, makerChecker, checkerModel, skipNarration, framingMeta, debateId, poll, templateFile, selectedTemplateId, isElectron]);
+  }, [f, geminiModel, debateId, poll, t.templateFile, t.selectedTemplateId, isElectron]);
 
   const savePdf = useCallback(async () => {
     if (!record) return;
@@ -214,7 +191,7 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
       await api.printBriefToPdf(html);
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'brief-export-ui', level: 'error', message: 'PDF save failed', error: { name: (err as Error).name ?? 'Error', message: String(err) } });
-      setPdfError(err instanceof Error ? err.message : String(err));
+      setPdfError(errorText(err));
     } finally {
       setPdfSaving(false);
     }
@@ -234,16 +211,6 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
     }
   }, [record]);
 
-  const modelOptions = (
-    <>
-      {AI_BACKENDS.map(b => (
-        <optgroup key={b.value} label={b.label}>
-          {(MODELS_BY_BACKEND[b.value] ?? []).map(m => <option key={m.value} value={m.value} title={m.title}>{m.label}</option>)}
-        </optgroup>
-      ))}
-    </>
-  );
-
   return (
     <div className="bx-overlay" role="dialog" aria-modal="true" aria-label="Export debate brief" onClick={onClose}>
       <div className="bx-dialog" onClick={e => e.stopPropagation()}>
@@ -260,166 +227,13 @@ export function BriefExportDialog({ debateId, debateTitle, debatePhase, onClose,
         )}
 
         {phase === 'form' && (
-          <div className="bx-form">
-            <fieldset className="bx-fieldset">
-              <legend>Preset</legend>
-              {PRESETS.map(p => (
-                <label key={p.value} className="bx-radio">
-                  <input type="radio" name="bx-preset" value={p.value} checked={preset === p.value} onChange={() => setPreset(p.value)} disabled={!isClosed} />
-                  <span className="bx-radio-label">{p.label}</span>
-                  <span className="bx-hint">{p.hint}</span>
-                </label>
-              ))}
-            </fieldset>
-
-            <div className="bx-field">
-              <label htmlFor="bx-model">Model</label>
-              <select id="bx-model" value={modelChoice} onChange={e => setModelChoice(e.target.value)} disabled={!isClosed}>
-                <option value={CURRENT}>Use current model ({geminiModel || 'default'})</option>
-                {modelOptions}
-              </select>
-            </div>
-
-            <label className="bx-check">
-              <input type="checkbox" checked={makerChecker} onChange={e => setMakerChecker(e.target.checked)} disabled={!isClosed || skipNarration} />
-              Enable maker-checker review
-            </label>
-            {makerChecker && !skipNarration && (
-              <div className="bx-field bx-indent">
-                <label htmlFor="bx-checker">Checker model</label>
-                <select id="bx-checker" value={checkerModel} onChange={e => setCheckerModel(e.target.value)} disabled={!isClosed}>
-                  {modelOptions}
-                </select>
-              </div>
-            )}
-
-            <label className="bx-check">
-              <input type="checkbox" checked={skipNarration} onChange={e => setSkipNarration(e.target.checked)} disabled={!isClosed} />
-              Skip narration (deterministic, no model calls)
-            </label>
-
-            {preset === 'classroom' && (
-              <label className="bx-check">
-                <input type="checkbox" checked={framingMeta} onChange={e => setFramingMeta(e.target.checked)} disabled={!isClosed} />
-                Include framing &amp; meta slide
-              </label>
-            )}
-
-            <fieldset className="bx-fieldset">
-              <legend>Slide template (.potx)</legend>
-              <div className="bx-field">
-                <label htmlFor="bx-template-file" className="bx-template-label">
-                  {templateFile ? templateFile.name : 'No file chosen'}
-                  {templateUploading && <span className="bx-hint"> Uploading…</span>}
-                </label>
-                <input
-                  id="bx-template-file"
-                  type="file"
-                  accept=".potx"
-                  className="bx-file-input"
-                  disabled={!isClosed || templateUploading}
-                  onChange={e => void handleTemplateFileChange(e.target.files?.[0] ?? null)}
-                />
-                <button
-                  type="button"
-                  className="bx-btn-ghost bx-btn-sm"
-                  disabled={!templateFile || templateUploading}
-                  onClick={() => { setTemplateFile(null); setSelectedTemplateId(''); setTemplateError(null); }}
-                >
-                  Clear
-                </button>
-              </div>
-              {templateError && <div className="bx-error bx-template-error" role="alert">{templateError}</div>}
-              {!isElectron && storedTemplates.length > 0 && (
-                <div className="bx-field bx-stored-templates">
-                  <label htmlFor="bx-template-select">Or select a stored template</label>
-                  <select
-                    id="bx-template-select"
-                    value={selectedTemplateId}
-                    onChange={e => { setSelectedTemplateId(e.target.value); setTemplateFile(null); }}
-                    disabled={!isClosed}
-                  >
-                    <option value="">— None —</option>
-                    {storedTemplates.map(t => (
-                      <option key={t.templateId} value={t.templateId}>{t.name}</option>
-                    ))}
-                  </select>
-                  {selectedTemplateId && (
-                    <button type="button" className="bx-btn-ghost bx-btn-sm" onClick={() => void deleteStoredTemplate(selectedTemplateId)}>
-                      Delete
-                    </button>
-                  )}
-                </div>
-              )}
-            </fieldset>
-
-            <p className="bx-formats">Produces: <strong>PPTX</strong> + deck spec, narration &amp; audit manifest (JSON). PDF available after export.</p>
-
-            {error && <div className="bx-error" role="alert">{error}</div>}
-            <div className="bx-actions">
-              <button className="bx-btn-ghost" onClick={onClose}>Cancel</button>
-              <button className="bx-btn-primary" onClick={() => void submit()} disabled={!isClosed}>Export</button>
-            </div>
-          </div>
+          <FormView f={f} t={t} geminiModel={geminiModel} isClosed={isClosed} isElectron={isElectron} error={error} onClose={onClose} onSubmit={() => void submit()} />
         )}
-
-        {phase === 'running' && (
-          <div className="bx-progress" aria-live="polite">
-            <div className="bx-phase">{PHASE_LABEL[job?.status ?? 'queued'] ?? 'Working…'}</div>
-            <div className="bx-bar">
-              {/* eslint-disable-next-line local/no-inline-style -- dynamic: progress width % */}
-              <div className="bx-bar-fill" style={{ width: `${job?.progressPct ?? 5}%` }} />
-            </div>
-            {(job?.warnings.length ?? 0) > 0 && (
-              <ul className="bx-warnings">{job!.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-            )}
-          </div>
-        )}
-
+        {phase === 'running' && <ProgressView job={job} />}
         {phase === 'done' && (
-          <div className="bx-done">
-            <div className="bx-done-head">✓ Export complete</div>
-            {record && (
-              <>
-                {record.warnings.length > 0 && (
-                  <ul className="bx-warnings">{record.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
-                )}
-                <ul className="bx-artifacts">
-                  {record.artifacts.map(name => (
-                    <li key={name}>
-                      <span className="bx-artifact-name">{ARTIFACT_LABEL[name] ?? name}</span>
-                      <button className="bx-btn-ghost bx-dl" onClick={() => void download(name)}>Download</button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="bx-meta">
-                  Trace coverage {record.traceCoveragePct}%
-                  {record.narratorModel ? ` · model ${record.narratorModel}` : ''}
-                </div>
-                {record.artifacts.includes(BRIEF_ARTIFACTS.htmlDoc) && (
-                  <div className="bx-pdf-row">
-                    <button className="bx-btn-ghost" onClick={() => void savePdf()} disabled={pdfSaving}>
-                      {pdfSaving ? 'Saving PDF…' : 'Save as PDF…'}
-                    </button>
-                    {pdfError && <span className="bx-pdf-error" role="alert">{pdfError}</span>}
-                  </div>
-                )}
-              </>
-            )}
-            <div className="bx-actions"><button className="bx-btn-primary" onClick={onClose}>Done</button></div>
-          </div>
+          <DoneView record={record} pdfSaving={pdfSaving} pdfError={pdfError} onDownload={n => void download(n)} onSavePdf={() => void savePdf()} onClose={onClose} />
         )}
-
-        {phase === 'failed' && (
-          <div className="bx-failed" role="alert">
-            <div className="bx-failed-head">Export failed{job?.errorCode ? ` — ${job.errorCode}` : ''}</div>
-            <pre className="bx-failed-msg">{error ?? job?.error ?? 'Unknown failure.'}</pre>
-            <div className="bx-actions">
-              <button className="bx-btn-ghost" onClick={onClose}>Close</button>
-              <button className="bx-btn-primary" onClick={() => setPhase('form')}>Back</button>
-            </div>
-          </div>
-        )}
+        {phase === 'failed' && <FailedView job={job} error={error} onClose={onClose} onBack={() => setPhase('form')} />}
       </div>
     </div>
   );
