@@ -337,6 +337,26 @@ function PolicyActionHeader({ policyId, reg, edgeCount, expanded, onToggleExpand
   );
 }
 
+function PolicyFramingField({ framing, index, editable, onUpdateFraming }: {
+  framing: string;
+  index: number;
+  editable: boolean;
+  onUpdateFraming?: (index: number, framing: string) => void;
+}) {
+  if (editable && onUpdateFraming) {
+    return (
+      <textarea
+        className="ga-policy-action-framing-input"
+        value={framing}
+        onChange={(e) => onUpdateFraming(index, e.target.value)}
+        placeholder="POV-specific framing..."
+        rows={2}
+      />
+    );
+  }
+  return <div className="ga-policy-action-framing">{framing}</div>;
+}
+
 function PolicyActionItem({ pa, index, reg, edges, readOnly, expanded, onToggleExpand, onUpdateFraming, onRemove }: {
   pa: { policy_id?: string; action: string; framing: string };
   index: number;
@@ -355,17 +375,7 @@ function PolicyActionItem({ pa, index, reg, edges, readOnly, expanded, onToggleE
         <PolicyActionHeader policyId={pa.policy_id} reg={reg} edgeCount={edgeCount} expanded={expanded} onToggleExpand={onToggleExpand} />
       )}
       <div className="ga-policy-action-text">{pa.action}</div>
-      {!readOnly && onUpdateFraming ? (
-        <textarea
-          className="ga-policy-action-framing-input"
-          value={pa.framing}
-          onChange={(e) => onUpdateFraming(index, e.target.value)}
-          placeholder="POV-specific framing..."
-          rows={2}
-        />
-      ) : (
-        <div className="ga-policy-action-framing">{pa.framing}</div>
-      )}
+      <PolicyFramingField framing={pa.framing} index={index} editable={!readOnly && !!onUpdateFraming} onUpdateFraming={onUpdateFraming} />
       {!readOnly && onRemove && (
         <button className="ga-policy-action-remove" onClick={() => onRemove(index)} title="Remove policy">&times;</button>
       )}
@@ -548,6 +558,290 @@ function PolicyPicker({ policyRegistry, filteredPolicies, policySearchQuery, onS
   );
 }
 
+// ── Main-component helpers (t/1878: extracted from GraphAttributesPanel to hold each function at CC <= 10) ──
+
+type PolicyAction = NonNullable<GraphAttributes['policy_actions']>[number];
+
+/** Registry entries matching the typeahead query (id or action text), minus actions already on the node; max 20. */
+function filterPolicyRegistry(
+  policyRegistry: PolicyRegistryEntry[] | null | undefined,
+  query: string,
+  currentActions: GraphAttributes['policy_actions'],
+): PolicyRegistryEntry[] {
+  if (!policyRegistry || !query.trim()) return [];
+  const q = query.toLowerCase();
+  const currentIds = new Set((currentActions || []).map(pa => pa.policy_id).filter(Boolean));
+  return policyRegistry
+    .filter(p => !currentIds.has(p.id) && (p.id.toLowerCase().includes(q) || p.action.toLowerCase().includes(q)))
+    .slice(0, 20);
+}
+
+/** policy id → the edges touching it (either direction), with the other end's action text when it is in the registry. */
+function buildPolicyEdgeMap(
+  edgesFile: { edges: { source: string; target: string; type: string }[] } | null | undefined,
+  policyRegistry: PolicyRegistryEntry[] | null | undefined,
+): Map<string, PolicyEdge[]> {
+  const map = new Map<string, PolicyEdge[]>();
+  if (!edgesFile) return map;
+  const addEdge = (polId: string, otherId: string, type: string) => {
+    const list = map.get(polId) || [];
+    const reg = policyRegistry?.find(p => p.id === otherId);
+    list.push({ type, target: otherId, targetAction: reg?.action || otherId });
+    map.set(polId, list);
+  };
+  for (const edge of edgesFile.edges) {
+    if (edge.source.startsWith('pol-')) addEdge(edge.source, edge.target, edge.type);
+    if (edge.target.startsWith('pol-')) addEdge(edge.target, edge.source, edge.type);
+  }
+  return map;
+}
+
+type ContextMenuState = { x: number; y: number; field: string; value: string } | null;
+
+/** While a context menu is open, Escape or any click dismisses it. */
+function useContextMenuDismiss(contextMenu: ContextMenuState, setContextMenu: (m: ContextMenuState) => void): void {
+  useEffect(() => {
+    if (!contextMenu) return;
+    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setContextMenu(null); };
+    const handleClick = () => setContextMenu(null);
+    document.addEventListener('keydown', handleKey);
+    document.addEventListener('click', handleClick);
+    return () => {
+      document.removeEventListener('keydown', handleKey);
+      document.removeEventListener('click', handleClick);
+    };
+  }, [contextMenu, setContextMenu]);
+}
+
+const EMPTY_CELL = <div className="ga-empty">&mdash;</div>;
+
+type BadgeClick = ((field: string, value: string) => void) | undefined;
+type BadgeContextMenu = ((e: React.MouseEvent, field: string, value: string) => void) | undefined;
+
+function RhetoricalStrategyCell({ value, onBadgeClick, contextMenuHandler }: { value?: string; onBadgeClick: BadgeClick; contextMenuHandler: BadgeContextMenu }) {
+  return (
+    <div className="ga-cell">
+      <div className="ga-label">{LABEL_MAP.rhetorical_strategy}</div>
+      {value ? (
+        <div className="ga-value">
+          {value.split(',').map((s) => (
+            <Badge
+              key={s.trim()}
+              field="rhetorical_strategy"
+              value={s.trim()}
+              onClick={onBadgeClick}
+              onContextMenu={contextMenuHandler}
+            />
+          ))}
+        </div>
+      ) : EMPTY_CELL}
+    </div>
+  );
+}
+
+function AudienceCell({ value, onBadgeClick }: { value?: string; onBadgeClick: BadgeClick }) {
+  return (
+    <div className="ga-cell">
+      <div className="ga-label">{LABEL_MAP.audience}</div>
+      {value ? (
+        <div className="ga-value">
+          {value.split(',').map(s => s.trim()).sort((a, b) => a.localeCompare(b)).map((s) => (
+            <Badge key={s} field="audience" value={s} onClick={onBadgeClick} />
+          ))}
+        </div>
+      ) : EMPTY_CELL}
+    </div>
+  );
+}
+
+function EmotionalRegisterCell({ value, onBadgeClick, contextMenuHandler }: { value?: string; onBadgeClick: BadgeClick; contextMenuHandler: BadgeContextMenu }) {
+  return (
+    <div className="ga-cell">
+      <div className="ga-label">{LABEL_MAP.emotional_register}</div>
+      {value ? (
+        <div className="ga-value">
+          <Badge field="emotional_register" value={value} onClick={onBadgeClick} onContextMenu={contextMenuHandler} />
+        </div>
+      ) : EMPTY_CELL}
+    </div>
+  );
+}
+
+function PolicySummaryCell({ actions }: { actions?: PolicyAction[] }) {
+  const count = actions?.length ?? 0;
+  return (
+    <div className="ga-cell">
+      <div className="ga-label">Policy Actions</div>
+      {count > 0 ? (
+        <div className="ga-policy-actions-compact">
+          {count} action{count !== 1 ? 's' : ''}
+        </div>
+      ) : EMPTY_CELL}
+    </div>
+  );
+}
+
+/** Weighted BDI cell for the node's category: Confidence (Beliefs) / Priority (Desires) / Operationality (Intentions). */
+function WeightedBdiCell({ nodeCategory, confidence, priority, operationality, doctrinallyAnchored, evidentialConfidence, confidenceHistory, priorityHistory, operationalityHistory, readOnly, onUpdateWeightedBdi }: Pick<GraphAttributesPanelProps,
+  'nodeCategory' | 'confidence' | 'priority' | 'operationality' | 'doctrinallyAnchored' | 'evidentialConfidence' | 'confidenceHistory' | 'priorityHistory' | 'operationalityHistory' | 'readOnly' | 'onUpdateWeightedBdi'>) {
+  if (nodeCategory === 'Beliefs') {
+    return (
+      <ConfidenceCell
+        value={confidence ?? 0.5}
+        readOnly={readOnly}
+        doctrinallyAnchored={doctrinallyAnchored}
+        evidentialConfidence={evidentialConfidence}
+        history={confidenceHistory}
+        onUpdate={onUpdateWeightedBdi}
+      />
+    );
+  }
+  if (nodeCategory === 'Desires') {
+    return (
+      <RankedSelectCell
+        label="Priority"
+        value={priority ?? 3}
+        options={PRIORITY_OPTIONS}
+        badge={{ show: priority === 5, text: 'Doctrinally Pinned', color: '#ef4444', bg: 'rgba(239,68,68,0.12)', title: 'Priority 5 = Core doctrinal boundary — non-negotiable commitment for this POV' }}
+        history={priorityHistory}
+        readOnly={readOnly}
+        onUpdate={onUpdateWeightedBdi ? (val) => onUpdateWeightedBdi({ priority: val }) : undefined}
+      />
+    );
+  }
+  if (nodeCategory === 'Intentions') {
+    return (
+      <RankedSelectCell
+        label="Operationality"
+        value={operationality ?? 3}
+        options={OPERATIONALITY_OPTIONS}
+        history={operationalityHistory}
+        readOnly={readOnly}
+        onUpdate={onUpdateWeightedBdi ? (val) => onUpdateWeightedBdi({ operationality: val }) : undefined}
+      />
+    );
+  }
+  return null;
+}
+
+/** Full-width list of the node's policy actions (renders nothing when there are none). */
+function PolicyActionsList({ actions, policyRegistry, policyEdges, readOnly, expandedPolicyId, onSetExpanded, onUpdateFraming, onRemove }: {
+  actions?: PolicyAction[];
+  policyRegistry?: PolicyRegistryEntry[] | null;
+  policyEdges: Map<string, PolicyEdge[]>;
+  readOnly?: boolean;
+  expandedPolicyId: string | null;
+  onSetExpanded: (id: string | null) => void;
+  onUpdateFraming?: (index: number, framing: string) => void;
+  onRemove?: (index: number) => void;
+}) {
+  if (!actions || actions.length === 0) return null;
+  return (
+    <div className="ga-cell ga-cell-full">
+      <div className="ga-label">Policy Actions</div>
+      <ul className="ga-policy-actions-list">
+        {actions.map((pa, i) => (
+          <PolicyActionItem
+            key={i}
+            pa={pa}
+            index={i}
+            reg={policyRegistry?.find(p => p.id === pa.policy_id)}
+            edges={pa.policy_id ? policyEdges.get(pa.policy_id) : undefined}
+            readOnly={readOnly}
+            expanded={expandedPolicyId === pa.policy_id}
+            onToggleExpand={() => onSetExpanded(expandedPolicyId === pa.policy_id ? null : pa.policy_id!)}
+            onUpdateFraming={onUpdateFraming}
+            onRemove={onRemove}
+          />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PossibleFallaciesSection({ fallacies }: { fallacies?: PossibleFallacy[] }) {
+  if (!fallacies || fallacies.length === 0) return null;
+  return (
+    <div className="ga-cell ga-cell-full">
+      <div className="ga-label">Possible Fallacies</div>
+      <ul className="ga-fallacy-list">
+        {fallacies.map((f: PossibleFallacy, i: number) => (
+          <FallacyItem key={i} f={f} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** "+ Add Policy Action" button / typeahead picker; only for an editable panel with a loaded registry. */
+function PolicyPickerSection({ canEdit, policyRegistry, showPicker, filteredPolicies, policySearchQuery, onOpen, onSearch, onAdd, onClose }: {
+  canEdit: boolean;
+  policyRegistry?: PolicyRegistryEntry[] | null;
+  showPicker: boolean;
+  filteredPolicies: PolicyRegistryEntry[];
+  policySearchQuery: string;
+  onOpen: () => void;
+  onSearch: (q: string) => void;
+  onAdd: (pol: PolicyRegistryEntry) => void;
+  onClose: () => void;
+}) {
+  if (!canEdit || !policyRegistry) return null;
+  return (
+    <div className="ga-cell ga-cell-full">
+      {!showPicker ? (
+        <button className="btn btn-sm" onClick={onOpen}>
+          + Add Policy Action
+        </button>
+      ) : (
+        <PolicyPicker
+          policyRegistry={policyRegistry}
+          filteredPolicies={filteredPolicies}
+          policySearchQuery={policySearchQuery}
+          onSearch={onSearch}
+          onAdd={onAdd}
+          onClose={onClose}
+        />
+      )}
+    </div>
+  );
+}
+
+function AttributeContextMenu({ menu, onShowAttributeInfo, onBadgeClick, onClose }: {
+  menu: NonNullable<ContextMenuState>;
+  onShowAttributeInfo?: (field: string, value: string) => void;
+  onBadgeClick?: (field: string, value: string) => void;
+  onClose: () => void;
+}) {
+  return (
+    <div
+      className="context-menu"
+      // eslint-disable-next-line local/no-inline-style -- position tracks the click point that opened the menu
+      style={{ left: menu.x, top: menu.y }}
+    >
+      <button
+        className="context-menu-item"
+        onClick={() => {
+          onShowAttributeInfo?.(menu.field, menu.value);
+          onClose();
+        }}
+      >
+        About {formatValue(menu.value)}
+      </button>
+      {onBadgeClick && (
+        <button
+          className="context-menu-item"
+          onClick={() => {
+            onBadgeClick(menu.field, menu.value);
+            onClose();
+          }}
+        >
+          Find nodes with this {formatValue(menu.field)}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────
 
 export function GraphAttributesPanel({ attrs, nodeId, onBadgeClick, onShowAttributeInfo, onUpdatePolicyActions, onUpdateAssumptions, readOnly, defaultOpen, nodeCategory, confidence, priority, operationality, doctrinallyAnchored, evidentialConfidence, confidenceHistory, priorityHistory, operationalityHistory, onUpdateWeightedBdi }: GraphAttributesPanelProps) {
@@ -567,14 +861,10 @@ export function GraphAttributesPanel({ attrs, nodeId, onBadgeClick, onShowAttrib
   const [editingAssumptions, setEditingAssumptions] = useState(false);
 
   // Filter registry for typeahead
-  const filteredPolicies = useMemo(() => {
-    if (!policyRegistry || !policySearchQuery.trim()) return [];
-    const q = policySearchQuery.toLowerCase();
-    const currentIds = new Set((attrs.policy_actions || []).map(pa => pa.policy_id).filter(Boolean));
-    return policyRegistry
-      .filter(p => !currentIds.has(p.id) && (p.id.toLowerCase().includes(q) || p.action.toLowerCase().includes(q)))
-      .slice(0, 20);
-  }, [policyRegistry, policySearchQuery, attrs.policy_actions]);
+  const filteredPolicies = useMemo(
+    () => filterPolicyRegistry(policyRegistry, policySearchQuery, attrs.policy_actions),
+    [policyRegistry, policySearchQuery, attrs.policy_actions],
+  );
 
   const handleAddPolicy = (pol: PolicyRegistryEntry) => {
     if (!onUpdatePolicyActions) return;
@@ -598,36 +888,11 @@ export function GraphAttributesPanel({ attrs, nodeId, onBadgeClick, onShowAttrib
   };
 
   // Build policy edge lookup
-  const policyEdges = useMemo(() => {
-    if (!edgesFile) return new Map<string, { type: string; target: string; targetAction: string }[]>();
-    const map = new Map<string, { type: string; target: string; targetAction: string }[]>();
-    for (const edge of edgesFile.edges) {
-      if (!edge.source.startsWith('pol-') && !edge.target.startsWith('pol-')) continue;
-      const addEdge = (polId: string, otherId: string, type: string) => {
-        const list = map.get(polId) || [];
-        const reg = policyRegistry?.find(p => p.id === otherId);
-        list.push({ type, target: otherId, targetAction: reg?.action || otherId });
-        map.set(polId, list);
-      };
-      if (edge.source.startsWith('pol-')) addEdge(edge.source, edge.target, edge.type);
-      if (edge.target.startsWith('pol-')) addEdge(edge.target, edge.source, edge.type);
-    }
-    return map;
-  }, [edgesFile, policyRegistry]);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; field: string; value: string } | null>(null);
+  const policyEdges = useMemo(() => buildPolicyEdgeMap(edgesFile, policyRegistry), [edgesFile, policyRegistry]);
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>(null);
 
   // Close context menu on Escape or outside click
-  useEffect(() => {
-    if (!contextMenu) return;
-    const handleKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setContextMenu(null); };
-    const handleClick = () => setContextMenu(null);
-    document.addEventListener('keydown', handleKey);
-    document.addEventListener('click', handleClick);
-    return () => {
-      document.removeEventListener('keydown', handleKey);
-      document.removeEventListener('click', handleClick);
-    };
-  }, [contextMenu]);
+  useContextMenuDismiss(contextMenu, setContextMenu);
 
   const handleBadgeContextMenu = (e: React.MouseEvent, field: string, value: string) => {
     if (INFO_FIELDS.has(field)) {
@@ -662,169 +927,61 @@ export function GraphAttributesPanel({ attrs, nodeId, onBadgeClick, onShowAttrib
 
           <EpistemicTypeCell attrs={attrs} onBadgeClick={onBadgeClick} contextMenuHandler={contextMenuHandler} />
 
-          <div className="ga-cell">
-            <div className="ga-label">{LABEL_MAP.rhetorical_strategy}</div>
-            {attrs.rhetorical_strategy ? (
-              <div className="ga-value">
-                {attrs.rhetorical_strategy.split(',').map((s) => (
-                  <Badge
-                    key={s.trim()}
-                    field="rhetorical_strategy"
-                    value={s.trim()}
-                    onClick={onBadgeClick}
-                    onContextMenu={contextMenuHandler}
-                  />
-                ))}
-              </div>
-            ) : <div className="ga-empty">&mdash;</div>}
-          </div>
+          <RhetoricalStrategyCell value={attrs.rhetorical_strategy} onBadgeClick={onBadgeClick} contextMenuHandler={contextMenuHandler} />
 
           {/* Weighted BDI: Confidence (Beliefs) / Priority (Desires) / Operationality (Intentions) */}
-          {nodeCategory === 'Beliefs' && (
-            <ConfidenceCell
-              value={confidence ?? 0.5}
-              readOnly={readOnly}
-              doctrinallyAnchored={doctrinallyAnchored}
-              evidentialConfidence={evidentialConfidence}
-              history={confidenceHistory}
-              onUpdate={onUpdateWeightedBdi}
-            />
-          )}
-          {nodeCategory === 'Desires' && (
-            <RankedSelectCell
-              label="Priority"
-              value={priority ?? 3}
-              options={PRIORITY_OPTIONS}
-              badge={{ show: priority === 5, text: 'Doctrinally Pinned', color: '#ef4444', bg: 'rgba(239,68,68,0.12)', title: 'Priority 5 = Core doctrinal boundary — non-negotiable commitment for this POV' }}
-              history={priorityHistory}
-              readOnly={readOnly}
-              onUpdate={onUpdateWeightedBdi ? (val) => onUpdateWeightedBdi({ priority: val }) : undefined}
-            />
-          )}
-          {nodeCategory === 'Intentions' && (
-            <RankedSelectCell
-              label="Operationality"
-              value={operationality ?? 3}
-              options={OPERATIONALITY_OPTIONS}
-              history={operationalityHistory}
-              readOnly={readOnly}
-              onUpdate={onUpdateWeightedBdi ? (val) => onUpdateWeightedBdi({ operationality: val }) : undefined}
-            />
-          )}
+          <WeightedBdiCell
+            nodeCategory={nodeCategory}
+            confidence={confidence}
+            priority={priority}
+            operationality={operationality}
+            doctrinallyAnchored={doctrinallyAnchored}
+            evidentialConfidence={evidentialConfidence}
+            confidenceHistory={confidenceHistory}
+            priorityHistory={priorityHistory}
+            operationalityHistory={operationalityHistory}
+            readOnly={readOnly}
+            onUpdateWeightedBdi={onUpdateWeightedBdi}
+          />
 
           {/* Row 2: Audience | Emotional Register | Policy Actionability */}
-          <div className="ga-cell">
-            <div className="ga-label">{LABEL_MAP.audience}</div>
-            {attrs.audience ? (
-              <div className="ga-value">
-                {attrs.audience.split(',').map(s => s.trim()).sort((a, b) => a.localeCompare(b)).map((s) => (
-                  <Badge key={s} field="audience" value={s} onClick={onBadgeClick} />
-                ))}
-              </div>
-            ) : <div className="ga-empty">&mdash;</div>}
-          </div>
+          <AudienceCell value={attrs.audience} onBadgeClick={onBadgeClick} />
 
-          <div className="ga-cell">
-            <div className="ga-label">{LABEL_MAP.emotional_register}</div>
-            {attrs.emotional_register ? (
-              <div className="ga-value">
-                <Badge field="emotional_register" value={attrs.emotional_register} onClick={onBadgeClick} onContextMenu={contextMenuHandler} />
-              </div>
-            ) : <div className="ga-empty">&mdash;</div>}
-          </div>
+          <EmotionalRegisterCell value={attrs.emotional_register} onBadgeClick={onBadgeClick} contextMenuHandler={contextMenuHandler} />
 
-          <div className="ga-cell">
-            <div className="ga-label">Policy Actions</div>
-            {attrs.policy_actions && attrs.policy_actions.length > 0 ? (
-              <div className="ga-policy-actions-compact">
-                {attrs.policy_actions.length} action{attrs.policy_actions.length !== 1 ? 's' : ''}
-              </div>
-            ) : <div className="ga-empty">&mdash;</div>}
-          </div>
+          <PolicySummaryCell actions={attrs.policy_actions} />
 
           {/* Policy Actions — full width */}
-          {attrs.policy_actions && attrs.policy_actions.length > 0 && (
-            <div className="ga-cell ga-cell-full">
-              <div className="ga-label">Policy Actions</div>
-              <ul className="ga-policy-actions-list">
-                {attrs.policy_actions.map((pa, i) => (
-                  <PolicyActionItem
-                    key={i}
-                    pa={pa}
-                    index={i}
-                    reg={policyRegistry?.find(p => p.id === pa.policy_id)}
-                    edges={pa.policy_id ? policyEdges.get(pa.policy_id) : undefined}
-                    readOnly={readOnly}
-                    expanded={expandedPolicyId === pa.policy_id}
-                    onToggleExpand={() => setExpandedPolicyId(expandedPolicyId === pa.policy_id ? null : pa.policy_id!)}
-                    onUpdateFraming={onUpdatePolicyActions ? handleUpdateFraming : undefined}
-                    onRemove={onUpdatePolicyActions ? handleRemovePolicy : undefined}
-                  />
-                ))}
-              </ul>
-            </div>
-          )}
+          <PolicyActionsList
+            actions={attrs.policy_actions}
+            policyRegistry={policyRegistry}
+            policyEdges={policyEdges}
+            readOnly={readOnly}
+            expandedPolicyId={expandedPolicyId}
+            onSetExpanded={setExpandedPolicyId}
+            onUpdateFraming={onUpdatePolicyActions ? handleUpdateFraming : undefined}
+            onRemove={onUpdatePolicyActions ? handleRemovePolicy : undefined}
+          />
 
           {/* Policy Action Picker */}
-          {!readOnly && onUpdatePolicyActions && policyRegistry && (
-            <div className="ga-cell ga-cell-full">
-              {!showPolicyPicker ? (
-                <button className="btn btn-sm" onClick={() => setShowPolicyPicker(true)}>
-                  + Add Policy Action
-                </button>
-              ) : (
-                <PolicyPicker
-                  policyRegistry={policyRegistry}
-                  filteredPolicies={filteredPolicies}
-                  policySearchQuery={policySearchQuery}
-                  onSearch={setPolicySearchQuery}
-                  onAdd={handleAddPolicy}
-                  onClose={() => { setShowPolicyPicker(false); setPolicySearchQuery(''); }}
-                />
-              )}
-            </div>
-          )}
+          <PolicyPickerSection
+            canEdit={!readOnly && !!onUpdatePolicyActions}
+            policyRegistry={policyRegistry}
+            showPicker={showPolicyPicker}
+            filteredPolicies={filteredPolicies}
+            policySearchQuery={policySearchQuery}
+            onOpen={() => setShowPolicyPicker(true)}
+            onSearch={setPolicySearchQuery}
+            onAdd={handleAddPolicy}
+            onClose={() => { setShowPolicyPicker(false); setPolicySearchQuery(''); }}
+          />
 
           {/* Possible Fallacies — full width */}
-          {attrs.possible_fallacies && attrs.possible_fallacies.length > 0 && (
-            <div className="ga-cell ga-cell-full">
-              <div className="ga-label">Possible Fallacies</div>
-              <ul className="ga-fallacy-list">
-                {attrs.possible_fallacies.map((f: PossibleFallacy, i: number) => (
-                  <FallacyItem key={i} f={f} />
-                ))}
-              </ul>
-            </div>
-          )}
+          <PossibleFallaciesSection fallacies={attrs.possible_fallacies} />
         </div>
       )}
       {contextMenu && (
-        <div
-          className="context-menu"
-          // eslint-disable-next-line local/no-inline-style -- position tracks the click point that opened the menu
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-        >
-          <button
-            className="context-menu-item"
-            onClick={() => {
-              onShowAttributeInfo?.(contextMenu.field, contextMenu.value);
-              setContextMenu(null);
-            }}
-          >
-            About {formatValue(contextMenu.value)}
-          </button>
-          {onBadgeClick && (
-            <button
-              className="context-menu-item"
-              onClick={() => {
-                onBadgeClick(contextMenu.field, contextMenu.value);
-                setContextMenu(null);
-              }}
-            >
-              Find nodes with this {formatValue(contextMenu.field)}
-            </button>
-          )}
-        </div>
+        <AttributeContextMenu menu={contextMenu} onShowAttributeInfo={onShowAttributeInfo} onBadgeClick={onBadgeClick} onClose={() => setContextMenu(null)} />
       )}
     </div>
   );
