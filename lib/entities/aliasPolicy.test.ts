@@ -51,6 +51,16 @@ describe('scanAliases: the cross-runtime fixtures (aliasPolicyFixtures.json)', (
 describe('scanAliases: mechanics', () => {
   const ent = (id: string, name: string, aliases: string[] = [], status = 'approved'): AliasSource => ({ id, name, aliases, status });
 
+  it('adjacent hits (one starts exactly where the other ends) do not overlap and are both kept, in either order of length (Quality t/1920)', () => {
+    const hit = (ref: string, offset: number, length: number) => ({ ref, offset, length, quote: 'x'.repeat(length), surface: 'x' });
+    // the longer hit is kept first; the shorter one starts at its end
+    expect(resolveOverlaps([hit('long', 0, 3), hit('short', 3, 2)]).map((h) => h.ref)).toEqual(['long', 'short']);
+    // the longer hit is kept first; the shorter one ends where it starts
+    expect(resolveOverlaps([hit('long', 2, 3), hit('short', 0, 2)]).map((h) => h.ref)).toEqual(['short', 'long']);
+    // one character of real overlap still loses the shorter hit
+    expect(resolveOverlaps([hit('long', 0, 3), hit('short', 2, 2)]).map((h) => h.ref)).toEqual(['long']);
+  });
+
   it('offsets and lengths index the NFC text; the quote keeps the written case', () => {
     const text = 'See the PENTAGON now';
     const [h] = scanAliases(text, buildAliasMatchers([ent('e', 'Pentagon')]));
