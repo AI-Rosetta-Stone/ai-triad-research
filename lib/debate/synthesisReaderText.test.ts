@@ -7,6 +7,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { cleanReaderText, sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { runSynthesisPhases, markMapDerivedPreferences } from './synthesisPhases.js';
 import { synthEvaluatePrompt, READER_TEXT_RULES } from './prompts/synthesis.js';
+import { buildSynthesisView } from './synthesisView.js';
+import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 
 const LEAKED = [
   'Should the legal trigger be the compute used in training or what the model can do? The disagreement list was empty, so this entry comes from an attack in the argument map: C9 attacks C3.',
@@ -248,5 +250,46 @@ describe('survivors named by Quality on #6747 (p/132#297)', () => {
       expect(markMapDerivedPreferences(data)).toBe(1);
       expect((data.preferences as Record<string, unknown>[])[0].derived_from).toBe('argument_map');
     }
+  });
+});
+
+describe('the synthesis view cleans stored text at read time (t/1922)', () => {
+  const stored = () => ({
+    argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
+    areas_of_disagreement: [],
+    preferences: [{ conflict: LEAKED[0], rationale: 'C9 is stronger than C3.', what_would_change_this: 'A dated harm.' }],
+  });
+  const view = (synthesis: unknown) => buildSynthesisView({ synthesis, debaters: ['safetyist', 'skeptic'] });
+  const text = (v: ReturnType<typeof buildSynthesisView>) => JSON.stringify(v.disputes.map(({ n: _n, ...d }) => d)); // the card's own D1 label is not stored text
+
+  it('a stored synthesis with claim ids and meta-text reads clean in the view, and the stored object is not changed', () => {
+    const s = stored();
+    const before = JSON.stringify(s);
+    const v = view(s);
+    expect(text(v)).not.toMatch(IDS);
+    expect(text(v)).not.toMatch(META);
+    expect(JSON.stringify(s)).toBe(before);
+  });
+  it('is memoised per stored object: one WARN however many times it is viewed, and the same copy is read', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      const s = stored();
+      view(s); view(s); view(s);
+      expect(record.mock.calls.filter(c => c[0].level === 'warn' && /read time/.test(c[0].message))).toHaveLength(1);
+    } finally { clearGlobalRecorder(); }
+  });
+  it('clean text is shown as it is and logs nothing', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      view({ areas_of_disagreement: [{ point: 'Compute or capability?' }], preferences: [] });
+      expect(record).not.toHaveBeenCalled();
+    } finally { clearGlobalRecorder(); }
+  });
+  it('a view of the stored synthesis equals a view of the already cleaned one (idempotent)', () => {
+    const once = stored();
+    sanitizeSynthesisReaderText(once as never);
+    expect(text(view(stored()))).toBe(text(view(once)));
   });
 });
