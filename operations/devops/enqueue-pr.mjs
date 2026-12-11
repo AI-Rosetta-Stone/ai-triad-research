@@ -75,6 +75,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractTier } from './tier-check-predicate.mjs';
 import { REVIEWER_APP_REST_LOGIN, fetchChangedFiles, fetchReview, fetchScriptsGatePaths, gateFileChangeVerdict, gateFileRefusalMessage } from './gate-file-change.mjs';
+import { carryApprovals, carryRecordLines, compareViaGh, readPrCommitsViaGh } from './approval-carry-over.mjs';
 import { checkRunningCopy, currencyOkLine, currencyRefusalMessage } from './running-copy-current.mjs';
 import { checkLandingVehicle, vehicleOkLine, vehicleRefusalMessage } from './landing-vehicle.mjs';
 import { pingVehicleRefusal } from './pr-budget-notify.mjs';
@@ -374,6 +375,13 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   if (changed.error) console.warn(`WARN: enqueue-pr could not read the changed files of #${prNumber} on ${repo} (${changed.error.message ?? changed.error}); refusing.`);
   const override = gateChangeReviewId == null ? null : fetchReview(repo, prNumber, gateChangeReviewId, ghFn);
   if (override?.error) console.warn(`WARN: enqueue-pr could not read review ${gateChangeReviewId} on #${prNumber} (${override.error.message ?? override.error}); refusing.`);
+  // t/2058: a named gate-change review at an EARLIER head counts at this head when the delta since it is PROVEN test-only and gate-free (approval-carry-over.mjs; unreadable = not carried).
+  if (override?.review && override.review.commit_id && override.review.commit_id !== headSha) {
+    const c = carryApprovals({ reviews: [override.review], headSha, prCommits: readPrCommitsViaGh(repo, prNumber, ghFn), compareFn: (base, head) => compareViaGh(repo, base, head, ghFn), reviewerLogin: REVIEWER_APP_REST_LOGIN });
+    override.review = c.reviews[0];
+    for (const line of carryRecordLines(c.carried)) console.log(`enqueue-pr: #${prNumber} on ${repo}: ${line}`);
+    for (const r of c.refused) console.warn(`WARN: enqueue-pr: the named review ${r.id} at ${String(r.from).slice(0, 9)} was not carried to ${headSha.slice(0, 9)}: ${r.why}`);
+  }
   // t/559: a package.json whose `scripts` changed (or could not be read) at the PR's merge base or head is a gate change too.
   // enqueue-pr and merge-approval feed the same gateFileChangeVerdict from the same scriptsGatePaths helper.
   const scripts = changed.error ? { paths: [], error: null } : fetchScriptsGatePaths(repo, prMeta.baseRefName ?? 'main', headSha, changed.entries, ghFn);
