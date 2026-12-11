@@ -68,5 +68,9 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   // t/1524, t/1527: post-synthesis glossary pass, a background pass.
   { name: 'glossaryPrompt', reason: 'Post-synthesis glossary pass (t/1524, t/1527): a background pass, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
   { name: 'documentTitlePrompt', reason: 'Debate title and description drafted once at creation of a document or URL debate (t/1855, t/1856): a background pass, not a user-editable prompt; catalog it if the prompt inspector should show it.' },
+  // t/1587: HarvestDialog's three AI prompts, moved verbatim from the component into prompts/harvest.ts so the registry lint now discovers them.
+  { name: 'buildConflictDescriptionPrompt', reason: 'Harvest dialog conflict-description draft (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
+  { name: 'buildSteelmanCondensationPrompt', reason: 'Harvest dialog steelman condensation (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
+  { name: 'buildConceptProposalPrompt', reason: 'Harvest dialog concept proposal (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
   { name: 'glossaryTermDraftPrompt', reason: 'Admin Define-this-term draft, scoped to one term (t/1524, t/1527): a background draft, not a user-editable prompt; CL decides if the prompt inspector should show it.' },
 ];
