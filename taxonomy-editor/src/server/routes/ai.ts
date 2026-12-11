@@ -522,8 +522,35 @@ export function firstBadEmbeddingInput(texts: unknown[], ids: unknown): string |
   return badId >= 0 ? `ids[${badId}] must be a string` : null;
 }
 
+/** t/1906: the largest output budget a caller may ask for (the same ceiling as main/ipc/aiHandlers.ts; the registry's maxOutputTokens replaces it once t/1899 lands). */
+export const GENERATE_MAX_TOKENS_CEILING = 32_000;
+
+/** t/1906: the caller's optional maxTokens, an untrusted input that scales spend. Absent: undefined. A non-integer or non-positive value is ignored (WARN); one above the ceiling is clamped to it (WARN). */
+export function clampGenerateMaxTokens(raw: unknown): number | undefined {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
+    log.server.warn({ component: 'ai-generate', maxTokens: String(raw).slice(0, 40) }, 'generate: ignoring invalid maxTokens (must be a positive integer); the provider default applies');
+    return undefined;
+  }
+  if (raw > GENERATE_MAX_TOKENS_CEILING) {
+    log.server.warn({ component: 'ai-generate', maxTokens: raw, ceiling: GENERATE_MAX_TOKENS_CEILING }, 'generate: clamping maxTokens to the ceiling');
+    return GENERATE_MAX_TOKENS_CEILING;
+  }
+  return raw;
+}
+
+/** POST /api/ai/generate: the provider overrides: the pinned model, the caller's timeout and (t/1906) the caller's validated, clamped maxTokens. */
+function generateUsageOverrides(effectiveModel: string | undefined, timeout: number | undefined, rawMaxTokens: unknown): Record<string, unknown> {
+  const maxTokens = clampGenerateMaxTokens(rawMaxTokens);
+  return {
+    ...(effectiveModel ? { model: effectiveModel } : {}),
+    ...(timeout ? { timeoutMs: timeout } : {}),
+    ...(maxTokens !== undefined ? { maxTokens } : {}),
+  };
+}
+
 /** t/1631: the generate body as an object. A body that is not one (malformed JSON arrives as a raw string, or null) is treated as empty. */
-function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; debateId?: string } {
+function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; timeout?: number; apiKey?: string; search?: boolean; debateId?: string; maxTokens?: unknown } {
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
 }
 
@@ -603,7 +630,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
   // ── AI generation ──
 
   post('/api/ai/generate', async (req, res, body) => {
-    const { prompt, model, timeout, apiKey: clientKey, search, debateId } = generateBodyOf(body);
+    const { prompt, model, timeout, apiKey: clientKey, search, debateId, maxTokens } = generateBodyOf(body);
     // t/1631: reject a missing, non-string or blank prompt BEFORE any access check, key choice, reservation or provider call, so an empty
     // request can never spend the free pool. The auth and anonymous-route gates run before this handler, so the gate order is unchanged.
     if (!isUsablePrompt(prompt)) { rejectGenerateInput(res); return; }
@@ -679,10 +706,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       // t/839: record the AI request/response on the happy path.
       const requestModel = recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
 
-      const usageOverrides = {
-        ...(effectiveModel ? { model: effectiveModel } : {}),
-        ...(timeout ? { timeoutMs: timeout } : {}),
-      };
+      const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
 
       if (search) {
         // generateWithSearch returns { text, searchQueries?, citations? } — no servedModel.
@@ -713,7 +737,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         // t/1769: the provider chain served a different model than the one asked for (a failover link, or a registry alias resolving to its id); the response's servedModel was the only trace.
         warnModelSubstitution(requestModel, result.servedModel, 'served-model-differs', tier.level);
         applyTokenBudgetHeaders(res, result, limitKey, tier);
-        json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel }); // t/4125: forward registry id so the renderer can track failover
+        json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel, stopReason: result.stopReason }); // t/4125: forward registry id so the renderer can track failover
       }
     } catch (err) {
       const modelLabel = model ?? 'default';

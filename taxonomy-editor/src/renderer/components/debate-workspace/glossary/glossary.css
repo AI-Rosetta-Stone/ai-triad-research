@@ -187,3 +187,7 @@
 
 /* t/1885: the save failure line sits between the scrolling body and the footer, always on screen. */
 .glossary-failure { flex: 0 0 auto; padding-top: 8px; }
+
+/* t/1861: the 'More info link' block of an entity's 'Also add' form. */
+.glossary-link-error { display: inline-flex; align-items: center; gap: 4px; }
+@media (max-width: 639px) { .glossary-more-info input { min-height: 44px; width: 100%; box-sizing: border-box; } }

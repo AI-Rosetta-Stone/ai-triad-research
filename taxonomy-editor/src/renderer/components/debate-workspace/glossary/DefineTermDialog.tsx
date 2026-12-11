@@ -11,6 +11,7 @@ import { glossaryBridge } from './glossaryBridge';
 import type { LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 import { GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { normTerm, turnsMentioning } from './matcher';
+import { linkProblem } from './moreInfoLinkLogic';
 import { appearsInLine, blockedNames, formFromEntry, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
 import { AliasField, ChoiceRadios, DefinitionPanel, PreviewCard } from './EditorPanels';
 import { LinkPicker } from './LinkPicker';
@@ -162,7 +163,18 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
 
   const canEdit = !!glossary && !!bridge;
   /** Save, first checking an entity add against the rejected names (a warning, never a block: a failed check saves anyway, with a WARN). */
-  const trySave = async () => { if (!(await check())) void save(); };
+  // t/1861: an invalid 'More info link' blocks Save (Design): its errors show and focus moves to the first invalid field; a clean or empty link saves as before.
+  const [linkErrorsShown, setLinkErrorsShown] = useState(false);
+  const linkIssue = form.alsoAdd && form.termKind === 'entity' ? linkProblem(form.addFields) : null;
+  const trySave = async () => {
+    if (linkIssue) {
+      setLinkErrorsShown(true);
+      const target = dialogRef.current?.querySelector<HTMLElement>(`.glossary-more-info input[aria-invalid="true"]`) ?? dialogRef.current?.querySelector<HTMLElement>('.glossary-more-info input');
+      target?.focus({ preventScroll: true });
+      return;
+    }
+    if (!(await check())) void save();
+  };
   const adminOverGenerated = existing?.origin === 'admin' && !!glossary?.generated.some(g => normTerm(g.term) === normTerm(existing.term));
   const fieldError = (f: string) => (failure?.kind === 'field' && failure.field === f ? failure.message : null);
   const answer = (yes: boolean) => {
@@ -193,7 +205,7 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
               <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
                 onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
                 onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
-              <AlsoAddPanel form={form} caps={le.caps} duplicate={le.duplicate} typeError={problem?.field === 'type' ? problem.message : null}
+              <AlsoAddPanel form={form} caps={le.caps} duplicate={le.duplicate} typeError={problem?.field === 'type' ? problem.message : null} showLinkErrors={linkErrorsShown}
                 onForm={(p) => setForm(f => ({ ...f, ...p }))}
                 onLinkInstead={(row) => le.linkTo(row.kind, row.id, row)} />
             </>
