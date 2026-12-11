@@ -196,89 +196,18 @@ function Read-TopicManifest {
 }
 
 function Get-AITriadDefaultTopicManifest {
-    # Today's AI pack, as the vectors' first case ("the AI pack as it stands"). Used only by Get-AITriadTopicManifest.
+    # Today's AI pack: lib/topic/builtin-ai-manifest.json, generated from BUILTIN_AI_MANIFEST (Shared Lib, with a drift
+    # test), so the TypeScript and PowerShell fallbacks cannot differ. Used only by Get-AITriadTopicManifest.
     [CmdletBinding()]
     [OutputType([hashtable])]
     param()
-    $Json = @'
-{
-  "packFormat": 1,
-  "topic": {
-    "id": "ai-policy",
-    "name": "AI Triad",
-    "issue": "The rapid development and deployment of advanced AI",
-    "framing": {
-      "domainPhrase": "AI policy"
-    },
-    "subtopics": [
-      "compute governance"
-    ],
-    "taxonomyDir": "taxonomy/Origin"
-  },
-  "campsVersion": 1,
-  "camps": [
-    {
-      "key": "accelerationist",
-      "prefix": "acc",
-      "label": "Accelerationist",
-      "shortLabel": "Acc",
-      "role": "for",
-      "description": "Confident, forward-looking",
-      "color": "#16a34a",
-      "glyph": "flame",
-      "taxonomyFile": "accelerationist.json",
-      "persona": "personas/accelerationist.soul.json"
-    },
-    {
-      "key": "safetyist",
-      "prefix": "saf",
-      "label": "Safetyist",
-      "role": "against",
-      "description": "Methodical, evidence-driven",
-      "color": "#dc2626",
-      "glyph": "shield",
-      "taxonomyFile": "safetyist.json",
-      "persona": "personas/safetyist.soul.json"
-    },
-    {
-      "key": "skeptic",
-      "prefix": "skp",
-      "label": "Skeptic",
-      "role": "skeptic",
-      "description": "Grounded, dry",
-      "color": "#ca8a04",
-      "glyph": "question",
-      "taxonomyFile": "skeptic.json",
-      "persona": "personas/skeptic.soul.json",
-      "variants": [
-        {
-          "id": "critical",
-          "label": "Critical",
-          "description": "Structural remedies",
-          "persona": "personas/skeptic.critical.soul.json"
-        }
-      ]
+    $Path = Join-Path (Join-Path (Join-Path $script:RepoRoot 'lib') 'topic') 'builtin-ai-manifest.json'
+    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
+        throw (New-ActionableError -AsErrorRecord -Goal 'Load the built-in AI topic manifest' `
+            -Problem "lib/topic/builtin-ai-manifest.json not found at $Path" -Location 'Get-AITriadDefaultTopicManifest' `
+            -NextSteps @('Run from a full code checkout (the file ships in lib/topic)', 'Or write topic.json into the data root so no fallback is needed'))
     }
-  ],
-  "situations": {
-    "prefix": "sit",
-    "file": "situations.json",
-    "fallbackFile": "cross-cutting.json"
-  },
-  "modules": {
-    "policyActions": {
-      "enabled": true,
-      "prefix": "pol",
-      "file": "policy_actions.json"
-    },
-    "empiricalFactCheck": {
-      "enabled": true
-    }
-  },
-  "license": "unlicensed"
-}
-'@
-    ConvertFrom-Json -InputObject $Json -AsHashtable -NoEnumerate -Depth 50
+    ConvertFrom-Json -InputObject (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) -AsHashtable -NoEnumerate -Depth 50
 }
 
 function Get-AITriadTopicManifest {

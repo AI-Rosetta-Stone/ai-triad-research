@@ -76,4 +76,10 @@ Describe 'Read-TopicManifest and the AI fallback' -Tag 'unit' {
         $r.M['topic']['id'] | Should -Be 'ai-policy'
         $r.Issues.Count | Should -Be 0
     }
+    It 'the built-in manifest file is the one the TypeScript side publishes and passes Test-TopicManifest' {
+        $File = Join-Path $PSScriptRoot '..' 'lib' 'topic' 'builtin-ai-manifest.json'
+        Test-Path -LiteralPath $File | Should -BeTrue
+        $Issues = @(InModuleScope AITriad { Test-TopicManifest -Manifest (Get-AITriadDefaultTopicManifest) })
+        $Issues.Count | Should -Be 0 -Because (($Issues | ForEach-Object { "$($_.Code) $($_.Path)" }) -join '; ')
+    }
 }
