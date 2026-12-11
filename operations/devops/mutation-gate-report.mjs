@@ -79,6 +79,7 @@ export function factsFrom(raw, headStart, headEnd, toolingEnv) {
       errored: parsed.invalid, ambiguous: 0,
       timedOut: noResult ? true : Boolean(parsed.timedOut || raw.meta?.jobTimedOut === true),
       packetFound: raw.meta?.packetFound === true,
+      noAccount: raw.out === null && raw.exitCode === null && raw.meta === null,   // t/2045: nothing at all was left by the mutate job (a run cancelled before it wrote anything)
       survivors: parsed.survivors, gateLine: parsed.gateLine || (parsed.errorLine ? parsed.errorLine.slice(0, 300) : ''),
       target: typeof raw.meta?.packet === 'string' ? raw.meta.packet : undefined,
       equivalenceNotes: raw.notes,
