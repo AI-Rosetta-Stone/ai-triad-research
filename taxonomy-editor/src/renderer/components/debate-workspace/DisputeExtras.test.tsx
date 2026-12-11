@@ -5,7 +5,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { DisputeExtras } from './DisputeExtras';
+import { DisputeExtras, MAP_DERIVED_NOTE } from './DisputeExtras';
 import { SynthesisPanelView } from './SynthesisPanel';
 import { buildSynthesisView, type DisputeCardView } from '@lib/debate/synthesisView';
 
@@ -26,6 +26,18 @@ describe('DisputeExtras (t/1893)', () => {
     expect(container.querySelector('dt')?.textContent).toBe('Why');
     rerender(<DisputeExtras d={d} whyInPill />);
     expect(container.innerHTML).toBe('');
+  });
+});
+
+describe('the map-derived note (t/1895)', () => {
+  it('shows for a dispute derived from the argument map, even with no other lines, and not otherwise', () => {
+    const { container, rerender } = render(<DisputeExtras d={{ ...base, derivedFrom: 'argument_map' }} whyInPill={false} />);
+    expect(container.querySelector('.syn-dispute-note')?.textContent).toBe(MAP_DERIVED_NOTE);
+    rerender(<DisputeExtras d={{ ...base, derivedFrom: 'argument_map', rationale: 'R.' }} whyInPill={false} />);
+    expect(container.querySelector('.syn-dispute-note')).not.toBeNull();
+    expect(container.querySelector('dd')?.textContent).toBe('R.');
+    rerender(<DisputeExtras d={{ ...base, rationale: 'R.' }} whyInPill={false} />);
+    expect(container.querySelector('.syn-dispute-note')).toBeNull();
   });
 });
 

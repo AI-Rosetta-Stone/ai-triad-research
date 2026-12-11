@@ -7,6 +7,9 @@ import type { DisputeCardView } from '@lib/debate/synthesisView';
 import { strongerLine } from './disputeReasonText';
 import './DisputeExtras.css';
 
+/** t/1895: a dispute built from the argument map because Phase 1 listed none (DisputeCardView.derivedFrom) says so; wording pending Design (p/255#106). */
+export const MAP_DERIVED_NOTE = 'From how the arguments attack each other; no positions were stated.';
+
 /** The labelled lines under the positions. `whyInPill` = the winning position's pill already carries the reason. */
 export function DisputeExtras({ d, whyInPill }: { d: DisputeCardView; whyInPill: boolean }) {
   const lines: [string, string][] = [];
@@ -14,15 +17,19 @@ export function DisputeExtras({ d, whyInPill }: { d: DisputeCardView; whyInPill:
   if (d.rationale) lines.push(['Rationale', d.rationale]);
   if (d.whatWouldChange) lines.push(['What would change it', d.whatWouldChange]);
   if (d.resolvability) lines.push(['Resolvability', d.resolvability]);
-  if (lines.length === 0) return null;
+  const note = d.derivedFrom === 'argument_map' ? <p className="syn-dispute-note">{MAP_DERIVED_NOTE}</p> : null;
+  if (lines.length === 0) return note;
   return (
-    <dl className="syn-dispute-extras">
-      {lines.map(([k, v]) => (
-        <div key={k} className="syn-dispute-extra">
-          <dt>{k}</dt>
-          <dd>{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      {note}
+      <dl className="syn-dispute-extras">
+        {lines.map(([k, v]) => (
+          <div key={k} className="syn-dispute-extra">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }
