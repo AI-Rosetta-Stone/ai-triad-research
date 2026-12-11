@@ -11,6 +11,11 @@ import { runModeratorSelection, executeTurnWithRetry } from '@lib/debate/orchest
 import { updateModeratorState } from '@lib/debate/moderator';
 import { claimDebateDriver, releaseDebateDriver } from '../shared/guards';
 import { makeCancellationError } from '../../../bridge/cancellation';
+import { pruneSessionData, pruneModeratorState } from '@lib/debate/sessionPruning';
+import { runTurnPipeline, assemblePipelineResult } from '@lib/debate/turnPipeline';
+import { trackDebateTurn } from '../../../lib/analyticsEmitter';
+import { enrichTaxonomyRefScores, persistValidationTrail, checkNeutralMidpointCheckpoint } from '../slices/debatePhaseSlice.helpers';
+import { resetGapInjectionCount } from '../shared/diagnostics';
 
 let denyClaim = false;
 let releaseCount = 0;
@@ -18,6 +23,17 @@ vi.mock('../shared/guards', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return { ...actual, claimDebateDriver: () => (denyClaim ? false : (actual.claimDebateDriver as () => boolean)()), releaseDebateDriver: () => { releaseCount++; (actual.releaseDebateDriver as () => void)(); } };
 });
+vi.mock('../slices/debatePhaseSlice.helpers', async (importOriginal) => {
+  const actual = await importOriginal<Record<string, unknown>>();
+  return {
+    ...actual,
+    enrichTaxonomyRefScores: vi.fn(actual.enrichTaxonomyRefScores as never),
+    persistValidationTrail: vi.fn(actual.persistValidationTrail as never),
+    checkNeutralMidpointCheckpoint: vi.fn(actual.checkNeutralMidpointCheckpoint as never),
+  };
+});
+vi.mock('../../../lib/analyticsEmitter', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), trackDebateTurn: vi.fn() }));
+vi.mock('../shared/modelConfig', async (importOriginal) => ({ ...(await importOriginal<Record<string, unknown>>()), getConfiguredModel: () => 'sel-model' }));
 const TOTAL_ROUNDS = 9;
 const mockRecords: Array<Record<string, unknown>> = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: Record<string, unknown>) => { mockRecords.push(e); } }) }));
@@ -382,5 +398,153 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     await useDebateStore.getState()._crossRespondLeased();
     const total = (vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as { totalRounds: number }).totalRounds;
     expect(total).toBe(TOTAL_ROUNDS);
+  });
+
+  // ── Pins for the steps nothing observed (Quality p/57#795) ──
+  it('post-round processing runs once after the turn, on the debate (session and moderator-state pruning)', async () => {
+    seed({ moderator_state: { budget_remaining: 3 } });
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(pruneSessionData).toHaveBeenCalledTimes(1);
+    expect((vi.mocked(pruneSessionData).mock.calls[0][0] as unknown as { id: string }).id).toBe('dbg-1');
+    expect(pruneModeratorState).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(pruneModeratorState).mock.calls[0][0]).toMatchObject({ budget_remaining: 7 });
+  });
+
+  it('the neutral midpoint check is called with the round and the debate', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(checkNeutralMidpointCheckpoint).toHaveBeenCalledTimes(1);
+    const args = vi.mocked(checkNeutralMidpointCheckpoint).mock.calls[0] as unknown[];
+    expect(args[3]).toBe(1);
+    expect((args[4] as { id: string }).id).toBe('dbg-1');
+  });
+
+  it('the gap check runs after the turn: on its scheduled round it adds the gap analysis entry', async () => {
+    resetGapInjectionCount();
+    mockApi.generateText.mockResolvedValue({ text: JSON.stringify({ gap_arguments: [{ gap_type: 'g1', argument: 'missing-arg', why_missing: 'because' }] }) });
+    useDebateStore.setState({ initialCrossRespondRounds: 4 } as never);
+    seed({ transcript: [
+      entry('o1', 'accelerationist', 'opening'), entry('o2', 'safetyist', 'opening'), entry('o3', 'skeptic', 'opening'),
+      entry('s1', 'safetyist', 'statement'), entry('s2', 'skeptic', 'statement'),
+    ] });
+    await useDebateStore.getState()._crossRespondLeased();
+    const gap = useDebateStore.getState().activeDebate!.transcript.find(e => e.type === 'system' && /Mid-Debate Gap Analysis/.test(e.content));
+    expect(gap).toBeTruthy();
+    resetGapInjectionCount();
+    mockApi.generateText.mockResolvedValue({ text: '{}' });
+  });
+
+  it('tracks the turn, enriches the taxonomy refs and persists the validation trail with the added statement id', async () => {
+    const refs = [{ node_id: 'acc-beliefs-001' }];
+    vi.mocked(executeTurnWithRetry).mockResolvedValue({ ...makeTurnResult('accelerationist'), taxonomyRefs: refs } as never);
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(trackDebateTurn).toHaveBeenCalledWith('dbg-1', 1, 'accelerationist');
+    expect(enrichTaxonomyRefScores).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(enrichTaxonomyRefScores).mock.calls[0][1]).toBe(refs);
+    expect(persistValidationTrail).toHaveBeenCalledTimes(1);
+    const args = vi.mocked(persistValidationTrail).mock.calls[0] as unknown[];
+    expect(args[2]).toMatchObject({ outcome: 'accept', score: 0.9 });
+    expect(args[3]).toEqual([{ statement: 'accelerationist response', score: 0.9 }]);
+    const st = useDebateStore.getState().activeDebate!;
+    const lastId = st.transcript.filter(e => e.type === 'statement').slice(-1)[0].id;
+    expect(args[4]).toBe(lastId);
+    expect(st.turn_validations?.[lastId]).toMatchObject({ final: { outcome: 'accept' } });
+  });
+
+  it('the added statement carries the policy refs and the caveats from the validation hints', async () => {
+    vi.mocked(executeTurnWithRetry).mockResolvedValue({
+      ...makeTurnResult('accelerationist'),
+      meta: { move_types: ['CHALLENGE'], policy_refs: ['pol-1'] },
+      validation: { outcome: 'accept', score: 0.9, repairHints: ['Tone is rude to the other side'], clarifies_taxonomy: [] },
+    } as never);
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const stmt = useDebateStore.getState().activeDebate!.transcript.find(e => e.type === 'statement')!;
+    expect(stmt.policy_refs).toEqual(['pol-1']);
+    expect(stmt.caveats).toEqual(['Tone is rude to the other side']);
+  });
+
+  it('hands the moderator the moderator state, commitments and gap injections of the session', async () => {
+    const commitments = { accelerationist: { asserted: ['x'], conceded: [], challenged: [] } };
+    const gapInjections = [{ id: 'g1', round: 2 }];
+    const moderatorState = { budget_remaining: 4 };
+    seed({ commitments, gap_injections: gapInjections, moderator_state: moderatorState });
+    await useDebateStore.getState()._crossRespondLeased();
+    const input = vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as Record<string, unknown>;
+    expect(input.commitments).toBe(commitments);
+    expect(input.gapInjections).toBe(gapInjections);
+    expect(input.existingModState).toBe(moderatorState);
+  });
+
+  it('the moderator and the retry use the configured model; the moderator generate callback calls the AI with it', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect((vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as { model: string }).model).toBe('sel-model');
+    expect((vi.mocked(executeTurnWithRetry).mock.calls[0][0] as unknown as { model: string }).model).toBe('sel-model');
+    const cb = vi.mocked(runModeratorSelection).mock.calls[0][1] as unknown as { generate: (p: string, m: string, o: unknown, label: string) => Promise<string>; addEntry: (e: unknown) => void };
+    mockApi.generateText.mockClear();
+    mockApi.generateText.mockResolvedValue({ text: 'sel-reply' });
+    await expect(cb.generate('the prompt', 'ignored-model', undefined, 'Selecting')).resolves.toBe('sel-reply');
+    expect(mockApi.generateText.mock.calls[0][0]).toBe('the prompt');
+    expect(mockApi.generateText.mock.calls[0][1]).toBe('sel-model');
+    const before = useDebateStore.getState().activeDebate!.transcript.length;
+    cb.addEntry({ type: 'system', speaker: 'system', content: 'moderator note', taxonomy_refs: [] });
+    expect(useDebateStore.getState().activeDebate!.transcript.length).toBe(before + 1);
+    mockApi.generateText.mockResolvedValue({ text: '{}' });
+  });
+
+  it('the retry input audience is the store audience (not the session one)', async () => {
+    useDebateStore.setState({ audience: 'policymakers' } as never);
+    seed({ audience: 'general' });
+    await useDebateStore.getState()._crossRespondLeased();
+    expect((vi.mocked(executeTurnWithRetry).mock.calls[0][0] as unknown as { audience: unknown }).audience).toBe('policymakers');
+    expect((vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as { audience: unknown }).audience).toBe('general');
+  });
+
+  it('the retry callbacks assemble with the known node ids and report stage activity', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const retryInput = vi.mocked(executeTurnWithRetry).mock.calls[0][0] as unknown as { knownNodeIds: unknown };
+    const cb = vi.mocked(executeTurnWithRetry).mock.calls[0][1] as unknown as { assembleResult: (r: unknown) => unknown; runPipeline: (i: unknown) => unknown };
+    const raw = { draft: {} };
+    cb.assembleResult(raw);
+    expect(assemblePipelineResult).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(assemblePipelineResult).mock.calls[0][0]).toBe(raw);
+    expect(vi.mocked(assemblePipelineResult).mock.calls[0][1]).toEqual(retryInput.knownNodeIds);
+    const pipelineInput = { x: 1 };
+    cb.runPipeline(pipelineInput);
+    expect(runTurnPipeline).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(runTurnPipeline).mock.calls[0][0]).toBe(pipelineInput);
+    (vi.mocked(runTurnPipeline).mock.calls[0][2] as (stage: string, label: string) => void)('draft', 'Drafting statement');
+    expect(useDebateStore.getState().debateActivity).toBe('Drafting statement');
+  });
+
+  it('the retry judge callback returns the AI text (RefactorerComplex margin pin)', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const cb = vi.mocked(executeTurnWithRetry).mock.calls[0][1] as unknown as { callJudge: (p: string, label: string) => Promise<string> };
+    mockApi.generateText.mockClear();
+    mockApi.generateText.mockResolvedValue({ text: 'judge-reply' });
+    await expect(cb.callJudge('judge prompt', 'Judging')).resolves.toBe('judge-reply');
+    expect(mockApi.generateText.mock.calls[0][0]).toBe('judge prompt');
+    mockApi.generateText.mockResolvedValue({ text: '{}' });
+  });
+
+  it('the added statement metadata carries the moderator focus point and addressing label', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const stmt = useDebateStore.getState().activeDebate!.transcript.find(e => e.type === 'statement')!;
+    expect(stmt.metadata).toMatchObject({ focus_point: 'test focus', addressing_label: 'all' });
+  });
+
+  it('the pipeline catch record keeps at most the first 500 characters of the stack', async () => {
+    const err = new Error('pipeline boom');
+    err.stack = 'S'.repeat(900);
+    vi.mocked(executeTurnWithRetry).mockRejectedValue(err);
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const rec = mockRecords.find(r => r.type === 'system.error' && /pipeline catch/.test(r.message as string))!;
+    expect((rec.error as Record<string, unknown>).stack).toBe('S'.repeat(500));
   });
 });
