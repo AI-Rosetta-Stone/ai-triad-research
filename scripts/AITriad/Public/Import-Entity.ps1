@@ -349,6 +349,7 @@ function Import-Entity {
 
         foreach ($fld in @(
             @{ k = 'aliases';       d = @() },
+            @{ k = 'exact_case_aliases'; d = $null },   # t/1920: optional; only written when the proposal carries it
             @{ k = 'source_refs';   d = @() },
             @{ k = 'source_refs_basis';  d = $null },   # t/4404: { doc_id -> basis }
             @{ k = 'source_refs_status'; d = $null },   # t/4404: attributed | none-matched
@@ -362,6 +363,29 @@ function Import-Entity {
                 if ($rec.PSObject.Properties[$fld.k]) { $rec.$($fld.k) = $v }
                 else { Add-Member -InputObject $rec -MemberType NoteProperty -Name $fld.k -Value $v }
             }
+        }
+
+        # t/1920: a flag on a surface the record does not have would silently do nothing, so it is refused (mirrors validateExactCaseAliases in lib/entities/exactCaseAliases.ts):
+        # a list of non-empty strings, each the record's own name or one of its aliases (NFC, trimmed, case for case), no repeats.
+        if ($rec.PSObject.Properties['exact_case_aliases'] -and $null -ne $rec.exact_case_aliases) {
+            $nfcOf = { param($x) ([string]$x).Normalize([System.Text.NormalizationForm]::FormC).Trim() }
+            $own = @(@([string]$rec.name) + @($rec.aliases | Where-Object { $_ } | ForEach-Object { [string]$_ }) | ForEach-Object { & $nfcOf $_ } | Where-Object { $_ })
+            $seenFlags = @{}; $badFlags = [System.Collections.Generic.List[string]]::new()
+            foreach ($f in @($rec.exact_case_aliases)) {
+                $k = & $nfcOf $f
+                if (-not $k) { $badFlags.Add('an empty entry'); continue }
+                if ($own -cnotcontains $k) { $badFlags.Add("'$k' is not the name or an alias of this record") }
+                if ($seenFlags.ContainsKey($k)) { $badFlags.Add("'$k' is listed twice") }
+                $seenFlags[$k] = $true
+            }
+            if ($badFlags.Count -gt 0) {
+                throw (New-ActionableError -PassThru `
+                    -Goal 'Import an entity proposal' `
+                    -Problem "exact_case_aliases of '$($rec.name)': $($badFlags -join '; ')" `
+                    -Location 'Import-Entity' `
+                    -NextSteps @('List only the record''s own name or aliases, each once', 'Or remove exact_case_aliases from the proposal'))
+            }
+            $rec.exact_case_aliases = [string[]]@($rec.exact_case_aliases | ForEach-Object { [string]$_ })   # always a list on disk, never a bare string
         }
 
         # Merge: set the tombstone pointer, then PATH-COMPRESS (design §7) — rewrite any

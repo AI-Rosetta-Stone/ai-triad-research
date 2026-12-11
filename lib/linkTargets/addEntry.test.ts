@@ -283,6 +283,15 @@ describe('optional organization fields (Security t/1626)', () => {
     expect(await refused({ founded })).toMatchObject({ refused: 'fields', field: 'founded' });
   });
 
+  it.each(['true', 1, null, 'yes'])('refuses allow_short_name %j (t/1920: true or false only)', async (v) => {
+    expect(await refused({ allow_short_name: v })).toMatchObject({ refused: 'fields', field: 'allow_short_name' });
+  });
+
+  it.each([true, false])('accepts allow_short_name %j (the mark scan reads it from the registry; this writer does not store it)', async (v) => {
+    const r = await addOrganization(t.paths, org({ short_name: 'GSB', allow_short_name: v }));
+    expect(isRefusal(r)).toBe(false);
+  });
+
   it('accepts clean values and stores them', async () => {
     const r = ok(await addOrganization(t.paths, org({ short_name: 'GSB', url: 'https://www.example.org/about?x=1', headquarters: 'Geneva, Switzerland', founded: 1999 })));
     expect(r.created).toBe(true);

@@ -9,8 +9,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { mergeGlossaryLayers } from './matcher';
 import { glossaryBridge } from './glossaryBridge';
-import { loadRegistry } from './entityRegistry';
-import { entityMarkEntry, isEntityMarkId, makeMarkMatcher, ENTITY_MARK_PREFIX, type MarkMatcher } from './entityMarks';
+import { loadRegistry, loadOrganizations } from './entityRegistry';
+import { ambiguousSurfaces, entityMarkEntry, isEntityMarkId, isOrgMarkId, makeMarkMatcher, orgMarkEntry, ENTITY_MARK_PREFIX, ORG_MARK_PREFIX, type MarkMatcher } from './entityMarks';
+import type { Organization } from '@lib/organizations/types';
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';
 import type { DebateGlossary, DebateGlossaryEntry } from './types';
 import type { LinkCards, RegistryAddRequest, SavedDebateGlossary } from '../../../bridge/debateGlossaryTypes';
@@ -31,6 +32,8 @@ export interface GlossaryState {
   markMatches: MarkMatcher;
   /** The registry's entities by id, for the card of an entity mark (empty until the registry has loaded). */
   entityRows: ReadonlyMap<string, EntityRegistryRow>;
+  /** t/1921: the organizations by id, for the card of an organization mark (empty until they have loaded, and when links to organizations are off). */
+  orgRows: ReadonlyMap<string, Organization>;
   /** Replace the admin layer's entries. Resolves to the new version plus what a registry-add created or the guard refused (a refusal resolves, nothing written);
    *  rejects with the bridge's typed error. */
   saveAdmin: (entries: DebateGlossaryEntry[], opts?: { registryAdd?: RegistryAddRequest[] }) => Promise<SavedDebateGlossary>;
@@ -48,8 +51,49 @@ export function useGlossaryEntry(id: string | undefined): DebateGlossaryEntry | 
   return useMemo(() => {
     if (!id || !g) return undefined;
     if (isEntityMarkId(id)) { const row = g.entityRows.get(id.slice(ENTITY_MARK_PREFIX.length)); return row ? entityMarkEntry(row) : undefined; }
+    if (isOrgMarkId(id)) { const org = g.orgRows.get(id.slice(ORG_MARK_PREFIX.length)); return org ? orgMarkEntry(org) : undefined; }
     return g.entries.find(e => e.id === id);
   }, [g, id]);
+}
+
+/** t/1921: the organizations for the inline marks, only where this build lets a glossary link to an organization (caps.nonEntityLinks). A failure is logged (WARN: fallback) and the text carries no organization marks. */
+function useOrganizations(debateId: string | undefined, enabled: boolean): Organization[] | null {
+  const [orgs, setOrgs] = useState<Organization[] | null>(null);
+  useEffect(() => {
+    const bridge = glossaryBridge();
+    if (!debateId || !enabled || !bridge || typeof bridge.getLinkCapabilities !== 'function') { setOrgs(null); return; }
+    let live = true;
+    // Organization marks are gated on the same flag as links to organizations (caps.nonEntityLinks).
+    void (async () => {
+      try {
+        const caps = await bridge.getLinkCapabilities();
+        if (!live || !caps.nonEntityLinks) { if (live) setOrgs(null); return; }
+        const rows = await loadOrganizations();
+        if (live) setOrgs(rows);
+      } catch (err) {
+        if (!live) return;
+        const e = err instanceof Error ? err : new Error(String(err));
+        getGlobalRecorder()?.record({
+          type: 'system.error', component: 'debate-glossary', level: 'warn',
+          message: `The organizations or link capabilities could not be read for ${debateId}; organizations are not marked in the text (WARN: fallback)`,
+          error: { name: e.name, message: e.message, stack: e.stack },
+        });
+        setOrgs(null);
+      }
+    })();
+    return () => { live = false; };
+  }, [debateId, enabled]);
+  return orgs;
+}
+
+/** Each surface the matcher refused as ambiguous (two registry items claim it) is logged once per debate at debug level; it is never guessed (t/1886). */
+function useAmbiguityLog(debateId: string | undefined, registry: EntityRegistryRow[] | null, orgs: Organization[] | null): void {
+  const logged = useRef<string | null>(null);
+  useEffect(() => {
+    if (!debateId || !registry || !orgs || logged.current === debateId) return;
+    logged.current = debateId;
+    for (const a of ambiguousSurfaces(registry, orgs)) getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-glossary', level: 'debug', message: a.note });
+  }, [debateId, registry, orgs]);
 }
 
 /** The registry for the inline entity marks. Until it arrives (or when it cannot be read) the text carries glossary marks only; a failure is logged (WARN: fallback). */
@@ -133,12 +177,15 @@ export function GlossaryProvider({ debateId, generated, community, entityMarks =
   // carries (pre-merge fix 1, t/1524#26); the admin array comes untouched, and both go through the same merge as an own debate.
   const gen = community ? served : (generated ?? EMPTY);
   const registry = useEntityRegistry(debateId, entityMarks);
+  const orgs = useOrganizations(debateId, entityMarks);
+  useAmbiguityLog(debateId, registry, orgs);
   const value = useMemo<GlossaryState | null>(() => {
     if (!debateId) return null;
     const entries = mergeGlossaryLayers(gen, admin);
     const entityRows = new Map((registry ?? []).map(r => [r.id, r] as const));
-    return { entries, admin, generated: gen, version, debateId, community, reload, saveAdmin, cards, markMatches: makeMarkMatcher(entries, registry), entityRows };
-  }, [debateId, gen, admin, version, community, reload, saveAdmin, cards, registry]);
+    const orgRows = new Map((orgs ?? []).map(o => [o.id, o] as const));
+    return { entries, admin, generated: gen, version, debateId, community, reload, saveAdmin, cards, markMatches: makeMarkMatcher(entries, registry, orgs), entityRows, orgRows };
+  }, [debateId, gen, admin, version, community, reload, saveAdmin, cards, registry, orgs]);
 
   return <GlossaryContext.Provider value={value}>{children}</GlossaryContext.Provider>;
 }

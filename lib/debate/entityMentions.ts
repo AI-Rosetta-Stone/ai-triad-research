@@ -23,6 +23,8 @@ export interface EntityRegistryRow {
   id: string;
   name: string;
   aliases?: readonly string[] | null;
+  /** Names or aliases matched exact-case (t/1920). */
+  exact_case_aliases?: readonly string[] | null;
   entity_type?: string;
   status?: string;
 }
@@ -60,7 +62,7 @@ export function entityMatchersFor(registry: readonly EntityRegistryRow[], status
   const key = [...statuses].sort().join(',');
   let matchers = byScope.get(key);
   if (!matchers) {
-    matchers = buildAliasMatchers(registry.map(r => ({ id: r.id, name: r.name, aliases: r.aliases ? [...r.aliases] : [], status: r.status })), { statuses });
+    matchers = buildAliasMatchers(registry.map(r => ({ id: r.id, name: r.name, aliases: r.aliases ? [...r.aliases] : [], exact_case_aliases: r.exact_case_aliases, status: r.status })), { statuses });
     byScope.set(key, matchers);
   }
   return matchers;
