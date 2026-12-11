@@ -711,6 +711,170 @@ function respondEmbeddingComputeFailure(res: http.ServerResponse, err: unknown, 
   error(res, String(err), 500, err);
 }
 
+/** POST /api/ai/generate: the state one request carries from its gates to its `finally`. */
+interface GenerateRun {
+  finished: boolean;
+  freePoolBudget: ReturnType<typeof trackFreePoolReservation>;
+  dailyHold: TokenHold | null;
+  dailyUsage: { inputTokens: number; outputTokens: number } | null;
+}
+
+function newGenerateRun(): GenerateRun {
+  return { finished: false, freePoolBudget: trackFreePoolReservation(null), dailyHold: null, dailyUsage: null };
+}
+
+/** POST /api/ai/generate: what the gates resolved for a call that may proceed to the provider. */
+interface GenerateCall {
+  prompt: string;
+  tier: ResolvedTier;
+  isFree: boolean;
+  limitKey: string;
+  effectiveModel: string | undefined;
+  backend: AIBackend;
+  explicitKey: string | string[] | undefined;
+  requestModel: string;
+  usageOverrides: Record<string, unknown>;
+  promptBytes: number;
+}
+
+interface GenerateInput { prompt: string; model: string | undefined; timeout: number | undefined; clientKey: string | undefined; search: boolean; debateId: string | undefined; maxTokens?: unknown }
+
+interface GenerateDeps {
+  applyGeminiAllowlistFallback: (backend: AIBackend, explicitKey: string | string[] | undefined, effectiveModel: string | undefined) => Promise<string | string[] | undefined>;
+  recordGenerateRequest: (backend: AIBackend, effectiveModel: string | undefined, prompt: string, tier: ResolvedTier, debateId: string | undefined) => string;
+}
+
+/** POST /api/ai/generate: stamp the client's debateId onto the request context (t/966), cut to 64 characters. */
+function stampRequestDebateId(debateId: unknown): void {
+  if (typeof debateId === 'string' && debateId) {
+    const rc = getRequestContext();
+    if (rc) rc.debateId = debateId.slice(0, 64);
+  }
+}
+
+/** POST /api/ai/generate: the access gates (backend allowlist, rate limits, anonymous debate rules). Null after writing a refusal. */
+async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput): Promise<ReturnType<typeof resolveGenerationContext> | null> {
+  const { model, clientKey, search, debateId } = input;
+  // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
+  // per-prompt char cap was removed in t/812 (broke long debate prompts).
+  const generation = resolveGenerationContext(req, model);
+  const { tier, isFree, limitKey, backend } = generation;
+  // Enforce access controls: anon debates, backend allowlist, rate limits.
+  // Each guard returns true if access was denied (response already written).
+  const rateTier = await tierForRateLimit(tier, backend, clientKey);
+  announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
+  if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search)) return null;
+  // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
+  // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
+  if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), Date.now(), limiterKeyIp(req))) return null;
+  return generation;
+}
+
+/** POST /api/ai/generate: choose the key and open the free-pool reservation. `{ explicitKey }` or null after writing a refusal. */
+async function admitGenerateKey(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput, generation: ReturnType<typeof resolveGenerationContext>, run: GenerateRun, deps: GenerateDeps): Promise<{ explicitKey: string | string[] | undefined } | null> {
+  const { prompt, clientKey, debateId } = input;
+  const { tier, effectiveModel, backend } = generation;
+  // Key injection: free tier → server FREE_TIER_GEMINI_KEY, geo-gated (t/4486, 403 if no
+  // keys or restricted region); platform → server-side keys; BYOK → client key, with a
+  // free-tier Gemini fallback (t/945).
+  // t/4485#5: the debate-admission requester scope — the signed-in principal, or the
+  // t/811: the pool reservation holds this call's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
+  const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, debateId, estimateCallTokens(Buffer.byteLength(String(prompt ?? ''), 'utf8')));
+  if (!keyResult.ok) return null;
+  const explicitKey = await deps.applyGeminiAllowlistFallback(backend, keyResult.key, effectiveModel);
+  run.freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
+
+  // t/896: fail fast with a clear 422 when there's no usable key for the target
+  // backend — before the request reaches the AI adapter (opaque upstream 401/403).
+  // Free tier (server-provided) is exempt; t/945 resolved a BYOK Gemini fallback above.
+  if (await enforceKeyPresent(res, backend, tier, explicitKey)) return null;
+  return { explicitKey };
+}
+
+/** POST /api/ai/generate: reserve the call's worst case against the caller's durable daily allowance. False after writing a refusal. */
+async function reserveGenerateDailyBudget(res: http.ServerResponse, generation: ReturnType<typeof resolveGenerationContext>, promptBytes: number, run: GenerateRun): Promise<boolean> {
+  const { tier, isFree, limitKey } = generation;
+  // t/746: reserve the call's worst case against the caller's durable daily allowance BEFORE the provider call
+  // (refused: 429 daily limit, 413 per-call ceiling, 503 when the store is down for a pool-funded call).
+  const reserved = await reserveDailyTokens(limitKey, tier.limits.tokensPerDay, {
+    promptBytes, outputCapTokens: assumedOutputCapTokens(), poolFunded: isFree || tier.level === 'platform',
+  });
+  if (!reserved.ok) { refuseDailyReserve(res, reserved); return false; }
+  run.dailyHold = reserved.hold;
+  return true;
+}
+
+/** POST /api/ai/generate: all the gates, in order, and then the request record. The resolved call, or null after a refusal was written. */
+async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput, run: GenerateRun, deps: GenerateDeps): Promise<GenerateCall | null> {
+  const { prompt, timeout, debateId, maxTokens } = input;
+  const generation = await admitGenerateAccess(req, res, input);
+  if (!generation) return null;
+  const keyed = await admitGenerateKey(req, res, input, generation, run, deps);
+  if (!keyed) return null;
+  const promptBytes = Buffer.byteLength(String(prompt ?? ''), 'utf8');
+  if (!await reserveGenerateDailyBudget(res, generation, promptBytes, run)) return null;
+  const { tier, isFree, limitKey, effectiveModel, backend } = generation;
+
+  // t/839: record the AI request/response on the happy path.
+  const requestModel = deps.recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
+
+  const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
+  return { prompt, tier, isFree, limitKey, effectiveModel, backend, explicitKey: keyed.explicitKey, requestModel, usageOverrides, promptBytes };
+}
+
+/** POST /api/ai/generate with search: the grounded call, the pool commit and the answer. */
+async function generateSearchResponse(res: http.ServerResponse, call: GenerateCall, run: GenerateRun, t0: number): Promise<void> {
+  const { prompt, isFree, effectiveModel, backend, explicitKey, requestModel, promptBytes } = call;
+  // generateWithSearch returns { text, searchQueries?, citations? } — no servedModel.
+  // Speaker turns never use search=true; servedModel is not required on this path (t/4125 AC).
+  const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0 });
+  await run.freePoolBudget.commit((searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage);
+  run.dailyUsage = (searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(promptBytes, (searchResult as { text?: string }).text);
+  json(res, searchResult);
+}
+
+/** POST /api/ai/generate without search: the chat-response call (with the paid fallback), the record, the pool commit and the answer. */
+async function generateChatResponse(res: http.ServerResponse, call: GenerateCall, run: GenerateRun, t0: number, hooks: { onRetry: (p: GenerateTextProgress) => void; signal: AbortSignal }): Promise<void> {
+  const { prompt, tier, isFree, limitKey, backend, explicitKey, requestModel, usageOverrides, promptBytes } = call;
+  const result = await generateWithPaidFallback(prompt, usageOverrides, explicitKey, {
+    isFree, backend, requestModel, t0,
+    onRetry: hooks.onRetry,
+    signal: hooks.signal,
+  });
+
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-generate', level: 'info',
+    duration_ms: Date.now() - t0,
+    message: `generate success ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, usage: result.tokenUsage },
+  });
+
+  // t/4485: commit() records actual usage unconditionally (t/4484's own contract) —
+  // reconciles the upfront estimate to the real token count now that it's known.
+  await run.freePoolBudget.commit(result.tokenUsage);
+  run.dailyUsage = result.tokenUsage ?? estimateUsage(promptBytes, result.text);
+
+  // t/1769: the provider chain served a different model than the one asked for (a failover link, or a registry alias resolving to its id); the response's servedModel was the only trace.
+  warnModelSubstitution(requestModel, result.servedModel, 'served-model-differs', tier.level);
+  applyTokenBudgetHeaders(res, result, limitKey, tier);
+  json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel, stopReason: result.stopReason }); // t/4125: forward registry id so the renderer can track failover
+}
+
+/** POST /api/ai/generate: the model named in a failure's log lines ('default' when the request named none). */
+function generateModelLabel(model: string | undefined): string {
+  return model ?? 'default';
+}
+
+/** POST /api/ai/generate: the info record of a call the client cancelled by disconnecting (not a failure). */
+function recordGenerateCancelled(req: http.IncomingMessage, modelLabel: string, t0: number): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.cancelled', component: 'ai-generate', level: 'info',
+    duration_ms: Date.now() - t0,
+    message: `generate cancelled (client disconnect): ${modelLabel}`,
+    data: { model: modelLabel, requestId: String(req.headers['x-request-id'] ?? ''), reason: 'client_disconnect' },
+  });
+}
+
 /** t/1631: a prompt the provider may be called with: a string with something in it. */
 function isUsablePrompt(prompt: unknown): prompt is string {
   return typeof prompt === 'string' && prompt.trim() !== '';
@@ -797,10 +961,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     // t/966: stamp the debate client's debateId onto the request context so it lands
     // in the request-completion log (and every log line for this request) — debate
     // sessions become filterable in one query instead of correlating by user+time.
-    if (typeof debateId === 'string' && debateId) {
-      const rc = getRequestContext();
-      if (rc) rc.debateId = debateId.slice(0, 64);
-    }
+    stampRequestDebateId(debateId);
     // t/2510: cancel the in-flight provider request when the client disconnects
     // mid-generate. `finished` is the clean-arm — a 'close' that fires AFTER the
     // response has been sent (normal completion) must NOT abort. abort() is
@@ -814,104 +975,25 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     // completion 'close'.
     const t0 = Date.now();
     const abort = new AbortController();
-    let finished = false;
-    // t/4485: a no-op tracker until resolveExplicitAiKey resolves a real reservationId below.
+    // t/4485: `run.freePoolBudget` is a no-op tracker until resolveExplicitAiKey resolves a real reservationId.
     // `finally` always calls releaseIfUnsettled() — covers every early-return/catch path
     // without duplicating release() calls at each one.
-    let freePoolBudget = trackFreePoolReservation(null);
-    // t/746: the durable daily token hold; settled in `finally` on every way out (zeros unless a success set `dailyUsage`).
-    let dailyHold: TokenHold | null = null;
-    let dailyUsage: { inputTokens: number; outputTokens: number } | null = null;
-    res.on('close', () => { if (shouldAbortOnClientClose(finished, res.writableEnded)) abort.abort(); });
+    // t/746: the durable daily token hold; settled in `finally` on every way out (zeros unless a success set `run.dailyUsage`).
+    const run = newGenerateRun();
+    res.on('close', () => { if (shouldAbortOnClientClose(run.finished, res.writableEnded)) abort.abort(); });
     try {
-      // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
-      // per-prompt char cap was removed in t/812 (broke long debate prompts).
-      const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
-      // Enforce access controls: anon debates, backend allowlist, rate limits.
-      // Each guard returns true if access was denied (response already written).
-      const rateTier = await tierForRateLimit(tier, backend, clientKey);
-      announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
-      if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search === true)) return;
-      // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
-      // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
-      if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), Date.now(), limiterKeyIp(req))) return; // t/1496: the address key bounds debates per client address
-
-      // Key injection: free tier → server FREE_TIER_GEMINI_KEY, geo-gated (t/4486, 403 if no
-      // keys or restricted region); platform → server-side keys; BYOK → client key, with a
-      // free-tier Gemini fallback (t/945).
-      // t/4485#5: the debate-admission requester scope — the signed-in principal, or the
-      // t/811: the pool reservation holds this call's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
-      const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, debateId, estimateCallTokens(Buffer.byteLength(String(prompt ?? ''), 'utf8')));
-      if (!keyResult.ok) return;
-      let explicitKey = await applyGeminiAllowlistFallback(backend, keyResult.key, effectiveModel);
-      freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
-
-      // t/896: fail fast with a clear 422 when there's no usable key for the target
-      // backend — before the request reaches the AI adapter (opaque upstream 401/403).
-      // Free tier (server-provided) is exempt; t/945 resolved a BYOK Gemini fallback above.
-      if (await enforceKeyPresent(res, backend, tier, explicitKey)) return;
-
-      // t/746: reserve the call's worst case against the caller's durable daily allowance BEFORE the provider call
-      // (refused: 429 daily limit, 413 per-call ceiling, 503 when the store is down for a pool-funded call).
-      const promptBytes = Buffer.byteLength(String(prompt ?? ''), 'utf8');
-      const reserved = await reserveDailyTokens(limitKey, tier.limits.tokensPerDay, {
-        promptBytes, outputCapTokens: assumedOutputCapTokens(), poolFunded: isFree || tier.level === 'platform',
-      });
-      if (!reserved.ok) { refuseDailyReserve(res, reserved); return; }
-      dailyHold = reserved.hold;
-
-      // t/839: record the AI request/response on the happy path.
-      const requestModel = recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
-
-      const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
-
-      if (search) {
-        // generateWithSearch returns { text, searchQueries?, citations? } — no servedModel.
-        // Speaker turns never use search=true; servedModel is not required on this path (t/4125 AC).
-        const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0 });
-        await freePoolBudget.commit((searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage);
-        dailyUsage = (searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(promptBytes, (searchResult as { text?: string }).text);
-        json(res, searchResult);
-      } else {
-        const result = await generateWithPaidFallback(prompt, usageOverrides, explicitKey, {
-          isFree, backend, requestModel, t0,
-          onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p),
-          signal: abort.signal, // t/2510: client disconnect → abort the provider fetch
-        });
-
-        getGlobalRecorder()?.record({
-          type: 'ai.response', component: 'ai-generate', level: 'info',
-          duration_ms: Date.now() - t0,
-          message: `generate success ${backend}/${requestModel}`,
-          data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, usage: result.tokenUsage },
-        });
-
-        // t/4485: commit() records actual usage unconditionally (t/4484's own contract) —
-        // reconciles the upfront estimate to the real token count now that it's known.
-        await freePoolBudget.commit(result.tokenUsage);
-        dailyUsage = result.tokenUsage ?? estimateUsage(promptBytes, result.text);
-
-        // t/1769: the provider chain served a different model than the one asked for (a failover link, or a registry alias resolving to its id); the response's servedModel was the only trace.
-        warnModelSubstitution(requestModel, result.servedModel, 'served-model-differs', tier.level);
-        applyTokenBudgetHeaders(res, result, limitKey, tier);
-        json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel, stopReason: result.stopReason }); // t/4125: forward registry id so the renderer can track failover
-      }
+      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens }, run, { applyGeminiAllowlistFallback, recordGenerateRequest });
+      if (!call) return;
+      if (search) await generateSearchResponse(res, call, run, t0);
+      else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });
     } catch (err) {
-      const modelLabel = model ?? 'default';
+      const modelLabel = generateModelLabel(model);
       // t/2510: client disconnected mid-generate → the provider fetch was aborted.
       // Not a failure: log ai.cancelled at info (correlate via x-request-id), skip the
       // failure mappings + 500, and write nothing (the socket is already gone). The
       // retry attempt count lives in the ai-client ladder's ai.retry events (same
       // requestId), so it is not re-surfaced here.
-      if (isAbortError(err)) {
-        getGlobalRecorder()?.record({
-          type: 'ai.cancelled', component: 'ai-generate', level: 'info',
-          duration_ms: Date.now() - t0,
-          message: `generate cancelled (client disconnect): ${modelLabel}`,
-          data: { model: modelLabel, requestId: String(req.headers['x-request-id'] ?? ''), reason: 'client_disconnect' },
-        });
-        return;
-      }
+      if (isAbortError(err)) { recordGenerateCancelled(req, modelLabel, t0); return; }
       if (respondIfContextTooLong(res, err, modelLabel)) return; // t/997 → context_too_long 400
       if (respondIfUpstream429(res, err, modelLabel)) return;    // t/920 → retryable 429
       // t/1362: also log at error level via Pino so the 500 is visible in
@@ -922,16 +1004,16 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         type: 'system.error', component: 'ai-generate', level: 'error',
         message: `AI generate failed: ${String(err)}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        data: { model: modelLabel, promptLength: prompt?.length },
+        data: { model: modelLabel, promptLength: prompt.length },
       });
       error(res, String(err), 500, err);
     } finally {
-      finished = true; // clean-arm: any later 'close' (normal completion) won't abort
+      run.finished = true; // clean-arm: any later 'close' (normal completion) won't abort
       // t/4485: a no-op if commit() already settled it (or there was never a reservation) —
       // otherwise returns the unused budget (early return, abort, or any error path above).
-      await freePoolBudget.releaseIfUnsettled();
+      await run.freePoolBudget.releaseIfUnsettled();
       // t/746: settle the daily hold with the real usage on success, zeros on a failure or abort (releases the hold).
-      await settleDailyTokens(dailyHold, dailyUsage);
+      await settleDailyTokens(run.dailyHold, run.dailyUsage);
     }
   });
 
