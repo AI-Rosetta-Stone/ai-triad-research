@@ -91,11 +91,11 @@ test('t/1149 T1 sweep shares the module and applies it AFTER approval: an unappr
 });
 
 // ---- t/2057 (TL p/9#1692): a train whose merge-approval check run is SUCCESS at its head is not held by the pre-close window ----
-const MA = (over = {}) => ({ name: 'merge-approval', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-04T14:00:00Z', ...over });
+const MA = (over = {}) => ({ name: 'merge-approval', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-04T14:00:00Z', checkSuite: { app: { databaseId: 5912670 } }, ...over });
 
 test('t/2057 approvedAtHeadFromContexts: only a COMPLETED SUCCESS merge-approval counts; the NEWEST run of the name decides; missing contexts are not approved', () => {
   assert.equal(approvedAtHeadFromContexts([MA()]), true);
-  for (const [n, ctx] of [['none', []], ['undefined', undefined], ['other name', [MA({ name: 'ci-gate' })]], ['in progress', [MA({ status: 'IN_PROGRESS', conclusion: null })]], ['status not completed even with a SUCCESS conclusion', [MA({ status: 'IN_PROGRESS' })]], ['failure', [MA({ conclusion: 'FAILURE' })]],
+  for (const [n, ctx] of [['none', []], ['undefined', undefined], ['other name', [MA({ name: 'ci-gate' })]], ['in progress', [MA({ status: 'IN_PROGRESS', conclusion: null })]], ['status not completed even with a SUCCESS conclusion', [MA({ status: 'IN_PROGRESS' })]], ['posted by ANOTHER app (GitHub Actions 15368)', [MA({ checkSuite: { app: { databaseId: 15368 } } })]], ['no app on the run', [MA({ checkSuite: undefined })]], ['app id as a string', [MA({ checkSuite: { app: { databaseId: '5912670' } } })]], ['failure', [MA({ conclusion: 'FAILURE' })]],
     ['neutral', [MA({ conclusion: 'NEUTRAL' })]], ['success then a NEWER failure', [MA(), MA({ conclusion: 'FAILURE', startedAt: '2026-12-04T14:30:00Z' })]]]) assert.equal(approvedAtHeadFromContexts(ctx), false, n);
   assert.equal(approvedAtHeadFromContexts([MA({ conclusion: 'FAILURE' }), MA({ startedAt: '2026-12-04T14:30:00Z' })]), true, 'a newer success after a failed run (a re-run)');
 });

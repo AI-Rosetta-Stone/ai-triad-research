@@ -11,7 +11,7 @@
 // Callers apply it as the LAST gate, after every other check has passed, so a window skip means "eligible but for the window", and the missed-window
 // WARN below is true: the sweep is on a cron, and an approved train that turns eligible just after a close waits about 12 hours for the next one.
 
-import { CLOSE_TZ, closeWindow, trainArea } from './landing-vehicle.mjs';
+import { CLOSE_TZ, MERGE_APPROVAL_APP_ID, closeWindow, trainArea } from './landing-vehicle.mjs';
 
 export const TRAIN_WINDOW_MS = 60 * 60 * 1000;
 /** A window skip within this long after a close is reported as a MISSED window (WARN): the sweep ran late, or the approval came just too late. */
@@ -25,11 +25,10 @@ export const clock = (ms) => new Intl.DateTimeFormat('en-US', { timeZone: CLOSE_
  */
 /**
  * PURE (t/2057). True when the PR's merge-approval check run at its head is COMPLETED/SUCCESS in the sweep's GraphQL contexts (the contexts are read from the head commit's rollup). The NEWEST run of that
- * name decides (startedAt). Name-only on purpose: the sweep only uses it to LIFT the pre-close window; enqueuePR then re-reads the run with the App id and the pinned head (landing-vehicle.mjs
- * mergeApprovalSuccessAtHead) before anything is enqueued, and the sweep has already required an approval at the head (approvalFromApiVerdict), so a forged same-named run gains nothing.
+ * name decides (startedAt). The run must be posted by the merge-approval App (checkSuite.app.databaseId, the same pin as landing-vehicle.mjs mergeApprovalSuccessAtHead), so a same-named run from another app lifts nothing; enqueuePR then re-reads the run with the pinned head before anything is enqueued.
  */
 export function approvedAtHeadFromContexts(contexts) {
-  const runs = (contexts ?? []).filter((c) => c && c.name === 'merge-approval');
+  const runs = (contexts ?? []).filter((c) => c && c.name === 'merge-approval' && c.checkSuite?.app?.databaseId === MERGE_APPROVAL_APP_ID);   // posted by the merge-approval App: a same-named run from any other poster does not count
   if (!runs.length) return false;
   const newest = runs.reduce((a, b) => (Date.parse(b.startedAt ?? '') > Date.parse(a.startedAt ?? '') ? b : a));
   return newest.status === 'COMPLETED' && newest.conclusion === 'SUCCESS';
