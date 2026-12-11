@@ -96,10 +96,15 @@ export function classify(dir, { procInfo = defaultProcInfo, now = Date.now, fsx 
  * owner.txt and the empty directory. Returns { cleared: true } | { cleared: false, why }. Never recursive.
  */
 export function clearStale(dir, expect, { fsx = fs, now = Date.now, pid = process.pid } = {}) {
+  // Windows-first: the put-back rename below FAILS if a new taker already made the directory again (safe). On POSIX rename() would replace an EMPTY directory at that path, so there the put-back can
+  // replace a new taker's still-empty directory; the default lock directory is dedicated to this tool and HEAVY_LOCK_DIR is trusted input (an ownerless directory older than 10 s is moved
+  // ASIDE, never deleted while it holds anything but owner.txt).
   const aside = `${dir}.stale-${now()}-${pid}`;
   try { fsx.renameSync(dir, aside); } catch (e) { return { cleared: false, why: e && e.code === 'ENOENT' ? 'someone else cleared it first' : `rename failed (${e.message})` }; }
   const r = readOwner(aside, fsx);
-  const same = expect.owner ? r.owner && r.owner.token === expect.owner.token : (r.missing || r.unreadable);
+  // Security p/275#121: an OWNERLESS verdict (no owner.txt 10 s after the mkdir) is confirmed only by STILL having no owner.txt. A hand-written (unreadable) or valid owner.txt that appeared after the
+  // verdict means a person or a live taker got there first: put the directory back, never delete their file. A stale verdict with an owner needs the SAME token.
+  const same = expect.owner ? Boolean(r.owner && r.owner.token === expect.owner.token) : Boolean(r.missing);
   if (!same) {
     // we renamed a lock that is not the stale one we read (a new owner took it in between): put it back, and say busy
     try { fsx.renameSync(aside, dir); } catch { /* it exists again: the live owner keeps the new directory; the aside copy is left for a person */ }

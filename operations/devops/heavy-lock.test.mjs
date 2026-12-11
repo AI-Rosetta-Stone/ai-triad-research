@@ -341,3 +341,24 @@ test('CLI acquire without --pid records the PARENT process (the caller) as the h
     assert.equal(JSON.parse(nodeCli(['status'], env).stdout).stale, false, 'so the lock is not instantly stale once the CLI exits');
   } finally { rm(base); }
 });
+
+test('Security p/275#121: an OWNERLESS verdict is put back when a hand-written (or valid) owner.txt appears before the rename: the file is never deleted', async () => {
+  const { base, dir } = tmp();
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const c0 = clock(fs.statSync(dir).mtimeMs + OWNERLESS_GRACE_MS + 5000);
+    const verdict = classify(dir, { procInfo: table({}), now: c0.now });
+    assert.equal(verdict.stale, true); assert.match(verdict.why, /ownerless/);
+    for (const text of ['996e8755 pid 525567 hand-written, not json\n', JSON.stringify({ token: 'a'.repeat(32), pid: 4242, startTime: 'T', agent: 'late', command: 'x', utc: 'now' })]) {
+      // the person's owner.txt lands between the verdict and the rename
+      const fsx = { ...fs, renameSync: (a, b) => { if (a === dir && !fs.existsSync(path.join(dir, 'owner.txt'))) fs.writeFileSync(path.join(dir, 'owner.txt'), text); return fs.renameSync(a, b); } };
+      const r = clearStale(dir, verdict, { fsx });
+      assert.equal(r.cleared, false); assert.match(r.why, /changed owner while it was being cleared/);
+      assert.equal(fs.readFileSync(path.join(dir, 'owner.txt'), 'utf8'), text, 'their owner.txt is intact and back at the lock path');
+      fs.rmSync(path.join(dir, 'owner.txt'));
+    }
+    // a lock that is STILL ownerless after the rename is cleared as before
+    assert.equal(clearStale(dir, verdict).cleared, true);
+    assert.equal(fs.existsSync(dir), false);
+  } finally { rm(base); }
+});
