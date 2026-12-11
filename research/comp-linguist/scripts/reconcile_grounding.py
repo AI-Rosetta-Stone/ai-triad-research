@@ -74,6 +74,12 @@ LOCK_STALE_SEC = 120  # a holder older than this (by mtime) is presumed dead and
 LOCK_POLL_SEC = 0.5
 LOCK_MAX_HOLD_SEC = 1800  # heartbeat stops after this, so a hung holder's lock goes stale (t/4193#4)
 CON_TAU = 0.55
+# t/1915 matcher fix (sample read t/1915#2: 13 of 22 added links wrong). All three parameters are
+# STIPULATED (provenance class: stipulated; evidence = that sample read, n=22, one agent reader).
+HUB_FRAC = 0.05       # a term may be proposed on at most this share of nodes (hub dampening)
+HUB_MIN_NODES = 200   # dampening only runs on a real corpus; tiny hermetic fixtures are left alone
+MAX_PROPOSALS = 3     # at most this many embedding-proposed terms per node (highest cosine first)
+MATCHER_VERSION = "t1915-v2"  # folded into _vocab_sha so a matcher change re-resolves every node
 APPLY = "--apply" in sys.argv
 SELFTEST = "--selftest" in sys.argv
 
@@ -113,7 +119,46 @@ def entity_span(surface, text, low):
     if surface.isalpha() and surface.isupper() and len(surface) >= 2:
         m = re.search(r"\b" + re.escape(surface) + r"\b", text)
         return m.start() if m else None
+    # t/1915: a single-token MIXED-case surface with >= 2 capitals (SCoRe, MiDAS, iOS) is also a
+    # case-sensitive name: "SCoRe" (an RL method) was linking 14 nodes on the word "score", "MiDAS" on "King Midas".
+    if " " not in surface and sum(1 for c in surface if c.isupper()) >= 2:
+        m = re.search(r"\b" + re.escape(surface) + r"\b", text)
+        return m.start() if m else None
     return word_span(surface, low)
+
+_EXCL = re.compile(r"Excludes:.*?(?=Encompasses:|\Z)", re.S)
+
+def match_text(n):
+    """node_text(n) with each `Excludes:` clause of the DESCRIPTION blanked to spaces (same length, so
+    every offset still indexes node_text). A surface that occurs only in what the node says it is NOT about
+    must not link the node (t/1915: 'deployment certification' in an Excludes line linked deployment_gated)."""
+    desc = n.get("description", "") or ""
+    desc = _EXCL.sub(lambda m: " " * len(m.group(0)), desc)
+    parts = [n.get("label", ""), desc]
+    if n.get("plain_description"):
+        parts.append(n["plain_description"])
+    return "\n".join(parts)
+
+_TAU_CACHE = {}
+def term_taus(terms, nv, sense):
+    """Per-term embedding threshold with hub dampening (t/1915): a term whose cosine >= CON_TAU holds on
+    more than HUB_FRAC of all nodes gets its threshold raised to the cosine of its HUB_FRAC-share-th node."""
+    key = (id(nv), id(sense), len(nv), len(sense))
+    if key in _TAU_CACHE: return _TAU_CACHE[key]
+    taus = {}
+    if len(nv) >= HUB_MIN_NODES and sense:
+        ids = sorted(nv)
+        M = np.stack([nv[i] for i in ids])
+        keep = max(1, int(HUB_FRAC * len(ids)))
+        for t in terms:
+            cf = t["cf"]
+            if cf not in sense: continue
+            sv = np.array(sense[cf]["embedding"], dtype=np.float64); sv = sv / (np.linalg.norm(sv) + 1e-9)
+            cos = np.sort(M @ sv)[::-1]
+            if int((cos >= CON_TAU).sum()) > keep:
+                taus[cf] = max(CON_TAU, float(cos[keep - 1]))
+    _TAU_CACHE.clear(); _TAU_CACHE[key] = taus
+    return taus
 
 def load_json(path):
     with open(path, encoding="utf-8") as f:
@@ -470,7 +515,7 @@ def load_vectors():
 
 # ---------- resolve one node ----------
 def resolve(n, terms, ents, nv, sense):
-    txt = node_text(n); low = txt.lower()
+    txt = match_text(n); low = txt.lower()   # Excludes clauses blanked, offsets unchanged (t/1915)
     crefs = []
     surfaced = set()
     for t in terms:
@@ -481,13 +526,17 @@ def resolve(n, terms, ents, nv, sense):
     # embedding-proposed concepts (not already surface-linked)
     vec = nv.get(n["id"])
     if vec is not None and sense:
+        taus = term_taus(terms, nv, sense)
+        props = []
         for t in terms:
             if t["cf"] in surfaced or t["cf"] not in sense:
                 continue
             sv = np.array(sense[t["cf"]]["embedding"], dtype=np.float64); sv = sv / (np.linalg.norm(sv) + 1e-9)
             cos = float(vec @ sv)
-            if cos >= CON_TAU:
-                crefs.append({"ref": "term:" + t["cf"], "surface": "", "method": "embedding", "link_confidence": round(cos, 4), "status": "proposed"})
+            if cos >= taus.get(t["cf"], CON_TAU):
+                props.append((cos, t["cf"]))
+        for cos, cf in sorted(props, key=lambda x: (-x[0], x[1]))[:MAX_PROPOSALS]:
+            crefs.append({"ref": "term:" + cf, "surface": "", "method": "embedding", "link_confidence": round(cos, 4), "status": "proposed"})
     erefs, mentions = [], []
     for eid, surfs in ents:
         hit = next(((meth, s, entity_span(s, txt, low)) for meth, s in surfs if entity_span(s, txt, low) is not None), None)
@@ -504,7 +553,7 @@ def _vocab_sha(terms, ents):
     `_vocab_sha` sidecar sentinel and invalidates the per-node hash gate when it differs (G9, t/3164)."""
     tv = sorted(p for t in terms for p in t.get("phrases", []))
     ev = sorted(s for _, surfs in ents for _, s in surfs)
-    return sha(json.dumps([tv, ev], ensure_ascii=False))  # unambiguous canonical serialization
+    return sha(json.dumps([MATCHER_VERSION, tv, ev], ensure_ascii=False))  # unambiguous canonical serialization
 
 # ---------- core reconcile (in-memory) ----------
 def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situations=()):
@@ -688,6 +737,39 @@ def selftest():
             assert out == raw, "FAIL: dump_json bytes differ from JSON.stringify(o, null, 2) + newline"
     finally:
         shutil.rmtree(tdir, ignore_errors=True)
+    # MATCHER FIXTURE (t/1915; these are the observed failures of the t/1915#2 sample read).
+    # (a) a mixed-case single-token alias is case-sensitive: "SCoRe" must not match the word "score",
+    #     "MiDAS" must not match "King Midas"; the real spelling still matches; all-caps and multiword unchanged.
+    for surf, text, want in [("SCoRe", "a composite score of four indices", False), ("SCoRe", "the SCoRe method improves self-correction", True),
+                             ("MiDAS", "the King Midas problem", False), ("MiDAS", "MiDAS flagged 93 percent wrongly", True),
+                             ("GDPR", "the gdpr text", False), ("Federal Trade Commission", "the federal trade commission said", True)]:
+        got = entity_span(surf, text, text.lower()) is not None
+        assert got == want, f"FAIL: entity_span({surf!r}, {text!r}) = {got}, want {want}"
+    # (b) a surface that occurs only in the node's Excludes clause does not link; one in the body still does.
+    xt = [{"cf": "deployment_gated", "phrases": ["deployment certification"], "file": None},
+          {"cf": "strict_liability", "phrases": ["strict liability"], "file": None}]
+    xn = {"id": "t-1", "label": "t-1", "description": "Streams telemetry to registries. Excludes: static deployment certification boards. Encompasses: strict liability for gaps."}
+    xc, _, _ = resolve(xn, xt, [], {}, {})
+    got = {c["ref"] for c in xc}
+    assert got == {"term:strict_liability"}, f"FAIL: Excludes-aware linking, got {got}"
+    # (c) hub dampening: one hub term that clears CON_TAU on every node keeps only its top HUB_FRAC share;
+    #     MAX_PROPOSALS caps proposals per node; a rare term is untouched.
+    rng = np.random.default_rng(0)
+    N = 400
+    base = np.array([1.0, 0, 0, 0, 0, 0]); rare = np.array([0, 1.0, 0, 0, 0, 0])
+    hub_nv = {}
+    for i in range(N):
+        v = base * (0.6 + 0.3 * i / N) + rng.normal(0, 0.02, 6); v[1] = 0.0; v[2:] += rng.normal(0, 0.3, 4); hub_nv[f"n{i}"] = v / np.linalg.norm(v)
+    hub_nv["rare"] = rare.copy()
+    hsense = {"hub": {"embedding": base.tolist()}, "rare": {"embedding": rare.tolist()}}
+    hterms = [{"cf": "hub", "phrases": [], "file": None}, {"cf": "rare", "phrases": [], "file": None}]
+    hits = sum(1 for i in range(N) if any(c["ref"] == "term:hub" for c in resolve({"id": f"n{i}", "label": "", "description": "x"}, hterms, [], hub_nv, hsense)[0]))
+    assert 0 < hits <= int(HUB_FRAC * (N + 1)) + 1, f"FAIL: hub dampening, hub on {hits} of {N} nodes (cap {int(HUB_FRAC * (N + 1))})"
+    assert any(c["ref"] == "term:rare" for c in resolve({"id": "rare", "label": "", "description": "x"}, hterms, [], hub_nv, hsense)[0]), "FAIL: rare term dropped"
+    many = [{"cf": f"m{k}", "phrases": [], "file": None} for k in range(6)]
+    msense = {f"m{k}": {"embedding": [1.0, 0, 0, 0]} for k in range(6)}
+    mc = resolve({"id": "one", "label": "", "description": "x"}, many, [], {"one": np.array([1.0, 0, 0, 0])}, msense)[0]
+    assert len(mc) == MAX_PROPOSALS, f"FAIL: MAX_PROPOSALS, got {len(mc)} proposals"
     terms, ents, pov, ms, nv, sense, sit = _fixtures()
     sc = {}
     sei_before = {k for k in ms["containers"] if k.startswith("sei:")}
