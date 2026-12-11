@@ -133,6 +133,39 @@ describe('organization marks: pins (Quality p/19#119)', () => {
     const g2: DebateGlossaryEntry = { id: 'g-nist', term: 'NIST.', aliases: [], kind: 'text', definition: 'x', origin: 'ai', source_turns: [], updated_at: '' };
     expect(marks('see NIST.see', [g2], [], ORGS)).toEqual([['NIST.', 'g-nist']]);
   });
+  it('an organization that ends exactly where a glossary term starts: both are kept', () => {
+    const g: DebateGlossaryEntry = { id: 'g-dot', term: '.see', aliases: [], kind: 'text', definition: 'x', origin: 'ai', source_turns: [], updated_at: '' };
+    expect(marks('NIST.see', [g])).toEqual([['NIST', 'org:org-nist'], ['.see', 'g-dot']]);
+  });
+  it('organizations that load after the registry: the ambiguity log still fires once, with the organization ambiguity', async () => {
+    let release: (r: Organization[]) => void = () => {};
+    bridge.listOrganizations = vi.fn(() => new Promise<Organization[]>(res => { release = res; }));
+    const debug = () => record.mock.calls.filter(c => (c[0] as { level: string }).level === 'debug').map(c => (c[0] as { message: string }).message);
+    render(<Wrap><p><CampText glossary text="ACME" /></p></Wrap>);
+    await waitFor(() => expect(bridge.listOrganizations).toHaveBeenCalled());
+    await waitFor(() => expect(bridge.listEntityRegistry).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 30));
+    expect(debug()).toHaveLength(0);
+    release(ORGS);
+    await waitFor(() => expect(debug()).toHaveLength(1));
+    expect(debug()[0]).toContain('ACME');
+  });
+  it('organizations that load after the registry: an ambiguity between two entities is logged once, not once per load', async () => {
+    bridge.listEntityRegistry = vi.fn(async () => [
+      { id: 'e1', name: 'Twin Name', entity_type: 'artifact', status: 'approved' },
+      { id: 'e2', name: 'Twin Name', entity_type: 'artifact', status: 'approved' },
+    ] as EntityRegistryRow[]);
+    let release: (r: Organization[]) => void = () => {};
+    bridge.listOrganizations = vi.fn(() => new Promise<Organization[]>(res => { release = res; }));
+    const twin = () => record.mock.calls.filter(c => (c[0] as { level: string; message: string }).level === 'debug' && (c[0] as { message: string }).message.includes('Twin Name')).length;
+    render(<Wrap><p><CampText glossary text="Twin Name" /></p></Wrap>);
+    await waitFor(() => expect(bridge.listOrganizations).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 30));
+    release(ORGS);
+    await waitFor(() => expect(record.mock.calls.some(c => (c[0] as { message: string }).message?.includes('ACME'))).toBe(true));
+    await new Promise(r => setTimeout(r, 30));
+    expect(twin()).toBe(1);
+  });
   it('orgRefs: the website first, then each external link that is an object with a url, labelled title, else type, else Link', () => {
     const o = org('o', 'O', { url: 'https://o.example/', external_links: [
       'https://string.example/',
