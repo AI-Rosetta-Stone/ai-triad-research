@@ -284,7 +284,7 @@ test('Security p/306#30: space-separated secrets, token <40 hex>, bare sk-ant- a
   delete env.INTERWEAVE_COLLABORATOR;
   spawnSync(process.execPath, [runner, ...args], { env });
   const l = readFileSync(s.log, 'utf8').trim().split('\n').pop();
-  assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, l);
+  assertCallerNamed(l);
   for (const f of fakes.flatMap((x) => x.split(':'))) assert.ok(!l.includes(f), `${f} must not be in the log line: ${l}`);
   // a long line: padding pushes a secret across the 160-char cut; no fragment of it may survive.
   const pad = ['--flag-' + 'x'.repeat(120)];
