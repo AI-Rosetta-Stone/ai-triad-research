@@ -14,6 +14,8 @@ name: mutation-gate
 #     (a head that moved while it ran is `neutral/stale`, never success).
 #   - workflow_dispatch {pr, packet_path} is the manual run (and the dry run before this file reaches main: dispatch it from the branch).
 # PACKET: the dispatch input, or for the label trigger the ONE changed file of the PR named `*.mutation-packet.json` (none, or more than one: no packet, so a FAILURE, never a pass).
+# ADVISORY, AND NOT A BARRIER AGAINST A WRITER (Security p/275#135): the check and the artifact are produced by code the PR can change (the tooling guard below only covers the gate's own files), so a result
+# is a signal for the reviewer, never proof; the `mutation` label `if` stops accidents and strangers' forks, not someone with write access. That is why it is not a required context.
 # EQUIVALENCE NOTES: an optional `<packet>.equivalence-notes.txt` committed next to the packet is copied VERBATIM into the check summary; the job never classifies.
 # The check run the report job POSTS is named `mutation-gate` (stable); the job itself is named `report` so the two never share a name.
 # FAIL CLOSED: the verdict is operations/devops/mutation-gate-verdict.mjs: success only on a clean gate exit with the baseline passing, nothing timed out or errored, killed >= 1 and the head
@@ -81,9 +83,9 @@ jobs:
             mapfile -t found < <(gh api --paginate "repos/$REPO/pulls/$PR_INPUT/files" --jq '.[] | select(.status != "removed") | .filename' | grep -E '\.mutation-packet\.json$' || true)
             if [ "${#found[@]}" -eq 1 ]; then packet="${found[0]}"; else echo "::warning::found ${#found[@]} *.mutation-packet.json file(s) in the PR: no packet"; packet=""; fi
           fi
-          if [ -n "$packet" ] && ! [[ "$packet" =~ ^[A-Za-z0-9._/-]+\.json$ && "$packet" != *..* && "$packet" != /* ]]; then echo "::error::the packet path is not a plain repo-relative .json path"; packet=""; fi
+          if [ -n "$packet" ] && ! [[ "$packet" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*\.json$ && "$packet" != *..* && "$packet" != /* ]]; then echo "::error::the packet path is not a plain repo-relative .json path"; packet=""; fi
           # TRUST BOUNDARY: the mutate job runs the PR's OWN gate tooling, so a PR that changes it cannot be judged by it. Only an explicit true/false is ever output; a failed read stops this job.
-          files=$(gh api --paginate "repos/$REPO/pulls/$PR_INPUT/files" --jq '.[].filename')
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_INPUT/files" --jq '.[] | .filename, (.previous_filename // empty)')
           if grep -Eq '^(operations/devops/refactorer/|\.github/workflows/mutation-gate\.yml$|operations/devops/mutation-gate-)' <<<"$files"; then tooling=true; else tooling=false; fi
           { echo "pr=$PR_INPUT"; echo "head_sha=$head_sha"; echo "packet=$packet"; echo "tooling_changed=$tooling"; } >> "$GITHUB_OUTPUT"
 
@@ -105,11 +107,11 @@ jobs:
         with:
           version: '11.20.0'
 
+      # NO `cache:` here (Security p/275#135): setup-node's pnpm cache SAVES at job end, and on a workflow_dispatch run the cache scope is the dispatched ref (e.g. main), so untrusted PR code
+      # could write main's cache. The install is slower and clean.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
         with:
           node-version: '26'
-          cache: 'pnpm'
-          cache-dependency-path: 'pnpm-lock.yaml'
 
       - name: Install dependencies (frozen lockfile; a failure here is NOT RUN, never zero survivors)
         timeout-minutes: 10

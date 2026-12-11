@@ -55,7 +55,10 @@ export function factsFrom(raw, headStart, headEnd, toolingEnv) {
       toolingChanged: toolingFlag(toolingEnv),
       exitCode: raw.exitCode ?? undefined,
       baselinePassed: !noResult && !parsed.notRun,
-      killed: parsed.killed, hangKilled: parsed.hangKilled, survived: parsed.survived, errored: 0, ambiguous: 0,
+      killed: parsed.killed, hangKilled: parsed.hangKilled, survived: parsed.survived,
+      // Quality p/119#284 (Lead p/233#1063): a mutant verify.mjs reports INVALID (the mutated text does not parse, so it was never judged) is NOT a kill and NOT a survivor: it is reported as errored and fails the run (fail closed;
+      // verify.mjs itself only excludes it from the kill rate). Flip this one line if Quality agrees an INVALID mutant is only noise.
+      errored: parsed.invalid, ambiguous: 0,
       timedOut: noResult ? true : Boolean(parsed.timedOut || raw.meta?.jobTimedOut === true),
       packetFound: raw.meta?.packetFound === true,
       survivors: parsed.survivors, gateLine: parsed.gateLine || (parsed.errorLine ? parsed.errorLine.slice(0, 300) : ''),
@@ -89,7 +92,7 @@ export function run(env, { fsx = fs, gh = defaultGh, log = console.log, errLog =
   const headEnd = readHeadNow(repo, pr, gh);
   const { parsed, facts } = factsFrom(raw, headStart, headEnd, env.TOOLING_CHANGED);
   const verdict = decideVerdict(facts);
-  const artifact = buildArtifact({ headSha: headStart, command: raw.meta?.command ?? '', parsed, equivalenceNotes: raw.notes, verdict });
+  const artifact = buildArtifact({ headSha: headStart, command: raw.meta?.command ?? '', parsed, equivalenceNotes: raw.notes, verdict, errored: parsed.lists.invalid });
   try {
     fsx.mkdirSync(env.OUT_DIR, { recursive: true });
     fsx.writeFileSync(path.join(env.OUT_DIR, 'survivors.json'), JSON.stringify(artifact, null, 2));

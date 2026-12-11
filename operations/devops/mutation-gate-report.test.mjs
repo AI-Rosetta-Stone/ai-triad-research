@@ -79,6 +79,7 @@ test('FAIL CLOSED on the raw account: missing files, a bad exit file, a gate ERR
     ['the whole job timed out', { meta: { packetFound: true, packet: 'p.json', command: 'c', jobTimedOut: true } }, /timed out/],
     ['gate FAIL below the bar', { out: 'FAIL mutation=2/9 (22%) valid=9', exit: '1' }, /FAIL \(exit 1\)/],
     ['packet not found', { meta: { packetFound: false, packet: 'none', command: '' } }, /packet was not found/],
+    ['an INVALID mutant (it never parsed, so it was never judged): errored, a failure even at exit 0 with kills', { out: ['PASS mutation=9/9 (100%) valid=9 invalid=1 bar=80% min=5 base=1s bands=4/4', ...Array.from({ length: 9 }, (_, i) => `  #${i + 1} C1 line ${40 + i} KILLED (a test)`), '  #10 O1 line 61 INVALID'].join('\n'), exit: '0' }, /ERRORED or INVALID/],
     ['exit 0 but nothing parsed (zero mutants)', { out: 'PASS mutation=0/0', exit: '0' }, /zero mutants killed/],
   ];
   for (const [name, spec, re] of cases) {
@@ -87,6 +88,17 @@ test('FAIL CLOSED on the raw account: missing files, a bad exit file, a gate ERR
       const p = g.posted()[0]; assert.equal(p.conclusion, 'failure', `${name}: ${p.output.title}`); assert.match(`${p.output.title}\n${p.output.summary}`, re, name);
     } finally { rm(w.base); }
   }
+});
+
+test('an INVALID mutant reaches the artifact\'s errored list with its line and operator, and the verdict is a failure', () => {
+  const w = world({ out: ['PASS mutation=9/9 (100%) valid=9 invalid=1 bar=80% min=5 base=1s bands=4/4', ...Array.from({ length: 9 }, (_, i) => `  #${i + 1} C1 line ${40 + i} KILLED (a test)`), '  #10 O1 line 61 INVALID'].join('\n') }); try {
+    const g = ghFake(); run(env(w), { gh: g.gh, ...quiet });
+    assert.equal(g.posted()[0].conclusion, 'failure'); assert.match(g.posted()[0].output.title, /ERRORED or INVALID/);
+    const art = JSON.parse(fs.readFileSync(path.join(w.outDir, 'survivors.json'), 'utf8'));
+    assert.deepEqual(art.errored, [{ id: 10, operator: 'O1', line: 61, first: null }]); assert.equal(art.conclusion, 'failure');
+    // the clean fixture has no INVALID: errored stays empty and the run is a success
+    const w2 = world(); const g2 = ghFake(); run(env(w2), { gh: g2.gh, ...quiet }); assert.equal(g2.posted()[0].conclusion, 'success'); rm(w2.base);
+  } finally { rm(w.base); }
 });
 
 test('the equivalence notes file is carried VERBATIM into the check summary and the artifact; an oversized or missing notes file adds nothing', () => {

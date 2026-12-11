@@ -83,7 +83,10 @@ function body(f, lines) {
   const parts = [...lines];
   if (f.gateLine) parts.push('', `Gate: \`${clip(f.gateLine, 400)}\``);
   if (shown.length) parts.push('', 'Survivors:', ...shown, ...more);
-  if (typeof f.equivalenceNotes === 'string' && f.equivalenceNotes.trim() !== '') parts.push('', 'Equivalence notes (committed by a human next to the packet, copied VERBATIM; this job never classifies):', '', '```', clip(f.equivalenceNotes, MAX_NOTES_CHARS), '```');
+  // a fence LONGER than any backtick run in the notes, so a note that contains ``` cannot close it and turn the rest into live markdown (Security p/275#135)
+  const longestRun = Math.max(0, ...(String(f.equivalenceNotes ?? '').match(/`+/g) ?? []).map((r) => r.length));
+  const fence = '`'.repeat(Math.max(3, longestRun + 1));
+  if (typeof f.equivalenceNotes === 'string' && f.equivalenceNotes.trim() !== '') parts.push('', 'Equivalence notes (committed by a human next to the packet, copied VERBATIM; this job never classifies):', '', fence, clip(f.equivalenceNotes, MAX_NOTES_CHARS), fence);
   return clip(parts.join('\n'), MAX_SUMMARY_CHARS);
 }
 
@@ -104,7 +107,7 @@ export function decideVerdict(facts) {
   if (f.exitCode === 2) return fail('mutation-gate: UNKNOWN (the gate ran out of time or could not judge)', `verify.mjs exited 2 (UNKNOWN) at ${short(f.headAtStart)}. No percentage is guessed.`);
   if (f.exitCode !== 0) return fail(`mutation-gate: FAIL (exit ${f.exitCode})`, `The gate exited ${f.exitCode} at ${short(f.headAtStart)}: ${isCount(f.killed) && isCount(f.survived) ? `${f.killed} killed, ${f.survived} survived` : 'counts unreadable'}. Below the bar, or the run crashed.`);
   if (!isCount(f.killed) || !isCount(f.survived) || !isCount(f.hangKilled ?? 0) || !isCount(f.errored ?? 0) || !isCount(f.ambiguous ?? 0)) return fail('mutation-gate: the mutant counts were not read', `Exit 0 but the counts are not counts (killed=${JSON.stringify(f.killed ?? null)} survived=${JSON.stringify(f.survived ?? null)} hangKilled=${JSON.stringify(f.hangKilled ?? 0)} errored=${JSON.stringify(f.errored ?? 0)} ambiguous=${JSON.stringify(f.ambiguous ?? 0)}). A clean exit without counts is not a pass.`);
-  if ((f.errored ?? 0) > 0) return fail('mutation-gate: mutants ERRORED', `${f.errored} mutant(s) errored (the test command could not start or the harness failed): an errored mutant is not a kill and not a survivor, so the run proves nothing about them.`);
+  if ((f.errored ?? 0) > 0) return fail('mutation-gate: mutants ERRORED or INVALID', `${f.errored} mutant(s) errored or were INVALID (the mutated text did not parse, the test command could not start or the harness failed): such a mutant is not a kill and not a survivor, so the run proves nothing about it.`);
   if ((f.ambiguous ?? 0) > 0) return fail('mutation-gate: a mutant matched more than once', `${f.ambiguous} mutant(s) matched more than one place without a line pin, or matched nowhere: the change may have hit the wrong occurrence, which reads as a pass. Pin the line.`);
   if (f.killed < 1) return fail('mutation-gate: zero mutants killed', `Exit 0 but ${f.killed} mutant(s) killed outright (${f.hangKilled ?? 0} killed by a hang, ${f.survived} survived): a run that killed nothing proves nothing. A hang kill is reported apart and does not count as a kill here.`);
   if (!SHA40.test(f.headAtEnd ?? '')) return fail('mutation-gate: the head at the end was not read', `headAtEnd is ${JSON.stringify(f.headAtEnd ?? null)}: the run cannot say the head stayed put, so it is not a pass.`);

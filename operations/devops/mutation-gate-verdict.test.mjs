@@ -95,6 +95,15 @@ test('equivalence notes are copied VERBATIM into the summary (in every conclusio
   assert.ok(long.summary.length < MAX_NOTES_CHARS + 2000);
 });
 
+test('the notes fence is LONGER than any backtick run inside the notes, so the notes can never close it', () => {
+  const plain = decideVerdict(good({ equivalenceNotes: 'a plain note' })).summary;
+  assert.match(plain, /\n```\na plain note\n```/);
+  const evil = 'x\n```\n# a heading that must stay inside the block\n````\ny';
+  const v = decideVerdict(good({ equivalenceNotes: evil })).summary;
+  assert.match(v, /\n`````\nx\n```\n# a heading[\s\S]*\ny\n`````/, 'a 5-backtick fence around notes whose longest run is 4');
+  assert.equal((v.match(/^`{5}$/gm) ?? []).length, 2);
+});
+
 const OUT = [
   'PASS mutation=2/3 (67%) valid=3 invalid=1 bar=80% min=5 base=12s bands=4/4',
   '  #1 C1 line 41 KILLED (first failing test)',

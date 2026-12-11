@@ -36,6 +36,9 @@ const rules = {
   mutateChecksOutTheHeadSha: (wf) => /ref: \$\{\{ needs\.resolve\.outputs\.head_sha \}\}/.test(jobText(wf, 'mutate').split('uses: pnpm')[0]),
   stableNames: (wf) => /^name: mutation-gate$/m.test(wf) && /^    name: report$/m.test(jobText(wf, 'report') ? wf : '') && !/^    name: mutation-gate$/m.test(wf),
   toolingGuard: (wf) => { const r = jobText(wf, 'resolve'); return /grep -Eq '\^\(operations\/devops\/refactorer\/\|\\.github\/workflows\/mutation-gate\\.yml\$\|operations\/devops\/mutation-gate-\)'/.test(r) && /tooling_changed: \$\{\{ steps\.pr\.outputs\.tooling_changed \}\}/.test(r) && /echo "tooling_changed=\$tooling"/.test(r) && /^    if: needs\.resolve\.outputs\.tooling_changed == 'false'$/m.test(jobText(wf, 'mutate')) && /TOOLING_CHANGED: \$\{\{ needs\.resolve\.outputs\.tooling_changed \}\}/.test(jobText(wf, 'report')); },
+  mutateHasNoCache: (wf) => !/\bcache(-dependency-path)?:/.test(jobText(wf, 'mutate')) && !/actions\/cache/.test(jobText(wf, 'mutate')),
+  tracksRenames: (wf) => /--jq '\.\[\] \| \.filename, \(\.previous_filename \/\/ empty\)'/.test(jobText(wf, 'resolve')),
+  packetNoLeadingDash: (wf) => /\^\[A-Za-z0-9\._\]\[A-Za-z0-9\._\/-\]\*\\\.json\$/.test(jobText(wf, 'resolve')),
   actionsPinnedToShas: (wf) => (stripComments(wf).match(/^\s*(?:- )?uses: \S+/gm) ?? []).every((u) => /@[0-9a-f]{40}\s*$/.test(u)),
 };
 
@@ -70,7 +73,10 @@ test('FAILING ARMS: each rule rejects a doctored copy', () => {
     ['toolingGuard', mut('          TOOLING_CHANGED: ${{ needs.resolve.outputs.tooling_changed }}\n', '')],
     ['toolingGuard', mut('operations/devops/mutation-gate-)', 'operations/devops/mutation-gate-x)')],
     ['toolingGuard', mut('operations/devops/refactorer/|', 'operations/devops/refactorer-x/|')],
-    ['actionsPinnedToShas', mut('actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6\n        with:\n          node-version: \'26\'\n          cache', 'actions/setup-node@v6\n        with:\n          node-version: \'26\'\n          cache')],
+    ['mutateHasNoCache', mut("          node-version: '26'\n\n      - name: Install dependencies", "          node-version: '26'\n          cache: 'pnpm'\n\n      - name: Install dependencies")],
+    ['tracksRenames', mut(".[] | .filename, (.previous_filename // empty)", '.[].filename')],
+    ['packetNoLeadingDash', mut('^[A-Za-z0-9._][A-Za-z0-9._/-]*', '^[A-Za-z0-9._/-]+')],
+    ['actionsPinnedToShas', mut('actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6', 'actions/setup-node@v6')],
   ];
   for (const [rule, doctored] of arms) assert.equal(rules[rule](doctored), false, `rule ${rule} did not reject its doctored copy`);
 });
@@ -95,6 +101,6 @@ test('the gate step never fails the job on the gate\'s own exit: the exit code i
 
 test('the packet path is validated before use: plain repo-relative .json, no .., not absolute; the packet is the ONE *.mutation-packet.json of the PR or the dispatch input', () => {
   const j = jobText(WF, 'resolve');
-  assert.match(j, /\^\[A-Za-z0-9\._\/-\]\+\\\.json\$/); assert.match(j, /"\$packet" != \*\.\.\*/); assert.match(j, /"\$packet" != \/\*/);
+  assert.match(j, /\^\[A-Za-z0-9\._\]\[A-Za-z0-9\._\/-\]\*\\\.json\$/); assert.match(j, /"\$packet" != \*\.\.\*/); assert.match(j, /"\$packet" != \/\*/);
   assert.match(j, /\\\.mutation-packet\\\.json\$/); assert.match(j, /\$\{#found\[@\]\}" -eq 1/);
 });
