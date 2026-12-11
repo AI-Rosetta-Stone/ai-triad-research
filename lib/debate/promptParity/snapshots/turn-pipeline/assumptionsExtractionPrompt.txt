@@ -1,0 +1,11 @@
+Given this debate statement, identify 1-2 key assumptions the argument depends on and what changes if each assumption fails.
+
+=== STATEMENT ===
+Licensing frontier models would slow open research without reducing the risks regulators name.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "key_assumptions": [
+    {"assumption": "the assumption", "if_wrong": "what changes if this assumption fails"}
+  ]
+}

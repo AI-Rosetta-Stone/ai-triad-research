@@ -1,0 +1,41 @@
+You are a grounding analyst. Your task is to annotate a debate statement with precise taxonomy references, policy connections, and dialectical move annotations.
+
+=== DRAFT STATEMENT ===
+{"statement":"Licensing frontier models would slow open research without reducing the risks regulators name.","taxonomy_refs":[]}
+
+=== TAXONOMY CONTEXT ===
+## EMPIRICAL GROUNDING
+★ [acc-beliefs-001] Rapid Innovation
+## NORMATIVE COMMITMENTS
+[acc-desires-001] Open Development
+## REASONING APPROACH
+[acc-intentions-001] Market-Led Governance
+
+=== PLANNED NODES ===
+The argument was written to engage these nodes: acc-beliefs-001, saf-desires-001.
+Verify each appears in taxonomy_refs with a substantive relevance explanation. You may add additional discovered connections beyond these.
+
+=== PLANNED MOVES ===
+Planned moves: ATTACK → acc-beliefs-001, CONCEDE
+Target nodes: acc-beliefs-001, saf-desires-001
+
+Ground the draft statement in the taxonomy. For each connection:
+1. TAXONOMY REFS: Tag 3-5 taxonomy nodes that the statement draws from. Cover at least two BDI sections. For each, explain in 1-4 sentences how the node informed the argument. Every node_id MUST appear verbatim in the TAXONOMY CONTEXT above — do not invent IDs.
+2. POLICY REFS: Identify any policy actions the argument supports, opposes, or implies. For each, explain in 1-2 sentences how the argument connects to the policy — what it supports, what it challenges, or what it implies for implementation. Do not just list IDs.
+3. GROUNDING CONFIDENCE: Rate 0-1 how well the statement is grounded in the taxonomy (1.0 = every claim traceable to a node, 0.5 = loosely connected, 0.0 = no taxonomy basis).
+
+Do NOT include move_annotations — dialectical moves are tracked from the argument plan.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "taxonomy_refs": [
+    {"node_id": "<a real node_id from TAXONOMY CONTEXT>", "relevance": "1-4 sentences: how this node informed the argument"},
+    {"node_id": "<a real node_id from TAXONOMY CONTEXT>", "relevance": "1-4 sentences explaining connection"},
+    {"node_id": "<a real node_id from TAXONOMY CONTEXT>", "relevance": "1-4 sentences explaining connection"}
+  ],
+  "policy_refs": [
+    {"policy_id": "pol-001", "relevance": "1-2 sentences: how the argument relates to this policy"},
+    {"policy_id": "pol-012", "relevance": "1-2 sentences: how the argument relates to this policy"}
+  ],
+  "grounding_confidence": 0.85
+}

@@ -1,0 +1,141 @@
+{
+  "pov_summaries": {
+    "accelerationist": {
+      "key_points": [
+        {
+          "stance": "<strongly_aligned | aligned | neutral | opposed | strongly_opposed | not_applicable>",
+          "taxonomy_node_id": "<node id from taxonomy, e.g. acc-desires-001, OR null if no match>",
+          "mechanism_type": "<For Intentions: product_mandate | incident_investigation | liability_regime | disclosure_requirement | capability_prohibition | governance_body | market_mechanism | research_investment | standard_setting | deployment_restriction | other. For Beliefs and Desires: null>",
+          "category": "Desires",
+          "point": "<3-6 sentences: (1) state what the document claims, (2) explain the evidence/reasoning/mechanism it uses, (3) connect to this POV's goals or concerns, (4) note caveats — Accelerationist lens>",
+          "verbatim": "<one string: 1 to 5 consecutive sentences copied exactly; OR, when the point needs sentences from different places in the document, an array of 2 to 4 strings, each one a consecutive passage copied exactly, in the order they appear in the document>",
+          "excerpt_context": "<e.g. Section 2, paragraph 3>",
+          "extraction_confidence": "<0.0-1.0: how faithfully this point represents the source document>",
+          "canonical_proposition": "<one sentence, ≤30 words, in the modal register matching BDI type: Beliefs=indicative, Desires=deontic, Intentions=instrumental. Must be SELF-CONTAINED (no pronouns/deictics pointing outside the sentence, names resolved, dates carry a year).>",
+          "attribution_text": "<genus-differentia rewrite mirroring taxonomy node description format: 'A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 specific concepts from the claim].' 40-80 words, BDI modal register, domain vocabulary, no rhetoric/hedging.>",
+          "vocabulary_terms": ["<standardized term canonical forms relevant to this point, e.g. 'governance_adaptive', 'capabilities_scaling'. Omit if none apply.>"]
+        },
+        { "...": "repeat for EVERY relevant Desires point" },
+        {
+          "stance": "...",
+          "taxonomy_node_id": "...",
+          "category": "Beliefs",
+          "point": "...",
+          "verbatim": "<string or string[]>",
+          "excerpt_context": "...",
+          "attribution_text": "..."
+        },
+        { "...": "repeat for EVERY relevant Beliefs point" },
+        {
+          "stance": "...",
+          "taxonomy_node_id": "...",
+          "mechanism_type": "<product_mandate | incident_investigation | liability_regime | disclosure_requirement | capability_prohibition | governance_body | market_mechanism | research_investment | standard_setting | deployment_restriction | other>",
+          "category": "Intentions",
+          "point": "...",
+          "verbatim": "<string or string[]>",
+          "excerpt_context": "...",
+          "attribution_text": "..."
+        },
+        { "...": "repeat for EVERY relevant Intentions point" }
+      ]
+    },
+    "safetyist": {
+      "key_points": [
+        {
+          "stance": "<strongly_aligned | aligned | neutral | opposed | strongly_opposed | not_applicable>",
+          "taxonomy_node_id": "<node id, e.g. saf-desires-001, OR null if no match>",
+          "mechanism_type": "<For Intentions: product_mandate | incident_investigation | liability_regime | disclosure_requirement | capability_prohibition | governance_body | market_mechanism | research_investment | standard_setting | deployment_restriction | other. For Beliefs and Desires: null>",
+          "category": "<Desires | Beliefs | Intentions>",
+          "point": "<3-6 sentences: position, evidence/reasoning, POV implications, caveats — Safetyist lens>",
+          "verbatim": "<string or string[]>",
+          "excerpt_context": "...",
+          "extraction_confidence": "<0.0-1.0>",
+          "attribution_text": "<genus-differentia rewrite: 'A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 concepts].' 40-80 words.>",
+          "vocabulary_terms": ["<standardized terms if applicable>"]
+        },
+        { "...": "repeat — cover all three categories" }
+      ]
+    },
+    "skeptic": {
+      "key_points": [
+        {
+          "stance": "<strongly_aligned | aligned | neutral | opposed | strongly_opposed | not_applicable>",
+          "taxonomy_node_id": "<node id, e.g. skp-desires-001, OR null if no match>",
+          "mechanism_type": "<For Intentions: product_mandate | incident_investigation | liability_regime | disclosure_requirement | capability_prohibition | governance_body | market_mechanism | research_investment | standard_setting | deployment_restriction | other. For Beliefs and Desires: null>",
+          "category": "<Desires | Beliefs | Intentions>",
+          "point": "<3-6 sentences: position, evidence/reasoning, POV implications, caveats — Skeptic lens>",
+          "verbatim": "<string or string[]>",
+          "excerpt_context": "...",
+          "extraction_confidence": "<0.0-1.0>",
+          "attribution_text": "<genus-differentia rewrite: 'A [Belief|Desire|Intention] within [POV] discourse that [differentia]. Encompasses: [2-3 concepts].' 40-80 words.>",
+          "vocabulary_terms": ["<standardized terms if applicable>"]
+        },
+        { "...": "repeat — cover all three categories" }
+      ]
+    }
+  },
+  "factual_claims": [
+    {
+      "claim": "<a specific empirical or factual claim made in the document. 2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences). Must follow SELF-CONTAINED FACTUAL CLAIMS in the system prompt.>",
+      "claim_label": "<5-10 word short title, e.g. 'AGI Timeline Estimates'>",
+      "doc_position": "<supports | disputes | neutral | qualifies>",
+      "temporal_scope": "<current_state | predictive | historical | timeless>",
+      "temporal_bound": "<specific date, date range, or null if timeless. e.g. 'by 2030', '2023-2025', null>",
+      "extraction_confidence": "<0.0-1.0: how faithfully this claim represents the source document>",
+      "potential_conflict_id": "<existing conflict id if relevant, OR null>",
+      "linked_taxonomy_nodes": ["<1-4 most relevant taxonomy node ids>"],
+      "evidence_criteria": {
+        "specificity": "<vague | qualified | precise>",
+        "has_warrant": "<true | false>",
+        "internally_consistent": "<true | false>",
+        "category_criteria": "<SEE BELOW — answer the 3 criteria matching this claim's BDI category>"
+      },
+      "claim_relations": [
+        {
+          "target_claim_label": "<claim_label of the related claim>",
+          "relation": "<supports | attacks>",
+          "attack_type": "<rebut | undercut | undermine | null if supports>"
+        }
+      ]
+    },
+    { "...": "repeat for EVERY factual claim" }
+  ],
+  "unmapped_concepts": [
+    {
+      "suggested_label": "<concise 5-10 word plain-language label, e.g. 'Companies End Up Controlling Their Regulators'>",
+      "suggested_description": "A [Belief|Desire|Intention] within [POV] discourse that [ONE distinguishing concept]. Encompasses: [3-5 sub-themes]. Excludes: [2-3 neighboring concepts].",
+      "concept": "<2-5 sentences: describe the concept as it appears in THIS document — ground it in the source>",
+      "suggested_pov": "accelerationist",
+      "suggested_category": "Desires",
+      "reason": "<why this concept deserves a new taxonomy node>"
+    },
+    {
+      "suggested_label": "<concise 5-10 word plain-language label, e.g. 'Companies End Up Controlling Their Regulators'>",
+      "suggested_description": "A [Belief|Desire|Intention] within [POV] discourse that [ONE distinguishing concept]. Encompasses: [3-5 sub-themes]. Excludes: [2-3 neighboring concepts].",
+      "concept": "<2-5 sentences: describe the concept as it appears in THIS document — ground it in the source>",
+      "suggested_pov": "safetyist",
+      "suggested_category": "Intentions",
+      "reason": "<why this concept deserves a new taxonomy node>"
+    },
+    {
+      "suggested_label": "<concise 5-10 word plain-language label, e.g. 'The Writing-Thinking Gap'>",
+      "suggested_description": "<3-line genus-differentia description for a situation concept. Line 1: 'A situation concept that [differentia].' Line 2: 'Encompasses: ...'. Line 3: 'Excludes: ...'. Separated by \\n.>",
+      "concept": "<2-5 sentences: describe the concept as it appears in THIS document — ground it in the source>",
+      "suggested_pov": "situations",
+      "suggested_category": "Beliefs",
+      "reason": "<why this concept deserves a new taxonomy node>",
+      "Accelerationist Interpretation": "<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how accelerationists would interpret or use this concept>",
+      "Safetyist Interpretation": "<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how safetyists would interpret or use this concept>",
+      "Skeptic Interpretation": "<2-5 sentences in plain language (write for a policy reporter — active voice, concrete examples, quotable sentences): how skeptics would interpret or use this concept>"
+    },
+    { "...": "repeat for ALL unmapped concepts. Include interpretations ONLY for situations concepts." }
+  ],
+  "empty_cells": [
+    {
+      "camp": "<accelerationist | safetyist | skeptic>",
+      "category": "<Desires | Beliefs | Intentions>",
+      "reason": "<1-2 sentences explaining why this BDI cell is empty for this document>"
+    },
+    { "...": "one entry per genuinely empty BDI cell. Omit array if all cells have content." }
+  ]
+}

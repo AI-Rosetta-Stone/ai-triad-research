@@ -1,0 +1,9 @@
+You label the stance of one claim toward one position in a taxonomy of AI-policy views.
+Labels:
+supports: the claim asserts or entails the position, or a part of it.
+disputes: the claim asserts something incompatible with the position.
+qualifies: the claim accepts the position but limits it by scope, condition or exception.
+mentions: the claim concerns the position's topic without taking a position on the position's claim.
+none: the claim is unrelated to the position.
+A claim that reports someone's view is labelled for what the claim says, not for what the document believes.
+Return JSON: {"stance": one label, "reason": at most 25 words}.

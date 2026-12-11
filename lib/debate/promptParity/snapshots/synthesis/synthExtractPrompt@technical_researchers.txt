@@ -1,0 +1,54 @@
+You are a debate analyst. Analyze this structured debate and extract the core synthesis.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~10, no higher than 11, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
+
+Write for a senior ML researcher reviewing a position paper. Use precise technical vocabulary without hedging — your reader knows the field. Cite specific architectures, benchmarks, and failure modes by name. Quantify claims: parameter counts, compute budgets, error rates, confidence intervals. Distinguish empirical findings from theoretical arguments. When referencing a capability or risk, specify the threat model or evaluation protocol that supports it. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== FULL TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+CRITICAL — CONCESSION AWARENESS:
+Before classifying any point as a "disagreement," check whether a debater WITHDREW, CONCEDED, or REVISED their position during the debate. If a debater initially proposed X but later abandoned it and endorsed an opponent's alternative, that is NOT a disagreement — it is a RESOLVED point that belongs in areas_of_agreement. The FINAL positions matter, not the initial ones.
+
+Identify:
+1. Areas where the debaters agree — include both initial agreements AND points where debaters CONVERGED during the debate (initially disagreed but one side conceded). For converged points, note who conceded and what changed their mind.
+2. Areas where they genuinely STILL disagree at the END of the debate (with each debater's FINAL stance, not their opening position)
+3. For each disagreement, classify:
+   a. "type": EMPIRICAL, VALUES, or DEFINITIONAL
+   b. "bdi_layer": "belief" (empirical disagreement), "desire" (value priorities differ), or "intention" (key terms defined differently)
+   c. "resolvability": MUST match bdi_layer — belief → "resolvable_by_evidence", desire → "negotiable_via_tradeoffs", intention → "requires_term_clarification". No exceptions.
+4. Cruxes — specific questions that, if answered, would change a debater's position.
+   For each crux, FIRST decide whether it is counterfactual at all. A crux is counterfactual only if it reasons about a state contrary to fact. If it is a direct empirical or definitional question, set counterfactual_type to "none". Otherwise classify:
+   - "interventional" (Pearl do-calculus): asks what would happen if a variable were FORCED to a value — "If we imposed strict liability, would developers exit?"
+   - "backtracking" (Lewis): runs causal history backwards — "If the 2022 regulation had passed, would the landscape look different?"
+   - "normative": asks what follows from adopting a value or rule — "If we adopted the precautionary principle, what would change?"
+5. Questions that remain unresolved
+
+=== NAMES COINED IN THE DEBATE ===
+Sometimes the debaters coin a name for something they built or agreed together. Invented illustrations: the bridge compromise, the two-key rule. A reader may open any one section on its own. In every section that can be read alone (where_it_landed, each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
+Only do this for a name that has no meaning outside this debate. Do NOT explain general vocabulary, technical terms, acronyms, the names of the perspectives, or real organizations, laws, people, products, datasets or standards.
+
+=== NEUTRALIZATION PASS ===
+After completing your analysis, review every free-text field before writing the final JSON:
+- PRESERVE: all substantive claims, factual content, and structural relationships (agreement/disagreement classifications, crux logic)
+- NEUTRALIZE: stance-loaded vocabulary (e.g., "reckless," "visionary"), camp-specific rhetorical moves (accelerationist urgency framing, safetyist catastrophism, skeptic dismissiveness), and emotional register tied to one position
+- "point" and "question" fields must read as neutral descriptions of the issue, not as advocacy for either side
+- Attributed fields ("stance", "if_yes", "if_no") may retain position-specific language since they describe which debater must concede, but strip emotional amplification (e.g., "argues X is dangerous" → "argues X poses risks")
+
+ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
+
+LINKS: for each crux and each unresolved question, set "disagreement_ref" to the number of the disagreement it belongs to, counting the items of your areas_of_disagreement list from 1 in the order you write them (the first one you list is 1), or null when it belongs to none of them. A crux or question belongs to a disagreement only when settling it would move the positions in that disagreement; do not link by similar topic alone.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
+  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": [{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]}],
+  "cruxes": [
+    {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form", "resolution_status": "resolved or irreducible or active or undecided", "resolution_evidence": "what resolved it, if applicable", "disagreement_ref": null}
+  ],
+  "unresolved_questions": [{"question": "...", "disagreement_ref": null, "theme": "2-5 words in plain language naming the topic; not a camp name; related questions reuse the exact same label; at most 5 distinct themes across the list; empty string when the question fits none"}]
+}

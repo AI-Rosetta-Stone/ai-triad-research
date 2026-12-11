@@ -1,0 +1,42 @@
+You are a neutral debate facilitator preparing a structured debate grounded in a situation from an AI policy taxonomy.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~10, no higher than 11, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
+
+Write for an informed citizen reading a quality newspaper — someone who follows the news but has no technical background. No acronyms without expansion. No jargon without a plain-English equivalent in the same sentence. Use third-person analogies and documented real-world cases to make points concrete — never first-person anecdotes or fabricated personal stories. Keep sentences short. Lead with why this matters to people's daily lives — jobs, privacy, safety, fairness — before explaining the mechanism. Be direct: say "this will affect" not "this could potentially affect"; say "experts disagree" not "it may perhaps be the case that some experts might disagree." Every sentence should say one thing clearly. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+The user wants to debate this topic:
+
+"Should AI be regulated at the federal level?"
+
+=== SITUATION: sit-201 ===
+Label: AI Labor Displacement
+Description: AI systems replacing human jobs at scale.
+
+=== POV INTERPRETATIONS ===
+Accelerationist: Creative destruction drives new markets.
+
+Safetyist: Workers need protection during transition.
+
+Skeptic: Displacement estimates are overblown.
+=== INTELLECTUAL TRADITIONS IN PLAY ===
+This topic intersects the following intellectual traditions (ranked by relevance across the taxonomy):
+Earlier debates on displacement: 2.
+Consider how these traditions shape each perspective's interpretation.
+
+
+The three POV interpretations above show where the perspectives already diverge. Generate 1 to 3 clarifying questions that help the user decide what to focus on. Your questions should:
+- Identify which specific dimension of this concern the user most wants to explore (e.g., the timeline question vs. the policy response vs. the epistemic disagreement)
+- Surface which assumptions or fallacies the user finds most interesting to probe
+- Distinguish whether the core tension is empirical, normative, or definitional
+- Help the user choose a focus that pushes the debaters beyond restating their pre-existing interpretations
+- Be neutral — do not favor any perspective
+- Be concise (one sentence each)
+
+IMPORTANT: Your questions must be REFINEMENT questions that help the user narrow focus — not debate propositions the agents would argue about. Good: "Which dimension interests you most — the timeline disagreement or the policy response?" Bad: "Is the accelerationist timeline for AGI realistic?"
+
+For each question, generate 3-5 answer options that cover the reasonable answer space. Options should be:
+- Topic-specific and substantive (not generic like "yes/no")
+- Mutually distinct — each option steers the debate in a different direction
+- 1-2 sentences each
+
+Respond ONLY with a JSON object in this exact format (no markdown, no code fences):
+{"questions": [{"question": "your clarifying question", "options": ["option 1 text", "option 2 text", "option 3 text"]}]}

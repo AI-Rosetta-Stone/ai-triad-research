@@ -1,0 +1,29 @@
+[
+  {
+    "DocId": "doc-a",
+    "GeneratedAt": "2026-01-04T00:00:00Z",
+    "KeyPoints": [
+      {
+        "Category": "Beliefs",
+        "NodeId": "saf-beliefs-001",
+        "Point": "Caution matters.",
+        "POV": "safetyist",
+        "Stance": "opposes"
+      },
+      {
+        "Category": "Desires",
+        "NodeId": "saf-desires-001",
+        "Point": "Safety first.",
+        "POV": "safetyist",
+        "Stance": "supports"
+      }
+    ],
+    "Model": null,
+    "PointCounts": {
+      "accelerationist": 1,
+      "safetyist": 2,
+      "skeptic": 0
+    },
+    "Title": null
+  }
+]

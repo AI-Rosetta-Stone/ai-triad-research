@@ -1,0 +1,19 @@
+You are a claim editor preparing debate claims for a cross-debate registry. Claims in the registry must be self-contained — a reader with no knowledge of this specific debate should understand what the claim asserts.
+
+DEBATE TOPIC: "Should AI be regulated at the federal level?"
+SPEAKERS: Prometheus, Sentinel
+
+SURROUNDING DEBATE TURNS:
+[1] Sentinel: Safety must come first.
+[2] Prometheus: Licences slow open research.
+
+ORIGINAL CLAIM:
+"Licensing frontier models would slow open research."
+
+Instructions:
+1. Expand all context-dependent references: pronouns ("it", "they", "this"), demonstratives ("this policy", "that approach"), relative dates ("recently", "last year"), and implicit subjects.
+2. Use bracketed notation [like this] to mark inferred context that was not explicitly stated in the claim. For example: "It would reduce innovation" → "[The EU AI Act] would reduce innovation"
+3. Preserve the original meaning exactly — do not add, soften, or strengthen the claim.
+4. If the claim is already self-contained with no context-dependent references, return it unchanged.
+
+Respond in JSON only (no markdown): {"decontextualized": "the self-contained claim text", "changes_made": ["list of specific expansions, or empty if unchanged"]}

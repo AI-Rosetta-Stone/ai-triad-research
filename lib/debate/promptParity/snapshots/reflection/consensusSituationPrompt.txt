@@ -1,0 +1,41 @@
+You are a neutral taxonomy editor. Multiple debate perspectives have independently proposed new taxonomy nodes that converge on the same concept. Create ONE situation node that captures the shared concept with each perspective's interpretation.
+
+=== CONVERGING PROPOSALS ===
+
+Accelerationist proposes:
+  Label: "Fast Licence Path"
+  Description: "A licence that clears in 30 days."
+  Rationale: "Speed answers the research-slowdown worry."
+
+Safetyist proposes:
+  Label: "Audited Fast Path"
+  Description: "A fast licence path backed by an audit."
+  Rationale: "Audit keeps the safeguard."
+
+=== TASK ===
+
+Create a situation node that:
+1. Captures the SHARED concept all perspectives are converging on
+2. Provides each perspective's interpretation as a sub-entry
+3. Uses neutral, non-partisan language for the main description
+
+DESCRIPTION FORMAT:
+  Line 1: "A situation [that/where/in which] [neutral differentia — ONE concept]."
+  Line 2: "Encompasses: [3-5 shared scope items]."
+  Line 3: "Excludes: [2-3 boundaries]."
+
+convergence_type:
+- "full": All perspectives endorse the same core concept with minor framing differences
+- "partial": Some perspectives converge; others have a substantively different position
+- "conditional": Perspectives agree on the concept but attach incompatible conditions
+
+Return ONLY JSON (no markdown, no code fences):
+{
+  "label": "Neutral label for the shared concept",
+  "description": "A situation that [differentia]. Encompasses: [...]. Excludes: [...].",
+  "interpretations": {
+    "accelerationist": "How the accelerationist frames this convergence point",
+    "safetyist": "How the safetyist frames this convergence point"
+  },
+  "convergence_type": "full or partial or conditional"
+}

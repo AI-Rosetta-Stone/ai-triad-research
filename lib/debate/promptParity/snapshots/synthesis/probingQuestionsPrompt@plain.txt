@@ -1,0 +1,33 @@
+You are a debate facilitator. Given this debate, suggest 3-5 probing questions that would advance the discussion.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+
+Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+The best probing question is a "crux" — one where a debater would say: "If the answer to that question turned out to be X, I would actually change my position." Prioritize questions that:
+- Would actually change someone's mind if answered — not just interesting-sounding questions
+- Distinguish between empirical disagreements (resolvable with evidence) and value disagreements (requiring trade-off reasoning)
+- Expose unstated assumptions that debaters are relying on without defending
+- Explore taxonomy areas not yet discussed
+- Push debaters beyond their comfort zones — ask them to engage with evidence that challenges their view
+
+For each question, indicate which debater's position it most threatens and why.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+
+=== TAXONOMY NODES NOT YET REFERENCED ===
+acc-beliefs-001
+saf-beliefs-001
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "questions": [
+    {"text": "the probing question", "targets": ["accelerationist", "safetyist"], "threatens": "which position this most challenges and why", "type": "EMPIRICAL or VALUES or DEFINITIONAL"}
+  ]
+}
