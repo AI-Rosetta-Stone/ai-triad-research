@@ -3,7 +3,7 @@
 
 /**
  * The evidence text of a claim (t/1272, W8). The claim index holds each cited segment as offsets and a hash, not text; the text
- * is the slice of the document's canonical.txt (claims/v2/<doc>/runs/<run id>/canonical.txt, the run current.json names).
+ * is the slice of the document's canonical.txt (resolved by claims/canonicalPath.ts for the run current.json names).
  *
  * The offsets and the hashes are over the LINE-FEED-NORMALISED text: the file on a Windows working tree has CRLF and slices wrong
  * raw (measured: 0 of 215 hashes match raw, 215 of 215 after normalising). Every slice is checked against its recorded hash, and a
@@ -15,6 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ActionableError } from '../errors.js';
 import type { EvidenceItem } from '../../extraction/claimJudge.js';
+import { readCanonicalFile } from '../../claims/canonicalPath.js';
 
 export interface EvidenceRef { segmentId: string; start: number | null; end: number | null; textSha256: string }
 export interface EvidenceClaim { claimId: string; docId: string; evidence: readonly EvidenceRef[] }
@@ -25,15 +26,18 @@ function fail(goal: string, problem: string, nextSteps: string[]): never {
   throw new ActionableError({ goal, problem, location: 'claimMapping/evidence', nextSteps });
 }
 
-/** The canonical text of a document's current run, line feeds normalised; null when the document has no run. */
-export function loadCanonical(dataRoot: string, docId: string): string | null {
-  const docDir = path.join(dataRoot, 'claims', 'v2', docId);
-  const currentFile = path.join(docDir, 'current.json');
+/**
+ * The canonical text of a document's current run, line feeds normalised; null when the document has no run. The path comes
+ * from the one resolver (claims/canonicalPath.ts, t/2037): the sources layout first when `sourcesRoot` is given, then the old
+ * data path with a WARN.
+ */
+export function loadCanonical(dataRoot: string, docId: string, sourcesRoot: string | null = null): string | null {
+  const currentFile = path.join(dataRoot, 'claims', 'v2', docId, 'current.json');
   if (!fs.existsSync(currentFile)) return null;
   const runId = (JSON.parse(fs.readFileSync(currentFile, 'utf8')) as { run_id?: unknown }).run_id;
   if (typeof runId !== 'string' || runId === '') return null;
-  const file = path.join(docDir, 'runs', runId, 'canonical.txt');
-  return fs.existsSync(file) ? fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') : null;
+  const found = readCanonicalFile({ docId, runId, sourcesRoot, dataRoot });
+  return found === null ? null : found.text.replace(/\r\n/g, '\n');
 }
 
 /** Cut one cited segment, or fail closed. */
@@ -49,12 +53,12 @@ export function sliceEvidence(canonical: string, ref: EvidenceRef, docId: string
 }
 
 /** A reader over a data root: documents are loaded once. The evidence of a claim, one item per cited segment. */
-export function createEvidenceReader(dataRoot: string): (claim: EvidenceClaim) => Promise<EvidenceItem[]> {
+export function createEvidenceReader(dataRoot: string, sourcesRoot: string | null = null): (claim: EvidenceClaim) => Promise<EvidenceItem[]> {
   const docs = new Map<string, string>();
   return async claim => {
     let canonical = docs.get(claim.docId);
     if (canonical === undefined) {
-      const loaded = loadCanonical(dataRoot, claim.docId);
+      const loaded = loadCanonical(dataRoot, claim.docId, sourcesRoot);
       if (loaded === null) fail(`Read the evidence of claim ${claim.claimId}`, `No canonical.txt for document ${claim.docId} under ${dataRoot}`, ['Check the data root (AI_TRIAD_DATA_ROOT, .aitriad.json)', 'Check claims/v2/<doc>/current.json']);
       canonical = loaded;
       docs.set(claim.docId, canonical);

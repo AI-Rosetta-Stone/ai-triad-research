@@ -21,6 +21,7 @@
 import { createHash } from 'node:crypto';
 import { ActionableError } from '../debate/errors.js';
 import { displayEndOf } from './displaySpan.js';
+import { readCanonicalText } from './canonicalPath.js';
 import type {
   Attribution,
   DocumentEvidence,
@@ -156,7 +157,7 @@ async function readStance(reader: EvidenceReader, runDir: string, m: Manifest, d
 interface VerifiedRun { runId: string; runDir: string; manifest: Manifest; canonical: string; claims: ClaimRecord[] }
 
 /** Resolve the document's current run and refuse it unless it is complete, checked and intact. Throws V2Unusable. */
-async function loadRun(docId: string, reader: EvidenceReader): Promise<VerifiedRun> {
+async function loadRun(docId: string, reader: EvidenceReader, opts: EvidenceOptions): Promise<VerifiedRun> {
   const root = `claims/v2/${docId}`;
   const cur = await readOrNull(reader, `${root}/current.json`, 'current.json');
   if (cur === null) throw new V2Unusable('no_v2_run', 'no current.json');
@@ -171,8 +172,14 @@ async function loadRun(docId: string, reader: EvidenceReader): Promise<VerifiedR
   if (!manifest.finished_at) throw new V2Unusable('aborted_run', `run ${runId} has no finished_at`);
   if (manifest.checks?.passed !== true) throw new V2Unusable('checks_failed', `run ${runId} manifest.checks.passed is ${String(manifest.checks?.passed)}`);
 
-  const canonical = await readOrNull(reader, `${runDir}/canonical.txt`, 'canonical.txt');
-  if (canonical === null) throw new V2Unusable('unreadable_v2', `run ${runId} has no canonical.txt`);
+  // The one resolver (canonicalPath.ts, t/2037): the sources layout first when a sources reader is given, then the old data path with a WARN.
+  const found = await readCanonicalText({
+    docId, runId, warn: opts.warn,
+    readSources: opts.sourcesReader ? (rel) => readOrNull(opts.sourcesReader as EvidenceReader, rel, 'canonical.txt') : null,
+    readData: (rel) => readOrNull(reader, rel, 'canonical.txt'),
+  });
+  if (found === null) throw new V2Unusable('unreadable_v2', `run ${runId} has no canonical.txt`);
+  const canonical = found.text;
   checkCanonical(reader, docId, runId, manifest, canonical);
 
   const claimsText = await readOrNull(reader, `${runDir}/claims.jsonl`, 'claims.jsonl');
@@ -209,7 +216,7 @@ function claimItem(c: ClaimRecord, canonical: string, links: readonly StanceRow[
 }
 
 async function readV2(docId: string, reader: EvidenceReader, opts: EvidenceOptions, warn: (l: string) => void): Promise<DocumentEvidence> {
-  const run = await loadRun(docId, reader);
+  const run = await loadRun(docId, reader, opts);
   const served = servedStatuses(run.manifest, opts.includeRejected === true);
   const stanceShipped = run.manifest.stance_shipped === true;
   const stance = await readStance(reader, run.runDir, run.manifest, docId, warn);

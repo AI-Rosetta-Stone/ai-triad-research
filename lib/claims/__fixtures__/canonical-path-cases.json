@@ -1,0 +1,18 @@
+{
+  "_comment": "Shared contract of the TS resolver (lib/claims/canonicalPath.ts, t/2037) and the PowerShell resolver (t/2039). Paths use forward slashes; a PowerShell caller joins them under the sources or data root.",
+  "valid": [
+    { "docId": "thaler-v-vidal-2026-1", "runId": "20261207T200000Z-f011a1", "sourcesPath": "thaler-v-vidal-2026-1/derived/20261207T200000Z-f011a1/canonical.txt", "dataPath": "claims/v2/thaler-v-vidal-2026-1/runs/20261207T200000Z-f011a1/canonical.txt" },
+    { "docId": "a.b_c-1", "runId": "r1", "sourcesPath": "a.b_c-1/derived/r1/canonical.txt", "dataPath": "claims/v2/a.b_c-1/runs/r1/canonical.txt" }
+  ],
+  "invalid": [
+    { "docId": "", "runId": "r1" },
+    { "docId": "..", "runId": "r1" },
+    { "docId": ".", "runId": "r1" },
+    { "docId": "a/b", "runId": "r1" },
+    { "docId": "a\\b", "runId": "r1" },
+    { "docId": "doc", "runId": "" },
+    { "docId": "doc", "runId": ".." },
+    { "docId": "doc", "runId": "../x" },
+    { "docId": "doc", "runId": "r 1" }
+  ]
+}
