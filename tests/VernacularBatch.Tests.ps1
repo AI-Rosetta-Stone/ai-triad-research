@@ -236,3 +236,62 @@ Describe 'Module Manifest - VernacularBatch' -Tag 'enrichment' {
         $manifest.ExportedFunctions.Keys | Should -Contain 'Invoke-VernacularBatch'
     }
 }
+
+Describe 'Invoke-VernacularBatch hand-edited marker (t/1897)' -Tag 'enrichment' {
+
+    BeforeAll {
+        $script:HDir = Join-Path ([System.IO.Path]::GetTempPath()) "vernacular-hand-$(Get-Random)"
+        New-Item -ItemType Directory -Path $script:HDir -Force | Out-Null
+        $script:HFile = Join-Path $script:HDir 'accelerationist.json'
+        $script:HData = [PSCustomObject]@{
+            _schema_version = '3.0'; pov = 'test'
+            nodes = @(
+                # stale version AND hand-edited: a version bump must not regenerate it
+                [PSCustomObject]@{ id = 'h-001'; description = 'A sufficiently long description for the human-edited marker test'; plain_description = 'Fixed by hand'; plain_description_version = 'old-version'; plain_description_provenance = 'human-edited' }
+                [PSCustomObject]@{ id = 'h-002'; description = 'A sufficiently long description for the agent-corrected marker test'; plain_description = 'Fixed by an agent'; plain_description_version = 'old-version'; plain_description_provenance = 'agent-corrected' }
+                # an ai-generated marker is NOT protected
+                [PSCustomObject]@{ id = 'h-003'; description = 'A sufficiently long description for the ai-generated marker test'; plain_description = 'Machine text'; plain_description_version = 'old-version'; plain_description_provenance = 'ai-generated' }
+            )
+        }
+    }
+    BeforeEach { $script:HData | ConvertTo-Json -Depth 10 | Set-Content -Path $script:HFile -Encoding UTF8 }
+    AfterAll { if (Test-Path $script:HDir) { Remove-Item $script:HDir -Recurse -Force } }
+
+    It 'skips human-edited and agent-corrected nodes even when their version tag is stale, says so, and leaves the file bytes alone' {
+        $before = (Get-FileHash -LiteralPath $script:HFile).Hash
+        $out = InModuleScope AITriad -Parameters @{ Dir = $script:HDir } {
+            Mock Invoke-AIApi { throw 'no call expected for a marked node' }
+            $r = Invoke-VernacularBatch -TaxonomyPath $Dir -Id 'h-001', 'h-002' -Confirm:$false 6>&1
+            [pscustomobject]@{ R = @($r | Where-Object { $_.PSObject.Properties['SkippedHandEdited'] })[0]; Text = ($r | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { "$_" }) -join "`n" }
+        }
+        $out.R.SkippedHandEdited | Should -Be 2
+        $out.R.Skipped | Should -Be 3   # the 2 marked nodes plus h-003, filtered out by -Id
+        ($out.R.Generated + $out.R.Failed) | Should -Be 0
+        $out.Text | Should -BeLike '*skipped 2 node(s)*hand-edited*-Force*'
+        (Get-FileHash -LiteralPath $script:HFile).Hash | Should -Be $before
+    }
+    It 'does not protect a node marked ai-generated' {
+        $r = InModuleScope AITriad -Parameters @{ Dir = $script:HDir } { Invoke-VernacularBatch -TaxonomyPath $Dir -Id 'h-003' -Confirm:$false }
+        $r.SkippedHandEdited | Should -Be 0
+        ($r.Generated + $r.Failed) | Should -Be 1
+    }
+    It '-Force submits the hand-edited nodes for processing' {
+        $r = InModuleScope AITriad -Parameters @{ Dir = $script:HDir } { Invoke-VernacularBatch -TaxonomyPath $Dir -Id 'h-001' -Force -Confirm:$false 3>$null }
+        $r.SkippedHandEdited | Should -Be 0
+        ($r.Generated + $r.Failed) | Should -Be 1
+    }
+    It 'the edit list for an overwritten hand-edited node warns and flips its provenance to ai-generated; an unmarked node gets no provenance edit' {
+        $res = InModuleScope AITriad {
+            $w = $null
+            $e = @(New-VernacularEditList -FileResults ([ordered]@{ 'h-001' = 'new text'; 'h-003' = 'other' }) -MarkedIds @{ 'h-001' = 'human-edited' } -Version 'v2' -WarningVariable w -WarningAction SilentlyContinue)
+            [pscustomobject]@{ E = $e; W = "$w" }
+        }
+        @($res.E).Count | Should -Be 5
+        @($res.E | Where-Object { $_.Field -eq 'plain_description_provenance' }).Count | Should -Be 1
+        ($res.E | Where-Object { $_.Field -eq 'plain_description_provenance' }).NodeId | Should -Be 'h-001'
+        ($res.E | Where-Object { $_.Field -eq 'plain_description_provenance' }).Value | Should -Be 'ai-generated'
+        ($res.E | Where-Object { $_.NodeId -eq 'h-003' -and $_.Field -eq 'plain_description_version' }).Value | Should -Be 'v2'
+        $res.W | Should -BeLike '*human-edited*h-001*ai-generated*'
+        $res.W | Should -Not -BeLike '*h-003*'
+    }
+}

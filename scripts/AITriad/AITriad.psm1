@@ -163,6 +163,7 @@ class TaxonomyNode {
     [PSObject[]]$ChangeHistory
     [string]$PlainDescription
     [string]$PlainDescriptionVersion
+    [string]$PlainDescriptionProvenance   # t/1897: 'human-edited' or 'agent-corrected' is skipped by Invoke-VernacularBatch; 'ai-generated' once -Force overwrote it
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
