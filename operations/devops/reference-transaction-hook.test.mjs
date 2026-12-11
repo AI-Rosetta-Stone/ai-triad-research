@@ -89,9 +89,28 @@ test('a linked worktree is NOT affected: its commits, reset --hard, switch and b
   assert.equal(existsSync(s.log) ? readFileSync(s.log, 'utf8') : '', '', 'no refusal was logged for worktree work');
 });
 
-test('a broken environment fails open with a warning: the hook run with no repo around it allows', opts, () => {
+test('TL review of 1439185ef (1): when the git dirs cannot be resolved, a HEAD or main update is REFUSED, and an unrelated ref is not judged', opts, () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'reftx-none-'));
-  const r = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: '0 1 HEAD\n', encoding: 'utf8', env: { ...process.env, GIT_DIR: path.join(tmp, 'nope') } });
-  assert.equal(r.status, 0);
-  assert.match(r.stderr, /WARN reference-transaction/);
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', GIT_DIR: path.join(tmp, 'nope') };
+  for (const ref of ['HEAD', 'refs/heads/main']) {
+    const r = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: `0 1 ${ref}\n`, encoding: 'utf8', env });
+    assert.equal(r.status, 1, ref);
+    assert.match(r.stderr, /could not resolve the git dirs/);
+  }
+  const other = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: '0 1 refs/heads/feat\n', encoding: 'utf8', env });
+  assert.equal(other.status, 0, 'a transaction that touches neither HEAD nor main is never judged');
+  const withToken = spawnSync('sh', [HOOK, 'prepared'], { cwd: tmp, input: '0 1 HEAD\n', encoding: 'utf8', env: { ...env, AITRIAD_SHARED_CHECKOUT_FF: '1' } });
+  assert.equal(withToken.status, 0);
+});
+
+test('TL review of 1439185ef (2): refs/heads/main is shared, so a LINKED worktree cannot move it either (HEAD stays per worktree)', opts, () => {
+  const s = setup();
+  for (const args of [['branch', '-f', 'main', 'ahead'], ['update-ref', 'refs/heads/main', 'ahead'], ['push', '.', 'ahead:main']]) {
+    const r = run(s.wt, args);
+    assert.notEqual(r.status, 0, `git ${args.join(' ')} from a worktree should be refused`);
+  }
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head, 'main did not move');
+  assert.match(readFileSync(s.log, 'utf8'), /ref=refs\/heads\/main/);
+  ok(s.wt, ['update-ref', 'refs/heads/main', 'ahead'], { AITRIAD_SHARED_CHECKOUT_FF: '1' });
+  assert.notEqual(ok(s.repo, ['rev-parse', 'main']), s.head, 'with the token it moves');
 });
