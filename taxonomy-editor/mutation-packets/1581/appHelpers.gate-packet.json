@@ -1,0 +1,15 @@
+{
+  "id": "g1581-appHelpers",
+  "file": "taxonomy-editor/src/renderer/app/appHelpers.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 1,
+  "endLine": 128,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1581",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run src/renderer/App src/renderer/app/"
+}
