@@ -162,7 +162,19 @@ export type SaveFailure =
   | { kind: 'conflict'; message: string }
   | { kind: 'forbidden'; message: string }
   | { kind: 'field'; field: string; message: string }
-  | { kind: 'network'; message: string };
+  | { kind: 'network'; message: string }
+  /** t/1885: the desktop refused the save with an ActionableError (a flag off, a rule). The reason is shown as it is; retrying cannot help. */
+  | { kind: 'refused'; message: string };
+
+/** t/1885: the problem line of a desktop ActionableError that came over IPC ("Error invoking remote method 'x': ActionableError: Goal: .. Error: <problem> Location: .."), or null when the error is not one. */
+export function actionableReason(message: string): string | null {
+  if (!/ActionableError/.test(message)) return null;
+  const line = /^\s*Error:\s+(.+)$/m.exec(message)?.[1]?.trim();
+  if (!line) return null;
+  if (/GLOSSARY_LINK_KINDS/.test(line)) return "Linking to organizations and vocabulary isn't enabled in this build.";
+  const sentence = (/^.*?[.!?](?=\s|$)/.exec(line)?.[0] ?? line).trim();
+  return sentence.charAt(0).toUpperCase() + sentence.slice(1) + (/[.!?]$/.test(sentence) ? '' : '.');
+}
 
 /** Map a bridge error (typed `.status`, `.field`) to the spec's §5.3 outcomes. */
 export function mapSaveError(err: unknown): SaveFailure {
@@ -175,6 +187,8 @@ export function mapSaveError(err: unknown): SaveFailure {
     const msg = e.message?.trim();
     return { kind: 'field', field: e.field ?? '', message: msg || "The server refused this entry." };
   }
+  const reason = actionableReason(e?.message ?? '');
+  if (reason) return { kind: 'refused', message: reason };
   return { kind: 'network', message: "Couldn't save. Your text is still here. Try again." };
 }
 
