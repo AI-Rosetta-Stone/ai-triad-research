@@ -119,16 +119,13 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
   _crossRespondLeased: async () => {
 
     const { activeDebate, addTranscriptEntry, saveDebate } = get();
-    if (!activeDebate) {
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', message: 'crossRespond called with no activeDebate — exiting' });
-      return;
-    }
+    if (!activeDebate) { recordNoActiveDebate(); return; }
     if (!claimDebateDriver()) {
       set({ debateError: 'Another window is already running this debate.' });
-      getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'Debate driver claim denied — another window owns it' });
+      recordDriverClaimDenied(activeDebate);
       return;
     }
-    getGlobalRecorder()?.record({ type: 'debate.round', component: 'debate-store', level: 'debug', debate_id: activeDebate?.id, message: 'crossRespond entered', data: { protocol_id: activeDebate?.protocol_id, phase: activeDebate?.phase, transcript_length: activeDebate?.transcript.length, adaptive_phase: activeDebate?.adaptive_staging?.phase_state?.current_phase } });
+    recordCrossRespondEntered(activeDebate);
 
     // Guard: if openings completed but abort guard prevented phase transition, fix it now
     fixOpeningPhaseTransition(activeDebate, get);
@@ -147,7 +144,7 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
     if (aiPovers.length < 2) {
       releaseDebateDriver();
       set({ debateError: 'Need at least 2 AI debaters for cross-response' });
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'crossRespond exiting — fewer than 2 AI debaters', data: { aiPovers: aiPovers.length } });
+      recordTooFewDebaters(activeDebate, aiPovers.length);
       return;
     }
 
@@ -162,39 +159,8 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
 
     const { crossRespondRound, phase, totalRoundsForPhase } = computeRoundAndPhase(activeDebate, aiPovers, get, set);
 
-    const sourceDocSummary = activeDebate.document_analysis?.claims_summary
-      ?? (activeDebate.source_content ? activeDebate.source_content.slice(0, 2000) : undefined);
-
-    const selectionCallbacks: ModeratorSelectionCallbacks = {
-      generate: async (prompt, _model, _options, label) => {
-        const { text } = await generateTextWithProgress(prompt, model, label, set);
-        return text;
-      },
-      addEntry: (entry) => addTranscriptEntry(entry),
-      progress: (_phase, _speaker, message) => set({ debateActivity: message ?? null }),
-      warn: (context, err, _recovery) => console.warn(`[Moderator] ${context}:`, err),
-      formatEdgeContext: (activeLabels) => ({ text: formatEdgeContext(activeLabels) }),
-      isAborted: () => !isStillValid(),
-    };
-
-    const selectionInput: ModeratorSelectionInput = {
-      round: crossRespondRound,
-      phase,
-      activePovers: aiPovers,
-      totalRounds: totalRoundsForPhase * 3,
-      model,
-      audience: activeDebate.audience,
-      sourceDocSummary,
-      transcript: activeDebate.transcript,
-      contextSummaries: activeDebate.context_summaries,
-      argumentNetwork: activeDebate.argument_network ?? undefined,
-      convergenceSignals: activeDebate.convergence_signals,
-      unansweredLedger: activeDebate.unanswered_claims_ledger,
-      gapInjections: activeDebate.gap_injections,
-      commitments: activeDebate.commitments,
-      existingModState: activeDebate.moderator_state,
-      poverInfo: POVER_INFO as Record<string, { label: string; pov: string; personality?: string }>,
-    };
+    const selectionCallbacks = buildSelectionCallbacks(model, set, addTranscriptEntry, isStillValid);
+    const selectionInput = buildSelectionInput(activeDebate, aiPovers, model, crossRespondRound, phase, totalRoundsForPhase);
 
     const modResult = await runModeratorStep(selectionInput, selectionCallbacks, activeDebate, crossRespondRound, phase, isStillValid, get, set, saveDebate);
     if (!modResult) return;
@@ -211,7 +177,7 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
     const modState = modResult.modState;
     const engineValidation = resolveEngineValidation(modResult, intervention, selectionResult, responderPover);
     updateModeratorState(modState, intervention, engineValidation, crossRespondRound, phase);
-    getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'moderator', level: 'info', debate_id: activeDebate.id, message: intervention ? `Moderator intervention: ${intervention.move}` : `Moderator selected: ${responderPover}`, data: { responder: responderPover, intervention_move: intervention?.move ?? null, budget_remaining: modState.budget_remaining, health_score: healthScore?.value, health_trend: healthScore?.trend } });
+    recordModeratorDecision(activeDebate, responderPover, intervention, modState, healthScore);
 
     // Persist moderator state on the session
     persistModeratorStateUpdate(get, set, modState);
@@ -219,107 +185,24 @@ export const createDebatePhaseSlice: StateCreator<DebateStore, [], [], DebatePha
     const moderatorTrace = buildModeratorTrace(activeDebate, aiPovers, responderPover, focusPoint, modResult, modState, engineValidation, selectionResult, healthScore);
 
     // Step 2: Generate the cross-response
-    const { info, ctx, taxonomyBlock, commitBlock, concessionCandidateIds, pipelineInput, stageGenerate } =
-      await buildTurnPipelineContext(responderPover, activeDebate, topic, model, intervention, interventionBriefInjection, focusPoint, addressingLabel, phase, get, set);
+    const turn = await buildTurnPipelineContext(responderPover, activeDebate, topic, model, intervention, interventionBriefInjection, focusPoint, addressingLabel, phase, get, set);
+    const { info } = turn;
 
     try {
-
-      // ── Per-turn validation + retry loop ──
-      const activeSnapshot = get().activeDebate;
-      const vConfig = resolveTurnValidationConfig(undefined);
-
-      const retryCallbacks: TurnRetryCallbacks = {
-        runPipeline: (input) => runTurnPipeline(
-          input, stageGenerate,
-          (_stage, label) => set({ debateActivity: label }),
-        ),
-        assembleResult: (result) => assemblePipelineResult(result, getAllKnownNodeIds()),
-        callJudge: async (jp: string, label: string) => {
-          const r = await generateTextWithProgress(jp, vConfig.judgeModel, label, set);
-          return r.text;
-        },
-        isAborted: () => !isStillValid(),
-      };
-
-      const retryInput: TurnRetryInput = {
-        pipelineInput,
-        model,
-        speaker: responderPover,
-        round: crossRespondRound,
-        priorTurns: (activeSnapshot?.transcript ?? [])
-          .filter(e => e.speaker === responderPover && e.type !== 'opening')
-          .slice(-2),
-        recentTurns: (activeSnapshot?.transcript ?? [])
-          .filter(e => e.speaker !== 'system' && e.speaker !== 'user')
-          .slice(-2),
-        knownNodeIds: getAllKnownNodeIds(),
-        policyIds: getAllPolicyIds(),
-        audience: get().audience,
-        pendingIntervention: intervention,
-      };
-
-      const turnResult = await executeTurnWithRetry(retryInput, retryCallbacks);
+      const turnResult = await runTurnWithValidation(turn, { model, responderPover, crossRespondRound, intervention }, get, set, isStillValid);
       if (turnResult.aborted) {
-        getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'crossRespond aborted post-turn — debate terminated during pipeline', data: { round: crossRespondRound, speaker: responderPover } });
+        recordAbortedPostTurn(activeDebate, crossRespondRound, responderPover);
         releaseDebateDriver(); return;
       }
-      const { statement, taxonomyRefs, meta, validation, attempts, pipelineResult } = turnResult;
-
-      // Enrich taxonomy refs with relevance scores from context injection
-      enrichTaxonomyRefScores(ctx, taxonomyRefs);
-
-      // Serialize source tracking for diagnostics display
-      const relevanceSources = serializeNodeSourceMap(ctx.nodeSourceMap, taxonomyRefs);
-
-      // Extract caveats: quality hints only, plus ungrounded claims from evidence stage
-      const caveats = buildCaveatsFromValidation(validation, pipelineResult);
-
-      addTranscriptEntry({
-        type: 'statement',
-        speaker: responderPover,
-        content: statement,
-        taxonomy_refs: taxonomyRefs,
-        policy_refs: enrichPolicyRefs(meta.policy_refs, pipelineResult.draft as unknown as Record<string, unknown>),
-        addressing: 'all',
-        caveats,
-        metadata: buildCrossRespondEntryMetadata(
-          crossRespondRound, focusPoint, addressingLabel, moderatorTrace, meta as PoverResponseMeta & Record<string, unknown>,
-          relevanceSources, validation, attempts, concessionCandidateIds, ctx,
-        ),
-      });
-
-      trackDebateTurn(activeDebate.id, crossRespondRound, responderPover);
-
-      // Persist validation trail + route clarifies_taxonomy hints
-      persistValidationTrail(get, set, validation, attempts, get().activeDebate?.transcript.slice(-1)[0]?.id);
-
-      await recordLastEntryDiagnosticsAndDrift(
-        get().activeDebate?.transcript.slice(-1)[0],
-        get, set, addTranscriptEntry, pipelineResult, model, taxonomyBlock, commitBlock,
-        statement, responderPover, crossRespondRound, info, activeDebate,
-        stageGenerate, pipelineInput, taxonomyRefs, meta,
-      );
-      // ── Neutral evaluation: midpoint checkpoint ──
-      checkNeutralMidpointCheckpoint(get, set as any, addTranscriptEntry, crossRespondRound, activeDebate);
-
-      await runGapInjectionCheck(get, set, addTranscriptEntry, activeDebate);
+      await applyTurnResult(turnResult, turn, { activeDebate, model, responderPover, crossRespondRound, focusPoint, addressingLabel, moderatorTrace }, get, set, addTranscriptEntry);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no error toast (helper logged info).
       if (isCancellationError(err)) { releaseDebateDriver(); set({ debateGenerating: null, debateActivity: null }); return; }
-      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-store', level: 'error', debate_id: activeDebate.id, message: `_crossRespondLeased pipeline catch R${crossRespondRound}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack?.slice(0, 500) } });
+      getGlobalRecorder()?.record(pipelineCatchRecord(activeDebate, crossRespondRound, err));
       handleTurnPipelineError(get, set, addTranscriptEntry, activeDebate, info, responderPover, crossRespondRound, err);
     }
 
-    getGlobalRecorder()?.record({ type: 'debate.round', component: 'debate-store', level: 'debug', debate_id: activeDebate.id, message: `Cross-respond turn complete, entering post-processing`, data: { round: crossRespondRound, speaker: responderPover, transcript_length: get().activeDebate?.transcript.length } });
-
-    runPostRoundProcessing(get, set, addTranscriptEntry, aiPovers, crossRespondRound);
-
-    // Auto-probing disabled — probing questions are available on demand via requestProbingQuestions()
-
-    releaseDebateDriver();
-    set({ debateGenerating: null });
-    getGlobalRecorder()?.record({ type: 'debate.round', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: `Cross-respond round ${crossRespondRound} end` , data: { round: crossRespondRound } });
-    await saveDebate('crossRespond:end');
+    await finishCrossRespondRound(activeDebate, responderPover, crossRespondRound, aiPovers, get, set, addTranscriptEntry, saveDebate);
   },
 });
 
@@ -333,6 +216,190 @@ export type _AddEntry = DebateStore['addTranscriptEntry'];
 export type _SaveDebate = DebateStore['saveDebate'];
 export type _PoverInfo = typeof POVER_INFO[_AiPover];
 type _ModResult = Awaited<ReturnType<typeof runModeratorSelection>>;
+
+// ── _crossRespondLeased decomposition helpers (t/1574): behavior-preserving extraction ──
+// Bodies moved verbatim from the former single function; the pipeline catch (with its inline
+// ADR-003 record) stays in _crossRespondLeased.
+type _TurnCtx = Awaited<ReturnType<typeof buildTurnPipelineContext>>;
+type _TurnResult = Awaited<ReturnType<typeof executeTurnWithRetry>>;
+
+/** The system.error record for the turn pipeline catch (the record() call itself stays inline in the catch, ADR-003). */
+function pipelineCatchRecord(activeDebate: DebateSession, crossRespondRound: number, err: unknown) {
+  return { type: 'system.error' as const, component: 'debate-store', level: 'error' as const, debate_id: activeDebate.id, message: `_crossRespondLeased pipeline catch R${crossRespondRound}`, error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack?.slice(0, 500) } };
+}
+
+function recordNoActiveDebate(): void {
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', message: 'crossRespond called with no activeDebate — exiting' });
+}
+
+function recordDriverClaimDenied(activeDebate: DebateSession): void {
+  getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'Debate driver claim denied — another window owns it' });
+}
+
+function recordCrossRespondEntered(activeDebate: DebateSession): void {
+  getGlobalRecorder()?.record({ type: 'debate.round', component: 'debate-store', level: 'debug', debate_id: activeDebate?.id, message: 'crossRespond entered', data: { protocol_id: activeDebate?.protocol_id, phase: activeDebate?.phase, transcript_length: activeDebate?.transcript.length, adaptive_phase: activeDebate?.adaptive_staging?.phase_state?.current_phase } });
+}
+
+function recordTooFewDebaters(activeDebate: DebateSession, aiPoverCount: number): void {
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'crossRespond exiting — fewer than 2 AI debaters', data: { aiPovers: aiPoverCount } });
+}
+
+function buildSelectionCallbacks(model: string, set: _Set, addTranscriptEntry: _AddEntry, isStillValid: () => boolean): ModeratorSelectionCallbacks {
+  return {
+    generate: async (prompt, _model, _options, label) => {
+      const { text } = await generateTextWithProgress(prompt, model, label, set);
+      return text;
+    },
+    addEntry: (entry) => addTranscriptEntry(entry),
+    progress: (_phase, _speaker, message) => set({ debateActivity: message ?? null }),
+    warn: (context, err, _recovery) => console.warn(`[Moderator] ${context}:`, err),
+    formatEdgeContext: (activeLabels) => ({ text: formatEdgeContext(activeLabels) }),
+    isAborted: () => !isStillValid(),
+  };
+}
+
+function summarizeSourceDoc(activeDebate: DebateSession): string | undefined {
+  return activeDebate.document_analysis?.claims_summary
+    ?? (activeDebate.source_content ? activeDebate.source_content.slice(0, 2000) : undefined);
+}
+
+function buildSelectionInput(activeDebate: DebateSession, aiPovers: _AiPover[], model: string, crossRespondRound: number, phase: DebatePhase, totalRoundsForPhase: number): ModeratorSelectionInput {
+  return {
+    round: crossRespondRound,
+    phase,
+    activePovers: aiPovers,
+    totalRounds: totalRoundsForPhase * 3,
+    model,
+    audience: activeDebate.audience,
+    sourceDocSummary: summarizeSourceDoc(activeDebate),
+    transcript: activeDebate.transcript,
+    contextSummaries: activeDebate.context_summaries,
+    argumentNetwork: activeDebate.argument_network ?? undefined,
+    convergenceSignals: activeDebate.convergence_signals,
+    unansweredLedger: activeDebate.unanswered_claims_ledger,
+    gapInjections: activeDebate.gap_injections,
+    commitments: activeDebate.commitments,
+    existingModState: activeDebate.moderator_state,
+    poverInfo: POVER_INFO as Record<string, { label: string; pov: string; personality?: string }>,
+  };
+}
+
+function recordModeratorDecision(activeDebate: DebateSession, responderPover: _ModResult['responder'], intervention: _ModResult['intervention'], modState: ModeratorState, healthScore: _ModResult['healthScore']): void {
+  getGlobalRecorder()?.record({ type: 'debate.moderate', component: 'moderator', level: 'info', debate_id: activeDebate.id, message: intervention ? `Moderator intervention: ${intervention.move}` : `Moderator selected: ${responderPover}`, data: { responder: responderPover, intervention_move: intervention?.move ?? null, budget_remaining: modState.budget_remaining, health_score: healthScore?.value, health_trend: healthScore?.trend } });
+}
+
+function recentOwnTurns(transcript: DebateSession['transcript'], speaker: string) {
+  return transcript.filter(e => e.speaker === speaker && e.type !== 'opening').slice(-2);
+}
+
+function recentDebateTurns(transcript: DebateSession['transcript']) {
+  return transcript.filter(e => e.speaker !== 'system' && e.speaker !== 'user').slice(-2);
+}
+
+/** Per-turn validation + retry loop: builds the retry callbacks and input, then runs the turn. */
+async function runTurnWithValidation(turn: _TurnCtx, base: { model: string; responderPover: _ModResult['responder']; crossRespondRound: number; intervention: _ModResult['intervention'] }, get: _Get, set: _Set, isStillValid: () => boolean): Promise<_TurnResult> {
+  const { stageGenerate, pipelineInput } = turn;
+  const activeSnapshot = get().activeDebate;
+  const vConfig = resolveTurnValidationConfig(undefined);
+  const transcript = activeSnapshot?.transcript ?? [];
+
+  const retryCallbacks: TurnRetryCallbacks = {
+    runPipeline: (input) => runTurnPipeline(
+      input, stageGenerate,
+      (_stage, label) => set({ debateActivity: label }),
+    ),
+    assembleResult: (result) => assemblePipelineResult(result, getAllKnownNodeIds()),
+    callJudge: async (jp: string, label: string) => {
+      const r = await generateTextWithProgress(jp, vConfig.judgeModel, label, set);
+      return r.text;
+    },
+    isAborted: () => !isStillValid(),
+  };
+
+  const retryInput: TurnRetryInput = {
+    pipelineInput,
+    model: base.model,
+    speaker: base.responderPover,
+    round: base.crossRespondRound,
+    priorTurns: recentOwnTurns(transcript, base.responderPover),
+    recentTurns: recentDebateTurns(transcript),
+    knownNodeIds: getAllKnownNodeIds(),
+    policyIds: getAllPolicyIds(),
+    audience: get().audience,
+    pendingIntervention: base.intervention,
+  };
+
+  return executeTurnWithRetry(retryInput, retryCallbacks);
+}
+
+function recordAbortedPostTurn(activeDebate: DebateSession, crossRespondRound: number, responderPover: _ModResult['responder']): void {
+  getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'crossRespond aborted post-turn — debate terminated during pipeline', data: { round: crossRespondRound, speaker: responderPover } });
+}
+
+/** A finished (not aborted) turn: add the statement, track it, persist the validation trail, record diagnostics and run the midpoint and gap checks. */
+async function applyTurnResult(
+  turnResult: _TurnResult,
+  turn: _TurnCtx,
+  run: { activeDebate: DebateSession; model: string; responderPover: _ModResult['responder']; crossRespondRound: number; focusPoint: _ModResult['focusPoint']; addressingLabel: _ModResult['addressing']; moderatorTrace: Record<string, unknown> },
+  get: _Get, set: _Set, addTranscriptEntry: _AddEntry,
+): Promise<void> {
+  const { info, ctx, taxonomyBlock, commitBlock, concessionCandidateIds, pipelineInput, stageGenerate } = turn;
+  const { activeDebate, model, responderPover, crossRespondRound, focusPoint, addressingLabel, moderatorTrace } = run;
+  const { statement, taxonomyRefs, meta, validation, attempts, pipelineResult } = turnResult;
+
+  // Enrich taxonomy refs with relevance scores from context injection
+  enrichTaxonomyRefScores(ctx, taxonomyRefs);
+
+  // Serialize source tracking for diagnostics display
+  const relevanceSources = serializeNodeSourceMap(ctx.nodeSourceMap, taxonomyRefs);
+
+  // Extract caveats: quality hints only, plus ungrounded claims from evidence stage
+  const caveats = buildCaveatsFromValidation(validation, pipelineResult);
+
+  addTranscriptEntry({
+    type: 'statement',
+    speaker: responderPover,
+    content: statement,
+    taxonomy_refs: taxonomyRefs,
+    policy_refs: enrichPolicyRefs(meta.policy_refs, pipelineResult.draft as unknown as Record<string, unknown>),
+    addressing: 'all',
+    caveats,
+    metadata: buildCrossRespondEntryMetadata(
+      crossRespondRound, focusPoint, addressingLabel, moderatorTrace, meta as PoverResponseMeta & Record<string, unknown>,
+      relevanceSources, validation, attempts, concessionCandidateIds, ctx,
+    ),
+  });
+
+  trackDebateTurn(activeDebate.id, crossRespondRound, responderPover);
+
+  // Persist validation trail + route clarifies_taxonomy hints
+  persistValidationTrail(get, set, validation, attempts, get().activeDebate?.transcript.slice(-1)[0]?.id);
+
+  await recordLastEntryDiagnosticsAndDrift(
+    get().activeDebate?.transcript.slice(-1)[0],
+    get, set, addTranscriptEntry, pipelineResult, model, taxonomyBlock, commitBlock,
+    statement, responderPover, crossRespondRound, info, activeDebate,
+    stageGenerate, pipelineInput, taxonomyRefs, meta,
+  );
+  // ── Neutral evaluation: midpoint checkpoint ──
+  checkNeutralMidpointCheckpoint(get, set as any, addTranscriptEntry, crossRespondRound, activeDebate);
+
+  await runGapInjectionCheck(get, set, addTranscriptEntry, activeDebate);
+}
+
+/** Post-turn tail: round records, post-round processing, release the driver and save. */
+async function finishCrossRespondRound(activeDebate: DebateSession, responderPover: _ModResult['responder'], crossRespondRound: number, aiPovers: _AiPover[], get: _Get, set: _Set, addTranscriptEntry: _AddEntry, saveDebate: _SaveDebate): Promise<void> {
+  getGlobalRecorder()?.record({ type: 'debate.round', component: 'debate-store', level: 'debug', debate_id: activeDebate.id, message: `Cross-respond turn complete, entering post-processing`, data: { round: crossRespondRound, speaker: responderPover, transcript_length: get().activeDebate?.transcript.length } });
+
+  runPostRoundProcessing(get, set, addTranscriptEntry, aiPovers, crossRespondRound);
+
+  // Auto-probing disabled — probing questions are available on demand via requestProbingQuestions()
+
+  releaseDebateDriver();
+  set({ debateGenerating: null });
+  getGlobalRecorder()?.record({ type: 'debate.round', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: `Cross-respond round ${crossRespondRound} end` , data: { round: crossRespondRound } });
+  await saveDebate('crossRespond:end');
+}
 
 // ── runPostRoundProcessing phase helpers (t/1848) ────────────────────
 // runPostRoundProcessing was a single 73-complexity adaptive-staging hot-path.
