@@ -6,9 +6,9 @@
       "type": "value_check",
       "description": "AGENTS.md module version matches psd1 ModuleVersion",
       "measure": "grep -oP \"ModuleVersion\\s*=\\s*'\\K[^']+\" scripts/AITriad/AITriad.psd1",
-      "expect": "0.8.6",
+      "expect": "0.9.0",
       "tolerance": 0,
-      "source": "AGENTS.md:174 — 'AITriad.psd1 (v0.8.6)'"
+      "source": "AGENTS.md:174 — 'AITriad.psd1 (v0.9.0)'"
     },
     {
       "id": "no-planned-markers-on-existing-files",
