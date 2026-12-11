@@ -273,3 +273,27 @@
 /* t/1857: the Report's slim bar is one line with an ellipsis for today's heading; a generated title keeps the spec's 2 lines (3 at 390) beside its chip. */
 .debate-hdr--slim .debate-hdr-title-row--generated { flex-wrap: wrap; }
 .debate-hdr--slim .debate-hdr-title-row .debate-hdr-title--generated { white-space: normal; text-overflow: clip; overflow: hidden; }
+
+/* t/2053: the debate's id under the title, one button that copies the whole id. Same size and colour as the Source link; 44px tall at 390. */
+.debate-hdr-debateid-wrap { align-self: flex-start; display: inline-flex; align-items: center; }
+.debate-hdr-debateid {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  font: inherit;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  cursor: pointer;
+  text-align: left;
+}
+.debate-hdr-debateid-action { text-decoration: underline; text-underline-offset: 2px; }
+.debate-hdr-debateid:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.debate-hdr-debateid-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 639px) {
+  .debate-hdr-debateid { min-height: 44px; }
+}

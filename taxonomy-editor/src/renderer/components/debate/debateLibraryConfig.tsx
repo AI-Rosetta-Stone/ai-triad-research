@@ -20,6 +20,7 @@ import type { SessionRowData } from './debateSessionTypes';
 import type { PovKey } from '../../../../../lib/oped/types';
 import type { CommunityDebate } from '../../hooks/useCommunityStore';
 import { filterCommunityDebates } from './communityFilter';
+import { matchesDebateId } from './debateIdMatch';
 import { OpEdCampTags } from '../opeds/OpEdCampTags';
 import './debateLibraryConfig.css';
 
@@ -111,7 +112,7 @@ export function debateSafeTitle(row: DebateRow): string {
 }
 
 // ──────────────────────────────────────────────
-// Filter — title + topic_text (My), delegates to the existing community filter (Community)
+// Filter — title + topic_text + id/id prefix/debate URL (My, t/2053), delegates to the existing community filter (Community)
 // ──────────────────────────────────────────────
 
 export function filterDebateRows(
@@ -127,6 +128,7 @@ export function filterDebateRows(
   return (rows as SessionRowData[]).filter(s =>
     debateSafeTitle(s).toLowerCase().includes(q)
     || (s.topic_text && s.topic_text.toLowerCase().includes(q))
+    || matchesDebateId([s.id], query)
   );
 }
 
@@ -273,8 +275,10 @@ export function buildDebateLibraryConfig(deps: DebateLibraryConfigDeps): Library
     setRenamingId: deps.setRenamingId,
     secondaryLine: (row, variant) => debateSecondaryLine(row as DebateRow, variant),
     titleBadge: (row, variant) => (variant === 'my' ? renderDebateBadges(row as DebateRow) : null), // t/1306: the run state lives in the Motion cell
-    searchPlaceholderMy: 'Search debates…',
-    searchPlaceholderCommunity: 'Search debates from the community…',
+    // t/2053 (Design p/25#1100): one wording for both lists; the empty My list still says 'No debates yet.' (myEmptyLabel).
+    searchPlaceholderMy: 'Search or paste a debate ID',
+    searchPlaceholderCommunity: 'Search or paste a debate ID',
+    myEmptyLabel: 'debates',
     filter: (rows, query, variant) => filterDebateRows(rows as DebateRow[], query, variant),
     exportFormats: [
       { key: 'pdf', label: 'PDF' },
