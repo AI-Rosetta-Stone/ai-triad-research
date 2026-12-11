@@ -6,6 +6,7 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import { FlightRecorder, setGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 import { registerIpcHandlers } from './ipcHandlers';
 
 /** Apply security hardening to every BrowserWindow (will-navigate + setWindowOpenHandler). */
@@ -202,7 +203,8 @@ app.whenReady().then(() => {
   const mainRecorder = new FlightRecorder({ capacity: 2000, dumpOnError: true });
   setGlobalRecorder(mainRecorder);
 
-  registerIpcHandlers();
+  // The topic context is created once, here at the app's edge, and passed down (ADR-0004). Built-in AI topic: no live read yet (t/1972).
+  registerIpcHandlers(BUILTIN_AI_CONTEXT);
   registerOpenInTaxonomyEditor();
   createWindow();
 });
