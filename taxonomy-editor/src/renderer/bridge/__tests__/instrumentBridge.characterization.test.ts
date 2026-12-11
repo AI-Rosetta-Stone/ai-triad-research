@@ -92,6 +92,34 @@ describe('instrumentBridge — argument summary', () => {
   });
 });
 
+describe('instrumentBridge — secret redaction length and embedding batch size', () => {
+  it('redacts a 7-character secret fully but shows head and tail of an 8-character one', async () => {
+    await wrap('setApiKey', () => Promise.resolve())('abcdefg');
+    expect(start().data?.args).toEqual(['[REDACTED]']);
+    mockRecord.mockClear();
+    await wrap('setApiKey', () => Promise.resolve())('abcdefgh');
+    expect(start().data?.args).toEqual(['abcd…gh']);
+  });
+  it('computeEmbeddings records batch_size from an array first arg only', async () => {
+    await wrap('computeEmbeddings', () => Promise.resolve([]))(['a', 'b', 'c']);
+    expect(start().data?.batch_size).toBe(3);
+    mockRecord.mockClear();
+    await wrap('computeEmbeddings', () => Promise.resolve([]))('not-an-array');
+    expect(start().data).not.toHaveProperty('batch_size');
+  });
+  it('computeQueryEmbedding records batch_size 1 for a string first arg only', async () => {
+    await wrap('computeQueryEmbedding', () => Promise.resolve([]))('query text');
+    expect(start().data?.batch_size).toBe(1);
+    mockRecord.mockClear();
+    await wrap('computeQueryEmbedding', () => Promise.resolve([]))(['a']);
+    expect(start().data).not.toHaveProperty('batch_size');
+  });
+  it('other methods never record batch_size', async () => {
+    await wrap('foo', () => Promise.resolve())(['a', 'b']);
+    expect(start().data).not.toHaveProperty('batch_size');
+  });
+});
+
 describe('instrumentBridge — result metadata', () => {
   it('loadTaxonomyFile and loadTaxonomyFileForEdit: pov and node_count', async () => {
     expect(await resultData('loadTaxonomyFile', ['acc'], { nodes: [1, 2] })).toMatchObject({ pov: 'acc', node_count: 2 });

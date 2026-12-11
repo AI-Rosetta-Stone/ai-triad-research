@@ -7,7 +7,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
 import {
   recordApplyEditCalled, recordEditNotFound, recordEditSaveFailure,
-  recordApplyProposalStart, recordProposalFailure, recordProposalSaveFailure, formatSaveError,
+  recordApplyProposalStart, recordProposalFailure, recordProposalSaveFailure, formatSaveError, ensureEdgesFileLoaded,
 } from '../slices/reflectionApplyRecords';
 
 const { mockRecord } = vi.hoisted(() => ({ mockRecord: vi.fn() }));
@@ -68,5 +68,30 @@ describe('reflectionApplyRecords recorder events', () => {
     expect(formatSaveError('E', { a: 'x', b: 'y' })).toBe('E\n• a: x\n• b: y');
     expect(formatSaveError('E', {})).toBe('E');
     expect(formatSaveError('E', null)).toBe('E');
+  });
+});
+
+describe('ensureEdgesFileLoaded', () => {
+  it('returns the loaded edges file without calling loadEdges', async () => {
+    const file = { edges: [] };
+    const loadEdges = vi.fn();
+    useTaxonomyStore.setState({ edgesFile: file, loadEdges } as never);
+    expect(await ensureEdgesFileLoaded()).toBe(file);
+    expect(loadEdges).not.toHaveBeenCalled();
+  });
+
+  it('loads the edges once when none are present and returns what the load stored', async () => {
+    const file = { edges: [{ id: 'e' }] };
+    const loadEdges = vi.fn(async () => { useTaxonomyStore.setState({ edgesFile: file } as never); });
+    useTaxonomyStore.setState({ edgesFile: null, loadEdges } as never);
+    expect(await ensureEdgesFileLoaded()).toBe(file);
+    expect(loadEdges).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns null when the load leaves no edges file', async () => {
+    const loadEdges = vi.fn(async () => undefined);
+    useTaxonomyStore.setState({ edgesFile: null, loadEdges } as never);
+    expect(await ensureEdgesFileLoaded()).toBeNull();
+    expect(loadEdges).toHaveBeenCalledTimes(1);
   });
 });

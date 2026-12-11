@@ -125,6 +125,14 @@ describe('buildDebateDelta characterization (t/1876)', () => {
     expect(Object.keys(d).sort()).toEqual(['baseVersion', 'changedEdges', 'changedNodes', 'debateId', 'newMutations', 'newTranscriptEntries', 'newTurnEmbeddings']);
   });
 
+  it('embeddings delta carries only new or changed keys: unchanged ones stay out (the || and both !s in the diff)', () => {
+    const d = deltaOf(
+      session({ turn_embeddings: { same: [1], chg: [2] } }),
+      session({ turn_embeddings: { same: [1], chg: [9], added: [3] } }),
+    );
+    expect(d.newTurnEmbeddings).toEqual({ chg: [9], added: [3] });
+  });
+
   it('a full delta carries every optional field once, with debateId from current and the given baseVersion', () => {
     const base = session({ summary: 'a' }, { nodes: [{ id: 'n1' }], edges: [{ id: 'x1' }] });
     const cur = session({ id: 'd1', summary: 'b', title: 'T2', turn_embeddings: { t: [1] }, transcript: [{ id: 'e1', text: 'a' }, { id: 'e2' }] }, { mutations: [{ k: 1 }] });

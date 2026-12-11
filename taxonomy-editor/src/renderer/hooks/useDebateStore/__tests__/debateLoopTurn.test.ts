@@ -12,6 +12,7 @@ import { formatCommitments, formatEstablishedPoints } from '../../../prompts/arg
 import { formatRecentTranscript } from '@lib/debate/helpers';
 import { formatTaxonomyContext } from '../../../utils/taxonomyContext';
 import { getRelevantTaxonomyContext } from '../shared/taxonomyContext';
+import { inactiveTargetError } from '../slices/debateLoopTurn';
 import { entrySummarizationPrompt } from '../../../prompts/debate';
 
 vi.mock('../shared/taxonomyContext', async (importOriginal) => {
@@ -204,5 +205,18 @@ describe('debateLoopTurn response effects (t/1874 mutation pins)', () => {
     setup({ active_povers: ['accelerationist'], source_content: '', document_analysis: undefined });
     await useDebateStore.getState().askQuestion('Why?');
     expect(vi.mocked(debateResponsePrompt).mock.calls.at(-1)![8]).toBeUndefined();
+  });
+});
+
+describe('inactiveTargetError', () => {
+  it('is null (not undefined) when every target is active', () => {
+    const debate = makeSession({ active_povers: ['accelerationist', 'safetyist'] });
+    expect(inactiveTargetError(debate as never, ['safetyist'] as never)).toBeNull();
+    expect(inactiveTargetError(debate as never, [] as never)).toBeNull();
+  });
+  it('names the first inactive target, You for the user', () => {
+    const debate = makeSession({ active_povers: ['accelerationist'] });
+    expect(inactiveTargetError(debate as never, ['safetyist'] as never)).toMatch(/ is not in this debate$/);
+    expect(inactiveTargetError(debate as never, ['user'] as never)).toBe('You is not in this debate');
   });
 });
