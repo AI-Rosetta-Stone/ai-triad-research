@@ -131,10 +131,8 @@ function resolveGroup(group: Candidate[]): { keep: Candidate[]; dropped: Candida
   return { keep, dropped, claimants };
 }
 
-/** The matchers for every in-scope entity and organization surface, and the ambiguous surfaces left out. See the module comment. */
-export function buildRegistryMatchers(rows: readonly RegistryRow[], opts: { scope?: RegistryScope; policy?: AliasPolicy } = {}): RegistryMatchers {
-  const scope = { ...DEFAULT_SCOPE, ...(opts.scope ?? {}) };
-  const policy = opts.policy ?? ALIAS_POLICY;
+/** The in-scope candidates grouped by lowercased surface (the unit within which two surfaces can claim the same text). */
+function groupCandidates(rows: readonly RegistryRow[], scope: Required<RegistryScope>, policy: AliasPolicy): Map<string, Candidate[]> {
   const groups = new Map<string, Candidate[]>();
   for (const row of rows) {
     if (!row.id || !scope[row.kind].includes(row.status ?? '')) continue;
@@ -145,23 +143,38 @@ export function buildRegistryMatchers(rows: readonly RegistryRow[], opts: { scop
       if (g) g.push(c); else groups.set(k, [c]);
     }
   }
+  return groups;
+}
+
+/** One matcher per distinct (item, mode, spelling): the same item listing a surface twice gives one. */
+function matchersOf(keep: readonly Candidate[]): AliasMatcher[] {
+  const seen = new Set<string>();
+  const out: AliasMatcher[] = [];
+  for (const c of keep) {
+    const id = `${refKey(c)}|${c.mode}|${c.mode === 'exact_case' ? exactKey(c.surface) : lowerKey(c.surface)}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const m = makeAliasMatcher(c.ref, c.surface, c.mode, c.kind);
+    if (m) out.push(m);
+  }
+  return out;
+}
+
+function ambiguousOf(dropped: readonly Candidate[], claimants: ReadonlySet<string>): AmbiguousSurface {
+  const surfaces = [...new Set(dropped.map((c) => c.surface))].sort();
+  const refs = [...claimants].sort().map((k) => ({ kind: k.slice(0, k.indexOf(':')) as RegistryKind, id: k.slice(k.indexOf(':') + 1) }));
+  return { surfaces, refs, note: `ambiguous registry surface ${surfaces.map((s) => JSON.stringify(s)).join(', ')} claimed by ${refs.map((r) => `${r.kind} ${r.id}`).join(' and ')}; not matched` };
+}
+
+/** The matchers for every in-scope entity and organization surface, and the ambiguous surfaces left out. See the module comment. */
+export function buildRegistryMatchers(rows: readonly RegistryRow[], opts: { scope?: RegistryScope; policy?: AliasPolicy } = {}): RegistryMatchers {
+  const scope = { ...DEFAULT_SCOPE, ...(opts.scope ?? {}) };
   const matchers: AliasMatcher[] = [];
   const ambiguous: AmbiguousSurface[] = [];
-  for (const group of groups.values()) {
+  for (const group of groupCandidates(rows, scope, opts.policy ?? ALIAS_POLICY).values()) {
     const { keep, dropped, claimants } = resolveGroup(group);
-    const seen = new Set<string>();
-    for (const c of keep) {
-      const id = `${refKey(c)}|${c.mode}|${c.mode === 'exact_case' ? exactKey(c.surface) : lowerKey(c.surface)}`;
-      if (seen.has(id)) continue; // the same item listing a surface twice
-      seen.add(id);
-      const m = makeAliasMatcher(c.ref, c.surface, c.mode, c.kind);
-      if (m) matchers.push(m);
-    }
-    if (dropped.length > 0) {
-      const surfaces = [...new Set(dropped.map((c) => c.surface))].sort();
-      const refs = [...claimants].sort().map((k) => ({ kind: k.slice(0, k.indexOf(':')) as RegistryKind, id: k.slice(k.indexOf(':') + 1) }));
-      ambiguous.push({ surfaces, refs, note: `ambiguous registry surface ${surfaces.map((s) => JSON.stringify(s)).join(', ')} claimed by ${refs.map((r) => `${r.kind} ${r.id}`).join(' and ')}; not matched` });
-    }
+    matchers.push(...matchersOf(keep));
+    if (dropped.length > 0) ambiguous.push(ambiguousOf(dropped, claimants));
   }
   return { matchers, ambiguous: ambiguous.sort((a, b) => (a.note < b.note ? -1 : a.note > b.note ? 1 : 0)) };
 }
