@@ -1,0 +1,127 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * Phase 1 exit proof (t/1964, t/1943): the AI manifest yields exactly what the code hard-codes today. Every assertion names the
+ * constant it compares and the manifest field, so a failure says which one drifted (criterion 3).
+ *
+ * The manifests under test are the built-in default the loader falls back to, and (once Platform Architect's t/1962 draft is
+ * committed as lib/topic/__fixtures__/ai-pack-topic.json) the AI pack's own topic.json: add it to MANIFESTS below.
+ *
+ * Sources of the constants: lib/debate/types/synthesis.ts (AI_POVERS, POV_KEYS), lib/debate/nodeIdUtils.ts (POV_PREFIXES,
+ * SITUATION_PREFIX), lib/electron-shared/povMeta.ts (POV_META), lib/debate/poverInfo.ts (the soul documents), and the file maps.
+ * The file maps (POV_FILE_MAP in taxonomy-editor, summary-viewer and poviewer fileIO.ts) are module-private, so this test reads
+ * their source text instead of importing them; it adds no import from those owners' folders.
+ */
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { AI_POVERS, POV_KEYS } from '../debate/types/synthesis.js';
+import { POV_PREFIXES, SITUATION_PREFIX } from '../debate/nodeIdUtils.js';
+import { POV_META } from '../electron-shared/povMeta.js';
+import { POVER_INFO } from '../debate/poverInfo.js';
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from './index.js';
+
+const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+const read = (rel: string): string => fs.readFileSync(path.join(REPO, rel), 'utf-8');
+
+/** The `POV_FILE_MAP` object literal of a source file as { key: fileName }, or an error naming the file. */
+function fileMapOf(rel: string): Record<string, string> {
+  const src = read(rel);
+  const block = /const POV_FILE_MAP[^=]*=\s*\{([^}]*)\}/.exec(src);
+  if (!block) throw new Error(`POV_FILE_MAP not found in ${rel}`);
+  const map: Record<string, string> = {};
+  for (const m of block[1].matchAll(/^\s*'?([a-z_]+)'?\s*:\s*'([^']+)'/gm)) map[m[1]] = m[2];
+  return map;
+}
+
+const MANIFESTS: [string, Readonly<TopicManifest>][] = [['BUILTIN_AI_MANIFEST (the loader fallback)', BUILTIN_AI_MANIFEST]];
+
+describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
+  const ctx = createTopicContext(manifest as TopicManifest, { packRoot: '/pack' });
+  const same = (constant: string, field: string, actual: unknown, expected: unknown): void => {
+    expect(actual, `${constant} differs from manifest ${field}`).toEqual(expected);
+  };
+
+  it('camp keys, in order: AI_POVERS and POV_KEYS vs camps[].key', () => {
+    same('AI_POVERS (lib/debate/types/synthesis.ts)', 'camps[].key', [...AI_POVERS], [...ctx.campKeys]);
+    same('POV_KEYS (lib/debate/types/synthesis.ts)', 'camps[].key', [...POV_KEYS], [...ctx.campKeys]);
+  });
+
+  it('node id prefixes: POV_PREFIXES (lib/debate/nodeIdUtils.ts) vs camps[].prefix', () => {
+    same('POV_PREFIXES', 'camps[].prefix and key', POV_PREFIXES, Object.fromEntries(ctx.camps.map((c) => [c.nodePrefix, c.key])));
+    same('SITUATION_PREFIX', 'situations.prefix', SITUATION_PREFIX, `${manifest.situations.prefix}-`);
+  });
+
+  it('POV_META (lib/electron-shared/povMeta.ts): label, shortLabel, colour, css variable and prefix', () => {
+    for (const c of ctx.camps) {
+      const meta = (POV_META as Record<string, typeof POV_META.accelerationist>)[c.key];
+      expect(meta, `POV_META has no entry for camp ${c.key}`).toBeDefined();
+      same(`POV_META.${c.key}.label`, `camps[${c.key}].label`, meta.label, c.label);
+      same(`POV_META.${c.key}.shortLabel`, `camps[${c.key}].shortLabel`, meta.shortLabel, c.shortLabel);
+      same(`POV_META.${c.key}.color`, `camps[${c.key}].color`, meta.color, c.color);
+      same(`POV_META.${c.key}.cssVar`, `camps[${c.key}] cssVar (derived)`, meta.cssVar, c.cssVar);
+      same(`POV_META.${c.key}.prefix`, `camps[${c.key}] nodePrefix (derived)`, meta.prefix, c.nodePrefix);
+    }
+  });
+
+  it('the soul documents (POVER_INFO): speaker key, label, colour variable and persona file name', () => {
+    for (const c of ctx.camps) {
+      const soul = (POVER_INFO as Record<string, { pov: string; label: string; color: string; personality: string }>)[c.key];
+      expect(soul, `POVER_INFO has no soul document for camp ${c.key}`).toBeDefined();
+      same(`POVER_INFO.${c.key}.pov`, `camps[${c.key}].key`, soul.pov, c.key);
+      same(`POVER_INFO.${c.key}.label`, `camps[${c.key}].label`, soul.label, c.label);
+      same(`POVER_INFO.${c.key}.color`, `camps[${c.key}].cssVar`, soul.color, `var(${c.cssVar})`);
+      same(`POVER_INFO.${c.key}.personality`, `camps[${c.key}].description`, soul.personality, c.description);
+      same(`lib/debate/soul-docs/${c.key}.soul.json`, `camps[${c.key}].persona`, c.persona.split('/').pop(), `${c.key}.soul.json`);
+    }
+  });
+
+  it('the persona variants (lib/debate/soul-docs/pov-tags.json): ids, labels, descriptions and soul document files', () => {
+    const tags = JSON.parse(read('lib/debate/soul-docs/pov-tags.json')) as { povs: Record<string, { id: string; label: string; soul_doc: string; description: string }[]> };
+    for (const c of ctx.camps) {
+      const expected = tags.povs[c.key] ?? [];
+      same(`pov-tags.json povs.${c.key}`, `camps[${c.key}].variants`, c.variants.map((v) => ({ id: v.id, label: v.label, description: v.description, file: v.persona.split('/').pop() })),
+        expected.map((t) => ({ id: t.id, label: t.label, description: t.description, file: `${t.soul_doc}.soul.json` })));
+    }
+    for (const key of Object.keys(tags.povs)) expect(ctx.campByKey(key), `pov-tags.json names camp ${key}, which the manifest does not declare`).toBeDefined();
+  });
+
+  it.each(['taxonomy-editor/src/main/fileIO.ts', 'summary-viewer/src/main/fileIO.ts', 'poviewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
+    const map = fileMapOf(rel);
+    same(`POV_FILE_MAP (${rel})`, 'camps[].taxonomyFile and situations.file', map,
+      { ...Object.fromEntries(ctx.camps.map((c) => [c.key, c.taxonomyFile])), situations: manifest.situations.file });
+  });
+
+  it('lib/debate/taxonomyLoader.ts reads each camp file by the manifest file name', () => {
+    const src = read('lib/debate/taxonomyLoader.ts');
+    for (const c of ctx.camps) expect(src, `taxonomyLoader.ts does not read ${c.taxonomyFile} (manifest camps[${c.key}].taxonomyFile)`).toContain(`'${c.taxonomyFile}'`);
+  });
+
+  it('the situations fallback file: taxonomy-editor fileIO.ts falls back to the manifest situations.fallbackFile', () => {
+    const fallback = manifest.situations.fallbackFile;
+    expect(fallback, 'manifest situations.fallbackFile').toBeDefined();
+    expect(read('taxonomy-editor/src/main/fileIO.ts'), `fileIO.ts does not fall back to ${fallback} (manifest situations.fallbackFile)`).toContain(`'${fallback}'`);
+  });
+
+  it('every file the manifest names under the taxonomy directory exists in the AI data repository when it is checked out', () => {
+    const root = process.env.AI_TRIAD_DATA_ROOT ?? path.join(REPO, '..', 'ai-triad-data');
+    const dir = path.join(root, ...manifest.topic.taxonomyDir.split('/'));
+    if (!fs.existsSync(dir)) return; // the data repository is not available (CI): the other assertions still run
+    const names = [...ctx.camps.map((c) => c.taxonomyFile), manifest.situations.file, ...(ctx.policyActionsFile() ? [manifest.modules.policyActions.enabled ? manifest.modules.policyActions.file : ''] : [])];
+    for (const n of names) expect(fs.existsSync(path.join(dir, n)), `${manifest.topic.taxonomyDir}/${n} is named by the manifest but is not in the data repository`).toBe(true);
+  });
+});
+
+describe('the parity test itself bites', () => {
+  it('a manifest with a changed colour, key or file name is reported against the constant', () => {
+    const bent = structuredClone(BUILTIN_AI_MANIFEST) as TopicManifest;
+    bent.camps[0].color = '#000000';
+    const ctx = createTopicContext(bent, { packRoot: '/p' });
+    expect(POV_META.accelerationist.color).not.toBe(ctx.camps[0].color);
+    bent.camps[1].taxonomyFile = 'safety.json';
+    expect(fileMapOf('poviewer/src/main/fileIO.ts').safetyist).not.toBe(bent.camps[1].taxonomyFile);
+  });
+});
