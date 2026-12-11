@@ -10,8 +10,9 @@ vi.mock('electron', () => ({
   app: { isPackaged: false, getPath: () => '/tmp', getAppPath: () => process.cwd() },
 }));
 
+import { BUILTIN_AI_CONTEXT as topic } from '../../../lib/topic/index.js';
 import {
-  POV_PREFIX_MAP, CATEGORY_PREFIX_MAP, NODE_ID_PATTERN,
+  idPrefixForPov, categoryIdStem,
   loadSummary, readSnapshot, findRawPdfPath, setActiveTaxonomyDir,
   addTaxonomyNode, updateNodeFields,
 } from './fileIO.js';
@@ -26,12 +27,16 @@ import {
 // POV_PREFIX_MAP['situations'] was 'cc' against a validator that only accepts sit-.
 const SAMPLE_NNN = '001';
 
-describe('taxonomy node ID invariant: POV_PREFIX_MAP ↔ NODE_ID_PATTERN', () => {
-  const povEntries = Object.entries(POV_PREFIX_MAP);
+// The prefix and category lookups now read the topic context (t/1972); the invariant is the same.
+const povEntries = [...topic.campKeys, 'situations'].map((pov) => [pov, idPrefixForPov(topic, pov) as string] as const);
+const categoryEntries = ['Desires', 'Beliefs', 'Intentions'].map((category) => [category, categoryIdStem(category) as string] as const);
+const NODE_ID_PATTERN = { test: (id: string): boolean => topic.isNodeId(id) };
+
+describe('taxonomy node ID invariant: id prefixes ↔ node id check', () => {
 
   it('has POV prefixes to check (guards against a vacuously-passing empty map)', () => {
     expect(povEntries.length).toBeGreaterThan(0);
-    expect(Object.keys(CATEGORY_PREFIX_MAP).length).toBeGreaterThan(0);
+    expect(categoryEntries.length).toBeGreaterThan(0);
   });
 
   for (const [pov, povPrefix] of povEntries) {
@@ -46,7 +51,7 @@ describe('taxonomy node ID invariant: POV_PREFIX_MAP ↔ NODE_ID_PATTERN', () =>
       });
     } else {
       // POV nodes: the generator builds `${povPrefix}-${categoryPrefix}-NNN`.
-      for (const [category, catPrefix] of Object.entries(CATEGORY_PREFIX_MAP)) {
+      for (const [category, catPrefix] of categoryEntries) {
         it(`pov "${pov}" ("${povPrefix}") + "${category}" ("${catPrefix}") -> schema-valid ID`, () => {
           const id = `${povPrefix}-${catPrefix}-${SAMPLE_NNN}`;
           expect(
@@ -83,7 +88,7 @@ describe('path traversal rejection (t/2533)', () => {
   });
 
   it('addTaxonomyNode rejects a traversal docId', () => {
-    expect(() => addTaxonomyNode({
+    expect(() => addTaxonomyNode(topic, {
       pov: 'accelerationist',
       category: 'beliefs',
       label: 'Test',
@@ -93,14 +98,14 @@ describe('path traversal rejection (t/2533)', () => {
   });
 
   it('updateNodeFields rejects an unknown field name (L12b)', () => {
-    const result = updateNodeFields('acc-beliefs-001', { evil: 'bad' });
+    const result = updateNodeFields(topic, 'acc-beliefs-001', { evil: 'bad' });
     expect(result.success).toBe(false);
     expect(result.error).toMatch(/not in the allowed update set/);
   });
 
   it('updateNodeFields accepts all allowed fields without error from allowlist', () => {
     // The function may fail later (no real taxonomy file), but not from the allowlist check.
-    const result = updateNodeFields('acc-beliefs-001', { source_refs: ['doc-1'] });
+    const result = updateNodeFields(topic, 'acc-beliefs-001', { source_refs: ['doc-1'] });
     expect(result.error).not.toMatch(/not in the allowed update set/);
   });
 });
