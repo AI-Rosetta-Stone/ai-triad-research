@@ -9,7 +9,6 @@
 import { draftDebateTitle } from '@lib/debate/debateTitle';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { debateGenerateText } from './rateLimitRetry';
-import { getCritiqueModel } from './modelConfig';
 
 const TITLE_TIMEOUT_MS = 60_000;
 const TITLE_MAX_TOKENS = 1024;
@@ -68,7 +67,10 @@ export async function runInteractiveTitleDraft(get: () => any, set: (partial: an
     if (get().communityReadOnly || !debate) return;
     // t/1908: a title and a description are short work; the backend's cheap tier (debateTiers.basic, same helper as the topic critique)
     // does it, on a backend the debate already has a key for. The server gates a per-call model by tier (t/1860).
-    const drafted = await draftDebateTitle(draftInput(debate, getCritiqueModel(model)));
+    // A session with no model resolved yet (a test, a very early create) keeps the model it was given: getCritiqueModel reads the id and must not be handed undefined.
+    // Loaded here, not at the top: modelConfig imports the store, which imports the session slice, which imports this file (a load-time cycle).
+    const { getCritiqueModel } = await import('./modelConfig');
+    const drafted = await draftDebateTitle(draftInput(debate, model ? getCritiqueModel(model) : model));
     if (!drafted || isStale(get().activeDebate, debate.id)) return;
     set({ activeDebate: withDraft(get().activeDebate, drafted, creationTitle) });
     await get().saveDebate('debateTitle');
