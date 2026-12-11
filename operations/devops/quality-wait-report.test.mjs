@@ -1,0 +1,87 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2072: the Quality-wait report. Pure core with fake PR data. Run: node --test operations/devops/quality-wait-report.test.mjs
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { approvedRole, fetchPrs, queueOf, renderReport, restampPairs, stampsOf, stats, summarize } from './quality-wait-report.mjs';
+
+const H = (c) => c.repeat(40);
+const iso = (d, h, m = 0) => `2026-12-${d}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`;
+const rev = (commit, at, body = 'Approved (Quality): ok', state = 'APPROVED') => ({ state, submittedAt: at, body, commit });
+const pr = (over = {}) => ({ number: 1, title: 't', state: 'OPEN', isDraft: false, createdAt: iso('10', 8), headRefOid: H('b'), reviews: [], commits: [{ oid: H('a'), committedDate: iso('10', 9) }, { oid: H('b'), committedDate: iso('10', 12) }], readyEvents: [], ...over });
+
+test('approvedRole: Quality and its aliases; other roles as written; no role is null', () => {
+  for (const b of ['Approved (Quality): x', 'Approved (Quality-TechLead): x', 'Approved (Quality TechLead): x', ' Approved (quality): x']) assert.equal(approvedRole(b), 'Quality', b);
+  assert.equal(approvedRole('Approved (Security): x'), 'Security'); assert.equal(approvedRole('Changes requested (Quality): x'), null); assert.equal(approvedRole(''), null); assert.equal(approvedRole(undefined), null);
+});
+
+test('stats: median and nearest-rank p90; empty and non-finite handled', () => {
+  assert.deepEqual(stats([]), { n: 0, median: null, p90: null });
+  assert.deepEqual(stats([3, 1, 2]), { n: 3, median: 2, p90: 3 });
+  assert.deepEqual(stats([1, 2, 3, 4]), { n: 4, median: 2.5, p90: 4 });
+  assert.equal(stats(Array.from({ length: 10 }, (_, i) => i + 1)).p90, 9);
+  assert.deepEqual(stats([NaN, 5, Infinity]), { n: 1, median: 5, p90: 5 });
+});
+
+test('stampsOf: wait = stamp minus the head commit time; only Quality APPROVED reviews; the FIRST per head; a stamp at an unknown commit is skipped', () => {
+  const p = pr({ reviews: [rev(H('a'), iso('10', 13)), rev(H('a'), iso('10', 15)), rev(H('b'), iso('10', 18)), rev(H('b'), iso('10', 19), 'Approved (Security): x'), rev(H('b'), iso('10', 20), 'Approved (Quality): x', 'COMMENTED'), rev(H('z'), iso('10', 20))] });
+  const s = stampsOf(p);
+  assert.deepEqual(s.map((x) => [x.head === H('a') ? 'a' : 'b', x.waitHours]), [['a', 4], ['b', 6]]);
+});
+
+test('stampsOf: a draft is not waiting: the wait starts at the latest ready-for-review event before the stamp (never negative)', () => {
+  const p = pr({ readyEvents: [iso('10', 14), iso('10', 17)], reviews: [rev(H('b'), iso('10', 18))] });
+  const [s] = stampsOf(p); assert.equal(s.waitHours, 1); assert.equal(s.wasDraft, true);
+  const early = pr({ readyEvents: [iso('10', 8)], reviews: [rev(H('b'), iso('10', 18))] });
+  assert.equal(stampsOf(early)[0].waitHours, 6); assert.equal(stampsOf(early)[0].wasDraft, false);
+  const before = pr({ reviews: [rev(H('b'), iso('10', 10))] });
+  assert.equal(stampsOf(before)[0].waitHours, 0, 'a stamp dated before the commit (clock skew, a rebase) is 0, not negative');
+});
+
+test('summarize: per UTC day, and BEFORE/AFTER the cutoff', () => {
+  const st = (at, w) => ({ at: Date.parse(at), waitHours: w });
+  const r = summarize([st(iso('10', 10), 2), st(iso('10', 20), 4), st(iso('11', 17), 6), st(iso('11', 19), 1), st(iso('12', 2), 3)], Date.parse('2026-12-11T18:00:00Z'));
+  assert.deepEqual(r.days.map((d) => [d.day, d.n, d.median]), [['2026-12-10', 2, 3], ['2026-12-11', 2, 3.5], ['2026-12-12', 1, 3]]);
+  assert.equal(r.before.n, 3); assert.equal(r.after.n, 2); assert.equal(r.after.median, 2); assert.equal(r.all.n, 5);
+});
+
+test('queueOf: open non-draft PRs whose CURRENT head has no Quality stamp, oldest first; a stamp at an older head still queues; merged, closed and draft PRs never', () => {
+  const now = Date.parse('2026-12-11T20:00:00Z');
+  const rows = queueOf([
+    pr({ number: 1 }),
+    pr({ number: 2, reviews: [rev(H('b'), iso('10', 14))] }),
+    pr({ number: 3, reviews: [rev(H('a'), iso('10', 10))], commits: [{ oid: H('a'), committedDate: iso('10', 9) }, { oid: H('b'), committedDate: iso('11', 8) }] }),
+    pr({ number: 4, isDraft: true }), pr({ number: 5, state: 'MERGED' }), pr({ number: 6, state: 'CLOSED' }),
+    pr({ number: 7, readyEvents: [iso('11', 12)] }),
+  ], now);
+  assert.deepEqual(rows.map((r) => r.pr), [1, 3, 7]);
+  assert.equal(rows[0].ageHours, 32); assert.equal(rows[2].readySince, '2026-12-11T12:00:00.000Z');
+});
+
+test('restampPairs: consecutive Quality-stamped heads of one PR', () => {
+  const stamps = [{ pr: 1, head: H('a'), at: 1 }, { pr: 1, head: H('b'), at: 2 }, { pr: 1, head: H('c'), at: 3 }, { pr: 2, head: H('d'), at: 1 }];
+  assert.deepEqual(restampPairs({ number: 1 }, stamps), [{ pr: 1, from: H('a'), to: H('b') }, { pr: 1, from: H('b'), to: H('c') }]);
+  assert.deepEqual(restampPairs({ number: 2 }, stamps), []);
+});
+
+test('renderReport: the tables, the queue, the carry-over line (available or not) and every caveat are printed', () => {
+  const summary = summarize([{ at: Date.parse(iso('10', 10)), waitHours: 2 }, { at: Date.parse(iso('12', 10)), waitHours: 4 }], Date.parse('2026-12-11T18:00:00Z'));
+  const md = renderReport({ repo: 'o/r', generatedAt: '2026-12-12T00:00:00Z', cutoff: '2026-12-11T18:00:00Z', summary, queue: [{ pr: 9, readySince: iso('11', 1), ageHours: 3.04, head: H('e'), title: 'x' }], restamps: { available: false, count: null, pairs: [] }, prCount: 2, stampCount: 2 });
+  for (const re of [/\| 2026-12-10 \| 1 \| 2\.0 \| 2\.0 \|/, /\| BEFORE 2026-12-11T18:00:00Z \| 1 \|/, /\| AFTER 2026-12-11T18:00:00Z \| 1 \|/, /\| #9 \| .* \| 3\.0 \| eeeeeeeee \| x \|/, /not available: approval-carry-over\.mjs is not on this tree/,
+    /committedDate is author-controlled/, /review request or ping is not in the API/, /Quality may stamp as a PR comment on the data repos/, /heavy-run lock queue/]) assert.match(md, re);
+  const md2 = renderReport({ repo: 'o/r', generatedAt: 'x', cutoff: 'c', summary, queue: [], restamps: { available: true, count: 1, pairs: [{ pr: 3, from: H('a'), to: H('b'), avoided: true }, { pr: 3, from: H('b'), to: H('c'), avoided: false }] }, prCount: 0, stampCount: 0 });
+  assert.match(md2, /1 of 2 consecutive Quality-stamped head pairs/); assert.match(md2, /- #3: aaaaaaaaa -> bbbbbbbbb/); assert.doesNotMatch(md2, /bbbbbbbbb -> ccccccccc/);
+});
+
+test('fetchPrs: pages through the search, maps the GraphQL nodes, and sends a read-only query (no mutation)', () => {
+  const calls = [];
+  const node = (n) => ({ number: n, title: 'T', state: 'OPEN', isDraft: false, createdAt: iso('10', 1), mergedAt: null, headRefOid: H('a'), reviews: { nodes: [{ state: 'APPROVED', submittedAt: iso('10', 5), body: 'Approved (Quality): ok', commit: { oid: H('a') } }] },
+    commits: { nodes: [{ commit: { oid: H('a'), committedDate: iso('10', 2), parents: { totalCount: 1 } } }] }, timelineItems: { nodes: [{ createdAt: iso('10', 3) }] } });
+  const pages = [{ pageInfo: { hasNextPage: true, endCursor: 'c1' }, nodes: [node(1), {}] }, { pageInfo: { hasNextPage: false }, nodes: [node(2)] }];
+  const ghText = (args) => { calls.push(args); return JSON.stringify({ data: { search: pages[calls.length - 1] } }); };
+  const prs = fetchPrs('o/r', '2026-12-09', ghText);
+  assert.deepEqual(prs.map((p) => p.number), [1, 2]); assert.equal(calls.length, 2);
+  assert.ok(calls.every((c) => !/mutation/i.test(c.join(' ')))); assert.ok(calls[0].includes('q=repo:o/r is:pr updated:>=2026-12-09')); assert.ok(calls[1].includes('cursor=c1'));
+  assert.deepEqual(prs[0].readyEvents, [iso('10', 3)]); assert.equal(prs[0].commits[0].parents, 1); assert.equal(prs[0].reviews[0].commit, H('a'));
+});
