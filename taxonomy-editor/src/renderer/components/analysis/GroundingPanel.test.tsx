@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 
@@ -31,6 +31,8 @@ function debateWith(transcript: unknown[]): DebateSession {
 }
 
 describe('GroundingPanel (t/1025)', () => {
+  // A warn recorded by one test's late-settling load must never be seen by another test, whatever the order (t/1999 flake).
+  beforeEach(() => { recorded.length = 0; });
   afterEach(() => {
     vi.restoreAllMocks();
     recorded.length = 0;
@@ -169,6 +171,8 @@ describe('GroundingPanel (t/1025)', () => {
     it('does not warn when every id resolves', async () => {
       render(<GroundingPanel debate={refs('acc-belief-001')} />);
       await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
+      // Wait for the load to have settled (not just the label to be visible) before asserting that nothing was warned.
+      await waitFor(() => expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('Names loaded'));
       expect(unlabelledWarns()).toHaveLength(0);
     });
 
@@ -250,9 +254,75 @@ describe('GroundingPanel (t/1025)', () => {
       expect(screen.queryByText(/Names could not be loaded/)).toBeNull();
     });
 
-    it('does not warn while the labels are still loading', () => {
+    it('does not warn while the labels are still loading', async () => {
       render(<GroundingPanel debate={refs('saf-beliefs-012')} />);
       expect(unlabelledWarns()).toHaveLength(0);
+      // Let the load settle before the test ends, so its late warn cannot land in a later test.
+      await waitFor(() => expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('Names loaded'));
+    });
+  });
+
+  describe('filter, sort and testing tier (t/1999, surviving mutants)', () => {
+    // saf-desires-001 x3, saf-desires-002 x2, acc-belief-001 x1. By count desc: s1, s2, acc. By id asc: acc, s1, s2.
+    // By label asc (Alpha s2, Beta acc, Gamma s1): s2, acc, s1. The three orders differ, so each sort is pinned.
+    const entries = (...ids: string[]) => debateWith(ids.map((node_id, i) => (
+      { id: `e${i}`, speaker: 'system', type: 'statement', taxonomy_refs: [{ node_id, relevance: '' }], metadata: {} }
+    )));
+    const sortDebate = () => entries('saf-desires-001', 'saf-desires-001', 'saf-desires-001', 'saf-desires-002', 'saf-desires-002', 'acc-belief-001');
+    const loadSortFixtures = () => {
+      mockAccNode = { id: 'acc-belief-001', label: 'Beta belief' };
+      mockSafNodes = [{ id: 'saf-desires-001', label: 'Gamma desire' }, { id: 'saf-desires-002', label: 'Alpha desire' }];
+    };
+    const order = () => Array.from(document.querySelectorAll('.grounding-table tbody tr.grounding-row td.grounding-cell-id')).map((td) => td.textContent);
+    const settled = () => waitFor(() => expect(document.querySelector('.grounding-sr-only')?.textContent).toBe('Names loaded'));
+
+    it('sorts by count, descending by default, and ascending after a click on Count', async () => {
+      loadSortFixtures();
+      render(<GroundingPanel debate={sortDebate()} />);
+      await settled();
+      expect(order()).toEqual(['saf-desires-001', 'saf-desires-002', 'acc-belief-001']);
+      fireEvent.click(screen.getByText(/^Count/));
+      expect(order()).toEqual(['acc-belief-001', 'saf-desires-002', 'saf-desires-001']);
+    });
+
+    it('sorts by id: ascending on the first click on ID, descending on the second', async () => {
+      loadSortFixtures();
+      render(<GroundingPanel debate={sortDebate()} />);
+      await settled();
+      fireEvent.click(screen.getByText(/^ID/));
+      expect(order()).toEqual(['acc-belief-001', 'saf-desires-001', 'saf-desires-002']);
+      fireEvent.click(screen.getByText(/^ID/));
+      expect(order()).toEqual(['saf-desires-002', 'saf-desires-001', 'acc-belief-001']);
+    });
+
+    it('sorts by label: ascending on the first click on Label', async () => {
+      loadSortFixtures();
+      render(<GroundingPanel debate={sortDebate()} />);
+      await settled();
+      fireEvent.click(screen.getByText(/^Label/));
+      expect(order()).toEqual(['saf-desires-002', 'acc-belief-001', 'saf-desires-001']);
+    });
+
+    it('filters by id alone and by label alone (either one matches)', async () => {
+      loadSortFixtures();
+      render(<GroundingPanel debate={sortDebate()} />);
+      await settled();
+      const box = screen.getByPlaceholderText('Filter by node ID or label...');
+      fireEvent.change(box, { target: { value: 'acc-belief' } }); // matches an id, not any label
+      expect(order()).toEqual(['acc-belief-001']);
+      fireEvent.change(box, { target: { value: 'alpha desire' } }); // matches a label, not any id
+      expect(order()).toEqual(['saf-desires-002']);
+      fireEvent.change(box, { target: { value: 'ALPHA' } }); // case-insensitive
+      expect(order()).toEqual(['saf-desires-002']);
+      fireEvent.change(box, { target: { value: 'no such thing' } });
+      expect(order()).toEqual([]);
+    });
+
+    it('a node with a tier but no id gets no Testing badge (the tier guard needs an id)', async () => {
+      mockAccNode = { id: '', label: 'No id', graph_attributes: { debate_tested: { tier: 'well_tested' } } };
+      render(<GroundingPanel debate={entries('')} />);
+      await settled();
+      expect(screen.queryByText('Well-tested')).toBeNull();
     });
   });
 });
