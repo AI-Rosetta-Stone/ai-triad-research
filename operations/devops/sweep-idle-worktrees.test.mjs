@@ -1345,3 +1345,83 @@ test('t/1904 a .worktrees that is a junction to ANOTHER folder INSIDE the shared
     assert.equal(fs.readFileSync(path.join(realDir, 'left', 'f.txt'), 'utf8'), 'source code');
   } finally { rm(base); }
 });
+
+// ---- Quality p/262#166: pins for the survivors of the 49-mutant pass on #6765 ----
+
+const fakeRealpath = (map) => ({ ...fs, realpathSync: (p) => { const k = path.resolve(String(p)); if (!(k in map)) throw Object.assign(new Error('ENOENT: no such file ' + k), { code: 'ENOENT' }); return map[k]; } });
+const neverRemove = () => { throw new Error('the remover must NOT be called'); };
+
+test('t/1904 Q166 (1): a .worktrees that resolves to a SIBLING whose name merely STARTS with the root (<root>-evil/.worktrees) is refused, and the remover is never called', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'sib1904-'));
+  try {
+    const mainRoot = path.join(base, 'shared'); const leftover = path.join(mainRoot, '.worktrees', 'left');
+    fs.mkdirSync(leftover, { recursive: true }); fs.writeFileSync(path.join(leftover, 'f.txt'), 'x');
+    const evilParent = path.join(base, 'shared-evil', '.worktrees');
+    const fsx = fakeRealpath({ [path.resolve(path.dirname(leftover))]: evilParent, [path.resolve(mainRoot)]: mainRoot });
+    const r = settleRemoval(leftover, { mainRoot, fsx, remover: neverRemove });
+    assert.equal(r.state, 'refused'); assert.match(r.why, /under a link: its parent resolves to .*shared-evil/);
+    assert.ok(fs.existsSync(path.join(leftover, 'f.txt')));
+  } finally { rm(base); }
+});
+
+test('t/1904 Q166 (2): the shared root is RESOLVED too: a root that is itself a link still cleans a leftover under its real folder; an unresolved root would refuse it', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'rootlink1904-'));
+  try {
+    const real = path.join(base, 'real'); fs.mkdirSync(path.join(real, '.worktrees', 'left', 'sub'), { recursive: true }); fs.writeFileSync(path.join(real, '.worktrees', 'left', 'sub', 'f.txt'), 'x');
+    const linkRoot = path.join(base, 'lnk'); mkLink(real, linkRoot);
+    const r = settleRemoval(path.join(linkRoot, '.worktrees', 'left'), { mainRoot: linkRoot });
+    assert.equal(r.state, 'cleaned', JSON.stringify(r));
+    assert.equal(fs.existsSync(path.join(real, '.worktrees', 'left')), false);
+    assert.ok(fs.existsSync(path.join(real, '.worktrees')), 'only the leftover went, not the .worktrees folder');
+  } finally { rm(base); }
+});
+
+test('t/1904 Q166 (3): a REFUSED leftover lands in res.leftovers (warned as LEFTOVER refused) and main exits 1 for it; the folder is not touched', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const git = (args) => { const out = r.git(args); if (args[0] === 'worktree' && args[1] === 'remove') { fs.mkdirSync(path.join(a, 'left'), { recursive: true }); fs.writeFileSync(path.join(a, 'top.txt'), 't'); } return out; };
+    const refusing = { ...fs, realpathSync: (p) => (path.resolve(String(p)) === path.resolve(r.repo) ? r.repo : path.join(r.base, 'elsewhere', '.worktrees')) };
+    const { res } = await runSweep(r, { remove: true, git, settleFs: refusing });
+    assert.equal(res.leftovers.length, 1); assert.equal(res.leftovers[0].state, 'refused'); assert.match(res.leftovers[0].why, /under a link/);
+    assert.match(text(res), /WARN LEFTOVER refused: /);
+    assert.ok(fs.existsSync(path.join(a, 'top.txt')), 'a refused leftover is not touched');
+  } finally { rm(r.base); }
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 't1904-main2-')); const err = [];
+  try {
+    fs.mkdirSync(path.join(T, '.git'));
+    const sweepFn = async () => ({ lines: ['x'], removed: [], wouldRemove: [], reports: [], over: [], mainHolders: [], pruned: [], wouldPrune: [], warns: 0, refused: null, strays: [], leftovers: [{ path: 'C:/x/.worktrees/left', state: 'refused', why: 'under a link' }] });
+    const code = await main([], { currency: () => ({ ok: true, mainSha: 'abc1234', paths: [] }), makeGit: () => (args) => (args[0] === 'rev-parse' ? path.join(T, '.git') : ''), sweepFn, log: () => {}, errLog: (l) => err.push(l) });
+    assert.equal(code, 1); assert.match(err.join('\n'), /1 LEFTOVER folder\(s\) could not be removed or are outside \.worktrees\/: C:\/x\/\.worktrees\/left/);
+  } finally { fs.rmSync(T, { recursive: true, force: true }); }
+});
+
+test('t/1904 Q166 (4): a parent that cannot be resolved (realpath throws) is REFUSED with the reason, and the remover is never called', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'unres1904-'));
+  try {
+    const mainRoot = path.join(base, 'shared'); const leftover = path.join(mainRoot, '.worktrees', 'left');
+    fs.mkdirSync(leftover, { recursive: true }); fs.writeFileSync(path.join(leftover, 'f.txt'), 'x');
+    const fsx = { ...fs, realpathSync: () => { throw new Error('EPERM: cannot resolve\nsecond line'); } };
+    const r = settleRemoval(leftover, { mainRoot, fsx, remover: neverRemove });
+    assert.equal(r.state, 'refused'); assert.match(r.why, /: its parent folder cannot be resolved \(EPERM: cannot resolve\); not touched$/);
+    assert.ok(fs.existsSync(path.join(leftover, 'f.txt')));
+  } finally { rm(base); }
+});
+
+test('t/1904 Q166 minor: on Windows the real-parent comparison ignores case (realpath may differ in case from the root); elsewhere a different case is a different folder', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'case1904-'));
+  try {
+    const mainRoot = path.join(base, 'shared'); const leftover = path.join(mainRoot, '.worktrees', 'left');
+    fs.mkdirSync(leftover, { recursive: true });
+    const upperRoot = path.join(base, 'SHARED');
+    const fsx = { ...fakeRealpath({ [path.resolve(path.dirname(leftover))]: path.join(upperRoot, '.worktrees'), [path.resolve(mainRoot)]: mainRoot }), existsSync: () => false };
+    const r = settleRemoval(leftover, { mainRoot, fsx, remover: () => 1 });
+    assert.equal(r.state, process.platform === 'win32' ? 'cleaned' : 'refused');
+  } finally { rm(base); }
+});
+
+test('t/1904 Q166 minor: strayWorktreeDirs lists in SORTED order whatever order the folder is read in', () => {
+  const dirStat = { isDirectory: () => true, isSymbolicLink: () => false };
+  const fsx = { readdirSync: () => ['zeta', 'alpha', 'mid'], lstatSync: () => dirStat };
+  assert.deepEqual(strayWorktreeDirs('X:/shared', [], fsx).map((s) => path.basename(s.path)), ['alpha', 'mid', 'zeta']);
+});
