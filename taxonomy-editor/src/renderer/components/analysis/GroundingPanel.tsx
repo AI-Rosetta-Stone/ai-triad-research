@@ -398,7 +398,11 @@ export function GroundingPanel({ debate }: { debate: DebateSession }) {
                 >
                   <td className="grounding-cell-count">{row.count}</td>
                   <td className="grounding-cell-id">{row.id}</td>
-                  <td className="grounding-cell-label">{row.label}</td>
+                  {/* t/1999: until the 4 taxonomy files have loaded (several MB each on the hosted page) say so, instead of
+                      showing the raw id as if it were the label. */}
+                  <td className="grounding-cell-label" aria-busy={filesWithNodes === null}>
+                    {filesWithNodes === null ? <span className="grounding-label-loading">Loading names…</span> : row.label}
+                  </td>
                   <td className="grounding-cell-testing">
                     {testing && (
                       <span className={`grounding-testing-badge grounding-testing-${testing.level}`} title={testing.reason}>

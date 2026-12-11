@@ -167,6 +167,21 @@ describe('GroundingPanel (t/1025)', () => {
       expect(unlabelledWarns()).toHaveLength(0);
     });
 
+    it('shows "Loading names…" in the label column until the taxonomy files have loaded, then the label', async () => {
+      render(<GroundingPanel debate={refs('acc-belief-001')} />);
+      // Synchronously after mount the loads have not settled: no raw id posing as a label.
+      expect(screen.getByText('Loading names…')).toBeInTheDocument();
+      expect(screen.queryByText('Growth belief')).toBeNull();
+      await waitFor(() => expect(screen.getByText('Growth belief')).toBeInTheDocument());
+      expect(screen.queryByText('Loading names…')).toBeNull();
+    });
+
+    it('after the load, a missing label shows the raw id (not "Loading names…")', async () => {
+      render(<GroundingPanel debate={refs('saf-beliefs-012')} />);
+      await waitFor(() => expect(screen.queryByText('Loading names…')).toBeNull());
+      expect(screen.getAllByText('saf-beliefs-012').length).toBeGreaterThan(1); // id column and label column
+    });
+
     it('does not warn while the labels are still loading', () => {
       render(<GroundingPanel debate={refs('saf-beliefs-012')} />);
       expect(unlabelledWarns()).toHaveLength(0);

@@ -49,6 +49,8 @@
 .grounding-row-selected:hover { background: rgba(59,130,246,0.2); }
 .grounding-cell-id { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--focus-ring); white-space: nowrap; width: 1%; }
 .grounding-cell-label { color: var(--text-primary); }
+/* t/1999: shown while the taxonomy files load; secondary text, not muted (AA on all four themes) */
+.grounding-label-loading { color: var(--text-secondary); font-style: italic; }
 .grounding-cell-count { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; width: 1%; white-space: nowrap; }
 .grounding-detail {
   margin-top: 8px;
