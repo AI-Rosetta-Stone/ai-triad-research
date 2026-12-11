@@ -1417,6 +1417,7 @@ jobs:
               SOURCES_APP_ID                     = '${{ vars.SYNC_SOURCES_APP_ID }}'  # t/2036 (D-146) — read-only sources App; must match main.bicep baseEnv
               SOURCES_APP_INSTALLATION_ID        = '${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID }}'  # t/2036
               SOURCES_APP_PRIVATE_KEY_SECRET_NAME = '${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME }}'  # t/2036 — secret NAME only
+              SOURCES_REPO                       = 'AI-Rosetta-Stone/ai-triad-sources'  # t/2036 — constant, must match main.bicep baseEnv
               AZURE_KEYVAULT_URL                 = '${{ steps.deploy.outputs.keyVaultUri }}'
               AZURE_STORAGE_ACCOUNT_URL          = '${{ steps.deploy.outputs.storageAccountBlobUrl }}'
               AZURE_USER_CONTENT_CONTAINER       = 'user-content'  # t/4738 — explicit prod container name, must match main.bicep baseEnv

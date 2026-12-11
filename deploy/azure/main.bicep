@@ -1315,6 +1315,9 @@ var baseEnv = [
   { name: 'SOURCES_APP_ID', value: sourcesAppId }
   { name: 'SOURCES_APP_INSTALLATION_ID', value: sourcesAppInstallationId }
   { name: 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME', value: sourcesAppPrivateKeySecretName }
+  // t/2036 (SO, TL p/45#1109): the repo is a constant, not a secret and not a PI step. The server defaults it to the same value and
+  // treats a malformed value as 'not configured'; wired explicitly so the feature cannot be silently off.
+  { name: 'SOURCES_REPO', value: 'AI-Rosetta-Stone/ai-triad-sources' }
   // t/4596: the NLI opposition-detection gate's own ML deps (transformers/sentence-transformers
   // + the nli-deberta-v3-small model) are NOT in this image -- the CL's call (t/4596#7, no
   // DevOps/CL disagreement to escalate) is to keep it explicitly disabled on hosted until
@@ -1428,6 +1431,7 @@ var stagingEnvOverrides = [
   { name: 'SOURCES_APP_ID', value: sourcesAppIdStaging }
   { name: 'SOURCES_APP_INSTALLATION_ID', value: sourcesAppInstallationIdStaging }
   { name: 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME', value: sourcesAppPrivateKeySecretNameStaging }
+  { name: 'SOURCES_REPO', value: 'AI-Rosetta-Stone/ai-triad-sources' }
   // t/92: staging's own vault (staging-keyvault.bicep), never the shared one. Literal param, @allowed-pinned.
   { name: 'AZURE_KEYVAULT_URL', value: stagingKeyVaultUrl }
   // t/77 / t/406: staging writes only to its own data repo, never prod's. Staging starts empty

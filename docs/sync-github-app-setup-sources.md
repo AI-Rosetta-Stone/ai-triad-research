@@ -46,4 +46,11 @@ All six are optional. While they are unset, the container env entries are empty 
 
 ## What the template sets
 
-`main.bicep` passes `SOURCES_APP_ID`, `SOURCES_APP_INSTALLATION_ID` and `SOURCES_APP_PRIVATE_KEY_SECRET_NAME` to each container app (prod from `sourcesApp*`, staging from `sourcesApp*Staging`). `AI_TRIAD_SOURCES_ROOT` stays unset. The reader that uses them is t/2038.
+`main.bicep` passes `SOURCES_APP_ID`, `SOURCES_APP_INSTALLATION_ID` and `SOURCES_APP_PRIVATE_KEY_SECRET_NAME` to each container app (prod from `sourcesApp*`, staging from `sourcesApp*Staging`). `SOURCES_REPO` is a plain constant (`AI-Rosetta-Stone/ai-triad-sources`) on both apps, not a secret and not a PI step. The server defaults it to the same value and treats a malformed value as "not configured". `AI_TRIAD_SOURCES_ROOT` stays unset. The reader that uses them is t/2038.
+
+## Runbook notes (from Second Opinion on the reader)
+
+- The reader's repo-reachability probe (`GET /repos/<repo>`) is cached for 5 minutes. After an App uninstall or a wrong repo, reads show `repo_unreachable` only after up to 5 minutes.
+- The token minter caches the private key. After a Key Vault key rotation, restart the replica (through the release route) for the new key to be read.
+- The App must be installed on `ai-triad-sources` only, with Contents:read; the minter refuses a token wider than asked. Confirm this on the App's settings page; the template cannot.
+- Apply staging first, and confirm staging's identity can read its secret in the staging vault before prod.
