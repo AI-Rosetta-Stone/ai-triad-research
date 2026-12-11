@@ -11,6 +11,6 @@ export function useFocusLinkOnRefusal(failure: SaveFailure | null, choice: 'link
     if (failure?.kind !== 'refused' || choice !== 'link') return;
     const rows = document.querySelectorAll<HTMLInputElement>('.glossary-candidates input[type="radio"]');
     const target = [...rows].find(r => r.checked) ?? rows[0];
-    target?.focus();
+    target?.focus({ preventScroll: true }); // the rows are already in view; focus() would scroll every ancestor (local/no-scroll-ancestors)
   }, [failure, choice]);
 }
