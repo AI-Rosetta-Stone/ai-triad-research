@@ -16,14 +16,31 @@ const LEAKED = [
 const IDS = /\b(?:[CD]|d)\d{1,4}\b/;
 const META = /disagreement list|argument map|this entry comes|list was empty/i;
 
-describe('cleanReaderText', () => {
-  it.each(LEAKED)('removes the leaked sentences and keeps the question: %s', (text) => {
-    const c = cleanReaderText(text);
+const CAMP: Record<string, string> = { C9: 'Safetyist', C3: 'Skeptic', C11: 'Accelerationist', C10: 'Safetyist', C17: 'Skeptic', C16: 'Accelerationist' };
+const campOf = (id: string) => CAMP[id];
+
+describe('cleanReaderText (TL ruling: ids become camp wording, only meta-text is dropped)', () => {
+  it.each(LEAKED)('drops the meta sentences, replaces ids with camp wording and keeps the question: %s', (text) => {
+    const c = cleanReaderText(text, campOf);
     expect(c.changed).toBe(true);
     expect(c.text).not.toMatch(IDS);
     expect(c.text).not.toMatch(META);
-    expect(c.text.endsWith('?')).toBe(true);
-    expect(c.text.length).toBeGreaterThan(20);
+    expect(c.text).toContain(text.split('?')[0] + '?');
+  });
+  it('replaces ids with the claimant camp, capitalised at the start of a sentence, the same id with the same wording', () => {
+    expect(cleanReaderText('C9 attacks C3. C9 is stronger than C3.', campOf).text).toBe("The Safetyist's claim attacks the Skeptic's claim. The Safetyist's claim is stronger than the Skeptic's claim.");
+  });
+  it('a second claim of the same camp reads another, a third a further; an unknown claim reads that claim; a disagreement id reads that dispute', () => {
+    const map: Record<string, string> = { C1: 'Safetyist', C2: 'Safetyist', C4: 'Safetyist' };
+    expect(cleanReaderText('C1 and C2 and C4 agree.', id => map[id]).text).toBe("The Safetyist's claim and another Safetyist claim and a further Safetyist claim agree.");
+    expect(cleanReaderText('Then C99 fails, as in d3.', campOf).text).toBe('Then that claim fails, as in that dispute.');
+  });
+  it('without an argument map every id reads that claim', () => {
+    expect(cleanReaderText('C9 attacks C3.').text).toBe('That claim attacks that claim.');
+  });
+  it('keeps a sentence that holds an id (its content stays), and drops only the meta sentence next to it', () => {
+    const c = cleanReaderText('Evidence favours it. C9 cites a statute that C3 does not. The disagreement list was empty.', campOf);
+    expect(c.text).toBe("Evidence favours it. The Safetyist's claim cites a statute that the Skeptic's claim does not.");
   });
   it('leaves clean text untouched, unchanged and not flagged', () => {
     const t = 'Should the trigger be compute or capability? The Safetyist says compute is a poor proxy. The Skeptic wants a dated harm first.';
@@ -38,11 +55,10 @@ describe('cleanReaderText', () => {
     expect(cleanReaderText('A real question here? The argument map shows it.').reasons).toEqual(['meta phrase']);
     expect(cleanReaderText('A real question here? C2 rebuts C1 in the argument map.').reasons.sort()).toEqual(['claim id', 'meta phrase']);
   });
-  it('never returns a blank field: when every sentence is a leak it keeps the first with its ids removed', () => {
-    const c = cleanReaderText('C9 attacks C3. The disagreement list was empty.');
+  it('never returns a blank field: when every sentence is meta-text the original is kept', () => {
+    const c = cleanReaderText('The disagreement list was empty. This entry comes from the argument map.');
     expect(c.changed).toBe(true);
     expect(c.text.trim().length).toBeGreaterThan(0);
-    expect(c.text).not.toMatch(IDS);
   });
   it('catches each meta phrase', () => {
     for (const p of ['The list was empty.', 'The disagreements list had nothing.', 'This entry comes from a rebuttal.', 'Built in Phase 3.', 'See the argument-map.', 'No disagreements were found.']) {
@@ -59,7 +75,7 @@ describe('sanitizeSynthesisReaderText', () => {
     policy_implications: [{ disagreement: 'Trigger design. The disagreement list was empty.', implication: 'Fine.', positions: [{ pover: 'skeptic', stance: 'Opposes. See C4.' }] }],
     areas_of_agreement: [{ point: 'A floor exists. D3 agrees.' }],
     areas_of_disagreement: [{ point: 'Compute or capability? C1 vs C2.' }],
-    argument_map: [{ claim_id: 'C9', claim: 'x', supported_by: [{ claim_id: 'C3' }] }],
+    argument_map: [{ claim_id: 'C9', claimant: 'safetyist', claim: 'x', supported_by: [{ claim_id: 'C3' }] }, { claim_id: 'C3', claimant: 'skeptic', claim: 'y' }],
   });
   it('cleans every reader field, WARNs once per field, and never touches the structural id fields', () => {
     warn.mockClear();

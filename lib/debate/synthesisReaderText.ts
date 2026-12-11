@@ -9,10 +9,12 @@
  * map." That text is stored in `metadata.synthesis`, shown in the tiles and the "What is disputed" rows, exported in the Brief, and
  * projected to community debates. So it is cleaned where it is made, once, whatever the prompt does.
  *
- * `cleanReaderText` removes every SENTENCE that holds a claim id (C9, D3) or a phrase about lists, phases, the argument map or where an entry
- * came from. A sentence is the unit because "C9 attacks C3." means nothing to a reader without its ids. If nothing is left, the first
- * sentence with its ids removed is kept, so a field is never blank. Every change is reported through `warn`.
+ * `cleanReaderText` (TL ruling, t/1895): a SENTENCE about lists, phases, the argument map or where an entry came from is removed; a claim id (C9) is replaced
+ * by camp wording from the argument map ("The Safetyist's claim attacks the Skeptic's claim."), so the sentence keeps its content; a disagreement id reads
+ * "that dispute". A field is never blank: when every sentence is meta-text the original is kept. Every change is reported through `warn`.
  */
+
+import { campRef } from './synthesisView.js';
 
 /** A claim or disagreement id as the synthesis phases write them: C9, D3 (and the lower-case disagreement id d3). */
 const ID_TOKEN = /\b(?:[CD]|d)\d{1,4}\b/;
@@ -62,52 +64,103 @@ function reasonsOf(sentence: string): string[] {
   return reasons;
 }
 
-/** The text with every sentence that holds an id or a meta phrase removed; never blank (see the module note). */
-export function cleanReaderText(text: string): CleanedText {
+/** The camp wording for a claim id, or undefined when the id is not in the argument map. */
+export type CampOf = (claimId: string) => string | undefined;
+
+/**
+ * Replaces each claim id in one sentence with camp wording (TL ruling, t/1895): "C9 attacks C3." becomes "The Safetyist's claim attacks the
+ * Skeptic's claim." A second claim of the same camp in the sentence reads "another Safetyist claim", a third "a further Safetyist claim"; an id the
+ * argument map does not know reads "that claim"; a disagreement id (D3, d3) reads "that dispute". The same id keeps the same wording.
+ */
+function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {
+  const phrases = new Map<string, string>();
+  const perCamp = new Map<string, number>();
+  let replaced = false;
+  const text = sentence.replace(ID_TOKEN_GLOBAL, (token) => {
+    replaced = true;
+    if (token[0] !== 'C') return 'that dispute';
+    const known = phrases.get(token);
+    if (known) return known;
+    const camp = campOf?.(token);
+    let phrase = 'that claim';
+    if (camp) {
+      const n = (perCamp.get(camp) ?? 0) + 1;
+      perCamp.set(camp, n);
+      phrase = n === 1 ? `the ${camp}'s claim` : n === 2 ? `another ${camp} claim` : `a further ${camp} claim`;
+    }
+    phrases.set(token, phrase);
+    return phrase;
+  });
+  return { text: replaced ? capitalise(text, sentence) : text, replaced };
+}
+
+/** A sentence that began with an id began with a capital: the replacement keeps that. */
+function capitalise(text: string, original: string): string {
+  return ID_TOKEN.test(original.slice(0, 6)) && /^[a-z]/.test(text) ? text[0].toUpperCase() + text.slice(1) : text;
+}
+
+/**
+ * The text with every sentence that holds pipeline meta-text removed and every claim id replaced by camp wording. Never blank: when every sentence is
+ * meta-text the original is kept (ids still replaced), with the WARN raised.
+ */
+export function cleanReaderText(text: string, campOf?: CampOf): CleanedText {
   const sentences = splitSentences(text);
   const reasons = new Set<string>();
   const kept: string[] = [];
-  for (const s of sentences) {
-    const r = reasonsOf(s);
-    if (r.length === 0) { kept.push(s); continue; }
-    r.forEach(x => reasons.add(x));
+  const all: string[] = [];
+  for (const sentence of sentences) {
+    const isMeta = META_PHRASES.some(p => p.test(sentence));
+    const r = replaceIds(sentence, campOf);
+    if (r.replaced) reasons.add('claim id');
+    all.push(r.text);
+    if (isMeta) { reasons.add('meta phrase'); continue; }
+    kept.push(r.text);
   }
   if (reasons.size === 0) return { text, changed: false, reasons: [] };
-  if (kept.length > 0) return { text: kept.join(' '), changed: true, reasons: [...reasons] };
-  // Nothing clean is left: keep the first sentence with its ids taken out, so the field is never blank.
-  const first = (sentences[0] ?? text).replace(ID_TOKEN_GLOBAL, '').replace(/\s{2,}/g, ' ').replace(/\s+([.,;:!?])/g, '$1').trim();
-  return { text: first || text.replace(ID_TOKEN_GLOBAL, '').trim(), changed: true, reasons: [...reasons] };
+  return { text: (kept.length > 0 ? kept : all).join(' '), changed: true, reasons: [...reasons] };
 }
 
 export type ReaderTextWarn = (context: string, problem: string, nextStep: string) => void;
 
+/** Called with a field's text before and after it was cleaned, so a caller can carry the same change into text built from it (the stored markdown). */
+export type ReaderTextChange = (before: string, after: string) => void;
+
 /** Cleans `obj[key]` in place when it is a string; reports through `warn`. Returns true when it changed. */
-function cleanField(obj: Record<string, unknown>, key: string, where: string, warn?: ReaderTextWarn): boolean {
+function cleanField(obj: Record<string, unknown>, key: string, where: string, campOf: CampOf | undefined, warn?: ReaderTextWarn, onChange?: ReaderTextChange): boolean {
   const v = obj[key];
   if (typeof v !== 'string' || v === '') return false;
-  const c = cleanReaderText(v);
+  const c = cleanReaderText(v, campOf);
   if (!c.changed) return false;
   obj[key] = c.text;
-  warn?.('Synthesis reader text', `${where}.${key}: removed ${c.reasons.join(' and ')} (the text named internal ids or how the entry was built)`, 'The cleaned text is kept');
+  onChange?.(v, c.text);
+  warn?.('Synthesis reader text', `${where}.${key}: ${c.reasons.includes('meta phrase') ? 'removed meta-text' : ''}${c.reasons.length === 2 ? ' and ' : ''}${c.reasons.includes('claim id') ? 'replaced claim ids with camp wording' : ''}`, 'The cleaned text is kept');
   return true;
 }
 
 const asRecords = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
+/** Claim id → camp label from the argument map (claimant), for the wording that replaces an id. */
+function campLookup(argumentMap: unknown): CampOf {
+  const byId = new Map<string, string>();
+  for (const c of asRecords(argumentMap)) if (typeof c.claim_id === 'string' && typeof c.claimant === 'string') byId.set(c.claim_id, campRef(c.claimant).label);
+  return id => byId.get(id);
+}
+
 /**
  * Cleans every reader-facing text field of a synthesis in place and returns how many fields changed. Structural fields that legitimately
  * hold ids (claim_ids, disagreement_id, prevails, argument_map, supported_by) are never touched.
  */
-export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?: ReaderTextWarn): number {
+export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {
   let n = 0;
+  const campOf = campLookup(data.argument_map);
   const tr = data.topic_resolution;
-  if (tr && typeof tr === 'object') for (const k of ['restated_question', 'where_it_landed', 'what_would_resolve_it']) n += cleanField(tr as Record<string, unknown>, k, 'topic_resolution', warn) ? 1 : 0;
-  asRecords(data.preferences).forEach((p, i) => { for (const k of ['conflict', 'rationale', 'what_would_change_this']) n += cleanField(p, k, `preferences[${i}]`, warn) ? 1 : 0; });
+  if (tr && typeof tr === 'object') for (const k of ['restated_question', 'where_it_landed', 'what_would_resolve_it']) n += cleanField(tr as Record<string, unknown>, k, 'topic_resolution', campOf, warn, onChange) ? 1 : 0;
+  asRecords(data.preferences).forEach((p, i) => { for (const k of ['conflict', 'rationale', 'what_would_change_this']) n += cleanField(p, k, `preferences[${i}]`, campOf, warn, onChange) ? 1 : 0; });
   asRecords(data.policy_implications).forEach((p, i) => {
-    for (const k of ['disagreement', 'implication', 'what_would_change_this']) n += cleanField(p, k, `policy_implications[${i}]`, warn) ? 1 : 0;
-    asRecords(p.positions).forEach((pos, j) => { n += cleanField(pos, 'stance', `policy_implications[${i}].positions[${j}]`, warn) ? 1 : 0; });
+    for (const k of ['disagreement', 'implication', 'what_would_change_this']) n += cleanField(p, k, `policy_implications[${i}]`, campOf, warn, onChange) ? 1 : 0;
+    asRecords(p.positions).forEach((pos, j) => { n += cleanField(pos, 'stance', `policy_implications[${i}].positions[${j}]`, campOf, warn, onChange) ? 1 : 0; });
   });
-  asRecords(data.areas_of_agreement).forEach((a, i) => { for (const k of ['point', 'original_disagreement']) n += cleanField(a, k, `areas_of_agreement[${i}]`, warn) ? 1 : 0; });
-  asRecords(data.areas_of_disagreement).forEach((d, i) => { n += cleanField(d, 'point', `areas_of_disagreement[${i}]`, warn) ? 1 : 0; });
+  asRecords(data.areas_of_agreement).forEach((a, i) => { for (const k of ['point', 'original_disagreement']) n += cleanField(a, k, `areas_of_agreement[${i}]`, campOf, warn, onChange) ? 1 : 0; });
+  asRecords(data.areas_of_disagreement).forEach((d, i) => { n += cleanField(d, 'point', `areas_of_disagreement[${i}]`, campOf, warn, onChange) ? 1 : 0; });
   return n;
 }
