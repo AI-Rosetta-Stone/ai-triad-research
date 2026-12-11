@@ -39,6 +39,12 @@ test('every rule fails closed: no case other than the clean one is success', () 
     ['survived negative', { survived: -1 }, /counts were not read/],
     ['survived missing', { survived: undefined }, /counts were not read/],
     ['hangKilled fractional', { hangKilled: 1.5 }, /counts were not read/],
+    ['errored NaN', { errored: NaN }, /counts were not read/],
+    ['errored a string', { errored: '3' }, /counts were not read/],
+    ['errored negative', { errored: -1 }, /counts were not read/],
+    ['errored fractional', { errored: 1.5 }, /counts were not read/],
+    ['ambiguous a string', { ambiguous: '1' }, /counts were not read/],
+    ['ambiguous NaN', { ambiguous: NaN }, /counts were not read/],
     ['errored mutants', { errored: 2 }, /mutants ERRORED/],
     ['an ambiguous mutant', { ambiguous: 1 }, /matched more than once/],
     ['zero killed', { killed: 0, survived: 0 }, /zero mutants killed/],
@@ -123,6 +129,17 @@ test('parseMutationOutput reads verify.mjs\'s own output: counts, the hang kill 
   assert.deepEqual(p.survivors, ['#3 R1 line 50: `return a` -> `return null`']);
   assert.equal(p.lists.hangKilled[0].id, 2);
   assert.equal(parseMutationOutput(`\x1b[32m${OUT}\x1b[0m`, 0).killed, 1, 'colour codes are stripped');
+});
+
+test('parseMutationOutput strips ANSI colour from EVERY line: coloured per-mutant, survivor and gate lines count exactly like plain ones (Quality p/262#169)', () => {
+  const E = String.fromCharCode(27);
+  const paint = (l) => l.replace(/^(\s*)(#\d+ \S+ line \d+ )(KILLED|SURVIVED|INVALID)/, (m, sp, mid, w) => `${sp}${E}[90m${mid}${E}[0m${E}[3${w === 'KILLED' ? 2 : 1}m${w}${E}[0m`).replace(/^(\s*)(SURVIVED) (#\d+)/, (m, sp, w, id) => `${sp}${E}[31m${w}${E}[0m ${id}`).replace(/^(PASS|FAIL)/, (m) => `${E}[32m${m}${E}[0m`);
+  const colored = OUT.split('\n').map(paint).join('\n');
+  assert.notEqual(colored, OUT); assert.ok(colored.includes(E), 'the fixture really carries colour codes');
+  const p = parseMutationOutput(colored, 0);
+  assert.deepEqual([p.killed, p.hangKilled, p.survived, p.invalid], [1, 1, 1, 1]);
+  assert.match(p.gateLine, /^PASS mutation=2\/3/); assert.deepEqual(p.survivors, ['#3 R1 line 50: `return a` -> `return null`']);
+  assert.equal(p.lists.survived[0].before, 'return a');
 });
 
 test('parseMutationOutput: an UNKNOWN or TIMEOUT gate line is timedOut; an ERROR with no gate line is NOT RUN (baseline or environment), never zero survivors; empty text parses to nothing', () => {

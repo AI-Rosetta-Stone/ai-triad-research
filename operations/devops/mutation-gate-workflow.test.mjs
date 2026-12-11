@@ -39,6 +39,10 @@ const rules = {
   mutateHasNoCache: (wf) => !/\bcache(-dependency-path)?:/.test(jobText(wf, 'mutate')) && !/actions\/cache/.test(jobText(wf, 'mutate')),
   tracksRenames: (wf) => /--jq '\.\[\] \| \.filename, \(\.previous_filename \/\/ empty\)'/.test(jobText(wf, 'resolve')),
   packetNoLeadingDash: (wf) => /\^\[A-Za-z0-9\._\]\[A-Za-z0-9\._\/-\]\*\\\.json\$/.test(jobText(wf, 'resolve')),
+  // Quality p/262#169: the mutate job installs the PR's OWN lockfile: the install must be frozen (a changed lockfile fails instead of being rewritten and trusted)
+  frozenInstall: (wf) => { const j = jobText(wf, 'mutate'); return /pnpm install --frozen-lockfile --filter taxonomy-editor/.test(j) && !/pnpm install(?! --frozen-lockfile)/.test(j); },
+  // ... and on the workflow_dispatch path these two shell guards are the ONLY fork and closed-PR guards (the `if:` covers only the pull_request path)
+  dispatchGuards: (wf) => { const j = jobText(wf, 'resolve'); return /if \[ "\$head_repo" != "\$REPO" \]; then echo "::error::[^\n]*; exit 1; fi/.test(j) && /if \[ "\$state" != "open" \]; then echo "::error::[^\n]*; exit 1; fi/.test(j) && /gh api "repos\/\$REPO\/pulls\/\$PR_INPUT" --jq '\{sha: \.head\.sha, repo: \.head\.repo\.full_name, state: \.state\}'/.test(j); },
   actionsPinnedToShas: (wf) => (stripComments(wf).match(/^\s*(?:- )?uses: \S+/gm) ?? []).every((u) => /@[0-9a-f]{40}\s*$/.test(u)),
 };
 
@@ -76,6 +80,10 @@ test('FAILING ARMS: each rule rejects a doctored copy', () => {
     ['mutateHasNoCache', mut("          node-version: '26'\n\n      - name: Install dependencies", "          node-version: '26'\n          cache: 'pnpm'\n\n      - name: Install dependencies")],
     ['tracksRenames', mut(".[] | .filename, (.previous_filename // empty)", '.[].filename')],
     ['packetNoLeadingDash', mut('^[A-Za-z0-9._][A-Za-z0-9._/-]*', '^[A-Za-z0-9._/-]+')],
+    ['frozenInstall', mut('pnpm install --frozen-lockfile --filter taxonomy-editor', 'pnpm install --filter taxonomy-editor')],
+    ['dispatchGuards', mut('if [ "$head_repo" != "$REPO" ]; then', 'if false; then')],
+    ['dispatchGuards', mut('if [ "$state" != "open" ]; then', 'if false; then')],
+    ['dispatchGuards', mut('repo: .head.repo.full_name', 'repo: .base.repo.full_name')],
     ['actionsPinnedToShas', mut('actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6', 'actions/setup-node@v6')],
   ];
   for (const [rule, doctored] of arms) assert.equal(rules[rule](doctored), false, `rule ${rule} did not reject its doctored copy`);
