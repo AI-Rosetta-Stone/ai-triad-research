@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const switchState = vi.hoisted(() => ({ cfg: { pollGate: { enabled: true } } as { pollGate?: { enabled: boolean } } }));
-vi.mock('../clientConfig', () => ({ getClientConfig: () => switchState.cfg }));
+vi.mock('../clientConfig', () => ({ getClientConfig: () => switchState.cfg, onClientConfigRefresh: () => () => undefined }));
 
 import { shouldPoll, isPollAllowed, gatedInterval, onPollAllowedChange, pollGateEnabled, POLL_IDLE_MS, __resetPollGateForTests } from '../pollGate';
 

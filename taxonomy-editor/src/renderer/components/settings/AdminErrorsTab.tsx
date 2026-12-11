@@ -1,9 +1,11 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { gatedInterval } from '../../lib/pollGate';
+import { isAuthRefusalError } from '../../bridge/sourceAccess';
 import './AdminErrorsTab.css';
 
 declare const __APP_VERSION__: string;
@@ -126,6 +128,7 @@ export function AdminErrorsTab() {
   const [error, setError] = useState<string | null>(null);
   const [timeFilter, setTimeFilter] = useState<TimeFilter>('7d');
   const [autoRefresh, setAutoRefresh] = useState(false);
+  const [refused, setRefused] = useState(false); // t/1986: a 401/403 stops the auto-refresh for good
 
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [instances, setInstances] = useState<ErrorListResult | null>(null);
@@ -135,7 +138,6 @@ export function AdminErrorsTab() {
   const [detail, setDetail] = useState<ErrorDetailResult>(null);
   const [detailLoading, setDetailLoading] = useState(false);
 
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const fetchSummary = useCallback(async () => {
     try {
@@ -143,9 +145,11 @@ export function AdminErrorsTab() {
       const data = await api.getErrorSummary();
       setSummary(data);
     } catch (err) {
+      const refusedNow = isAuthRefusalError(err); // t/1986: 401/403 ends the auto-refresh
+      if (refusedNow) setRefused(true);
       getGlobalRecorder()?.record({
-        type: 'system.error', component: 'AdminErrorsTab', level: 'error',
-        message: 'Failed to fetch error summary',
+        type: 'system.error', component: 'AdminErrorsTab', level: refusedNow ? 'info' : 'error',
+        message: refusedNow ? 'Error summary refused (401/403); auto-refresh stopped (t/1986)' : 'Failed to fetch error summary',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
       setError(String((err as Error).message || err));
@@ -157,13 +161,9 @@ export function AdminErrorsTab() {
   useEffect(() => { void fetchSummary(); }, [fetchSummary]);
 
   useEffect(() => {
-    if (autoRefresh) {
-      intervalRef.current = setInterval(() => void fetchSummary(), 60000);
-    }
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [autoRefresh, fetchSummary]);
+    if (!autoRefresh || refused) return;
+    return gatedInterval(() => void fetchSummary(), 60000); // t/1986: visible and active only (poll gate)
+  }, [autoRefresh, refused, fetchSummary]);
 
   const handleExpandGroup = useCallback(async (key: string) => {
     if (expandedKey === key) {

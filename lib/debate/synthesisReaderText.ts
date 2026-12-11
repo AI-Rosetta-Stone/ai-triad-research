@@ -14,7 +14,8 @@
  * "that dispute". A field is never blank: when every sentence is meta-text the original is kept. Every change is reported through `warn`.
  */
 
-import { campRef } from './synthesisView.js';
+import { POVER_INFO } from './types.js'; // not synthesisView: that module applies this cleaner at read time (t/1922), so importing it back would be a cycle
+const campLabel = (id: string): string => (POVER_INFO as Record<string, { label?: string } | undefined>)[id]?.label ?? id;
 
 /** A claim or disagreement id as the synthesis phases write them: C9, D3 (and the lower-case disagreement id d3). */
 // "dispute D2" is the displayed label this cleaner writes (t/1907): it is not an id, so a second pass leaves it alone.
@@ -143,7 +144,7 @@ const asRecords = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ?
 /** Claim id → camp label from the argument map (claimant), for the wording that replaces an id. */
 function campLookup(argumentMap: unknown, areasOfDisagreement?: unknown): CampOf {
   const byId = new Map<string, string>();
-  for (const c of asRecords(argumentMap)) if (typeof c.claim_id === 'string' && typeof c.claimant === 'string') byId.set(c.claim_id, campRef(c.claimant).label);
+  for (const c of asRecords(argumentMap)) if (typeof c.claim_id === 'string' && typeof c.claimant === 'string') byId.set(c.claim_id, campLabel(c.claimant));
   // t/1907: a disagreement id reads as the label the tiles show (D{n}, the 1-based position among the disagreements that have a point, as
   // synthesisView.buildDisputes numbers them), so "dispute D2" names the row the reader sees; an id that matches no row reads "that dispute".
   const disputeLabels = new Map<string, string>();

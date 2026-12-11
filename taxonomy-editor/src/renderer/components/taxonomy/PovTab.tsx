@@ -55,6 +55,7 @@ import { useNodeConflicts } from '../conflict/edit-conflicts';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { useAutoSelectFirstNode } from './useAutoSelectFirstNode';
 import { useEdgeWording } from '../shared/edgeWording';
+import { withClientBuild } from '../../bridge/clientBuild';
 
 interface PovTabProps {
   pov: Pov;
@@ -120,7 +121,7 @@ async function runDataAvailStep(ctx: PipelineCtx, setColdStart: (v: boolean) => 
     let pollCount = 0;
     const availStart = Date.now();
     while (!available && !ctx.sig.aborted) {
-      const res = await fetch('/api/data/available', { signal: ctx.sig });
+      const res = await fetch('/api/data/available', withClientBuild({ signal: ctx.sig }));
       available = await res.json() as boolean;
       if (available) break;
       pollCount++;
@@ -148,7 +149,7 @@ async function runAuthStep(ctx: PipelineCtx): Promise<boolean> {
   ctx.setActiveStep(2);
   ctx.updateStep(2, { status: 'running', detail: 'Checking...' });
   try {
-    const res = await fetch('/api/auth/me', { signal: ctx.sig });
+    const res = await fetch('/api/auth/me', withClientBuild({ signal: ctx.sig }));
     const data = await res.json() as { anonymous?: boolean; user?: string; idp?: string };
     const userLabel = data.anonymous ? 'anonymous' : `${data.user} (${data.idp || 'local'})`;
     ctx.updateStep(2, { status: 'ok', detail: userLabel });

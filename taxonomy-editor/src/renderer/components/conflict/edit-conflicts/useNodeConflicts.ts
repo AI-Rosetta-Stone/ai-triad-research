@@ -13,6 +13,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { getNodeConflicts, type NodeConflict } from './nodeConflictsApi';
+import { gatedInterval } from '../../../lib/pollGate';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -46,19 +47,19 @@ export function useNodeConflicts(): UseNodeConflicts {
 
   useEffect(() => {
     mountedRef.current = true;
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let stopTimer: (() => void) | null = null;
 
     void (async () => {
       const first = await getNodeConflicts();
       if (!mountedRef.current) return;
       apply(first);
       if (!first.enabled) return; // feature off — don't poll
-      timer = setInterval(() => { void refresh(); }, POLL_INTERVAL_MS);
+      stopTimer = gatedInterval(() => { void refresh(); }, POLL_INTERVAL_MS); // t/1986: visible and active only (poll gate)
     })();
 
     return () => {
       mountedRef.current = false;
-      if (timer) clearInterval(timer);
+      stopTimer?.();
     };
   }, [apply, refresh]);
 

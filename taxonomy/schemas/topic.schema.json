@@ -1,0 +1,331 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "packFormat": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "topic": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+        },
+        "framing": {
+          "type": "object",
+          "properties": {
+            "domainPhrase": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60,
+              "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            },
+            "examples": {
+              "type": "string",
+              "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+            }
+          },
+          "required": [
+            "domainPhrase"
+          ],
+          "additionalProperties": {}
+        },
+        "subtopics": {
+          "default": [],
+          "maxItems": 50,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+          }
+        },
+        "taxonomyDir": {
+          "default": "taxonomy",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}$"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "issue",
+        "framing"
+      ],
+      "additionalProperties": {}
+    },
+    "campsVersion": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "camps": {
+      "minItems": 2,
+      "maxItems": 5,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{1,29}$"
+          },
+          "prefix": {
+            "type": "string",
+            "pattern": "^[a-z]{2,6}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+          },
+          "shortLabel": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8,
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "for",
+              "against",
+              "skeptic",
+              "other"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+          },
+          "color": {
+            "type": "string",
+            "pattern": "^#[0-9a-fA-F]{6}$"
+          },
+          "glyph": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "flame",
+                  "shield",
+                  "question",
+                  "circle",
+                  "square",
+                  "triangle",
+                  "diamond",
+                  "star"
+                ]
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "paths": {
+                    "minItems": 1,
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$"
+                    }
+                  }
+                },
+                "required": [
+                  "paths"
+                ],
+                "additionalProperties": {}
+              }
+            ]
+          },
+          "taxonomyFile": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+          },
+          "persona": {
+            "type": "string",
+            "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+          },
+          "variants": {
+            "default": [],
+            "maxItems": 10,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{1,29}$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40,
+                  "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+                },
+                "description": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 600,
+                  "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+                },
+                "persona": {
+                  "type": "string",
+                  "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "description",
+                "persona"
+              ],
+              "additionalProperties": {}
+            }
+          }
+        },
+        "required": [
+          "key",
+          "prefix",
+          "label",
+          "role",
+          "description",
+          "color",
+          "glyph",
+          "taxonomyFile",
+          "persona"
+        ],
+        "additionalProperties": {}
+      }
+    },
+    "situations": {
+      "type": "object",
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "const": "sit"
+        },
+        "file": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+        },
+        "fallbackFile": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+        }
+      },
+      "required": [
+        "prefix",
+        "file"
+      ],
+      "additionalProperties": {}
+    },
+    "modules": {
+      "default": {
+        "policyActions": {
+          "enabled": false
+        },
+        "empiricalFactCheck": {
+          "enabled": true
+        }
+      },
+      "type": "object",
+      "properties": {
+        "policyActions": {
+          "default": {
+            "enabled": false
+          },
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "const": false
+                }
+              },
+              "required": [
+                "enabled"
+              ],
+              "additionalProperties": {}
+            },
+            {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "prefix": {
+                  "type": "string",
+                  "const": "pol"
+                },
+                "file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+                }
+              },
+              "required": [
+                "enabled",
+                "prefix",
+                "file"
+              ],
+              "additionalProperties": {}
+            }
+          ]
+        },
+        "empiricalFactCheck": {
+          "default": {
+            "enabled": true
+          },
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "enabled"
+          ],
+          "additionalProperties": {}
+        }
+      },
+      "additionalProperties": {}
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+    }
+  },
+  "required": [
+    "packFormat",
+    "topic",
+    "campsVersion",
+    "camps",
+    "situations",
+    "license"
+  ],
+  "additionalProperties": {},
+  "$id": "https://rosetta-stone.invalid/schemas/topic.schema.json",
+  "title": "Topic manifest (topic.json)"
+}
