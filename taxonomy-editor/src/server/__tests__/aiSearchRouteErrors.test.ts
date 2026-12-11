@@ -151,3 +151,36 @@ describe('t/1877: POST /api/ai/search', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 });
+
+describe('t/1877 (gate, range d and e): the /api/ai/search failure lines without a model, and a thrown non-Error', () => {
+  beforeEach(() => { generateTextWithSearchByUsage.mockReset(); records.length = 0; state.allowed = true; vi.restoreAllMocks(); });
+
+  it('an unexpected failure with no model names "default" on the ERROR line and in the record', async () => {
+    vi.spyOn(log.server, 'warn').mockImplementation(() => {});
+    const error = vi.spyOn(log.server, 'error').mockImplementation(() => {});
+    const err = failure('other', 'kaput');
+    generateTextWithSearchByUsage.mockRejectedValue(err);
+    await call({ prompt: 'q' });
+    expect(error).toHaveBeenCalledWith({ component: 'ai-search', model: 'default', err }, 'AI search failed');
+    expect(searchRecords()[0].data).toMatchObject({ model: 'default', source: 'error' });
+  });
+
+  it('a context-too-long failure with no model names "default" on its WARN line', async () => {
+    const warn = vi.spyOn(log.server, 'warn').mockImplementation(() => {});
+    vi.spyOn(log.server, 'error').mockImplementation(() => {});
+    generateTextWithSearchByUsage.mockRejectedValue(failure('ctx'));
+    await call({ prompt: 'q' });
+    expect(warn).toHaveBeenCalledWith({ component: 'ai-search', model: 'default' }, 'AI search input exceeds model context window');
+  });
+
+  it('a thrown string (no name) is recorded with the error name "Error", a 500 and its text', async () => {
+    vi.spyOn(log.server, 'warn').mockImplementation(() => {});
+    vi.spyOn(log.server, 'error').mockImplementation(() => {});
+    generateTextWithSearchByUsage.mockRejectedValue('plain string failure');
+    const res = await call({ prompt: 'q' });
+    expect(res.statusCode).toBe(500);
+    const [rec] = searchRecords();
+    expect(rec.error).toMatchObject({ name: 'Error', message: 'plain string failure' });
+    expect(rec.message).toBe('AI search failed: plain string failure');
+  });
+});

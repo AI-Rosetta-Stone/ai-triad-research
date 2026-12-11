@@ -210,7 +210,7 @@ describe('t/1877: POST /api/ai/generate (arms the other tests do not pin)', () =
     const res = await call({ prompt: 'hi', model: MODEL }, { 'x-request-id': 'req-77' });
     expect(res.statusCode).toBe(0);
     expect(records.find(r => r.type === 'ai.cancelled')).toMatchObject({
-      level: 'info', message: `generate cancelled (client disconnect): ${MODEL}`,
+      type: 'ai.cancelled', component: 'ai-generate', level: 'info', message: `generate cancelled (client disconnect): ${MODEL}`,
       data: { model: MODEL, requestId: 'req-77', reason: 'client_disconnect' },
     });
     expect(records.some(r => r.type === 'system.error')).toBe(false);

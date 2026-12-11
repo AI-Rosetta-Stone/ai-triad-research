@@ -27,6 +27,12 @@ vi.mock('../../../../lib/flight-recorder/index.js', () => ({
   getGlobalRecorder: () => ({ record: recordSpy }),
 }));
 
+const endpointTimeouts = vi.hoisted(() => [] as number[]);
+vi.mock('../httpKit.js', async (orig) => {
+  const real = await orig<typeof import('../httpKit.js')>();
+  return { ...real, withEndpointTimeout: ((res: unknown, ms: number, ...rest: unknown[]) => { endpointTimeouts.push(ms); return (real.withEndpointTimeout as (...a: unknown[]) => unknown)(res, ms, ...rest); }) as typeof real.withEndpointTimeout };
+});
+
 vi.mock('../security/accessControl.js', () => ({
   callerTierIdentity: () => ({ principalName: 'testuser', idp: 'aad' }),
   missingApiKeyError: vi.fn(() => null),
@@ -246,5 +252,41 @@ describe('t/1877: POST /api/embeddings/compute', () => {
     res = fakeRes(); await compute({} as IncomingMessage, res, { texts: texts(2) });
     expect(res._statusCode).toBe(500);
     expect(records(/Failed to compute embeddings/)).toHaveLength(3);
+  });
+});
+
+describe('t/1877 (gate, range d and e): the volume message and the endpoint timeout of POST /api/embeddings/compute', () => {
+  let compute: Handler;
+  beforeEach(() => {
+    recordSpy.mockReset(); apiWarn.mockReset(); apiInfo.mockReset(); computeEmbeddings.mockReset(); endpointTimeouts.length = 0;
+    cacheStatus.mockReturnValue({ present: true, nodeCount: 4144 });
+    evaluateEmbeddingLoadShed.mockReturnValue({ shed: false });
+    const { router, handlers } = makeRouter();
+    registerAiRoutes(router as never, {} as Parameters<typeof registerAiRoutes>[1]);
+    compute = handlers['POST /api/embeddings/compute'];
+  });
+  const go = async (body: unknown, result = { cacheHits: 0, cacheMisses: 0 }) => {
+    computeEmbeddings.mockResolvedValue({ vectors: [[0.1]], ...result });
+    await compute({} as IncomingMessage, fakeRes(), body);
+  };
+
+  it('the large-recompute record says exactly how many texts and whether they were keyed', async () => {
+    await go({ texts: texts(100) }, { cacheHits: 0, cacheMisses: 100 });
+    await go({ texts: texts(100), ids: texts(100) }, { cacheHits: 0, cacheMisses: 100 });
+    const recs = records(/large no-cache recompute/);
+    expect(recs.map((r) => r.message)).toEqual([
+      'embeddings.compute: large no-cache recompute — 100 texts, 0 cache hits (novel no-ids text — volume, not a cache miss)',
+      'embeddings.compute: large no-cache recompute — 100 texts, 0 cache hits (keyed but unresolved)',
+    ]);
+  });
+
+  it('the endpoint timeout is one request budget plus 5 s per started chunk of 128 texts: 50 s up to 128 texts (and for none or a non-array), 95 s from 129', async () => {
+    for (const body of [{ texts: texts(1) }, { texts: texts(128) }, { texts: [] }, { texts: 'x' }, {}]) await go(body);
+    expect(endpointTimeouts).toEqual([50_000, 50_000, 50_000, 50_000, 50_000]);
+    endpointTimeouts.length = 0;
+    await go({ texts: texts(129) });
+    await go({ texts: texts(256) });
+    await go({ texts: texts(257) });
+    expect(endpointTimeouts).toEqual([95_000, 95_000, 140_000]);
   });
 });

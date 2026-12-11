@@ -12,7 +12,7 @@ const S = vi.hoisted(() => ({
   tier: undefined as any, fallbackApplies: false, pool: undefined as any, stored: [] as string[], hasKey: true, paidKey: null as string | null,
   paidReserve: undefined as any, is429: false, apiInfo: undefined as any, reserveFree: undefined as any, commitFree: undefined as any,
   releaseFree: undefined as any, debateAdmit: undefined as any, reserveDaily: undefined as any, byUsage: undefined as any, searchByUsage: undefined as any,
-  warnSub: undefined as any, getPool: undefined as any,
+  warnSub: undefined as any, getPool: undefined as any, settle: undefined as any, ctx: false, srvWarn: undefined as any,
 }));
 const records: Array<Record<string, any>> = [];
 const BASE = { allowedBackends: ['gemini', 'claude'], pinnedModel: undefined, limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 } };
@@ -23,11 +23,12 @@ const PLATFORM = { ...BASE, level: 'platform', serverProvidedKey: false };
 vi.mock('../routes/dailyTokenGate.js', () => {
   const hold = { id: 'h', docName: 'd', keyTag: 't', reserved: 0, limit: 0, inMemory: false };
   S.reserveDaily = vi.fn(async () => ({ ok: true, hold }));
+  S.settle = vi.fn(async () => undefined);
   S.paidReserve = vi.fn(async () => ({ proceed: true, hold: { id: 'paid' } }));
   return {
     reserveDailyTokens: (...a: unknown[]) => S.reserveDaily(...a),
     refuseDailyReserve: vi.fn(),
-    settleDailyTokens: vi.fn(async () => undefined),
+    settleDailyTokens: (...a: unknown[]) => S.settle(...a),
     assumedOutputCapTokens: () => 65_536,
     estimateUsage: () => ({ inputTokens: 11, outputTokens: 22 }),
     getDailyTokenBudget: vi.fn(),
@@ -50,8 +51,8 @@ vi.mock('../ai/aiBackends.js', async (importOriginal) => ({
   resolveBackend: () => 'gemini',
   generateTextByUsage: (...a: unknown[]) => S.byUsage(...a),
   generateTextWithSearchByUsage: (...a: unknown[]) => S.searchByUsage(...a),
-  is429Error: () => S.is429,
-  isContextTooLongError: () => false,
+  is429Error: (e: unknown) => S.is429 && (e as { is429?: boolean })?.is429 === true,
+  isContextTooLongError: () => S.ctx,
   retryAfterMs: () => 0,
 }));
 vi.mock('../config.js', async (importOriginal) => ({
@@ -78,11 +79,12 @@ vi.mock('../security/rateLimiter.js', () => ({
 }));
 vi.mock('../../../../lib/ai-client/index.js', () => ({ DEFAULT_MODEL: 'gemini-2.5-flash' }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: (r: Record<string, any>) => { records.push(r); } }) }));
-S.apiInfo = vi.fn();
+S.apiInfo = vi.fn(); S.srvWarn = vi.fn();
 vi.mock('../logger.js', async (importOriginal) => {
   const orig = await importOriginal<typeof import('../logger.js')>();
   const api = Object.create(orig.log.api); api.info = (...a: unknown[]) => S.apiInfo(...a);
-  return { ...orig, log: { ...orig.log, api } };
+  const server = Object.create(orig.log.server); server.warn = (...a: unknown[]) => S.srvWarn(...a);
+  return { ...orig, log: { ...orig.log, api, server } };
 });
 vi.mock('../featureFlags.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../featureFlags.js')>()), isAnonDebatesEnabled: () => true }));
 vi.mock('../ai/modelSubstitution.js', () => { S.warnSub = vi.fn(); return { warnModelSubstitution: (...a: unknown[]) => S.warnSub(...a) }; });
@@ -131,18 +133,19 @@ async function callWithThrottle(body: Record<string, unknown>) {
   return { res, before };
 }
 const OK = { text: 'hello', tokenUsage: { inputTokens: 3, outputTokens: 4 }, servedModel: 'gemini-2.5-flash' };
-const err429 = new Error('429 exhausted');
+const err429 = Object.assign(new Error('429 exhausted'), { is429: true });
 const markers = () => S.apiInfo.mock.calls.map((c: unknown[]) => c[1]).filter((m: unknown) => /Paid fallback succeeded/.test(String(m)));
 const keyArg = () => S.byUsage.mock.calls[0][4];
 
 beforeEach(() => {
   records.length = 0; S.tier = BYOK; S.fallbackApplies = false; S.stored = []; S.hasKey = true; S.paidKey = null; S.is429 = false;
   S.pool = { ok: true, keys: ['pool-1'] };
-  S.getPool.mockReset().mockImplementation(async () => S.pool);
+  // the real getFreePoolKeys writes the 403 itself when it refuses (t/4486)
+  S.getPool.mockReset().mockImplementation(async (_req: unknown, res: any) => { if (!S.pool.ok) { res.writeHead(403, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ error: 'free_pool_region' })); } return S.pool; });
   S.reserveFree.mockReset().mockResolvedValue({ ok: true, reservationId: 'res-1' });
   S.commitFree.mockClear(); S.releaseFree.mockClear(); S.debateAdmit.mockReset();
   S.reserveDaily.mockClear(); S.paidReserve.mockReset().mockResolvedValue({ proceed: true, hold: { id: 'paid' } });
-  S.apiInfo.mockClear(); S.warnSub.mockClear();
+  S.apiInfo.mockClear(); S.warnSub.mockClear(); S.settle.mockClear(); S.srvWarn.mockClear(); S.ctx = false;
   S.byUsage.mockReset().mockResolvedValue(OK);
   S.searchByUsage.mockReset().mockResolvedValue({ text: 'found', citations: [], tokenUsage: { inputTokens: 5, outputTokens: 6 } });
 });
@@ -344,5 +347,78 @@ describe('t/1877 pins: generate, the rest', () => {
     const signal = S.byUsage.mock.calls[0][5] as AbortSignal;
     res.closers.forEach(c => c());
     expect(signal.aborted).toBe(false);
+  });
+});
+
+describe('t/1877 pins (RefactorerComplex gate, ranges a, b and c)', () => {
+  it('a geo-refused free tier keeps the 403 the geo gate wrote: no 500, no failure record', async () => {
+    S.tier = FREE; S.pool = { ok: false, keys: ['leak'] };
+    const res = await call({ prompt: 'p' });
+    expect(res.statusCode).toBe(403);
+    expect(records.filter((r) => r.type === 'system.error')).toEqual([]);
+  });
+  it('a geo-refused BYOK Gemini fallback keeps the 403 as well', async () => {
+    S.fallbackApplies = true; S.pool = { ok: false, keys: ['leak'] };
+    const res = await call({ prompt: 'p' });
+    expect(res.statusCode).toBe(403);
+    expect(records.filter((r) => r.type === 'system.error')).toEqual([]);
+  });
+
+  describe('the paid fallback records', () => {
+    beforeEach(() => { vi.useFakeTimers(); S.tier = FREE; S.is429 = true; S.paidKey = 'paid-key'; });
+    it('chat: the ai.fallback WARN says what happened, and the paid success is recorded as ai.response by ai-generate with its message and fields', async () => {
+      S.byUsage.mockRejectedValueOnce(err429).mockResolvedValueOnce(OK);
+      await callWithThrottle({ prompt: 'p' });
+      expect(records.find((r) => r.type === 'ai.fallback')?.message).toBe('Free-tier keys exhausted — waiting 3s before paid fallback');
+      const ok = records.filter((r) => r.type === 'ai.response' && /Paid fallback succeeded/.test(r.message));
+      expect(ok).toHaveLength(1);
+      expect(ok[0]).toMatchObject({ component: 'ai-generate', level: 'info', message: 'Paid fallback succeeded for gemini/gemini-2.5-flash' });
+      expect(ok[0].data).toMatchObject({ model: 'gemini-2.5-flash', backend: 'gemini', fallback: 'paid', responseLength: 5 });
+    });
+    it('search: a plain success record has no fallback key; the paid success record has fallback paid; both are ai.response by ai-generate', async () => {
+      S.tier = BYOK; S.is429 = false;
+      await call({ prompt: 'p', search: true });
+      const plain = records.find((r) => r.type === 'ai.response');
+      expect(plain).toMatchObject({ component: 'ai-generate', level: 'info', message: 'generate+search success gemini/gemini-2.5-flash' });
+      expect(plain!.data).not.toHaveProperty('fallback');
+      expect(plain!.data).toMatchObject({ search: true, responseLength: 5 });
+      records.length = 0;
+      S.tier = FREE; S.is429 = true;
+      S.searchByUsage.mockReset().mockRejectedValueOnce(err429).mockResolvedValueOnce({ text: 'found', citations: [] });
+      await callWithThrottle({ prompt: 'p', search: true });
+      const paid = records.find((r) => r.type === 'ai.response');
+      expect(paid).toMatchObject({ component: 'ai-generate', message: 'Paid fallback succeeded (search) gemini/gemini-2.5-flash' });
+      expect(paid!.data).toMatchObject({ fallback: 'paid', search: true });
+    });
+    it('search with a model hands the provider { model }; with none, no overrides', async () => {
+      S.tier = BYOK; S.is429 = false;
+      await call({ prompt: 'p', search: true, model: 'gemini-2.5-flash' });
+      expect(S.searchByUsage.mock.calls[0][2]).toEqual({ model: 'gemini-2.5-flash' });
+      S.searchByUsage.mockClear();
+      await call({ prompt: 'p', search: true });
+      expect(S.searchByUsage.mock.calls[0][2]).toBeUndefined();
+    });
+    it('search: when the free pool and the paid retry both fail, the paid hold is released with null and the client gets the 429', async () => {
+      S.searchByUsage.mockReset().mockRejectedValue(err429);
+      const { res } = await callWithThrottle({ prompt: 'p', search: true });
+      expect(res.statusCode).toBe(429);
+      expect(S.searchByUsage).toHaveBeenCalledTimes(2);
+      expect(S.settle).toHaveBeenCalledWith({ id: 'paid' }, null);
+      expect(records.find((r) => r.message === 'Paid search fallback also failed')).toMatchObject({ level: 'warn', type: 'ai.error' });
+    });
+    it('chat: a failing paid retry releases the paid hold with null and the client gets the original 429', async () => {
+      S.byUsage.mockReset().mockRejectedValue(err429);
+      const { res } = await callWithThrottle({ prompt: 'p' });
+      expect(res.statusCode).toBe(429);
+      expect(S.settle).toHaveBeenCalledWith({ id: 'paid' }, null);
+    });
+  });
+
+  it('a context-too-long failure answers 400 and writes one stdout WARN naming the model label', async () => {
+    S.ctx = true; S.is429 = false;
+    S.byUsage.mockRejectedValue(new Error('too long'));
+    const res = await call({ prompt: 'p' });
+    expect(res.statusCode).toBe(400);
+    expect(S.srvWarn).toHaveBeenCalledWith({ component: 'ai-generate', model: 'default' }, 'AI generate input exceeds model context window');
   });
 });
