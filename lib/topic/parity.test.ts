@@ -5,12 +5,12 @@
  * Phase 1 exit proof (t/1964, t/1943): the AI manifest yields exactly what the code hard-codes today. Every assertion names the
  * constant it compares and the manifest field, so a failure says which one drifted (criterion 3).
  *
- * The manifests under test are the built-in default the loader falls back to, and (once Platform Architect's t/1962 draft is
- * committed as lib/topic/__fixtures__/ai-pack-topic.json) the AI pack's own topic.json: add it to MANIFESTS below.
+ * The manifests under test are the built-in default the loader falls back to, and the AI pack's own topic.json
+ * (t/1962, committed byte for byte as lib/topic/__fixtures__/ai-pack-topic.json).
  *
  * Sources of the constants: lib/debate/types/synthesis.ts (AI_POVERS, POV_KEYS), lib/debate/nodeIdUtils.ts (POV_PREFIXES,
  * SITUATION_PREFIX), lib/electron-shared/povMeta.ts (POV_META), lib/debate/poverInfo.ts (the soul documents), and the file maps.
- * The file maps (POV_FILE_MAP in taxonomy-editor, summary-viewer and poviewer fileIO.ts) are module-private, so this test reads
+ * The file maps (POV_FILE_MAP in taxonomy-editor, and summary-viewer fileIO.ts) are module-private, so this test reads
  * their source text instead of importing them; it adds no import from those owners' folders.
  */
 
@@ -22,7 +22,7 @@ import { AI_POVERS, POV_KEYS } from '../debate/types/synthesis.js';
 import { POV_PREFIXES, SITUATION_PREFIX } from '../debate/nodeIdUtils.js';
 import { POV_META } from '../electron-shared/povMeta.js';
 import { POVER_INFO } from '../debate/poverInfo.js';
-import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from './index.js';
+import { BUILTIN_AI_MANIFEST, createTopicContext, parseTopicManifest, type TopicManifest } from './index.js';
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const read = (rel: string): string => fs.readFileSync(path.join(REPO, rel), 'utf-8');
@@ -37,7 +37,11 @@ function fileMapOf(rel: string): Record<string, string> {
   return map;
 }
 
-const MANIFESTS: [string, Readonly<TopicManifest>][] = [['BUILTIN_AI_MANIFEST (the loader fallback)', BUILTIN_AI_MANIFEST]];
+const AI_PACK_MANIFEST = parseTopicManifest(JSON.parse(read('lib/topic/__fixtures__/ai-pack-topic.json')), 'ai-pack-topic.json');
+const MANIFESTS: [string, Readonly<TopicManifest>][] = [
+  ['BUILTIN_AI_MANIFEST (the loader fallback)', BUILTIN_AI_MANIFEST],
+  ['the AI pack topic.json (t/1962, sha256 ed1bf27b)', AI_PACK_MANIFEST],
+];
 
 describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
   const ctx = createTopicContext(manifest as TopicManifest, { packRoot: '/pack' });
@@ -89,7 +93,7 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
     for (const key of Object.keys(tags.povs)) expect(ctx.campByKey(key), `pov-tags.json names camp ${key}, which the manifest does not declare`).toBeDefined();
   });
 
-  it.each(['taxonomy-editor/src/main/fileIO.ts', 'summary-viewer/src/main/fileIO.ts', 'poviewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
+  it.each(['taxonomy-editor/src/main/fileIO.ts', 'summary-viewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
     const map = fileMapOf(rel);
     same(`POV_FILE_MAP (${rel})`, 'camps[].taxonomyFile and situations.file', map,
       { ...Object.fromEntries(ctx.camps.map((c) => [c.key, c.taxonomyFile])), situations: manifest.situations.file });
@@ -122,6 +126,6 @@ describe('the parity test itself bites', () => {
     const ctx = createTopicContext(bent, { packRoot: '/p' });
     expect(POV_META.accelerationist.color).not.toBe(ctx.camps[0].color);
     bent.camps[1].taxonomyFile = 'safety.json';
-    expect(fileMapOf('poviewer/src/main/fileIO.ts').safetyist).not.toBe(bent.camps[1].taxonomyFile);
+    expect(fileMapOf('taxonomy-editor/src/main/fileIO.ts').safetyist).not.toBe(bent.camps[1].taxonomyFile);
   });
 });
