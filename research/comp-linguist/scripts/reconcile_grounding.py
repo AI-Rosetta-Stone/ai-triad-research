@@ -68,6 +68,7 @@ O = os.path.join(D, "taxonomy", "Origin")
 STD = os.path.join(D, "dictionary", "standardized")
 MENTIONS = os.path.join(O, "entity_mentions.json")
 SIDECAR = os.path.join(O, "grounding_index.json")
+QUEUE_PATH = os.path.join(O, "grounding_review_queue.json")
 LOCKFILE = os.path.join(O, "entity_mentions.lock")
 LOCK_WAIT_SEC = 60    # max wait for a live lock before erroring
 LOCK_STALE_SEC = 120  # a holder older than this (by mtime) is presumed dead and broken
@@ -80,6 +81,14 @@ HUB_FRAC = 0.05       # a term may be proposed on at most this share of nodes (h
 HUB_MIN_NODES = 200   # dampening only runs on a real corpus; tiny hermetic fixtures are left alone
 MAX_PROPOSALS = 3     # at most this many embedding-proposed terms per node (highest cosine first)
 MATCHER_VERSION = "t1915-v3"  # folded into _vocab_sha so a matcher change re-resolves every node
+
+# PROPOSE-ONLY (TL ruling t/1915#9): the matcher failed three blind resamples (59%, 37%, 40% of added links wrong;
+# bar 10%, Wilson upper < 20%). So by default NEITHER the full sweep NOR the inline per-node hook writes a link
+# into a node, an entity_mentions container or the sidecar: every difference between the stored grounding and the
+# fresh resolution goes to a review queue (grounding_review_queue.json) as a PROPOSED entry. --auto-link restores
+# the old writing behaviour and is for the selftest and a future run after a resample passes the bar.
+AUTO_LINK = "--auto-link" in sys.argv
+QUEUE = {}   # node id -> [queue entries] produced by this run
 APPLY = "--apply" in sys.argv
 SELFTEST = "--selftest" in sys.argv
 
@@ -579,6 +588,43 @@ def resolve(n, terms, ents, nv, sense):
             mentions.append({"entity_ref": eid, "quote": txt[off:off + len(s)], "offset": off, "discovered_by": meth})
     return crefs, erefs, mentions
 
+def _queue_node(n, crefs, erefs, now):
+    """Propose-only: diff the fresh resolution (crefs, erefs) against what the node stores and queue every
+    difference. Nothing is written to the node. Replaces this node's earlier queue entries (idempotent)."""
+    txt = node_text(n); low = txt.lower(); entries = []
+    for kind, stored, fresh in (("concept", n.get("concept_refs") or [], crefs), ("entity", n.get("entity_refs") or [], erefs)):
+        so = {r["ref"]: r for r in stored}; fo = {r["ref"]: r for r in fresh}
+        for ref, r in fo.items():
+            if ref in so: continue
+            surf = r.get("surface") or ""
+            k = low.find(surf.lower()) if surf else -1
+            span = txt[max(0, k - 80): k + len(surf) + 80] if k >= 0 else ""
+            entries.append({"node": n["id"], "action": "add", "kind": kind, "ref": ref, "status": "proposed", "method": r.get("method"),
+                            "surface": surf, "link_confidence": r.get("link_confidence"), "span": span})
+        for ref, r in so.items():
+            if ref not in fo:
+                entries.append({"node": n["id"], "action": "remove", "kind": kind, "ref": ref, "status": r.get("status"), "method": r.get("method"),
+                                "surface": r.get("surface") or "", "link_confidence": r.get("link_confidence"), "span": ""})
+    QUEUE[n["id"]] = entries
+    return len(entries)
+
+def write_queue(current_ids, full):
+    """Merge this run's QUEUE into grounding_review_queue.json (per-node replace; empty nodes dropped; with `full`,
+    nodes no longer in the taxonomy are dropped too). Written only with --apply."""
+    old = load_json(QUEUE_PATH) if os.path.exists(QUEUE_PATH) else {}
+    nodes = dict(old.get("nodes") or {})
+    for nid, ents_ in QUEUE.items():
+        if ents_: nodes[nid] = ents_
+        else: nodes.pop(nid, None)
+    if full:
+        for nid in [x for x in nodes if x not in current_ids]: del nodes[nid]
+    n_entries = sum(len(v) for v in nodes.values())
+    out = {"_doc": "Propose-only grounding review queue (t/1915). Entries are PROPOSED, never linked; accepted ones reach nodes only through a reviewed data PR.",
+           "matcher_version": MATCHER_VERSION, "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "entry_count": n_entries, "nodes": {k: nodes[k] for k in sorted(nodes)}}
+    if APPLY: dump_json(QUEUE_PATH, out)
+    print(f"review queue: {n_entries} entries on {len(nodes)} nodes" + ("" if APPLY else " (dry run, not written)"))
+
 def _vocab_sha(terms, ents):
     """Hash of the resolver vocabulary (term phrases + entity surfaces). If this changes, already-
     resolved nodes may be STALE even when their own text is unchanged (vocabulary churn — a term's
@@ -614,6 +660,8 @@ def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situati
             if not vocab_changed and sidecar.get(nid) == h:
                 skipped += 1; continue
             crefs, erefs, mentions = resolve(n, terms, ents, nv, sense)
+            if not AUTO_LINK:
+                _queue_node(n, crefs, erefs, now); changed += 1; continue
             if crefs: n["concept_refs"] = crefs
             elif "concept_refs" in n: del n["concept_refs"]
             if erefs: n["entity_refs"] = erefs
@@ -630,6 +678,7 @@ def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situati
         h = sha(stext)
         if not vocab_changed and sidecar.get(sid) == h:
             skipped += 1; continue
+        if not AUTO_LINK: continue
         mentions = entity_mentions_for(stext, stext.lower(), ents)
         key = "node:" + sid
         if mentions:
@@ -642,7 +691,7 @@ def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situati
     for nid in removed:
         del sidecar[nid]
         mentions_store["containers"].pop("node:" + nid, None)
-    sidecar["_vocab_sha"] = vsha  # stamp current vocabulary state (G9, t/3164)
+    if AUTO_LINK: sidecar["_vocab_sha"] = vsha  # stamp (propose-only never stamps: nothing was resolved INTO the nodes) current vocabulary state (G9, t/3164)
     # derive used_by_nodes from forward concept_refs (condition 4)
     by_term = {}
     for data in pov_data.values():
@@ -679,6 +728,8 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
             if sidecar.get(nid) == h:
                 skipped += 1; continue
             crefs, erefs, mentions = resolve(n, terms, ents, nv, sense)
+            if not AUTO_LINK:
+                _queue_node(n, crefs, erefs, now); changed += 1; continue
             if crefs: n["concept_refs"] = crefs
             elif "concept_refs" in n: del n["concept_refs"]
             if erefs: n["entity_refs"] = erefs
@@ -697,6 +748,7 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
         h = sha(stext)
         if sidecar.get(sid) == h:
             skipped += 1; continue
+        if not AUTO_LINK: continue
         mentions = entity_mentions_for(stext, stext.lower(), ents)
         key = "node:" + sid
         if mentions:
@@ -816,6 +868,20 @@ def selftest():
     msense = {f"m{k}": {"embedding": [1.0, 0, 0, 0]} for k in range(6)}
     mc = resolve({"id": "one", "label": "", "description": "x"}, many, [], {"one": np.array([1.0, 0, 0, 0])}, msense)[0]
     assert len(mc) == MAX_PROPOSALS, f"FAIL: MAX_PROPOSALS, got {len(mc)} proposals"
+    # PROPOSE-ONLY (t/1915#9): with AUTO_LINK off, a full sweep and a scoped run change NO node, mention or sidecar
+    # and queue the differences as 'proposed'.
+    global AUTO_LINK
+    terms, ents, pov, ms, nv, sense, sit = _fixtures()
+    snap = json.dumps([pov, ms], sort_keys=True); sc = {}; QUEUE.clear()
+    AUTO_LINK = False
+    st, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
+    assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {}, "FAIL: propose-only wrote to a node, mention or sidecar"
+    q = [e for v in QUEUE.values() for e in v]
+    assert {(e["node"], e["ref"]) for e in q} >= {("acc-1", "term:adaptive_governance"), ("saf-1", "term:human_oversight"), ("saf-1", "ent-001")}, f"FAIL: propose-only queue {q}"
+    assert all(e["status"] == "proposed" and e["action"] == "add" for e in q), "FAIL: queue entry not proposed"
+    QUEUE.clear(); reconcile_scoped(pov, ms, sc, ["acc-1"], terms, ents, nv, sense, sit)
+    assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {} and set(QUEUE) == {"acc-1"}, "FAIL: scoped propose-only wrote or queued the wrong nodes"
+    QUEUE.clear(); AUTO_LINK = True   # the legacy parts below test the writing path
     terms, ents, pov, ms, nv, sense, sit = _fixtures()
     sc = {}
     sei_before = {k for k in ms["containers"] if k.startswith("sei:")}
@@ -1028,6 +1094,9 @@ def run_live():
         # Presence of --nodes forces scoped mode; an empty/malformed id list is a safe no-op, NEVER a full apply.
         stats, ubn, touched = reconcile_scoped(pov, ms, sc, SCOPED_IDS, terms, ents, nv, sense, sit)
         print(json.dumps(stats, indent=2)); report_ambiguous()
+        if not AUTO_LINK:
+            write_queue({n["id"] for d in pov.values() for n in d["nodes"]}, full=False)
+            print("PROPOSE-ONLY (scoped): no node, mention or sidecar written"); return
         print(f"scoped nodes: {len(SCOPED_IDS)}  touched POVs: {sorted(touched)}  used_by_nodes terms: {len(ubn)}")
         if APPLY:
             for p in touched:
@@ -1048,6 +1117,9 @@ def run_live():
     else:
         stats, ubn = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
         print(json.dumps(stats, indent=2)); report_ambiguous()
+        if not AUTO_LINK:
+            write_queue({n["id"] for d in pov.values() for n in d["nodes"]}, full=True)
+            print("PROPOSE-ONLY (sweep): no node, mention or sidecar written"); return
         print(f"used_by_nodes terms: {len(ubn)}  total node-links: {sum(len(v) for v in ubn.values())}")
         if APPLY:
             for p, data in pov.items():
