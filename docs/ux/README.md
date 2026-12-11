@@ -65,5 +65,6 @@ Active UX specs in `docs/ux/`. Design owns these; coding agents reference them d
 | `debate-term-marks-everywhere.md` | Defined terms marked wherever debate prose appears: one mark, every occurrence, surface list, hosts that cannot hold a mark, the delegated toggle, card never clipped (t/1822) |
 | `debate-dispute-tiles.md` | Conclusions card: dispute tiles as cards with the whole question always shown, no Disputes label, 390, dark, 1-6 disputes, reading order (t/1815) |
 | `debate-generated-title.md` | Debate heading with a generated title, 2-4 sentence description, Source link and AI-drafted chip; fallback and loading states, 390 (t/1857, t/1855) |
+| `navigation-tool-memory.md` | Rail, bottom nav and menu: each tool returns to its last state, double-click and its keyboard/touch equivalents go to the collection, remembered state persistence, the Recent dropdown removed (t/1935, t/1934) |
 | `design-system.md` | Design system reference (living document) |
 | `remote-ollama.md` | Remote Ollama: server URL field and Test, live-model picker states, debate/op-ed warning (t/1518, t/1511) |

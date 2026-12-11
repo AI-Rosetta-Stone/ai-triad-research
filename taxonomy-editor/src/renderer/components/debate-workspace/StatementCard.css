@@ -495,7 +495,7 @@ a.lineage-link,
  * is on, so the flag-off measure stays `none`.
  */
 .debate-statement.debate-redesign .debate-statement-content.prose {
-  max-width: 95ch;
+  max-width: 75ch; /* t/1889: a deliberate step back from 95ch for this text only (docs/ux/debate-statement-readability.md §4.3); 80ch is the limit */
 }
 
 /*
@@ -702,5 +702,22 @@ a.lineage-link,
     margin-left: 0;
     margin-right: 0;
     padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-3);
+  }
+}
+
+/* t/1889 (docs/ux/debate-statement-readability.md §4.3, §4.5): paragraph gap and the two-line initial of an open statement. */
+.debate-statement .debate-statement-content.prose p { margin: 0 0 0.8em; }
+.debate-statement .debate-statement-content.prose p:last-child { margin-bottom: 0; }
+.debate-statement-content.prose { --initial-color: var(--text-primary); }
+.debate-speaker-accelerationist .debate-statement-content.prose { --initial-color: var(--color-acc); }
+.debate-speaker-safetyist .debate-statement-content.prose { --initial-color: var(--color-saf); }
+.debate-speaker-skeptic .debate-statement-content.prose { --initial-color: var(--color-skp); }
+.debate-statement-content.prose[data-initial="true"] > p:first-child::first-letter {
+  float: left; font-size: 2.6em; line-height: 0.85; font-weight: 700; margin: 0.05em 0.12em 0 0; color: var(--initial-color);
+}
+/* Skipped at 390 px (a 2-line initial leaves three short lines), in print and in forced colours: plain text. */
+@media (max-width: 480px), print, (forced-colors: active) {
+  .debate-statement-content.prose[data-initial="true"] > p:first-child::first-letter {
+    float: none; font-size: inherit; line-height: inherit; font-weight: inherit; margin: 0; color: inherit;
   }
 }

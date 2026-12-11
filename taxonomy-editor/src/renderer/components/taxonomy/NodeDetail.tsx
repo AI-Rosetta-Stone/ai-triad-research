@@ -13,7 +13,7 @@ import { useAuthStatus, type AuthInfo } from '../../hooks/useAuthStatus';
 import { countDanglingReferences, formatDanglingWarning } from '../../utils/danglingReferences';
 import { DeleteConfirmDialog } from '../shared/DeleteConfirmDialog';
 import { DescriptionSection, AdvancedDescriptionToolbar, type DescriptionMention } from './NodeDescriptionSection';
-import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
+import { triggerPovNodeRegeneration, isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
 import { TypeaheadSelect } from '../shared/TypeaheadSelect';
 import { FieldHelp } from '../shared/FieldHelp';
 import { TheoryLink } from '../shared/TheoryLink';
@@ -126,8 +126,9 @@ function NodeDetailAccentRow({ nodeDetailMode, node, pov, readOnly, descMode, se
           isEditing={isEditing}
           onToggleEdit={() => setIsEditing(v => !v)}
           showRegenerate={!readOnly}
-          regenerateDisabled={node.plain_description === null}
-          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode)}
+          regenerateGenerating={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+          regenerateLocked={isProtectedPlainDescription(node.plain_description_provenance)}
+          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode, node.plain_description_provenance)}
         />
       )}
     </div>

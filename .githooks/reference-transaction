@@ -34,6 +34,10 @@
 # runs unattended). A stale half-made worktree admin dir leaves the shared HEAD unguarded until
 # `git worktree prune`.
 #
+# PROOF RULE (TL p/7#672): this hook guards REFS only. git rewrites the working tree BEFORE the ref update it then refuses
+# (reset --hard, checkout, switch), so a proof on the REAL shared checkout uses ref-only commands (update-ref, branch -f,
+# reset --soft); tree-touching ones go on a scratch clone. The text guard is the only tree layer (incident 12-11 09:19Z, D-123).
+#
 # ROLLBACK: delete this file (or `git config core.hooksPath` to a folder without it).
 # Each refusal appends a line to <common git dir>/shared-checkout-guard.log (class=ref-update).
 # ─────────────────────────────────────────────────────────────────────────────

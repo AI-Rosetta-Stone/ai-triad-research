@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // The location bar per docs/ux/navigation-location-bar.md (t/4640#40 items 2 and 3): the History
-// group (← → ▾), destination tooltips, the Recent menu, and the crumbs each place produces.
+// group (← →), destination tooltips, and the crumbs each place produces. The ▾ Recent menu is retired (t/1936).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
@@ -94,73 +94,29 @@ describe('Back / Forward (§ Back / Forward)', () => {
     expect(navHistory.back).toHaveBeenCalledTimes(1);
   });
 
-  it('sits in a "History" group with the Recent button', () => {
+  it('sits in a "History" group with Back (and Forward where it exists), and no Recent menu', () => {
     render(<LocationBarHost />);
     const group = screen.getByRole('group', { name: 'History' });
-    expect(within(group).getByRole('button', { name: 'Recent locations' })).toBeInTheDocument();
+    expect(within(group).getByRole('button', { name: /^Back|^Up to/ })).toBeInTheDocument();
+    expect(within(group).queryByRole('button', { name: 'Recent locations' })).toBeNull();
   });
 });
 
-describe('Recent locations (§ ▾ Recent locations menu)', () => {
-  it('is disabled when no other entry exists', () => {
-    render(<LocationBarHost />);
-    expect(screen.getByRole('button', { name: 'Recent locations' })).toBeDisabled();
+describe('the Recent locations menu is gone (t/1936, docs/ux/navigation-tool-memory.md section 8)', () => {
+  it('has no ▾ button, no menu and no "Recent locations" text anywhere in the bar', () => {
+    historyAt(STACK, 1);
+    const { container } = render(<LocationBarHost />);
+    expect(screen.queryByRole('button', { name: 'Recent locations' })).toBeNull();
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(container.textContent).not.toMatch(/Recent/);
+    expect(container.querySelector('[aria-haspopup="menu"]')).toBeNull();
   });
 
-  it('lists the stack newest first, marks the current entry, and focuses it on open', async () => {
+  it('Back and Forward are kept: Back still goes back one entry', async () => {
     historyAt(STACK, 1);
     render(<LocationBarHost />);
-    const button = screen.getByRole('button', { name: 'Recent locations' });
-    expect(button).toHaveAttribute('aria-haspopup', 'menu');
-    await userEvent.click(button);
-    expect(button).toHaveAttribute('aria-expanded', 'true');
-
-    const items = within(screen.getByRole('menu')).getAllByRole('menuitem');
-    expect(items.map(i => i.querySelector('.nav-locbar-menu-label')?.textContent)).toEqual(['Debate', 'Chat', 'Rosetta Stone']);
-    expect(items[1]).toHaveAttribute('aria-current', 'page');
-    expect(items[1]).toHaveAccessibleName('Chat, you are here');
-    expect(items[1]).toHaveFocus();
-  });
-
-  it('caps the list at 15 entries', async () => {
-    const many = Array.from({ length: 20 }, (_, i) => entry(`/chat/${i}`, `chat:${i}`, `Chat ${i}`));
-    historyAt(many, 19);
-    render(<LocationBarHost />);
-    await userEvent.click(screen.getByRole('button', { name: 'Recent locations' }));
-    expect(screen.getAllByRole('menuitem')).toHaveLength(15);
-  });
-
-  it('activating an entry is one go(delta) to it; the current entry just closes the menu', async () => {
-    historyAt(STACK, 1);
-    render(<LocationBarHost />);
-    await userEvent.click(screen.getByRole('button', { name: 'Recent locations' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Debate' }));
-    expect(navHistory.go).toHaveBeenCalledWith(1);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Recent locations' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Rosetta Stone' }));
-    expect(navHistory.go).toHaveBeenCalledWith(-1);
-
-    await userEvent.click(screen.getByRole('button', { name: 'Recent locations' }));
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Chat, you are here' }));
-    expect(navHistory.go).toHaveBeenCalledTimes(2);
-    expect(screen.queryByRole('menu')).toBeNull();
-  });
-
-  it('keyboard: ↓/End move focus; Esc closes and returns focus to ▾', async () => {
-    historyAt(STACK, 2);
-    render(<LocationBarHost />);
-    const button = screen.getByRole('button', { name: 'Recent locations' });
-    await userEvent.click(button);
-    const items = screen.getAllByRole('menuitem');
-    expect(items[0]).toHaveFocus();
-    await userEvent.keyboard('{ArrowDown}');
-    expect(items[1]).toHaveFocus();
-    await userEvent.keyboard('{End}');
-    expect(items[2]).toHaveFocus();
-    await userEvent.keyboard('{Escape}');
-    expect(screen.queryByRole('menu')).toBeNull();
-    expect(button).toHaveFocus();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Rosetta Stone' }));
+    expect(navHistory.back).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -315,7 +271,7 @@ describe('web build (§ Contents by build)', () => {
     vi.resetModules();
   });
 
-  it('shows ← and ▾ but no → (the browser owns Forward)', async () => {
+  it('shows ← but no → (the browser owns Forward)', async () => {
     vi.stubEnv('VITE_TARGET', 'web');
     vi.resetModules();
     const { LocationBarHost: WebHost } = await import('./LocationBarHost');
@@ -332,7 +288,7 @@ describe('web build (§ Contents by build)', () => {
     vi.mocked(webHistory).canGoBack.mockReturnValue(true);
     render(<WebHost />);
     expect(screen.getByRole('button', { name: 'Back to Rosetta Stone' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Recent locations' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Recent locations' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Forward/ })).toBeNull();
   });
 });

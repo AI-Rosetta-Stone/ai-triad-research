@@ -352,6 +352,19 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
     expect(history.current()?.path).toBe('/chat/c-1?community=1&view=brief');
   });
 
+  // Mutation pin (Quality, t/1936): in samePath a query key the place names with a DIFFERENT value than the entry's is not the same path.
+  it('an entry whose query differs from the own query of the place is replaced with the place path (t/1767)', () => {
+    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    setTab('chat');
+    chat.state = { ...chat.state, activeCommunityChat: { id: 'c-1', title: 'A chat' } } as unknown as ChatState;
+    chat.notify();
+    expect(history.current()?.path).toBe('/chat/c-1?community=1');
+
+    history.replace({ path: '/chat/c-1?community=0&view=brief', placeKey: 'chat:c-1', label: history.current()!.label });
+    chat.notify();
+    expect(history.current()?.path).toBe('/chat/c-1?community=1');
+  });
+
   describe('a deep link opened with ?view= (t/1765, TL review of #6527)', () => {
     const openAt = (url: string) => window.history.replaceState(null, '', url);
     afterEach(() => openAt('/'));
