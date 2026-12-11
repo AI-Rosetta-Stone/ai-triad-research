@@ -443,6 +443,7 @@ const SYSTEM_DEFAULTS: ModelCapabilities = {
 
 /**
  * Resolve capabilities for a model. Merges: system defaults < backend defaults < model overrides.
+ * `maxOutputTokens` has no system default: it is present only when a backend default or a model override sets it (t/1899).
  */
 export function getModelCapabilities(registry: ModelRegistry, modelId: string): ModelCapabilities {
   const entry = registry.models.find(m => m.id === modelId);
@@ -556,6 +557,45 @@ export function validateModelConfig(registry: ModelRegistry): ConfigIssue[] {
     }
   }
 
+  issues.push(...findMaxOutputTokensIssues(registry));
+
+  return issues;
+}
+
+/** A positive safe integer: the shape of maxOutputTokens (and of a context size). */
+const isPositiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+
+/**
+ * Problems with `maxOutputTokens` (t/1899), as warnings so verify:config and assertModelConfigValid fail on them:
+ *  - a value on a capabilityDefaults backend or a modelCapabilities entry that is not a positive integer;
+ *  - a model whose merged maxOutputTokens (backend default, then model override) is above its merged maxContextTokens.
+ * An absent value is never an issue. Keys beginning with `_` are skipped.
+ */
+function findMaxOutputTokensIssues(registry: ModelRegistry): ConfigIssue[] {
+  const issues: ConfigIssue[] = [];
+  const checkSite = (map: Record<string, Partial<ModelCapabilities>> | undefined, root: string): void => {
+    for (const [key, caps] of Object.entries(map ?? {})) {
+      if (key.startsWith('_') || typeof caps !== 'object' || caps === null || !('maxOutputTokens' in caps)) continue;
+      const v: unknown = caps.maxOutputTokens;
+      if (v === undefined || isPositiveInt(v)) continue;
+      issues.push({
+        severity: 'warning', modelId: key, referenceSite: `${root}.${key}.maxOutputTokens`,
+        message: `maxOutputTokens at ${root}.${key} must be a positive integer (found ${JSON.stringify(v)}); leave it out when the limit is not known.`,
+      });
+    }
+  };
+  checkSite(registry.capabilityDefaults, 'capabilityDefaults');
+  checkSite(registry.modelCapabilities, 'modelCapabilities');
+
+  for (const m of registry.models) {
+    const caps = getModelCapabilities(registry, m.id);
+    if (!isPositiveInt(caps.maxOutputTokens) || !isPositiveInt(caps.maxContextTokens)) continue; // a bad value is reported above
+    if (caps.maxOutputTokens <= caps.maxContextTokens) continue;
+    issues.push({
+      severity: 'warning', modelId: m.id, referenceSite: `models.${m.id}.maxOutputTokens`,
+      message: `Model "${m.id}" has maxOutputTokens ${caps.maxOutputTokens}, above its maxContextTokens ${caps.maxContextTokens}; an output limit cannot exceed the context window.`,
+    });
+  }
   return issues;
 }
 
