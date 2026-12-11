@@ -435,7 +435,8 @@ export interface AppAPI {
 
   // --- Taxonomy CRUD ---
   /** A plain read. It never moves the save's version cell, so use it for re-reads and viewers (t/4187). */
-  loadTaxonomyFile: (pov: string) => Promise<unknown>;
+  /** `fresh` skips the web bridge's 5-minute shared read cache (t/2020): pass it when the answer must be the file as it is now (a save-path re-read). Electron ignores it. */
+  loadTaxonomyFile: (pov: string, opts?: { fresh?: boolean }) => Promise<unknown>;
   /** The editor's load (initial load, refresh, POV switch): on web it also records the file's version, which the
    *  next save sends as If-Match. Same result as loadTaxonomyFile on desktop (t/4187). */
   loadTaxonomyFileForEdit: (pov: string) => Promise<unknown>;

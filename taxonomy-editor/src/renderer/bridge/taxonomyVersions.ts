@@ -20,11 +20,19 @@
 import { ActionableError } from '@lib/debate/errors';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 
+/** t/2020: a read-only load is served from a short-lived shared cache; `fresh` bypasses it (a save-path re-read must see the file as it is NOW). */
+export interface LoadOptions { fresh?: boolean }
+
+/** How long a finished read-only load is reused (TL, t/2020#2: 5 minutes). */
+export const READ_CACHE_TTL_MS = 5 * 60_000;
+
+export interface TaxonomyVersionsOptions { ttlMs?: number; now?: () => number }
+
 export type BridgeFetch = (path: string, init: RequestInit) => Promise<Response>;
 
 export interface TaxonomyVersions {
   /** Read without touching the version cell. */
-  load(pov: string): Promise<unknown>;
+  load(pov: string, opts?: LoadOptions): Promise<unknown>;
   /** Read for editing: the response's ETag becomes the POV's version cell (cleared when there is none). */
   loadForEdit(pov: string): Promise<unknown>;
   /** loadForEdit for several POVs, all or nothing: the cells move only after every read and parse succeeded (t/4439). */
@@ -106,9 +114,16 @@ function assertNotLoginPage(res: Response, location: string): void {
   }
 }
 
-export function createTaxonomyVersions(fetchFn: BridgeFetch): TaxonomyVersions {
+export function createTaxonomyVersions(fetchFn: BridgeFetch, options: TaxonomyVersionsOptions = {}): TaxonomyVersions {
+  const ttlMs = options.ttlMs ?? READ_CACHE_TTL_MS;
+  const now = options.now ?? Date.now;
   const cells = new Map<string, string>();
   const chains = new Map<string, Promise<unknown>>();
+  // t/2020: the read-only cache, one entry per POV. A pending entry (doneAt null) is shared by every concurrent caller (in-flight de-duplication);
+  // a finished one is reused for ttlMs. The parsed object is SHARED, so a caller must treat it as read-only (every current caller only builds maps from it).
+  // A failed load is never kept. A save, an editor load and a fresh load all drop or replace the entry, so the cache never outlives a write made here.
+  const reads = new Map<string, { promise: Promise<unknown>; doneAt: number | null }>();
+  const forget = (pov: string): void => { reads.delete(pov); };
 
   /** One GET, parsed; returns the body and its ETag without touching the cells. */
   async function fetchVersioned(pov: string, location: string): Promise<{ data: unknown; etag: string | null }> {
@@ -155,16 +170,29 @@ export function createTaxonomyVersions(fetchFn: BridgeFetch): TaxonomyVersions {
     if (etag) cells.set(pov, etag);
   }
 
+  function loadShared(pov: string, opts?: LoadOptions): Promise<unknown> {
+    const hit = reads.get(pov);
+    if (!opts?.fresh && hit && (hit.doneAt === null || now() - hit.doneAt < ttlMs)) return hit.promise;
+    const entry: { promise: Promise<unknown>; doneAt: number | null } = { promise: undefined as unknown as Promise<unknown>, doneAt: null };
+    entry.promise = read(pov, false).then(
+      (data) => { entry.doneAt = now(); return data; },
+      (err: unknown) => { if (reads.get(pov) === entry) reads.delete(pov); throw err; }, // never cache a failure
+    );
+    reads.set(pov, entry);
+    return entry.promise;
+  }
+
   return {
-    load: (pov) => read(pov, false),
-    loadForEdit: (pov) => read(pov, true),
-    loadManyForEdit: (povs) => readMany(povs),
+    load: (pov, opts) => loadShared(pov, opts),
+    loadForEdit: (pov) => { forget(pov); return read(pov, true); }, // the editor mutates what it loads: never shared, and the cached copy is no longer the latest
+    loadManyForEdit: (povs) => { povs.forEach(forget); return readMany(povs); },
     save(pov, data) {
+      forget(pov); // a write is coming: the cached copy is about to be wrong
       // Chain after the previous save for this POV, success or failure, so each PUT sends the latest version.
       const prev = chains.get(pov) ?? Promise.resolve();
       const next = prev.catch(() => undefined).then(() => doSave(pov, data));
       chains.set(pov, next);
-      void next.catch(() => undefined).then(() => { if (chains.get(pov) === next) chains.delete(pov); });
+      void next.catch(() => undefined).then(() => { forget(pov); if (chains.get(pov) === next) chains.delete(pov); }); // and again once it has landed, for a load that raced the PUT
       return next;
     },
   };

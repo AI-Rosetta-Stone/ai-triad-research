@@ -84,7 +84,7 @@ async function reattachStrippedLogicalForms(
 ): Promise<PovTaxonomyFile> {
   let onDisk: PovTaxonomyFile | null;
   try {
-    onDisk = await api.loadTaxonomyFile(pov) as PovTaxonomyFile | null;
+    onDisk = await api.loadTaxonomyFile(pov, { fresh: true }) as PovTaxonomyFile | null; // t/2020: the pre-save re-read must see the file now, never a cached copy
   } catch (err) {
     // Fail-open-but-loud: a re-read failure must not abort the user's save (the whole-file
     // write itself is unaffected — only the reattach safety net is skipped for this save).
