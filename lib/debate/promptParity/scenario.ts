@@ -34,6 +34,16 @@ export const soulOf = (camp: Camp) => POVER_INFO[camp];
 /** The souls of the other two camps, as the stage prompts take them. */
 export const opponentSoulsOf = (camp: Camp) => Object.fromEntries(CAMPS.filter(c => c !== camp).map(c => [c, POVER_INFO[c]]));
 
+/**
+ * The opponents' souls as a topic pack would supply them (phase 3, t/1945): the same two opponents, but with persona text that differs from the built-in one.
+ * A prompt rendered with these changes when the set of opponents is wrong, which the built-in souls cannot show (otherDebaters falls back to the built-in
+ * soul of every other camp, so a filter that picked the wrong camps would print the same lines). t/2026.
+ */
+export const packSoulsOf = (camp: Camp) => Object.fromEntries(CAMPS.filter(c => c !== camp).map(c => {
+  const soul = POVER_INFO[c];
+  return [c, { ...soul, label: `${soul.label} (pack persona)`, voice: { ...soul.voice, disposition: `Pack-supplied disposition for the ${c} opponent — ${soul.voice.disposition}` } }];
+}));
+
 export function stageInput(camp: Camp, overrides: Partial<StagePromptInput> = {}): StagePromptInput {
   return {
     label: LABELS[camp],

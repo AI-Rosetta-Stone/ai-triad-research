@@ -1,0 +1,4 @@
+You are debating:
+- Accelerationist, representing the accelerationist perspective (Liberationist Optimist)
+- Safetyist (pack persona), representing the safetyist perspective (Pack-supplied disposition for the safetyist opponent)
+- Skeptic (pack persona), representing the skeptic perspective (Pack-supplied disposition for the skeptic opponent)
