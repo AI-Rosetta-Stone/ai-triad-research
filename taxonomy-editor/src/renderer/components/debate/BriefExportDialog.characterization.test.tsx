@@ -660,4 +660,34 @@ describe('BriefExportDialog characterization (t/1873)', () => {
       expect(screen.queryByText('Slides (PPTX)')).not.toBeInTheDocument();
     });
   });
+  // #6755 mutation-gate pins (t/1873): the view parts' labels and class hooks.
+  describe('view parts pins (#6755)', () => {
+    it('the rendering phase shows its human label inside the live progress region', async () => {
+      api.getBriefExportJob.mockResolvedValue({ ...JOB, status: 'rendering' });
+      await mount(); await exportAndPoll();
+      expect(screen.getByText('Rendering slides')).toBeInTheDocument();
+      const region = document.querySelector('.bx-progress')!;
+      expect(region.getAttribute('aria-live')).toBe('polite');
+      expect(region.querySelector('.bx-phase')!.textContent).toBe('Rendering slides');
+    });
+
+    it('the classroom framing option is a bx-check checkbox label', async () => {
+      await mount();
+      fireEvent.click(screen.getByLabelText(/Classroom/));
+      expect(document.querySelector('label.bx-check input[type=checkbox]:checked')).not.toBeNull();
+      expect(screen.getByLabelText(/Include framing/).closest('label')!.className).toBe('bx-check');
+    });
+
+    it('the template Clear button is a plain button, not a submit', async () => {
+      await mount();
+      expect(screen.getByRole('button', { name: 'Clear' }).getAttribute('type')).toBe('button');
+    });
+
+    it('record warnings render in a bx-warnings list', async () => {
+      api.getBriefExportJob.mockResolvedValue({ ...JOB, status: 'done', exportId: 'exp-1' });
+      api.listBriefExports.mockResolvedValue([rec({ warnings: ['careful', 'also'] })]);
+      await mount(); await exportAndPoll();
+      expect([...document.querySelectorAll('ul.bx-warnings > li')].map(l => l.textContent)).toEqual(['careful', 'also']);
+    });
+  });
 });
