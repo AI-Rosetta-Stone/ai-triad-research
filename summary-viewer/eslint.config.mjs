@@ -4,8 +4,8 @@
 // ESLint flat config — ADR-003 flight-recorder-in-catch enforcement.
 // Consumes the single canonical rule shared across all apps (lib/eslint-rules,
 // t/1929); no local fork. The typescript-eslint parser is wired so .ts/.tsx
-// files parse (the rule is purely syntactic — no type-aware projectService
-// needed). Rule is 'error' (ADR-003 hard gate): the mini-app catch tree is clean,
+// files parse, with type-aware projectService on as in lib and taxonomy-editor
+// (t/2068; no type-aware rule is enabled yet). Rule is 'error' (ADR-003 hard gate): the mini-app catch tree is clean,
 // so this ratchets to full parity with taxonomy-editor's 'error' enforcement
 // (t/1976 warn→error, after t/1929 wired the rule to actually run here).
 
@@ -31,6 +31,10 @@ export default tseslint.config(
     files: ['src/**/*.ts', 'src/**/*.tsx'],
     languageOptions: {
       parser: tseslint.parser,
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
     },
     plugins: { local: localPlugin, 'react-hooks': reactHooks },
     rules: {
