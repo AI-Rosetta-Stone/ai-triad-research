@@ -47,8 +47,20 @@ fi
 main_touched=no
 head_touched=no
 while read -r old new ref; do
+  # old == new is not a move (TL review of e5f5a1263).
+  [ "$old" = "$new" ] && continue
   case "$ref" in
-    refs/heads/main) main_touched=yes ;;
+    refs/heads/main)
+      # `git pack-refs --all` and `git gc` do not send old == new for main (found by the test). They send a CREATION in
+      # packed-refs (old zero, new == the value main has now), then the DELETION of the loose copy (new zero, old == the
+      # value main still has, listed in packed-refs). Neither moves main. A real deletion of a packed main looks the
+      # same at this point and slips through (git refuses `branch -D` on the checked-out branch itself).
+      cur=$(git rev-parse -q --verify refs/heads/main 2>/dev/null)
+      case "$old" in *[!0]*) oldz=no ;; *) oldz=yes ;; esac
+      case "$new" in *[!0]*) newz=no ;; *) newz=yes ;; esac
+      if [ "$oldz" = yes ] && [ "$new" = "$cur" ]; then continue; fi
+      if [ "$newz" = yes ] && [ "$old" = "$cur" ] && grep -q " refs/heads/main\$" "$(git rev-parse --git-common-dir 2>/dev/null)/packed-refs" 2>/dev/null; then continue; fi
+      main_touched=yes ;;
     HEAD) head_touched=yes ;;
   esac
 done
@@ -87,6 +99,7 @@ cat >&2 <<MSG
 BLOCKED (t/1903, incident p/157#72): this git command would move $bad in the SHARED checkout,
 where other agents may have uncommitted work. The shared checkout stays on main; only the approved
 fast-forward tool (operations/devops/shared-checkout-ff.mjs, run by DevOps) moves it.
+To update the shared checkout yourself: node operations/devops/shared-checkout-ff.mjs
 $( [ "$unresolved" = yes ] && echo "(The hook could not resolve the git dirs, so it refuses rather than guess.)" )
 Do the work in a worktree: git worktree add -b <type>/<slug> .worktrees/<name> origin/main,
 then cd into it in the same command. Shared-tree repair: docs/shared-tree-divergence.md.

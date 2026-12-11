@@ -114,3 +114,19 @@ test('TL review of 1439185ef (2): refs/heads/main is shared, so a LINKED worktre
   ok(s.wt, ['update-ref', 'refs/heads/main', 'ahead'], { AITRIAD_SHARED_CHECKOUT_FF: '1' });
   assert.notEqual(ok(s.repo, ['rev-parse', 'main']), s.head, 'with the token it moves');
 });
+
+test('TL review of e5f5a1263 (a): ref maintenance sends old == new lines, which are not a move: pack-refs --all and gc pass in the shared repo and in a worktree, main unmoved', opts, () => {
+  const s = setup();
+  for (const cwd of [s.repo, s.wt]) {
+    ok(cwd, ['pack-refs', '--all']);
+    ok(cwd, ['gc', '--quiet']);
+    ok(cwd, ['reflog', 'expire', '--expire=now', '--all']);
+  }
+  assert.equal(ok(s.repo, ['rev-parse', 'main']), s.head, 'main did not move');
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '' };
+  const same = spawnSync('sh', [HOOK, 'prepared'], { cwd: s.repo, input: `${s.head} ${s.head} refs/heads/main\n${s.head} ${s.head} HEAD\n`, encoding: 'utf8', env });
+  assert.equal(same.status, 0, 'old == new lines pass');
+  const moved = spawnSync('sh', [HOOK, 'prepared'], { cwd: s.repo, input: `${s.head} ${'1'.repeat(40)} refs/heads/main\n`, encoding: 'utf8', env });
+  assert.equal(moved.status, 1, 'a real move still refuses');
+  assert.match(moved.stderr, /To update the shared checkout yourself: node operations\/devops\/shared-checkout-ff\.mjs/);
+});
