@@ -86,6 +86,14 @@ describe('BUILTIN_AI_MANIFEST', () => {
   });
 });
 
+describe('builtin-ai-manifest.json', () => {
+  it('the committed JSON equals BUILTIN_AI_MANIFEST (regenerate with npx tsx topic/writeJsonSchema.ts) and passes the parser', () => {
+    const committed = JSON.parse(fs.readFileSync(path.join(HERE, 'builtin-ai-manifest.json'), 'utf-8'));
+    expect(committed).toEqual(JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)));
+    expect(parseTopicManifestResult(committed).ok).toBe(true);
+  });
+});
+
 describe('createTopicContext', () => {
   const ctx = createTopicContext(BUILTIN_AI_MANIFEST as TopicManifest, { packRoot: '/packs/ai/' });
 
