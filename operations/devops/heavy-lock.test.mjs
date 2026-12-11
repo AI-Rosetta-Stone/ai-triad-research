@@ -302,3 +302,42 @@ test('the SCHEDULED wrappers and the PR doctor never take the lock (they must ru
   assert.ok(files.length >= 9, `found ${files.length} files to check`);
   for (const f of files) assert.doesNotMatch(fs.readFileSync(f, 'utf8'), /heavy-lock|heavy-run|withHeavyLock/i, `${path.basename(f)} must not use the heavy-run lock`);
 });
+
+test('mkdir failing for a reason other than EEXIST (permission, a missing drive) is a loud mkdir_failed, never read as "someone holds it"', async () => {
+  const { base, dir } = tmp();
+  try {
+    const fsx = { ...fs, mkdirSync: (p, o) => { if (p === dir) { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; } return fs.mkdirSync(p, o); } };
+    await assert.rejects(() => acquire({ dir, pid: 9, waitMs: 1000 }, { fsx, procInfo: table({ 9: 'S' }), ...noSleep }), (e) => e instanceof HeavyLockError && e.code === 'mkdir_failed' && /EACCES/.test(e.message));
+  } finally { rm(base); }
+});
+
+test('clearing is never recursive: a file that APPEARS in the stale directory between the listing and the removal survives (rmdir fails, the clear reports it)', async () => {
+  const { base, dir } = tmp();
+  try {
+    await acquire({ dir, agent: 'a', pid: 111 }, { procInfo: table({ 111: 'T1' }), ...noSleep });
+    const c = classify(dir, { procInfo: table({}) });
+    const fsx = { ...fs, readdirSync: (p, ...a) => { const r = fs.readdirSync(p, ...a); if (String(p).includes('.stale-')) fs.writeFileSync(path.join(p, 'late.txt'), 'arrived late'); return r; } };
+    const r = clearStale(dir, c, { fsx });
+    assert.equal(r.cleared, false); assert.match(r.why, /could not remove/);
+    const aside = fs.readdirSync(path.dirname(dir)).find((n) => n.includes('.stale-'));
+    assert.equal(fs.readFileSync(path.join(path.dirname(dir), aside, 'late.txt'), 'utf8'), 'arrived late', 'the late file was not deleted');
+  } finally { rm(base); }
+});
+
+test('defaultProcInfo: EPERM means the process EXISTS (alive: true), only ESRCH means gone', () => {
+  const eperm = defaultProcInfo(5, { kill: () => { const e = new Error('x'); e.code = 'EPERM'; throw e; }, platform: 'linux', readFile: () => { throw new Error('no /proc'); } });
+  assert.equal(eperm.alive, true);
+  const other = defaultProcInfo(5, { kill: () => { const e = new Error('x'); e.code = 'EINVAL'; throw e; }, platform: 'linux', readFile: () => { throw new Error('no /proc'); } });
+  assert.equal(other.alive, true, 'an unknown error is not proof the process is gone');
+});
+
+test('CLI acquire without --pid records the PARENT process (the caller) as the holder, not the short-lived heavy-lock process itself', () => {
+  const { base, dir } = tmp();
+  try {
+    const env = { HEAVY_LOCK_DIR: dir };
+    const got = nodeCli(['acquire', '--agent', 'caller'], env);
+    assert.equal(got.status, 0, got.stderr);
+    assert.equal(JSON.parse(got.stdout).owner.pid, process.pid, 'the owner is this test process, which spawned the CLI');
+    assert.equal(JSON.parse(nodeCli(['status'], env).stdout).stale, false, 'so the lock is not instantly stale once the CLI exits');
+  } finally { rm(base); }
+});
