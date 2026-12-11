@@ -14,6 +14,7 @@ import {
   loadTaxonomy,
   readSnapshot,
   addTaxonomyNode,
+  type AddTaxonomyNodeRequest,
   readPolicyRegistry,
   getTaxonomyDirs,
   getActiveTaxonomyDirName,
@@ -45,26 +46,13 @@ import {
 
 import { loadPromptWithFragments } from '../../../lib/electron-shared/promptLoader';
 
-export const addNodeSchema = z.tuple([z.object({
-  pov: z.string(),
-  category: z.string(),
-  label: z.string(),
-  description: z.string(),
-  interpretations: z.object({
-    accelerationist: z.string(),
-    safetyist: z.string(),
-    skeptic: z.string(),
-  }).optional(),
-  docId: z.string().optional(),
-  conceptIndex: z.number().optional(),
-})]);
-
 /**
  * The add-taxonomy-node schema with the `interpretations` object keyed by the topic's camps (t/1972). For the built-in AI context it
- * accepts and rejects exactly what `addNodeSchema` does, with the same messages. The camp keys are read when the schema is built,
- * so a handler registered for a context validates against that context. Typed as the built-in's schema by a cast (t/1944#13 B).
+ * accepts and rejects exactly what the three-keyed schema it replaces did, with the same messages. The camp keys are read when the schema
+ * is built, so a handler registered for a context validates against that context. The result is typed by a cast: the three-keyed
+ * `interpretations` type is type-level and stays until phase 8 (t/1944#13 B).
  */
-export function createAddNodeSchema(topic: TopicContext): typeof addNodeSchema {
+export function createAddNodeSchema(topic: TopicContext): z.ZodType<[AddTaxonomyNodeRequest]> {
   const interpretations = z.object(Object.fromEntries(topic.campKeys.map((key) => [key, z.string()])));
   return z.tuple([z.object({
     pov: z.string(),
@@ -74,7 +62,7 @@ export function createAddNodeSchema(topic: TopicContext): typeof addNodeSchema {
     interpretations: interpretations.optional(),
     docId: z.string().optional(),
     conceptIndex: z.number().optional(),
-  })]) as unknown as typeof addNodeSchema;
+  })]) as unknown as z.ZodType<[AddTaxonomyNodeRequest]>;
 }
 
 // PROJECT_ROOT imported from fileIO (findProjectRoot walk-up to .aitriad.json) —
