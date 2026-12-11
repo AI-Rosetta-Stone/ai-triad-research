@@ -51,7 +51,7 @@ export function registryRowsFor(registry: readonly EntityRegistryRow[], orgs: re
   let rows = byOrgs.get(key);
   if (!rows) {
     rows = [
-      ...registry.map((r): RegistryRow => ({ kind: 'entity', id: r.id, name: r.name, aliases: r.aliases, status: r.status })),
+      ...registry.map((r): RegistryRow => ({ kind: 'entity', id: r.id, name: r.name, aliases: r.aliases, exact_case_aliases: r.exact_case_aliases, status: r.status })),
       ...key.map((o): RegistryRow => ({ kind: 'organization', id: o.id, name: o.name, short_name: o.short_name, allow_short_name: (o as { allow_short_name?: boolean }).allow_short_name, status: o.status })),
     ];
     byOrgs.set(key, rows);

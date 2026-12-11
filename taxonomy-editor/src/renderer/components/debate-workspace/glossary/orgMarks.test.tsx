@@ -63,6 +63,11 @@ describe('organization marks (makeMarkMatcher)', () => {
     const g: DebateGlossaryEntry = { id: 'g-1', term: 'NIST profile', aliases: [], kind: 'text', definition: 'x', origin: 'ai', source_turns: [], updated_at: '' };
     expect(marks('A NIST profile and NIST.', [g])).toEqual([['NIST profile', 'g-1'], ['NIST', 'org:org-nist']]);
   });
+  it('an entity name flagged exact_case_aliases is matched exact-case (the registry row is passed through)', () => {
+    const reg: EntityRegistryRow[] = [{ id: 'ent-itm', name: 'In the Moment', entity_type: 'artifact', status: 'approved', exact_case_aliases: ['In the Moment'] }];
+    expect(marks('In the Moment it works.', [], reg, [])).toEqual([['In the Moment', 'ent:ent-itm']]);
+    expect(marks('Do it in the moment.', [], reg, [])).toEqual([]);
+  });
   it('without organizations the entity marks are unchanged', () => {
     expect(marks('NIST AI Risk Management Framework', [], ENTITIES, [])).toEqual([['NIST AI Risk Management Framework', 'ent:ent-nist-fw']]);
   });
