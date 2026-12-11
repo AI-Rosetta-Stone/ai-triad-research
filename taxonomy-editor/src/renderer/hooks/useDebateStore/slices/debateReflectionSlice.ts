@@ -4,6 +4,10 @@
 import type { StateCreator } from 'zustand';
 import type { DebateStore } from '../types';
 import type { ReflectionEdit, ReflectionResult, ReflectionDecision } from '../types';
+import {
+  formatSaveError, collectKnownNodeIds, recordApplyEditCalled, recordEditNotFound, recordEditSaveFailure, recordApplyProposalStart, recordProposalFailure,
+  recordProposalSaveFailure, ensureEdgesFileLoaded, liveProposalEdges, buildProposalEdges, stageProposalEdges,
+} from './reflectionApplyRecords';
 import { withReflectionDecision, appliedDecision, dismissedDecision } from './reflectionDecisions';
 import { loadPovTagRegistry, validatePovTags } from '@lib/schema/povTags';
 import { annotateTagChecks, evaluateTagGate, TAG_GATE_ENFORCED, tagsFingerprint, CUSTODIAN_CHECK_BACKEND } from './reflectionTagGate';
@@ -160,25 +164,24 @@ export function assignProvisionalWeight(povKey: Pov, nodeId: string, category: C
   }
 }
 
+/** The enrichment response's fields in merge order; `true` marks a list field, copied only when non-empty. */
+const ENRICHED_ATTRIBUTE_FIELDS: readonly (readonly [string, boolean])[] = [
+  ['epistemic_type', false], ['rhetorical_strategy', false], ['assumes', true], ['falsifiability', false], ['audience', false],
+  ['emotional_register', false], ['intellectual_lineage', true], ['steelman_vulnerability', false], ['node_scope', false], ['attribution_text', false],
+];
+
 /**
  * Merge an AI enrichment response into a node's existing graph attributes — each field
  * copied only when present. Shared by the reflection-apply enrichment path and the
  * retryEnrichment path so both reach identical attribute fidelity.
  */
 function buildEnrichedGraphAttributes(currentAttrs: GraphAttributes | undefined, enriched: any): GraphAttributes {
-  return {
-    ...currentAttrs,
-    ...(enriched.epistemic_type && { epistemic_type: enriched.epistemic_type }),
-    ...(enriched.rhetorical_strategy && { rhetorical_strategy: enriched.rhetorical_strategy }),
-    ...(enriched.assumes?.length > 0 && { assumes: enriched.assumes }),
-    ...(enriched.falsifiability && { falsifiability: enriched.falsifiability }),
-    ...(enriched.audience && { audience: enriched.audience }),
-    ...(enriched.emotional_register && { emotional_register: enriched.emotional_register }),
-    ...(enriched.intellectual_lineage?.length > 0 && { intellectual_lineage: enriched.intellectual_lineage }),
-    ...(enriched.steelman_vulnerability && { steelman_vulnerability: enriched.steelman_vulnerability }),
-    ...(enriched.node_scope && { node_scope: enriched.node_scope }),
-    ...(enriched.attribution_text && { attribution_text: enriched.attribution_text }),
-  };
+  const merged: Record<string, unknown> = { ...currentAttrs };
+  for (const [key, isList] of ENRICHED_ATTRIBUTE_FIELDS) {
+    const value = enriched[key];
+    if (isList ? value?.length > 0 : value) merged[key] = value;
+  }
+  return merged as GraphAttributes;
 }
 
 /**
@@ -196,13 +199,6 @@ async function clearPhraseRegenPending(povKey: Pov, nodeId: string): Promise<voi
 }
 
 /** Format a taxonomy save error with its per-field validation details (shared by the three apply paths). */
-function formatSaveError(saveError: string, validationErrors: Record<string, string> | null | undefined): string {
-  const errorDetails = Object.entries(validationErrors ?? {});
-  return errorDetails.length > 0
-    ? `${saveError}\n${errorDetails.map(([field, msg]) => `• ${field}: ${msg}`).join('\n')}`
-    : saveError;
-}
-
 /** Mark one reflection edit `approved` in-place, re-reading the freshest reflections (shared by apply + retry-after-fix). */
 function markReflectionEditApproved(pover: string, editIndex: number, set: ReflectionSet, get: ReflectionGet): void {
   const freshReflections = get().reflections;
@@ -267,7 +263,7 @@ function applyTagGate(
 ): { refusal: string | null; overridden: boolean; note?: string } {
   const gate = evaluateTagGate(edit, pover, edit.node_id ? liveNodeTags(pover, edit.node_id) : undefined, finalLabel, finalDescription);
   if (!gate.block) return { refusal: null, overridden: false };
-  const data = { pover, editIndex, node_id: edit.node_id, block: gate.block, relation: edit.tag_check?.relation, custodians: edit.tag_check?.custodians, verdicts: edit.tag_check?.verdicts };
+  const data = tagGateRecordData(pover, editIndex, edit, gate.block);
   if (!TAG_GATE_ENFORCED) {
     getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-edit', level: 'warn', message: 'applyReflectionEdit.cross_tag_would_block', data: { ...data, reason: gate.reason } });
     return { refusal: null, overridden: false, note: gate.reason };
@@ -278,6 +274,34 @@ function applyTagGate(
   }
   getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-edit', level: 'warn', message: 'applyReflectionEdit.cross_tag_overridden', data });
   return { refusal: null, overridden: true };
+}
+
+/** The recorder payload shared by the three tag-gate outcomes. */
+function tagGateRecordData(pover: string, editIndex: number, edit: ReflectionEdit, block: unknown): Record<string, unknown> {
+  return { pover, editIndex, node_id: edit.node_id, block, relation: edit.tag_check?.relation, custodians: edit.tag_check?.custodians, verdicts: edit.tag_check?.verdicts };
+}
+
+/**
+ * Evidence gate (t/3512): an edit whose cited claims do not reference the node it edits is not applied. The debate
+ * did not test that node, so the edit has no warrant — the human can still override deliberately (ReflectionsPanel
+ * asks first), which is recorded. Returns the refusal message, or null when the edit passes or was overridden.
+ */
+function applyEvidenceGate(pover: string, editIndex: number, edit: ReflectionEdit, allowUnsupportedEvidence: boolean): string | null {
+  if (edit.evidence_supported !== false) return null;
+  if (!allowUnsupportedEvidence) {
+    getGlobalRecorder()?.record({
+      type: 'state.error', component: 'reflection-edit', level: 'warn',
+      message: 'applyReflectionEdit.refused_unsupported_evidence',
+      data: { pover, editIndex, node_id: edit.node_id, evidence_entries: edit.evidence_entries, engagement: edit.engagement, note: edit.evidence_note },
+    });
+    return `Unsupported by debate evidence — ${edit.evidence_note ?? 'no cited claim references this node'}. Review the rationale; apply anyway to override.`;
+  }
+  getGlobalRecorder()?.record({
+    type: 'state.change', component: 'reflection-edit', level: 'warn',
+    message: 'applyReflectionEdit.unsupported_evidence_overridden',
+    data: { pover, editIndex, node_id: edit.node_id, note: edit.evidence_note },
+  });
+  return null;
 }
 
 /** Which apply-time gate refused an edit; the panel arms the matching override (t/4214 R-6). */
@@ -294,24 +318,8 @@ function runApplyGates(
 ): { refusal: string | null; refusedBy?: ApplyRefusal; finalLabel: string; finalDescription: string; crossTagOverridden: boolean; tagNote?: string } {
   const finalLabel = overrides?.label ?? edit.proposed_label;
   const finalDescription = overrides?.description ?? edit.proposed_description;
-  // Evidence gate (t/3512): an edit whose cited claims do not reference the node it edits is not
-  // applied. The debate did not test that node, so the edit has no warrant — the human can still
-  // override deliberately (ReflectionsPanel asks first), which is recorded.
-  if (edit.evidence_supported === false) {
-    if (!options?.allowUnsupportedEvidence) {
-      getGlobalRecorder()?.record({
-        type: 'state.error', component: 'reflection-edit', level: 'warn',
-        message: 'applyReflectionEdit.refused_unsupported_evidence',
-        data: { pover, editIndex, node_id: edit.node_id, evidence_entries: edit.evidence_entries, engagement: edit.engagement, note: edit.evidence_note },
-      });
-      return { refusal: `Unsupported by debate evidence — ${edit.evidence_note ?? 'no cited claim references this node'}. Review the rationale; apply anyway to override.`, refusedBy: 'evidence', finalLabel, finalDescription, crossTagOverridden: false };
-    }
-    getGlobalRecorder()?.record({
-      type: 'state.change', component: 'reflection-edit', level: 'warn',
-      message: 'applyReflectionEdit.unsupported_evidence_overridden',
-      data: { pover, editIndex, node_id: edit.node_id, note: edit.evidence_note },
-    });
-  }
+  const evidenceRefusal = applyEvidenceGate(pover, editIndex, edit, !!options?.allowUnsupportedEvidence);
+  if (evidenceRefusal) return { refusal: evidenceRefusal, refusedBy: 'evidence', finalLabel, finalDescription, crossTagOverridden: false };
   const tagGate = applyTagGate(pover, editIndex, edit, finalLabel, finalDescription, !!options?.allowCrossTag);
   return { refusal: tagGate.refusal, ...(tagGate.refusal ? { refusedBy: 'cross_tag' as const } : {}), finalLabel, finalDescription, crossTagOverridden: tagGate.overridden, tagNote: tagGate.note };
 }
@@ -382,6 +390,31 @@ function proposalNodeTags(povKey: Pov, nodeId: string, pover: string, get: Refle
 type TaxStore = ReturnType<typeof useTaxonomyStore.getState>;
 type AddNodeResult = { ok: true; nodeId: string } | { ok: false; error: string };
 
+/** t/1564 backstop: every id in the three POV files, snapshotted before a node is created, to detect a colliding new id. */
+function snapshotPovNodeIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const p of ['accelerationist', 'safetyist', 'skeptic'] as const) {
+    for (const n of (useTaxonomyStore.getState()[p]?.nodes ?? []) as { id: string }[]) ids.add(n.id);
+  }
+  return ids;
+}
+
+/** createPovNode, retried once after a loadAll when the POV file isn't resident. Returns the new id, or an empty value. */
+async function createPovNodeWithRetry(taxStore: TaxStore, povKey: Pov, category: Category): Promise<string> {
+  let newId = taxStore.createPovNode(povKey, category);
+  if (!newId && !useTaxonomyStore.getState()[povKey]) {
+    await taxStore.loadAll(true);
+    newId = taxStore.createPovNode(povKey, category);
+  }
+  return newId;
+}
+
+/** Record a created id that already exists and return the error the caller re-returns verbatim. */
+function recordCollidingNodeId(component: 'reflection-edit' | 'reflection-proposal', newId: string, pover: string): AddNodeResult {
+  getGlobalRecorder()?.record({ type: 'system.error', component, level: 'error', message: 'createPovNode generated colliding ID', data: { newId, pover } });
+  return { ok: false, error: `Generated ID ${newId} already exists — refusing to overwrite. Please retry.` };
+}
+
 /**
  * The `add` edit branch of applyReflectionEdit: create a fresh POV node (with the t/1564
  * collision backstop and a loadAll retry when the pov file isn't resident), stamp its
@@ -395,24 +428,14 @@ async function createReflectionAddNode(
 ): Promise<AddNodeResult> {
   const { povKey, edit, finalLabel, finalDescription, startTime, pover, editIndex } = opts;
   // t/1564 backstop: snapshot existing IDs before creation so we can detect collisions
-  const preExistingIds = new Set<string>();
-  for (const p of ['accelerationist', 'safetyist', 'skeptic'] as const) {
-    for (const n of (useTaxonomyStore.getState()[p]?.nodes ?? []) as { id: string }[]) preExistingIds.add(n.id);
-  }
-  let newId = taxStore.createPovNode(povKey, edit.category);
-  if (!newId && !useTaxonomyStore.getState()[povKey]) {
-    await taxStore.loadAll(true);
-    newId = taxStore.createPovNode(povKey, edit.category);
-  }
+  const preExistingIds = snapshotPovNodeIds();
+  const newId = await createPovNodeWithRetry(taxStore, povKey, edit.category);
   if (!newId) {
     const duration = Math.round(performance.now() - startTime);
     getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-edit', level: 'error', message: 'applyReflectionEdit.result', data: { ok: false, error: 'createPovNode returned empty', pover, editIndex, pov_loaded: !!useTaxonomyStore.getState()[povKey], duration_ms: duration } });
     return { ok: false, error: 'Failed to create taxonomy node. Taxonomy data may not be loaded.' };
   }
-  if (preExistingIds.has(newId)) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'reflection-edit', level: 'error', message: 'createPovNode generated colliding ID', data: { newId, pover } });
-    return { ok: false, error: `Generated ID ${newId} already exists — refusing to overwrite. Please retry.` };
-  }
+  if (preExistingIds.has(newId)) return recordCollidingNodeId('reflection-edit', newId, pover);
   const debateId = get().activeDebateId;
   taxStore.updatePovNode(povKey, newId, {
     label: finalLabel,
@@ -445,6 +468,11 @@ function parseProposedCategory(description: string): Category | null {
   return GENUS_TO_CATEGORY[match[1].toLowerCase()] ?? null;
 }
 
+/** A deprecation's description: the reviewer's text, else a `[DEPRECATED]` marker on the current one. */
+function deprecatedDescription(edit: ReflectionEdit, finalDescription: string): string {
+  return finalDescription || `[DEPRECATED] ${edit.current_description || ''}`;
+}
+
 /**
  * The `edit_existing` branch of applyReflectionEdit: revise/qualify updates label+description;
  * deprecate prefixes a `[DEPRECATED]` marker when no explicit description is supplied.
@@ -458,18 +486,12 @@ function applyReflectionEditToExistingNode(
 ): string | null {
   if (!edit.node_id) return null;
   const reflectionSource = { source: 'debate_reflection' as const, debateId: get().activeDebateId ?? undefined, reason: edit.rationale || undefined };
+  const label = finalLabel || edit.current_label || '';
   if (edit.edit_type === 'deprecate') {
-    const deprecatedDesc = finalDescription || `[DEPRECATED] ${edit.current_description || ''}`;
-    taxStore.updatePovNode(povKey, edit.node_id, {
-      label: finalLabel || edit.current_label || '',
-      description: deprecatedDesc,
-    }, reflectionSource);
+    taxStore.updatePovNode(povKey, edit.node_id, { label, description: deprecatedDescription(edit, finalDescription) }, reflectionSource);
     return null;
   }
-  taxStore.updatePovNode(povKey, edit.node_id, {
-    label: finalLabel || edit.current_label || '',
-    description: finalDescription,
-  }, reflectionSource);
+  taxStore.updatePovNode(povKey, edit.node_id, { label, description: finalDescription }, reflectionSource);
 
   const proposedCategory = parseProposedCategory(finalDescription);
   if (proposedCategory && proposedCategory !== edit.category) {
@@ -479,16 +501,6 @@ function applyReflectionEditToExistingNode(
 }
 
 /** Gather all live node ids (every POV file, plus situations when requested) for anti-orphan edge validation / collision detection. */
-function collectKnownNodeIds(includeSituations = true): Set<string> {
-  // Full set, superseded included (t/4355): a cited superseded id is known, then resolved to its survivor.
-  const ids = allPovNodeIds(useTaxonomyStore.getState());
-  if (includeSituations) {
-    const situations = useTaxonomyStore.getState().situations;
-    if (situations) for (const n of situations.nodes) ids.add(n.id);
-  }
-  return ids;
-}
-
 /**
  * Create the new POV node for an applied propose_new proposal (t/1773) — same collision
  * backstop + loadAll retry as the add path, but proposal-scoped logging. Stamps
@@ -506,21 +518,20 @@ async function createProposalNode(
   }
   // Create the new POV node (mirrors the add path; t/1564 collision backstop).
   const preExistingIds = collectKnownNodeIds(false);
-  let newId = taxStore.createPovNode(povKey, proposal.category);
-  if (!newId && !useTaxonomyStore.getState()[povKey]) {
-    await taxStore.loadAll(true);
-    newId = taxStore.createPovNode(povKey, proposal.category);
-  }
+  const newId = await createPovNodeWithRetry(taxStore, povKey, proposal.category);
   if (!newId) {
     getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-proposal', level: 'error', message: 'applyReflectionProposal.result', data: { ok: false, error: 'createPovNode returned empty', pover, proposalIndex } });
     return { ok: false, error: 'Failed to create taxonomy node. Taxonomy data may not be loaded.' };
   }
-  if (preExistingIds.has(newId)) {
-    getGlobalRecorder()?.record({ type: 'system.error', component: 'reflection-proposal', level: 'error', message: 'createPovNode generated colliding ID', data: { newId, pover } });
-    return { ok: false, error: `Generated ID ${newId} already exists — refusing to overwrite. Please retry.` };
-  }
-  const debateId = get().activeDebateId;
+  if (preExistingIds.has(newId)) return recordCollidingNodeId('reflection-proposal', newId, pover);
   const povTags = reviewerTags !== undefined ? reviewerNodeTags(povKey, newId, pover, reviewerTags, get) : proposalNodeTags(povKey, newId, pover, get);
+  stampProposalNode(povKey, newId, proposal, povTags, taxStore, get);
+  return { ok: true, nodeId: newId };
+}
+
+/** Write a new proposal node's label/description/attrs/debate ref (and tags, when any) and give it a provisional weight (t/148). */
+function stampProposalNode(povKey: Pov, newId: string, proposal: NewPovItemProposal, povTags: string[] | undefined, taxStore: TaxStore, get: ReflectionGet): void {
+  const debateId = get().activeDebateId;
   taxStore.updatePovNode(povKey, newId, {
     label: proposal.label,
     description: proposal.description,
@@ -529,7 +540,6 @@ async function createProposalNode(
     ...(povTags ? { pov_tags: povTags } : {}),
   }, { source: 'debate_reflection', debateId: debateId ?? undefined, reason: proposal.rationale || undefined });
   assignProvisionalWeight(povKey, newId, proposal.category);
-  return { ok: true, nodeId: newId };
 }
 
 /**
@@ -632,15 +642,21 @@ function buildReflectionContextBlocks(
 
   const convSignals = activeDebate.convergence_signals;
   const convBlock = convSignals && convSignals.length > 0
-    ? convSignals.slice(-5).map(s =>
-        `Turn ${s.entry_id} (${POVER_INFO[s.speaker as Exclude<SpeakerId, 'user'>]?.label || s.speaker}): ` +
-        `move_polarity=${s.move_polarity?.ratio?.toFixed(2) ?? 'N/A'}, ` +
-        `dialectical_engagement=${s.dialectical_engagement?.ratio?.toFixed(2) ?? 'N/A'}, ` +
-        `argument_redundancy=${s.argument_redundancy?.max_self_overlap?.toFixed(2) ?? 'N/A'}`
-      ).join('\n')
+    ? convSignals.slice(-5).map(describeConvergenceSignal).join('\n')
     : undefined;
 
   return { anBlock, commitBlock, convBlock };
+}
+
+/** A signal's value to two decimals, or N/A when the signal is absent. */
+const signalValue = (value: number | undefined): string => value?.toFixed(2) ?? 'N/A';
+
+/** One line of the recent convergence-signal digest in the reflection prompt. */
+function describeConvergenceSignal(s: NonNullable<DebateSession['convergence_signals']>[number]): string {
+  return `Turn ${s.entry_id} (${POVER_INFO[s.speaker as Exclude<SpeakerId, 'user'>]?.label || s.speaker}): ` +
+    `move_polarity=${signalValue(s.move_polarity?.ratio)}, ` +
+    `dialectical_engagement=${signalValue(s.dialectical_engagement?.ratio)}, ` +
+    `argument_redundancy=${signalValue(s.argument_redundancy?.max_self_overlap)}`;
 }
 
 /**
@@ -696,6 +712,19 @@ export function reflectionTagArgs(activeDebate: DebateSession, povKey: Pov): { s
   };
 }
 
+/** A taxonomy node as the reflection prompt shows it, with its debate engagement when it has one. */
+function toPromptNode(n: PovNode, e?: NodeEngagement): ReflectionTaxonomyNode {
+  return {
+    id: n.id,
+    category: n.category,
+    label: n.label,
+    description: n.description,
+    // t/4214 R-1: rendered only when the POV has registry tags (D-3); `[]` shows as "none".
+    pov_tags: n.pov_tags ?? [],
+    ...(e ? { engagement: { injected: e.injected, citations: e.citations, claimIds: e.claimIds, attackedClaimIds: e.attackedClaimIds, strongestAttack: e.strongestAttack } } : {}),
+  };
+}
+
 /**
  * Build the reflector's node list (t/3512). Only nodes THIS debate engaged — injected, cited, or
  * referenced by an argument-network claim — ranked by engagement, each carrying its debate record.
@@ -711,22 +740,9 @@ function buildReflectionNodes(
   povPrefix: string,
   fullTaxonomySweep: boolean,
 ): { nodes: ReflectionTaxonomyNode[]; unengaged?: ReflectionTaxonomyNode[]; engagementById: Map<string, NodeEngagement> } {
-  const engagements = computeNodeEngagement({
-    transcript: activeDebate.transcript as unknown as EngagementTranscriptEntry[],
-    anNodes: activeDebate.argument_network?.nodes ?? [],
-    anEdges: activeDebate.argument_network?.edges ?? [],
-  }, povPrefix);
+  const engagements = computeCampEngagements(activeDebate, povPrefix);
   const engagementById = new Map(engagements.map(e => [e.nodeId, e]));
   const byId = new Map(povNodes.map(n => [n.id, n]));
-  const toPromptNode = (n: PovNode, e?: NodeEngagement): ReflectionTaxonomyNode => ({
-    id: n.id,
-    category: n.category,
-    label: n.label,
-    description: n.description,
-    // t/4214 R-1: rendered only when the POV has registry tags (D-3); `[]` shows as "none".
-    pov_tags: n.pov_tags ?? [],
-    ...(e ? { engagement: { injected: e.injected, citations: e.citations, claimIds: e.claimIds, attackedClaimIds: e.attackedClaimIds, strongestAttack: e.strongestAttack } } : {}),
-  });
 
   // Engaged, in rank order; skip ids that no longer exist in the POV file.
   const nodes = engagements
@@ -746,28 +762,31 @@ function buildReflectionNodes(
     ? povNodes.filter(n => !engagementById.has(n.id)).map(n => toPromptNode(n))
     : undefined;
 
+  recordEngagedScope(povPrefix, nodes, povNodes.length, unengaged);
+  return { nodes, unengaged, engagementById };
+}
+
+/** How this debate engaged each node of the camp, ranked (t/3512). */
+function computeCampEngagements(activeDebate: DebateSession, povPrefix: string): NodeEngagement[] {
+  return computeNodeEngagement({
+    transcript: activeDebate.transcript as unknown as EngagementTranscriptEntry[],
+    anNodes: activeDebate.argument_network?.nodes ?? [],
+    anEdges: activeDebate.argument_network?.edges ?? [],
+  }, povPrefix);
+}
+
+/** The info record of how many of the camp's nodes the reflector sees (and how many a full sweep adds). */
+function recordEngagedScope(povPrefix: string, nodes: ReflectionTaxonomyNode[], total: number, unengaged: ReflectionTaxonomyNode[] | undefined): void {
   getGlobalRecorder()?.record({
     type: 'state.change', component: 'debate-store', level: 'info',
-    message: `Reflection scope: ${nodes.length} engaged node(s) of ${povNodes.length}${unengaged ? ` (+${unengaged.length} swept)` : ''}`,
-    data: { pov_prefix: povPrefix, engaged: nodes.length, total: povNodes.length, swept: unengaged?.length ?? 0, top_engaged: nodes.slice(0, 5).map(n => n.id) },
+    message: `Reflection scope: ${nodes.length} engaged node(s) of ${total}${unengaged ? ` (+${unengaged.length} swept)` : ''}`,
+    data: { pov_prefix: povPrefix, engaged: nodes.length, total, swept: unengaged?.length ?? 0, top_engaged: nodes.slice(0, 5).map(n => n.id) },
   });
-  return { nodes, unengaged, engagementById };
 }
 
 function mapRawEditsToReflectionEdits(rawEdits: RawReflectionEdit[], taxState: TaxStore): ReflectionEdit[] {
   return rawEdits.filter(e => e.disposition !== 'propose_new').map(e => {
-    // Ground-truth: override AI-provided current_label/current_description
-    // with actual taxonomy values to prevent hallucinated labels.
-    let currentLabel = e.current_label;
-    let currentDescription = e.current_description;
-    // t/1564: AI sometimes hallucinates existing node IDs for add edits
-    if (e.edit_type === 'add') e.node_id = null;
-    if (e.node_id) {
-      const realLabel = taxState.getLabelForId(e.node_id);
-      const realDesc = taxState.getDescriptionForId(e.node_id);
-      if (realLabel && realLabel !== e.node_id) currentLabel = realLabel;
-      if (realDesc) currentDescription = realDesc;
-    }
+    const { currentLabel, currentDescription } = groundCurrentText(e, taxState);
     return {
       edit_type: (e.edit_type || 'revise') as ReflectionEdit['edit_type'],
       node_id: e.node_id ?? null,
@@ -782,6 +801,24 @@ function mapRawEditsToReflectionEdits(rawEdits: RawReflectionEdit[], taxState: T
       status: 'pending' as const,
     };
   });
+}
+
+/**
+ * Ground-truth: override the AI-provided current_label/current_description with the actual taxonomy values, to
+ * prevent hallucinated labels. t/1564: the AI sometimes hallucinates existing node ids for `add` edits, so an add's
+ * node_id is cleared (on the raw edit itself — the proposal generator reads the same objects afterwards).
+ */
+function groundCurrentText(e: RawReflectionEdit, taxState: TaxStore): { currentLabel: string | null; currentDescription: string | null } {
+  let currentLabel = e.current_label;
+  let currentDescription = e.current_description;
+  if (e.edit_type === 'add') e.node_id = null;
+  if (e.node_id) {
+    const realLabel = taxState.getLabelForId(e.node_id);
+    const realDesc = taxState.getDescriptionForId(e.node_id);
+    if (realLabel && realLabel !== e.node_id) currentLabel = realLabel;
+    if (realDesc) currentDescription = realDesc;
+  }
+  return { currentLabel, currentDescription };
 }
 
 /**
@@ -834,6 +871,8 @@ function generateNewItemProposals(rawEdits: RawReflectionEdit[], povKey: Pov, de
   }
 }
 
+const MAX_DOLCE_RETRIES = 3;
+
 /**
  * DOLCE-compliance retry loop: for each edit with an error-severity violation, ask the model
  * to fix the description up to 3 times (mutates edits in place). Returns `true` if the debate
@@ -849,40 +888,46 @@ async function runDolceComplianceRetries(
 ): Promise<boolean> {
   for (let ei = 0; ei < edits.length; ei++) {
     const edit = edits[ei];
-    const MAX_DOLCE_RETRIES = 3;
     for (let attempt = 1; attempt <= MAX_DOLCE_RETRIES; attempt++) {
       const violations = checkDolceCompliance(edit.proposed_description, edit.node_id || '');
-      const errors = violations.filter(v => v.severity === 'error');
-      if (errors.length === 0) break;
+      if (!violations.some(v => v.severity === 'error')) break;
       if (!isStillValid()) return true;
 
       set({ debateActivity: `${info.label}: fixing DOLCE compliance (attempt ${attempt}/${MAX_DOLCE_RETRIES})…` });
-      try {
-        const retryPrompt = dolceComplianceRetryPrompt(edit, violations, attempt);
-        const { text: retryText } = await debateGenerateText('reflection retry', retryPrompt, model);
-        const fixed = parseAIJson<{
-          proposed_description?: string;
-          proposed_label?: string;
-        }>(retryText);
-        if (fixed?.proposed_description) {
-          edit.proposed_description = fixed.proposed_description;
-          if (fixed.proposed_label) edit.proposed_label = fixed.proposed_label;
-        }
-      } catch (retryErr) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          debate_id: activeDebate?.id,
-          component: 'debate-store',
-          level: 'warn',
-          message: `DOLCE compliance retry ${attempt} failed for edit ${ei}`,
-          error: { name: (retryErr as Error).name ?? 'Error', message: String(retryErr), stack: (retryErr as Error).stack },
-        });
-        console.warn(`[debate] DOLCE retry ${attempt} failed for edit ${ei}:`, retryErr);
-        break;
-      }
+      if (!(await tryDolceFix(edit, violations, attempt, ei, model, activeDebate))) break;
     }
   }
   return false;
+}
+
+/** One DOLCE fix attempt: ask the model for a corrected description and apply it. False when the attempt failed (recorded), which ends this edit's retries. */
+async function tryDolceFix(
+  edit: ReflectionEdit, violations: ReturnType<typeof checkDolceCompliance>, attempt: number, editIndex: number, model: string, activeDebate: DebateSession,
+): Promise<boolean> {
+  try {
+    const retryPrompt = dolceComplianceRetryPrompt(edit, violations, attempt);
+    const { text: retryText } = await debateGenerateText('reflection retry', retryPrompt, model);
+    const fixed = parseAIJson<{
+      proposed_description?: string;
+      proposed_label?: string;
+    }>(retryText);
+    if (fixed?.proposed_description) {
+      edit.proposed_description = fixed.proposed_description;
+      if (fixed.proposed_label) edit.proposed_label = fixed.proposed_label;
+    }
+    return true;
+  } catch (retryErr) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      debate_id: activeDebate?.id,
+      component: 'debate-store',
+      level: 'warn',
+      message: `DOLCE compliance retry ${attempt} failed for edit ${editIndex}`,
+      error: { name: (retryErr as Error).name ?? 'Error', message: String(retryErr), stack: (retryErr as Error).stack },
+    });
+    console.warn(`[debate] DOLCE retry ${attempt} failed for edit ${editIndex}:`, retryErr);
+    return false;
+  }
 }
 
 /**
@@ -926,140 +971,248 @@ function noteUntaggedCaller(debateId: string, options: { caller?: string } | und
   });
 }
 
+/** Record the call (and warn when it carries no caller tag, t/1374). */
+function recordReflectionsRequested(debateId: string, options: { caller?: string } | undefined): void {
+  noteUntaggedCaller(debateId, options);
+  getGlobalRecorder()?.record({
+    type: 'state.change', component: 'reflection', level: 'info', debate_id: debateId,
+    message: 'requestReflections.called', data: { caller: options?.caller ?? 'unknown' },
+  });
+}
+
+/** The AI seats that reflect: every active pover but the user. */
+function activeAiPovers(activeDebate: DebateSession): Exclude<SpeakerId, 'user'>[] {
+  return (activeDebate.active_povers ?? []).filter(p => p !== 'user') as Exclude<SpeakerId, 'user'>[];
+}
+
+/** What every camp of one reflection run shares. */
+interface ReflectionRun {
+  activeDebate: DebateSession;
+  model: string;
+  fullTranscript: string;
+  fullTaxonomySweep: boolean;
+  isStillValid: () => boolean;
+}
+
+type SeatSoul = ReturnType<typeof seatSouls>['soul'];
+
+/**
+ * The reflection prompt for one camp, with the engagement record its edits are checked against. Pass prior
+ * reflections so later camps don't duplicate earlier proposals.
+ */
+function buildCampReflectionPrompt(
+  run: ReflectionRun, pover: Exclude<SpeakerId, 'user'>, info: SeatSoul, priorResults: ReflectionResult[],
+): { prompt: string; povKey: Pov; engagementById: Map<string, NodeEngagement> } {
+  const { activeDebate } = run;
+  const povKey = info.pov as Pov;
+  // t/3512 — the reflector sees the nodes THIS debate engaged, ranked, with their debate
+  // record; the full taxonomy is an opt-in sweep. Previously it received every node in the
+  // camp (207-361), so it edited nodes the debate never touched.
+  const { nodes, unengaged, engagementById } = buildReflectionNodes(
+    activeDebate,
+    useTaxonomyStore.getState()[povKey]?.nodes ?? [],
+    POV_PREFIX_BY_KEY[povKey],
+    run.fullTaxonomySweep,
+  );
+  const { anBlock, commitBlock, convBlock } = buildReflectionContextBlocks(activeDebate, pover);
+  const priorReflections = priorResults.map(r => ({
+    pov: r.pover,
+    edits: r.edits.map(e => ({ edit_type: e.edit_type, proposed_label: e.proposed_label, category: e.category })),
+  }));
+  const { seatTag, povTagLabels } = reflectionTagArgs(activeDebate, povKey);
+  const prompt = reflectionPrompt(
+    info.label,
+    info.pov,
+    info.personality,
+    activeDebate.topic.final,
+    nodes,
+    run.fullTranscript,
+    anBlock || undefined,
+    commitBlock || undefined,
+    convBlock,
+    activeDebate.audience,
+    priorReflections.length > 0 ? priorReflections : undefined,
+    unengaged,
+    info, // t/3975: the seat's resolved soul (base soul when untagged)
+    seatTag,
+    povTagLabels,
+  );
+  return { prompt, povKey, engagementById };
+}
+
+/**
+ * Turn the model's reflection text into this camp's result parts. Partition by disposition (t/1773): edit_existing
+ * entries flow through the existing ReflectionEdit mapping unchanged (no-regression). propose_new entries were
+ * silently mangled into 'revise' edits before — they are excluded here and routed to newItemSuggestionsToProposals.
+ * `add` is retired at the prompt (t/1820), so edit_existing is revise/qualify/deprecate only.
+ */
+function parseCampReflection(
+  text: string, run: ReflectionRun, povKey: Pov, pover: string, engagementById: Map<string, NodeEngagement>,
+): { reflection_summary: string; edits: ReflectionEdit[]; newItemProposals: NewPovItemProposal[] } {
+  const { activeDebate } = run;
+  const parsed = parseAIJson<{
+    reflection_summary?: string;
+    edits?: RawReflectionEdit[];
+  }>(text);
+  const rawEdits = parsed?.edits ?? [];
+  // t/3813: drop edit_existing proposals whose description is unchanged from current
+  // (whitespace-normalized) before they reach the UI — the QUALIFY/REVISE generator has
+  // no way to decline, so it can emit a no-op proposal that renders as fully approvable.
+  const filteredRawEdits = filterNoOpReflectionEdits(rawEdits, activeDebate.id);
+  const edits: ReflectionEdit[] = annotateEditEvidence(
+    mapRawEditsToReflectionEdits(filteredRawEdits, useTaxonomyStore.getState()),
+    activeDebate.argument_network?.nodes ?? [],
+    engagementById,
+    pover,
+  );
+  // Validated new-node proposals (t/1773 front-half): wire the shared generator
+  // (previously zero production callers) so propose_new suggestions actually
+  // materialize. Edges are validated against real node ids; a proposal with no valid
+  // edge is dropped (anti-orphan, t/1725). Accept/apply + UI land in the follow-on.
+  const newItemProposals = generateNewItemProposals(rawEdits, povKey, activeDebate.id);
+  return { reflection_summary: parsed?.reflection_summary || '', edits, newItemProposals };
+}
+
+/**
+ * One camp's reflection: prompt, generate, parse, post-check, then add its result to `results` and publish them.
+ * Returns false when the run went stale or was cancelled — the caller stops without a transcript entry.
+ */
+async function reflectOnCamp(
+  pover: Exclude<SpeakerId, 'user'>, run: ReflectionRun, results: ReflectionResult[], set: ReflectionSet,
+): Promise<boolean> {
+  const { activeDebate, model, isStillValid } = run;
+  const info = seatSouls(activeDebate, pover).soul; // t/3975
+  set({ debateGenerating: pover as SpeakerId, debateStepStartedAt: Date.now() });
+  const { prompt, povKey, engagementById } = buildCampReflectionPrompt(run, pover, info, results);
+
+  try {
+    const { text } = await generateTextWithProgress(prompt, model, `${info.label} is reflecting...`, set, 120_000);
+    if (!isStillValid()) return false;
+    const { reflection_summary, edits, newItemProposals } = parseCampReflection(text, run, povKey, pover, engagementById);
+
+    // DOLCE compliance retry (up to 3 times), then the t/4214 R-2 tag check on the final text
+    if (await runReflectionPostChecks(edits, povKey, model, info, activeDebate, set, isStillValid)) return false;
+
+    results.push({ pover: povKey, label: info.label, reflection_summary, edits, new_item_proposals: newItemProposals });
+    set({ reflections: [...results] });
+  } catch (err) {
+    // User cancel / model switch (t/2508) — stop the reflection loop quietly, don't push
+    // a spurious "Error:" reflection entry (helper already logged the info event).
+    if (isCancellationError(err)) return false;
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      debate_id: activeDebate?.id,
+      component: 'debate-store',
+      level: 'error',
+      message: `Reflection generation failed for ${info.label}`,
+      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+    });
+    results.push({
+      pover: povKey,
+      label: info.label,
+      reflection_summary: `Error: ${mapErrorToUserMessage(err, { kind: 'ai' })}`,
+      edits: [],
+    });
+    set({ reflections: [...results] });
+  }
+  return true;
+}
+
+/** One camp's line in the reflection transcript entry. */
+function summarizeReflectionResult(r: ReflectionResult): string {
+  const proposalCount = r.new_item_proposals?.length ?? 0;
+  const proposalNote = proposalCount > 0
+    ? `, ${proposalCount} new item${proposalCount !== 1 ? 's' : ''} proposed`
+    : '';
+  return `**${r.label}:** ${r.reflection_summary} (${r.edits.length} edit${r.edits.length !== 1 ? 's' : ''} proposed${proposalNote})`;
+}
+
+/** The transcript entry that records a reflection run: the summary lines, with the results as metadata. */
+function buildReflectionTranscriptEntry(results: ReflectionResult[]): TranscriptEntry {
+  return {
+    id: generateId(),
+    speaker: 'system',
+    type: 'reflection',
+    content: `## Reflections\n\n${results.map(summarizeReflectionResult).join('\n\n')}`,
+    timestamp: nowISO(),
+    taxonomy_refs: [],
+    metadata: { reflection_results: results },
+  };
+}
+
+/** Record the start of an apply (what was asked, and whether the reviewer overrode the text). */
+/** An apply for an edit that isn't in the store: a warn record and the result the caller returns. */
+/** A failed taxonomy save on an apply: the error record and the message (with per-field details) the caller returns. */
+/** After an edit is applied and saved: track it, then mark it approved and save the decision. */
+async function finishAppliedEdit(
+  pover: string, editIndex: number, edit: ReflectionEdit,
+  done: { enrichNodeId: string | null; duration: number; crossTagOverridden: boolean }, set: ReflectionSet, get: ReflectionGet,
+): Promise<void> {
+  getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-edit', level: 'info', message: 'applyReflectionEdit.result', data: { ok: true, pover, editIndex, edit_type: edit.edit_type, node_id: edit.node_id, enrichNodeId: done.enrichNodeId, duration_ms: done.duration } });
+  trackDebateExtraction(get().activeDebateId ?? undefined, edit.edit_type, edit.node_id ?? '');
+  await recordEditApplied(pover, editIndex, edit, done.crossTagOverridden, set, get);
+}
+
+/**
+ * Write the edit into the taxonomy store: an `add` creates a fresh node, any other edit with a node id revises that
+ * node (possibly renaming it into another category). Returns the id of a created or renamed node, or the error the
+ * caller re-returns verbatim.
+ */
+async function applyEditToNode(
+  povKey: Pov, edit: ReflectionEdit,
+  opts: { finalLabel: string; finalDescription: string; startTime: number; pover: string; editIndex: number },
+  taxStore: TaxStore, get: ReflectionGet,
+): Promise<{ ok: true; createdNodeId: string | null } | { ok: false; error: string }> {
+  if (edit.edit_type === 'add') {
+    const addResult = await createReflectionAddNode({ povKey, edit, ...opts }, taxStore, get);
+    return addResult.ok ? { ok: true, createdNodeId: addResult.nodeId } : { ok: false, error: addResult.error };
+  }
+  if (!edit.node_id) return { ok: true, createdNodeId: null };
+  return { ok: true, createdNodeId: applyReflectionEditToExistingNode(povKey, edit, opts.finalLabel, opts.finalDescription, taxStore, get) };
+}
+
+/** Record the start of a proposal apply. */
+/** A refused proposal apply: the result record (`recorded` is the reason in the log) and the `{ok:false}` the caller returns. */
+/** A failed taxonomy save on a proposal apply: the error record and the message (with per-field details) the caller returns. */
+/** After a proposal is applied and saved: track it, mark it approved, and save the decision. */
+async function finishAppliedProposal(pover: string, proposalIndex: number, newId: string, done: { edges: number; duration: number }, set: ReflectionSet, get: ReflectionGet): Promise<void> {
+  getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-proposal', level: 'info', message: 'applyReflectionProposal.result', data: { ok: true, pover, proposalIndex, createdNodeId: newId, edges: done.edges, duration_ms: done.duration } });
+  trackDebateExtraction(get().activeDebateId ?? undefined, 'propose_new', newId);
+  set({ newItemProposalStatus: { ...get().newItemProposalStatus, [proposalStatusKey(pover, proposalIndex)]: 'approved' } });
+  await persistReflectionDecision(pover, { kind: 'proposal', index: proposalIndex }, appliedDecision(undefined), set, get);
+}
+
+/**
+ * Re-validate edge targets against LIVE node ids at apply time (t/1773 AC2, anti-orphan). The generator validated
+ * against a snapshot; a target could have been deleted/renamed since. Keep only edges whose target still resolves to
+ * a persisted node (pov/situation). t/4355: a target superseded since generation is re-pointed at its survivor.
+ */
+/**
+ * t/2055: loadEdges() is lazy — triggered on turn generation or the Related Edges panel — so a RESUMED debate opened
+ * straight to reflections never triggered it: edgesFile stayed null and the proposal's edges were silently dropped
+ * AFTER the node was created. Load it here; null when it still isn't loaded.
+ */
+/** The proposed edges, with the freshly-minted node id substituted for the new-node endpoint (new_node_role). */
+/** Add the new edges to the edges file in the store and mark it dirty, for the one atomic save. */
 export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], DebateReflectionSlice> = (set, get) => ({
   requestReflections: async (options) => {
     const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
-    noteUntaggedCaller(activeDebate.id, options);
-    getGlobalRecorder()?.record({
-      type: 'state.change', component: 'reflection', level: 'info', debate_id: activeDebate.id,
-      message: 'requestReflections.called', data: { caller: options?.caller ?? 'unknown' },
-    });
-    const fullTaxonomySweep = options?.fullTaxonomySweep ?? false;
-
-    const isStillValid = createDebateGuard(get);
+    recordReflectionsRequested(activeDebate.id, options);
+    const run: ReflectionRun = {
+      activeDebate,
+      model: getConfiguredModel(),
+      fullTranscript: formatRecentTranscript(activeDebate.transcript, 50),
+      fullTaxonomySweep: options?.fullTaxonomySweep ?? false,
+      isStillValid: createDebateGuard(get),
+    };
     set({ debateError: null, debateWarnings: [], reflections: [], newItemProposalStatus: {} });
 
-    const model = getConfiguredModel();
-    const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
-    const povers = (activeDebate.active_povers ?? []).filter(p => p !== 'user') as Exclude<SpeakerId, 'user'>[];
     const results: ReflectionResult[] = [];
-
-    for (const pover of povers) {
-      if (!isStillValid()) return;
+    for (const pover of activeAiPovers(activeDebate)) {
+      if (!run.isStillValid()) return;
       if (!POVER_INFO[pover]) continue;
-      const info = seatSouls(activeDebate, pover).soul; // t/3975
-
-      set({ debateGenerating: pover as SpeakerId, debateStepStartedAt: Date.now() });
-
-      const taxState = useTaxonomyStore.getState();
-      const povKey = info.pov as 'accelerationist' | 'safetyist' | 'skeptic';
-      const povFile = taxState[povKey];
-      // t/3512 — the reflector sees the nodes THIS debate engaged, ranked, with their debate
-      // record; the full taxonomy is an opt-in sweep. Previously it received every node in the
-      // camp (207-361), so it edited nodes the debate never touched.
-      const { nodes, unengaged, engagementById } = buildReflectionNodes(
-        activeDebate,
-        povFile?.nodes ?? [],
-        POV_PREFIX_BY_KEY[povKey],
-        fullTaxonomySweep,
-      );
-
-      const { anBlock, commitBlock, convBlock } = buildReflectionContextBlocks(activeDebate, pover);
-
-      // Pass prior reflections so later camps don't duplicate earlier proposals
-      const priorReflections = results.map(r => ({
-        pov: r.pover,
-        edits: r.edits.map(e => ({
-          edit_type: e.edit_type,
-          proposed_label: e.proposed_label,
-          category: e.category,
-        })),
-      }));
-
-      const { seatTag, povTagLabels } = reflectionTagArgs(activeDebate, povKey);
-      const prompt = reflectionPrompt(
-        info.label,
-        info.pov,
-        info.personality,
-        activeDebate.topic.final,
-        nodes,
-        fullTranscript,
-        anBlock || undefined,
-        commitBlock || undefined,
-        convBlock,
-        activeDebate.audience,
-        priorReflections.length > 0 ? priorReflections : undefined,
-        unengaged,
-        info, // t/3975: the seat's resolved soul (base soul when untagged)
-        seatTag,
-        povTagLabels,
-      );
-
-      try {
-        const { text } = await generateTextWithProgress(prompt, model, `${info.label} is reflecting...`, set, 120_000);
-        if (!isStillValid()) return;
-
-        const parsed = parseAIJson<{
-          reflection_summary?: string;
-          edits?: RawReflectionEdit[];
-        }>(text);
-
-        // Partition by disposition (t/1773): edit_existing entries flow through the
-        // existing ReflectionEdit mapping unchanged (no-regression). propose_new entries
-        // were silently mangled into 'revise' edits before — they are excluded here and
-        // routed to newItemSuggestionsToProposals below. `add` is retired at the prompt
-        // (t/1820), so edit_existing is revise/qualify/deprecate only.
-        const rawEdits = parsed?.edits ?? [];
-        // t/3813: drop edit_existing proposals whose description is unchanged from current
-        // (whitespace-normalized) before they reach the UI — the QUALIFY/REVISE generator has
-        // no way to decline, so it can emit a no-op proposal that renders as fully approvable.
-        const filteredRawEdits = filterNoOpReflectionEdits(rawEdits, activeDebate.id);
-        const edits: ReflectionEdit[] = annotateEditEvidence(
-          mapRawEditsToReflectionEdits(filteredRawEdits, useTaxonomyStore.getState()),
-          activeDebate.argument_network?.nodes ?? [],
-          engagementById,
-          pover,
-        );
-
-        // Validated new-node proposals (t/1773 front-half): wire the shared generator
-        // (previously zero production callers) so propose_new suggestions actually
-        // materialize. Edges are validated against real node ids; a proposal with no valid
-        // edge is dropped (anti-orphan, t/1725). Accept/apply + UI land in the follow-on.
-        const newItemProposals = generateNewItemProposals(rawEdits, povKey, activeDebate.id);
-
-        // DOLCE compliance retry (up to 3 times), then the t/4214 R-2 tag check on the final text
-        if (await runReflectionPostChecks(edits, povKey, model, info, activeDebate, set, isStillValid)) return;
-
-        results.push({
-          pover: povKey,
-          label: info.label,
-          reflection_summary: parsed?.reflection_summary || '',
-          edits,
-          new_item_proposals: newItemProposals,
-        });
-
-        set({ reflections: [...results] });
-      } catch (err) {
-        // User cancel / model switch (t/2508) — stop the reflection loop quietly, don't push
-        // a spurious "Error:" reflection entry (helper already logged the info event).
-        if (isCancellationError(err)) return;
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          debate_id: activeDebate?.id,
-          component: 'debate-store',
-          level: 'error',
-          message: `Reflection generation failed for ${info.label}`,
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        results.push({
-          pover: povKey,
-          label: info.label,
-          reflection_summary: `Error: ${mapErrorToUserMessage(err, { kind: 'ai' })}`,
-          edits: [],
-        });
-        set({ reflections: [...results] });
-      }
+      if (!(await reflectOnCamp(pover, run, results, set))) return;
     }
 
     // Cross-camp consensus clustering of new-node proposals was RETIRED here (t/1773,
@@ -1071,22 +1224,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     // (CONVERGES_WITH between persisted camp nodes) — DebateTool owns; not a t/1773 concern.
 
     // Add a transcript entry for the reflection
-    const summaryLines = results.map(r => {
-      const proposalCount = r.new_item_proposals?.length ?? 0;
-      const proposalNote = proposalCount > 0
-        ? `, ${proposalCount} new item${proposalCount !== 1 ? 's' : ''} proposed`
-        : '';
-      return `**${r.label}:** ${r.reflection_summary} (${r.edits.length} edit${r.edits.length !== 1 ? 's' : ''} proposed${proposalNote})`;
-    });
-    const reflEntry: TranscriptEntry = {
-      id: generateId(),
-      speaker: 'system',
-      type: 'reflection',
-      content: `## Reflections\n\n${summaryLines.join('\n\n')}`,
-      timestamp: nowISO(),
-      taxonomy_refs: [],
-      metadata: { reflection_results: results },
-    };
+    const reflEntry = buildReflectionTranscriptEntry(results);
     set({
       debateGenerating: null,
       activeDebate: {
@@ -1100,37 +1238,26 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
 
   applyReflectionEdit: async (pover: string, editIndex: number, overrides?: { label?: string; description?: string }, options?: { regeneratePhrases?: boolean; allowUnsupportedEvidence?: boolean; allowCrossTag?: boolean }) => {
     const startTime = performance.now();
-    const { reflections } = get();
-    const reflection = reflections.find(r => r.pover === pover);
+    const reflection = get().reflections.find(r => r.pover === pover);
     const edit = reflection?.edits[editIndex];
-    getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-edit', level: 'info', message: 'applyReflectionEdit.called', data: { pover, editIndex, edit_type: edit?.edit_type, node_id: edit?.node_id, hasOverrides: !!overrides } });
-    if (!reflection || !edit) { getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-edit', level: 'warn', message: 'applyReflectionEdit.result', data: { ok: false, error: 'Edit not found', pover, editIndex } }); return { ok: false, error: 'Edit not found' }; }
+    recordApplyEditCalled(pover, editIndex, edit, !!overrides);
+    if (!reflection || !edit) return recordEditNotFound(pover, editIndex);
 
     const gates = runApplyGates(pover, editIndex, edit, overrides, options);
     if (gates.refusal) return { ok: false, error: gates.refusal, refusedBy: gates.refusedBy };
     const { finalLabel, finalDescription } = gates;
     const taxStore = useTaxonomyStore.getState();
-    const povKey = pover as 'accelerationist' | 'safetyist' | 'skeptic';
+    const povKey = pover as Pov;
 
-    let createdNodeId: string | null = null;
-    if (edit.edit_type === 'add') {
-      const addResult = await createReflectionAddNode({ povKey, edit, finalLabel, finalDescription, startTime, pover, editIndex }, taxStore, get);
-      if (!addResult.ok) return { ok: false, error: addResult.error };
-      createdNodeId = addResult.nodeId;
-    } else if (edit.node_id) {
-      createdNodeId = applyReflectionEditToExistingNode(povKey, edit, finalLabel, finalDescription, taxStore, get);
-    }
+    const change = await applyEditToNode(povKey, edit, { finalLabel, finalDescription, startTime, pover, editIndex }, taxStore, get);
+    if (!change.ok) return { ok: false, error: change.error };
 
     await taxStore.save();
 
     // Only mark as approved if save succeeded — include specific validation errors
     const { saveError, validationErrors } = useTaxonomyStore.getState();
     const duration = Math.round(performance.now() - startTime);
-    if (saveError) {
-      const detailedError = formatSaveError(saveError, validationErrors);
-      getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-edit', level: 'error', message: 'applyReflectionEdit.result', data: { ok: false, error: saveError, validationErrors, pover, editIndex, duration_ms: duration } });
-      return { ok: false, error: detailedError };
-    }
+    if (saveError) return recordEditSaveFailure(saveError, validationErrors, pover, editIndex, duration);
 
     // t/1567: force-reload taxonomy from disk so the accepting window's store
     // is fully consistent (embeddings, situations, etc.) for subsequent debates.
@@ -1139,11 +1266,9 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
     // Enrich with AI-generated graph attributes + synthetic embeddings.
     // Runs for new nodes AND edited nodes (skip deprecations — those are being retired).
     // Uses a dirty flag (_phrase_regen_pending) so incomplete enrichments are detectable across sessions.
-    const enrichNodeId = await enrichAppliedEditNode(povKey, edit, createdNodeId, finalLabel, finalDescription, !!options?.regeneratePhrases, set, get);
+    const enrichNodeId = await enrichAppliedEditNode(povKey, edit, change.createdNodeId, finalLabel, finalDescription, !!options?.regeneratePhrases, set, get);
 
-    getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-edit', level: 'info', message: 'applyReflectionEdit.result', data: { ok: true, pover, editIndex, edit_type: edit.edit_type, node_id: edit.node_id, enrichNodeId, duration_ms: duration } });
-    trackDebateExtraction(get().activeDebateId ?? undefined, edit.edit_type, edit.node_id ?? '');
-    await recordEditApplied(pover, editIndex, edit, gates.crossTagOverridden, set, get);
+    await finishAppliedEdit(pover, editIndex, edit, { enrichNodeId, duration, crossTagOverridden: gates.crossTagOverridden }, set, get);
     return { ok: true, enrichNodeId: enrichNodeId ?? undefined, ...(gates.tagNote ? { note: gates.tagNote } : {}) };
   },
 
@@ -1194,90 +1319,37 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
   // its proposed edges atomically — per-camp, independent, no consensus integration.
   applyReflectionProposal: async (pover: string, proposalIndex: number, options?: { povTags?: string[] }) => {
     const startTime = performance.now();
-    const { reflections } = get();
-    const reflection = reflections.find(r => r.pover === pover);
+    const reflection = get().reflections.find(r => r.pover === pover);
     const proposal = reflection?.new_item_proposals?.[proposalIndex];
-    getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-proposal', level: 'info', message: 'applyReflectionProposal.start', data: { pover, proposalIndex, category: proposal?.category, edgeCount: proposal?.proposed_edges.length, edgesFileLoaded: !!useTaxonomyStore.getState().edgesFile } });
-    if (!reflection || !proposal) { getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-proposal', level: 'warn', message: 'applyReflectionProposal.result', data: { ok: false, error: 'Proposal not found', pover, proposalIndex } }); return { ok: false, error: 'Proposal not found' }; }
+    recordApplyProposalStart(pover, proposalIndex, proposal);
+    if (!reflection || !proposal) return recordProposalFailure('warn', 'Proposal not found', 'Proposal not found', pover, proposalIndex);
 
     const taxStore = useTaxonomyStore.getState();
     const povKey: Pov = proposal.pov;
 
-    // Re-validate edge targets against LIVE node ids at apply time (t/1773 AC2, anti-orphan).
-    // The generator validated against a snapshot; a target could have been deleted/renamed
-    // since. Keep only edges whose target still resolves to a persisted node (pov/situation).
-    const knownNodeIds = collectKnownNodeIds(true);
-    // t/4355: a target superseded since generation is re-pointed at its survivor (new edges never cite history).
-    const liveEdges = proposal.proposed_edges.filter(e => knownNodeIds.has(e.target_node_id))
-      .map(e => ({ ...e, target_node_id: resolveNodeId(useTaxonomyStore.getState(), e.target_node_id) }));
-    if (liveEdges.length < 1) {
-      getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-proposal', level: 'warn', message: 'applyReflectionProposal.result', data: { ok: false, error: 'no live edge targets', pover, proposalIndex } });
-      return { ok: false, error: 'All proposed edge targets no longer exist — cannot create an unconnected node.' };
-    }
+    const liveEdges = liveProposalEdges(proposal);
+    if (liveEdges.length < 1) return recordProposalFailure('warn', 'no live edge targets', 'All proposed edge targets no longer exist — cannot create an unconnected node.', pover, proposalIndex);
 
-    // t/2055: the edges file MUST be loaded before we create the node. loadEdges() is
-    // lazy — triggered on turn generation (debatePhaseSlice) or the Related Edges panel —
-    // so a RESUMED debate opened straight to reflections (no new turns) never triggered it:
-    // edgesFile stayed null and the proposal's edges were silently dropped AFTER the node
-    // was already created. Load it here and bail BEFORE createProposalNode, so a load
-    // failure never leaves a node persisted without its edges (AC3).
-    let currentEdgesFile = useTaxonomyStore.getState().edgesFile;
-    if (!currentEdgesFile) {
-      await useTaxonomyStore.getState().loadEdges();
-      currentEdgesFile = useTaxonomyStore.getState().edgesFile;
-    }
-    if (!currentEdgesFile) {
-      getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-proposal', level: 'error', message: 'applyReflectionProposal.result', data: { ok: false, error: 'edges file not loaded', pover, proposalIndex } });
-      return { ok: false, error: 'Edges file not loaded — cannot persist proposed edges.' };
-    }
+    // t/2055: the edges file MUST be loaded before we create the node, so a load failure never leaves a node
+    // persisted without its edges (AC3).
+    const currentEdgesFile = await ensureEdgesFileLoaded();
+    if (!currentEdgesFile) return recordProposalFailure('error', 'edges file not loaded', 'Edges file not loaded — cannot persist proposed edges.', pover, proposalIndex);
 
     const createResult = await createProposalNode(povKey, proposal, taxStore, get, pover, proposalIndex, options?.povTags);
     if (!createResult.ok) return { ok: false, error: createResult.error };
     const newId = createResult.nodeId;
 
-    // Build the proposed edges, substituting the freshly-minted node id for the new-node
-    // endpoint (new_node_role). Persist them together with the node in ONE save() call — both
-    // the pov file (marked dirty by createPovNode/updatePovNode) and the edges file are
-    // written in the same save, so there is never an orphaned node on disk (t/1725 AC2).
-    // `currentEdgesFile` was loaded + null-checked above, before node creation (t/2055).
-    const newEdges: Edge[] = liveEdges.map(pe => {
-      const confidence = typeof pe.confidence === 'number' ? pe.confidence : 0.7;
-      return {
-        source: pe.new_node_role === 'source' ? newId : pe.target_node_id,
-        target: pe.new_node_role === 'target' ? newId : pe.target_node_id,
-        type: pe.edge_type,
-        bidirectional: false,
-        confidence,
-        weight: confidence,
-        rationale: pe.rationale,
-        // Write-together invariant (t/2975, marker spec): this is the debate-reflection edge
-        // writer, so stamp `rationale_source = 'reflection'` in the SAME write that sets a
-        // non-empty `rationale`. An absent/empty rationale leaves the field absent — never
-        // coerced to null/empty (absent≠null contract, t/2943).
-        ...(pe.rationale ? { rationale_source: 'reflection' as const } : {}),
-        status: 'proposed',
-        discovered_at: nowISO(),
-        model: 'debate-reflection',
-      };
-    });
-    const updatedEdgesFile = {
-      ...currentEdgesFile,
-      last_modified: nowISO(),
-      edges: [...currentEdgesFile.edges, ...newEdges],
-    };
-    const dirty = new Set(useTaxonomyStore.getState().dirty);
-    dirty.add('edges');
-    useTaxonomyStore.setState({ edgesFile: updatedEdgesFile, dirty });
+    // Persist the proposed edges together with the node in ONE save() call — both the pov file (marked dirty by
+    // createPovNode/updatePovNode) and the edges file are written in the same save, so there is never an orphaned
+    // node on disk (t/1725 AC2). `currentEdgesFile` was loaded + null-checked above, before node creation (t/2055).
+    const newEdges = buildProposalEdges(liveEdges, newId);
+    stageProposalEdges(currentEdgesFile, newEdges);
 
     // Atomic persist — node + edges in one save().
     await taxStore.save();
     const { saveError, validationErrors } = useTaxonomyStore.getState();
     const duration = Math.round(performance.now() - startTime);
-    if (saveError) {
-      const detailedError = formatSaveError(saveError, validationErrors);
-      getGlobalRecorder()?.record({ type: 'state.error', component: 'reflection-proposal', level: 'error', message: 'applyReflectionProposal.result', data: { ok: false, error: saveError, validationErrors, pover, proposalIndex, duration_ms: duration } });
-      return { ok: false, error: detailedError };
-    }
+    if (saveError) return recordProposalSaveFailure(saveError, validationErrors, pover, proposalIndex, duration);
 
     // t/1567: force-reload so the accepting window is fully consistent for subsequent debates.
     await useTaxonomyStore.getState().loadAll(true, { quiet: true });
@@ -1293,10 +1365,7 @@ export const createDebateReflectionSlice: StateCreator<DebateStore, [], [], Deba
       regeneratePhrases: true,
     }, set, get);
 
-    getGlobalRecorder()?.record({ type: 'state.change', component: 'reflection-proposal', level: 'info', message: 'applyReflectionProposal.result', data: { ok: true, pover, proposalIndex, createdNodeId: newId, edges: newEdges.length, duration_ms: duration } });
-    trackDebateExtraction(get().activeDebateId ?? undefined, 'propose_new', newId);
-    set({ newItemProposalStatus: { ...get().newItemProposalStatus, [proposalStatusKey(pover, proposalIndex)]: 'approved' } });
-    await persistReflectionDecision(pover, { kind: 'proposal', index: proposalIndex }, appliedDecision(undefined), set, get);
+    await finishAppliedProposal(pover, proposalIndex, newId, { edges: newEdges.length, duration }, set, get);
     return { ok: true, createdNodeId: newId };
   },
 
