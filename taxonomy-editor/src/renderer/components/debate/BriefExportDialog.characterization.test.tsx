@@ -599,4 +599,65 @@ describe('BriefExportDialog characterization (t/1873)', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('weird');
     });
   });
+
+  // #6755 mutation-gate pins (t/1873): the exact flight-recorder records and the state reset on resubmit.
+  describe('records and resubmit state (#6755 pins)', () => {
+    const recordedMessages = () => h.record.mock.calls.map(c => c[0]);
+
+    it('the overlay element carries the bx-overlay class and is the dialog', async () => {
+      await mount();
+      expect(screen.getByRole('dialog')).toHaveClass('bx-overlay');
+    });
+
+    it('the list-read failure after a done job records component brief-export-ui, level error, the thrown name and String(err)', async () => {
+      api.getBriefExportJob.mockResolvedValue({ ...JOB, status: 'done', exportId: 'exp-1' });
+      const err = new RangeError('list down');
+      api.listBriefExports.mockRejectedValue(err);
+      await mount(); await exportAndPoll();
+      expect(recordedMessages()).toEqual([{
+        type: 'system.error', component: 'brief-export-ui', level: 'error', message: 'Failed to load export record',
+        error: { name: 'RangeError', message: String(err) },
+      }]);
+    });
+
+    it('a nameless rejection falls back to the Error name in the PDF-save record', async () => {
+      api.getBriefExportJob.mockResolvedValue({ ...JOB, status: 'done', exportId: 'exp-1' });
+      api.listBriefExports.mockResolvedValue([rec({ artifacts: ['brief.html'] })]);
+      await mount(); await exportAndPoll();
+      api.downloadBriefArtifact.mockRejectedValue({ message: 'plain object' });
+      fireEvent.click(screen.getByRole('button', { name: 'Save as PDF…' }));
+      await flush();
+      expect(recordedMessages()).toEqual([{
+        type: 'system.error', component: 'brief-export-ui', level: 'error', message: 'PDF save failed',
+        error: { name: 'Error', message: String({ message: 'plain object' }) },
+      }]);
+    });
+
+    it('the artifact-download record names component brief-export-ui and the thrown error', async () => {
+      api.getBriefExportJob.mockResolvedValue({ ...JOB, status: 'done', exportId: 'exp-1' });
+      api.listBriefExports.mockResolvedValue([rec()]);
+      await mount(); await exportAndPoll();
+      const err = new TypeError('gone');
+      api.downloadBriefArtifact.mockRejectedValue(err);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Download' })[0]);
+      await flush();
+      expect(recordedMessages()).toEqual([{
+        type: 'system.error', component: 'brief-export-ui', level: 'error', message: 'Artifact download failed',
+        error: { name: 'TypeError', message: String(err) },
+      }]);
+    });
+
+    it('resubmitting clears the previous failed record: a later list failure shows done with NO stale artifacts', async () => {
+      api.getBriefExportJob.mockResolvedValue({ ...JOB, status: 'done', exportId: 'exp-1' });
+      api.listBriefExports.mockResolvedValueOnce([rec({ status: 'failed', reason: 'gate x', artifacts: ['brief.pptx'] })]);
+      await mount(); await exportAndPoll();
+      expect(screen.getByText('Export failed', { selector: '.bx-failed-head' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      api.listBriefExports.mockRejectedValue(new Error('list down'));
+      await exportAndPoll();
+      expect(screen.getByText('✓ Export complete')).toBeInTheDocument();
+      expect(document.querySelector('.bx-artifacts')).toBeNull();
+      expect(screen.queryByText('Slides (PPTX)')).not.toBeInTheDocument();
+    });
+  });
 });
