@@ -1,0 +1,6 @@
+=== DEBATE SCOPE ===
+This debate is about: Whether the federal government should license the training and deployment of frontier AI models
+Draw evidence from: administrative law, computer science, economics
+Off-scope (do not build arguments around): machine consciousness, civilizational collapse
+Example ceiling: Economy-wide disruption of one industry sector, not civilizational scale
+Explicitly excluded: autonomous weapons, machine uprising

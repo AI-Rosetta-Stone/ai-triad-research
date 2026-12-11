@@ -1,0 +1,26 @@
+[
+  {
+    "All": [
+      "acc-beliefs-001",
+      "acc-desires-001",
+      "acc-intentions-001",
+      "saf-beliefs-001",
+      "saf-desires-001",
+      "saf-intentions-001",
+      "skp-beliefs-001",
+      "skp-desires-001",
+      "skp-intentions-001"
+    ],
+    "Live": [
+      "acc-beliefs-001",
+      "acc-desires-001",
+      "acc-intentions-001",
+      "saf-beliefs-001",
+      "saf-desires-001",
+      "saf-intentions-001",
+      "skp-beliefs-001",
+      "skp-desires-001",
+      "skp-intentions-001"
+    ]
+  }
+]

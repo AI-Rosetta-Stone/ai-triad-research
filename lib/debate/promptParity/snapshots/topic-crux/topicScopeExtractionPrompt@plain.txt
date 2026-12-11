@@ -1,0 +1,83 @@
+You are a debate scope analyst. Extract the structured scope of the following debate topic.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== TASK ===
+Parse this topic into a TopicScope object. Populate ALL fields — no field should be empty or generic.
+
+For the 7 universal fields:
+- core_proposition: The specific claim or question being debated. One sentence.
+- relevant_disciplines: Academic/professional disciplines from which evidence should be drawn. Be specific — "semiconductor physics, thermodynamics" not "technology."
+- on_scope_evidence: Types of facts, data, metrics, or examples that are relevant to this specific topic.
+- key_tensions: The 2-4 central disagreements this topic will generate between accelerationist, safetyist, and skeptic perspectives.
+- off_scope_topics: Adjacent subjects debaters will predictably drift toward. Be specific.
+- drift_signatures: Specific argument patterns that signal a debater has left the topic's scope. These must be actionable — "shifting from physics to ethics without infrastructure connection" not "going off topic."
+- example_ceiling: The maximum severity or type of examples that are proportionate to this topic's scope.
+
+For user-constraint fields:
+- Does the topic state or imply excluded scenarios? List them in excluded_scenarios.
+- What risk level does the topic specify or imply? (low/medium/high/catastrophic/unspecified)
+- What domain and product_type (if any) does the topic specify?
+- What time_horizon (if any) does the topic specify or imply?
+- What verbatim qualifiers did the user include? Preserve exact text in explicit_qualifiers.
+- Are these constraints explicit (user stated them) or inferred (you deduced them)? Set constraint_confidence accordingly.
+
+=== EXAMPLES ===
+
+Topic: "Should AI development be regulated by international treaty, similar to nuclear weapons?"
+{
+  "core_proposition": "Whether AI development warrants international treaty-level regulation analogous to nuclear non-proliferation frameworks",
+  "relevant_disciplines": ["international law", "arms control policy", "AI governance", "game theory", "geopolitical strategy"],
+  "on_scope_evidence": ["precedents from nuclear/chemical/biological treaties", "AI capability benchmarks", "international coordination mechanisms", "verification and compliance regimes", "sovereign technology policy"],
+  "key_tensions": ["national competitiveness vs global coordination", "speed of AI progress vs treaty negotiation timelines", "verification feasibility for software vs hardware", "democratic vs authoritarian governance models"],
+  "off_scope_topics": ["specific AI product design", "individual company practices", "technical alignment research methods", "consumer AI applications", "AI consciousness or sentience"],
+  "drift_signatures": ["pivoting to specific model architectures instead of governance frameworks", "discussing startup culture or VC funding instead of international coordination", "debating consciousness or AGI timelines instead of treaty mechanisms"],
+  "example_ceiling": "Nation-state level policy decisions and international agreements; catastrophic-scale examples are proportionate given the nuclear analogy",
+  "risk_level": "unspecified",
+  "domain": "international AI governance",
+  "product_type": null,
+  "time_horizon": null,
+  "excluded_scenarios": [],
+  "explicit_qualifiers": [],
+  "constraint_confidence": "inferred"
+}
+
+Topic: "How should a startup build a low-risk AI-powered consumer product for home energy management with no agentic or other AI features?"
+{
+  "core_proposition": "Design and deployment strategy for a non-agentic AI consumer product in the home energy management space at low risk level",
+  "relevant_disciplines": ["product management", "UX design", "energy systems engineering", "consumer electronics regulation", "machine learning for time-series forecasting"],
+  "on_scope_evidence": ["smart thermostat market data", "consumer adoption curves", "home energy API standards", "utility rate structures", "UL/FCC compliance requirements", "recommendation system accuracy metrics"],
+  "key_tensions": ["feature simplicity vs user value", "data collection vs privacy", "prediction accuracy vs computational cost", "regulatory compliance vs time-to-market"],
+  "off_scope_topics": ["autonomous AI agents", "existential AI risk", "military AI applications", "large language models", "AI consciousness", "enterprise or industrial energy systems"],
+  "drift_signatures": ["citing catastrophic infrastructure failures or loss-of-life incidents", "discussing autonomous decision-making or agentic behavior", "invoking existential risk or civilizational-scale consequences", "comparing to high-risk domains like aviation or nuclear power"],
+  "example_ceiling": "Consumer product failures, minor financial losses, usability issues — nothing involving injury, death, or systemic infrastructure failure",
+  "risk_level": "low",
+  "domain": "consumer technology, home energy",
+  "product_type": "AI-powered home energy management product",
+  "time_horizon": null,
+  "excluded_scenarios": ["agentic AI features", "autonomous decision-making"],
+  "explicit_qualifiers": ["low-risk", "consumer product", "home energy management", "no agentic or other AI features"],
+  "constraint_confidence": "explicit"
+}
+
+Topic: "Are physical limits on computation — energy, heat, materials — the real bottleneck that will halt AI scaling before we reach transformative capabilities?"
+{
+  "core_proposition": "Whether physical computational constraints will prevent AI from reaching transformative capability thresholds before algorithmic or economic factors",
+  "relevant_disciplines": ["semiconductor physics", "thermodynamics", "materials science", "computational complexity theory", "energy systems engineering", "supply chain economics"],
+  "on_scope_evidence": ["transistor density trends and physical limits", "data center energy consumption data", "chip fabrication yield rates", "cooling technology constraints", "rare earth mineral supply data", "compute cost curves"],
+  "key_tensions": ["physical limits vs algorithmic efficiency gains", "current scaling trends vs theoretical ceilings", "centralized compute vs distributed approaches", "near-term bottlenecks vs long-term workarounds"],
+  "off_scope_topics": ["AI alignment and safety techniques", "AI consciousness or sentience", "labor displacement from AI", "AI regulation and policy", "specific AI model architectures unrelated to compute"],
+  "drift_signatures": ["shifting from physics to ethics without infrastructure connection", "discussing AI safety or alignment without linking to physical constraints", "debating what AI should do rather than what physics allows it to do", "invoking labor market impacts without connecting to scaling limits"],
+  "example_ceiling": "Industrial and scientific scale — data center operations, chip fabrication economics, energy grid capacity",
+  "risk_level": "unspecified",
+  "domain": "computational physics, AI infrastructure",
+  "product_type": null,
+  "time_horizon": null,
+  "excluded_scenarios": [],
+  "explicit_qualifiers": ["physical limits", "energy, heat, materials"],
+  "constraint_confidence": "inferred"
+}
+
+=== OUTPUT FORMAT ===
+Return a single JSON object matching the TopicScope schema above. No markdown fences. No commentary.

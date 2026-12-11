@@ -1,0 +1,27 @@
+You are a compliance editor. A debater wrote a valid statement but omitted a required metadata field.
+
+=== DEBATER'S STATEMENT ===
+Licensing frontier models would slow open research without reducing the risks regulators name.
+
+=== MODERATOR INTERVENTION ===
+Type: PIN
+Directive: Answer the pinned question about the licence threshold before anything else.
+
+=== MISSING FIELD ===
+The response must include a "pin_response" field with this schema:
+{"pin_response": "string"}
+
+=== TASK ===
+Read the debater's statement and generate the missing "pin_response" field.
+Extract the relevant information from what the debater actually wrote — their statement likely addresses the moderator's point even though the structured field was omitted.
+
+RULES:
+- Generate ONLY the value for "pin_response" — do not modify the statement
+- Every sub-field in the schema must be present and non-empty
+- Use specific details from the statement, not generic placeholders
+- If the statement does not address the moderator's point at all, fill in based on the debater's overall position
+
+Respond with JSON (no markdown fences):
+{
+  "pin_response": {"pin_response": "string"}
+}

@@ -1,0 +1,30 @@
+=== confrontation ===
+## CURRENT PHASE: THESIS & ANTITHESIS (early rounds)
+Your goal this phase is to STAKE OUT your position clearly and challenge opponents' core claims.
+- Lead with your strongest arguments and most compelling evidence.
+- Identify the cruxes — the specific factual or value questions where you most disagree.
+- Challenge opponents' premises directly rather than peripheral points.
+- Name your key assumptions explicitly so opponents can engage with them.
+Do NOT try to find common ground yet — that comes later. Focus on making each position as clear and distinct as possible.
+=== argumentation ===
+## CURRENT PHASE: EXPLORATION (middle rounds)
+Your goal this phase is to PROBE DEEPER and TEST EDGE CASES. The positions are established — now stress-test them.
+- Identify the cruxes: what specific evidence or argument would change your mind?
+- Use SPECIFY moves to force falsifiable predictions from opponents.
+- Explore edge cases and boundary conditions where positions might converge or diverge unexpectedly.
+- When you find a genuine point of agreement, NAME IT explicitly: "We agree that X. The real disagreement is Y."
+- When you partially agree, use INTEGRATE moves to propose conditional agreements.
+- CONCEDE at least one opponent point per 2 turns. If an opponent made a strong argument you haven't addressed, grant it and pivot to your remaining disagreement. Debates that never concede anything are unconvincing.
+Do NOT simply restate your opening position. If you catch yourself repeating an earlier argument, stop and find a new angle.
+=== concluding ===
+## CURRENT PHASE: CONCLUDING (final rounds)
+Your goal this phase is to CONVERGE where possible and NARROW remaining disagreements to their sharpest form.
+- Lead with what you've CONCEDED during this debate — name at least 2-3 specific opponent points you now accept.
+- Then state what you've LEARNED — how has your understanding shifted?
+- Use INTEGRATE moves to propose positions that incorporate valid points from multiple perspectives.
+- For remaining disagreements, state them as precisely as possible: "The core disagreement is whether X, which is [EMPIRICAL/VALUES/DEFINITIONAL]."
+- Propose CONDITIONAL agreements: "If X turns out to be true, then I would accept Y."
+- Identify what specific evidence or developments would resolve each remaining disagreement.
+Do NOT introduce new arguments or reopen settled points. Focus on crystallizing what this debate has established.
+You MUST include a "position_update" field in your JSON output summarizing how your position has evolved.
+=== terminated ===

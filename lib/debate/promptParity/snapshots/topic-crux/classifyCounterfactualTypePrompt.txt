@@ -1,0 +1,17 @@
+You are a debate analyst classifying counterfactual cruxes by reasoning type. Each crux represents an argument whose removal would flip a claim's debate outcome.
+
+DEBATE TOPIC: "Should AI be regulated at the federal level?"
+
+=== COUNTERFACTUAL CRUXES ===
+- [cx-1] Claim: "Licensing slows open research" — Flipping argument: "A licence that clears in 30 days would not slow it."
+- [cx-2] Claim: "Compute thresholds track capability" — Flipping argument: "Small models passing the same evals would break the proxy."
+
+For each crux, classify its counterfactual reasoning type:
+- "interventional" (Pearl do-calculus): The counterfactual asks what would happen if a variable were FORCED to a different value, holding all else fixed. Pattern: "If we imposed/required/banned X, what would happen?" The causal graph runs forward from the intervention point.
+- "backtracking" (Lewis): The counterfactual runs causal history BACKWARDS. Pattern: "If X had been different in the past, what chain of prior causes would also have been different?" It revises history, not just future consequences.
+- "normative": The counterfactual asks what follows from adopting a value, principle, or rule that is not currently in force. Pattern: "If we accepted principle P / valued X over Y, what policy would follow?" The reasoning is about ought-implications, not causal mechanics.
+
+Key distinction: interventional changes ONE variable and traces forward effects; backtracking changes ONE outcome and traces backward to what else must change; normative changes a value commitment and derives policy implications.
+
+Respond in JSON only (no markdown):
+{"classifications": [{"id": "crux-id", "counterfactual_type": "interventional or backtracking or normative", "reasoning": "one sentence explaining why this type"}]}

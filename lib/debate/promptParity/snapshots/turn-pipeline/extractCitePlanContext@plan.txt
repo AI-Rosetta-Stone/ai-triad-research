@@ -1,0 +1,2 @@
+Planned moves: ATTACK → acc-beliefs-001, CONCEDE
+Target nodes: acc-beliefs-001, saf-desires-001
