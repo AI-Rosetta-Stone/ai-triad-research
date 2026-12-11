@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { carryChangesIntoContent, scanDebate, scanFolder, summaryOf } from './synthesisReaderTextCli.js';
+import { carryChangesIntoContent, scanDebate, scanFolder, summaryOf, serialiseLike } from './synthesisReaderTextCli.js';
 
 const LEAK = 'Should the trigger be compute or capability? C9 attacks C3. The disagreement list was empty, so this entry comes from the argument map.';
 const synthesis = () => ({
@@ -92,5 +92,31 @@ describe('scanFolder', () => {
     expect(fs.readdirSync(out)).toEqual(['debate-a.json']);
     expect(fs.readFileSync(path.join(dir, 'debate-a.json'), 'utf8')).toBe(original);
     expect(fs.readFileSync(path.join(out, 'debate-a.json'), 'utf8')).not.toMatch(/disagreement list/);
+  });
+});
+
+describe('scanFolder --out writes each copy the way the file was (t/1895: CRLF and the final newline are kept)', () => {
+  let dir: string; let out: string;
+  beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rtc-eol-')); out = fs.mkdtempSync(path.join(os.tmpdir(), 'rtc-eol-out-')); });
+  afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); fs.rmSync(out, { recursive: true, force: true }); });
+  const body = (id: string) => JSON.stringify(debate(id), null, 2);
+  const run = (name: string, text: string) => { fs.writeFileSync(path.join(dir, name), text); scanFolder(dir, out); return fs.readFileSync(path.join(out, name), 'utf8'); };
+
+  it('an LF file without a final newline stays that way', () => {
+    const r = run('debate-lf.json', body('lf'));
+    expect(r.includes('\r')).toBe(false);
+    expect(r.endsWith('\n')).toBe(false);
+  });
+  it('a CRLF file stays CRLF everywhere, with no bare LF', () => {
+    const r = run('debate-crlf.json', body('crlf').replace(/\n/g, '\r\n'));
+    expect(r.includes('\r\n')).toBe(true);
+    expect(r.replace(/\r\n/g, '').includes('\n')).toBe(false);
+  });
+  it('a final newline is kept (LF and CRLF)', () => {
+    expect(run('debate-a.json', body('a') + '\n').endsWith('}\n')).toBe(true);
+    expect(run('debate-b.json', body('b').replace(/\n/g, '\r\n') + '\r\n').endsWith('}\r\n')).toBe(true);
+  });
+  it('serialiseLike of an untouched parse equals the input byte for byte for all four layouts', () => {
+    for (const raw of [body('x'), body('x') + '\n', body('x').replace(/\n/g, '\r\n'), body('x').replace(/\n/g, '\r\n') + '\r\n']) expect(serialiseLike(raw, JSON.parse(raw))).toBe(raw);
   });
 });

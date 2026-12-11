@@ -94,18 +94,27 @@ export interface FolderReport {
   phase1RawUnparseable: DebateScan[];
 }
 
+/** The cleaned debate written the way the file was: the same line ending (CRLF files stay CRLF) and the same final newline, so only the cleaned text differs in a diff (t/1895, element 6 of the data-mutation playbook). */
+export function serialiseLike(raw: string, data: Rec): string {
+  const crlf = raw.includes('\r\n');
+  const body = JSON.stringify(data, null, 2);
+  const eol = crlf ? '\r\n' : '\n';
+  return (crlf ? body.replace(/\n/g, '\r\n') : body) + (raw.endsWith(eol) ? eol : '');
+}
+
 export function scanFolder(dir: string, outDir?: string): FolderReport {
   const report: FolderReport = { scanned: 0, withSynthesis: 0, unreadable: [], changed: [], degraded: [], emptyPhase1WithPreferences: [], phase1RawUnparseable: [] };
   for (const f of fs.readdirSync(dir).filter(n => /^debate-.*\.json$/.test(n) && !n.endsWith('-glossary.json'))) {
     report.scanned++;
     let d: Rec;
-    try { d = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')); } catch { report.unreadable.push(f); continue; }
+    let raw = '';
+    try { raw = fs.readFileSync(path.join(dir, f), 'utf8'); d = JSON.parse(raw); } catch { report.unreadable.push(f); continue; }
     if (!(d.transcript ?? []).some((e: Rec) => e?.metadata?.synthesis)) continue;
     report.withSynthesis++;
     const scan = scanDebate(d, outDir !== undefined);
     if (scan.fieldsChanged > 0) {
       report.changed.push(scan);
-      if (outDir) { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, f), JSON.stringify(d, null, 2)); }
+      if (outDir) { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, f), serialiseLike(raw, d)); }
     }
     if (scan.degradedPhases.length) report.degraded.push(scan);
     if (scan.emptyPhase1WithPreferences) report.emptyPhase1WithPreferences.push(scan);
