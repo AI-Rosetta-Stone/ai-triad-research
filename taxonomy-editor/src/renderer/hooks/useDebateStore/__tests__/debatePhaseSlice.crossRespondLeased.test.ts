@@ -13,10 +13,12 @@ import { claimDebateDriver, releaseDebateDriver } from '../shared/guards';
 import { makeCancellationError } from '../../../bridge/cancellation';
 
 let denyClaim = false;
+let releaseCount = 0;
 vi.mock('../shared/guards', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
-  return { ...actual, claimDebateDriver: () => (denyClaim ? false : (actual.claimDebateDriver as () => boolean)()) };
+  return { ...actual, claimDebateDriver: () => (denyClaim ? false : (actual.claimDebateDriver as () => boolean)()), releaseDebateDriver: () => { releaseCount++; (actual.releaseDebateDriver as () => void)(); } };
 });
+const TOTAL_ROUNDS = 9;
 const mockRecords: Array<Record<string, unknown>> = [];
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: (e: Record<string, unknown>) => { mockRecords.push(e); } }) }));
 
@@ -73,6 +75,7 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     mockRecords.length = 0;
     denyClaim = false;
     releaseDebateDriver();
+    releaseCount = 0;
     vi.mocked(runModeratorSelection).mockResolvedValue(makeModResult('accelerationist') as never);
     vi.mocked(executeTurnWithRetry).mockResolvedValue(makeTurnResult('accelerationist') as never);
   });
@@ -298,5 +301,86 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     expect(executeTurnWithRetry).not.toHaveBeenCalled();
     expect(messages().some(m => /turn complete|round 1 end/.test(m))).toBe(false);
     expect(claimDebateDriver()).toBe(true);
+  });
+
+  it('releases the driver exactly once on a finished round, an aborted turn, a cancelled turn and too few debaters', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(releaseCount).toBe(1);
+    releaseCount = 0; mockRecords.length = 0;
+    vi.mocked(executeTurnWithRetry).mockResolvedValue({ ...makeTurnResult('accelerationist'), aborted: true } as never);
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(releaseCount).toBe(1);
+    releaseCount = 0;
+    vi.mocked(executeTurnWithRetry).mockRejectedValue(makeCancellationError());
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(releaseCount).toBe(1);
+    releaseCount = 0;
+    seed({ active_povers: ['accelerationist'] });
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(releaseCount).toBe(1);
+  });
+
+  it('the round milestone, abort and exit records carry their type, component and level', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(recordWith(/entering post-processing/)).toMatchObject({ type: 'debate.round', component: 'debate-store', level: 'debug' });
+    expect(recordWith(/round 1 end/)).toMatchObject({ type: 'debate.round', component: 'debate-store', level: 'info' });
+    mockRecords.length = 0;
+    vi.mocked(executeTurnWithRetry).mockResolvedValue({ ...makeTurnResult('accelerationist'), aborted: true } as never);
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(recordWith(/aborted post-turn/)).toMatchObject({ component: 'debate-store' });
+    mockRecords.length = 0;
+    seed({ active_povers: ['accelerationist'] });
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(recordWith(/fewer than 2/)).toMatchObject({ type: 'debate.lifecycle', component: 'debate-store' });
+    mockRecords.length = 0;
+    useDebateStore.setState({ activeDebate: null } as never);
+    await useDebateStore.getState()._crossRespondLeased();
+    expect(mockRecords[0]).toMatchObject({ component: 'debate-store' });
+  });
+
+  it('the moderator callbacks: progress sets the activity text (null when none) and isAborted follows the debate guard', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const cb = vi.mocked(runModeratorSelection).mock.calls[0][1] as unknown as { progress: (a: string, b: string, m?: string) => void; isAborted: () => boolean };
+    cb.progress('p', 's', 'picking');
+    expect(useDebateStore.getState().debateActivity).toBe('picking');
+    cb.progress('p', 's');
+    expect(useDebateStore.getState().debateActivity).toBeNull();
+    expect(cb.isAborted()).toBe(false);
+    useDebateStore.setState({ activeDebateId: 'someone-else' } as never);
+    expect(cb.isAborted()).toBe(true);
+  });
+
+  it('the retry callbacks: isAborted follows the debate guard', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const cb = vi.mocked(executeTurnWithRetry).mock.calls[0][1] as unknown as { isAborted: () => boolean };
+    expect(cb.isAborted()).toBe(false);
+    useDebateStore.setState({ activeDebateId: 'someone-else' } as never);
+    expect(cb.isAborted()).toBe(true);
+  });
+
+  it('the argument network passes through, or undefined when the session has none', async () => {
+    const net = { nodes: [], edges: [] };
+    seed({ argument_network: net });
+    await useDebateStore.getState()._crossRespondLeased();
+    expect((vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as { argumentNetwork?: unknown }).argumentNetwork).toBe(net);
+    releaseDebateDriver();
+    vi.mocked(runModeratorSelection).mockClear();
+    seed({ argument_network: null });
+    await useDebateStore.getState()._crossRespondLeased();
+    expect((vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as { argumentNetwork?: unknown }).argumentNetwork).toBeUndefined();
+  });
+
+  it('the moderator total rounds are three times the phase total', async () => {
+    seed();
+    await useDebateStore.getState()._crossRespondLeased();
+    const total = (vi.mocked(runModeratorSelection).mock.calls[0][0] as unknown as { totalRounds: number }).totalRounds;
+    expect(total).toBe(TOTAL_ROUNDS);
   });
 });
