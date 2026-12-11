@@ -59,6 +59,12 @@ export function onNavAnchor(handler: ((anchor: string | null) => void) | null): 
 
 const toolOf = (placeKey: string) => placeKey.split(':')[0];
 
+/** t/2046: a user push drops the pending expectation, except the push of the library a tool switcher's restore shows before the item it expected has loaded (the item's arrival then replaces that entry). */
+function dropExpectationUnlessInterim(placeKey: string): void {
+  const interim = expectedSameToolOnly && expectedPlaceKey !== null && toolOf(placeKey) === toolOf(expectedPlaceKey);
+  if (!interim) expectedPlaceKey = null;
+}
+
 /** Set by installNavSubscriber; lets resyncToState() reach the installed subscriber. */
 let resyncHook: (() => void) | null = null;
 
@@ -217,8 +223,7 @@ export function installNavSubscriber(
       } else {
         // t/2046: a tool switcher's restore shows the tool's library first (the interim place) and the item lands later. The interim is
         // a push (the user left the previous tool), but the expectation survives it, so the item's arrival replaces the interim entry.
-        const interimOfExpected = expectedSameToolOnly && expectedPlaceKey !== null && toolOf(newPlace.placeKey) === toolOf(expectedPlaceKey);
-        if (!interimOfExpected) expectedPlaceKey = null;
+        dropExpectationUnlessInterim(newPlace.placeKey);
         write('push', entry, 'user');
       }
       deepLink = null; // whichever write this was, the opening URL has had its turn
