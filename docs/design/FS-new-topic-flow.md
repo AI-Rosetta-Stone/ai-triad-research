@@ -1,6 +1,6 @@
 # Functional spec: the New Topic flow, Topic Home and the pack switcher
 
-**Status:** Draft 6 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
+**Status:** Draft 6 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn; stage 7 is marked under review, D-156). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
 
 This document says what the getting-started experience does. It does not say how it looks:
 the screens are Design's, and the direction is the PI's. It expands the section "Getting-started
@@ -231,6 +231,14 @@ and category and sort them by how many documents back them.
 | **Written** | A camp-check report in the pack. A change to the camps raises `campsVersion`. |
 | **Approved** | Each suggestion |
 | **Reuses** | The method from the research track (t/1976, t/1980). It needs extracted claims, which cost $0.31 per document on the AI topic (t/1050#153). |
+
+**Under review (D-156).** The method's first test did not pass. Run blind on the AI corpus,
+where the camps are known, three methods stayed well under the bar set before the runs, and the
+one signal they found looks like subject matter, not camp (t/1980). The test has limits: the
+labels it was scored against come from the platform's own pipeline and were not checked by a
+person, and it covers one topic. Whether this stage stays as designed, or becomes a review the
+person does without an automatic analysis, is with the PI. The text of this stage is unchanged
+until that answer, and nothing of it is built.
 
 Until the method has passed its test, the stage is shown as not yet available, with the number
 of documents ingested so far. Adding a camp is an addition. Splitting or merging camps moves
@@ -615,6 +623,7 @@ The direction of the flow is the PI's (product and UX).
 | D-147 (t/2033) | What the mark means | **Decided 2026-12-11: two levels.** A node with no source gets the mark; a node that cites a document with no passage linked is "cited, not yet evidenced". |
 | D-148 (t/2001) | The mark on the hosted AI site | **Decided 2026-12-11: yes, when the feature is built**, for nodes with no source, with a page that explains the mark. |
 | D-149 (t/1990) | Design's mockups: the look of the flow, Topic Home, the switcher and the mark | **Decided 2026-12-11: accepted as drawn** (`docs/ux/new-topic-flow.md` draft 3, mocks 01 to 14). With it: harvested items start unticked, the words on screen are those of the mockups, and hosted readers see the no-source mark only. |
+| D-156 (t/1950) | Whether the plan drops automatic camp discovery from documents (stage 7), after the blind test on the AI corpus came back negative (t/1980) | Open. Stages 1 to 6 do not depend on it. |
 
 ## Not in this spec
 
