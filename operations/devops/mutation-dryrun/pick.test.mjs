@@ -13,3 +13,4 @@ assert.throws(() => pick(bad, 'x', log2), RangeError);
 assert.deepEqual(log2, ['failed to process']);
 assert.deepEqual(pick([2, 3, 4], 'x', []), [2, 6, 8], 'boundary: 2 is not > 2');
 // synchronize test 1
+// synchronize test 2
