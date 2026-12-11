@@ -211,7 +211,7 @@ describe('createTopicLoader', () => {
   const bad = JSON.stringify({ ...aiManifest, packFormat: 2 });
   const invalid = JSON.stringify({ ...aiManifest, license: undefined });
 
-  function fixture(initial: string | null | Error, ttlMs?: number) {
+  function fixture(initial: string | null | Error, ttlMs?: number, withFallback = true) {
     const state = { value: initial as string | null | Error, reads: 0, refs: [] as (string | undefined)[], gate: undefined as Promise<void> | undefined };
     const reader: TopicReader = {
       async readText(_p, o) {
@@ -223,7 +223,7 @@ describe('createTopicLoader', () => {
     };
     const warns: [string, string][] = [];
     let clock = 1_000_000;
-    const loader = createTopicLoader(reader, { packRoot: '/p', fallback: BUILTIN_AI_MANIFEST as TopicManifest, warn: (l, m) => warns.push([l, m]), now: () => clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
+    const loader = createTopicLoader(reader, { packRoot: '/p', ...(withFallback ? { fallback: BUILTIN_AI_MANIFEST as TopicManifest } : {}), warn: (l, m) => warns.push([l, m]), now: () => clock, ...(ttlMs === undefined ? {} : { ttlMs }) });
     return { state, warns, loader, tick: (ms: number) => { clock += ms; } };
   }
 
@@ -260,22 +260,58 @@ describe('createTopicLoader', () => {
     expect(a).toBe(b); expect(b).toBe(c);
   });
 
-  it('cold start: unreachable serves the fallback with a warn; a bad or newer manifest throws topic_manifest_unavailable', async () => {
+  it('cold start: unreachable serves the fallback with a warn', async () => {
     const f = fixture(new Error('rate limited'));
     const ctx = await f.loader.load();
     expect(ctx.id).toBe('ai-policy');
     expect(f.warns).toHaveLength(1);
     expect(f.warns[0][1]).toContain('fallback');
     expect(f.loader.stats().main).toMatchObject({ fallbacks: 1, failures: 1, lastGoodAgeMs: null });
+    expect(f.loader.stats().main.degraded).toBeNull();
+  });
 
+  it('cold start, present but invalid or newer-major, built-in supplied, main ref: serves the built-in at ERROR and says why (t/2054)', async () => {
+    for (const [body, kind, code] of [[bad, 'newer_major', 'pack_format_newer'], [invalid, 'invalid', 'schema_invalid'], ['not json', 'invalid', 'manifest_not_object']] as const) {
+      const g = fixture(body);
+      const ctx = await g.loader.load();
+      expect(ctx.id, body.slice(0, 20)).toBe('ai-policy');
+      expect(g.warns).toHaveLength(1);
+      expect(g.warns[0][0]).toBe('error');
+      expect(g.warns[0][1]).toContain(code);
+      expect(g.loader.stats().main).toMatchObject({ fallbacks: 1, failures: 1, lastGoodAgeMs: null, degraded: { kind, code } });
+    }
+  });
+  it('the degraded state clears and the real manifest is served after the ttl once the file is fixed', async () => {
+    const f = fixture(invalid);
+    const first = await f.loader.load();
+    expect(await f.loader.load()).toBe(first);
+    expect(f.state.reads).toBe(1);
+    f.state.value = GOOD;
+    f.tick(60_001);
+    await f.loader.load();
+    expect(f.state.reads).toBe(2);
+    expect(f.loader.stats().main.degraded).toBeNull();
+    f.state.value = invalid;
+    f.tick(60_001);
+    await f.loader.load(); // warm now: the last good context, not the degraded state
+    expect(f.loader.stats().main.degraded).toBeNull();
+  });
+  it('an author-edit ref still throws on an invalid manifest, even with a built-in supplied', async () => {
     for (const body of [bad, invalid, 'not json']) {
       const g = fixture(body);
-      await expect(g.loader.load(), body.slice(0, 20)).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
+      await expect(g.loader.load({ ref: 'session-1', authorEdit: true }), body.slice(0, 20)).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
+      expect(g.loader.stats()['session-1'].degraded).toBeNull();
+    }
+  });
+  it('cold start, invalid, no built-in supplied: still throws', async () => {
+    for (const body of [bad, invalid, 'not json']) {
+      const loader = createTopicLoader({ readText: async () => body }, { packRoot: '/p', warn: () => undefined });
+      await expect(loader.load(), body.slice(0, 20)).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
     }
   });
 
   it('a cold-start error is not re-read on every request, only after the ttl', async () => {
-    const f = fixture(invalid);
+    const f = fixture(invalid, undefined, false);
     await expect(f.loader.load()).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
     await expect(f.loader.load()).rejects.toMatchObject({ code: TOPIC_MANIFEST_UNAVAILABLE });
     expect(f.state.reads).toBe(1);

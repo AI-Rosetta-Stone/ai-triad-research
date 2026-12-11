@@ -43,6 +43,26 @@ const MANIFESTS: [string, Readonly<TopicManifest>][] = [
   ['the AI pack topic.json (t/1962, sha256 ed1bf27b)', AI_PACK_MANIFEST],
 ];
 
+// t/2055: the same checks on a topic.json at a given path, for a scheduled job on the production file:
+//   AI_TRIAD_TOPIC_PARITY_PATH=<path to topic.json> npx vitest run --root .. lib/topic/parity.test.ts
+// When the variable is set the path MUST exist and parse: a missing or invalid file fails, it never skips.
+const LIVE_PATH = process.env.AI_TRIAD_TOPIC_PARITY_PATH;
+let liveError: string | null = null;
+if (LIVE_PATH !== undefined) {
+  try {
+    if (LIVE_PATH.trim() === '' || !fs.existsSync(LIVE_PATH)) throw new Error(`no file at ${JSON.stringify(LIVE_PATH)}`);
+    MANIFESTS.push([`the topic.json at ${LIVE_PATH}`, parseTopicManifest(JSON.parse(fs.readFileSync(LIVE_PATH, 'utf-8')), LIVE_PATH)]);
+  } catch (err) {
+    liveError = err instanceof Error ? err.message : String(err);
+  }
+}
+
+describe('the topic.json named by AI_TRIAD_TOPIC_PARITY_PATH (t/2055)', () => {
+  it('is readable and valid when the variable is set', () => {
+    expect(liveError, `AI_TRIAD_TOPIC_PARITY_PATH is set but its manifest cannot be checked: ${liveError}`).toBeNull();
+  });
+});
+
 describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
   const ctx = createTopicContext(manifest as TopicManifest, { packRoot: '/pack' });
   const same = (constant: string, field: string, actual: unknown, expected: unknown): void => {
