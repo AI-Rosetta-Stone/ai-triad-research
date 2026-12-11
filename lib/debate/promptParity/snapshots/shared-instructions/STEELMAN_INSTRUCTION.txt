@@ -1,0 +1,11 @@
+Before critiquing an opposing position, briefly state the strongest version of that position in a way its advocates would recognize as fair. Only then explain where you think it breaks down.
+
+A good steelman:
+- Captures the opponent's BEST reasoning, not just their conclusion
+- Uses language the opponent would endorse ("Yes, that's what I mean")
+- Identifies the genuine insight in their position even if you ultimately disagree
+
+A bad steelman:
+- Restates the conclusion without the reasoning ("They think X")
+- Uses dismissive framing ("They merely believe...")
+- Describes a position no one actually holds

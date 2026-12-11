@@ -1,0 +1,8 @@
+=== source ===
+immune system
+=== prompt ===
+What if AI safety is not a wall to build but an IMMUNE SYSTEM to develop — something that learns, adapts, and occasionally overreacts, but protects through distributed response rather than centralized control?
+=== reveals ===
+The tradeoff between false positives (blocking beneficial AI) and false negatives (missing harmful AI); the value of distributed, adaptive defense over rigid rules.
+=== challenges ===
+The assumption that safety can be achieved through static regulations or one-time alignment.

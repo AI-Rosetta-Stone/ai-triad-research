@@ -1,0 +1,51 @@
+{
+  "camps": {
+    "accelerationist": {
+      "count": 3,
+      "idsSha256": "15649c7f7335eec5a87564c066961dfadd63b429eec688fc1d6a0b2d07e2fee6"
+    },
+    "safetyist": {
+      "count": 3,
+      "idsSha256": "a33fd583f8a662cfc9eca4411f81dbefc68e7039dbd876eef7310a0e8b140d71"
+    },
+    "skeptic": {
+      "count": 3,
+      "idsSha256": "9eea745d1afab8fa56914a5beb57016b7f4d7a443b71acf03a60ede77200c561"
+    }
+  },
+  "situations": {
+    "count": 1,
+    "idsSha256": "c7dc82e35c5f3894a90d8aa82daa09870962fa491f0d27b39d9f0607ed0b737c"
+  },
+  "allNodesById": 12,
+  "edges": {
+    "selectable": 1,
+    "all": 2
+  },
+  "policyIds": [
+    "pol-001"
+  ],
+  "embeddings": 0,
+  "prefixesByCamp": {
+    "accelerationist": [
+      "acc-beliefs",
+      "acc-desires",
+      "acc-intentions"
+    ],
+    "safetyist": [
+      "saf-beliefs",
+      "saf-desires",
+      "saf-intentions"
+    ],
+    "skeptic": [
+      "skp-beliefs",
+      "skp-desires",
+      "skp-intentions"
+    ]
+  },
+  "supersession": {
+    "acc-intentions-002": "acc-intentions-001",
+    "skp-intentions-002": "skp-intentions-002",
+    "unknown": null
+  }
+}

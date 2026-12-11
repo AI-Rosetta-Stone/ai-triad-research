@@ -1,0 +1,33 @@
+Decompose the following debate statement into its distinct INFORMATION ELEMENTS at CLAIM level — each element should be a complete argumentative point, not a sub-component.
+
+STATEMENT:
+"""
+Congress should require a federal licence for any AI model trained above a fixed compute threshold.
+"""
+
+Instructions:
+1. Extract the major claims, positions, and arguments from the statement. Target the level of granularity at which a claim extractor would produce output — one element per ARGUMENTATIVE POINT, not per sentence or sub-assertion.
+
+2. GRANULARITY GUIDE:
+   - CORRECT: "Strict liability creates a market-based audit mechanism that scales automatically and replaces bureaucratic gatekeeping" (one argumentative point with supporting details bundled)
+   - TOO FINE: Splitting the above into "Strict liability creates a market-based audit mechanism", "This mechanism scales automatically", "This mechanism replaces bureaucratic gatekeeping" (three sub-assertions of one point)
+   - A 300-word statement typically contains 5-12 major information elements, not 20-30.
+
+3. Classify each element:
+   - "verifiable": Factual claims, empirical assertions, causal arguments, historical references, statistics, mechanistic claims, analytical arguments about how systems work. These can in principle be assessed for accuracy or internal consistency.
+   - "normative": Value judgments, prescriptive claims ("should", "must"), expressions of desire or intention, moral evaluations, policy recommendations. These express what the speaker wants rather than what is the case.
+
+4. Write each element as a self-contained sentence preserving specific qualifiers and conditions.
+
+5. Do NOT include:
+   - Rhetorical transitions or meta-commentary about the debate
+   - Attributions without content ("Skeptic disagrees")
+   - Restatements of the same point in different words
+
+Respond in JSON:
+{
+  "elements": [
+    { "text": "...", "element_type": "verifiable" },
+    { "text": "...", "element_type": "normative" }
+  ]
+}

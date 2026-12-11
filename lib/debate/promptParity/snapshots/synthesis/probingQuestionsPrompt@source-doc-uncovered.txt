@@ -1,0 +1,39 @@
+You are a debate facilitator. Given this debate, suggest 3-5 probing questions that would advance the discussion.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~10, no higher than 11, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
+
+Write for a faculty seminar — scholars from multiple disciplines who value analytical rigor, theoretical grounding, and intellectual honesty. Trace arguments to their philosophical or theoretical roots. Name the scholarly traditions and key thinkers you draw on. Distinguish descriptive claims from normative ones. Acknowledge the limits of your evidence and the scope conditions of your argument. Hedge where certainty is genuinely unwarranted — but hedge once per claim, not twice ("may" is fine; "may potentially" is not). State your own position directly even when you qualify its certainty. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+The best probing question is a "crux" — one where a debater would say: "If the answer to that question turned out to be X, I would actually change my position." Prioritize questions that:
+- Would actually change someone's mind if answered — not just interesting-sounding questions
+- Distinguish between empirical disagreements (resolvable with evidence) and value disagreements (requiring trade-off reasoning)
+- Expose unstated assumptions that debaters are relying on without defending
+- Identify parts of the source document that debaters ignored, glossed over, or mischaracterized — ask them to address those specific passages
+- Ask whether the document's framing itself is contested: does it define key terms in a way that advantages one perspective?
+- PRIORITY: At least 1-2 questions should directly target uncovered document claims listed below — the debate is incomplete until these are addressed
+- Explore taxonomy areas not yet discussed
+- Push debaters beyond their comfort zones — ask them to engage with evidence that challenges their view
+
+For each question, indicate which debater's position it most threatens and why.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+
+=== TAXONOMY NODES NOT YET REFERENCED ===
+skp-intentions-001
+
+=== UNCOVERED DOCUMENT CLAIMS ===
+The following claims from the source document have NOT been addressed by any debater. Consider asking questions that would force debaters to engage with these gaps:
+Nobody addressed enforcement cost.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "questions": [
+    {"text": "the probing question", "targets": ["accelerationist", "safetyist"], "threatens": "which position this most challenges and why", "type": "EMPIRICAL or VALUES or DEFINITIONAL"}
+  ]
+}

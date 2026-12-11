@@ -1,0 +1,3 @@
+=== NAMES COINED IN THE DEBATE ===
+Sometimes the debaters coin a name for something they built or agreed together. Invented illustrations: the bridge compromise, the two-key rule. A reader may open any one section on its own. In every section that can be read alone (where_it_landed, each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
+Only do this for a name that has no meaning outside this debate. Do NOT explain general vocabulary, technical terms, acronyms, the names of the perspectives, or real organizations, laws, people, products, datasets or standards.

@@ -1,0 +1,4 @@
+
+=== YOUR RECENT MOVES ===
+Your last 3 responses used: CONCEDE → ATTACK → CONCEDE.
+You have conceded frequently. DO NOT open with a concession this turn — lead with a different move.

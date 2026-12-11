@@ -1,0 +1,10 @@
+=== SITUATION: sit-201 ===
+Label: AI Labor Displacement
+Description: AI systems replacing human jobs at scale.
+
+=== POV INTERPRETATIONS ===
+Accelerationist: Creative destruction drives new markets.
+
+Safetyist: Workers need protection during transition.
+
+Skeptic: Displacement estimates are overblown.

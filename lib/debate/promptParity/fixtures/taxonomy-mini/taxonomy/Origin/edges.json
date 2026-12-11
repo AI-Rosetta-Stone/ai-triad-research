@@ -1,0 +1,16 @@
+{
+  "edges": [
+    {
+      "source": "acc-beliefs-001",
+      "target": "saf-beliefs-001",
+      "type": "CONTRADICTS",
+      "confidence": 0.9
+    },
+    {
+      "source": "acc-intentions-002",
+      "target": "saf-intentions-001",
+      "type": "CONTRADICTS",
+      "confidence": 0.8
+    }
+  ]
+}

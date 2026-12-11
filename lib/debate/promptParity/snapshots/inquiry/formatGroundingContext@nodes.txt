@@ -1,0 +1,4 @@
+  acc-beliefs-001 (accelerationist): Rapid Innovation
+  acc-desires-001 (accelerationist): Open Development
+  saf-beliefs-001 (safetyist): Catastrophic Risk Is Real
+  skp-intentions-001 (skeptic): Wait For Evidence
