@@ -1,8 +1,8 @@
 # New Topic flow, Topic Home, topic switcher and the unsourced mark
 
-Status: UX spec, draft 2 (t/1990, phase 5 of t/1947). Author: Design. Input: `docs/design/FS-new-topic-flow.md` (draft 4). Direction approved by the PI (D-142). The unsourced mark on the AI topic is on in the desktop app only (D-143). Nothing here is built until phases 1 to 4 land.
+Status: UX spec, draft 3 (t/1990, phase 5 of t/1947). Author: Design. Input: `docs/design/FS-new-topic-flow.md` (draft 5). Direction approved by the PI (D-142). D-143 and D-148 (b): the mark is on everywhere for the AI topic at build time. D-147 (a): the mark has two levels, `No source` and `Cited, not yet evidenced` (section 8). Nothing here is built until phases 1 to 4 land.
 
-Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the unsourced mark in a list and detail (light and dark), 09 the 175 nodes grouped, 10 the palette, 11 states, 12 phone.
+Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the two-level mark in a list and detail (light and dark), 09 the 175 nodes in two levels, 13 the hosted reader's view of the mark, 14 the page `What this mark means`, 10 the palette, 11 states, 12 phone.
 
 ## 1. What this covers and the words used
 
@@ -119,38 +119,44 @@ The harvest dialog starts every item **unticked**, for every topic. Ticked by de
 
 ## 8. The unsourced mark and the seed label (criterion 4)
 
-### 8.1 The mark
+### 8.1 The mark (two levels, D-147 (a))
 
-A node with no document in the source index carries a **quiet glyph**: a small dashed circle, `11 px`, 1.5 px dashed outline in `--text-muted`, no fill, no text. It is not a warning and it is not coloured: for a new topic every node has it, and a loud mark on everything says nothing. Its accessible name is `No document in the source index`; it has a `title` with the same words. It sits at the left of the node's row in lists, before the category tag, and before the title in the node detail header. A sourced node shows a space of the same width so text aligns. The glyph is a single `Glyph` element used everywhere a node appears.
+The index gives every camp node one of three states, shown by a quiet glyph at the left of the node's row (before the category tag) and before the title in the node detail. The glyph is one `Glyph` element with a `level` prop, used everywhere a node appears; `11 px`, 1.5 px outline in `--text-muted`, no fill, never coloured (for a new topic every node has one, and a loud mark on everything says nothing).
 
-Where it is drawn (on a pack where the setting is on for this surface): the taxonomy list and detail, debate references to a node, exports, and (only where the setting is `on everywhere`) the hosted reader. **Not drawn** on the step 4 review (every item would carry it; the header says so once).
+| State | Glyph | Accessible name and `title` | Detail notice |
+|---|---|---|---|
+| Evidenced (a summary links it to a passage) | none; a hidden glyph of the same width keeps text aligned | none | none |
+| **Cited, not yet evidenced** (cites a document, no passage linked) | dashed ring with a 4 px centre dot | `Cited, not yet evidenced` | neutral panel (`--bg-secondary`, normal border) |
+| **No source** (cites nothing, nothing linked) | dashed ring, empty | `No source` | warning tokens |
 
-### 8.2 The detail says which kind it is (mock 08)
+The two glyphs differ by shape (the centre dot), not by colour or weight alone, so they stay apart in forced-colours and at small sizes. The wording is "Evidenced" rather than "sourced" in every place that counted nodes.
 
-The node detail opens with a notice panel (warning tokens, the glyph, a bold line `No document in the source index`) and one sentence for each of three cases, so a mature topic can tell them apart:
+Where it is drawn (on a pack where the setting is on for this surface): the taxonomy list and detail, debate references to a node, and exports (desktop and editors: both levels). On the hosted reader: **no source only** (section 8.5; mock 13). **Not drawn** on the step 4 review (every item would carry it; the header says so once).
 
-| Case | Sentence |
-|---|---|
-| The node names sources itself (`source_refs`) | "This node names sources itself: {n} documents listed on the node. The index does not count them, so no document is linked to it yet." The number is a link to the list. |
-| No source recorded | "This node has no source recorded and no document linked to it." When debates have referred to it, a second muted line adds "Debates have used this node {n} times." (a fact about use, not a kind of sourcing). |
+### 8.2 The detail says which level it is (mock 08)
 
-There are **two groups by source**, not three: names sources itself, and no source recorded. `debate_refs` lists the debates that referred to a node; it does not mean the node came from a debate. Whether a node's own source list counts as support is still open (D-147, t/2033; hosted site D-148, t/2001). Mock 08b shows the lighter second state the list needs if the PI picks D-147 (a): if it does, the first group leaves the list and the wording changes to one group, so keep both sentences in one place in the code.
+The node detail opens with a notice panel and one sentence per level:
 
-Under it, in muted text: "Where the label comes from: summaries link nodes to documents. This node has no such link in the index built on {date}. Nothing here was checked by a person." Actions: `Find documents for this node` (opens stage 6's search suggestions for that node's perspective and sub-topic) and `What does this mean?`, which opens a short explanation: what the index is, what the three cases are, that the links are made by a model while summarising and are not checked by a person. A node with origin `starting point` also gets the chip `Starting point` (origin, not support: a starting point that gets a document stays a starting point, the glyph goes away).
+| Level | Panel | Sentence |
+|---|---|---|
+| Cited, not yet evidenced | neutral panel, bold line `Cited, not yet evidenced` | "This node cites {n} documents. No summary links it to a passage in any of them yet." The number is a link to the list. Muted line below: "Where the label comes from: summaries link nodes to passages in documents. This node has no such link in the index built on {date}. Nothing here was checked by a person." Actions: `Find evidence for this node`, `What does this mean?`. |
+| No source | warning panel, bold line `No source` | "This node cites no document, and no summary links it to one." When debates have referred to it, a muted second line: "Debates have used this node {n} times." (a fact about use, not a kind of sourcing). |
+
+`debate_refs` lists the debates that referred to a node; it does not mean the node came from a debate. `Find evidence` opens stage 6's search suggestions for that node's perspective and sub-topic. `What does this mean?` opens the explanation (what the index is, the three states, that links are made by a model while summarising and are not checked by a person); the same text is the hosted page (section 8.5, mock 14). A node with origin `starting point` also gets the chip `Starting point` (origin, not support: a starting point that gets a document stays a starting point and its glyph goes away only when a passage is linked). Both sentences live in one place in the code.
 
 ### 8.3 Finding the nodes (mock 09)
 
-- The taxonomy list has an **`Unsourced only`** filter (an item in the existing filter menu), and the header count `416 nodes · 62 without a document`.
-- **The list view** (what the PI sees before deciding about the hosted site, t/2001): a page `Nodes with no document in the index`, reached from Topic Home and from the filter. It shows the topic, `175 of 1,061 camp nodes (16.5%)`, the index date with `Rebuild the index`, three tabs with counts (`All 175`, `Names sources itself 60`, `No source recorded 115`) and a table: node, perspective (with its symbol), kind, and a column that fits the tab (documents named; or the number of debates that used the node, 102 of the 115 have been used). Each tab states in one line what its nodes are (the first: "cited on the node, with no summary evidence linked", neutral on whether that counts as sourced, D-147) and, for the first, "Counting them would leave 115 nodes (10.8%)". `Export as a table` produces the list.
-- The same page works for a new topic (a count of 55 starting points shown as all in the `No source recorded` tab with the note "These are starting points").
+- The taxonomy list has a **`Without evidence`** filter (an item in the existing filter menu; it selects both levels) and the header count `416 nodes · 62 without evidence`.
+- **The list view**: a page `Nodes without summary evidence` (desktop and editors), reached from Topic Home and from the filter. It shows the topic, `175 of 1,061 camp nodes (16.5%)`, the index date with `Rebuild the index`, three tabs with counts (`All 175`, `Cited, not yet evidenced 60`, `No source 115`) and a table: node, perspective (with its symbol), kind, and a column that fits the tab (documents cited; or the number of debates that used the node, 102 of the 115 have been used). Each tab states in one line what its nodes are, and the first adds that hosted readers do not see this level. `Export as a table` produces the list. 14 of the 60 may be an index gap that is being checked, so the 60 can fall slightly: the page shows the count from the index it reads.
+- The same page works for a new topic (55 starting points shown as all in `No source` with the note "These are starting points").
 
-### 8.4 The sourced share (Topic Home)
+### 8.4 The evidenced share (Topic Home, mock 07)
 
-A card: `Sourced`, the glyph, `886 of 1,061`, `83.5%`, then in one line `175 nodes have no document in the index. Index built 9 Dec · Rebuild`. **The date of the index always sits beside the share**, because nodes added since the last build count as unlinked. Per perspective and category figures appear in the table under Balance. Below the card, a two-part bar (names sources itself 60, no source recorded 115) with its counts, one line "102 of the 115 have been used in debates", and `See the 175 nodes`.
+A card: `Evidenced`, `886 of 1,061`, `83.5%`, then in one line `60 cited, not yet evidenced; 115 no source. Index built 9 Dec · Rebuild`. **The date of the index always sits beside the share**, because nodes added since the last build count as unlinked. Below the card a two-part bar (cited 60, no source 115) with counts, one line "102 of the 115 have been used in debates", and `See the 175 nodes`. Per perspective and category figures appear in the table under Balance. (Evidenced 886 + cited 60 + no source 115 = 1,061.)
 
-### 8.5 The setting
+### 8.5 The setting and the hosted site (D-148 (b), mocks 13 and 14)
 
-The setting has three values: off, on in the desktop app only, on everywhere. A new topic: on everywhere (the person cannot turn it off). The AI topic: on in the desktop app only (D-143); hosted readers see no glyph, no filter and no share; the PI decides on the hosted site after seeing mock 08 and 09. When the hosted site is turned on later the glyph is the same element, plus the page `What this mark means` linked from its tooltip.
+The setting has three values: off, on in the desktop app only, on everywhere. **At build time the AI topic and every new topic are `on everywhere`** (D-148 (b)); a person cannot turn it off for a new topic. On the hosted reader the mark is **only the `No source` glyph**; the lighter `Cited, not yet evidenced` state, the `Without evidence` filter, the list page and the share are editor-facing and stay desktop. (This is my reading of D-148 and PA's; D-149 asks the PI to confirm it.) Each hosted glyph's tooltip and the notice carry a link `What this mark means` to a page that says: what the mark is; that a model links claims to passages while summarising and a person did not check each link; that the mark means no link exists in the index built on {date}, not that the claim is wrong; and that a node which only cites a document is not marked there. The page is plain reading (one column, 720 px max), reachable from the glyph and from the Help menu.
 
 ### 8.6 Contrast and states
 
@@ -194,7 +200,7 @@ User-facing PRs on these, each with packed captures at 1280 and 390, light and d
 
 1. Teaching view: both sub-topics at once, first pair shown with the proposal, cost from the helper (section 3.4, step 3).
 2. Notes from older topics: topic, first 80 characters, saved-at time and topic id are stored (a functional spec requirement added); the known-topics list keeps a topic's name while notes from it exist.
-3. The sourcing classes are two (names sources itself, no source recorded); `debate_refs` means debates referred to the node (section 8).
+3. The mark has two levels (cited, not yet evidenced; no source); `debate_refs` means debates referred to the node (section 8).
 4. The chip shows the topic name only; the folder is in its `title` and in the switcher rows.
 
 Still open: whether a node's own source list counts as support (t/2001, PowerShell); the wording in 8.2 to 8.4 is written to change in one place.

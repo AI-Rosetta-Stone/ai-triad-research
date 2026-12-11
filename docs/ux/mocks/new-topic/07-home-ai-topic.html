@@ -34,6 +34,7 @@ h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:20px 0 6px}h3{font-siz
 .foot{position:absolute;left:0;right:0;bottom:0;border-top:1px solid var(--bd);background:var(--bg);padding:10px 28px;display:flex;align-items:center;gap:10px}
 .cost{border:1px dashed var(--bd);border-radius:8px;padding:10px 14px;background:var(--bg2);display:flex;gap:12px;align-items:center}
 .glyph{display:inline-block;width:11px;height:11px;border:1.5px dashed var(--mut);border-radius:50%;vertical-align:-1px}
+.glyph.cited{position:relative}.glyph.cited::after{content:'';position:absolute;left:3.5px;top:3.5px;width:4px;height:4px;border-radius:50%;background:var(--mut)}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%}
 .pop{position:absolute;background:var(--bg);border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:5}
 .scrim{position:absolute;inset:0;background:rgba(15,23,42,.45);z-index:4}
@@ -47,10 +48,10 @@ table.t{border-collapse:collapse;width:100%}table.t th,table.t td{border:1px sol
 <div class="muted">Three perspectives on AI policy and safety</div>
 <div style="margin-top:14px"><div class="card" style="border-left:4px solid var(--acc);background:var(--accbg)"><div class="small muted">NEXT STEP</div><div style="font-size:16px;font-weight:600">Review 14 items waiting</div><div class="muted small">7 proposals from documents and 7 concepts from debates are waiting for a decision.</div><div style="margin-top:8px"><span class="btn pri">Review them</span></div></div></div>
 <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:12px">
-<div class="card soft"><div class="small muted">Sourced <span class="glyph"></span></div><div style="font-size:22px;font-weight:600">886 of 1,061</div><div class="xs muted">83.5%. 175 nodes have no document in the index. <b>Index built 9 Dec</b> · <span style="color:var(--acc);text-decoration:underline">Rebuild</span></div></div>
+<div class="card soft"><div class="small muted">Evidenced</div><div style="font-size:22px;font-weight:600">886 of 1,061</div><div class="xs muted">83.5%. 60 cited, not yet evidenced; 115 no source. <b>Index built 9 Dec</b> · <span style="color:var(--acc);text-decoration:underline">Rebuild</span></div></div>
 <div class="card soft"><div class="small muted">Documents</div><div style="font-size:22px;font-weight:600">423</div><div class="xs muted">summarised</div></div><div class="card soft"><div class="small muted">Waiting for review</div><div style="font-size:22px;font-weight:600">14</div><div class="xs muted">7 + 7</div></div><div class="card soft"><div class="small muted">Balance</div><div style="font-size:22px;font-weight:600">2 to 1</div><div class="xs muted">Safetyist 416 and Skeptic 410 against Accelerationist 235</div></div></div>
-<h2>Nodes with no document in the index <span class="btn link small">See the 175 nodes</span></h2>
-<div class="card soft"><div class="row"><div class="grow">Of the 175, <b>60</b> name sources on the node itself and <b>115</b> have no source recorded (102 of those have been used in debates).</div></div>
-<div class="bar-prog" style="margin-top:8px;display:flex"><i style="width:34%;background:var(--acc)"></i><i style="width:66%;background:var(--skp)"></i></div><div class="xs muted" style="margin-top:4px"><span style="color:var(--acc)">■</span> names sources itself &nbsp; <span style="color:var(--skp)">■</span> no source recorded</div></div>
+<h2>Nodes without summary evidence <span class="btn link small">See the 175 nodes</span></h2>
+<div class="card soft"><div class="row"><div class="grow">Of the 175, <b>60</b> are cited, not yet evidenced and <b>115</b> have no source (102 of those have been used in debates).</div></div>
+<div class="bar-prog" style="margin-top:8px;display:flex"><i style="width:34%;background:var(--acc)"></i><i style="width:66%;background:var(--skp)"></i></div><div class="xs muted" style="margin-top:4px"><span style="color:var(--acc)">■</span> cited, not yet evidenced &nbsp; <span style="color:var(--skp)">■</span> no source</div></div>
 <h2>About this tool</h2><div class="small muted">Today's Home page content continues here: what the tool is, with an example.</div>
 </div></div></div></div><div class="tag-label">MOCK (static): Topic Home, AI topic (mature), no setup, no grid, 1280 light</div>
