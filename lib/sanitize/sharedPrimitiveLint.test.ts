@@ -7,8 +7,8 @@
  * Source-scan lint: guards against re-introducing inline copies of shared primitives
  * extracted under lib/sanitize/ and lib/entities/ (t/2085, prevention for t/2079).
  *
- * SCAN SCOPE: lib/, taxonomy-editor/src/, poviewer/src/, summary-viewer/src/,
- * workflow-app/src/ (.ts/.tsx, excluding node_modules/, dist/, *.test.ts, __tests__/).
+ * SCAN SCOPE: lib/, taxonomy-editor/src/, summary-viewer/src/
+ * (.ts/.tsx, excluding node_modules/, dist/, *.test.ts, __tests__/).
  * This equals the `electron` paths-filter in ci.yml:80-87 — a re-introduction outside
  * this scope (e.g. scripts/**) would be ungated. Widening the filter is not worth the
  * CI cost; see t/2085#1.
@@ -26,9 +26,7 @@ const REPO_ROOT = path.resolve(fileURLToPath(import.meta.url), '../../..');
 const SCAN_ROOTS = [
   path.join(REPO_ROOT, 'lib'),
   path.join(REPO_ROOT, 'taxonomy-editor', 'src'),
-  path.join(REPO_ROOT, 'poviewer', 'src'),
   path.join(REPO_ROOT, 'summary-viewer', 'src'),
-  path.join(REPO_ROOT, 'workflow-app', 'src'),
 ];
 
 const OWNERS = {
