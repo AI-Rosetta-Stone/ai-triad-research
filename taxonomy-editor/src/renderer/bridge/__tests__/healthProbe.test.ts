@@ -26,6 +26,7 @@ const defaultProbeConfig = {
 
 let probeConfig = { ...defaultProbeConfig };
 vi.mock('../../lib/clientConfig', () => ({
+  onClientConfigRefresh: () => () => undefined, // t/1982: pollGate re-evaluates when the served config arrives
   getClientConfig: () => ({
     healthProbe: probeConfig,
   }),
