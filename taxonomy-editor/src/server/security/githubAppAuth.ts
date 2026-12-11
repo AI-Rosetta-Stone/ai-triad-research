@@ -169,6 +169,27 @@ export interface InstallationTokenMinter {
   tokenExpiresAtMs(): number;
 }
 
+/**
+ * GitHub adds metadata:read to every token; any other key must be one we asked for, and every grant must be 'read'.
+ * Nothing requested means nothing to check (the data App).
+ */
+function permissionsMatch(asked: Record<string, 'read'> | undefined, granted: unknown): boolean {
+  if (!asked) return true;
+  if (!granted || typeof granted !== 'object') return false;
+  return Object.entries(granted as Record<string, unknown>).every(([k, v]) => v === 'read' && (k === 'metadata' || k in asked));
+}
+
+/** A repository-narrowed token must list at least one repository, and only ones we asked for. */
+function repositoriesMatch(asked: string[] | undefined, granted: unknown): boolean {
+  if (!asked) return true;
+  if (!Array.isArray(granted) || granted.length === 0) return false;
+  const wanted = new Set(asked.map((r) => r.toLowerCase()));
+  return granted.every((r) => {
+    const name = r && typeof r === 'object' ? (r as { name?: unknown }).name : undefined;
+    return typeof name === 'string' && wanted.has(name.toLowerCase());
+  });
+}
+
 export const MINT_WARN_INTERVAL_MS = 60_000;
 
 /**
@@ -197,25 +218,7 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
 
   /** Does the minted token carry exactly what was asked for (nothing wider)? */
   function grantMatches(data: { permissions?: unknown; repositories?: unknown }): boolean {
-    if (cfg.permissions) {
-      const granted = data.permissions;
-      if (!granted || typeof granted !== 'object') return false;
-      // GitHub adds metadata:read to every token; any other key must be one we asked for, and every grant must be 'read'.
-      for (const [k, v] of Object.entries(granted as Record<string, unknown>)) {
-        if (v !== 'read') return false;
-        if (k !== 'metadata' && !(k in cfg.permissions)) return false;
-      }
-    }
-    if (cfg.repositories) {
-      const repos = data.repositories;
-      if (!Array.isArray(repos) || repos.length === 0) return false;
-      const wanted = new Set(cfg.repositories.map((r) => r.toLowerCase()));
-      for (const r of repos) {
-        const name = r && typeof r === 'object' ? (r as { name?: unknown }).name : undefined;
-        if (typeof name !== 'string' || !wanted.has(name.toLowerCase())) return false;
-      }
-    }
-    return true;
+    return permissionsMatch(cfg.permissions, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories);
   }
 
   async function mint(): Promise<string | null> {
@@ -278,9 +281,21 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
       try {
         return await inflight;
       } catch (err) {
-        if (cfg.throwOnError) throw err;
-        // Never the error text: a transport error can carry a URL, and nothing here may carry a secret.
-        warn(`mint error (${(err as Error)?.name ?? 'Error'})`);
+        // The data App rethrows exactly as before (its caller records and absorbs it); no new record or line from here.
+        const rethrow = cfg.throwOnError === true;
+        // Never the error text or stack: a transport error can carry a URL, and nothing here may carry a secret.
+        const errName = (err as Error)?.name ?? 'Error';
+        if (!rethrow) {
+          getGlobalRecorder()?.record({
+            type: 'system.error',
+            component: 'github-app-auth',
+            level: 'warn',
+            message: `Installation token mint errored (${label}); returning no token`,
+            error: { name: errName, message: 'mint error (text withheld)' },
+          });
+          warn(`mint error (${errName})`);
+        }
+        if (rethrow) throw err;
         return null;
       }
     },
