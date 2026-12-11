@@ -14,10 +14,10 @@ import zlib from 'zlib';
 import type { IncomingMessage, ServerResponse } from 'http';
 import type { StorageBackend } from '../storage/storageBackend.js';
 
-const Z = vi.hoisted(() => ({ gzipCalls: 0 }));
+const Z = vi.hoisted(() => ({ gzipCalls: 0, failNext: false }));
 vi.mock('node:zlib', async (orig) => {
   const real = await orig<typeof import('node:zlib')>();
-  return { ...real, gzip: (...a: Parameters<typeof real.gzip>) => { Z.gzipCalls++; return real.gzip(...a); } };
+  return { ...real, gzip: (...a: Parameters<typeof real.gzip>) => { Z.gzipCalls++; if (Z.failNext) { Z.failNext = false; const cb = a[a.length - 1] as (e: Error | null, r?: Buffer) => void; return void queueMicrotask(() => cb(new Error('zlib failed'))); } return real.gzip(...a); } };
 });
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../featureFlags.js', () => ({ getFlag: () => false }));
@@ -30,6 +30,7 @@ vi.mock('../security/userContext.js', async (importOriginal) => ({
 
 import * as fileIO from '../storage/fileIO.js';
 import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest, __getTaxonomyGzipBufferForTest } from '../routes/taxonomy.js';
+import { sendTaxonomyBuffer } from '../routes/taxonomyConditional.js';
 import type { ServerCtx } from '../routes/context.js';
 
 class MemoryBackend implements StorageBackend {
@@ -87,7 +88,7 @@ beforeEach(async () => {
   mem = new MemoryBackend();
   fileIO.setBackend(mem);
   __resetTaxonomyGetCacheForTest();
-  Z.gzipCalls = 0;
+  Z.gzipCalls = 0; Z.failNext = false;
   filePath = (await fileIO.resolveTaxonomyFilePath('accelerationist')).replace(/\\/g, '/');
   mem.files.set(filePath, seed(bigNodes(60)));
   const reg: Record<string, Handler> = {};
@@ -225,5 +226,80 @@ describe('t/2023: the ETag a save echoes back still works', () => {
     const res = fakeRes();
     await handlers['PUT /api/taxonomy/:pov']({ url: '/api/taxonomy/accelerationist', headers: { 'if-match': z.headers['etag'] } } as unknown as IncomingMessage, res, body);
     expect(res.out.status, res.out.bytes.toString()).toBe(200);
+  });
+});
+
+// ── Quality's pins (p/17#219): sendTaxonomyBuffer on its own, so nothing the route sets around it can hide a missing header ──
+
+function direct(vary?: string, ended = false) {
+  const out = { status: 0, headers: {} as Record<string, string>, ended: 0, wrote: 0 };
+  const res = {
+    writableEnded: ended, headersSent: false,
+    getHeader: (k: string) => (k.toLowerCase() === 'vary' ? vary : undefined),
+    writeHead(code: number, h?: Record<string, string>) { out.status = code; out.wrote++; Object.assign(out.headers, h); res.headersSent = true; },
+    end() { out.ended++; res.writableEnded = true; },
+  };
+  return { res: res as unknown as ServerResponse, out };
+}
+const reqOf = (headers: Record<string, string> = {}) => ({ headers }) as unknown as IncomingMessage;
+const BIG = Buffer.from('x'.repeat(5000));
+
+describe('t/2023 (Quality): sendTaxonomyBuffer by itself', () => {
+  it('an uncompressed 200 carries the strong content-version ETag (the 304 flow depends on it), without any header set before the call', async () => {
+    for (const [buf, headers] of [[BIG, {}], [BIG, { 'accept-encoding': 'gzip;q=0' }], [Buffer.from('tiny'), { 'accept-encoding': 'gzip' }]] as const) {
+      const { res, out } = direct();
+      await sendTaxonomyBuffer(reqOf(headers), res, buf, 'abc123', async () => Buffer.from('z'));
+      expect(out.status).toBe(200);
+      expect(out.headers['ETag']).toBe('"abc123"');
+      expect(out.headers['Content-Length']).toBe(String(buf.length));
+      expect(out.headers['Content-Encoding']).toBeUndefined();
+    }
+  });
+  it('keeps a Vary value set earlier (the CORS Origin) and appends Accept-Encoding, on the 200, the gzip 200 and the 304', async () => {
+    for (const headers of [{}, { 'accept-encoding': 'gzip' }, { 'if-none-match': '"abc123"' }]) {
+      const { res, out } = direct('Origin');
+      await sendTaxonomyBuffer(reqOf(headers), res, BIG, 'abc123', async () => Buffer.from('z'));
+      expect(out.headers['Vary']).toBe('Origin, Accept-Encoding');
+    }
+  });
+  it('an unversioned body (empty version, a backend that cannot version) goes out with no validator, no cache header and no compression, even when gzip is accepted and the body is large', async () => {
+    let zipped = 0;
+    const { res, out } = direct('Origin');
+    await sendTaxonomyBuffer(reqOf({ 'accept-encoding': 'gzip', 'if-none-match': '"abc123"' }), res, BIG, '', async () => { zipped++; return Buffer.from('z'); });
+    expect(out.status).toBe(200);
+    expect(out.headers['ETag']).toBeUndefined();
+    expect(out.headers['Cache-Control']).toBeUndefined();
+    expect(out.headers['Content-Encoding']).toBeUndefined();
+    expect(zipped).toBe(0);
+  });
+  it('compresses a body of exactly 1024 bytes and not one of 1023', async () => {
+    let zipped = 0;
+    const gz = async () => { zipped++; return Buffer.from('z'); };
+    const a = direct(); await sendTaxonomyBuffer(reqOf({ 'accept-encoding': 'gzip' }), a.res, Buffer.alloc(1023, 97), 'v', gz);
+    expect(a.out.headers['Content-Encoding']).toBeUndefined(); expect(zipped).toBe(0);
+    const b = direct(); await sendTaxonomyBuffer(reqOf({ 'accept-encoding': 'gzip' }), b.res, Buffer.alloc(1024, 97), 'v', gz);
+    expect(b.out.headers['Content-Encoding']).toBe('gzip'); expect(zipped).toBe(1);
+  });
+  it('a response that has already ended is not written again', async () => {
+    for (const headers of [{}, { 'accept-encoding': 'gzip' }, { 'if-none-match': '"abc123"' }]) {
+      const { res, out } = direct(undefined, true);
+      await sendTaxonomyBuffer(reqOf(headers), res, BIG, 'abc123', async () => Buffer.from('z'));
+      expect(out.wrote).toBe(0);
+      expect(out.ended).toBe(0);
+    }
+  });
+});
+
+describe('t/2023 (Quality): a gzip failure is not remembered', () => {
+  it('after a rejected compression the next request for the same content version compresses again and succeeds', async () => {
+    const plain = await get();
+    const version = (plain.headers['etag'] ?? '').replace(/"/g, '');
+    Z.gzipCalls = 0; Z.failNext = true;
+    await expect(__getTaxonomyGzipBufferForTest('accelerationist', 'default', version, plain.bytes)).rejects.toThrow('zlib failed');
+    const again = await __getTaxonomyGzipBufferForTest('accelerationist', 'default', version, plain.bytes);
+    expect(zlib.gunzipSync(again).equals(plain.bytes)).toBe(true);
+    expect(Z.gzipCalls).toBe(2);
+    await __getTaxonomyGzipBufferForTest('accelerationist', 'default', version, plain.bytes);
+    expect(Z.gzipCalls).toBe(2); // and a success IS remembered
   });
 });
