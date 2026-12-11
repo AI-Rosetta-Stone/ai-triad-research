@@ -48,7 +48,7 @@ The full survey with citations is on t/1931#2. The parts that shape the design f
 | Azure serves one topic | `deploy/azure/main.bicep`: one data share, one `GITHUB_REPO`, every name contains `aitriad`. |
 | The image carries AI data | A fallback snapshot of `ai-triad-data` is baked in for GitHub outages (`taxonomy-editor/Dockerfile:298-302`). |
 | CI is tied to one data repository | `ci.yml`, `container.yml`, `release.yml`, `cluster-conflicts.yml`, `sources-index.yml`, `batch-summarize.yml`. |
-| AI research artefacts are tracked in this repository | `research/` (1,391 tracked files), `analyses/` (66), `evals/` (10), `taxonomy/proposals/` (10), `calibration/` (2). I counted them and did not read them. |
+| AI research artefacts are tracked in this repository | `research/` (1,391 tracked files), `analyses/` (66), `evals/` (10), `taxonomy/proposals/` (10), `calibration/` (2). Part of `research/comp-linguist/` is platform code that ships in the image and runs in CI (inventory t/1957#2; ruling near the end of this document). |
 
 **What is already neutral and can be built on**
 
@@ -423,7 +423,7 @@ the list as orientation.
 | The manifest format is wrong and packs outside our organisation depend on it | `packFormat` versioning and one shared parser; no partner pack before the pilot has exercised the format |
 | Camp names creep back into platform code | The boundary guard, blocking once the count is zero |
 | Generated seed taxonomies are mistaken for research | Seed nodes are marked and counted apart; the sourced share is always shown |
-| Embedding clustering finds sub-topics and is taken for camps | The camp check uses agreement signals and is validated blind on the AI corpus first |
+| Embedding clustering finds sub-topics and is taken for camps | The camp check uses agreement signals. The study (t/1976) scores methods within one sub-topic and on a held-out sub-topic, because the AI camps differ partly by subject and a good score across sub-topics would mislead |
 | The work competes with current work for the same owners | Phases 0 to 4 are small slices that fit the trains; the TL sequences them against the roadmap |
 
 ## Tech Lead rulings on the review (t/1940#3)
@@ -439,14 +439,22 @@ the list as orientation.
 | The role named "Rosetta Stone" | Noted. The TL tells the PI, who renames roles if wanted. |
 | Sequencing | Phase 0 and the phase 1 interface start now. The Platform Architect coordinates and the owners build. Phases 2 and 3 go slice by slice through the area trains. No Azure work before phase 5 works on the desktop. |
 
+## Tech Lead ruling on the research artefacts (t/1957#3)
+
+The inventory (t/1957#2) found that `research/comp-linguist/` is not only studies.
+
+| Path | Ruling |
+|---|---|
+| `research/comp-linguist/scripts/`, `tools/`, `configs/`, `docs/` and the `embedding-drift-gate` | Platform code, a gate and specification. One script ships in the container image and several run in CI. They are inside the boundary count and the camp-literal guard, with their own count for the Python (t/1977). Moving them out of `research/` is deferred until phase 3 shows whether the path is in the way. |
+| The rest of `research/`, and `analyses/` | Studies of the AI topic, outside the boundary count |
+| `evals/` | Stays, and joins the AI pack compatibility job in phase 4 |
+| `taxonomy/proposals/` | Moves to the AI pack, after PowerShell confirms where `Invoke-TaxonomyProposal` writes by default (t/1978) |
+| `calibration/` | Debate Engine says whether the two tracked log files are live (t/1979). If not, they move with the proposals. |
+
 ## Open questions
 
-1. **The AI research artefacts tracked in this repository** (`research/`, `analyses/`, `evals/`,
-   `calibration/`, `taxonomy/proposals/`). The design does not move them, and the boundary guard
-   covers source code only. I suggest that `taxonomy/proposals/` moves to the AI pack, where the
-   data repository already has a folder of the same name, and that the research folders stay as
-   studies that use the AI topic as their corpus. Phase 0 inventories them so the choice is made
-   on what they contain. This question reached the TL after the review and is not yet ruled on.
-2. **Whether `poviewer/` and `workflow-app/` are still used.** The code cannot answer it.
-3. **The wording of the AI topic's overall issue** and the roles of its three camps (ADR-0005,
-   section 4). It frames the research, so it is the PI's to confirm before phase 1 writes it.
+1. **Whether `poviewer/` and `workflow-app/` are still used.** The code cannot answer it. The TL
+   raised it with the PI (D-138), and their conversion waits for the answer.
+2. **The wording of the AI topic's overall issue** and the roles of its three camps (ADR-0005,
+   section 4). It frames the research, so it is the PI's to confirm (D-137) before phase 1 writes
+   it.

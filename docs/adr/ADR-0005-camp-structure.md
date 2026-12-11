@@ -102,9 +102,25 @@ The approach I propose is to group documents or authors by their pattern of agre
 disagreement across claims, and to treat stable groups as candidate camps. The method is worked
 out in the research track of the HLD (phase 9), with Comp Linguist. That track starts with a
 check that costs little, which is to run the method blind on the AI corpus, where
-the camps are known, and see whether it recovers them and after how many documents. That answers
-the PI's "some number of documents" with a measurement. Any conclusion drawn from it is a
-research claim, so it goes to the PI through the TL.
+the camps are known, and see whether it recovers them and after how many documents. That gives
+the PI's "some number of documents" a measurement for this corpus. Any conclusion drawn from it
+is a research claim, so it goes to the PI through the TL.
+
+Comp Linguist's study design (t/1976) corrects two things in this section, and I accept both.
+
+- **The AI corpus is a weak test of the caution above.** The three AI camps are partly defined by
+  subject (labour, bias and power for the skeptic; growth and deployment for the
+  accelerationist; catastrophic risk and oversight for the safetyist). Embedding clustering may
+  therefore recover them because they talk about different things. A good score on the AI corpus
+  would not show that a method works on a topic whose camps argue over the same subjects. The
+  study controls for this by scoring within one sub-topic at a time and on a held-out sub-topic.
+- **Most of the signals listed above already encode the camps.** Node ids carry the camp prefix,
+  and the edges and the organisation alignment were produced by a model that knew the camps. A
+  method that reads them is not blind. The study gives the method text and freshly computed
+  claim-level signals only, and uses the camp-bearing fields to build the labels.
+
+A result on one topic, with camps the platform itself defined, cannot support a claim about
+other topics. That needs a second topic whose camps are known independently.
 
 ### 6. Camps can change after a topic has nodes
 
