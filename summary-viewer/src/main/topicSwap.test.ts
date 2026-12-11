@@ -74,6 +74,7 @@ describe('fileIO follows the context it is given', () => {
     expect(read('doers.json')[0]).toMatchObject({ id: 'dor-beliefs-001' });
     expect(io.addTaxonomyNode(topic, { ...req('situations'), label: 'S' })).toEqual({ success: true, nodeId: 'ctx-008' });
     expect(read('contexts.json')).toHaveLength(2);
+    expect(read('contexts.json')[1].interpretations).toEqual({ doers: '', watchers: '' });
     expect(io.addTaxonomyNode(topic, req('accelerationist'))).toEqual({ success: false, nodeId: '', error: 'Unknown POV: accelerationist' });
     expect(io.addTaxonomyNode(topic, req('watchers'))).toEqual({ success: false, nodeId: '', error: 'Taxonomy file not found: watchers.json' });
   });
