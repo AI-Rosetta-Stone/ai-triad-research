@@ -55,6 +55,7 @@ function fakeRes(): FakeRes {
     writeHead(code: number) { res._status = code; res.headersSent = true; },
     end(b?: string | Buffer) { res._text = b === undefined ? '' : String(b); res.writableEnded = true; },
     setHeader() { /* unused */ },
+    getHeader() { return undefined; }, // t/2023: GET /api/taxonomy/:pov merges Vary (taxonomyConditional.ts), so a response double needs getHeader
   };
   return res as unknown as FakeRes;
 }
