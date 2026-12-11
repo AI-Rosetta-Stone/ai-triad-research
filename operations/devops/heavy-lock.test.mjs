@@ -111,7 +111,13 @@ test('a lock whose owner.txt is unreadable or not an owner record is NOT cleared
     assert.equal(a.stale, false); assert.match(a.why, /unreadable|not JSON/);
     fs.writeFileSync(path.join(dir, 'owner.txt'), JSON.stringify({ pid: 'x' }));
     assert.equal(classify(dir, { procInfo: table({}) }).stale, false);
-    await assert.rejects(() => acquire({ dir, pid: 9, waitMs: 1500 }, { procInfo: table({ 9: 'S' }), ...clock() }), /held by an unreadable owner/);
+    await assert.rejects(() => acquire({ dir, pid: 9, waitMs: 1500 }, { procInfo: table({ 9: 'S' }), ...clock() }), /held by a hand-written owner.txt: "\{"pid":"x"\}"/);
+    // a HAND-WRITTEN owner.txt (the by-hand convention before this tool): the waiter is told what it says, and it is never cleared, even when the pid in it is not alive here
+    fs.writeFileSync(path.join(dir, 'owner.txt'), '996e8755 pid 525567 t/1873 mutation briefExportHelpers\n');
+    const s = status({ dir }, { procInfo: table({}) });
+    assert.equal(s.stale, false); assert.equal(s.owner, null); assert.equal(s.raw, '996e8755 pid 525567 t/1873 mutation briefExportHelpers');
+    await assert.rejects(() => acquire({ dir, pid: 9, waitMs: 1500 }, { procInfo: table({ 9: 'S' }), ...clock() }), /held by a hand-written owner\.txt: "996e8755 pid 525567 t\/1873 mutation briefExportHelpers"/);
+    assert.ok(fs.existsSync(dir) && fs.existsSync(path.join(dir, 'owner.txt')), 'still there');
   } finally { rm(base); }
 });
 

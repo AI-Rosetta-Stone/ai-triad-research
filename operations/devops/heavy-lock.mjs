@@ -65,11 +65,12 @@ const fmtOwner = (o) => (o ? `${o.agent ?? 'unknown agent'} (pid ${o.pid}${o.sta
 export function readOwner(dir, fsx = fs) {
   let text;
   try { text = fsx.readFileSync(path.join(dir, 'owner.txt'), 'utf8'); } catch (e) { return e && e.code === 'ENOENT' ? { missing: true } : { unreadable: String(e && e.message) }; }
+  const raw = text.replace(/\s+/g, ' ').trim().slice(0, 120);   // a hand-written owner.txt (the by-hand convention before this tool): shown, never parsed, never cleared
   try {
     const o = JSON.parse(text);
-    if (!o || typeof o !== 'object' || !Number.isInteger(o.pid) || typeof o.token !== 'string') return { unreadable: 'owner.txt has no integer pid and string token' };
+    if (!o || typeof o !== 'object' || !Number.isInteger(o.pid) || typeof o.token !== 'string') return { unreadable: 'owner.txt has no integer pid and string token', raw };
     return { owner: o };
-  } catch (e) { return { unreadable: `owner.txt is not JSON (${e.message})` }; }
+  } catch (e) { return { unreadable: `owner.txt is not JSON (${e.message})`, raw }; }
 }
 
 /** PURE-ish. Is the lock at `dir` stale? { stale: bool, why, owner } -- never stale when it cannot be proven. */
@@ -81,7 +82,7 @@ export function classify(dir, { procInfo = defaultProcInfo, now = Date.now, fsx 
     const age = now() - st.mtimeMs;
     return age > OWNERLESS_GRACE_MS ? { held: true, stale: true, why: `ownerless: no owner.txt ${Math.round(age / 1000)} s after the directory was made`, owner: null } : { held: true, stale: false, why: 'the taker has not written owner.txt yet', owner: null };
   }
-  if (r.unreadable) return { held: true, stale: false, why: `owner.txt is unreadable (${r.unreadable}); not cleared automatically`, owner: null, ageSec: Math.round((now() - st.mtimeMs) / 1000) };
+  if (r.unreadable) return { held: true, stale: false, why: `owner.txt is not this tool's format (${r.unreadable}); never cleared automatically, whoever wrote it removes the directory when done`, owner: null, raw: r.raw ?? '', ageSec: Math.round((now() - st.mtimeMs) / 1000) };
   const o = r.owner;
   const pi = procInfo(o.pid);
   const ageSec = Math.round((now() - st.mtimeMs) / 1000);
@@ -126,7 +127,7 @@ export async function acquire({ dir = process.env.HEAVY_LOCK_DIR || DEFAULT_LOCK
   const procInfo = deps.procInfo ?? defaultProcInfo;
   const sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   const t0 = now();
-  let n = 0; let lastOwner = null; let lastWhy = '';
+  let n = 0; let lastOwner = null; let lastWhy = ''; let lastRaw = null;
   fsx.mkdirSync(path.dirname(dir), { recursive: true });
   for (;;) {
     try {
@@ -142,7 +143,7 @@ export async function acquire({ dir = process.env.HEAVY_LOCK_DIR || DEFAULT_LOCK
     }
     const c = classify(dir, { procInfo, now, fsx });
     if (!c.held) continue;   // it vanished between the mkdir and the read: take it now
-    lastOwner = c.owner; lastWhy = c.why;
+    lastOwner = c.owner; lastWhy = c.why; lastRaw = c.raw ?? null;
     if (c.stale) {
       const r = clearStale(dir, c, { fsx, now });
       log(r.cleared ? `heavy-lock: cleared a stale lock (${c.why}); was held by ${fmtOwner(c.owner)}` : `heavy-lock: stale lock not cleared: ${r.why}`);
@@ -150,7 +151,7 @@ export async function acquire({ dir = process.env.HEAVY_LOCK_DIR || DEFAULT_LOCK
       lastWhy = `${c.why}; not cleared: ${r.why}`;
     }
     const waited = now() - t0;
-    if (waited >= waitMs) throw new HeavyLockError('busy', `the heavy-run lock is held by ${fmtOwner(lastOwner)} (${lastWhy}); waited ${Math.round(waited / 1000)} s of ${Math.round(waitMs / 1000)} s. Wait for it, or ask the owner; \`heavy-lock.mjs status\` shows it.`, { owner: lastOwner });
+    if (waited >= waitMs) throw new HeavyLockError('busy', `the heavy-run lock is held by ${lastOwner ? fmtOwner(lastOwner) : lastRaw ? `a hand-written owner.txt: "${lastRaw}"` : 'an unreadable owner'} (${lastWhy}); waited ${Math.round(waited / 1000)} s of ${Math.round(waitMs / 1000)} s. Wait for it, or ask the owner; \`heavy-lock.mjs status\` shows it.`, { owner: lastOwner });
     await sleep(Math.min(backoffMs(n++, { random }), Math.max(1, waitMs - waited)));
   }
 }
@@ -179,7 +180,7 @@ export function release({ dir = process.env.HEAVY_LOCK_DIR || DEFAULT_LOCK_DIR, 
 
 export function status({ dir = process.env.HEAVY_LOCK_DIR || DEFAULT_LOCK_DIR } = {}, deps = {}) {
   const c = classify(dir, { procInfo: deps.procInfo ?? defaultProcInfo, now: deps.now ?? Date.now, fsx: deps.fsx ?? fs });
-  return c.held ? { held: true, stale: c.stale, why: c.why, owner: c.owner ? { agent: c.owner.agent, pid: c.owner.pid, startTime: c.owner.startTime, command: c.owner.command, utc: c.owner.utc } : null, ageSec: c.ageSec ?? null } : { held: false };
+  return c.held ? { held: true, stale: c.stale, why: c.why, owner: c.owner ? { agent: c.owner.agent, pid: c.owner.pid, startTime: c.owner.startTime, command: c.owner.command, utc: c.owner.utc } : null, raw: c.raw ?? null, ageSec: c.ageSec ?? null } : { held: false };
 }
 
 /** Runs fn while holding the lock; ALWAYS releases (also on a throw). Re-entrant through HEAVY_LOCK_TOKEN: a child of a holder passes straight through. */
