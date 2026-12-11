@@ -1,6 +1,6 @@
 # Functional spec: the New Topic flow, Topic Home and the pack switcher
 
-**Status:** Draft 5 (adds the PI's decisions D-147 and D-148 on the unsourced mark). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction on 2026-12-11 (D-142). The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
+**Status:** Draft 6 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
 
 This document says what the getting-started experience does. It does not say how it looks:
 the screens are Design's, and the direction is the PI's. It expands the section "Getting-started
@@ -17,7 +17,8 @@ desktop app or in PowerShell, with their own AI key unless they are the PI runni
 ## Words on screen
 
 This document, the manifest and the commands use the platform's own terms. The person using
-the flow sees plainer ones. Design proposed them (t/1990#2) and the PI sees them in the mockups.
+the flow sees plainer ones. Design proposed them (t/1990#2) and the PI accepted them with the
+mockups (D-149).
 
 | In this spec and in code | On screen |
 |---|---|
@@ -260,10 +261,10 @@ Three parts are new.
   says that more debates are adding little and points back to stage 6.
 
 The harvest dialog today ticks every item by default (`HarvestDialog.tsx:128,153,167`), so
-pressing Apply accepts everything. That conflicts with rule 1. Design recommends unticked by
-default for every topic, with "select all" per group, a count of items chosen, and an Apply
-button that is disabled at zero and states the count (t/1990#2). It changes how the AI topic
-behaves today, so the PI sees it in the mockups (TL, p/471#18).
+pressing Apply accepts everything. That conflicts with rule 1. So the items start unticked for
+every topic, with "select all" per group, a count of items chosen, and an Apply button that is
+disabled at zero and states the count (Design, t/1990#2). It changes how the AI topic behaves
+today, and the PI accepted it with the mockups (D-149).
 
 ### Stage 9. Share or host
 
@@ -330,7 +331,7 @@ created by approving a proposal gets a change-history entry and no source refere
 | **Support**: what backs the node | One of three states (PI, D-147): **evidenced**, **cited, not yet evidenced**, **no source** | Computed, and never stored on the node as a state, so it cannot go stale. Evidenced: the source index links one or more passages of summarised documents to the node. Cited: no passage is linked, and the node cites one or more documents. No source: neither. |
 
 - A node with **no source** carries the unsourced mark, whatever its origin. A **cited** node is
-  shown in a second, lighter state, "cited, not yet evidenced" (Design, mock 08b). An evidenced
+  shown in a second, lighter state, "cited, not yet evidenced" (Design, mock 08). An evidenced
   node shows neither. A seed node leaves "no source" when a passage is linked to it or a
   document is cited for it; it stays a seed by origin.
 - **The sourced share is three numbers**: evidenced, cited and no source. They are reported for
@@ -350,9 +351,10 @@ created by approving a proposal gets a change-history entry and no source refere
   setting shows no mark. **For the AI topic the PI decided in two steps.** First, on in the
   desktop app (D-143). Then, after seeing Design's mark and the list, on the hosted site as
   well when the feature is built, for nodes with no source, with a page that explains the mark
-  (D-148). So the AI pack's setting is "on everywhere" when it is written. I read D-148 as
-  covering the mark only: hosted readers see the mark on nodes with no source, and the lighter
-  "cited" state is shown in the desktop app. Design confirms that reading in the mockups. The
+  (D-148). So the AI pack's setting is "on everywhere" when it is written. D-148 covers the
+  mark only, and the PI confirmed that with the mockups (D-149). Hosted readers see the mark on
+  nodes with no source (mock 13) and the page that explains it (mock 14). The lighter "cited"
+  state, the filter, the list of unsourced nodes and the share stay in the desktop app. The
   setting is written to the AI pack when the feature is built, not before. Where it lives is
   Shared Lib's to say; a module switch in the manifest fits.
 - **A new topic starts with every node unsourced**, so a loud mark on all of them would say
@@ -412,8 +414,8 @@ is not a new rail item. It works for every pack, the AI pack included.
 
 Topic Home is for the desktop app in this version. The hosted app and a signed-out reader keep
 today's Home page, which greets newcomers. Setup progress, spend and review queues are an
-editor's business. For the AI topic, the PI decided that hosted readers see no change for now
-(D-143).
+editor's business. On the hosted AI site the one change a reader sees is the mark on nodes with
+no source, with the page that explains it (D-148, D-149).
 
 **Measures**
 
@@ -612,8 +614,7 @@ The direction of the flow is the PI's (product and UX).
 | D-143 (t/1992) | Whether the AI topic shows the unsourced mark | **Decided 2026-12-11: on in the desktop app.** The hosted site was left for D-148. |
 | D-147 (t/2033) | What the mark means | **Decided 2026-12-11: two levels.** A node with no source gets the mark; a node that cites a document with no passage linked is "cited, not yet evidenced". |
 | D-148 (t/2001) | The mark on the hosted AI site | **Decided 2026-12-11: yes, when the feature is built**, for nodes with no source, with a page that explains the mark. |
-| D-149 (t/1990) | Design's mockups: the look of the flow, Topic Home, the switcher and the mark | Open, raised by Design |
-| In the mockups | Harvested items unticked by default; the words on screen | Today's behaviour |
+| D-149 (t/1990) | Design's mockups: the look of the flow, Topic Home, the switcher and the mark | **Decided 2026-12-11: accepted as drawn** (`docs/ux/new-topic-flow.md` draft 3, mocks 01 to 14). With it: harvested items start unticked, the words on screen are those of the mockups, and hosted readers see the no-source mark only. |
 
 ## Not in this spec
 
