@@ -22,8 +22,10 @@ the AI topic still lives in the code repository.
   `lib/electron-shared/povMeta.ts:13`).
 - Camp colours and glyphs are in CSS and TypeScript (`taxonomy-editor/src/renderer/styles.css`,
   `CampGlyph.tsx`).
-- The shared prompt templates say "AI policy" in their fixed text (`lib/debate/prompts/turn.ts:155`;
-  43 of the 60 files in `scripts/AITriad/Prompts/`).
+- The shared prompt templates name the AI topic in their fixed text. In TypeScript,
+  `lib/debate/prompts/turn.ts:155` says "AI policy". Of the 60 files in
+  `scripts/AITriad/Prompts/`, 43 mention AI or a camp by name (13 contain the literal "AI policy",
+  39 the word "AI", 23 a camp name).
 - No file in the data repository declares which camps exist. The set is implied by file names
   (`accelerationist.json`, `safetyist.json`, `skeptic.json`).
 
@@ -72,8 +74,8 @@ data repository has 11 workflows of its own, for example `bdi-boundary-check` an
 
 The PI decided to add a platform module and keep `AITriad` as a thin wrapper whose commands keep
 working (D-127). The platform module is named `RosettaStone` (TL, t/1940#3). It holds the
-topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 256 exported command names, and binds them to the AI
-pack. Scripts written against `AITriad` run unchanged. Publishing `RosettaStone` to the
+topic-neutral commands and takes the topic from the pack. `AITriad` keeps its name and its 256
+exported names (248 functions and 8 aliases), and binds them to the AI pack. Scripts written against `AITriad` run unchanged. Publishing `RosettaStone` to the
 PowerShell Gallery is the PI's decision.
 
 The decision speaks of "the module and app". For the desktop app I read it the same way. The

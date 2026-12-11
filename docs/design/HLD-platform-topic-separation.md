@@ -43,7 +43,7 @@ The full survey with citations is on t/1931#2. The parts that shape the design f
 | The camp list has no single home | About 28 TypeScript definitions; three claim to be the source of truth (`lib/debate/types/synthesis.ts:243`, `lib/debate/nodeIdUtils.ts:13`, `lib/electron-shared/povMeta.ts:13`). 28 `ValidateSet` attributes in `scripts/AITriad/`. |
 | Three camps are structural | `taxonomy/schemas/pov-taxonomy.schema.json:28,70`; `situations-taxonomy.schema.json:112`; about 38 files with objects keyed by all three camps; debates seat three. |
 | Taxonomy file names are fixed | `POV_FILE_MAP` in three apps' `fileIO.ts`; `lib/debate/taxonomyLoader.ts:323`. |
-| Topic content lives in code | Personas in `lib/debate/soul-docs/`; colours in CSS; glyphs in `CampGlyph.tsx`; "AI policy" in the fixed text of prompt templates (`lib/debate/prompts/turn.ts:155`; 43 of 60 files in `scripts/AITriad/Prompts/`). |
+| Topic content lives in code | Personas in `lib/debate/soul-docs/`; colours in CSS; glyphs in `CampGlyph.tsx`; the AI topic named in the fixed text of prompt templates (`lib/debate/prompts/turn.ts:155` says "AI policy"; 43 of the 60 files in `scripts/AITriad/Prompts/` mention AI or a camp by name, 13 of them with the literal "AI policy"). |
 | One data root per process | `AI_TRIAD_DATA_ROOT`, `.aitriad.json`; the data repository URL is a literal (`taxonomy-editor/src/main/ipc/dataRepoHandlers.ts:42`). |
 | Azure serves one topic | `deploy/azure/main.bicep`: one data share, one `GITHUB_REPO`, every name contains `aitriad`. |
 | The image carries AI data | A fallback snapshot of `ai-triad-data` is baked in for GitHub outages (`taxonomy-editor/Dockerfile:298-302`). |
@@ -133,7 +133,7 @@ Points that matter:
 | **Prompts** | Templates stay in the platform. The topic's wording (domain phrase, camp descriptions, worked examples, reframing prompts) is filled in from the pack. Role-based wording replaces camp-name wording, for example the skeptic's duty to reframe. |
 | **Schemas** | Camp enums become patterns, and code validates ids and interpretations against the manifest. BDI categories stay as enums. |
 | **Apps** | Colours and glyphs come from the manifest at run time. Screens with three fixed columns lay out one column per camp. The desktop app can open any pack folder and switch between packs. A switch clears each tool's remembered state (the rail navigation memory of t/1934), so nothing from one pack shows in another. |
-| **PowerShell** | A platform module, `RosettaStone`, holds the topic-neutral commands and reads the same manifest. `AITriad` remains, with all 256 command names, as a wrapper bound to the AI pack. Camp `ValidateSet` lists become dynamic completers fed by the manifest. |
+| **PowerShell** | A platform module, `RosettaStone`, holds the topic-neutral commands and reads the same manifest. `AITriad` remains, with all 256 exported names (248 functions and 8 aliases), as a wrapper bound to the AI pack. Camp `ValidateSet` lists become dynamic completers fed by the manifest. |
 | **Boundary guard** | A lint rule (TypeScript, beside the existing rules in `lib/eslint-rules/`) and a script check (PowerShell) fail a change that adds a camp name to platform code. It starts as a count that may only go down and becomes blocking when the count reaches zero. |
 | **Fixture packs** | Two small packs inside this repository for tests: one with three camps and one with five, no policy actions. Platform CI runs on them and no longer needs the AI data. |
 
