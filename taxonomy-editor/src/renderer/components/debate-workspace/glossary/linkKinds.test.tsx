@@ -13,6 +13,9 @@ import { offeredGroups } from './useLinkEditor';
 import { DefineTermDialog } from './DefineTermDialog';
 import { GlossaryProvider } from './GlossaryContext';
 
+const { scrollWithinMock } = vi.hoisted(() => ({ scrollWithinMock: vi.fn() }));
+vi.mock('../../../utils/scrollWithin', () => ({ scrollWithin: scrollWithinMock }));
+
 const bridge = {
   loadDebateGlossary: vi.fn(), saveDebateGlossary: vi.fn(), draftGlossaryDefinition: vi.fn(),
   searchLinkTargets: vi.fn(), getLinkCapabilities: vi.fn(), entityName: vi.fn(),
@@ -108,5 +111,6 @@ describe('the dialog (t/1885)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Linking to organizations');
     expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
     expect(document.activeElement).toBe(screen.getByRole('radio', { name: /NIST/ }));
+    expect(scrollWithinMock).toHaveBeenCalledWith(screen.getByRole('radio', { name: /NIST/ }), { block: 'nearest' });
   });
 });
