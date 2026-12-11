@@ -4,7 +4,7 @@
 // t/2072: the Quality-wait report. Pure core with fake PR data. Run: node --test operations/devops/quality-wait-report.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { approvedRole, classOf, fetchPrs, firstStampCohorts, firstStamps, waitingSince, queueOf, renderReport, restampPairs, reviewedSha, stampsOf, stats, summarize, wasDraftAt } from './quality-wait-report.mjs';
+import { main, approvedRole, classOf, fetchPrs, firstStampCohorts, firstStamps, waitingSince, queueOf, renderReport, restampPairs, reviewedSha, stampsOf, stats, summarize, wasDraftAt } from './quality-wait-report.mjs';
 
 const H = (c) => c.repeat(40);
 const iso = (d, h, m = 0) => `2026-12-${d}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00Z`;
@@ -165,4 +165,23 @@ test('t/2072: the cohort of a PR is when it started waiting, not when it was sta
   const p = pr({ number: 1, body: 'Tier: T1', author: 'a', createdAt: iso('11', 10), commits: [{ oid: H('a'), committedDate: iso('11', 10) }], headRefOid: H('a'), reviews: [rev(H('a'), iso('11', 20))] });
   const r = firstStampCohorts([p], cutoff, Date.parse(iso('12', 0)), ['T1']);
   assert.equal(r.before.n, 1); assert.equal(r.after.n, 0); assert.equal(r.before.stamped.median, 10);
+});
+
+test('t/2072 main: a whole run over canned GraphQL answers prints the report and writes the JSON (the entry point is exercised, not only the pure parts)', async () => {
+  const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qw-'));
+  const node = (n, over = {}) => ({ number: n, title: 'T' + n, body: 'Tier: T1', author: { login: 'a' }, state: 'OPEN', isDraft: false, createdAt: iso('11', 20), mergedAt: null, headRefOid: H('a'),
+    reviews: { nodes: [] }, commits: { nodes: [{ commit: { oid: H('a'), committedDate: iso('11', 20), parents: { totalCount: 1 } } }] }, timelineItems: { nodes: [] }, ...over });
+  const stamped = node(1, { reviews: { nodes: [{ state: 'APPROVED', submittedAt: iso('11', 22), body: 'Approved (Quality): ok', commit: { oid: H('a') } }, { state: 'APPROVED', submittedAt: iso('11', 22), body: 'Approved (Security): ok', commit: { oid: H('a') } }] } });
+  const ghText = () => JSON.stringify({ data: { search: { pageInfo: { hasNextPage: false }, nodes: [stamped, node(2)] } } });
+  const out = []; const err = [];
+  try {
+    await main(['--out', dir, '--cutoff', '2026-12-11T18:00:00Z'], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) });
+    const md = out.join(String.fromCharCode(10));
+    assert.match(md, /2 PRs read, 1 Quality stamps counted/); assert.match(md, /EXCLUDED 1 review\(s\): 1 approvals by another role/);
+    assert.match(md, /\| AFTER, T1\+T2 only \| 2 \(1 queued, 50%\) \| 2\.0 \/ 2\.0 \| 6\.0 \/ 10\.0 \|/); assert.match(md, /## Queue: .*\(1, oldest first\)/);
+    const file = path.join(dir, '2026-12-12.json'); assert.ok(fs.existsSync(file)); const j = JSON.parse(fs.readFileSync(file, 'utf8')); assert.equal(j.stamps.length, 1); assert.equal(j.cohorts.t1.after.queued, 1);
+    out.length = 0; await main(['--no-write'], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) });
+    assert.equal(fs.readdirSync(dir).length, 1, '--no-write writes nothing');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

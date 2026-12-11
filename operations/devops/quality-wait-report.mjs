@@ -270,29 +270,29 @@ export function renderReport({ repo, generatedAt, cutoff, summary, first, cohort
   return L.join('\n');
 }
 
-async function main(argv) {
+export async function main(argv, { ghText: ghIn = null, nowMs = null, log = console.log, errLog = console.error } = {}) {
   const arg = (k, d) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : d; };
   const repo = arg('--repo', DEFAULT_REPO); const since = arg('--since', '2026-12-09'); const cutoff = arg('--cutoff', DEFAULT_CUTOFF);
-  const ghText = (a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1 << 28 });
+  const ghText = ghIn ?? ((a) => execFileSync('gh', a, { encoding: 'utf8', maxBuffer: 1 << 28 }));
   const prs = fetchPrs(repo, since, ghText);
   const all = prs.map((pr) => stampsOf(pr));
   const stamps = all.flatMap((x) => x.stamps);
   const excluded = all.reduce((a, x) => { for (const k of Object.keys(x.excluded)) a[k] = (a[k] ?? 0) + x.excluded[k]; return a; }, {});
+  const now = nowMs ?? Date.now();
   const first = firstStamps(prs);
   const cohorts = { t1: firstStampCohorts(prs, Date.parse(cutoff), now, QUALITY_CLASSES), all: firstStampCohorts(prs, Date.parse(cutoff), now, null) };
-  const now = Date.now();
   const summary = summarize(stamps, Date.parse(cutoff));
   const queue = queueOf(prs, now);
   const restamps = await avoidedRestamps(repo, prs, stamps, ghText);
   const generatedAt = new Date(now).toISOString();
   const md = renderReport({ repo, generatedAt, cutoff, summary, first, cohorts, queue, restamps, prCount: prs.length, stampCount: stamps.length, excluded });
-  console.log(md);
+  log(md);
   if (!argv.includes('--no-write')) {
     const dir = arg('--out', path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'quality-wait'));
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${generatedAt.slice(0, 10)}.json`);
     fs.writeFileSync(file, JSON.stringify({ repo, generatedAt, cutoff, since, summary, first, cohorts, excluded, queue, restamps, stamps }, null, 2));
-    console.error(`wrote ${file}`);
+    errLog(`wrote ${file}`);
   }
 }
 
