@@ -16,6 +16,18 @@ import path from 'node:path';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.resolve(here, '..', '..', '.githooks', 'reference-transaction');
 const haveGit = spawnSync('git', ['--version']).status === 0;
+// The caller lookup walks the WINDOWS process chain (ps -W, then PowerShell). Elsewhere (the Linux CI runner) neither exists: the hook
+// then logs parent='?' and parent_cmd='?' by design, so the tests assert the names on Windows and the safe fallback elsewhere.
+const WINDOWS = process.platform === 'win32';
+function assertCallerNamed(l) {
+  if (WINDOWS) {
+    assert.match(l, /\tparent=[^\t]*node[^\t]*\t/i, `the caller (node) is named: ${l}`);
+    assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, `the caller's command line is logged: ${l}`);
+  } else {
+    assert.match(l, /\tparent=\?\t/, `no Windows chain here: parent is '?': ${l}`);
+    assert.match(l, /\tparent_cmd=\?$/, `no Windows chain here: parent_cmd is '?': ${l}`);
+  }
+}
 const opts = { skip: !haveGit && 'git not available' };
 
 const run = (cwd, args, env = {}) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', ...env } });
@@ -182,8 +194,7 @@ test('t/557 (TL p/7#695): a refusal with INTERWEAVE_COLLABORATOR unset logs the 
   const l = lines[lines.length - 1];
   assert.match(l, /\tcollaborator=unknown\t/);
   assert.match(l, /\tos_user=[^\t]+\t/, l);
-  assert.match(l, /\tparent=[^\t]*node[^\t]*\t/i, `the caller (node) is named: ${l}`);
-  assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, `the caller's command line is logged: ${l}`);
+  assertCallerNamed(l);
   assert.ok(!l.includes(SECRET) && !/SECRET_TOKEN/.test(l), 'no environment in the log');
   assert.ok(l.split('\t').pop().length < 400);
   spawnSync(process.execPath, [runner], { env: { ...env, INTERWEAVE_COLLABORATOR: 'collab-9' } });
@@ -202,8 +213,9 @@ test('TL review of #6797: secrets on the caller command line are redacted before
   delete env.INTERWEAVE_COLLABORATOR;
   spawnSync(process.execPath, [runner, ...args], { env });
   const l = readFileSync(s.log, 'utf8').trim().split('\n').pop();
-  assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, l);
+  if (WINDOWS) assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, l);
+  else assert.match(l, /\tos_user=[^\t]+\tparent=\?\tparent_cmd=\?$/, l);
   for (const f of fakes) assert.ok(!l.includes(f), `${f} must not be in the log line: ${l}`);
-  assert.match(l, /<redacted>/);
+  if (WINDOWS) assert.match(l, /<redacted>/); // elsewhere the caller is never looked up (parent_cmd is ?), so there is nothing to redact
   assert.match(l, /collaborator=unknown/);
 });
