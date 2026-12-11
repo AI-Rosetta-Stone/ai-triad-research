@@ -78,6 +78,25 @@ describe('reading the saved position', () => {
     put({ page: '/statement/d2?x=1' }); expect(m.readSavedScroll(1000)).toBeNull();
     put({ page: '/statement/d1' }); expect(m.readSavedScroll(1000)).toBeNull();
   });
+  it.each([
+    ['a non-numeric top', { top: '500' }],
+    ['a missing top', { top: undefined }],
+    ['a non-numeric at', { at: '1000' }],
+    ['a missing at', { at: undefined }],
+    ['a non-string page', { page: 42 }],
+    ['a missing page', { page: undefined }],
+    ['a non-string path', { path: 7 }],
+    ['a missing path', { path: undefined }],
+  ])('rejects a stored record with %s (every field is checked on its own, Quality p/418#25)', (_name, bad) => {
+    sessionStorage.setItem(m.RELOAD_SCROLL_KEY, JSON.stringify({ page: '/statement/d1?x=1', path: 'p', top: 500, at: 1000, ...bad }));
+    expect(m.readSavedScroll(1000)).toBeNull();
+  });
+
+  it('accepts a well-formed record (so the rejections above are about the one bad field)', () => {
+    sessionStorage.setItem(m.RELOAD_SCROLL_KEY, JSON.stringify({ page: '/statement/d1?x=1', path: 'p', top: 500, at: 1000 }));
+    expect(m.readSavedScroll(1000)).toEqual({ page: '/statement/d1?x=1', path: 'p', top: 500, at: 1000 });
+  });
+
   it('drops malformed values and a zero position', () => {
     sessionStorage.setItem(m.RELOAD_SCROLL_KEY, '{not json'); expect(m.readSavedScroll(1000)).toBeNull();
     put({ top: 0 }); expect(m.readSavedScroll(1000)).toBeNull();

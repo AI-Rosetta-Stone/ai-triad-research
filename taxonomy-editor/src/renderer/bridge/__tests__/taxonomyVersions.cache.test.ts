@@ -213,6 +213,37 @@ describe('the shared object is frozen outside production (Quality, p/418#20)', (
   });
 });
 
+describe('a failure only evicts its OWN entry (Quality, p/418#25)', () => {
+  it('an OLD load that fails after a fresh load replaced its entry does not evict the newer entry', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    let failOld!: () => void; const oldGate = new Promise<void>(r => { failOld = r; });
+    let first = true;
+    const wrapped = async (path: string, init: RequestInit) => {
+      if ((init.method ?? 'GET') === 'GET' && first) { first = false; f.gets.push(path); await oldGate; return new Response('boom', { status: 500 }); }
+      return f.fetchFn(path, init);
+    };
+    const w = createTaxonomyVersions(wrapped);
+    const oldLoad = w.load('safetyist').catch((e: unknown) => e);   // A: pending, will fail
+    await w.load('safetyist', { fresh: true });                      // B: replaces A's entry and succeeds
+    failOld(); await oldLoad;                                         // A fails now
+    const gets = f.gets.length;
+    await w.load('safetyist');                                        // B must still be cached
+    expect(f.gets.length).toBe(gets);
+    void v;
+  });
+
+  it('a pending entry is shared by a second caller even long after the TTL clock has passed (pending is not "done")', async () => {
+    const f = fake(); const c = clock(); let release!: () => void; f.gate = new Promise<void>(r => { release = r; });
+    const v = createTaxonomyVersions(f.fetchFn, { now: c.now });
+    const first = v.load('skeptic');
+    c.advance(READ_CACHE_TTL_MS + 1);                                // past the TTL measured from when the request STARTED
+    const second = v.load('skeptic');
+    release(); const [a, b] = await Promise.all([first, second]);
+    expect(f.gets).toHaveLength(1);
+    expect(b).toBe(a);
+  });
+});
+
 describe('failures are never cached', () => {
   it('a failed load rejects every concurrent caller, and the next load asks again', async () => {
     const f = fake(); f.failNext = 1; const v = createTaxonomyVersions(f.fetchFn);
