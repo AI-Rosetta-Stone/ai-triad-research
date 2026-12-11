@@ -507,11 +507,7 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
           id: newId,
           label: req.label,
           description: req.description,
-          interpretations: req.interpretations || {
-            accelerationist: '',
-            safetyist: '',
-            skeptic: '',
-          },
+          interpretations: req.interpretations || Object.fromEntries(topic.campKeys.map((key) => [key, ''])),
           linked_nodes: [],
           conflict_ids: [],
         }
