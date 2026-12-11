@@ -383,3 +383,18 @@ test('t/1862 pingVehicleRefusal: when the resolved owner is the enqueuer nothing
   assert.equal(padded.skipped, 'owner_is_sender');
   assert.equal(sent.length, 1);
 });
+
+test('t/1917 research area: train/research-YYYYMMDD[x] is a train, research/** paths suggest it, and the owner map has an entry (Comp-Linguist)', async () => {
+  const { TRAIN_AREAS, suggestTrainArea, trainArea } = await import('./landing-vehicle.mjs');
+  const { TRAIN_OWNERS } = await import('./stuck-pr-ping.mjs');
+  assert.ok(TRAIN_AREAS.includes('research'));
+  assert.equal(classifyBranch('train/research-20261211').kind, 'train');
+  assert.equal(classifyBranch('train/research-20261211b').kind, 'train');
+  assert.equal(trainArea('train/research-20261211'), 'research');
+  assert.notEqual(classifyBranch('train/researchers-20261211').kind, 'train');
+  assert.equal(suggestTrainArea(['research/comp-linguist/scripts/reconcile.py', 'research/comp-linguist/analyses/x.md'])?.area, 'research');
+  assert.equal(suggestTrainArea(['operations/devops/a.mjs', 'research/x.md', 'research/y.md'])?.area, 'research', 'the area with most files wins');
+  assert.equal(suggestTrainArea(['docs/x.md']), null);
+  assert.equal(TRAIN_OWNERS.research, '498c2ebf-98d4-4c1e-b4dd-25416cc415d5');
+  for (const a of TRAIN_AREAS) assert.ok(TRAIN_OWNERS[a], `every train area has an owner: ${a}`);
+});

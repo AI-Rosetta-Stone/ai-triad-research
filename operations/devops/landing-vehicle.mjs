@@ -26,7 +26,8 @@ import { fileURLToPath } from 'node:url';
 import { exemptionVerdict, exemptLogLine, fetchExemptReview, gh as ghDefault, isDependabotAuthor, readPrFacts } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 
-export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security', 'config', 'lib', 'refactor']);   // refactor (TL p/9#1389): behaviour-preserving refactors across owners' files (t/1036), owner RefactorerComplex. lib (TL p/9#1384): lib/**, owner Shared Lib. config (t/1215, TL p/7#446, p/9#1328): ai-models.json and the model-registry gate; owner AI Rosetta Stone
+// research (TL p/9#1605, t/1917): research/** (Comp-Linguist's scripts and analyses), owner Comp-Linguist.
+export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security', 'config', 'lib', 'refactor', 'research']);   // refactor (TL p/9#1389): behaviour-preserving refactors across owners' files (t/1036), owner RefactorerComplex. lib (TL p/9#1384): lib/**, owner Shared Lib. config (t/1215, TL p/7#446, p/9#1328): ai-models.json and the model-registry gate; owner AI Rosetta Stone
 export const TRAIN_RE = new RegExp(`^train\\/(${TRAIN_AREAS.join('|')})-\\d{8}[a-z]?$`);
 export const WEEKLY_RE = /^docs\/weekly-\d{4}-\d{2}$/;
 export const FEATURE_RE = /^feat\/t(\d+)-[a-z0-9][a-z0-9-]*$/;
@@ -327,6 +328,7 @@ export const PATH_AREAS = Object.freeze([
   ['lib/', 'lib'],
   ['scripts/AITriad/', 'powershell'],
   ['ai-models.json', 'config'],
+  ['research/', 'research'],
 ]);
 
 /** PURE. { area, prefix } covering the most of `paths` (ties go to the earlier PATH_AREAS entry), or null when none matches. */
