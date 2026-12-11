@@ -7,6 +7,8 @@ import '@fontsource-variable/inter';
 import '@fontsource/source-serif-4/400.css';
 import '@fontsource/source-serif-4/600.css';
 import '@fontsource-variable/jetbrains-mono';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { TopicProvider } from './topic/TopicProvider';
 import { App } from './App';
 import { PublicPovView } from './components/PublicPovView';
 import { PublicOpEdView } from './components/PublicOpEdView';
@@ -51,6 +53,9 @@ const publicView = path.startsWith('/share/pov/')
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {publicView ?? <App />}
+    {/* t/1970 S0: the edge fills the topic provider with the built-in AI context; every view, public ones included, reads it through useTopic(). */}
+    <TopicProvider topic={BUILTIN_AI_CONTEXT}>
+      {publicView ?? <App />}
+    </TopicProvider>
   </StrictMode>,
 );

@@ -209,6 +209,7 @@ export default defineConfig({
       '@lib/chat': path.resolve(import.meta.dirname, '../lib/chat'),
       '@lib/organizations': path.resolve(import.meta.dirname, '../lib/organizations'),
       '@lib/inquiry': path.resolve(import.meta.dirname, '../lib/inquiry'),
+      '@lib/topic': path.resolve(import.meta.dirname, '../lib/topic'), // t/1970 S0: import '@lib/topic/browser' only (browser-safe entry)
       '@lib/entities': path.resolve(import.meta.dirname, '../lib/entities'),
       '@lib/policy': path.resolve(import.meta.dirname, '../lib/policy'),
       '@lib/sourceIndex': path.resolve(import.meta.dirname, '../lib/sourceIndex'),
