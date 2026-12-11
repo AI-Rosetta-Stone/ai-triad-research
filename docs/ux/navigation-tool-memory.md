@@ -12,6 +12,7 @@ Status: spec for t/1935 (PI request, t/1934). Author: Design. Builder: Rosetta S
 
 - **Tool**: one rail item: Rosetta Stone (home), Debate, Chat, Op-Ed Studies, Inquiry, Taxonomy.
 - **Collection**: the tool's list page (the library with its My and Community variants; for Taxonomy, the landing of the current perspective tab with nothing selected; for Rosetta Stone, the home page).
+  The list gesture lands on that landing with nothing selected (it skips the desktop first-node auto-select once). Opening a perspective tab by any other route may still select its first node on desktop (t/4640); that is unchanged.
 - **Instance**: one open item in the tool (a debate, a chat, an op-ed set, a question, a taxonomy node).
 - **Last state**: the most recent place the user viewed **in that tool**, nothing more. Going to the collection by any route (double-click, the tool crumb, the phone up) makes the collection the last state. There is no separate "forget" step: forgetting is the consequence of being at the collection.
 
