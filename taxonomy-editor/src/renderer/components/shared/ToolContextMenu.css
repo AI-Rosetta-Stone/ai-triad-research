@@ -4,7 +4,7 @@
   z-index: 1000;
   min-width: 11rem;
   padding: 0.25rem;
-  background: var(--bg-surface, var(--bg-primary));
+  background: var(--bg-primary);
   border: 1px solid var(--border-color);
   border-radius: 6px;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
