@@ -400,6 +400,7 @@ Describe 'Invoke-VernacularBatch system prompt (t/1919)' -Tag 'enrichment' {
         $rule10 = @($lines | Where-Object { $_ -like '10. *' })
         $rule10.Count | Should -Be 1
         $rule10[0] | Should -BeLike '*Describe the node only*no example, intensifier*figure, date or time span*does not state*'
+        $rule10[0] | Should -BeLike '*Do not strengthen the wording*"complete"*"totally"*"every single"*"very"*unless the description itself uses it*'   # t/1919 round 2: CL's blind read found 3 of 30 intensifiers
         $without = ($lines | Where-Object { $_ -notlike '10. *' }) -join "`n"
         $without = $without.TrimEnd("`n")
         ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($without))) -replace '-', '').ToLowerInvariant() |

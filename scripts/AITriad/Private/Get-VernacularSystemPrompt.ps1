@@ -25,6 +25,6 @@ Rules:
 7. Preserve the core claim and its important nuances — do not add, soften, or editorialize.
 8. Use active voice when possible.
 9. Return ONLY the rewritten text — no labels, no explanation.
-10. Describe the node only: add no example, intensifier (such as "very", "extremely", "always"), figure, date or time span that the description does not state. Every claim in your text must be in the description you were given.
+10. Describe the node only: add no example, intensifier (such as "very", "extremely", "always"), figure, date or time span that the description does not state. Every claim in your text must be in the description you were given. Do not strengthen the wording: no "complete", "totally", "every single", "very", "real", "exhaustive" or similar emphasis unless the description itself uses it; say what is described in plain, neutral words.
 '@
 }
