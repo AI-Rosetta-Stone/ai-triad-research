@@ -52,6 +52,7 @@ function Get-EntityAliasEntry {
         $eStatus = if ($e.PSObject.Properties['status']) { [string]$e.status } else { '' }
         if ($eStatus -notin $Status) { continue }
         $ref = [string]$e.id
+        $exactCase = if ($e.PSObject.Properties['exact_case_aliases'] -and $e.exact_case_aliases) { [string[]]@($e.exact_case_aliases) } else { $null }
 
         # Ordered surfaces: exact name, then aliases (aliases is frequently $null, not []).
         $surfaces = [System.Collections.Generic.List[object]]::new()
@@ -68,7 +69,7 @@ function Get-EntityAliasEntry {
             # Parity with reconcile_grounding.py load_entities(): raw surface must exceed 2 chars.
             # t/1721: except a short surface the policy lists in exactCase (C4): it is matched case-sensitively, so its length is no longer a noise signal
             if ($s.Surface.Length -le 2 -and ($s.Surface.Normalize([System.Text.NormalizationForm]::FormC) -cnotin @($policy.ExactCase))) { continue }
-            $m = New-EntityAliasMatcher -Surface $s.Surface -Policy $policy      # t/1411: aliasPolicy.json; null for a stop surface
+            $m = New-EntityAliasMatcher -Surface $s.Surface -Policy $policy -ExactCaseAliases $exactCase      # t/1411: aliasPolicy.json; null for a stop surface; t/1920: exact_case_aliases
             if ($null -eq $m) { continue }
             $entries.Add([pscustomobject]@{ Ref = $ref; Method = $s.Method; Surface = $s.Surface; Regex = $m.Regex; Mode = $m.Mode })
         }
