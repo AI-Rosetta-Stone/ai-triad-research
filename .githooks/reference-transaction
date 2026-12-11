@@ -141,6 +141,14 @@ if [ "$unresolved" = no ]; then
       info=$(RT_WINPID="$winpid" timeout 5 powershell.exe -NoProfile -NonInteractive -Command "$ps_cmd" 2>/dev/null | tr '\r\n\t' '   ' | cut -c1-200)
       [ -n "$info" ] && { cname=${info%%|*}; ccmd=${info#*|}; }
     fi
+    # A command line can carry secrets (TL review of #6797): redact BEFORE cutting, so no half token survives the cut.
+    ccmd=$(printf %s "$ccmd" | sed -E \
+      -e 's/(ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9_]+/<redacted>/g' \
+      -e 's/github_pat_[A-Za-z0-9_]+/<redacted>/g' \
+      -e 's/(Bearer|Basic)([[:space:]\\]+)[^[:space:]'"'"'"]+/\1\2<redacted>/gI' \
+      -e 's/x-access-token:[^@[:space:]]+@/x-access-token:<redacted>@/gI' \
+      -e 's#://[^/@[:space:]:]+:[^/@[:space:]]+@#://<redacted>@#g' \
+      -e 's/((token|password|passwd|secret|api[_-]?key|access[_-]?token)=)[^[:space:]&'"'"'"]+/\1<redacted>/gI')
     who_extra="	os_user=${os_user}	parent=${cname:-?}	parent_cmd=$(printf %s "${ccmd}" | cut -c1-160)"
   fi
   echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)	collaborator=${INTERWEAVE_COLLABORATOR:-unknown}	pid=$$	class=ref-update	ref=$bad${who_extra}" >> "$common/shared-checkout-guard.log" 2>/dev/null
