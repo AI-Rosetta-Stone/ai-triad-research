@@ -96,7 +96,7 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     denyClaim = false;
     expect(useDebateStore.getState().debateError).toBe('Another window is already running this debate.');
     expect(mockRecords).toHaveLength(1);
-    expect(mockRecords[0]).toMatchObject({ type: 'lifecycle', level: 'warn', debate_id: 'dbg-1', message: 'Debate driver claim denied — another window owns it' });
+    expect(mockRecords[0]).toMatchObject({ type: 'lifecycle', component: 'debate-store', level: 'warn', debate_id: 'dbg-1', message: 'Debate driver claim denied — another window owns it' });
     expect(runModeratorSelection).not.toHaveBeenCalled();
   });
 
@@ -104,7 +104,7 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     seed({ active_povers: ['accelerationist'] });
     await useDebateStore.getState()._crossRespondLeased();
     expect(useDebateStore.getState().debateError).toBe('Need at least 2 AI debaters for cross-response');
-    expect(recordWith(/fewer than 2 AI debaters/)).toMatchObject({ level: 'warn', debate_id: 'dbg-1', data: { aiPovers: 1 } });
+    expect(recordWith(/fewer than 2 AI debaters/)).toMatchObject({ component: 'debate-store', message: 'crossRespond exiting — fewer than 2 AI debaters', level: 'warn', debate_id: 'dbg-1', data: { aiPovers: 1 } });
     expect(runModeratorSelection).not.toHaveBeenCalled();
     expect(claimDebateDriver()).toBe(true);
   });
@@ -113,7 +113,7 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     seed({ protocol_id: 'p-1', adaptive_staging: { enabled: false, pacing: 'moderate', phase_state: { current_phase: 'confrontation' } } });
     await useDebateStore.getState()._crossRespondLeased();
     expect(mockRecords[0]).toMatchObject({
-      type: 'debate.round', level: 'debug', debate_id: 'dbg-1', message: 'crossRespond entered',
+      type: 'debate.round', component: 'debate-store', level: 'debug', debate_id: 'dbg-1', message: 'crossRespond entered',
       data: { protocol_id: 'p-1', phase: 'debate', transcript_length: 3, adaptive_phase: 'confrontation' },
     });
   });
@@ -332,7 +332,7 @@ describe('_crossRespondLeased characterization (t/1574)', () => {
     vi.mocked(executeTurnWithRetry).mockResolvedValue({ ...makeTurnResult('accelerationist'), aborted: true } as never);
     seed();
     await useDebateStore.getState()._crossRespondLeased();
-    expect(recordWith(/aborted post-turn/)).toMatchObject({ component: 'debate-store' });
+    expect(recordWith(/aborted post-turn/)).toMatchObject({ component: 'debate-store', message: 'crossRespond aborted post-turn — debate terminated during pipeline' });
     mockRecords.length = 0;
     seed({ active_povers: ['accelerationist'] });
     await useDebateStore.getState()._crossRespondLeased();
