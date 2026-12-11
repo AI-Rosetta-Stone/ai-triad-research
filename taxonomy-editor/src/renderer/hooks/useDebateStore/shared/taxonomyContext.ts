@@ -64,21 +64,25 @@ export async function loadSyntheticVectors(): Promise<Record<string, number[][]>
   return _syntheticVectorsCache;
 }
 
-export function enrichPolicyRefs(
-  policyRefs: (string | { policy_id: string; relevance: string })[] | undefined,
-  draftWorkProduct: Record<string, unknown> | undefined,
-): (string | { policy_id: string; relevance: string })[] | undefined {
-  if (!policyRefs || policyRefs.length === 0) return policyRefs;
+/** Draft policy_refs → policy_id→relevance lookup; entries without both an id and a relevance are skipped. */
+function buildDraftRelevanceMap(draftWorkProduct: Record<string, unknown> | undefined): Map<string, string> {
   const draftPolicyRefs = draftWorkProduct?.policy_refs as { policy_id: string; relevance: string }[] | undefined;
-  if (!Array.isArray(draftPolicyRefs) || draftPolicyRefs.length === 0) return policyRefs;
-
-  // Build lookup from draft's rich policy refs
   const draftMap = new Map<string, string>();
+  if (!Array.isArray(draftPolicyRefs)) return draftMap;
   for (const dp of draftPolicyRefs) {
     if (dp && typeof dp === 'object' && dp.policy_id && dp.relevance) {
       draftMap.set(dp.policy_id, dp.relevance);
     }
   }
+  return draftMap;
+}
+
+export function enrichPolicyRefs(
+  policyRefs: (string | { policy_id: string; relevance: string })[] | undefined,
+  draftWorkProduct: Record<string, unknown> | undefined,
+): (string | { policy_id: string; relevance: string })[] | undefined {
+  if (!policyRefs || policyRefs.length === 0) return policyRefs;
+  const draftMap = buildDraftRelevanceMap(draftWorkProduct);
   if (draftMap.size === 0) return policyRefs;
 
   return policyRefs.map(ref => {
@@ -382,6 +386,81 @@ function buildUnfilteredFallback(
   };
 }
 
+/** The per-session state that crosses the wire to the relevance endpoint, minus greatest-hits (fetched separately). */
+function readRelevanceSession(debate: ReturnType<typeof useDebateStore.getState>['activeDebate']) {
+  const anClaimEmbeddings: ANClaimInput[] = (debate?.argument_network?.nodes ?? [])
+    .filter(n => n.embedding && n.embedding.length > 0)
+    .map(n => ({ id: n.id, vector: n.embedding!, strength: n.computed_strength, text: n.text }));
+  return {
+    anClaimEmbeddings,
+    lineageFrame: debate?.topic?.critique?.lineage_frame,
+    excludeGreatestHits: !!debate?.exclude_greatest_hits,
+    sourceType: debate?.source_type,
+  };
+}
+
+/** Re-apply the doctrinal-anchoring side-effect to the store's Belief nodes (mirrors the old in-place mutation:
+ *  doctrinally_anchored always; confidence floor only when applied — DoctrinalAdjustment.floorApplied, t/3257#16 Δ1). */
+function applyAnchoringAdjustments(
+  povById: Map<string, PovNode>,
+  anchoring: { nodeId: string; doctrinallyAnchored: boolean; floorApplied: boolean; evidentialConfidence: PovNode['evidential_confidence']; confidence: PovNode['confidence'] }[],
+): void {
+  for (const adj of anchoring) {
+    const node = povById.get(adj.nodeId);
+    if (!node) continue;
+    node.doctrinally_anchored = adj.doctrinallyAnchored || undefined;
+    if (adj.floorApplied) {
+      node.evidential_confidence = adj.evidentialConfidence;
+      node.confidence = adj.confidence;
+    }
+  }
+}
+
+/** The POV's own nodes and all situation nodes currently in the taxonomy store (empty when absent). */
+function readCandidateNodes(state: ReturnType<typeof useTaxonomyStore.getState>, pov: string): { allPovNodes: PovNode[]; allCCNodes: SituationNode[] } {
+  const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
+  return { allPovNodes: povFile?.nodes ?? [], allCCNodes: state.situations?.nodes ?? [] };
+}
+
+const hasEntries = (list: unknown[] | undefined): boolean => !!(list && list.length > 0);
+
+type RelevantNodesResult = Awaited<ReturnType<typeof api.fetchRelevantNodes>>;
+
+/** ADR-001 graceful-empty guard (t/3258, TL t/3258#14): a real debate never legitimately selects 0 nodes,
+ *  so an empty selection means the endpoint's data read FAILED. Observable, then the caller degrades to the
+ *  unfiltered fallback rather than silently shipping empty grounding (make-degradation-observable). */
+function recordEmptySelection(pov: string, allPovNodes: PovNode[], allCCNodes: SituationNode[], anClaims: number, sourceType: string | undefined): void {
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'debate-store', level: 'warn',
+    message: 'relevant-nodes returned 0 selected on a real debate — suspected server-side data-read gap (ADR-001 graceful-empty); using unfiltered fallback',
+    data: { pov, candidatePovNodes: allPovNodes.length, candidateCcNodes: allCCNodes.length, anClaims, sourceType },
+  });
+}
+
+/** Map the lib result (ids + scores) back to full node objects + the consumer-facing maps, with diagnostics. */
+function mapRelevantResult(
+  result: RelevantNodesResult,
+  povById: Map<string, PovNode>,
+  allPovNodes: PovNode[],
+  allCCNodes: SituationNode[],
+): TaxonomyContextWithSources {
+  const ccById = new Map(allCCNodes.map(n => [n.id, n] as const));
+  const filteredPov = result.povNodes.map(r => povById.get(r.nodeId)).filter((n): n is PovNode => !!n);
+  const filteredCC = result.situationNodes.map(r => ccById.get(r.nodeId)).filter((n): n is SituationNode => !!n);
+  const nodeScores = new Map<string, number>();
+  for (const r of result.povNodes) nodeScores.set(r.nodeId, r.score);
+  for (const r of result.situationNodes) nodeScores.set(r.nodeId, r.score);
+  const nodeSourceMap = new Map(Object.entries(result.nodeSourceMap));
+
+  console.log(`[taxonomy] Relevance-filtered: ${filteredPov.length} POV nodes (from ${allPovNodes.length}), ${filteredCC.length} CC nodes (from ${allCCNodes.length})`);
+  logLineageBoostResult(result.injectionManifest, filteredPov.length, allPovNodes.length);
+  logLabelDedup(result.injectionManifest);
+  logTestingSelection(result.injectionManifest, result.povNodes.length);
+  recordSituationDivergence(filteredCC, allCCNodes);
+
+  return { povNodes: filteredPov, situationNodes: filteredCC, policyRegistry: result.policyRegistry, nodeScores, nodeSourceMap, injectionManifest: result.injectionManifest };
+}
+
 /**
  * Get taxonomy context filtered by relevance to the debate topic.
  * Falls back to unfiltered if embeddings unavailable.
@@ -393,9 +472,7 @@ export async function getRelevantTaxonomyContext(
   threshold: number = 0.45,
 ): Promise<TaxonomyContextWithSources> {
   const state = useTaxonomyStore.getState();
-  const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
-  const allPovNodes: PovNode[] = povFile?.nodes ?? [];
-  const allCCNodes: SituationNode[] = state.situations?.nodes ?? [];
+  const { allPovNodes, allCCNodes } = readCandidateNodes(state, pov);
 
   try {
     const debate = useDebateStore.getState().activeDebate;
@@ -405,16 +482,12 @@ export async function getRelevantTaxonomyContext(
     // policyRegistry, lineage L2 map and doctrinal boundaries — then runs the SAME shared lib fn
     // (selectRelevantTaxonomy) → parity by construction. The client no longer fetches the corpus to
     // score locally (the t/3165 architectural fast-follow). ──
-    const anClaimEmbeddings: ANClaimInput[] = (debate?.argument_network?.nodes ?? [])
-      .filter(n => n.embedding && n.embedding.length > 0)
-      .map(n => ({ id: n.id, vector: n.embedding!, strength: n.computed_strength, text: n.text }));
-    const lineageFrame = debate?.topic?.critique?.lineage_frame;
-    const excludeGreatestHits = !!debate?.exclude_greatest_hits;
+    const { anClaimEmbeddings, lineageFrame, excludeGreatestHits, sourceType } = readRelevanceSession(debate);
     // Greatest-hits is per-debate session state the server can't reconstruct — fetch client-side and
     // send it (Set→string[]) or the exclusion silently no-ops server-side (TL D3, t/3256#2).
     const greatestHitsList = excludeGreatestHits ? await getGreatestHits() : undefined;
 
-    recordLineageBoostCheck(lineageFrame, debate?.source_type === 'topic');
+    recordLineageBoostCheck(lineageFrame, sourceType === 'topic');
 
     // Single transport call — web: REST POST /api/taxonomy/relevant-nodes; electron: IPC → a main
     // handler mirroring the server route. Returns the full RelevantTaxonomyResult (W1) — the client
@@ -424,7 +497,7 @@ export async function getRelevantTaxonomyContext(
       topic,
       recentTranscript,
       threshold,
-      session: { anClaimEmbeddings, lineageFrame, sourceType: debate?.source_type, excludeGreatestHits, greatestHitsList },
+      session: { anClaimEmbeddings, lineageFrame, sourceType, excludeGreatestHits, greatestHitsList },
     });
 
     // ── ADR-001 graceful-empty guard (t/3258, TL t/3258#14) ──
@@ -434,11 +507,7 @@ export async function getRelevantTaxonomyContext(
     // the debate (make-degradation-observable rule). Worst case is observable-unfiltered, never
     // silent-empty — this keeps the hard client-swap safe regardless of the endpoint's deploy state.
     if (result.povNodes.length === 0 && result.situationNodes.length === 0) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'debate-store', level: 'warn',
-        message: 'relevant-nodes returned 0 selected on a real debate — suspected server-side data-read gap (ADR-001 graceful-empty); using unfiltered fallback',
-        data: { pov, candidatePovNodes: allPovNodes.length, candidateCcNodes: allCCNodes.length, anClaims: anClaimEmbeddings.length, sourceType: debate?.source_type },
-      });
+      recordEmptySelection(pov, allPovNodes, allCCNodes, anClaimEmbeddings.length, sourceType);
       return buildUnfilteredFallback(state, allPovNodes, allCCNodes, new Error('relevant-nodes returned empty selection (suspected data-read failure)'));
     }
 
@@ -446,35 +515,12 @@ export async function getRelevantTaxonomyContext(
     // (mirrors the old in-place mutation EXACTLY: doctrinally_anchored always; confidence floor
     // only when applied — that's why DoctrinalAdjustment carries floorApplied, t/3257#16 Δ1.)
     const povById = new Map(allPovNodes.map(n => [n.id, n] as const));
-    for (const adj of result.anchoring) {
-      const node = povById.get(adj.nodeId);
-      if (!node) continue;
-      node.doctrinally_anchored = adj.doctrinallyAnchored || undefined;
-      if (adj.floorApplied) {
-        node.evidential_confidence = adj.evidentialConfidence;
-        node.confidence = adj.confidence;
-      }
-    }
+    applyAnchoringAdjustments(povById, result.anchoring);
 
     // Greatest-hits loud-degrade warning (t/1998): requested but the list was unavailable.
-    surfaceGreatestHitsWarning({ requested: excludeGreatestHits, applied: !!(greatestHitsList && greatestHitsList.length > 0) });
+    surfaceGreatestHitsWarning({ requested: excludeGreatestHits, applied: hasEntries(greatestHitsList) });
 
-    // ── Map the lib result (ids + scores) back to full node objects + the consumer-facing maps ──
-    const ccById = new Map(allCCNodes.map(n => [n.id, n] as const));
-    const filteredPov = result.povNodes.map(r => povById.get(r.nodeId)).filter((n): n is PovNode => !!n);
-    const filteredCC = result.situationNodes.map(r => ccById.get(r.nodeId)).filter((n): n is SituationNode => !!n);
-    const nodeScores = new Map<string, number>();
-    for (const r of result.povNodes) nodeScores.set(r.nodeId, r.score);
-    for (const r of result.situationNodes) nodeScores.set(r.nodeId, r.score);
-    const nodeSourceMap = new Map(Object.entries(result.nodeSourceMap));
-
-    console.log(`[taxonomy] Relevance-filtered: ${filteredPov.length} POV nodes (from ${allPovNodes.length}), ${filteredCC.length} CC nodes (from ${allCCNodes.length})`);
-    logLineageBoostResult(result.injectionManifest, filteredPov.length, allPovNodes.length);
-    logLabelDedup(result.injectionManifest);
-    logTestingSelection(result.injectionManifest, result.povNodes.length);
-    recordSituationDivergence(filteredCC, allCCNodes);
-
-    return { povNodes: filteredPov, situationNodes: filteredCC, policyRegistry: result.policyRegistry, nodeScores, nodeSourceMap, injectionManifest: result.injectionManifest };
+    return mapRelevantResult(result, povById, allPovNodes, allCCNodes);
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -632,20 +678,17 @@ export function buildLineageContext(): string | undefined {
   return computeFallbackLineageContext();
 }
 
+const POV_ID_PREFIX_TO_POV = { 'acc-': 'accelerationist', 'saf-': 'safetyist', 'skp-': 'skeptic' } as const;
+
+/** Label of the node with `id` in `nodes`, or the id itself when absent or unlabelled. */
+function labelOrId(nodes: { id: string; label?: string }[] | undefined, id: string): string {
+  return nodes?.find(n => n.id === id)?.label || id;
+}
+
 /** Helper to get node label for fact check (standalone, no React hooks) */
 export function getNodeLabelForFactCheck(nodeId: string): string {
   const state = useTaxonomyStore.getState();
-  if (nodeTypeFromId(nodeId) === 'situation') {
-    const node = state.situations?.nodes?.find((n: { id: string }) => n.id === nodeId);
-    return node?.label || nodeId;
-  }
-  const povMap: Record<string, string> = { 'acc-': 'accelerationist', 'saf-': 'safetyist', 'skp-': 'skeptic' };
-  for (const [prefix, pov] of Object.entries(povMap)) {
-    if (nodeId.startsWith(prefix)) {
-      const povFile = state[pov as 'accelerationist' | 'safetyist' | 'skeptic'];
-      const node = povFile?.nodes?.find((n: { id: string }) => n.id === nodeId);
-      return node?.label || nodeId;
-    }
-  }
-  return nodeId;
+  if (nodeTypeFromId(nodeId) === 'situation') return labelOrId(state.situations?.nodes, nodeId);
+  const entry = Object.entries(POV_ID_PREFIX_TO_POV).find(([prefix]) => nodeId.startsWith(prefix));
+  return entry ? labelOrId(state[entry[1]]?.nodes, nodeId) : nodeId;
 }
