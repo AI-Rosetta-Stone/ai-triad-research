@@ -38,7 +38,7 @@ import {
   classifyBlocker, classifyHealLiveness, HEAL_WORKFLOW_PATH, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS,
 } from './stuck-pr-classifier.mjs';
 import { SO_CLEARED_RE, soRepliedAtHead } from './fleet-delivery-metrics.mjs';
-import { carryApprovalsAsync, compareShape, COMPARE_PAGE_SIZE } from './approval-carry-over.mjs';
+import { carryApprovalsAsync, commitListOf, compareShape, COMPARE_PAGE_SIZE } from './approval-carry-over.mjs';
 import { ghLimitOptions, runDeadlineMs, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 export const DEFAULT_REPO = 'AI-Rosetta-Stone/ai-triad-research';
@@ -184,7 +184,7 @@ export async function fetchPrFacts(repo, number, { gh = defaultGh, sleep = sleep
     // t/2058: the doctor must not call a CARRIED stamp stale: the same shared function the gate uses (approval-carry-over.mjs; no request unless a review is a real candidate; unreadable carries nothing).
     const carry = await carryApprovalsAsync({
       reviews: rawReviews, headSha: sha, reviewerLogin: REVIEWER_APP_LOGIN,
-      readCommits: async () => c.paginate(`pulls/${number}/commits?per_page=100`).map((x) => x.sha),
+      readCommits: async () => commitListOf(c.paginate(`pulls/${number}/commits?per_page=100`)),
       readCompare: async (base, head) => compareShape(c.get(`compare/${base}...${head}?per_page=${COMPARE_PAGE_SIZE}`)),
     });
     const reviews = carry.reviews;

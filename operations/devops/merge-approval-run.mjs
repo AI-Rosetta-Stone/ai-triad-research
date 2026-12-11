@@ -32,7 +32,7 @@ import { failureVerdict, evaluateGroup, CHECK_NAME } from './merge-approval-verd
 import { parseTier } from './t1-approval-guard-predicate.mjs';
 import { earliestCheckRunStartMs } from './design-gate.mjs';
 import { REVIEWER_APP_REST_LOGIN, immediateManifestPaths, packageJsonTargets, scriptsGatePaths } from './gate-file-change.mjs';
-import { COMPARE_PAGE_SIZE, carryApprovalsAsync, compareShape } from './approval-carry-over.mjs';
+import { COMPARE_PAGE_SIZE, carryApprovalsAsync, commitListOf, compareShape } from './approval-carry-over.mjs';
 
 export const EXPECTED_INSTALLATION_REPOS = Object.freeze(['AI-Rosetta-Stone/ai-triad-research']);
 export const GROUP_RELAY_WORKFLOW = 'merge-approval-group-relay';
@@ -252,7 +252,7 @@ export async function fetchPullRequestInput(github, context, prNumber, { retry =
   // reads it as an approval at the head, unchanged. Anything unreadable carries nothing.
   const carry = await carryApprovalsAsync({
     reviews: rawReviews, headSha: pr.head?.sha, reviewerLogin: REVIEWER_APP_REST_LOGIN,
-    readCommits: async () => (await retry('pulls.listCommits', () => github.paginate(github.rest.pulls.listCommits, { owner, repo, pull_number: prNumber, per_page: 100 }))).map((c) => c.sha),
+    readCommits: async () => commitListOf(await retry('pulls.listCommits', () => github.paginate(github.rest.pulls.listCommits, { owner, repo, pull_number: prNumber, per_page: 100 }))),
     readCompare: async (base, head) => compareShape((await retry('repos.compareCommitsWithBasehead', () => github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${base}...${head}`, per_page: COMPARE_PAGE_SIZE }))).data),
   });
   const reviews = carry.reviews;

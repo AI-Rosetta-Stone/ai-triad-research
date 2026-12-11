@@ -484,7 +484,7 @@ test('t/881: the App snapshot lines carry the token name and the x-ratelimit res
 const OLDH = H('b'); const NEWH = H('a'); const FIRSTH = H('1');
 const carryPr = (over = {}) => ({
   head: NEWH, body: 'Tier: T1\n', reviews: [appApproval(OLDH)],
-  commits: [{ sha: FIRSTH }, { sha: OLDH }, { sha: NEWH }],
+  commits: [{ sha: FIRSTH, parents: [] }, { sha: OLDH, parents: [FIRSTH] }, { sha: NEWH, parents: [OLDH] }],
   compare: { status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: OLDH }, files: [{ filename: 'lib/foo.test.ts', status: 'modified' }] },
   ...over,
 });
@@ -504,8 +504,10 @@ test('t/2058 run: without the carry (a non-test file, a gate file, a diverged he
     ['a workflow', carryPr({ compare: { status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: OLDH }, files: [{ filename: '.github/workflows/ci.yml', status: 'modified' }] } })],
     ['diverged', carryPr({ compare: { status: 'diverged', ahead_by: 1, behind_by: 1, merge_base_commit: { sha: FIRSTH }, files: [{ filename: 'lib/foo.test.ts', status: 'modified' }] } })],
     ['the compare fails', carryPr({ compareFail: httpError(502) })],
-    ['the old head is not on the PR\'s commit list', carryPr({ commits: [{ sha: FIRSTH }, { sha: H('c') }, { sha: NEWH }] })],
+    ['the old head is not on the PR\'s commit list', carryPr({ commits: [{ sha: FIRSTH, parents: [] }, { sha: H('c'), parents: [FIRSTH] }, { sha: NEWH, parents: [H('c')] }] })],
     ['the commit list is empty', carryPr({ commits: [] })],
+    ['a merge commit (main merged in) after the approved one', carryPr({ commits: [{ sha: FIRSTH, parents: [] }, { sha: OLDH, parents: [FIRSTH] }, { sha: NEWH, parents: [OLDH, H('7')] }] })],
+    ['commits without parents info', carryPr({ commits: [{ sha: FIRSTH }, { sha: OLDH }, { sha: NEWH }] })],
   ];
   for (const [name, pr] of cases) {
     const { r, w } = await runCarry({ 3: pr });

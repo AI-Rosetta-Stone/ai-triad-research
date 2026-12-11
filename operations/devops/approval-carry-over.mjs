@@ -11,11 +11,13 @@
 //  - An approval carries to H only when ALL hold for its commit C (carriedHeads / classifyDelta):
 //      1. C is an ancestor of H ALONG THE PR'S OWN COMMIT LIST (the commits API, so a force-pushed-away C is not there), C != H, and the compare API agrees:
 //         status `ahead`, behind_by 0, merge_base == C, ahead_by == the number of PR commits after C. Chains are judged on C...H AS A WHOLE, never by hops.
-//      2. The compare file list is COMPLETE (fewer than 300 files; the API cuts at 300) and every entry is `added` or `modified` (never removed, renamed, copied, changed...), and
+//      2. The compare file list is COMPLETE (fewer than 100 files: one request returns a page of 100, so a full page may be cut short; see COMPARE_FILE_CAP) and every entry is `added` or `modified` (never removed, renamed, copied, changed...), and
 //         every path passes isTestPath, a conservative ALLOWLIST (below), and NO path is a gate file (gate-file-change.mjs isGateFile, so the test of a gate script does NOT
 //         carry), a workflow, or anything under .github/.
 //      3. The approval is a reviewer-App review in state APPROVED whose body parses with the CLOSED grammar of approvalBodyCarries: `Approved (<role>):` for Tech Lead, Security,
 //         Quality or Design (never Second Opinion: its T2 clearance is its own to re-confirm), then no request word, except the two stamp-only sentence shapes.
+//         OPT-IN (TL p/143#262): a body line that is EXACTLY `Carry-over: allowed` lets ordinary prose ("added a test", "the fix is right") carry; only the STRONG request words
+//         (please, must, need, until, unless, blocker, conditional, pending, should, require...) still block then. Every file, role and state rule still applies.
 //      4. No CHANGES_REQUESTED review of the same role from the reviewer App came after it. (A CHANGES_REQUESTED or DISMISSED review is never rewritten, and the gate's own
 //         sticky-block rules still see it: carrying only ever changes the commit of an APPROVED review.)
 //  - Anything unreadable (commit list, compare, a malformed answer) carries NOTHING. The functions never throw: an error is a refusal with a reason.
@@ -44,12 +46,17 @@ const TEST_FILE = [
   /(?:^|\/)test_[^/]+\.py$/,
 ];
 const TEST_DIR = /(?:^|\/)(?:__tests__|tests|__fixtures__)\//;
+// DATA a gate or a golden comparison reads is not a test even under a tests directory (Quality p/262#195): a RATCHET baseline (tests/baselines/camp-literals.json: a number a gate compares against) or
+// a golden/snapshot output could be moved by a push that no one re-reads. Any such path segment, or a snapshot/golden file name, is never carried.
+const GOLDEN_SEGMENT = /(?:^|\/)(?:baselines?|snapshots?|__snapshots__|goldens?|golden|expected|ratchets?|thresholds?)(?:\/|$)/i;
+const GOLDEN_FILE = /\.(?:snap|golden|baseline)(?:\.[a-z0-9]+)?$|(?:^|[/.-])(?:baseline|golden|snapshot|threshold|ratchet)s?\.(?:json|ya?ml|txt|csv|md)$/i;
 
 /** PURE. A conservative allowlist of repo-relative paths that are tests or their fixtures. Not config, not package.json, not a snapshot outside those directories, nothing under .github/. */
 export function isTestPath(path) {
   if (typeof path !== 'string' || !path || path.length > 500) return false;
   if (path.includes('\\') || path.includes('\0') || path.startsWith('/') || path.split('/').some((s) => s === '..' || s === '.' || s === '')) return false;
   if (path.startsWith('.github/')) return false;
+  if (GOLDEN_SEGMENT.test(path) || GOLDEN_FILE.test(path)) return false;
   return TEST_FILE.some((re) => re.test(path)) || TEST_DIR.test(path);
 }
 
@@ -72,7 +79,12 @@ const STAMP_ONLY = [
   new RegExp(`^${ROLES_IN_SENTENCE}'s (?:stamp|approval) is still (?:required|outstanding)\\.?$`, 'i'),
 ];
 // ANY other sentence containing one of these fails closed (it may be a request). Broad on purpose: a plain approval says what was read, not what must happen.
-const REQUEST_WORD = /\b(?:please|must|need|needs|needed|fix|fixes|fixed|change|changes|changed|add|adds|added|remove|removes|removed|before|until|blockers?|should|require|requires|required|unless|once|condition|conditional|conditions|pending|todo|wait|waiting|hold|still|follow-?up|after|provided|if|outstanding|awaiting|missing|open|incomplete|not yet|yet)\b/i;
+const STRONG_REQUEST_WORD = /\b(?:please|must|need|needs|needed|until|unless|blockers?|should|require|requires|required|condition|conditional|conditions|pending|todo|wait|waiting|hold|follow-?up)\b/i;
+// WEAK words are ordinary prose in a review ("added a test", "the fix", "after the rebase"): they block a carry only WITHOUT the reviewer's opt-in line.
+const WEAK_REQUEST_WORD = /\b(?:fix|fixes|fixed|change|changes|changed|add|adds|added|remove|removes|removed|before|once|still|after|provided|if|outstanding|awaiting|missing|open|incomplete|not yet|yet)\b/i;
+const REQUEST_WORD = { test: (t) => STRONG_REQUEST_WORD.test(t) || WEAK_REQUEST_WORD.test(t) };
+/** The opt-in: a line that is EXACTLY this (after trimming). Not inside a sentence, not with a trailing period, not in another case. */
+export const OPT_IN_LINE = 'Carry-over: allowed';
 
 /**
  * PURE. Does this review body allow its approval to carry? Returns { carries, role, reason }. `carries` only for a body that starts `Approved (<role>):` with a role in CARRY_ROLES
@@ -87,12 +99,15 @@ export function approvalBodyCarries(body) {
   if (!m) return { carries: false, role: null, reason: 'the body does not start with "Approved (<role>):"' };
   const role = canonicalRole(m[1].trim());
   if (!CARRY_ROLES.includes(role)) return { carries: false, role, reason: `${role} approvals are not carried (only ${CARRY_ROLES.join(', ')})` };
-  const sentences = m[2].split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean);
+  const lines = m[2].split('\n');
+  const optIn = text.split('\n').some((l) => l.trim() === OPT_IN_LINE);   // a PHYSICAL line of the body, so it cannot hide behind the Approved (<role>): prefix
+  const rest = lines.filter((l) => l.trim() !== OPT_IN_LINE).join('\n');
+  const sentences = rest.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
   for (const s of sentences) {
     if (STAMP_ONLY.some((re) => re.test(s))) continue;
-    if (REQUEST_WORD.test(s)) return { carries: false, role, reason: `a sentence contains a request word and is not a stamp-only sentence: "${s.slice(0, 80)}"` };
+    if (optIn ? STRONG_REQUEST_WORD.test(s) : REQUEST_WORD.test(s)) return { carries: false, role, reason: `a sentence contains a request word and is not a stamp-only sentence: "${s.slice(0, 80)}"` };
   }
-  return { carries: true, role, reason: null };
+  return { carries: true, role, reason: null, optIn };
 }
 
 // ---- the delta ------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -100,7 +115,7 @@ export function approvalBodyCarries(body) {
  * PURE. Whether the compare of C...H proves a test-only, gate-free, ancestry-clean delta. `compare` is the compare API's answer
  * ({ status, ahead_by, behind_by, merge_base_commit: { sha }, files: [{ filename, status }] }); `prCommits` the PR's commit shas oldest first; `head` its last. Returns { ok, reason, paths }.
  */
-export function classifyDelta({ compare, base, head, prCommits }) {
+export function classifyDelta({ compare, base, head, prCommits, mergeShas }) {
   const no = (reason) => ({ ok: false, reason, paths: [] });
   if (!SHA_RE.test(String(base ?? '')) || !SHA_RE.test(String(head ?? ''))) return no('a commit id is missing or malformed');
   if (base === head) return no('the approval is already at the head');
@@ -108,6 +123,10 @@ export function classifyDelta({ compare, base, head, prCommits }) {
   if (prCommits[prCommits.length - 1] !== head) return no('the head is not the last commit of the PR list');
   const at = prCommits.indexOf(base);
   if (at < 0) return no('the approved commit is not on the PR\'s own commit list (rewritten history)');
+  // A MERGE commit after the approved one (main merged into the branch) pulls files into the delta that the PR author did not write; the compare of such a range is not a statement about the author's change. Never carried.
+  if (!Array.isArray(mergeShas)) return no('which commits are merge commits is unreadable');
+  const merged = prCommits.slice(at + 1).filter((c) => mergeShas.includes(c));
+  if (merged.length) return no(`the PR has a merge commit after the approved one (${merged[0].slice(0, 9)}): a delta that merges main in is not carried`);
   if (!compare || typeof compare !== 'object') return no('the compare answer is unreadable');
   if (compare.status !== 'ahead') return no(`the compare status is ${JSON.stringify(compare.status ?? null)}, not ahead`);
   if (compare.behind_by !== 0) return no('the head is not strictly ahead of the approved commit');
@@ -134,23 +153,26 @@ export function classifyDelta({ compare, base, head, prCommits }) {
 /**
  * Decides which earlier approvals count at `headSha` and returns the reviews with those APPROVED reviews' commit id rewritten to the head.
  * `reviews`: REST-shaped ({ id, state, commit_id, body, submitted_at, user: { login } }). `compareFn(base, head)` -> the compare answer or throws.
- * `prCommits`: the PR's commit shas oldest first, or null when unreadable (then nothing carries). Never throws.
+ * `prCommits`: the PR's commit shas oldest first, or null when unreadable (then nothing carries); `mergeShas`: the shas among them with more than one parent (null/undefined = unreadable = nothing carries). Never throws.
  * Returns { reviews, carried: [{ id, role, from, to, paths }], refused: [{ id, role, from, why }] } (refused holds only reviews that WOULD have been candidates).
  */
-export function carryApprovals({ reviews, headSha, prCommits, compareFn, reviewerLogin }) {
+export function carryApprovals({ reviews, headSha, prCommits, mergeShas, compareFn, reviewerLogin }) {
   const list = Array.isArray(reviews) ? reviews : [];
   const carried = []; const refused = [];
+  // A CHANGES_REQUESTED review from the reviewer App whose body names no role (it does not start `Changes requested (<role>)`) cannot be matched to a role, so it blocks EVERY carry (Security p/275#164).
+  const unnamedRequest = list.find((x) => { try { return x && x.user?.login === reviewerLogin && x.state === 'CHANGES_REQUESTED' && !approvalRoleOf(x.body); } catch { return true; } });
   const deltas = new Map();   // base -> classifyDelta result (one compare per distinct earlier head)
   const out = list.map((r) => {
     try {
       if (!r || r.user?.login !== reviewerLogin || r.state !== 'APPROVED' || !SHA_RE.test(String(r.commit_id ?? '')) || r.commit_id === headSha) return r;
       const b = approvalBodyCarries(r.body);
       if (!b.carries) { refused.push({ id: r.id ?? null, role: b.role, from: r.commit_id, why: b.reason }); return r; }
+      if (unnamedRequest) { refused.push({ id: r.id ?? null, role: b.role, from: r.commit_id, why: `a CHANGES_REQUESTED review (${unnamedRequest.id ?? 'id unknown'}) from the reviewer App names no role, so no approval carries` }); return r; }
       const blocked = list.find((x) => x && x.user?.login === reviewerLogin && x.state === 'CHANGES_REQUESTED' && Date.parse(x.submitted_at) >= Date.parse(r.submitted_at) && approvalRoleOf(x.body) === b.role);
       if (blocked) { refused.push({ id: r.id ?? null, role: b.role, from: r.commit_id, why: `a later CHANGES_REQUESTED review (${blocked.id ?? 'id unknown'}) from the same role` }); return r; }
       if (!deltas.has(r.commit_id)) {
         let d;
-        try { d = classifyDelta({ compare: prCommits ? compareFn(r.commit_id, headSha) : null, base: r.commit_id, head: headSha, prCommits }); } catch (e) { d = { ok: false, reason: `the compare could not be read (${String(e?.message ?? e).split('\n')[0].slice(0, 120)})`, paths: [] }; }
+        try { d = classifyDelta({ compare: prCommits ? compareFn(r.commit_id, headSha) : null, base: r.commit_id, head: headSha, prCommits, mergeShas }); } catch (e) { d = { ok: false, reason: `the compare could not be read (${String(e?.message ?? e).split('\n')[0].slice(0, 120)})`, paths: [] }; }
         deltas.set(r.commit_id, d);
       }
       const d = deltas.get(r.commit_id);
@@ -176,12 +198,20 @@ export function carryRecordLines(carried) {
 }
 
 // ---- readers (gh shim, and the REST-client shim the merge-approval workflow uses) ----------------------------------------------------------------------------------
-/** The PR's commit shas, oldest first, via an injected `ghJson(args) -> parsed JSON`. Returns null when unreadable. */
+/** PURE. { shas, mergeShas } from the PR's commit OBJECTS (the commits API: each has `sha` and `parents`), or null when a sha or the parents are missing. */
+export function commitListOf(commits) {
+  if (!Array.isArray(commits) || commits.length === 0) return null;
+  const shas = commits.map((c) => c?.sha);
+  if (!shas.every((x) => SHA_RE.test(String(x ?? ''))) || !commits.every((c) => Array.isArray(c.parents))) return null;
+  return { shas, mergeShas: commits.filter((c) => c.parents.length > 1).map((c) => c.sha) };
+}
+
+/** The PR's commits, oldest first, via an injected `ghText(args) -> text`: { shas, mergeShas } or null when unreadable. */
 export function readPrCommitsViaGh(repo, prNumber, ghText) {
   try {
-    const out = ghText(['api', '--paginate', `repos/${repo}/pulls/${prNumber}/commits?per_page=100`, '--jq', '.[].sha']);
-    const shas = String(out).split('\n').map((s) => s.trim()).filter(Boolean);
-    return shas.length && shas.every((s) => SHA_RE.test(s)) ? shas : null;
+    const out = ghText(['api', '--paginate', `repos/${repo}/pulls/${prNumber}/commits?per_page=100`, '--jq', '.[] | {sha, parents: [.parents[]?.sha]}']);
+    const commits = String(out).split('\n').map((l) => l.trim()).filter(Boolean).map((l) => JSON.parse(l));
+    return commitListOf(commits);
   } catch { return null; }
 }
 
@@ -205,8 +235,10 @@ export async function carryApprovalsAsync({ reviews, headSha, reviewerLogin, rea
     } catch { /* an unreadable review is not a candidate */ }
   }
   if (bases.length === 0) return carryApprovals({ reviews: list, headSha, prCommits: null, compareFn: () => null, reviewerLogin });
-  let prCommits = null;
-  try { prCommits = await readCommits(); } catch { prCommits = null; }
+  let list2 = null;
+  try { list2 = await readCommits(); } catch { list2 = null; }
+  const prCommits = Array.isArray(list2?.shas) ? list2.shas : null;
+  const mergeShas = Array.isArray(list2?.mergeShas) ? list2.mergeShas : null;
   const answers = new Map();
   if (prCommits) {
     for (const b of bases) {
@@ -214,7 +246,7 @@ export async function carryApprovalsAsync({ reviews, headSha, reviewerLogin, rea
     }
   }
   return carryApprovals({
-    reviews: list, headSha, prCommits, reviewerLogin,
+    reviews: list, headSha, prCommits, mergeShas, reviewerLogin,
     compareFn: (b) => { const a = answers.get(b); if (!a || a.error) throw (a?.error ?? new Error('no compare answer')); return a.ok; },
   });
 }

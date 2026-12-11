@@ -4,7 +4,7 @@
 // t/2058: stamp carry-over. Pure core with fakes: the test-path allowlist, the closed body grammar, the delta classifier, carryApprovals. Run: node --test operations/devops/approval-carry-over.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPARE_FILE_CAP, COMPARE_PAGE_SIZE, approvalBodyCarries, carryApprovalsAsync, compareShape, isGateTest, carryApprovals, carryRecordLines, classifyDelta, compareViaGh, isTestPath, readPrCommitsViaGh } from './approval-carry-over.mjs';
+import { COMPARE_FILE_CAP, COMPARE_PAGE_SIZE, approvalBodyCarries, commitListOf, carryApprovalsAsync, compareShape, isGateTest, carryApprovals, carryRecordLines, classifyDelta, compareViaGh, isTestPath, readPrCommitsViaGh } from './approval-carry-over.mjs';
 import { GATE_SCRIPTS, REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 
 const sha = (c) => c.repeat(40);
@@ -51,12 +51,12 @@ test('approvalBodyCarries: only Approved (<carry role>): at the very start; Seco
 // ---- the delta ----
 const PR = [C0, C1, C2]; // C1 is approved, head is C2
 test('classifyDelta: a test-only, ancestry-clean delta is ok and returns the sorted paths', () => {
-  const r = classifyDelta({ compare: cmp({ files: [{ filename: 'lib/b.test.ts', status: 'added' }, { filename: 'lib/a.test.ts', status: 'modified' }] }), base: C1, head: C2, prCommits: PR });
+  const r = classifyDelta({ compare: cmp({ files: [{ filename: 'lib/b.test.ts', status: 'added' }, { filename: 'lib/a.test.ts', status: 'modified' }] }), base: C1, head: C2, prCommits: PR, mergeShas: [] });
   assert.deepEqual(r, { ok: true, reason: null, paths: ['lib/a.test.ts', 'lib/b.test.ts'] });
 });
 
 test('classifyDelta: every way to fail closed', () => {
-  const t = (name, over, re) => { const r = classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: PR, ...over }); assert.equal(r.ok, false, name); assert.match(r.reason, re, name); };
+  const t = (name, over, re) => { const r = classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: PR, mergeShas: [], ...over }); assert.equal(r.ok, false, name); assert.match(r.reason, re, name); };
   t('one non-test file', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'modified' }, { filename: 'lib/a.ts', status: 'modified' }] }) }, /lib\/a\.ts is not a test file/);
   t('removed test', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'removed' }] }) }, /only added or modified/);
   t('renamed test', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'renamed', previous_filename: 'lib/b.test.ts' }] }) }, /only added or modified/);
@@ -83,16 +83,16 @@ test('classifyDelta: every way to fail closed', () => {
   t('malformed base', { base: 'abc' }, /missing or malformed/);
   t('malformed head', { head: 'abc' }, /missing or malformed/);
   t('a filename missing', { compare: cmp({ files: [{ status: 'added' }] }) }, /no filename/);
-  const ok299 = classifyDelta({ compare: cmp({ files: Array.from({ length: COMPARE_FILE_CAP - 1 }, (_, i) => ({ filename: `lib/t${i}.test.ts`, status: 'added' })) }), base: C1, head: C2, prCommits: PR });
+  const ok299 = classifyDelta({ compare: cmp({ files: Array.from({ length: COMPARE_FILE_CAP - 1 }, (_, i) => ({ filename: `lib/t${i}.test.ts`, status: 'added' })) }), base: C1, head: C2, prCommits: PR, mergeShas: [] });
   assert.equal(ok299.ok, true, 'one file under a full page is still readable');
 });
 
 test('classifyDelta: every file of every gate list is refused even though its test sibling would carry (GATE_SCRIPTS)', () => {
-  for (const g of GATE_SCRIPTS.slice(0, 10)) assert.equal(classifyDelta({ compare: cmp({ files: [{ filename: g, status: 'modified' }] }), base: C1, head: C2, prCommits: PR }).ok, false, g);
+  for (const g of GATE_SCRIPTS.slice(0, 10)) assert.equal(classifyDelta({ compare: cmp({ files: [{ filename: g, status: 'modified' }] }), base: C1, head: C2, prCommits: PR, mergeShas: [] }).ok, false, g);
 });
 
 // ---- carryApprovals ----
-const carry = (over = {}) => carryApprovals({ reviews: [review()], headSha: C2, prCommits: PR, compareFn: () => cmp(), reviewerLogin: APP, ...over });
+const carry = (over = {}) => carryApprovals({ reviews: [review()], headSha: C2, prCommits: PR, mergeShas: [], compareFn: () => cmp(), reviewerLogin: APP, ...over });
 
 test('carryApprovals: a test-only delta carries an APPROVED reviewer-App review: commit_id becomes the head, carried_from keeps the old one, and the record names the paths', () => {
   const r = carry();
@@ -166,7 +166,7 @@ test('carryApprovals never throws: an exploding review getter or compare is a re
 
 // ---- readers ----
 test('readPrCommitsViaGh / compareViaGh: shapes and failures', () => {
-  assert.deepEqual(readPrCommitsViaGh('o/r', 5, () => `${C0}\n${C1}\n`), [C0, C1]);
+  assert.deepEqual(readPrCommitsViaGh('o/r', 5, () => `{"sha":"${C0}","parents":[]}\n{"sha":"${C1}","parents":["${C0}"]}\n`), { shas: [C0, C1], mergeShas: [] });
   assert.equal(readPrCommitsViaGh('o/r', 5, () => ''), null);
   assert.equal(readPrCommitsViaGh('o/r', 5, () => 'junk\n'), null);
   assert.equal(readPrCommitsViaGh('o/r', 5, () => { throw new Error('x'); }), null);
@@ -189,7 +189,7 @@ test('the page size and the cap agree: one request returns COMPARE_PAGE_SIZE fil
 
 test('carryApprovalsAsync: no request at all unless a review is a real candidate; one commit read and one compare per distinct base otherwise; a failing read is a refusal', async () => {
   let reads = 0;
-  const deps = { readCommits: async () => { reads++; return PR; }, readCompare: async () => { reads++; return cmp(); } };
+  const deps = { readCommits: async () => { reads++; return { shas: PR, mergeShas: [] }; }, readCompare: async () => { reads++; return cmp(); } };
   for (const reviews of [[], [review({ commit_id: C2 })], [review({ user: { login: 'x' } })], [review({ body: 'Approved (Tech Lead): please fix' })], [review({ state: 'COMMENTED' })], [review({ body: 'Approved (Second Opinion): ok' })]]) {
     const r = await carryApprovalsAsync({ reviews, headSha: C2, reviewerLogin: APP, ...deps }); assert.deepEqual(r.carried, []);
   }
@@ -198,7 +198,7 @@ test('carryApprovalsAsync: no request at all unless a review is a real candidate
   assert.equal(ok.carried.length, 2); assert.equal(reads, 2, 'one commit list and ONE compare for the shared base');
   const noCommits = await carryApprovalsAsync({ reviews: [review()], headSha: C2, reviewerLogin: APP, readCommits: async () => { throw new Error('x'); }, readCompare: async () => cmp() });
   assert.deepEqual(noCommits.carried, []);
-  const noCompare = await carryApprovalsAsync({ reviews: [review()], headSha: C2, reviewerLogin: APP, readCommits: async () => PR, readCompare: async () => { throw new Error('HTTP 502'); } });
+  const noCompare = await carryApprovalsAsync({ reviews: [review()], headSha: C2, reviewerLogin: APP, readCommits: async () => ({ shas: PR, mergeShas: [] }), readCompare: async () => { throw new Error('HTTP 502'); } });
   assert.deepEqual(noCompare.carried, []); assert.match(noCompare.refused[0].why, /could not be read \(HTTP 502\)/);
   assert.deepEqual(compareShape({ status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: C1, extra: 1 }, files: [{ filename: 'a.test.ts', status: 'added', patch: 'x'.repeat(1000) }] }).files, [{ filename: 'a.test.ts', status: 'added', previous_filename: undefined }]);
 });
@@ -213,8 +213,8 @@ function ghWorld({ head = C2, commits = [C0, C1, C2], reviews = [review({ body: 
     calls.push(path);
     if (/\/compare\//.test(path)) { if (compareFail) throw new Error('HTTP 502'); return JSON.stringify(compare); }
     if (/\/pulls\/\d+$/.test(path)) return JSON.stringify({ head: { sha: head, ref: 'devops/x' }, body: 'Tier: T1\n', commits: commits.length, changed_files: 1, user: { login: 'a' } });
-    if (/\/pulls\/\d+\/commits/.test(path) && args.includes('--jq')) return commits.join('\n');
-    if (/\/pulls\/\d+\/commits/.test(path)) return JSON.stringify([commits.map((sha) => ({ sha }))]);
+    if (/\/pulls\/\d+\/commits/.test(path) && args.includes('--jq')) return commits.map((sha) => JSON.stringify({ sha, parents: [] })).join('\n');
+    if (/\/pulls\/\d+\/commits/.test(path)) return JSON.stringify([commits.map((sha) => ({ sha, parents: [] }))]);
     if (/\/pulls\/\d+\/files/.test(path)) return JSON.stringify([[{ filename: 'lib/a.ts', status: 'modified' }]]);
     if (/\/issues\/\d+\/comments/.test(path)) return JSON.stringify([[]]);
     if (/\/pulls\/\d+\/reviews/.test(path)) return JSON.stringify([reviews]);
@@ -242,4 +242,76 @@ test('t/2058 fetchApprovalInputs: an ordinary PR (the approval already at the he
   const w = ghWorld({ reviews: [review({ commit_id: C2 })] });
   fetchApprovalInputs('o/r', 5, C2, w.ghFn);
   assert.equal(w.calls.some((p) => /\/compare\//.test(p)), false);
+});
+
+// ---- the opt-in line (TL p/143#262) ----
+test('t/2058 opt-in: a line exactly "Carry-over: allowed" lets ordinary prose carry (added, the fix, after the rebase) but NOT strong requests; without it the same prose does not carry', () => {
+  const prose = 'Approved (Quality): I added no findings. The fix is right after the rebase; nothing is missing.';
+  assert.equal(approvalBodyCarries(prose).carries, false, 'without the opt-in the weak words block');
+  assert.equal(approvalBodyCarries(prose + '\nCarry-over: allowed').carries, true);
+  assert.equal(approvalBodyCarries('Approved (Quality): Carry-over: allowed\nThe fix is right.').carries, false, 'the opt-in must be a line of its own, not the start of a sentence');
+  assert.equal(approvalBodyCarries('Approved (Quality):\nCarry-over: allowed\nThe fix is right.').carries, true);
+  assert.equal(approvalBodyCarries(prose + '\nCarry-over: allowed').optIn, true);
+  assert.equal(approvalBodyCarries('Approved (Quality): fine').optIn, false);
+  for (const strong of ['please add a test', 'this must be fixed', 'it needs a follow-up', 'ok until Quality is in', 'ok unless the window closes', 'blocker: none', 'conditional on a clean run', 'pending the run', 'it should be fine', 'a requirement remains: required', 'wait for Quality', 'hold it', 'todo: more tests'])
+    assert.equal(approvalBodyCarries(`Approved (Tech Lead): ${strong}\nCarry-over: allowed`).carries, false, strong);
+});
+
+test('t/2058 opt-in: the line must be EXACT (case, spacing words, a period, a prefix, inside a sentence), and it never overrides the role, the state or the file rules', () => {
+  for (const line of ['carry-over: allowed', 'Carry-over: allowed.', 'Carry-over:allowed', 'Carry-over: allowed please', 'Carry over: allowed', 'x Carry-over: allowed', 'Carry-over: yes']) {
+    assert.equal(approvalBodyCarries(`Approved (Quality): the fix is right.\n${line}`).carries, false, line);
+  }
+  assert.equal(approvalBodyCarries('Approved (Quality): the fix is right.\n   Carry-over: allowed   ').carries, true, 'surrounding spaces are trimmed');
+  assert.equal(approvalBodyCarries('Approved (Second Opinion): ok\nCarry-over: allowed').carries, false, 'Second Opinion never carries');
+  assert.equal(approvalBodyCarries('Changes requested (Quality): x\nCarry-over: allowed').carries, false);
+  assert.equal(approvalBodyCarries('Carry-over: allowed\nApproved (Quality): ok').carries, false, 'the body must START with Approved (<role>):');
+  // end to end: the opt-in carries a review through carryApprovals, but a non-test delta still refuses
+  const opt = review({ body: 'Approved (Tech Lead): added the review notes.\nCarry-over: allowed' });
+  assert.equal(carry({ reviews: [opt] }).carried.length, 1);
+  assert.deepEqual(carry({ reviews: [opt], compareFn: () => cmp({ files: [{ filename: 'lib/a.ts', status: 'modified' }] }) }).carried, []);
+});
+
+// ---- the Lead's three asks (p/233#1142) ----
+test('t/2058 (a): a MERGE commit after the approved one (main merged into the branch) refuses; a merge commit at or before the approved one does not matter; unreadable merge info refuses', () => {
+  const t = (over) => classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: PR, mergeShas: [], ...over });
+  assert.equal(t({}).ok, true);
+  const r = t({ mergeShas: [C2] }); assert.equal(r.ok, false); assert.match(r.reason, /merge commit after the approved one/);
+  assert.equal(t({ prCommits: [C0, C1, C3, C2], mergeShas: [C3], compare: cmp({ ahead_by: 2 }) }).ok, false, 'a merge in the middle of the span');
+  assert.equal(t({ mergeShas: [C0, C1] }).ok, true, 'a merge before or at the approved commit is not in the delta');
+  for (const m of [undefined, null, 'x']) assert.match(t({ mergeShas: m }).reason, /unreadable/);
+  const viaCarry = carryApprovals({ reviews: [review()], headSha: C2, prCommits: PR, mergeShas: [C2], compareFn: () => cmp(), reviewerLogin: APP });
+  assert.deepEqual(viaCarry.carried, []); assert.match(viaCarry.refused[0].why, /merge commit/);
+  assert.deepEqual(carryApprovals({ reviews: [review()], headSha: C2, prCommits: PR, compareFn: () => cmp(), reviewerLogin: APP }).carried, [], 'callers that do not say which are merges carry nothing');
+});
+
+test('t/2058 (a): commitListOf reads the merge commits from the commit objects, and any missing parents or sha makes the list unreadable', () => {
+  assert.deepEqual(commitListOf([{ sha: C0, parents: [] }, { sha: C1, parents: [C0] }, { sha: C2, parents: [C1, C3] }]), { shas: [C0, C1, C2], mergeShas: [C2] });
+  for (const bad of [null, [], [{ sha: C0 }], [{ sha: 'abc', parents: [] }], [null]]) assert.equal(commitListOf(bad), null, JSON.stringify(bad));
+  assert.deepEqual(readPrCommitsViaGh('o/r', 5, () => `{"sha":"${C0}","parents":[]}\n{"sha":"${C1}","parents":["${C0}","${C3}"]}\n`), { shas: [C0, C1], mergeShas: [C1] });
+  assert.equal(readPrCommitsViaGh('o/r', 5, () => `${C0}\n`), null, 'the old sha-only output is not accepted');
+});
+
+test('t/2058 (b): a compare filename with a Windows path, a drive letter, a dot-dot or a leading slash refuses, however test-like its name', () => {
+  for (const filename of ['lib\\a.test.ts', 'C:\\x\\a.test.ts', 'lib/../a.test.ts', '../lib/a.test.ts', '/lib/a.test.ts', 'lib/./a.test.ts', 'lib//a.test.ts', 'tests/..\\a.test.ts']) {
+    const r = classifyDelta({ compare: cmp({ files: [{ filename, status: 'modified' }] }), base: C1, head: C2, prCommits: PR, mergeShas: [] });
+    assert.equal(r.ok, false, filename); assert.match(r.reason, /is not a test file|gate/, filename);
+  }
+});
+
+test('t/2058 (Quality p/262#195): baselines, snapshots and golden data are NEVER test paths even under tests/ or __fixtures__/ (a gate threshold or golden output must not move on a carried stamp)', () => {
+  for (const p of ['tests/baselines/camp-literals.json', 'tests/snapshots/a.json', 'tests/snapshot/a.txt', 'lib/foo/__snapshots__/a.test.ts.snap', 'tests/golden/x.json', 'tests/goldens/x.json', 'tests/expected/out.json', 'lib/__tests__/baseline/x.json',
+    'tests/ratchet/limit.json', 'tests/thresholds/t.json', 'tests/x.snap', 'lib/__tests__/out.golden.json', 'lib/__fixtures__/baseline.json', 'tests/golden.json', 'lib/__tests__/thresholds.yaml', 'tests/Baselines/x.json']) assert.equal(isTestPath(p), false, p);
+  for (const p of ['tests/Foo.Tests.ps1', 'lib/__fixtures__/topic-manifest-cases.json', 'tests/helper.mjs', 'lib/__tests__/goldenpath.test.ts', 'tests/expectedness.test.mjs']) assert.equal(isTestPath(p), true, p);
+});
+
+test('t/2058 (Security p/275#164): an unparsable CHANGES_REQUESTED from the reviewer App (no role in its body) blocks EVERY carry; a human\'s does not (the gate itself still blocks on it)', () => {
+  const odd = review({ id: 31, state: 'CHANGES_REQUESTED', body: 'this needs work', submitted_at: '2026-12-11T11:00:00Z' });
+  const r = carry({ reviews: [review(), odd] });
+  assert.deepEqual(r.carried, []); assert.match(r.refused[0].why, /names no role/);
+  assert.equal(carry({ reviews: [review(), { ...odd, user: { login: 'someone' } }] }).carried.length, 1);
+  assert.equal(carry({ reviews: [review(), { ...odd, body: 'Changes requested (Security): x' }] }).carried.length, 1, 'a request that names a DIFFERENT role does not block a Tech Lead carry');
+});
+
+test('isTestPath: only the three named directories make a path a test; src/, lib/, spec/, test/ (singular), e2e/ and mocks/ do not', () => {
+  for (const p of ['lib/src/a.ts', 'src/x.json', 'spec/a.ts', 'test/a.ts', 'e2e/a.ts', 'mocks/a.ts', 'lib/mocks/a.ts', 'fixtures/a.json', 'lib/fixtures/a.json']) assert.equal(isTestPath(p), false, p);
 });

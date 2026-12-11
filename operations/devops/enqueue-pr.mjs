@@ -377,7 +377,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   if (override?.error) console.warn(`WARN: enqueue-pr could not read review ${gateChangeReviewId} on #${prNumber} (${override.error.message ?? override.error}); refusing.`);
   // t/2058: a named gate-change review at an EARLIER head counts at this head when the delta since it is PROVEN test-only and gate-free (approval-carry-over.mjs; unreadable = not carried).
   if (override?.review && override.review.commit_id && override.review.commit_id !== headSha) {
-    const c = carryApprovals({ reviews: [override.review], headSha, prCommits: readPrCommitsViaGh(repo, prNumber, ghFn), compareFn: (base, head) => compareViaGh(repo, base, head, ghFn), reviewerLogin: REVIEWER_APP_REST_LOGIN });
+    const c = carryApprovals({ reviews: [override.review], headSha, prCommits: readPrCommitsViaGh(repo, prNumber, ghFn)?.shas ?? null, mergeShas: readPrCommitsViaGh(repo, prNumber, ghFn)?.mergeShas ?? null, compareFn: (base, head) => compareViaGh(repo, base, head, ghFn), reviewerLogin: REVIEWER_APP_REST_LOGIN });
     override.review = c.reviews[0];
     for (const line of carryRecordLines(c.carried)) console.log(`enqueue-pr: #${prNumber} on ${repo}: ${line}`);
     for (const r of c.refused) console.warn(`WARN: enqueue-pr: the named review ${r.id} at ${String(r.from).slice(0, 9)} was not carried to ${headSha.slice(0, 9)}: ${r.why}`);
