@@ -80,13 +80,21 @@ service is in the server and the storage layer.
 
 ## Consequences
 
-- **Each topic adds operating work and fixed cost.** A stamp means another container app to
-  deploy, watch and patch. The Azure budget today is $30 a month for everything
-  (`monthlyBudgetUsd`, `main.bicep:2036`). Each stamp has its own identity, storage account and
-  Key Vault, so that users' stored keys cannot cross topics (TL, t/1940#3). Those resources are
-  new fixed cost. DeployAzure gives the cost per stamp before the Azure phase starts, and the
-  spend for each new stamp is the PI's decision. The Container Apps environment and the
-  monitoring are shared.
+- **Each topic adds operating work and cost.** A stamp means another container app to deploy,
+  watch and patch. Each stamp has its own identity, storage account and Key Vault, so that users'
+  stored keys cannot cross topics (TL, t/1940#3). The Container Apps environment and the
+  monitoring are shared. The spend for each new stamp is the PI's decision.
+- **What a stamp costs depends on whether it really scales to zero.** DeployAzure's figures
+  (t/1975#2, estimates from the bill and unit rates) are about $0.20 to $0.70 a month for an idle
+  stamp, $2 to $10 for light use, and $40 to $118 if a replica stays up all day. The last case is
+  how AI production behaves today. The budget in the template is $30 a month
+  (`monthlyBudgetUsd`, `main.bicep:2036`), but the actual bill was $191, $169 and $143 for
+  September to November 2026, 93% of it compute, because the production app is scaled to zero on
+  paper and is kept running most of the time. A stamp must therefore be shown to scale to zero
+  in practice before its cost is taken as small.
+- **Alert rules are not cloned per stamp.** Today's 25 rules cost about $17 a month. A stamp
+  that copied them would pay more for alerts than for everything else. Stamps share one rule set
+  split by app name, or carry three or four rules of their own.
 - **Deployment becomes parameterised by topic.** The template (`main.bicep`) and the deploy
   workflows take a topic and its pack location as inputs. One staging deployment serves the
   platform and keeps running the AI staging pack (HLD, "Azure").

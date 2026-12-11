@@ -163,10 +163,16 @@ Each hosted topic is a stamp (hosting ADR). The template splits in two.
 | Platform layer | Container Apps environment, Log Analytics, Application Insights, monitoring, the budget | Shared |
 | Stamp | Container app, managed identity, data and state file shares, blob containers, Key Vault for users' stored keys, sign-in configuration, settings (topic id, pack repository, anonymous reading on or off, key-pool caps) | One per topic |
 
-**Cost.** The Azure budget today is $30 a month for everything (`monthlyBudgetUsd`,
-`deploy/azure/main.bicep:2036`). A stamp's own resources are new fixed cost on top of that.
-DeployAzure gives the cost per stamp before phase 6 starts, and the spend for each new stamp is
-the PI's decision.
+**Cost.** The budget in the template is $30 a month (`monthlyBudgetUsd`,
+`deploy/azure/main.bicep:2036`). The actual bill is about five times that: $191, $169 and $143
+for September to November 2026 (DeployAzure, t/1975#2). Compute is 93% of it, because the
+production app is scaled to zero on paper and is kept running most of the day.
+
+DeployAzure's estimate for one more stamp, sharing the environment and monitoring, is about $0.20
+to $0.70 a month idle, $2 to $10 with light use, and $40 to $118 if a replica stays up all day as
+production does. Copying today's 25 alert rules to a stamp would add about $17 a month, so stamps
+share one rule set. The spend for each new stamp is the PI's decision, and phase 6 must show
+that a stamp scales to zero in practice.
 
 The choices below were confirmed by the TL (t/1940#3):
 
