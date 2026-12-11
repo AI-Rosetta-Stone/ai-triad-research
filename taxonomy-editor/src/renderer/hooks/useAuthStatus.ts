@@ -26,7 +26,7 @@ export function useAuthStatus(): AuthInfo | null {
   useEffect(() => {
     if (import.meta.env.VITE_TARGET !== 'web') return;
     // t/1936: the tool memory belongs to one user: a different one (sign-out, a user switch) starts it empty.
-    bridgeGet<AuthInfo>('/api/auth/me').then((info) => { setViewerAnonymous(info?.anonymous === true); bindToolMemoryOwner('user', info.anonymous ? 'anonymous' : info.user); setAuth(info); }).catch((err) => {
+    bridgeGet<AuthInfo>('/api/auth/me').then((info) => { setViewerAnonymous(info?.anonymous === true); if (info) bindToolMemoryOwner('user', info.anonymous ? 'anonymous' : info.user); setAuth(info); }).catch((err) => {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'useAuthStatus', level: 'warn', message: 'Auth status check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     });
   }, []);
