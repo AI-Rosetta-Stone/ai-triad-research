@@ -119,11 +119,27 @@ def load_json(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
+def canon_numbers(o):
+    """Integral floats become ints, recursively. The canonical writers (JSON.stringify via
+    scripts/json-canonical.mjs, i.e. Write-PovTaxonomyFile) emit `1` for 1.0, Python's json emits `1.0`;
+    a file written here with `1.0` fails the writer's byte round-trip test and turned main CI red (t/1913,
+    #172). bool is an int subclass and is left alone; NaN/inf never occur in these files."""
+    if isinstance(o, bool):
+        return o
+    if isinstance(o, float) and o.is_integer():
+        return int(o)
+    if isinstance(o, dict):
+        return {k: canon_numbers(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [canon_numbers(v) for v in o]
+    return o
+
 def dump_json(path, obj):
-    # atomic write: tmp + rename, so no reader (incl. the PS cmdlet) ever sees a torn file (t/3194)
+    # atomic write: tmp + rename, so no reader (incl. the PS cmdlet) ever sees a torn file (t/3194).
+    # Canonical bytes: integral floats as ints (canon_numbers) and LF newlines even on Windows (t/1913).
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(canon_numbers(obj), indent=2, ensure_ascii=False) + "\n")
     os.replace(tmp, path)
 
 class LockLost(RuntimeError):
@@ -652,6 +668,26 @@ def _fixtures():
     return terms, ents, pov, ms, nv, sense, sit
 
 def selftest():
+    # CANONICAL BYTES (t/1913, #172): an integral float is written as an int, a fractional one is kept, bool
+    # is untouched, and the file has LF only, so it equals what JSON.stringify(o, null, 2) + "\n" writes.
+    import tempfile, subprocess, shutil
+    sample = {"a": [{"link_confidence": 1.0, "x": 0.5627, "ok": True, "n": 2.0, "deep": {"v": [1.0, 0.0, -3.0]}}]}
+    tdir = tempfile.mkdtemp()
+    try:
+        tp = os.path.join(tdir, "canon.json")
+        dump_json(tp, sample)
+        raw = open(tp, "rb").read()
+        assert b"\r" not in raw, "FAIL: dump_json wrote CR (needs LF only)"
+        assert b"1.0" not in raw and b"2.0" not in raw and b"0.0" not in raw, "FAIL: integral float written with a .0"
+        back = json.loads(raw)
+        assert back == sample and back["a"][0]["x"] == 0.5627 and back["a"][0]["ok"] is True, "FAIL: dump_json changed a value"
+        node = shutil.which("node")
+        if node:  # the writer's own rule, when node is on PATH (always in CI)
+            out = subprocess.run([node, "-e", "const fs=require('fs');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(process.argv[1],'utf8')),null,2)+'\\n')", tp],
+                                 capture_output=True, check=True).stdout
+            assert out == raw, "FAIL: dump_json bytes differ from JSON.stringify(o, null, 2) + newline"
+    finally:
+        shutil.rmtree(tdir, ignore_errors=True)
     terms, ents, pov, ms, nv, sense, sit = _fixtures()
     sc = {}
     sei_before = {k for k in ms["containers"] if k.startswith("sei:")}
