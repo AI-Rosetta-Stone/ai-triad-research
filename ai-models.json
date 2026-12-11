@@ -1328,13 +1328,15 @@
       "supportsVision": false
     },
     "openai-gpt-4.1": {
-      "maxContextTokens": 1047576
+      "maxContextTokens": 1047576,
+      "maxOutputTokens": 32768
     },
     "openai-gpt-4.1-2025-04-14": {
       "maxContextTokens": 1047576
     },
     "openai-gpt-4.1-mini": {
-      "maxContextTokens": 1047576
+      "maxContextTokens": 1047576,
+      "maxOutputTokens": 32768
     },
     "openai-gpt-4.1-mini-2025-04-14": {
       "maxContextTokens": 1047576
@@ -1349,10 +1351,117 @@
       "supportsTools": false
     },
     "openai-gpt-6.2-sol": {
-      "maxContextTokens": 1050000
+      "maxContextTokens": 1050000,
+      "maxOutputTokens": 128000
     },
     "openai-gpt-6.2-astra": {
-      "maxContextTokens": 1050000
+      "maxContextTokens": 1050000,
+      "maxOutputTokens": 128000
+    },
+    "claude-opus-5": {
+      "maxOutputTokens": 128000
+    },
+    "claude-sonnet-5": {
+      "maxOutputTokens": 128000
+    },
+    "claude-sonnet-5-5": {
+      "maxOutputTokens": 128000
+    },
+    "claude-fable-5": {
+      "maxOutputTokens": 128000
+    },
+    "claude-fable-5-1": {
+      "maxOutputTokens": 128000
+    },
+    "claude-fable-5-2": {
+      "maxOutputTokens": 128000
+    },
+    "claude-opus-5-5": {
+      "maxOutputTokens": 128000
+    },
+    "claude-opus-4-7": {
+      "maxOutputTokens": 128000
+    },
+    "claude-sonnet-4-6": {
+      "maxOutputTokens": 128000
+    },
+    "claude-haiku-4-5": {
+      "maxOutputTokens": 64000
+    },
+    "claude-haiku-5-5": {
+      "maxOutputTokens": 128000
+    },
+    "gemini-3.1-pro-preview": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-3.5-flash-lite": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-3.8-flash": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-3.6-flash": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-3.1-flash-lite": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-2.5-flash-lite": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-4-hydrogen": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-4-neon": {
+      "maxOutputTokens": 65536
+    },
+    "gemini-4-carbon": {
+      "maxOutputTokens": 65536
+    },
+    "openai-gpt-5.5": {
+      "maxOutputTokens": 128000
+    },
+    "openai-gpt-5.5-pro": {
+      "maxOutputTokens": 128000
+    },
+    "openai-gpt-4o": {
+      "maxOutputTokens": 16384
+    },
+    "openai-gpt-4o-mini": {
+      "maxOutputTokens": 16384
+    },
+    "azure-gpt-4o": {
+      "maxOutputTokens": 16384
+    },
+    "azure-gpt-4o-mini": {
+      "maxOutputTokens": 16384
+    },
+    "azure-gpt-4.1": {
+      "maxOutputTokens": 32768
+    },
+    "azure-gpt-4.1-mini": {
+      "maxOutputTokens": 32768
+    },
+    "groq-openai-gpt-oss-120b": {
+      "maxOutputTokens": 65536
+    },
+    "deepseek-deepseek-v4-pro": {
+      "maxContextTokens": 1048576,
+      "maxOutputTokens": 384000
+    },
+    "deepseek-deepseek-v4.1-flash": {
+      "maxContextTokens": 1048576,
+      "maxOutputTokens": 384000
+    },
+    "zai-glm-5-3": {
+      "maxOutputTokens": 128000
+    },
+    "zai-glm-5-3-flash": {
+      "maxOutputTokens": 128000
+    },
+    "moonshot-kimi-k3.1-pro": {
+      "maxContextTokens": 1048576,
+      "maxOutputTokens": 1048576
     }
   },
   "debateTiers": {
