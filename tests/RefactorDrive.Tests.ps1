@@ -28,6 +28,10 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
         $script:Pwsh = (Get-Process -Id $PID).Path
         $script:Node = (Get-Command node -ErrorAction SilentlyContinue)
         $script:Temps = [System.Collections.Generic.List[string]]::new()
+        # t/1896: verify.mjs's CLI takes the machine-wide heavy-run lock. A test must NEVER queue behind a real run on a shared machine (on 2026-12-11 the t/1081 test waited the full 1200 s behind another
+        # agent's hand-held lock and failed): point the lock at a private temp directory for these tests.
+        $script:PrevLockDir = $env:HEAVY_LOCK_DIR
+        $env:HEAVY_LOCK_DIR = Join-Path ([IO.Path]::GetTempPath()) ('heavy-lock-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '/heavy-run')
 
         function New-Temp([string]$Prefix) {
             $d = Join-Path ([IO.Path]::GetTempPath()) "$Prefix-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -130,6 +134,7 @@ process.exit(1);
     }
 
     AfterAll {
+        if ($null -eq $script:PrevLockDir) { Remove-Item Env:HEAVY_LOCK_DIR -ErrorAction SilentlyContinue } else { $env:HEAVY_LOCK_DIR = $script:PrevLockDir }
         foreach ($d in @($script:Temps)) {
             if ($d) {
                 & git -C $d worktree prune 2>$null
