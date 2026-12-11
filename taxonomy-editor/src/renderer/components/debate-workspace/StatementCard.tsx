@@ -9,6 +9,8 @@ import { useFlag } from '../../hooks/useFeatureFlags';
 import { POVER_INFO } from '../../types/debate';
 import type { SpeakerId, TranscriptEntry, TaxonomyRef } from '../../types/debate';
 import Markdown from 'react-markdown';
+import { paragraphsForDisplay } from './statementParagraphs';
+import { initialAttr } from './statementInitial';
 import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { getDebateMarkdownComponents, type VocabResolution } from '../../utils/vocabularyAnnotations';
 import { useVocabMarks } from './useVocabMarks';
@@ -596,7 +598,7 @@ function HowPanel({ entryId, tier, children }: { entryId: string; tier: string; 
 
 function StatementBody({
   entry, activeDebate, displayedTier, isMetaView, flipKey, flipping, handleFlipEnd,
-  bodyRef, innerRef, contentRef, vocabResolutions, meta, renderedStatementBody, readMore, setEntryDisplayTier, vocabFocus,
+  bodyRef, innerRef, contentRef, vocabResolutions, meta, renderedStatementBody, initialLetter, readMore, setEntryDisplayTier, vocabFocus,
 }: {
   entry: TranscriptEntry;
   activeDebate: ActiveDebateT;
@@ -611,6 +613,8 @@ function StatementBody({
   vocabResolutions: VocabResolution[] | undefined;
   meta: Record<string, unknown> | undefined;
   renderedStatementBody: ReactNode;
+  /** t/1889: 'true' when the open statement gets the two-line initial (docs/ux/debate-statement-readability.md §4.5). */
+  initialLetter: 'true' | undefined;
   /** t/701 §3: the Read full statement / Show brief link, or null when the card has no shorter Brief. */
   readMore: ReactNode;
   setEntryDisplayTier: SetEntryDisplayTier;
@@ -665,7 +669,7 @@ function StatementBody({
               (the t/1694 root cause). CommentOverlay decorates this same container
               in-place with highlight spans; it degrades gracefully (full markdown
               stays intact) when a comment's selectedText can't be resolved. */}
-          <div className="debate-statement-content markdown-body prose" ref={contentRef}>
+          <div className="debate-statement-content markdown-body prose" ref={contentRef} data-initial={initialLetter}>
             {renderedStatementBody}
           </div>
           {readMore}
@@ -904,6 +908,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
   // tier, find-highlight state, md components); comment state is deliberately
   // EXCLUDED — registering a comment must not re-diff (and wipe) the wrapped nodes.
   // CommentOverlay's sweep/normalize is only safe because of this memoization.
+  // t/1889: a long one-block statement is shown as paragraphs (render time only, never written back).
+  const paragraphed = useMemo(() => paragraphsForDisplay(displayContent), [displayContent]);
   const renderedStatementBody = useMemo(() => {
     if (findQuery) {
       return <HighlightedText text={displayContent} query={findQuery} matchOffset={matchOffset} currentIndex={findCurrentIndex} glossary />;
@@ -912,8 +918,8 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
       return <ConcludingSections content={displayContent} mdComponents={mdComponents} />;
     }
     if (structured) return <StructuredBrief claim={structured.claim} points={structured.points} />;
-    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(displayContent)}</Markdown>;
-  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, displayedTier, mdComponents, remarkPlugins, structured?.claim]);
+    return <Markdown remarkPlugins={remarkPlugins} components={mdComponents}>{fixMarkdownLinks(paragraphed)}</Markdown>;
+  }, [findQuery, matchOffset, findCurrentIndex, entry.type, displayContent, paragraphed, displayedTier, mdComponents, remarkPlugins, structured?.claim]);
 
   return (
     <div
@@ -973,6 +979,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
             vocabResolutions={vocabResolutions}
             meta={meta}
             renderedStatementBody={renderedStatementBody}
+            initialLetter={initialAttr(entry, findQuery, structured, paragraphed)}
             vocabFocus={vocabFocus}
             readMore={readMore}
             setEntryDisplayTier={setEntryDisplayTier}
