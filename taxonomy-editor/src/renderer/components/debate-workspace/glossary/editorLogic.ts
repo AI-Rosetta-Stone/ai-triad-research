@@ -3,6 +3,7 @@
 
 // t/1532 (docs/ux/debate-glossary.md §3.1, §5): the pure parts of the Define-this-term editor and the Terms list.
 
+import { actionableReason } from './actionableReason';
 import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { uniqueGlossaryId } from '@lib/debate/debateGlossary';
 import { normTerm } from './matcher';
@@ -167,19 +168,23 @@ export type SaveFailure =
   | { kind: 'conflict'; message: string }
   | { kind: 'forbidden'; message: string }
   | { kind: 'field'; field: string; message: string }
-  | { kind: 'network'; message: string };
+  | { kind: 'network'; message: string }
+  /** t/1885: the desktop refused the save with an ActionableError (a flag off, a rule). The reason is shown as it is; retrying cannot help. */
+  | { kind: 'refused'; message: string };
 
 /** Map a bridge error (typed `.status`, `.field`) to the spec's §5.3 outcomes. */
 export function mapSaveError(err: unknown): SaveFailure {
   const e = err as { status?: number; httpStatus?: number; field?: string; message?: string };
   const status = e?.status ?? e?.httpStatus;
+  const msg = e?.message ?? '';
   // The desktop signals a version mismatch with an ActionableError, not a status.
-  if (status === 409 || /changed since it was loaded/i.test(e?.message ?? '')) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
+  if (status === 409 || /changed since it was loaded/i.test(msg)) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
   if (status === 403) return { kind: 'forbidden', message: 'You no longer have permission to edit this glossary.' };
   if (status === 400) {
-    const msg = e.message?.trim();
-    return { kind: 'field', field: e.field ?? '', message: msg || "The server refused this entry." };
+    return { kind: 'field', field: e.field ?? '', message: msg.trim() || "The server refused this entry." };
   }
+  const reason = actionableReason(msg);
+  if (reason !== null) return { kind: 'refused', message: reason };
   return { kind: 'network', message: "Couldn't save. Your text is still here. Try again." };
 }
 
