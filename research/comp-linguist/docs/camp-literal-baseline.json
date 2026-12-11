@@ -4,7 +4,7 @@
     "scripts",
     "tools"
   ],
-  "total_code": 105,
+  "total_code": 100,
   "total_docstring": 8,
   "total_comment": 6,
   "files": {
@@ -53,12 +53,12 @@
       }
     },
     "scripts/reconcile_grounding.py": {
-      "code": 25,
+      "code": 20,
       "docstring": 0,
       "comment": 1,
       "code_by_kind": {
         "name": 14,
-        "prefix": 11
+        "prefix": 6
       }
     },
     "scripts/t4211_reflection_tag_baseline.py": {

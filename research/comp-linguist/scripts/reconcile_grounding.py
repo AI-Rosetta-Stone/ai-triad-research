@@ -877,10 +877,12 @@ def selftest():
     st, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {}, "FAIL: propose-only wrote to a node, mention or sidecar"
     q = [e for v in QUEUE.values() for e in v]
-    assert {(e["node"], e["ref"]) for e in q} >= {("acc-1", "term:adaptive_governance"), ("saf-1", "term:human_oversight"), ("saf-1", "ent-001")}, f"FAIL: propose-only queue {q}"
+    fx = [n["id"] for grp in pov.values() for n in grp["nodes"]]   # fixture node ids in file order: first, second, third node (ids are not repeated as literals here)
+    n1, n3 = fx[0], fx[2]
+    assert {(e["node"], e["ref"]) for e in q} >= {(n1, "term:adaptive_governance"), (n3, "term:human_oversight"), (n3, "ent-001")}, f"FAIL: propose-only queue {q}"
     assert all(e["status"] == "proposed" and e["action"] == "add" for e in q), "FAIL: queue entry not proposed"
-    QUEUE.clear(); reconcile_scoped(pov, ms, sc, ["acc-1"], terms, ents, nv, sense, sit)
-    assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {} and set(QUEUE) == {"acc-1"}, "FAIL: scoped propose-only wrote or queued the wrong nodes"
+    QUEUE.clear(); reconcile_scoped(pov, ms, sc, [n1], terms, ents, nv, sense, sit)
+    assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {} and set(QUEUE) == {n1}, "FAIL: scoped propose-only wrote or queued the wrong nodes"
     QUEUE.clear(); AUTO_LINK = True   # the legacy parts below test the writing path
     terms, ents, pov, ms, nv, sense, sit = _fixtures()
     sc = {}
