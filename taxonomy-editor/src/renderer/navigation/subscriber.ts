@@ -215,7 +215,10 @@ export function installNavSubscriber(
         expectedPlaceKey = null;
         write('replace', { ...entry, path: carryView(entry.path, deepLink) }, 'expected');
       } else {
-        expectedPlaceKey = null;
+        // t/2046: a tool switcher's restore shows the tool's library first (the interim place) and the item lands later. The interim is
+        // a push (the user left the previous tool), but the expectation survives it, so the item's arrival replaces the interim entry.
+        const interimOfExpected = expectedSameToolOnly && expectedPlaceKey !== null && toolOf(newPlace.placeKey) === toolOf(expectedPlaceKey);
+        if (!interimOfExpected) expectedPlaceKey = null;
         write('push', entry, 'user');
       }
       deepLink = null; // whichever write this was, the opening URL has had its turn
