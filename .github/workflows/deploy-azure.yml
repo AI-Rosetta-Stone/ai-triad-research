@@ -1384,7 +1384,7 @@ jobs:
               # Drift here = false-red OR silently missed config check (t/2631).
               NODE_ENV                           = 'production'
               NODE_OPTIONS                       = '--max-old-space-size=2048'  # t/1715 — sized for prodMemory (3Gi); must match main.bicep baseEnv
-              ANON_GET_ALLOWLIST_ENFORCE         = '0'  # t/590 — report-only; the flip to '1' changes this and main.bicep's anonGetAllowlistEnforce default together
+              ANON_GET_ALLOWLIST_ENFORCE         = '1'  # t/590 — enforcing (the flip); rollback to '0' changes this and main.bicep's anonGetAllowlistEnforce default together
               WEBSITE_AUTH_ENABLED               = 'true'
               HOME                               = '/home/aitriad'
               AI_TRIAD_DATA_ROOT                 = '/mnt/shared'

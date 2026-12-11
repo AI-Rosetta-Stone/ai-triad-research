@@ -5,7 +5,7 @@
 # staging and one for prod (never a hand-applied --set-env-vars, which the next apply wipes: t/4728). Staging's is an entry of
 # stagingEnvOverrides, prod's an entry of baseEnv, so Get-BicepBaseEnv.ps1 -NamesOnly manages each in its own set: a variable outside
 # the managed set is an orphan to Sync-StagingEnv.ps1 and is removed at every deploy-staging run. Staging enforces by default.
-# Prod defaults to '0' (report-only, today's behaviour; the server enforces only on the exact string '1'): the flip to '1' is its own
+# Prod defaults to '1' (enforcing, the t/590 flip, PI go on the exact SHA; the server enforces only on the exact string '1'); rollback is '0', its own
 # T2 change on the PI's go on a SHA. Rollback of either is '0'. The prod entry is declared in container-env-expected-changes.json.
 
 BeforeAll {
@@ -20,7 +20,7 @@ Describe 'ANON_GET_ALLOWLIST_ENFORCE has exactly one staging and one prod parame
         $script:Bicep | Should -Match "(?s)@allowed\(\[\s*'0'\s*'1'\s*\]\)\s*@description\([^\r\n]*\)\s*param anonGetAllowlistEnforceStaging string = '1'"
     }
     It 'declares the prod parameter, allowed 0 or 1, report-only (0) by default' {
-        $script:Bicep | Should -Match "(?s)@allowed\(\[\s*'0'\s*'1'\s*\]\)\s*@description\([^\r\n]*\)\s*param anonGetAllowlistEnforce string = '0'"
+        $script:Bicep | Should -Match "(?s)@allowed\(\[\s*'0'\s*'1'\s*\]\)\s*@description\([^\r\n]*\)\s*param anonGetAllowlistEnforce string = '1'"
     }
     It 'has exactly these two parameters and no third' {
         $names = @([regex]::Matches($script:Bicep, '(?m)^param (anonGetAllowlistEnforce\w*)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object)
@@ -48,7 +48,7 @@ Describe 'ANON_GET_ALLOWLIST_ENFORCE has exactly one staging and one prod parame
     It 'the prod variable is declared in container-env-expected-changes.json (names only, no value)' {
         $e = @($script:Expected.expectedChanges | Where-Object { $_.name -eq 'ANON_GET_ALLOWLIST_ENFORCE' })
         $e.Count | Should -Be 1
-        $e[0].change | Should -Be 'added'
+        $e[0].change | Should -Be 'changed'
         $e[0].PSObject.Properties.Name | Should -Not -Contain 'value'
     }
 }
