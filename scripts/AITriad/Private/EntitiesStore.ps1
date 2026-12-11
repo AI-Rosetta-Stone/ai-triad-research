@@ -238,6 +238,7 @@ function ConvertTo-CompactVectorJson {
         foreach ($t in ($m.Value.Trim('[', ']', ' ', "`r", "`n", "`t") -split '\s*,\s*')) {
             $d = [double]::Parse($t, $inv)
             $f = [single]$d
+            if ($f -eq 0 -and $d -ne 0) { throw (New-ActionableError -Goal 'Write the embeddings store' -Problem "The number '$t' underflows to 0 as a float32 (a silent precision loss)." -Location 'ConvertTo-CompactVectorJson' -NextSteps @('Check the vector the number came from', 'The embeddings file holds float32 model output only') -PassThru) }
             if ([single]::IsInfinity($f)) { throw (New-ActionableError -Goal 'Write the embeddings store' -Problem "The number '$t' does not fit a float32." -Location 'ConvertTo-CompactVectorJson' -NextSteps @('Check the vector the number came from', 'The embeddings file holds float32 model output only') -PassThru) }
             $parts.Add($f.ToString('R', $inv))
         }

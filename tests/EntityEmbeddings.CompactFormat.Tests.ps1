@@ -42,6 +42,21 @@ Describe 'ConvertTo-CompactVectorJson (t/1844)' -Tag 'unit' {
             ([regex]::Matches($c, '\d{11,}')).Count | Should -Be 0 -Because 'no value keeps 17 digits: float32 needs at most 9 significant digits'
         }
     }
+    It 'refuses a nonzero number that underflows to 0 as a float32 (no silent precision loss), but keeps a real 0' {
+        InModuleScope AITriad {
+            { ConvertTo-CompactVectorJson -Json '{ "v": [1e-50] }' } | Should -Throw
+            (ConvertTo-CompactVectorJson -Json '{ "v": [0, 0.0, 0.5] }') | Should -Match '\[0,0,0\.5\]'
+        }
+    }
+    It 'is culture-proof: under de-DE (comma decimal) it still reads 0.5 and writes 0.5' {
+        InModuleScope AITriad {
+            $old = [System.Threading.Thread]::CurrentThread.CurrentCulture
+            try {
+                [System.Threading.Thread]::CurrentThread.CurrentCulture = [System.Globalization.CultureInfo]::GetCultureInfo('de-DE')
+                (ConvertTo-CompactVectorJson -Json '{ "v": [0.5, -0.25, 1.5e-05] }') | Should -Match '\[0\.5,-0\.25,1\.5E-05\]'
+            } finally { [System.Threading.Thread]::CurrentThread.CurrentCulture = $old }
+        }
+    }
     It 'refuses a number that does not fit a float32' {
         InModuleScope AITriad {
             { ConvertTo-CompactVectorJson -Json '{ "v": [1e300] }' } | Should -Throw
