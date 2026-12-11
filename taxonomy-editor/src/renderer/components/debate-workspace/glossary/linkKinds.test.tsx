@@ -100,6 +100,27 @@ describe('the dialog (t/1885)', () => {
     expect(await within(await screen.findByRole('radiogroup', { name: 'Link targets' })).findByText('NIST')).toBeInTheDocument();
   });
 
+  it('the link choice the user checked (not the first row) is the one focused after a refusal', async () => {
+    bridge.getLinkCapabilities.mockResolvedValue({ nonEntityLinks: true, registryAdd: true });
+    bridge.saveDebateGlossary.mockRejectedValueOnce(ipc(ORG));
+    open();
+    const list = within(await screen.findByRole('radiogroup', { name: 'Link targets' }));
+    await list.findByText('NIST');
+    await userEvent.click(list.getByRole('radio', { name: /Ent/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await screen.findByRole('alert');
+    expect(document.activeElement).toBe(list.getByRole('radio', { name: /Ent/ }));
+  });
+
+  it('with the capabilities refusing other kinds the search preselect of an organization is not applied', async () => {
+    bridge.getLinkCapabilities.mockResolvedValue({ nonEntityLinks: false, registryAdd: true });
+    open();
+    const list = within(await screen.findByRole('radiogroup', { name: 'Link targets' }));
+    await list.findByText('Ent');
+    expect(list.queryAllByRole('radio').filter(r => (r as HTMLInputElement).checked)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled(); // no organization link was chosen behind the hidden group
+  });
+
   it('a saved link refused by the desktop shows its reason and not Try again', async () => {
     bridge.getLinkCapabilities.mockResolvedValue({ nonEntityLinks: true, registryAdd: true });
     bridge.saveDebateGlossary.mockRejectedValueOnce(ipc(ORG));
