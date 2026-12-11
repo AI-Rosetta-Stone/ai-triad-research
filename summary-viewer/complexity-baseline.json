@@ -18,9 +18,5 @@
   "src/renderer/components/PotentialEdgesPane.tsx": {
     "max": 18,
     "countOver": 1
-  },
-  "src/renderer/store/useStore.ts": {
-    "max": 53,
-    "countOver": 1
   }
 }
