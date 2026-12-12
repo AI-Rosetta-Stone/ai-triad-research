@@ -39,7 +39,9 @@
 # reset --soft); tree-touching ones go on a scratch clone. The text guard is the only tree layer (incident 12-11 09:19Z, D-123).
 #
 # ROLLBACK: delete this file (or `git config core.hooksPath` to a folder without it).
-# Each refusal appends a line to <common git dir>/shared-checkout-guard.log (class=ref-update).
+# Each refusal appends a line to <common git dir>/shared-checkout-guard.log (class=ref-update). With INTERWEAVE_COLLABORATOR unset (a plain
+# terminal or a script outside a session) the line also carries os_user, parent (the process that ran git) and parent_cmd (its command line,
+# 160 chars); never the environment (t/557).
 # ─────────────────────────────────────────────────────────────────────────────
 
 state="$1"
@@ -125,7 +127,31 @@ fi
 [ -z "$bad" ] && exit 0
 
 if [ "$unresolved" = no ]; then
-  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)	collaborator=${INTERWEAVE_COLLABORATOR:-unknown}	pid=$$	class=ref-update	ref=$bad" >> "$common/shared-checkout-guard.log" 2>/dev/null
+  # t/557 (TL p/7#695): with no INTERWEAVE_COLLABORATOR (a plain terminal or a script outside a session) name the OS user and the
+  # process that ran git: the caller's name and command line, flattened and cut to 160 characters. NEVER the environment.
+  who_extra=""
+  if [ -z "$INTERWEAVE_COLLABORATOR" ]; then
+    os_user=$(id -un 2>/dev/null || echo "${USERNAME:-${USER:-?}}")
+    # git.exe is a native Windows process, so the POSIX parent chain stops at it (ppid 1). Walk the WINDOWS chain instead: this
+    # script's WINPID (from ps -W) -> git.exe -> its parent. Best effort, 5 s cap; a failure logs a question mark, never blocks.
+    winpid=$(ps -W 2>/dev/null | awk -v me="$$" 'NR>1 && $1==me {print $4}')
+    cname="?"; ccmd="?"
+    if [ -n "$winpid" ] && command -v powershell.exe >/dev/null 2>&1; then
+      ps_cmd='$g=(Get-CimInstance Win32_Process -Filter ("ProcessId=" + $env:RT_WINPID)).ParentProcessId; $c=Get-CimInstance Win32_Process -Filter ("ProcessId=" + (Get-CimInstance Win32_Process -Filter ("ProcessId=" + $g)).ParentProcessId); ($c.Name + "|" + $c.CommandLine)'
+      info=$(RT_WINPID="$winpid" timeout 5 powershell.exe -NoProfile -NonInteractive -Command "$ps_cmd" 2>/dev/null | tr '\r\n\t' '   ' | cut -c1-200)
+      [ -n "$info" ] && { cname=${info%%|*}; ccmd=${info#*|}; }
+    fi
+    # A command line can carry secrets (TL review of #6797): redact BEFORE cutting, so no half token survives the cut.
+    ccmd=$(printf %s "$ccmd" | sed -E \
+      -e 's/(ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9_]+/<redacted>/g' \
+      -e 's/github_pat_[A-Za-z0-9_]+/<redacted>/g' \
+      -e 's/(Bearer|Basic)([[:space:]\\]+)[^[:space:]'"'"'"]+/\1\2<redacted>/gI' \
+      -e 's/x-access-token:[^@[:space:]]+@/x-access-token:<redacted>@/gI' \
+      -e 's#://[^/@[:space:]:]+:[^/@[:space:]]+@#://<redacted>@#g' \
+      -e 's/((token|password|passwd|secret|api[_-]?key|access[_-]?token)=)[^[:space:]&'"'"'"]+/\1<redacted>/gI')
+    who_extra="	os_user=${os_user}	parent=${cname:-?}	parent_cmd=$(printf %s "${ccmd}" | cut -c1-160)"
+  fi
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)	collaborator=${INTERWEAVE_COLLABORATOR:-unknown}	pid=$$	class=ref-update	ref=$bad${who_extra}" >> "$common/shared-checkout-guard.log" 2>/dev/null
 fi
 cat >&2 <<MSG
 BLOCKED (t/1903, incident p/157#72): this git command would move $bad in the SHARED checkout,
