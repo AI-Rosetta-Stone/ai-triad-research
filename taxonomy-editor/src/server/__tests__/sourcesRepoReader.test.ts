@@ -172,6 +172,86 @@ describe('sourcesRepoReader (t/2042)', () => {
     await expect(reader.readCanonical('d', 'r')).rejects.toMatchObject({ kind: 'transient', reason: 'truncated' });
   });
 
+  // t/2042 Quality survivors (p/17#244): body framing, retry boundary, breaker accounting, rate-limit headers.
+  const streamed = (...parts: string[]) => new Response(new ReadableStream<Uint8Array>({
+    start(c) { for (const p of parts) c.enqueue(new TextEncoder().encode(p)); c.close(); },
+  }), { status: 200 });
+
+  it('a chunked body with NO Content-Length is served, not classed as truncated; so is one whose header matches or is not a number', async () => {
+    const a = setup();
+    a.fetchImpl.mockResolvedValue(streamed('ab', 'cd', 'ef'));
+    expect(await a.reader.readCanonical('d', 'r')).toBe('abcdef');
+    const b = setup();
+    b.fetchImpl.mockResolvedValue(ok('abcdef', { 'content-length': '6' }));
+    expect(await b.reader.readCanonical('d', 'r')).toBe('abcdef');
+    const c = setup();
+    c.fetchImpl.mockResolvedValue(ok('abcdef', { 'content-length': 'not-a-number' }));
+    expect(await c.reader.readCanonical('d', 'r')).toBe('abcdef'); // an unparseable header is ignored, never a truncation verdict
+  });
+
+  it('size boundary: a body of exactly maxBytes is accepted (by header and by bytes read); one byte more is refused', async () => {
+    const a = setup({ maxBytes: 10 });
+    a.fetchImpl.mockResolvedValue(ok('x'.repeat(10), { 'content-length': '10' }));
+    expect(await a.reader.readCanonical('d', 'r')).toBe('x'.repeat(10));
+    const b = setup({ maxBytes: 10 });
+    b.fetchImpl.mockResolvedValue(streamed('x'.repeat(10)));
+    expect(await b.reader.readCanonical('d', 'r')).toBe('x'.repeat(10));
+    const c = setup({ maxBytes: 10 });
+    c.fetchImpl.mockResolvedValue(ok('x'.repeat(11), { 'content-length': '11' }));
+    await expect(c.reader.readCanonical('d', 'r')).rejects.toMatchObject({ reason: 'too_large' });
+    const d = setup({ maxBytes: 10 });
+    d.fetchImpl.mockResolvedValue(streamed('x'.repeat(6), 'x'.repeat(5)));
+    await expect(d.reader.readCanonical('d', 'r')).rejects.toMatchObject({ reason: 'too_large' });
+  });
+
+  it('a 500 is retried once (500 then 200 returns the text); a 499 is not', async () => {
+    const a = setup();
+    a.fetchImpl.mockResolvedValueOnce(status(500)).mockResolvedValueOnce(ok('second try'));
+    expect(await a.reader.readCanonical('d', 'r')).toBe('second try');
+    expect(a.fetchImpl).toHaveBeenCalledTimes(2);
+    const b = setup();
+    b.fetchImpl.mockResolvedValue(status(499));
+    await b.reader.readCanonical('d', 'r').catch(() => undefined);
+    expect(b.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('oversized and truncated bodies count against the breaker: 5 in a row open the circuit', async () => {
+    for (const bad of [
+      () => ok('x'.repeat(50), { 'content-length': '50' }),   // too_large
+      () => ok('abc', { 'content-length': '10' }),            // truncated
+    ]) {
+      const { reader, fetchImpl } = setup({ maxBytes: 10, missesPerMinute: 1000 });
+      fetchImpl.mockImplementation(async () => bad());
+      for (let i = 0; i < 4; i++) await reader.readCanonical(`d${i}`, 'r').catch(() => undefined);
+      expect(reader.stats().circuitOpen).toBe(false);
+      expect(reader.stats().failures).toBe(4);
+      await reader.readCanonical('d4', 'r').catch(() => undefined);
+      expect(reader.stats().circuitOpen).toBe(true);
+      const calls = fetchImpl.mock.calls.length;
+      await expect(reader.readCanonical('after', 'r')).rejects.toMatchObject({ reason: 'circuit_open' });
+      expect(fetchImpl).toHaveBeenCalledTimes(calls);
+    }
+  });
+
+  it('an absent or non-numeric x-ratelimit-reset is ignored: a low remaining count does not refuse misses without a usable reset time', async () => {
+    for (const reset of [undefined, 'soon', '']) {
+      const { reader, fetchImpl } = setup({ missesPerMinute: 1000 });
+      const headers: Record<string, string> = { 'x-ratelimit-remaining': '10' };
+      if (reset !== undefined) headers['x-ratelimit-reset'] = reset;
+      fetchImpl.mockResolvedValueOnce(ok('first', headers)).mockResolvedValueOnce(ok('second'));
+      await reader.readCanonical('d1', 'r');
+      expect(reader.stats().rateLimitRemaining).toBe(10);
+      await expect(reader.readCanonical('d2', 'r')).resolves.toBe('second'); // not quota_low: no reset time to hold until
+    }
+  });
+
+  it('a non-numeric x-ratelimit-remaining is ignored too', async () => {
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockResolvedValue(ok('t', { 'x-ratelimit-remaining': 'lots' }));
+    await reader.readCanonical('d', 'r');
+    expect(reader.stats().rateLimitRemaining).toBeNull();
+  });
+
   it('LRU: bounded by entry count (oldest first) and by bytes', async () => {
     const a = setup({ lruMaxEntries: 2 });
     a.fetchImpl.mockImplementation(async () => ok('t'));

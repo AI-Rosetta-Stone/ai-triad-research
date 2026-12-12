@@ -15,6 +15,8 @@ import path from 'path';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
 import { createPointerCache } from '../storage/pointerCache.js';
+import { configureSourcesReader, getSourcesReader } from '../storage/hostedEvidenceReader.js';
+import { log } from '../logger.js';
 import type { SourcesRepoReader } from '../storage/sourcesRepoReader.js';
 import { createHash } from 'crypto';
 import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
@@ -160,6 +162,21 @@ describe('hostedEvidenceReader canonical.txt from the sources repo (t/2042)', ()
     };
   };
   const mk = (b: StorageBackend, sources: SourcesRepoReader | null) => createHostedEvidenceReader(() => b, { pointerCache: createPointerCache(), sources });
+
+  it('boot: configureSourcesReader(null) WARNs that SOURCES_* is unset and keeps the legacy-only path; a reader does not WARN', () => {
+    const warn = log.server.warn as unknown as ReturnType<typeof vi.fn>;
+    warn.mockClear();
+    configureSourcesReader(null);
+    expect(getSourcesReader()).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('SOURCES_* is not configured');
+    warn.mockClear();
+    const s = fakeSources(async () => 'x');
+    configureSourcesReader(s);
+    expect(getSourcesReader()).toBe(s);
+    expect(warn).not.toHaveBeenCalled();
+    configureSourcesReader(null); // leave the module as the other tests expect it
+  });
 
   it('serves canonical.txt from sources when it is there, without touching the data backend for it', async () => {
     const b = fakeBackend({ [CANON]: 'LEGACY' }, { strict: true });
