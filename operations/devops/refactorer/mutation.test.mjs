@@ -300,3 +300,39 @@ test('t/2078 exhaustive: runMutation refuses a "mutation" field other than "all"
   await assert.rejects(() => runMutation({ id: 'x', file: 'a.mjs', startLine: 1, endLine: 2, testCommand: 'node -e "0"', mutation: 'some' }, { repoRoot: r, run: async () => ({ status: 0, out: '' }), timeoutMs: 1000, measureOpts: MO }),
     (e) => e.actionable === true && /the only value is "all"/.test(e.message));
 });
+
+
+// t/2078 (DevOps Lead p/387#35): the drawn set is the same for comment-only and whitespace-only edits, and different for a real code edit.
+const NL = String.fromCharCode(10);
+const sig = (g) => g.mutants.map((m) => `${m.op}|${m.before}|${m.after}`);
+const sampleOf = async (src, packet) => generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', src, MO), src, packet, MAX_MUTANTS, 0);   // force the sample
+
+test('t/2078 seed: a comment-only edit (same lines) and a whitespace-only edit draw the SAME sites', needEslint, async () => {
+  const base = await sampleOf(LONG_SRC, LONG_PACKET);
+  assert.ok(base.totalSites > MAX_MUTANTS, 'the fixture is sampled');
+  const commented = LONG_SRC.split(NL).map((l, i) => (i > 0 && i < LONG_END - 1 && i % 3 === 0 && l.trim() !== '' ? `${l} // note ${i}` : l)).join(NL);
+  assert.notEqual(commented, LONG_SRC);
+  assert.deepEqual(sig(await sampleOf(commented, LONG_PACKET)), sig(base), 'trailing comments change nothing');
+  const respaced = LONG_SRC.split(NL).map((l, i) => (i > 0 && i < LONG_END - 1 ? `  ${l}` : l)).join(NL);
+  assert.notEqual(respaced, LONG_SRC);
+  assert.deepEqual(sig(await sampleOf(respaced, LONG_PACKET)), sig(base), 'indentation changes nothing');
+});
+
+test('t/2078 seed: comment LINES inserted inside the range (the packet range widened to match) draw the SAME sites', needEslint, async () => {
+  const base = await sampleOf(LONG_SRC, LONG_PACKET);
+  const at = [3, Math.floor(LONG_END / 2), LONG_END - 3];
+  const out = [];
+  LONG_SRC.split(NL).forEach((l, i) => { if (at.includes(i)) out.push('  // an inserted comment line', ''); out.push(l); });
+  const shifted = { ...LONG_PACKET, endLine: LONG_PACKET.endLine + 2 * at.length };
+  assert.deepEqual(sig(await sampleOf(out.join(NL), shifted)), sig(base));
+});
+
+test('t/2078 seed: a real code edit draws a DIFFERENT set', needEslint, async () => {
+  const base = await sampleOf(LONG_SRC, LONG_PACKET);
+  const lines = LONG_SRC.split(NL);
+  const i = lines.findIndex((l, k) => k > 0 && /return/.test(l));
+  assert.ok(i > 0, 'the fixture has a return to edit');
+  lines.splice(i, 0, '  if (a === 99) return 99;');
+  const edited = await sampleOf(lines.join(NL), { ...LONG_PACKET, endLine: LONG_PACKET.endLine + 1 });
+  assert.notDeepEqual(sig(edited), sig(base));
+});
