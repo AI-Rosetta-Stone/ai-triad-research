@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { isDataAvailable, getDataRootPath, loadDataConfig, setDataRootPath } from '../fileIO.js';
-import { resolveDataRepoUrl } from '../dataRepoUrl.js';
+import { gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../dataRepoUrl.js';
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -46,7 +46,7 @@ export function registerDataRepoHandlers(): void {
       if (!fs.existsSync(parentDir)) {
         fs.mkdirSync(parentDir, { recursive: true });
       }
-      execFile('git', ['clone', repoUrl, resolved], { timeout: 300000, windowsHide: true }, (err, stdout, stderr) => {
+      execFile('git', gitCloneArgs(repoUrl, resolved), { timeout: 300000, windowsHide: true, env: gitCloneEnv() }, (err, stdout, stderr) => {
         if (err) {
           resolve({ success: false, message: stderr || err.message });
         } else {

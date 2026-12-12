@@ -5,6 +5,11 @@
 // `data_repo_url` in .aitriad.json, whose default is today's AI data repository, so nothing changes for a current user.
 // The value goes to `git clone`, so only an https address is accepted (git also runs `ext::` and `file:` transports, and an
 // address starting with "-" would be read as an option); anything else is refused with a WARN and the default is used.
+//
+// TRUST (Security, t/1971): whatever is cloned becomes the data root the app trusts. Its JSON is read as data and no code runs,
+// but its content reaches prompts, so overriding the address is a trust decision for the user, not a safe setting. The key is an
+// interim until phase 5's pack switcher, and it must never be set in the TRACKED .aitriad.json (a PR could redirect every clone;
+// dataRepoUrl.test.ts pins that). The value handed to git is the PARSED href, so git sees exactly what was validated.
 
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
@@ -35,5 +40,20 @@ export function resolveDataRepoUrl(configured: unknown): string {
   }
   if (u.username !== '' || u.password !== '') return refuse('it must not contain a user name or password');
   if (u.hostname === '') return refuse('it has no host');
-  return text;
+  const href = u.href;
+  if (href !== DEFAULT_DATA_REPO_URL) {
+    // The host only, never the full address (it may carry a private path): an override is visible in the logs.
+    warn(`cloning the data repository from a configured address (data_repo_url) on host ${u.host}, not the default`);
+  }
+  return href;
+}
+
+/** The git arguments for the clone: only https is allowed for the clone and anything it follows, and option parsing ends before the address. */
+export function gitCloneArgs(url: string, targetDir: string): string[] {
+  return ['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', 'clone', '--', url, targetDir];
+}
+
+/** The child environment: no terminal prompt, so a private or wrong address fails at once instead of waiting out the timeout. */
+export function gitCloneEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...base, GIT_TERMINAL_PROMPT: '0' };
 }

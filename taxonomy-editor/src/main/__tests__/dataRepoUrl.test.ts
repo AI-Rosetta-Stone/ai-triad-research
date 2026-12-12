@@ -4,12 +4,13 @@
 // t/1971: the data repository address is one setting (data_repo_url) whose default is today's AI data repository, only an
 // https address without credentials is used, and the clone-data-repo handler passes exactly that address to git.
 
+import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearGlobalRecorder, setGlobalRecorder, type FlightRecorder } from '../../../../lib/flight-recorder/index.js';
-import { DEFAULT_DATA_REPO_URL, resolveDataRepoUrl } from '../dataRepoUrl.js';
+import { DEFAULT_DATA_REPO_URL, gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../dataRepoUrl.js';
 
 const h = vi.hoisted(() => ({ configured: undefined as unknown, execFile: vi.fn() }));
 vi.mock('child_process', async (orig) => ({ ...(await orig<typeof import('child_process')>()), execFile: h.execFile }));
@@ -37,9 +38,21 @@ describe('resolveDataRepoUrl (t/1971)', () => {
     expect(resolveDataRepoUrl(v)).toBe(DEFAULT_DATA_REPO_URL);
     expect(warns()).toEqual([]);
   });
-  it('uses a configured https address as written (trimmed)', () => {
+  it('uses a configured https address as PARSED (trimmed, normalised), so git gets exactly what was validated', () => {
     expect(resolveDataRepoUrl('  https://example.org/other/pack-data.git ')).toBe('https://example.org/other/pack-data.git');
+    expect(resolveDataRepoUrl('HTTPS://Example.ORG:443/a b/pack.git')).toBe('https://example.org/a%20b/pack.git');
+  });
+  it('a configured address WARNs once with the host only, never the path; the default does not WARN', () => {
+    resolveDataRepoUrl('https://example.org/private/team-secret/pack-data.git');
+    expect(warns()).toHaveLength(1);
+    expect(warns()[0]).toContain('example.org');
+    expect(warns()[0]).not.toContain('team-secret');
+    record.mockReset();
+    resolveDataRepoUrl(DEFAULT_DATA_REPO_URL);
     expect(warns()).toEqual([]);
+  });
+  it('refuses the parser-differential address https://github.com\@evil.example/x.git', () => {
+    expect(resolveDataRepoUrl('https://github.com\@evil.example/x.git')).toBe(DEFAULT_DATA_REPO_URL);
   });
   it.each([
     ['an ssh address', 'git@github.com:x/y.git'],
@@ -54,6 +67,24 @@ describe('resolveDataRepoUrl (t/1971)', () => {
     expect(resolveDataRepoUrl(value)).toBe(DEFAULT_DATA_REPO_URL);
     expect(warns()).toHaveLength(1);
     expect(warns()[0]).toContain('data_repo_url in .aitriad.json was not used');
+    expect(warns()[0]).not.toContain('pw');
+  });
+});
+
+describe('the git invocation (t/1971, Security)', () => {
+  it('ends option parsing before the address and allows only https for the clone and anything it follows', () => {
+    expect(gitCloneArgs('https://example.org/x.git', '/t/dir')).toEqual(['-c', 'protocol.allow=never', '-c', 'protocol.https.allow=always', 'clone', '--', 'https://example.org/x.git', '/t/dir']);
+  });
+  it('the child never waits for a terminal prompt', () => {
+    expect(gitCloneEnv({ PATH: 'p' })).toEqual({ PATH: 'p', GIT_TERMINAL_PROMPT: '0' });
+  });
+});
+
+describe('no tracked .aitriad.json redirects the clone (t/1971, Security)', () => {
+  it.each(['.aitriad.json', 'deploy/azure/test-data/.aitriad.json', 'operations/devops/cohesion/config/aitriad.json'])('%s has no data_repo_url, or the default', (rel) => {
+    const file = path.join(__dirname, '..', '..', '..', '..', rel);
+    const cfg = JSON.parse(fs.readFileSync(file, 'utf-8')) as { data_repo_url?: string };
+    expect([undefined, DEFAULT_DATA_REPO_URL]).toContain(cfg.data_repo_url);
   });
 });
 
@@ -65,17 +96,18 @@ describe('clone-data-repo clones from the setting (t/1971)', () => {
     const target = path.join(os.homedir(), 'topicclone-test');
     const r = await handler({}, target) as { success: boolean };
     expect(r.success).toBe(true);
+    expect((h.execFile.mock.calls[0][2] as { env: Record<string, string> }).env.GIT_TERMINAL_PROMPT).toBe('0');
     return h.execFile.mock.calls[0][1] as string[];
   };
   it('passes the default address when nothing is configured', async () => {
-    expect((await clone()).slice(0, 2)).toEqual(['clone', DEFAULT_DATA_REPO_URL]);
+    expect((await clone()).slice(4, 7)).toEqual(['clone', '--', DEFAULT_DATA_REPO_URL]);
   });
   it('passes the configured https address', async () => {
     h.configured = 'https://example.org/other/pack-data.git';
-    expect((await clone()).slice(0, 2)).toEqual(['clone', 'https://example.org/other/pack-data.git']);
+    expect((await clone()).slice(4, 7)).toEqual(['clone', '--', 'https://example.org/other/pack-data.git']);
   });
   it('falls back to the default for an address that is not https', async () => {
     h.configured = 'ext::sh -c evil';
-    expect((await clone()).slice(0, 2)).toEqual(['clone', DEFAULT_DATA_REPO_URL]);
+    expect((await clone()).slice(4, 7)).toEqual(['clone', '--', DEFAULT_DATA_REPO_URL]);
   });
 });
