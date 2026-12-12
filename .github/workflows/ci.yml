@@ -2647,8 +2647,9 @@ jobs:
           done
 
       - name: Validate schemas
+        # t/1968: tsx so the script can import the TypeScript topic checks (#7003)
         continue-on-error: true
-        run: node scripts/validate-schemas.mjs
+        run: pnpm exec tsx scripts/validate-schemas.mjs
 
   # ── schema-drift: warn-only schema-of-record drift gate (t/3469, t/3447 Phase-1) ──
   # Diffs lib/schema/taxonomy-schema.json against live consumer surfaces (Zod validators,
