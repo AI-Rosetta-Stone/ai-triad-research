@@ -106,3 +106,56 @@ Describe 'the write paths use the strict read (t/1973#3 pin)' -Tag 'unit' {
         $err.Exception.Message | Should -BeLike '*red-nodes.json does not exist*'
     }
 }
+
+Describe 'pins (Quality p/43#670)' -Tag 'unit' {
+    It 'Read-PolicyPovFile reads the manifest-named file, not <key>.json, and every refusal names that file' {
+        $dir = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ D = $dir } {
+            param($D)
+            $o = @{}
+            [System.IO.File]::WriteAllText((Join-Path $D 'red-camp.json'), '{"nodes":[{"id":"rd-1"},{"id":"rd-2"}]}')
+            $o.Count = @((Read-PolicyPovFile -TaxDir $D -PovKey 'red' -FileName 'red-camp.json').nodes).Count
+            $o.KeyJsonExists = Test-Path (Join-Path $D 'red.json')
+            foreach ($case in @(@('parse', '{ "nodes": '), @('null', 'null'), @('nonodes', '{"x":1}'), @('empty', '{"nodes":[]}'))) {
+                [System.IO.File]::WriteAllText((Join-Path $D 'blue-camp.json'), $case[1])
+                $o[$case[0]] = try { $null = Read-PolicyPovFile -TaxDir $D -PovKey 'blue' -FileName 'blue-camp.json'; '' } catch { $_.Exception.Message }
+            }
+            $o
+        }
+        $r.Count | Should -Be 2
+        $r.KeyJsonExists | Should -BeFalse
+        foreach ($k in 'parse', 'null', 'nonodes', 'empty') {
+            $r[$k] | Should -BeLike '*blue-camp.json*' -Because "the $k refusal names the manifest's file"
+            $r[$k] | Should -Not -BeLike '*blue.json*'
+        }
+    }
+
+    It 'Get-TopicPovFileMap skips a camp with no key or no taxonomyFile, and passes an explicit -DataRoot to the strict read' {
+        $root = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:Seen = $null
+            Mock Get-DataRoot { 'Z:\not-this-root' }
+            Mock Get-AITriadTopicManifest {
+                $script:Seen = $DataRoot
+                @{ camps = @(@{ key = 'one'; taxonomyFile = 'one.json' }, @{ key = 'nofile' }, @{ taxonomyFile = 'nokey.json' }, @{ key = 'two'; taxonomyFile = 'two.json' }); situations = @{ file = 'sit.json' } }
+            }
+            @{ Map = (Get-TopicPovFileMap -DataRoot $R); Seen = $script:Seen }
+        }
+        @($r.Map.Keys) | Should -Be @('one', 'two', 'situations')
+        @($r.Map.Values) | Should -Be @('one.json', 'two.json', 'sit.json')
+        $r.Seen | Should -Be $root
+    }
+
+    It 'a write after a READ of the same absent topic.json still warns once (the write path has its own warn key)' {
+        $root = script:New-Dir
+        $n = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            Mock Get-DataRoot { $R }
+            $null = Get-AITriadTopicManifestForRead 3>$null
+            @(Get-TopicPovFileMap 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count
+        }
+        $n | Should -Be 1
+    }
+}
