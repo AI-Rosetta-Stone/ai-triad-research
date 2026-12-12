@@ -22,18 +22,18 @@ describe('extractZodVocab', () => {
   it('reports the lib Zod node_scope enum + the 8 canonical edge types via .options', () => {
     const ex = extractZodVocab();
     expect(ex.kind).toBe('validator');
-    expect(ex.attributes?.node_scope?.values).toEqual(['claim', 'scheme', 'bridging']);
+    expect(ex.attributes?.node_scope?.values).toEqual([
+      'claim', 'scheme', 'bridging', 'narrow_technical', 'domain_specific', 'cross_domain', 'systemic',
+    ]);
     expect(ex.edgeTypes).toContain('SUPPORTS');
     expect(ex.edgeTypes).toContain('CONVERGES_WITH');
     expect(ex.edgeTypes).toHaveLength(8);
   });
 
-  it('through the comparator, surfaces the node_scope drift (Zod has 3, record has 7)', () => {
+  it('through the comparator, reports no node_scope drift (Zod and record both carry 7, t/2138)', () => {
     const findings = checkSchemaDrift(RECORD, extractZodVocab());
-    // The record declares 7 node_scope values; Zod encodes 3 → 4 missing_in_consumer on node_scope.
-    const nsMissing = findings.filter((f) => f.type === 'missing_in_consumer' && f.field === 'graph_attributes.node_scope');
-    expect(nsMissing.length).toBe(4);
-    expect(nsMissing.map((f) => f.value).sort()).toEqual(['cross_domain', 'domain_specific', 'narrow_technical', 'systemic']);
+    const nsMissing = findings.filter((f) => f.field === 'graph_attributes.node_scope');
+    expect(nsMissing).toEqual([]);
   });
 });
 

@@ -53,7 +53,9 @@ export interface GraphAttributes {
   };
   possible_fallacies?: PossibleFallacy[];
   /** AIF node scope — added in dolce-phase-4. Absent in older nodes. */
-  node_scope?: 'claim' | 'scheme' | 'bridging';
+  node_scope?:
+    | 'claim' | 'scheme' | 'bridging'
+    | 'narrow_technical' | 'domain_specific' | 'cross_domain' | 'systemic';
   attribution_text?: string;
   aphorism?: string;
   /** First-person present-tense own-voice declarative restatement of the node claim (1-2 sentences).

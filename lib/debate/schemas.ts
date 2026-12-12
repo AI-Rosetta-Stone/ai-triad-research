@@ -19,7 +19,10 @@ export const PovSchema = z.enum([...POV_KEYS]);
 
 export const BdiLayerSchema = z.enum(['belief', 'desire', 'intention']);
 
-export const NodeScopeSchema = z.enum(['claim', 'scheme', 'bridging']);
+/** Role in argumentation (claim/scheme/bridging) and abstraction breadth (the other four); the data carries both (t/2138). */
+export const NodeScopeSchema = z.enum([
+  'claim', 'scheme', 'bridging', 'narrow_technical', 'domain_specific', 'cross_domain', 'systemic',
+]);
 
 export const FallacyTierSchema = z.enum([
   'formal', 'informal_structural', 'informal_contextual', 'cognitive_bias',
