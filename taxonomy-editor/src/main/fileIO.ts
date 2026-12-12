@@ -381,7 +381,7 @@ export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
     return parseJsonFile(resolveSituationsFilePathFor(ctx));
   }
   const fileMap = taxonomyFileMapOf(ctx);
-  const filename = fileMap[pov];
+  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
   if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → readTaxonomyFile');
   return parseJsonFile(path.join(activeTaxonomyDir, filename));
 }
@@ -492,7 +492,7 @@ export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unkno
     return;
   }
   const fileMap = taxonomyFileMapOf(ctx);
-  const filename = fileMap[pov];
+  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
   if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → writeTaxonomyFile');
   writeJsonFileAtomic(path.join(activeTaxonomyDir, filename), data);
 }

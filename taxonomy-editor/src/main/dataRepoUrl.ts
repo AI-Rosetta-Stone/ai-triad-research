@@ -64,7 +64,7 @@ export function gitCloneEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.Proce
  * (GIT_TERMINAL_PROMPT=0) says what to do instead of leaving the admin to read git's wording.
  */
 export function cloneFailure(stderr: string, cause: string): ActionableError {
-  const reason = (stderr || cause).trim();
+  const reason = stderr.trim() || cause.trim();
   const prompted = /terminal prompts disabled|could not read (Username|Password)|Authentication failed/i.test(reason);
   return new ActionableError({
     goal: 'Clone the data repository',

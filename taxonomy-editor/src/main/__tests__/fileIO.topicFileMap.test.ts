@@ -64,6 +64,17 @@ describe('readTaxonomyFile / writeTaxonomyFile: one file per camp key (t/1971 ch
   });
 });
 
+describe("an inherited Object property is not a camp key (t/2116, Security p/129#43)", () => {
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])('%s is refused as an unknown POV on read and on write', (key) => {
+    for (const fn of [() => readTaxonomyFile(key), () => writeTaxonomyFile(key, {})]) {
+      try { fn(); expect.unreachable(); } catch (e) {
+        expect((e as Error).name).toBe('ActionableError');
+        expect((e as { problem: string }).problem).toBe(`Unknown POV: "${key}"`);
+      }
+    }
+  });
+});
+
 describe('the situations file and its cross-cutting fallback (t/1971 characterisation)', () => {
   it('prefers situations.json when it exists', () => {
     put('situations.json', { which: 'situations' }); put('cross-cutting.json', { which: 'cross' });

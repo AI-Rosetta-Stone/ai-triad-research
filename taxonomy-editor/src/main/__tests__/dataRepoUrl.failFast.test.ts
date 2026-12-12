@@ -101,6 +101,12 @@ describe('cloneFailure pins every field (t/1971, RefactorerComplex)', () => {
     expect(err.nextSteps).toHaveLength(2);
   });
 
+  it('a whitespace-only stderr falls back to the cause instead of an empty problem (t/2116)', () => {
+    expect(cloneFailure('   ', 'spawn git ENOENT').problem).toBe('spawn git ENOENT');
+    expect(cloneFailure(String.fromCharCode(10), 'Command failed').problem).toBe('Command failed');
+    expect(cloneFailure('  ', 'terminal prompts disabled').problem).toBe('the repository asked for a login, which the app cannot answer: terminal prompts disabled');
+  });
+
   it('a message without the login phrasing is a plain failure', () => {
     expect(cloneFailure('fatal: repository not found', 'x').nextSteps).toHaveLength(1);
   });
