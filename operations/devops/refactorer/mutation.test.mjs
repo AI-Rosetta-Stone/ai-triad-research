@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applyMutant, EXHAUSTIVE_MAX, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, scoreMutants } from './mutation.mjs';
+import { applyMutant, EXHAUSTIVE_MAX, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, sampleSeed, scoreMutants, stratifiedSample } from './mutation.mjs';
 import { main, runShell } from './verify.mjs';
 import { parseTs } from './measure.mjs';
 
@@ -335,4 +335,75 @@ test('t/2078 seed: a real code edit draws a DIFFERENT set', needEslint, async ()
   lines.splice(i, 0, '  if (a === 99) return 99;');
   const edited = await sampleOf(lines.join(NL), { ...LONG_PACKET, endLine: LONG_PACKET.endLine + 1 });
   assert.notDeepEqual(sig(edited), sig(base));
+});
+
+// Quality p/375#104 (3): exactly EXHAUSTIVE_MAX sites is exhaustive ("150 sites or fewer"); one more is sampled.
+test('t/2078 exhaustive: exactly exhaustiveMax sites runs every site; exhaustiveMax one below the count samples', needEslint, async () => {
+  const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
+  const n = generateMutants(await ast(), LONG_SRC, LONG_PACKET).totalSites;
+  const at = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, n);
+  assert.equal(at.exhaustive, true);
+  assert.equal(at.mutants.length, n);
+  const below = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, n - 1);
+  assert.equal(below.exhaustive, false);
+  assert.equal(EXHAUSTIVE_MAX, 150, 'the bound the TL set (p/374#156)');
+});
+
+// Quality p/375#104 (4): each part of the seed matters, and whitespace inside a site's code does not.
+test('t/2078 sampleSeed: changes with the operator, the original code or the replacement; not with whitespace inside the code', () => {
+  const src = 'a  >\n   b; c + d;';
+  const site = (op, start, end, replacement) => ({ op, start, end, replacement, line: 1 });
+  const base = [site('O1', 0, 9, 'a >= b'), site('O1', 11, 16, 'c - d')];
+  const seed = sampleSeed(base, src);
+  assert.notEqual(sampleSeed([site('C1', 0, 9, 'a >= b'), base[1]], src), seed, 'the operator');
+  assert.notEqual(sampleSeed([site('O1', 0, 9, 'a <= b'), base[1]], src), seed, 'the replacement');
+  assert.notEqual(sampleSeed([base[0], site('O1', 11, 16, 'c - d')], 'a  >\n   b; c * d;'), seed, 'the original code');
+  const respaced = 'a >\tb   ; c + d;';
+  const at = (s, x) => [s.indexOf(x), s.indexOf(x) + x.length];
+  assert.equal(sampleSeed([site('O1', ...at(respaced, 'a >\tb'), 'a >=   b'), site('O1', ...at(respaced, 'c + d'), 'c - d')], respaced), seed, 'whitespace inside the code and the replacement is collapsed');
+  assert.equal(sampleSeed([], src), '');
+});
+
+test('t/2078 seed: a multi-line site re-indented draws the SAME set (the site text itself changes whitespace)', needEslint, async () => {
+  const NLs = String.fromCharCode(10);
+  const lines = LONG_SRC.split(NLs);
+  // join each 'if (' line with the next so a site spans two lines, then re-indent only the continuation
+  const joined = lines.map((l, i) => (i > 0 && i < LONG_END - 2 && /\bif \(/.test(l) ? l.replace(/\) /, ')' + NLs + '    ') : l)).join(NLs);
+  const extra = joined.split(NLs).length - lines.length;
+  if (extra === 0) return;   // the fixture has no if-line to split; the pure sampleSeed test above covers the rule
+  const reind = joined.replace(new RegExp(NLs + '    ', 'g'), NLs + '        ');
+  const packet = { ...LONG_PACKET, endLine: LONG_PACKET.endLine + extra };
+  assert.deepEqual(sig(await sampleOf(reind, packet)), sig(await sampleOf(joined, packet)));
+});
+
+// Quality p/375#104 (5): runMutation passes the packet's mutation field to the generator (TS here; PS in mutation-ps.test.mjs).
+test('t/2078 runMutation (TS): mutation: "all" on a range over the bound runs every site and says so', needEslint, async () => {
+  const f = fixture();
+  try {
+    const all = await go(f.r, { ...PACKET, testCommand: 'node strong.mjs', mutation: 'all' }, { exhaustiveMax: 0 });
+    const tail = all.detail[all.detail.length - 1];
+    assert.match(tail, /exhaustive: mutation: all/);
+    const [, run, sites] = /mutants: (\d+) run of (\d+) sites/.exec(tail);
+    assert.equal(run, sites, 'every site ran');
+    const sampled = await go(f.r, { ...PACKET, testCommand: 'node strong.mjs' }, { exhaustiveMax: 0 });
+    assert.match(sampled.detail[sampled.detail.length - 1], /sample, cap 20/);
+  } finally { f.done(); }
+});
+
+// Quality p/375#104 (6): only the string "all" is accepted.
+test('t/2078 runMutation refuses mutation: true (and other non-"all" values)', async () => {
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 't2078-mt-'));
+  for (const v of [true, 1, 'ALL', null]) {
+    await assert.rejects(() => runMutation({ id: 'x', file: 'a.mjs', startLine: 1, endLine: 2, testCommand: 'node -e "0"', mutation: v }, { repoRoot: r, run: async () => ({ status: 0, out: '' }), timeoutMs: 1000, measureOpts: MO }),
+      (e) => e.actionable === true && /the only value is "all"/.test(e.message), String(v));
+  }
+});
+
+// Quality p/375#104 (7): two sites on one line count as ONE line for the bands.
+test('t/2078 bands: sites on the same line count as one site line', () => {
+  const mk = (line, k) => ({ op: 'S1', start: line * 100 + k, end: line * 100 + k + 1, replacement: 'z', line });
+  const sites = [mk(1, 0), mk(1, 1), mk(1, 2), mk(1, 3), mk(1, 4), mk(1, 5), mk(2, 0), mk(3, 0), mk(4, 0)];
+  const { picked, bands } = stratifiedSample(sites, { cap: 4, seedText: 's' });
+  assert.deepEqual(bands, { covered: 4, of: 4 }, 'four distinct site lines make four bands');
+  assert.deepEqual([...new Set(picked.map((m) => m.line))].sort(), [1, 2, 3, 4]);
 });

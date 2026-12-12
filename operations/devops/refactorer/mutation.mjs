@@ -155,13 +155,18 @@ export function finishSites(all, source, { startLine, endLine, mutation }, cap =
   // t/2078 (TL p/374#156): the draw is seeded by the SITES, not the range's raw text: each site's operator, its original code (whitespace collapsed)
   // and its replacement. Comments make no sites and whitespace is collapsed, so a comment-only or formatting commit draws the same set; a code edit
   // changes the sites and so the draw.
-  const seedText = unique.map((m) => `${m.op}|${oneLine(source.slice(m.start, m.end))}|${oneLine(m.replacement)}`).join(String.fromCharCode(10));
+  const seedText = sampleSeed(unique, source);
   // t/2078: exhaustive at or under exhaustiveMax sites, or when the packet says `mutation: "all"`; a sample of `cap` otherwise.
   const exhaustive = mutation === 'all' || unique.length <= exhaustiveMax;
   const { picked, bands } = stratifiedSample(unique, { startLine, endLine, cap: exhaustive ? Math.max(unique.length, 1) : cap, seedText });
   const mutants = picked.map((m, i) => ({ ...m, id: i + 1, before: clip(source.slice(m.start, m.end)), after: clip(m.replacement) }));
   const used = new Set(unique.map((m) => m.op));
   return { mutants, totalSites: unique.length, skipped: OPERATORS.filter((o) => !used.has(o)), bands, exhaustive };
+}
+
+/** PURE (t/2078). The sample's seed: each site's operator, its original code and its replacement (whitespace collapsed), one site per line, in site order. */
+export function sampleSeed(sites, source) {
+  return sites.map((m) => `${m.op}|${oneLine(source.slice(m.start, m.end))}|${oneLine(m.replacement)}`).join(String.fromCharCode(10));
 }
 
 /** mulberry32: a small seeded PRNG, so the same input always draws the same sample (no Math.random). */
@@ -236,7 +241,7 @@ export function firstFailingTest(out) {
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
  * Throws an actionable error when the check cannot run at all (the file differs from HEAD, the unmutated tests fail, the command cannot start).
  */
-export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now }) {
+export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now, exhaustiveMax = EXHAUSTIVE_MAX }) {
   const here = `Run the mutation check for packet ${packet.id}`;
   if (packet.mutation !== undefined && packet.mutation !== 'all') {
     throw actionableError({ goal: here, problem: `the packet's "mutation" field is ${JSON.stringify(packet.mutation)}; the only value is "all" (run every site of a range over ${EXHAUSTIVE_MAX} sites)`, location: packet.file, nextSteps: ['Remove the field (default: exhaustive up to 150 sites, a sample of 20 above), or set it to "all"'] });
@@ -271,8 +276,8 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
     throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
   }
   const { mutants, totalSites, skipped, bands, exhaustive } = ps
-    ? finishSites(psSites(source, packet, measureOpts), source, packet)
-    : generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet);
+    ? finishSites(psSites(source, packet, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax)
+    : generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax);
   // PowerShell: ONE pwsh run judges every mutant with the real parser (a pwsh start per mutant would dominate the run); TS parses per mutant below.
   const psErrors = ps ? psParseErrorCounts(mutants.map((m) => applyMutant(source, m)), measureOpts) : null;
   const results = [];
