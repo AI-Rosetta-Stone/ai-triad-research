@@ -36,42 +36,23 @@ class ClaimsByPov {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
-# ValidateSet generators for the camp parameters (t/1973 slice 4, PA t/1973#22).
-# A compiled .NET type, because each Public file is parsed on its own and a PowerShell class defined here is not visible when
-# [ValidateSet([Type])] is resolved. The generator keeps NO static state: it asks the runspace that is binding (RunspaceMode.CurrentRunspace)
-# for the module's cached manifest read, so a parallel runspace ending never leaves it pointing at a dead runspace. A bad or absent
-# topic.json serves the built-in AI camps through the ForRead function, so completion and validation never throw.
+# ValidateSet generators for the camp parameters (t/1973 slice 4, PA t/1973#22, TL p/37#1295).
+# The C# lives in Private/AITriadCampValues.cs (packaged with the module) and is compiled here, before the Public files are parsed:
+# a .NET type is visible when each Public file is parsed on its own; a PowerShell class defined here is not.
 # ─────────────────────────────────────────────────────────────────────────────
+# A .NET type cannot be unloaded, so a second import in the same session (Import-Module -Force) REUSES the type compiled by the first;
+# its generator holds no state and finds this module by name, so the reused type serves the new instance.
 if (-not ('AITriadCampValues' -as [type])) {
-    Add-Type -TypeDefinition @'
-using System;
-using System.Collections.Generic;
-using System.Management.Automation;
-using System.Management.Automation.Runspaces;
-
-public class AITriadCampValues : IValidateSetValuesGenerator
-{
-    protected virtual string[] Extra() { return new string[0]; }
-
-    public string[] GetValidValues()
-    {
-        var values = new List<string>();
-        using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
-        {
-            ps.AddScript("& (Get-Module AITriad) { (Get-TopicNodePrefixMap).CampKeys }");
-            foreach (var o in ps.Invoke()) { if (o != null) { values.Add(o.ToString()); } }
-        }
-        values.AddRange(Extra());
-        return values.ToArray();
+    . (Join-Path $PSScriptRoot 'Private' 'New-ActionableError.ps1')
+    $_campSource = Join-Path $PSScriptRoot 'Private' 'AITriadCampValues.cs'
+    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+        throw (New-ActionableError -PassThru `            -Goal 'Import the AITriad module' `            -Problem "AITriad compiles a small .NET type for its camp parameters, and the session is in $($ExecutionContext.SessionState.LanguageMode) language mode, where Add-Type is blocked." `            -Location 'AITriad.psm1 (AITriadCampValues)' `            -NextSteps @('Import AITriad in a FullLanguage session', 'Or ask the machine owner to allow the module through the application-control policy (WDAC/AppLocker) so it runs in FullLanguage'))
     }
-}
-
-// The camp keys plus the empty string (Get-Situation -Camp '' means no camp filter).
-public class AITriadCampOrEmptyValues : AITriadCampValues
-{
-    protected override string[] Extra() { return new string[] { "" }; }
-}
-'@
+    try {
+        Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath $_campSource -Encoding UTF8) -ErrorAction Stop
+    } catch {
+        throw (New-ActionableError -PassThru `            -Goal 'Import the AITriad module' `            -Problem "The camp-parameter generator could not be compiled from '$_campSource': $($_.Exception.Message)" `            -Location 'AITriad.psm1 (AITriadCampValues)' `            -NextSteps @('Check that Private/AITriadCampValues.cs is present in the module folder', 'Reinstall or rebuild the module (scripts/Build-Module.ps1)'))
+    }
 }
 
 # ─────────────────────────────────────────────────────────────────────────────

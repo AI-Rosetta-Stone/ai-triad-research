@@ -97,4 +97,27 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
         { Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AITriad' 'AITriad.psm1') -Force -WarningAction SilentlyContinue } | Should -Not -Throw
         @((script:Get-CampParam 'Get-Summary' 'Pov').ValidValues) | Should -Be @('accelerationist', 'safetyist', 'skeptic')
     }
+
+    It 'a manifest read that errors, or a manifest with no camps, THROWS a clear error (never an empty set that refuses everything)' {
+        $root = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $savedRoot = $env:AI_TRIAD_DATA_ROOT
+            $probe = { param([ValidateSet([AITriadCampValues])][string]$X) $X }
+            $out = @{}
+            try {
+                # A real fault: the data root names a drive that does not exist, so the manifest read errors.
+                $env:AI_TRIAD_DATA_ROOT = 'NoSuchDrive:/x'
+                $out.Err = try { $null = (& $probe 'skeptic' 3>$null 2>$null); '' } catch { $_.Exception.ToString() }
+                # A manifest read that returns no camps.
+                $env:AI_TRIAD_DATA_ROOT = $R
+                $path = Join-Path $R 'topic.json'
+                $script:TopicNodePrefixCache[$path] = @{ Stamp = (Get-TopicManifestFileStamp -Path $path); Maps = @{ CampKeys = @() } }
+                $out.Zero = try { $null = (& $probe 'skeptic'); '' } catch { $_.Exception.ToString() }
+            } finally { $script:TopicNodePrefixCache = @{}; $env:AI_TRIAD_DATA_ROOT = $savedRoot }
+            $out
+        }
+        $r.Err | Should -BeLike "*could not read the active topic's camps*"
+        $r.Zero | Should -BeLike "*found no camps in the active topic's manifest*"
+    }
 }
