@@ -558,16 +558,18 @@ export function firstBadEmbeddingInput(texts: unknown[], ids: unknown): string |
 /** t/1906: the largest output budget a caller may ask for (the same ceiling as main/ipc/aiHandlers.ts; the registry's maxOutputTokens replaces it once t/1899 lands). */
 export const GENERATE_MAX_TOKENS_CEILING = 32_000;
 
-/** t/1906: the caller's optional maxTokens, an untrusted input that scales spend. Absent: undefined. A non-integer or non-positive value is ignored (WARN); one above the ceiling is clamped to it (WARN). */
+/** t/1906: the caller's optional maxTokens, an untrusted input that scales spend. Absent: undefined. A non-integer or non-positive value is ignored (WARN); one above the ceiling (32,000, or the configured daily output cap if lower) is clamped to it (WARN). */
 export function clampGenerateMaxTokens(raw: unknown): number | undefined {
   if (raw === undefined) return undefined;
   if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < 1) {
     log.server.warn({ component: 'ai-generate', maxTokens: String(raw).slice(0, 40) }, 'generate: ignoring invalid maxTokens (must be a positive integer); the provider default applies');
     return undefined;
   }
-  if (raw > GENERATE_MAX_TOKENS_CEILING) {
-    log.server.warn({ component: 'ai-generate', maxTokens: raw, ceiling: GENERATE_MAX_TOKENS_CEILING }, 'generate: clamping maxTokens to the ceiling');
-    return GENERATE_MAX_TOKENS_CEILING;
+  // t/1911: the daily reservation holds assumedOutputCapTokens() for this call, so a request is never allowed above it (the configured cap may be set below 32,000).
+  const ceiling = Math.min(GENERATE_MAX_TOKENS_CEILING, assumedOutputCapTokens());
+  if (raw > ceiling) {
+    log.server.warn({ component: 'ai-generate', maxTokens: raw, ceiling }, 'generate: clamping maxTokens to the ceiling');
+    return ceiling;
   }
   return raw;
 }
