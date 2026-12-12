@@ -238,6 +238,8 @@
   .debate-setup-actions { flex: 1 1 100%; min-width: 0; }
   .debate-overflow-anchor { display: flex; }
   .debate-overflow-trigger { width: 44px; height: 44px; padding: 0; }
+  .debate-overflow-menu { left: 0; right: auto; } /* the trigger is at the row's left edge here: a right-aligned menu opened 28 px off-screen behind the rail */
+  .debate-overflow-item { min-height: 44px; }
   .debate-setup-collapsible { display: none; }
   .debate-setup-action-btn.btn-primary { flex: 1; min-height: 44px; min-width: 0; }
 }

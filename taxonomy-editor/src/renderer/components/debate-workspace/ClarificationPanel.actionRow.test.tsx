@@ -147,6 +147,11 @@ describe('the layout is the footer\'s own width, in CSS (Design t/2112#3), not a
     expect(narrow).toMatch(/\.debate-setup-action-btn\.btn-primary\s*\{[^}]*flex:\s*1[^}]*min-height:\s*44px/);
   });
 
+  it('narrow: the menu opens from the trigger left edge (not off-screen) and its items are 44 px touch targets', () => {
+    expect(narrow).toMatch(/\.debate-overflow-menu\s*\{[^}]*left:\s*0[^}]*right:\s*auto/);
+    expect(narrow).toMatch(/\.debate-overflow-item\s*\{[^}]*min-height:\s*44px/);
+  });
+
   it('narrow: the options summary truncates with an ellipsis and never wraps', () => {
     expect(narrow).toMatch(/\.options-summary\s*\{[^}]*text-overflow:\s*ellipsis/);
     expect(narrow).toMatch(/\.options-summary\s*\{[^}]*white-space:\s*nowrap/);
