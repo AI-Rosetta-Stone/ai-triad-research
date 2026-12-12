@@ -6,33 +6,29 @@
     "[Green]    ✓  Repo root   : <ROOT>",
     "[Green]    ✓  Model       : gemini-3.5-flash-lite",
     "[Green]    ✓  Temperature : 0.1",
+    "[Yellow]    ⚠  DRY RUN — no API call, no file writes",
     "[Cyan] \n▶  Loading taxonomy",
     "[Green]    ✓  Taxonomy version: 2.4.0",
     "[Cyan] \n▶  Loading document snapshot",
     "[Green]    ✓  Snapshot loaded: 68 chars (~17 tokens estimated)",
     "[Gray]    →  Title from metadata: Doc Title",
     "[Gray]    →  POV tags in metadata: accelerationist, safetyist",
-    "[Cyan] \n▶  Running extraction pipeline",
-    "[Green]    ✓  Pipeline complete in 12.5s (mock-backend)",
-    "[Yellow]    ⚠    accelerationist : no data returned",
-    "[Green]    ✓    safetyist : 1 key points (0 unmapped)",
-    "[Yellow]    ⚠    skeptic : no data returned",
-    "[Green]    ✓    factual_claims    : 2",
-    "[Green]    ✓    unmapped_concepts : 0",
-    "[Cyan] \n════════════════════════════════════════════════════════════════════════",
-    "[White]   POV SUMMARY: doc-1",
-    "[Gray]   Taxonomy v2.4.0  |  Model: gemini-3.5-flash-lite",
-    "[Cyan] ════════════════════════════════════════════════════════════════════════",
-    "[Green] \n  [ACCELERATIONIST]",
-    "[DarkGray]     (no key points extracted)",
-    "[Red] \n  [SAFETYIST]",
-    "[White]     Beliefs:",
-    "[Gray]       [saf-beliefs-001] (supports) One.",
-    "[Yellow] \n  [SKEPTIC]",
-    "[DarkGray]     (no key points extracted)",
-    "[Cyan] \n════════════════════════════════════════════════════════════════════════",
-    "[Yellow]   No files written.",
-    "[Cyan] ════════════════════════════════════════════════════════════════════════\n"
+    "[DarkGray] \n────────────────────────────────────────────────────────────────────────",
+    "[Yellow]   DRY RUN: FULL PROMPT PREVIEW",
+    "[DarkGray] ────────────────────────────────────────────────────────────────────────",
+    "[Cyan] \n[SYSTEM PROMPT]",
+    "[Gray] <<pov-summary-system>>\n{KP_MAX}=8\n{UC_MAX}=5\n{WORD_COUNT}=14",
+    "[Cyan] \n[TAXONOMY CONTEXT — first 500 chars]",
+    "[Gray] {}",
+    "[DarkGray] ... (truncated for display)",
+    "[Cyan] \n[DOCUMENT CONTENT — first 500 chars]",
+    "[Gray] # Doc\n\nThe snapshot body. It has a few sentences.\nAnd a second line.",
+    "[DarkGray] ... (truncated for display)",
+    "[Cyan] \n[OUTPUT SCHEMA]",
+    "[Gray] <<pov-summary-schema>>",
+    "[DarkGray] \n────────────────────────────────────────────────────────────────────────",
+    "[Yellow]   DRY RUN complete. No API call made. No files written.",
+    "[DarkGray] ────────────────────────────────────────────────────────────────────────\n"
   ],
   "warnings": [],
   "verbose": [],
@@ -40,46 +36,17 @@
   "output": [],
   "calls": [
     {
-      "call": "resolveKey",
-      "explicitKey": "",
-      "backend": "gemini"
-    },
-    {
-      "call": "prompt",
-      "name": "pov-summary-system",
-      "replacements": null
-    },
-    {
       "call": "prompt",
       "name": "pov-summary-schema",
       "replacements": null
     },
     {
-      "call": "pipeline",
-      "docId": "doc-1",
-      "model": "gemini-3.5-flash-lite",
-      "apiKey": "",
-      "temperature": 0.1,
-      "taxonomyVersion": "2.4.0",
-      "systemPromptTemplate": "<<pov-summary-system>>",
-      "outputSchema": "<<pov-summary-schema>>",
-      "fullTaxonomy": false,
-      "iterativeExtraction": false,
-      "autoFire": false,
-      "ragMaxTotal": 300,
-      "crossEncoderRerank": false,
-      "snapshotText": "# Doc\n\nThe snapshot body. It has a few sentences.\nAnd a second line.",
-      "metadata": {
-        "title": "Doc Title",
-        "pov_tags": [
-          "accelerationist",
-          "safetyist"
-        ],
-        "source_type": "blog",
-        "summary_status": "pending",
-        "claims_by_pov": {
-          "accelerationist": 9
-        }
+      "call": "prompt",
+      "name": "pov-summary-system",
+      "replacements": {
+        "KP_MAX": 8,
+        "UC_MAX": 5,
+        "WORD_COUNT": 14
       }
     }
   ],

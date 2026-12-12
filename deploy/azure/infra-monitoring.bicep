@@ -79,8 +79,9 @@ resource restartLoopAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pre
     severity: 1
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT10M'
+    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
@@ -284,8 +285,9 @@ resource rateLimitCritical 'Microsoft.Insights/scheduledQueryRules@2023-03-15-pr
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
     // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
+    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
@@ -893,8 +895,9 @@ resource stagingBackoffAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
     // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
+    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {
@@ -989,8 +992,9 @@ in a 38h window came from staging (load-test/canary traffic), so this paged on s
     enabled: true
     scopes: [ logAnalyticsWorkspaceId ]
     // t/4248 cost: PT1M -> PT5M eval (log-alert price is per-rule by frequency).
-    evaluationFrequency: 'PT5M'
-    windowSize: 'PT5M'
+    // t/1981 cost: PT5M -> PT15M (log-alert price is per rule by frequency; about 0.87 a month saved per rule). Detection delay is up to 15 minutes instead of 5.
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT15M'
     criteria: {
       allOf: [
         {

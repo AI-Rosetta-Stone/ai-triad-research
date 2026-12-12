@@ -49,6 +49,9 @@ function Invoke-HierarchyProposal {
     )
 
     Set-StrictMode -Version Latest
+
+    # t/1993: -WhatIf must never spend. It implies -DryRun here: no model call, no writes.
+    if ($WhatIfPreference -and -not $DryRun) { $DryRun = [switch]$true }
     $ErrorActionPreference = 'Stop'
 
     # ── Resolve paths ────────────────────────────────────────────────────────

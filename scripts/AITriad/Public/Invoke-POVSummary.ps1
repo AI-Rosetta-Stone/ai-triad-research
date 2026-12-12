@@ -101,6 +101,9 @@ function Invoke-POVSummary {
     )
 
     Set-StrictMode -Version Latest
+
+    # t/1993: -WhatIf must never spend. It implies -DryRun here: no model call, no writes.
+    if ($WhatIfPreference -and -not $DryRun) { $DryRun = [switch]$true }
     $ErrorActionPreference = 'Stop'
 
     # The steps live in Private/InvokePOVSummarySteps.ps1 (t/3910).

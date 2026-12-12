@@ -209,6 +209,14 @@ if ($ForStaging) {
                 $result[$name] = $Matches[1]
                 continue
             }
+            # t/2036 (D-146): staging's read-only sources App ids and key-secret NAME are deploy-time repo variables
+            # (the bicep param default is empty), so the expectation comes from the step's env, like the staging App id.
+            # Unset = expectation stays empty, which matches a deploy made before the Apps exist.
+            $sourcesStagingEnv = @{ sourcesAppIdStaging = 'SYNC_SOURCES_APP_ID_STAGING'; sourcesAppInstallationIdStaging = 'SYNC_SOURCES_APP_INSTALLATION_ID_STAGING'; sourcesAppPrivateKeySecretNameStaging = 'SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING' }
+            if ($sourcesStagingEnv.ContainsKey($rawValue)) {
+                $result[$name] = [string][Environment]::GetEnvironmentVariable($sourcesStagingEnv[$rawValue])
+                continue
+            }
             if ($rawValue -match '^[A-Za-z_][A-Za-z0-9_]*$' -and $paramDefaults.ContainsKey($rawValue)) {
                 $result[$name] = $paramDefaults[$rawValue]
                 continue

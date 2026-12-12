@@ -110,6 +110,7 @@ jobs:
             operations/devops/role-review-verdicts.mjs
             operations/devops/design-gate.mjs
             operations/devops/design-review-scope.mjs
+            operations/devops/approval-carry-over.mjs
             operations/devops/github-retry.mjs
             .github/ci/tier-paths.json
 
