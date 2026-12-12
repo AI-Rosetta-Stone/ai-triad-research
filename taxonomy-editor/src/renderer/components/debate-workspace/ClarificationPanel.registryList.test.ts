@@ -1,33 +1,40 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2105: characterisation, from the REAL bundled registry, of the exploration-model list ClarificationPanel offers TODAY (the
-// "cheap" models picked by /flash|haiku|llama/i over "<label> (<backend>)"). Taken before the list moved onto the registry's
-// debateTiers.basic; the next commit replaces this expectation with the new list (a deliberate change, TL t/2105#2).
+// t/2105: the exploration-model list ClarificationPanel offers, from the REAL bundled registry. It used to be the 10 models
+// matched by /flash|haiku|llama/i (git history: the commit before). It is now the registry's debateTiers.basic: one model per
+// backend (TL ruling t/2105#2). This is the deliberate UX change: the extra flash/haiku models and the ollama quirk drop out.
 
 import { describe, it, expect } from 'vitest';
 import aiModelsRegistry from '../../../../../ai-models.json';
 import { deriveModelsByBackend } from '../../hooks/useTaxonomyStore/slices/settingsSlice';
-import { flatModelOptions } from '../shared/ModelPickerFlat';
+import { explorationModelOptions } from './explorationModels';
 
-describe('the exploration-model list from the real registry, before t/2105', () => {
-  it('is the regex-picked set (ids in registry order)', () => {
-    const models = deriveModelsByBackend(aiModelsRegistry as never);
-    const cheap = flatModelOptions(models, m => /flash|haiku|llama/i.test(m.label));
-    expect(cheap.map(m => m.value)).toEqual(EXPECTED_BEFORE.map(e => e[0]));
-    expect(cheap.map(m => m.label)).toEqual(EXPECTED_BEFORE.map(e => e[1]));
+describe('the exploration-model list from the real registry (t/2105)', () => {
+  const models = deriveModelsByBackend(aiModelsRegistry as never);
+  const options = explorationModelOptions(models, aiModelsRegistry, null);
+
+  it('is the debateTiers.basic models that have a picker entry, in registry order', () => {
+    expect(options.map(m => [m.value, m.label])).toEqual(EXPECTED_AFTER);
+  });
+  it('has at most one model per backend, and every one is a basic-tier id', () => {
+    const basic = new Set(Object.values((aiModelsRegistry as { debateTiers: { basic: Record<string, string> } }).debateTiers.basic));
+    expect(options.every(m => basic.has(m.value))).toBe(true);
+    const backends = options.map(m => m.backend);
+    expect(new Set(backends).size).toBe(backends.length);
+  });
+  it('no longer carries the ollama quirk: only the one basic ollama model', () => {
+    expect(options.filter(m => m.backend === 'ollama').map(m => m.value)).toEqual(['ollama-gemma4-e4b-it-q4-k-m']);
   });
 });
 
-const EXPECTED_BEFORE: Array<[string, string]> = [
+// Groq's and OpenAI's basic models (groq-openai-gpt-oss-20b, openai-gpt-4.1-mini) have no `picker` entry in ai-models.json, so no
+// picker list holds them and they do not appear; only the six below do.
+const EXPECTED_AFTER: Array<[string, string]> = [
   ['gemini-3.5-flash-lite', '3.5 Flash Lite (default) (gemini)'],
-  ['gemini-3.8-flash', '3.8 Flash (gemini)'],
-  ['gemini-3.6-flash', '3.6 Flash (gemini)'],
-  ['gemini-3.1-flash-lite', '3.1 Flash Lite (gemini)'],
-  ['gemini-2.5-flash-lite', '2.5 Flash Lite (gemini)'],
-  ['claude-haiku-5-5', 'Fastest · Haiku 5.5 (claude)'],
   ['claude-haiku-4-5', 'Haiku 4.5 (claude)'],
   ['deepseek-deepseek-v4.1-flash', 'V4.1 Flash (default) (deepseek)'],
+  ['azure-gpt-4o-mini', 'GPT-4o Mini (azure)'],
   ['zai-glm-5-3-flash', 'GLM 5.3 Flash (zai)'],
   ['ollama-gemma4-e4b-it-q4-k-m', 'Gemma 4 E4B (default) (ollama)'],
 ];

@@ -2,9 +2,9 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1515: characterisation of the "Exploration model" select in the Debate options popover (taken on the code before it
-// moved onto the shared flat model select). The options are the "cheap" models of every backend: a model is cheap when
-// "<label> (<backend>)" matches /flash|haiku|llama/i (so every model of an "ollama" backend matches through its backend name,
-// a quirk kept as is); with none matching, the first three models of all; labels carry the "(backend)" suffix; no title attribute.
+// moved onto the shared flat model select). The options are the models of the registry's debateTiers.basic (t/2105; it was the
+// models matching /flash|haiku|llama/i over "<label> (<backend>)" before); with none of them listed, the first three models of all;
+// labels carry the "(backend)" suffix; no title attribute.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
@@ -62,37 +62,59 @@ const pairs = (s: HTMLSelectElement) => Array.from(s.options).map(o => [o.value,
 beforeEach(() => { vi.clearAllMocks(); h.exploration = ''; });
 
 describe('ClarificationPanel exploration model select (characterisation, t/1515)', () => {
-  it('lists the flash/haiku/llama models of every backend in registry order with the backend suffix, and no title', () => {
+  it('lists the debateTiers.basic models of every backend in registry order with the backend suffix, and no title (t/2105)', () => {
     setModels({
-      gemini: [{ value: 'gemini-flash', label: 'Gemini Flash', title: 'fast' }, { value: 'gemini-pro', label: 'Gemini Pro' }],
-      claude: [{ value: 'claude-opus', label: 'Claude Opus' }, { value: 'claude-haiku', label: 'Claude Haiku' }],
+      gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Gemini Flash', title: 'fast' }, { value: 'gemini-pro', label: 'Gemini Pro' }],
+      claude: [{ value: 'claude-opus', label: 'Claude Opus' }, { value: 'claude-haiku-4-5', label: 'Claude Haiku' }],
       groq: [{ value: 'llama-70b', label: 'Llama 70B' }],
     });
     render(<ClarificationActions />);
     const s = openSelect();
     expect(pairs(s)).toEqual([
-      ['gemini-flash', 'Gemini Flash (gemini)'],
-      ['claude-haiku', 'Claude Haiku (claude)'],
-      ['llama-70b', 'Llama 70B (groq)'],
+      ['gemini-3.5-flash-lite', 'Gemini Flash (gemini)'],
+      ['claude-haiku-4-5', 'Claude Haiku (claude)'],
     ]);
     expect(Array.from(s.options).every(o => !o.hasAttribute('title'))).toBe(true);
     expect(s.className).toBe('');
     expect(s.hasAttribute('id')).toBe(false);
   });
 
-  it('matches on the label WITH the backend suffix: every model of an ollama backend counts as cheap', () => {
+  it('no longer matches text: a flash/haiku/llama label or an ollama backend name does not make a model cheap (t/2105)', () => {
     setModels({
       claude: [{ value: 'claude-opus', label: 'Claude Opus' }],
-      ollama: [{ value: 'qwen', label: 'Qwen' }, { value: 'mistral', label: 'Mistral' }],
+      gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash Lite' }, { value: 'gemini-3.8-flash', label: 'Flash' }],
+      ollama: [{ value: 'ollama-gemma4-e4b-it-q4-k-m', label: 'Gemma' }, { value: 'qwen', label: 'Qwen' }, { value: 'mistral', label: 'Mistral' }],
     });
     render(<ClarificationActions />);
-    expect(pairs(openSelect())).toEqual([['qwen', 'Qwen (ollama)'], ['mistral', 'Mistral (ollama)']]);
+    expect(pairs(openSelect())).toEqual([['gemini-3.5-flash-lite', 'Flash Lite (gemini)'], ['ollama-gemma4-e4b-it-q4-k-m', 'Gemma (ollama)']]);
   });
 
-  it('is case-insensitive on the match', () => {
-    setModels({ x: [{ value: 'a', label: 'FLASH Lite' }, { value: 'b', label: 'Plain' }] });
+  it('a saved model that is not in the list stays selected and shown, and nothing is switched (t/2105)', () => {
+    h.exploration = 'gemini-3.8-flash';
+    setModels({ gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash Lite' }, { value: 'gemini-3.8-flash', label: '3.8 Flash' }] });
     render(<ClarificationActions />);
-    expect(pairs(openSelect())).toEqual([['a', 'FLASH Lite (x)']]);
+    const s = openSelect();
+    expect(pairs(s)).toEqual([['gemini-3.5-flash-lite', 'Flash Lite (gemini)'], ['gemini-3.8-flash', '3.8 Flash (gemini)']]);
+    expect(s.value).toBe('gemini-3.8-flash');
+    expect(h.setExplorationModel).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Debate options/i }).textContent).toContain('3.8 Flash');
+  });
+
+  it('a model saved later (the store changes after the first render) is added to the list too', () => {
+    setModels({ gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash Lite' }, { value: 'gemini-3.8-flash', label: '3.8 Flash' }] });
+    const { rerender } = render(<ClarificationActions />);
+    expect(pairs(openSelect())).toEqual([['gemini-3.5-flash-lite', 'Flash Lite (gemini)']]);
+    h.exploration = 'gemini-3.8-flash';
+    rerender(<ClarificationActions />);
+    const s = (screen.getByText('Exploration model').closest('.debate-options-section') as HTMLElement).querySelector('select') as HTMLSelectElement;
+    expect(s.value).toBe('gemini-3.8-flash');
+    expect(pairs(s).map(p => p[0])).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash']);
+  });
+
+  it('with nothing saved the first basic-tier model is selected', () => {
+    setModels({ claude: [{ value: 'claude-haiku-4-5', label: 'Haiku' }], gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash Lite' }] });
+    render(<ClarificationActions />);
+    expect(openSelect().value).toBe('claude-haiku-4-5');
   });
 
   it('falls back to the first three models of all backends when none is cheap', () => {
@@ -105,20 +127,20 @@ describe('ClarificationPanel exploration model select (characterisation, t/1515)
   });
 
   it('shows the stored exploration model, else the first option, and a change calls setExplorationModel', () => {
-    setModels({ gemini: [{ value: 'g1', label: 'Flash A' }, { value: 'g2', label: 'Flash B' }] });
+    setModels({ gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash A' }, { value: 'claude-haiku-4-5', label: 'Flash B' }] });
     render(<ClarificationActions />);
     const s = openSelect();
-    expect(s.value).toBe('g1');
-    fireEvent.change(s, { target: { value: 'g2' } });
-    expect(h.setExplorationModel).toHaveBeenCalledWith('g2');
+    expect(s.value).toBe('gemini-3.5-flash-lite');
+    fireEvent.change(s, { target: { value: 'claude-haiku-4-5' } });
+    expect(h.setExplorationModel).toHaveBeenCalledWith('claude-haiku-4-5');
   });
 
   it('the stored model is the selected one, and the summary names it without its backend', () => {
-    h.exploration = 'g2';
-    setModels({ gemini: [{ value: 'g1', label: 'Flash A' }, { value: 'g2', label: 'Flash B' }] });
+    h.exploration = 'claude-haiku-4-5';
+    setModels({ gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash A' }, { value: 'claude-haiku-4-5', label: 'Flash B' }] });
     render(<ClarificationActions />);
     expect(screen.getByRole('button', { name: /Debate options/i }).textContent).toContain('Flash B');
     expect(screen.getByRole('button', { name: /Debate options/i }).textContent).not.toContain('(gemini)');
-    expect(openSelect().value).toBe('g2');
+    expect(openSelect().value).toBe('claude-haiku-4-5');
   });
 });

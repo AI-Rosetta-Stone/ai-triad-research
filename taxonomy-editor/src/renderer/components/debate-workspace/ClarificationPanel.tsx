@@ -17,7 +17,9 @@ import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { speakerLabel, fixMarkdownLinks } from './utils';
 import { TopicCritiqueCard, DIMENSION_LABELS, RATING_COLORS } from './TopicCritique';
 import { MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
-import { flatModelOptions, ModelPickerFlat } from '../shared/ModelPickerFlat';
+import { ModelPickerFlat } from '../shared/ModelPickerFlat';
+import { explorationModelOptions } from './explorationModels';
+import aiModelsRegistry from '../../../../../ai-models.json';
 import { EXPLORATION_PRESET } from '@lib/debate/explorationPresetConfig';
 import './ClarificationPanel.css';
 
@@ -427,11 +429,8 @@ function DebateSetupFooter() {
     }))
   );
 
-  const cheapModels = useMemo(() => {
-    // The caller's predicate: it reads the displayed label (with the "(backend)" suffix). Picking by id text is tracked on t/2105.
-    const cheap = flatModelOptions(MODELS_BY_BACKEND, m => /flash|haiku|llama/i.test(m.label));
-    return cheap.length > 0 ? cheap : flatModelOptions(MODELS_BY_BACKEND).slice(0, 3);
-  }, []);
+  // t/2105: the registry's debateTiers.basic models (one per backend), plus a saved model that is not among them.
+  const cheapModels = useMemo(() => explorationModelOptions(MODELS_BY_BACKEND, aiModelsRegistry, explorationModel), [explorationModel]);
 
   const [submitting, setSubmitting] = useState(false);
 
