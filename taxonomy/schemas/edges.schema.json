@@ -116,12 +116,12 @@
           "enum": ["proposed", "approved", "rejected"],
           "description": "Review status of the edge"
         },
-        "rationale_source": { "type": "string", "description": "Where the rationale text came from. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
-        "direction_flag": { "type": "string", "description": "Marks an edge whose direction was set or flipped by a repair pass. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
-        "discovered_by": { "type": "string", "description": "The process or model that discovered the edge. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
-        "recovered_from": { "type": "string", "description": "The file or run a recovered edge came from. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
-        "copied_from": { "type": "object", "description": "For a copied edge: the {source, target} of the original. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
-        "llm_proposed": { "type": "boolean", "description": "True when an LLM proposed the edge. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
+        "rationale_source": { "type": "string", "description": "Where the rationale text came from. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
+        "direction_flag": { "type": "string", "description": "Marks an edge whose direction was set or flipped by a repair pass. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
+        "discovered_by": { "type": "string", "description": "The process or model that discovered the edge. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
+        "recovered_from": { "type": "string", "description": "The file or run a recovered edge came from. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
+        "copied_from": { "type": "object", "description": "For a copied edge: the {source, target} of the original. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
+        "llm_proposed": { "type": "boolean", "description": "True when an LLM proposed the edge. Listed by t/2133 from the committed data (typed in lib/debate/taxonomyTypes.ts for some); the inner shape is deliberately not pinned." },
         "discovered_at": {
           "type": "string",
           "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z)?$",
