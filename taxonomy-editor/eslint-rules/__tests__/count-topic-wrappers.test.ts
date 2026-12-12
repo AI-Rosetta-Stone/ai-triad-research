@@ -106,6 +106,7 @@ describe('countBuiltinImports (criterion 2(b))', () => {
   });
   it('importsBuiltinContext reads import statements, not mentions', () => {
     expect(importsBuiltinContext(imp)).toBe(true);
+    expect(importsBuiltinContext("import { BUILTIN_AI_MANIFEST } from 'x';")).toBe(true);
     expect(importsBuiltinContext('// BUILTIN_AI_CONTEXT\n')).toBe(false);
     expect(importsBuiltinContext("import { NOT_BUILTIN_AI_CONTEXT_X } from 'x';")).toBe(false);
   });
