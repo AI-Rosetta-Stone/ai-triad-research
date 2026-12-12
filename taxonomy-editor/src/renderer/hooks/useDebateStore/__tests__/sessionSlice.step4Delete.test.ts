@@ -198,4 +198,39 @@ describe('createConflictDebate: the source text and the create/save calls (t/159
 
     expect((createDebate.mock.calls[0][5] as string).endsWith('=== LINKED TAXONOMY NODES ===\n[saf-2] S2: d2')).toBe(true);
   });
+
+  // Gate survivor (RefactorerComplex, #6874): removing `await enterClarificationOrBegin(get)` passed every test because the
+  // mocked createDebate leaves no activeDebate, so the call returned at once. With an active debate it must decide the phase
+  // BEFORE the save: a watch-only conflict debate (user_is_pover false) begins and opens, a human-seat one waits in clarification.
+  it('a watch-only conflict debate begins and runs the opening statements, in order, before the save', async () => {
+    mockTaxonomyState.conflicts = [{ ...baseConflict }];
+    const order: string[] = [];
+    const beginDebate = vi.fn(async () => { order.push('begin'); });
+    const runOpeningStatements = vi.fn(async () => { order.push('openings'); });
+    const updatePhase = vi.fn();
+    saveDebate.mockImplementation(async () => { order.push('save'); });
+    useDebateStore.setState({ activeDebate: makeSession({ id: 'new-debate-id', user_is_pover: false }), beginDebate, runOpeningStatements, updatePhase } as never);
+
+    await useDebateStore.getState().createConflictDebate('c-1');
+
+    expect(order).toEqual(['begin', 'openings', 'save']);
+    expect(runOpeningStatements).toHaveBeenCalledWith('enterClarificationOrBegin');
+    expect(updatePhase).not.toHaveBeenCalled();
+  });
+
+  it('a conflict debate with a human seat waits in clarification: no begin, no openings, then the save', async () => {
+    mockTaxonomyState.conflicts = [{ ...baseConflict }];
+    const order: string[] = [];
+    const beginDebate = vi.fn();
+    const runOpeningStatements = vi.fn();
+    const updatePhase = vi.fn((phase: string) => { order.push(`phase:${phase}`); });
+    saveDebate.mockImplementation(async () => { order.push('save'); });
+    useDebateStore.setState({ activeDebate: makeSession({ id: 'new-debate-id', user_is_pover: true }), beginDebate, runOpeningStatements, updatePhase } as never);
+
+    await useDebateStore.getState().createConflictDebate('c-1');
+
+    expect(order).toEqual(['phase:clarification', 'save']);
+    expect(beginDebate).not.toHaveBeenCalled();
+    expect(runOpeningStatements).not.toHaveBeenCalled();
+  });
 });
