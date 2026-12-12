@@ -13,7 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
-    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout'
+    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout', 'Invoke-GitFetchTraced'
     function script:Get-Functions {
         param([string]$Name)
         $t = $null; $e = $null
@@ -472,7 +472,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
 
 Describe 'the six copies' {
     It 'carry byte-identical stage functions, so a fix to one is a fix to all' {
-        $hashes = foreach ($fn in 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut') {
+        $hashes = foreach ($fn in 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Invoke-GitFetchTraced') {
             $set = $script:Names | ForEach-Object { $t = (Get-Functions $_)[$fn]; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) } | Sort-Object -Unique
             @($set).Count | Should -Be 1 -Because "$fn differs between copies"
         }
