@@ -9,7 +9,7 @@ import { Ajv2020 } from 'ajv/dist/2020.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
 import {
-  BUILTIN_AI_MANIFEST, MIGRATIONS, TOPIC_ERROR_CODES, TOPIC_MANIFEST_UNAVAILABLE, assertPackPath, createBackendTopicReader, createFsTopicReader,
+  BUILTIN_AI_MANIFEST, MIGRATIONS, TOPIC_ERROR_CODES, TOPIC_MANIFEST_UNAVAILABLE, assertPackDir, assertPackPath, createBackendTopicReader, createFsTopicReader,
   createTopicContext, createTopicLoader, generateTopicJsonSchema, parseTopicManifest, parseTopicManifestResult, type TopicManifest, type TopicReader,
 } from './index.js';
 
@@ -173,6 +173,16 @@ describe('createTopicContext', () => {
   });
 });
 
+describe('assertPackDir (t/2074, context.ts:91)', () => {
+  it('accepts a relative directory made of the allowed segments', () => {
+    for (const d of ['taxonomy/ai-triad', 'a', 'a/b_c/d-e']) expect(assertPackDir(d)).toBe(d);
+  });
+  it('refuses a non-string even when its text would match the pattern, and every shape the pattern excludes', () => {
+    for (const d of [5, null, undefined, ['a'], { toString: () => 'a' }]) expect(() => assertPackDir(d as never), String(d)).toThrow(ActionableError);
+    for (const d of ['', '/a', 'a/', 'a//b', '../a', 'a/..', 'a\b', 'C:/a', 'a b', 'a/b/c/d/e/f/g']) expect(() => assertPackDir(d), d).toThrow(ActionableError);
+  });
+});
+
 describe('readers', () => {
   const dirs: string[] = [];
   afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
@@ -188,11 +198,36 @@ describe('readers', () => {
     await expect(r.readText('../topic.json')).rejects.toBeInstanceOf(ActionableError);
   });
 
-  it('the fs reader refuses a symlink that leaves the pack', async () => {
+  // A directory link: a junction on Windows (needs no privilege), a symlink elsewhere. Creating it MUST work: a test that
+  // returns when it cannot make the link proves nothing (t/2074).
+  const linkDir = (target: string, link: string): void => { fs.symlinkSync(target, link, 'junction'); };
+
+  it('the fs reader refuses a link inside the pack that leaves it', async () => {
     const root = tmp(); const outside = tmp();
     fs.writeFileSync(path.join(outside, 'secret.json'), '{}');
-    try { fs.symlinkSync(path.join(outside, 'secret.json'), path.join(root, 'link.json')); } catch { return; } // no symlink right on this machine
-    await expect(createFsTopicReader(root).readText('link.json')).rejects.toMatchObject({ code: 'pack_path_escapes' });
+    linkDir(outside, path.join(root, 'out'));
+    await expect(createFsTopicReader(root).readText('out/secret.json')).rejects.toMatchObject({ code: 'pack_path_escapes' });
+  });
+
+  it('the fs reader refuses a link to a sibling directory whose name starts with the pack root name', async () => {
+    const parent = tmp();
+    const root = path.join(parent, 'pack'); const sibling = path.join(parent, 'pack-evil');
+    fs.mkdirSync(root); fs.mkdirSync(sibling);
+    fs.writeFileSync(path.join(sibling, 'secret.json'), '{}');
+    linkDir(sibling, path.join(root, 'out'));
+    await expect(createFsTopicReader(root).readText('out/secret.json')).rejects.toMatchObject({ code: 'pack_path_escapes' });
+  });
+
+  it('the fs reader reads inside a pack whose root is itself reached through a link, and through a link that stays inside', async () => {
+    const real = tmp(); const holder = tmp();
+    fs.mkdirSync(path.join(real, 'inner'));
+    fs.writeFileSync(path.join(real, 'inner', 'a.json'), '{"a":1}');
+    fs.writeFileSync(path.join(real, 'topic.json'), '{"t":1}');
+    linkDir(real, path.join(holder, 'rootlink'));
+    linkDir(path.join(real, 'inner'), path.join(real, 'shortcut'));
+    const r = createFsTopicReader(path.join(holder, 'rootlink'));
+    expect(await r.readText('topic.json')).toBe('{"t":1}');
+    expect(await r.readText('shortcut/a.json')).toBe('{"a":1}');
   });
 
   it('the backend reader prefixes the base, passes the ref, and applies the lexical check', async () => {
