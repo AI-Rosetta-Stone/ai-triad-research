@@ -120,7 +120,9 @@
 .debate-setup-refusal { margin-bottom: var(--sp-2); }
 
 .debate-setup-footer {
+  container-type: inline-size; /* t/2112: the layout below follows the footer's own width, not the viewport and not a measurement */
   display: flex;
+  flex-wrap: wrap; /* safety net: the footer may become two rows, it never clips or scrolls sideways */
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -132,11 +134,6 @@
   border-top: 1px solid var(--border-color);
 }
 
-/* t/993: the collapse math in ClarificationActions assumes an 8px gap between the options anchor and the actions;
-   at 12px the 390 footer overflowed by 7px (Begin Debate right edge 381 vs container 374). Match it at phone width. */
-@media (max-width: 480px) {
-  .debate-setup-footer { gap: 8px; }
-}
 
 .debate-setup-actions {
   display: flex;
@@ -182,6 +179,7 @@
 
 .debate-overflow-anchor {
   position: relative;
+  display: none; /* wide footer: Explore First and Refine Topic are inline; the narrow container query below shows this */
 }
 
 .debate-overflow-trigger {
@@ -225,6 +223,25 @@
 .debate-overflow-item:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* t/2112 (Design t/2112#3): a footer narrower than 560 px (every phone with the nav rail: 278 px at 390) is two rows.
+   Row 1: Debate options, full width, 44 px, its summary truncating. Row 2: the "..." menu button (44 x 44, always shown here)
+   and Begin Debate (fills the rest, 44 px). Explore First and Refine Topic live in the menu. Wide (>= 560 px) is unchanged. */
+@container (max-width: 559px) {
+  .debate-setup-footer { gap: 8px; }
+  .debate-options-anchor { flex: 1 1 100%; min-width: 0; }
+  .debate-options-trigger { width: 100%; min-height: 44px; min-width: 0; justify-content: flex-start; }
+  .debate-options-trigger .options-summary { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .debate-setup-status-zone { flex: 1 1 100%; justify-content: flex-start; }
+  .debate-setup-status-zone:empty { display: none; }
+  .debate-setup-actions { flex: 1 1 100%; min-width: 0; }
+  .debate-overflow-anchor { display: flex; }
+  .debate-overflow-trigger { width: 44px; height: 44px; padding: 0; }
+  .debate-overflow-menu { left: 0; right: auto; } /* the trigger is at the row's left edge here: a right-aligned menu opened 28 px off-screen behind the rail */
+  .debate-overflow-item { min-height: 44px; }
+  .debate-setup-collapsible { display: none; }
+  .debate-setup-action-btn.btn-primary { flex: 1; min-height: 44px; min-width: 0; }
 }
 
 /* ⚙ Debate options popover trigger */
