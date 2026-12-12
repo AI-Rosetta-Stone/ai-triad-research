@@ -139,8 +139,8 @@ test('wrapper row: total, wrapper count, per-area numbers and the not-counted ar
 });
 
 test('wrapper row: a second number the script prints is shown; a rise in the count is still not a verdict', { skip }, () => {
-  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { total: 9, wrappers: ['A'], byArea: { lib: 9 }, skipped: [], builtinContextImports: 4 } });
-  assert.match(row(r.summary, 'Topic wrappers (references)'), /\| 9 \| no baseline \| n\/a \| 1 wrapper; lib 9; built-in context imports: 4 \|$/);
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { total: 9, wrappers: ['A'], byArea: { lib: 9 }, skipped: [], builtinContextImports: { total: 4, files: [], edges: ['e1', 'e2'], byArea: {}, perFile: {} } } });
+  assert.match(row(r.summary, 'Topic wrappers (references)'), /\| 9 \| no baseline \| n\/a \| 1 wrapper; lib 9; built-in context imports: 4 files import the built-in context \(2 named edges excluded\) \|$/);
 });
 
 test('wrapper row: a failing counter, unreadable output or areas that do not sum are a warning and a "could not run" row, never 0; the literal rows still report; exit 0', { skip }, () => {
