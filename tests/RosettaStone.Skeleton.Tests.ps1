@@ -53,6 +53,47 @@ Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
         $c.Manifest['notes'][0] | Should -BeOfType [string]
     }
 
+    It 'refuses a manifest with topic.id and NO camps key (an absent key is not an empty list)' {
+        { New-RSTopicContext -Manifest @{ topic = @{ id = 'z' } } -DataRoot 'x' } | Should -Throw '*not a topic manifest*'
+    }
+
+    It 'holds its OWN copy: editing the manifest you passed in afterwards does not change the context' {
+        $m = script:Get-Manifest 'zoo'
+        $c = New-RSTopicContext -Manifest $m -DataRoot 'x'
+        $label = $c.Manifest['camps'][0]['name']
+        $m['camps'][0]['name'] = 'EDITED AFTER'
+        $m['topic']['id'] = 'edited-after'
+        $m['topic']['subtopics'] = @('late')
+        $c.Manifest['camps'][0]['name'] | Should -Be $label
+        $c.Manifest['topic']['id'] | Should -Be 'zoo'
+        @($c.Manifest['topic']['subtopics']).Count | Should -Be 0
+    }
+
+    It 'a ONE-element list and an EMPTY list stay arrays in the copy, and an ordered manifest stays ordered' {
+        $m = script:Get-Manifest 'zoo'
+        $m['camps'] = @(@{ id = 'solo'; name = 'Solo'; taxonomyFile = 'solo.json' })
+        $m['topic']['subtopics'] = @()
+        $m['tags'] = @('only')
+        $c = New-RSTopicContext -Manifest $m -DataRoot 'x'
+        $out = $c.Manifest
+        , $out['camps'] | Should -BeOfType [object[]]
+        @($out['camps']).Count | Should -Be 1
+        $out['camps'][0]['id'] | Should -Be 'solo'
+        , $out['topic']['subtopics'] | Should -BeOfType [object[]]
+        $out['topic']['subtopics'].Count | Should -Be 0
+        , $out['tags'] | Should -BeOfType [object[]]
+        $out['tags'].Count | Should -Be 1
+        $o = [ordered]@{ topic = [ordered]@{ id = 'z' }; camps = @(@{ id = 'a' }); zeta = 1; alpha = 2 }
+        $oc = New-RSTopicContext -Manifest $o -DataRoot 'x'
+        $oc.Manifest | Should -BeOfType [System.Collections.Specialized.OrderedDictionary]
+        @($oc.Manifest.Keys) | Should -Be @('topic', 'camps', 'zeta', 'alpha')
+    }
+
+    It 'a context needs a data root' {
+        { New-RSTopicContext -Manifest (script:Get-Manifest) -DataRoot '' } | Should -Throw
+        { New-RSTopicContext -Manifest (script:Get-Manifest) -DataRoot $null } | Should -Throw
+    }
+
     It 'refuses a manifest with no topic id or no camps' {
         { New-RSTopicContext -Manifest @{ camps = @(@{ id = 'a' }) } -DataRoot 'x' } | Should -Throw '*not a topic manifest*'
         { New-RSTopicContext -Manifest @{ topic = @{ id = 'z' }; camps = @() } -DataRoot 'x' } | Should -Throw '*not a topic manifest*'
@@ -99,6 +140,13 @@ Describe 'RosettaStone: the session default and the one resolver (PA t/1948#7 po
         Use-RSTopic -TopicContext $a
         @((Resolve-RSTopicContext -TopicContext $b).Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('blue')
         @((Resolve-RSTopicContext).Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('red')
+    }
+
+    It 'Use-RSTopic -PassThru returns the context it set, and a null context is refused with the ActionableError' {
+        $a = New-RSTopicContext -Manifest (script:Get-Manifest 'topic-a') -DataRoot 'a'
+        (Use-RSTopic -TopicContext $a -PassThru).TopicId | Should -Be 'topic-a'
+        Use-RSTopic -TopicContext $a | Should -BeNullOrEmpty
+        { & (Get-Module RosettaStone) { Get-RSTopicContextFact -TopicContext $null -Command 'X' } } | Should -Throw '*not a topic context that New-RSTopicContext built*'
     }
 
     It 'refuses anything New-RSTopicContext did not build: a look-alike with the type name, and an Add-Member -Force over IsValid' {
@@ -232,6 +280,12 @@ $out | ConvertTo-Json -Compress
         $c.PromptRoot | Should -BeLike '*Prompts'
         $c.IsValid | Should -BeTrue
         @($c.Manifest['camps'] | ForEach-Object { $_['id'] }).Count | Should -BeGreaterThan 0
+    }
+
+    It 'with no -DataRoot the context uses Get-DataRoot' {
+        $root = script:New-Root
+        $c = InModuleScope AITriad -Parameters @{ R = $root } { param($R) Mock Get-DataRoot { $R }; Get-AITriadTopicContext 3>$null }
+        $c.DataRoot | Should -Be $root
     }
 
     It 'a present but INVALID topic.json gives an INVALID context that serves the built-in pack to a read' {

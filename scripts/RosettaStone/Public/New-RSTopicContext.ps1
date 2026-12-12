@@ -32,7 +32,7 @@ function New-RSTopicContext {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [Parameter(Mandatory)][hashtable]$Manifest,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$Manifest,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DataRoot,
         [string]$SourcesRoot,
         [string]$PackRoot,
@@ -41,9 +41,9 @@ function New-RSTopicContext {
     )
     Set-StrictMode -Version Latest
 
-    $topic = if ($Manifest.ContainsKey('topic')) { $Manifest['topic'] } else { $null }
+    $topic = if ($Manifest.Contains('topic')) { $Manifest['topic'] } else { $null }
     $topicId = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('id')) { [string]$topic['id'] } else { '' }
-    if ([string]::IsNullOrWhiteSpace($topicId) -or -not $Manifest.ContainsKey('camps') -or @($Manifest['camps']).Count -eq 0) {
+    if ([string]::IsNullOrWhiteSpace($topicId) -or -not $Manifest.Contains('camps') -or @($Manifest['camps']).Count -eq 0) {
         throw (New-RSActionableError -Goal 'Build a topic context' `
             -Problem 'The manifest has no topic.id or no camps, so it is not a topic manifest.' `
             -Location 'New-RSTopicContext' `
