@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { canonicalDataPath, canonicalSourcesPath, readCanonicalFile, readCanonicalText, resetCanonicalFallbackWarnings } from './canonicalPath.js';
+import { canonicalDataPath, canonicalSourcesPath, readCanonicalFile, readCanonicalText, resetCanonicalFallbackWarnings, MAX_WARNED_FALLBACKS } from './canonicalPath.js';
 import { createHash } from 'node:crypto';
 import { createEvidenceReader, loadCanonical } from '../debate/claimMapping/evidence.js';
 
@@ -50,6 +50,16 @@ describe('readCanonicalText', () => {
     expect(warns[0]).toMatch(/^WARN canonicalPath: .*fallback/);
     expect(warns[0]).toContain(c.sourcesPath);
     expect(warns[0]).toContain(c.dataPath);
+  });
+  it('remembers at most MAX_WARNED_FALLBACKS documents: the oldest is forgotten and may warn once more (t/2111)', async () => {
+    const warns: string[] = [];
+    const read = (docId: string) => readCanonicalText({ docId, runId: c.runId, readSources: files({}), readData: files({ [canonicalDataPath(docId, c.runId)]: 'OLD' }), warn: (l) => warns.push(l) });
+    for (let i = 0; i <= MAX_WARNED_FALLBACKS; i++) await read(`doc-${i}`);
+    expect(warns).toHaveLength(MAX_WARNED_FALLBACKS + 1);
+    await read(`doc-${MAX_WARNED_FALLBACKS}`); // newest: still remembered
+    expect(warns).toHaveLength(MAX_WARNED_FALLBACKS + 1);
+    await read('doc-0'); // oldest: evicted
+    expect(warns).toHaveLength(MAX_WARNED_FALLBACKS + 2);
   });
   it('falls back without a WARN when no sources location is configured', async () => {
     const warns: string[] = [];
