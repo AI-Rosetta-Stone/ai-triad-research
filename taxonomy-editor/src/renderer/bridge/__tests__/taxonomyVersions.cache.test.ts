@@ -12,10 +12,10 @@ const { createTaxonomyVersions, deepFreeze, READ_CACHE_TTL_MS } = await import('
 
 const POVS = ['accelerationist', 'safetyist', 'skeptic', 'situations'];
 
-interface Fake { gets: string[]; puts: number; body: Record<string, unknown>; failNext: number; gate?: Promise<void>; putGate?: Promise<void>; fetchFn: (path: string, init: RequestInit) => Promise<Response> }
+interface Fake { gets: string[]; puts: number; ifMatch: (string | null)[]; body: Record<string, unknown>; failNext: number; gate?: Promise<void>; putGate?: Promise<void>; fetchFn: (path: string, init: RequestInit) => Promise<Response> }
 function fake(): Fake {
   const f: Fake = {
-    gets: [], puts: 0, failNext: 0, body: { nodes: [{ id: 'n1', label: 'one' }] },
+    gets: [], puts: 0, ifMatch: [], failNext: 0, body: { nodes: [{ id: 'n1', label: 'one' }] },
     fetchFn: async (path, init) => {
       if ((init.method ?? 'GET') === 'GET') {
         f.gets.push(path);
@@ -24,6 +24,7 @@ function fake(): Fake {
         return new Response(JSON.stringify(f.body), { status: 200, headers: { 'content-type': 'application/json', ETag: `"v${f.gets.length}"` } });
       }
       f.puts += 1;
+      f.ifMatch.push(new Headers(init.headers).get('If-Match'));
       if (f.putGate) await f.putGate;
       return new Response('{}', { status: 200, headers: { 'content-type': 'application/json', ETag: '"vput"' } });
     },
@@ -281,5 +282,6 @@ describe('clearReadCache (t/2097)', () => {
     v.clearReadCache();
     await v.save('safetyist', {});
     expect(f.puts).toBe(1);
+    expect(f.ifMatch).toEqual(['"v1"']); // the editor load's ETag still rides the save
   });
 });
