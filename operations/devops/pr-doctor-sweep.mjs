@@ -99,11 +99,51 @@ export function infraSignatureOf(runId, ghRead) {
   } catch { return false; }
 }
 
+/**
+ * PURE (t/2104, Security p/131#354). The run a required-check-failed item is blocked on: the facts' run whose id is the blocker's own `detail.runId`, and only when it is a
+ * ci.yml run (the main-red comparison is against main's ci.yml jobs). A PR with a second failing check in another workflow can no longer be folded in through that other
+ * workflow's jobs. No blocker run, a run not in the facts, or a run of another workflow: null (the PR is pinged on its own, failing open to noise).
+ */
+export function blockerCiRunOf(item) {
+  const id = item?.blocker?.detail?.runId;
+  if (id == null) return null;
+  const run = (item.facts?.runs ?? []).find((r) => r.id === id);
+  return run && /(^|\/)ci\.yml$/.test(String(run.path ?? '')) ? run : null;
+}
+
+/**
+ * t/1927 rule 1: the failed jobs of one run, by name (`gh api .../actions/runs/<id>/jobs`). Throws on a failed read (the caller treats that as 'unknown').
+ * @returns {string[]}
+ */
+export function failedJobsOf(repo, runId, ghRead) {
+  const out = JSON.parse(ghRead(['api', `repos/${repo}/actions/runs/${runId}/jobs?per_page=100`, '--jq', '[.jobs[] | select(.conclusion == "failure") | .name]']));
+  if (!Array.isArray(out)) throw new Error('the jobs reply was not a list');
+  return out.map(String);
+}
+
+/**
+ * t/1927 rule 1 (TL p/9#1610): main's newest COMPLETED ci.yml run on the default branch, and whether it is red. One list call, plus one jobs call only when it failed.
+ * A completed run that concluded cancelled or skipped is passed over (it says nothing); the FIRST red run of the current streak is the oldest failure before the
+ * newest run that succeeded (Security t/1927#2 (3): the ping names it). Returns { ok: true, conclusion, ... } or { ok: false, reason }: a failed read is never 'green'.
+ */
+export function mainRunOf(repo, ghRead, { branch = 'main' } = {}) {
+  try {
+    const runs = JSON.parse(ghRead(['api', `repos/${repo}/actions/workflows/ci.yml/runs?branch=${branch}&status=completed&per_page=20`, '--jq', '[.workflow_runs[] | {id, conclusion, url: .html_url, headSha: .head_sha}]']));
+    const real = (Array.isArray(runs) ? runs : []).filter((r) => r.conclusion === 'success' || r.conclusion === 'failure');
+    if (!real.length) return { ok: true, conclusion: 'none' };
+    const newest = real[0];
+    if (newest.conclusion !== 'failure') return { ok: true, conclusion: newest.conclusion, url: newest.url, headSha: newest.headSha };
+    let first = newest;
+    for (const r of real) { if (r.conclusion !== 'failure') break; first = r; }
+    return { ok: true, conclusion: 'failure', url: newest.url, headSha: newest.headSha, failedJobs: failedJobsOf(repo, newest.id, ghRead), firstRed: { url: first.url, headSha: first.headSha } };
+  } catch (e) { return { ok: false, reason: String(e?.message ?? e).split(/\r?\n/)[0] }; }
+}
+
 const LOG_CLASS_RE = /^[a-z-]+$/;
 /** PURE. The one-line summary of a run for the log: counts and PR numbers only. */
-export function summaryLine({ nowMs, mode, scanned, classes, wanted, taken, errors, calls, tokens, valve, ledgerNote }) {
+export function summaryLine({ nowMs, mode, scanned, classes, wanted, taken, errors, calls, tokens, valve, ledgerNote, cap }) {
   const cls = Object.entries(classes).map(([c, n]) => `${LOG_CLASS_RE.test(c) ? c : 'other'}:${n}`).join(',') || 'none';
-  return `${new Date(nowMs).toISOString()} mode=${mode} scanned=${scanned} classes=${cls} wanted=${wanted} taken=${taken} errors=${errors} calls=${calls} tokens=[reads=${tokens.reads} comment=${tokens.comment} rerun=${tokens.rerun}]${valve ? ` valve=HIT(${valve})` : ''}${ledgerNote ? ` ledger=${ledgerNote}` : ''}`;
+  return `${new Date(nowMs).toISOString()} mode=${mode} scanned=${scanned} classes=${cls} wanted=${wanted} taken=${taken} errors=${errors} calls=${calls} tokens=[reads=${tokens.reads} comment=${tokens.comment} rerun=${tokens.rerun}]${valve ? ` valve=HIT(${valve})` : ''}${ledgerNote ? ` ledger=${ledgerNote}` : ''}${Number.isInteger(cap) ? ` cap=${cap}` : ''}`;   // t/1927 (Security (1)): the daily cap in force is in every summary line
 }
 
 /**
@@ -154,7 +194,7 @@ export async function run(o, deps = {}) {
   // ---- the ledger is untrusted input ----
   const { ledger, problem, created } = loadLedger(o.ledger, { init: o.initLedger, fsx });
   if (problem) {
-    append(summaryLine({ nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: `UNTRUSTED(${problem})` }));
+    append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: `UNTRUSTED(${problem})` }));
     await ping(COLLABORATORS['DevOps Lead'], 'ping-ledger', { need: problem });
     flushLog();
     return 3;
@@ -166,14 +206,14 @@ export async function run(o, deps = {}) {
   let sweep;
   try { sweep = deps.facts ? await deps.facts(o.repo) : await sweepFacts(o.repo, { gh: ghRead, budget, now: deps.now ?? Date.now, runBudgetMin: deps.runBudgetMin ?? RUN_BUDGET_MIN }); }
   catch (e) {
-    append(summaryLine({ nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 500)}`);
+    append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: 0, classes: {}, wanted: 0, taken: 0, errors: 1, calls: 0, tokens, ledgerNote: 'ok' }) + ` REFUSED: ${String(e.message).split('\n')[0].slice(0, 500)}`);
     flushLog();
     return 3;
   }
   if (sweep.unread?.length) {
     // t/1740: the run budget was spent before every PR was read. Partial facts are never acted on: no ping, no comment, no rerun, no ledger write.
     append(`WARN: the ${deps.runBudgetMin ?? RUN_BUDGET_MIN} min run budget was spent: ${sweep.results.length} PR(s) read, ${sweep.unread.length} NOT read (${sweep.unread.map((n) => `#${n}`).join(' ')}); nothing was acted on this run, the next run starts again.`);
-    append(summaryLine({ nowMs, mode, scanned: sweep.results.length, classes: {}, wanted: 0, taken: 0, errors: sweep.unread.length, calls: sweep.calls?.total ?? 0, tokens, ledgerNote: 'untouched' }) + ' BUDGET-SPENT');
+    append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: sweep.results.length, classes: {}, wanted: 0, taken: 0, errors: sweep.unread.length, calls: sweep.calls?.total ?? 0, tokens, ledgerNote: 'untouched' }) + ' BUDGET-SPENT');
     flushLog();
     return 4;
   }
@@ -208,8 +248,23 @@ export async function run(o, deps = {}) {
     }
   }
 
+  // ---- t/1927 rule 1: only when a PR has a required-check failure, read main's newest completed ci.yml run ONCE (and, only if it is red, the failed jobs of each such PR) ----
+  const failing = items.filter((x) => x.ok && x.blocker?.class === 'required-check-failed');
+  let main = null;
+  if (failing.length) {
+    main = deps.mainRun ? await deps.mainRun(o.repo) : mainRunOf(o.repo, ghRead);
+    if (main.ok === false) append(`WARN: could not read main's newest ci.yml run (${main.reason}); required-check failures are pinged per PR as before (t/1927).`);
+    else if (main.conclusion === 'failure') {
+      for (const it of failing) {
+        const run1 = blockerCiRunOf(it);   // t/2104: the blocker's OWN run, and only when it is ci.yml (main's run is ci.yml); anything else is [] and the PR is pinged on its own
+        try { it.failedJobs = run1 ? (deps.failedJobsOf ? await deps.failedJobsOf(run1.id) : failedJobsOf(o.repo, run1.id, ghRead)) : []; }
+        catch (e) { it.failedJobs = []; append(`WARN: #${it.number} could not read the failed jobs of run ${run1?.id} (${String(e.message).split('\n')[0].slice(0, 120)}); pinged per PR as before (t/1927).`); }
+      }
+    }
+  }
+
   // ---- decide, cap, carry out ----
-  const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun });
+  const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
@@ -217,7 +272,7 @@ export async function run(o, deps = {}) {
   const done = [];
   const attempted = [];
   for (const a of toRun) {
-    const tag = `#${a.pr} ${a.class} ${a.action}`;
+    const tag = `${a.pr == null ? "main" : `#${a.pr}`} ${a.class} ${a.action}`;
     if (a.action === 'ping') {
       const r = await ping(a.to, a.template, a);
       if (!r.ok) errors += 1; else if (r.sent) { done.push(a); append(`pinged ${a.to} (${a.template}): ${tag}`); }
@@ -233,7 +288,7 @@ export async function run(o, deps = {}) {
     const body = TEMPLATES[`comment-${a.action}`](a);
     try { writer.write({ kind: 'comment', pr: a.pr, body }); } catch (e) { append(`WARN: the comment for ${tag} failed (${String(e.message).split('\n')[0].slice(0, 160)}); the action itself was taken.`); }
   }
-  for (const d of dropped) append(`valve: dropped ${d.action} #${d.pr} ${d.class}`);
+  for (const d of dropped) append(`valve: dropped ${d.action} ${d.pr == null ? "main" : `#${d.pr}`} ${d.class}`);
   if (hit) {
     append(`valve HIT: ${hit}`);
     // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap' and 'per-run-cap' are two causes), recorded in the ledger only when BOTH sends were confirmed.
@@ -252,7 +307,7 @@ export async function run(o, deps = {}) {
   }
   const classes = {};
   for (const i of items) if (i.ok && i.blocker) classes[i.blocker.class] = (classes[i.blocker.class] ?? 0) + 1;
-  append(summaryLine({ nowMs, mode, scanned: items.length, classes, wanted: actions.length, taken: done.length, errors, calls: sweep.calls?.total ?? 0, tokens, valve: hit, ledgerNote: 'ok' }));
+  append(summaryLine({ cap: o.maxPerDay ?? MAX_ACTIONS_PER_DAY, nowMs, mode, scanned: items.length, classes, wanted: actions.length, taken: done.length, errors, calls: sweep.calls?.total ?? 0, tokens, valve: hit, ledgerNote: 'ok' }));
   flushLog();
   return errors ? 1 : 0;
 }

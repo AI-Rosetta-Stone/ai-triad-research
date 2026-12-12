@@ -96,6 +96,36 @@ Describe 'pr-doctor.ps1 (t/1499)' {
         $r.Log | Should -Match '--init-ledger'
     }
 
+    It 't/1927: -DailyCap N reaches the sweep as --max-actions-per-day=N; without it the flag is NOT passed (the sweep default applies)' {
+        $r = Invoke-Doctor $script:F $script:S 0 '' @('-DailyCap', '60')
+        $r.Exit | Should -Be 0 -Because $r.Out
+        $r.Log | Should -Match '--max-actions-per-day=60\s'
+        $r2 = Invoke-Doctor $script:F $script:S 0 ''
+        $r2.Exit | Should -Be 0 -Because $r2.Out
+        $lastArgs = @($r2.Log -split "`n" | Where-Object { $_ -match 'sweep: ARGS' })[-1]   # the wrapper log is appended across runs
+        $lastArgs | Should -Not -BeNullOrEmpty
+        $lastArgs | Should -Not -Match 'max-actions-per-day'
+    }
+
+    It 't/1927: the range is pinned at BOTH ends: -DailyCap 1 and -DailyCap 100 are accepted and reach the sweep unchanged' {
+        foreach ($ok in @('1', '100')) {
+            $r = Invoke-Doctor $script:F $script:S 0 '' @('-DailyCap', $ok)
+            $r.Exit | Should -Be 0 -Because "cap '$ok' is inside 1 to 100: $($r.Out)"
+            $lastArgs = @($r.Log -split "`n" | Where-Object { $_ -match 'sweep: ARGS' })[-1]
+            $lastArgs | Should -Match "--max-actions-per-day=$ok(\s|$)"
+        }
+    }
+
+    It 't/1927: an invalid -DailyCap (0, 101, -5, 1e3, 0x10, a word, a fraction) is refused BEFORE anything runs: non-zero exit, the reason named, the sweep never started, no default substituted' {
+        foreach ($bad in @('0', '101', '-5', '1e3', '0x10', 'unlimited', '2.5', '1000000')) {
+            $r = Invoke-Doctor $script:F $script:S 0 '' @('-DailyCap', $bad)
+            $r.Exit | Should -Not -Be 0 -Because "cap '$bad' must be refused"
+            # pwsh wraps the error text at the console width and prefixes continuation lines with '|'; fold that before matching
+            (($r.Out | Out-String) -replace '\s*\r?\n\s*\|?\s*', ' ') | Should -Match 'DailyCap must be a whole number from 1 to 100' -Because "cap '$bad'"
+            $r.Log | Should -Not -Match 'sweep: ARGS' -Because "cap '$bad' must not reach the sweep"
+        }
+    }
+
     It 'a non-zero node exit pings the DevOps Lead ONCE per state; a repeat is silent; a clean run clears it so the same fault can alert again' {
         $r = Invoke-Doctor $script:F $script:S 1 'WARN: #6300 facts-failed (runs: boom)'
         $r.Exit | Should -Be 1

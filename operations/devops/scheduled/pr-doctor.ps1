@@ -28,6 +28,7 @@ param(
     [string]$ChatUri = 'http://127.0.0.1:7420/api/mcp',
     [switch]$SendPings,
     [string]$ActClasses = '',
+    [string]$DailyCap = '',
     [switch]$InitLedger,
     [switch]$NoAppToken
 )
@@ -52,6 +53,16 @@ function Get-ValidSeconds([string]$Name, $Value, [int]$Min, [int]$Max) {
     }
     return [int]$n
 }
+# t/1927 rule 3 (Security t/1927#2 (1)): the daily action cap is a WRAPPER ARGUMENT, validated here and again by the sweep (validateDailyCap, 1 to 100), never a code
+# default raised silently. Empty means "not given": the sweep's own default applies. A value that is not a whole number from 1 to 100 stops the run before anything is read.
+function Get-ValidDailyCap($Value) {
+    if ($null -eq $Value -or "$Value" -eq '') { return $null }
+    if ("$Value" -notmatch '^[0-9]{1,6}$' -or [int64]"$Value" -lt 1 -or [int64]"$Value" -gt 100) {
+        throw ("  Goal:       run the PR doctor with a valid daily action cap`n  Problem:    -DailyCap must be a whole number from 1 to 100; got '{0}'. It is not replaced by a default.`n  Location:   operations/devops/scheduled/pr-doctor.ps1 (-DailyCap, t/1927; the sweep's validateDailyCap)`n  Next Steps: omit -DailyCap (the sweep default applies) or pass a whole number from 1 to 100; raising the ceiling needs Security." -f $Value)
+    }
+    return [int]"$Value"
+}
+$script:DailyCapValue = Get-ValidDailyCap $DailyCap
 $script:GitStageTimeoutSeconds = Get-ValidSeconds 'git stage timeout' $script:GitStageTimeoutSeconds 5 300
 $script:PreNodeBudgetSeconds = Get-ValidSeconds 'pre-node budget' $script:PreNodeBudgetSeconds 30 600
 $script:TaskLimitSeconds = 1200      # the task's execution limit (PT20M)
@@ -299,6 +310,7 @@ try {
     if ($SendPings) { $nodeArgs += '--send-pings' }
     if ($ActClasses) { $nodeArgs += "--act-classes=$ActClasses" }
     if ($InitLedger) { $nodeArgs += '--init-ledger' }
+    if ($null -ne $script:DailyCapValue) { $nodeArgs += "--max-actions-per-day=$($script:DailyCapValue)" }
     # t/1753: node runs under a HARD cap that kills its whole process tree. Its own run budget (15 min, #6487) is the normal end; this is the backstop for a stall that budget cannot see.
     $runNode = {
         param([string[]]$a)
