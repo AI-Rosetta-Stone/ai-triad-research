@@ -1,0 +1,15 @@
+{
+  "id": "g6755-brief-dialog",
+  "file": "taxonomy-editor/src/renderer/components/debate/BriefExportDialog.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 21,
+  "endLine": 236,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1873",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run BriefExportDialog briefExportHelpers"
+}

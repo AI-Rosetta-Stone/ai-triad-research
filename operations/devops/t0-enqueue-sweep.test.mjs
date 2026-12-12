@@ -4,7 +4,8 @@
 // Run: node --test operations/devops/t0-enqueue-sweep.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { declaresAnyTier, needsTierNudge, postTierNudge, tierNudgeMarker, pageCapWarning, isTransientGatewayError, withGatewayRetry, SEARCH_PAGE_SIZE, SEARCH_MAX_PAGES, declaresT0, headPushedAt, manualDequeueHold, selectT0Candidates, planNextWake, IDLE_MINUTES, hasReviewDataError, repinTierCheck, isRepinBranch, REPIN_DOCKERFILE } from './t0-enqueue-sweep.mjs';
+import { readFileSync } from 'node:fs';
+import { declaresAnyTier, needsTierNudge, postTierNudge, tierNudgeMarker, pageCapWarning, isTransientGatewayError, withGatewayRetry, SEARCH_PAGE_SIZE, SEARCH_MAX_PAGES, declaresT0, headPushedAt, manualDequeueHold, queueRemovalHold, queueVerdict, queueEventsOf, selectT0Candidates, planNextWake, IDLE_MINUTES, hasReviewDataError, repinTierCheck, isRepinBranch, REPIN_DOCKERFILE } from './t0-enqueue-sweep.mjs';
 
 const NOW = Date.parse('2026-11-02T12:00:00Z');
 const minsAgo = (m) => new Date(NOW - m * 60000).toISOString();
@@ -122,15 +123,83 @@ test('t/4879: a push after the manual dequeue releases the hold', () => {
   assert.deepEqual(enqueue.map((e) => e.number), [41]);
 });
 
-test('t/4879: non-manual removals and a later manual re-add do not hold', () => {
+test('t/4879 (t/2096): a removal by reason merged, a later re-add and no queue history do not hold', () => {
   const prs = [
     pr({ number: 42, queueEvents: [added(18, 'ai-triad-dependabot-merge'), removed(16, 'merged', 'github-merge-queue')] }),
-    pr({ number: 43, queueEvents: [added(18), removed(16, 'failed_checks', 'github-merge-queue')] }),
     pr({ number: 44, queueEvents: [added(18), removed(16, 'manual'), added(15)] }), // re-added by hand, then left again
     pr({ number: 45 }), // no queue history at all
   ];
   const { enqueue } = selectT0Candidates(prs, NOW);
-  assert.deepEqual(enqueue.map((e) => e.number), [42, 43, 44, 45]);
+  assert.deepEqual(enqueue.map((e) => e.number), [42, 44, 45]);
+});
+
+// t/2096 (TL p/9#1727): #6822 was removed by github-merge-queue for failed_checks at 05:19:42Z and the sweep re-enqueued it 53 s later at the same head.
+test('t/2096: a PR removed by github-merge-queue with no push since is HELD, whatever the reason, with a verdict=ejected WARN', () => {
+  for (const reason of ['failed_checks', 'merge_conflict', 'FAILED_CHECKS', 'something_new']) {
+    const { enqueue, skip } = selectT0Candidates([pr({ number: 43, queueEvents: [added(18), removed(16, reason, 'github-merge-queue')] })], NOW);
+    assert.deepEqual(enqueue, [], reason);
+    assert.ok(skip[0].reason.startsWith(`WARN: removed from the merge queue by github-merge-queue (${reason}) at `), skip[0].reason);
+    assert.ok(skip[0].reason.includes('nothing pushed since (verdict=ejected;'), skip[0].reason);
+  }
+  assert.equal(queueVerdict(pr({ queueEvents: [added(18), removed(16, 'failed_checks', 'github-merge-queue')] })).verdict, 'ejected');
+});
+
+test('t/2096: removed by the queue, then a NEW head pushed, enqueues (the push releases the hold)', () => {
+  // removed 25m ago; the head's checks started 20m ago (a push after the removal, and past the 15-minute idle window)
+  const events = [added(30), removed(25, 'failed_checks', 'github-merge-queue')];
+  const { enqueue } = selectT0Candidates([pr({ number: 46, contexts: greenAt(minsAgo(20)), queueEvents: events })], NOW);
+  assert.deepEqual(enqueue.map((e) => e.number), [46]);
+  assert.equal(queueVerdict(pr({ contexts: greenAt(minsAgo(20)), queueEvents: events })).verdict, 'clear');
+});
+
+test('t/2096: an unreadable timeline (queueEvents null) is a skip with a WARN, never clear; an unknown push time still holds', () => {
+  const { enqueue, skip } = selectT0Candidates([pr({ number: 47, queueEvents: null })], NOW);
+  assert.deepEqual(enqueue, []);
+  assert.ok(skip[0].reason.startsWith('WARN: could not read the merge-queue timeline (verdict=unknown)'), skip[0].reason);
+  assert.equal(queueVerdict(pr({ queueEvents: null })).verdict, 'unknown');
+  assert.notEqual(queueRemovalHold([removed(16, 'failed_checks', 'github-merge-queue')], null), null, 'push time unknown fails closed (held)');
+  assert.equal(manualDequeueHold([removed(16, 'failed_checks', 'github-merge-queue')], NOW - 20 * 60000), null, 'manualDequeueHold itself still means a person');
+});
+
+test('t/2096 pin (Quality p/262#226): queueEventsOf, the producer of the null — unread timeline is null (never []), an empty one is [], a real node maps its fields; listOpenPRs uses it', () => {
+  assert.equal(queueEventsOf({ number: 1 }), null);
+  assert.equal(queueEventsOf({ timelineItems: null }), null);
+  assert.equal(queueEventsOf({ timelineItems: {} }), null);
+  assert.equal(queueEventsOf({ timelineItems: { nodes: 'x' } }), null);
+  assert.equal(queueEventsOf(undefined), null);
+  assert.deepEqual(queueEventsOf({ timelineItems: { nodes: [] } }), []);
+  assert.deepEqual(
+    queueEventsOf({ timelineItems: { nodes: [
+      { __typename: 'AddedToMergeQueueEvent', createdAt: 'T1', actor: { login: 'a' } },
+      { __typename: 'RemovedFromMergeQueueEvent', createdAt: 'T2', reason: 'failed_checks', actor: { login: 'github-merge-queue' } },
+      { __typename: 'RemovedFromMergeQueueEvent', createdAt: 'T3' },
+    ] } }),
+    [
+      { type: 'AddedToMergeQueueEvent', createdAt: 'T1', reason: null, actor: 'a' },
+      { type: 'RemovedFromMergeQueueEvent', createdAt: 'T2', reason: 'failed_checks', actor: 'github-merge-queue' },
+      { type: 'RemovedFromMergeQueueEvent', createdAt: 'T3', reason: null, actor: null },
+    ],
+  );
+  const src = readFileSync(new URL('./t0-enqueue-sweep.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes('queueEvents: queueEventsOf(n),'), 'listOpenPRs takes its queueEvents from queueEventsOf');
+});
+
+test('t/2096 (Quality p/262#226): a removal with an unparsable time holds (fails closed), unlike a removal with a parsable time before the push', () => {
+  const bad = [{ type: 'RemovedFromMergeQueueEvent', createdAt: 'not-a-date', reason: 'failed_checks', actor: 'github-merge-queue' }];
+  assert.equal(queueRemovalHold(bad, NOW)?.kind, 'ejected');
+  assert.equal(queueRemovalHold(bad, null)?.kind, 'ejected');
+  assert.equal(queueRemovalHold([{ ...bad[0], reason: 'manual' }], NOW)?.kind, 'dequeued');
+  assert.equal(queueRemovalHold([removed(16, 'failed_checks', 'github-merge-queue')], NOW - 5 * 60000), null, 'a parsable time before the push still releases');
+});
+
+test('t/2096: every candidate logs a verdict line (enqueue: queue-history and ejected-batch, before the enqueue; skip: the reason names the verdict) naming the timeline event', () => {
+  assert.equal(queueVerdict(pr({ queueEvents: [] })).event, 'none');
+  const qv = queueVerdict(pr({ queueEvents: [added(18), removed(16, 'failed_checks', 'github-merge-queue')] }));
+  assert.ok(/^Removed.* reason=failed_checks by github-merge-queue$/.test(qv.event), qv.event);
+  const src = readFileSync(new URL('./t0-enqueue-sweep.mjs', import.meta.url), 'utf8');
+  const at = src.indexOf('verdict #${pr.number}: queue-history=${qv.verdict} (last event: ${qv.event}); ejected-batch=');
+  assert.ok(at > 0, 'the enqueue loop logs the verdict line');
+  assert.ok(at < src.indexOf('await enqueueOne(repo, pr)'), 'logged before the enqueue');
 });
 
 // t/4952(a): the sweep now also reads role-tagged review/comment bodies (never review `state` or

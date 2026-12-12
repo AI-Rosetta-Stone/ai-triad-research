@@ -18,7 +18,7 @@ function Invoke-ClaimEntityPass {
     [CmdletBinding()]
     param([Parameter(Mandatory)]$Run, [Parameter(Mandatory)]$Session)
     Set-StrictMode -Version Latest
-    $canon = [System.IO.File]::ReadAllText((Join-Path $Run.RunDir 'canonical.txt'))
+    $canon = Read-ClaimCanonicalText -Run $Run
     if (-not $canon.IsNormalized([System.Text.NormalizationForm]::FormC)) {
         # t/1412 (pilot defect): a canonical.txt that is not NFC cannot share offsets with the bridge (which works on the NFC form). Skip this document, say so, and let the run go on.
         Write-Warning "Invoke-ClaimEntityPass: canonical.txt of $($Run.DocId) is not NFC; the entity pass is SKIPPED for it (no entities file)."

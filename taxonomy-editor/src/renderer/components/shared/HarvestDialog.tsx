@@ -1,30 +1,19 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { POV_KEYS } from '@lib/debate/types';
 import { api } from '@bridge';
 import { useDebateStore } from '../../hooks/useDebateStore';
-import { useTaxonomyStore, getStoredModel } from '../../hooks/useTaxonomyStore';
+import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useFeatureFlagStore } from '../../hooks/useFeatureFlags';
-import type { ArgumentNetworkNode } from '../../types/debate';
 import { QbafClaimBadge } from '../taxonomy/QbafOverlay';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
 import { useDialog } from './useDialog'; // t/4909
-import { allNodesById, allPovNodeIds, resolveNodeId } from '../../hooks/useTaxonomyStore/superseded';
+import { resolveNodeId } from '../../hooks/useTaxonomyStore/superseded';
 import type { Pov } from '../../types/taxonomy';
-import {
-  extractConflictCandidates,
-  extractSteelmanCandidates,
-  extractDebateRefCandidates,
-  extractVerdictCandidates,
-  extractConceptCandidates,
-  validateConflictDescription,
-  validateCondensedSteelman,
-  validateProposedConcept,
-  generateConflictSlug,
-} from '../../utils/harvestUtils';
+import { generateConflictSlug } from '../../utils/harvestUtils';
 import type {
   HarvestConflictItem,
   HarvestSteelmanItem,
@@ -35,158 +24,15 @@ import type {
 } from '../../utils/harvestUtils';
 import './HarvestDialog.css';
 import { harvestFallbackDescription, harvestFallbackLabel } from './harvestVerbatimText'; // t/1226
-
-// --- Module-level types (moved from inline HarvestDialog scope) ---
-
-interface TaxonomyProposal {
-  id: string;
-  label: string;
-  description: string;
-  pov: string;
-  category: string;
-  rationale: string;
-  sourceClaims: string[];
-  checked: boolean;
-}
-
-interface TaxonomyModification {
-  id: string;
-  nodeId: string;
-  nodeLabel: string;
-  modificationType: string;
-  suggestedChange: string;
-  rationale: string;
-  sourceClaims: string[];
-  checked: boolean;
-}
-
-interface ConcessionUpdate {
-  id: string;
-  nodeId: string;
-  nodeLabel: string;
-  nodeDescription: string;
-  updateType: 'qualify' | 'weaken' | 'retire';
-  bdiLayer: string;
-  weightedScore: number;
-  distinctDebates: number;
-  concessions: {
-    text: string;
-    speaker: string;
-    concededTo: string;
-    debateId: string;
-    type: 'full' | 'conditional' | 'tactical';
-  }[];
-  checked: boolean;
-}
-
-// --- Constants ---
-
-const CONCESSION_THRESHOLD = 3.0;
-const CONCESSION_MIN_DEBATES = 2;
-const CONCESSION_WEIGHTS: Record<string, number> = { full: 1.0, conditional: 0.5, tactical: 0.0 };
-const HARVEST_STRENGTH_THRESHOLD = 0.7;
+import type { ConcessionUpdate, TaxonomyModification, TaxonomyProposal } from './harvestDialogTypes';
+import {
+  CONCESSION_THRESHOLD, checkedItemCount, collectAllNodeIds, collectExistingLabels, debateCandidates,
+  fileCandidates, needsGenerationFor, nodeLabelFor, nothingToHarvest,
+} from './harvestCandidates';
+import { useHarvestGeneration } from './useHarvestGeneration';
+import { HarvestActions, HarvestFrame, HarvestResult } from './HarvestDialogParts';
 
 // --- Pure helpers ---
-
-type TaxState = ReturnType<typeof useTaxonomyStore.getState>;
-
-function buildConcessionCandidates(taxState: TaxState): ConcessionUpdate[] {
-  const candidates: ConcessionUpdate[] = [];
-  for (const pov of POV_KEYS) {
-    const file = taxState[pov];
-    if (!file?.nodes) continue;
-    for (const node of file.nodes) {
-      const history = node.concession_history;
-      if (!Array.isArray(history) || history.length === 0) continue;
-      const weightedScore = history.reduce(
-        (sum, r) => sum + (CONCESSION_WEIGHTS[r.concession_type] ?? 0),
-        0,
-      );
-      const distinctDebates = new Set(history.map(r => r.debate_id)).size;
-      if (weightedScore >= CONCESSION_THRESHOLD && distinctDebates >= CONCESSION_MIN_DEBATES) {
-        const primaryBdi = history.reduce((counts, r) => {
-          counts[r.bdi_impact] = (counts[r.bdi_impact] ?? 0) + 1;
-          return counts;
-        }, {} as Record<string, number>);
-        const topBdi = Object.entries(primaryBdi).sort((a, b) => b[1] - a[1])[0]?.[0] ?? 'belief';
-        candidates.push({
-          id: `hc-${candidates.length}`,
-          nodeId: node.id,
-          nodeLabel: node.label,
-          nodeDescription: node.description,
-          updateType: weightedScore >= 6.0 ? 'retire' : weightedScore >= 4.5 ? 'weaken' : 'qualify',
-          bdiLayer: topBdi,
-          weightedScore,
-          distinctDebates,
-          concessions: history.map(r => ({
-            text: r.text,
-            speaker: r.speaker,
-            concededTo: r.conceded_to,
-            debateId: r.debate_id,
-            type: r.concession_type,
-          })),
-          checked: true,
-        });
-      }
-    }
-  }
-  return candidates;
-}
-
-function parseSynthesisMetadata(
-  synthMeta: Record<string, unknown>,
-  getNodeLabel: (id: string) => string | null,
-): { proposals: TaxonomyProposal[]; modifications: TaxonomyModification[] } {
-  type RawProposal = { label: string; description: string; pov: string; category: string; rationale: string; source_claims?: string[] };
-  type RawMod = { node_id: string; modification_type: string; suggested_change: string; rationale: string; source_claims?: string[] };
-
-  const rawProposals = synthMeta.taxonomy_proposals as RawProposal[] | undefined;
-  const proposals: TaxonomyProposal[] = Array.isArray(rawProposals)
-    ? rawProposals.map((p, i) => ({
-        id: `hp-${i}`,
-        label: p.label ?? '',
-        description: p.description ?? '',
-        pov: p.pov ?? 'situations',
-        category: p.category ?? 'Intentions',
-        rationale: p.rationale ?? '',
-        sourceClaims: p.source_claims ?? [],
-        checked: true,
-      }))
-    : [];
-
-  const rawMods = synthMeta.taxonomy_modifications as RawMod[] | undefined;
-  const modifications: TaxonomyModification[] = Array.isArray(rawMods)
-    ? rawMods.map((m, i) => ({
-        id: `hm-${i}`,
-        nodeId: m.node_id ?? '',
-        nodeLabel: getNodeLabel(m.node_id) || m.node_id,
-        modificationType: m.modification_type ?? 'refine_description',
-        suggestedChange: m.suggested_change ?? '',
-        rationale: m.rationale ?? '',
-        sourceClaims: m.source_claims ?? [],
-        checked: true,
-      }))
-    : [];
-
-  return { proposals, modifications };
-}
-
-function applyQbafPreuncheck(
-  conflicts: HarvestConflictItem[],
-  anNodes: ArgumentNetworkNode[],
-): void {
-  for (const item of conflicts) {
-    const relatedNodes = anNodes.filter(n =>
-      item.linkedNodes.some(ln => n.taxonomy_refs.includes(ln)),
-    );
-    const avgStrength = relatedNodes.length > 0
-      ? relatedNodes.reduce((sum, n) => sum + (n.computed_strength ?? 0.5), 0) / relatedNodes.length
-      : 0.5;
-    if (avgStrength < HARVEST_STRENGTH_THRESHOLD) {
-      item.checked = false;
-    }
-  }
-}
 
 function resolveVerdictPrevails(
   prevails: string,
@@ -336,6 +182,16 @@ async function applyConceptItem(
   }
 }
 
+
+/** Writes the suggested description onto the first POV node with that id, then asks for a fresh plain description. */
+function applyDescriptionChange(item: TaxonomyModification, debateId: string): void {
+  const store = useTaxonomyStore.getState();
+  const pov: Pov | undefined = POV_KEYS.find(p => store[p]?.nodes?.find(n => n.id === item.nodeId));
+  if (!pov) return;
+  store.updatePovNode(pov, item.nodeId, { description: item.suggestedChange }, { source: 'debate_reflection', debateId, reason: item.rationale });
+  triggerPovNodeRegeneration(pov, item.nodeId, item.suggestedChange, store.updatePovNode);
+}
+
 async function applyModificationItem(
   item: TaxonomyModification,
   debateId: string,
@@ -344,19 +200,7 @@ async function applyModificationItem(
   if (!item.checked || !item.suggestedChange) return rejected;
   if (item.modificationType !== 'refine_description') return rejected;
   try {
-    const store = useTaxonomyStore.getState();
-    let appliedPov: Pov | null = null;
-    for (const pov of POV_KEYS) {
-      const node = store[pov]?.nodes?.find(n => n.id === item.nodeId);
-      if (node) {
-        store.updatePovNode(pov, item.nodeId, { description: item.suggestedChange }, { source: 'debate_reflection', debateId, reason: item.rationale });
-        appliedPov = pov;
-        break;
-      }
-    }
-    if (appliedPov) {
-      triggerPovNodeRegeneration(appliedPov, item.nodeId, item.suggestedChange, store.updatePovNode);
-    }
+    applyDescriptionChange(item, debateId);
     return { manifest: { type: 'modification', action: 'updated', id: item.nodeId, status: 'applied' }, success: true };
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -367,6 +211,36 @@ async function applyModificationItem(
     return rejected;
   }
 }
+
+interface ApplySets {
+  conflicts: HarvestConflictItem[];
+  steelmans: HarvestSteelmanItem[];
+  debateRefs: HarvestDebateRefItem[];
+  verdicts: HarvestVerdictItem[];
+  concepts: HarvestConceptItem[];
+  modifications: TaxonomyModification[];
+}
+
+/** Applies every item, one at a time, in a fixed order; unchecked items come back rejected. */
+async function applyAllItems(sets: ApplySets, debateId: string): Promise<{ manifest: HarvestManifestItem[]; successes: boolean[] }> {
+  const manifest: HarvestManifestItem[] = [];
+  const successes: boolean[] = [];
+  const applyEach = async <T,>(items: T[], apply: (item: T, debateId: string) => Promise<ApplyResult>) => {
+    for (const item of items) {
+      const r = await apply(item, debateId);
+      manifest.push(r.manifest);
+      successes.push(r.success);
+    }
+  };
+  await applyEach(sets.conflicts, applyConflictItem);
+  await applyEach(sets.steelmans, applySteelmanItem);
+  await applyEach(sets.debateRefs, applyDebateRefItem);
+  await applyEach(sets.verdicts, applyVerdictItem);
+  await applyEach(sets.concepts, applyConceptItem);
+  await applyEach(sets.modifications, applyModificationItem);
+  return { manifest, successes };
+}
+
 
 // --- Section components ---
 
@@ -729,18 +603,9 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
   const [concessionUpdates, setConcessionUpdates] = useState<ConcessionUpdate[]>([]);
   const [applying, setApplying] = useState(false);
   const [result, setResult] = useState<{ applied: number; failed: number } | null>(null);
-  const [generatingConflicts, setGeneratingConflicts] = useState(false);
-  const [generatingSteelmans, setGeneratingSteelmans] = useState(false);
 
-  const getNodeLabel = (id: string): string | null => {
-    const node = allNodesById(taxState).get(id); // superseded included: the debate cited it (t/4355)
-    if (node) return node.label;
-    const ccNode = taxState.situations?.nodes?.find(n => n.id === id);
-    return ccNode?.label || null;
-  };
-
-  const allNodeIds = allPovNodeIds(taxState);
-  for (const n of taxState.situations?.nodes || []) allNodeIds.add(n.id);
+  const getNodeLabel = (id: string): string | null => nodeLabelFor(taxState, id);
+  const allNodeIds = collectAllNodeIds(taxState);
 
   console.log('[HarvestDialog] Render — fileData:', !!fileData, 'activeDebate:', !!activeDebate,
     'conflicts:', conflicts.length, 'steelmans:', steelmans.length, 'verdicts:', verdicts.length, 'concepts:', concepts.length);
@@ -749,45 +614,30 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
     console.log('[HarvestDialog] useEffect — fileData:', !!fileData, 'activeDebate id:', activeDebate?.id);
     if (fileData) {
       // File mode — use pre-computed harvest data directly
-      const fc = (fileData.conflicts as HarvestConflictItem[]) || [];
-      const fs = (fileData.steelmans as HarvestSteelmanItem[]) || [];
-      const fv = (fileData.verdicts as HarvestVerdictItem[]) || [];
-      const fn = (fileData.concepts as HarvestConceptItem[]) || [];
-      console.log('[HarvestDialog] File mode — setting:', fc.length, 'conflicts,', fs.length, 'steelmans,', fv.length, 'verdicts,', fn.length, 'concepts');
-      setConflicts(fc);
-      setSteelmans(fs);
-      setVerdicts(fv);
-      setConcepts(fn);
+      const f = fileCandidates(fileData);
+      console.log('[HarvestDialog] File mode — setting:', f.conflicts.length, 'conflicts,', f.steelmans.length, 'steelmans,', f.verdicts.length, 'verdicts,', f.concepts.length, 'concepts');
+      setConflicts(f.conflicts);
+      setSteelmans(f.steelmans);
+      setVerdicts(f.verdicts);
+      setConcepts(f.concepts);
       return;
     }
     if (!activeDebate) return;
 
     // Q-15: Pre-uncheck low-strength items when QBAF is enabled
     const qbafEnabled = useFeatureFlagStore.getState().flags['release-qbaf-analysis'] ?? false;
-    const anNodes: ArgumentNetworkNode[] = activeDebate.argument_network?.nodes ?? [];
-    const candidateConflicts = extractConflictCandidates(activeDebate);
-    if (qbafEnabled && anNodes.some(n => n.computed_strength != null)) {
-      applyQbafPreuncheck(candidateConflicts, anNodes);
-    }
-    setConflicts(candidateConflicts);
-
-    // A steelman is written onto its node; a superseded target is read-only history, so write to the survivor (t/4355).
-    setSteelmans(extractSteelmanCandidates(activeDebate, getNodeLabel).map(s => {
-      const survivor = resolveNodeId(taxState, s.targetNodeId);
-      return survivor === s.targetNodeId ? s : { ...s, targetNodeId: survivor, targetNodeLabel: getNodeLabel(survivor) || survivor };
-    }));
-    setVerdicts(extractVerdictCandidates(activeDebate));
-    setConcepts(extractConceptCandidates(activeDebate, allNodeIds));
-    setConcessionUpdates(buildConcessionCandidates(taxState));
-
-    const synthEntry = activeDebate.transcript.find(e => e.type === 'concluding');
-    const synthMeta = (synthEntry?.metadata as Record<string, unknown>)?.synthesis as Record<string, unknown> | undefined;
-    if (synthMeta) {
-      const { proposals: p, modifications: m } = parseSynthesisMetadata(synthMeta, getNodeLabel);
-      setProposals(p);
-      setModifications(m);
+    const c = debateCandidates(activeDebate, taxState, getNodeLabel, allNodeIds, qbafEnabled);
+    setConflicts(c.conflicts);
+    setSteelmans(c.steelmans);
+    setVerdicts(c.verdicts);
+    setConcepts(c.concepts);
+    setConcessionUpdates(c.concessionUpdates);
+    if (c.synthesis) {
+      setProposals(c.synthesis.proposals);
+      setModifications(c.synthesis.modifications);
     }
   }, [activeDebate?.id, fileData]);
+
 
   // Fill in current steelman text from taxonomy store
   useEffect(() => {
@@ -805,175 +655,10 @@ export function HarvestDialog({ onClose, fileData }: HarvestDialogProps) {
     }));
   }, [steelmans.length]);
 
-  const existingLabels = new Set<string>();
-  for (const pov of POV_KEYS) {
-    for (const n of taxState[pov]?.nodes || []) existingLabels.add(n.label.toLowerCase());
-  }
-  for (const n of taxState.situations?.nodes || []) existingLabels.add(n.label.toLowerCase());
-
-  // AI-generate conflict descriptions for checked items
-  const generateConflictDescriptions = async () => {
-    const checked = conflicts.filter(c => c.checked && !c.generatedLabel);
-    if (checked.length === 0) return;
-    setGeneratingConflicts(true);
-
-    const model = useDebateStore.getState().debateModel || getStoredModel();
-
-    for (const item of checked) {
-      try {
-        const positionsText = item.positions.map(p => `${p.pover}: ${p.stance}`).join('\n');
-        const prompt = `Generate a label and description for this conflict entry.
-
-Disagreement: "${item.point}"
-${item.bdiLayer ? `BDI layer: ${item.bdiLayer}` : ''}
-Positions:
-${positionsText}
-
-Return ONLY JSON (no markdown):
-{
-  "claim_label": "5-10 word label for this conflict",
-  "description": "1-2 sentence description of what is contested"
-}
-
-IMPORTANT: Return ONLY claim_label and description. Do NOT include linked_taxonomy_nodes or any node IDs.`;
-        const { text } = await api.generateText(prompt, model);
-        const cleaned = text.replace(/```json\s*/g, '').replace(/```/g, '').trim();
-        const fb = cleaned.indexOf('{'), lb = cleaned.lastIndexOf('}');
-        const parsed = JSON.parse(fb >= 0 && lb > fb ? cleaned.slice(fb, lb + 1) : cleaned);
-
-        // Use the original linkedNodes from transcript refs — don't let AI override
-        const generated = {
-          claim_label: parsed.claim_label || harvestFallbackLabel(item),
-          description: parsed.description || harvestFallbackDescription(item),
-          linked_taxonomy_nodes: item.linkedNodes, // Always use real IDs, not AI-generated
-        };
-        const warnings = validateConflictDescription(generated, allNodeIds);
-
-        setConflicts(prev => prev.map(c => c.id === item.id ? {
-          ...c,
-          generatedLabel: generated.claim_label,
-          generatedDescription: generated.description,
-          linkedNodes: generated.linked_taxonomy_nodes,
-          warnings,
-        } : c));
-      } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          component: 'harvest-dialog',
-          level: 'error',
-          message: 'AI conflict description generation failed',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        setConflicts(prev => prev.map(c => c.id === item.id ? {
-          ...c,
-          generatedLabel: harvestFallbackLabel(item),
-          generatedDescription: harvestFallbackDescription(item),
-          warnings: ['AI generation failed — using fallback text'],
-        } : c));
-      }
-    }
-    setGeneratingConflicts(false);
-  };
-
-  // AI-condense steelman candidates
-  const generateSteelmanCondensations = async () => {
-    const checked = steelmans.filter(s => s.checked && !s.proposedSteelman);
-    if (checked.length === 0) return;
-    setGeneratingSteelmans(true);
-
-    const model = useDebateStore.getState().debateModel || getStoredModel();
-
-    for (const item of checked) {
-      try {
-        const prompt = `Condense this counterargument into 1-2 sentences (50-200 chars) that capture the strongest version of the attack from the ${item.attackerPov} perspective. Be specific to the target position, not generic.
-
-Target node: "${item.targetNodeLabel}"
-Original argument by ${item.attackerPov}:
-"${item.sourceExcerpt}"
-
-Return ONLY the condensed steelman text, no JSON, no quotes.`;
-        const { text } = await api.generateText(prompt, model);
-        const condensed = text.trim().replace(/^["']|["']$/g, '');
-        const warnings = validateCondensedSteelman(condensed, item.sourceExcerpt, item.attackerPov);
-
-        setSteelmans(prev => prev.map(s => s.id === item.id ? {
-          ...s, proposedSteelman: condensed, warnings,
-        } : s));
-      } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          component: 'harvest-dialog',
-          level: 'error',
-          message: 'AI steelman condensation failed',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        setSteelmans(prev => prev.map(s => s.id === item.id ? {
-          ...s, proposedSteelman: item.sourceExcerpt.slice(0, 150),
-          warnings: ['AI condensation failed — using truncated original'],
-        } : s));
-      }
-    }
-    setGeneratingSteelmans(false);
-  };
-
-  // AI-generate concept proposals for checked items
-  const generateConceptProposals = async () => {
-    const checked = concepts.filter(c => c.checked && !c.suggestedLabel);
-    if (checked.length === 0) return;
-
-    const model = useDebateStore.getState().debateModel || getStoredModel();
-
-    for (const item of checked) {
-      try {
-        const prompt = `Propose a taxonomy node for this concept from an AI policy debate.
-
-Concept: "${item.text}"
-Speaker POV: ${item.suggestedPov}
-
-Generate:
-1. A 3-8 word plain-language label (newspaper headline style)
-2. A genus-differentia description (choose ONE category). IMPORTANT: Encompasses and Excludes MUST each start on a new line (use \\n): "${item.suggestedPov === 'situations' ? 'A situation that [differentia].\\nEncompasses: ...\\nExcludes: ...' : `A Belief / A Desire / An Intention within ${item.suggestedPov} discourse that [differentia].\\nEncompasses: ...\\nExcludes: ...`}"
-3. The best category: Desires, Beliefs, or Intentions
-4. The node scope: "claim" (specific testable assertion), "scheme" (argumentative pattern), or "bridging" (connects claims to schemes)
-
-Return ONLY JSON (no markdown):
-{"label": "...", "description": "...", "category": "Desires or Beliefs or Intentions", "node_scope": "claim or scheme or bridging"}`;
-
-        const { text } = await api.generateText(prompt, model);
-        let cleaned = text.replace(/```json\s*/g, '').replace(/```/g, '').trim();
-        const fb = cleaned.indexOf('{'), lb = cleaned.lastIndexOf('}');
-        if (fb >= 0 && lb > fb) cleaned = cleaned.slice(fb, lb + 1);
-        const parsed = JSON.parse(cleaned);
-
-        const warnings = validateProposedConcept(
-          { label: parsed.label, description: parsed.description, pov: item.suggestedPov, category: parsed.category || item.suggestedCategory },
-          existingLabels,
-        );
-
-        setConcepts(prev => prev.map(c => c.id === item.id ? {
-          ...c,
-          suggestedLabel: parsed.label || item.text.slice(0, 40),
-          suggestedDescription: parsed.description || item.text,
-          suggestedCategory: parsed.category || item.suggestedCategory,
-          warnings,
-        } : c));
-      } catch (err) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          component: 'harvest-dialog',
-          level: 'error',
-          message: 'AI concept proposal generation failed',
-          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        });
-        setConcepts(prev => prev.map(c => c.id === item.id ? {
-          ...c,
-          suggestedLabel: item.text.slice(0, 40),
-          suggestedDescription: item.text,
-          warnings: ['AI generation failed'],
-        } : c));
-      }
-    }
-  };
+  const { generating, generateAll } = useHarvestGeneration({
+    conflicts, steelmans, concepts, setConflicts, setSteelmans, setConcepts,
+    allNodeIds, existingLabels: collectExistingLabels(taxState),
+  });
 
   // Apply all checked items
   const handleApply = async () => {
@@ -984,39 +669,7 @@ Return ONLY JSON (no markdown):
       data: { debate_id: activeDebate.id, conflicts: conflicts.filter(c => c.checked).length, steelmans: steelmans.filter(s => s.checked).length, debate_refs: debateRefs.filter(r => r.checked).length, verdicts: verdicts.filter(v => v.checked).length, concepts: concepts.filter(c => c.checked).length },
     });
 
-    const manifest: HarvestManifestItem[] = [];
-    const successes: boolean[] = [];
-
-    for (const item of conflicts) {
-      const r = await applyConflictItem(item, activeDebate.id);
-      manifest.push(r.manifest);
-      successes.push(r.success);
-    }
-    for (const item of steelmans) {
-      const r = await applySteelmanItem(item, activeDebate.id);
-      manifest.push(r.manifest);
-      successes.push(r.success);
-    }
-    for (const item of debateRefs) {
-      const r = await applyDebateRefItem(item, activeDebate.id);
-      manifest.push(r.manifest);
-      successes.push(r.success);
-    }
-    for (const item of verdicts) {
-      const r = await applyVerdictItem(item, activeDebate.id);
-      manifest.push(r.manifest);
-      successes.push(r.success);
-    }
-    for (const item of concepts) {
-      const r = await applyConceptItem(item, activeDebate.id);
-      manifest.push(r.manifest);
-      successes.push(r.success);
-    }
-    for (const item of modifications) {
-      const r = await applyModificationItem(item, activeDebate.id);
-      manifest.push(r.manifest);
-      successes.push(r.success);
-    }
+    const { manifest, successes } = await applyAllItems({ conflicts, steelmans, debateRefs, verdicts, concepts, modifications }, activeDebate.id);
 
     const applied = successes.filter(Boolean).length;
     const failed = successes.length - applied;
@@ -1036,81 +689,37 @@ Return ONLY JSON (no markdown):
     setApplying(false);
   };
 
-  const checkedCount = conflicts.filter(c => c.checked).length +
-    steelmans.filter(s => s.checked).length +
-    verdicts.filter(v => v.checked).length +
-    concepts.filter(c => c.checked).length +
-    modifications.filter(m => m.checked).length;
-
-  const needsGeneration = conflicts.some(c => c.checked && !c.generatedLabel) ||
-    steelmans.some(s => s.checked && !s.proposedSteelman) ||
-    concepts.some(c => c.checked && !c.suggestedLabel);
+  const checkedCount = checkedItemCount({ conflicts, steelmans, verdicts, concepts, modifications });
+  const needsGeneration = needsGenerationFor(conflicts, steelmans, concepts);
 
   if (!activeDebate && !fileData) return null;
 
-  const isFileMode = !!fileData;
-  const isEmpty = conflicts.length === 0 && steelmans.length === 0 && verdicts.length === 0
-    && concepts.length === 0 && proposals.length === 0 && modifications.length === 0
-    && concessionUpdates.length === 0;
+  const isEmpty = nothingToHarvest({ conflicts, steelmans, verdicts, concepts, proposals, modifications, concessionUpdates });
 
   return (
-    <div className={isFileMode ? '' : 'dialog-overlay'} onClick={isFileMode ? undefined : onClose}>
-      <div
-        ref={dialogRef}
-        className={isFileMode ? 'harvest-dialog' : 'dialog harvest-dialog'}
-        role={isFileMode ? undefined : 'dialog'}
-        aria-modal={isFileMode ? undefined : true}
-        aria-labelledby={isFileMode ? undefined : titleId}
-        onClick={e => e.stopPropagation()}
-      >
-        <h2 id={isFileMode ? undefined : titleId}>Harvest Debate Findings</h2>
-        <p className="harvest-subtitle">Select findings to promote into the taxonomy. Review and edit before applying.</p>
+    <HarvestFrame isFileMode={!!fileData} onClose={onClose} dialogRef={dialogRef} titleId={titleId}>
+      {result ? (
+        <HarvestResult result={result} onClose={onClose} />
+      ) : (
+        <>
+          <ConflictSection conflicts={conflicts} setConflicts={setConflicts} />
+          <SteelmanSection steelmans={steelmans} setSteelmans={setSteelmans} />
+          <VerdictSection verdicts={verdicts} setVerdicts={setVerdicts} activeDebate={activeDebate} />
+          <ConceptSection concepts={concepts} setConcepts={setConcepts} />
+          <ProposalSection proposals={proposals} setProposals={setProposals} />
+          <ModificationSection modifications={modifications} setModifications={setModifications} />
+          <ConcessionSection concessionUpdates={concessionUpdates} setConcessionUpdates={setConcessionUpdates} />
 
-        {result ? (
-          <div className="harvest-result">
-            <div className="harvest-result-summary">
-              Applied {result.applied} items{result.failed > 0 ? `, ${result.failed} failed` : ''}.
-            </div>
-            <div className="dialog-actions">
-              <button className="btn btn-primary" onClick={onClose}>Done</button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <ConflictSection conflicts={conflicts} setConflicts={setConflicts} />
-            <SteelmanSection steelmans={steelmans} setSteelmans={setSteelmans} />
-            <VerdictSection verdicts={verdicts} setVerdicts={setVerdicts} activeDebate={activeDebate} />
-            <ConceptSection concepts={concepts} setConcepts={setConcepts} />
-            <ProposalSection proposals={proposals} setProposals={setProposals} />
-            <ModificationSection modifications={modifications} setModifications={setModifications} />
-            <ConcessionSection concessionUpdates={concessionUpdates} setConcessionUpdates={setConcessionUpdates} />
+          {isEmpty && (
+            <div className="harvest-empty">No harvestable findings in this debate. Run a synthesis first.</div>
+          )}
 
-            {isEmpty && (
-              <div className="harvest-empty">No harvestable findings in this debate. Run a synthesis first.</div>
-            )}
-
-            <div className="dialog-actions">
-              <button className="btn" onClick={onClose}>Cancel</button>
-              {needsGeneration && (
-                <button
-                  className="btn"
-                  onClick={() => { void generateConflictDescriptions(); void generateSteelmanCondensations(); void generateConceptProposals(); }}
-                  disabled={generatingConflicts || generatingSteelmans}
-                >
-                  {generatingConflicts || generatingSteelmans ? 'Generating...' : 'Generate Descriptions'}
-                </button>
-              )}
-              <button
-                className="btn btn-primary"
-                onClick={handleApply}
-                disabled={checkedCount === 0 || applying || needsGeneration}
-              >
-                {applying ? 'Applying...' : `Apply ${checkedCount} items`}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+          <HarvestActions
+            needsGeneration={needsGeneration} generating={generating} applying={applying}
+            checkedCount={checkedCount} onClose={onClose} onGenerate={generateAll} onApply={handleApply}
+          />
+        </>
+      )}
+    </HarvestFrame>
   );
 }

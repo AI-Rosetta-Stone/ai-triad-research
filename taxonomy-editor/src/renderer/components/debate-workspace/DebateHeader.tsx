@@ -13,6 +13,7 @@ import { isDebatePopoutWindow } from '../../hooks/useDebateStore/shared/guards';
 import { PerspectiveChip } from './PerspectiveCard';
 import { generatedHeading, sourceLink, type TopicTitleFields } from './debateHeading';
 import { SourceLink } from './SourceLink';
+import { DebateIdCopy } from './DebateIdCopy';
 import './DebateHeader.css';
 
 type DWStore = ReturnType<typeof useDebateStore.getState>;
@@ -191,6 +192,7 @@ export function DebateHeader({
           </div>
           <HeaderSubtitle generated={generated} topicFinal={activeDebate.topic.final} sourceDisplay={sourceDisplay} sourceRef={activeDebate.source_ref} slim={slim} />
           {!slim && <FromQuestionLink activeDebate={activeDebate} />}
+          {!slim && <DebateIdCopy id={activeDebate.id} />}
         </div>
         {actions}
       </div>
