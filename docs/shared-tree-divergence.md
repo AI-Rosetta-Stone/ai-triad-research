@@ -12,7 +12,7 @@
 6. No tracked modification by anyone; untracked files do not block; judge phantoms by mechanical diff only.
 7. Get an explicit per-owner all-clear from every agent who could be reading the tree; a fleet state read is advisory.
 8. Announce, then wait for acks, then record the rollback SHAs.
-9. Diverged: `git status --short --untracked-files=no && git fetch origin && git reset --hard origin/main`. Behind-only: same chain with `git merge --ff-only origin/main`.
+9. Diverged: `git status --short --untracked-files=no && git fetch origin && git reset --hard origin/main`. Behind-only: `node operations/devops/shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id>` (a bare `git merge` or `git pull` is refused in the shared checkout since #6751, t/1905).
 10. Verify HEAD equals `origin/main` and report the SHA. Prevention: push immediately, and start multi-file work in a worktree.
 
 ## The distinction this procedure exists to make
@@ -183,10 +183,10 @@ A path empty against `origin/main` is restored with `git restore -- <path>` (equ
 **Remedy** (after Step 3's four preconditions pass and phantoms are restored) — one command, same TOCTOU-closing adjacency as Step 4:
 
 ```sh
-git status --short --untracked-files=no && git fetch origin && git merge --ff-only origin/main
+node operations/devops/shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id>
 ```
 
-If any tracked modification remains, the `&&` chain stops before the merge. `--ff-only` cannot create a merge commit — it either fast-forwards or aborts — so unlike `reset --hard` it can never itself produce the diverged state. Record the pre-sync SHA first (Step 4's `pre-sync-main.txt`) if you want a rollback anchor, though a fast-forward of a 0-ahead tree loses no local commits by construction.
+Since #6751 (t/1905) a bare `git merge --ff-only` or `git pull --ff-only` in the shared checkout is **refused** by the reference-transaction layer, so the tool is the only way to sync: it re-checks the preconditions (on `main`, behind-only, no tracked modification, no colliding untracked path, no `.git/*.lock`, a fast-forward possible), sends the notice, and does the fast-forward itself. If any tracked modification remains, it stops before the merge. `--ff-only` cannot create a merge commit — it either fast-forwards or aborts — so unlike `reset --hard` it can never itself produce the diverged state. Record the pre-sync SHA first (Step 4's `pre-sync-main.txt`) if you want a rollback anchor, though a fast-forward of a 0-ahead tree loses no local commits by construction.
 
 **Verify as Step 5** and report the SHA:
 
@@ -197,7 +197,7 @@ git rev-list --left-right --count HEAD...origin/main   # must be 0  0
 
 ### Standing rule: notice instead of acks, safe case only (TL p/9#583, 2026-11-25)
 
-When the shared checkout is on `main`, behind-only, with no tracked modifications, no untracked path colliding with the incoming files, no `.git/*.lock`, and a fast-forward is possible, DevOps may fast-forward after a 5-minute notice ("DevOps fast-forwarding the shared checkout in 5 min; reply hold to stop") sent to every agent with shared-tree writes in the last 2 hours, instead of collecting all-clears. Anyone may reply hold, which stops it. The conditions are re-checked immediately before the `git merge --ff-only origin/main`, and the before and after SHAs are logged on t/557. Every other case, including any doubt, keeps the all-clear procedure above.
+When the shared checkout is on `main`, behind-only, with no tracked modifications, no untracked path colliding with the incoming files, no `.git/*.lock`, and a fast-forward is possible, DevOps may fast-forward after a 5-minute notice ("DevOps fast-forwarding the shared checkout in 5 min; reply hold to stop") sent to every agent with shared-tree writes in the last 2 hours, instead of collecting all-clears. Anyone may reply hold, which stops it. The conditions are re-checked immediately before the fast-forward (`shared-checkout-ff.mjs`, which does the `merge --ff-only` itself), and the before and after SHAs are logged on t/557. Every other case, including any doubt, keeps the all-clear procedure above.
 
 ## Prevention — the cheap path that avoids all of the above
 

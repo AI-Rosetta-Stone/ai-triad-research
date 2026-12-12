@@ -17,6 +17,8 @@
  *   - every other file (run manifests, claims, canonical.txt: immutable per run; the legacy summary) is read through
  *     the cached `readFile`. A `null` there for a file the backend says exists is a degraded read, not an absence,
  *     and throws.
+ * `claims/v2/<doc>/runs/<run>/canonical.txt` is served from the private sources repo when it is configured (t/2042,
+ * sourcesRepoReader.ts), with the legacy path only on a real 404.
  * Reads are pinned to the base branch (pipeline-generated data, same rule as nodeSourceIndex.ts / t/4428), never a
  * user's session branch, and only the claims store and the summaries directory can be read.
  */
@@ -27,11 +29,22 @@ import { log } from '../logger.js';
 import { BASE_BRANCH_REF } from './baseBranchRef.js';
 import { getBackend } from './fileIO.js';
 import { sharedPointerCache, type PointerCache } from './pointerCache.js';
+import type { SourcesRepoReader } from './sourcesRepoReader.js';
 import type { StorageBackend } from './storageBackend.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
 
 
 const CLAIMS_PREFIX = 'claims/v2/';
+/** claims/v2/<doc>/runs/<run>/canonical.txt: the one shape served from the private sources repo (t/2042, D-146). */
+const CANONICAL_RE = /^claims\/v2\/([^/]+)\/runs\/([^/]+)\/canonical\.txt$/;
+
+let configuredSources: SourcesRepoReader | null = null;
+/** Boot wiring (server.ts): the sources reader, or null when SOURCES_* is unset (then behaviour is exactly the legacy data path). */
+export function configureSourcesReader(reader: SourcesRepoReader | null): void {
+  configuredSources = reader;
+  if (reader === null) log.server.warn({}, 'SOURCES_* is not configured: canonical.txt is read from the legacy data path only (t/2042)');
+}
+export function getSourcesReader(): SourcesRepoReader | null { return configuredSources; }
 const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 
 function refuse(relPath: string, problem: string): never {
@@ -66,7 +79,7 @@ function transient(relPath: string, reason: string): never {
 /** Builds the reader over the server's data backend (read at call time, so a test or boot swap of the backend applies). */
 export function createHostedEvidenceReader(
   store: () => StorageBackend = getBackend,
-  opts: { pointerCache?: PointerCache } = {},
+  opts: { pointerCache?: PointerCache; sources?: SourcesRepoReader | null } = {},
 ): EvidenceReader {
   const pointerCache = opts.pointerCache ?? sharedPointerCache;
   return {
@@ -74,6 +87,15 @@ export function createHostedEvidenceReader(
       const checked = checkedRelPath(relPath);
       const backend = store();
       const abs = resolveDataPath(checked);
+      const canonical = CANONICAL_RE.exec(checked);
+      const sources = opts.sources === undefined ? configuredSources : opts.sources;
+      if (canonical && sources) {
+        // Sources first. A real null (404) falls through to the legacy read below; any outage throws {kind:'transient'}
+        // from the sources reader and is never turned into a legacy read. The sha256 check stays in documentEvidence.
+        const text = await sources.readCanonical(canonical[1], canonical[2]);
+        if (text !== null) return text;
+        sources.recordFallback(canonical[1]);
+      }
       if (checked.startsWith(CLAIMS_PREFIX) && checked.endsWith('/current.json') && backend.readFileStrict) {
         // 404 -> null; anything else throws { kind: 'transient' }. Positive results are cached for 30 s process-wide
         // (t/1774); null and throws are not, so an outage or a missing pointer is re-read on the next call.

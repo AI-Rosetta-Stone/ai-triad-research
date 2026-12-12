@@ -1,0 +1,15 @@
+{
+  "id": "g1581-app-2",
+  "file": "taxonomy-editor/src/renderer/App.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 241,
+  "endLine": 466,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1581",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run src/renderer/App src/renderer/app/"
+}

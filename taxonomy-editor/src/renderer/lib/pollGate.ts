@@ -69,6 +69,15 @@ export function setViewerAnonymous(anonymous: boolean): void {
   notifyAll();
 }
 
+/**
+ * The one place a /api/auth/me answer reaches the gate. It acts only on an answer that carries a real boolean `anonymous`:
+ * a failed load, a null body or a body without the field leaves the flag as it was, and never sets it to true.
+ * A later signed-in answer (`anonymous: false`) clears it, so the silent service-worker update stops (t/1988).
+ */
+export function noteAuthMeAnswer(answer: { anonymous?: unknown } | null | undefined): void {
+  if (answer && typeof answer.anonymous === 'boolean') setViewerAnonymous(answer.anonymous);
+}
+
 /** True once /api/auth/me has said the viewer is anonymous. */
 export function isViewerAnonymous(): boolean { return viewerAnonymous; }
 

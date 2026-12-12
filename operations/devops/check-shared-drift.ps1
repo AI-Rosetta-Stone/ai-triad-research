@@ -697,6 +697,9 @@ try {
     }
 
     if ($alarm) {
+        # t/1905 (TL p/9#1590): after #6751 a bare `git pull` / `git merge` in the shared checkout is refused (reference-transaction layer), and the t/647 guard blocks an agent's `git restore` there. So the
+        # hints name the sync tool, never `git pull --ff-only` / `git merge --ff-only`.
+        $ffSync = 'node operations/devops/shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id>'
         $hints = @()
         if ($behind -gt 0) {
             # Three arms, not two. A DIVERGED tree with no real WIP is correctly NOT SyncBlocked (no
@@ -708,9 +711,9 @@ try {
             } elseif ($result.AheadCount -gt 0) {
                 "DIVERGED (ahead=$($result.AheadCount), behind=$behind) — ff is IMPOSSIBLE; no real WIP, so no owner-claim. DevOps reset-sync per docs/shared-tree-divergence.md: classify each local commit by CONTENT (Step 1; rescue any unique), collect per-owner acks (Step 3.2 — a state read is advisory only), then 'git status --short --untracked-files=no && git fetch origin && git reset --hard origin/main'. Do NOT run merge --ff-only (it will refuse)."
             } elseif ($result.UntrackedCollisions.Count -gt 0) {
-                "behind ($behind commit(s)) — no real-WIP intersection, BUT $($result.UntrackedCollisions.Count) untracked local file(s) collide with an incoming ADD: `git merge --ff-only` WILL refuse ('untracked working tree files would be overwritten'). NOT a plain safe-ff — clear the collision(s) per the untracked-collision hint below, THEN ff."
+                "behind ($behind commit(s)) — no real-WIP intersection, BUT $($result.UntrackedCollisions.Count) untracked local file(s) collide with an incoming ADD: `git merge --ff-only` WILL refuse ('untracked working tree files would be overwritten'). NOT a plain safe-ff — clear the collision(s) per the untracked-collision hint below, THEN sync with $ffSync (or ask DevOps)."
             } else {
-                "behind ($behind commit(s)) — ff-sync is SAFE ($($result.SyncReason)): git fetch && git merge --ff-only origin/main"
+                "behind ($behind commit(s)) — ff-sync is SAFE ($($result.SyncReason)): sync with $ffSync (or ask DevOps); a bare git pull or merge is refused in the shared checkout (#6751)."
             }
         }
         if ($result.UntrackedCollisions.Count -gt 0) {
@@ -758,11 +761,11 @@ try {
         # correctly — the old single-boolean lumped all dirty files under one verdict.
         if ($realWipFiles.Count -gt 0) {
             $listed = $realWipFiles -join ', '
-            $hints += "dirty tracked with REAL DIFF (WIP) [$listed]: snapshot-first + owner-claim required — do NOT stash or auto-merge; escalate to TL | POST-CLAIM pull: git restore <files> THEN git pull --ff-only (dirty tracked file silently blocks ff-merge even on byte-identical incoming content — restore first; p/331#98)"
+            $hints += "dirty tracked with REAL DIFF (WIP) [$listed]: snapshot-first + owner-claim required — do NOT stash or auto-merge; escalate to TL | POST-CLAIM: the restore of <files> is a human or DevOps step (the t/647 guard blocks an agent's git restore here), THEN the sync is $ffSync (a dirty tracked file silently blocks the fast-forward even on byte-identical incoming content — restore first; p/331#98)"
         }
         if ($phantomFiles.Count -gt 0) {
             $listed = $phantomFiles -join ', '
-            $hints += "PHANTOM dirty tracked (byte-identical to origin/main modulo CRLF — NOT real WIP, no owner-claim) [$listed]: safe to restore unilaterally — git restore <files> THEN git pull --ff-only (a phantom silently blocks ff-merge even on byte-identical incoming; t/2066, p/331#98)"
+            $hints += "PHANTOM dirty tracked (byte-identical to origin/main modulo CRLF — NOT real WIP, no owner-claim) [$listed]: safe to restore: the restore of <files> is a human or DevOps step (the t/647 guard blocks an agent's git restore here), THEN the sync is $ffSync (a phantom silently blocks the fast-forward even on byte-identical incoming; t/2066, p/331#98)"
         }
         $result.RemediationHint = $hints -join ' | '
     }

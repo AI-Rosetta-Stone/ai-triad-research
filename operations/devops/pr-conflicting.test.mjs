@@ -88,6 +88,24 @@ test('t/2086: an unreadable mergeable state WARNs and proceeds to the later chec
   assert.match(warns[0], /^WARN: enqueue-pr could not read the mergeable state of #42 on o\/r \(gh: HTTP 502\); the conflict check is skipped/, 'first line of the error only');
 });
 
+test('t/2086 pin (Quality p/262#219): the mergeable read names the PR AND its repo, exactly (a read without -R asks the cwd repo, not the PR\'s)', async () => {
+  const gh = mergeableGh(['MERGEABLE']);
+  await readMergeable('o/r', 42, { gh, sleepMs: 0, wait: async () => {} });
+  assert.deepEqual(gh.calls, [['pr', 'view', '42', '-R', 'o/r', '--json', 'mergeable']]);
+
+  const viaEnqueue = mergeableGh(['CONFLICTING']);
+  await assert.rejects(() => enqueuePR('ai-triad/other-repo', 7, { sleepMs: 0, gh: viaEnqueue, currency: CURRENT, vehicle: async () => ({ allow: true }) }), (err) => err.reason === 'pr_conflicting');
+  assert.deepEqual(viaEnqueue.calls, [['pr', 'view', '7', '-R', 'ai-triad/other-repo', '--json', 'mergeable']], 'enqueuePR passes ITS repo and PR number');
+});
+
+test('t/2086 pin (Quality p/262#219): enqueuePR hands its sleepMs to the UNKNOWN re-read (it does not wait the 5000 ms default)', async () => {
+  // readMergeable's own default wait is the module's real sleep; time the real call: a 20 ms sleepMs must finish far inside 5000 ms.
+  const started = Date.now();
+  await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 20, gh: mergeableGh(['UNKNOWN', 'CONFLICTING']), currency: CURRENT, vehicle: async () => ({ allow: true }) }), (err) => err.reason === 'pr_conflicting');
+  const took = Date.now() - started;
+  assert.ok(took >= 15 && took < 2000, `waited about the given sleepMs (20 ms), took ${took} ms`);
+});
+
 test('t/2086 sweeps: pr_conflicting is a person-clearable refusal in BOTH sweeps, classified from the enqueue-pr message, with its own wording', async () => {
   assert.ok(HUMAN_REFUSAL_REASONS.includes('pr_conflicting'));
   assert.ok(HUMAN_CLEARABLE_REFUSALS.includes('pr_conflicting'));

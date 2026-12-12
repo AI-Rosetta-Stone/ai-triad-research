@@ -23,10 +23,6 @@
     "max": 19,
     "countOver": 1
   },
-  "src/renderer/App.tsx": {
-    "max": 57,
-    "countOver": 1
-  },
   "src/renderer/bridge/resilience.ts": {
     "max": 22,
     "countOver": 1

@@ -56,6 +56,7 @@ import { runMutation, DEFAULT_CAP_MIN } from './mutation.mjs';
 import { actionableError, commentLines, diffStringLiterals, isPsFile, isTsFile, measureFile, stringLiterals, topLevelSpans } from './measure.mjs';
 import { importsFile, namesPsFunction } from './packets.mjs';
 import { withHeavyLock } from '../heavy-lock.mjs';
+import { assertLinkedWorktree } from './worktree-guard.mjs';
 
 export const DETAIL_MAX = 20;
 export const DEFAULT_TIMEOUT_MIN = 10;
@@ -466,12 +467,14 @@ export function parseArgs(argv) {
   return a;
 }
 
-export async function main(argv, { log = console.log, env = process.env } = {}) {
+export async function main(argv, { log = console.log, env = process.env, assertTree = assertLinkedWorktree } = {}) {
   const a = parseArgs(argv);
   const packet = readPacket(a.packet);
   const repoRoot = path.resolve(a.repo ?? spawnSync('git', ['rev-parse', '--show-toplevel'], { encoding: 'utf8' }).stdout.trim());
   const toolsRoot = env.REFACTOR_TOOLS_ROOT ? path.resolve(env.REFACTOR_TOOLS_ROOT) : repoRoot;
   if (a.mutation) {
+    // t/2078: --mutation writes each mutant into the packet's file under repoRoot; refuse a main working tree (the shared checkout) or a stray path.
+    assertTree(repoRoot, { env, step: 'the mutation gate (verify.mjs --mutation)' });
     const timeoutMs = a.timeoutMin * 60000;
     const m = await runMutation(packet, { repoRoot, run: runShell, timeoutMs, capMs: a.mutationCapMin === null ? undefined : a.mutationCapMin * 60000, measureOpts: { toolsRoot }, assertFits: (c) => assertCommandFits(c, packet, defaultMaxCommandChars()) });
     log(m.line);

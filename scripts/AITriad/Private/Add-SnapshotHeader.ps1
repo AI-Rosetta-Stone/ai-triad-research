@@ -8,7 +8,7 @@
     Generates an HTML comment block with provenance metadata (title, source URL,
     source type, capture date) followed by a Markdown header section, and prepends
     it to the converted Markdown content.  The HTML comment preserves machine-readable
-    provenance; the Markdown header provides human-readable context in POViewer and
+    provenance; the Markdown header provides human-readable context in the viewers and
     summary pipelines.
 .PARAMETER Markdown
     The converted Markdown body of the document (output of ConvertFrom-Html,
@@ -53,7 +53,7 @@ function Add-SnapshotHeader {
   Source     : $SafeSourceUrl
   Type       : $SafeSourceType
   Captured   : $CapturedAt
-  This file is a Markdown shadow copy for AI summarisation and POViewer display.
+  This file is a Markdown shadow copy for AI summarisation.
   The original file lives in raw/ for fidelity (charts, tables, exact layout).
 -->
 

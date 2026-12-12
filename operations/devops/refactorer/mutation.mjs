@@ -37,6 +37,7 @@ export const KILL_BAR = 0.8;
 export const MAX_MUTANTS = 20;
 export const DEFAULT_CAP_MIN = 10;
 export const DEFAULT_PS_CAP_MIN = 15;   // t/1304 (TL p/9#1413): a Pester file runs a whole file per mutant; the one real run took 386 s of 600
+export const EXHAUSTIVE_MAX = 150;   // t/2078 (TL p/374#156): a range with this many mutable sites or fewer runs EVERY site (no sample), so its verdict moves only with code or tests
 export const BANDS = 4;   // t/1144: the line bands a capped sample is stratified over
 export const OPERATORS = Object.freeze(['S1', 'S2', 'C1', 'C2', 'B1', 'T1', 'R1', 'E1', 'O1']);
 
@@ -60,7 +61,7 @@ function childNodes(n) {
  * PURE (given an AST). Every applicable mutant site inside [startLine, endLine] (the node must lie entirely inside), as
  * { op, start, end, replacement, line }, sorted by line then offset, capped at MAX_MUTANTS. `skipped`: operators with no site at all.
  */
-export function generateMutants(ast, source, { startLine, endLine }, cap = MAX_MUTANTS) {
+export function generateMutants(ast, source, { startLine, endLine, mutation }, cap = MAX_MUTANTS, exhaustiveMax = EXHAUSTIVE_MAX) {
   const all = [];
   const add = (op, node, replacement, range = node.range) => all.push({ op, start: range[0], end: range[1], replacement, line: node.loc.start.line });
   const text = (n) => source.slice(n.range[0], n.range[1]);
@@ -140,22 +141,32 @@ export function generateMutants(ast, source, { startLine, endLine }, cap = MAX_M
     for (const c of childNodes(n)) { c.parent = n; visit(c, n); }
   };
   visit(ast, null);
-  return finishSites(all, source, { startLine, endLine }, cap);
+  return finishSites(all, source, { startLine, endLine, mutation }, cap, exhaustiveMax);
 }
 
 /**
  * PURE. The language-independent tail of site generation (t/1304: shared by the TS and PowerShell generators): sort by line, drop duplicate
  * sites, draw the stratified sample, number the mutants, and list the operators that had no site.
  */
-export function finishSites(all, source, { startLine, endLine }, cap = MAX_MUTANTS) {
+export function finishSites(all, source, { startLine, endLine, mutation }, cap = MAX_MUTANTS, exhaustiveMax = EXHAUSTIVE_MAX) {
   all.sort((a, b) => a.line - b.line || a.start - b.start || a.op.localeCompare(b.op) || a.replacement.localeCompare(b.replacement));
   const seen = new Set();
   const unique = all.filter((m) => { const k = `${m.start}:${m.end}:${m.replacement}`; if (seen.has(k)) return false; seen.add(k); return true; });
-  const fnText = source.split(String.fromCharCode(10)).slice(startLine - 1, endLine).join(String.fromCharCode(10));   // the function's whole text seeds the draw
-  const { picked, bands } = stratifiedSample(unique, { startLine, endLine, cap, seedText: `${startLine}:${endLine}:${fnText}` });
+  // t/2078 (TL p/374#156): the draw is seeded by the SITES, not the range's raw text: each site's operator, its original code (whitespace collapsed)
+  // and its replacement. Comments make no sites and whitespace is collapsed, so a comment-only or formatting commit draws the same set; a code edit
+  // changes the sites and so the draw.
+  const seedText = sampleSeed(unique, source);
+  // t/2078: exhaustive at or under exhaustiveMax sites, or when the packet says `mutation: "all"`; a sample of `cap` otherwise.
+  const exhaustive = mutation === 'all' || unique.length <= exhaustiveMax;
+  const { picked, bands } = stratifiedSample(unique, { startLine, endLine, cap: exhaustive ? Math.max(unique.length, 1) : cap, seedText });
   const mutants = picked.map((m, i) => ({ ...m, id: i + 1, before: clip(source.slice(m.start, m.end)), after: clip(m.replacement) }));
   const used = new Set(unique.map((m) => m.op));
-  return { mutants, totalSites: unique.length, skipped: OPERATORS.filter((o) => !used.has(o)), bands };
+  return { mutants, totalSites: unique.length, skipped: OPERATORS.filter((o) => !used.has(o)), bands, exhaustive };
+}
+
+/** PURE (t/2078). The sample's seed: each site's operator, its original code and its replacement (whitespace collapsed), one site per line, in site order. */
+export function sampleSeed(sites, source) {
+  return sites.map((m) => `${m.op}|${oneLine(source.slice(m.start, m.end))}|${oneLine(m.replacement)}`).join(String.fromCharCode(10));
 }
 
 /** mulberry32: a small seeded PRNG, so the same input always draws the same sample (no Math.random). */
@@ -172,15 +183,18 @@ function seededRandom(seedText) {
 
 /**
  * PURE (t/1144). At most `cap` of the sites, STRATIFIED over the function: [startLine, endLine] is split into N = min(cap, BANDS) equal line
- * bands, and the sample is drawn round-robin from the bands (each band's sites in a seeded, reproducible order), so a long function is
+ * bands (t/2078: equal runs of the distinct lines that hold sites, so comment and blank lines move no boundary), and the sample is drawn round-robin from the bands (each band's sites in a seeded, reproducible order), so a long function is
  * judged on its whole extent, not on its first `cap` sites in source order. A function with `cap` sites or fewer keeps ALL of them. The
- * result is sorted by line (then offset) again. The draw WEIGHTS by band: bands are equal in lines, not in sites, so a band with few sites is
- * fully sampled while a dense one is thinned; `bands` says how many bands were covered, not how evenly. The seed is the function's whole text. `bands`: { covered, of } = bands that contributed a mutant, of N.
+ * result is sorted by line (then offset) again. The draw WEIGHTS by band: bands are equal in site lines, not in sites, so a band with few sites is
+ * fully sampled while a dense one is thinned; `bands` says how many bands were covered, not how evenly. The seed is the function's whole text (t/2078: the sites' operator, code and replacement, whitespace collapsed; see finishSites). `bands`: { covered, of } = bands that contributed a mutant, of N.
  */
-export function stratifiedSample(sites, { startLine, endLine, cap = MAX_MUTANTS, seedText = '' }) {
+export function stratifiedSample(sites, { cap = MAX_MUTANTS, seedText = '' } = {}) {
   const n = Math.max(1, Math.min(cap, BANDS));
-  const span = Math.max(1, endLine - startLine + 1);
-  const bandOf = (m) => Math.min(n - 1, Math.max(0, Math.floor(((m.line - startLine) * n) / span)));
+  // t/2078: the bands split the DISTINCT LINES THAT HOLD SITES into n equal runs (in line order), so a comment or blank line added inside the range
+  // shifts no boundary; they still span the whole function, front to back.
+  const siteLines = [...new Set(sites.map((m) => m.line))].sort((a, b) => a - b);
+  const rank = new Map(siteLines.map((l, i) => [l, i]));
+  const bandOf = (m) => Math.min(n - 1, Math.floor((rank.get(m.line) * n) / Math.max(1, siteLines.length)));
   const order = (a, b) => a.line - b.line || a.start - b.start || a.op.localeCompare(b.op) || a.replacement.localeCompare(b.replacement);
   let picked = sites;
   if (sites.length > cap) {
@@ -227,8 +241,11 @@ export function firstFailingTest(out) {
  * { pass, unknown, line, detail[] }: pass false with unknown false is UNDEFENDED; unknown true means the run ran out of time (no percentage guessed).
  * Throws an actionable error when the check cannot run at all (the file differs from HEAD, the unmutated tests fail, the command cannot start).
  */
-export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now }) {
+export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, measureOpts = {}, assertFits = () => {}, now = Date.now, exhaustiveMax = EXHAUSTIVE_MAX }) {
   const here = `Run the mutation check for packet ${packet.id}`;
+  if (packet.mutation !== undefined && packet.mutation !== 'all') {
+    throw actionableError({ goal: here, problem: `the packet's "mutation" field is ${JSON.stringify(packet.mutation)}; the only value is "all" (run every site of a range over ${EXHAUSTIVE_MAX} sites)`, location: packet.file, nextSteps: ['Remove the field (default: exhaustive up to 150 sites, a sample of 20 above), or set it to "all"'] });
+  }
   const ps = isPsFile(packet.file);
   capMs ??= (ps ? DEFAULT_PS_CAP_MIN : DEFAULT_CAP_MIN) * 60000;   // an explicit --mutation-cap-min wins for both languages   // t/1304: PowerShell packets get the same operators from the PowerShell parser (mutation-ps.mjs)
   if (!ps && !isTsFile(packet.file)) {
@@ -258,9 +275,9 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
   if (base.timedOut || base.spawnError || base.status !== 0) {
     throw actionableError({ goal: here, problem: `the packet's tests do not pass on the unmutated original (${base.timedOut ? 'timeout' : base.spawnError ? `cannot start: ${base.spawnError.message}` : `exit ${base.status}`}), so a kill rate would mean nothing`, location: packet.testCommand, nextSteps: ['Fix the environment or the failing test first (verify --baseline)'] });
   }
-  const { mutants, totalSites, skipped, bands } = ps
-    ? finishSites(psSites(source, packet, measureOpts), source, packet)
-    : generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet);
+  const { mutants, totalSites, skipped, bands, exhaustive } = ps
+    ? finishSites(psSites(source, packet, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax)
+    : generateMutants(await parseTs(repoRoot, packet.file, source, measureOpts), source, packet, MAX_MUTANTS, exhaustiveMax);
   // PowerShell: ONE pwsh run judges every mutant with the real parser (a pwsh start per mutant would dominate the run); TS parses per mutant below.
   const psErrors = ps ? psParseErrorCounts(mutants.map((m) => applyMutant(source, m)), measureOpts) : null;
   const results = [];
@@ -300,5 +317,5 @@ export async function runMutation(packet, { repoRoot, run, timeoutMs, capMs, mea
   const survivors = results.filter((r) => r.status === 'SURVIVED').map((r) => `SURVIVED #${r.id} ${r.op} line ${r.line}: \`${r.before}\` -> \`${r.after}\``);
   const why = s.tooFew ? ` too few valid mutants (${s.valid} < ${MIN_VALID_MUTANTS}): the function is too small to judge by this method; add a characterization test or read it by hand` : '';
   const line = `${s.pass ? 'PASS' : 'FAIL'} mutation=${s.killed}/${s.valid} (${pct}%) valid=${s.valid} invalid=${s.invalid} bar=${Math.round(KILL_BAR * 100)}% min=${MIN_VALID_MUTANTS} base=${Math.round(baseMs / 1000)}s bands=${bands.covered}/${bands.of}${why}`;
-  return { pass: s.pass, unknown: false, line, detail: [...detail, ...survivors, `mutants: ${mutants.length} run of ${totalSites} sites (cap ${MAX_MUTANTS}); skipped operators (no site): ${skipped.join(', ') || 'none'}`] };
+  return { pass: s.pass, unknown: false, line, detail: [...detail, ...survivors, `mutants: ${mutants.length} run of ${totalSites} sites (${exhaustive ? `exhaustive: ${packet.mutation === 'all' ? 'mutation: all' : `≤${EXHAUSTIVE_MAX} sites`}` : `sample, cap ${MAX_MUTANTS}`}); skipped operators (no site): ${skipped.join(', ') || 'none'}`] };
 }
