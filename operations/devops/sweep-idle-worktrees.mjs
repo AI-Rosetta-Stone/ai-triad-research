@@ -338,7 +338,8 @@ export function strayWorktreeDirs(mainRoot, listedPaths, fsx = fs) {
   const base = path.join(mainRoot, '.worktrees');
   let names;
   try { names = fsx.readdirSync(base); } catch { return []; }
-  const norm = (x) => path.resolve(x).replace(/\\/g, '/').toLowerCase();
+  // git prints a Windows path in its own slash style and case; the file system there ignores case, so only Windows folds it. On a case-sensitive file system `Listed` and `listed` are two folders.
+  const norm = (x) => { const s = path.resolve(x).replace(/\\/g, '/'); return process.platform === 'win32' ? s.toLowerCase() : s; };
   const listed = new Set(listedPaths.map(norm));
   const out = [];
   for (const name of names.sort()) {
