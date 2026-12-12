@@ -150,13 +150,11 @@ test('lintCommandFor: ESLint from taxonomy-editor for TS (path relative to it), 
 
 // ---- t/1656: a TS file is linted from its NEAREST package with an eslint.config.* (the complexity baseline path is relative to the package's cwd) ----
 const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-test('t/1656: lib, poviewer, summary-viewer, workflow-app and taxonomy-editor files each route to their own package, path relative to it (read from the real repo)', () => {
+test('t/1656: lib, summary-viewer and taxonomy-editor files each route to their own package, path relative to it (read from the real repo)', () => {
   const none = () => { throw new Error('no WARN expected'); };
   for (const [file, pkg, rel] of [
     ['summary-viewer/src/renderer/store/useStore.ts', 'summary-viewer', 'src/renderer/store/useStore.ts'],
     ['lib/debate/x.ts', 'lib', 'debate/x.ts'],
-    ['poviewer/src/a.ts', 'poviewer', 'src/a.ts'],
-    ['workflow-app/src/b.ts', 'workflow-app', 'src/b.ts'],
     ['taxonomy-editor/src/server/a.ts', 'taxonomy-editor', 'src/server/a.ts'],
   ]) assert.equal(lintCommandFor(file, null, REAL_ROOT, none), `cd ${pkg} && pnpm exec eslint --no-warn-ignored ${rel}`, file);
 });

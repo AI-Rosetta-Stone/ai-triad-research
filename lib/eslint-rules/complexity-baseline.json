@@ -207,10 +207,6 @@
     "max": 28,
     "countOver": 2
   },
-  "src/server/routes/ai.ts": {
-    "max": 33,
-    "countOver": 4
-  },
   "src/server/routes/chat.ts": {
     "max": 25,
     "countOver": 2

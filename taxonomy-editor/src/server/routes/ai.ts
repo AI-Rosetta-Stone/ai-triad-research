@@ -206,6 +206,41 @@ async function admitFreePoolCall(req: http.IncomingMessage, res: http.ServerResp
   return { ok: true, reservationId: debateResult.fallbackReservationId, debateReservationId: debateResult.debateReservationId };
 }
 
+type ExplicitKeyResult = { ok: true; key: string | string[] | undefined; reservationId: string | null; debateReservationId: string | null } | { ok: false };
+
+/** The free tier's key (resolveExplicitAiKey, server-provided key): the geo-gated pool, then the pool budget. */
+async function resolveFreeTierKey(req: http.IncomingMessage, res: http.ServerResponse, budgetKey: string, debateId: string | undefined, estimateTokens?: number): Promise<ExplicitKeyResult> {
+  // t/4486: the ONLY injection-path reader of the free pool — applies the geo gate.
+  const poolResult = await getFreePoolKeys(req, res);
+  if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
+  // t/846: FREE_TIER_GEMINI_KEY may be a comma-separated list; >1 key round-robins
+  // across server keys via callWithKeyRotation in generateText.
+  const freeKeys = poolResult.keys;
+  if (freeKeys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
+  const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: 429/503 already written on refusal
+  if (!budgetResult.ok) return { ok: false };
+  return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
+}
+
+/** A BYOK Gemini caller with no key of their own (resolveExplicitAiKey): their stored Settings key, else the free pool. */
+async function resolveByokGeminiFallbackKey(req: http.IncomingMessage, res: http.ServerResponse, backend: AIBackend, budgetKey: string, debateId: string | undefined, estimateTokens?: number): Promise<ExplicitKeyResult> {
+  // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
+  const stored = await getStoredUserKeysBeforeFreePool(backend);
+  if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
+  const poolResult = await getFreePoolKeys(req, res);
+  if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
+  if (poolResult.keys.length > 0) {
+    const explicitKey = poolResult.keys.length === 1 ? poolResult.keys[0] : poolResult.keys;
+    const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: same budget as the free tier itself
+    if (!budgetResult.ok) return { ok: false };
+    return { ok: true, key: explicitKey, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
+  }
+  // An empty pool is NOT an error for this branch — unlike the free tier's own 503, a BYOK
+  // user with no fallback available just proceeds with no key, same as pre-t/4486 behavior.
+  // No budget reservation either — there's no free-pool key to reserve against.
+  return { ok: true, key: undefined, reservationId: null, debateReservationId: null };
+}
+
 /** Resolve the key to inject: free tier → server FREE_TIER_GEMINI_KEY, gated by the free-pool
  *  geo restriction (t/4486) — 403 `free_pool_region` when the caller's IP is EEA/CH/UK or
  *  unresolvable, 503 if the pool has no keys configured; platform → undefined (server-side
@@ -222,36 +257,12 @@ async function admitFreePoolCall(req: http.IncomingMessage, res: http.ServerResp
  *  mutually exclusive and non-null only when the caller still has something to settle later
  *  (trackFreePoolReservation dispatches on which one is set). */
 async function resolveExplicitAiKey(req: http.IncomingMessage, res: http.ServerResponse, tier: ResolvedTier, clientKey: string | undefined, backend: AIBackend, debateId: string | undefined, estimateTokens?: number):
-  Promise<{ ok: true; key: string | string[] | undefined; reservationId: string | null; debateReservationId: string | null } | { ok: false }> {
+  Promise<ExplicitKeyResult> {
   const budgetKey = debateId ?? 'generate';
-  if (tier.serverProvidedKey) {
-    // t/4486: the ONLY injection-path reader of the free pool — applies the geo gate.
-    const poolResult = await getFreePoolKeys(req, res);
-    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
-    // t/846: FREE_TIER_GEMINI_KEY may be a comma-separated list; >1 key round-robins
-    // across server keys via callWithKeyRotation in generateText.
-    const freeKeys = poolResult.keys;
-    if (freeKeys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
-    const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: 429/503 already written on refusal
-    if (!budgetResult.ok) return { ok: false };
-    return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
-  }
-  let explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
+  if (tier.serverProvidedKey) return resolveFreeTierKey(req, res, budgetKey, debateId, estimateTokens);
+  const explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
   if (!explicitKey && proxyTiers.byokGeminiFallbackApplies(tier.level, backend, explicitKey)) {
-    // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
-    const stored = await getStoredUserKeysBeforeFreePool(backend);
-    if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
-    const poolResult = await getFreePoolKeys(req, res);
-    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
-    if (poolResult.keys.length > 0) {
-      explicitKey = poolResult.keys.length === 1 ? poolResult.keys[0] : poolResult.keys;
-      const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: same budget as the free tier itself
-      if (!budgetResult.ok) return { ok: false };
-      return { ok: true, key: explicitKey, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
-    }
-    // An empty pool is NOT an error for this branch — unlike the free tier's own 503, a BYOK
-    // user with no fallback available just proceeds with no key, same as pre-t/4486 behavior.
-    // No budget reservation either — there's no free-pool key to reserve against.
+    return resolveByokGeminiFallbackKey(req, res, backend, budgetKey, debateId, estimateTokens);
   }
   return { ok: true, key: explicitKey, reservationId: null, debateReservationId: null };
 }
@@ -337,32 +348,11 @@ export async function generateWithPaidFallback(
   } catch (genErr) {
     const paidKey = (ai.is429Error(genErr) && isFree) ? await getPaidGeminiFallbackKey() : null;
     if (!paidKey) throw genErr; // non-free, non-429, or no paid key → outer 429 mapping records it
-    // t/811: the paid retry is reserved against the day's paid-fallback token cap first; over it, the original 429 stands.
-    const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
-    if (!paidReservation.proceed) throw genErr;
-    // e/134 #6: a fallback path must record at WARN, not info (Fallback-Path Logging rule,
-    // docs/error-handling.md) — at info it's below the default filter and the free-pool-exhausted
-    // → paid-key degradation goes unseen. The search path (generateWithSearch) already does this.
-    getGlobalRecorder()?.record({
-      type: 'ai.fallback', component: 'ai-generate', level: 'warn',
-      message: 'Free-tier keys exhausted — waiting 3s before paid fallback',
-      data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, freeKeyCount: proxyTiers.freeTierKeyCount() },
-    });
-    // Throttle: caps paid-key throughput (~20/min) and gives free keys time to exit
-    // cooldown so the next request reverts to the free pool.
-    await new Promise(r => setTimeout(r, 3000));
+    const paidReservation = await beginPaidFallback(prompt, genErr, backend, requestModel);
     try {
       const result = await ai.generateTextByUsage('server.chat-response:paid-fallback', { prompt }, usageOverrides, onRetry, paidKey, signal);
       await settleDailyTokens(paidReservation.hold, result.tokenUsage ?? estimateUsage(Buffer.byteLength(prompt, 'utf8'), result.text));
-      getGlobalRecorder()?.record({
-        type: 'ai.response', component: 'ai-generate', level: 'info', duration_ms: Date.now() - t0,
-        message: `Paid fallback succeeded for ${backend}/${requestModel}`,
-        data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, responseLength: result.text?.length ?? 0 },
-      });
-      // t/3110 (t/3274): the record() above is FR-ring only — never reaches stdout/Log Analytics, so
-      // DevOps's overflow-cost alert (#1733) that keys on "Paid fallback succeeded" could never fire.
-      // Emit the same marker to Pino/stdout too (record() kept for forensics). Pattern: log.api.warn @659.
-      log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid' }, `Paid fallback succeeded for ${backend}/${requestModel}`);
+      recordPaidFallbackSuccess(result, backend, requestModel, t0);
       return result;
     } catch (fallbackErr) {
       getGlobalRecorder()?.record({
@@ -377,6 +367,41 @@ export async function generateWithPaidFallback(
   }
 }
 
+/** A paid-fallback reservation that the cap allowed (reservePaidFallback with `proceed: true`). */
+type PaidReservation = Extract<Awaited<ReturnType<typeof reservePaidFallback>>, { proceed: true }>;
+
+/** generateWithPaidFallback, before the paid call: reserve against the day's paid-fallback cap (over it, the original 429 `genErr` stands), record the fallback at WARN, and throttle. Returns the reservation to settle. */
+async function beginPaidFallback(prompt: string, genErr: unknown, backend: AIBackend, requestModel: string): Promise<PaidReservation> {
+  // t/811: the paid retry is reserved against the day's paid-fallback token cap first; over it, the original 429 stands.
+  const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
+  if (!paidReservation.proceed) throw genErr;
+  // e/134 #6: a fallback path must record at WARN, not info (Fallback-Path Logging rule,
+  // docs/error-handling.md) — at info it's below the default filter and the free-pool-exhausted
+  // → paid-key degradation goes unseen. The search path (generateWithSearch) already does this.
+  getGlobalRecorder()?.record({
+    type: 'ai.fallback', component: 'ai-generate', level: 'warn',
+    message: 'Free-tier keys exhausted — waiting 3s before paid fallback',
+    data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, freeKeyCount: proxyTiers.freeTierKeyCount() },
+  });
+  // Throttle: caps paid-key throughput (~20/min) and gives free keys time to exit
+  // cooldown so the next request reverts to the free pool.
+  await new Promise(r => setTimeout(r, 3000));
+  return paidReservation;
+}
+
+/** generateWithPaidFallback, after a successful paid call: the FR-ring record and the stdout marker DevOps's overflow-cost alert keys on. */
+function recordPaidFallbackSuccess(result: Awaited<ReturnType<typeof ai.generateText>>, backend: AIBackend, requestModel: string, t0: number): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-generate', level: 'info', duration_ms: Date.now() - t0,
+    message: `Paid fallback succeeded for ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, responseLength: result.text?.length ?? 0 },
+  });
+  // t/3110 (t/3274): the record() above is FR-ring only — never reaches stdout/Log Analytics, so
+  // DevOps's overflow-cost alert (#1733) that keys on "Paid fallback succeeded" could never fire.
+  // Emit the same marker to Pino/stdout too (record() kept for forensics). Pattern: log.api.warn @659.
+  log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid' }, `Paid fallback succeeded for ${backend}/${requestModel}`);
+}
+
 /** t/1132: surface the crossed daily-budget milestone (50/80/95) via response headers
  *  so the renderer can show a dismissable quota banner. No-op without token usage. */
 function applyTokenBudgetHeaders(res: http.ServerResponse, result: Awaited<ReturnType<typeof ai.generateText>>, limitKey: string, tier: ResolvedTier): void {
@@ -385,6 +410,28 @@ function applyTokenBudgetHeaders(res: http.ServerResponse, result: Awaited<Retur
   if (milestone != null) {
     res.setHeader('X-Token-Budget-Warning', String(milestone));
     res.setHeader('X-Token-Budget-Resets', rateLimiter.nextDailyResetUtc());
+  }
+}
+
+/** The success record of generateWithSearch and of its paid retry: the FR-ring record, plus the stdout marker on the paid branch only. */
+function recordSearchSuccess(result: Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>, backend: AIBackend, requestModel: string, t0: number, fallback?: 'paid'): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-generate', level: 'info',
+    duration_ms: Date.now() - t0,
+    // t/3110: paid-success carries the shared "Paid fallback succeeded" marker DevOps's
+    // overflow-cost alert (#1733) keys on — the same token the non-search
+    // generateWithPaidFallback path emits — so the alert also counts debate-search overflow.
+    // Marker is on the SUCCESS record only (billed overflow), never the attempt/failure logs.
+    message: fallback === 'paid'
+      ? `Paid fallback succeeded (search) ${backend}/${requestModel}`
+      : `generate+search success ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, search: true, ...(fallback ? { fallback } : {}) },
+  });
+  // t/3110 (t/3274): the record() above is FR-ring only. On the PAID branch (billed overflow), also emit
+  // the "Paid fallback succeeded" marker to Pino/stdout so DevOps's overflow-cost alert (#1733) can fire —
+  // it can't see the FR ring. Paid branch only (never the non-fallback success), matching the record().
+  if (fallback === 'paid') {
+    log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid', search: true }, `Paid fallback succeeded (search) ${backend}/${requestModel}`);
   }
 }
 
@@ -402,49 +449,18 @@ export async function generateWithSearch(
 ): Promise<Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>> {
   const { isFree, backend, requestModel, t0 } = ctx;
   const overrides = effectiveModel ? { model: effectiveModel } : undefined;
-  const recordSuccess = (result: Awaited<ReturnType<typeof ai.generateTextWithSearchByUsage>>, fallback?: 'paid') => {
-    getGlobalRecorder()?.record({
-      type: 'ai.response', component: 'ai-generate', level: 'info',
-      duration_ms: Date.now() - t0,
-      // t/3110: paid-success carries the shared "Paid fallback succeeded" marker DevOps's
-      // overflow-cost alert (#1733) keys on — the same token the non-search
-      // generateWithPaidFallback path emits — so the alert also counts debate-search overflow.
-      // Marker is on the SUCCESS record only (billed overflow), never the attempt/failure logs.
-      message: fallback === 'paid'
-        ? `Paid fallback succeeded (search) ${backend}/${requestModel}`
-        : `generate+search success ${backend}/${requestModel}`,
-      data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, search: true, ...(fallback ? { fallback } : {}) },
-    });
-    // t/3110 (t/3274): the record() above is FR-ring only. On the PAID branch (billed overflow), also emit
-    // the "Paid fallback succeeded" marker to Pino/stdout so DevOps's overflow-cost alert (#1733) can fire —
-    // it can't see the FR ring. Paid branch only (never the non-fallback success), matching the record().
-    if (fallback === 'paid') {
-      log.api.info({ component: 'ai-generate', model: requestModel, backend, fallback: 'paid', search: true }, `Paid fallback succeeded (search) ${backend}/${requestModel}`);
-    }
-  };
   try {
     const result = await ai.generateTextWithSearchByUsage('server.search', { prompt }, overrides, explicitKey);
-    recordSuccess(result);
+    recordSearchSuccess(result, backend, requestModel, t0);
     return result;
   } catch (searchErr) {
     const paidKey = (ai.is429Error(searchErr) && isFree) ? await getPaidGeminiFallbackKey() : null;
     if (!paidKey) throw searchErr; // non-free, non-429, or no paid key → outer catch maps to 429
-    // t/811: same cap on the search path's paid retry.
-    const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
-    if (!paidReservation.proceed) throw searchErr;
-    // t/3175 (TL GV): WARN, not info — free-pool exhaustion is the second-front signal we
-    // want visible (Fallback-Path Logging rule, docs/error-handling.md); at info it's below
-    // the detectable threshold. Records THAT the paid fallback fired and WHY (free 429).
-    getGlobalRecorder()?.record({
-      type: 'ai.fallback', component: 'ai-generate', level: 'warn',
-      message: 'Free-tier search keys exhausted (429) — falling back to paid key after 3s throttle',
-      data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, search: true, freeKeyCount: proxyTiers.freeTierKeyCount() },
-    });
-    await new Promise(r => setTimeout(r, 3000));
+    const paidReservation = await beginSearchPaidFallback(prompt, searchErr, backend, requestModel);
     try {
       const result = await ai.generateTextWithSearchByUsage('server.search:paid-fallback', { prompt }, overrides, paidKey);
       await settleDailyTokens(paidReservation.hold, (result as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(Buffer.byteLength(prompt, 'utf8'), (result as { text?: string }).text));
-      recordSuccess(result, 'paid');
+      recordSearchSuccess(result, backend, requestModel, t0, 'paid');
       return result;
     } catch (fallbackErr) {
       getGlobalRecorder()?.record({
@@ -457,6 +473,23 @@ export async function generateWithSearch(
       throw searchErr; // both exhausted → outer catch maps to a client 429
     }
   }
+}
+
+/** generateWithSearch, before the paid call: reserve against the day's paid-fallback cap (over it, the original 429 `searchErr` stands), record the fallback at WARN, and throttle. Returns the reservation to settle. */
+async function beginSearchPaidFallback(prompt: string, searchErr: unknown, backend: AIBackend, requestModel: string): Promise<PaidReservation> {
+  // t/811: same cap on the search path's paid retry.
+  const paidReservation = await reservePaidFallback(Buffer.byteLength(prompt, 'utf8'));
+  if (!paidReservation.proceed) throw searchErr;
+  // t/3175 (TL GV): WARN, not info — free-pool exhaustion is the second-front signal we
+  // want visible (Fallback-Path Logging rule, docs/error-handling.md); at info it's below
+  // the detectable threshold. Records THAT the paid fallback fired and WHY (free 429).
+  getGlobalRecorder()?.record({
+    type: 'ai.fallback', component: 'ai-generate', level: 'warn',
+    message: 'Free-tier search keys exhausted (429) — falling back to paid key after 3s throttle',
+    data: { model: requestModel, backend, fallback: 'paid', delayMs: 3000, search: true, freeKeyCount: proxyTiers.freeTierKeyCount() },
+  });
+  await new Promise(r => setTimeout(r, 3000));
+  return paidReservation;
 }
 
 /** t/997: Gemini surfaces a too-long context window as RESOURCE_EXHAUSTED — a 400-class
@@ -554,6 +587,294 @@ function generateBodyOf(body: unknown): { prompt?: unknown; model?: string; time
   return body !== null && typeof body === 'object' ? body as Record<string, never> : {};
 }
 
+/** True for the two expected AI search failures: an over-long context and an upstream 429 (a WARN, not an ERROR). */
+function isExpectedAiSearchError(err: unknown): boolean {
+  return ai.isContextTooLongError(err) || ai.is429Error(err);
+}
+
+/** The `data` of the /api/ai/search failure record: the model, the prompt length, where the failure came from, and the 429 details. */
+function aiSearchErrorData(err: unknown, model: string | undefined, prompt: string | undefined): Record<string, unknown> {
+  return { model: model ?? 'default', promptLength: prompt?.length, source: ai.isContextTooLongError(err) ? 'context_overflow' : ai.is429Error(err) ? 'upstream' : 'error', ...(ai.is429Error(err) ? { rate_limit_source: 'api_key_exhausted', retryAfterMs: ai.retryAfterMs(err) } : {}) };
+}
+
+/** The Pino/stdout line for a failed /api/ai/search: WARN for the two expected cases, ERROR for an unexpected failure. */
+function logAiSearchFailure(err: unknown, model: string | undefined): void {
+  if (ai.isContextTooLongError(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default' }, 'AI search input exceeds model context window');
+  else if (ai.is429Error(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default', retryAfterMs: ai.retryAfterMs(err) }, 'AI search upstream rate-limited — returning 429');
+  // e/134 #5: an UNEXPECTED failure is a genuine 500 — always log at error level to Pino/stdout so
+  // it's visible in `az containerapp logs show` (the FR record above is ring-buffer only). Mirrors
+  // the /api/ai/generate catch. The two expected sub-cases above already log their own WARN.
+  else log.server.error({ component: 'ai-search', model: model ?? 'default', err }, 'AI search failed');
+}
+
+/** POST /api/embeddings/compute: the corpus node count the cache reports (0 when it reports none). */
+function embeddingCorpusNodeCount(): number {
+  return ai.getEmbeddingsCacheStatus?.()?.nodeCount ?? 0;
+}
+
+/** POST /api/embeddings/compute: how many texts the request carries (0 when `texts` is not an array). */
+function embeddingItemCount(texts: unknown): number {
+  return Array.isArray(texts) ? texts.length : 0;
+}
+
+/** POST /api/embeddings/compute: refuse an oversized batch (413) or a non-string element (400). True when it wrote the refusal. */
+function refuseBadEmbeddingBatch(res: http.ServerResponse, texts: string[], ids: string[] | undefined, limits: { MAX_EMBED_BATCH: number }): boolean {
+  const { MAX_EMBED_BATCH } = limits;
+  // t/3074 Gap 1: reject oversized batches before they enter the compute path.
+  // Client (t/3072) chunks to ≤MAX_EMBED_BATCH; this is the server-side backstop.
+  if (!Array.isArray(texts) || texts.length > MAX_EMBED_BATCH) {
+    const count = Array.isArray(texts) ? texts.length : 'non-array';
+    error(res, `Batch too large (${count}) — max ${MAX_EMBED_BATCH} texts per request`, 413);
+    return true;
+  }
+  // t/748: a non-string element is the caller's mistake (400 naming the first bad index), not a worker failure (500).
+  const badInput = firstBadEmbeddingInput(texts, ids);
+  if (badInput) {
+    error(res, badInput, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
+    return true;
+  }
+  return false;
+}
+
+/** POST /api/embeddings/compute: the load-shed decision. True when it answered 503 (block mode); warn mode only logs and the call proceeds. */
+function shedEmbeddingCompute(res: http.ServerResponse): boolean {
+  // t/2905: load-shed to prevent the GC event-loop freeze that SIGKILL'd the
+  // container. Sheds when in-flight computes hit the concurrency cap OR the
+  // event-loop delay is already high. Warn-first by default (logs + proceeds);
+  // EMBEDDINGS_LOAD_SHED_MODE=block returns a typed 503 so the client circuit
+  // breaker retries instead of tripping on an opaque crash.
+  const shedDecision = evaluateEmbeddingLoadShed();
+  if (shedDecision.shed) {
+    if (shedDecision.mode === 'block') {
+      log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: load-shed 503');
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(shedDecision.retryAfterMs / 1000)) });
+      res.end(JSON.stringify({ error: 'Embedding service is at capacity; retry shortly.', retryable: true, reason: shedDecision.reason, retryAfterMs: shedDecision.retryAfterMs }));
+      return true;
+    }
+    log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: WOULD load-shed (warn-first; not blocking)');
+  }
+  return false;
+}
+
+/** POST /api/embeddings/compute: the two cache-behaviour WARNs after a compute (keyed texts that missed the cache; a large batch that fully re-computed). */
+function warnEmbeddingRecompute(texts: string[], ids: string[] | undefined, cacheHits: number, cacheMisses: number, LARGE_RECOMPUTE_WARN_ITEMS: number): void {
+  // t/3166 item 2 / t/3165: a boot-only "loaded N nodes" signal (t/3081) can't see a
+  // MID-LIFE cache miss — the exact shape of t/3165 (present-but-non-resolving cache
+  // re-embedding keyed corpus texts). Emit a WARN when KEYED texts (ids provided) fail to
+  // resolve, so a re-embed is directly greppable instead of inferred from latency. Gated on
+  // `ids` because ad-hoc query embeds pass none (cacheHits=0 by construction) and would spam.
+  if (ids && cacheMisses > 0) {
+    const missMsg = `embeddings.compute: cache miss — re-computing ${cacheMisses} of ${texts.length} keyed texts (resolved ${cacheHits} from cache)`;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings-compute', level: 'warn',
+      message: missMsg,
+      data: { cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() },
+    });
+    log.api.warn({ component: 'embeddings-compute', cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() }, missMsg);
+  }
+  // t/3165 (TL p/522#111): the keyed-miss WARN above is ids-gated, so it MISSES the actual
+  // t/3165 mechanism — a large batch of NOVEL, no-ids text (frames/paras/claims) that
+  // legitimately re-computes (correct-miss → VOLUME, ties t/2977). Flag that volume case:
+  // a big batch (≥ LARGE_RECOMPUTE_WARN_ITEMS) that fully re-computes (cacheHits==0),
+  // regardless of ids. Threshold ≥64 catches the ~200/792 debate batches but stays silent
+  // on small legit ad-hoc computes (both arms — TL GV condition).
+  if (texts.length >= LARGE_RECOMPUTE_WARN_ITEMS && cacheHits === 0) {
+    const volMsg = `embeddings.compute: large no-cache recompute — ${texts.length} texts, 0 cache hits (${ids ? 'keyed but unresolved' : 'novel no-ids text — volume, not a cache miss'})`;
+    getGlobalRecorder()?.record({
+      type: 'system.error', component: 'embeddings-compute', level: 'warn',
+      message: volMsg,
+      data: { item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() },
+    });
+    log.api.warn({ component: 'embeddings-compute', item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() }, volMsg);
+  }
+}
+
+/** POST /api/embeddings/compute: the HTTP answer for a failed compute: a chunk timeout is a retryable 503, a bad-input code a 400, anything else a 500. The failure itself is recorded in the route's catch. */
+function respondEmbeddingComputeFailure(res: http.ServerResponse, err: unknown, texts: string[]): void {
+  // t/3074 Sub-change B: per-chunk timeout is transient (server under load) → retryable 503
+  // so the client backs off instead of receiving an opaque 500. Branch on the typed
+  // .timeout marker set by resolveEmbeddingsChunked (not fragile-prose — t/2952).
+  // Deterministic errors (bad input, init failure) have no .timeout → remain 500.
+  if ((err as { timeout?: boolean }).timeout === true) {
+    // t/3079: log at warn (not error — this is a transient backpressure signal, not a fault)
+    // with requestId so the client 503 is correlatable to the server-side stall.
+    log.api.warn({ request_id: getRequestId(), item_count: Array.isArray(texts) ? texts.length : 0 }, 'embeddings.compute: chunk timeout → 503');
+    res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '5' });
+    res.end(JSON.stringify({ error: 'Embedding compute timed out — retry after backoff', retryable: true, retryAfterMs: 5000 }));
+    return;
+  }
+  // t/748: the lib rejects a non-string text before the worker with this stable code (#5595); the chain-exhaustion error keeps it.
+  if ((err as { code?: unknown }).code === 'INVALID_EMBEDDING_INPUT') {
+    error(res, `Invalid embedding input: ${(err as Error).message}`, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
+    return;
+  }
+  error(res, String(err), 500, err);
+}
+
+/** POST /api/ai/generate: the state one request carries from its gates to its `finally`. */
+interface GenerateRun {
+  finished: boolean;
+  freePoolBudget: ReturnType<typeof trackFreePoolReservation>;
+  dailyHold: TokenHold | null;
+  dailyUsage: { inputTokens: number; outputTokens: number } | null;
+}
+
+function newGenerateRun(): GenerateRun {
+  return { finished: false, freePoolBudget: trackFreePoolReservation(null), dailyHold: null, dailyUsage: null };
+}
+
+/** POST /api/ai/generate: what the gates resolved for a call that may proceed to the provider. */
+interface GenerateCall {
+  prompt: string;
+  tier: ResolvedTier;
+  isFree: boolean;
+  limitKey: string;
+  effectiveModel: string | undefined;
+  backend: AIBackend;
+  explicitKey: string | string[] | undefined;
+  requestModel: string;
+  usageOverrides: Record<string, unknown>;
+  promptBytes: number;
+}
+
+interface GenerateInput { prompt: string; model: string | undefined; timeout: number | undefined; clientKey: string | undefined; search: boolean; debateId: string | undefined; maxTokens?: unknown }
+
+interface GenerateDeps {
+  applyGeminiAllowlistFallback: (backend: AIBackend, explicitKey: string | string[] | undefined, effectiveModel: string | undefined) => Promise<string | string[] | undefined>;
+  recordGenerateRequest: (backend: AIBackend, effectiveModel: string | undefined, prompt: string, tier: ResolvedTier, debateId: string | undefined) => string;
+}
+
+/** POST /api/ai/generate: stamp the client's debateId onto the request context (t/966), cut to 64 characters. */
+function stampRequestDebateId(debateId: unknown): void {
+  if (typeof debateId === 'string' && debateId) {
+    const rc = getRequestContext();
+    if (rc) rc.debateId = debateId.slice(0, 64);
+  }
+}
+
+/** POST /api/ai/generate: the access gates (backend allowlist, rate limits, anonymous debate rules). Null after writing a refusal. */
+async function admitGenerateAccess(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput): Promise<ReturnType<typeof resolveGenerationContext> | null> {
+  const { model, clientKey, search, debateId } = input;
+  // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
+  // per-prompt char cap was removed in t/812 (broke long debate prompts).
+  const generation = resolveGenerationContext(req, model);
+  const { tier, isFree, limitKey, backend } = generation;
+  // Enforce access controls: anon debates, backend allowlist, rate limits.
+  // Each guard returns true if access was denied (response already written).
+  const rateTier = await tierForRateLimit(tier, backend, clientKey);
+  announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
+  if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search)) return null;
+  // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
+  // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
+  if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), Date.now(), limiterKeyIp(req))) return null;
+  return generation;
+}
+
+/** POST /api/ai/generate: choose the key and open the free-pool reservation. `{ explicitKey }` or null after writing a refusal. */
+async function admitGenerateKey(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput, generation: ReturnType<typeof resolveGenerationContext>, run: GenerateRun, deps: GenerateDeps): Promise<{ explicitKey: string | string[] | undefined } | null> {
+  const { prompt, clientKey, debateId } = input;
+  const { tier, effectiveModel, backend } = generation;
+  // Key injection: free tier → server FREE_TIER_GEMINI_KEY, geo-gated (t/4486, 403 if no
+  // keys or restricted region); platform → server-side keys; BYOK → client key, with a
+  // free-tier Gemini fallback (t/945).
+  // t/4485#5: the debate-admission requester scope — the signed-in principal, or the
+  // t/811: the pool reservation holds this call's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
+  const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, debateId, estimateCallTokens(Buffer.byteLength(String(prompt ?? ''), 'utf8')));
+  if (!keyResult.ok) return null;
+  const explicitKey = await deps.applyGeminiAllowlistFallback(backend, keyResult.key, effectiveModel);
+  run.freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
+
+  // t/896: fail fast with a clear 422 when there's no usable key for the target
+  // backend — before the request reaches the AI adapter (opaque upstream 401/403).
+  // Free tier (server-provided) is exempt; t/945 resolved a BYOK Gemini fallback above.
+  if (await enforceKeyPresent(res, backend, tier, explicitKey)) return null;
+  return { explicitKey };
+}
+
+/** POST /api/ai/generate: reserve the call's worst case against the caller's durable daily allowance. False after writing a refusal. */
+async function reserveGenerateDailyBudget(res: http.ServerResponse, generation: ReturnType<typeof resolveGenerationContext>, promptBytes: number, run: GenerateRun): Promise<boolean> {
+  const { tier, isFree, limitKey } = generation;
+  // t/746: reserve the call's worst case against the caller's durable daily allowance BEFORE the provider call
+  // (refused: 429 daily limit, 413 per-call ceiling, 503 when the store is down for a pool-funded call).
+  const reserved = await reserveDailyTokens(limitKey, tier.limits.tokensPerDay, {
+    promptBytes, outputCapTokens: assumedOutputCapTokens(), poolFunded: isFree || tier.level === 'platform',
+  });
+  if (!reserved.ok) { refuseDailyReserve(res, reserved); return false; }
+  run.dailyHold = reserved.hold;
+  return true;
+}
+
+/** POST /api/ai/generate: all the gates, in order, and then the request record. The resolved call, or null after a refusal was written. */
+async function admitGenerateCall(req: http.IncomingMessage, res: http.ServerResponse, input: GenerateInput, run: GenerateRun, deps: GenerateDeps): Promise<GenerateCall | null> {
+  const { prompt, timeout, debateId, maxTokens } = input;
+  const generation = await admitGenerateAccess(req, res, input);
+  if (!generation) return null;
+  const keyed = await admitGenerateKey(req, res, input, generation, run, deps);
+  if (!keyed) return null;
+  const promptBytes = Buffer.byteLength(String(prompt ?? ''), 'utf8');
+  if (!await reserveGenerateDailyBudget(res, generation, promptBytes, run)) return null;
+  const { tier, isFree, limitKey, effectiveModel, backend } = generation;
+
+  // t/839: record the AI request/response on the happy path.
+  const requestModel = deps.recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
+
+  const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
+  return { prompt, tier, isFree, limitKey, effectiveModel, backend, explicitKey: keyed.explicitKey, requestModel, usageOverrides, promptBytes };
+}
+
+/** POST /api/ai/generate with search: the grounded call, the pool commit and the answer. */
+async function generateSearchResponse(res: http.ServerResponse, call: GenerateCall, run: GenerateRun, t0: number): Promise<void> {
+  const { prompt, isFree, effectiveModel, backend, explicitKey, requestModel, promptBytes } = call;
+  // generateWithSearch returns { text, searchQueries?, citations? } — no servedModel.
+  // Speaker turns never use search=true; servedModel is not required on this path (t/4125 AC).
+  const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0 });
+  await run.freePoolBudget.commit((searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage);
+  run.dailyUsage = (searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(promptBytes, (searchResult as { text?: string }).text);
+  json(res, searchResult);
+}
+
+/** POST /api/ai/generate without search: the chat-response call (with the paid fallback), the record, the pool commit and the answer. */
+async function generateChatResponse(res: http.ServerResponse, call: GenerateCall, run: GenerateRun, t0: number, hooks: { onRetry: (p: GenerateTextProgress) => void; signal: AbortSignal }): Promise<void> {
+  const { prompt, tier, isFree, limitKey, backend, explicitKey, requestModel, usageOverrides, promptBytes } = call;
+  const result = await generateWithPaidFallback(prompt, usageOverrides, explicitKey, {
+    isFree, backend, requestModel, t0,
+    onRetry: hooks.onRetry,
+    signal: hooks.signal,
+  });
+
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-generate', level: 'info',
+    duration_ms: Date.now() - t0,
+    message: `generate success ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, usage: result.tokenUsage },
+  });
+
+  // t/4485: commit() records actual usage unconditionally (t/4484's own contract) —
+  // reconciles the upfront estimate to the real token count now that it's known.
+  await run.freePoolBudget.commit(result.tokenUsage);
+  run.dailyUsage = result.tokenUsage ?? estimateUsage(promptBytes, result.text);
+
+  // t/1769: the provider chain served a different model than the one asked for (a failover link, or a registry alias resolving to its id); the response's servedModel was the only trace.
+  warnModelSubstitution(requestModel, result.servedModel, 'served-model-differs', tier.level);
+  applyTokenBudgetHeaders(res, result, limitKey, tier);
+  json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel, stopReason: result.stopReason }); // t/4125: forward registry id so the renderer can track failover
+}
+
+/** POST /api/ai/generate: the model named in a failure's log lines ('default' when the request named none). */
+function generateModelLabel(model: string | undefined): string {
+  return model ?? 'default';
+}
+
+/** POST /api/ai/generate: the info record of a call the client cancelled by disconnecting (not a failure). */
+function recordGenerateCancelled(req: http.IncomingMessage, modelLabel: string, t0: number): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.cancelled', component: 'ai-generate', level: 'info',
+    duration_ms: Date.now() - t0,
+    message: `generate cancelled (client disconnect): ${modelLabel}`,
+    data: { model: modelLabel, requestId: String(req.headers['x-request-id'] ?? ''), reason: 'client_disconnect' },
+  });
+}
+
 /** t/1631: a prompt the provider may be called with: a string with something in it. */
 function isUsablePrompt(prompt: unknown): prompt is string {
   return typeof prompt === 'string' && prompt.trim() !== '';
@@ -640,10 +961,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     // t/966: stamp the debate client's debateId onto the request context so it lands
     // in the request-completion log (and every log line for this request) — debate
     // sessions become filterable in one query instead of correlating by user+time.
-    if (typeof debateId === 'string' && debateId) {
-      const rc = getRequestContext();
-      if (rc) rc.debateId = debateId.slice(0, 64);
-    }
+    stampRequestDebateId(debateId);
     // t/2510: cancel the in-flight provider request when the client disconnects
     // mid-generate. `finished` is the clean-arm — a 'close' that fires AFTER the
     // response has been sent (normal completion) must NOT abort. abort() is
@@ -657,104 +975,25 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     // completion 'close'.
     const t0 = Date.now();
     const abort = new AbortController();
-    let finished = false;
-    // t/4485: a no-op tracker until resolveExplicitAiKey resolves a real reservationId below.
+    // t/4485: `run.freePoolBudget` is a no-op tracker until resolveExplicitAiKey resolves a real reservationId.
     // `finally` always calls releaseIfUnsettled() — covers every early-return/catch path
     // without duplicating release() calls at each one.
-    let freePoolBudget = trackFreePoolReservation(null);
-    // t/746: the durable daily token hold; settled in `finally` on every way out (zeros unless a success set `dailyUsage`).
-    let dailyHold: TokenHold | null = null;
-    let dailyUsage: { inputTokens: number; outputTokens: number } | null = null;
-    res.on('close', () => { if (shouldAbortOnClientClose(finished, res.writableEnded)) abort.abort(); });
+    // t/746: the durable daily token hold; settled in `finally` on every way out (zeros unless a success set `run.dailyUsage`).
+    const run = newGenerateRun();
+    res.on('close', () => { if (shouldAbortOnClientClose(run.finished, res.writableEnded)) abort.abort(); });
     try {
-      // Free-tier cost is bounded by tokensPerDay + per-IP rate limits; the redundant
-      // per-prompt char cap was removed in t/812 (broke long debate prompts).
-      const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
-      // Enforce access controls: anon debates, backend allowlist, rate limits.
-      // Each guard returns true if access was denied (response already written).
-      const rateTier = await tierForRateLimit(tier, backend, clientKey);
-      announceRpmLimit(res, rateTier); // t/972: the client paces from its first call
-      if (enforceGenerateAccess(res, rateTier, backend, debateId, isFree, limitKey, search === true)) return;
-      // t/723: a hosted anonymous debate call must belong to the caller's own saved Quick Take (401 on the shared
-      // '_local' arm, else 403 anon_limit), after the flag and rate limits and before any key, reserve or provider call.
-      if (anonDebateLimitsApply() && await refuseAnonDebateCall(res, typeof debateId === 'string' ? debateId : undefined, (id) => fileIO.loadDebateSession(id), Date.now(), limiterKeyIp(req))) return; // t/1496: the address key bounds debates per client address
-
-      // Key injection: free tier → server FREE_TIER_GEMINI_KEY, geo-gated (t/4486, 403 if no
-      // keys or restricted region); platform → server-side keys; BYOK → client key, with a
-      // free-tier Gemini fallback (t/945).
-      // t/4485#5: the debate-admission requester scope — the signed-in principal, or the
-      // t/811: the pool reservation holds this call's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
-      const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, debateId, estimateCallTokens(Buffer.byteLength(String(prompt ?? ''), 'utf8')));
-      if (!keyResult.ok) return;
-      let explicitKey = await applyGeminiAllowlistFallback(backend, keyResult.key, effectiveModel);
-      freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
-
-      // t/896: fail fast with a clear 422 when there's no usable key for the target
-      // backend — before the request reaches the AI adapter (opaque upstream 401/403).
-      // Free tier (server-provided) is exempt; t/945 resolved a BYOK Gemini fallback above.
-      if (await enforceKeyPresent(res, backend, tier, explicitKey)) return;
-
-      // t/746: reserve the call's worst case against the caller's durable daily allowance BEFORE the provider call
-      // (refused: 429 daily limit, 413 per-call ceiling, 503 when the store is down for a pool-funded call).
-      const promptBytes = Buffer.byteLength(String(prompt ?? ''), 'utf8');
-      const reserved = await reserveDailyTokens(limitKey, tier.limits.tokensPerDay, {
-        promptBytes, outputCapTokens: assumedOutputCapTokens(), poolFunded: isFree || tier.level === 'platform',
-      });
-      if (!reserved.ok) { refuseDailyReserve(res, reserved); return; }
-      dailyHold = reserved.hold;
-
-      // t/839: record the AI request/response on the happy path.
-      const requestModel = recordGenerateRequest(backend, effectiveModel, prompt, tier, debateId);
-
-      const usageOverrides = generateUsageOverrides(effectiveModel, timeout, maxTokens);
-
-      if (search) {
-        // generateWithSearch returns { text, searchQueries?, citations? } — no servedModel.
-        // Speaker turns never use search=true; servedModel is not required on this path (t/4125 AC).
-        const searchResult = await generateWithSearch(prompt, effectiveModel, explicitKey, { isFree, backend, requestModel, t0 });
-        await freePoolBudget.commit((searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage);
-        dailyUsage = (searchResult as { tokenUsage?: { inputTokens: number; outputTokens: number } }).tokenUsage ?? estimateUsage(promptBytes, (searchResult as { text?: string }).text);
-        json(res, searchResult);
-      } else {
-        const result = await generateWithPaidFallback(prompt, usageOverrides, explicitKey, {
-          isFree, backend, requestModel, t0,
-          onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p),
-          signal: abort.signal, // t/2510: client disconnect → abort the provider fetch
-        });
-
-        getGlobalRecorder()?.record({
-          type: 'ai.response', component: 'ai-generate', level: 'info',
-          duration_ms: Date.now() - t0,
-          message: `generate success ${backend}/${requestModel}`,
-          data: { model: requestModel, backend, responseLength: result.text?.length ?? 0, usage: result.tokenUsage },
-        });
-
-        // t/4485: commit() records actual usage unconditionally (t/4484's own contract) —
-        // reconciles the upfront estimate to the real token count now that it's known.
-        await freePoolBudget.commit(result.tokenUsage);
-        dailyUsage = result.tokenUsage ?? estimateUsage(promptBytes, result.text);
-
-        // t/1769: the provider chain served a different model than the one asked for (a failover link, or a registry alias resolving to its id); the response's servedModel was the only trace.
-        warnModelSubstitution(requestModel, result.servedModel, 'served-model-differs', tier.level);
-        applyTokenBudgetHeaders(res, result, limitKey, tier);
-        json(res, { text: result.text, tokenUsage: result.tokenUsage, servedModel: result.servedModel, stopReason: result.stopReason }); // t/4125: forward registry id so the renderer can track failover
-      }
+      const call = await admitGenerateCall(req, res, { prompt, model, timeout, clientKey, search: search === true, debateId, maxTokens }, run, { applyGeminiAllowlistFallback, recordGenerateRequest });
+      if (!call) return;
+      if (search) await generateSearchResponse(res, call, run, t0);
+      else await generateChatResponse(res, call, run, t0, { onRetry: (p) => ctx.emitToUser(userId, 'generate-text-progress', p), signal: abort.signal /* t/2510: client disconnect → abort the provider fetch */ });
     } catch (err) {
-      const modelLabel = model ?? 'default';
+      const modelLabel = generateModelLabel(model);
       // t/2510: client disconnected mid-generate → the provider fetch was aborted.
       // Not a failure: log ai.cancelled at info (correlate via x-request-id), skip the
       // failure mappings + 500, and write nothing (the socket is already gone). The
       // retry attempt count lives in the ai-client ladder's ai.retry events (same
       // requestId), so it is not re-surfaced here.
-      if (isAbortError(err)) {
-        getGlobalRecorder()?.record({
-          type: 'ai.cancelled', component: 'ai-generate', level: 'info',
-          duration_ms: Date.now() - t0,
-          message: `generate cancelled (client disconnect): ${modelLabel}`,
-          data: { model: modelLabel, requestId: String(req.headers['x-request-id'] ?? ''), reason: 'client_disconnect' },
-        });
-        return;
-      }
+      if (isAbortError(err)) { recordGenerateCancelled(req, modelLabel, t0); return; }
       if (respondIfContextTooLong(res, err, modelLabel)) return; // t/997 → context_too_long 400
       if (respondIfUpstream429(res, err, modelLabel)) return;    // t/920 → retryable 429
       // t/1362: also log at error level via Pino so the 500 is visible in
@@ -765,16 +1004,16 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
         type: 'system.error', component: 'ai-generate', level: 'error',
         message: `AI generate failed: ${String(err)}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        data: { model: modelLabel, promptLength: prompt?.length },
+        data: { model: modelLabel, promptLength: prompt.length },
       });
       error(res, String(err), 500, err);
     } finally {
-      finished = true; // clean-arm: any later 'close' (normal completion) won't abort
+      run.finished = true; // clean-arm: any later 'close' (normal completion) won't abort
       // t/4485: a no-op if commit() already settled it (or there was never a reservation) —
       // otherwise returns the unused budget (early return, abort, or any error path above).
-      await freePoolBudget.releaseIfUnsettled();
+      await run.freePoolBudget.releaseIfUnsettled();
       // t/746: settle the daily hold with the real usage on success, zeros on a failure or abort (releases the hold).
-      await settleDailyTokens(dailyHold, dailyUsage);
+      await settleDailyTokens(run.dailyHold, run.dailyUsage);
     }
   });
 
@@ -787,19 +1026,14 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       json(res, await ai.generateTextWithSearchByUsage('server.search', { prompt }, effectiveModel ? { model: effectiveModel } : undefined));
     } catch (err) {
       // ADR-003: record literally in the catch; the (non-recording) err→HTTP mapping is extracted.
-      const expected = ai.isContextTooLongError(err) || ai.is429Error(err);
+      const expected = isExpectedAiSearchError(err);
       getGlobalRecorder()?.record({
         type: 'ai.error', component: 'ai-search', level: expected ? 'warn' : 'error',
         message: `AI search failed: ${String(err)}`,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-        data: { model: model ?? 'default', promptLength: prompt?.length, source: ai.isContextTooLongError(err) ? 'context_overflow' : ai.is429Error(err) ? 'upstream' : 'error', ...(ai.is429Error(err) ? { rate_limit_source: 'api_key_exhausted', retryAfterMs: ai.retryAfterMs(err) } : {}) },
+        data: aiSearchErrorData(err, model, prompt),
       });
-      if (ai.isContextTooLongError(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default' }, 'AI search input exceeds model context window');
-      else if (ai.is429Error(err)) log.server.warn({ component: 'ai-search', model: model ?? 'default', retryAfterMs: ai.retryAfterMs(err) }, 'AI search upstream rate-limited — returning 429');
-      // e/134 #5: an UNEXPECTED failure is a genuine 500 — always log at error level to Pino/stdout so
-      // it's visible in `az containerapp logs show` (the FR record above is ring-buffer only). Mirrors
-      // the /api/ai/generate catch. The two expected sub-cases above already log their own WARN.
-      else log.server.error({ component: 'ai-search', model: model ?? 'default', err }, 'AI search failed');
+      logAiSearchFailure(err, model);
       respondAiSearchError(res, err);
     }
   });
@@ -923,19 +1157,7 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
     const endpointTimeoutMs = numChunks * EMBEDDINGS_REQUEST_TIMEOUT_MS + 5_000;
     return withEndpointTimeout(res, endpointTimeoutMs, 'embeddings-compute', async () => {
     const { texts, ids } = body as { texts: string[]; ids?: string[] };
-    // t/3074 Gap 1: reject oversized batches before they enter the compute path.
-    // Client (t/3072) chunks to ≤MAX_EMBED_BATCH; this is the server-side backstop.
-    if (!Array.isArray(texts) || texts.length > MAX_EMBED_BATCH) {
-      const count = Array.isArray(texts) ? texts.length : 'non-array';
-      error(res, `Batch too large (${count}) — max ${MAX_EMBED_BATCH} texts per request`, 413);
-      return;
-    }
-    // t/748: a non-string element is the caller's mistake (400 naming the first bad index), not a worker failure (500).
-    const badInput = firstBadEmbeddingInput(texts, ids);
-    if (badInput) {
-      error(res, badInput, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
-      return;
-    }
+    if (refuseBadEmbeddingBatch(res, texts, ids, { MAX_EMBED_BATCH })) return;
     try {
       const gate = freeTierEmbeddingGate(req, res);
       if (gate.blocked) return;
@@ -945,24 +1167,10 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
       // t/3079: requestId added so Get-DebateRateLimitSummary-style cmdlets can
       // correlate a client 504/500 to the server-side cause.
       log.api.info(
-        { ...embeddingLoadSnapshot(), item_count: Array.isArray(texts) ? texts.length : 0, request_id: getRequestId() },
+        { ...embeddingLoadSnapshot(), item_count: embeddingItemCount(texts), request_id: getRequestId() },
         'embeddings.compute: entry',
       );
-      // t/2905: load-shed to prevent the GC event-loop freeze that SIGKILL'd the
-      // container. Sheds when in-flight computes hit the concurrency cap OR the
-      // event-loop delay is already high. Warn-first by default (logs + proceeds);
-      // EMBEDDINGS_LOAD_SHED_MODE=block returns a typed 503 so the client circuit
-      // breaker retries instead of tripping on an opaque crash.
-      const shedDecision = evaluateEmbeddingLoadShed();
-      if (shedDecision.shed) {
-        if (shedDecision.mode === 'block') {
-          log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: load-shed 503');
-          res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(Math.ceil(shedDecision.retryAfterMs / 1000)) });
-          res.end(JSON.stringify({ error: 'Embedding service is at capacity; retry shortly.', retryable: true, reason: shedDecision.reason, retryAfterMs: shedDecision.retryAfterMs }));
-          return;
-        }
-        log.api.warn({ ...embeddingLoadSnapshot(), reason: shedDecision.reason }, 'embeddings.compute: WOULD load-shed (warn-first; not blocking)');
-      }
+      if (shedEmbeddingCompute(res)) return;
       const modelWarm = isEmbeddingModelWarm();
       const t0 = Date.now();
       const inFlightAtEntry = embeddingLoadSnapshot().in_flight_embedding_computes;
@@ -979,64 +1187,19 @@ export function registerAiRoutes(r: Router, ctx: ServerCtx): void {
           message: 'embedding.compute',
           data: { duration_ms: Date.now() - t0, item_count: texts.length, model_cold_start: !modelWarm, in_flight_at_entry: inFlightAtEntry, cache_hits: cacheHits, cache_misses: cacheMisses },
         });
-        // t/3166 item 2 / t/3165: a boot-only "loaded N nodes" signal (t/3081) can't see a
-        // MID-LIFE cache miss — the exact shape of t/3165 (present-but-non-resolving cache
-        // re-embedding keyed corpus texts). Emit a WARN when KEYED texts (ids provided) fail to
-        // resolve, so a re-embed is directly greppable instead of inferred from latency. Gated on
-        // `ids` because ad-hoc query embeds pass none (cacheHits=0 by construction) and would spam.
-        if (ids && cacheMisses > 0) {
-          const missMsg = `embeddings.compute: cache miss — re-computing ${cacheMisses} of ${texts.length} keyed texts (resolved ${cacheHits} from cache)`;
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'embeddings-compute', level: 'warn',
-            message: missMsg,
-            data: { cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() },
-          });
-          log.api.warn({ component: 'embeddings-compute', cache_hits: cacheHits, cache_misses: cacheMisses, item_count: texts.length, request_id: getRequestId() }, missMsg);
-        }
-        // t/3165 (TL p/522#111): the keyed-miss WARN above is ids-gated, so it MISSES the actual
-        // t/3165 mechanism — a large batch of NOVEL, no-ids text (frames/paras/claims) that
-        // legitimately re-computes (correct-miss → VOLUME, ties t/2977). Flag that volume case:
-        // a big batch (≥ LARGE_RECOMPUTE_WARN_ITEMS) that fully re-computes (cacheHits==0),
-        // regardless of ids. Threshold ≥64 catches the ~200/792 debate batches but stays silent
-        // on small legit ad-hoc computes (both arms — TL GV condition).
-        if (texts.length >= LARGE_RECOMPUTE_WARN_ITEMS && cacheHits === 0) {
-          const volMsg = `embeddings.compute: large no-cache recompute — ${texts.length} texts, 0 cache hits (${ids ? 'keyed but unresolved' : 'novel no-ids text — volume, not a cache miss'})`;
-          getGlobalRecorder()?.record({
-            type: 'system.error', component: 'embeddings-compute', level: 'warn',
-            message: volMsg,
-            data: { item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() },
-          });
-          log.api.warn({ component: 'embeddings-compute', item_count: texts.length, cache_hits: 0, has_ids: !!ids, request_id: getRequestId() }, volMsg);
-        }
+        warnEmbeddingRecompute(texts, ids, cacheHits, cacheMisses, LARGE_RECOMPUTE_WARN_ITEMS);
         // t/3165: expose cacheHits/cacheMisses + corpusNodeCount so the t/3091 resolution gate
         // (DevOps 2) can (1) assert a canary keyed lookup actually HITS the cache — presence≠resolution —
         // and (2) disambiguate a DEAD cache from a bad canary id: cacheHits==0 && corpusNodeCount==0 →
         // cache dead (rollback); cacheHits==0 && corpusNodeCount>0 → id not in corpus (config error, no rollback).
-        const corpusNodeCount = ai.getEmbeddingsCacheStatus?.()?.nodeCount ?? 0;
+        const corpusNodeCount = embeddingCorpusNodeCount();
         json(res, { vectors, cacheHits, cacheMisses, corpusNodeCount });
       } finally {
         endEmbeddingCompute();
       }
     } catch (err) {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to compute embeddings', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      // t/3074 Sub-change B: per-chunk timeout is transient (server under load) → retryable 503
-      // so the client backs off instead of receiving an opaque 500. Branch on the typed
-      // .timeout marker set by resolveEmbeddingsChunked (not fragile-prose — t/2952).
-      // Deterministic errors (bad input, init failure) have no .timeout → remain 500.
-      if ((err as { timeout?: boolean }).timeout === true) {
-        // t/3079: log at warn (not error — this is a transient backpressure signal, not a fault)
-        // with requestId so the client 503 is correlatable to the server-side stall.
-        log.api.warn({ request_id: getRequestId(), item_count: Array.isArray(texts) ? texts.length : 0 }, 'embeddings.compute: chunk timeout → 503');
-        res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '5' });
-        res.end(JSON.stringify({ error: 'Embedding compute timed out — retry after backoff', retryable: true, retryAfterMs: 5000 }));
-        return;
-      }
-      // t/748: the lib rejects a non-string text before the worker with this stable code (#5595); the chain-exhaustion error keeps it.
-      if ((err as { code?: unknown }).code === 'INVALID_EMBEDDING_INPUT') {
-        error(res, `Invalid embedding input: ${(err as Error).message}`, 400, undefined, { code: 'INVALID_EMBEDDING_INPUT' });
-        return;
-      }
-      error(res, String(err), 500, err);
+      respondEmbeddingComputeFailure(res, err, texts);
     }
     });
   });

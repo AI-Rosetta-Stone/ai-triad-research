@@ -61,7 +61,7 @@ function Test-DepNodeNpm {
     }
     else { Write-DepFail -Ctx $Ctx -Message 'npm not found' }
 
-    $ElectronApps = @('taxonomy-editor', 'poviewer', 'summary-viewer', 'edge-viewer')
+    $ElectronApps = @('taxonomy-editor', 'summary-viewer', 'edge-viewer')
     foreach ($App in $ElectronApps) {
         Test-DepElectronApp -Ctx $Ctx -RepoRoot $RepoRoot -App $App -IsTestMode $IsTestMode -IsInstallMode $IsInstallMode -Fix $Fix -HasNode $HasNode
     }

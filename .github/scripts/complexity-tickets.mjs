@@ -33,9 +33,7 @@ const TITLE_PREFIX = 'Complexity: refactor '
 // relative to; prefixing it gives the repo-relative path used in issue titles.
 export const BASELINES = [
   { baseline: 'lib/eslint-rules/complexity-baseline.json', root: 'taxonomy-editor', lang: 'TypeScript' },
-  { baseline: 'poviewer/complexity-baseline.json', root: 'poviewer', lang: 'TypeScript' },
   { baseline: 'summary-viewer/complexity-baseline.json', root: 'summary-viewer', lang: 'TypeScript' },
-  { baseline: 'workflow-app/complexity-baseline.json', root: 'workflow-app', lang: 'TypeScript' },
   { baseline: 'scripts/complexity-baseline.json', root: 'scripts', lang: 'PowerShell' },
   { baseline: 'operations/complexity-baseline.json', root: 'operations', lang: 'PowerShell' },
 ]

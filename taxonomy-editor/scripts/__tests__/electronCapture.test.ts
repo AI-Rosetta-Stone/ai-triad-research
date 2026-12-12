@@ -222,7 +222,7 @@ describe('--app-dir (t/1541)', () => {
     expect(CAPTURE_APPS['summary-viewer'].port).toBe(5175);
   });
   it('refuses any other folder, so the harness never runs code outside the named apps of this checkout', () => {
-    expect(resolveAppDir('poviewer', root, te).problem).toMatch(/not one of taxonomy-editor, summary-viewer/);
+    expect(resolveAppDir('retired-viewer', root, te).problem).toMatch(/not one of taxonomy-editor, summary-viewer/);
     expect(resolveAppDir(join(scratch, 'elsewhere', 'summary-viewer'), root, te).problem).toMatch(/not one of/);
     expect(resolveAppDir('..', root, te).problem).toMatch(/not one of/);
   });

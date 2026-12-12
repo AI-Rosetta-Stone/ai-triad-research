@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// Real embedded PDF viewer for pane 3 — a trimmed port of poviewer's PdfViewer.
+// Real embedded PDF viewer for pane 3.
 // Renders a source's raw PDF (canvas + selectable pdf.js text layer) with lazy,
 // IntersectionObserver-driven page rendering and zoom.
 //

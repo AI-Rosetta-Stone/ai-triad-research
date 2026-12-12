@@ -377,9 +377,7 @@ jobs:
               - '.github/workflows/**'
             electron:
               - 'taxonomy-editor/**'
-              - 'poviewer/**'
               - 'summary-viewer/**'
-              - 'workflow-app/**'
               - 'lib/**'
               - 'ai-models.json'
               - '.github/workflows/ci.yml'
@@ -1132,7 +1130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [taxonomy-editor, poviewer, summary-viewer, workflow-app]
+        app: [taxonomy-editor, summary-viewer]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
@@ -1176,8 +1174,8 @@ jobs:
 
       - name: Required scripts present (t/3897, FLIPPED — blocking)
         # `--if-present` on Lint/Test below used to read a MISSING script as a green job:
-        # workflow-app had neither until t/3847/t/3894, so every PR touching it passed checks
-        # that never ran. This step names that gap per app and now BLOCKS (8-day warn cycle,
+        # an app with neither (one did until t/3847/t/3894) passed every PR's checks
+        # without running any. This step names that gap per app and now BLOCKS (8-day warn cycle,
         # 2026-10-04 to 2026-10-12, zero failure annotations -- t/3897#5). `--if-present` is
         # dropped from Lint/Test below in the SAME PR, and the matrix-membership job below
         # closes "a new app not in the matrix gets no check" (t/3897#1/#2).
@@ -1249,7 +1247,7 @@ jobs:
 
       - name: TypeScript check (renderer, t/3897, FLIPPED — blocking)
         # The step above checks the MAIN process only (tsconfig.main.json); renderers of the
-        # sibling apps were type-checked by nothing (workflow-app's renderer was TS5101-red
+        # sibling apps were type-checked by nothing (a sibling renderer, since retired under t/1998, was TS5101-red
         # unnoticed, fixed in afa114ca before this flip). taxonomy-editor is excluded: its
         # renderer is covered by the `renderer-tsc` job (check-renderer-tsc.sh). 8-day warn
         # cycle, 2026-10-04 to 2026-10-12, zero failure annotations (t/3897#5) -- now blocking.
@@ -2073,11 +2071,7 @@ jobs:
         include:
           - app: taxonomy-editor
             baseline: ""
-          - app: poviewer
-            baseline: ""
           - app: summary-viewer
-            baseline: ""
-          - app: workflow-app
             baseline: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6

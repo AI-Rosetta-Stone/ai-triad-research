@@ -5,20 +5,18 @@
     "scan": [
       "lib",
       "taxonomy-editor",
-      "summary-viewer",
-      "poviewer",
-      "workflow-app"
+      "summary-viewer"
     ],
     "excluded": [
       "lib/debate/promptParity",
       "lib/topic/builtinAi.ts"
     ],
-    "total": 2254,
-    "files": 317,
+    "total": 2082,
+    "files": 298,
     "byKind": {
-      "name": 1731,
-      "file": 36,
-      "prefix": 487
+      "name": 1590,
+      "file": 33,
+      "prefix": 459
     },
     "byArea": {
       "lib": {
@@ -27,13 +25,6 @@
         "name": 419,
         "file": 18,
         "prefix": 115
-      },
-      "poviewer": {
-        "sites": 163,
-        "files": 17,
-        "name": 132,
-        "file": 3,
-        "prefix": 28
       },
       "summary-viewer": {
         "sites": 120,
@@ -48,13 +39,6 @@
         "name": 1077,
         "file": 9,
         "prefix": 324
-      },
-      "workflow-app": {
-        "sites": 9,
-        "files": 2,
-        "name": 9,
-        "file": 0,
-        "prefix": 0
       }
     }
   },
@@ -150,23 +134,6 @@
   "lib/schema/povTags.ts": 9,
   "lib/sourceIndex/evidenceUnion.ts": 9,
   "lib/topic/schema.ts": 1,
-  "poviewer/src/main/aiEngine.ts": 1,
-  "poviewer/src/main/fileIO.ts": 6,
-  "poviewer/src/main/promptTemplates.ts": 1,
-  "poviewer/src/renderer/components/FilterBar.tsx": 6,
-  "poviewer/src/renderer/components/GapsView.tsx": 3,
-  "poviewer/src/renderer/components/HighlightedText.tsx": 3,
-  "poviewer/src/renderer/components/MappingBlock.tsx": 6,
-  "poviewer/src/renderer/components/PdfViewer.tsx": 9,
-  "poviewer/src/renderer/components/PointBadge.tsx": 3,
-  "poviewer/src/renderer/components/ProposeNodeDialog.tsx": 4,
-  "poviewer/src/renderer/components/SummaryStats.tsx": 3,
-  "poviewer/src/renderer/components/TaxonomyManager.tsx": 3,
-  "poviewer/src/renderer/data/hardcodedData.ts": 79,
-  "poviewer/src/renderer/store/useAnalysisStore.ts": 3,
-  "poviewer/src/renderer/store/useAppStore.ts": 18,
-  "poviewer/src/renderer/types/types.ts": 12,
-  "poviewer/src/renderer/utils/pipelineAdapter.ts": 3,
   "summary-viewer/src/main/fileIO.ts": 29,
   "summary-viewer/src/main/ipcHandlers.ts": 3,
   "summary-viewer/src/main/preload.ts": 3,
@@ -372,7 +339,5 @@
   "taxonomy-editor/src/server/routes/taxonomy.ts": 7,
   "taxonomy-editor/src/server/server.ts": 3,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3,
-  "workflow-app/src/main/pipeline.ts": 3,
-  "workflow-app/src/renderer/components/ImportConfig.tsx": 6
+  "taxonomy-editor/src/server/storage/fileIO.ts": 3
 }
