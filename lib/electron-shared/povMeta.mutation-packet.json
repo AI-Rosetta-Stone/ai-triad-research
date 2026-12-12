@@ -1,0 +1,15 @@
+{
+  "id": "g1968-povMeta",
+  "file": "lib/electron-shared/povMeta.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 1,
+  "endLine": 62,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1968",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/electron-shared/povMeta"
+}
