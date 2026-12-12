@@ -38,9 +38,9 @@ fi
 `;
 
 /** Build a sandbox and run the real script in it. counts/baselines: {ts, ps, py} (number, or 'fail' for the count). */
-function runReport({ now, base, tsBadOutput = false, wrapperJson }) {
+function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'camp-report-test-'));
-  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify({ __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
+  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify(tsBaselineJson ?? { __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
   write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
   write(path.join(dir, 'research/comp-linguist/docs/camp-literal-baseline.json'), JSON.stringify({ total_code: base.py }));
   write(
@@ -174,4 +174,28 @@ test('wrapper row: a `|` in the counter\'s ERROR text does not add a cell either
   assert.match(wrapper, /could not run: .*a\/b/);
   assert.ok(!wrapper.includes('a|b'), wrapper);
   assert.equal(pipes(wrapper), pipes(row(r.summary, 'TypeScript')), 'the same number of table separators as an ordinary row');
+});
+
+// ── t/2091 (Quality p/262#218, survivor on #6835): the TypeScript baseline is the SUM of the file entries ─────────────────
+// The default fixture has __meta__.total equal to its one file entry, so reading __meta__.total (or 0) passed every test. These fixtures make the three readings differ.
+test('t/2091 the TypeScript baseline is the sum of the file entries, not __meta__.total (a decoy 999) and not 0', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, tsBaselineJson: { __meta__: { total: 999 }, 'lib/a.ts': 60, 'lib/b.ts': 30, 'lib/c.ts': 10 } });
+  assert.equal(r.status, 0);
+  assert.equal(notice(r.out, 'TypeScript'), '::notice::t/1956 camp literals TypeScript: 100 (baseline 100, change +0, unchanged)');
+  assert.equal(row(r.summary, 'TypeScript'), '| TypeScript | 100 | 100 | +0 | unchanged |');
+});
+
+test('t/2091 a baseline with no __meta__.total at all (after t/2087) still gives the sum of its file entries', { skip }, () => {
+  const r = runReport({ now: { ts: 95, ps: 50, py: 10 }, base: BASE, tsBaselineJson: { __meta__: { rule: 'camp-literal' }, 'lib/a.ts': 70, 'lib/b.ts': 30 } });
+  assert.equal(r.status, 0);
+  assert.equal(notice(r.out, 'TypeScript'), '::notice::t/1956 camp literals TypeScript: 95 (baseline 100, change -5, down (good))');
+});
+
+test('t/2091 a TypeScript baseline with no file entries is "could not run", never a baseline of 0 (a count of 5 is not reported as UP +5)', { skip }, () => {
+  const r = runReport({ now: { ts: 5, ps: 50, py: 10 }, base: BASE, tsBaselineJson: { __meta__: { total: 0 } } });
+  assert.equal(r.status, 0);
+  assert.match(r.out, /::warning::t\/1956 camp-literal count TypeScript could not run/);
+  assert.match(row(r.summary, 'TypeScript'), /could not run:/);
+  assert.equal(notice(r.out, 'TypeScript'), undefined);
+  assert.match(notice(r.out, 'PowerShell'), /unchanged/, 'the other counts still report');
 });
