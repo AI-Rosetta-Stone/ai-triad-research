@@ -77,6 +77,24 @@ describe('TopicProvider / useTopic (t/1970 S0)', () => {
     expect(err.message).toContain('renderWithTopic');
   });
 
+  it('the missing-provider error carries its exact goal, problem, location and both next steps (t/1970 S0 gate pin)', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let caught: unknown;
+    try {
+      renderHook(() => useTopic());
+    } catch (e) {
+      caught = e;
+    }
+    const err = caught as ActionableError;
+    expect(err.goal).toBe('Read the topic context (camps, prefixes, taxonomy files) in a renderer component');
+    expect(err.problem).toBe('useTopic() was called outside a TopicProvider, so there is no topic to read');
+    expect(err.location).toBe('src/renderer/topic/TopicProvider.tsx useTopic');
+    expect(err.nextSteps).toEqual([
+      'Wrap the app root in <TopicProvider topic={BUILTIN_AI_CONTEXT}> (index.tsx does this for the app).',
+      'In a component test, render through renderWithTopic from src/renderer/topic/testing.tsx.',
+    ]);
+  });
+
   it('renderWithTopic fills the provider with the built-in context by default and with a given one', () => {
     renderWithTopic(<CampKeys testId="d" />);
     expect(screen.getByTestId('d').textContent).toContain(BUILTIN_AI_CONTEXT.id);
