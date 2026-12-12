@@ -58,6 +58,9 @@ describe('readTaxonomyFile / writeTaxonomyFile: one file per camp key (t/1971 ch
       ]);
     }
     expect(() => writeTaxonomyFile('nope', {})).toThrow(/Unknown POV: "nope"/);
+    try { writeTaxonomyFile('nope', {}); expect.unreachable(); } catch (e) {
+      expect((e as { location?: string }).location).toBe('main/fileIO.ts → writeTaxonomyFile');
+    }
   });
 });
 
@@ -85,8 +88,9 @@ describe('the situations file and its cross-cutting fallback (t/1971 characteris
 });
 
 // ── the context-swap proof (t/1971): the read is real, not the old literal ──
-import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { readTaxonomyFileFor, resolveSituationsFilePathFor, writeTaxonomyFileFor } from '../fileIO.js';
+import { taxonomyFileMapOf } from '../taxonomyFileMap.js';
 
 const swapped = createTopicContext({
   ...BUILTIN_AI_MANIFEST,
@@ -117,6 +121,18 @@ describe('the file map follows the topic context passed in (t/1971 context swap)
   it("lists the context's camp keys, in its order, in the unknown-key message", () => {
     try { readTaxonomyFileFor(swapped, 'nope'); expect.unreachable(); } catch (e) {
       expect((e as { nextSteps: string[] }).nextSteps[0]).toBe('Use one of the known POV keys: skeptic, accelerationist, safetyist, situations');
+    }
+  });
+
+  it("the map itself carries the context's file names, situations included, in the declared order", () => {
+    expect(taxonomyFileMapOf(swapped)).toEqual({ skeptic: 'skeptic-v2.json', accelerationist: 'accel.json', safetyist: 'safetyist.json', situations: 'scenes.json' });
+    expect(Object.keys(taxonomyFileMapOf(swapped))).toEqual(['skeptic', 'accelerationist', 'safetyist', 'situations']);
+    expect(taxonomyFileMapOf(BUILTIN_AI_CONTEXT)).toEqual({ accelerationist: 'accelerationist.json', safetyist: 'safetyist.json', skeptic: 'skeptic.json', situations: 'situations.json' });
+  });
+
+  it("the unknown-key refusal of the swapped context says where it came from (read and write)", () => {
+    for (const fn of [() => readTaxonomyFileFor(swapped, 'nope'), () => writeTaxonomyFileFor(swapped, 'nope', {})]) {
+      try { fn(); expect.unreachable(); } catch (e) { expect((e as { problem: string }).problem).toBe('Unknown POV: "nope"'); }
     }
   });
 });
