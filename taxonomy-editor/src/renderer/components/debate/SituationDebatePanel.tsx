@@ -7,6 +7,7 @@ import './SituationDebatePanel.css';
 import type { SituationNode } from '../../types/taxonomy';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore, MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
+import { flatModelOptions, ModelPickerFlat } from '../shared/ModelPickerFlat';
 import { POVER_INFO, DEBATE_AUDIENCES } from '../../types/debate';
 import type { SpeakerId, DebateAudience } from '../../types/debate';
 import { AI_POVERS } from '@lib/debate/types';
@@ -57,10 +58,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
   const { geminiModel, setActiveTab } = useTaxonomyStore();
   const anonDebatesOff = useAnonDebatesOff(); // t/968: same rule as the New debate dialog (t/961)
 
-  const availableModels = useMemo(() =>
-    Object.entries(MODELS_BY_BACKEND).flatMap(([backend, models]) =>
-      models.map(m => ({ ...m, label: `${m.label} (${backend})` }))
-    ), []);
+  const availableModels = useMemo(() => flatModelOptions(MODELS_BY_BACKEND), []);
 
   // Configuration state
   const [selected, setSelected] = useState<Set<SpeakerId>>(new Set(AI_POVERS));
@@ -230,9 +228,7 @@ export function SituationDebatePanel({ node }: SituationDebatePanelProps) {
             Custom model
           </label>
           {useCustomModel ? (
-            <select className="sit-debate-model-select" value={customModel} onChange={(e) => setCustomModel(e.target.value as typeof customModel)}>
-              {availableModels.map(m => <option key={m.value} value={m.value}>{m.label}</option>)}
-            </select>
+            <ModelPickerFlat className="sit-debate-model-select" options={availableModels} value={customModel} onChange={(v) => setCustomModel(v as typeof customModel)} />
           ) : (
             <span className="sit-debate-model-current">{geminiModel}</span>
           )}
