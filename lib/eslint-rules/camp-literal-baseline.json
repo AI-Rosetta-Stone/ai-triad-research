@@ -11,10 +11,10 @@
       "lib/debate/promptParity",
       "lib/topic/builtinAi.ts"
     ],
-    "total": 2082,
+    "total": 2079,
     "files": 298,
     "byKind": {
-      "name": 1590,
+      "name": 1587,
       "file": 33,
       "prefix": 459
     },
@@ -34,9 +34,9 @@
         "prefix": 20
       },
       "taxonomy-editor": {
-        "sites": 1410,
+        "sites": 1407,
         "files": 195,
-        "name": 1077,
+        "name": 1074,
         "file": 9,
         "prefix": 324
       }
@@ -281,7 +281,7 @@
   "taxonomy-editor/src/renderer/data/promptCatalog.ts": 3,
   "taxonomy-editor/src/renderer/data/rhetoricalStrategyInfo.ts": 13,
   "taxonomy-editor/src/renderer/hooks/useChatStore.ts": 21,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 39,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 36,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": 3,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 15,
