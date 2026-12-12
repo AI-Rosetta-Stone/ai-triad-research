@@ -149,6 +149,70 @@ jobs:
               gh issue close "$n" --comment "base-pin-drift completed with verdict ${VERDICT}. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
             done
 
+  # t/2122: the node image is pinned in BOTH taxonomy-editor/Dockerfile (builder, onnx-model, prod-deps) and deploy/azure/Dockerfile.base, and Dependabot bumps them in
+  # two PRs; the runtime-pin check above cannot see a one-sided bump. Its own job on purpose: cves and repin need `check`, so a parity failure inside it would skip the drift
+  # routing. Verdict FAIL (the files differ) or GATE-UNREADABLE (a file has no node pin) fails the job and keeps ONE "Node image pin parity" issue, closed again by the next PASS.
+  node-parity:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '22'
+
+      - name: Node image pin parity (both Dockerfiles)
+        id: parity
+        run: |
+          node --test operations/devops/docker/node-pin-parity.test.mjs
+          node operations/devops/docker/node-pin-parity.mjs check taxonomy-editor/Dockerfile deploy/azure/Dockerfile.base
+
+      - name: Open or update the parity issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERDICT: ${{ steps.parity.outputs.verdict }}
+          REASON: ${{ steps.parity.outputs.reason }}
+        run: |
+          set -euo pipefail
+          why="${REASON:-no verdict reason (the parity step or its unit tests failed; see the run log)}"
+          run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          {
+            echo "node-pin-parity ${VERDICT:-has no verdict}: $why"
+            echo
+            echo "taxonomy-editor/Dockerfile and deploy/azure/Dockerfile.base must pin the same node tag and digest (t/2122). Land the pair of Dependabot node PRs together. Owner of Dockerfile.base: DeployAzure. Run: $run_url"
+          } > "$RUNNER_TEMP/parity.md"
+          n=$(gh issue list --state open --search 'in:title "Node image pin parity"' --json number,title \
+                --jq '[.[] | select(.title | startswith("Node image pin parity"))][0].number // empty')
+          if [ -z "$n" ]; then
+            gh issue create --title "Node image pin parity: ${VERDICT:-no verdict}" --body-file "$RUNNER_TEMP/parity.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          elif gh issue view "$n" --json body,comments --jq '[.body] + [.comments[].body] | join("\n")' | grep -qF -- "$why"; then
+            echo "Issue #$n already reports this reason." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            gh issue comment "$n" --body-file "$RUNNER_TEMP/parity.md"
+            echo "Updated issue #$n" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Close the parity issue once the pins match
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh issue list --state open --search 'in:title "Node image pin parity"' --json number,title \
+            --jq '.[] | select(.title | startswith("Node image pin parity")) | .number' |
+            while read -r n; do
+              gh issue close "$n" --comment "node-pin-parity PASS: both Dockerfiles pin the same node image. Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            done
+
   # t/605: which CVEs does the drift fix, and does any reach the shipped image? No environment, no
   # secrets, read-only: it runs a third-party scanner on registry images. Every failure (Trivy DB,
   # image pull, scan timeout, unparseable JSON) is UNDECIDABLE and routes to the PR (base-pin-cves.mjs).

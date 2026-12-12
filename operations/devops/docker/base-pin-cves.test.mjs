@@ -236,15 +236,26 @@ function jobsOf(yml) {
   return jobs;
 }
 
-test('workflow: four jobs; only `repin` holds the author-app environment and the App key', () => {
+test('workflow: five jobs (t/2122 added node-parity); only `repin` holds the author-app environment and the App key', () => {
   const jobs = jobsOf(fs.readFileSync(WORKFLOW, 'utf8'));
-  assert.deepEqual(Object.keys(jobs), ['check', 'cves', 'issue', 'repin']);
+  assert.deepEqual(Object.keys(jobs), ['check', 'node-parity', 'cves', 'issue', 'repin']);
   for (const [name, body] of Object.entries(jobs)) {
     const hasEnv = /^\s{4}environment:/m.test(body);
     const hasSecret = /\bsecrets\./.test(body.replace(/^\s*#.*$/gm, ''));
     assert.equal(hasEnv, name === 'repin', `${name}: environment`);
     assert.equal(hasSecret, name === 'repin', `${name}: secrets`);
   }
+});
+
+// t/2122: the node parity job is independent. If it had `needs` or were needed by the drift routing, a one-sided node bump (parity FAIL) would skip the re-pin routing, or the other way round.
+test('workflow: node-parity runs the unit tests and the check on both Dockerfiles, has no needs, and cves/issue/repin do not need it', () => {
+  const jobs = jobsOf(fs.readFileSync(WORKFLOW, 'utf8'));
+  const body = jobs['node-parity'];
+  assert.doesNotMatch(body.replace(/^\s*#.*$/gm, ''), /^\s{4}needs:/m, 'no needs: it must not wait for, or be skipped with, the drift job');
+  assert.match(body, /node --test operations\/devops\/docker\/node-pin-parity\.test\.mjs/);
+  assert.match(body, /node-pin-parity\.mjs check taxonomy-editor\/Dockerfile deploy\/azure\/Dockerfile\.base/);
+  assert.match(body, /permissions:\n\s+contents: read\n\s+issues: write\n/);
+  for (const other of ['cves', 'issue', 'repin']) assert.doesNotMatch(jobs[other], /node-parity/, `${other} must not depend on node-parity`);
 });
 
 test('workflow: `cves` is read-only, installs Trivy through the pinned-tarball composite action (t/842), and runs the classifier', () => {
