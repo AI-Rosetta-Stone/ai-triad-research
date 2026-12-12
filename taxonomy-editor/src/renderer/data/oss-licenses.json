@@ -107,17 +107,17 @@
     },
     {
       "name": "@fontsource-variable/inter",
-      "version": "5.3.0",
+      "version": "5.3.1",
       "license": "Unknown"
     },
     {
       "name": "@fontsource-variable/jetbrains-mono",
-      "version": "5.3.0",
+      "version": "5.3.1",
       "license": "Unknown"
     },
     {
       "name": "@fontsource/source-serif-4",
-      "version": "5.3.1",
+      "version": "5.3.2",
       "license": "Google Inc."
     },
     {
@@ -517,8 +517,8 @@
     },
     {
       "name": "argparse",
-      "version": "1.0.10",
-      "license": "MIT"
+      "version": "3.0.4",
+      "license": "Unknown"
     },
     {
       "name": "atomic-sleep",
@@ -987,12 +987,12 @@
     },
     {
       "name": "lucide-react",
-      "version": "1.81.0",
+      "version": "1.89.0",
       "license": "ISC"
     },
     {
       "name": "mammoth",
-      "version": "1.13.0",
+      "version": "1.13.1",
       "license": "BSD-2-Clause"
     },
     {
@@ -1516,11 +1516,6 @@
       "license": "ISC"
     },
     {
-      "name": "sprintf-js",
-      "version": "1.0.3",
-      "license": "BSD-3-Clause"
-    },
-    {
       "name": "string_decoder",
       "version": "1.1.1",
       "license": "MIT"
@@ -1557,7 +1552,7 @@
     },
     {
       "name": "supports-color",
-      "version": "10.2.2",
+      "version": "11.0.0",
       "license": "MIT"
     },
     {
@@ -1597,7 +1592,7 @@
     },
     {
       "name": "undici",
-      "version": "8.13.1",
+      "version": "8.14.1",
       "license": "MIT"
     },
     {
@@ -1672,7 +1667,7 @@
     },
     {
       "name": "ws",
-      "version": "8.23.0",
+      "version": "8.23.1",
       "license": "MIT"
     },
     {
@@ -1892,7 +1887,7 @@
       "packages": [
         {
           "name": "@fontsource-variable/inter",
-          "version": "5.3.0"
+          "version": "5.3.1"
         }
       ],
       "licenseType": "Unknown",
@@ -1902,7 +1897,7 @@
       "packages": [
         {
           "name": "@fontsource-variable/jetbrains-mono",
-          "version": "5.3.0"
+          "version": "5.3.1"
         }
       ],
       "licenseType": "Unknown",
@@ -1912,7 +1907,7 @@
       "packages": [
         {
           "name": "@fontsource/source-serif-4",
-          "version": "5.3.1"
+          "version": "5.3.2"
         }
       ],
       "licenseType": "Google Inc.",
@@ -2398,11 +2393,11 @@
       "packages": [
         {
           "name": "argparse",
-          "version": "1.0.10"
+          "version": "3.0.4"
         }
       ],
-      "licenseType": "MIT",
-      "licenseText": "(The MIT License)\n\nCopyright (C) 2012 by Vitaly Puzrin\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE."
+      "licenseType": "Unknown",
+      "licenseText": "PYTHON SOFTWARE FOUNDATION LICENSE VERSION 2\n\n1. This LICENSE AGREEMENT is between the Python Software Foundation\n(\"PSF\"), and the Individual or Organization (\"Licensee\") accessing and\notherwise using this software (\"Python\") in source or binary form and\nits associated documentation.\n\n2. Subject to the terms and conditions of this License Agreement, PSF hereby\ngrants Licensee a nonexclusive, royalty-free, world-wide license to reproduce,\nanalyze, test, perform and/or display publicly, prepare derivative works,\ndistribute, and otherwise use Python alone or in any derivative version,\nprovided, however, that PSF's License Agreement and PSF's notice of copyright,\ni.e., \"Copyright (c) 2001, 2002, 2003, 2004, 2005, 2006, 2007, 2008, 2009, 2010,\n2011, 2012, 2013, 2014, 2015, 2016, 2017, 2018, 2019 Python Software Foundation;\nAll Rights Reserved\" are retained in Python alone or in any derivative version\nprepared by Licensee.\n\n3. In the event Licensee prepares a derivative work that is based on\nor incorporates Python or any part thereof, and wants to make\nthe derivative work available to others as provided herein, then\nLicensee hereby agrees to include in any such work a brief summary of\nthe changes made to Python.\n\n4. PSF is making Python available to Licensee on an \"AS IS\"\nbasis.  PSF MAKES NO REPRESENTATIONS OR WARRANTIES, EXPRESS OR\nIMPLIED.  BY WAY OF EXAMPLE, BUT NOT LIMITATION, PSF MAKES NO AND\nDISCLAIMS ANY REPRESENTATION OR WARRANTY OF MERCHANTABILITY OR FITNESS\nFOR ANY PARTICULAR PURPOSE OR THAT THE USE OF PYTHON WILL NOT\nINFRINGE ANY THIRD PARTY RIGHTS.\n\n5. PSF SHALL NOT BE LIABLE TO LICENSEE OR ANY OTHER USERS OF PYTHON\nFOR ANY INCIDENTAL, SPECIAL, OR CONSEQUENTIAL DAMAGES OR LOSS AS\nA RESULT OF MODIFYING, DISTRIBUTING, OR OTHERWISE USING PYTHON,\nOR ANY DERIVATIVE THEREOF, EVEN IF ADVISED OF THE POSSIBILITY THEREOF.\n\n6. This License Agreement will automatically terminate upon a material\nbreach of its terms and conditions.\n\n7. Nothing in this License Agreement shall be deemed to create any\nrelationship of agency, partnership, or joint venture between PSF and\nLicensee.  This License Agreement does not grant permission to use PSF\ntrademarks or trade name in a trademark sense to endorse or promote\nproducts or services of Licensee, or any third party.\n\n8. By copying, installing or otherwise using Python, Licensee\nagrees to be bound by the terms and conditions of this License\nAgreement."
     },
     {
       "packages": [
@@ -2544,7 +2539,7 @@
         },
         {
           "name": "supports-color",
-          "version": "10.2.2"
+          "version": "11.0.0"
         },
         {
           "name": "wsl-utils",
@@ -2898,7 +2893,7 @@
         },
         {
           "name": "mammoth",
-          "version": "1.13.0"
+          "version": "1.13.1"
         },
         {
           "name": "option",
@@ -3274,7 +3269,7 @@
       "packages": [
         {
           "name": "lucide-react",
-          "version": "1.81.0"
+          "version": "1.89.0"
         }
       ],
       "licenseType": "ISC",
@@ -3689,16 +3684,6 @@
     {
       "packages": [
         {
-          "name": "sprintf-js",
-          "version": "1.0.3"
-        }
-      ],
-      "licenseType": "BSD-3-Clause",
-      "licenseText": "Copyright (c) 2007-2014, Alexandru Marasteanu <hello [at) alexei (dot] ro>\nAll rights reserved.\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n* Redistributions of source code must retain the above copyright\n  notice, this list of conditions and the following disclaimer.\n* Redistributions in binary form must reproduce the above copyright\n  notice, this list of conditions and the following disclaimer in the\n  documentation and/or other materials provided with the distribution.\n* Neither the name of this software nor the names of its contributors may be\n  used to endorse or promote products derived from this software without\n  specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\" AND\nANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED\nWARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR\nANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES\n(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;\nLOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND\nON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT\n(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS\nSOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE."
-    },
-    {
-      "packages": [
-        {
           "name": "strnum",
           "version": "2.5.1"
         }
@@ -3786,7 +3771,7 @@
         },
         {
           "name": "undici",
-          "version": "8.13.1"
+          "version": "8.14.1"
         }
       ],
       "licenseType": "MIT",
@@ -3840,7 +3825,7 @@
       "packages": [
         {
           "name": "ws",
-          "version": "8.23.0"
+          "version": "8.23.1"
         }
       ],
       "licenseType": "MIT",
