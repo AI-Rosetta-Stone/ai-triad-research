@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { screen } from '@testing-library/react';
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '@lib/topic/browser';
 import { renderWithTopic } from '../../topic/testing';
 
 const mockTaxonomyStore = {
@@ -55,5 +56,37 @@ describe('BottomNav — primary nav order (t/1186, Design t/1186#3: Debate, Ask,
     expect(before(debate, taxonomy)).toBe(true);
     expect(before(taxonomy, search)).toBe(true);
     expect(before(search, more)).toBe(true);
+  });
+});
+
+describe('BottomNav — the Taxonomy item is active on the perspective tabs OF THE TOPIC (t/1970 S1)', () => {
+  const swappedTopic = () => {
+    const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+    manifest.topic = { ...manifest.topic, id: 'swap-topic' };
+    manifest.camps = manifest.camps.slice(1); // no accelerationist
+    return createTopicContext(manifest, { packRoot: '<test>' });
+  };
+  const taxonomyItem = () => screen.getByRole('button', { name: /Taxonomy/ });
+
+  it('built-in topic: a perspective tab makes Taxonomy active, Situations does not', () => {
+    mockBreakpoint.value = 'phone';
+    mockTaxonomyStore.activeTab = 'accelerationist';
+    const { unmount } = renderWithTopic(<BottomNav />);
+    expect(taxonomyItem().className).toContain('active');
+    unmount();
+    mockTaxonomyStore.activeTab = 'situations';
+    renderWithTopic(<BottomNav />);
+    expect(taxonomyItem().className).not.toContain('active');
+  });
+
+  it('a topic without that camp: the same tab no longer makes Taxonomy active; a camp it has does', () => {
+    mockBreakpoint.value = 'tablet';
+    mockTaxonomyStore.activeTab = 'accelerationist';
+    const { unmount } = renderWithTopic(<BottomNav />, swappedTopic());
+    expect(taxonomyItem().className).not.toContain('active');
+    unmount();
+    mockTaxonomyStore.activeTab = 'safetyist';
+    renderWithTopic(<BottomNav />, swappedTopic());
+    expect(taxonomyItem().className).toContain('active');
   });
 });
