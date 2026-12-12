@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
   validatePovTags, validatePovTagsDetailed, validatePovTagSelection, loadPovTagRegistry, checkRegistrySoulPairs, PovTagRegistrySchema,
-  type PovTagRegistry,
+  povByIdPrefix, createPovNameSchema, POV_BY_ID_PREFIX, PovNameSchema, type PovTagRegistry,
 } from './povTags.js';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, parseTopicManifest } from '../topic/browser.js';
 
 const entry = (pov: string, id: string) => ({ id, label: id, soul_doc: `${pov}.${id}`, description: `${id} wing` });
 // A fixed registry for the unit arms, so they don't move when the committed registry gains tags.
@@ -193,3 +194,37 @@ describe('pov-tags-cli (the blocking gate t/3969 shells out to)', () => {
     expect(run(JSON.stringify({ wrong: true })).code).toBe(2);
   });
 }, 60_000);
+
+// t/1968 slice: the camp vocabulary comes from the topic context.
+describe('topic context (t/1968)', () => {
+  const [acc, saf] = BUILTIN_AI_MANIFEST.camps;
+  const twoCamp = createTopicContext(parseTopicManifest({
+    ...BUILTIN_AI_MANIFEST,
+    camps: [
+      { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
+      { ...saf, key: 'con', prefix: 'con', label: 'Con', shortLabel: 'Con', taxonomyFile: 'con.json', persona: 'personas/con.soul.json', variants: undefined },
+    ],
+  }), { packRoot: '<test>' });
+
+  it('the built-in wrappers agree with the built-in topic', () => {
+    expect(POV_BY_ID_PREFIX).toEqual(povByIdPrefix(BUILTIN_AI_CONTEXT));
+    expect(PovNameSchema.options).toEqual([...BUILTIN_AI_CONTEXT.campKeys]);
+  });
+
+  it('povByIdPrefix and createPovNameSchema follow the context, not the built-in camps', () => {
+    expect(povByIdPrefix(twoCamp)).toEqual({ pro: 'pro', con: 'con' });
+    const schema = createPovNameSchema(twoCamp);
+    expect(schema.safeParse('pro').success).toBe(true);
+    expect(schema.safeParse('skeptic').success).toBe(false);
+  });
+
+  it('validatePovTagsDetailed reads the node prefix from the context', () => {
+    const reg = { version: 1, povs: {} } as PovTagRegistry;
+    expect(validatePovTagsDetailed('pro-beliefs-001', [], reg, twoCamp)).toEqual([]);
+    const onBuiltInNode = validatePovTagsDetailed('skp-beliefs-001', ['x'], reg, twoCamp);
+    expect(onBuiltInNode[0]?.kind).toBe('structural');
+    expect(onBuiltInNode[0]?.message).toMatch(/only allowed on POV nodes \(pro-\/con-\)/);
+    // The default stays the built-in topic.
+    expect(validatePovTagsDetailed('skp-beliefs-001', ['x'], reg)[0]?.kind).toBe('unregistered');
+  });
+});
