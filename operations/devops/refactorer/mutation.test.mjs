@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applyMutant, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, scoreMutants } from './mutation.mjs';
+import { applyMutant, EXHAUSTIVE_MAX, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, scoreMutants } from './mutation.mjs';
 import { main, runShell } from './verify.mjs';
 import { parseTs } from './measure.mjs';
 
@@ -79,7 +79,7 @@ const go = (r, packet, o = {}) => runMutation(packet, { repoRoot: r, run: runShe
 
 test('generateMutants: every operator that has a site in the function is generated, in line order, inside the function only', needEslint, async () => {
   const ast = await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO);
-  const g = generateMutants(ast, SOURCE, PACKET);
+  const g = generateMutants(ast, SOURCE, PACKET, MAX_MUTANTS, 0);   // t/2078: ask for the sample (the fixture is under EXHAUSTIVE_MAX sites)
   assert.ok(g.mutants.length > 0 && g.mutants.length <= MAX_MUTANTS, 'capped');
   const everySite = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO), SOURCE, PACKET, 1000);
   assert.deepEqual([...new Set(everySite.mutants.map((m) => m.op))].sort(), ['B1', 'C1', 'C2', 'E1', 'O1', 'R1', 'S1', 'S2', 'T1'], 'this fixture has a site for every operator');
@@ -88,7 +88,7 @@ test('generateMutants: every operator that has a site in the function is generat
   assert.deepEqual([...g.mutants].map((m) => m.line), [...g.mutants].map((m) => m.line).sort((a, b) => a - b), 'deterministic order by line');
   assert.ok(g.mutants.every((m) => m.line >= 1 && m.line <= 13), 'never the function after it');
   assert.ok(!g.mutants.some((m) => /untouched literal/.test(applyMutant(SOURCE, m).split('\n')[14] ?? '') && /zzz/.test(applyMutant(SOURCE, m).split('\n')[14] ?? '')), 'other() is not mutated');
-  const again = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO), SOURCE, PACKET);
+  const again = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO), SOURCE, PACKET, MAX_MUTANTS, 0);
   assert.deepEqual(again.mutants.map((m) => [m.op, m.start, m.replacement]), g.mutants.map((m) => [m.op, m.start, m.replacement]), 'same input, same mutants');
   // Every mutant parses (none of the generated ones is INVALID for this fixture).
   for (const m of g.mutants) await parseTs(REAL_ROOT, 'src/a.mjs', applyMutant(SOURCE, m), MO);
@@ -216,7 +216,7 @@ assert.equal(f(0, 0), 0);
 
 test('t/1144 stratified cap: the sample covers every line band, in line order, and is reproducible (same input, same mutants)', needEslint, async () => {
   const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
-  const g = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  const g = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, 0);   // t/2078: the sample, asked for explicitly
   assert.ok(g.totalSites > MAX_MUTANTS, `fixture must exceed the cap: ${g.totalSites}`);
   assert.equal(g.mutants.length, MAX_MUTANTS);
   assert.deepEqual(g.bands, { covered: 4, of: 4 });
@@ -225,7 +225,7 @@ test('t/1144 stratified cap: the sample covers every line band, in line order, a
   for (let b = 0; b < 4; b++) assert.ok(g.mutants.filter((m) => band(m) === b).length >= 4, `band ${b} is represented`);
   assert.deepEqual(g.mutants.map((m) => m.line), g.mutants.map((m) => m.line).sort((a, b) => a - b), 'output stays in line order');
   assert.deepEqual(g.mutants.map((m) => m.id), g.mutants.map((_, i) => i + 1));
-  const again = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  const again = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, 0);
   assert.deepEqual(again.mutants.map((m) => [m.op, m.start, m.replacement]), g.mutants.map((m) => [m.op, m.start, m.replacement]), 'reproducible');
   assert.ok(g.mutants.some((m) => m.line > 3 + 20), 'the back half is sampled (the old first-20 cut was all front half)');
 });
@@ -273,4 +273,30 @@ assert.equal(f(99, 99), 0);
     const res = await go(f.r, { ...LONG_PACKET, endLine: full.split('\n').length - 1 });
     assert.match(res.line, /^PASS mutation=\d+\/\d+ .* bands=4\/4/, `${res.line}\n${res.detail.join('\n')}`);
   } finally { f.done(); }
+});
+
+test('t/2078 exhaustive: a range with EXHAUSTIVE_MAX sites or fewer runs EVERY site (no sample); above it the sample of MAX_MUTANTS stays', needEslint, async () => {
+  const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
+  const all = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  assert.ok(all.totalSites > MAX_MUTANTS && all.totalSites <= EXHAUSTIVE_MAX, `fixture between the cap and the exhaustive bound: ${all.totalSites}`);
+  assert.equal(all.exhaustive, true);
+  assert.equal(all.mutants.length, all.totalSites, 'every site runs');
+  const sampled = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, all.totalSites - 1);   // a bound just under the site count
+  assert.equal(sampled.exhaustive, false);
+  assert.equal(sampled.mutants.length, MAX_MUTANTS, 'over the bound: the sample');
+});
+
+test('t/2078 exhaustive: packet field mutation: "all" forces every site above the bound; absent means the default rule', needEslint, async () => {
+  const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
+  const forced = generateMutants(await ast(), LONG_SRC, { ...LONG_PACKET, mutation: 'all' }, MAX_MUTANTS, 0);
+  assert.equal(forced.exhaustive, true);
+  assert.equal(forced.mutants.length, forced.totalSites);
+  const dflt = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, 0);
+  assert.equal(dflt.exhaustive, false, 'mutation: "all" is off by default');
+});
+
+test('t/2078 exhaustive: runMutation refuses a "mutation" field other than "all"', async () => {
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 't2078-mf-'));
+  await assert.rejects(() => runMutation({ id: 'x', file: 'a.mjs', startLine: 1, endLine: 2, testCommand: 'node -e "0"', mutation: 'some' }, { repoRoot: r, run: async () => ({ status: 0, out: '' }), timeoutMs: 1000, measureOpts: MO }),
+    (e) => e.actionable === true && /the only value is "all"/.test(e.message));
 });
