@@ -75,6 +75,23 @@ if (Test-Path $DataSrc) {
     Copy-Item $DataSrc (Join-Path $ModuleDir 'Data') -Recurse
 }
 
+# ── Bundle the RosettaStone platform module (a folder: psd1, psm1, Public/, Private/) ──
+# AITriad.psm1 loads it by path from the module root and THROWS when it is missing (t/2075, t/2124).
+$RosettaSrc = Join-Path (Join-Path $RepoRoot 'scripts') 'RosettaStone'
+if (-not (Test-Path -LiteralPath (Join-Path $RosettaSrc 'RosettaStone.psd1'))) { throw "RosettaStone module not found at $RosettaSrc" }
+Copy-Item $RosettaSrc (Join-Path $ModuleDir 'RosettaStone') -Recurse
+Write-Host '  + RosettaStone/'
+
+# The topic manifest reader resolves these two files from the module root in a package (RepoRoot = the module root there).
+foreach ($Rel in @('lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json')) {
+    $Src = Join-Path $RepoRoot $Rel
+    if (-not (Test-Path -LiteralPath $Src)) { throw "Package input not found: $Src" }
+    $Dst = Join-Path $ModuleDir $Rel
+    New-Item -ItemType Directory -Path (Split-Path -Parent $Dst) -Force | Out-Null
+    Copy-Item $Src $Dst
+    Write-Host "  + $Rel"
+}
+
 # ── Bundle companion modules ──
 Write-Host 'Bundling companion modules...'
 $ScriptsDir = Join-Path $RepoRoot 'scripts'
