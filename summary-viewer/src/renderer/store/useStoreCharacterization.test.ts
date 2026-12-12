@@ -9,6 +9,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearGlobalRecorder, setGlobalRecorder } from '@lib/flight-recorder/index';
 import { mapErrorToUserMessage } from '../utils/errorMessages';
+import { BUILTIN_AI_CONTEXT as topic } from '@lib/topic/browser';
 
 type Fn = ReturnType<typeof vi.fn>;
 interface Api {
@@ -85,7 +86,7 @@ const store = () => useStore.getState();
 const steps = (id = NODE) => store().enrichment.get(id)?.steps ?? [];
 const statuses = (id = NODE) => steps(id).map(s => s.status);
 const run = (pov = 'accelerationist', category = 'Beliefs', docId?: string, label?: string, description?: string) =>
-  store().runEnrichmentPipeline(NODE, pov, category, docId, label, description);
+  store().runEnrichmentPipelineIn(topic, NODE, pov, category, docId, label, description);
 const sentUserPrompt = (system: string): string =>
   api.generateContent.mock.calls.find(c => c[0] === system)?.[1] as string;
 const settled = () => vi.waitFor(() => {
@@ -506,7 +507,7 @@ describe('runEnrichmentPipeline: step 3 (edge discovery)', () => {
 describe('addToTaxonomy', () => {
   const interpretations = { accelerationist: 'a', safetyist: 's', skeptic: 'k' };
   const add = (over: { docId?: string; conceptIndex?: number; interp?: typeof interpretations } = {}) =>
-    store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc', over.interp, over.docId, over.conceptIndex);
+    store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc', over.interp, over.docId, over.conceptIndex);
   const flush = () => vi.waitFor(() => { expect(statuses().length).toBe(4); expect(statuses().every(s => s !== 'pending' && s !== 'running')).toBe(true); });
 
   describe('creation', () => {
@@ -736,7 +737,7 @@ describe('observable timing and ordering', () => {
 
     it('addToTaxonomy asks for the query embedding at once when the cache is already loaded', async () => {
       useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [0, 1]]]) });
-      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+      const p = store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc');
       expect(api.computeQueryEmbedding).toHaveBeenCalledWith('My Label: My Desc');
       expect(api.loadEmbeddings).not.toHaveBeenCalled();
       await p;
@@ -747,7 +748,7 @@ describe('observable timing and ordering', () => {
     it('addToTaxonomy loads the embeddings file at once, and asks for no query embedding yet, when the cache is empty', async () => {
       let release!: (v: unknown) => void;
       api.loadEmbeddings.mockImplementation(() => new Promise(r => { release = r; }));
-      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+      const p = store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc');
       expect(api.loadEmbeddings).toHaveBeenCalledTimes(1);
       expect(api.computeQueryEmbedding).not.toHaveBeenCalled();
       api.loadEmbeddings.mockImplementation(async () => ({}));
@@ -810,7 +811,7 @@ describe('observable timing and ordering', () => {
       api.loadSummary.mockResolvedValue({ id: 'doc-1' });
       const seen: string[] = [];
       const unsubscribe = useStore.subscribe(() => { const line = snapshot(); if (seen[seen.length - 1] !== line) seen.push(line); });
-      await store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc', undefined, 'doc-1');
+      await store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc', undefined, 'doc-1');
       await vi.waitFor(() => expect(statuses().every(s => s !== 'pending' && s !== 'running')).toBe(true));
       unsubscribe();
       expect(seen.slice(0, 4)).toEqual([
@@ -865,7 +866,7 @@ describe('error boundaries and microtask interleaving', () => {
       let release!: (v: unknown) => void;
       api.loadEmbeddings.mockImplementation(() => new Promise(r => { release = r; }));
       api.addTaxonomyNode.mockImplementation(async () => { order.push('addTaxonomyNode'); return { success: false, nodeId: '' }; });
-      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+      const p = store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc');
       release({});
       queueMicrotask(() => order.push('marker'));
       await p;
@@ -877,7 +878,7 @@ describe('error boundaries and microtask interleaving', () => {
       useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
       let release!: (v: number[]) => void;
       api.computeQueryEmbedding.mockImplementation(() => new Promise<number[]>(r => { release = r; }));
-      const p = store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc').then(() => order.push('resolved'));
+      const p = store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc').then(() => order.push('resolved'));
       release([1, 0]);
       queueMicrotask(() => order.push('marker'));
       await p;
@@ -951,7 +952,7 @@ describe('fallbacks and guards observed by the mutation gate', () => {
     record.mockClear();
     useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
     api.computeQueryEmbedding.mockRejectedValue(nameless);
-    await store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+    await store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc');
     expect((record.mock.calls[0][0] as { error: { name: string }; level: string }).error.name).toBe('Error');
     expect((record.mock.calls[0][0] as { level: string }).level).toBe('warn');
   });
@@ -967,7 +968,7 @@ describe('fallbacks and guards observed by the mutation gate', () => {
     useStore.setState({ embeddingCache: new Map([['saf-beliefs-010', [1, 0]]]) });
     api.computeQueryEmbedding.mockResolvedValue([0.5, Math.sqrt(0.75)]);
     api.addTaxonomyNode.mockResolvedValue({ success: false, nodeId: '' });
-    await store().addToTaxonomy('accelerationist', 'Beliefs', 'My Label', 'My Desc');
+    await store().addToTaxonomyIn(topic, 'accelerationist', 'Beliefs', 'My Label', 'My Desc');
     expect(api.addTaxonomyNode).toHaveBeenCalled();
     expect(warnSpy).not.toHaveBeenCalled();
   });
