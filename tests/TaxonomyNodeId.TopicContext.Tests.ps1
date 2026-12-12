@@ -92,4 +92,38 @@ Describe 'taxonomy file list from the topic manifest (t/1973 slice 1)' -Tag 'uni
         $files[0] | Should -Be 'renamed-first.json'
         $files.Count | Should -Be 4
     }
+
+    It 'returns a copy: a caller that edits the manifest it got does not change the next read' {
+        $root = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:TopicManifestReadCache = @{}
+            Mock Get-DataRoot { $R }
+            $first = Get-AITriadTopicManifestForRead
+            $first['camps'][0]['taxonomyFile'] = 'tampered.json'
+            $first['camps'] = @()
+            $second = Get-AITriadTopicManifestForRead
+            @{ Files = @(Get-TopicTaxonomyFileList -Manifest $second) }
+        }
+        $r.Files | Should -Be @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
+    }
+
+    It 'keeps one cache entry per topic.json path across rewrites' {
+        $root = script:New-Dir
+        $valid = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50)
+        $n = InModuleScope AITriad -Parameters @{ R = $root; M = $valid } {
+            param($R, $M)
+            $script:TopicManifestReadCache = @{}
+            Mock Get-DataRoot { $R }
+            foreach ($i in 1..4) {
+                $M['camps'][0]['taxonomyFile'] = "first-$i.json"
+                $p = Join-Path $R 'topic.json'
+                [System.IO.File]::WriteAllText($p, ($M | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+                (Get-Item $p).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes($i)
+                $null = Get-AITriadTopicManifestForRead
+            }
+            $script:TopicManifestReadCache.Count
+        }
+        $n | Should -Be 1
+    }
 }

@@ -227,6 +227,14 @@ function Get-AITriadTopicManifest {
 $script:TopicManifestReadCache = @{}
 $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
 
+function ConvertTo-TopicManifestCopy {
+    # A deep copy (JSON round trip) so a caller that edits what it got cannot change what a later read returns.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][hashtable]$Manifest)
+    ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Manifest -Depth 50) -AsHashtable -NoEnumerate -Depth 50
+}
+
 function Get-AITriadTopicManifestForRead {
     <#
     .SYNOPSIS
@@ -240,12 +248,16 @@ function Get-AITriadTopicManifestForRead {
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
+    # -DataRoot (and -Manifest on Get-TopicTaxonomyFileList) are an INTERIM, optional form: they become a required -TopicContext in phase 7 step 1 (PA t/1973#10).
     param([string]$DataRoot)
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     $Path = Join-Path $DataRoot 'topic.json'
     $Stamp = if (Test-Path -LiteralPath $Path -PathType Leaf) { $i = Get-Item -LiteralPath $Path; "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" } else { 'absent' }
     $Key = "$Path|$Stamp"
-    if ($script:TopicManifestReadCache.ContainsKey($Key)) { return $script:TopicManifestReadCache[$Key] }
+    # One cache entry per path (a rewrite of topic.json replaces its entry, so entries do not accumulate). The stamp is size and write
+    # time: a same-size rewrite within one filesystem tick is not seen, which is accepted for reads (PA t/1973#10); no write command may use this.
+    $Hit = $script:TopicManifestReadCache[$Path]
+    if ($Hit -and $Hit.Stamp -eq $Stamp) { return ConvertTo-TopicManifestCopy $Hit.Manifest }
     $Manifest = $null
     try {
         $Warn = $null
@@ -262,8 +274,8 @@ function Get-AITriadTopicManifestForRead {
         }
         $Manifest = Get-AITriadDefaultTopicManifest
     }
-    $script:TopicManifestReadCache[$Key] = $Manifest
-    return $Manifest
+    $script:TopicManifestReadCache[$Path] = @{ Stamp = $Stamp; Manifest = $Manifest }
+    return (ConvertTo-TopicManifestCopy $Manifest)
 }
 
 function Get-TopicTaxonomyFileList {
