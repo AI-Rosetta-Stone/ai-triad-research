@@ -30,10 +30,20 @@
 
 import { ActionableError } from '../debate/errors.js';
 import type { PolicyAction } from './types.js';
+import type { PovKey } from '../debate/types/synthesis.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
-/** The four files a recount scans, in PowerShell's `$script:PolicyPovFiles` order. */
-export const POLICY_POV_FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'] as const;
-export type PolicyPovFile = (typeof POLICY_POV_FILES)[number];
+/** The files a recount scans for a topic: every camp in declared order, then situations (PowerShell's `$script:PolicyPovFiles` order for the AI topic). */
+export function policyPovFiles(topic: TopicContext): readonly string[] {
+  return [...topic.campKeys, 'situations'];
+}
+
+/**
+ * The four files of the AI topic.
+ * @deprecated [topic-wrapper] Use policyPovFiles(topic) with the context your app owns (t/1968).
+ */
+export const POLICY_POV_FILES = policyPovFiles(BUILTIN_AI_CONTEXT) as readonly PolicyPovFile[];
+export type PolicyPovFile = PovKey | 'situations';
 
 /** policy_actions.json as stored: header fields plus the policies array. */
 export interface PolicyRegistry {
@@ -105,10 +115,13 @@ function policyActionsOf(node: { graph_attributes?: { policy_actions?: unknown }
 /** All four POV files, every one required: a partial corpus can't be represented (see the header). */
 export type PolicyPovFiles = Record<PolicyPovFile, PolicyPovFileData>;
 
+/** The same, keyed by the files of any topic. */
+export type TopicPovFiles = Readonly<Record<string, PolicyPovFileData>>;
+
 /** Throws unless all four POV files are present with a non-empty `nodes` array. The type requires them; this guards `as` casts and JSON. */
-function assertCompleteCorpus(povFiles: unknown): asserts povFiles is PolicyPovFiles {
+function assertCompleteCorpus(povFiles: unknown, wanted: readonly string[]): asserts povFiles is TopicPovFiles {
   const files = (povFiles && typeof povFiles === 'object' ? povFiles : {}) as Record<string, unknown>;
-  const bad = POLICY_POV_FILES.filter((pov) => {
+  const bad = wanted.filter((pov) => {
     const f = files[pov];
     const nodes = f && typeof f === 'object' ? (f as PolicyPovFileData).nodes : undefined;
     // An EMPTY nodes array is refused too (SO e/274#2): no real POV file is empty (227-455 nodes each), and an empty
@@ -129,9 +142,9 @@ function assertCompleteCorpus(povFiles: unknown): asserts povFiles is PolicyPovF
 }
 
 /** policy_id -> the POV key of every entry that references it (one element per entry). */
-function scanReferences(povFiles: PolicyPovFiles): Map<string, string[]> {
+function scanReferences(povFiles: TopicPovFiles, wanted: readonly string[]): Map<string, string[]> {
   const refs = new Map<string, string[]>();
-  for (const pov of POLICY_POV_FILES) {
+  for (const pov of wanted) {
     for (const node of povFiles[pov].nodes ?? []) {
       for (const entry of policyActionsOf(node)) {
         const id = entry && typeof entry === 'object' ? (entry as { policy_id?: unknown }).policy_id : undefined;
@@ -144,13 +157,27 @@ function scanReferences(povFiles: PolicyPovFiles): Map<string, string[]> {
   return refs;
 }
 
+/**
+ * @deprecated [topic-wrapper] The AI topic's recount. Use recountTopicPolicyMembers(topic, ...) with the context your app owns (t/1968).
+ */
 export function recountPolicyMembers(
   registry: PolicyRegistry,
   povFiles: PolicyPovFiles,
   ids: readonly string[],
 ): RecountResult {
-  assertCompleteCorpus(povFiles);
-  const refs = scanReferences(povFiles);
+  return recountTopicPolicyMembers(BUILTIN_AI_CONTEXT, registry, povFiles, ids);
+}
+
+/** The recount for a topic: the files it must find are the topic's camps and situations. */
+export function recountTopicPolicyMembers(
+  topic: TopicContext,
+  registry: PolicyRegistry,
+  povFiles: TopicPovFiles,
+  ids: readonly string[],
+): RecountResult {
+  const wanted = policyPovFiles(topic);
+  assertCompleteCorpus(povFiles, wanted);
+  const refs = scanReferences(povFiles, wanted);
   const targets = new Set(ids);
   const updated: RecountUpdate[] = [];
   let changed = false;

@@ -99,7 +99,6 @@
   "lib/inquiry/schema.ts": 3,
   "lib/linkTargets/addEntry.ts": 4,
   "lib/organizations/types.ts": 6,
-  "lib/policy/registryRecount.ts": 3,
   "lib/schema/extractors.ts": 3,
   "lib/schema/povTags.ts": 9,
   "lib/sourceIndex/evidenceUnion.ts": 9,
