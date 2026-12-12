@@ -13,18 +13,18 @@
       "lib/debate/promptParity",
       "lib/topic/builtinAi.ts"
     ],
-    "total": 2260,
-    "files": 316,
+    "total": 2261,
+    "files": 317,
     "byKind": {
-      "name": 1737,
+      "name": 1738,
       "file": 36,
       "prefix": 487
     },
     "byArea": {
       "lib": {
-        "sites": 552,
-        "files": 92,
-        "name": 419,
+        "sites": 553,
+        "files": 93,
+        "name": 420,
         "file": 18,
         "prefix": 115
       },
@@ -124,6 +124,7 @@
   "lib/debate/soulDocSchema.ts": 3,
   "lib/debate/steelman.ts": 6,
   "lib/debate/strategicHints.ts": 5,
+  "lib/debate/synthesisReaderText.ts": 1,
   "lib/debate/synthesisView.ts": 3,
   "lib/debate/taxonomyGapAnalysis.ts": 21,
   "lib/debate/taxonomyLoader.ts": 15,
