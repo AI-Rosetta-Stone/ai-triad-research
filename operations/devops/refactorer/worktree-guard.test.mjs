@@ -57,12 +57,23 @@ test('allows a linked worktree under .worktrees/ (attached and detached) and ret
   assert.match(assertLinkedWorktree(det, { env: NO_CI }).replace(/\\/g, '/'), /\/\.worktrees\/det$/);
 });
 
-test('a GitHub Actions runner is allowed with a WARN, even on its main checkout', () => {
+test('a GitHub Actions runner is allowed with a WARN on its main checkout when the dir IS GITHUB_WORKSPACE', () => {
   const { repo } = scratch();
   const logs = [];
-  assertLinkedWorktree(repo, { env: { GITHUB_ACTIONS: 'true' }, log: (m) => logs.push(m) });
+  assertLinkedWorktree(repo, { env: { GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: repo }, log: (m) => logs.push(m) });
   assert.equal(logs.length, 1);
-  assert.match(logs[0], /^WARN: worktree-guard: GitHub Actions runner/);
+  assert.match(logs[0], /^WARN: worktree-guard: GitHub Actions runner workspace/);
+});
+
+test('GITHUB_ACTIONS=true on the main checkout WITHOUT a matching GITHUB_WORKSPACE is refused (a stray env var cannot switch the guard off)', () => {
+  const { root, repo } = scratch();
+  const logs = [];
+  const refused = (env) => assert.throws(() => assertLinkedWorktree(repo, { env, log: (m) => logs.push(m) }), (e) => e.actionable === true && /MAIN working tree/.test(e.message));
+  refused({ GITHUB_ACTIONS: 'true' });
+  refused({ GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: '' });
+  refused({ GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: root });
+  refused({ GITHUB_ACTIONS: 'true', GITHUB_WORKSPACE: path.join(repo, 'sub') });
+  assert.equal(logs.length, 0, 'no WARN: the exception was not taken');
 });
 
 test('verify.mjs --mutation refuses a main working tree before it writes any mutant', async () => {

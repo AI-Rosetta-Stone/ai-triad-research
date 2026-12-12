@@ -7,7 +7,8 @@
 // assertLinkedWorktree refuses unless the tree is a LINKED worktree (git-dir differs from git-common-dir) whose top level is under a
 // `.worktrees/` directory or under C:/rs/. Call it before any tree-changing step.
 // A GitHub Actions runner is the one exception: its checkout is a main working tree, but it is ephemeral and serves no one else; the guard says
-// so with a WARN and lets it through (the mutation-gate workflow runs verify.mjs --mutation there, t/1928).
+// so with a WARN and lets it through (the mutation-gate workflow runs verify.mjs --mutation there, t/1928). It is recognised by GITHUB_ACTIONS=true
+// AND the dir being GITHUB_WORKSPACE, never by the first alone.
 
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
@@ -33,8 +34,10 @@ function revParse(dir, flag, run) {
  * `run` and `env` are injectable for tests; `log` receives the WARN of the CI exception.
  */
 export function assertLinkedWorktree(dir, { run = spawnSync, env = process.env, log = console.error, step = 'a tree-changing step' } = {}) {
-  if (env.GITHUB_ACTIONS === 'true') {
-    log(`WARN: worktree-guard: GitHub Actions runner, so ${dir} is allowed although it may be a main working tree (the runner's checkout is ephemeral and shared with no one)`);
+  // DevOps Lead p/387#37: GITHUB_ACTIONS alone is not enough (a stray `GITHUB_ACTIONS=true` in an agent shell would switch the guard off on the
+  // shared checkout). A runner always sets both, so the exception needs the dir to BE the runner's workspace.
+  if (env.GITHUB_ACTIONS === 'true' && env.GITHUB_WORKSPACE && norm(dir) === norm(env.GITHUB_WORKSPACE)) {
+    log(`WARN: worktree-guard: GitHub Actions runner workspace, so ${dir} is allowed although it is a main working tree (the runner's checkout is ephemeral and shared with no one)`);
     return path.resolve(dir);
   }
   const location = `worktree-guard.mjs assertLinkedWorktree (${dir})`;
