@@ -91,3 +91,17 @@ describe('documentCheck: exact messages and malformed documents (mutation-gate p
     expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 5, nodes: [null, { id: 5 }] })).toEqual([]);
   });
 });
+
+describe('documentCheck: containers that are not arrays or objects (mutation-gate pins)', () => {
+  it('a nodes field that is not an array is skipped, not iterated', () => {
+    for (const nodes of ['x', 5, {}, null, true]) {
+      expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 'skeptic', nodes })).toEqual([]);
+      expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, { nodes })).toEqual([]);
+      expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: { nodes } } })).toEqual([]);
+    }
+  });
+  it('a null qbaf or graph is skipped without throwing', () => {
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: null })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: null } })).toEqual([]);
+  });
+});
