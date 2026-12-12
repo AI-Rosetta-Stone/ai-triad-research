@@ -435,6 +435,12 @@ saturation makes progress claims hard to verify independently.
 
         Register-FrozenClock
         Register-HostCaptureMock
+        # t/1973 slice 2: the id-prefix maps are read from the topic manifest; this suite characterises the pipeline, not the data root's topic.json
+        # (an absent one would add a path-bearing WARN to the golden), so it serves the built-in AI maps (Get-TopicNodePrefixMap has its own tests).
+        Mock Get-TopicNodePrefixMap -ModuleName AITriad {
+            @{ PovByGlob = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
+               PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' } }
+        }
         Mock Get-TaxonomyNodeIdSet -ModuleName AITriad {
             $script:Calls.Add([ordered]@{ call = 'Get-TaxonomyNodeIdSet' })
             if ($script:S['NodeIds'] -eq 'none') { return $null }
