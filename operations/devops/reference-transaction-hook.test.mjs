@@ -273,3 +273,24 @@ test('t/557 cut: a 400-character command line is logged as at most 160 character
   const user = /\tos_user=([^\t]+)\t/.exec(fresh[0])?.[1];
   assert.equal(user?.toLowerCase(), os.userInfo().username.toLowerCase(), `os_user is the OS user: ${fresh[0]}`);
 });
+
+test('Security p/306#30: space-separated secrets, token <40 hex>, bare sk-ant- and AKIA keys are redacted, and redaction runs on the FULL line before the cut (a secret past 160 chars never leaks as a fragment)', opts, () => {
+  const s = setup();
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const fakes = ['hunterfake2', 'pfake3', 'userfake:pwfake4', 'azfake5', '0123456789abcdef0123456789abcdef01234567', 'sk-ant-api03-FAKEkey_123', 'AKIAFAKEFAKEFAKE1234', 'tokfake6', 'keyfake7'];
+  const args = ['--password', fakes[0], '-p', fakes[1], '-u', fakes[2], '-p', fakes[3], 'Authorization:', 'token', fakes[4], fakes[5], fakes[6], '--token', fakes[7], '--api-key', fakes[8], 'ok-marker'];
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '' };
+  delete env.INTERWEAVE_COLLABORATOR;
+  spawnSync(process.execPath, [runner, ...args], { env });
+  const l = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assertCallerNamed(l);
+  for (const f of fakes.flatMap((x) => x.split(':'))) assert.ok(!l.includes(f), `${f} must not be in the log line: ${l}`);
+  // a long line: padding pushes a secret across the 160-char cut; no fragment of it may survive.
+  const pad = ['--flag-' + 'x'.repeat(120)];
+  const secret = 'ghp_LONGLINEFAKE1234567890abcdef';
+  spawnSync(process.execPath, [runner, ...pad, `https://x-access-token:${secret}@github.com/o/r`], { env });
+  const l2 = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assert.ok(!l2.includes('LONGLINEFAKE') && !l2.includes('ghp_') && !l2.includes('x-access-token:ghp'), l2);
+  assert.ok(l2.split('\t').pop().length <= 175, 'still cut after redaction');
+});

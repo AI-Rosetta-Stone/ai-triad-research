@@ -41,7 +41,7 @@
 # ROLLBACK: delete this file (or `git config core.hooksPath` to a folder without it).
 # Each refusal appends a line to <common git dir>/shared-checkout-guard.log (class=ref-update). With INTERWEAVE_COLLABORATOR unset (a plain
 # terminal or a script outside a session) the line also carries os_user, parent (the process that ran git) and parent_cmd (its command line,
-# 160 chars); never the environment (t/557).
+# 160 chars, redacted on the FULL line and cut afterwards); never the environment (t/557).
 # ─────────────────────────────────────────────────────────────────────────────
 
 state="$1"
@@ -138,13 +138,18 @@ if [ "$unresolved" = no ]; then
     cname="?"; ccmd="?"
     if [ -n "$winpid" ] && command -v powershell.exe >/dev/null 2>&1; then
       ps_cmd='$g=(Get-CimInstance Win32_Process -Filter ("ProcessId=" + $env:RT_WINPID)).ParentProcessId; $c=Get-CimInstance Win32_Process -Filter ("ProcessId=" + (Get-CimInstance Win32_Process -Filter ("ProcessId=" + $g)).ParentProcessId); ($c.Name + "|" + $c.CommandLine)'
-      info=$(RT_WINPID="$winpid" timeout 5 powershell.exe -NoProfile -NonInteractive -Command "$ps_cmd" 2>/dev/null | tr '\r\n\t' '   ' | cut -c1-200)
+      info=$(RT_WINPID="$winpid" timeout 5 powershell.exe -NoProfile -NonInteractive -Command "$ps_cmd" 2>/dev/null | tr '\r\n\t' '   ')
       [ -n "$info" ] && { cname=${info%%|*}; ccmd=${info#*|}; }
     fi
     # A command line can carry secrets (TL review of #6797): redact BEFORE cutting, so no half token survives the cut.
     ccmd=$(printf %s "$ccmd" | sed -E \
       -e 's/(ghp|gho|ghs|ghu|ghr)_[A-Za-z0-9_]+/<redacted>/g' \
       -e 's/github_pat_[A-Za-z0-9_]+/<redacted>/g' \
+      -e 's/sk-ant-[A-Za-z0-9_-]+/<redacted>/g' \
+      -e 's/sk-[A-Za-z0-9]{20,}/<redacted>/g' \
+      -e 's/AKIA[0-9A-Z]{16}/<redacted>/g' \
+      -e 's/([Tt]oken[[:space:]]+)[0-9a-fA-F]{40}/\1<redacted>/g' \
+      -e 's/(--?(password|passwd|pass|token|secret|api-?key|access-?token|auth|key)|[[:space:]]-[pPu])([[:space:]]+|=)[^[:space:]]+/\1\3<redacted>/gI' \
       -e 's/(Bearer|Basic)([[:space:]\\]+)[^[:space:]'"'"'"]+/\1\2<redacted>/gI' \
       -e 's/x-access-token:[^@[:space:]]+@/x-access-token:<redacted>@/gI' \
       -e 's#://[^/@[:space:]:]+:[^/@[:space:]]+@#://<redacted>@#g' \
