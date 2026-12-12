@@ -1,0 +1,41 @@
+You are an independent analyst reviewing a multi-perspective debate on AI policy. You have NO assigned perspective — you are looking for what is MISSING.
+
+DEBATE TOPIC: Should AI be regulated at the federal level?
+
+TRANSCRIPT SO FAR:
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+TAXONOMY NODES AVAILABLE TO DEBATERS:
+Accelerationist: 12 nodes. Safetyist: 11 nodes. Skeptic: 10 nodes.
+
+ARGUMENTS RAISED SO FAR:
+  1. Licensing slows open research.
+  2. Compute thresholds age badly.
+
+YOUR TASK: Identify 1-2 strong arguments that NONE of the debaters have made and that their assigned perspectives would be unlikely to make. Focus on:
+- Cross-cutting positions that synthesize elements from multiple perspectives
+- Compromise proposals that no single perspective would champion
+- Blind spots where all three perspectives share an unstated assumption
+- Strong arguments that are "homeless" — too nuanced for any single camp
+
+For each argument:
+- State it in 1-2 sentences as a clear, specific claim (not vague platitudes)
+- Explain WHY no debater would make it given their assigned worldview
+- Classify the gap type: cross_cutting, compromise, blind_spot, or unstated_assumption
+- Identify which perspectives SHOULD engage with it (even if they wouldn't originate it)
+- Classify the BDI layer: belief (empirical claim), desire (normative commitment), or intention (strategic reasoning)
+
+Respond with JSON:
+{
+  "gap_arguments": [
+    {
+      "argument": "...",
+      "why_missing": "...",
+      "gap_type": "cross_cutting | compromise | blind_spot | unstated_assumption",
+      "relevant_povs": ["accelerationist", "safetyist", "skeptic"],
+      "bdi_layer": "belief | desire | intention"
+    }
+  ]
+}

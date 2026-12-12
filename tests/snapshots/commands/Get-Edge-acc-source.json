@@ -1,0 +1,19 @@
+[
+  {
+    "Bidirectional": true,
+    "Confidence": 0.8,
+    "DirectionFlag": null,
+    "DiscoveredAt": "2026-01-02",
+    "Id": "edg-00001",
+    "Index": 0,
+    "Model": "fixture",
+    "Notes": null,
+    "Rationale": "Opposed on pace.",
+    "Source": "acc-beliefs-001",
+    "Status": "approved",
+    "Strength": null,
+    "Target": "saf-beliefs-001",
+    "Type": "CONTRADICTS",
+    "Weight": null
+  }
+]

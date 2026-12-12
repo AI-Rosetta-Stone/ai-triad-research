@@ -1,0 +1,33 @@
+[
+  {
+    "AccEvidence": 1,
+    "Description": "Existential risk timelines.",
+    "DisagreementType": "empirical",
+    "Id": "sit-001",
+    "Interpretations": null,
+    "Label": "Alpha timeline",
+    "LinkedNodeCount": 2,
+    "LinkedNodes": [
+      "acc-beliefs-001",
+      "skp-beliefs-001"
+    ],
+    "MachineLinked": 0,
+    "ParentId": null,
+    "SafEvidence": 0,
+    "SkpEvidence": 1
+  },
+  {
+    "AccEvidence": 0,
+    "Description": "No supporting evidence yet.",
+    "DisagreementType": null,
+    "Id": "sit-002",
+    "Interpretations": null,
+    "Label": "Beta gap",
+    "LinkedNodeCount": 0,
+    "LinkedNodes": null,
+    "MachineLinked": 0,
+    "ParentId": null,
+    "SafEvidence": 0,
+    "SkpEvidence": 0
+  }
+]

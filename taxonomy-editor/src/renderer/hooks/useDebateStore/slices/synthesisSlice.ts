@@ -42,7 +42,7 @@ import { useTaxonomyStore } from '../../useTaxonomyStore';
 type PolicyRegistry = NonNullable<ReturnType<typeof useTaxonomyStore.getState>['policyRegistry']>;
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
-import { getConfiguredModel } from '../shared/modelConfig';
+import { getConfiguredModel, getModelRegistry } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
@@ -1061,6 +1061,7 @@ function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: Deba
     // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
     transcriptEntries: activeDebate.transcript,
     model, // t/1895: the output budget is looked up from the model
+    registry: getModelRegistry(), // t/1902: ... in the registry's maxOutputTokens
   };
 }
 

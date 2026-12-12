@@ -70,9 +70,11 @@ export const GATE_SCRIPTS = [
 // A PR that edits one of these changes what its own required check runs. Kept current by
 // gate-file-change.test.mjs, which walks those workflows and fails on a script missing here.
 export const WORKFLOW_RUN_SCRIPTS = [
+  'operations/devops/approval-carry-over.mjs',   // t/2058: stamp carry-over (merge-approval.yml loads it; enqueue-pr and the sweeps import it): it decides which approvals count at the head
   'operations/devops/AgentAppToken.psm1',
   'operations/devops/DataRepoHooksVerdict.ps1',
   'operations/devops/FlakeVerdict.ps1',
+  'operations/devops/camp-literal-report.mjs',   // t/1956: ci.yml's camp-literal-report job (counting mode, never fails, not a required context); listed because the test requires every operations/devops script ci.yml runs, not because it decides a verdict
   'operations/devops/fold-checks-verdict.mjs',   // t/704: the last step of ci.yml's fast-checks and advisory-checks (the per-check table and verdict)
   'operations/devops/GateVerdict.ps1',
   'operations/devops/Get-BicepBaseEnv.ps1',

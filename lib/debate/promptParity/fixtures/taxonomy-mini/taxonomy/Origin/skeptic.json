@@ -1,0 +1,46 @@
+{
+  "_schema_version": "1.0.0",
+  "pov": "skeptic",
+  "nodes": [
+    {
+      "id": "skp-beliefs-001",
+      "category": "Beliefs",
+      "label": "Claims outrun evidence",
+      "description": "Claims outrun evidence. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": [],
+      "pov_tags": [
+        "critical"
+      ]
+    },
+    {
+      "id": "skp-desires-001",
+      "category": "Desires",
+      "label": "Evidence before policy",
+      "description": "Evidence before policy. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "skp-intentions-001",
+      "category": "Intentions",
+      "label": "Wait and measure",
+      "description": "Wait and measure. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "skp-intentions-002",
+      "category": "Intentions",
+      "label": "Dangling supersession",
+      "description": "Dangling supersession. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": [],
+      "superseded_by": "skp-intentions-999"
+    }
+  ]
+}

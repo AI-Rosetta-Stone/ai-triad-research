@@ -1,0 +1,28 @@
+=== SITUATION: sit-201 ===
+Label: AI Labor Displacement
+Description: AI systems replacing human jobs at scale.
+
+=== POV INTERPRETATIONS ===
+Accelerationist: Creative destruction drives new markets.
+
+Safetyist: Workers need protection during transition.
+
+Skeptic: Displacement estimates are overblown.
+
+=== DISAGREEMENT TYPE ===
+interpretive (interpretation divergence: 0.62)
+
+=== UNDERLYING ASSUMPTIONS ===
+- Displacement is measurable
+
+=== STEELMAN VULNERABILITY ===
+The accelerationist case rests on fast re-employment.
+
+=== IDENTIFIED FALLACIES ===
+- Appeal to novelty (medium): Newness is treated as merit.
+
+=== LINKED TAXONOMY NODES ===
+acc-beliefs-001: Rapid Innovation
+
+=== DOCUMENTED CONFLICTS ===
+Workers vs. adoption speed.

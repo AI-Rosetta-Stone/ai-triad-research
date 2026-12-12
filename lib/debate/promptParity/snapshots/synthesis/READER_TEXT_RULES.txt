@@ -1,0 +1,4 @@
+=== READER TEXT (every text field below is shown to readers) ===
+- Write plain language about the substance. Never mention lists, phases, the argument map, or how or where an entry was built ("the list was empty", "this entry comes from the argument map").
+- Never write a claim id (C12) or a disagreement id (d3) in any text field. Ids belong only in "claim_ids" and "disagreement_id". Say what the claim says, in words.
+- If the DISAGREEMENTS list is empty, build the entries from the ARGUMENT MAP's attacks, rebuttals and undercuts. Write each "conflict" as the question the two sides are contesting, in one or two sentences, set "disagreement_id" to "", and fill "rationale" and "what_would_change_this" as for any other entry. Do not say that the list was empty.

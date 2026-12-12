@@ -26,7 +26,8 @@ import { fileURLToPath } from 'node:url';
 import { exemptionVerdict, exemptLogLine, fetchExemptReview, gh as ghDefault, isDependabotAuthor, readPrFacts } from './pr-budget.mjs';
 import { assertLoopback, DEFAULT_DAEMON, makeAppRun } from './pr-budget-notify.mjs';
 
-export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security', 'config', 'lib', 'refactor']);   // refactor (TL p/9#1389): behaviour-preserving refactors across owners' files (t/1036), owner RefactorerComplex. lib (TL p/9#1384): lib/**, owner Shared Lib. config (t/1215, TL p/7#446, p/9#1328): ai-models.json and the model-registry gate; owner AI Rosetta Stone
+// research (TL p/9#1605, t/1917): research/** (Comp-Linguist's scripts and analyses), owner Comp-Linguist.
+export const TRAIN_AREAS = Object.freeze(['devops', 'server', 'renderer', 'debate', 'powershell', 'security', 'config', 'lib', 'refactor', 'research']);   // refactor (TL p/9#1389): behaviour-preserving refactors across owners' files (t/1036), owner RefactorerComplex. lib (TL p/9#1384): lib/**, owner Shared Lib. config (t/1215, TL p/7#446, p/9#1328): ai-models.json and the model-registry gate; owner AI Rosetta Stone
 export const TRAIN_RE = new RegExp(`^train\\/(${TRAIN_AREAS.join('|')})-\\d{8}[a-z]?$`);
 export const WEEKLY_RE = /^docs\/weekly-\d{4}-\d{2}$/;
 export const FEATURE_RE = /^feat\/t(\d+)-[a-z0-9][a-z0-9-]*$/;
@@ -222,13 +223,40 @@ export function urgencyReason(body) {
   return /\bt\/\d+\b|\bp\/\d+#\d+\b/.test(line) ? line : null;
 }
 
+/** The check run the merge-approval workflow posts (t/537). */
+export const MERGE_APPROVAL_CHECK = 'merge-approval';
+/** The GitHub App that posts it (ai-triad-merge-approval, App ID 5912670; .github/workflows/merge-approval.yml): a same-named check run from any other poster does not count. */
+export const MERGE_APPROVAL_APP_ID = 5912670;
+const SHA40 = /^[0-9a-f]{40}$/;
+
+/**
+ * PURE (t/2057, TL p/9#1692). Whether the PR has ALL its required approvals at `headSha`: its own `merge-approval` check run (rules A gate files, B tier approvals, C tier honesty, D design gate) is
+ * COMPLETED with conclusion SUCCESS, posted by the merge-approval App, on exactly this head. `checkRuns`: the REST check-runs objects ({ name, status, conclusion, head_sha, app: { id }, id }).
+ * FAILS CLOSED: a missing, pending, failed, neutral, other-sha, other-poster or unreadable run, a head that is not 40-hex lowercase, or a NEWER run of the same name that is not a success, is false.
+ */
+export function mergeApprovalSuccessAtHead(checkRuns, headSha) {
+  if (!SHA40.test(String(headSha ?? '')) || !Array.isArray(checkRuns)) return false;
+  const mine = checkRuns.filter((c) => c && c.name === MERGE_APPROVAL_CHECK && c.head_sha === headSha && c.app?.id === MERGE_APPROVAL_APP_ID);
+  if (!mine.length) return false;
+  const newest = mine.reduce((a, b) => (Number(b.id) > Number(a.id) ? b : a));   // GitHub shows the newest run of a name; a later failure outranks an earlier success
+  return newest.status === 'completed' && newest.conclusion === 'success';
+}
+
+/** Impure. Reads the merge-approval check runs at one head. Throws on any failure (the caller treats a throw as NOT approved: fail closed). */
+export function readMergeApprovalRuns(repo, headSha, ghFn) {
+  const out = ghFn(['api', `repos/${repo}/commits/${headSha}/check-runs?check_name=${MERGE_APPROVAL_CHECK}&per_page=100`, '--jq', '.check_runs']);
+  const runs = JSON.parse(out);
+  if (!Array.isArray(runs)) throw new Error('the check-runs answer was not a list');
+  return runs;
+}
+
 /**
  * PURE. The second-train-in-the-window verdict (t/1842, TL p/9#1560; warn-only under t/1086): { text, refuse, urgency }, or null when this is not a second train.
  * Exempt: a security train carrying a Security-fix: line, and whatever the caller marks exempt (an incident or budget-exempt release). Counts only PRs merged
- * inside the window. A second train is REFUSED unless the body has an "Urgency: <reason citing t/N or p/N#M>" line; with one it is allowed and `text` is the logged notice.
+ * inside the window. A second train is REFUSED unless it is `approved` (t/2057: its merge-approval check is success at the head, read by the caller) or the body has an "Urgency: <reason citing t/N or p/N#M>" line; either way it is allowed and `text` is the logged notice.
  * `merged`: gh's [{ number, headRefName, mergedAt }].
  */
-export function trainWindowCheck({ repo, prNumber, branch, body = '', merged, window: w, exempt = false }) {
+export function trainWindowCheck({ repo, prNumber, branch, body = '', merged, window: w, exempt = false, approved = false }) {
   const area = trainArea(branch);
   if (!area || exempt) return null;
   if (area === 'security' && /^\s*Security-fix:/im.test(String(body))) return null;
@@ -237,6 +265,8 @@ export function trainWindowCheck({ repo, prNumber, branch, body = '', merged, wi
   const names = earlier.map((m) => `#${m.number} (${m.headRefName}, merged ${m.mergedAt})`).join(', ');
   const urgency = urgencyReason(body);
   const what = `#${prNumber} on ${repo} (${branch}) is another ${area} train landing in the same close window (${w.label}; ${w.startIso} to ${w.endIso}): ${names} already merged in it. One landing per area train per close (t/1086, t/567).`;
+  // t/2057 (TL p/9#1692): a train whose merge-approval check is SUCCESS at its exact head has ALL its required approvals, so the window rule no longer holds it back; it stays a logged WARN naming the earlier trains.
+  if (approved === true) return { refuse: false, urgency, approved: true, text: `WARN: enqueue-pr: ${what} Allowed: its merge-approval check run is success at the head (all required approvals, t/2057).${urgency ? ` Urgency line also present: ${urgency}` : ''}` };
   return urgency
     ? { refuse: false, urgency, text: `WARN: enqueue-pr: ${what} Allowed on the body's urgency reason: ${urgency}` }
     : { refuse: true, urgency: null, text: `${what} Add a body line "Urgency: <reason>" citing an open INCIDENT, a run-blocking ticket (t/N) or a TL go (p/N#M), or hold the change for the next close. A feature or incident PR is exempt.` };
@@ -296,7 +326,15 @@ export async function checkLandingVehicle(repo, prNumber, { gh: ghFn, exemptRevi
     try {
       windowCalls = 1;
       const merged = readMergedTrains(repo, ghFn ?? ghDefault);
-      const second = trainWindowCheck({ repo, prNumber, branch: pr.headRefName, body: pr.body, merged, window: closeWindow(now), exempt: Boolean(exempt?.valid) });
+      const base = { repo, prNumber, branch: pr.headRefName, body: pr.body, merged, window: closeWindow(now), exempt: Boolean(exempt?.valid) };
+      let second = trainWindowCheck(base);
+      // t/2057: only a train that WOULD be refused is looked at again: one more read, of its merge-approval check run at the pinned head. A read failure, a missing, pending, failed or other-sha run keeps the refusal (fail closed).
+      if (second?.refuse) {
+        let approved = false; let why = '';
+        try { windowCalls += 1; approved = mergeApprovalSuccessAtHead(readMergeApprovalRuns(repo, pr.headRefOid, ghFn ?? ghDefault), pr.headRefOid); if (!approved) why = 'its merge-approval check run is not a success at this head'; } catch (err) { why = `its merge-approval check run could not be read (${firstLine(err)})`; }
+        if (approved) second = trainWindowCheck({ ...base, approved: true });
+        else second = { ...second, text: `${second.text} (Not lifted by approval: ${why}.)` };
+      }
       if (second?.refuse) return { allow: false, reason: 'second_train_in_window', detail: second.text, pr, calls: (exempt ? 2 : 1) + windowCalls };
       if (second) warn(second.text);
     } catch (err) {
@@ -327,6 +365,7 @@ export const PATH_AREAS = Object.freeze([
   ['lib/', 'lib'],
   ['scripts/AITriad/', 'powershell'],
   ['ai-models.json', 'config'],
+  ['research/', 'research'],
 ]);
 
 /** PURE. { area, prefix } covering the most of `paths` (ties go to the earlier PATH_AREAS entry), or null when none matches. */

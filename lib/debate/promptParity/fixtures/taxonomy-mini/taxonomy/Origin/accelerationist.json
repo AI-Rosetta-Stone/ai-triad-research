@@ -1,0 +1,43 @@
+{
+  "_schema_version": "1.0.0",
+  "pov": "accelerationist",
+  "nodes": [
+    {
+      "id": "acc-beliefs-001",
+      "category": "Beliefs",
+      "label": "Rapid innovation compounds",
+      "description": "Rapid innovation compounds. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "acc-desires-001",
+      "category": "Desires",
+      "label": "Open development",
+      "description": "Open development. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "acc-intentions-001",
+      "category": "Intentions",
+      "label": "Market-led governance",
+      "description": "Market-led governance. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "acc-intentions-002",
+      "category": "Intentions",
+      "label": "Old market-led governance",
+      "description": "Old market-led governance. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": [],
+      "superseded_by": "acc-intentions-001"
+    }
+  ]
+}

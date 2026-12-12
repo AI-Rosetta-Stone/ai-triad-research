@@ -1,0 +1,11 @@
+
+
+=== SOURCE DOCUMENT ===
+The bill would require a federal licence to train or deploy any model trained with more than 10^26 operations.
+=== END SOURCE DOCUMENT ===
+
+When engaging with this document:
+- Identify the document's central thesis and key claims. Distinguish its empirical claims (testable facts) from normative claims (value judgments) and framing choices (how it defines terms or scopes the problem).
+- Cite specific passages when supporting or challenging a point. Do not paraphrase vaguely — anchor your argument in what the document actually says.
+- Note what the document assumes without defending, what evidence it omits, and whose perspective it centers.
+- If the document uses a term in a specific way, flag where its definition differs from how your POV uses the same term.

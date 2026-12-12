@@ -10,14 +10,22 @@ name: mutation-gate
 #
 # TRIGGERS (TL t/1928#3, pinned by operations/devops/mutation-gate-workflow.test.mjs): `pull_request` [labeled, synchronize] and `workflow_dispatch` ONLY, never pull_request_target.
 #   - `labeled` runs only when the label is `mutation` (maintainers apply labels); `synchronize` runs only when the PR already carries it. Same-repo heads only (no forks).
-#   - A new head (synchronize) CANCELS the old run (concurrency per PR, cancel-in-progress), so a stale result never posts as success; the report job's head re-read is the second guard
-#     (a head that moved while it ran is `neutral/stale`, never success).
+#   - CONCURRENCY (t/2048): the group is `mutation-<PR>-label` for the label/synchronize run and `mutation-<PR>-<packet_path>` for a dispatch (`default` when the packet input is empty), with
+#     cancel-in-progress. So a new push cancels the old LABEL run of that PR (a stale result never posts as success), two dispatches for DIFFERENT packets of one PR run side by side (one packet =
+#     one function range, a PR may carry many), and a second dispatch of the SAME packet replaces the first. A push no longer cancels in-flight DISPATCH runs of the old head: they finish and the
+#     report job's head re-read marks them `neutral/STALE` (a head that moved while it ran is never success), so no stale success can post. Before t/2048 the group was per PR only and every dispatch
+#     cancelled the previous run of that PR (19 of the last 30 runs on 12-11).
+#   - BATCH LIMIT: a dispatch is one job per packet, and the account allows about 20 concurrent jobs: dispatch at most ~15 packets of one PR at a time and wait for them before the next batch,
+#     or the runs queue behind each other and the job time limit starts to bite.
 #   - workflow_dispatch {pr, packet_path} is the manual run (and the dry run before this file reaches main: dispatch it from the branch).
 # PACKET: the dispatch input, or for the label trigger the ONE changed file of the PR named `*.mutation-packet.json` (none, or more than one: no packet, so a FAILURE, never a pass).
 # ADVISORY, AND NOT A BARRIER AGAINST A WRITER (Security p/275#135): the check and the artifact are produced by code the PR can change (the tooling guard below only covers the gate's own files), so a result
 # is a signal for the reviewer, never proof; the `mutation` label `if` stops accidents and strangers' forks, not someone with write access. That is why it is not a required context.
 # EQUIVALENCE NOTES: an optional `<packet>.equivalence-notes.txt` committed next to the packet is copied VERBATIM into the check summary; the job never classifies.
-# The check run the report job POSTS is named `mutation-gate` (stable); the job itself is named `report` so the two never share a name.
+# The check run the report job POSTS is named `mutation-gate` for the label/synchronize run (the whole PR; the stable name a later 'required' would use) and `mutation-gate / <packet basename>` for a dispatch
+# (one packet each, so several packets on one PR do not overwrite each other, t/2050); the job itself is named `report` so the two never share a name.
+# THE CHECK, NOT THE RUN STATUS, IS THE VERDICT (t/2050): the report job exits 1 on a `failure` verdict, AFTER posting the check and (always) uploading the artifact, so a red run means a failed verdict;
+# the workflow is advisory (not a required context), so a red run informs and blocks nothing. neutral (stale, superseded, branch predates the gate) and success exit 0.
 # FAIL CLOSED: the verdict is operations/devops/mutation-gate-verdict.mjs: success only on a clean gate exit with the baseline passing, nothing timed out or errored, killed >= 1 and the head
 # unmoved; everything else is failure, except a moved head with nothing else wrong, which is neutral.
 
@@ -39,7 +47,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mutation-${{ github.event.pull_request.number || inputs.pr }}
+  group: ${{ github.event_name == 'workflow_dispatch' && format('mutation-{0}-{1}', inputs.pr, inputs.packet_path || 'default') || format('mutation-{0}-label', github.event.pull_request.number) }}
   cancel-in-progress: true
 
 jobs:
@@ -169,11 +177,25 @@ jobs:
       contents: read
       checks: write
     steps:
-      # The BASE's helper, never the PR's tree: this job holds checks: write. (workflow_dispatch: the dispatched ref's own sha.)
+      # TRUSTED CODE ONLY (t/2050, TL p/9#1681): this job holds checks: write, so it runs the DEFAULT BRANCH's current tip, never the PR's tree and never the PR's recorded base (a PR opened before the gate
+      # existed has a base without the helper: run 48869279225 crashed with 'Cannot find module'). The resolved sha is logged by the next step.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         with:
-          ref: ${{ github.event.pull_request.base.sha || github.sha }}
+          ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+
+      - name: Log the resolved default-branch sha and check the helpers exist
+        id: helper
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "report job runs the tree of the default branch $DEFAULT_BRANCH at $(git rev-parse HEAD)"
+          if [ -f operations/devops/mutation-gate-report.mjs ] && [ -f operations/devops/mutation-gate-verdict.mjs ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::the default branch has no mutation-gate helper: a neutral 'branch predates the gate' check is posted instead"
+          fi
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
         with:
@@ -186,12 +208,30 @@ jobs:
           name: mutation-raw-${{ needs.resolve.outputs.pr }}
           path: ${{ runner.temp }}/raw
 
+      - name: Post a NEUTRAL check when the helper is missing (the branch predates the gate)
+        if: steps.helper.outputs.present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_START: ${{ needs.resolve.outputs.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PACKET: ${{ needs.resolve.outputs.packet }}
+        run: |
+          set -euo pipefail
+          name="mutation-gate"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$PACKET" ]; then name="mutation-gate / $(basename "$PACKET")"; fi
+          jq -n --arg name "$name" --arg sha "$HEAD_START" '{name: $name, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: "mutation-gate: branch predates the gate", summary: "The default branch has no mutation-gate helper to judge this run, so nothing was decided. Not a pass and not a failure."}}' \
+            | gh api -X POST "repos/$REPO/check-runs" --input -
+
       - name: Decide the verdict, post the check run
+        if: steps.helper.outputs.present == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ needs.resolve.outputs.pr }}
           HEAD_START: ${{ needs.resolve.outputs.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PACKET: ${{ needs.resolve.outputs.packet }}
           TOOLING_CHANGED: ${{ needs.resolve.outputs.tooling_changed }}
           RAW_DIR: ${{ runner.temp }}/raw
           OUT_DIR: ${{ runner.temp }}/out
