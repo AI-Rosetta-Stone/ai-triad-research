@@ -82,8 +82,8 @@ ENV BUILD_SHA=$BUILD_SHA
 # The pnpm store is in the image layer (the installs above have no cache mount), so
 # `pnpm licenses list` always finds the package index files it reads from the store.
 # pnpm shim: in workspace mode, `pnpm licenses list --prod` (called by generate-license-file)
-# enumerates ALL workspace packages including workflow-app's @google/genai, @modelcontextprotocol/sdk
-# etc. that are NOT installed in this stage → ERR_PNPM_MISSING_PACKAGE_INDEX_FILE.
+# enumerates ALL workspace packages, including any whose dependencies are NOT installed
+# in this stage (a since-retired app surfaced this, D-138) → ERR_PNPM_MISSING_PACKAGE_INDEX_FILE.
 # Deleting pnpm-workspace.yaml triggers a different failure: workspace vs standalone lockfiles
 # resolve some packages to different versions (e.g. @azure-rest/core-client 2.8.0 vs 2.6.0)
 # so generate-license-file looks for a version that doesn't exist in the virtual store.

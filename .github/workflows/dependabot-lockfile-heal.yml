@@ -98,7 +98,7 @@ jobs:
           persist-credentials: false
 
       # SCOPE GUARD: heal only when THIS PR changes taxonomy-editor's manifest.
-      # An unrelated npm PR (e.g. a poviewer-only bump) leaves this false → the
+      # An unrelated npm PR (e.g. a summary-viewer-only bump) leaves this false → the
       # whole heal is skipped → zero commits (GV arm-2). Without this, a branch
       # that is merely behind main would show standalone-lockfile drift and get a
       # spurious heal commit (the #1668 defect).

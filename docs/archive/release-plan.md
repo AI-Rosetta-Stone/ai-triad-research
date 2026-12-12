@@ -1,3 +1,5 @@
+> **Archived 2026-12-11 (t/2011):** a March 2026 plan that predates the retirement of two of the apps it packages (D-138). Kept as history.
+
 # AI Triad Research — Redistributable Release Plan
 
 ## Goal

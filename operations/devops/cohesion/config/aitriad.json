@@ -21,7 +21,7 @@
   },
   "sourceExtensions": [".ts", ".tsx", ".ps1", ".psm1", ".py"],
   "excludePaths": [
-    "(^|/)node_modules/", "(^|/)dist/", "(^|/)\\.worktrees/", "^ai-triad-data/", "^poviewer/", "^summary-viewer/",
+    "(^|/)node_modules/", "(^|/)dist/", "(^|/)\\.worktrees/", "^ai-triad-data/", "^summary-viewer/",
     "\\.d\\.ts$", "\\.min\\.", "(^|/)generated/", "^taxonomy-snapshot/"
   ],
   "testPatterns": [

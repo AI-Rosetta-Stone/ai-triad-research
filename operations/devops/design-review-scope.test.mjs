@@ -11,8 +11,8 @@ test('renderer .tsx/.css under taxonomy-editor/src/renderer is user-facing', () 
   assert.equal(isUserFacingPath('taxonomy-editor/src/renderer/App.css'), true);
 });
 
-test('poviewer and summary-viewer src are user-facing', () => {
-  assert.equal(isUserFacingPath('poviewer/src/components/Chart.tsx'), true);
+test('summary-viewer src is user-facing; a src tree under any other root is not (t/2005)', () => {
+  assert.equal(isUserFacingPath('some-other-app/src/components/Chart.tsx'), false);
   assert.equal(isUserFacingPath('summary-viewer/src/App.css'), true);
 });
 
@@ -26,7 +26,7 @@ test('test/fixture files under a user-facing dir are excluded', () => {
   assert.equal(isUserFacingPath('taxonomy-editor/src/renderer/components/x/Thing.test.tsx'), false);
   assert.equal(isUserFacingPath('taxonomy-editor/src/renderer/components/__tests__/Thing.tsx'), false);
   assert.equal(isUserFacingPath('taxonomy-editor/src/renderer/components/__fixtures__/sample.tsx'), false);
-  assert.equal(isUserFacingPath('poviewer/src/components/Chart.spec.tsx'), false);
+  assert.equal(isUserFacingPath('summary-viewer/src/components/Chart.spec.tsx'), false);
 });
 
 test('a non-user-facing path (server, bridge, ps, non-renderer) is not user-facing', () => {

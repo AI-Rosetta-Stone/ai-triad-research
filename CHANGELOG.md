@@ -32,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Retired `USER_CONTENT_STORAGE` env var and migration workflow
 - Debate CLI, taxonomy-editor server and desktop, and summary viewer: `AI_API_KEY` now applies only to Gemini models. If you relied on it for Claude, Groq, OpenAI, xAI, Z.AI, Moonshot, DeepSeek or Azure, set that provider's own variable (e.g. `ANTHROPIC_API_KEY`, `GROQ_API_KEY`). Until then, calls to that provider are refused with an error naming the variable, and key-status and model-discovery views show it as not configured. A key equal to another provider's variable is now refused before it is sent. Unknown model ids that are neither in `ai-models.json` nor carry a provider prefix now fail instead of defaulting to Gemini (t/4105, t/4101)
 
+### Removed
+- **Breaking: PowerShell module AITriad 0.8.6 -> 0.9.0 removes `Show-POViewer`, `Show-WorkflowRunner` and the aliases `POViewer` and `Workflow`**, and retires the apps `poviewer` and `workflow-app` (PI decision D-138, superseding D-127 for these names; t/1998, t/2008). A script that calls one of the four names no longer runs. Exported names go from 256 to 252.
+
 ## [0.13.6] - 2026-06-19
 
 ### Added

@@ -1,3 +1,5 @@
+> **Retired 2026-12-11 (D-138):** the app this specification describes was retired and its code deleted. Kept as history.
+
 # POViewer — Functional Specification
 
 ## Overview

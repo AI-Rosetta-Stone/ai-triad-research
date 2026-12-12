@@ -36,7 +36,7 @@ As of 2026-11-30 it is the **only** Quality instance. For the current set, run t
 
 Design's review is a **gate** for user-facing changes, on top of the tier's own review.
 
-- **User-facing:** the PR changes non-test `.tsx` or `.css` under `taxonomy-editor/src/renderer/**`, `poviewer/src/**` or `summary-viewer/src/**`; user-visible copy (`lib/electron-shared/introCopy.ts`); or `index.html` / public share pages. Test-, fixture- and type-only changes are not.
+- **User-facing:** the PR changes non-test `.tsx` or `.css` under `taxonomy-editor/src/renderer/**` or `summary-viewer/src/**`; user-visible copy (`lib/electron-shared/introCopy.ts`); or `index.html` / public share pages. Test-, fixture- and type-only changes are not.
 - **Author:** attach before/after screenshots or a short recording from the running app (plus the hosted view for a web surface) and ping Design by collaborator id (`b3036a9f-409f-454c-9d90-42b3bffeb192`) with the PR number.
 - **Passes the gate:** Design posts, through the reviewer App **on the current head**, either `Approved (Design): …` or `Design-exempt (Design): <reason>` (no visible change). **Only Design grants an exemption.** A new push needs Design again.
 - **Arming:** a user-facing PR arms only after Design passes it, **even at T0**. A user-facing T1 needs both Quality's and Design's approvals.

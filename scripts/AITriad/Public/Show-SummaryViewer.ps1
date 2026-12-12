@@ -13,11 +13,7 @@ function Show-SummaryViewer {
     .LINK
         Show-AITriadHelp
     .LINK
-        Show-POViewer
-    .LINK
         Show-TaxonomyEditor
-    .LINK
-        Show-WorkflowRunner
     .LINK
         Show-AITriadHelp
     #>

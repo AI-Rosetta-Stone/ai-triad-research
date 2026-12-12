@@ -196,7 +196,7 @@ export function bullets(body) {
 }
 
 // Doc path token -> [samplePath, userFacing] (step 4). Returns null when the token can't be mapped.
-const RENDERER_DIRS = ['taxonomy-editor/src/renderer/**', 'poviewer/src/**', 'summary-viewer/src/**'];
+const RENDERER_DIRS = ['taxonomy-editor/src/renderer/**', 'summary-viewer/src/**'];
 const SHARED = 'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/';
 const NOT_A_PATH = new Set(['.tsx', '.css', 'design-review-scope.mjs', 'useDebateStore']);
 export function pathSamples(token, { exempt, renderer }) {

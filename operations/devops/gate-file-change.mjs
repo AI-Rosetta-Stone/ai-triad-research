@@ -185,7 +185,7 @@ export const VERDICT_SCRIPTS = [
   'scripts/AITriad/Public/Test-TaxEditorHealth.ps1',
   'scripts/AITriad/Public/Test-TaxEditorEndpoints.ps1',
   // t/543 (Security p/131#48): its `test` block chooses which taxonomy-editor and lib tests the
-  // required vitest run executes. Same class as poviewer/vitest.config.ts; read by default name.
+  // required vitest run executes. Same class as summary-viewer/vitest.config.ts; read by default name.
   'taxonomy-editor/vite.config.ts',
   // Modules those scripts load (found by the import walk).
   'taxonomy-editor/scripts/check-contrast.mjs', // the contrast checker check-contrast.sh runs
@@ -215,9 +215,7 @@ export const VERDICT_SCRIPTS = [
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
   'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline
-  'poviewer/complexity-baseline.json', // poviewer complexity-budget baseline
   'summary-viewer/complexity-baseline.json', // summary-viewer complexity-budget baseline
-  'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
   'scripts/complexity-baseline.json', // PowerShell complexity budget baseline, scripts/ (warn-first)
   'operations/complexity-baseline.json', // PowerShell complexity budget baseline, operations/ (warn-first)
   // Threshold and allowlist data those scripts read. The import walk does not follow data reads,
@@ -228,13 +226,9 @@ export const VERDICT_SCRIPTS = [
   // Lint and test-selection config that `pnpm run lint`, `pnpm run test` and vitest read by default
   // name. No workflow names them, so neither walk can see them; listed by hand.
   'lib/eslint.config.mjs', // ci.yml lib-lint (pnpm run lint in lib/)
-  'poviewer/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'summary-viewer/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'taxonomy-editor/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
-  'workflow-app/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
-  'poviewer/vitest.config.ts', // test include/exclude for the poviewer vitest run
   'summary-viewer/vitest.config.ts', // test include/exclude for the summary-viewer vitest run
-  'workflow-app/vitest.config.mts', // test include/exclude for the workflow-app vitest run
 ];
 
 // t/543: repo files the required-check workflows name, or protected scripts load, that are product
