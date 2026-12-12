@@ -97,6 +97,11 @@ Describe 'check-shared-drift — t/1905: no hint tells anyone to run a bare pull
         ($hintLines -join "`n") | Should -Not -Match 'git fetch && git merge --ff-only origin/main'
         $script:Src | Should -Match '\$ffSync = ''node operations/devops/shared-checkout-ff\.mjs --repo <shared checkout> --sender <id> --lead <id>'''
     }
+    It 'the behind-only "ff-sync is SAFE" hint itself names the sync tool (t/1905, Quality p/262#230: dropping $ffSync from it left every test green)' {
+        $safeLines = @($script:Src -split "`n" | Where-Object { $_ -match 'ff-sync is SAFE \(' })
+        $safeLines.Count | Should -Be 1
+        $safeLines[0] | Should -Match 'sync with \$ffSync \(or ask DevOps\)'
+    }
     It 'the two dirty-tracked hints say the restore is a human or DevOps step (the t/647 guard blocks an agent) and then name the sync tool' {
         ([regex]::Matches($script:Src, 'restore of <files> is a human or DevOps step \(the t/647 guard blocks an agent''s git restore here\), THEN the sync is \$ffSync')).Count | Should -Be 2
     }
