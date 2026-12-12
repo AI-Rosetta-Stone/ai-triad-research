@@ -16,17 +16,11 @@
 
 import type { SpeakerId } from './types/phase.js';
 import type { ArgumentNetworkNode } from './types/argumentNetwork.js';
+import { LEGACY_SPEAKER_MAP } from './types/phase.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 export type CampId = Exclude<SpeakerId, 'user'>;
 
-const CAMP_IDS: ReadonlySet<string> = new Set(['accelerationist', 'safetyist', 'skeptic']);
-
-/** Persona names the debaters use in prose, mapped to their camp. */
-const PERSONA_TO_CAMP: Record<string, CampId> = {
-  prometheus: 'accelerationist',
-  sentinel: 'safetyist',
-  cassandra: 'skeptic',
-};
 
 /** Entailment at or above this means the steelman states something the target actually asserted. */
 export const STEELMAN_ENTAILMENT_THRESHOLD = 0.6;
@@ -43,14 +37,21 @@ export interface SteelmanTargetResult {
  * ("Safetyist", "the Skeptic"), and persona names; rejects claim/document ids and a debater
  * steelmanning themselves.
  */
-export function normalizeSteelmanTarget(raw: unknown, speaker: string): SteelmanTargetResult {
+export function normalizeSteelmanTargetIn(ctx: TopicContext, raw: unknown, speaker: string): SteelmanTargetResult {
   if (raw == null) return { target: null };
   const s = String(raw).trim().toLowerCase().replace(/^the\s+/, '').replace(/['’]s$/, '');
   if (!s || s === 'null' || s === 'none') return { target: null };
-  const camp = (CAMP_IDS.has(s) ? s : PERSONA_TO_CAMP[s]) as CampId | undefined;
+  // a camp key of the topic, or a persona name (the legacy character names the debaters use in prose) that migrates to one of the topic's camps
+  const persona = LEGACY_SPEAKER_MAP[s];
+  const camp = (ctx.campByKey(s) ? s : (persona && ctx.campByKey(persona) ? persona : undefined)) as CampId | undefined;
   if (!camp) return { target: null, rejected: 'not_a_camp' };
   if (camp === speaker) return { target: null, rejected: 'self_steelman' };
   return { target: camp };
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use normalizeSteelmanTargetIn(ctx, raw, speaker). */
+export function normalizeSteelmanTarget(raw: unknown, speaker: string): SteelmanTargetResult {
+  return normalizeSteelmanTargetIn(BUILTIN_AI_CONTEXT, raw, speaker);
 }
 
 /** Verdict persisted on a steelman claim node (`ArgumentNetworkNode.steelman_check`). */
