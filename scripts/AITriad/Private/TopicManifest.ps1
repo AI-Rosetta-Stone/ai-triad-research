@@ -244,6 +244,35 @@ function ConvertTo-TopicManifestCopy {
     ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Manifest -Depth 50) -AsHashtable -NoEnumerate -Depth 50
 }
 
+function Get-TopicPovFileMap {
+    <#
+    .SYNOPSIS
+        For a command that WRITES taxonomy data: the active topic's POV buckets and their taxonomy files, from a STRICTLY read manifest (t/1973 slice 3).
+    .DESCRIPTION
+        Returns an ordered map: each camp's key -> its taxonomyFile, in manifest order, then 'situations' -> the situations file.
+        Unlike Get-AITriadTopicManifestForRead it THROWS (ActionableError naming the file and the first problem) when topic.json is present but
+        invalid, because a write must not proceed on the built-in manifest in place of a broken one (TL t/1973#3); an absent topic.json is
+        the built-in AI pack with one WARN per process and data root. No write command may call the ForRead function (a test pins it).
+    .PARAMETER DataRoot
+        The data root (default: Get-DataRoot).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Warn = $null
+    $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
+    $Path = Join-Path $DataRoot 'topic.json'
+    foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Path|write|$w")) { Write-Warning ([string]$w) } }
+    $Map = [ordered]@{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if ($Camp['key'] -and $Camp['taxonomyFile']) { $Map[[string]$Camp['key']] = [string]$Camp['taxonomyFile'] }
+    }
+    $Sit = $Manifest['situations']
+    if ($Sit -and $Sit['file']) { $Map['situations'] = [string]$Sit['file'] }
+    $Map
+}
+
 function Get-AITriadTopicManifestForRead {
     <#
     .SYNOPSIS

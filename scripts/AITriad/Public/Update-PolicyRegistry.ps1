@@ -38,7 +38,7 @@ function Update-PolicyRegistry {
     .EXAMPLE
         Update-PolicyRegistry -Fix
     .EXAMPLE
-        Update-PolicyRegistry -Fix -NodeId skp-beliefs-313, skp-beliefs-314 -PriorPolicyIds pol-041
+        Update-PolicyRegistry -Fix -NodeId <node-id-1>, <node-id-2> -PriorPolicyIds pol-041
     .LINK
         Show-AITriadHelp
     .LINK
