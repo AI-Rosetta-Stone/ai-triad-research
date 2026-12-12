@@ -124,6 +124,40 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         ($script:Logged -join "`n") | Should -Not -Match 'exit 0'
     }
 
+    # t/2120: a WRITING stage is never started with less than 60 s of the pre-node budget left (a killed writer leaves AUTO_MERGE.lock / packed-refs.lock); reads keep their limits
+    It 'Invoke-GitBounded t/2120: a writing stage with 59 s left is NOT started (WARN naming the stage and the seconds, NotStarted), with 60 s left it starts; the fixed list of writing verbs' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        $script:PreNodeBudgetSeconds = 60
+        $r = Invoke-GitBounded -Dir '.' -GitArgs @('checkout', '-q', '--detach', 'origin/main') -Stage 'git checkout'
+        $r.NotStarted | Should -BeTrue
+        $r.TimedOut | Should -BeTrue
+        $r.Code | Should -Be 124
+        ($script:Logged -join "`n") | Should -Match 'WARN: stage git checkout: NOT STARTED, a writing git stage needs at least 60 s .* and 59 s are left'
+        ($script:StageTimes -join ';') | Should -Match 'git checkout not started \(59 s left\)'
+        Should -Invoke Invoke-BoundedProcess -Times 0 -Exactly
+        { Assert-NotTimedOut $r 'git checkout' } | Should -Throw '*git checkout was not started: only 59 s of the 60 s pre-node budget were left and a writing stage needs 60 s*'
+        Reset-Stage; $script:PreNodeBudgetSeconds = 61   # exactly 60 s left (the clock has run < 1 s): the boundary starts
+        $ok = Invoke-GitBounded -Dir '.' -GitArgs @('checkout', '-q', '--detach', 'origin/main') -Stage 'git checkout'
+        $ok.NotStarted | Should -BeFalse
+        Should -Invoke Invoke-BoundedProcess -Times 1 -Exactly
+        foreach ($verb in 'checkout', 'restore', 'reset', 'switch', 'merge', 'clean', 'stash', 'rebase', 'pull') {
+            Reset-Stage; $script:PreNodeBudgetSeconds = 60
+            (Invoke-GitBounded -Dir '.' -GitArgs @('-c', 'core.quotepath=false', $verb, '-q') -Stage "git $verb").NotStarted | Should -BeTrue -Because $verb
+        }
+        Reset-Stage; $script:PreNodeBudgetSeconds = 60
+        (Invoke-GitBounded -Dir '.' -GitArgs @('worktree', 'add', '-q', '--detach', 'x', 'origin/main') -Stage 'worktree add').NotStarted | Should -BeTrue
+        (Invoke-GitBounded -Dir '.' -GitArgs @('-C', 'x', 'checkout', 'main') -Stage 'git checkout').NotStarted | Should -BeTrue -Because 'the value of -C is not the verb'
+    }
+
+    It 'Invoke-GitBounded t/2120: reads keep their limits: a fetch, a status, a worktree list and a rev-parse with 9 s left still start' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        $script:PreNodeBudgetSeconds = 10
+        foreach ($g in @('fetch', '-q', 'origin'), @('-c', 'core.quotepath=false', 'status', '--porcelain'), @('worktree', 'list'), @('rev-parse', '--show-toplevel')) {
+            (Invoke-GitBounded -Dir '.' -GitArgs $g -Stage ('git ' + $g[0])).NotStarted | Should -BeFalse -Because ($g -join ' ')
+        }
+        Should -Invoke Invoke-BoundedProcess -Times 4 -Exactly
+    }
+
     It 'Assert-NotTimedOut throws for a timed-out result (naming what and the exit code) and passes anything else, including a mock result with no TimedOut at all' {
         { Assert-NotTimedOut ([pscustomobject]@{ Out = @('a', 'b', 'c'); Code = 124; TimedOut = $true }) 'git fetch' } | Should -Throw '*ERROR: git fetch timed out*exit 124*b | c*'
         { Assert-NotTimedOut ([pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false }) 'git fetch' } | Should -Not -Throw
