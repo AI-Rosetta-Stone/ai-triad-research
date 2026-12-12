@@ -103,7 +103,8 @@ test('ledger: a main-red key is a valid key and is recorded like any done ping; 
 
 test('mainRedNeed: job names are sanitised (the template never carries free text), PR numbers sorted', () => {
   const n = mainRedNeed(MAIN({ failedJobs: ['@everyone <script>x</script>'] }), [9, 2]);
-  assert.ok(!/@everyone|<script>/.test(n), n);
+  assert.ok(!/[<>@]/.test(n), `no angle bracket or @ survives a job name: ${n}`);
+  assert.ok(n.includes('?everyone ?script?x?/script?'), n);
   assert.ok(n.includes('#2 #9'), n);
 });
 
