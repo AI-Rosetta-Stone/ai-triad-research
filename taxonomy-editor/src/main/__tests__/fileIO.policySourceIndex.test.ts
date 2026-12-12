@@ -74,6 +74,38 @@ describe('buildPolicySourceIndexFor follows the context (t/1971)', () => {
     expect(nodesOf(buildPolicySourceIndexFor(reordered))).toEqual(['skp-beliefs-001', 'acc-beliefs-001']);
   });
 
+  it('a node without policy_actions is skipped and the later nodes of that file still count', () => {
+    writeJson(taxDir, 'safetyist.json', { nodes: [{ id: 'saf-desires-001' }, { id: 'saf-beliefs-009', graph_attributes: {} }, node('saf-beliefs-001', 'pol-001')] });
+    const idx = buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT);
+    expect(idx['pol-001']).toHaveLength(1);
+    expect(idx['pol-001'][0].nodeId).toBe('saf-beliefs-001');
+  });
+
+  it('a node that has policies but no sources adds nothing and does not throw (other nodes still map)', () => {
+    writeJson(taxDir, 'safetyist.json', { nodes: [node('saf-desires-777', 'pol-002'), node('saf-beliefs-001', 'pol-001')] });
+    let idx: ReturnType<typeof buildPolicySourceIndexFor> = {};
+    expect(() => { idx = buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT); }).not.toThrow();
+    expect(idx['pol-002']).toEqual([]);
+    expect(idx['pol-001']).toHaveLength(1);
+  });
+
+  it('a node that names a policy id the registry does not list is indexed under that id, as it always was', () => {
+    writeJson(taxDir, 'safetyist.json', { nodes: [node('saf-beliefs-001', 'pol-404')] });
+    const idx = buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT);
+    expect(Object.keys(idx).sort()).toEqual(['pol-001', 'pol-002', 'pol-404']);
+    expect(idx['pol-404']).toHaveLength(1);
+    expect(idx['pol-404'][0]).toMatchObject({ docId: 'doc-1', nodeId: 'saf-beliefs-001' });
+  });
+
+  it('an action without a policy_id (missing or empty) maps nothing, under no key', () => {
+    writeJson(taxDir, 'safetyist.json', { nodes: [{ id: 'saf-beliefs-001', graph_attributes: { policy_actions: [{}, { policy_id: '' }, { policy_id: 'pol-002' }] } }] });
+    const idx = buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT);
+    expect(Object.keys(idx).sort()).toEqual(['pol-001', 'pol-002']);
+    expect(idx['pol-002']).toHaveLength(1);
+    expect(Object.keys(idx)).not.toContain('undefined');
+    expect(Object.keys(idx)).not.toContain('');
+  });
+
   it('situations are not scanned: a situation node that references a policy adds nothing', () => {
     writeJson(taxDir, 'safetyist.json', { nodes: [] });
     writeJson(taxDir, 'situations.json', { nodes: [node('sit-001', 'pol-002')] });

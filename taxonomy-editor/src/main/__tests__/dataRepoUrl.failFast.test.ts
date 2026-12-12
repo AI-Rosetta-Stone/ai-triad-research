@@ -91,6 +91,16 @@ describe('cloneFailure pins every field (t/1971, RefactorerComplex)', () => {
     expect(cloneFailure('', 'terminal prompts disabled').problem).toBe('the repository asked for a login, which the app cannot answer: terminal prompts disabled');
   });
 
+  it.each([
+    "fatal: could not read Password for 'https://u@x/'",
+    "fatal: could not read Username for 'https://x/'",
+    ["remote: Invalid credentials.", "fatal: Authentication failed for 'https://x/'"].join(String.fromCharCode(10)),
+  ])("git's own login phrasing alone, without 'terminal prompts disabled', is a refused login: %#", (stderr) => {
+    const err = cloneFailure(stderr, 'x');
+    expect(err.problem.startsWith('the repository asked for a login')).toBe(true);
+    expect(err.nextSteps).toHaveLength(2);
+  });
+
   it('a message without the login phrasing is a plain failure', () => {
     expect(cloneFailure('fatal: repository not found', 'x').nextSteps).toHaveLength(1);
   });

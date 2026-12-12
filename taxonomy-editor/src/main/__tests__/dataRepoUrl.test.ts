@@ -61,6 +61,8 @@ describe('resolveDataRepoUrl (t/1971)', () => {
     ['an ext transport', 'ext::sh -c touch% /tmp/x'],
     ['an option', '--upload-pack=evil'],
     ['credentials', 'https://user:pw@example.org/x.git'],
+    ['a user name alone', 'https://user@example.org/x.git'],
+    ['a password alone', 'https://:secret@example.org/x.git'],
     ['a number', 42],
     ['no host', 'https://'],
   ])('refuses %s: the default is used and a WARN says why', (_n, value) => {
