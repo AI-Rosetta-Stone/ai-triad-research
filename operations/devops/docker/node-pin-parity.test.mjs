@@ -118,3 +118,32 @@ test('the same digest in upper and lower case hex is the same pin (PASS); distin
   assert.match(v.reason, /sha256:aaaaaaaa in /);
   assert.ok(!v.reason.includes(A), 'the full digest is not printed when the short form is enough');
 });
+
+// Quality p/119#363 (4)(5): only a real FROM instruction is a pin.
+test('a commented line or a non-FROM line that holds a pin text is NOT a pin; an indented FROM still is', () => {
+  const sha = 'sha256:' + 'd'.repeat(64);
+  const text = ['# FROM node:22@' + sha + ' AS old', 'RUN echo FROM node:22@' + sha, 'ARG X="FROM node:22@' + sha + '"', '  FROM node:26.13.1-trixie-slim@' + A + ' AS builder', '\tFROM node:26.13.1-trixie-slim@' + A].join('\n');
+  const pins = parseNodePins(text);
+  assert.deepEqual(pins.map((p) => [p.tag, p.digest, p.stage]), [['26.13.1-trixie-slim', A, 'builder'], ['26.13.1-trixie-slim', A, '(final stage)']]);
+  // a commented-out OLD pin next to the real one must not turn a PASS into a FAIL
+  assert.equal(run('# FROM node:22@' + sha + '\n' + EDITOR('26.13.1-trixie-slim', A), BASE('26.13.1-trixie-slim', A)).verdict, 'PASS');
+});
+
+// Quality p/119#363 (6): GATE-UNREADABLE prints the ::error:: line too, and the two path arguments are taken in order (editor first).
+test('CLI: an unreadable file prints the ::error:: line, and the reason names the editor Dockerfile first (arguments in order)', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'node-pin-parity-'));
+  try {
+    const script = path.join(path.dirname(fileURLToPath(import.meta.url)), 'node-pin-parity.mjs');
+    const real = path.join(dir, 'Dockerfile'); writeFileSync(real, EDITOR('26.13.1-trixie-slim', A));
+    const gone = path.join(dir, 'missing-file');
+    const go = (a, b) => spawnSync(process.execPath, [script, 'check', a, b], { encoding: 'utf8' });
+    const first = go(gone, real);
+    assert.equal(first.status, 1);
+    assert.match(first.stdout, /::error::node-pin-parity GATE-UNREADABLE: could not read .*missing-file/);
+    const both = go(path.join(dir, 'editor-missing'), path.join(dir, 'base-missing'));
+    assert.match(both.stdout, /could not read .*editor-missing/, 'the first argument is the editor Dockerfile and is read first');
+    assert.ok(!/could not read .*base-missing/.test(both.stdout), 'the first unreadable file is the one named');
+    const second = go(real, gone);
+    assert.match(second.stdout, /::error::node-pin-parity GATE-UNREADABLE: could not read .*missing-file/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
