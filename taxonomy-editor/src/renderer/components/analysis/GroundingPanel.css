@@ -49,6 +49,19 @@
 .grounding-row-selected:hover { background: rgba(59,130,246,0.2); }
 .grounding-cell-id { font-family: var(--font-mono); font-size: var(--text-2xs); color: var(--focus-ring); white-space: nowrap; width: 1%; }
 .grounding-cell-label { color: var(--text-primary); }
+/* t/1999: shown while the taxonomy files load; secondary text, not muted, not italic (Design) */
+.grounding-label-loading { color: var(--text-secondary); font-style: normal; }
+.grounding-names-failed { color: var(--text-secondary); font-size: var(--text-xs); margin: 0 0 6px; }
+.grounding-retry-link {
+  background: none; border: none; padding: 0; font: inherit; cursor: pointer;
+  color: var(--text-primary); text-decoration: underline;
+}
+.grounding-retry-link:focus-visible { outline: 2px solid var(--focus-ring, var(--text-primary)); outline-offset: 2px; }
+/* Visually hidden, still read by a screen reader. */
+.grounding-sr-only {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
 .grounding-cell-count { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; width: 1%; white-space: nowrap; }
 .grounding-detail {
   margin-top: 8px;
