@@ -1133,49 +1133,30 @@ function loadSourceMetaAndIdentity(): {
 
   for (const entry of fs.readdirSync(srcDir, { withFileTypes: true })) {
     if (!entry.isDirectory()) continue;
-    processSourceEntry(entry.name, srcDir, metaCache, identityMeta, snapshotHashes);
+    const metaPath = path.join(srcDir, entry.name, 'metadata.json');
+    if (!fs.existsSync(metaPath)) continue;
+    let raw: SourceMetaJson;
+    try {
+      raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetaJson;
+    } catch { /* telemetry — silent by design;  skip */ continue; }
+    metaCache[entry.name] = buildNodeSourceMeta(raw, entry.name);
+    identityMeta[entry.name] = buildIdentityMetaFromRawJson(raw);
+    snapshotHashes[entry.name] = raw.content_sha256 ? null : computeElectronSnapshotHash(entry.name);
   }
   return { metaCache, identityMeta, snapshotHashes };
 }
 
-/** Process one source entry: read metadata, populate caches. Helper for loadSourceMetaAndIdentity. */
-function processSourceEntry(
-  entryName: string,
-  srcDir: string,
-  metaCache: Record<string, NodeSourceMeta>,
-  identityMeta: Record<string, SourceIdentityMeta>,
-  snapshotHashes: Record<string, string | null>,
-): void {
-  const metaPath = path.join(srcDir, entryName, 'metadata.json');
-  if (!fs.existsSync(metaPath)) return;
-
-  let raw: SourceMetaJson;
-  try {
-    raw = JSON.parse(fs.readFileSync(metaPath, 'utf-8')) as SourceMetaJson;
-  } catch { /* telemetry — silent by design;  skip */ return; }
-
-  metaCache[entryName] = buildNodeSourceMeta(raw, entryName);
-  identityMeta[entryName] = buildIdentityMetaFromRawJson(raw);
-  snapshotHashes[entryName] = computeSnapshotHashIfMissing(raw, entryName);
-}
-
-/** Build NodeSourceMeta from raw metadata. Helper for processSourceEntry. */
+/** Build NodeSourceMeta from raw metadata. Helper for loadSourceMetaAndIdentity. */
 function buildNodeSourceMeta(raw: SourceMetaJson, entryName: string): NodeSourceMeta {
   return {
-    title: raw.title || entryName,
-    url: raw.url || null,
-    sourceType: raw.source_type || 'unknown',
+    title: raw.title ?? entryName,
+    url: raw.url ?? null,
+    sourceType: raw.source_type ?? 'unknown',
     datePublished: raw.date_published ?? raw.source_time ?? '',
     authors: Array.isArray(raw.authors) ? raw.authors : [],
     topicTags: Array.isArray(raw.topic_tags) ? raw.topic_tags : [],
     oneLiner: raw.one_liner ?? null,
   };
-}
-
-/** Compute snapshot hash if content_sha256 is missing. Helper for processSourceEntry. */
-function computeSnapshotHashIfMissing(raw: SourceMetaJson, entryName: string): string | null {
-  if (raw.content_sha256) return null;
-  return computeElectronSnapshotHash(entryName);
 }
 
 /** `SourceReference` plus the `node`/`quote` the shared evidence-union helper needs
