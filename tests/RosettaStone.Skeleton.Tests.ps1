@@ -210,7 +210,7 @@ Use-RSTopic -TopicContext $c
         $r.Id | Should -Be 'ai-policy'
         $r.AITriad | Should -BeFalse
         $r.AIEnrich | Should -BeFalse
-        @($r.Exports) | Should -Be @('New-RSTopicContext', 'Resolve-RSTopicContext', 'Use-RSTopic')
+        @($r.Exports) | Should -Be @('New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Use-RSTopic')
     }
 }
 

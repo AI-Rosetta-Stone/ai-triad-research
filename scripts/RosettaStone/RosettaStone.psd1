@@ -15,6 +15,7 @@
     FunctionsToExport = @(
         'New-RSTopicContext'
         'Resolve-RSTopicContext'
+        'Test-RSTaxonomyDir'
         'Use-RSTopic'
     )
     CmdletsToExport   = @()

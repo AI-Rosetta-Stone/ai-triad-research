@@ -20,10 +20,13 @@ Set-StrictMode -Version Latest
 # The session default topic context: one pointer, in one place. Read ONLY by Resolve-RSTopicContext, written ONLY by Use-RSTopic.
 $script:ActiveTopicContext = $null
 
+# Platform code that ships beside this folder (embed_taxonomy.py): dev scripts/, package module root. Resolved from this module's own location, never from an environment variable.
+$script:ModuleParent = Split-Path -Parent $PSScriptRoot
+
 foreach ($_dir in 'Private', 'Public') {
     foreach ($_file in @(Get-ChildItem -Path (Join-Path $PSScriptRoot $_dir) -Filter *.ps1 -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
         . $_file.FullName
     }
 }
 
-Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Use-RSTopic'
+Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Use-RSTopic'
