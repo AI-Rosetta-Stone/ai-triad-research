@@ -104,6 +104,7 @@ import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
 import { createTopicContextResolver } from './topicContextResolver.js';
+import { logTopicWarning } from './topicWarn.js';
 import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
 import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
 import { requestClientFields } from './requestFingerprint.js';
@@ -119,7 +120,7 @@ import { calibrationReviewHandler } from './community/admin/calibrationHandler.j
 import { communityReviewHandler } from './community/admin/communityReviewHandler.js';
 import { serveStatic } from './staticServe.js';
 import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } from './principalName.js';
-import { povKeyForPath } from './taxonomyPovKey.js';
+import { broadcastTaxonomyUpdate } from './taxonomyBroadcast.js';
 
 // Register review domain handlers at startup so the unified admin endpoints
 // (queue/stats/action/detail) can delegate to them (t/646, t/647, t/650).
@@ -385,10 +386,19 @@ const SERVER_VERSION = (() => {
 
 const SERVER_START_TIME = new Date().toISOString();
 
+// t/1969 S1b/S2: the one topic-context source, created before serverCtx so broadcastTaxonomyUpdate can be bound to it.
+const topicResolver = createTopicContextResolver({
+  getDataRoot,
+  readFile: (fullPath, opts) => fileIO.getBackend().readFile(fullPath, opts),
+  fallback: BUILTIN_AI_MANIFEST, // supplied HERE, at the edge, so topicContextResolver.ts imports nothing of the AI pack
+  mainRef: BASE_BRANCH_REF,
+  warn: logTopicWarning,
+});
+
 const serverCtx: ServerCtx = {
   getGithubBackend: () => githubBackend,
   getSessionManager: () => sessionManager,
-  broadcastTaxonomyUpdate,
+  broadcastTaxonomyUpdate: (backend, pending, user) => broadcastTaxonomyUpdate(backend, pending, user, { topic: topicResolver, broadcastEvent }),
   serverRecorder,
   ensureSessionBranch,
   appendServerLogs,
@@ -397,15 +407,7 @@ const serverCtx: ServerCtx = {
   serverStartTime: SERVER_START_TIME,
   broadcastEvent,
   emitToUser,
-  // t/1969 S1b: the one topic-context source. The built-in manifest is the fallback for "never loaded" and is supplied HERE, at the edge,
-  // so topicContextResolver.ts imports nothing of the AI pack. Nothing calls current() yet (S2 does), so nothing is read at boot.
-  topic: createTopicContextResolver({
-    getDataRoot,
-    readFile: (fullPath, opts) => fileIO.getBackend().readFile(fullPath, opts),
-    fallback: BUILTIN_AI_MANIFEST,
-    mainRef: BASE_BRANCH_REF,
-    warn: (level, message) => { if (level === 'error') log.server.error({ component: 'topic' }, message); else log.server.warn({ component: 'topic' }, message); },
-  }),
+  topic: topicResolver,
 };
 
 // Client IP for rate limiting (M7): the rightmost X-Forwarded-For entry when the
@@ -872,57 +874,7 @@ function emitToUser(userId: string, type: string, data: unknown): void {
   userEventClients.get(userId)?.forEach(ws => { if (ws.readyState === WebSocket.OPEN) ws.send(msg); });
 }
 
-// povKeyForPath (committed path to POV key, for the client toast labels of Phase 5F / t/652) lives in ./taxonomyPovKey.ts since t/1969 S1.
-
-/**
- * Best-effort Phase 5F broadcast (t/652): after a session save commits, tell other
- * web clients which POV files changed and a changed-node count. Affected POVs come
- * from the committed paths; the count diffs each written POV file against its cached
- * base. Never throws and never fires when no POV file changed — a broadcast failure
- * must not affect the save (web/container mode only; filesystem commits return early).
- */
-async function broadcastTaxonomyUpdate(
-  backend: GitHubAPIBackend,
-  pending: { writes: { path: string; content: string }[]; deletes: string[] } | null,
-  user: string,
-): Promise<void> {
-  try {
-    if (!pending) return;
-    const povs = new Set<string>();
-    let nodeCount = 0;
-
-    for (const w of pending.writes) {
-      const key = povKeyForPath(w.path);
-      if (!key) continue;
-      povs.add(key);
-      try {
-        const newNodes = (JSON.parse(w.content) as { nodes?: unknown[] }).nodes ?? [];
-        const baseRaw = await backend.readBaseFromCache(w.path);
-        const oldNodes = baseRaw ? ((JSON.parse(baseRaw.replace(/^﻿/, '')) as { nodes?: unknown[] }).nodes ?? []) : [];
-        const diff = diffNodes(
-          oldNodes as Parameters<typeof diffNodes>[0],
-          newNodes as Parameters<typeof diffNodes>[1],
-        );
-        nodeCount += diff.added.length + diff.modified.length + diff.deleted.length;
-      } catch { /* telemetry — silent by design: node count is best-effort */ }
-    }
-    for (const p of pending.deletes) {
-      const key = povKeyForPath(p);
-      if (key) povs.add(key);
-    }
-
-    if (povs.size === 0) return; // not a taxonomy change — nothing to announce
-    broadcastEvent('taxonomy-updated', { user, nodeCount, povs: [...povs] });
-  } catch (err) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      component: 'server',
-      level: 'warn',
-      message: 'taxonomy-updated broadcast failed',
-      error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-    });
-  }
-}
+// broadcastTaxonomyUpdate (Phase 5F, t/652) lives in ./taxonomyBroadcast.ts since t/1969 S2; it is bound to the topic resolver and broadcastEvent in serverCtx below.
 
 function isWebSocketAuthorized(req: http.IncomingMessage): boolean {
   // S-WS-AUTH: principalName sourced via getWebSocketUserId (single header-read path
