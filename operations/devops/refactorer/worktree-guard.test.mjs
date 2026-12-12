@@ -96,3 +96,35 @@ test('isAllowedWorktreePath: .worktrees/<name> and C:/rs/<name> only', () => {
   assert.equal(isAllowedWorktreePath('C:/rsx/t1'), false);
   assert.equal(isAllowedWorktreePath('/tmp/elsewhere'), false);
 });
+
+// Quality p/375#104 (1): the CI exception needs the flag to be exactly 'true' AND the workspace to match; each alone is refused.
+test('the CI exception: GITHUB_WORKSPACE == dir WITHOUT GITHUB_ACTIONS=true is refused, and so is any other flag value', () => {
+  const { repo } = scratch();
+  const logs = [];
+  const refused = (env) => assert.throws(() => assertLinkedWorktree(repo, { env, log: (m) => logs.push(m) }), (e) => e.actionable === true && /MAIN working tree/.test(e.message), JSON.stringify(env));
+  refused({ GITHUB_WORKSPACE: repo });
+  for (const flag of ['false', '1', '', 'TRUE', 'yes']) refused({ GITHUB_ACTIONS: flag, GITHUB_WORKSPACE: repo });
+  assert.equal(logs.length, 0);
+});
+
+// Quality p/375#104 (2): git's real relative output. Run from a subdirectory of the MAIN tree (git prints --git-dir absolute but
+// --git-common-dir relative there) and with the process cwd somewhere else, so a raw string compare or a resolve against process.cwd() fails.
+test('real git, cwd elsewhere: a SUBDIRECTORY of the main tree is refused as a main tree; a linked worktree under .worktrees/ is allowed', () => {
+  const { root, repo } = scratch();
+  const sub = path.join(repo, 'a', 'b');
+  fs.mkdirSync(sub, { recursive: true });
+  const wt = path.join(repo, '.worktrees', 'x');
+  git(repo, 'worktree', 'add', '-q', '-b', 'x', wt);
+  const wtSub = path.join(wt, 'deep');
+  fs.mkdirSync(wtSub);
+  const elsewhere = fs.mkdtempSync(path.join(os.tmpdir(), 't2078-cwd-'));
+  const before = process.cwd();
+  process.chdir(elsewhere);
+  try {
+    assert.throws(() => assertLinkedWorktree(sub, { env: NO_CI }), (e) => e.actionable === true && /MAIN working tree/.test(e.message));
+    assert.throws(() => assertLinkedWorktree(repo, { env: NO_CI }), (e) => /MAIN working tree/.test(e.message));
+    assert.match(assertLinkedWorktree(wt, { env: NO_CI }).replace(/\\/g, '/'), /\/\.worktrees\/x$/);
+    assert.match(assertLinkedWorktree(wtSub, { env: NO_CI }).replace(/\\/g, '/'), /\/\.worktrees\/x$/, 'a subdirectory of the linked worktree is the worktree');
+  } finally { process.chdir(before); }
+  assert.ok(root);
+});
