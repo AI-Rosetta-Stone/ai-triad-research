@@ -14,3 +14,4 @@ export { MIGRATIONS, parseTopicManifest, parseTopicManifestResult, type TopicIss
 export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContext } from './context.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
+export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';

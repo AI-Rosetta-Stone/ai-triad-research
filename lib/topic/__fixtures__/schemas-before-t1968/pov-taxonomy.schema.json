@@ -1,0 +1,385 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jsnov/ai-triad-research/taxonomy/schemas/pov-taxonomy.schema.json",
+  "title": "POV Taxonomy File",
+  "description": "Schema for a single point-of-view (POV) taxonomy file in the AI Triad Research project. Each POV camp (accelerationist, safetyist, skeptic) has one file conforming to this schema.",
+  "type": "object",
+  "required": [
+    "_schema_version",
+    "_doc",
+    "pov",
+    "color_hex",
+    "last_modified",
+    "nodes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "_schema_version": {
+      "type": "string",
+      "description": "Semantic version of the schema this file conforms to.",
+      "examples": ["1.0.0"]
+    },
+    "_doc": {
+      "type": "string",
+      "description": "Human-readable documentation string describing this file's purpose and editing conventions."
+    },
+    "pov": {
+      "type": "string",
+      "enum": ["accelerationist", "safetyist", "skeptic"],
+      "description": "The point-of-view camp this taxonomy represents."
+    },
+    "color_hex": {
+      "type": "string",
+      "pattern": "^#[0-9A-Fa-f]{6}$",
+      "description": "Hex color code used to visually distinguish this POV in the editor UI.",
+      "examples": ["#27AE60", "#E74C3C", "#F39C12"]
+    },
+    "last_modified": {
+      "type": "string",
+      "format": "date",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+      "description": "ISO 8601 date (YYYY-MM-DD) of the last modification to this file.",
+      "examples": ["2026-02-22"]
+    },
+    "nodes": {
+      "type": "array",
+      "description": "Ordered list of taxonomy nodes belonging to this POV.",
+      "items": {
+        "$ref": "#/$defs/PovNode"
+      }
+    }
+  },
+  "$defs": {
+    "PovNode": {
+      "type": "object",
+      "description": "A single taxonomy node representing a claim, value, data point, or methodological position within a POV camp.",
+      "required": [
+        "id",
+        "category",
+        "label",
+        "description",
+        "parent_id",
+        "children",
+        "situation_refs"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^(acc|saf|skp)-(desires|beliefs|intentions)-\\d{3}$",
+          "description": "Unique identifier for this node. Format: {pov_prefix}-{category_prefix}-{sequence}. POV prefixes: acc (accelerationist), saf (safetyist), skp (skeptic). Category prefixes: desires (Desires), beliefs (Beliefs), intentions (Intentions).",
+          "examples": ["acc-desires-001", "saf-beliefs-002", "skp-intentions-001"]
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Desires", "Beliefs", "Intentions"],
+          "description": "The epistemic category this node belongs to (BDI framework). Desires: normative positions about what should happen. Beliefs: empirical claims about what is or will be. Intentions: what someone is arguing for or against, and the methods, logic models, interpretive lenses, or policy approaches they use to make those arguments."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Short human-readable title for this node. Should be concise enough to display in a list view.",
+          "examples": ["Abundance through AI", "The alignment problem is unsolved"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Genus-differentia description: 'A Belief / A Desire / An Intention within [POV] discourse that [differentia]. Encompasses: ... Excludes: ...' — a self-contained paragraph following DOLCE D&S conventions."
+        },
+        "parent_id": {
+          "type": ["string", "null"],
+          "description": "ID of the parent node if this node is a sub-claim. Null for top-level nodes. Must reference another node ID within the same POV file.",
+          "examples": ["acc-desires-001", null]
+        },
+        "parent_relationship": {
+          "type": ["string", "null"],
+          "enum": ["is_a", "part_of", "specializes", null],
+          "description": "The ontological relationship between this node and its parent. is_a: this node is a more specific version of the parent. part_of: this node is a component or aspect of the parent. specializes: this node is a concrete implementation of the parent's general principle. Null when parent_id is null.",
+          "default": null
+        },
+        "parent_rationale": {
+          "type": ["string", "null"],
+          "description": "1-2 sentence explanation of why this node is placed under its parent with the specified relationship type. Null when parent_id is null.",
+          "default": null
+        },
+        "children": {
+          "type": "array",
+          "description": "Ordered list of child node IDs. Must reference node IDs within the same POV file. Inverse of parent_id.",
+          "items": {
+            "type": "string"
+          }
+        },
+        "situation_refs": {
+          "type": "array",
+          "description": "List of situation node IDs that this node relates to. References nodes in the situations.json file.",
+          "items": {
+            "type": "string",
+            "pattern": "^sit-\\d{3}$"
+          },
+          "examples": [["sit-001", "sit-003"]]
+        },
+        "conflict_ids": {
+          "type": "array",
+          "description": "Optional list of conflict claim IDs that this node is involved in. References conflict files in the conflicts/ directory.",
+          "items": {
+            "type": "string",
+            "pattern": "^conflict-[a-z0-9-]+$"
+          },
+          "examples": [["conflict-scaling-laws-001", "conflict-agi-timelines-001"]]
+        },
+        "debate_refs": {
+          "type": "array",
+          "description": "Debate session IDs that referenced this node. Added by harvest.",
+          "items": { "type": "string" }
+        },
+        "graph_attributes": {
+          "type": "object",
+          "description": "Rich analytical attributes generated by Invoke-AttributeExtraction. Optional — populated organically.",
+          "additionalProperties": true,
+          "properties": {
+            "node_scope": {
+              "type": "string",
+              "enum": ["claim", "scheme", "bridging"],
+              "description": "AIF-aligned classification of the node's role in argumentation. claim: a specific assertion. scheme: an argumentative strategy. bridging: connects claims to schemes."
+            },
+            "epistemic_type": {
+              "type": "string",
+              "description": "The epistemic category of the node's content (e.g., empirical_claim, normative_prescription)."
+            },
+            "steelman_vulnerability": {
+              "type": "string",
+              "description": "The strongest counterargument against the strongest version of this claim."
+            },
+            "aphorism": {
+              "type": "string",
+              "description": "Camp-voiced sober aphorism — a short (~3-8 word) memorable articulation in the POV's own voice. Presentational only, never a scoring/relevance/embedding input. Regenerated on label/description modify. Added by Invoke-AphorismBatch (t/1550)."
+            },
+            "debate_tested": { "$ref": "#/$defs/DebateTestedRecord" }
+          }
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Belief confidence score (0.0-1.0) from multi-signal formula. Absent in pre-weighted nodes."
+        },
+        "doctrinally_anchored": {
+          "type": "boolean",
+          "description": "True if this Belief is cosine-similar to its POV's doctrinal boundaries. Absent in pre-weighted nodes."
+        },
+        "evidential_confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Pre-floor evidential confidence. When doctrinally_anchored and floor applied, this preserves the original evidential score."
+        },
+        "confidence_history": {
+          "type": "array",
+          "description": "Confidence change log. Each entry records a value change and reason.",
+          "items": { "$ref": "#/$defs/WeightHistoryEntry" }
+        },
+        "priority": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Desire priority (1-5). Absent in pre-weighted nodes and non-Desire categories."
+        },
+        "priority_history": {
+          "type": "array",
+          "description": "Priority change log. Each entry records a value change and reason.",
+          "items": { "$ref": "#/$defs/WeightHistoryEntry" }
+        },
+        "operationality": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5,
+          "description": "Intention operationality (1-5). Absent in pre-weighted nodes and non-Intention categories."
+        },
+        "operationality_history": {
+          "type": "array",
+          "description": "Operationality change log. Each entry records a value change and reason.",
+          "items": { "$ref": "#/$defs/WeightHistoryEntry" }
+        },
+        "change_history": {
+          "type": "array",
+          "description": "Last 5 modifications to this node (FIFO). Each entry records a date, action, and changed fields.",
+          "items": { "$ref": "#/$defs/ChangeHistoryEntry" }
+        },
+        "intellectual_lineage": {
+          "type": "array",
+          "description": "AI-populated lineage data tracing this node's intellectual origins.",
+          "items": {}
+        },
+        "_edit_meta": {
+          "type": "object",
+          "description": "Server-authoritative authorship metadata stamped on save.",
+          "properties": {
+            "last_edited_by": { "type": "string" },
+            "last_edited_at": { "type": "string" },
+            "created_by": { "type": "string" },
+            "created_at": { "type": "string" }
+          }
+        }
+      }
+    },
+    "ChangeHistoryEntry": {
+      "type": "object",
+      "required": ["date", "action", "fields"],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "ISO 8601 date of the modification."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["created", "modified", "deprecated"],
+          "description": "Kind of change applied to the node."
+        },
+        "fields": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "List of field names that were affected."
+        }
+      }
+    },
+    "WeightHistoryEntry": {
+      "type": "object",
+      "required": ["date", "value", "delta", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "ISO 8601 date of the change."
+        },
+        "value": {
+          "type": "number",
+          "description": "New value after the change."
+        },
+        "delta": {
+          "type": "number",
+          "description": "Change from previous value (0 for initial assignment)."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Human-readable reason for the change."
+        },
+        "supersedes": {
+          "type": "string",
+          "description": "Debate ID of superseded prior update (cross-debate dedup)."
+        },
+        "attack_claim": {
+          "type": "string",
+          "description": "AN claim text that drove the confidence change."
+        },
+        "robustness": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Cross-model confirmation count (≥2 means multi-model agreement)."
+        },
+        "model_confirmations": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Models that independently confirmed this attack."
+        }
+      }
+    },
+    "DebateTestedRecord": {
+      "type": "object",
+      "description": "Epistemic testing record tracking how much adversarial debate pressure a taxonomy node has survived (t/1523).",
+      "required": ["tier", "sort_key", "engagements", "challenges", "held", "weakened", "revisions", "last_tested", "description_hash", "record"],
+      "additionalProperties": false,
+      "properties": {
+        "tier": {
+          "type": "string",
+          "enum": ["untested", "cited", "contested", "well_tested"],
+          "description": "Epistemic testing tier. untested: no debate exposure. cited: mentioned but never attacked. contested: attacked at least once. well_tested: survived ≥2 severe challenges across ≥2 debates."
+        },
+        "sort_key": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Composite sort key: tier_rank + clamp(evidence / EVIDENCE_SATURATION, 0, 0.99)."
+        },
+        "engagements": { "type": "integer", "minimum": 0, "description": "Total debate engagements for this node." },
+        "challenges": { "type": "integer", "minimum": 0, "description": "Count of engagements with a severe attack (strength ≥ threshold)." },
+        "held": { "type": "integer", "minimum": 0, "description": "Count of held verdicts." },
+        "weakened": { "type": "integer", "minimum": 0, "description": "Count of weakened verdicts." },
+        "revisions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DebateTestedRevision" },
+          "description": "Log of description revisions triggered by refined verdicts."
+        },
+        "last_tested": { "type": "string", "description": "ISO 8601 date of the most recent debate engagement." },
+        "description_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$", "description": "SHA-256 hash of the node description at last engagement." },
+        "record": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/DebateTestedEntry" },
+          "description": "Ordered list of per-debate engagement entries."
+        }
+      }
+    },
+    "DebateTestedEntry": {
+      "type": "object",
+      "required": ["debate_id", "date", "pipeline_version", "verdict", "strongest_attack_encountered", "claim_outcomes", "concession"],
+      "additionalProperties": false,
+      "properties": {
+        "debate_id": { "type": "string" },
+        "date": { "type": "string" },
+        "pipeline_version": { "type": "string" },
+        "verdict": { "type": "string", "enum": ["held", "weakened", "refined", "open", "cited"] },
+        "strongest_attack_encountered": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["claim_id", "strength", "scheme", "challenger_camp"],
+              "additionalProperties": false,
+              "properties": {
+                "claim_id": { "type": "string" },
+                "strength": { "type": "number", "minimum": 0, "maximum": 1 },
+                "scheme": { "type": "string" },
+                "challenger_camp": { "type": "string" }
+              }
+            }
+          ]
+        },
+        "claim_outcomes": {
+          "type": "object",
+          "required": ["thrived", "survived", "died"],
+          "additionalProperties": false,
+          "properties": {
+            "thrived": { "type": "integer", "minimum": 0 },
+            "survived": { "type": "integer", "minimum": 0 },
+            "died": { "type": "integer", "minimum": 0 }
+          }
+        },
+        "concession": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "required": ["type", "turn"],
+              "additionalProperties": false,
+              "properties": {
+                "type": { "type": "string", "enum": ["full", "conditional", "tactical"] },
+                "turn": { "type": "string" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "DebateTestedRevision": {
+      "type": "object",
+      "required": ["date", "debate_id", "held_since"],
+      "additionalProperties": false,
+      "properties": {
+        "date": { "type": "string" },
+        "debate_id": { "type": "string" },
+        "held_since": { "type": ["boolean", "null"], "description": "null = pending, true = held after revision (content-increase gate passed), false = weakened after revision." },
+        "prior_falsifiability": { "type": "string", "description": "Falsifiability level before the revision, for content-increase gate." }
+      }
+    }
+  }
+}
