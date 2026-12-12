@@ -11,7 +11,7 @@ import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type Topic
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { restorePath, goToPath } from '../navigation/restore';
 import { collectionPathOf, createActivateDeps, activateTool } from '../navigation/activateTool';
-import { clearToolMemory } from '../navigation/toolMemory';
+import { clearToolMemory, recordPlace } from '../navigation/toolMemory';
 import { tabOfPrefix, tabOfPrefixOrDefault, defaultCampPrefix, isCampTab, firstCampTab } from '../navigation/campTabs';
 
 /** The skeptic first, then the safetyist; no accelerationist. */
@@ -72,6 +72,25 @@ describe('the camp-prefix to tab table follows the topic context (t/1970 S1)', (
     expect(collectionPathOf(swapped(), 'taxonomy')).toBe('/taxonomy/skp');
     expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'taxonomy')).toBe('/taxonomy/acc');
     expect(collectionPathOf(swapped(), 'taxonomy', '/taxonomy/saf?node=x')).toBe('/taxonomy/saf');
+  });
+
+  it('a click on Taxonomy that returns to a remembered camp shows THAT camp tab of the context (activateLast reads the tab through deps.topic)', () => {
+    const topic = swapped();
+    recordPlace({ path: '/taxonomy/saf?node=saf-beliefs-001', placeKey: 'taxonomy:saf-beliefs-001', label: 'Taxonomy: a node' });
+    const setTab = vi.fn();
+    const deps = {
+      ...createActivateDeps(topic),
+      history: { current: () => ({ path: '/chat', placeKey: 'chat:none', label: 'Chat', timestamp: 0 }) },
+      placeKeyIfActive: (tab: string) => (tab === 'safetyist' ? 'taxonomy:saf-beliefs-001' : 'none'),
+      setTab,
+      goTo: vi.fn(),
+      expect: vi.fn(),
+      scrollTop: () => 0,
+      restoreScroll: vi.fn(),
+    };
+    activateTool('taxonomy', 'last', deps);
+    expect(setTab).toHaveBeenCalledWith('safetyist');
+    expect(deps.goTo).not.toHaveBeenCalled();
   });
 
   it('activateTool with a swapped deps.topic opens the first camp of THAT context, through the real route', () => {
