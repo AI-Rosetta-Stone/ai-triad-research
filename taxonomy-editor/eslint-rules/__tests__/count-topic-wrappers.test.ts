@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { candidateFiles, wrapperMessages, wrapperNames, WRAPPER_TAG } from '../../../lib/eslint-rules/count-topic-wrappers.mjs';
+import { candidateFiles, countBuiltinImports, importsBuiltinContext, wrapperMessages, wrapperNames, WRAPPER_TAG } from '../../../lib/eslint-rules/count-topic-wrappers.mjs';
 
 describe('wrapperNames', () => {
   it('finds the exports whose doc comment carries @deprecated [topic-wrapper], of every declaration kind', () => {
@@ -75,5 +75,39 @@ describe('candidateFiles', () => {
   it('escapes a $ in a name', () => {
     put('e.ts', 'const $cache = 1;');
     expect(path.basename(candidateFiles(root, ['$cache'])[0])).toBe('e.ts');
+  });
+});
+
+describe('countBuiltinImports (criterion 2(b))', () => {
+  let root = '';
+  const put = (rel: string, text: string) => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  };
+  const imp = "import { BUILTIN_AI_CONTEXT } from '../topic/browser.js';\n";
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'bic-'));
+    put('lib/a.ts', imp);
+    put('lib/topic/inside.ts', imp);
+    put('lib/comment.ts', '// BUILTIN_AI_CONTEXT is mentioned here, not imported\nexport const x = 1;\n');
+    put('lib/typeImport.ts', "import type { BUILTIN_AI_CONTEXT as B } from '../topic/browser.js';\n");
+    put('lib/a.test.ts', imp);
+    put('taxonomy-editor/src/renderer/index.tsx', imp);
+    put('taxonomy-editor/src/other.tsx', imp);
+  });
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it('counts the importers outside lib/topic, tests and the named edges, per area', () => {
+    const roots = [{ name: 'lib', dir: 'lib' }, { name: 'taxonomy-editor', dir: 'taxonomy-editor/src' }, { name: 'summary-viewer', dir: 'summary-viewer/src' }];
+    const out = countBuiltinImports(roots, ['taxonomy-editor/src/renderer/index.tsx'], root);
+    expect(out.perFile).toEqual({ 'lib/a.ts': 1, 'lib/typeImport.ts': 1, 'taxonomy-editor/src/other.tsx': 1 });
+    expect(out.byArea).toEqual({ lib: 2, 'taxonomy-editor': 1, 'summary-viewer': 0 });
+    expect(out.total).toBe(3);
+  });
+  it('importsBuiltinContext reads import statements, not mentions', () => {
+    expect(importsBuiltinContext(imp)).toBe(true);
+    expect(importsBuiltinContext("import { BUILTIN_AI_MANIFEST } from 'x';")).toBe(true);
+    expect(importsBuiltinContext('// BUILTIN_AI_CONTEXT\n')).toBe(false);
+    expect(importsBuiltinContext("import { NOT_BUILTIN_AI_CONTEXT_X } from 'x';")).toBe(false);
   });
 });
