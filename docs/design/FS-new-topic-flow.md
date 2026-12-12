@@ -1,6 +1,6 @@
 # Functional spec: the New Topic flow, Topic Home and the pack switcher
 
-**Status:** Draft 6 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn; stage 7 is marked under review, D-156). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
+**Status:** Draft 7 (adds the PI's decision D-149: Design's spec and mockups accepted as drawn; stage 7 is the person's review, not an automatic check, D-156). Reviewed by the Tech Lead (t/1974#3), PowerShell (t/1974#5) and Design (t/1990#2); the PI approved the direction (D-142) and the mockups (D-149) on 2026-12-11. The UX spec is `docs/ux/new-topic-flow.md`. Nothing here is built until phases 1 to 4 of the separation have landed · **Author:** Platform Architect · **Date:** 2026-12-11 · **Ticket:** t/1974 (phase 5, t/1947)
 
 This document says what the getting-started experience does. It does not say how it looks:
 the screens are Design's, and the direction is the PI's. It expands the section "Getting-started
@@ -73,12 +73,12 @@ The stages are of three kinds (Design, t/1990#2).
 
 - **Setup, stages 1 to 5.** A sequence done once, shown as steps ("Step 3 of 5"). Each
   finished step can be reopened.
-- **Growth, stages 6 to 8.** A loop with no end: documents lead to the camp check and to
+- **Growth, stages 6 to 8.** A loop with no end: documents lead to the camp review and to
   debates, and both send the person back to documents. These never appear as steps. They
   appear on Topic Home as measures and as the next best action.
 - **Sharing, stage 9.** Done when the person chooses.
 
-Phase 5 builds stages 1 to 6. Stage 7 arrives with the camp research track (phase 9), stage 8
+Phase 5 builds stages 1 to 6. Stage 7 follows them and needs no research track (D-156), stage 8
 after it, and the hosting half of stage 9 with the Azure stamps (phase 6). Until phase 8 lifts
 the limit, a topic has three camps, no more and no fewer.
 
@@ -222,24 +222,23 @@ a reason, the documents it rests on and their count (`rationale`, `evidence_doc_
 `evidence_count`). There is no confidence score. The review can therefore group items by camp
 and category and sort them by how many documents back them.
 
-### Stage 7. Check the camps (with phase 9)
+### Stage 7. Review the camps
 
 | | |
 |---|---|
-| **The person** | Decides on each suggested change to the camps. |
-| **The tool** | After enough documents, analyses who agrees and disagrees with whom and reports whether the camps fit: that they stand, or that one should be split, two merged, or one added. Each suggestion comes with its evidence. |
-| **Written** | A camp-check report in the pack. A change to the camps raises `campsVersion`. |
-| **Approved** | Each suggestion |
-| **Reuses** | The method from the research track (t/1976, t/1980). It needs extracted claims, which cost $0.31 per document on the AI topic (t/1050#153). |
+| **The person** | Looks at how the documents and nodes spread over the camps, and decides whether the camps still fit: keep them, add one, or edit a camp's description. |
+| **The tool** | Shows what stage 6 already measures: documents and nodes per camp and sub-topic, the coverage grid, and the concepts that fit no existing node. It makes no suggestion to split, merge or add a camp. |
+| **Written** | A change to the camps, made by the person on the camp screen of stage 3, raises `campsVersion`. |
+| **Approved** | Each change |
+| **Reuses** | The stage 6 grid and the unmapped-concept records. It costs no model call. |
 
-**Under review (D-156).** The method's first test has been run (t/1980), and its result is with
-the PI. Whether this stage stays as designed, or becomes a review the person does without an
-automatic analysis, is the PI's decision. The text of this stage is unchanged until that answer,
-and nothing of it is built.
+**Decided (D-156, 2026-12-11).** The flow does not discover camps automatically. The person names
+the camps at stage 3, where the tool drafts candidates for them to edit, and this stage is a
+review the person does. There is no camp-check report, no "not yet available" state and no
+research track in front of it.
 
-Until the method has passed its test, the stage is shown as not yet available, with the number
-of documents ingested so far. Adding a camp is an addition. Splitting or merging camps moves
-nodes between id prefixes, which is a data migration and not a button (ADR-0005, section 6).
+Adding a camp is an addition. Splitting or merging camps moves nodes between id prefixes, which
+is a data migration and not a button (ADR-0005, section 6).
 
 ### Stage 8. Debate to improve the BDI (after phase 5)
 
@@ -539,7 +538,7 @@ a change to a manifest.
 | 6 | `Get-IngestionPriority`, `Import-AITriadDocument`, `Invoke-BatchSummary`, `Invoke-TaxonomyProposal`, `Build-NodeSourceIndex` | Exist | As today, reading camps from the topic context |
 | 8 | `Find-DebateTopic` | New | Returns the ranked list |
 | 8 | `Invoke-AITDebate`, `Show-DebateHarvest` | Exist | As today |
-| 7, 9 | `Test-TopicPack -Check Pack` or `Camps` | New; `Camps` with phase 9 | The pack check, or the camp check. One command, because both read the same pack. The default is `Pack`, which costs nothing; `Camps` spends and must be asked for. |
+| 7, 9 | `Test-TopicPack` | New | The pack check. It reads the pack and costs nothing. There is no camp check (D-156). |
 
 Rules for the new commands:
 
@@ -577,7 +576,7 @@ row were measured on the AI topic.
 |---|---|---|
 | 1 to 5, setting up | Under $2 | Assumed. The prompts do not exist yet. |
 | 6, documents | About $4 to summarise, about $2 to enrich nodes | $0.038 per document, $0.0155 per node |
-| 7, camp check | About $31 | Claim extraction with its judge, $0.31 per document |
+| 7, camp review | $0 | The person's review of what stage 6 shows; no model call (D-156) |
 | 8, debates | $3 to $27 | $0.09 per short debate measured; $0.30 to $0.90 per full debate inferred |
 
 The PI set the pilot's ceiling on 2026-12-11 (D-136): $100 in two parts. The first $30 covers
@@ -620,12 +619,12 @@ The direction of the flow is the PI's (product and UX).
 | D-147 (t/2033) | What the mark means | **Decided 2026-12-11: two levels.** A node with no source gets the mark; a node that cites a document with no passage linked is "cited, not yet evidenced". |
 | D-148 (t/2001) | The mark on the hosted AI site | **Decided 2026-12-11: yes, when the feature is built**, for nodes with no source, with a page that explains the mark. |
 | D-149 (t/1990) | Design's mockups: the look of the flow, Topic Home, the switcher and the mark | **Decided 2026-12-11: accepted as drawn** (`docs/ux/new-topic-flow.md` draft 3, mocks 01 to 14). With it: harvested items start unticked, the words on screen are those of the mockups, and hosted readers see the no-source mark only. |
-| D-156 (t/1950) | Whether stage 7 (check the camps) stays as designed, now that the method's first test has been run (t/1980) | Open. Stages 1 to 6 do not depend on it. |
+| D-156 (t/1950) | Whether the flow keeps automatic camp discovery | **Decided 2026-12-11: no.** The person names the camps with the tool's drafts to edit; stage 7 is a review the person does. Phase 9 is parked. |
 
 ## Not in this spec
 
 - How anything looks.
-- Stage 7's method (t/1976) and the Azure hosting of stage 9 (phase 6).
+- The Azure hosting of stage 9 (phase 6).
 - Two to five camps in the flow. It follows phase 8.
 - Two packs open at once in one app.
 - Sign-up, billing and moderation (D-125).
