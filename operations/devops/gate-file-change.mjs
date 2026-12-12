@@ -74,6 +74,7 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/AgentAppToken.psm1',
   'operations/devops/DataRepoHooksVerdict.ps1',
   'operations/devops/FlakeVerdict.ps1',
+  'operations/devops/camp-literal-baseline-total.mjs',   // t/2085: the TypeScript baseline's total, loaded by camp-literal-report.mjs (listed for the same reason: the t/543 test requires every file a protected script loads)
   'operations/devops/camp-literal-report.mjs',   // t/1956: ci.yml's camp-literal-report job (counting mode, never fails, not a required context); listed because the test requires every operations/devops script ci.yml runs, not because it decides a verdict
   'operations/devops/fold-checks-verdict.mjs',   // t/704: the last step of ci.yml's fast-checks and advisory-checks (the per-check table and verdict)
   'operations/devops/GateVerdict.ps1',
