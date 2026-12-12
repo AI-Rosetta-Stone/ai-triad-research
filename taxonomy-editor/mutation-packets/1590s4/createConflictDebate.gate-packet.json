@@ -1,0 +1,15 @@
+{
+  "id": "g1590s4-createConflictDebate",
+  "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 709,
+  "endLine": 722,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1590",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run sessionSlice"
+}
