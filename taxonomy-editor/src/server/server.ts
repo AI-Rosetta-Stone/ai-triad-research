@@ -103,6 +103,9 @@ import * as analytics from './community/analytics.js';
 import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
+import { createTopicContextResolver } from './topicContextResolver.js';
+import { BUILTIN_AI_MANIFEST } from '../../../lib/topic/builtinAi.js';
+import { BASE_BRANCH_REF } from './storage/baseBranchRef.js';
 import { requestClientFields } from './requestFingerprint.js';
 import {
   registerReviewHandler,
@@ -394,6 +397,15 @@ const serverCtx: ServerCtx = {
   serverStartTime: SERVER_START_TIME,
   broadcastEvent,
   emitToUser,
+  // t/1969 S1b: the one topic-context source. The built-in manifest is the fallback for "never loaded" and is supplied HERE, at the edge,
+  // so topicContextResolver.ts imports nothing of the AI pack. Nothing calls current() yet (S2 does), so nothing is read at boot.
+  topic: createTopicContextResolver({
+    getDataRoot,
+    readFile: (fullPath, opts) => fileIO.getBackend().readFile(fullPath, opts),
+    fallback: BUILTIN_AI_MANIFEST,
+    mainRef: BASE_BRANCH_REF,
+    warn: (level, message) => { if (level === 'error') log.server.error({ component: 'topic' }, message); else log.server.warn({ component: 'topic' }, message); },
+  }),
 };
 
 // Client IP for rate limiting (M7): the rightmost X-Forwarded-For entry when the
