@@ -17,6 +17,7 @@
  */
 
 import type { WeightHistoryEntry, PovNode } from './taxonomyTypes.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type {
   ArgumentNetworkNode,
   ArgumentNetworkEdge,
@@ -318,7 +319,8 @@ export function computeConfidenceUpdates(
  * Compute cross-POV validation updates.
  * When an opposing camp cites a Belief as evidence, increase confidence by 0.10.
  */
-export function computeCrossPovUpdates(
+export function computeCrossPovUpdatesIn(
+  ctx: TopicContext,
   nodes: ArgumentNetworkNode[],
   beliefs: Map<string, PovNode>,
   initial_confidences: Map<string, number>,
@@ -336,10 +338,7 @@ export function computeCrossPovUpdates(
     if (!belief || belief.category !== 'Beliefs') continue;
 
     // Determine POV of the belief's owner from its ID prefix
-    const beliefPov = beliefId.startsWith('acc-') ? 'accelerationist'
-      : beliefId.startsWith('saf-') ? 'safetyist'
-      : beliefId.startsWith('skp-') ? 'skeptic'
-      : null;
+    const beliefPov = ctx.camps.find(c => beliefId.startsWith(c.nodePrefix))?.key ?? null;
     if (!beliefPov) continue;
 
     // Steelman nodes are excluded from cross-POV confidence updates — a charitable
@@ -378,6 +377,17 @@ export function computeCrossPovUpdates(
   }
 
   return updates;
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeCrossPovUpdatesIn(ctx, ...). */
+export function computeCrossPovUpdates(
+  nodes: ArgumentNetworkNode[],
+  beliefs: Map<string, PovNode>,
+  initial_confidences: Map<string, number>,
+  debate_id: string,
+  speakerPovMap: Record<string, string>,
+): ConfidenceUpdate[] {
+  return computeCrossPovUpdatesIn(BUILTIN_AI_CONTEXT, nodes, beliefs, initial_confidences, debate_id, speakerPovMap);
 }
 
 // ── Priority updates ────────────────────────────────────

@@ -1,7 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import type { StandardizedTerm, ColloquialTerm, CampOrigin } from '../dictionary/types.js';
+import type { StandardizedTerm, ColloquialTerm } from '../dictionary/types.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 export interface VocabularyContextOptions {
   pov: string;
@@ -9,17 +10,12 @@ export interface VocabularyContextOptions {
   colloquialTerms: ColloquialTerm[];
 }
 
-const POV_TO_CAMP: Record<string, CampOrigin> = {
-  accelerationist: 'accelerationist',
-  safetyist: 'safetyist',
-  skeptic: 'skeptic',
-};
-
-export function formatVocabularyContext(options: VocabularyContextOptions): string {
+/** Vocabulary for a debater of `ctx`: the debater's own camp's terms first, the others as cross-camp terms. A speaker that is not a camp of the topic has no own terms. */
+export function formatVocabularyContextIn(ctx: TopicContext, options: VocabularyContextOptions): string {
   const { pov, standardizedTerms, colloquialTerms } = options;
   if (standardizedTerms.length === 0) return '';
 
-  const camp = POV_TO_CAMP[pov];
+  const camp = ctx.campByKey(pov)?.key;
   const bareTerms = colloquialTerms.filter(t => t.status === 'do_not_use_bare');
 
   const ownTerms = standardizedTerms.filter(t => t.primary_camp_origin === camp);
@@ -53,6 +49,11 @@ export function formatVocabularyContext(options: VocabularyContextOptions): stri
   }
 
   return lines.join('\n');
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use formatVocabularyContextIn(ctx, options). */
+export function formatVocabularyContext(options: VocabularyContextOptions): string {
+  return formatVocabularyContextIn(BUILTIN_AI_CONTEXT, options);
 }
 
 function truncate(text: string, max: number): string {

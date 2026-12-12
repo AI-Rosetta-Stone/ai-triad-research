@@ -17,6 +17,7 @@ import { stripDataUris } from './stripDataUris.js';
 import { fetchUrlForPrompt } from '../url-fetch/fetchUrlForPrompt.js';
 import { buildSupersessionIndex } from './supersession.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 // ── Types ────────────────────────────────────────────────
 
@@ -78,6 +79,20 @@ export interface LoadedTaxonomy {
    */
   resolveNode: (id: string) => PovNode | SituationNode | undefined;
 }
+
+/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. LEGACY SHAPE: this constant and the LoadedTaxonomy interface go when the last caller has moved to TopicTaxonomy, which must happen before phase 4 (PA, t/2063#7). */
+const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
+
+/**
+ * A taxonomy loaded for ANY topic (phase 2, t/2063; PA ruling t/2063#5): the same content as LoadedTaxonomy, but the camps are one ordinary enumerable map by camp key, in the
+ * topic's declared order, instead of the three named fields. Serialises, spreads and clones like any plain object. loadTaxonomyIn returns it; the legacy shape comes
+ * from it only through legacyTaxonomy, and only for a topic whose camps are the three the legacy shape holds.
+ */
+export type TopicTaxonomy = Omit<LoadedTaxonomy, LegacyCampKey> & {
+  /** Selectable nodes (no superseded_by) of each camp, by camp key. */
+  camps: Record<string, { nodes: PovNode[] }>;
+};
 
 export interface ConflictFile {
   claim_id: string;
@@ -264,8 +279,8 @@ function loadJsonSafe<T>(filePath: string, fallback: T): T {
 }
 
 /** Merge synthetic multi-vector embeddings into the base embedding map in-place. */
-function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, NodeEmbedding>): void {
-  for (const pov of ['acc', 'saf', 'skp']) {
+function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, NodeEmbedding>, prefixes: readonly string[]): void {
+  for (const pov of prefixes) {
     const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
     const idxPath = path.join(synDir, `index_${pov}.json`);
     if (!fs.existsSync(npyPath) || !fs.existsSync(idxPath)) continue;
@@ -289,9 +304,9 @@ function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, Node
  * export-embeddings uses to build embeddings_<pov>.npy, so index i of a node's statement list
  * here corresponds to row i of embeddings[nodeId].vectors (set by loadSyntheticEmbeddings above).
  */
-function loadSyntheticStatementTexts(synDir: string): Record<string, string[]> {
+function loadSyntheticStatementTexts(synDir: string, prefixes: readonly string[]): Record<string, string[]> {
   const statements: Record<string, string[]> = {};
-  for (const pov of ['acc', 'saf', 'skp']) {
+  for (const pov of prefixes) {
     const corpusPath = path.join(synDir, `corpus_${pov}.json`);
     const corpus = loadJsonSafe<{ entries?: { node_id: string; statement: string; pruned?: boolean }[] }>(
       corpusPath, {},
@@ -315,15 +330,16 @@ function normalizeLineageMapping(
   return out;
 }
 
-export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
+export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): TopicTaxonomy {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
   const taxonomyDir = path.join(dataRoot, config.taxonomy_dir);
 
-  const acc = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'accelerationist.json'), { nodes: [] });
-  const saf = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'safetyist.json'), { nodes: [] });
-  const skp = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'skeptic.json'), { nodes: [] });
-  const sit = loadJsonSafe<{ nodes: SituationNode[] }>(path.join(taxonomyDir, 'situations.json'), { nodes: [] });
+  // One file per camp of the topic, by the file NAME the manifest gives it, joined with THIS loader's own data root (never the context's resolved paths).
+  const campFiles: Record<string, { nodes: PovNode[] }> = {};
+  for (const camp of ctx.camps) campFiles[camp.key] = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, camp.taxonomyFile), { nodes: [] });
+  const campPrefixes = ctx.camps.map(c => c.prefix);
+  const sit = loadJsonSafe<{ nodes: SituationNode[] }>(path.join(taxonomyDir, ctx.manifest.situations.file), { nodes: [] });
   const allEdges = loadJsonSafe<EdgesFile | null>(path.join(taxonomyDir, 'edges.json'), null);
 
   // Embeddings: { model, dimension, node_count, nodes: { [id]: { pov, vector } } }
@@ -335,8 +351,8 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
 
   // Synthetic multi-vector embeddings (optional — produced by Export-SyntheticEmbeddings)
   const synDir = path.join(taxonomyDir, 'synthetic');
-  loadSyntheticEmbeddings(synDir, embeddings);
-  const syntheticStatements = loadSyntheticStatementTexts(synDir);
+  loadSyntheticEmbeddings(synDir, embeddings, campPrefixes);
+  const syntheticStatements = loadSyntheticStatementTexts(synDir, campPrefixes);
 
   // Policy registry
   const policyRaw = loadJsonSafe<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(
@@ -366,11 +382,7 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
   // ── Supersession: chain resolution + cycle/dangling/cross-kind detection (t/4872: situations
   // join the same combined index as POV nodes, so a cited id of either kind resolves the same
   // way — resolveNode/isSuperseded/allNodesById all operate over the union). ──────────────
-  const allPovNodes: PovNode[] = [
-    ...(acc.nodes ?? []),
-    ...(saf.nodes ?? []),
-    ...(skp.nodes ?? []),
-  ];
+  const allPovNodes: PovNode[] = ctx.camps.flatMap(c => campFiles[c.key].nodes ?? []);
   const allSupersedableNodes: (PovNode | SituationNode)[] = [...allPovNodes, ...(sit.nodes ?? [])];
 
   const warnSupersession = (message: string): void => {
@@ -390,10 +402,9 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
     ? { ...allEdges, edges: allEdges.edges.filter(e => !isSuperseded(e.source) && !isSuperseded(e.target)) }
     : null;
 
+  const selectable = (key: string): { nodes: PovNode[] } => ({ nodes: (campFiles[key]?.nodes ?? []).filter(n => !n.superseded_by) });
   return {
-    accelerationist: { nodes: (acc.nodes ?? []).filter(n => !n.superseded_by) },
-    safetyist: { nodes: (saf.nodes ?? []).filter(n => !n.superseded_by) },
-    skeptic: { nodes: (skp.nodes ?? []).filter(n => !n.superseded_by) },
+    camps: Object.fromEntries(ctx.camps.map(c => [c.key, selectable(c.key)])),
     situations: { nodes: (sit.nodes ?? []).filter(n => !n.superseded_by) },
     edges,
     allEdges,
@@ -404,6 +415,39 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
     allNodesById,
     resolveNode,
   };
+}
+
+/**
+ * The legacy LoadedTaxonomy of a TopicTaxonomy: the three named fields filled from `camps`, everything else the same objects. The ONE converter between the two shapes (PA ruling,
+ * t/2063#5): it throws when the topic's camp keys are not exactly the three the legacy shape holds, so a legacy caller never receives a taxonomy with camps silently missing.
+ */
+export function legacyTaxonomy(taxonomy: TopicTaxonomy, ctx: TopicContext): LoadedTaxonomy {
+  const keys = ctx.camps.map(c => c.key);
+  if (keys.length !== LEGACY_CAMP_KEYS.length || !LEGACY_CAMP_KEYS.every(k => keys.includes(k))) {
+    throw new ActionableError({
+      goal: 'Convert a topic taxonomy to the legacy three-camp shape',
+      problem: `topic ${ctx.id} has the camps [${keys.join(', ')}], but the legacy shape holds exactly [${LEGACY_CAMP_KEYS.join(', ')}]`,
+      location: 'taxonomyLoader.legacyTaxonomy',
+      nextSteps: ['Use the TopicTaxonomy from loadTaxonomyIn(ctx, repoRoot) and read its camps map', 'Only the built-in AI topic can use the deprecated loadTaxonomy(repoRoot)'],
+    });
+  }
+  return {
+    ...(Object.fromEntries(LEGACY_CAMP_KEYS.map(k => [k, taxonomy.camps[k]])) as Pick<LoadedTaxonomy, LegacyCampKey>),
+    situations: taxonomy.situations,
+    edges: taxonomy.edges,
+    allEdges: taxonomy.allEdges,
+    embeddings: taxonomy.embeddings,
+    syntheticStatements: taxonomy.syntheticStatements,
+    policyRegistry: taxonomy.policyRegistry,
+    lineageCategories: taxonomy.lineageCategories,
+    allNodesById: taxonomy.allNodesById,
+    resolveNode: taxonomy.resolveNode,
+  };
+}
+
+/** @deprecated [topic-wrapper] Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
+export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
+  return legacyTaxonomy(loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot), BUILTIN_AI_CONTEXT);
 }
 
 // ── Conflict loading ─────────────────────────────────────

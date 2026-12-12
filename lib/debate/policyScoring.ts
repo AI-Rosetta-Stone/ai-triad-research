@@ -11,6 +11,8 @@
  * - edge analysis (SUPPORTS vs CONTRADICTS ratio)
  */
 
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
+
 // ── Types ────────────────────────────────────────────────
 
 /** Real-world legislation reference for a policy item. */
@@ -67,7 +69,8 @@ export interface RawPolicy {
  * @param edges - All edges (for SUPPORTS/CONTRADICTS analysis involving policy-connected nodes)
  * @param debatePolicyRefs - Map of debate_id → set of pol-NNN IDs cited in that debate
  */
-export function computeConsensusScores(
+export function computeConsensusScoresIn(
+  ctx: TopicContext,
   policies: RawPolicy[],
   edges?: Array<{ source: string; target: string; type: string }>,
   debatePolicyRefs?: Map<string, Set<string>>,
@@ -79,9 +82,9 @@ export function computeConsensusScores(
     // Breadth: member_count normalized by the most-referenced policy
     const breadth = (policy.member_count ?? 0) / maxMemberCount;
 
-    // Cross-POV: distinct POVs out of 4 possible (acc, saf, skp, situations)
+    // Cross-POV: distinct POVs out of the possible ones: the topic's camps and the situations (4 for the built-in AI topic)
     const povs = new Set(policy.source_povs ?? []);
-    const crossPov = Math.min(1, povs.size / 4);
+    const crossPov = Math.min(1, povs.size / (ctx.camps.length + 1));
 
     // Debate citation: fraction of debates that referenced this policy
     let debateCited = 0;
@@ -99,12 +102,7 @@ export function computeConsensusScores(
     if (edges && edges.length > 0) {
       // Simplified: count edges where source or target contains this policy's POV prefix
       // Full implementation would cross-reference node-to-policy mappings
-      const policyPovPrefixes = (policy.source_povs ?? []).map(p => {
-        if (p === 'accelerationist') return 'acc-';
-        if (p === 'safetyist') return 'saf-';
-        if (p === 'skeptic') return 'skp-';
-        return p + '-';
-      });
+      const policyPovPrefixes = (policy.source_povs ?? []).map(p => ctx.campByKey(p)?.nodePrefix ?? p + '-');
 
       let supports = 0;
       let contradicts = 0;
@@ -141,6 +139,15 @@ export function computeConsensusScores(
       },
     } as ScoredPolicy;
   }).sort((a, b) => b.consensus_score - a.consensus_score);
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeConsensusScoresIn(ctx, ...). */
+export function computeConsensusScores(
+  policies: RawPolicy[],
+  edges?: Array<{ source: string; target: string; type: string }>,
+  debatePolicyRefs?: Map<string, Set<string>>,
+): ScoredPolicy[] {
+  return computeConsensusScoresIn(BUILTIN_AI_CONTEXT, policies, edges, debatePolicyRefs);
 }
 
 /**
