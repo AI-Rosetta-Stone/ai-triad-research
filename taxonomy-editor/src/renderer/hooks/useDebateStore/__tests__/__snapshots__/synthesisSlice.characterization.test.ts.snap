@@ -4,15 +4,15 @@ exports[`requestSynthesis passes > renders every disagreement, crux, document cl
 "
 ## Areas of Disagreement
 
-- **That dispute** [empirical] {belief}
+- **Dispute D1** [empirical] {belief}
   - *Resolution path: resolvable by evidence*
   - Safetyist: St
   - zzz: Z
-- **That dispute** {desire}
+- **Dispute D2** {desire}
   - *Resolution path: negotiable via tradeoffs*
-- **That dispute**
+- **Dispute D3**
   - *Resolution path: custom path*
-- **That dispute**
+- **Dispute D4**
 
 ## Cruxes
 
