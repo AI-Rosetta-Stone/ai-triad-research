@@ -211,6 +211,24 @@ test('t/2103: every form that must NOT satisfy it does not: empty reason, anothe
   ]) { const v = designOk([r]); assert.deepEqual(v.missing, ['Design'], JSON.stringify(r)); assert.equal(v.ok, false); }
 });
 
+test('t/2103 exempt-unanchored (Quality): a Design-exempt that is NOT at the START of the review body does not satisfy Design: a note that merely contains the phrase, in any position, leaves Design missing', () => {
+  for (const body of [
+    'Quality note: not the Design-exempt (Design): x line',
+    'Note: Design-exempt (Design): fine',
+    'see below\nDesign-exempt (Design): on a later line',
+    '> Design-exempt (Design): quoted',
+    'x Design-exempt (Design): x',
+  ]) {
+    for (const state of ['COMMENTED', 'APPROVED']) {
+      const v = designOk([rv(body, { state })]);
+      assert.deepEqual(v.missing, ['Design'], `${state}: ${JSON.stringify(body)}`);
+      assert.equal(v.ok, false);
+    }
+  }
+  assert.equal(designOk([rv('Design-exempt (Design): at the start', { state: 'COMMENTED' })]).ok, true, 'the same phrase at the start still satisfies it');
+  assert.equal(designOk([rv('  Design-exempt (Design): leading spaces are fine', { state: 'COMMENTED' })]).ok, true);
+});
+
 test('t/2103: the COMMENTED Design exemption satisfies Design ONLY: it never stands in for Quality or Security, and an exemption for those roles satisfies nothing', () => {
   const ex = rv('Design-exempt (Design): x', { state: 'COMMENTED' });
   for (const role of ['Quality', 'Security']) assert.deepEqual(requiresVerdict({ reviews: [rv(tl(`Requires: ${role}`)), ex], headSha: HEAD, reviewerAppLogin: APP }).missing, [role], role);
