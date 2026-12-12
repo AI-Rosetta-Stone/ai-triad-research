@@ -3,6 +3,8 @@
 
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { useStore } from '../store/useStore';
+import { useTopic } from '../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 import SettingsDialog from './SettingsDialog';
 import type { PotentialEdge, TaxonomyNode } from '../types/types';
 import { nodePovFromId } from '@lib/debate';
@@ -17,15 +19,15 @@ interface ResolvedEdge extends PotentialEdge {
   targetPov: string;
 }
 
-function povLabel(pov: string): string {
-  if (pov === 'accelerationist') return 'Acc';
-  if (pov === 'safetyist') return 'Saf';
-  if (pov === 'skeptic') return 'Skp';
+function povLabel(topic: TopicContext, pov: string): string {
+  const camp = topic.campByKey(pov);
+  if (camp) return camp.shortLabel;
   if (pov === 'situations') return 'CC';
   return pov.slice(0, 3);
 }
 
 export default function PotentialEdgesPane() {
+  const topic = useTopic();
   const potentialEdgesQuery = useStore(s => s.potentialEdgesQuery);
   const potentialEdges = useStore(s => s.potentialEdges);
   const potentialEdgesLoading = useStore(s => s.potentialEdgesLoading);
@@ -198,7 +200,7 @@ export default function PotentialEdgesPane() {
                           {e.bidirectional ? '\u2194' : e.inbound ? '\u2190' : '\u2192'}
                         </td>
                         <td>
-                          <span className={`potential-edge-pov pov-${e.targetPov}`}>{povLabel(e.targetPov)}</span>
+                          <span className={`potential-edge-pov pov-${e.targetPov}`}>{povLabel(topic, e.targetPov)}</span>
                           {' '}
                           <span className="similar-table-label">{e.targetLabel}</span>
                         </td>

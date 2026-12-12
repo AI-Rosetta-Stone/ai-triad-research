@@ -4,6 +4,7 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useStore } from '../store/useStore';
+import { useTopic } from '../topic/TopicProvider';
 import type { KeyPoint, PipelineSummary, GraphAttributes, TaxonomyNode } from '../types/types';
 import { rankBySimilarity } from '../utils/similarity';
 import type { SemanticResult } from '../utils/similarity';
@@ -347,7 +348,8 @@ Write 3-5 sentences covering:
 }
 
 function UnmappedCard({ uc, index, onSelect }: { uc: AggregatedUnmapped; index: number; onSelect: () => void }) {
-  const addToTaxonomy = useStore(s => s.addToTaxonomy);
+  const topic = useTopic();
+  const addToTaxonomyIn = useStore(s => s.addToTaxonomyIn);
   const runSimilarSearch = useStore(s => s.runSimilarSearch);
   const runPotentialEdges = useStore(s => s.runPotentialEdges);
   const taxonomy = useStore(s => s.taxonomy);
@@ -475,14 +477,14 @@ Return ONLY the rewritten description text (no JSON, no markdown, no explanation
           skeptic: uc['Skeptic Interpretation'] || '',
         }
       : undefined;
-    const res = await addToTaxonomy(uc.suggested_pov, uc.suggested_category, label, description, interpretations, uc.docId, uc.sourceIndex);
+    const res = await addToTaxonomyIn(topic, uc.suggested_pov, uc.suggested_category, label, description, interpretations, uc.docId, uc.sourceIndex);
     setResult(res);
     setAdding(false);
     if (res.success) {
       // Keep menu open longer so user can see enrichment progress
       setTimeout(() => setMenuOpen(false), 8000);
     }
-  }, [uc, addToTaxonomy]);
+  }, [uc, topic, addToTaxonomyIn]);
 
   return (
     <div key={`unmapped-${uc.docId}-${index}`} className={`unmapped-card clickable${uc.resolved_node_id ? ' unmapped-resolved' : ''}`} onClick={onSelect}>
@@ -651,6 +653,7 @@ interface FragmentGroup {
 }
 
 export default function KeyPointsPane() {
+  const topic = useTopic();
   const selectedSourceIds = useStore(s => s.selectedSourceIds);
   const summaries = useStore(s => s.summaries);
   const sources = useStore(s => s.sources);
@@ -663,7 +666,7 @@ export default function KeyPointsPane() {
     return saved === 'document' ? 'document' : 'pov';
   });
   const [expandedPovs, setExpandedPovs] = useState<Set<string>>(
-    new Set(['accelerationist', 'safetyist', 'skeptic'])
+    new Set(topic.campKeys)
   );
   const [expandedDocs, setExpandedDocs] = useState<Set<string>>(new Set());
   const [expandedFragments, setExpandedFragments] = useState<Set<string>>(new Set());
@@ -741,11 +744,7 @@ export default function KeyPointsPane() {
   }, []);
 
   const { groupedByPov, factualClaims, unmappedConcepts } = useMemo(() => {
-    const groups: Record<string, GroupedPoint[]> = {
-      accelerationist: [],
-      safetyist: [],
-      skeptic: [],
-    };
+    const groups: Record<string, GroupedPoint[]> = Object.fromEntries(topic.campKeys.map(k => [k, [] as GroupedPoint[]]));
     const claims: AggregatedClaim[] = [];
     const unmapped: AggregatedUnmapped[] = [];
 
@@ -795,7 +794,7 @@ export default function KeyPointsPane() {
     }
 
     return { groupedByPov: groups, factualClaims: claims, unmappedConcepts: unmapped };
-  }, [selectedSourceIds, summaries, sources, taxonomy]);
+  }, [selectedSourceIds, summaries, sources, taxonomy, topic]);
 
   const docGroups = useMemo((): DocGroup[] => {
     const groups: DocGroup[] = [];
@@ -1242,7 +1241,7 @@ export default function KeyPointsPane() {
         {/* === Unmapped Concepts === */}
         {hasSelection && unmappedConcepts.length > 0 && (() => {
           // Group by POV, sort each group by label
-          const POV_ORDER = ['accelerationist', 'safetyist', 'skeptic', 'situations'];
+          const POV_ORDER = [...topic.campKeys, 'situations'];
           const byPov = new Map<string, AggregatedUnmapped[]>();
           for (const pov of POV_ORDER) byPov.set(pov, []);
           for (const uc of unmappedConcepts) {
