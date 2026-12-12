@@ -209,6 +209,84 @@ describe('updateNodeFields: the file is found from the id prefix', () => {
   });
 });
 
+describe('updateNodeFields: refusals, field handling and parent bookkeeping (gate survivors)', () => {
+  it('refuses a field outside the allowed set with the exact message, and writes nothing', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001' }], { last_modified: '2000-01-01' });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { label: 'x' })).toEqual({ success: false, error: 'Field "label" is not in the allowed update set' });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { source_refs: ['a'], children: [] })).toEqual({ success: false, error: 'Field "children" is not in the allowed update set' });
+    expect(read('safetyist.json')).toEqual({ nodes: [{ id: 'saf-beliefs-001' }], last_modified: '2000-01-01' });
+  });
+
+  it('accepts exactly the five allowed fields', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
+    const fields = { source_refs: ['a'], parent_relationship: 'is_a', parent_rationale: 'why', graph_attributes: { k: 1 } };
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', fields)).toEqual({ success: true });
+    expect(read('safetyist.json').nodes[0]).toEqual({ id: 'saf-beliefs-001', ...fields });
+  });
+
+  it('refuses a file whose nodes is not an array, naming the guard', () => {
+    fs.writeFileSync(path.join(dir, 'skeptic.json'), '{"nodes": 3}', 'utf8');
+    expect(io.updateNodeFields(topic, 'skp-beliefs-001', { source_refs: ['a'] })).toEqual({ success: false, error: 'No nodes array in taxonomy file' });
+    fs.writeFileSync(path.join(dir, 'skeptic.json'), '{}', 'utf8');
+    expect(io.updateNodeFields(topic, 'skp-beliefs-001', { source_refs: ['a'] })).toEqual({ success: false, error: 'No nodes array in taxonomy file' });
+  });
+
+  it('replaces source_refs that is not an array, and starts from empty when the stored one is not an array', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001', source_refs: 'old' }]);
+    io.updateNodeFields(topic, 'saf-beliefs-001', { source_refs: ['a', 'a'] });
+    expect(read('safetyist.json').nodes[0].source_refs).toEqual(['a']);
+    io.updateNodeFields(topic, 'saf-beliefs-001', { source_refs: 'plain' });
+    expect(read('safetyist.json').nodes[0].source_refs).toBe('plain');
+  });
+
+  it('a falsy parent_id is set on the node and touches no parent', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001', parent_id: 'saf-beliefs-002' }, { id: 'saf-beliefs-002' }]);
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: '' })).toEqual({ success: true });
+    expect(read('safetyist.json').nodes).toEqual([{ id: 'saf-beliefs-001', parent_id: '' }, { id: 'saf-beliefs-002' }]);
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: null })).toEqual({ success: true });
+    expect(read('safetyist.json').nodes[1]).toEqual({ id: 'saf-beliefs-002' });
+  });
+
+  it('a same-file parent that is not there leaves the file as it is apart from the node', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'saf-beliefs-099' })).toEqual({ success: true });
+    expect(read('safetyist.json').nodes).toEqual([{ id: 'saf-beliefs-001', parent_id: 'saf-beliefs-099' }]);
+  });
+
+  it('a same-file parent with children that is not an array gets a fresh array', () => {
+    write('skeptic.json', [{ id: 'skp-beliefs-001', children: 'x' }, { id: 'skp-beliefs-002' }]);
+    io.updateNodeFields(topic, 'skp-beliefs-002', { parent_id: 'skp-beliefs-001' });
+    expect(read('skeptic.json').nodes[0].children).toEqual(['skp-beliefs-002']);
+  });
+
+  it('a cross-file parent without a children array gets one; one that already lists the child is not doubled', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
+    write('accelerationist.json', [{ id: 'acc-beliefs-009' }], { last_modified: '2000-01-01' });
+    io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' });
+    io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' });
+    expect(read('accelerationist.json').nodes[0].children).toEqual(['saf-beliefs-001']);
+    expect(read('accelerationist.json').last_modified).toBe(today());
+  });
+
+  it('a cross-file parent that is missing, or whose file is missing or has no nodes, leaves that file alone', () => {
+    write('safetyist.json', [{ id: 'saf-beliefs-001' }]);
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
+    expect(fs.existsSync(path.join(dir, 'accelerationist.json'))).toBe(false);
+    write('accelerationist.json', [{ id: 'acc-beliefs-001' }], { last_modified: '2000-01-01' });
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
+    expect(read('accelerationist.json')).toEqual({ nodes: [{ id: 'acc-beliefs-001' }], last_modified: '2000-01-01' });
+    fs.writeFileSync(path.join(dir, 'accelerationist.json'), '{"last_modified":"2000-01-01"}', 'utf8');
+    expect(io.updateNodeFields(topic, 'saf-beliefs-001', { parent_id: 'acc-beliefs-009' })).toEqual({ success: true });
+  });
+
+  it('a pov that is an Object.prototype key is an unknown pov (it used to crash in path.join)', () => {
+    expect(io.addTaxonomyNode(topic, req('constructor', 'Beliefs'))).toMatchObject({ success: false, error: 'Unknown POV: constructor' });
+    expect(io.addTaxonomyNode(topic, req('toString', 'Beliefs'))).toMatchObject({ success: false, error: 'Unknown POV: toString' });
+    expect(io.getNodesByPovCategory(topic, 'constructor')).toEqual([]);
+    expect(io.getNodesByPovCategory(topic, '__proto__')).toEqual([]);
+  });
+});
+
 describe('getNodesByPovCategory', () => {
   it.each([
     ['accelerationist', 'accelerationist.json'],
