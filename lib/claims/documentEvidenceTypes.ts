@@ -126,6 +126,8 @@ export interface EvidenceReader {
 export interface EvidenceOptions {
   /** Diagnostics (the Evidence tab) only: also return rejected and unresolved claims. */
   includeRejected?: boolean;
+  /** Reads canonical.txt from the sources layout (<doc>/derived/<run>/canonical.txt); when absent, or when the file is missing there, the old data path is used (with a WARN only when a sources reader was given) (t/2037). */
+  sourcesReader?: EvidenceReader;
   /** Where WARN lines go; default console.warn. */
   warn?: (line: string) => void;
 }
