@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
-  validatePovTags, validatePovTagsDetailed, validatePovTagSelection, loadPovTagRegistry, checkRegistrySoulPairs, PovTagRegistrySchema,
+  validatePovTags, validatePovTagsDetailed, validatePovTagsForTopic, validatePovTagSelection, loadPovTagRegistry, checkRegistrySoulPairs, PovTagRegistrySchema,
   povByIdPrefix, createPovNameSchema, POV_BY_ID_PREFIX, PovNameSchema, type PovTagRegistry,
 } from './povTags.js';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, parseTopicManifest } from '../topic/browser.js';
@@ -220,11 +220,11 @@ describe('topic context (t/1968)', () => {
 
   it('validatePovTagsDetailed reads the node prefix from the context', () => {
     const reg = { version: 1, povs: {} } as PovTagRegistry;
-    expect(validatePovTagsDetailed('pro-beliefs-001', [], reg, twoCamp)).toEqual([]);
-    const onBuiltInNode = validatePovTagsDetailed('skp-beliefs-001', ['x'], reg, twoCamp);
+    expect(validatePovTagsForTopic(twoCamp, 'pro-beliefs-001', [], reg)).toEqual([]);
+    const onBuiltInNode = validatePovTagsForTopic(twoCamp, 'skp-beliefs-001', ['x'], reg);
     expect(onBuiltInNode[0]?.kind).toBe('structural');
     expect(onBuiltInNode[0]?.message).toMatch(/only allowed on POV nodes \(pro-\/con-\)/);
-    // The default stays the built-in topic.
+    // The wrapper stays on the built-in topic.
     expect(validatePovTagsDetailed('skp-beliefs-001', ['x'], reg)[0]?.kind).toBe('unregistered');
   });
 });

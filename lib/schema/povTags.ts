@@ -167,22 +167,22 @@ export interface PovTagProblem {
 const structural = (message: string): PovTagProblem => ({ kind: 'structural', message });
 
 /**
- * Every problem with a node's `pov_tags`, with its kind, or `[]` if it is valid. Pure; never throws.
+ * Every problem with a node's `pov_tags` under the camps of `topic`, with its kind, or `[]` if it is valid. Pure; never throws.
  *  - absent (`undefined`/`null`) is valid for every node and means untagged;
  *  - a non-POV node (`sit-*`, `cc-*`, anything without an acc/saf/skp prefix) must not carry the field;
  *  - on a POV node the value must be an ARRAY of strings. A bare string is rejected: PowerShell unrolls a
  *    one-element array into a scalar (TL t/3955#4 cond 2), and accepting that would hide the corruption;
  *  - each id must be kebab-case, unique on the node, and registered under the node's own POV.
  */
-export function validatePovTagsDetailed(
+export function validatePovTagsForTopic(
+  topic: PovTopic,
   nodeId: string,
   tags: unknown,
   registry: PovTagRegistry = loadPovTagRegistry(),
-  topic?: PovTopic,
 ): PovTagProblem[] {
   if (tags === undefined || tags === null) return [];
   const prefix = /^([a-z]+)-/.exec(nodeId)?.[1] ?? '';
-  const povOf = topic ? povByIdPrefix(topic) : POV_BY_ID_PREFIX;
+  const povOf = povByIdPrefix(topic);
   const pov = povOf[prefix];
   if (!pov) return [structural(`${nodeId}: pov_tags is only allowed on POV nodes (${Object.keys(povOf).map((p) => `${p}-`).join('/')}); this node must not carry it`)];
   if (!Array.isArray(tags)) {
@@ -191,6 +191,17 @@ export function validatePovTagsDetailed(
   const allowed = new Set((registry.povs[pov as keyof PovTagRegistry['povs']] ?? []).map((t) => t.id));
   const seen = new Set<string>();
   return tags.flatMap((t) => tagProblems(nodeId, pov, t, allowed, seen));
+}
+
+/** The built-in AI topic's camps as a PovTopic, derived from POV_BY_ID_PREFIX. */
+const BUILTIN_POV_TOPIC: PovTopic = {
+  camps: Object.entries(POV_BY_ID_PREFIX).map(([prefix, key]) => ({ prefix, key })),
+  campKeys: Object.values(POV_BY_ID_PREFIX),
+};
+
+/** @deprecated [topic-wrapper] Validates against the AI topic's camps. Use validatePovTagsForTopic(ctx, ...) with the context your app owns (t/1968). */
+export function validatePovTagsDetailed(nodeId: string, tags: unknown, registry: PovTagRegistry = loadPovTagRegistry()): PovTagProblem[] {
+  return validatePovTagsForTopic(BUILTIN_POV_TOPIC, nodeId, tags, registry);
 }
 
 /** Every problem with a node's `pov_tags` as plain messages, or `[]` if it is valid. See
