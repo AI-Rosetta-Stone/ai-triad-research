@@ -17,8 +17,8 @@ describe('real useStore under vitest (t/1632)', () => {
     });
     const { useStore } = await import('./useStore');
     const state = useStore.getState();
-    expect(typeof state.runEnrichmentPipeline).toBe('function');
-    expect(typeof state.addToTaxonomy).toBe('function');
+    expect(typeof state.runEnrichmentPipelineIn).toBe('function');
+    expect(typeof state.addToTaxonomyIn).toBe('function');
     // A real action changes real state.
     state.setTheme('dark');
     expect(useStore.getState().theme).toBe('dark');
