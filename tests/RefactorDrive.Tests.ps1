@@ -574,8 +574,8 @@ process.exit(1);
         $r.Code | Should -Be 1 -Because $r.Out
         $r.Results[0].result | Should -Be 'TIMEOUT'
         $r.Out | Should -Match 'ran past the 0.05 minute cap'
-        # 3 s cap plus a few seconds of start-up. Without the kill the driver would wait out its 10 s grace period too (and the session would run on).
-        $r.Results[0].minutes | Should -BeLessThan 0.15
+        # 3 s cap plus start-up. A failed kill waits the 10 s grace too, so at least 13 s = 0.217 min; 0.21 still catches that and leaves 3 s of headroom under load (t/2049).
+        $r.Results[0].minutes | Should -BeLessThan 0.21
         (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
         (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
         $modelPid = [int](Get-Content $pidFile)
