@@ -8,7 +8,7 @@
 //   node operations/devops/heavy-lock.mjs acquire [--agent <id>] [--command <text>] [--pid <holder pid>] [--wait-ms N]   prints JSON {ok,token,...}
 //   node operations/devops/heavy-lock.mjs release --token <t> | --pid <holder pid>  [--force]                            only the owner (token or pid) releases
 //   node operations/devops/heavy-lock.mjs status                                                                          JSON {held,owner,stale,ageSec}
-//   node operations/devops/heavy-lock.mjs run [--agent <id>] [--wait-ms N] -- <command> [args...]                        acquire, run, ALWAYS release, exit with the command's code
+//   node operations/devops/heavy-lock.mjs run [--agent <id>] [--command <text>] [--wait-ms N] -- <command> [args...]                        acquire, run, ALWAYS release, exit with the command's code
 //   library: withHeavyLock(fn, opts) (re-entrant: a child that inherits HEAVY_LOCK_TOKEN while that lock is still held passes straight through).
 //
 // THE LOCK is the directory C:/tmp/c/locks/heavy-run (HEAVY_LOCK_DIR overrides it for tests), taken with a plain mkdir (atomic: exactly one process
@@ -207,6 +207,16 @@ export async function withHeavyLock(fn, opts = {}, deps = {}) {
 }
 
 // ---------------------------------------------------------------- CLI
+/** t/2030: the text a holder puts in owner.txt for waiters to read ("which PR is this run for"). One line, no control characters, not empty, clipped to COMMAND_TEXT_MAX; anything else is a usage error. */
+export const COMMAND_TEXT_MAX = 200;
+export function cleanCommandText(v) {
+  if (typeof v !== 'string') throw new HeavyLockError('usage', '--command needs a text');
+  if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(v)) throw new HeavyLockError('usage', '--command must be one line with no control characters');
+  const t = v.trim();
+  if (!t) throw new HeavyLockError('usage', '--command must not be empty');
+  return t.length > COMMAND_TEXT_MAX ? `${t.slice(0, COMMAND_TEXT_MAX - 3)}...` : t;
+}
+
 export function parseCli(argv) {
   const o = { cmd: argv[0] ?? '', agent: undefined, command: undefined, pid: undefined, token: undefined, waitMs: undefined, force: false, rest: [] };
   const num = (s, name) => { const n = Number(s); if (!Number.isInteger(n) || n <= 0) throw new HeavyLockError('usage', `${name} needs a positive whole number, got "${s}"`); return n; };
@@ -214,7 +224,7 @@ export function parseCli(argv) {
     const a = argv[i];
     if (a === '--') { o.rest = argv.slice(i + 1); break; }
     else if (a === '--agent') o.agent = argv[++i];
-    else if (a === '--command') o.command = argv[++i];
+    else if (a === '--command') o.command = cleanCommandText(argv[++i]);
     else if (a === '--pid') o.pid = num(argv[++i], '--pid');
     else if (a === '--token') o.token = argv[++i];
     else if (a === '--wait-ms') o.waitMs = num(argv[++i], '--wait-ms');
@@ -247,7 +257,7 @@ export async function cli(argv, { out = console.log, err = console.error, deps =
       process.on('SIGINT', fwd('SIGINT')); process.on('SIGTERM', fwd('SIGTERM'));
       child.on('error', (e) => { err(`heavy-lock: could not start ${exe} (${e.message})`); resolve(127); });
       child.on('exit', (c, sig) => resolve(c ?? (sig ? 128 : 1)));
-    }), { dir, agent: o.agent, command: o.rest.join(' '), waitMs: o.waitMs }, { ...deps, log: (m) => err(m) });
+    }), { dir, agent: o.agent, command: o.command ?? o.rest.join(' '), waitMs: o.waitMs }, { ...deps, log: (m) => err(m) });
     return code;
   } catch (e) {
     if (e instanceof HeavyLockError) { err(`heavy-lock: ${e.message}`); return e.code === 'busy' ? 3 : e.code === 'not_owner' ? 4 : 2; }

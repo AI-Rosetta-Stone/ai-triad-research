@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, DEFAULT_WAIT_MS,
+  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, cleanCommandText, COMMAND_TEXT_MAX, DEFAULT_WAIT_MS,
   HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR,
 } from './heavy-lock.mjs';
 
@@ -457,5 +457,50 @@ test('Q148 boundaries are intentional: the ownerless grace is 10 s (strictly mor
     assert.equal(sleeps.reduce((s, x) => s + x, 0), 3000, 'the sleeps add up to exactly the bound');
     assert.deepEqual(sleeps, [1000, 2000], 'the sleep is capped to the time left, and it stops AT the bound');
     assert.equal(backoffMs(0, { baseMs: 0, maxMs: 0, random: () => 0.5 }), 1, 'never 0 ms');
+  } finally { rm(base); }
+});
+
+// t/2030 (Quality p/119#295): `run --command <text>` puts the text in owner.txt (and so in every waiter's line) instead of the script name alone.
+test('t/2030 cleanCommandText: one line, trimmed, clipped at the bound, and every bad value is a usage error', () => {
+  assert.equal(cleanCommandText('  PR 6760 mutants  '), 'PR 6760 mutants');
+  assert.equal(cleanCommandText('x'.repeat(COMMAND_TEXT_MAX)), 'x'.repeat(COMMAND_TEXT_MAX));
+  const clipped = cleanCommandText('y'.repeat(COMMAND_TEXT_MAX + 1));
+  assert.equal(clipped.length, COMMAND_TEXT_MAX); assert.ok(clipped.endsWith('...'));
+  for (const bad of [undefined, null, 5, '', '   ', 'a\nb', 'a\r\nb', 'a\tb', 'a\u0000b', 'a\u001bb', 'a\u007fb', 'a\u0085b', 'a\u2028b', 'a\u2029b']) {
+    assert.throws(() => cleanCommandText(bad), (e) => e instanceof HeavyLockError && e.code === 'usage', JSON.stringify(bad));
+  }
+});
+
+test('t/2030 parseCli: run and acquire take --command; a missing or bad value is a usage error; without it the field stays undefined (the default is the wrapped command line)', () => {
+  assert.equal(parseCli(['run', '--command', 'PR 6760', '--', 'node', 'x']).command, 'PR 6760');
+  assert.equal(parseCli(['acquire', '--command', 'PR 6760']).command, 'PR 6760');
+  assert.equal(parseCli(['run', '--', 'node', 'x']).command, undefined);
+  for (const bad of [['run', '--command'], ['run', '--command', '--', 'node', 'x'], ['run', '--command', 'a\nb', '--', 'node', 'x'], ['acquire', '--command', '']]) {
+    assert.throws(() => parseCli(bad), (e) => e instanceof HeavyLockError && e.code === 'usage', JSON.stringify(bad));
+  }
+});
+
+test('t/2030 CLI run: owner.txt carries the --command text while the child runs; without it the wrapped command line as before; a bad text is refused before the lock is taken', () => {
+  const { base, dir } = tmp();
+  try {
+    const reader = 'const o = JSON.parse(require("fs").readFileSync(require("path").join(process.env.HEAVY_LOCK_DIR, "owner.txt"), "utf8")); console.log("OWNER_COMMAND=" + o.command + "|AGENT=" + o.agent);';
+    const withText = nodeCli(['run', '--agent', 'q', '--command', 'PR 6760 mutants', '--', process.execPath, '-e', reader], { HEAVY_LOCK_DIR: dir });
+    assert.equal(withText.status, 0, withText.stderr); assert.match(withText.stdout, /OWNER_COMMAND=PR 6760 mutants\|AGENT=q/);
+    const dflt = nodeCli(['run', '--agent', 'q', '--', process.execPath, '-e', reader], { HEAVY_LOCK_DIR: dir });
+    assert.equal(dflt.status, 0, dflt.stderr); assert.ok(dflt.stdout.includes(`OWNER_COMMAND=${process.execPath} -e `), dflt.stdout);
+    const bad = nodeCli(['run', '--agent', 'q', '--command', 'a\nb', '--', process.execPath, '-e', '1'], { HEAVY_LOCK_DIR: dir });
+    assert.equal(bad.status, 2); assert.match(bad.stderr, /one line/);
+    assert.equal(fs.existsSync(dir), false, 'a refused command never took the lock');
+  } finally { rm(base); }
+});
+
+test('t/2030 a waiter sees the --command text in the owner line it prints (no change to fmtOwner needed: it prints the stored command)', async () => {
+  const { base, dir } = tmp();
+  try {
+    const held = await acquire({ dir, agent: 'quality-techlead', command: cleanCommandText('PR 6760 mutants'), waitMs: 1000 });
+    let msg = '';
+    await assert.rejects(() => acquire({ dir, agent: 'other', waitMs: 1 }, { sleep: async () => {}, log: () => {} }), (e) => { msg = e.message; return e.code === 'busy'; });
+    assert.match(msg, /quality-techlead/); assert.match(msg, /PR 6760 mutants/);
+    release({ dir, token: held.token });
   } finally { rm(base); }
 });
