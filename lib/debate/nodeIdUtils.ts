@@ -7,14 +7,16 @@
  * Phase 2A of the Node ID migration changes the constants here only.
  */
 
-// ── Prefix → POV mapping (Phase 2A: update these constants) ──
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
-/** POV node ID prefixes. Key = prefix (including trailing hyphen), value = POV name. */
-export const POV_PREFIXES: Record<string, string> = {
-  'acc-': 'accelerationist',
-  'saf-': 'safetyist',
-  'skp-': 'skeptic',
-};
+// ── Prefix → POV mapping: read from the topic context (phase 2, t/2061) ──
+
+/**
+ * POV node ID prefixes of the built-in AI topic. Key = prefix (including trailing hyphen), value = POV name.
+ * @deprecated A legacy export for current importers (t/1967 AC2): it reads the built-in AI context. Code that serves a topic takes a TopicContext and
+ * uses the *In functions below; the last slice of t/1967 removes this.
+ */
+export const POV_PREFIXES: Record<string, string> = Object.fromEntries(BUILTIN_AI_CONTEXT.camps.map(c => [c.nodePrefix, c.key]));
 
 /** Situation node ID prefix. */
 export const SITUATION_PREFIX = 'sit-';
@@ -43,33 +45,48 @@ export function isSituationId(id: string): boolean {
  * Returns the POV string ('accelerationist', 'safetyist', 'skeptic', 'situations')
  * or null if the ID format is unrecognized.
  */
-export function nodePovFromId(id: string): string | null {
-  for (const [prefix, pov] of Object.entries(POV_PREFIXES)) {
-    if (id.startsWith(prefix)) return pov;
+export function nodePovFromIdIn(ctx: TopicContext, id: string): string | null {
+  for (const camp of ctx.camps) {
+    if (id.startsWith(camp.nodePrefix)) return camp.key;
   }
   if (isSituationId(id)) return 'situations';
   if (id.startsWith(CONFLICT_PREFIX)) return 'conflicts';
   return null;
 }
 
+/** @deprecated Reads the built-in AI context; use nodePovFromIdIn(ctx, id). */
+export function nodePovFromId(id: string): string | null {
+  return nodePovFromIdIn(BUILTIN_AI_CONTEXT, id);
+}
+
 /**
  * Get the node type from an ID prefix.
  * Returns 'pov' for POV nodes, 'situation' for situation nodes, 'conflict' for conflict nodes, or null.
  */
-export function nodeTypeFromId(id: string): 'pov' | 'situation' | 'conflict' | null {
-  for (const prefix of Object.keys(POV_PREFIXES)) {
-    if (id.startsWith(prefix)) return 'pov';
+export function nodeTypeFromIdIn(ctx: TopicContext, id: string): 'pov' | 'situation' | 'conflict' | null {
+  for (const camp of ctx.camps) {
+    if (id.startsWith(camp.nodePrefix)) return 'pov';
   }
   if (isSituationId(id)) return 'situation';
   if (id.startsWith(CONFLICT_PREFIX)) return 'conflict';
   return null;
 }
 
+/** @deprecated Reads the built-in AI context; use nodeTypeFromIdIn(ctx, id). */
+export function nodeTypeFromId(id: string): 'pov' | 'situation' | 'conflict' | null {
+  return nodeTypeFromIdIn(BUILTIN_AI_CONTEXT, id);
+}
+
 /**
  * Check if an ID belongs to a specific POV.
  */
+export function isNodeOfPovIn(ctx: TopicContext, id: string, pov: string): boolean {
+  return nodePovFromIdIn(ctx, id) === pov;
+}
+
+/** @deprecated Reads the built-in AI context; use isNodeOfPovIn(ctx, id, pov). */
 export function isNodeOfPov(id: string, pov: string): boolean {
-  return nodePovFromId(id) === pov;
+  return isNodeOfPovIn(BUILTIN_AI_CONTEXT, id, pov);
 }
 
 // Legacy ID normalization lives in index.ts (normalizeNodeId).
@@ -89,15 +106,17 @@ export function isNodeOfPov(id: string, pov: string): boolean {
  *
  * Returns the corrected ID if a match is found, or null if no correction is possible.
  */
-export function fuzzyCorrectNodeId(badId: string, knownIds: Set<string>): string | null {
+export function fuzzyCorrectNodeIdIn(ctx: TopicContext, badId: string, knownIds: Set<string>): string | null {
   // Direct match — not actually bad
   if (knownIds.has(badId)) return badId;
 
+  // The camp prefixes of the topic ('acc|saf|skp' for the AI topic); a prefix is 2 to 6 lower-case letters by the manifest schema, so it is regex-safe
+  const camps = ['cc', ...ctx.camps.map(c => c.prefix)].join('|');
   // Strip common hallucinated prefix combinations
   const prefixStripped = badId
-    .replace(/^sit-(cc|acc|saf|skp)-/, '$1-')   // sit-cc-040 → cc-040
+    .replace(new RegExp(`^sit-(${camps})-`), '$1-')   // sit-cc-040 → cc-040
     .replace(/^(cc|pov)-(sit)-/, '$2-')          // cc-sit-051 → sit-051
-    .replace(/^pov-(cc|acc|saf|skp)-/, '$1-')    // pov-cc-040 → cc-040
+    .replace(new RegExp(`^pov-(${camps})-`), '$1-')    // pov-cc-040 → cc-040
     .replace(/^sit-pol-/, 'pol-')                 // sit-pol-123 → pol-123
     .replace(/^pol-sit-/, 'sit-');                // pol-sit-001 → sit-001
   if (prefixStripped !== badId && knownIds.has(prefixStripped)) return prefixStripped;
@@ -114,12 +133,18 @@ export function fuzzyCorrectNodeId(badId: string, knownIds: Set<string>): string
   return null;
 }
 
+/** @deprecated Reads the built-in AI context; use fuzzyCorrectNodeIdIn(ctx, badId, knownIds). */
+export function fuzzyCorrectNodeId(badId: string, knownIds: Set<string>): string | null {
+  return fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, badId, knownIds);
+}
+
 /**
  * Validate and correct an array of node IDs against known valid IDs.
  * Returns a sanitized array with invalid IDs either corrected or removed.
  * Also returns arrays of corrections and removals for diagnostics.
  */
-export function sanitizeNodeIds(
+export function sanitizeNodeIdsIn(
+  ctx: TopicContext,
   ids: string[],
   knownIds: Set<string>,
 ): { sanitized: string[]; corrections: { from: string; to: string }[]; removed: string[] } {
@@ -137,7 +162,7 @@ export function sanitizeNodeIds(
     if (knownIds.has(id)) {
       sanitized.push(id);
     } else {
-      const corrected = fuzzyCorrectNodeId(id, knownIds);
+      const corrected = fuzzyCorrectNodeIdIn(ctx, id, knownIds);
       if (corrected) {
         sanitized.push(corrected);
         corrections.push({ from: id, to: corrected });
@@ -148,4 +173,12 @@ export function sanitizeNodeIds(
   }
 
   return { sanitized, corrections, removed };
+}
+
+/** @deprecated Reads the built-in AI context; use sanitizeNodeIdsIn(ctx, ids, knownIds). */
+export function sanitizeNodeIds(
+  ids: string[],
+  knownIds: Set<string>,
+): { sanitized: string[]; corrections: { from: string; to: string }[]; removed: string[] } {
+  return sanitizeNodeIdsIn(BUILTIN_AI_CONTEXT, ids, knownIds);
 }

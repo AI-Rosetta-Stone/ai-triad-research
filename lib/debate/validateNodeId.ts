@@ -16,10 +16,10 @@
  */
 
 import type { Category } from './taxonomyTypes.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 // ── Constants ───────────────────────────────────────────
 
-const VALID_POVS = new Set(['acc', 'saf', 'skp']);
 const VALID_CATEGORIES = new Set(['beliefs', 'desires', 'intentions']);
 
 /** Category segment in node ID → canonical Category type. */
@@ -38,8 +38,14 @@ const CATEGORY_TYPE_TO_ID: Record<string, string> = {
 
 // ── Regex patterns ──────────────────────────────────────
 
-/** POV node: acc-beliefs-001, saf-desires-012, skp-intentions-100, etc. */
-const POV_NODE_RE = /^(acc|saf|skp)-(beliefs|desires|intentions)-(\d{3,})$/;
+/** A POV-shaped id of any camp: acc-beliefs-001, saf-desires-012, ... The prefix is checked against the topic's camps by the caller, so the pattern holds no camp name. */
+const POV_SHAPE_RE = /^([a-z]+)-(beliefs|desires|intentions)-(\d{3,})$/;
+
+/** The match of a POV node id for this topic, or null: the shape, and a prefix that is one of the topic's camps. */
+function povMatch(ctx: TopicContext, id: string): RegExpExecArray | null {
+  const m = POV_SHAPE_RE.exec(id);
+  return m && ctx.campByPrefix(m[1]) ? m : null;
+}
 
 /** Situation node: sit-001, sit-142, etc. */
 const SITUATION_NODE_RE = /^sit-(\d{3,})$/;
@@ -70,17 +76,17 @@ export interface NodeIdValidation {
  * Validate a node ID format. Does NOT check category consistency —
  * use `validatePovNodeId` for POV nodes where the category must match.
  */
-export function validateNodeId(id: string): NodeIdValidation {
+export function validateNodeIdIn(ctx: TopicContext, id: string): NodeIdValidation {
   if (!id || typeof id !== 'string') {
     return { valid: false, error: 'Node ID is empty or not a string' };
   }
 
-  const povMatch = POV_NODE_RE.exec(id);
-  if (povMatch) {
+  const pov = povMatch(ctx, id);
+  if (pov) {
     return {
       valid: true,
-      pov: povMatch[1],
-      idCategory: CATEGORY_ID_TO_TYPE[povMatch[2]],
+      pov: pov[1],
+      idCategory: CATEGORY_ID_TO_TYPE[pov[2]],
       nodeType: 'pov',
     };
   }
@@ -99,8 +105,13 @@ export function validateNodeId(id: string): NodeIdValidation {
 
   return {
     valid: false,
-    error: `Invalid node ID "${id}". Expected format: {acc|saf|skp}-{beliefs|desires|intentions}-{NNN}, sit-{NNN}, cc-{NNN}, or pol-{NNN}`,
+    error: `Invalid node ID "${id}". Expected format: {${ctx.camps.map(c => c.prefix).join('|')}}-{beliefs|desires|intentions}-{NNN}, sit-{NNN}, cc-{NNN}, or pol-{NNN}`,
   };
+}
+
+/** @deprecated Reads the built-in AI context; use validateNodeIdIn(ctx, id). */
+export function validateNodeId(id: string): NodeIdValidation {
+  return validateNodeIdIn(BUILTIN_AI_CONTEXT, id);
 }
 
 /**
@@ -111,14 +122,14 @@ export function validateNodeId(id: string): NodeIdValidation {
  * @param category - The node's BDI category (Beliefs, Desires, Intentions)
  * @returns Validation result with error message if invalid
  */
-export function validatePovNodeId(id: string, category: Category): NodeIdValidation {
-  const result = validateNodeId(id);
+export function validatePovNodeIdIn(ctx: TopicContext, id: string, category: Category): NodeIdValidation {
+  const result = validateNodeIdIn(ctx, id);
   if (!result.valid) return result;
 
   if (result.nodeType !== 'pov') {
     return {
       valid: false,
-      error: `Node ID "${id}" is a ${result.nodeType} ID, not a POV node ID. POV nodes must use format: {acc|saf|skp}-{beliefs|desires|intentions}-{NNN}`,
+      error: `Node ID "${id}" is a ${result.nodeType} ID, not a POV node ID. POV nodes must use format: {${ctx.camps.map(c => c.prefix).join('|')}}-{beliefs|desires|intentions}-{NNN}`,
     };
   }
 
@@ -133,18 +144,32 @@ export function validatePovNodeId(id: string, category: Category): NodeIdValidat
   return result;
 }
 
+/** @deprecated Reads the built-in AI context; use validatePovNodeIdIn(ctx, id, category). */
+export function validatePovNodeId(id: string, category: Category): NodeIdValidation {
+  return validatePovNodeIdIn(BUILTIN_AI_CONTEXT, id, category);
+}
+
 /**
  * Extract the POV prefix from a node ID. Returns undefined for non-POV nodes.
  */
+export function extractPovFromIdIn(ctx: TopicContext, id: string): string | undefined {
+  return povMatch(ctx, id)?.[1];
+}
+
+/** @deprecated Reads the built-in AI context; use extractPovFromIdIn(ctx, id). */
 export function extractPovFromId(id: string): string | undefined {
-  const match = POV_NODE_RE.exec(id);
-  return match?.[1];
+  return extractPovFromIdIn(BUILTIN_AI_CONTEXT, id);
 }
 
 /**
  * Extract the BDI category from a POV node ID. Returns undefined for non-POV nodes.
  */
-export function extractCategoryFromId(id: string): Category | undefined {
-  const match = POV_NODE_RE.exec(id);
+export function extractCategoryFromIdIn(ctx: TopicContext, id: string): Category | undefined {
+  const match = povMatch(ctx, id);
   return match ? CATEGORY_ID_TO_TYPE[match[2]] : undefined;
+}
+
+/** @deprecated Reads the built-in AI context; use extractCategoryFromIdIn(ctx, id). */
+export function extractCategoryFromId(id: string): Category | undefined {
+  return extractCategoryFromIdIn(BUILTIN_AI_CONTEXT, id);
 }
