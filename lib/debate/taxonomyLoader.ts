@@ -80,12 +80,16 @@ export interface LoadedTaxonomy {
   resolveNode: (id: string) => PovNode | SituationNode | undefined;
 }
 
+/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. */
+const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
+
 /**
  * A taxonomy loaded for ANY topic (phase 2, t/2063; PA ruling t/2063#5): the same content as LoadedTaxonomy, but the camps are one ordinary enumerable map by camp key, in the
  * topic's declared order, instead of the three named fields. Serialises, spreads and clones like any plain object. loadTaxonomyIn returns it; the legacy shape comes
  * from it only through legacyTaxonomy, and only for a topic whose camps are the three the legacy shape holds.
  */
-export type TopicTaxonomy = Omit<LoadedTaxonomy, 'accelerationist' | 'safetyist' | 'skeptic'> & {
+export type TopicTaxonomy = Omit<LoadedTaxonomy, LegacyCampKey> & {
   /** Selectable nodes (no superseded_by) of each camp, by camp key. */
   camps: Record<string, { nodes: PovNode[] }>;
 };
@@ -413,9 +417,6 @@ export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): TopicTaxono
   };
 }
 
-/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. */
-const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
-
 /**
  * The legacy LoadedTaxonomy of a TopicTaxonomy: the three named fields filled from `camps`, everything else the same objects. The ONE converter between the two shapes (PA ruling,
  * t/2063#5): it throws when the topic's camp keys are not exactly the three the legacy shape holds, so a legacy caller never receives a taxonomy with camps silently missing.
@@ -431,9 +432,7 @@ export function legacyTaxonomy(taxonomy: TopicTaxonomy, ctx: TopicContext): Load
     });
   }
   return {
-    accelerationist: taxonomy.camps.accelerationist,
-    safetyist: taxonomy.camps.safetyist,
-    skeptic: taxonomy.camps.skeptic,
+    ...(Object.fromEntries(LEGACY_CAMP_KEYS.map(k => [k, taxonomy.camps[k]])) as Pick<LoadedTaxonomy, LegacyCampKey>),
     situations: taxonomy.situations,
     edges: taxonomy.edges,
     allEdges: taxonomy.allEdges,
