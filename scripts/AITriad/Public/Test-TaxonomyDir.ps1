@@ -77,7 +77,7 @@ function Test-TaxonomyDir {
     # Warnings are merged into the pipeline and renamed IN PLACE (so one that precedes a throw is not lost and none moves after the report).
     RosettaStone\Test-RSTaxonomyDir -TopicContext (Get-AITriadTopicContext) -Path $Path -PassThru:$PassThru 3>&1 | ForEach-Object {
         if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Test-RSTaxonomyDir:', 'Test-TaxonomyDir:') }
-        elseif ($_ -is [pscustomobject] -and $_.PSObject.Properties['TopicId']) { $_ | Select-Object -Property * -ExcludeProperty TopicId }
+        elseif ($_ -is [pscustomobject] -and $_.PSObject.Properties['TopicId']) { $_.PSObject.Properties.Remove('TopicId'); $_ }   # in place: keeps the type names (Select-Object would re-type it)
         else { $_ }
     }
 }

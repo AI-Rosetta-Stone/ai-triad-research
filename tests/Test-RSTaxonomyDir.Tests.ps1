@@ -98,6 +98,8 @@ Describe 'the AITriad wrapper keeps its output (PA t/2075#9)' -Tag 'unit' {
         $w = Test-TaxonomyDir -Path $d -PassThru 3>$null 6>$null
         @($w.PSObject.Properties.Name) | Should -Be $script:WantProps
         $w.PSObject.Properties['TopicId'] | Should -BeNullOrEmpty
+        @($w.PSObject.TypeNames) | Should -Be @('System.Management.Automation.PSCustomObject', 'System.Object') -Because 'the strip is in place: no Selected.* re-typing, so a format view still applies'
+        @($w.PSObject.TypeNames) | Should -Be @($p.PSObject.TypeNames)
         ($w | ConvertTo-Json -Depth 5 -Compress) | Should -Not -Match 'TopicId'
         $w.Ok | Should -BeTrue
     }
