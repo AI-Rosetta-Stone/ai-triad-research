@@ -189,6 +189,8 @@ export interface PreferenceEntry {
   conflict: string;
   /** `id` of the disagreement this preference resolves (t/808). Absent on old debates and when no disagreement matched. */
   disagreement_id?: string;
+  /** 'argument_map' when Phase 1 listed no disagreements and this entry was built from the argument map (t/1895): it has no positions of its own, and the UI says so. Set by code, never by the model. */
+  derived_from?: 'argument_map';
   claim_ids?: string[];
   prevails: string;
   criterion: string;

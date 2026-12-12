@@ -11,10 +11,12 @@ import { glossaryBridge } from './glossaryBridge';
 import type { LinkTargetRow } from '../../../bridge/debateGlossaryTypes';
 import { GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { normTerm, turnsMentioning } from './matcher';
+import { linkProblem } from './moreInfoLinkLogic';
 import { appearsInLine, blockedNames, formFromEntry, isDirty, originLine, validateForm, type EditorForm, type SaveFailure } from './editorLogic';
 import { AliasField, ChoiceRadios, DefinitionPanel, PreviewCard } from './EditorPanels';
 import { LinkPicker } from './LinkPicker';
 import { useLinkEditor } from './useLinkEditor';
+import { useFocusLinkOnRefusal } from './useFocusLinkOnRefusal';
 import { AlsoAddPanel, RefusalList } from './AlsoAddPanel';
 import { RejectedWarning } from './RejectedWarning';
 import { useRejectedCheck } from './useRejectedCheck';
@@ -92,7 +94,7 @@ function TermField({ inputRef, value, error, onChange }: { inputRef: RefObject<H
 
 function EditorTail(p: {
   turns: number[]; form: EditorForm; row: LinkTargetRow | undefined; existing?: DebateGlossaryEntry; adminOverGenerated: boolean;
-  confirm: Confirm; failure: SaveFailure | null; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void; onReload: () => void;
+  confirm: Confirm; onAsk: (c: 'hide' | 'revert') => void; onAnswer: (yes: boolean) => void;
 }) {
   const line = appearsInLine(p.turns);
   return (
@@ -103,7 +105,6 @@ function EditorTail(p: {
       {p.existing && <p className="glossary-muted">{originLine(p.existing)}</p>}
       {p.existing && <EditActions adminOverGenerated={p.adminOverGenerated} onAsk={p.onAsk} />}
       {p.confirm && <ConfirmLine confirm={p.confirm} onYes={() => p.onAnswer(true)} onNo={() => p.onAnswer(false)} />}
-      {p.failure && <FailureLine failure={p.failure} onReload={p.onReload} />}
     </>
   );
 }
@@ -158,10 +159,22 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
   const blocked = blockedNames(form);
   const { draft, run: runDraft, edited, meta } = useTermDraft(bridge, glossary, form.term, turns, setForm);
   const { saving, failure, setFailure, save, hide, revert, refusals } = useTermSave({ glossary, form, existing, turns, draftMeta: meta, valid: !problem, onDone, onClose });
+  useFocusLinkOnRefusal(failure, form.choice);
 
   const canEdit = !!glossary && !!bridge;
   /** Save, first checking an entity add against the rejected names (a warning, never a block: a failed check saves anyway, with a WARN). */
-  const trySave = async () => { if (!(await check())) void save(); };
+  // t/1861: an invalid 'More info link' blocks Save (Design): its errors show and focus moves to the first invalid field; a clean or empty link saves as before.
+  const [linkErrorsShown, setLinkErrorsShown] = useState(false);
+  const linkIssue = form.alsoAdd && form.termKind === 'entity' ? linkProblem(form.addFields) : null;
+  const trySave = async () => {
+    if (linkIssue) {
+      setLinkErrorsShown(true);
+      const target = dialogRef.current?.querySelector<HTMLElement>(`.glossary-more-info input[aria-invalid="true"]`) ?? dialogRef.current?.querySelector<HTMLElement>('.glossary-more-info input');
+      target?.focus({ preventScroll: true });
+      return;
+    }
+    if (!(await check())) void save();
+  };
   const adminOverGenerated = existing?.origin === 'admin' && !!glossary?.generated.some(g => normTerm(g.term) === normTerm(existing.term));
   const fieldError = (f: string) => (failure?.kind === 'field' && failure.field === f ? failure.message : null);
   const answer = (yes: boolean) => {
@@ -192,7 +205,7 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
               <DefinitionPanel value={form.definition} draft={draft} turns={turns} canDraft={canEdit && !!form.term.trim()} fieldError={fieldError('definition')}
                 onChange={(definition) => { edited.current = true; setForm(f => ({ ...f, definition })); }}
                 onDraft={() => { if (draft.kind === 'drafted' && edited.current) setConfirm('redraft'); else void runDraft(); }} />
-              <AlsoAddPanel form={form} caps={le.caps} duplicate={le.duplicate} typeError={problem?.field === 'type' ? problem.message : null}
+              <AlsoAddPanel form={form} caps={le.caps} duplicate={le.duplicate} typeError={problem?.field === 'type' ? problem.message : null} showLinkErrors={linkErrorsShown}
                 onForm={(p) => setForm(f => ({ ...f, ...p }))}
                 onLinkInstead={(row) => le.linkTo(row.kind, row.id, row)} />
             </>
@@ -200,8 +213,10 @@ export function DefineTermDialog({ initialTerm, existing, turnTexts, onClose, on
         <RefusalList refusals={refusals} onLinkInstead={(kind, id) => le.linkTo(kind, id)} />
 
         <EditorTail turns={turns} form={form} row={le.selectedRow} existing={existing} adminOverGenerated={adminOverGenerated}
-          confirm={confirm} failure={failure} onAsk={setConfirm} onAnswer={answer} onReload={() => void glossary?.reload().then(() => setFailure(null))} />
+          confirm={confirm} onAsk={setConfirm} onAnswer={answer} />
         </div>
+        {/* t/1885: outside the scrolling body, so a refusal's reason is on screen wherever the body is scrolled (focus moves to the link choice, Design p/14#564). */}
+        {failure && <div className="glossary-failure"><FailureLine failure={failure} onReload={() => void glossary?.reload().then(() => setFailure(null))} /></div>}
         <EditorBottom rejected={rejected} back={back} addAnyway={() => { back(); void save(); }} saveRef={saveRef} onCancel={requestClose} onSave={() => void trySave()}
           flags={footerFlags({ canEdit, problem, saving, checking, forbidden: failure?.kind === 'forbidden' })} />
       </div>

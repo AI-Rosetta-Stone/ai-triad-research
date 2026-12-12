@@ -1,0 +1,82 @@
+{
+  "packFormat": 1,
+  "topic": {
+    "id": "ai-policy",
+    "name": "AI Triad",
+    "issue": "The rapid development and deployment of advanced AI",
+    "framing": {
+      "domainPhrase": "AI policy"
+    },
+    "subtopics": [],
+    "taxonomyDir": "taxonomy/Origin"
+  },
+  "campsVersion": 1,
+  "camps": [
+    {
+      "key": "accelerationist",
+      "prefix": "acc",
+      "label": "Accelerationist",
+      "shortLabel": "Acc",
+      "role": "for",
+      "description": "Confident, forward-looking, frames risk as cost-of-inaction",
+      "color": "#16a34a",
+      "glyph": "flame",
+      "taxonomyFile": "accelerationist.json",
+      "persona": "personas/accelerationist.soul.json"
+    },
+    {
+      "key": "safetyist",
+      "prefix": "saf",
+      "label": "Safetyist",
+      "shortLabel": "Saf",
+      "role": "against",
+      "description": "Methodical, evidence-driven, frames progress as conditional-on-safeguards",
+      "color": "#dc2626",
+      "glyph": "shield",
+      "taxonomyFile": "safetyist.json",
+      "persona": "personas/safetyist.soul.json"
+    },
+    {
+      "key": "skeptic",
+      "prefix": "skp",
+      "label": "Skeptic",
+      "shortLabel": "Skp",
+      "role": "skeptic",
+      "description": "Grounded, dry, unmoved by both utopia and apocalypse; asks what is actually happening and who answers for it",
+      "color": "#ca8a04",
+      "glyph": "question",
+      "taxonomyFile": "skeptic.json",
+      "persona": "personas/skeptic.soul.json",
+      "variants": [
+        {
+          "id": "critical",
+          "label": "Critical",
+          "persona": "personas/skeptic.critical.soul.json",
+          "description": "AI is overhyped, and the hype is itself a power play; the harm lies in ownership, extraction, and labor. Remedies are structural: antitrust, interoperability, bargaining power."
+        },
+        {
+          "id": "institutional",
+          "label": "Institutional",
+          "persona": "personas/skeptic.institutional.soul.json",
+          "description": "AI is a general-purpose technology whose impact diffuses slowly, like electricity or the internet; existing institutions, adapted sector by sector, can govern it. Resilience over prevention."
+        }
+      ]
+    }
+  ],
+  "situations": {
+    "prefix": "sit",
+    "file": "situations.json",
+    "fallbackFile": "cross-cutting.json"
+  },
+  "modules": {
+    "policyActions": {
+      "enabled": true,
+      "prefix": "pol",
+      "file": "policy_actions.json"
+    },
+    "empiricalFactCheck": {
+      "enabled": true
+    }
+  },
+  "license": "CC-BY-4.0"
+}

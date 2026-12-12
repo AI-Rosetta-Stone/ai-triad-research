@@ -54,7 +54,7 @@ describe('clientConfig (t/930)', () => {
     expect(cfg.resilience.circuitThreshold).toBe(10);
     expect(cfg.flightRecorder.minDumpIntervalMs).toBe(20_000);
     expect(cfg.analytics.bufferRequeueLimit).toBe(1000);
-    expect(mockFetch).toHaveBeenCalledWith('/api/config/client');
+    expect(mockFetch).toHaveBeenCalledWith('/api/config/client', expect.objectContaining({ headers: expect.objectContaining({ 'X-Client-Build': expect.any(String) }) })); // t/1987
   });
 
   it('falls back to defaults when fetch fails', async () => {

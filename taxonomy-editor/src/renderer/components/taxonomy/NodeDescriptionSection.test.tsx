@@ -5,8 +5,9 @@
 // ENCOMPASSES/EXCLUDES clauses, falling back to the full text as paragraphs when it
 // can't parse — never dropping content.
 
-import { describe, it, expect } from 'vitest';
-import { parseFormalDescription } from './NodeDescriptionSection';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { parseFormalDescription, DescriptionSection } from './NodeDescriptionSection';
 
 describe('parseFormalDescription (t/4574 spec §2.4)', () => {
   it('parses a well-formed genus-differentia description into lead + encompasses + excludes', () => {
@@ -39,5 +40,43 @@ describe('parseFormalDescription (t/4574 spec §2.4)', () => {
 
   it('returns null for an undefined description', () => {
     expect(parseFormalDescription(undefined)).toBeNull();
+  });
+});
+
+// t/1898 (Quality p/57#806): the Advanced toolbar's Regenerate while the plain text is being generated (null) vs hand-fixed.
+describe('DescriptionSection Regenerate states (t/1898)', () => {
+  const renderSection = (extra: Record<string, unknown>) => render(
+    <DescriptionSection
+      pov="acc"
+      node={{ id: 'acc-beliefs-001', label: 'L', description: 'A description of the node that is long enough.', ...extra } as never}
+      readOnly={false}
+      err={() => undefined}
+      nodeDetailMode="advanced"
+      descMode="formal"
+      setDescMode={vi.fn()}
+      update={vi.fn()}
+      updatePovNode={vi.fn()}
+    />,
+  );
+
+  it('is natively disabled with no reason line while the plain description is being generated', () => {
+    renderSection({ plain_description: null });
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).toBeDisabled();
+    expect(button).not.toHaveAttribute('aria-disabled');
+    expect(screen.queryByText(/Fixed by hand/)).toBeNull();
+  });
+
+  it('is aria-disabled with the reason, not natively disabled, for a hand-fixed description with null plain text', () => {
+    renderSection({ plain_description: null, plain_description_provenance: 'agent-corrected' });
+    const button = screen.getByRole('button', { name: /regenerate/i });
+    expect(button).not.toBeDisabled();
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/Fixed by hand/)).toBeInTheDocument();
+  });
+
+  it('is enabled for a generated plain description', () => {
+    renderSection({ plain_description: 'Plain.', plain_description_provenance: 'ai-generated' });
+    expect(screen.getByRole('button', { name: /regenerate/i })).toBeEnabled();
   });
 });

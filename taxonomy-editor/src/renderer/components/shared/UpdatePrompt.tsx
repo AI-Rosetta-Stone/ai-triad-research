@@ -14,7 +14,7 @@ import { HOME_UPDATE_SLOT_ID } from '../home/homeSlots';
 import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
-import { gatedInterval } from '../../lib/pollGate';
+import { gatedInterval, isPollAllowed, isViewerAnonymous, onPollAllowedChange } from '../../lib/pollGate';
 import './UpdatePrompt.css';
 
 export const UPDATE_CHECK_MS = 60 * 60_000;
@@ -78,6 +78,23 @@ export function UpdatePrompt() {
   const hasUnsavedEdits = useTaxonomyStore(s => s.dirty.size > 0);
 
   useEffect(() => () => { stopChecks.current?.(); stopChecks.current = null; }, []);
+  // t/1988 (TL ruling): an ANONYMOUS viewer (known only from a successful /api/auth/me) cannot have unsaved edits, so once a new
+  // service worker is waiting and the tab is hidden or has been idle for the poll-gate idle window, activate it and reload silently.
+  // That is what gets old bundles, and their older pollers, off the server. A signed-in viewer keeps the prompt (t/4387).
+  // For an anonymous viewer the poll gate is always on (t/1982), so "not allowed to poll" means hidden or idle.
+  useEffect(() => {
+    if (!needRefresh) return;
+    let done = false;
+    const updateSilently = () => {
+      if (done || !isViewerAnonymous() || hasUnsavedEdits || isPollAllowed()) return;
+      done = true;
+      recordSw('anonymous tab is hidden or idle; updating to the new app version silently', 'info');
+      void updateServiceWorker(true);
+    };
+    updateSilently();
+    return onPollAllowedChange((allowed) => { if (!allowed) updateSilently(); });
+  }, [needRefresh, hasUnsavedEdits, updateServiceWorker]);
+
   useEffect(() => {
     if (needRefresh) recordSw('new app version waiting; showing the reload prompt', 'info', { unsaved_edits: hasUnsavedEdits });
     // Record once per new version, not on every dirty-state change.

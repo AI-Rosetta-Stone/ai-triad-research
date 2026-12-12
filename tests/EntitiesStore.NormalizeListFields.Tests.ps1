@@ -118,4 +118,23 @@ Describe 'EntitiesStore write-side list-field normalization (t/1969)' -Tag 'unit
             @($parsed.vectors.'ent-001') | Should -Be @(0.1, 0.2, 0.3) -Because 'the entities-envelope gate must not touch a vectors write'
         }
     }
+
+    It 'coerces exact_case_aliases (t/1920): null to [], a bare string to a one-element array, a list kept, and an absent field stays absent' {
+        InModuleScope AITriad {
+            $path = Join-Path $TestDrive 'entities-ec.json'
+            $store = [PSCustomObject]@{ _schema = 'v1'; entities = @(
+                [PSCustomObject]@{ id = 'ent-001'; name = 'A'; aliases = @(); exact_case_aliases = $null }
+                [PSCustomObject]@{ id = 'ent-002'; name = 'B'; aliases = @(); exact_case_aliases = 'B' }
+                [PSCustomObject]@{ id = 'ent-003'; name = 'C'; aliases = @(); exact_case_aliases = @('C', 'D') }
+                [PSCustomObject]@{ id = 'ent-004'; name = 'E'; aliases = @() }) }
+            Write-EntityStoreAtomic -Store $store -Path $path
+            $raw = Get-Content -Raw -Path $path
+            $raw | Should -Match '(?s)"id": "ent-001".*?"exact_case_aliases": \[\s*\]'
+            $raw | Should -Match '"exact_case_aliases":\s*\[\s*"B"\s*\]'
+            $raw | Should -Not -Match '"exact_case_aliases":\s*"'
+            $es = ($raw | ConvertFrom-Json).entities
+            @($es[2].exact_case_aliases) | Should -Be @('C', 'D')
+            $es[3].PSObject.Properties['exact_case_aliases'] | Should -BeNullOrEmpty
+        }
+    }
 }

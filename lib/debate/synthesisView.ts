@@ -8,6 +8,8 @@
 // t/775); nothing here re-ranks on camp.
 
 import { POVER_INFO } from './types.js';
+import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 export type DisputeTypeKey = 'definitional' | 'empirical' | 'values';
 
@@ -53,6 +55,8 @@ export interface DisputeCardView {
   positions: DisputePosition[];
   /** True for a preference that matched no disagreement: its own card, no type chip. */
   unmatched: boolean;
+  /** 'argument_map' when the dispute's preference was built from the argument map because Phase 1 listed no disagreements (t/1895): it has no positions of its own, and the row says so. Absent otherwise. */
+  derivedFrom?: 'argument_map';
 }
 
 export interface StripSegment { n: string; outcome: 'camp' | 'unresolved'; camp?: CampRef; noVerdict: boolean }
@@ -298,7 +302,7 @@ export interface BuildSynthesisInput {
   transcriptIds?: readonly string[];
 }
 
-interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null }
+interface Pref { conflict: string; prevails: string | null; criterion: string | null; rationale: string | null; change: string | null; disagreementId: string | null; derivedFrom: 'argument_map' | null }
 
 function readPrefs(v: unknown): Pref[] {
   const out: Pref[] = [];
@@ -313,6 +317,7 @@ function readPrefs(v: unknown): Pref[] {
       rationale: str(p.rationale),
       change: str(p.what_would_change_this),
       disagreementId: str(p.disagreement_id),
+      derivedFrom: p.derived_from === 'argument_map' ? 'argument_map' : null,
     });
   }
   return out;
@@ -327,6 +332,11 @@ function positionOf(p: Rec, statements: StatementIndex): DisputePosition {
   const at = entryId ? statements.get(entryId) : undefined;
   if (entryId && at !== undefined) { pos.sourceEntryId = entryId; pos.statementLabel = `S${at}`; }
   return pos;
+}
+
+/** `derivedFrom` only when the preference was built from the argument map (t/1895): the key is absent otherwise. */
+function derivedField(p: Pref | null): { derivedFrom?: 'argument_map' } {
+  return p?.derivedFrom ? { derivedFrom: p.derivedFrom } : {};
 }
 
 function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, debaters: CampRef[], statements: StatementIndex): DisputeCardView {
@@ -350,6 +360,7 @@ function disputeFromRaw(d: Rec, pref: Pref | null, claims: Map<string, string>, 
       .map(p => positionOf(p, statements))
       .filter(p => p.stance),
     unmatched: false,
+    ...derivedField(pref),
   };
 }
 
@@ -378,6 +389,7 @@ function buildDisputes(s: Rec, claims: Map<string, string>, debaters: CampRef[],
       n: '', point: p.conflict, type: null, about: null, verdict,
       why: whyLine(verdict, p.criterion), rationale: p.rationale, whatWouldChange: p.change,
       resolvability: null, positions: [], unmatched: true,
+      ...derivedField(p),
     });
   });
   disputes.forEach((d, i) => { d.n = `D${i + 1}`; });
@@ -601,8 +613,34 @@ function buildStrongestArguments(network: BuildSynthesisInput['argumentNetwork']
   return result.some(c => c.items.length > 0) ? result : [];
 }
 
+const readerSafeCache = new WeakMap<object, Rec>();
+
+/**
+ * The synthesis as the reader should see it (t/1922, TL ruling t/1895): a stored synthesis written before the generation-time cleaner
+ * (t/1895) can still hold claim ids and pipeline meta-text, and the data cleanups never reach another user's local data, so the same cleaner
+ * runs here, on a COPY (the stored object is never changed or written back). The copy is memoised per stored object, so the cleaner runs once
+ * per loaded synthesis and a second pass is a no-op; a WARN is recorded when it changed something.
+ */
+function readerSafe(synthesis: Rec): Rec {
+  const hit = readerSafeCache.get(synthesis);
+  if (hit) return hit;
+  const copy = structuredClone(synthesis);
+  let safe: Rec = synthesis;
+  try {
+    const changed = sanitizeSynthesisReaderText(copy);
+    if (changed > 0) {
+      safe = copy;
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: `Synthesis view: cleaned reader text of ${changed} stored field(s) at read time (claim ids or pipeline meta-text); the stored synthesis is unchanged`, data: { fields: changed } });
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: 'Synthesis view: the read-time reader-text cleaner failed, the stored text is shown as it is', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+  }
+  readerSafeCache.set(synthesis, safe);
+  return safe;
+}
+
 export function buildSynthesisView(input: BuildSynthesisInput): SynthesisView {
-  const s: Rec = isRec(input.synthesis) ? input.synthesis : {};
+  const s: Rec = isRec(input.synthesis) ? readerSafe(input.synthesis) : {};
   const debaters = input.debaters.filter(d => d in POVER_INFO && d !== 'user').map(campRef);
   const tr: Rec = isRec(s.topic_resolution) ? s.topic_resolution : {};
   const statements = new Map<string, number>();

@@ -114,6 +114,7 @@ void initClientConfig();
 initFlightRecorder();
 
 import { initSwEventListener } from './lib/swEventListener';
+import { bindToolMemoryOwner } from './navigation/toolMemory';
 initSwEventListener();
 
 interface DataUpdateInfo {
@@ -424,6 +425,7 @@ function MainApp() {
       }),
       useFeatureFlagStore.getState().refresh(),
     ]).then(([available, root]) => {
+      if (root) bindToolMemoryOwner('root', root); // t/1936: another data root starts the tool memory empty
       setDataRoot(root);
       if (!available) {
         setShowFirstRun(true);

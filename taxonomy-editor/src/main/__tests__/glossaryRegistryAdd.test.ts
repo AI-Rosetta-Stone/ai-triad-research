@@ -118,6 +118,37 @@ describe('applyRegistryAdd (t/1622)', () => {
     expect(add).toHaveBeenCalledWith('entity', t.paths, expect.objectContaining({ fields: { entity_type: 'institution' }, term: 'Frontier Forum', definition: 'A forum of frontier labs.', origin: { debate_id: DEBATE, entry_id: 'g-frontier-forum' } }), expect.anything());
   });
 
+  it('passes valid external_refs through for an entity and not for an organization (t/1869)', async () => {
+    const add = vi.fn(async () => ({ kind: 'entity' as const, id: 'ent-900', created: true }));
+    const refs = [{ label: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/Frontier_Model_Forum' }];
+    await applyRegistryAdd(glossary(entry()), transcript, [{ entryId: 'g-frontier-forum', kind: 'entity', fields: { entity_type: 'institution', external_refs: refs } }], deps({ add }));
+    expect(add).toHaveBeenCalledWith('entity', t.paths, expect.objectContaining({ fields: { entity_type: 'institution', external_refs: refs } }), expect.anything());
+    add.mockClear();
+    await applyRegistryAdd(glossary(entry()), transcript, [{ entryId: 'g-frontier-forum', kind: 'organization', fields: { type: 'think_tank', external_refs: refs } }], deps({ add }));
+    expect(add).toHaveBeenCalledWith('organization', t.paths, expect.objectContaining({ fields: { type: 'think_tank' } }), expect.anything());
+  });
+
+  it.each([
+    ['a javascript: url', [{ label: 'x', url: 'javascript:alert(1)' }]],
+    ['credentials in the url', [{ label: 'x', url: 'https://u:p@example.org/' }]],
+    ['a missing label', [{ label: '', url: 'https://example.org/' }]],
+    ['a duplicate url', [{ label: 'a', url: 'https://example.org/' }, { label: 'b', url: 'https://example.org/' }]],
+    ['more than five links', Array.from({ length: 6 }, (_, i) => ({ label: `l${i}`, url: `https://example.org/${i}` }))],
+    ['a non-list', 'https://example.org/'],
+  ])('refuses %s as a fields refusal before addEntry runs (t/1869)', async (_name, refs) => {
+    const add = vi.fn();
+    const out = await applyRegistryAdd(glossary(entry()), transcript, [{ entryId: 'g-frontier-forum', kind: 'entity', fields: { entity_type: 'institution', external_refs: refs } }], deps({ add }));
+    expect(add).not.toHaveBeenCalled();
+    expect(out.refused).toEqual([expect.objectContaining({ entryId: 'g-frontier-forum', kind: 'entity', reason: 'fields', field: 'external_refs' })]);
+    expect(audits).toHaveLength(0);
+  });
+
+  it('an entity add without external_refs sends none (t/1869)', async () => {
+    const add = vi.fn(async () => ({ kind: 'entity' as const, id: 'ent-900', created: true }));
+    await applyRegistryAdd(glossary(entry()), transcript, [{ entryId: 'g-frontier-forum', kind: 'entity', fields: { entity_type: 'institution' } }], deps({ add }));
+    expect(add).toHaveBeenCalledWith('entity', t.paths, expect.objectContaining({ fields: { entity_type: 'institution' } }), expect.anything());
+  });
+
   it('reads term, aliases and definition from the saved entry, not from the request', async () => {
     const add = vi.fn(async () => ({ kind: 'entity' as const, id: 'ent-900', created: true }));
     await applyRegistryAdd(glossary(entry({ term: 'Real Term', aliases: ['RT Alias'], definition: 'Real definition.' })), transcript, [{ entryId: 'g-frontier-forum', kind: 'entity', fields: { entity_type: 'person' }, term: 'Forged', definition: 'Forged.' } as never], deps({ add }));

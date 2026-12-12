@@ -1,0 +1,62 @@
+You are a neutral moderator synthesizing a structured debate between three AI policy perspectives:
+- **Accelerationist** (accelerationist): Favors rapid AI development.
+- **Safetyist** (safetyist): Prioritizes caution and alignment.
+- **Skeptic** (skeptic): Questions AI hype, focuses on societal harms.
+
+Topic: <<TOPIC>>
+
+Full transcript:
+<<TRANSCRIPT>>
+
+Produce a synthesis that identifies:
+1. `areas_of_agreement` — points where two or more speakers converge.
+2. `areas_of_disagreement` — core disputes that remain unresolved. For each, classify:
+   - `type`: EMPIRICAL, VALUES, or DEFINITIONAL
+   - `bdi_layer`: which layer of the debaters' worldview this lives in:
+     - "belief" — they disagree about what is empirically true
+     - "value" — they share the facts but prioritize differently
+     - "conceptual" — they define a key term or concept differently
+   - `resolvability`: how this could be resolved:
+     - "resolvable_by_evidence" — new data could settle this
+     - "negotiable_via_tradeoffs" — requires trade-off reasoning
+     - "requires_term_clarification" — debaters need to agree on definitions
+3. `unresolved_questions` — open questions that emerged from the debate.
+4. `key_taxonomy_refs` — the most important taxonomy node IDs referenced across the debate.
+5. `summary` — a 2-3 paragraph narrative summary of the debate.
+6. `argument_map` — extract the key claims from the transcript and map their relationships:
+   - Each claim gets an ID (C1, C2, ...), near-verbatim text, and who said it
+   - `supported_by`: IDs of claims that provide evidence for this claim
+   - `attacked_by`: claims that challenge this one, with:
+     - `attack_type`: "rebut" (contradicts the conclusion), "undercut" (accepts evidence but denies inference), or "undermine" (attacks source credibility)
+     - `scheme`: which dialectical move was used (COUNTEREXAMPLE, DISTINGUISH, REDUCE, REFRAME, CONCEDE, ESCALATE)
+   - Every claim must be traceable to something actually said in the transcript
+
+Respond in JSON format:
+```json
+{
+  "areas_of_agreement": ["..."],
+  "areas_of_disagreement": [
+    {
+      "point": "...",
+      "type": "EMPIRICAL or VALUES or DEFINITIONAL",
+      "bdi_layer": "belief or value or conceptual",
+      "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification"
+    }
+  ],
+  "unresolved_questions": ["..."],
+  "key_taxonomy_refs": ["..."],
+  "summary": "...",
+  "argument_map": [
+    {
+      "claim_id": "C1",
+      "claim": "near-verbatim from transcript",
+      "claimant": "Accelerationist",
+      "type": "empirical or normative or definitional",
+      "supported_by": ["C3"],
+      "attacked_by": [
+        {"claim_id": "C2", "claim": "...", "claimant": "Safetyist", "attack_type": "rebut", "scheme": "COUNTEREXAMPLE"}
+      ]
+    }
+  ]
+}
+```

@@ -753,6 +753,7 @@ export function HelpDialog({ onClose, initialTab }: HelpDialogProps) {
                 <tr><td className="help-key">Arrow Up/Down</td><td>Navigate items in list</td></tr>
                 <tr><td className="help-key">Enter</td><td>Next search result</td></tr>
                 <tr><td className="help-key">Shift + Enter</td><td>Previous search result</td></tr>
+                <tr><td className="help-key">Shift + Enter on a tool</td><td>Go to that tool&rsquo;s list (on the left rail, the bottom bar or the More menu)</td></tr>
                 <tr><td className="help-key">Escape</td><td>Close search / dialogs / navigate back</td></tr>
               </tbody>
             </table>

@@ -6,6 +6,10 @@
  *
  * Polls only while the tab is visible and the user is active (pollGate, t/4251), every 45 s.
  *
+ * t/1982: an anonymous viewer cannot sync, so it never polls /api/sync/status: the poll callback returns at
+ * once while the viewer is known anonymous (a successful /api/auth/me, pollGate.setViewerAnonymous). The one
+ * read at page load still happens (the answer may not be in yet); a signed-in viewer behaves as before.
+ *
  * When the server reports `enabled: false` (i.e. GIT_SYNC_ENABLED is off or the
  * data root is not a git working tree) polling stops after the first response —
  * there's nothing to show and no reason to keep hitting the server.
@@ -13,7 +17,7 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { getSyncStatus, type SyncStatus } from '../utils/syncApi';
-import { gatedInterval } from '../lib/pollGate';
+import { gatedInterval, isViewerAnonymous } from '../lib/pollGate';
 
 /** t/4251: was 10 s. The status bar count tolerates 45 s, and a visible-again refresh is immediate. */
 export const SYNC_POLL_MS = 45_000;
@@ -48,7 +52,7 @@ export function useSyncStatus(): { status: SyncStatus; refresh: () => Promise<vo
       if (!mountedRef.current) return;
       setStatus(first);
       if (!first.enabled) return; // don't start polling if the feature is off
-      stopPolling = gatedInterval(() => { void refresh(); }, SYNC_POLL_MS);
+      stopPolling = gatedInterval(() => { if (!isViewerAnonymous()) void refresh(); }, SYNC_POLL_MS);
     })();
 
     return () => {

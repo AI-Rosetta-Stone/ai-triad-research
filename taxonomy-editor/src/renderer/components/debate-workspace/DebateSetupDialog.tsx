@@ -87,6 +87,264 @@ function OverviewSection({ activeDebate, audienceLabel, createdStr, coverage }: 
   );
 }
 
+
+/** t/1875: the parts of the topic that differ from the final text, as the Topic evolution rows. */
+function topicWasChanged(topic: ActiveDebateSession['topic']): boolean {
+  return (topic.original !== '' && topic.original !== topic.final) ||
+    (topic.refined != null && topic.refined !== topic.final);
+}
+
+function scopeChipsOf(scope: ActiveDebateSession['topic']['scope']): string[] {
+  if (!scope) return [];
+  return [
+    scope.domain || null,
+    scope.risk_level ? `Risk: ${scope.risk_level}` : null,
+    scope.time_horizon || null,
+  ].filter((c): c is string => c != null);
+}
+
+function audienceLabelOf(audience: ActiveDebateSession['audience']): string | null {
+  if (!audience) return null;
+  return DEBATE_AUDIENCES.find(a => a.id === audience)?.label ?? audience;
+}
+
+function createdStrOf(createdAt: string): string {
+  const created = new Date(createdAt);
+  return (
+    created.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) +
+    ' · ' +
+    created.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  );
+}
+
+function hasDistinctStageModelsOf(d: ActiveDebateSession): boolean {
+  const stageModels = d.stage_models;
+  return stageModels != null && Object.values(stageModels).some(v => v !== d.debate_model);
+}
+
+function TopicEvolution({ topic }: { topic: ActiveDebateSession['topic'] }) {
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary className="dsd-summary">Topic evolution</summary>
+      <dl style={{ margin: '8px 0 0', display: 'grid', gap: 4 }}>
+        {topic.original !== topic.final && (
+          <Fragment>
+            <dt style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Original</dt>
+            <dd style={{ margin: 0 }}>{topic.original}</dd>
+          </Fragment>
+        )}
+        {topic.refined != null && topic.refined !== topic.final && (
+          <Fragment>
+            <dt style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Refined</dt>
+            <dd style={{ margin: 0 }}>{topic.refined}</dd>
+          </Fragment>
+        )}
+      </dl>
+    </details>
+  );
+}
+
+function TopicClauses({ clauses }: { clauses: string[] }) {
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary className="dsd-summary">
+        Clauses ({clauses.length})
+      </summary>
+      <ol style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+        {clauses.map((c, i) => (
+          <li key={i} style={{ fontSize: '0.9rem', marginBottom: 4 }}>{c}</li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function ScopeChips({ chips }: { chips: string[] }) {
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary className="dsd-summary">Scope</summary>
+      <div className="dsd-scope-chips">
+        {chips.map((chip, i) => (
+          <span key={i} className="dsd-scope-chip">{chip}</span>
+        ))}
+      </div>
+    </details>
+  );
+}
+
+function TopicSection({ topic }: { topic: ActiveDebateSession['topic'] }) {
+  const scopeChips = scopeChipsOf(topic.scope);
+  return (
+    <section className="dsd-section">
+      <div className="dsd-section-label">Topic</div>
+      <div className="dsd-topic-row">
+        <p className="dsd-topic-text">{topic.final}</p>
+        <CopyButton text={topic.final} label="Copy topic" />
+      </div>
+      {topicWasChanged(topic) && <TopicEvolution topic={topic} />}
+      {topic.clauses && topic.clauses.length > 0 && <TopicClauses clauses={topic.clauses} />}
+      {scopeChips.length > 0 && <ScopeChips chips={scopeChips} />}
+    </section>
+  );
+}
+
+function SourceRefRow({ sourceRef, srcIsUrl }: { sourceRef: string; srcIsUrl: boolean }) {
+  return (
+    <>
+      {srcIsUrl ? (
+        <button
+          className="dsd-source-url-btn"
+          onClick={() => void api.openExternal(sourceRef)}
+          aria-label={`Open source URL in browser: ${sourceRef}`}
+        >
+          {humanizeUrl(sourceRef)}
+        </button>
+      ) : (
+        <code style={{ fontSize: '0.85rem', wordBreak: 'break-all' }}>{sourceRef}</code>
+      )}
+      {srcIsUrl && (
+        <button
+          className="btn btn-sm"
+          onClick={() => void api.openExternal(sourceRef)}
+          aria-label="Open source URL in browser"
+        >
+          Open
+        </button>
+      )}
+      <CopyButton text={sourceRef} label="Copy source reference" />
+    </>
+  );
+}
+
+function SourceContent({ content, sourceRef, srcIsUrl }: { content: string; sourceRef: string; srcIsUrl: boolean }) {
+  const [sourceEverOpened, setSourceEverOpened] = useState(false);
+  return (
+    <details
+      style={{ marginTop: 10 }}
+      onToggle={(e) => {
+        if ((e.target as HTMLDetailsElement).open) setSourceEverOpened(true);
+      }}
+    >
+      <summary className="dsd-summary">View source content</summary>
+      {sourceEverOpened && (
+        <div className="dsd-source-content-wrap">
+          <DebateSourceViewer
+            content={content}
+            sourceType={srcIsUrl ? 'url' : 'document'}
+            sourceRef={sourceRef}
+          />
+        </div>
+      )}
+    </details>
+  );
+}
+
+function SourceSection({ activeDebate }: { activeDebate: ActiveDebateSession }) {
+  const srcIsUrl = /^https?:\/\//i.test(activeDebate.source_ref);
+  return (
+    <section className="dsd-section">
+      <div className="dsd-section-label">Source</div>
+      <div className="dsd-source-row">
+        <span className="dsd-source-badge">{activeDebate.source_type}</span>
+        {activeDebate.source_ref !== '' && <SourceRefRow sourceRef={activeDebate.source_ref} srcIsUrl={srcIsUrl} />}
+      </div>
+      {activeDebate.source_content !== '' && (
+        <SourceContent content={activeDebate.source_content} sourceRef={activeDebate.source_ref} srcIsUrl={srcIsUrl} />
+      )}
+    </section>
+  );
+}
+
+function SetupRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Fragment>
+      <dt className="dsd-setup-dt">{label}</dt>
+      <dd className="dsd-setup-dd">{children}</dd>
+    </Fragment>
+  );
+}
+
+function OriginRow({ origin }: { origin: NonNullable<ActiveDebateSession['origin']> }) {
+  return (
+    <SetupRow label="Origin">
+      {origin.mode}
+      {origin.command && (
+        <code style={{ marginLeft: 6, fontSize: '0.8rem', wordBreak: 'break-all' }}>
+          {origin.command}
+        </code>
+      )}
+    </SetupRow>
+  );
+}
+
+function SetupRows({ d }: { d: ActiveDebateSession }) {
+  return (
+    <dl className="dsd-setup-dl">
+      {d.evaluator_model && <SetupRow label="Evaluator">{d.evaluator_model}</SetupRow>}
+      {d.protocol_id && (
+        <SetupRow label="Protocol">
+          {d.protocol_id}
+          {d.moderator_mode ? ` · moderator: ${d.moderator_mode}` : ''}
+        </SetupRow>
+      )}
+      {d.debate_temperature !== undefined && (
+        <SetupRow label="Temp">
+          {d.debate_temperature}
+          {d.model_tier ? ` · Tier ${d.model_tier}` : ''}
+        </SetupRow>
+      )}
+      {d.origin && <OriginRow origin={d.origin} />}
+      <SetupRow label="Well-tested nodes">{d.exclude_greatest_hits ? 'excluded' : 'included'}</SetupRow>
+    </dl>
+  );
+}
+
+function StageModels({ stageModels }: { stageModels: Record<string, string> }) {
+  return (
+    <details style={{ marginTop: 10 }}>
+      <summary className="dsd-summary">Per-stage models</summary>
+      <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', fontSize: '0.85rem' }}>
+        {Object.entries(stageModels).map(([k, v]) => (
+          <Fragment key={k}>
+            <dt style={{ color: 'var(--text-secondary)' }}>{k}</dt>
+            <dd style={{ margin: 0 }}>{v}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+function SetupSection({ activeDebate }: { activeDebate: ActiveDebateSession }) {
+  return (
+    <section className="dsd-section">
+      <div className="dsd-section-label">Setup</div>
+      <SetupRows d={activeDebate} />
+      {hasDistinctStageModelsOf(activeDebate) && <StageModels stageModels={activeDebate.stage_models!} />}
+    </section>
+  );
+}
+
+function IdentifiersSection({ activeDebate, onIdCopied }: { activeDebate: ActiveDebateSession; onIdCopied: () => void }) {
+  return (
+    <section>
+      <div className="dsd-section-label">Identifiers</div>
+      <dl className="dsd-id-dl">
+        <dt className="dsd-id-dt">id</dt>
+        <dd style={{ margin: 0 }}><code className="dsd-id-code">{activeDebate.id}</code></dd>
+        <dd style={{ margin: 0 }}><CopyButton text={activeDebate.id} label="Copy debate id" onCopied={onIdCopied} /></dd>
+        {activeDebate.run_id && (
+          <Fragment>
+            <dt className="dsd-id-dt">run_id</dt>
+            <dd style={{ margin: 0 }}><code className="dsd-id-code">{activeDebate.run_id}</code></dd>
+            <dd style={{ margin: 0 }}><CopyButton text={activeDebate.run_id} label="Copy run ID" /></dd>
+          </Fragment>
+        )}
+      </dl>
+    </section>
+  );
+}
+
 export function DebateSetupDialog({
   activeDebate,
   onClose,
@@ -101,42 +359,10 @@ export function DebateSetupDialog({
 }) {
   const [liveMessage, setLiveMessage] = useState('');
   const closeRef = useRef<HTMLButtonElement>(null);
-  const [sourceEverOpened, setSourceEverOpened] = useState(false);
   // t/4909: initialFocusRef matches this dialog's pre-existing "focus the close button"
   // behavior. aria-labelledby/id below already pair correctly on a hardcoded id — no need for
   // the hook's generated titleId.
   const { dialogRef } = useDialog({ onCancel: onClose, initialFocusRef: closeRef });
-
-  const audienceLabel = activeDebate.audience
-    ? (DEBATE_AUDIENCES.find(a => a.id === activeDebate.audience)?.label ?? activeDebate.audience)
-    : null;
-
-  const topicChanged =
-    (activeDebate.topic.original !== '' && activeDebate.topic.original !== activeDebate.topic.final) ||
-    (activeDebate.topic.refined != null && activeDebate.topic.refined !== activeDebate.topic.final);
-
-  const showSource = activeDebate.source_type !== 'topic';
-  const srcIsUrl = /^https?:\/\//i.test(activeDebate.source_ref);
-  const hasSourceContent = activeDebate.source_content !== '';
-
-  const created = new Date(activeDebate.created_at);
-  const createdStr =
-    created.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) +
-    ' · ' +
-    created.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-
-  const stageModels = activeDebate.stage_models;
-  const hasDistinctStageModels =
-    stageModels != null &&
-    Object.values(stageModels).some(v => v !== activeDebate.debate_model);
-
-  const scopeChips = activeDebate.topic.scope
-    ? [
-        activeDebate.topic.scope.domain || null,
-        activeDebate.topic.scope.risk_level ? `Risk: ${activeDebate.topic.scope.risk_level}` : null,
-        activeDebate.topic.scope.time_horizon || null,
-      ].filter((c): c is string => c != null)
-    : [];
 
   return (
     <div className="dialog-overlay" onClick={onClose} role="presentation">
@@ -156,114 +382,14 @@ export function DebateSetupDialog({
         </div>
 
         {/* TOPIC */}
-        <section className="dsd-section">
-          <div className="dsd-section-label">Topic</div>
-          <div className="dsd-topic-row">
-            <p className="dsd-topic-text">{activeDebate.topic.final}</p>
-            <CopyButton text={activeDebate.topic.final} label="Copy topic" />
-          </div>
-          {topicChanged && (
-            <details style={{ marginTop: 10 }}>
-              <summary className="dsd-summary">Topic evolution</summary>
-              <dl style={{ margin: '8px 0 0', display: 'grid', gap: 4 }}>
-                {activeDebate.topic.original !== activeDebate.topic.final && (
-                  <Fragment>
-                    <dt style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Original</dt>
-                    <dd style={{ margin: 0 }}>{activeDebate.topic.original}</dd>
-                  </Fragment>
-                )}
-                {activeDebate.topic.refined != null && activeDebate.topic.refined !== activeDebate.topic.final && (
-                  <Fragment>
-                    <dt style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-secondary)' }}>Refined</dt>
-                    <dd style={{ margin: 0 }}>{activeDebate.topic.refined}</dd>
-                  </Fragment>
-                )}
-              </dl>
-            </details>
-          )}
-          {activeDebate.topic.clauses && activeDebate.topic.clauses.length > 0 && (
-            <details style={{ marginTop: 10 }}>
-              <summary className="dsd-summary">
-                Clauses ({activeDebate.topic.clauses.length})
-              </summary>
-              <ol style={{ margin: '8px 0 0', paddingLeft: 20 }}>
-                {activeDebate.topic.clauses.map((c, i) => (
-                  <li key={i} style={{ fontSize: '0.9rem', marginBottom: 4 }}>{c}</li>
-                ))}
-              </ol>
-            </details>
-          )}
-          {scopeChips.length > 0 && (
-            <details style={{ marginTop: 10 }}>
-              <summary className="dsd-summary">Scope</summary>
-              <div className="dsd-scope-chips">
-                {scopeChips.map((chip, i) => (
-                  <span key={i} className="dsd-scope-chip">{chip}</span>
-                ))}
-              </div>
-            </details>
-          )}
-        </section>
+        <TopicSection topic={activeDebate.topic} />
 
-        <OverviewSection activeDebate={activeDebate} audienceLabel={audienceLabel} createdStr={createdStr} coverage={coverage} />
+        <OverviewSection activeDebate={activeDebate} audienceLabel={audienceLabelOf(activeDebate.audience)} createdStr={createdStrOf(activeDebate.created_at)} coverage={coverage} />
 
         <NextRoundsSection />
 
         {/* SOURCE */}
-        {showSource && (
-          <section className="dsd-section">
-            <div className="dsd-section-label">Source</div>
-            <div className="dsd-source-row">
-              <span className="dsd-source-badge">{activeDebate.source_type}</span>
-              {activeDebate.source_ref !== '' && (
-                srcIsUrl ? (
-                  <button
-                    className="dsd-source-url-btn"
-                    onClick={() => void api.openExternal(activeDebate.source_ref)}
-                    aria-label={`Open source URL in browser: ${activeDebate.source_ref}`}
-                  >
-                    {humanizeUrl(activeDebate.source_ref)}
-                  </button>
-                ) : (
-                  <code style={{ fontSize: '0.85rem', wordBreak: 'break-all' }}>{activeDebate.source_ref}</code>
-                )
-              )}
-              {activeDebate.source_ref !== '' && (
-                <>
-                  {srcIsUrl && (
-                    <button
-                      className="btn btn-sm"
-                      onClick={() => void api.openExternal(activeDebate.source_ref)}
-                      aria-label="Open source URL in browser"
-                    >
-                      Open
-                    </button>
-                  )}
-                  <CopyButton text={activeDebate.source_ref} label="Copy source reference" />
-                </>
-              )}
-            </div>
-            {hasSourceContent && (
-              <details
-                style={{ marginTop: 10 }}
-                onToggle={(e) => {
-                  if ((e.target as HTMLDetailsElement).open) setSourceEverOpened(true);
-                }}
-              >
-                <summary className="dsd-summary">View source content</summary>
-                {sourceEverOpened && (
-                  <div className="dsd-source-content-wrap">
-                    <DebateSourceViewer
-                      content={activeDebate.source_content}
-                      sourceType={srcIsUrl ? 'url' : 'document'}
-                      sourceRef={activeDebate.source_ref}
-                    />
-                  </div>
-                )}
-              </details>
-            )}
-          </section>
-        )}
+        {activeDebate.source_type !== 'topic' && <SourceSection activeDebate={activeDebate} />}
 
         {/* BACKGROUND */}
         {activeDebate.topic.background && (
@@ -274,82 +400,10 @@ export function DebateSetupDialog({
         )}
 
         {/* SETUP */}
-        <section className="dsd-section">
-          <div className="dsd-section-label">Setup</div>
-          <dl className="dsd-setup-dl">
-            {activeDebate.evaluator_model && (
-              <Fragment>
-                <dt className="dsd-setup-dt">Evaluator</dt>
-                <dd className="dsd-setup-dd">{activeDebate.evaluator_model}</dd>
-              </Fragment>
-            )}
-            {activeDebate.protocol_id && (
-              <Fragment>
-                <dt className="dsd-setup-dt">Protocol</dt>
-                <dd className="dsd-setup-dd">
-                  {activeDebate.protocol_id}
-                  {activeDebate.moderator_mode ? ` · moderator: ${activeDebate.moderator_mode}` : ''}
-                </dd>
-              </Fragment>
-            )}
-            {activeDebate.debate_temperature !== undefined && (
-              <Fragment>
-                <dt className="dsd-setup-dt">Temp</dt>
-                <dd className="dsd-setup-dd">
-                  {activeDebate.debate_temperature}
-                  {activeDebate.model_tier ? ` · Tier ${activeDebate.model_tier}` : ''}
-                </dd>
-              </Fragment>
-            )}
-            {activeDebate.origin && (
-              <Fragment>
-                <dt className="dsd-setup-dt">Origin</dt>
-                <dd className="dsd-setup-dd">
-                  {activeDebate.origin.mode}
-                  {activeDebate.origin.command && (
-                    <code style={{ marginLeft: 6, fontSize: '0.8rem', wordBreak: 'break-all' }}>
-                      {activeDebate.origin.command}
-                    </code>
-                  )}
-                </dd>
-              </Fragment>
-            )}
-            <Fragment>
-              <dt className="dsd-setup-dt">Well-tested nodes</dt>
-              <dd className="dsd-setup-dd">{activeDebate.exclude_greatest_hits ? 'excluded' : 'included'}</dd>
-            </Fragment>
-          </dl>
-          {hasDistinctStageModels && (
-            <details style={{ marginTop: 10 }}>
-              <summary className="dsd-summary">Per-stage models</summary>
-              <dl style={{ margin: '8px 0 0', display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px', fontSize: '0.85rem' }}>
-                {Object.entries(stageModels!).map(([k, v]) => (
-                  <Fragment key={k}>
-                    <dt style={{ color: 'var(--text-secondary)' }}>{k}</dt>
-                    <dd style={{ margin: 0 }}>{v}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </details>
-          )}
-        </section>
+        <SetupSection activeDebate={activeDebate} />
 
         {/* IDENTIFIERS */}
-        <section>
-          <div className="dsd-section-label">Identifiers</div>
-          <dl className="dsd-id-dl">
-            <dt className="dsd-id-dt">id</dt>
-            <dd style={{ margin: 0 }}><code className="dsd-id-code">{activeDebate.id}</code></dd>
-            <dd style={{ margin: 0 }}><CopyButton text={activeDebate.id} label="Copy debate id" onCopied={() => setLiveMessage('Debate id copied')} /></dd>
-            {activeDebate.run_id && (
-              <Fragment>
-                <dt className="dsd-id-dt">run_id</dt>
-                <dd style={{ margin: 0 }}><code className="dsd-id-code">{activeDebate.run_id}</code></dd>
-                <dd style={{ margin: 0 }}><CopyButton text={activeDebate.run_id} label="Copy run ID" /></dd>
-              </Fragment>
-            )}
-          </dl>
-        </section>
+        <IdentifiersSection activeDebate={activeDebate} onIdCopied={() => setLiveMessage('Debate id copied')} />
 
         <div className="dsd-live-region" aria-live="polite" aria-atomic="true">{liveMessage}</div>
       </div>

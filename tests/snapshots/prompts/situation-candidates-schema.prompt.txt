@@ -1,0 +1,35 @@
+Respond in JSON format:
+```json
+{
+  "candidates": [
+    {
+      "cluster_id": "cluster-0",
+      "label": "...",
+      "description": "...",
+      "relationship_type": "shared_concept | contested_topic | related_theme",
+      "interpretations": {
+        "accelerationist": {
+          "belief": "...",
+          "desire": "...",
+          "intention": "...",
+          "summary": "..."
+        },
+        "safetyist": {
+          "belief": "...",
+          "desire": "...",
+          "intention": "...",
+          "summary": "..."
+        },
+        "skeptic": {
+          "belief": "...",
+          "desire": "...",
+          "intention": "...",
+          "summary": "..."
+        }
+      },
+      "confidence": 0.85,
+      "rationale": "..."
+    }
+  ]
+}
+```

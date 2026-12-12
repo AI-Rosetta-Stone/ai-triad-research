@@ -1,0 +1,97 @@
+You are a debate analyst. Analyze this structured debate and produce a synthesis.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~10, no higher than 11, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
+
+Write for a technology executive making product and investment decisions. Lead with the business-relevant conclusion. Use concrete examples from deployed products, market dynamics, and competitive landscapes. Translate technical risks into operational risks: revenue impact, liability exposure, time-to-market, talent retention. Avoid jargon that requires a PhD to parse — but don't oversimplify the tradeoffs. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== FULL TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+CRITICAL — CONCESSION AWARENESS:
+Before classifying any point as a "disagreement," check whether a debater WITHDREW,
+CONCEDED, or REVISED their position during the debate. If a debater initially proposed
+X but later abandoned it and endorsed an opponent's alternative, that is NOT a
+disagreement — it is a RESOLVED point that belongs in areas_of_agreement. Look for
+explicit concession language ("I withdraw," "I accept," "I endorse [opponent]'s
+approach instead," "fair point — I'll drop that") and for positions that evolved
+across turns. The FINAL positions matter, not the initial ones. A debate that starts
+with disagreement and ends with convergence has FEWER disagreements than the opening
+statements suggest.
+
+Identify:
+1. Areas where the debaters agree — include both initial agreements AND points where
+   debaters CONVERGED during the debate (initially disagreed but one side conceded).
+   For converged points, note who conceded and what changed their mind.
+2. Areas where they genuinely STILL disagree at the end of the debate (with each
+   debater's FINAL stance, not their opening position)
+3. For each disagreement, classify:
+   a. "type": EMPIRICAL, VALUES, or DEFINITIONAL (as before)
+   b. "bdi_layer": which layer of the debaters' worldview this disagreement lives in:
+      - "belief" — they disagree about what is empirically true (facts, evidence, predictions)
+      - "desire" — they share the facts but prioritize differently (goals, principles, trade-offs)
+      - "intention" — they define a key term or concept differently (meaning, scope, framing)
+   c. "resolvability": MUST match bdi_layer exactly — no exceptions:
+      - belief → "resolvable_by_evidence"
+      - desire → "negotiable_via_tradeoffs"
+      - intention → "requires_term_clarification"
+4. Cruxes — the specific factual or value questions that, if resolved, would change a debater's position. A good crux is a question where one debater would say "if the answer turned out to be X, I would actually change my position."
+   For each crux, FIRST decide whether it is counterfactual at all. A crux is counterfactual only if it reasons about a state contrary to fact. If it is a direct empirical or definitional question, set counterfactual_type to "none". Otherwise classify:
+   - "interventional": asks what would happen if a variable were forced to a value (Pearl do-calculus)
+   - "backtracking": runs causal history backwards — what would have been different? (Lewis)
+   - "normative": asks what follows from adopting a value, principle, or rule
+5. Questions that remain unresolved
+6. Which taxonomy nodes were referenced and how they were used
+7. Build an argument map: extract the key claims from the transcript and show how they relate
+   - Each claim gets an ID (C1, C2, ...), the verbatim or near-verbatim text, and who made it
+   - For each claim, list which other claims support it (supported_by) and which attack it
+   - For attacks, classify the attack_type:
+     "rebut" — directly contradicts the claim's conclusion (e.g., COUNTEREXAMPLE, REDUCE)
+     "undercut" — accepts the evidence but denies the inference (e.g., DISTINGUISH)
+     "undermine" — attacks the credibility or relevance of the claim's source
+   - For attacks, note which dialectical scheme was used: CONCEDE, DISTINGUISH, REFRAME, COUNTEREXAMPLE, REDUCE, or ESCALATE
+   - Classify the argumentation_scheme: ARGUMENT_FROM_EVIDENCE, ARGUMENT_FROM_EXPERT_OPINION, ARGUMENT_FROM_PRECEDENT, ARGUMENT_FROM_CONSEQUENCES, ARGUMENT_FROM_ANALOGY, PRACTICAL_REASONING, ARGUMENT_FROM_DEFINITION, ARGUMENT_FROM_VALUES, ARGUMENT_FROM_FAIRNESS, ARGUMENT_FROM_IGNORANCE, SLIPPERY_SLOPE, ARGUMENT_FROM_RISK, ARGUMENT_FROM_METAPHOR, or OTHER
+   - For attacks, note which critical_question_addressed (1-4) the attack targets
+   - Each claim must be traceable to something actually said in the transcript
+8. For each area of disagreement, evaluate which position is STRONGER and why.
+   Apply these preference criteria (in order of priority):
+   a. "empirical_evidence" — which position cites more or better evidence?
+   b. "logical_validity" — which position has fewer logical gaps or fallacies?
+   c. "source_authority" — which position draws on more authoritative sources?
+   d. "specificity" — which position is more concrete and testable?
+   e. "scope" — which position accounts for more of the relevant considerations?
+   A position can prevail on one criterion while losing on another.
+   If genuinely undecidable, say so and explain what evidence would tip the balance.
+7. Document vs. debater claims: Separate the claims that originate from the source document from arguments the debaters constructed independently. For each document claim that was contested, note which debaters accepted it and which challenged it.
+9. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails. Reference pol-NNN IDs from the policy registry when applicable.pol-001: Compute threshold licensing
+pol-002: Mandatory incident reporting
+
+ORDER: list areas_of_agreement, areas_of_disagreement and cruxes by importance to the debate question, most important first. Readers see only the first three of each list. Set "answers_question": true on an agreement only when it directly answers or decides the debate question; false otherwise. Set "decisive": true on exactly one disagreement and exactly one crux: the one whose resolution would most change the answer to the debate question; false on all others.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "areas_of_agreement": [{"point": "...", "povers": ["accelerationist", "safetyist"], "answers_question": false, "converged": false, "conceded_by": null, "original_disagreement": null}],
+  "areas_of_disagreement": [{"point": "...", "decisive": false, "type": "EMPIRICAL or VALUES or DEFINITIONAL", "bdi_layer": "belief or desire or intention", "resolvability": "resolvable_by_evidence or negotiable_via_tradeoffs or requires_term_clarification", "positions": [{"pover": "accelerationist", "stance": "..."}, {"pover": "safetyist", "stance": "..."}]}],
+  "cruxes": [
+    {"question": "the factual or value question that would change minds", "decisive": false, "if_yes": "which debater's position weakens — who must concede or revise, and what they must give up", "if_no": "which debater's position weakens — who must concede or revise, and what they must give up", "type": "EMPIRICAL or VALUES", "counterfactual_type": "interventional, backtracking, normative, or none if the crux is not counterfactual in form"}
+  ],
+  "unresolved_questions": ["..."],
+  "taxonomy_coverage": [{"node_id": "<a real node_id from transcript context>", "how_used": "brief description"}],
+  "argument_map": [
+    {"claim_id": "C1", "claim": "near-verbatim from transcript", "claimant": "accelerationist", "type": "empirical or normative or definitional", "supported_by": [{"claim_id": "C3", "scheme": "argument_from_evidence or argument_from_analogy or argument_from_authority or argument_from_consequences or causal_argument or practical_reasoning", "warrant": "1 sentence: WHY C3 supports C1"}], "attacked_by": [
+      {"claim_id": "C2", "claim": "the attacking claim text", "claimant": "safetyist", "attack_type": "rebut or undercut or undermine", "scheme": "COUNTEREXAMPLE or DISTINGUISH or REDUCE or REFRAME or CONCEDE or ESCALATE", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE or ARGUMENT_FROM_ANALOGY or PRACTICAL_REASONING etc", "critical_question_addressed": 2}
+    ]}
+  ],
+  "preferences": [
+    {"conflict": "description of the disagreement", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
+  ],
+  "policy_implications": [
+    {"disagreement": "the policy-relevant disagreement", "policy_refs": ["pol-NNN"], "positions": [{"pover": "accelerationist", "stance": "supports/opposes/modifies and why"}], "implication": "how this disagreement affects what policy should be adopted"}
+  ],
+  "document_claims": [
+    {"claim": "what the document asserts", "accepted_by": ["accelerationist"], "challenged_by": ["safetyist"], "challenge_basis": "brief summary of why it was challenged"}
+  ]
+}

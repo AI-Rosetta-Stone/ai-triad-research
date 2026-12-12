@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../resilience', () => ({ setThrottleFromProbe: vi.fn() }));
 vi.mock('../../lib/clientConfig', () => ({
+  onClientConfigRefresh: () => () => undefined, // t/1982: pollGate re-evaluates when the served config arrives
   // The gate is switched on for these tests (it ships off, t/4258).
   getClientConfig: () => ({ pollGate: { enabled: true }, healthProbe: {
     intervalMs: 30_000, warmUpCount: 2, warmUpDiscardCount: 0, warmUpIntervalMs: 1_000, windowSize: 20,

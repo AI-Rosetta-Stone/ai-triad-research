@@ -75,6 +75,7 @@ export class SynthesisPipeline {
         debateId: this.ctx.session.id,
         transcriptEntries: this.ctx.session.transcript,
         contextSummaries: this.ctx.session.context_summaries,
+        registry: this.ctx.adapter.registry, // t/1902: each model's output ceiling
       },
       (prompt, label) => this.ctx.generate(prompt, label),
       (_phase, label) => this.ctx.progress('concluding', undefined, label),
@@ -198,7 +199,7 @@ export class SynthesisPipeline {
     });
 
     this.ctx.recordDiagnostic(entry.id, {
-      raw_response: JSON.stringify(result.rawResponses),
+      raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895
       model: this.ctx.config.model,
       response_time_ms: elapsed,
     });

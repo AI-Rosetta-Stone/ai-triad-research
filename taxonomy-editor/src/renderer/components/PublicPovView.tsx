@@ -17,6 +17,7 @@
 import { useEffect, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { POV_META, povKeyFromNodeId } from '@lib/electron-shared/povMeta';
+import { withClientBuild } from '../bridge/clientBuild';
 import './PublicPovView.css';
 
 /**
@@ -72,7 +73,7 @@ export function PublicPovView() {
       try {
         const res = await fetch(
           `/api/public/pov/${encodeURIComponent(povKey)}/node/${encodeURIComponent(nodeId)}`,
-          { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal },
+          withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;
         if (res.status === 404) { setState({ status: 'missing' }); return; }

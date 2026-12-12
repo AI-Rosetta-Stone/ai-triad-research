@@ -6,7 +6,8 @@ import { useUserProfile } from '../../hooks/useAuthStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { api, isElectronMode } from '@bridge';
 import { bridgeGet, bridgePost, bridgeDel } from '../../bridge/web-bridge';
-import { isSignInRequiredError } from '../../bridge/sourceAccess';
+import { isSignInRequiredError, isAuthRefusalError } from '../../bridge/sourceAccess';
+import { gatedInterval } from '../../lib/pollGate';
 import ErrorBoundary from '../../../../../lib/electron-shared/components/ErrorBoundary';
 import { CalibrationReviewViewer } from '../analysis';
 import { CommunityReviewViewer } from './CommunityReviewViewer';
@@ -670,7 +671,6 @@ export function AdminReviewPanel() {
   const [filter, setFilter] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [azureConfigured, setAzureConfigured] = useState<boolean | null>(null);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   // t/1116: the session lapsed under an open tab (the server answers 403 anon_route_blocked, never 401): stop polling.
   const [signedOut, setSignedOut] = useState(false);
 
@@ -692,7 +692,7 @@ export function AdminReviewPanel() {
       setStats(s);
       setError(null);
     } catch (err) {
-      const lapsed = isSignInRequiredError(err);
+      const lapsed = isSignInRequiredError(err) || isAuthRefusalError(err); // t/1986: any 401/403 ends the poll
       if (lapsed) setSignedOut(true);
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -710,8 +710,7 @@ export function AdminReviewPanel() {
   useEffect(() => {
     if (!isAdmin || signedOut) return;
     void load();
-    pollRef.current = setInterval(() => void load(), 60_000);
-    return () => { if (pollRef.current) clearInterval(pollRef.current); };
+    return gatedInterval(() => void load(), 60_000); // t/1986: visible and active only (poll gate)
   }, [load, isAdmin, signedOut]);
 
   if (!isAdmin) {

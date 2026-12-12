@@ -169,6 +169,8 @@ export interface Entity {
   id: string;                     // ent-NNN
   name: string;
   aliases: string[];
+  /** Names or aliases (of this record) matched only as written, case for case (t/1920). Absent: the general alias policy. */
+  exact_case_aliases?: string[];
   entity_type: EntityType;
   dolce_category: DolceCategory;
   /** Genus-differentia: "A [type] that [differentia]...". For a `person`, AI may draft it but
@@ -212,7 +214,7 @@ export interface Entity {
 }
 
 /** Summary row for the entity list/browser (t/1883). Derived from Entity — never forked. */
-export type EntitySummary = Pick<Entity, 'id' | 'name' | 'aliases' | 'entity_type' | 'status' | 'confidence' | 'last_modified'>;
+export type EntitySummary = Pick<Entity, 'id' | 'name' | 'aliases' | 'exact_case_aliases' | 'entity_type' | 'status' | 'confidence' | 'last_modified'>;
 /** Query params for GET /api/entities / listEntities (v1: accepted, client-side-filtered — TL t/1766#7 Q6). */
 export interface EntityListQuery { search?: string; sort?: string; type?: string; status?: string }
 

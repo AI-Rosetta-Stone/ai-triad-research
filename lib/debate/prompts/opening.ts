@@ -13,7 +13,7 @@ import {
   formatDoctrinalBoundaries,
   gradeTargetPreamble,
 } from './shared-helpers.js';
-import { sourceContext, MUST_CORE_BEHAVIORS, STEELMAN_INSTRUCTION } from './shared-instructions.js';
+import { sourceContext, MUST_CORE_BEHAVIORS, STEELMAN_INSTRUCTION, STATEMENT_PARAGRAPHS } from './shared-instructions.js';
 import { NARRATIVE_CHECK_INSTRUCTION } from './narrative.js';
 
 // ── 4-Stage opening pipeline prompts ─────────────────────────
@@ -244,15 +244,13 @@ OUTPUT CONSTRAINTS:
 - TURN SYMBOLS: Choose 1-3 Unicode symbols (emoji) that capture your argument's essence. Tooltip: 1-sentence analogy connecting the symbol to your argument.
 - EPISTEMIC DEPTH: Prefer narrow, evidence-grounded claims over broad assertions. A claim backed by a specific statistic, case, or precedent generates more productive engagement than a sweeping generalization. Ask: 'Does this claim invite a substantive response, or just a dismissal?' If the latter, narrow it until a thoughtful opponent would need to bring counter-evidence rather than just disagree.
 
-PARAGRAPH STRUCTURE:
-- 3-5 paragraphs separated by \\n\\n. Each develops one distinct idea.
-- A single unbroken block will be rejected — structure your argument into clear, quotable sections.
+${STATEMENT_PARAGRAPHS}
 
 ${getStyleReinforcement(input.audience)}
 ${input.narrativeVoicing ? `${NARRATIVE_CHECK_INSTRUCTION}\n` : ''}
 Respond ONLY with a JSON object matching this exact schema (no markdown, no code fences):
 {
-  "statement": "your opening statement (3-5 paragraphs separated by \\n\\n)",
+  "statement": "your opening statement",
   "turn_symbols": [
     {"symbol": "emoji", "tooltip": "1-sentence analogy"}
   ],

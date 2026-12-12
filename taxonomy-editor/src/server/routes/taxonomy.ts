@@ -19,12 +19,18 @@ import { isAnonymousUser, getCurrentUserId } from '../security/userContext.js';
 import { getFlag } from '../featureFlags.js';
 import { enqueueGroundingReconcile } from '../groundingReconcileHook.js';
 import { log } from '../logger.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { findSituationBdiViolations } from '../../../../lib/debate/taxonomyTypes.js';
 import type { SituationNode } from '../../../../lib/debate/taxonomyTypes.js';
 import { isAdmin } from '../community/community.js';
 import { isLocalDeployment } from '../config.js';
 import * as ai from '../ai/aiBackends.js';
 import { getAssembledCorpus } from './corpusAssemblyCache.js';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
+import { sendTaxonomyBuffer } from './taxonomyConditional.js';
+
+const gzipAsync = promisify(gzip);
 import { bestMatchingSyntheticStatement } from '../../../../lib/debate/syntheticStatementLookup.js';
 import { cosineSimilarity } from '../../../../lib/embeddings/similarity.js';
 
@@ -119,11 +125,23 @@ const TAXONOMY_GET_DEFAULT_VARIANT = 'default'; // no per-caller transform exist
 interface TaxonomyGetCacheEntry {
   hash: string;
   bufferPromise: Promise<Buffer>;
+  gzipPromise?: Promise<Buffer>; // t/2023: the gzip of that buffer, built on the first request that accepts gzip, then reused until the content hash changes
 }
 const taxonomyGetCache = new Map<string, TaxonomyGetCacheEntry>();
 
 /** @internal test hook — evict everything, so tests don't leak cache state across runs. */
 export function __resetTaxonomyGetCacheForTest(): void { taxonomyGetCache.clear(); }
+
+/** t/2023: the gzip of the cached response buffer for this content version, compressed once (async zlib: a 5 MB body does not block the event loop) and shared by concurrent callers. A body with no cache entry (an unversioned backend) is compressed per call. */
+function getTaxonomyGzipBuffer(pov: string, variant: string, hash: string, buffer: Buffer): Promise<Buffer> {
+  const entry = taxonomyGetCache.get(`${pov}:${variant}`);
+  if (!entry || entry.hash !== hash) return gzipAsync(buffer);
+  entry.gzipPromise ??= gzipAsync(buffer).catch((err: unknown) => { entry.gzipPromise = undefined; throw err; });
+  return entry.gzipPromise;
+}
+
+/** @internal t/2023 test hook: a request that read version A while a newer read replaced the cache entry with version B must not store A's gzip under B. */
+export const __getTaxonomyGzipBufferForTest = getTaxonomyGzipBuffer;
 
 async function getTaxonomyResponseBuffer(
   pov: string, variant: string, rawContent: string, hash: string,
@@ -445,7 +463,7 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
       const tSerializeStart = process.hrtime.bigint();
       const { buffer, cacheHit } = await getTaxonomyResponseBuffer(pov, TAXONOMY_GET_DEFAULT_VARIANT, rawContent, version);
       const tSerializeEnd = process.hrtime.bigint();
-      sendJsonBuffer(res, buffer);
+      await sendTaxonomyBuffer(req, res, buffer, version, () => getTaxonomyGzipBuffer(pov, TAXONOMY_GET_DEFAULT_VARIANT, version, buffer));
       const tWriteEnd = process.hrtime.bigint();
       log.api.debug({
         component: 'api', route: 'taxonomy-get', pov, cacheHit,
@@ -455,7 +473,17 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
         totalMs: Number(tWriteEnd - tLoadStart) / 1e6,
         bytes: buffer.length,
       }, 'GET /api/taxonomy/:pov phase timings (t/4241)');
-    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read taxonomy file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
+    } catch (err) {
+      // t/2000: a safe name with no file is an expected 404 (client-chosen name), not a server fault: WARN, route
+      // pattern only (the name is caller-controlled), and a generic body (the error text carries the file path).
+      if (err instanceof ActionableError && err.code === 'TAXONOMY_FILE_NOT_FOUND') {
+        log.api.warn({ component: 'api', route: '/api/taxonomy/:pov' }, 'GET /api/taxonomy/:pov: no such taxonomy file (404)');
+        error(res, 'Unknown taxonomy file', 404, undefined, { code: 'TAXONOMY_FILE_NOT_FOUND' });
+        return;
+      }
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read taxonomy file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      error(res, String(err), 500, err);
+    }
   });
 
   put('/api/taxonomy/:pov', async (req, res, body) => {

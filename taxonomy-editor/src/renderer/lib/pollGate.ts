@@ -14,7 +14,7 @@
 // onPollAllowedChange directly; fixed-interval pollers use gatedInterval. No poller re-implements
 // the visibility or idle logic.
 
-import { getClientConfig } from './clientConfig';
+import { getClientConfig, onClientConfigRefresh } from './clientConfig';
 
 /** Polling stops after this long with no user input (t/4251: about 10 minutes). */
 export const POLL_IDLE_MS = 10 * 60_000;
@@ -46,6 +46,9 @@ function install(): void {
   installed = true;
   for (const type of INPUT_EVENTS) window.addEventListener(type, onInput, { passive: true, capture: true });
   document.addEventListener('visibilitychange', notifyAll);
+  // t/1982: pollers subscribe while the config is still the default (gate off), so the served config arriving
+  // must re-evaluate them; otherwise a tab opened in the background, or left alone after load, polls for ever.
+  onClientConfigRefresh(notifyAll);
 }
 
 /** Only an explicitly hidden page stops polling; any other state (incl. legacy 'prerender') polls as before. */
@@ -53,12 +56,28 @@ function pageVisible(): boolean {
   return typeof document === 'undefined' || document.visibilityState !== 'hidden';
 }
 
+// t/1982: an anonymous viewer has no overlay writes to lose, so the scale-to-zero risk that keeps the gate
+// off for everyone else (t/4258) does not apply to them: the gate is always ON for a viewer the server has
+// SAID is anonymous. Set only from a successful /api/auth/me (a failed load never marks anyone anonymous,
+// so a signed-in user on a flaky load keeps polling).
+let viewerAnonymous = false;
+
+/** Marks the viewer anonymous (true) or not (false); pollers re-evaluate at once. Call it from a successful /api/auth/me only. */
+export function setViewerAnonymous(anonymous: boolean): void {
+  if (viewerAnonymous === anonymous) return;
+  viewerAnonymous = anonymous;
+  notifyAll();
+}
+
+/** True once /api/auth/me has said the viewer is anonymous. */
+export function isViewerAnonymous(): boolean { return viewerAnonymous; }
+
 /**
- * Whether the gate is switched on (client config `pollGate.enabled`, read live; default OFF, t/4258).
- * Off, every poller polls as it did before t/4251.
+ * Whether the gate is switched on: always for an anonymous viewer (t/1982), otherwise the client config
+ * `pollGate.enabled`, read live; default OFF (t/4258). Off, every poller polls as it did before t/4251.
  */
 export function pollGateEnabled(): boolean {
-  return getClientConfig().pollGate?.enabled === true;
+  return viewerAnonymous || getClientConfig().pollGate?.enabled === true;
 }
 
 /** The predicate against the live page. Always true while the gate is switched off. */
@@ -118,5 +137,6 @@ export function gatedInterval(fn: () => void, ms: number, idleMs: number = POLL_
 /** Test seam: reset the module's activity clock and listeners. */
 export function __resetPollGateForTests(now: number = Date.now()): void {
   lastInputAt = now;
+  viewerAnonymous = false;
   subscribers.clear();
 }

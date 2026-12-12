@@ -1,0 +1,27 @@
+You are a grounding analyst. The following taxonomy_refs were flagged as having filler or too-generic relevance explanations. For each ref, either:
+(A) STRENGTHEN — rewrite the relevance with a specific mechanism: what claim in the statement does this node support or complicate, and how? (≥40 chars, mention a concrete concept from the node)
+(B) DROP — if the connection is too tenuous to explain with a specific mechanism, omit it from your output.
+
+=== FLAGGED REFS ===
+- saf-beliefs-001: "Relevant to the topic."
+- acc-desires-001: "Supports the claim."
+
+=== DRAFT STATEMENT ===
+{"statement":"Licensing frontier models would slow open research without reducing the risks regulators name.","taxonomy_refs":[]}
+
+=== TAXONOMY CONTEXT ===
+## EMPIRICAL GROUNDING
+★ [acc-beliefs-001] Rapid Innovation
+## NORMATIVE COMMITMENTS
+[acc-desires-001] Open Development
+## REASONING APPROACH
+[acc-intentions-001] Market-Led Governance
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "taxonomy_refs": [
+    {"node_id": "...", "relevance": "Strengthened relevance explaining the specific mechanism..."}
+  ]
+}
+
+Only include refs you can genuinely strengthen. Drop any ref where the connection is too vague to explain concretely.

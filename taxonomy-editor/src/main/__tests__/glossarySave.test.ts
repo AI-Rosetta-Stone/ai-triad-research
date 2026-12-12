@@ -99,7 +99,7 @@ describe('saveGlossary with registryAdd (t/1622)', () => {
   it('refuses a registryAdd for a non-entity kind while the flag is off, with nothing written', async () => {
     const before = registryBytes();
     const org = { registryAdd: [{ entryId: 'g-frontier-forum', kind: 'organization' as const, fields: { type: 'think_tank' } }] };
-    await expect(saveGlossary(DEBATE, transcript, glossary(entry()), '', org, deps())).rejects.toThrow(/GLOSSARY_LINK_KINDS is off/);
+    await expect(saveGlossary(DEBATE, transcript, glossary(entry()), '', org, deps({ GLOSSARY_LINK_KINDS: '0' }))).rejects.toThrow(/GLOSSARY_LINK_KINDS is off/);
     expect(registryBytes()).toEqual(before);
     const saved = await saveGlossary(DEBATE, transcript, glossary(entry()), '', org, deps({ GLOSSARY_LINK_KINDS: '1' }));
     expect(saved.created![0].link).toMatchObject({ kind: 'organization' });
@@ -107,7 +107,7 @@ describe('saveGlossary with registryAdd (t/1622)', () => {
 
   it('refuses a non-entity link in the glossary while the flag is off, and accepts it when on and the item exists', async () => {
     const linked = glossary(entry({ kind: 'entity', definition: undefined, link: { kind: 'organization', id: 'org-014' } }));
-    await expect(saveGlossary(DEBATE, transcript, linked, '', undefined, deps())).rejects.toThrow(/link/);
+    await expect(saveGlossary(DEBATE, transcript, linked, '', undefined, deps({ GLOSSARY_LINK_KINDS: '0' }))).rejects.toThrow(/link/);
     const saved = await saveGlossary(DEBATE, transcript, linked, '', undefined, deps({ GLOSSARY_LINK_KINDS: 'true' }));
     expect(saved.version).not.toBe('');
   });
@@ -200,8 +200,9 @@ describe('loadGlossary cards (t/1622)', () => {
 
 describe('linkCapabilities (t/1622)', () => {
   it('reports the flag and that registry add is available on desktop', () => {
-    expect(linkCapabilities({})).toEqual({ nonEntityLinks: false, registryAdd: true });
+    expect(linkCapabilities({})).toEqual({ nonEntityLinks: true, registryAdd: true }); // unset means on (t/1884)
     expect(linkCapabilities({ GLOSSARY_LINK_KINDS: '1' })).toEqual({ nonEntityLinks: true, registryAdd: true });
-    expect(linkCapabilities({ GLOSSARY_LINK_KINDS: 'yes' }).nonEntityLinks).toBe(false);
+    expect(linkCapabilities({ GLOSSARY_LINK_KINDS: '0' })).toEqual({ nonEntityLinks: false, registryAdd: true });
+    expect(linkCapabilities({ GLOSSARY_LINK_KINDS: ' False ' }).nonEntityLinks).toBe(false);
   });
 });

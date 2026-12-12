@@ -213,6 +213,16 @@ describe('list-entities IPC handler (t/1889)', () => {
     }]);
   });
 
+  it('carries exact_case_aliases when the record sets it, and omits the key when it does not (t/1925)', () => {
+    h.entities = [
+      { id: 'ent-001', name: 'In the Moment', aliases: ['ITM'], exact_case_aliases: ['In the Moment'], entity_type: 'artifact', status: 'approved', confidence: 1, last_modified: 'x' },
+      { id: 'ent-002', name: 'Plain', aliases: [], entity_type: 'person', status: 'approved', confidence: 1, last_modified: 'y' },
+    ];
+    const rows = listEntities() as Record<string, unknown>[];
+    expect(rows[0].exact_case_aliases).toEqual(['In the Moment']);
+    expect('exact_case_aliases' in rows[1]).toBe(false);
+  });
+
   it('returns one row per entity and ignores the v1 query (client-side filtering — TL t/1766#7)', () => {
     h.entities = [
       { id: 'ent-001', name: 'A', aliases: [], entity_type: 'person', status: 'approved', confidence: 1, last_modified: 'x' },

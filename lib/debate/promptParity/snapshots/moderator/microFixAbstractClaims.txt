@@ -1,0 +1,33 @@
+You are a specificity editor. Add concrete facts to abstract claims.
+
+=== STATEMENT TO FIX ===
+Licensing frontier models would slow open research without reducing the risks regulators name.
+
+=== CLAIMS THAT NEED SPECIFICS (flagged as too abstract) ===
+1. "Licensing always slows research"
+2. "Open models are never misused"
+
+=== FACTS YOU CAN CITE ===
+[1] Federal review of 40 licence applications took 14 months (GAO, 2024).
+
+[1] GAO, 2024; [2] CRS, 2023; [3] NIST, 2024
+
+=== TASK ===
+Revise ONLY the flagged claims to include at least one concrete specific:
+- A number or percentage (e.g., "94% detection rate", "≥20%")
+- A named entity (e.g., "the EU AI Act", "OpenAI")
+- A date or timeline (e.g., "by 2028", "since 2024")
+
+RULES:
+- Keep the claim's meaning and direction unchanged
+- Leave ALL unflagged text exactly as-is — do not rephrase, restructure, or "improve" other sentences
+- If no relevant fact exists in the evidence above, narrow the claim's scope instead of inventing data
+- Return the COMPLETE statement with fixes applied
+
+Respond with JSON (no markdown fences):
+{
+  "revised_statement": "the full statement with specifics inserted into flagged claims only",
+  "changes": [
+    {"original": "the abstract claim text", "revised": "the claim with specifics added", "fact_source": "which evidence item provided the specific"}
+  ]
+}

@@ -82,7 +82,7 @@ export interface RegistryAddRequest {
   /** The glossary entry's id (g-…). */
   entryId: string;
   kind: 'entity' | 'organization' | 'vocabulary';
-  /** entity: {entity_type}; organization: {type, short_name?, url?, headquarters?, founded?}; vocabulary: none. */
+  /** entity: {entity_type, external_refs?: {label, url}[]}; organization: {type, short_name?, url?, headquarters?, founded?}; vocabulary: none. */
   fields?: Record<string, unknown>;
 }
 

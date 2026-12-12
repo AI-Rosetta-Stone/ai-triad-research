@@ -39,7 +39,7 @@ export function buildRepairPrompt(
   if (!v.dimensions.clarifies.pass) {
     sections.push('• If the evidence warrants it, use one `taxonomy_refs[i].relevance` to propose a node clarification — say whether its description should be narrowed, broadened, or split, and cite the evidence from this turn.');
   }
-  sections.push('• Keep `statement` to 3–5 paragraphs. Do not restate your opening.');
+  sections.push('• Keep `statement` in the paragraph layout of your instructions (over about 120 words: 3–5 blank-line paragraphs; shorter: one). Do not restate your opening.');
 
   if (attempt >= 2) {
     sections.push('');

@@ -1246,3 +1246,20 @@ test('t/944 wording: the no_auto_enqueue refusal says the label is a HOLD: the a
   assert.doesNotMatch(message, /which means its author intends to push more/, 'the old, one-sided wording is gone');
   assert.equal(merges(fakeGh), 0);
 });
+
+test('t/2024: the gh wrapper reads a >1 MiB reply: maxBuffer is 64 MiB by default and a caller can still override it', async () => {
+  const { gh, GH_MAX_BUFFER } = await import('./enqueue-pr.mjs');
+  const { execFileSync } = await import('node:child_process');
+  assert.equal(GH_MAX_BUFFER, 64 * 1024 * 1024);
+  const seen = [];
+  const fake = (cmd, args, opts) => { seen.push({ cmd, args, opts }); return 'ok'; };
+  assert.equal(gh(['api', 'x'], {}, fake), 'ok');
+  assert.equal(seen[0].cmd, 'gh'); assert.equal(seen[0].opts.encoding, 'utf8'); assert.equal(seen[0].opts.maxBuffer, GH_MAX_BUFFER);
+  gh(['api', 'y'], { maxBuffer: 1234 }, fake);
+  assert.equal(seen[1].opts.maxBuffer, 1234, 'an explicit option still wins');
+  // The failing case itself: a real child writing 3,685,357 bytes (#6770's patches) is read whole with the wrapper's options, and is refused with ENOBUFS under the old 1 MiB default.
+  const size = 3685357;
+  const out = execFileSync(process.execPath, ['-e', 'process.stdout.write("x".repeat(' + size + '))'], { encoding: 'utf8', maxBuffer: GH_MAX_BUFFER });
+  assert.equal(out.length, size);
+  assert.throws(() => execFileSync(process.execPath, ['-e', 'process.stdout.write("x".repeat(' + size + '))'], { encoding: 'utf8' }), (e) => e.code === 'ENOBUFS');
+});

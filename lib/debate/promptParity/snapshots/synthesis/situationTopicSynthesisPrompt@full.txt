@@ -1,0 +1,46 @@
+You are a neutral debate architect. Turn the situation below into ONE sharply contestable resolution for a three-way debate between an Accelerationist, a Safetyist, and a Skeptic.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+
+Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+=== SITUATION ===
+AI Labor Displacement: AI systems replacing human jobs at scale.
+
+=== HOW EACH CAMP READS IT (belief = empirical, desire = normative, intention = strategic) ===
+Accelerationist:
+  belief: AI displaces routine tasks, not overall employment.
+  desire: Accelerate productivity gains across all sectors.
+  intention: Resist retraining mandates that slow adoption.
+Safetyist:
+  belief: Structural unemployment risk is empirically underestimated.
+  desire: Guarantee income security during economic transitions.
+  intention: Enact federal retraining and safety-net programs.
+Skeptic:
+  belief: Historical automation panics overstate displacement rates.
+  desire: Preserve market flexibility without pre-emptive intervention.
+  intention: Await evidence before committing to expensive policy.
+
+=== CONTESTED ASSUMPTIONS ===
+- Compute is measurable
+=== DOCUMENTED REAL-WORLD CONFLICTS ===
+Safetyist and skeptic disagree on the evidence bar.
+
+The core split is STRUCTURAL — the camps disagree about the underlying causal mechanism. Frame a resolution about that mechanism.
+
+Produce a RESOLUTION, not a topic heading. Requirements:
+- A single declarative sentence that can be affirmed or denied (not a question, not a noun phrase).
+- Framed so at least one camp affirms and at least one denies — NONE trivially right. If all three would agree, you have picked the wrong axis; find the one where the belief/desire/intention layers above actually diverge.
+- Specific to THIS situation and tractable — no "Is AI good?" abstractions.
+- Steelman-fair: a proposition each camp takes seriously, not a strawman of any side.
+
+Then list the 2-4 cruxes — the sub-disagreements that decide the resolution. For each, say whether it is empirical (a fact question), normative (a values question), or definitional (a meaning question), and give each camp's one-line stance.
+
+Respond ONLY with JSON (no markdown, no code fences):
+{
+  "proposition": "the resolution as one declarative sentence",
+  "framing_rationale": "one sentence: which layer the camps split on and why this proposition surfaces it",
+  "cruxes": [
+    {"question": "the sub-disagreement", "type": "empirical | normative | definitional",
+     "accelerationist": "...", "safetyist": "...", "skeptic": "..."}
+  ]
+}

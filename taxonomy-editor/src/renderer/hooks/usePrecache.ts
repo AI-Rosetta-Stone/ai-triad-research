@@ -4,6 +4,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useOnlineStatus, useConnectionType } from './useOnlineStatus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import { withClientBuild } from '../bridge/clientBuild';
 
 const CACHE_NAME = 'taxonomy-pov-cache-v1';
 const STORAGE_MIN_BYTES = 200 * 1024 * 1024;
@@ -83,7 +84,7 @@ async function fetchWithFreshCheck(url: string, versions: Record<string, string>
   const etag = versions[url];
   if (etag) headers['If-None-Match'] = etag;
 
-  const response = await fetch(url, { headers });
+  const response = await fetch(url, withClientBuild({ headers }));
   if (response.status === 304) return { response, changed: false };
   return { response, changed: true };
 }

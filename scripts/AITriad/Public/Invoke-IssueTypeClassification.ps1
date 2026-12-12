@@ -395,6 +395,12 @@ function Invoke-IssueTypeClassification {
         $sum
     }
 
+    # t/1993: -WhatIf must never spend: report what would be classified and stop before any model call.
+    if ($WhatIfPreference) {
+        Write-Host "WhatIf: would classify $(@($Targets).Count) node(s) with the model; no call made, nothing written."
+        return
+    }
+
     # ── Main loop ─────────────────────────────────────────────────────────────
     $NewProposals = [System.Collections.Generic.List[PSObject]]::new()
     $Skipped = 0

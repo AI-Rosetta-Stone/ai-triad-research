@@ -1,0 +1,4 @@
+
+=== YOUR RECENT MOVES ===
+Your last 2 responses used: ATTACK → CONCEDE.
+You conceded last turn. Lead with a different move this turn.

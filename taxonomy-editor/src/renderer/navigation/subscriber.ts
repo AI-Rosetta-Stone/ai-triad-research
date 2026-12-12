@@ -33,8 +33,16 @@ export function getRestoringFlag(): boolean {
  */
 let expectedPlaceKey: string | null = null;
 
-export function expectReplace(placeKey: string | null): void {
+/** When set, the expected arrival replaces the current entry only if it is the same tool's (the interim library); see expectReplace. */
+let expectedSameToolOnly = false;
+
+/**
+ * `sameToolOnly` (t/1936, the tool switchers): the route may restore in one step with no interim entry, and then the arrival must be a push,
+ * not a replace of the place the user came from (a Taxonomy node restored from Chat took Chat's entry).
+ */
+export function expectReplace(placeKey: string | null, opts?: { sameToolOnly?: boolean }): void {
   expectedPlaceKey = placeKey;
+  expectedSameToolOnly = !!opts?.sameToolOnly && placeKey !== null;
 }
 
 /**
@@ -203,7 +211,7 @@ export function installNavSubscriber(
     if (stillLoading) return;
 
     if (newPlace.placeKey !== currentEntry.placeKey) {
-      if (newPlace.placeKey === expectedPlaceKey) {
+      if (newPlace.placeKey === expectedPlaceKey && !(expectedSameToolOnly && toolOf(newPlace.placeKey) !== toolOf(currentEntry.placeKey))) {
         expectedPlaceKey = null;
         write('replace', { ...entry, path: carryView(entry.path, deepLink) }, 'expected');
       } else {

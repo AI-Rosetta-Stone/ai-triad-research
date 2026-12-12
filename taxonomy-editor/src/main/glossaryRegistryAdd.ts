@@ -12,6 +12,7 @@
 import { ActionableError } from '../../../lib/debate/errors.js';
 import type { DebateGlossary, DebateGlossaryEntry } from '../../../lib/debate/debateGlossary.js';
 import { linkFields } from '../../../lib/debate/glossaryLinks.js';
+import { validateExternalRefs } from '../../../lib/entities/externalRefs.js';
 import {
   addToRegistry, isRefusal,
   type AddInput, type AddKind, type AddOptions, type AddRefusal, type AddResult, type AuditEvent, type LinkPaths,
@@ -61,14 +62,24 @@ export function campOfEntry(entry: DebateGlossaryEntry, transcript: readonly Tra
   return { camp: opener ? SPEAKER_CAMP[String(opener.speaker)] : undefined, fallback: true };
 }
 
+/** Entity fields: the closed entity_type list, and the optional links, which main checks again because the renderer is untrusted (t/1869). */
+function entityFields(req: RegistryAddRequest, raw: Record<string, unknown>): { fields: NonNullable<AddInput['fields']> } | { refusal: RegistryRefusal } {
+  const bad = (field: string, message: string): { refusal: RegistryRefusal } => ({ refusal: { entryId: req.entryId, kind: req.kind, reason: 'fields', field, message } });
+  if (!ENTITY_TYPES.includes(String(raw.entity_type))) return bad('entity_type', `entity_type is required, one of ${ENTITY_TYPES.join(', ')}`);
+  const fields: NonNullable<AddInput['fields']> = { entity_type: String(raw.entity_type) };
+  if (raw.external_refs !== undefined) {
+    const issues = validateExternalRefs(raw.external_refs);
+    if (issues.length > 0) return bad('external_refs', issues.map((i) => i.message).join(' '));
+    fields.external_refs = raw.external_refs as { label: string; url: string }[];
+  }
+  return { fields };
+}
+
 /** Only the closed field set per kind reaches the helper: no id, status or free-form keys from the renderer. */
 function fieldsFor(req: RegistryAddRequest, entry: DebateGlossaryEntry, transcript: readonly TranscriptEntry[]): { fields: NonNullable<AddInput['fields']> } | { refusal: RegistryRefusal } {
   const raw = req.fields ?? {};
   const bad = (field: string, message: string): { refusal: RegistryRefusal } => ({ refusal: { entryId: req.entryId, kind: req.kind, reason: 'fields', field, message } });
-  if (req.kind === 'entity') {
-    if (!ENTITY_TYPES.includes(String(raw.entity_type))) return bad('entity_type', `entity_type is required, one of ${ENTITY_TYPES.join(', ')}`);
-    return { fields: { entity_type: String(raw.entity_type) } };
-  }
+  if (req.kind === 'entity') return entityFields(req, raw);
   if (req.kind === 'organization') {
     if (!ORG_TYPES.includes(String(raw.type))) return bad('type', `type is required, one of ${ORG_TYPES.join(', ')}`);
     const fields: NonNullable<AddInput['fields']> = { type: String(raw.type) };

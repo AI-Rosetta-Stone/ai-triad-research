@@ -5,7 +5,30 @@ import { Ellipsis } from 'lucide-react';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { NAV_ITEMS } from '../../data/navConfig';
+import { useToolActivation } from './useToolActivation';
+import type { ToolId } from '../../navigation/toolMemory';
 import './BottomNav.css';
+
+/**
+ * One tool of the bottom nav. t/1936: a tap on an inactive tool goes to its last state; a tap on the ACTIVE tool goes to its collection
+ * (the touch equivalent of the rail's double-click), the same rules as the rail and the More menu (docs/ux/navigation-tool-memory.md section 5).
+ */
+function BottomNavTool({ tool, label, active, before, icon }: { tool: ToolId; label: string; active: boolean; before: () => void; icon: React.ReactNode }) {
+  const activation = useToolActivation(tool, { before, activeClickGoesToList: true });
+  return (
+    <>
+      <button
+        className={`bottom-nav-item${active ? ' active' : ''}`}
+        title={activation.tip}
+        {...activation.props}
+      >
+        {icon}
+        <span className="bottom-nav-label">{label}</span>
+      </button>
+      {activation.extras}
+    </>
+  );
+}
 
 interface BottomNavProps {
   onOpenMore?: () => void;
@@ -14,7 +37,7 @@ interface BottomNavProps {
 export function BottomNav({ onOpenMore }: BottomNavProps) {
   const breakpoint = useBreakpoint();
   const {
-    activeTab, setActiveTab,
+    activeTab,
     toolbarPanel, setToolbarPanel,
     clearSimilarSearch,
   } = useTaxonomyStore();
@@ -40,18 +63,10 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
     }
   };
 
-  const handleTaxonomy = () => {
-    if (toolbarPanel !== null) setToolbarPanel(null);
-    useTaxonomyStore.setState({ relatedNodeId: null, selectedEdge: null });
-    if (['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'summaries', 'validation'].includes(activeTab)) {
-      setActiveTab('accelerationist');
-    }
-  };
-
-  const switchTab = (tab: 'debate' | 'chat') => {
+  // What ran before a tab switch: close the open panel and clear the related selection. The navigation itself is activateTool.
+  const beforeTool = () => {
     useTaxonomyStore.setState({ relatedNodeId: null, selectedEdge: null });
     setToolbarPanel(null);
-    setActiveTab(tab);
   };
 
   return (
@@ -60,39 +75,15 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
         {isDebateContext ? (
           // t/1186: Debate before Chat, matching the primary order (Design t/1186#3: Debate, Ask, Taxonomy, Chat, Op-Ed, Search).
           <>
-            <button
-              className={`bottom-nav-item${activeTab === 'debate' ? ' active' : ''}`}
-              onClick={() => switchTab('debate')}
-            >
-              {navIcon('debate')}
-              <span className="bottom-nav-label">Debate</span>
-            </button>
-            <button
-              className={`bottom-nav-item${activeTab === 'chat' ? ' active' : ''}`}
-              onClick={() => switchTab('chat')}
-            >
-              {navIcon('chat')}
-              <span className="bottom-nav-label">Chat</span>
-            </button>
+            <BottomNavTool tool="debate" label="Debate" active={activeTab === 'debate'} before={beforeTool} icon={navIcon('debate')} />
+            <BottomNavTool tool="chat" label="Chat" active={activeTab === 'chat'} before={beforeTool} icon={navIcon('chat')} />
           </>
         ) : (
           <>
             {!isPhone && (
-              <button
-                className={`bottom-nav-item${activeTab === 'debate' ? ' active' : ''}`}
-                onClick={() => switchTab('debate')}
-              >
-                {navIcon('debate')}
-                <span className="bottom-nav-label">Debate</span>
-              </button>
+              <BottomNavTool tool="debate" label="Debate" active={activeTab === 'debate'} before={beforeTool} icon={navIcon('debate')} />
             )}
-            <button
-              className={`bottom-nav-item${isPovTab && toolbarPanel === null ? ' active' : ''}`}
-              onClick={handleTaxonomy}
-            >
-              {navIcon('taxonomy')}
-              <span className="bottom-nav-label">Taxonomy</span>
-            </button>
+            <BottomNavTool tool="taxonomy" label="Taxonomy" active={isPovTab && toolbarPanel === null} before={beforeTool} icon={navIcon('taxonomy')} />
           </>
         )}
 

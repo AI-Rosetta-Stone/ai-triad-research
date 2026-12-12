@@ -3,12 +3,14 @@
 
 // t/1532 (docs/ux/debate-glossary.md §3.1, §5): the pure parts of the Define-this-term editor and the Terms list.
 
+import { actionableReason } from './actionableReason';
 import { countWords, GLOSSARY_LIMITS, type DebateGlossaryEntry } from './types';
 import { uniqueGlossaryId } from '@lib/debate/debateGlossary';
 import { normTerm } from './matcher';
 import { GROUP_LABEL } from './linkPickerLogic';
 import { entryLink } from '@lib/debate/glossaryLinks';
 import { aliasBlockReason } from '@lib/entities/nameRules';
+import { linkRefs } from './moreInfoLinkLogic';
 import type { EntityType, GlossaryLinkKind, OrganizationType, RegistryAddRequest } from '../../../bridge/debateGlossaryTypes';
 
 /** The on-screen label of a transcript entry: the statement header shows `S${index + 1}` (DebateWorkspace statementId), so a
@@ -65,8 +67,10 @@ export function entryId(term: string, taken: ReadonlySet<string>): string {
 }
 
 /** The fields "Also add it to <registry>" needs besides the term (Design §12.9; the contract's closed lists). */
-export interface AddFields { entityType: EntityType | ''; orgType: OrganizationType | ''; shortName: string; url: string; headquarters: string; founded: string }
-export const EMPTY_ADD_FIELDS: AddFields = { entityType: '', orgType: '', shortName: '', url: '', headquarters: '', founded: '' };
+export interface AddFields { entityType: EntityType | ''; orgType: OrganizationType | ''; shortName: string; url: string; headquarters: string; founded: string;
+  /** t/1861: the optional 'More info link' (one URL and its label), for an entity or an organization. */
+  refUrl: string; refLabel: string }
+export const EMPTY_ADD_FIELDS: AddFields = { entityType: '', orgType: '', shortName: '', url: '', headquarters: '', founded: '', refUrl: '', refLabel: '' };
 
 export interface EditorForm {
   term: string;
@@ -146,7 +150,9 @@ export function buildRegistryAdd(f: EditorForm, entryId: string): RegistryAddReq
   if (f.choice !== 'text' || !f.alsoAdd || !f.termKind) return null;
   const a = f.addFields;
   if (f.termKind === 'vocabulary') return { entryId, kind: 'vocabulary' };
-  if (f.termKind === 'entity') return a.entityType ? { entryId, kind: 'entity', fields: { entity_type: a.entityType } } : null;
+  const refs = linkRefs({ refUrl: a.refUrl, refLabel: a.refLabel });
+  const refField = refs ? { external_refs: refs } : {};
+  if (f.termKind === 'entity') return a.entityType ? { entryId, kind: 'entity', fields: { entity_type: a.entityType, ...refField } } : null;
   if (f.termKind === 'organization') {
     if (!a.orgType) return null;
     const founded = Number.parseInt(a.founded, 10);
@@ -162,19 +168,23 @@ export type SaveFailure =
   | { kind: 'conflict'; message: string }
   | { kind: 'forbidden'; message: string }
   | { kind: 'field'; field: string; message: string }
-  | { kind: 'network'; message: string };
+  | { kind: 'network'; message: string }
+  /** t/1885: the desktop refused the save with an ActionableError (a flag off, a rule). The reason is shown as it is; retrying cannot help. */
+  | { kind: 'refused'; message: string };
 
 /** Map a bridge error (typed `.status`, `.field`) to the spec's §5.3 outcomes. */
 export function mapSaveError(err: unknown): SaveFailure {
   const e = err as { status?: number; httpStatus?: number; field?: string; message?: string };
   const status = e?.status ?? e?.httpStatus;
+  const msg = e?.message ?? '';
   // The desktop signals a version mismatch with an ActionableError, not a status.
-  if (status === 409 || /changed since it was loaded/i.test(e?.message ?? '')) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
+  if (status === 409 || /changed since it was loaded/i.test(msg)) return { kind: 'conflict', message: "Someone else changed this debate's glossary. Reload to see their changes." };
   if (status === 403) return { kind: 'forbidden', message: 'You no longer have permission to edit this glossary.' };
   if (status === 400) {
-    const msg = e.message?.trim();
-    return { kind: 'field', field: e.field ?? '', message: msg || "The server refused this entry." };
+    return { kind: 'field', field: e.field ?? '', message: msg.trim() || "The server refused this entry." };
   }
+  const reason = actionableReason(msg);
+  if (reason !== null) return { kind: 'refused', message: reason };
   return { kind: 'network', message: "Couldn't save. Your text is still here. Try again." };
 }
 

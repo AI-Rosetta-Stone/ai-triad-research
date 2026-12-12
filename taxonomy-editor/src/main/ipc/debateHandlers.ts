@@ -28,7 +28,7 @@ import { generateViaGlossaryUsage, glossaryUsageModel } from '../glossaryUsage.j
 import type { TranscriptEntry } from '../../../../lib/debate/types.js';
 import { findSimilarEntities } from '../glossarySimilarEntities.js';
 import type { GlossaryDraftRequest, SaveGlossaryRequestOptions } from '../debateGlossaryTypes.js';
-import { glossaryLinkCapabilities, loadGlossaryWithCards, saveGlossaryWithRegistry, searchLinkTargetsIpc } from '../glossaryLinkIpc.js';
+import { glossaryLinkCapabilities, loadGlossaryWithCards, saveGlossaryWithRegistry, searchLinkTargetsIpc, warnIfLinkKindsOff } from '../glossaryLinkIpc.js';
 import { getMainRegistry } from '../modelConfigCache.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { renameSyncWithRetry } from '../../../../lib/debate/persistence.js';
@@ -80,6 +80,7 @@ export function registerDebateHandlers(): void {
     return saveGlossaryWithRegistry(debateId, glossary, typeof baseVersion === 'string' ? baseVersion : '', opts);
   });
 
+  warnIfLinkKindsOff();
   trustedHandle('search-link-targets', (_event, req: unknown) => searchLinkTargetsIpc(req));
 
   trustedHandle('get-glossary-link-capabilities', () => glossaryLinkCapabilities());

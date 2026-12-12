@@ -25,6 +25,7 @@ import { formatVocabularyContext } from '@lib/debate/vocabularyContext';
 import { concludingPrompt, missingArgumentsPrompt, taxonomyRefinementPrompt, crossCuttingNodePrompt } from '../../../prompts/debate';
 import { computeQbafStrengths } from '@lib/debate/qbaf';
 import type { QbafNode, QbafEdge } from '@lib/debate/qbaf';
+import type { ArgumentNetworkNode } from '@lib/debate/types';
 import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
 import { updateConvergenceTracker } from '../../../utils/convergenceScoring';
@@ -38,12 +39,14 @@ import { computeBeliefConfidence } from '@lib/debate/beliefConfidence';
 import { computeTreePriority } from '@lib/debate/desirePriority';
 import { computeOperationality } from '@lib/debate/intentionOperationality';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
+type PolicyRegistry = NonNullable<ReturnType<typeof useTaxonomyStore.getState>['policyRegistry']>;
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
 import { stopLineOr } from '../shared/structuredStop';
-import { getConfiguredModel } from '../shared/modelConfig';
+import { getConfiguredModel, getModelRegistry } from '../shared/modelConfig';
 import { generateTextWithProgress, phaseGuardedSet } from '../shared/generation';
 import { createDebateGuard, newAbortController, _abortController, isPauseError, pauseMessageFor, isCancellationError } from '../shared/guards';
 import { pushWarning, recordDiagnostic } from '../shared/diagnostics';
+import { SYNTHESIS_OUTPUT_TOKENS } from '@lib/debate/synthesisBudget';
 import { runNeutralCheckpoint } from '../shared/neutralCheckpoint';
 import { getRelevantTaxonomyContext, formatDebaterEdgeContext, enrichPolicyRefs, serializeNodeSourceMap, getNodeLabelForFactCheck, getTaxonomyContext } from '../shared/taxonomyContext';
 import { commitAnNodes } from '../shared/argumentNetwork';
@@ -51,6 +54,12 @@ import { runInteractiveGlossaryPass } from '../shared/glossaryRun';
 import { refreshAnStrengths } from '../shared/anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from '../shared/rateLimitRetry'; // t/916: short-429 retry
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
+import {
+  selectEntriesToCompress, formatEntriesForCompression, fallbackCompressionSummary, isContextOverflowError, normalizeProbingQuestions, unreferencedNodeLines,
+  taxonomySummaryLines, cappedList, collectReferencedNodeIds, resolveReferencedNodes, rankByEngagement, argumentNetworkSummary, threeWayAgreements,
+  gapTaxonomyNodes, withEvidenceStrength, tallyLineage, lineageSummaryData, resolutionPath, rankFactCheckTargets, verdictFallbackPoint,
+  type ProbingQuestion,
+} from './synthesisHelpers';
 
 export interface SynthesisSlice {
   requestSynthesis: () => Promise<void>;
@@ -94,28 +103,30 @@ function synthAgreementLines(synthesis: any): string[] {
   return lines;
 }
 
+function disagreementItemLines(d: any): string[] {
+  const typeTag = d.type ? ` [${d.type}]` : '';
+  const bdiTag = d.bdi_layer ? ` {${d.bdi_layer}}` : '';
+  const lines: string[] = [`- **${stripNodeIds(d.point)}**${typeTag}${bdiTag}`];
+  const resolv = resolutionPath(d);
+  if (resolv) {
+    lines.push(`  - *Resolution path: ${resolv.replace(/_/g, ' ')}*`);
+  }
+  if (Array.isArray(d.positions)) {
+    for (const pos of d.positions) {
+      const label = POVER_INFO[pos.pover as Exclude<SpeakerId, 'user'>]?.label || pos.pover;
+      lines.push(`  - ${label}: ${stripNodeIds(pos.stance)}`);
+    }
+  }
+  return lines;
+}
+
 function synthDisagreementLines(synthesis: any): string[] {
   if (!(synthesis.areas_of_disagreement?.length > 0)) {
     const unreadable = unreadableListLines(synthesis, 'areas_of_disagreement', '## Areas of Disagreement');
     return unreadable.length ? ['', ...unreadable] : [];
   }
   const lines: string[] = ['', '## Areas of Disagreement', ''];
-  for (const d of synthesis.areas_of_disagreement) {
-    const typeTag = d.type ? ` [${d.type}]` : '';
-    const bdiTag = d.bdi_layer ? ` {${d.bdi_layer}}` : '';
-    lines.push(`- **${stripNodeIds(d.point)}**${typeTag}${bdiTag}`);
-    const BDI_RESOLVABILITY: Record<string, string> = { belief: 'resolvable_by_evidence', desire: 'negotiable_via_tradeoffs', intention: 'requires_term_clarification' };
-    const resolv = (d.bdi_layer && BDI_RESOLVABILITY[d.bdi_layer]) || d.resolvability;
-    if (resolv) {
-      lines.push(`  - *Resolution path: ${resolv.replace(/_/g, ' ')}*`);
-    }
-    if (Array.isArray(d.positions)) {
-      for (const pos of d.positions) {
-        const label = POVER_INFO[pos.pover as Exclude<SpeakerId, 'user'>]?.label || pos.pover;
-        lines.push(`  - ${label}: ${stripNodeIds(pos.stance)}`);
-      }
-    }
-  }
+  for (const d of synthesis.areas_of_disagreement) lines.push(...disagreementItemLines(d));
   return lines;
 }
 
@@ -244,13 +255,7 @@ async function runMissingArgumentsPass(get: () => DebateStore, set: (partial: an
       // Missing arguments pass — fire after synthesis, non-blocking
       try {
         const synthText = lines.join('\n').slice(0, 4000);
-        const summaryLines: string[] = [];
-        for (const pov of POV_KEYS) {
-          const ctx = getTaxonomyContext(pov);
-          for (const n of ctx.povNodes) {
-            summaryLines.push(`[${n.id}] ${n.label} (${n.category ?? 'unknown'}) — ${pov}`);
-          }
-        }
+        const summaryLines = taxonomySummaryLines();
         const maPrompt = missingArgumentsPrompt(
           activeDebate.topic.final,
           summaryLines.slice(0, 80).join('\n'),
@@ -259,10 +264,11 @@ async function runMissingArgumentsPass(get: () => DebateStore, set: (partial: an
         );
         const { text: maText } = await debateGenerateText('synthesis (multi-agent)', maPrompt, model);
         const maParsed = parseAIJson<{ missing_arguments?: unknown[] }>(maText);
-        if (maParsed?.missing_arguments && Array.isArray(maParsed.missing_arguments)) {
+        const missing = cappedList(maParsed, 'missing_arguments', 5);
+        if (missing) {
           const currentDebate = get().activeDebate;
           if (currentDebate) {
-            set({ activeDebate: { ...currentDebate, missing_arguments: maParsed.missing_arguments.slice(0, 5) as MissingArgument[] } });
+            set({ activeDebate: { ...currentDebate, missing_arguments: missing as MissingArgument[] } });
           }
         }
       } catch (maErr) {
@@ -279,87 +285,43 @@ async function runMissingArgumentsPass(get: () => DebateStore, set: (partial: an
       }
 }
 
+/** Review the cited taxonomy nodes against the debate and store up to 10 suggestions (the try body of the refinement pass). */
+async function reviewReferencedTaxonomyNodes(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, lines: string[]): Promise<void> {
+  const currentD = get().activeDebate;
+  if (!currentD) return;
+  const synthText = lines.join('\n').slice(0, 4000);
+
+  // Collect all referenced node IDs from transcript
+  const refIds = collectReferencedNodeIds(currentD.transcript);
+  if (refIds.size === 0) return;
+
+  // Resolve to full node data, ranked by engagement before the 25-node cap
+  const referencedNodes = resolveReferencedNodes(refIds);
+  rankByEngagement(referencedNodes, currentD);
+  if (referencedNodes.length === 0) return;
+
+  const trPrompt = taxonomyRefinementPrompt(
+    currentD.topic.final,
+    synthText,
+    referencedNodes.slice(0, 25),
+    argumentNetworkSummary(currentD.argument_network),
+    activeDebate.audience,
+  );
+  const { text: trText } = await debateGenerateText('synthesis (turn review)', trPrompt, model);
+  const trParsed = parseAIJson<{ taxonomy_suggestions?: unknown[] }>(trText);
+  const suggestions = cappedList(trParsed, 'taxonomy_suggestions', 10);
+  if (suggestions) {
+    const latestD = get().activeDebate;
+    if (latestD) {
+      set({ activeDebate: { ...latestD, taxonomy_suggestions: suggestions as TaxonomySuggestion[] } });
+    }
+  }
+}
+
 async function runTaxonomyRefinementPass(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, lines: string[]): Promise<void> {
       // Taxonomy refinement pass — suggest node revisions based on debate evidence
       try {
-        const currentD = get().activeDebate;
-        if (currentD) {
-          const synthText = lines.join('\n').slice(0, 4000);
-
-          // Collect all referenced node IDs from transcript
-          const refIds = new Set<string>();
-          for (const entry of currentD.transcript) {
-            for (const ref of entry.taxonomy_refs ?? []) {
-              refIds.add(ref.node_id);
-            }
-          }
-
-          if (refIds.size > 0) {
-            // Resolve to full node data
-            const referencedNodes: { id: string; label: string; pov: string; category: string; description: string }[] = [];
-            for (const pov of POV_KEYS) {
-              const ctx = getTaxonomyContext(pov);
-              for (const n of ctx.povNodes) {
-                if (refIds.has(n.id)) {
-                  referencedNodes.push({
-                    id: n.id,
-                    label: n.label,
-                    pov,
-                    category: n.category ?? 'unknown',
-                    description: n.description,
-                  });
-                }
-              }
-            }
-
-            // Rank by engagement before the 25-node cap (t/3512) — mirrors the engine path so both
-            // review the nodes the debate actually tested, not whatever the POV file listed first.
-            const refEngagement = new Map<string, number>();
-            for (const povPrefix of Object.keys(POV_PREFIXES)) {
-              for (const e of computeNodeEngagement({
-                transcript: currentD.transcript as unknown as EngagementTranscriptEntry[],
-                anNodes: currentD.argument_network?.nodes ?? [],
-                anEdges: currentD.argument_network?.edges ?? [],
-              }, povPrefix)) {
-                refEngagement.set(e.nodeId, e.score);
-              }
-            }
-            referencedNodes.sort((a, b) => (refEngagement.get(b.id) ?? 0) - (refEngagement.get(a.id) ?? 0) || a.id.localeCompare(b.id));
-
-            if (referencedNodes.length > 0) {
-              // Build argument map summary
-              const an = currentD.argument_network;
-              let anSummary = '(no argument network)';
-              if (an && an.nodes.length > 0) {
-                const anLines = an.nodes.slice(0, 30).map(n => {
-                  const attacks = an.edges.filter(e => e.target === n.id && e.type === 'attacks');
-                  const supports = an.edges.filter(e => e.target === n.id && e.type === 'supports');
-                  let line = `${n.id} (${n.speaker}): "${n.text}"`;
-                  if (attacks.length) line += ` [attacked ${attacks.length}x]`;
-                  if (supports.length) line += ` [supported ${supports.length}x]`;
-                  return line;
-                });
-                anSummary = anLines.join('\n');
-              }
-
-              const trPrompt = taxonomyRefinementPrompt(
-                currentD.topic.final,
-                synthText,
-                referencedNodes.slice(0, 25),
-                anSummary,
-                activeDebate.audience,
-              );
-              const { text: trText } = await debateGenerateText('synthesis (turn review)', trPrompt, model);
-              const trParsed = parseAIJson<{ taxonomy_suggestions?: unknown[] }>(trText);
-              if (trParsed?.taxonomy_suggestions && Array.isArray(trParsed.taxonomy_suggestions)) {
-                const latestD = get().activeDebate;
-                if (latestD) {
-                  set({ activeDebate: { ...latestD, taxonomy_suggestions: trParsed.taxonomy_suggestions.slice(0, 10) as TaxonomySuggestion[] } });
-                }
-              }
-            }
-          }
-        }
+        await reviewReferencedTaxonomyNodes(get, set, activeDebate, model, lines);
       } catch (trErr) {
         getGlobalRecorder()?.record({
           type: 'system.error',
@@ -374,39 +336,42 @@ async function runTaxonomyRefinementPass(get: () => DebateStore, set: (partial: 
       }
 }
 
+/** Store the cross-cutting proposals on the freshest debate and the store. */
+function storeCrossCuttingProposals(get: () => DebateStore, set: (partial: any) => void, proposals: CrossCuttingProposal[]): void {
+  const freshCcDebate = get().activeDebate;
+  if (freshCcDebate) {
+    set({
+      activeDebate: {
+        ...freshCcDebate,
+        cross_cutting_proposals: proposals,
+      },
+      crossCuttingProposals: proposals,
+    });
+  }
+}
+
+/** Propose situation nodes from the 3-way agreements (the try body of the cross-cutting pass). */
+async function proposeCrossCuttingNodes(get: () => DebateStore, set: (partial: any) => void, model: string): Promise<void> {
+  const ccDebate = get().activeDebate;
+  const agreements = threeWayAgreements(ccDebate);
+  if (!(agreements.length > 0 && ccDebate)) return;
+
+  const ccTaxState = useTaxonomyStore.getState();
+  const sitLabels = (ccTaxState.situations?.nodes || []).map(n => n.label);
+  const ccPrompt = crossCuttingNodePrompt(
+    agreements.map(a => ({ point: a.point, povers: a.povers ?? [] })),
+    sitLabels,
+    ccDebate.topic.final,
+  );
+  const { text: ccText } = await debateGenerateText('synthesis (cross-cutting)', ccPrompt, model);
+  const ccParsed = parseAIJson<{ proposals: CrossCuttingProposal[] }>(ccText);
+  if (ccParsed?.proposals?.length) storeCrossCuttingProposals(get, set, ccParsed.proposals);
+}
+
 async function runCrossCuttingPromotion(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string): Promise<void> {
       // Cross-cutting node promotion — propose situation nodes from 3-way agreements
       try {
-        const ccDebate = get().activeDebate;
-        const synthEntry = ccDebate?.transcript.find(e => e.type === 'concluding');
-        const synthData = (synthEntry?.metadata as Record<string, unknown>)?.synthesis as Record<string, unknown> | undefined;
-        const agreements = ((synthData?.areas_of_agreement ?? []) as { point: string; povers?: string[] }[])
-          .filter(a => (a.povers?.length ?? 0) >= 3);
-
-        if (agreements.length > 0 && ccDebate) {
-          const ccTaxState = useTaxonomyStore.getState();
-          const sitLabels = (ccTaxState.situations?.nodes || []).map(n => n.label);
-          const ccPrompt = crossCuttingNodePrompt(
-            agreements.map(a => ({ point: a.point, povers: a.povers ?? [] })),
-            sitLabels,
-            ccDebate.topic.final,
-          );
-          const { text: ccText } = await debateGenerateText('synthesis (cross-cutting)', ccPrompt, model);
-          const ccParsed = parseAIJson<{ proposals: CrossCuttingProposal[] }>(ccText);
-
-          if (ccParsed?.proposals?.length) {
-            const freshCcDebate = get().activeDebate;
-            if (freshCcDebate) {
-              set({
-                activeDebate: {
-                  ...freshCcDebate,
-                  cross_cutting_proposals: ccParsed.proposals,
-                },
-                crossCuttingProposals: ccParsed.proposals,
-              });
-            }
-          }
-        }
+        await proposeCrossCuttingNodes(get, set, model);
       } catch (ccErr) {
         getGlobalRecorder()?.record({
           type: 'system.error',
@@ -426,13 +391,7 @@ function runTaxonomyGapAnalysis(get: () => DebateStore, set: (partial: any) => v
       try {
         const gapDebate = get().activeDebate;
         if (gapDebate) {
-          const gapTaxState = useTaxonomyStore.getState();
-          const taxonomyNodes: Record<string, { id: string; label: string; category: string; description?: string }[]> = {};
-          for (const pov of POV_KEYS) {
-            taxonomyNodes[pov] = (gapTaxState[pov]?.nodes || []).map(n => ({
-              id: n.id, label: n.label, category: n.category ?? 'unknown', description: n.description,
-            }));
-          }
+          const taxonomyNodes = gapTaxonomyNodes(useTaxonomyStore.getState() as never);
 
           const gapAnalysis = computeTaxonomyGapAnalysis(
             gapDebate.transcript,
@@ -466,63 +425,64 @@ function runTaxonomyGapAnalysis(get: () => DebateStore, set: (partial: any) => v
       }
 }
 
+/** Score one belief node against the source corpus; returns true (and rewrites updatedNodes in place) when it carried evidence. */
+async function scoreBeliefNodeWithEvidence(node: { id: string; text: string }, updatedNodes: ArgumentNetworkNode[], model: string, debateId: string | undefined): Promise<boolean> {
+  try {
+    const result = await api.runEvidenceQbaf(node.text, node.id, model);
+    if (result && result.evidence_items.length > 0) {
+      const idx = updatedNodes.findIndex(n => n.id === node.id);
+      if (idx >= 0) {
+        updatedNodes[idx] = withEvidenceStrength(updatedNodes[idx], result);
+        return true;
+      }
+    }
+  } catch (nodeErr) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      debate_id: debateId,
+      component: 'debate-store',
+      level: 'debug',
+      message: `Evidence QBAF failed for node ${node.id}`,
+      error: { name: (nodeErr as Error).name ?? 'Error', message: String(nodeErr), stack: (nodeErr as Error).stack },
+    });
+  }
+  return false;
+}
+
+/** Write the rescored nodes onto the freshest debate's argument network. */
+function commitRescoredNodes(get: () => DebateStore, set: (partial: any) => void, updatedNodes: ArgumentNetworkNode[]): void {
+  const freshEqDebate = get().activeDebate;
+  if (freshEqDebate) {
+    set({
+      activeDebate: {
+        ...freshEqDebate,
+        argument_network: { ...freshEqDebate.argument_network!, nodes: updatedNodes, edges: freshEqDebate.argument_network!.edges },
+      },
+    });
+  }
+}
+
+/** Score up to five precise Belief nodes and commit the rescored network when still valid (the try body of the evidence QBAF pass). */
+async function scoreBeliefNodesAndCommit(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, isStillValid: () => boolean): Promise<void> {
+  const eqAN = get().activeDebate?.argument_network;
+  if (!(eqAN && eqAN.nodes.length > 0)) return;
+  const beliefNodes = eqAN.nodes.filter(
+    n => n.bdi_category === 'belief' && n.specificity === 'precise',
+  );
+  if (beliefNodes.length === 0) return;
+
+  const updatedNodes = [...eqAN.nodes];
+  let scored = 0;
+  for (const node of beliefNodes.slice(0, 5)) {
+    if (await scoreBeliefNodeWithEvidence(node, updatedNodes, model, activeDebate?.id)) scored++;
+  }
+  if (scored > 0 && isStillValid()) commitRescoredNodes(get, set, updatedNodes);
+}
+
 async function runEvidenceQbafPass(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, isStillValid: () => boolean): Promise<void> {
       // Evidence QBAF — score Belief nodes against source corpus (t/241)
       try {
-        const eqDebate = get().activeDebate;
-        const eqAN = eqDebate?.argument_network;
-        if (eqAN && eqAN.nodes.length > 0) {
-          const beliefNodes = eqAN.nodes.filter(
-            n => n.bdi_category === 'belief' && n.specificity === 'precise',
-          );
-          if (beliefNodes.length > 0) {
-            const updatedNodes = [...eqAN.nodes];
-            let scored = 0;
-            for (const node of beliefNodes.slice(0, 5)) {
-              try {
-                const result = await api.runEvidenceQbaf(node.text, node.id, model);
-                if (result && result.evidence_items.length > 0) {
-                  const idx = updatedNodes.findIndex(n => n.id === node.id);
-                  if (idx >= 0) {
-                    updatedNodes[idx] = {
-                      ...updatedNodes[idx],
-                      base_strength: result.computed_strength,
-                      scoring_method: 'evidence_qbaf',
-                      verification_status: result.computed_strength >= 0.6 ? 'supported'
-                        : result.computed_strength <= 0.4 ? 'disputed' : 'unverifiable',
-                      evidence_graph: {
-                        evidence_items: result.evidence_items,
-                        computed_strength: result.computed_strength,
-                        qbaf_iterations: result.qbaf_iterations,
-                      },
-                    };
-                    scored++;
-                  }
-                }
-              } catch (nodeErr) {
-                getGlobalRecorder()?.record({
-                  type: 'system.error',
-                  debate_id: activeDebate?.id,
-                  component: 'debate-store',
-                  level: 'debug',
-                  message: `Evidence QBAF failed for node ${node.id}`,
-                  error: { name: (nodeErr as Error).name ?? 'Error', message: String(nodeErr), stack: (nodeErr as Error).stack },
-                });
-              }
-            }
-            if (scored > 0 && isStillValid()) {
-              const freshEqDebate = get().activeDebate;
-              if (freshEqDebate) {
-                set({
-                  activeDebate: {
-                    ...freshEqDebate,
-                    argument_network: { ...freshEqDebate.argument_network!, nodes: updatedNodes, edges: freshEqDebate.argument_network!.edges },
-                  },
-                });
-              }
-            }
-          }
-        }
+        await scoreBeliefNodesAndCommit(get, set, activeDebate, model, isStillValid);
       } catch (eqErr) {
         getGlobalRecorder()?.record({
           type: 'system.error',
@@ -541,56 +501,15 @@ function runLineageDebateSummary(get: () => DebateStore, activeDebate: DebateSes
       try {
         const closedDebate = get().activeDebate;
         if (closedDebate) {
-          const allBoosted = new Set<string>();
-          const allPromoted = new Set<string>();
-          const allInjected = new Set<string>();
-          const allReferenced = new Set<string>();
-          let turnsWithBoost = 0;
-
-          for (const entry of closedDebate.transcript) {
-            if (entry.type !== 'opening' && entry.type !== 'statement') continue;
-            const manifest = (entry.metadata as Record<string, unknown>)?.injection_manifest as {
-              lineage_boost?: { boostedNodeIds?: string[]; promotedNodeIds?: string[] };
-              povNodeIds?: string[];
-            } | undefined;
-            if (!manifest) continue;
-
-            for (const id of (entry.taxonomy_refs ?? []).map((r: { node_id: string }) => r.node_id)) allReferenced.add(id);
-            for (const id of manifest.povNodeIds ?? []) allInjected.add(id);
-
-            const lb = manifest.lineage_boost;
-            if (lb) {
-              turnsWithBoost++;
-              for (const id of lb.boostedNodeIds ?? []) allBoosted.add(id);
-              for (const id of lb.promotedNodeIds ?? []) allPromoted.add(id);
-            }
-          }
-
-          if (allBoosted.size > 0) {
-            const promotedCited = [...allPromoted].filter(id => allReferenced.has(id));
-            const promotedCitationRate = allPromoted.size > 0 ? promotedCited.length / allPromoted.size : 0;
-            const baselineCitationRate = allInjected.size > 0 ? allReferenced.size / allInjected.size : 0;
-            const frameLabels = closedDebate.topic?.critique?.lineage_frame?.map(
-              (f: { cluster_id: string; label?: string }) => f.label ?? f.cluster_id,
-            ) ?? [];
-
+          const tallies = tallyLineage(closedDebate.transcript);
+          if (tallies.allBoosted.size > 0) {
             getGlobalRecorder()?.record({
               type: 'lineage.debate-summary',
               component: 'debate-store',
               level: 'info',
               debate_id: closedDebate.id,
               message: 'Lineage boost debate summary',
-              data: {
-                lineage_frame: frameLabels,
-                turns_with_boost: turnsWithBoost,
-                total_boosted: allBoosted.size,
-                total_promoted: allPromoted.size,
-                promoted_node_ids: [...allPromoted],
-                promoted_cited: promotedCited.length,
-                promoted_citation_rate: Math.round(promotedCitationRate * 1000) / 1000,
-                baseline_citation_rate: Math.round(baselineCitationRate * 1000) / 1000,
-                verdict: promotedCitationRate > 0.15 ? 'high_impact' : promotedCitationRate > 0.05 ? 'moderate_impact' : 'low_impact',
-              },
+              data: lineageSummaryData(tallies, closedDebate),
             });
           }
         }
@@ -810,6 +729,30 @@ function buildFactCheckPointNodes(
   return { newNodes, newEdges };
 }
 
+type FactCheckPoint = { text: string; type?: 'supports' | 'attacks'; evidence_basis?: string };
+
+/** The model's fact-check points that carry text. */
+function usableFactCheckPoints(result: { points?: unknown[] }): FactCheckPoint[] {
+  const rawPoints = Array.isArray(result.points) ? result.points as FactCheckPoint[] : [];
+  return rawPoints.filter(p => p && p.text && p.text.length > 0);
+}
+
+/** The AN node synthesised from the selected text when the checked entry has none. */
+function syntheticFactCheckTarget(id: string, selectedText: string, entryId: string, turnNumber: number) {
+  return {
+    id,
+    text: selectedText.length > 300 ? selectedText.slice(0, 297) + '...' : selectedText,
+    speaker: 'system' as const,
+    source_entry_id: entryId,
+    taxonomy_refs: [],
+    turn_number: turnNumber,
+    base_strength: 0.5,
+    scoring_method: 'unscored' as const,
+    bdi_category: 'belief' as const,
+    specificity: 'precise' as const,
+  };
+}
+
 /**
  * Generate AN nodes+edges from fact-check points and commit them. Falls back gracefully:
  * synthesizes a target node from selectedText when none matches entryId, and synthesizes
@@ -823,8 +766,7 @@ function applyFactCheckToArgumentNetwork(
   result: { points?: unknown[] },
   validated: ReturnType<typeof validateFactCheckResult>,
 ): void {
-  const rawPoints = Array.isArray(result.points) ? result.points as { text: string; type?: 'supports' | 'attacks'; evidence_basis?: string }[] : [];
-  const points = rawPoints.filter(p => p && p.text && p.text.length > 0);
+  const points = usableFactCheckPoints(result);
   const debate = get().activeDebate;
   if (!debate) return;
   const an = debate.argument_network || { nodes: [], edges: [] };
@@ -833,14 +775,7 @@ function applyFactCheckToArgumentNetwork(
 
   // Find AN nodes belonging to the checked statement
   const targetNodes = an.nodes.filter(n => n.source_entry_id === entryId);
-  const checkedWords = new Set(selectedText.toLowerCase().split(/\s+/).filter(w => w.length > 3));
-  const rankedTargets = targetNodes
-    .map(n => {
-      const words = n.text.toLowerCase().split(/\s+/);
-      const overlap = words.filter(w => checkedWords.has(w)).length;
-      return { node: n, overlap };
-    })
-    .sort((a, b) => b.overlap - a.overlap);
+  const rankedTargets = rankFactCheckTargets(targetNodes, selectedText);
 
   let nextNodeIdx = an.nodes.length;
   const newNodes: typeof an.nodes = [];
@@ -850,30 +785,14 @@ function applyFactCheckToArgumentNetwork(
   // selected text so fact-check findings have something to attach to.
   let bestTarget = rankedTargets[0]?.node;
   if (!bestTarget) {
-    const syntheticId = `AN-${nextNodeIdx++}`;
-    const syntheticNode = {
-      id: syntheticId,
-      text: selectedText.length > 300 ? selectedText.slice(0, 297) + '...' : selectedText,
-      speaker: 'system' as const,
-      source_entry_id: entryId,
-      taxonomy_refs: [],
-      turn_number: baseTurnNumber,
-      base_strength: 0.5,
-      scoring_method: 'unscored' as const,
-      bdi_category: 'belief' as const,
-      specificity: 'precise' as const,
-    };
+    const syntheticNode = syntheticFactCheckTarget(`AN-${nextNodeIdx++}`, selectedText, entryId, baseTurnNumber);
     newNodes.push(syntheticNode);
     bestTarget = syntheticNode;
   }
 
   // If the LLM returned no usable points, synthesize one from the verdict + explanation
   // so the fact-check still appears in the argument network.
-  const pointsToAdd = points.length > 0 ? points : [{
-    text: validated.explanation || `Fact-check verdict: ${validated.verdict}`,
-    type: (validated.verdict === 'disputed' || validated.verdict === 'false') ? 'attacks' as const : 'supports' as const,
-    evidence_basis: 'mixed',
-  }];
+  const pointsToAdd = points.length > 0 ? points : [verdictFallbackPoint(validated)];
 
   const built = buildFactCheckPointNodes(pointsToAdd, bestTarget.id, factCheckEntryId, baseTurnNumber, nextNodeIdx, an.edges.length);
   newNodes.push(...built.newNodes);
@@ -906,155 +825,327 @@ function buildFactCheckMainPrompt(
   );
 }
 
+/** Append a context summary (to the summaries the debate had when compression began) onto the freshest debate. */
+function storeContextSummary(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, upToEntryId: string, summary: string): void {
+  set({
+    activeDebate: {
+      ...get().activeDebate!,
+      context_summaries: [
+        ...(activeDebate.context_summaries ?? []),
+        { up_to_entry_id: upToEntryId, summary },
+      ],
+      updated_at: nowISO(),
+    },
+  });
+}
+
+/** Ask the model for the summary; null when the debate changed while it ran. */
+async function summarizeForCompression(set: (partial: any) => void, prompt: string, model: string, isStillValid: () => boolean): Promise<string | null> {
+  const { text } = await generateTextWithProgress(prompt, model, `Compressing debate history (${model})`, set);
+  if (!isStillValid()) return null;
+
+  const compParsed = parseAIJson<{ summary?: string }>(text);
+  return compParsed?.summary || text.trim();
+}
+
+/** The recorder level and message for a failed compression. */
+function compressionFailureNotice(isContextOverflow: boolean): { level: 'warn' | 'error'; message: string } {
+  return isContextOverflow
+    ? { level: 'warn', message: 'Context compression hit token limit — using non-LLM fallback' }
+    : { level: 'error', message: 'Context compression failed' };
+}
+
+/** After a failed compression: on a context overflow store the non-LLM summary, otherwise warn that compression was skipped. */
+async function recoverFromCompressionFailure(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  ctx: { err: unknown; isContextOverflow: boolean; activeDebate: DebateSession; toCompress: TranscriptEntry[]; isStillValid: () => boolean },
+): Promise<void> {
+  const { err, isContextOverflow, activeDebate, toCompress, isStillValid } = ctx;
+  if (isContextOverflow && isStillValid()) {
+    storeContextSummary(get, set, activeDebate, toCompress[toCompress.length - 1].id, fallbackCompressionSummary(toCompress));
+    await get().saveDebate('compressOldTranscript');
+    pushWarning(get, set, 'Context was too long for AI compression — used a shortened summary instead.');
+  } else {
+    pushWarning(get, set, `Context compression skipped: ${mapErrorToUserMessage(err, { kind: 'ai' })}`);
+  }
+}
+
+/** The pause-or-retry branch every action's catch ends with: a daily limit or billing failure pauses (t/1554), anything else offers a retry. */
+function setAiFailure(set: (partial: any) => void, err: unknown, stopSubject: string, userMessage: string, retryAction: 'synthesis' | 'probing' | 'factCheck'): void {
+  if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
+    set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
+  } else {
+    set({ debateError: stopLineOr(err, stopSubject, userMessage), debateRetryAction: retryAction });
+  }
+}
+
+/** Run the three-phase synthesis pipeline against the model with the debate guard, progress and warning hooks. */
+function runSynthesisPipeline(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, synthInput: SynthesisInput, isStillValid: () => boolean) {
+  return runSynthesisPhases(
+    synthInput,
+    async (prompt, label, maxTokens) => {
+      // t/1895: the phase budget (24,576 tokens, thinking included) is sent, and the stop reason comes back so a cut-off reply is asked again once
+      // and then fails the phase. The retry (twice the budget) gets a longer timeout.
+      const timeoutMs = maxTokens && maxTokens > SYNTHESIS_OUTPUT_TOKENS ? 600_000 : 300_000;
+      const { text, stopReason } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, timeoutMs, maxTokens);
+      if (!isStillValid()) throw new Error('Debate changed during synthesis');
+      return { text, stopReason };
+    },
+    (_phase, label) => set({ debateActivity: label }),
+    (context, problem, nextStep) => {
+      getGlobalRecorder()?.record({
+        type: 'system.error',
+        component: 'debate-store',
+        level: 'warn',
+        debate_id: activeDebate.id,
+        message: `Synthesis warning: ${context} — ${problem}`,
+        data: { nextStep },
+      });
+      pushWarning(get, set, `${context}: ${problem}`);
+    },
+    () => { if (!isStillValid()) throw new Error('Debate changed during synthesis'); },
+  );
+}
+
+/** Record the shape of the parsed synthesis (key -> null / array(n) / typeof). */
+function recordSynthesisParsed(debateId: string, model: string, synthesis: Record<string, unknown>): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.response',
+    component: 'debate-store',
+    level: 'info',
+    debate_id: debateId,
+    message: 'Synthesis parsed (3-phase pipeline)',
+    data: {
+      model,
+      parse_method: '3-phase',
+      schema: Object.fromEntries(
+        Object.entries(synthesis).map(([k, v]) => [k,
+          v === null ? 'null' : Array.isArray(v) ? `array(${(v as unknown[]).length})` : typeof v]),
+      ),
+    },
+  });
+}
+
+/**
+ * Per-run AI-call counter, logged at debate end (t/3054) — surfaces burst patterns
+ * (e.g. 20+ calls during opening statements) without post-hoc log aggregation.
+ * Read from the freshest store state: post-synthesis passes above run more AI calls
+ * after `activeDebate` was captured at the top of the function.
+ */
+function recordDebateEnd(get: () => DebateStore, activeDebate: DebateSession, turnCount: number, durationMs: number): void {
+  const aiCallsTotal = get().activeDebate?.diagnostics?.overview.total_ai_calls ?? 0;
+  getGlobalRecorder()?.record({
+    type: 'debate.phase',
+    component: 'debate-store',
+    level: 'info',
+    debate_id: activeDebate?.id,
+    message: 'debate.end',
+    data: { phase: 'closed', ai_calls_total: aiCallsTotal, turn_count: turnCount, duration_ms: durationMs },
+  });
+}
+
+/** The post-synthesis tail: close the phase, save at once, emit the completion analytics and the debate.end record. */
+async function closeDebateAfterSynthesis(get: () => DebateStore, activeDebate: DebateSession): Promise<void> {
+  const { saveDebate } = get();
+  // Transition phase to closed now that synthesis and all post-synthesis passes are done
+  get().updatePhase('closed');
+  // Immediate save bypassing auto-save debounce — a hard crash within the debounce
+  // window after synthesis would lose the entire synthesis result (t/1140 AC3).
+  await saveDebate('synthesis-complete');
+  const turnCount = activeDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
+  const durationMs = activeDebate?.created_at ? Date.now() - new Date(activeDebate.created_at).getTime() : 0;
+  api.trackEvent('debate_complete', 'debate', { debateId: activeDebate?.id, rounds: turnCount });
+  trackDebateComplete(activeDebate?.id, turnCount, durationMs);
+
+  recordDebateEnd(get, activeDebate, turnCount, durationMs);
+
+  runLineageDebateSummary(get, activeDebate);
+}
+
+/** requestSynthesis: the pipeline, the concluding entry and every post-synthesis pass (the try body). */
+async function synthesizeAndClose(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession, model: string, synthInput: SynthesisInput, isStillValid: () => boolean): Promise<void> {
+  const { addTranscriptEntry } = get();
+  const result = await runSynthesisPipeline(get, set, activeDebate, model, synthInput, isStillValid);
+
+  const synthesis: any = result.data;
+  const synthElapsedMs = result.elapsed_ms;
+
+  recordSynthesisParsed(activeDebate.id, model, synthesis);
+
+  const { lines, taxonomyCoverage } = buildSynthesisContent(synthesis);
+
+  const synthEntryId = addTranscriptEntry({
+    type: 'concluding',
+    speaker: 'system',
+    content: lines.join('\n'),
+    taxonomy_refs: taxonomyCoverage,
+    metadata: { synthesis },
+  });
+
+  recordDiagnostic(get, set, synthEntryId, {
+    prompt: '(3-phase synthesis pipeline — see raw_response for per-phase output)',
+    raw_response: JSON.stringify({ ...result.rawResponses, stop_reasons: result.stopReasons }), // t/1895: why each phase stopped
+    model,
+    response_time_ms: synthElapsedMs,
+  });
+
+  await runMissingArgumentsPass(get, set, activeDebate, model, lines);
+
+  await runTaxonomyRefinementPass(get, set, activeDebate, model, lines);
+
+  await runCrossCuttingPromotion(get, set, activeDebate, model);
+
+  runTaxonomyGapAnalysis(get, set, activeDebate);
+
+  await runEvidenceQbafPass(get, set, activeDebate, model, isStillValid);
+
+  // t/1637: the glossary pass (coined terms), awaited like the passes above, before the closed transition; it never fails the synthesis.
+  await runInteractiveGlossaryPass(get, set, model);
+
+  // Neutral evaluation: final checkpoint (after synthesis) — awaited to prevent
+  // phase regression race (t/301): void-ing this allowed updatePhase('closed')
+  // to run before the checkpoint's set() call, which then clobbered 'closed' back to 'debate'.
+  await runNeutralCheckpoint('final', get, set as any, addTranscriptEntry as any);
+
+  await closeDebateAfterSynthesis(get, activeDebate);
+}
+
+/** requestSynthesis, before the try: start a run, announce the phase and finalise the cruxes. */
+async function beginSynthesis(get: () => DebateStore, set: (partial: any) => void, activeDebate: DebateSession): Promise<{ isStillValid: () => boolean; finalCruxTracker: DebateSession['crux_tracker']; model: ReturnType<typeof getConfiguredModel>; policyRegistry: PolicyRegistry }> {
+  const { saveDebate } = get();
+  newAbortController();
+  const isStillValid = createDebateGuard(get);
+  set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
+  getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Phase: concluding', data: { phase: 'concluding' } });
+  // Read before the save await, as before the extraction: the store may change during the save.
+  const model = getConfiguredModel();
+  const policyRegistry = useTaxonomyStore.getState().policyRegistry ?? [];
+
+  // t/3226: debate-end finalization sweep — transition unadjudicated `identified` cruxes to the
+  // terminal `undecided` state (t/1676) BEFORE synthesis reads crux_tracker, so calibration
+  // extract() sees `undecided` and crux_undecided_rate stops being trivially 0. App-run debates
+  // never instantiate DebateEngine (the CLI path that runs this at Phase 3b), so without this the
+  // whole corpus ends with unresolved cruxes stuck in `identified` (t/3226#1). Idempotent, so a
+  // resume()→re-synthesis double-fire is a no-op. saveDebate persists it before the read below.
+  const finalCruxTracker = finalizeUndecidedCruxes(
+    activeDebate.crux_tracker,
+    activeDebate.transcript.length,
+    activeDebate.argument_network?.nodes ?? [],
+    activeDebate.argument_network?.edges ?? [],
+    activeDebate.transcript,
+  );
+  set({ activeDebate: { ...activeDebate, crux_tracker: finalCruxTracker } });
+  await saveDebate('finalizeUndecidedCruxes');
+
+  return { isStillValid, finalCruxTracker, model, policyRegistry };
+}
+
+/** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. */
+function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string): SynthesisInput {
+  const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
+  const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
+
+  const policyLines = policyRegistry.length > 0
+    ? policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)
+    : undefined;
+
+  return {
+    topic: activeDebate.topic.final,
+    transcript: fullTranscript,
+    audience: activeDebate.audience,
+    cruxTracker: finalCruxTracker,
+    policyLines,
+    hasSourceDoc,
+    // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
+    // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
+    transcriptEntries: activeDebate.transcript,
+    model, // t/1895: the output budget is looked up from the model
+    registry: getModelRegistry(), // t/1902: ... in the registry's maxOutputTokens
+  };
+}
+
+/** Everything the fact-check's analysis step needs, gathered before it starts. */
+interface PreparedFactCheck {
+  prompt: string;
+  webContext: string;
+  searchQueries: string[];
+  webCitations: import('../../../bridge/types').GroundingCitation[];
+  webGrounding?: import('../../../bridge/types').SearchGrounding;
+}
+
+/** Fact-check step 1: gather the statement's nodes and conflicts, run the grounded web search and build the prompt; null when the debate changed meanwhile. */
+async function prepareFactCheck(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  activeDebate: DebateSession,
+  selectedText: string,
+  entryId: string,
+  model: string,
+  isStillValid: () => boolean,
+): Promise<PreparedFactCheck | null> {
+  // Find the statement that contains this text
+  const sourceEntry = activeDebate.transcript.find((e) => e.id === entryId);
+  const statementContext = sourceEntry?.content || selectedText;
+
+  // Gather taxonomy nodes (statement refs + general context) and relevant conflicts.
+  const allNodes = gatherFactCheckNodes(sourceEntry);
+  const conflictLines = gatherFactCheckConflicts(sourceEntry, selectedText);
+
+  // Step 1: Run grounded web search for external verification
+  // Gemini uses native google_search grounding; non-Gemini backends use
+  // Tavily search + LLM when TAVILY_API_KEY is configured (see embeddings.ts).
+  set({ debateActivity: `Searching the web for evidence (${model})` });
+  const { webContext, searchQueries, webCitations, webGrounding } = await runFactCheckWebSearch(selectedText, statementContext, model, activeDebate?.id, get, set);
+  if (!isStillValid()) return null;
+
+  // Step 2: Run main fact-check with all evidence
+  const prompt = buildFactCheckMainPrompt(selectedText, statementContext, allNodes, conflictLines, webContext, activeDebate.audience);
+  return { prompt, webContext, searchQueries, webCitations, webGrounding };
+}
+
+/** Fact-check step 2 (the try body): ask the model, validate, append the entry, feed the argument network. */
+async function analyzeFactCheck(
+  get: () => DebateStore,
+  set: (partial: any) => void,
+  selectedText: string,
+  entryId: string,
+  model: string,
+  prepared: PreparedFactCheck,
+  isStillValid: () => boolean,
+): Promise<void> {
+  const { addTranscriptEntry } = get();
+  const { prompt, webContext, searchQueries, webCitations, webGrounding } = prepared;
+  set({ debateActivity: `Analyzing evidence (${model})` });
+  const { text } = await generateTextWithProgress(prompt, model, `Fact-checking claim (${model})`, set);
+  if (!isStillValid()) return;
+
+  const result = parseAIJson<{ verdict?: string; explanation?: string; sources?: unknown[]; points?: unknown[]; discrepancy?: unknown }>(text)
+    ?? { verdict: 'unverifiable', explanation: text.trim(), sources: [], points: [] };
+
+  // Structural anti-escape-hatch gate + verdict normalization (t/1701 AC#3, t/1828):
+  // an unsourced `partially_accurate` is downgraded to `unverifiable`, legacy `verified`
+  // → `supported`, and a complete `discrepancy` is surfaced for display. Raw `result`
+  // (esp. `points`) is still used below for the argument-network synthesis.
+  const validated = validateFactCheckResult(result, get().activeDebate?.id);
+
+  addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding });
+
+  // Generate AN nodes and edges from the fact-check points and commit them.
+  applyFactCheckToArgumentNetwork(get, set, entryId, selectedText, result, validated);
+  refreshAnStrengths(get, set, 'manual'); // t/1634: strengths follow the fact check at once, no model call
+}
+
 export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSlice> = (set, get) => ({
   requestSynthesis: async () => {
-    const { activeDebate, addTranscriptEntry, saveDebate } = get();
+    const { activeDebate, saveDebate } = get();
     if (!activeDebate) return;
 
-    newAbortController();
-    const isStillValid = createDebateGuard(get);
-    set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
-    getGlobalRecorder()?.record({ type: 'debate.phase', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Phase: concluding', data: { phase: 'concluding' } });
-
-    const model = getConfiguredModel();
-    const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
-    const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
-
-    const policyRegistry = useTaxonomyStore.getState().policyRegistry ?? [];
-    const policyLines = policyRegistry.length > 0
-      ? policyRegistry.slice(0, 10).map(p => `${p.id}: ${p.action}`)
-      : undefined;
-
-    // t/3226: debate-end finalization sweep — transition unadjudicated `identified` cruxes to the
-    // terminal `undecided` state (t/1676) BEFORE synthesis reads crux_tracker, so calibration
-    // extract() sees `undecided` and crux_undecided_rate stops being trivially 0. App-run debates
-    // never instantiate DebateEngine (the CLI path that runs this at Phase 3b), so without this the
-    // whole corpus ends with unresolved cruxes stuck in `identified` (t/3226#1). Idempotent, so a
-    // resume()→re-synthesis double-fire is a no-op. saveDebate persists it before the read below.
-    const finalCruxTracker = finalizeUndecidedCruxes(
-      activeDebate.crux_tracker,
-      activeDebate.transcript.length,
-      activeDebate.argument_network?.nodes ?? [],
-      activeDebate.argument_network?.edges ?? [],
-      activeDebate.transcript,
-    );
-    set({ activeDebate: { ...activeDebate, crux_tracker: finalCruxTracker } });
-    await saveDebate('finalizeUndecidedCruxes');
-
-    const synthInput: SynthesisInput = {
-      topic: activeDebate.topic.final,
-      transcript: fullTranscript,
-      audience: activeDebate.audience,
-      cruxTracker: finalCruxTracker,
-      policyLines,
-      hasSourceDoc,
-      // t/851 (t/847): the entries let Phase 1 show statement labels and each dispute side record the
-      // statement it came from (entry_id); the CLI path already passes them (synthesisPipeline.ts).
-      transcriptEntries: activeDebate.transcript,
-    };
+    const { isStillValid, finalCruxTracker, model, policyRegistry } = await beginSynthesis(get, set, activeDebate);
+    const synthInput = buildSynthesisInput(activeDebate, finalCruxTracker, policyRegistry, model);
 
     try {
-      const result = await runSynthesisPhases(
-        synthInput,
-        async (prompt, label) => {
-          const { text } = await generateTextWithProgress(prompt, model, `${label} (${model})`, set, 180_000);
-          if (!isStillValid()) throw new Error('Debate changed during synthesis');
-          return text;
-        },
-        (_phase, label) => set({ debateActivity: label }),
-        (context, problem, nextStep) => {
-          getGlobalRecorder()?.record({
-            type: 'system.error',
-            component: 'debate-store',
-            level: 'warn',
-            debate_id: activeDebate.id,
-            message: `Synthesis warning: ${context} — ${problem}`,
-            data: { nextStep },
-          });
-          pushWarning(get, set, `${context}: ${problem}`);
-        },
-        () => { if (!isStillValid()) throw new Error('Debate changed during synthesis'); },
-      );
-
-      const synthesis: any = result.data;
-      const synthElapsedMs = result.elapsed_ms;
-
-      getGlobalRecorder()?.record({
-        type: 'ai.response',
-        component: 'debate-store',
-        level: 'info',
-        debate_id: activeDebate.id,
-        message: 'Synthesis parsed (3-phase pipeline)',
-        data: {
-          model,
-          parse_method: '3-phase',
-          schema: Object.fromEntries(
-            Object.entries(synthesis).map(([k, v]) => [k,
-              v === null ? 'null' : Array.isArray(v) ? `array(${(v as unknown[]).length})` : typeof v]),
-          ),
-        },
-      });
-
-      const { lines, taxonomyCoverage } = buildSynthesisContent(synthesis);
-
-      const synthEntryId = addTranscriptEntry({
-        type: 'concluding',
-        speaker: 'system',
-        content: lines.join('\n'),
-        taxonomy_refs: taxonomyCoverage,
-        metadata: { synthesis },
-      });
-
-      recordDiagnostic(get, set, synthEntryId, {
-        prompt: '(3-phase synthesis pipeline — see raw_response for per-phase output)',
-        raw_response: JSON.stringify(result.rawResponses),
-        model,
-        response_time_ms: synthElapsedMs,
-      });
-
-      await runMissingArgumentsPass(get, set, activeDebate, model, lines);
-
-      await runTaxonomyRefinementPass(get, set, activeDebate, model, lines);
-
-      await runCrossCuttingPromotion(get, set, activeDebate, model);
-
-      runTaxonomyGapAnalysis(get, set, activeDebate);
-
-      await runEvidenceQbafPass(get, set, activeDebate, model, isStillValid);
-
-      // t/1637: the glossary pass (coined terms), awaited like the passes above, before the closed transition; it never fails the synthesis.
-      await runInteractiveGlossaryPass(get, set, model);
-
-      // Neutral evaluation: final checkpoint (after synthesis) — awaited to prevent
-      // phase regression race (t/301): void-ing this allowed updatePhase('closed')
-      // to run before the checkpoint's set() call, which then clobbered 'closed' back to 'debate'.
-      await runNeutralCheckpoint('final', get, set as any, addTranscriptEntry as any);
-
-      // Transition phase to closed now that synthesis and all post-synthesis passes are done
-      get().updatePhase('closed');
-      // Immediate save bypassing auto-save debounce — a hard crash within the debounce
-      // window after synthesis would lose the entire synthesis result (t/1140 AC3).
-      await saveDebate('synthesis-complete');
-      const turnCount = activeDebate?.transcript.filter(e => e.type === 'statement').length ?? 0;
-      const durationMs = activeDebate?.created_at ? Date.now() - new Date(activeDebate.created_at).getTime() : 0;
-      api.trackEvent('debate_complete', 'debate', { debateId: activeDebate?.id, rounds: turnCount });
-      trackDebateComplete(activeDebate?.id, turnCount, durationMs);
-
-      // Per-run AI-call counter, logged at debate end (t/3054) — surfaces burst patterns
-      // (e.g. 20+ calls during opening statements) without post-hoc log aggregation.
-      // Read from the freshest store state: post-synthesis passes above run more AI calls
-      // after `activeDebate` was captured at the top of the function.
-      const aiCallsTotal = get().activeDebate?.diagnostics?.overview.total_ai_calls ?? 0;
-      getGlobalRecorder()?.record({
-        type: 'debate.phase',
-        component: 'debate-store',
-        level: 'info',
-        debate_id: activeDebate?.id,
-        message: 'debate.end',
-        data: { phase: 'closed', ai_calls_total: aiCallsTotal, turn_count: turnCount, duration_ms: durationMs },
-      });
-
-      runLineageDebateSummary(get, activeDebate);
+      await synthesizeAndClose(get, set, activeDebate, model, synthInput, isStillValid);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly, no error toast (helper logged info).
       if (isCancellationError(err)) { set({ debateGenerating: null, debateActivity: null }); return; }
@@ -1066,11 +1157,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         message: 'Synthesis failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
-        set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
-      } else {
-        set({ debateError: stopLineOr(err, 'synthesis', `Synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'synthesis' });
-      }
+      setAiFailure(set, err, 'synthesis', `Synthesis failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, 'synthesis');
     } finally {
       set({ debateGenerating: null });
       await saveDebate('requestSynthesis');
@@ -1088,26 +1175,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
 
     // Find taxonomy nodes not yet referenced
-    const referencedNodes = new Set<string>();
-    for (const entry of activeDebate.transcript) {
-      for (const ref of entry.taxonomy_refs) {
-        referencedNodes.add(ref.node_id);
-      }
-    }
-
-    // Gather all taxonomy node IDs from all POVs
-    const allNodeIds: string[] = [];
-    for (const pov of POV_KEYS) {
-      const ctx = getTaxonomyContext(pov);
-      for (const n of ctx.povNodes) allNodeIds.push(`[${n.id}] ${n.label}`);
-    }
-    const ccCtx = getTaxonomyContext('accelerationist'); // situations are the same from any POV
-    for (const n of ccCtx.situationNodes) allNodeIds.push(`[${n.id}] ${n.label}`);
-
-    const unreferenced = allNodeIds.filter((desc) => {
-      const match = desc.match(/^\[([^\]]+)\]/);
-      return match && !referencedNodes.has(match[1]);
-    }).slice(0, 20); // Limit to keep prompt reasonable
+    const unreferenced = unreferencedNodeLines(activeDebate.transcript);
 
     const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
     const prompt = buildProbingQuestionsPrompt(activeDebate.topic.final, fullTranscript, unreferenced, hasSourceDoc, activeDebate.audience);
@@ -1116,17 +1184,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
       const { text } = await generateTextWithProgress(prompt, model, `Generating probing questions (${model})`, set);
       if (!isStillValid()) return;
 
-      type ProbingQ = { text: string; targets: string[] };
-      let questions: ProbingQ[] = [];
-      const probParsed = parseAIJson<{ questions?: ProbingQ[] } | ProbingQ[]>(text);
-      if (probParsed && typeof probParsed === 'object' && 'questions' in probParsed && Array.isArray(probParsed.questions)) {
-        questions = probParsed.questions;
-      } else if (Array.isArray(probParsed)) {
-        questions = probParsed;
-      }
-      if (questions.length === 0) {
-        questions = [{ text: text.trim(), targets: [] }];
-      }
+      const questions = normalizeProbingQuestions(parseAIJson<{ questions?: ProbingQuestion[] } | ProbingQuestion[]>(text), text);
 
       const probingRound = activeDebate.transcript.filter(e => e.type === 'statement').length;
       addTranscriptEntry({
@@ -1147,11 +1205,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         message: 'Probing questions generation failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
-        set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
-      } else {
-        set({ debateError: stopLineOr(err, 'set of probing questions', `Probing questions failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'probing' });
-      }
+      setAiFailure(set, err, 'set of probing questions', `Probing questions failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, 'probing');
     } finally {
       set({ debateGenerating: null });
       await saveDebate('requestProbingQuestions');
@@ -1174,45 +1228,11 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
 
     const model = getConfiguredModel();
 
-    // Find the statement that contains this text
-    const sourceEntry = activeDebate.transcript.find((e) => e.id === entryId);
-    const statementContext = sourceEntry?.content || selectedText;
-
-    // Gather taxonomy nodes (statement refs + general context) and relevant conflicts.
-    const allNodes = gatherFactCheckNodes(sourceEntry);
-    const conflictLines = gatherFactCheckConflicts(sourceEntry, selectedText);
-
-    // Step 1: Run grounded web search for external verification
-    // Gemini uses native google_search grounding; non-Gemini backends use
-    // Tavily search + LLM when TAVILY_API_KEY is configured (see embeddings.ts).
-    set({ debateActivity: `Searching the web for evidence (${model})` });
-    const { webContext, searchQueries, webCitations, webGrounding } = await runFactCheckWebSearch(selectedText, statementContext, model, activeDebate?.id, get, set);
-    if (!isStillValid()) return;
-
-    // Step 2: Run main fact-check with all evidence
-    const prompt = buildFactCheckMainPrompt(selectedText, statementContext, allNodes, conflictLines, webContext, activeDebate.audience);
+    const prepared = await prepareFactCheck(get, set, activeDebate, selectedText, entryId, model, isStillValid);
+    if (!prepared) return;
 
     try {
-      set({ debateActivity: `Analyzing evidence (${model})` });
-      const { text } = await generateTextWithProgress(prompt, model, `Fact-checking claim (${model})`, set);
-      if (!isStillValid()) return;
-
-      let result = parseAIJson<{ verdict?: string; explanation?: string; sources?: unknown[]; points?: unknown[]; discrepancy?: unknown }>(text);
-      if (!result) {
-        result = { verdict: 'unverifiable', explanation: text.trim(), sources: [], points: [] };
-      }
-
-      // Structural anti-escape-hatch gate + verdict normalization (t/1701 AC#3, t/1828):
-      // an unsourced `partially_accurate` is downgraded to `unverifiable`, legacy `verified`
-      // → `supported`, and a complete `discrepancy` is surfaced for display. Raw `result`
-      // (esp. `points`) is still used below for the argument-network synthesis.
-      const validated = validateFactCheckResult(result, get().activeDebate?.id);
-
-      addFactCheckTranscriptEntry(addTranscriptEntry, { selectedText, validated, result, webContext, searchQueries, webCitations, webGrounding });
-
-      // Generate AN nodes and edges from the fact-check points and commit them.
-      applyFactCheckToArgumentNetwork(get, set, entryId, selectedText, result, validated);
-      refreshAnStrengths(get, set, 'manual'); // t/1634: strengths follow the fact check at once, no model call
+      await analyzeFactCheck(get, set, selectedText, entryId, model, prepared, isStillValid);
     } catch (err) {
       // User cancel / model switch (t/2508) — bail quietly (finally clears state); no toast.
       if (isCancellationError(err)) return;
@@ -1224,11 +1244,7 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
         message: 'Fact check failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (isPauseError(err)) { // the daily limit or a billing failure (t/1554)
-        set({ debateError: pauseMessageFor(err), dailyLimitPaused: true });
-      } else {
-        set({ debateError: stopLineOr(err, 'fact check', `Fact check failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`), debateRetryAction: 'factCheck' });
-      }
+      setAiFailure(set, err, 'fact check', `Fact check failed: ${mapErrorToUserMessage(err, { kind: 'ai' })}`, 'factCheck');
     } finally {
       set({ debateGenerating: null });
       await saveDebate('factCheckSelection');
@@ -1244,103 +1260,36 @@ export const createSynthesisSlice: StateCreator<DebateStore, [], [], SynthesisSl
     // community blob as a personal session (flag false), so refuse a published community copy here too.
     if (isPublishedCommunityCopy(activeDebate)) return;
 
-    const transcript = activeDebate.transcript;
-    // Only compress if there are enough entries (keep last 8, compress the rest)
-    const KEEP_RECENT = 8;
-    const MIN_TO_COMPRESS = 12;
-
-    if (transcript.length < MIN_TO_COMPRESS) return;
-
-    // Find entries that haven't been summarized yet
-    const summaries = activeDebate.context_summaries ?? [];
-    const lastSummaryIdx = summaries.length > 0
-      ? transcript.findIndex((e) => e.id === summaries[summaries.length - 1].up_to_entry_id)
-      : -1;
-
-    const startIdx = lastSummaryIdx + 1;
-    const endIdx = transcript.length - KEEP_RECENT;
-
-    if (endIdx <= startIdx) return; // Nothing to compress
-
-    const toCompress = transcript.slice(startIdx, endIdx);
-    if (toCompress.length < 4) return; // Not enough to bother
+    const toCompress = selectEntriesToCompress(activeDebate);
+    if (!toCompress) return;
 
     const isStillValid = createDebateGuard(get);
     set({ debateError: null, debateWarnings: [], debateGenerating: 'system' as SpeakerId });
 
     const model = getConfiguredModel();
-    const entriesText = toCompress.map((e) => {
-      const label = e.speaker === 'user' ? 'Moderator'
-        : e.speaker === 'system' ? 'System'
-        : POVER_INFO[e.speaker as Exclude<SpeakerId, 'user'>]?.label || e.speaker;
-      return `${label} [${e.type}]: ${e.content}`;
-    }).join('\n\n');
-
-    const prompt = buildContextCompressionPrompt(entriesText, activeDebate.audience);
+    const prompt = buildContextCompressionPrompt(formatEntriesForCompression(toCompress), activeDebate.audience);
+    const lastCompressedEntry = toCompress[toCompress.length - 1];
 
     try {
-      const { text } = await generateTextWithProgress(prompt, model, `Compressing debate history (${model})`, set);
-      if (!isStillValid()) return;
-
-      let summary: string;
-      const compParsed = parseAIJson<{ summary?: string }>(text);
-      summary = compParsed?.summary || text.trim();
-
-      const lastCompressedEntry = toCompress[toCompress.length - 1];
-      const updatedSummaries = [
-        ...(activeDebate.context_summaries ?? []),
-        { up_to_entry_id: lastCompressedEntry.id, summary },
-      ];
-
-      set({
-        activeDebate: {
-          ...get().activeDebate!,
-          context_summaries: updatedSummaries,
-          updated_at: nowISO(),
-        },
-      });
+      const summary = await summarizeForCompression(set, prompt, model, isStillValid);
+      if (summary === null) return;
+      storeContextSummary(get, set, activeDebate, lastCompressedEntry.id, summary);
 
       await saveDebate('compressOldTranscript');
     } catch (err) {
-      const errCode = (err as Record<string, unknown> | null)?.errorCode;
-      const isContextOverflow = errCode === 'context_too_long'
-        || String(err).includes('context_too_long')
-        || String(err).includes('context window');
+      const isContextOverflow = isContextOverflowError(err);
+      const notice = compressionFailureNotice(isContextOverflow);
 
       getGlobalRecorder()?.record({
         type: 'system.error',
         debate_id: activeDebate?.id,
         component: 'debate-store',
-        level: isContextOverflow ? 'warn' : 'error',
-        message: isContextOverflow ? 'Context compression hit token limit — using non-LLM fallback' : 'Context compression failed',
+        level: notice.level,
+        message: notice.message,
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
 
-      if (isContextOverflow && isStillValid()) {
-        const lastCompressedEntry = toCompress[toCompress.length - 1];
-        const fallbackSummary = toCompress.map((e) => {
-          const label = e.speaker === 'user' ? 'Moderator'
-            : e.speaker === 'system' ? 'System'
-            : POVER_INFO[e.speaker as Exclude<SpeakerId, 'user'>]?.label || e.speaker;
-          const snippet = e.content.length > 120 ? e.content.slice(0, 120) + '...' : e.content;
-          return `- ${label} (${e.type}): ${snippet}`;
-        }).join('\n');
-
-        set({
-          activeDebate: {
-            ...get().activeDebate!,
-            context_summaries: [
-              ...(activeDebate.context_summaries ?? []),
-              { up_to_entry_id: lastCompressedEntry.id, summary: fallbackSummary },
-            ],
-            updated_at: nowISO(),
-          },
-        });
-        await saveDebate('compressOldTranscript');
-        pushWarning(get, set, 'Context was too long for AI compression — used a shortened summary instead.');
-      } else {
-        pushWarning(get, set, `Context compression skipped: ${mapErrorToUserMessage(err, { kind: 'ai' })}`);
-      }
+      await recoverFromCompressionFailure(get, set, { err, isContextOverflow, activeDebate, toCompress, isStillValid });
     } finally {
       set({ debateGenerating: null });
     }

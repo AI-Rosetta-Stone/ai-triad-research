@@ -1,0 +1,21 @@
+/* A locked Regenerate (t/1898) stays focusable, so it must look disabled and show no hover or active state. */
+.regenerate-btn[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.regenerate-btn[aria-disabled="true"]:hover {
+  background: none;
+  color: var(--text-secondary);
+}
+
+.regenerate-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.regenerate-reason {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  line-height: 1.35;
+}

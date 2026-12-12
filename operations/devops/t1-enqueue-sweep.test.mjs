@@ -683,7 +683,7 @@ function captureLogs() {
 }
 
 test('t/907 pure: HUMAN_REFUSAL_REASONS, latestReviewId, and the marker round-trip (Bot comments only)', () => {
-  assert.deepEqual([...HUMAN_REFUSAL_REASONS], ['gate_files_no_override', 'no_auto_enqueue']);
+  assert.deepEqual([...HUMAN_REFUSAL_REASONS], ['gate_files_no_override', 'no_auto_enqueue', 'pr_conflicting']);
   assert.equal(latestReviewId([{ id: 5 }, { id: 9 }, { id: 7 }]), 9);
   assert.equal(latestReviewId([]), 0);
   assert.equal(latestReviewId(undefined), 0);
@@ -872,4 +872,21 @@ test('t/1139 sweep: out of window the train is logged as a skip and enqueue-pr i
     if (expectEnqueue) assert.match(text, /\[dry-run\] would enqueue #1/);
     else assert.match(text, /skip #1: area train train\/devops-20261204 lands only in the 60 minutes before a close/);
   }
+});
+
+// ---- t/2058: a CARRIED approval (a proven test-only delta since the review's head) is head-bound in the sweep ----
+test('t/2058 sweep: when fetchApprovalInputs carried the approval to this head, the REST reviews with the carried commit id make it head-bound; without the carry the old-head approval still skips', () => {
+  const OLD = 'a'.repeat(40);
+  const p = pr({ reviews: [approvalAt(OLD)] });
+  assert.match(skipReason(p), /./, 'an approval at the old head does not enqueue by itself');
+  const carried = pr({ reviews: [approvalAt(OLD)] });
+  carried.approvalInputs = { ...apiFrom(carried), reviews: apiFrom(carried).reviews.map((r) => ({ ...r, commit_id: HEAD, carried_from: OLD })), carried: [{ id: 1, role: 'Quality', from: OLD, to: HEAD, paths: ['lib/a.test.ts'] }] };
+  assert.equal(headBoundApprover(carried), 'Quality');
+  const { enqueue } = only(carried);
+  assert.deepEqual(enqueue.map((e) => e.number), [1]);
+  // a `carried` list with NO rewritten review still skips (the list alone approves nothing)
+  const forged = pr({ reviews: [approvalAt(OLD)] });
+  forged.approvalInputs = { ...apiFrom(forged), carried: [{ id: 1, role: 'Quality', from: OLD, to: HEAD, paths: ['x.test.ts'] }] };
+  assert.equal(headBoundApprover(forged), null);
+  assert.deepEqual(only(forged).enqueue, []);
 });

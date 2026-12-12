@@ -13,7 +13,7 @@ import type { OpeningStagePromptInput } from '../prompts.js';
 import { sanitizeNodeIds } from '../nodeIdUtils.js';
 import { parseStageResponse, tagProvenance, toPromptJson } from './runTurn-stages.js';
 import { buildRepairBlock } from './microFix.js';
-import { stripLeadingHeadings, deduplicateStatement } from './assemble.js';
+import { stripLeadingHeadings, deduplicateStatement, warnUnparagraphed } from './assemble.js';
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
 import type { StageGenerateFn, StageProgressFn } from './types.js';
 import { runReadabilityEditPass } from './readabilityEditPass.js';
@@ -535,6 +535,7 @@ export function assembleOpeningPipelineResult(
   }
 
   const statement = stripLeadingHeadings(deduplicateStatement(result.draft.statement ?? ''));
+  warnUnparagraphed(statement);
   const rawClaims = result.draft.claim_sketches?.length ? result.draft.claim_sketches : undefined;
   const groundedClaims = rawClaims && statement
     ? rawClaims.filter(c => wordOverlap(c.claim, statement) >= 0.4)

@@ -206,6 +206,13 @@ function ConvertTo-NormalizedEntityListFields {
         elseif ($refs -isnot [array]) { $Entity.source_refs = @($refs) }
     }
 
+    # exact_case_aliases (t/1920) — optional string[]; the same list-shape treatment when present: $null -> @(), a bare string -> a one-element array.
+    if ($Entity.PSObject.Properties['exact_case_aliases']) {
+        $flags = $Entity.exact_case_aliases
+        if ($null -eq $flags)          { $Entity.exact_case_aliases = @() }
+        elseif ($flags -isnot [array]) { $Entity.exact_case_aliases = [string[]]@($flags) }
+    }
+
     # external_refs — optional {label,url}[]; normalize only when present (t/1728). Its elements are left
     # as they are (only the list shape is coerced): Import-Entity reads proposal fields through a
     # scriptblock that unrolls a one-element array, so a single link arrived as a bare {label,url} object.
@@ -214,6 +221,36 @@ function ConvertTo-NormalizedEntityListFields {
         if ($null -eq $xrefs)          { $Entity.external_refs = @() }
         elseif ($xrefs -isnot [array]) { $Entity.external_refs = [object[]]@($xrefs) }
     }
+}
+
+function ConvertTo-CompactVectorJson {
+    <#
+    .SYNOPSIS
+        t/1844 (TL t/1844#3, format C): rewrites every array of plain numbers in a ConvertTo-Json document onto ONE line, each number as the shortest
+        decimal that round-trips to the same float32 (at most 9 significant digits), so entity_embeddings.json stores the model's float32 output
+        exactly, in a quarter of the bytes. Same schema, same indent for everything else: a reader still parses a JSON array of numbers.
+    .PARAMETER Json
+        The text ConvertTo-Json made (an array of numbers there is "[", one number per line, "]").
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Json)
+    Set-StrictMode -Version Latest
+    $num = '-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?'
+    $rx = [regex]::new("\[\s*$num(?:\s*,\s*$num)*\s*\]", [System.Text.RegularExpressions.RegexOptions]::Compiled)
+    $inv = [System.Globalization.CultureInfo]::InvariantCulture
+    $rx.Replace($Json, [System.Text.RegularExpressions.MatchEvaluator]{
+        param($m)
+        $parts = [System.Collections.Generic.List[string]]::new()
+        foreach ($t in ($m.Value.Trim('[', ']', ' ', "`r", "`n", "`t") -split '\s*,\s*')) {
+            $d = [double]::Parse($t, $inv)
+            $f = [single]$d
+            if ($f -eq 0 -and $d -ne 0) { throw (New-ActionableError -Goal 'Write the embeddings store' -Problem "The number '$t' underflows to 0 as a float32 (a silent precision loss)." -Location 'ConvertTo-CompactVectorJson' -NextSteps @('Check the vector the number came from', 'The embeddings file holds float32 model output only') -PassThru) }
+            if ([single]::IsInfinity($f)) { throw (New-ActionableError -Goal 'Write the embeddings store' -Problem "The number '$t' does not fit a float32." -Location 'ConvertTo-CompactVectorJson' -NextSteps @('Check the vector the number came from', 'The embeddings file holds float32 model output only') -PassThru) }
+            $parts.Add($f.ToString('R', $inv))
+        }
+        '[' + ($parts -join ',') + ']'
+    })
 }
 
 function Write-EntityStoreAtomic {
@@ -246,6 +283,8 @@ function Write-EntityStoreAtomic {
     Assert-DataWriteAllowed -Path $Path  # t/2902
     $temp = "$Path.tmp"
     $json = $Store | ConvertTo-Json -Depth 12
+    # t/1844: the embeddings envelope (its `vectors`) is written with every vector as ONE line of shortest-round-trip float32 digits (format C), not one 17-digit float per line.
+    if ($Store.PSObject.Properties['vectors']) { $json = ConvertTo-CompactVectorJson -Json $json }
     try {
         Set-Content -Path $temp -Value $json -Encoding utf8NoBOM
         [System.IO.File]::Move($temp, $Path, $true)

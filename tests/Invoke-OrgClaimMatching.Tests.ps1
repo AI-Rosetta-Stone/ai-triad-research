@@ -250,6 +250,41 @@ Describe 'Invoke-OrgClaimMatching (t/1553 Stages 2+3)' -Tag 'taxonomy' {
         }
     }
 
+    Context 'WhatIf spends nothing (t/1993)' {
+
+        It '-WhatIf runs the matching but never calls the endorsement gate (the model)' {
+            InModuleScope AITriad -Parameters @{
+                ClaimsPath = $script:claimsPath
+                EmbPath    = $script:embeddingsPath
+                VecC       = [double[]]$script:vecCn
+            } {
+                param($ClaimsPath, $EmbPath, $VecC)
+                $claims = @(
+                    [PSCustomObject]@{ org_id = 'org-014'; source_id = 'rmf-1.0-2024'; polarity = 'asserts'; canonical_proposition = 'p0'; extraction_confidence = 0.9 }
+                    [PSCustomObject]@{ org_id = 'org-014'; source_id = 'ai-usages-2023'; polarity = 'asserts'; canonical_proposition = 'p1'; extraction_confidence = 0.9 }
+                )
+                @{ claims = $claims } | ConvertTo-Json -Depth 5 | Set-Content -Path $ClaimsPath -Encoding utf8NoBOM
+                $vecCref = $VecC
+                function python {
+                    process {
+                        $payload = $input | Out-String | ConvertFrom-Json
+                        $out = [ordered]@{}
+                        foreach ($item in $payload) { $out[$item.id] = $vecCref }
+                        $out | ConvertTo-Json -Depth 5 -Compress
+                    }
+                }
+                Mock Get-OrganizationEdgesStore { [PSCustomObject]@{ edges = @() } }
+                Mock Test-OrgEndorsement { @() }
+
+                $r = Invoke-OrgClaimMatching -ClaimsPath $ClaimsPath -EmbeddingsPath $EmbPath `
+                    -MatchThreshold 0.75 -MinAgreement 2 -SkipDirectionalGate -WhatIf -Verbose:$false 6>$null
+
+                $r.ProposalsWouldEmit | Should -Be 1
+                Should -Invoke Test-OrgEndorsement -Times 0 -Exactly
+            }
+        }
+    }
+
     Context 'Gate rule: single-claim high-cosine floor' {
 
         It 'One claim above -MatchThreshold produces one proposal — high-cosine rule' {

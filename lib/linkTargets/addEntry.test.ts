@@ -5,6 +5,8 @@ import fs from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
 import { addEntity, addOrganization, addVocabularyTerm, COINED_BY, debateRefOf, glossaryAddKey, isRefusal, type AddInput, type AuditEvent } from './addEntry.js';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { sha256Hex, withLock } from './fileOps.js';
 import { makeDataRoot, type TestRoot } from './__fixtures__/dataRoot.js';
 
@@ -281,6 +283,15 @@ describe('optional organization fields (Security t/1626)', () => {
     expect(await refused({ founded })).toMatchObject({ refused: 'fields', field: 'founded' });
   });
 
+  it.each(['true', 1, null, 'yes'])('refuses allow_short_name %j (t/1920: true or false only)', async (v) => {
+    expect(await refused({ allow_short_name: v })).toMatchObject({ refused: 'fields', field: 'allow_short_name' });
+  });
+
+  it.each([true, false])('accepts allow_short_name %j (the mark scan reads it from the registry; this writer does not store it)', async (v) => {
+    const r = await addOrganization(t.paths, org({ short_name: 'GSB', allow_short_name: v }));
+    expect(isRefusal(r)).toBe(false);
+  });
+
   it('accepts clean values and stores them', async () => {
     const r = ok(await addOrganization(t.paths, org({ short_name: 'GSB', url: 'https://www.example.org/about?x=1', headquarters: 'Geneva, Switzerland', founded: 1999 })));
     expect(r.created).toBe(true);
@@ -419,6 +430,57 @@ describe('addVocabularyTerm', () => {
     vi.restoreAllMocks();
     expect(fs.existsSync(`${t.dictionaryDir}/standardized/frontier_stewardship.json`)).toBe(false);
     expect(audits).toHaveLength(0);
+  });
+});
+
+describe('addEntity external_refs (t/1868)', () => {
+  const withRefs = (external_refs: unknown) => input({ fields: { entity_type: 'institution', external_refs } as AddInput['fields'] });
+  const vectors = JSON.parse(
+    fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'entities', '__fixtures__', 'external-refs-cases.json'), 'utf-8'),
+  ) as { validate: { name: string; refs?: unknown; expectedCodes: string[] }[] };
+
+  it('writes valid links into the new record, label and url trimmed', async () => {
+    const r = ok(await addEntity(t.paths, withRefs([{ label: ' Wikipedia ', url: ' https://en.wikipedia.org/wiki/NIST ' }, { label: 'Home', url: 'https://www.nist.gov/' }]), { audit }));
+    expect(r).toMatchObject({ kind: 'entity', created: true });
+    const rec = entities().entities.at(-1)!;
+    expect(rec.external_refs).toEqual([{ label: 'Wikipedia', url: 'https://en.wikipedia.org/wiki/NIST' }, { label: 'Home', url: 'https://www.nist.gov/' }]);
+    expect(audits[0].contentHash).toBe(sha256Hex(JSON.stringify(rec)));
+  });
+
+  it('absent and empty both write []', async () => {
+    ok(await addEntity(t.paths, input(), { audit }));
+    ok(await addEntity(t.paths, withRefs([]), { audit }));
+    const all = entities().entities;
+    expect(all.at(-2)!.external_refs).toEqual([]);
+    expect(all.at(-1)!.external_refs).toEqual([]);
+  });
+
+  it('refuses with a fields refusal and writes nothing for every shared invalid vector', async () => {
+    const bad = vectors.validate.filter((c) => c.expectedCodes.length > 0);
+    expect(bad.length).toBeGreaterThan(5);
+    for (const c of bad) {
+      const before = t.read(t.paths.entitiesFile);
+      const r = await addEntity(t.paths, withRefs(c.refs), { audit });
+      expect(r, c.name).toMatchObject({ refused: 'fields', field: 'external_refs' });
+      expect((r as { message: string }).message.length).toBeGreaterThan(0);
+      expect(t.read(t.paths.entitiesFile), c.name).toBe(before);
+    }
+    expect(audits).toHaveLength(0);
+  });
+
+  it('accepts every shared valid vector', async () => {
+    const good = vectors.validate.filter((c) => c.expectedCodes.length === 0 && 'refs' in c && c.refs !== undefined);
+    expect(good.length).toBeGreaterThan(1);
+    for (const [i, c] of good.entries()) {
+      const r = await addEntity(t.paths, input({ term: `Forum ${String.fromCharCode(65 + i)}Z`, aliases: [], origin: { debate_id: DEBATE, entry_id: `g-${i}` }, fields: { entity_type: 'institution', external_refs: c.refs } as AddInput['fields'] }), { audit });
+      expect(isRefusal(r), c.name).toBe(false);
+    }
+  });
+
+  it('does not apply to an organization (its record has its own url)', async () => {
+    const r = await addOrganization(t.paths, input({ term: 'Global Standards Board', aliases: [], fields: { type: 'standards_body', external_refs: 'nonsense' } as AddInput['fields'] }), { audit });
+    expect(isRefusal(r)).toBe(false);
+    expect(orgs().organizations.at(-1)).not.toHaveProperty('external_refs');
   });
 });
 

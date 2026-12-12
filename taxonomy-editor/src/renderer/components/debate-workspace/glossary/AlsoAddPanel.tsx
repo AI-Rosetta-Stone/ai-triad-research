@@ -8,6 +8,7 @@ import { useId } from 'react';
 import type { EntityType, GlossaryLinkCapabilities, GlossaryLinkKind, LinkTargetRow, OrganizationType, RegistryRefusal } from '../../../bridge/debateGlossaryTypes';
 import type { AddFields, EditorForm } from './editorLogic';
 import { GROUP_LABEL } from './linkPickerLogic';
+import { MoreInfoLinkBlock } from './MoreInfoLinkBlock';
 
 const KINDS: { value: GlossaryLinkKind; label: string }[] = [
   { value: 'organization', label: 'Organization' }, { value: 'entity', label: 'Entity' },
@@ -44,16 +45,18 @@ function OrgMore({ f, onChange }: { f: AddFields; onChange: (p: Partial<AddField
   );
 }
 
-function AddFieldsBlock({ kind, f, typeError, onChange }: { kind: GlossaryLinkKind; f: AddFields; typeError: string | null; onChange: (p: Partial<AddFields>) => void }) {
-  if (kind === 'entity') return <TypeSelect label="Type" value={f.entityType} options={ENTITY_TYPES} error={typeError} onChange={(entityType) => onChange({ entityType })} />;
+function AddFieldsBlock({ kind, f, typeError, showLinkErrors, onChange }: { kind: GlossaryLinkKind; f: AddFields; typeError: string | null; showLinkErrors: boolean; onChange: (p: Partial<AddFields>) => void }) {
+  // t/1861: the 'More info link' sits directly under an ENTITY's Type (TL: organizations keep their own URL field and get no link input).
+  const link = <MoreInfoLinkBlock fields={f} showErrors={showLinkErrors} onChange={onChange} />;
+  if (kind === 'entity') return (<><TypeSelect label="Type" value={f.entityType} options={ENTITY_TYPES} error={typeError} onChange={(entityType) => onChange({ entityType })} />{link}</>);
   if (kind === 'organization') {
     return (<><TypeSelect label="Type" value={f.orgType} options={ORG_TYPES} error={typeError} onChange={(orgType) => onChange({ orgType })} /><OrgMore f={f} onChange={onChange} /></>);
   }
   return null;
 }
 
-function RegistryAdd({ form, registry, blocked, reason, typeError, onForm }: {
-  form: EditorForm; registry: string; blocked: boolean; reason: string; typeError: string | null; onForm: (p: Partial<EditorForm>) => void;
+function RegistryAdd({ form, registry, blocked, reason, typeError, showLinkErrors, onForm }: {
+  form: EditorForm; registry: string; blocked: boolean; reason: string; typeError: string | null; showLinkErrors: boolean; onForm: (p: Partial<EditorForm>) => void;
 }) {
   return (
     <>
@@ -61,13 +64,13 @@ function RegistryAdd({ form, registry, blocked, reason, typeError, onForm }: {
         onChange={(e) => onForm({ alsoAdd: e.target.checked })} /> Also add it to {registry}</label>
       {blocked && <p id="glossary-add-reason" className="glossary-muted">{reason}</p>}
       <p role="status" className="glossary-muted">{form.alsoAdd ? `This adds “${form.term.trim()}” to ${registry} and is available at once.` : ''}</p>
-      {form.alsoAdd && <AddFieldsBlock kind={form.termKind as GlossaryLinkKind} f={form.addFields} typeError={typeError} onChange={(p) => onForm({ addFields: { ...form.addFields, ...p } })} />}
+      {form.alsoAdd && <AddFieldsBlock kind={form.termKind as GlossaryLinkKind} f={form.addFields} typeError={typeError} showLinkErrors={showLinkErrors} onChange={(p) => onForm({ addFields: { ...form.addFields, ...p } })} />}
     </>
   );
 }
 
-export function AlsoAddPanel({ form, caps, duplicate, typeError, onForm, onLinkInstead }: {
-  form: EditorForm; caps: GlossaryLinkCapabilities | null; duplicate: LinkTargetRow | null; typeError: string | null;
+export function AlsoAddPanel({ form, caps, duplicate, typeError, showLinkErrors = false, onForm, onLinkInstead }: {
+  form: EditorForm; caps: GlossaryLinkCapabilities | null; duplicate: LinkTargetRow | null; typeError: string | null; showLinkErrors?: boolean;
   onForm: (p: Partial<EditorForm>) => void; onLinkInstead: (row: LinkTargetRow) => void;
 }) {
   const kind = form.termKind;
@@ -88,7 +91,7 @@ export function AlsoAddPanel({ form, caps, duplicate, typeError, onForm, onLinkI
         <p className="glossary-banner" role="status">“{form.term.trim()}” is already in {registry}.{' '}
           <button type="button" className="glossary-link" onClick={() => onLinkInstead(duplicate)}>Link to it instead</button></p>
       )}
-      {registry && !duplicate && <RegistryAdd form={form} registry={registry} blocked={blocked} reason={reason} typeError={typeError} onForm={onForm} />}
+      {registry && !duplicate && <RegistryAdd form={form} registry={registry} blocked={blocked} reason={reason} typeError={typeError} showLinkErrors={showLinkErrors} onForm={onForm} />}
     </div>
   );
 }

@@ -122,3 +122,26 @@ describe('StatementCard prose measure (t/2240)', () => {
     expect(card.classList.contains('debate-type-statement')).toBe(true);
   });
 });
+
+// t/1889 (docs/ux/debate-statement-readability.md): paragraphs for a long one-block statement, and the two-line initial.
+const SENTENCE = 'This sentence has exactly eight plain words in it.';
+const longText = (n: number) => Array.from({ length: n }, (_, i) => `Point ${i + 1} has exactly eight plain words here.`).join(' ');
+const shown = (container: HTMLElement) => (container.querySelector('[data-testid="markdown"]') as HTMLElement).textContent ?? '';
+
+describe('StatementCard paragraphs and initial (t/1889)', () => {
+  it('splits a long one-block statement into paragraphs at render time', () => {
+    const { container } = render(<StatementCard entry={makeEntry({ content: longText(24) })} />);
+    expect(shown(container).split('\n\n').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('leaves a statement that already has a blank line, and a short one, as stored', () => {
+    const stored = `${longText(12)}\n\n${longText(12)}`;
+    expect(shown(render(<StatementCard entry={makeEntry({ content: stored })} />).container)).toBe(stored);
+    const { container } = render(<StatementCard entry={makeEntry({ content: SENTENCE })} />);
+    expect(container.textContent).toContain(SENTENCE);
+  });
+
+  it('t/2051: no statement carries an initial letter (a floated ::first-letter copies as "Iconcede")', () => {
+    expect(render(<StatementCard entry={makeEntry({ content: longText(24) })} />).container.querySelector('.debate-statement-content')?.hasAttribute('data-initial')).toBe(false);
+  });
+});

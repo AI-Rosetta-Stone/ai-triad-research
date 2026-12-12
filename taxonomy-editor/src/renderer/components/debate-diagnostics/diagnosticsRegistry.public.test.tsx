@@ -20,9 +20,9 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }))
 
 import { DIAGNOSTICS_SECTIONS, visibleDiagnosticsSections } from './diagnosticsRegistry';
 import { isCountsOnlyGaps } from './window/publicProjection';
-// TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set). Copied
-// byte-for-byte from src/server/__tests__/fixtures/communityDebatePublicExample.json (#6614, b90b8bbfb); replace this
-// copy with an import of the server's file once #6614 is on main.
+// TaxonomyServer's pinned public shape (t/1832#10; their communityDebatePublicShape.test.ts pins its key set). A byte copy of
+// src/server/__tests__/fixtures/communityDebatePublicExample.json: the renderer must not import server files (depcruise
+// renderer-not-to-server), so the copy stays; diagnosticsFixtureParity.test.ts fails if the two drift (t/1863).
 import PUBLIC_EXAMPLE from './__fixtures__/communityDebatePublicExample.json';
 
 const T = '2026-01-01T00:00:00.000Z';

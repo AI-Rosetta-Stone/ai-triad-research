@@ -187,6 +187,76 @@ describe('getModelCapabilities', () => {
   });
 });
 
+describe('maxOutputTokens (t/1899)', () => {
+  const reg = (over: Partial<ModelRegistry>): ModelRegistry => ({
+    backends: [{ id: 'gemini', label: 'Gemini' }, { id: 'openai', label: 'OpenAI' }],
+    models: [
+      { id: 'gemini-2.5-flash', apiModelId: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash', backend: 'gemini' },
+      { id: 'openai-gpt-4o', apiModelId: 'gpt-4o', label: 'GPT-4o', backend: 'openai' },
+    ],
+    capabilityDefaults: {
+      gemini: { supportsTools: true, supportsVision: true, supportsStreaming: true, maxContextTokens: 1000000, maxOutputTokens: 65536 },
+      openai: { supportsTools: true, supportsVision: true, supportsStreaming: true, maxContextTokens: 128000 },
+    },
+    ...over,
+  });
+
+  it('reads a backend default', () => {
+    expect(getModelCapabilities(reg({}), 'gemini-2.5-flash').maxOutputTokens).toBe(65536);
+  });
+
+  it('a model override wins over the backend default', () => {
+    const r = reg({ modelCapabilities: { 'gemini-2.5-flash': { maxOutputTokens: 8192 } } });
+    expect(getModelCapabilities(r, 'gemini-2.5-flash').maxOutputTokens).toBe(8192);
+  });
+
+  it('is undefined (key absent) when neither level sets it, for a known and an unknown model', () => {
+    for (const id of ['openai-gpt-4o', 'unknown-model']) {
+      const caps = getModelCapabilities(reg({}), id);
+      expect(caps.maxOutputTokens).toBeUndefined();
+      expect('maxOutputTokens' in caps).toBe(false);
+    }
+  });
+
+  it('a clean registry with and without the field has no config issue about it', () => {
+    const r = reg({ modelCapabilities: { 'openai-gpt-4o': { maxOutputTokens: 16384 } } });
+    expect(validateModelConfig(r).filter((i) => i.referenceSite.includes('maxOutputTokens'))).toEqual([]);
+  });
+
+  it.each([0, -1, 1.5, '4096', null, Number.NaN, Number.MAX_SAFE_INTEGER + 2])('refuses %p on a model override', (bad) => {
+    const r = reg({ modelCapabilities: { 'openai-gpt-4o': { maxOutputTokens: bad as unknown as number } } });
+    const issues = validateModelConfig(r).filter((i) => i.referenceSite.includes('maxOutputTokens'));
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({ severity: 'warning', modelId: 'openai-gpt-4o', referenceSite: 'modelCapabilities.openai-gpt-4o.maxOutputTokens' });
+  });
+
+  it('refuses a bad backend default', () => {
+    const r = reg({});
+    r.capabilityDefaults!.openai = { ...r.capabilityDefaults!.openai, maxOutputTokens: 0 };
+    const issues = validateModelConfig(r).filter((i) => i.referenceSite.includes('maxOutputTokens'));
+    expect(issues.map((i) => i.referenceSite)).toEqual(['capabilityDefaults.openai.maxOutputTokens']);
+  });
+
+  it('refuses an output limit above the model context window, and allows equal', () => {
+    const above = reg({ modelCapabilities: { 'openai-gpt-4o': { maxOutputTokens: 128001 } } });
+    const aboveIssues = validateModelConfig(above).filter((i) => i.referenceSite.includes('maxOutputTokens'));
+    expect(aboveIssues).toHaveLength(1);
+    expect(aboveIssues[0]).toMatchObject({ severity: 'warning', modelId: 'openai-gpt-4o', referenceSite: 'models.openai-gpt-4o.maxOutputTokens' });
+    const equal = reg({ modelCapabilities: { 'openai-gpt-4o': { maxOutputTokens: 128000 } } });
+    expect(validateModelConfig(equal).filter((i) => i.referenceSite.includes('maxOutputTokens'))).toEqual([]);
+  });
+
+  it('a backend default above a smaller model-override context is caught for that model only', () => {
+    const r = reg({ modelCapabilities: { 'gemini-2.5-flash': { maxContextTokens: 32768 } } });
+    const issues = validateModelConfig(r).filter((i) => i.referenceSite.includes('maxOutputTokens'));
+    expect(issues.map((i) => i.modelId)).toEqual(['gemini-2.5-flash']);
+  });
+
+  it('assertModelConfigValid throws on an invalid value', () => {
+    expect(() => assertModelConfigValid(reg({ modelCapabilities: { 'openai-gpt-4o': { maxOutputTokens: -5 } } }))).toThrow();
+  });
+});
+
 describe('filterByCapabilities', () => {
   const ALL_MODELS = ['gemini-2.5-flash', 'openai-gpt-4o', 'openai-gpt-image-1', 'ollama-gemma'];
 

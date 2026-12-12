@@ -54,6 +54,7 @@ function fakeRes(): FakeRes {
     writeHead(code: number) { res._status = code; res.headersSent = true; },
     end(b?: string | Buffer) { res._text = b === undefined ? '' : String(b); res.writableEnded = true; },
     setHeader(name: string, value: string) { res._headers[name] = value; },
+    getHeader(name: string) { return res._headers[name]; }, // t/2023: the route merges Vary
   };
   return res as unknown as FakeRes;
 }

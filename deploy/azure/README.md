@@ -16,7 +16,7 @@ Internet ──HTTPS──> Azure Container Apps (1-5 replicas)
                               └── Cache: /tmp/taxonomy-cache (local SSD)
 ```
 
-Data is read from and written to `AI-Rosetta-Stone/ai-triad-data` via the GitHub REST API. No persistent volume, no Azure Files, no local git clone. A baked taxonomy snapshot in the container image provides fallback during GitHub outages (read-only mode).
+Data is read from and written to `AI-Rosetta-Stone/ai-triad-data` via the GitHub REST API. There is no local git clone. Azure Files shares are mounted: prod mounts `taxonomy-data` at `/mnt/shared` (data root) and the prod-only `taxonomy-state-prod` at `/mnt/prod-state` (state root and anonymous sessions); staging has its own writable state share and mounts `taxonomy-data` read-only (t/1932). A baked taxonomy snapshot in the container image provides fallback during GitHub outages (read-only mode).
 
 ## BYOK (Bring Your Own Key)
 

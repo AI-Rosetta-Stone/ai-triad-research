@@ -377,9 +377,7 @@ jobs:
               - '.github/workflows/**'
             electron:
               - 'taxonomy-editor/**'
-              - 'poviewer/**'
               - 'summary-viewer/**'
-              - 'workflow-app/**'
               - 'lib/**'
               - 'ai-models.json'
               - '.github/workflows/ci.yml'
@@ -1132,7 +1130,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [taxonomy-editor, poviewer, summary-viewer, workflow-app]
+        app: [taxonomy-editor, summary-viewer]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
@@ -1176,8 +1174,8 @@ jobs:
 
       - name: Required scripts present (t/3897, FLIPPED — blocking)
         # `--if-present` on Lint/Test below used to read a MISSING script as a green job:
-        # workflow-app had neither until t/3847/t/3894, so every PR touching it passed checks
-        # that never ran. This step names that gap per app and now BLOCKS (8-day warn cycle,
+        # an app with neither (one did until t/3847/t/3894) passed every PR's checks
+        # without running any. This step names that gap per app and now BLOCKS (8-day warn cycle,
         # 2026-10-04 to 2026-10-12, zero failure annotations -- t/3897#5). `--if-present` is
         # dropped from Lint/Test below in the SAME PR, and the matrix-membership job below
         # closes "a new app not in the matrix gets no check" (t/3897#1/#2).
@@ -1249,7 +1247,7 @@ jobs:
 
       - name: TypeScript check (renderer, t/3897, FLIPPED — blocking)
         # The step above checks the MAIN process only (tsconfig.main.json); renderers of the
-        # sibling apps were type-checked by nothing (workflow-app's renderer was TS5101-red
+        # sibling apps were type-checked by nothing (a sibling renderer, since retired under t/1998, was TS5101-red
         # unnoticed, fixed in afa114ca before this flip). taxonomy-editor is excluded: its
         # renderer is covered by the `renderer-tsc` job (check-renderer-tsc.sh). 8-day warn
         # cycle, 2026-10-04 to 2026-10-12, zero failure annotations (t/3897#5) -- now blocking.
@@ -2073,11 +2071,7 @@ jobs:
         include:
           - app: taxonomy-editor
             baseline: ""
-          - app: poviewer
-            baseline: ""
           - app: summary-viewer
-            baseline: ""
-          - app: workflow-app
             baseline: ""
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
@@ -4751,6 +4745,46 @@ jobs:
           CHANGES_JSON: ${{ toJSON(needs.changes.outputs) }}
           EVENT_NAME: ${{ github.event_name }}
         run: node operations/devops/fold-checks-verdict.mjs advisory-checks
+
+  # ── camp-literal-report: the three camp-literal counts, COUNTING MODE (t/1956, platform separation phase 0, t/1931) ──
+  # Prints the TypeScript, PowerShell and Python totals and the change against each committed baseline, as ::notice::
+  # lines and a job-summary table (operations/devops/camp-literal-report.mjs). It NEVER fails a build: every step is
+  # continue-on-error and the script exits 0 even when a count cannot run (that is a ::warning:: and a "could not run"
+  # row). NOT in ci-gate's needs and NOT a required context; branch protection is unchanged. Making any of these counts
+  # blocking would be a separate T2 change. pull_request only: a count against a baseline means nothing on push or schedule.
+  camp-literal-report:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Install dependencies (the TypeScript count loads the lint rule)
+        id: install
+        continue-on-error: true
+        timeout-minutes: 8
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Camp-literal counts (counting mode, never fails; t/1956)
+        id: report
+        continue-on-error: true
+        run: node operations/devops/camp-literal-report.mjs
+
+      - name: Say so when the report did not run
+        if: always() && (steps.install.outcome == 'failure' || steps.report.outcome != 'success')
+        run: echo "::warning::t/1956 camp-literal report did not run (install=${{ steps.install.outcome }}, report=${{ steps.report.outcome }}). Counting mode, the build is not failed."
 
   # ── landing-vehicle-check: fail fast on a bad head-branch name (t/1126) ──
   # NOT in ci-gate's needs and not a required context: it is a signal at PR open, so a `-pm`-style suffix is caught

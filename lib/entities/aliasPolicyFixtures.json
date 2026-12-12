@@ -263,6 +263,88 @@
           "quote": "İSTANBUL PROTOCOL"
         }
       ]
+    },
+    {
+      "name": "exact_case_aliases (t/1920): a flagged surface matches only as written, the everyday phrase does not; another alias of the same record stays case-insensitive",
+      "entities": [
+        {
+          "id": "ent-560",
+          "name": "In the Moment",
+          "aliases": [
+            "ITM program"
+          ],
+          "exact_case_aliases": [
+            "In the Moment"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "In the Moment is a DARPA program; she lives in the moment. The itm PROGRAM ran.",
+      "quotes": [
+        {
+          "ref": "ent-560",
+          "quote": "In the Moment"
+        },
+        {
+          "ref": "ent-560",
+          "quote": "itm PROGRAM"
+        }
+      ]
+    },
+    {
+      "name": "exact_case_aliases (t/1920): a record without the field is unchanged (the everyday phrase matches)",
+      "entities": [
+        {
+          "id": "ent-561",
+          "name": "In the Moment",
+          "aliases": [],
+          "status": "approved"
+        }
+      ],
+      "text": "She lives in the moment.",
+      "quotes": [
+        {
+          "ref": "ent-561",
+          "quote": "in the moment"
+        }
+      ]
+    },
+    {
+      "name": "exact_case_aliases (t/1920): the flag is compared in NFC",
+      "entities": [
+        {
+          "id": "ent-562",
+          "name": "Café Lab",
+          "aliases": [],
+          "exact_case_aliases": [
+            "Café Lab"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "A café lab and a Café Lab.",
+      "quotes": [
+        {
+          "ref": "ent-562",
+          "quote": "Café Lab"
+        }
+      ]
+    },
+    {
+      "name": "exact_case_aliases (t/1920): the stop list still wins over the flag",
+      "entities": [
+        {
+          "id": "ent-563",
+          "name": "Polis",
+          "aliases": [],
+          "exact_case_aliases": [
+            "Polis"
+          ],
+          "status": "approved"
+        }
+      ],
+      "text": "Polis and polis.",
+      "quotes": []
     }
   ]
 }

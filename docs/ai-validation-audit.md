@@ -401,29 +401,9 @@ Every site in the codebase where an AI/LLM API is called, plus every site where 
 
 ---
 
-## 13. POViewer — `poviewer/src/main/aiEngine.ts`
+## 13. (removed)
 
-### Existing Validation
-- JSON parse with markdown fence stripping
-- Offset clamping (startOffset/endOffset bounded to source text length)
-- Missing text infill from offsets
-- 3 retry attempts with exponential backoff
-
-### GAP 13.1: No validation that mapped `nodeId` values exist in taxonomy — **IMPLEMENTED**
-
-| | |
-|---|---|
-| **Risk** | Medium — the AI maps text segments to taxonomy node IDs, but those IDs aren't validated against the loaded taxonomy. Hallucinated IDs silently persist in analysis results. |
-| **Mitigation** | Load the taxonomy node ID set at analysis start. Filter out mappings with non-existent IDs (or annotate as "unverified"). |
-| **Cost** | Low — one file read + hash-set lookups. |
-
-### GAP 13.2: No alignment value validation — **IMPLEMENTED**
-
-| | |
-|---|---|
-| **Risk** | Low — alignment should be "agrees" | "contradicts" | "extends" | "qualifies" but nothing enforces this. |
-| **Mitigation** | Validate and normalize the `alignment` field against allowed values. |
-| **Cost** | Negligible. |
+The viewer audited here was retired on 2026-12-11 (D-138) and its code deleted; the gaps 13.1 and 13.2 went with it. History is in git. Section numbers are kept so the other IDs stay stable.
 
 ---
 
@@ -587,7 +567,6 @@ Items 11.4, 11.5, 11.6 are all non-AI deterministic checks in the debate engine.
 | 10.1 | Invoke-HierarchyProposal | Cycle detection | Topological sort | **IMPLEMENTED** |
 | 12.1 | Summary Viewer | No retry for Claude/Groq/OpenAI | Code refactor | **IMPLEMENTED** |
 | 12.2 | Summary Viewer | No XSS sanitization of AI output | HTML escape | **IMPLEMENTED** |
-| 13.1 | POViewer | Unvalidated nodeId in mappings | Hash-set lookup | **IMPLEMENTED** |
 | 16.1 | Invoke-DescriptionRewrite | Semantic drift detection | Embedding similarity | OPEN |
 | 16.4 | generate-lineage-info.ps1 | Unvalidated URLs | HTTP HEAD | OPEN |
 
@@ -603,7 +582,6 @@ Items 11.4, 11.5, 11.6 are all non-AI deterministic checks in the debate engine.
 | 9.2 | Invoke-TaxonomyProposal | Duplicate proposal detection | Set comparison | **IMPLEMENTED** |
 | 11.2 | Debate Engine | disagreement_type enum | Enum check | **IMPLEMENTED** |
 | 11.3 | Debate Engine | Statement length bounds | String length | OPEN |
-| 13.2 | POViewer | Alignment value validation | Enum check | **IMPLEMENTED** |
 | 14.1 | Taxonomy Editor | Embedding dimension validation | Array length | **IMPLEMENTED** |
 | 15.2 | consolidate_conflicts.py | Stale node ID references | Hash-set | OPEN |
 | 16.2 | Invoke-ArgumentMapBackfill | Argument map schema | Field checks | PARTIAL |

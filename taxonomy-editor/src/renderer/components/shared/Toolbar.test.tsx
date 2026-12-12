@@ -24,6 +24,7 @@ const mockTaxonomyStore = {
 vi.mock('../../hooks/useTaxonomyStore', () => {
   const hook = () => mockTaxonomyStore;
   hook.setState = vi.fn();
+  hook.getState = () => mockTaxonomyStore; // t/1936: activateTool reads and switches tabs through the store directly
   return { useTaxonomyStore: hook };
 });
 

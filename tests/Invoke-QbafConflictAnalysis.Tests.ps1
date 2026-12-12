@@ -177,6 +177,13 @@ Describe 'Invoke-QbafConflictAnalysis Stage A/B monotonicity (t/1403 AC#3)' -Tag
             }
         }
 
+        It '-WhatIf makes zero model calls (t/1993)' {
+            $r = Invoke-QbafConflictAnalysis -WhatIf -PassThru 6>$null
+            $r.StageBCandidates | Should -Be 1
+            $r.StageBConfirmed  | Should -Be 0
+            Should -Invoke Invoke-AIByUsage -ModuleName AITriad -Times 0 -Exactly
+        }
+
         It 'Candidate seen and rejected — no edge added' {
             $r = Invoke-QbafConflictAnalysis -DryRun -PassThru 6>$null
             $r.EmbeddingEnabled      | Should -Be $true

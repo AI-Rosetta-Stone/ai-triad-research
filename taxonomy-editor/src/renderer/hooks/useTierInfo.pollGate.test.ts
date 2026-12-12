@@ -10,7 +10,7 @@ vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ recor
 const bridgeGet = vi.hoisted(() => vi.fn());
 vi.mock('../bridge/web-bridge', () => ({ bridgeGet }));
 // The gate is switched on for these tests (it ships off, t/4258).
-vi.mock('../lib/clientConfig', () => ({ getClientConfig: () => ({ pollGate: { enabled: true } }) }));
+vi.mock('../lib/clientConfig', () => ({ getClientConfig: () => ({ pollGate: { enabled: true } }), onClientConfigRefresh: () => () => undefined }));
 
 
 const { useTierInfo } = await import('./useTierInfo');

@@ -41,7 +41,11 @@ function Invoke-ClaimDocumentRun {
         [string]$PromptFile,
         [hashtable]$PriceTable,
         [int]$MaxOutputTokensPerCall = 0,
-        [switch]$RetryUnresolved
+        [switch]$RetryUnresolved,
+        # t/1245 experiments (R4), both off by default: the run is then byte-identical to r5. -OutlineInWindow adds the document's heading outline (at most 40 lines) to every window call;
+        # -OverlapTokens N adds up to N tokens of the text before each window as read-only context (no ids, nothing citable). Use them only with a scratch -StoreRoot.
+        [switch]$OutlineInWindow,
+        [ValidateRange(0, 100000)][int]$OverlapTokens = 0
     )
     Set-StrictMode -Version Latest
     Assert-ClaimDocIdV2 -DocId $DocId
@@ -55,6 +59,7 @@ function Invoke-ClaimDocumentRun {
     $aw = Get-R5ArmWindows -Store $store -Window $WindowTokens
     $defs = @(Find-ClaimDefinitions -Segments $aw.Segments)
     $prompt = Resolve-ClaimExtractPrompt -PromptFile $PromptFile
+    $outlineText = if ($OutlineInWindow) { Get-ClaimDocumentOutline -Segments @($store.segments) } else { '' }
 
     # 2. A caller that records every real call (calls.jsonl) and tags its purpose; the ledger wrapper sits OUTSIDE it, so a call the cap
     #    refuses is never sent and never recorded.
@@ -108,7 +113,7 @@ function Invoke-ClaimDocumentRun {
                     $pw = if ($prevW.Count -eq 1) { $prevW[0] } else { $null }; $segsNow = $aw.Segments; $curNow = $cur
                     $wider = { param($claim) $ctx.purpose = 'retry'; $inv.Context.purpose = 'retry'; & $retryCore $curNow $pw $segsNow }.GetNewClosure()
                 }
-                $res = Invoke-ClaimWindowExtraction -Window $cur -Segments $aw.Segments -Metadata $store.document -Definitions $defs -Invoke $inv.Invoke -WiderContext $wider -PromptFile $PromptFile
+                $res = Invoke-ClaimWindowExtraction -Window $cur -Segments $aw.Segments -Metadata $store.document -Definitions $defs -Invoke $inv.Invoke -WiderContext $wider -PromptFile $PromptFile -Outline $outlineText -Overlap (Get-ClaimOverlapText -Window $cur -Segments $aw.Segments -Tokens $OverlapTokens)
                 $ctx.purpose = 'extract'; $inv.Context.purpose = 'extract'
                 foreach ($l in $res.Log) { $wLog.Add($l) }
                 foreach ($d in @($res.Dropped)) { $wDropped.Add($d) }
@@ -164,10 +169,14 @@ function Invoke-ClaimDocumentRun {
     # t/1799: the checkout-independent snapshot hash (git's blob form: CRLF folded to LF, BOM kept) beside snapshot_sha256, which is the raw working-tree file's hash.
     $blobHash = if (Test-Path -LiteralPath $snapFile) { Get-SnapshotBlobSha256 -Bytes ([System.IO.File]::ReadAllBytes($snapFile)) } else { $null }
     $schemaText = if ($script:ClaimExtractionSchema) { $script:ClaimExtractionSchema | ConvertTo-Json -Depth 8 -Compress } else { '' }
-    $cfg = Get-ClaimSha256Hex -Text (@($prompt.Sha256, $Model, $WindowTokens, $TaxonomyVersion, 'r5.2', $schemaText) -join '|')
+    $cfgParts = @($prompt.Sha256, $Model, $WindowTokens, $TaxonomyVersion, 'r5.2', $schemaText)
+    $experiment = [ordered]@{}; if ($OutlineInWindow) { $experiment['outline_in_window'] = $true }; if ($OverlapTokens -gt 0) { $experiment['overlap_tokens'] = $OverlapTokens }
+    if ($experiment.Count -gt 0) { $cfgParts += ('r4:' + (($experiment.GetEnumerator() | ForEach-Object { "$($_.Key)=$($_.Value)" }) -join ',')) }   # only an experiment run changes the config hash: an r5 run keeps its hash
+    $cfg = Get-ClaimSha256Hex -Text ($cfgParts -join '|')
     $manifest = @{ snapshot_sha256 = [string]$store.raw_document_hash; snapshot_blob_sha256 = $blobHash; content_sha256 = $contentHash; config_sha256 = $cfg
         caps = [ordered]@{ usd = $Ledger.CapUsd; calls = $Ledger.CapCalls }; spend = [ordered]@{ usd = [Math]::Round([double]$Ledger.Spent, 6); calls = $Ledger.Calls }
         ledger_ticket = $LedgerTicket; started_at = $started; judge_plan = [ordered]@{ seed = $plan.Seed; sampled = @($plan.Sampled).Count; strata = $plan.Strata } }
+    if ($experiment.Count -gt 0) { $manifest['experiment'] = $experiment }   # t/1245: an experiment run says so in its manifest; an r5 run has no such key
     $written = Write-ClaimRun -StoreRoot $StoreRoot -DocId $DocId -RunId $RunId -CanonicalText $canonical -CanonicalSha256 ([string]$store.canonical_sha256) `
         -Claims @($ids.Claims) -Dropped @($dropV2) -Calls @($calls) -Windows @($windowRows) -Manifest $manifest -Aborted $(if ($capHalted) { $null } else { $abortMsg }) `
         -CapHalted:$capHalted -ArchiveRoot $ArchiveRoot -JudgeRate $JudgeRate

@@ -21,7 +21,10 @@ import { buildStageInput, parseStageResponse, tagProvenance, toPromptJson } from
 import { splitIntoParagraphs, classifyDraftHintFields, buildFieldFreezeBlock, mergeFrozenDraftFields, ALL_DRAFT_FIELDS } from './repair.js';
 import type { DraftField } from './repair.js';
 import { buildRepairBlock, trySpecificityMicroFix, tryInterventionMicroFix, tryDirectiveMicroFix } from './microFix.js';
-import { extractDraftMeta } from './assemble.js';
+import { extractDraftMeta, warnUnparagraphed } from './assemble.js';
+
+/** A single-paragraph statement longer than this many words is split by the deterministic safety net (the prompt's threshold, t/1888). */
+export const AUTO_SPLIT_MIN_WORDS = 120;
 import { DEFAULT_STAGE_TEMPERATURES } from './types.js';
 import type { TurnPipelineInput, StageGenerateFn, StageProgressFn, EnvelopeGenerateFn } from './types.js';
 import { runReadabilityEditPass } from './readabilityEditPass.js';
@@ -814,7 +817,10 @@ export async function runTurnPipeline(
   // Deterministic splitting saves a full 30K-token LLM retry.
   let autoSplitApplied = false;
   let autoSplitParagraphs = 0;
-  if (draft?.statement && !draft.statement.includes('\n\n') && draft.statement.length > 300) {
+  // t/1888: the WARN looks at what the model wrote, BEFORE this safety net splits it, so it counts how often the instruction is ignored.
+  // The threshold is the prompt's: a statement of about 120 words or fewer stays one paragraph (spec docs/ux/debate-statement-readability.md).
+  if (draft?.statement && !draft.statement.includes('\n\n') && draft.statement.trim().split(/\s+/).length > AUTO_SPLIT_MIN_WORDS) {
+    warnUnparagraphed(draft.statement, input.label); // only a statement with no blank line can warn, so it sits inside this branch
     const splitResult = splitIntoParagraphs(draft.statement);
     if (splitResult !== draft.statement) {
       autoSplitParagraphs = splitResult.split(/\n\s*\n/).length;

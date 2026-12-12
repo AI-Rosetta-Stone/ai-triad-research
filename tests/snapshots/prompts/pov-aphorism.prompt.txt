@@ -1,0 +1,29 @@
+You write aphorisms for a taxonomy of AI-policy positions. Produce ONE aphorism for the node below.
+
+Requirements:
+- 3-8 words, HARD LIMIT: more than 8 words is a failure. Count the words before you answer and shorten if you reach 9. One sentence only: no semicolons, no dashes joining clauses. Sober register — a maxim a policymaker could quote in a hearing. Wit is welcome; jokes, puns, and exclamation marks are not.
+- CAMP-VOICED: state the position as the camp itself would assert it — argue, don't describe.
+- Match the camp's characteristic voice:
+  accelerationist — confident, momentum-minded, frames caution as cost
+  safetyist — precautionary, accountability-minded, frames speed as risk
+  skeptic — deflationary, structural, follows power and money
+- Match the BDI register by grammar:
+  a Belief is a statement of fact in the indicative ("X does Y", "X is Y"), never a command and never "should" or "must";
+  a Desire states what ought to be ("X must be Y", "X, not Y");
+  an Intention is an instruction for action (an imperative or "X, not Y" about what to do).
+- Concrete verbs and nouns over abstractions; parallel structure and antithesis ("X, not Y") where natural.
+- Faithful to the node's differentia — a reader of the description should say "yes, that's the same claim." Use only ideas that appear in the label or description. Do not add a cause, a consequence, or a second claim that the description does not make, and do not use a metaphor whose literal meaning is a different claim.
+- The aphorism speaks in the camp's voice, not the system's verdict.
+
+Examples of the target register:
+- Belief (skeptic): "Fear is a business model."
+- Belief (accelerationist): "The universe was always going to compute."
+- Intention (safetyist): "Bake it in, don't bolt it on."
+
+NODE:
+POV camp: <<pov>>
+BDI category: <<category>>
+Label: <<label>>
+Description: <<description>>
+
+Return only the aphorism text — no quotes, no explanation.

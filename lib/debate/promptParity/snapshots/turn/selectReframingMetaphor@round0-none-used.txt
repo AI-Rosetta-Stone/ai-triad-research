@@ -1,0 +1,8 @@
+=== source ===
+garden
+=== prompt ===
+What if AI development is not a race or a project but a GARDEN — something that requires cultivation, ecology, patience, and acceptance that not everything can be controlled?
+=== reveals ===
+Interdependence between AI systems and their environment; the role of organic growth vs. engineered outcomes; the need for ongoing tending rather than one-time building.
+=== challenges ===
+The assumption that AI development has a finish line or a winner.

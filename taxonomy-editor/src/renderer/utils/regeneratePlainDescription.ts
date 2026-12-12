@@ -7,13 +7,34 @@ import type { Pov } from '../types/taxonomy';
 
 const MIN_DESCRIPTION_LENGTH = 20;
 
+/** Who last wrote `plain_description` (t/1897): the optional node field, same values as lib/debate/taxonomyTypes.ts. */
+export type PlainDescriptionProvenance = 'human-edited' | 'agent-corrected' | 'ai-generated' | null | undefined;
+
+export interface PlainDescriptionUpdates {
+  plain_description: string | null;
+  plain_description_version: string | null;
+  plain_description_provenance: 'ai-generated' | null;
+}
+
+/** A hand-fixed plain description (a person's or an agent's correction): Regenerate must not overwrite it (t/1898, the UI half of t/1897). */
+export function isProtectedPlainDescription(provenance: PlainDescriptionProvenance): boolean {
+  return provenance === 'human-edited' || provenance === 'agent-corrected';
+}
+
+/** Whether Regenerate is off: a description still being generated (null) or a hand-fixed one. */
+export function isRegenerateDisabled(plainDescription: string | null | undefined, provenance: PlainDescriptionProvenance): boolean {
+  return plainDescription === null || isProtectedPlainDescription(provenance);
+}
+
 export async function regeneratePlainDescription(
   nodeId: string,
   description: string,
-  updateNode: (updates: { plain_description: string | null; plain_description_version: string | null }) => void,
+  updateNode: (updates: PlainDescriptionUpdates) => void,
+  provenance?: PlainDescriptionProvenance,
 ): Promise<void> {
+  if (isProtectedPlainDescription(provenance)) return; // t/1898: never overwrite a hand-fixed description, from a click or an automatic trigger
   if (!description || description.length < MIN_DESCRIPTION_LENGTH || description.startsWith('[DEPRECATED]')) {
-    updateNode({ plain_description: description || null, plain_description_version: null });
+    updateNode({ plain_description: description || null, plain_description_version: null, plain_description_provenance: null });
     return;
   }
 
@@ -27,7 +48,7 @@ export async function regeneratePlainDescription(
     );
     if (result.text) {
       const text = result.text;
-      updateNode({ plain_description: text.trim(), plain_description_version: VERNACULAR_VERSION });
+      updateNode({ plain_description: text.trim(), plain_description_version: VERNACULAR_VERSION, plain_description_provenance: 'ai-generated' });
     }
   } catch (err) {
     getGlobalRecorder()?.record({
@@ -44,9 +65,10 @@ export function triggerPovNodeRegeneration(
   pov: Pov,
   nodeId: string,
   description: string,
-  updatePovNode: (pov: Pov, nodeId: string, updates: { plain_description: string | null; plain_description_version: string | null }) => void,
+  updatePovNode: (pov: Pov, nodeId: string, updates: PlainDescriptionUpdates) => void,
+  provenance?: PlainDescriptionProvenance,
 ): void {
-  void regeneratePlainDescription(nodeId, description, (updates) => updatePovNode(pov, nodeId, updates));
+  void regeneratePlainDescription(nodeId, description, (updates) => updatePovNode(pov, nodeId, updates), provenance);
 }
 
 export async function generatePlainPreview(description: string): Promise<string | null> {
@@ -77,7 +99,8 @@ export async function generatePlainPreview(description: string): Promise<string 
 export function triggerSituationNodeRegeneration(
   nodeId: string,
   description: string,
-  updateSituationNode: (nodeId: string, updates: { plain_description: string | null; plain_description_version: string | null }) => void,
+  updateSituationNode: (nodeId: string, updates: PlainDescriptionUpdates) => void,
+  provenance?: PlainDescriptionProvenance,
 ): void {
-  void regeneratePlainDescription(nodeId, description, (updates) => updateSituationNode(nodeId, updates));
+  void regeneratePlainDescription(nodeId, description, (updates) => updateSituationNode(nodeId, updates), provenance);
 }

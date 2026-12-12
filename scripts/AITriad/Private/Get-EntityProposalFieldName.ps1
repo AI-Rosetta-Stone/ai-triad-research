@@ -30,6 +30,7 @@ function Get-EntityProposalFieldName {
         'created_at'
         'last_modified'
         'description_provenance'
+        'exact_case_aliases'   # t/1920: the record's own name or aliases that match only as written
         'external_refs'
         'source_refs'
         'source_refs_basis'    # t/4404

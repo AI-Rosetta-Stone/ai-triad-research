@@ -723,6 +723,12 @@ jobs:
               githubAppIdStaging=${{ vars.SYNC_GITHUB_APP_ID_STAGING }} \
               githubAppInstallationIdStaging=${{ vars.SYNC_GITHUB_APP_INSTALLATION_ID_STAGING }} \
               githubAppPrivateKeySecretNameStaging=${{ vars.SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME_STAGING }} \
+              sourcesAppId=${{ vars.SYNC_SOURCES_APP_ID }} \
+              sourcesAppInstallationId=${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID }} \
+              sourcesAppPrivateKeySecretName=${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME }} \
+              sourcesAppIdStaging=${{ vars.SYNC_SOURCES_APP_ID_STAGING }} \
+              sourcesAppInstallationIdStaging=${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID_STAGING }} \
+              sourcesAppPrivateKeySecretNameStaging=${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING }} \
               githubWebhookSecret=${{ secrets.SYNC_GITHUB_WEBHOOK_SECRET }} \
               freeTierGeminiKey=${{ secrets.FREE_TIER_GEMINI_KEY }} \
               freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }} \
@@ -799,6 +805,12 @@ jobs:
             githubAppIdStaging=${{ vars.SYNC_GITHUB_APP_ID_STAGING }}
             githubAppInstallationIdStaging=${{ vars.SYNC_GITHUB_APP_INSTALLATION_ID_STAGING }}
             githubAppPrivateKeySecretNameStaging=${{ vars.SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME_STAGING }}
+            sourcesAppId=${{ vars.SYNC_SOURCES_APP_ID }}
+            sourcesAppInstallationId=${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID }}
+            sourcesAppPrivateKeySecretName=${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME }}
+            sourcesAppIdStaging=${{ vars.SYNC_SOURCES_APP_ID_STAGING }}
+            sourcesAppInstallationIdStaging=${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID_STAGING }}
+            sourcesAppPrivateKeySecretNameStaging=${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING }}
             githubWebhookSecret=${{ secrets.SYNC_GITHUB_WEBHOOK_SECRET }}
             freeTierGeminiKey=${{ secrets.FREE_TIER_GEMINI_KEY }}
             freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }}
@@ -1384,7 +1396,7 @@ jobs:
               # Drift here = false-red OR silently missed config check (t/2631).
               NODE_ENV                           = 'production'
               NODE_OPTIONS                       = '--max-old-space-size=2048'  # t/1715 — sized for prodMemory (3Gi); must match main.bicep baseEnv
-              ANON_GET_ALLOWLIST_ENFORCE         = '0'  # t/590 — report-only; the flip to '1' changes this and main.bicep's anonGetAllowlistEnforce default together
+              ANON_GET_ALLOWLIST_ENFORCE         = '1'  # t/590 — enforcing (the flip); rollback to '0' changes this and main.bicep's anonGetAllowlistEnforce default together
               WEBSITE_AUTH_ENABLED               = 'true'
               HOME                               = '/home/aitriad'
               AI_TRIAD_DATA_ROOT                 = '/mnt/shared'
@@ -1402,6 +1414,10 @@ jobs:
               GITHUB_APP_ID                      = '${{ vars.SYNC_GITHUB_APP_ID }}'
               GITHUB_APP_INSTALLATION_ID         = '${{ vars.SYNC_GITHUB_APP_INSTALLATION_ID }}'
               GITHUB_APP_PRIVATE_KEY_SECRET_NAME = '${{ vars.SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME }}'
+              SOURCES_APP_ID                     = '${{ vars.SYNC_SOURCES_APP_ID }}'  # t/2036 (D-146) — read-only sources App; must match main.bicep baseEnv
+              SOURCES_APP_INSTALLATION_ID        = '${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID }}'  # t/2036
+              SOURCES_APP_PRIVATE_KEY_SECRET_NAME = '${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME }}'  # t/2036 — secret NAME only
+              SOURCES_REPO                       = 'AI-Rosetta-Stone/ai-triad-sources'  # t/2036 — constant, must match main.bicep baseEnv
               AZURE_KEYVAULT_URL                 = '${{ steps.deploy.outputs.keyVaultUri }}'
               AZURE_STORAGE_ACCOUNT_URL          = '${{ steps.deploy.outputs.storageAccountBlobUrl }}'
               AZURE_USER_CONTENT_CONTAINER       = 'user-content'  # t/4738 — explicit prod container name, must match main.bicep baseEnv

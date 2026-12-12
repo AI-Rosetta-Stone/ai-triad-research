@@ -9,14 +9,16 @@
 // Keys stored in Azure Key Vault via managed identity.
 //
 // Data access: GitHub API-first — reads/writes go to AI-Rosetta-Stone/ai-triad-data
-// via GitHub Contents/Trees APIs. No Azure Files, no local git clone.
+// via GitHub Contents/Trees APIs; there is no local git clone. Azure Files IS used (t/1932): prod mounts the
+// 'taxonomy-data' share at /mnt/shared (data root) and the prod-only 'taxonomy-state-prod' share at /mnt/prod-state
+// (state root and anonymous sessions); staging has its own writable state share and mounts 'taxonomy-data' read-only.
 //
 // Resources created:
 //   - Container Apps Environment (serverless)
 //   - Container App (the Taxonomy Editor, system-assigned managed identity)
 //   - Log Analytics Workspace (diagnostics)
 //   - Key Vault (per-user BYOK secrets + GitHub App PEM, accessed via managed identity)
-//   - Storage Account (Azure Blob — per-user content + community library)
+//   - Storage Account (Azure Blob — per-user content + community library; Azure Files shares for the data root and state)
 //
 // Usage:
 //   az deployment group create -g ai-triad -f main.bicep
@@ -142,8 +144,8 @@ param anonGetAllowlistEnforceStaging string = '1'
   '0'
   '1'
 ])
-@description('ANON_GET_ALLOWLIST_ENFORCE for PROD (t/590). 0 is report-only (today, and the rollback); 1 enforces. Flip only on the PI go on the exact SHA.')
-param anonGetAllowlistEnforce string = '0'
+@description('ANON_GET_ALLOWLIST_ENFORCE for PROD (t/590). 1 enforces (the flip, shipped on the PI go on the exact SHA); 0 is report-only (the rollback).')
+param anonGetAllowlistEnforce string = '1'
 
 // ── Staging blob-container isolation (t/4738 incident) ──
 // PERMANENT (unlike freePoolDailyCallsCapStaging above, this is the intended isolation, not an
@@ -344,6 +346,31 @@ param githubAppInstallationIdStaging string = ''
 @description('t/4587, t/92: Key Vault secret name holding the staging GitHub App private key (PEM), in the STAGING vault. Required: there is no fallback to the prod key name any more (t/92, Security t/626). deploy-azure.yml passes vars.SYNC_GITHUB_APP_PRIVATE_KEY_SECRET_NAME_STAGING. Upload separately -- DevOps never handles the key value.')
 @minLength(1)
 param githubAppPrivateKeySecretNameStaging string = 'github-app-private-key-staging'
+
+// t/2036 (PI D-146): a separate READ-ONLY GitHub App per environment, Contents:read on ai-triad-sources only,
+// so the hosted evidence reader can read canonical.txt from the private sources repo without the data
+// repo's read-write App ever being widened. Each App has its OWN id, installation and key; staging never
+// falls back to prod's values (a missing staging value stays empty). The PEM is NOT passed through Bicep:
+// the PI loads it with `az keyvault secret set` into the matching vault (prod: the shared vault, staging:
+// its own) under the secret names below, and only the NAME is wired here. DevOps never handles the key value.
+// All three are optional and empty until the PI has created the Apps: empty = the server reads no sources repo.
+@description('t/2036: prod read-only sources GitHub App numeric ID. Empty = not provisioned yet.')
+param sourcesAppId string = ''
+
+@description('t/2036: prod read-only sources GitHub App installation ID (installed on ai-triad-sources only).')
+param sourcesAppInstallationId string = ''
+
+@description('t/2036: Key Vault secret NAME of the prod sources App private key (PEM) in the prod vault, expected github-sources-app-private-key-prod. Upload separately.')
+param sourcesAppPrivateKeySecretName string = ''
+
+@description('t/2036: staging read-only sources GitHub App numeric ID. No fallback to the prod App.')
+param sourcesAppIdStaging string = ''
+
+@description('t/2036: staging read-only sources GitHub App installation ID. No fallback to the prod App.')
+param sourcesAppInstallationIdStaging string = ''
+
+@description('t/2036: Key Vault secret NAME of the staging sources App private key (PEM) in the STAGING vault, expected github-sources-app-private-key-staging. Upload separately.')
+param sourcesAppPrivateKeySecretNameStaging string = ''
 
 // t/92 (PI decisions 2026-11-25; SO design view p/44#99): staging reads ITS OWN vault, created by
 // deploy/azure/staging-keyvault.bicep (dispatch-only, never part of this template). A literal, not a
@@ -1286,6 +1313,13 @@ var baseEnv = [
   { name: 'GITHUB_APP_ID', value: githubAppId }
   { name: 'GITHUB_APP_INSTALLATION_ID', value: githubAppInstallationId }
   { name: 'GITHUB_APP_PRIVATE_KEY_SECRET_NAME', value: githubAppPrivateKeySecretName }
+  // t/2036 (D-146): the read-only sources App (Contents:read on ai-triad-sources only). Key by NAME, never the value.
+  { name: 'SOURCES_APP_ID', value: sourcesAppId }
+  { name: 'SOURCES_APP_INSTALLATION_ID', value: sourcesAppInstallationId }
+  { name: 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME', value: sourcesAppPrivateKeySecretName }
+  // t/2036 (SO, TL p/45#1109): the repo is a constant, not a secret and not a PI step. The server defaults it to the same value and
+  // treats a malformed value as 'not configured'; wired explicitly so the feature cannot be silently off.
+  { name: 'SOURCES_REPO', value: 'AI-Rosetta-Stone/ai-triad-sources' }
   // t/4596: the NLI opposition-detection gate's own ML deps (transformers/sentence-transformers
   // + the nli-deberta-v3-small model) are NOT in this image -- the CL's call (t/4596#7, no
   // DevOps/CL disagreement to escalate) is to keep it explicitly disabled on hosted until
@@ -1395,6 +1429,11 @@ var stagingEnvOverrides = [
   { name: 'GITHUB_APP_ID',                      value: stagingGithubAppId }
   { name: 'GITHUB_APP_INSTALLATION_ID',         value: stagingGithubAppInstallationId }
   { name: 'GITHUB_APP_PRIVATE_KEY_SECRET_NAME', value: stagingGithubAppPrivateKeySecretName }
+  // t/2036 (D-146): staging's OWN read-only sources App; no fallback to prod's values.
+  { name: 'SOURCES_APP_ID', value: sourcesAppIdStaging }
+  { name: 'SOURCES_APP_INSTALLATION_ID', value: sourcesAppInstallationIdStaging }
+  { name: 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME', value: sourcesAppPrivateKeySecretNameStaging }
+  { name: 'SOURCES_REPO', value: 'AI-Rosetta-Stone/ai-triad-sources' }
   // t/92: staging's own vault (staging-keyvault.bicep), never the shared one. Literal param, @allowed-pinned.
   { name: 'AZURE_KEYVAULT_URL', value: stagingKeyVaultUrl }
   // t/77 / t/406: staging writes only to its own data repo, never prod's. Staging starts empty

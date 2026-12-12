@@ -86,3 +86,17 @@ describe('makeStageGenerate — stop-reason guard (t/3525, mirrors lib/debate/ai
     await expect(gen('prompt', 'call-model', {}, 'brief')).resolves.toBe('complete response');
   });
 });
+
+describe('generateTextWithProgress carries the output budget and returns the stop reason (t/1895)', () => {
+  beforeEach(() => { generateText.mockReset(); cancelAndResetAbort(); });
+
+  it('passes maxTokens to the bridge only when given, and returns the stop reason', async () => {
+    generateText.mockResolvedValue({ text: 'cut', stopReason: 'max_tokens' });
+    const set = vi.fn();
+    const out = await generateTextWithProgress('p', 'm', 'Synthesis Phase 1', set, 300_000, 24_576);
+    expect(out).toMatchObject({ text: 'cut', stopReason: 'max_tokens' });
+    expect(generateText.mock.calls[0][4]).toMatchObject({ maxTokens: 24_576 });
+    await generateTextWithProgress('p', 'm', 'x', set, 300_000);
+    expect('maxTokens' in generateText.mock.calls[1][4]).toBe(false);
+  });
+});

@@ -75,6 +75,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { extractTier } from './tier-check-predicate.mjs';
 import { REVIEWER_APP_REST_LOGIN, fetchChangedFiles, fetchReview, fetchScriptsGatePaths, gateFileChangeVerdict, gateFileRefusalMessage } from './gate-file-change.mjs';
+import { carryApprovals, carryRecordLines, compareViaGh, readPrCommitsViaGh } from './approval-carry-over.mjs';
 import { checkRunningCopy, currencyOkLine, currencyRefusalMessage } from './running-copy-current.mjs';
 import { checkLandingVehicle, vehicleOkLine, vehicleRefusalMessage } from './landing-vehicle.mjs';
 import { pingVehicleRefusal } from './pr-budget-notify.mjs';
@@ -149,8 +150,11 @@ export function formatSilentMissWarning({ repo, prNumber, cliOutput, priorAutoMe
 // below `gh pr merge` would otherwise leave every existing test green. Every internal helper
 // takes `ghFn` as its last parameter, defaulting to the real `gh`, and `enqueuePR` threads one
 // override through all of them.
-function gh(args, options = {}) {
-  return execFileSync('gh', args, { encoding: 'utf8', ...options });
+// t/2024 (TL p/9#1649): execFileSync's default maxBuffer is 1 MiB, and fetchApprovalInputs reads a PR's changed files WITH patches (3,685,357 bytes for #6770's 496 files), so the
+// enqueue refused it with `spawnSync gh ENOBUFS`. 64 MiB, the same as t1-approval-at-head.mjs. `exec` is injectable for the test.
+export const GH_MAX_BUFFER = 64 * 1024 * 1024;
+export function gh(args, options = {}, exec = execFileSync) {
+  return exec('gh', args, { encoding: 'utf8', maxBuffer: GH_MAX_BUFFER, ...options });
 }
 
 function queryQueueState(repo, prNumber, ghFn = gh) {
@@ -291,6 +295,34 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * autoMergeRequest at all). Throws (never silently returns ok:false) if even the fallback
  * doesn't result in the PR being queued or armed.
  */
+/** t/2086: the text of the refusal, and the reason code the sweeps list as one only a person can clear. */
+export const CONFLICTING_TEXT = 'PR is CONFLICTING: reviews cannot re-trigger merge-approval; merge main and push';
+
+/**
+ * t/2086 PURE. GitHub starts no pull_request-family workflow on a PR that conflicts with its base, so a review posted on one never
+ * re-triggers merge-approval and the check stays at its last (failed) run; the window refusal that followed said the wrong thing.
+ * CONFLICTING refuses. MERGEABLE, UNKNOWN (GitHub has not computed it yet) and anything unreadable do not: the later checks decide.
+ */
+export function conflictVerdict(mergeable) {
+  return String(mergeable ?? '').toUpperCase() === 'CONFLICTING'
+    ? { allow: false, reason: 'pr_conflicting', detail: CONFLICTING_TEXT }
+    : { allow: true, reason: String(mergeable ?? '').toUpperCase() === 'MERGEABLE' ? 'mergeable' : 'unknown' };
+}
+
+/** t/2086: one read of the PR's mergeable state; UNKNOWN is read once more after `sleepMs`. A failed read WARNs and returns null (proceed as before). */
+export async function readMergeable(repo, prNumber, { gh: ghFn = gh, sleepMs = 5000, wait = sleep } = {}) {
+  const read = () => JSON.parse(ghFn(['pr', 'view', String(prNumber), '-R', repo, '--json', 'mergeable'])).mergeable ?? null;
+  try {
+    let m = read();
+    if (String(m ?? '').toUpperCase() === 'UNKNOWN') { await wait(sleepMs); m = read(); }
+    return m;
+  } catch (err) {
+    const why = String(err?.message ?? err).split(/\r?\n/)[0];
+    console.warn(`WARN: enqueue-pr could not read the mergeable state of #${prNumber} on ${repo} (${why}); the conflict check is skipped and the later checks decide (t/2086).`);
+    return null;
+  }
+}
+
 export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh, expectedHeadOid = null, gateChangeReviewId = null, by = null, overrideHold = false, currency = checkRunningCopy, vehicle = checkLandingVehicle, budgetExemptReviewId = null } = {}) {
   // t/556: BEFORE ANY OTHER CHECK, refuse unless this running copy (this file, gate-file-change.mjs
   // and every local module they import) is origin/main's. A stale copy can lack a refusal entirely
@@ -302,6 +334,18 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
     });
   }
   console.log(currencyOkLine(current));
+
+  // t/2086: a CONFLICTING PR is refused first, ahead of the vehicle and window rules, because no review can re-trigger merge-approval on it.
+  const conflict = conflictVerdict(await readMergeable(repo, prNumber, { gh: ghFn, sleepMs }));
+  if (!conflict.allow) {
+    throw Object.assign(new Error(
+      `enqueue-pr: refusing to arm/enqueue #${prNumber} on ${repo} (${conflict.reason}).\n` +
+      `  Goal:       land #${prNumber} via the merge queue.\n` +
+      `  Problem:    ${conflict.detail}.\n` +
+      '  Location:   operations/devops/enqueue-pr.mjs (conflictVerdict, t/2086).\n' +
+      '  Next steps: merge origin/main into the branch and push (a head move voids stamps: ask the reviewers to re-approve), then rerun.'),
+    { name: 'ActionableError', reason: conflict.reason });
+  }
 
   // t/656 (replaces t/564's daily count): the landing vehicle, before the gate-file check and any
   // other PR read. Fail closed: a check that throws or returns nothing refuses. `vehicle` is
@@ -371,6 +415,13 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   if (changed.error) console.warn(`WARN: enqueue-pr could not read the changed files of #${prNumber} on ${repo} (${changed.error.message ?? changed.error}); refusing.`);
   const override = gateChangeReviewId == null ? null : fetchReview(repo, prNumber, gateChangeReviewId, ghFn);
   if (override?.error) console.warn(`WARN: enqueue-pr could not read review ${gateChangeReviewId} on #${prNumber} (${override.error.message ?? override.error}); refusing.`);
+  // t/2058: a named gate-change review at an EARLIER head counts at this head when the delta since it is PROVEN test-only and gate-free (approval-carry-over.mjs; unreadable = not carried).
+  if (override?.review && override.review.commit_id && override.review.commit_id !== headSha) {
+    const c = carryApprovals({ reviews: [override.review], headSha, prCommits: readPrCommitsViaGh(repo, prNumber, ghFn)?.shas ?? null, mergeShas: readPrCommitsViaGh(repo, prNumber, ghFn)?.mergeShas ?? null, compareFn: (base, head) => compareViaGh(repo, base, head, ghFn), reviewerLogin: REVIEWER_APP_REST_LOGIN });
+    override.review = c.reviews[0];
+    for (const line of carryRecordLines(c.carried)) console.log(`enqueue-pr: #${prNumber} on ${repo}: ${line}`);
+    for (const r of c.refused) console.warn(`WARN: enqueue-pr: the named review ${r.id} at ${String(r.from).slice(0, 9)} was not carried to ${headSha.slice(0, 9)}: ${r.why}`);
+  }
   // t/559: a package.json whose `scripts` changed (or could not be read) at the PR's merge base or head is a gate change too.
   // enqueue-pr and merge-approval feed the same gateFileChangeVerdict from the same scriptsGatePaths helper.
   const scripts = changed.error ? { paths: [], error: null } : fetchScriptsGatePaths(repo, prMeta.baseRefName ?? 'main', headSha, changed.entries, ghFn);

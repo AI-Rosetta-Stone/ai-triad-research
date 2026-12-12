@@ -19,6 +19,7 @@ const require = createRequire(import.meta.url);
 import { getApiKey, getProjectRoot, EMBED_SCRIPT, resolveDataPath, isEmbeddingWorkerOffloadEnabled, getApiKeySource } from '../config.js';
 import { isKeyRoutingRefusal } from '../../../../lib/ai-client/apiKeyFallback.js';
 import { chainLinkKeys, throwNoApiKeyError } from './chainLinkKeys.js';
+import { explicitMaxTokens } from './usageMaxTokens.js';
 import { writeAICallLogEntry, isAICallLogEnabled, classifyKeySource, resolveChainLinkKeySource, emitChainLinkComplete, type ChainLinkComplete } from './aiCallLog.js';
 import { logGenerateOutcome } from './generateOutcomeLog.js';
 import { ActionableError } from '../../../../lib/debate/errors.js';
@@ -250,6 +251,7 @@ export interface GenerateResult {
   text: string;
   tokenUsage?: TokenUsage;
   servedModel: string;
+  stopReason?: ProviderResult['stopReason'];
 }
 
 /** Convert shared ProviderResult.usage to the local TokenUsage shape. */
@@ -439,7 +441,7 @@ export async function generateText(
       emitChainLinkComplete(onChainLinkComplete, { model: currentModel, backend, keySource: linkKeySource, retryCount: linkRetryCount, status: '200' });
       const tokenUsage = mapUsage(result.usage);
       logGenerateOutcome({ model: currentModel, backend, retryCount: linkRetryCount, tokenUsage }); // t/4410 sizing
-      return { text: result.text, tokenUsage, servedModel: currentModel };
+      return { text: result.text, tokenUsage, servedModel: currentModel, stopReason: result.stopReason };
     } catch (err) {
       // t/2524: a deliberate cancellation (client disconnect) must NOT advance the
       // fallback chain — otherwise every remaining chain entry emits a spurious
@@ -580,13 +582,13 @@ export async function generateTextByUsage(
   // Flag off → the onRetry wrap and the write are both skipped (zero overhead). Scenario defaults to
   // usageId, mirroring the PS -Scenario default.
   if (!isAICallLogEnabled()) {
-    return generateText(prompt, merged.model, onRetry, merged.timeoutMs, explicitApiKey, { temperature: merged.temperature, signal });
+    return generateText(prompt, merged.model, onRetry, merged.timeoutMs, explicitApiKey, { temperature: merged.temperature, signal, ...explicitMaxTokens(overrides) });
   }
   // t/4088: per-chain-link logging via onChainLinkComplete — model/backend/keySource captured per link.
   // countingOnRetry replaced: retry count is now tracked inside generateText per link (t/4088).
   return generateText(prompt, merged.model, onRetry, merged.timeoutMs, explicitApiKey, {
     temperature: merged.temperature,
-    signal,
+    signal, ...explicitMaxTokens(overrides),
     onChainLinkComplete: ({ model, backend, keySource, retryCount, status }) => {
       writeAICallLogEntry({ scenario: usageId, promptId: usageId, promptStart: prompt, model, backend, keySource, retryCount, status });
     },

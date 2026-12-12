@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { bridgeGet } from '../bridge/web-bridge';
+import { bindToolMemoryOwner } from '../navigation/toolMemory';
+import { setViewerAnonymous } from '../lib/pollGate';
 
 export interface AuthInfo { user: string; anonymous: boolean; idp: string }
 
@@ -23,7 +25,8 @@ export function useAuthStatus(): AuthInfo | null {
   const [auth, setAuth] = useState<AuthInfo | null>(null);
   useEffect(() => {
     if (import.meta.env.VITE_TARGET !== 'web') return;
-    bridgeGet<AuthInfo>('/api/auth/me').then(setAuth).catch((err) => {
+    // t/1936: the tool memory belongs to one user: a different one (sign-out, a user switch) starts it empty.
+    bridgeGet<AuthInfo>('/api/auth/me').then((info) => { setViewerAnonymous(info?.anonymous === true); bindToolMemoryOwner('user', info.anonymous ? 'anonymous' : info.user); setAuth(info); }).catch((err) => {
       getGlobalRecorder()?.record({ type: 'system.error', component: 'useAuthStatus', level: 'warn', message: 'Auth status check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
     });
   }, []);

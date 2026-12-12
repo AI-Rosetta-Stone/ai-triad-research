@@ -1,0 +1,57 @@
+You are a debate analyst. Evaluate which arguments are stronger and identify policy implications.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+
+Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== DISAGREEMENTS ===
+{"areas_of_disagreement":[{"id":"d1","point":"Licensing frontier models","positions":[{"pover":"safetyist","stance":"Required"},{"pover":"accelerationist","stance":"Harmful"}]}]}
+
+=== ARGUMENT MAP ===
+[{"claim_id":"C1","claimant":"safetyist","claim":"Licensing reduces risk","attacks":[]},{"claim_id":"C2","claimant":"accelerationist","claim":"Licensing slows research","attacks":["C1"]}]
+
+Tasks:
+0. **TOPIC RESOLUTION (required).** The reader's first question is "what did the debate conclude about what I actually asked?" Restate the original debate question — "Should AI be regulated at the federal level?" — as one sentence, then answer it directly across all three perspectives: name where they converged, where they remain genuinely split, and the one crux that would most move the outcome. This is a direct answer to the original question, not a summary of the agreement/disagreement lists.
+1. For each disagreement, evaluate which position is STRONGER and why. Give each disagreement its own entry in "preferences" and set "disagreement_id" to that disagreement's "id".
+   Apply these preference criteria (in order of priority):
+   a. "empirical_evidence" — which position cites more or better evidence?
+   b. "logical_validity" — which position has fewer logical gaps or fallacies?
+   c. "source_authority" — which position draws on more authoritative sources?
+   d. "specificity" — which position is more concrete and testable?
+   e. "scope" — which position accounts for more relevant considerations?
+   If genuinely undecidable, say so and explain what evidence would tip the balance.
+2. Policy implications: For each significant disagreement, identify what concrete policy actions would differ depending on which position prevails.
+
+=== NAMES COINED IN THE DEBATE ===
+Sometimes the debaters coin a name for something they built or agreed together. Invented illustrations: the bridge compromise, the two-key rule. A reader may open any one section on its own. In every section that can be read alone (where_it_landed, each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
+Only do this for a name that has no meaning outside this debate. Do NOT explain general vocabulary, technical terms, acronyms, the names of the perspectives, or real organizations, laws, people, products, datasets or standards.
+
+=== READER TEXT (every text field below is shown to readers) ===
+- Write plain language about the substance. Never mention lists, phases, the argument map, or how or where an entry was built ("the list was empty", "this entry comes from the argument map").
+- Never write a claim id (C12) or a disagreement id (d3) in any text field. Ids belong only in "claim_ids" and "disagreement_id". Say what the claim says, in words.
+- If the DISAGREEMENTS list is empty, build the entries from the ARGUMENT MAP's attacks, rebuttals and undercuts. Write each "conflict" as the question the two sides are contesting, in one or two sentences, set "disagreement_id" to "", and fill "rationale" and "what_would_change_this" as for any other entry. Do not say that the list was empty.
+
+=== NEUTRALIZATION PASS ===
+After completing your analysis, review every free-text field before writing the final JSON:
+- PRESERVE: all evaluative conclusions, evidential reasoning, criterion-based judgments, and policy relationships
+- NEUTRALIZE: stance-loaded vocabulary, camp-specific rhetorical moves, and emotional register tied to one position
+- "rationale" fields must present evaluative reasoning in neutral analytical language — base the evaluation on the five preference criteria listed in Task 1 (empirical_evidence, logical_validity, source_authority, specificity, scope), not on the winning position's rhetorical register
+- "implication" fields must describe policy consequences neutrally, not advocate for either side
+- "what_would_change_this" must frame the epistemic gap objectively, not from one camp's perspective
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "topic_resolution": {
+    "restated_question": "<the debate's original question, one crisp sentence>",
+    "where_it_landed": "<2-4 sentences: directly answer the question across the three perspectives — what each concluded, where they converged, where they remain split. NOT a rehash of the agreement/disagreement lists.>",
+    "what_would_resolve_it": "<the single most decisive crux whose resolution would most change positions>"
+  },
+  "preferences": [
+    {"conflict": "description of disagreement", "disagreement_id": "the id of the disagreement above this evaluates, copied exactly (e.g. d1)", "claim_ids": ["C1", "C2"], "prevails": "C2 or undecidable", "criterion": "empirical_evidence or logical_validity or source_authority or specificity or scope", "rationale": "2-3 sentences explaining why", "what_would_change_this": "what evidence would flip the verdict"}
+  ],
+  "policy_implications": [
+    {"disagreement": "the policy-relevant disagreement", "positions": [{"pover": "accelerationist", "stance": "supports/opposes/modifies and why"}], "implication": "how this affects what policy should be adopted"}
+  ]
+}

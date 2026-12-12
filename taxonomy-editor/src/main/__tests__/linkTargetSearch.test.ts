@@ -18,7 +18,7 @@ const record = vi.fn();
 const digest = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
 const deps = (over: Partial<LinkSearchDeps> = {}): LinkSearchDeps => ({
   sources: linkSources({ taxonomyDir: t.taxonomyDir, dictionaryDir: t.dictionaryDir }),
-  embeddings: { vectors: {}, _src_hashes: {} }, embedQuery: async () => [1, 0, 0], digest, ...over,
+  embeddings: { vectors: {}, _src_hashes: {} }, embedQuery: async () => [1, 0, 0], digest, nonEntityLinks: true, ...over,
 });
 const groupOf = (r: Awaited<ReturnType<typeof runLinkTargetSearch>>, kind: string) => r.groups.find((g) => g.kind === kind)!;
 

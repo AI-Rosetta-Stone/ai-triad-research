@@ -10,7 +10,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   makeRecoveryWriter, gatherFacts, SCAN_BUDGET_MS, mergedAtTipFn, parseWorktrees, evaluateWorktree, groupOverTwo, planBranchPrune, branchBornMs, ignoredOutsideCache, isProtected, adminName, scanTree, cliOptions, sweep, main,
-  PROTECTED_NAMES, TECH_LEAD, DEVOPS_LEAD, DONE_LINE, DAY_MS,
+  worktreeEntry, branchEntry, candidateListSha, PROTECTED_NAMES, TECH_LEAD, DEVOPS_LEAD, DONE_LINE, DAY_MS,
 } from './sweep-idle-worktrees.mjs';
 
 const NOW = Date.UTC(2026, 11, 8, 12, 0, 0);
@@ -146,10 +146,10 @@ test('branchBornMs: the OLDEST reflog entry of the ref (not the tip commit\'s da
 });
 
 test('cliOptions: report-only is the default; --remove and --notify are explicit; bad input is an error', () => {
-  assert.deepEqual(cliOptions([], {}), { remove: false, pruneBranches: false, notify: false, idleDays: 3 });
-  assert.deepEqual(cliOptions(['--remove'], {}), { remove: true, pruneBranches: false, notify: false, idleDays: 3 }, '--remove does not prune branches');
-  assert.deepEqual(cliOptions(['--prune-branches'], {}), { remove: false, pruneBranches: true, notify: false, idleDays: 3 }, '--prune-branches does not remove worktrees');
-  assert.deepEqual(cliOptions(['--remove', '--prune-branches', '--notify', '--idle-days', '5'], {}), { remove: true, pruneBranches: true, notify: true, idleDays: 5 });
+  assert.deepEqual(cliOptions([], {}), { remove: false, pruneBranches: false, notify: false, confirm: null, idleDays: 3 });
+  assert.deepEqual(cliOptions(['--remove'], {}), { remove: true, pruneBranches: false, notify: false, confirm: null, idleDays: 3 }, '--remove does not prune branches');
+  assert.deepEqual(cliOptions(['--prune-branches'], {}), { remove: false, pruneBranches: true, notify: false, confirm: null, idleDays: 3 }, '--prune-branches does not remove worktrees');
+  assert.deepEqual(cliOptions(['--remove', '--prune-branches', '--notify', '--idle-days', '5'], {}), { remove: true, pruneBranches: true, notify: true, confirm: null, idleDays: 5 });
   assert.equal(cliOptions([], { SWEEP_IDLE_DAYS: '7' }).idleDays, 7);
   assert.equal(cliOptions([], { SWEEP_IDLE_DAYS: 'junk' }).idleDays, 3);
   assert.ok(cliOptions(['--force']).error);
@@ -188,11 +188,20 @@ function addWt(r, name, { days = 10, push = true, dirty = false, untracked = fal
   walk(wt); fs.utimesSync(path.join(wt, '.git'), t, t);
   return wt;
 }
-async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git, writeRecovery } = {}) {
+async function runSweep(r, { remove = false, pruneBranches = false, mergedAtTip = null, owners = {}, notify = null, state = {}, idleDays = 3, nowMs = Date.now(), git = r.git, writeRecovery, confirm = 'auto' } = {}) {
   let saved = null;
   const recoveries = [];
+  // t/1847: a live run needs --confirm. 'auto' (the default here) does what the operator does: a report-only run first (same repo, same clock), its candidate-list sha256 passed back.
+  // Pass confirm: null for 'no --confirm given', or a hex string for a stale/wrong one.
+  if (confirm === 'auto') {
+    confirm = null;
+    if (remove || pruneBranches) {
+      const pre = await sweep({ remove: false, pruneBranches: false, mergedAtTip, notify: null, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs, ownerOf: (wt) => owners[path.basename(wt.path)] ?? '', readState: () => state, writeState: () => {}, writeRecovery: null });
+      confirm = pre.listSha;
+    }
+  }
   const res = await sweep({
-    remove, pruneBranches, mergedAtTip, notify, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs,
+    confirm, remove, pruneBranches, mergedAtTip, notify, idleDays, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs,
     ownerOf: (wt) => owners[path.basename(wt.path)] ?? '', readState: () => state, writeState: (s) => { saved = s; },
     // t/1807: a live run needs a recovery writer; the default one records the entries in memory.
     writeRecovery: writeRecovery === undefined ? (entries) => { recoveries.push(entries); return 'memory:recovery'; } : (writeRecovery === 'none' ? null : writeRecovery),
@@ -385,7 +394,8 @@ test('removal is plain `git worktree remove <path>`: never --force, and no other
     const idle = addWt(r, 'idle');
     const calls = [];
     const git = (args) => { calls.push(args.join(' ')); return r.git(args); };
-    await sweep({ remove: true, idleDays: 3, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {}, writeRecovery: () => 'memory:recovery' });
+    const pre = await sweep({ remove: false, idleDays: 3, git: r.git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {} });
+    await sweep({ confirm: pre.listSha, remove: true, idleDays: 3, git, mainRoot: r.repo, commonDir: path.join(r.repo, '.git'), nowMs: Date.now(), ownerOf: () => '', readState: () => ({}), writeState: () => {}, writeRecovery: () => 'memory:recovery' });
     const slash = (s) => s.replace(/\\/g, '/').toLowerCase();
     assert.ok(calls.some((c) => slash(c) === slash(`worktree remove ${idle}`)), calls.join('\n'));
     assert.ok(!calls.some((c) => /--force|\s-f(\s|$)|reset|clean|stash|checkout/.test(c)), 'no force or other destructive call');
@@ -853,7 +863,8 @@ function scriptedGit({ idleHead, rows = '', merged = '' }) {
 const facts = (wt) => (wt.path.endsWith('/main') ? { ...good(), isMain: true } : { ...good(), branch: 'wip/idle' });
 async function sweepScripted({ idleHead, rows, writeRecovery, remove = true, pruneBranches = true }) {
   const g = scriptedGit({ idleHead, rows });
-  const res = await sweep({ remove, pruneBranches, idleDays: 3, git: g.git, mainRoot: 'C:/x', commonDir: 'C:/x/.git', nowMs: NOW, ownerOf: () => '', factsOf: facts, readState: () => ({}), writeState: () => {}, writeRecovery, mergedAtTip: async () => true });
+  const pre = await sweep({ remove: false, pruneBranches: false, idleDays: 3, git: scriptedGit({ idleHead, rows }).git, mainRoot: 'C:/x', commonDir: 'C:/x/.git', nowMs: NOW, ownerOf: () => '', factsOf: facts, readState: () => ({}), writeState: () => {}, mergedAtTip: async () => true });
+  const res = await sweep({ confirm: pre.listSha, remove, pruneBranches, idleDays: 3, git: g.git, mainRoot: 'C:/x', commonDir: 'C:/x/.git', nowMs: NOW, ownerOf: () => '', factsOf: facts, readState: () => ({}), writeState: () => {}, writeRecovery, mergedAtTip: async () => true });
   return { res, calls: g.calls };
 }
 const destructive = (calls) => calls.filter((c) => /^worktree remove|^branch -D/.test(c));
@@ -928,4 +939,180 @@ test('t/1807 (CodeQL js/file-system-race) the recovery list is read back through
     const q = makeRecoveryWriter({ commonDir: dir, nowMs: Date.UTC(2026, 11, 10, 15, 0, 1), fsx: swapped })(entries);
     assert.equal(fs.readFileSync(q, 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).join('|'), entries.join('|'));
   } finally { rm(dir); }
+});
+
+// ---------------- t/1847 (TL p/9#1573, Lead p/233#990): the --confirm gate. A live run deletes only a candidate list whose sha256 a person read. ----------------
+
+const LIVE_SHA = /candidate list sha256: ([0-9a-f]{64}) \((\d+) deletion\(s\)/;
+
+test('t/1847 every run prints the candidate list sha256; the report-only and the live run over the same candidates print the SAME one, in any order of discovery', async () => {
+  const r = makeRepo();
+  try {
+    addWt(r, 'idle');
+    const rep = await runSweep(r, { confirm: null });
+    const m = LIVE_SHA.exec(text(rep.res));
+    assert.ok(m, text(rep.res));
+    assert.equal(rep.res.listSha, m[1]);
+    assert.equal(m[2], '1');
+    const live = await runSweep(r, { remove: true, confirm: rep.res.listSha });
+    assert.equal(live.res.listSha, rep.res.listSha, 'the live run computed the same list');
+    assert.equal(live.res.refused, null);
+    assert.equal(live.res.removed.length, 1);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 a live --remove with NO --confirm refuses: nothing is deleted and no recovery list is written', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const { res, recoveries } = await runSweep(r, { remove: true, confirm: null });
+    assert.equal(res.refused, 'confirm_missing');
+    assert.deepEqual(res.removed, []);
+    assert.ok(fs.existsSync(a), 'the worktree is still there');
+    assert.deepEqual(recoveries, [], 'no recovery list was written for a refused run');
+    assert.match(text(res), /REFUSED \(confirm_missing\)/);
+    assert.match(text(res), new RegExp('candidate list sha256: ' + res.listSha));
+  } finally { rm(r.base); }
+});
+
+test('t/1847 a live --prune-branches with NO --confirm, and with a stale one, refuses: the branch is not deleted', async () => {
+  const r = makeRepo();
+  try {
+    r.git(['branch', 'merged-b', 'origin/main']);
+    const later = Date.now() + 7 * DAY_MS;
+    const read = await runSweep(r, { nowMs: later, confirm: null });
+    assert.deepEqual(read.res.wouldPrune, ['merged-b']);
+    const none = await runSweep(r, { pruneBranches: true, nowMs: later, confirm: null });
+    assert.equal(none.res.refused, 'confirm_missing');
+    assert.deepEqual(none.res.pruned, []);
+    assert.deepEqual(none.recoveries, []);
+    const stale = await runSweep(r, { pruneBranches: true, nowMs: later, confirm: '1'.repeat(64) });
+    assert.equal(stale.res.refused, 'confirm_mismatch');
+    assert.deepEqual(stale.res.pruned, []);
+    assert.ok(r.git(['branch', '--list', 'merged-b']).includes('merged-b'), 'the branch is still there');
+    const good = await runSweep(r, { pruneBranches: true, nowMs: later, confirm: read.res.listSha });
+    assert.equal(good.res.refused, null);
+    assert.deepEqual(good.res.pruned, ['merged-b']);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 a live run whose --confirm is for a DIFFERENT list refuses: a candidate that appeared since the read changes the hash', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const read = await runSweep(r, { confirm: null });          // the list a person read: one candidate
+    const b = addWt(r, 'idle2');                                 // a second candidate appears afterwards
+    const { res, recoveries } = await runSweep(r, { remove: true, confirm: read.res.listSha });
+    assert.equal(res.refused, 'confirm_mismatch');
+    assert.deepEqual(res.removed, []);
+    assert.ok(fs.existsSync(a) && fs.existsSync(b), 'neither worktree was removed');
+    assert.deepEqual(recoveries, []);
+    assert.notEqual(res.listSha, read.res.listSha);
+    assert.match(text(res), /REFUSED \(confirm_mismatch\).*got /);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 a candidate that VANISHED since the read also refuses (the hash covers the exact set, not a superset)', async () => {
+  const r = makeRepo();
+  try {
+    addWt(r, 'idle'); const b = addWt(r, 'idle2');
+    const read = await runSweep(r, { confirm: null });
+    rm(b); r.git(['worktree', 'prune']);
+    const { res } = await runSweep(r, { remove: true, confirm: read.res.listSha });
+    assert.equal(res.refused, 'confirm_mismatch');
+    assert.deepEqual(res.removed, []);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 a wrong-looking value and an all-zero hash both refuse; the correct one is accepted', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const zero = await runSweep(r, { remove: true, confirm: '0'.repeat(64) });
+    assert.equal(zero.res.refused, 'confirm_mismatch');
+    assert.ok(fs.existsSync(a));
+    const ok = await runSweep(r, { remove: true });   // runSweep's default does the operator's report-only-then-confirm
+    assert.equal(ok.res.refused, null);
+    assert.equal(ok.res.removed.length, 1);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 the report-only default never refuses and never needs --confirm; a --confirm given to it is harmless', async () => {
+  const r = makeRepo();
+  try {
+    addWt(r, 'idle');
+    const plain = await runSweep(r, { confirm: null });
+    assert.equal(plain.res.refused, null);
+    const withConfirm = await runSweep(r, { confirm: '0'.repeat(64) });
+    assert.equal(withConfirm.res.refused, null, 'report-only deletes nothing, so a stale --confirm has nothing to guard');
+    assert.deepEqual(withConfirm.res.removed, []);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 a live run with zero candidates and no --confirm is not refused (nothing to delete)', async () => {
+  const r = makeRepo();
+  try {
+    const { res } = await runSweep(r, { remove: true, confirm: null });
+    assert.equal(res.refused, null);
+    assert.equal(res.candidates, 0);
+  } finally { rm(r.base); }
+});
+
+test('t/1847 candidateListSha: order does not matter, one changed sha or path does, and worktree and branch lines are both covered', () => {
+  const a = worktreeEntry({ path: 'C:/x/a', branch: 'b', head: 'a'.repeat(40) });
+  const b = branchEntry({ name: 'old', sha: 'b'.repeat(40) });
+  assert.equal(candidateListSha([a, b]), candidateListSha([b, a]));
+  assert.notEqual(candidateListSha([a, b]), candidateListSha([a]));
+  assert.notEqual(candidateListSha([a, b]), candidateListSha([a, branchEntry({ name: 'old', sha: 'c'.repeat(40) })]));
+  assert.notEqual(candidateListSha([a, b]), candidateListSha([worktreeEntry({ path: 'C:/x/a2', branch: 'b', head: 'a'.repeat(40) }), b]));
+  assert.match(candidateListSha([]), /^[0-9a-f]{64}$/);
+});
+
+test('t/1847 cliOptions: --confirm takes exactly a 64-hex sha256; a missing, short, upper-case or flag-looking value is an error', () => {
+  const h = 'ab'.repeat(32);
+  assert.equal(cliOptions(['--remove', '--confirm', h], {}).confirm, h);
+  assert.ok(cliOptions(['--confirm'], {}).error);
+  assert.ok(cliOptions(['--confirm', 'abc'], {}).error);
+  assert.ok(cliOptions(['--confirm', h.toUpperCase()], {}).error);
+  assert.ok(cliOptions(['--confirm', '--remove'], {}).error);
+  assert.equal(cliOptions(['--remove'], {}).confirm, null);
+});
+
+test('t/1847 main passes --confirm to the sweep: a live run with a wrong --confirm exits 1 as confirm_mismatch even with zero candidates, and the same run without --remove exits 0', async () => {
+  const T = fs.mkdtempSync(path.join(os.tmpdir(), 't1847-main-'));
+  try {
+    fs.mkdirSync(path.join(T, '.git'));
+    const sha = 'a'.repeat(40);
+    const makeGit = () => (args) => {
+      if (args[0] === 'rev-parse' && args.includes('--git-common-dir')) return path.join(T, '.git');
+      if (args[0] === 'worktree' && args[1] === 'list') return `worktree ${T.split(path.sep).join('/')}\nHEAD ${sha}\nbranch refs/heads/main\n\n`;
+      return '';
+    };
+    const run = async (args) => { const out = []; const err = []; const code = await main(args, { currency: () => ({ ok: true, mainSha: 'abc1234', paths: [] }), makeGit, log: (l) => out.push(l), errLog: (l) => err.push(l), now: Date.UTC(2026, 11, 10, 12, 0, 0) }); return { code, out: out.join('\n'), err: err.join('\n') }; };
+    const wrong = await run(['--remove', '--confirm', 'f'.repeat(64)]);
+    assert.equal(wrong.code, 1, wrong.out + wrong.err);
+    assert.match(wrong.err, /REFUSED \(confirm_mismatch\)/);
+    const plain = await run([]);
+    assert.equal(plain.code, 0, plain.out + plain.err);
+    assert.match(plain.out, /candidate list sha256: [0-9a-f]{64} \(0 deletion\(s\)/);
+  } finally { fs.rmSync(T, { recursive: true, force: true }); }
+});
+
+test('t/1847 the WHOLE hash must match: a --confirm that differs from the real one only in its LAST (or only its middle) character refuses (Quality p/262#130)', async () => {
+  const r = makeRepo();
+  try {
+    const a = addWt(r, 'idle');
+    const read = await runSweep(r, { confirm: null });
+    const real = read.res.listSha;
+    const flip = (s, i) => s.slice(0, i) + (s[i] === '0' ? '1' : '0') + s.slice(i + 1);
+    for (const bad of [flip(real, 63), flip(real, 32), flip(real, 8), flip(real, 7)]) {
+      const { res } = await runSweep(r, { remove: true, confirm: bad });
+      assert.equal(res.refused, 'confirm_mismatch', 'a hash that differs at one position was accepted: ' + bad);
+      assert.deepEqual(res.removed, []);
+      assert.ok(fs.existsSync(a));
+    }
+    const ok = await runSweep(r, { remove: true, confirm: real });
+    assert.equal(ok.res.refused, null);
+    assert.equal(ok.res.removed.length, 1);
+  } finally { rm(r.base); }
 });

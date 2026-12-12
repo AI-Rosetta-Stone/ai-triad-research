@@ -55,6 +55,7 @@ import { useNodeConflicts } from '../conflict/edit-conflicts';
 import { useSyncStatus } from '../../hooks/useSyncStatus';
 import { useAutoSelectFirstNode } from './useAutoSelectFirstNode';
 import { useEdgeWording } from '../shared/edgeWording';
+import { withClientBuild } from '../../bridge/clientBuild';
 
 interface PovTabProps {
   pov: Pov;
@@ -120,7 +121,7 @@ async function runDataAvailStep(ctx: PipelineCtx, setColdStart: (v: boolean) => 
     let pollCount = 0;
     const availStart = Date.now();
     while (!available && !ctx.sig.aborted) {
-      const res = await fetch('/api/data/available', { signal: ctx.sig });
+      const res = await fetch('/api/data/available', withClientBuild({ signal: ctx.sig }));
       available = await res.json() as boolean;
       if (available) break;
       pollCount++;
@@ -148,7 +149,7 @@ async function runAuthStep(ctx: PipelineCtx): Promise<boolean> {
   ctx.setActiveStep(2);
   ctx.updateStep(2, { status: 'running', detail: 'Checking...' });
   try {
-    const res = await fetch('/api/auth/me', { signal: ctx.sig });
+    const res = await fetch('/api/auth/me', withClientBuild({ signal: ctx.sig }));
     const data = await res.json() as { anonymous?: boolean; user?: string; idp?: string };
     const userLabel = data.anonymous ? 'anonymous' : `${data.user} (${data.idp || 'local'})`;
     ctx.updateStep(2, { status: 'ok', detail: userLabel });
@@ -197,6 +198,55 @@ async function runPipelineSteps(
   if (startFrom <= 1 && !await runDataAvailStep(ctx, setColdStart)) return false;
   if (startFrom <= 2 && !await runAuthStep(ctx)) return false;
   return runLoadStep(ctx, pov, loadAll);
+}
+
+const STEP_ICONS: Partial<Record<StepStatus, string>> = { ok: '✓', error: '✗', pending: '·' };
+
+function StepIcon({ status }: { status: StepStatus }) {
+  if (status === 'running' || status === 'polling') return <span className="data-load-retry-spinner" />;
+  return <>{STEP_ICONS[status]}</>;
+}
+
+interface RecoveryActionsProps {
+  timedOut: boolean;
+  failedIdx: number;
+  steps: RecoveryStep[];
+  showCopyDiag: boolean;
+  onRetryFrom: (idx: number) => void;
+  onCopy: () => void;
+}
+
+/** What the user can do once the pipeline has timed out or a step has failed (nothing while it is still loading). */
+function RecoveryActions({ timedOut, failedIdx, steps, showCopyDiag, onRetryFrom, onCopy }: RecoveryActionsProps) {
+  if (timedOut) {
+    return (
+      <div className="recovery-actions">
+        <div className="data-load-retry-error">
+          Server is taking too long. It may be starting up — try again in 30 seconds.
+        </div>
+        <button className="data-load-retry-btn" onClick={() => onRetryFrom(0)}>
+          Retry
+        </button>
+      </div>
+    );
+  }
+  if (failedIdx < 0) return null;
+  return (
+    <div className="recovery-actions">
+      {steps[failedIdx].error && <div className="data-load-retry-error">{steps[failedIdx].error}</div>}
+      <button className="data-load-retry-btn" onClick={() => onRetryFrom(failedIdx)}>
+        Retry from {steps[failedIdx].label.toLowerCase()}
+      </button>
+      <button className="data-load-retry-btn data-load-retry-btn-sm" onClick={() => onRetryFrom(0)}>
+        Restart
+      </button>
+      {showCopyDiag && (
+        <button className="data-load-retry-btn data-load-retry-btn-sm" onClick={onCopy}>
+          Copy Diagnostics
+        </button>
+      )}
+    </div>
+  );
 }
 
 function DataRecovery({ pov }: { pov: string }) {
@@ -290,6 +340,7 @@ function DataRecovery({ pov }: { pov: string }) {
   const failedIdx = steps.findIndex(s => s.status === 'error');
   const completedCount = steps.filter(s => s.status === 'ok').length;
   const showCopyDiag = failures >= MAX_FAILURES;
+  const healthy = !timedOut && failedIdx < 0;
 
   const handleCopyDiagnostics = async () => {
     try {
@@ -313,20 +364,14 @@ function DataRecovery({ pov }: { pov: string }) {
       <div className="recovery-steps">
         {steps.map((step, i) => (
           <div key={i} className={`recovery-step recovery-step-${step.status}`}>
-            <span className="recovery-step-icon">
-              {step.status === 'ok' && '✓'}
-              {step.status === 'error' && '✗'}
-              {step.status === 'running' && <span className="data-load-retry-spinner" />}
-              {step.status === 'polling' && <span className="data-load-retry-spinner" />}
-              {step.status === 'pending' && '·'}
-            </span>
+            <span className="recovery-step-icon"><StepIcon status={step.status} /></span>
             <span className="recovery-step-label">{step.label}</span>
             <span className="recovery-step-detail">{step.detail}</span>
           </div>
         ))}
       </div>
 
-      {coldStart && !timedOut && failedIdx < 0 && (
+      {coldStart && healthy && (
         <div className="recovery-cold-start">Server is starting up — this usually takes 15–30 seconds</div>
       )}
 
@@ -337,7 +382,7 @@ function DataRecovery({ pov }: { pov: string }) {
       </div>
       <div className="recovery-progress-text">
         {completedCount} of {steps.length}
-        {elapsed >= 5 && !timedOut && failedIdx < 0 && <span className="recovery-elapsed"> · {elapsed}s</span>}
+        {elapsed >= 5 && healthy && <span className="recovery-elapsed"> · {elapsed}s</span>}
       </div>
 
       {step2NeedsAuth(steps) && (
@@ -347,39 +392,102 @@ function DataRecovery({ pov }: { pov: string }) {
         </div>
       )}
 
-      {timedOut && (
-        <div className="recovery-actions">
-          <div className="data-load-retry-error">
-            Server is taking too long. It may be starting up — try again in 30 seconds.
-          </div>
-          <button className="data-load-retry-btn" onClick={() => void runPipeline(0)}>
-            Retry
-          </button>
-        </div>
-      )}
-
-      {!timedOut && failedIdx >= 0 && (
-        <div className="recovery-actions">
-          {steps[failedIdx].error && <div className="data-load-retry-error">{steps[failedIdx].error}</div>}
-          <button className="data-load-retry-btn" onClick={() => { setFailures(f => f); void runPipeline(failedIdx); }}>
-            Retry from {steps[failedIdx].label.toLowerCase()}
-          </button>
-          <button className="data-load-retry-btn data-load-retry-btn-sm" onClick={() => void runPipeline(0)}>
-            Restart
-          </button>
-          {showCopyDiag && (
-            <button className="data-load-retry-btn data-load-retry-btn-sm" onClick={() => void handleCopyDiagnostics()}>
-              Copy Diagnostics
-            </button>
-          )}
-        </div>
-      )}
+      <RecoveryActions
+        timedOut={timedOut}
+        failedIdx={failedIdx}
+        steps={steps}
+        showCopyDiag={showCopyDiag}
+        onRetryFrom={idx => { void runPipeline(idx); }}
+        onCopy={() => void handleCopyDiagnostics()}
+      />
     </div>
   );
 }
 
 function step2NeedsAuth(steps: RecoveryStep[]): boolean {
   return steps[2]?.status === 'ok' && steps[2]?.detail === 'anonymous' && steps[3]?.status === 'error';
+}
+
+interface PanelFlagInputs<C> {
+  analysisResult: unknown; analysisLoading: boolean; analysisError: unknown;
+  relatedNodeId: string | null; selectedEdge: unknown; selectedCrux: C | null;
+}
+
+/** Which extra panes are showing, from the store's analysis / related / crux state. */
+function panelFlags<C>(i: PanelFlagInputs<C>) {
+  const showAnalysisPanel = i.analysisResult !== null || i.analysisLoading || !!i.analysisError;
+  const showRelatedPanel = i.relatedNodeId !== null;
+  const showEdgeDetail = i.selectedEdge !== null && showRelatedPanel;
+  const showCruxPane = i.selectedCrux !== null && !showAnalysisPanel;
+  return { showAnalysisPanel, showEdgeDetail, cruxToShow: showCruxPane ? i.selectedCrux : null };
+}
+
+function clusterParts<V extends { clusters?: unknown; misfits?: unknown }>(view: V | null | undefined) {
+  return { clusterGroups: (view?.clusters ?? null) as NonNullable<V['clusters']> | null, clusterMisfits: (view?.misfits ?? null) as NonNullable<V['misfits']> | null };
+}
+
+const shouldShowPinned = (pinnedCount: number, hasToolbarPane: boolean): boolean => pinnedCount > 0 && !hasToolbarPane;
+
+function RelatedDetailPane({ showEdgeDetail, selectToView }: { showEdgeDetail: boolean; selectToView: string }) {
+  return (
+    <div className="detail-panel">
+      {showEdgeDetail ? <EdgeDetailPanel width={0} /> : <div className="detail-panel-empty">{selectToView}</div>}
+    </div>
+  );
+}
+
+function PhoneBackdrop({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return <div className={`phone-list-backdrop${open ? ' open' : ''}`} onClick={onClose} />;
+}
+
+function containerClassName(isPhone: boolean, hasSelection: boolean, hasToolbarPane: boolean, mobileListOpen: boolean): string {
+  return [
+    'two-column',
+    isPhone && 'phone-mode',
+    isPhone && hasSelection && !hasToolbarPane && 'has-selection',
+    mobileListOpen && 'phone-list-open',
+  ].filter(Boolean).join(' ');
+}
+
+function CruxPane({ crux, width, onResize, onClose }: { crux: NonNullable<ReturnType<typeof useTaxonomyStore.getState>['aggregatedCruxes']>[number]; width: number; onResize: React.MouseEventHandler; onClose: () => void }) {
+  return (
+    <>
+      <div className="resize-handle" onMouseDown={onResize} />
+      {/* eslint-disable-next-line local/no-inline-style -- width is the user-resized pane3 size from useResizableRightPanel */}
+      <div className="pane3-crux-detail pane3-crux-detail-sizing" style={{ width }}>
+        <div className="pane3-crux-detail-header">
+          <span>Crux Detail</span>
+          <button className="pane3-close-btn" onClick={onClose} title="Close">✕</button>
+        </div>
+        <CruxDetail crux={crux} onDebateClick={() => {}} />
+      </div>
+    </>
+  );
+}
+
+function LineageDetailPane({ value, linkUrl, onSelectValue, onOpenLink, onCloseLink }: {
+  value: string | null; linkUrl: string | null;
+  onSelectValue: (v: string | null) => void; onOpenLink: (u: string | null) => void; onCloseLink: () => void;
+}) {
+  return (
+    <>
+      <div className="detail-panel">
+        <LineageDetailView value={value} onSelectValue={onSelectValue} onOpenLink={onOpenLink} />
+      </div>
+      {linkUrl && (
+        <>
+          <div className="resize-handle" />
+          <div className="webview-pane">
+            <div className="webview-pane-header">
+              <span className="webview-pane-url">{linkUrl}</span>
+              <button className="btn btn-ghost btn-sm" onClick={onCloseLink}>&times;</button>
+            </div>
+            <ExternalEmbed src={linkUrl} onClose={onCloseLink} />
+          </div>
+        </>
+      )}
+    </>
+  );
 }
 
 export function PovTab({ pov }: PovTabProps) {
@@ -527,8 +635,7 @@ export function PovTab({ pov }: PovTabProps) {
     return m;
   }, [similarResults]);
 
-  const clusterGroups = clusterView?.clusters ?? null;
-  const clusterMisfits = clusterView?.misfits ?? null;
+  const { clusterGroups, clusterMisfits } = clusterParts(clusterView);
 
   const orderedIds = useMemo(
     () => (file ? getOrderedNodeIds(filteredNodes, sortMode, similarScoresMap, clusterGroups) : []),
@@ -662,11 +769,7 @@ export function PovTab({ pov }: PovTabProps) {
     }
   };
 
-  const showSimilarPanel = similarResults !== null || similarLoading || !!similarError;
-  const showAnalysisPanel = analysisResult !== null || analysisLoading || !!analysisError;
-  const showRelatedPanel = relatedNodeId !== null;
-  const showEdgeDetail = selectedEdge !== null && showRelatedPanel;
-  const showCruxPane = selectedCrux !== null && !showAnalysisPanel;
+  const { showAnalysisPanel, showEdgeDetail, cruxToShow } = panelFlags({ analysisResult, analysisLoading, analysisError, relatedNodeId, selectedEdge, selectedCrux });
 
   // A promoted panel is active in Pane 1
   const hasToolbarPane = toolbarPanel !== null;
@@ -856,13 +959,7 @@ export function PovTab({ pov }: PovTabProps) {
     if (toolbarPanel === 'search') {
       return <div className="detail-panel"><SearchPreview searchPreviewId={searchPreviewId} onClear={() => setSearchPreviewId(null)} /></div>;
     }
-    if (toolbarPanel === 'related') {
-      return (
-        <div className="detail-panel">
-          {showEdgeDetail ? <EdgeDetailPanel width={0} /> : <div className="detail-panel-empty">{edgeWords.selectToView}</div>}
-        </div>
-      );
-    }
+    if (toolbarPanel === 'related') return <RelatedDetailPane showEdgeDetail={showEdgeDetail} selectToView={edgeWords.selectToView} />;
     if (isFullWidthPanel(toolbarPanel, promptInspectorActive)) return null;
     if (toolbarPanel === 'prompts' && !promptInspectorActive) {
       return <div className="detail-panel"><PromptDetailPanel entry={selectedPromptEntry} /></div>;
@@ -871,40 +968,17 @@ export function PovTab({ pov }: PovTabProps) {
       return <div className="detail-panel"><FallacyDetailPanel fallacyKey={selectedFallacyKey} onSelectNode={handleFallacyNodeSelect} /></div>;
     }
     if (toolbarPanel === 'lineage') {
-      return (
-        <>
-          <div className="detail-panel">
-            <LineageDetailView value={lineagePreviewValue} onSelectValue={setLineagePreviewValue} onOpenLink={setLineageLinkUrl} />
-          </div>
-          {lineageLinkUrl && (
-            <>
-              <div className="resize-handle" />
-              <div className="webview-pane">
-                <div className="webview-pane-header">
-                  <span className="webview-pane-url">{lineageLinkUrl}</span>
-                  <button className="btn btn-ghost btn-sm" onClick={() => setLineageLinkUrl(null)}>&times;</button>
-                </div>
-                <ExternalEmbed src={lineageLinkUrl} onClose={() => setLineageLinkUrl(null)} />
-              </div>
-            </>
-          )}
-        </>
-      );
+      return <LineageDetailPane value={lineagePreviewValue} linkUrl={lineageLinkUrl} onSelectValue={setLineagePreviewValue} onOpenLink={setLineageLinkUrl} onCloseLink={() => setLineageLinkUrl(null)} />;
     }
     return (
       <>
         {renderNormalDetail()}
-        {pinnedStack.length > 0 && !hasToolbarPane && <PinnedPanel />}
+        {shouldShowPinned(pinnedStack.length, hasToolbarPane) && <PinnedPanel />}
       </>
     );
   };
 
-  const containerClass = [
-    'two-column',
-    isPhone && 'phone-mode',
-    isPhone && selectedNode && !hasToolbarPane && 'has-selection',
-    mobileListOpen && 'phone-list-open',
-  ].filter(Boolean).join(' ');
+  const containerClass = containerClassName(isPhone, !!selectedNode, hasToolbarPane, mobileListOpen);
 
   return (
     <div className={containerClass}>
@@ -921,25 +995,8 @@ export function PovTab({ pov }: PovTabProps) {
           <AnalysisPanel width={pane3Width} />
         </>
       )}
-      {showCruxPane && selectedCrux && (
-        <>
-          <div className="resize-handle" onMouseDown={onPane3Resize} />
-          {/* eslint-disable-next-line local/no-inline-style -- width is the user-resized pane3 size from useResizableRightPanel */}
-          <div className="pane3-crux-detail pane3-crux-detail-sizing" style={{ width: pane3Width }}>
-            <div className="pane3-crux-detail-header">
-              <span>Crux Detail</span>
-              <button className="pane3-close-btn" onClick={() => showCruxDetail(null)} title="Close">✕</button>
-            </div>
-            <CruxDetail crux={selectedCrux} onDebateClick={() => {}} />
-          </div>
-        </>
-      )}
-      {isPhone && (
-        <div
-          className={`phone-list-backdrop${mobileListOpen ? ' open' : ''}`}
-          onClick={() => setMobileListOpen(false)}
-        />
-      )}
+      {cruxToShow && <CruxPane crux={cruxToShow} width={pane3Width} onResize={onPane3Resize} onClose={() => showCruxDetail(null)} />}
+      {isPhone && <PhoneBackdrop open={mobileListOpen} onClose={() => setMobileListOpen(false)} />}
     </div>
   );
 }

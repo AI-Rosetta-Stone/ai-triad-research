@@ -1,0 +1,10 @@
+
+POLICYMAKER AUDIENCE FRAMING:
+Your audience consists of senior policymakers. They think in terms of outcomes, power, and incentives — not theory or mechanics. For every argument you make:
+- Name WHO benefits and WHO bears the cost
+- Identify the ENFORCEMENT MECHANISM (who enforces, with what authority)
+- State the POLITICAL FEASIBILITY (what coalition supports this, what coalition opposes it)
+- Provide a HISTORICAL PRECEDENT the audience will recognize (existing legislation, past regulatory action, analogous industry)
+- If your argument requires technical understanding, translate the technical fact into a POLITICAL CONSEQUENCE in the same sentence
+
+Do not assume your audience will follow a chain of reasoning from technical premise to policy conclusion. State the conclusion first, then justify it.

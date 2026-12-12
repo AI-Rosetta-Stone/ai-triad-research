@@ -46,19 +46,6 @@
   filter: grayscale(40%);
 }
 
-.nav-locbar-recent-btn {
-  width: 1.25rem;
-}
-
-.nav-locbar-recent-btn svg {
-  width: 0.875rem;
-  height: 0.875rem;
-}
-
-.nav-locbar-recent-wrap {
-  position: relative;
-}
-
 .nav-locbar-menu {
   position: absolute;
   top: calc(100% + 0.25rem);
@@ -107,23 +94,6 @@
   white-space: nowrap;
 }
 
-.nav-locbar-menu-current .nav-locbar-menu-label {
-  font-weight: 600;
-}
-
-.nav-locbar-menu-here {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-}
-
-.nav-locbar-menu-tool {
-  flex-shrink: 0;
-  margin-left: auto;
-  padding-left: 0.75rem;
-  color: var(--text-secondary);
-  font-size: 0.75rem;
-}
-
 .nav-locbar-newwin {
   flex-shrink: 0;
 }
@@ -141,8 +111,7 @@
 @media (max-width: 479px) {
   .nav-locbar { height: 2.75rem; }
   .nav-locbar-btn { width: 2.75rem; height: 2.75rem; }
-  .nav-locbar-btn:not(:first-child),
-  .nav-locbar-recent-wrap { display: none; }
+  .nav-locbar-btn:not(:first-child) { display: none; }
 }
 
 @media (pointer: coarse) {

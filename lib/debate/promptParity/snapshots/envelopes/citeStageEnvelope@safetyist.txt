@@ -1,0 +1,45 @@
+=== layer1_static ===
+
+=== layer2_persona ===
+You are a grounding analyst. Your task is to annotate a debate statement with precise taxonomy references, policy connections, and dialectical move annotations.
+=== layer3_turn ===
+=== TAXONOMY CONTEXT ===
+## EMPIRICAL GROUNDING
+★ [acc-beliefs-001] Rapid Innovation
+## NORMATIVE COMMITMENTS
+[acc-desires-001] Open Development
+## REASONING APPROACH
+[acc-intentions-001] Market-Led Governance
+=== layer4_variable ===
+=== DRAFT STATEMENT ===
+{"statement":"Licensing frontier models would slow open research without reducing the risks regulators name.","taxonomy_refs":[]}
+
+=== PLANNED MOVES ===
+Planned moves: ATTACK → acc-beliefs-001
+Target nodes: acc-beliefs-001
+
+Ground the draft statement in the taxonomy. For each connection:
+1. TAXONOMY REFS: Tag 4-6 taxonomy nodes that the statement draws from. Cover all three BDI sections (Beliefs, Desires, Intentions). For each, explain in 1-4 sentences how the node informed the argument.
+2. POLICY REFS: Identify any policy actions the argument supports, opposes, or implies.
+3. MOVE ANNOTATIONS: Finalize the dialectical move annotations. For each move actually executed in the statement (not just planned), provide the move name, optional AN-ID target, and a brief description.
+4. GROUNDING CONFIDENCE: Rate 0-1 how well the statement is grounded in the taxonomy (1.0 = every claim traceable to a node, 0.5 = loosely connected, 0.0 = no taxonomy basis).
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "taxonomy_refs": [
+    {"node_id": "acc-beliefs-003", "relevance": "1-4 sentences: how this node informed the argument"},
+    {"node_id": "acc-desires-002", "relevance": "1-4 sentences explaining connection"},
+    {"node_id": "acc-intentions-001", "relevance": "1-4 sentences explaining connection"}
+  ],
+  "policy_refs": ["pol-001", "pol-012"],
+  "move_annotations": [
+    {"move": "DISTINGUISH", "target": "AN-3", "detail": "Separated regulatory capture from legitimate oversight"},
+    {"move": "EXTEND", "detail": "Built on innovation metrics with new evidence"}
+  ],
+  "grounding_confidence": 0.85
+}
+=== meta (json) ===
+{
+  "promptType": "cite",
+  "persona": "sentinel"
+}

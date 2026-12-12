@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { resolvePovMeta } from './opeds/povResolve';
+import { withClientBuild } from '../bridge/clientBuild';
 import './PublicOpEdIndexView.css';
 
 /** Contract owned by t/3481 (`GET /api/public/opeds`) — build to this interface. */
@@ -62,7 +63,7 @@ export function PublicOpEdIndexView() {
       try {
         const res = await fetch(
           '/api/public/opeds',
-          { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal },
+          withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;
         if (!res.ok) { setState({ status: 'error' }); return; }

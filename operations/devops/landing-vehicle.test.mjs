@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   AUTOMATED_RE, CUTOVER_ISO, GRANDFATHER_UNTIL_ISO, REFUSAL_REASONS, ROUTE_REASONS, TRAIN_AREAS,
-  checkLandingVehicle, classifyBranch, ticketTableFacts, vehicleOkLine, vehicleRefusalMessage, vehicleVerdict,
+  MERGE_APPROVAL_APP_ID, checkLandingVehicle, classifyBranch, mergeApprovalSuccessAtHead, ticketTableFacts, vehicleOkLine, vehicleRefusalMessage, vehicleVerdict,
 } from './landing-vehicle.mjs';
 import { PING_REASONS, pingVehicleRefusal } from './pr-budget-notify.mjs';
 import { enqueuePR, runCli } from './enqueue-pr.mjs';
@@ -180,7 +180,7 @@ test('checkLandingVehicle: --budget-exempt-review is for incident PRs only; it n
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'f'.repeat(40), paths: ['operations/devops/enqueue-pr.mjs'] });
 
-test('enqueuePR: the vehicle check runs after the currency check and before any other read; a refusal throws before any gh call', async () => {
+test('enqueuePR: the vehicle check runs after the currency check and before any other read except the t/2086 mergeable read; a refusal throws before any other gh call', async () => {
   const order = [];
   const g = (args) => { order.push(`gh ${args.slice(0, 2).join(' ')}`); throw new Error('no gh call may happen'); };
   const refuse = async (repo, n, opts) => { order.push('vehicle'); assert.equal(opts.gh, g); return { allow: false, reason: 'not_a_vehicle', detail: 'head branch "fix/x" is not a landing vehicle', pr: { number: n } }; };
@@ -189,7 +189,8 @@ test('enqueuePR: the vehicle check runs after the currency check and before any 
     assert.match(err.message, /refusing to arm\/enqueue #42 on o\/r \(not_a_vehicle\)[\s\S]*Next steps:/);
     return true;
   });
-  assert.deepEqual(order, ['currency', 'vehicle']);
+  // t/2086: the one gh call before the vehicle is the mergeable read (its failure only WARNs: the later checks decide).
+  assert.deepEqual(order, ['currency', 'gh pr view', 'vehicle']);
 });
 
 test('enqueuePR: a stale copy is refused before the vehicle check runs', async () => {
@@ -202,6 +203,7 @@ test('enqueuePR: an allowed vehicle passes on to the PR read; a throwing or empt
   const order = [];
   const g = (args) => {
     const j = args.join(' ');
+    if (j.includes('--json mergeable')) { order.push('mergeable'); return JSON.stringify({ mergeable: 'MERGEABLE' }); }
     if (j.includes('headRefOid,body,isDraft')) { order.push('pr-view'); return JSON.stringify({ headRefOid: 'newhead00', body: 'Tier: T0', isDraft: false, labels: [] }); }
     if (j.includes('{changed_files}')) { order.push('gate-files'); throw new Error('gh: HTTP 502'); }
     order.push(`unexpected ${j}`);
@@ -209,7 +211,7 @@ test('enqueuePR: an allowed vehicle passes on to the PR read; a throwing or empt
   };
   const ok = async () => { order.push('vehicle'); return { allow: true, reason: 'train', vehicle: { kind: 'train' }, pr: { number: 42, headRefOid: 'newhead00' } }; };
   await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, gh: g, currency: CURRENT, vehicle: ok }), /files_unreadable/);
-  assert.deepEqual(order, ['vehicle', 'pr-view', 'gate-files']);
+  assert.deepEqual(order, ['mergeable', 'vehicle', 'pr-view', 'gate-files']);
   for (const vehicle of [async () => { throw new Error('boom'); }, async () => undefined]) {
     await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, gh: g, currency: CURRENT, vehicle }), (err) => err.reason === 'vehicle_read_failed');
   }
@@ -361,4 +363,114 @@ test('t/1842 urgencyReason: a bare p/9 (no #M) and a non-word-bounded pat/5 or d
   assert.equal(urgencyReason('Urgency: pat/5 x'), null);
   assert.equal(urgencyReason('Urgency: doc/5 x'), null);
   assert.equal(urgencyReason('Urgency: see t/5.'), 'see t/5.');
+});
+
+test('t/1862 pingVehicleRefusal: when the resolved owner is the enqueuer nothing is sent and nothing warns; a different owner is still pinged once', async () => {
+  const p = routeErr().vehicle.pr;
+  const sent = []; const warns = []; const logs = [];
+  const appRun = async (app, cmd, args) => { sent.push({ app, cmd, args }); return { ok: true }; };
+  const self = await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'feature_too_small', message: 'M', by: 'lead-id' },
+    { appRun, resolveOwner: async () => ({ id: 'lead-id', why: 'title/branch cites t/9' }), log: (m) => logs.push(m), warn: (m) => warns.push(m) });
+  assert.deepEqual(self, { sent: false, skipped: 'owner_is_sender' });
+  assert.equal(sent.length, 0, 'no chat call is made to yourself');
+  assert.equal(warns.length, 0, 'it is not an error, so no WARN');
+  assert.match(logs.join('\n'), /the owner of #42 is the enqueuer .*no ping \(the refusal stands\)/);
+  const other = await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'feature_too_small', message: 'M', by: 'lead-id' },
+    { appRun, resolveOwner: async () => ({ id: 'owner-id', why: 'x' }), log: () => {}, warn: (m) => warns.push(m) });
+  assert.deepEqual(other, { sent: true, to: 'owner-id' });
+  assert.equal(sent.length, 1);
+  // the sender is compared trimmed, as the send uses it: ' lead-id ' is still the owner 'lead-id'
+  const padded = await pingVehicleRefusal({ repo: 'o/r', pr: p, reason: 'feature_too_small', message: 'M', by: '  lead-id  ' },
+    { appRun, resolveOwner: async () => ({ id: 'lead-id', why: 'x' }), log: () => {}, warn: (m) => warns.push(m) });
+  assert.equal(padded.skipped, 'owner_is_sender');
+  assert.equal(sent.length, 1);
+});
+
+test('t/1917 research area: train/research-YYYYMMDD[x] is a train, research/** paths suggest it, and the owner map has an entry (Comp-Linguist)', async () => {
+  const { TRAIN_AREAS, suggestTrainArea, trainArea } = await import('./landing-vehicle.mjs');
+  const { TRAIN_OWNERS } = await import('./stuck-pr-ping.mjs');
+  assert.ok(TRAIN_AREAS.includes('research'));
+  assert.equal(classifyBranch('train/research-20261211').kind, 'train');
+  assert.equal(classifyBranch('train/research-20261211b').kind, 'train');
+  assert.equal(trainArea('train/research-20261211'), 'research');
+  assert.notEqual(classifyBranch('train/researchers-20261211').kind, 'train');
+  assert.equal(suggestTrainArea(['research/comp-linguist/scripts/reconcile.py', 'research/comp-linguist/analyses/x.md'])?.area, 'research');
+  assert.equal(suggestTrainArea(['operations/devops/a.mjs', 'research/x.md', 'research/y.md'])?.area, 'research', 'the area with most files wins');
+  assert.equal(suggestTrainArea(['docs/x.md']), null);
+  assert.equal(TRAIN_OWNERS.research, '498c2ebf-98d4-4c1e-b4dd-25416cc415d5');
+  for (const a of TRAIN_AREAS) assert.ok(TRAIN_OWNERS[a], `every train area has an owner: ${a}`);
+});
+
+// ---- t/2057 (TL p/9#1692): a train whose merge-approval check run is SUCCESS at its exact head may enqueue at any time ----
+const H40 = 'c'.repeat(40); const H2_40 = 'd'.repeat(40);
+const run = (over = {}) => ({ id: 100, name: 'merge-approval', status: 'completed', conclusion: 'success', head_sha: H40, app: { id: MERGE_APPROVAL_APP_ID }, ...over });
+const EARLIER = [merged(5852, 'train/devops-20261204', '2026-12-04T07:00:00Z')];
+const ghApproval = (p, runs, list = EARLIER) => (args) => {
+  if (args[0] === 'api' && /\/check-runs\?/.test(args[1])) { if (runs instanceof Error) throw runs; return JSON.stringify(runs); }
+  return ghWithMerged(p, list)(args);
+};
+const secondTrain = (over = {}) => pr({ headRefName: 'train/devops-20261204b', headRefOid: H40, createdAt: AFTER, ...over });
+
+test('t/2057 mergeApprovalSuccessAtHead: only a COMPLETED success of the exact name, from the merge-approval App, on exactly this head counts', () => {
+  assert.equal(mergeApprovalSuccessAtHead([run()], H40), true);
+  for (const [name, runs] of [
+    ['missing', []], ['not a list', null], ['pending', [run({ status: 'in_progress', conclusion: null })]], ['status not completed even with a success conclusion', [run({ status: 'in_progress', conclusion: 'success' })]], ['queued', [run({ status: 'queued', conclusion: null })]],
+    ['failure', [run({ conclusion: 'failure' })]], ['neutral', [run({ conclusion: 'neutral' })]], ['cancelled', [run({ conclusion: 'cancelled' })]], ['skipped', [run({ conclusion: 'skipped' })]],
+    ['another head', [run({ head_sha: H2_40 })]], ['another name', [run({ name: 'merge-approval-x' })]], ['name case', [run({ name: 'Merge-Approval' })]],
+    ['another poster (GITHUB_TOKEN app 15368)', [run({ app: { id: 15368 } })]], ['no app', [run({ app: undefined })]],
+    ['success older than a newer failure', [run({ id: 1 }), run({ id: 2, conclusion: 'failure' })]],
+    ['success older than a newer pending', [run({ id: 1 }), run({ id: 2, status: 'in_progress', conclusion: null })]],
+  ]) assert.equal(mergeApprovalSuccessAtHead(runs, H40), false, name);
+  assert.equal(mergeApprovalSuccessAtHead([run({ id: 1, conclusion: 'failure' }), run({ id: 2 })], H40), true, 'a newer success outranks an older failure (a re-run)');
+  for (const head of [undefined, null, '', 'abc', 'C'.repeat(40), 'c'.repeat(39), 'c'.repeat(41)]) assert.equal(mergeApprovalSuccessAtHead([run({ head_sha: head })], head), false, `head ${head}`);
+});
+
+test('t/2057 trainWindowCheck: approved lifts the refusal and the text is a WARN naming the earlier trains; not approved (or approved not exactly true) still refuses', () => {
+  const at = (over) => warnFor({ merged: EARLIER, ...over });
+  const ok = at({ approved: true });
+  assert.equal(ok.refuse, false); assert.equal(ok.approved, true);
+  assert.match(ok.text, /^WARN: enqueue-pr: #42 .*#5852 \(train\/devops-20261204, merged 2026-12-04T07:00:00Z\).*Allowed: its merge-approval check run is success at the head \(all required approvals, t\/2057\)/);
+  assert.equal(at({ approved: true, body: 'Urgency: TL go p/9#1692' }).urgency, 'TL go p/9#1692');
+  assert.match(at({ approved: true, body: 'Urgency: TL go p/9#1692' }).text, /Urgency line also present: TL go p\/9#1692/);
+  for (const a of [false, undefined, null, 'true', 1]) assert.equal(at({ approved: a }).refuse, true, String(a));
+  assert.equal(at({ body: 'Urgency: TL go p/9#1560' }).refuse, false, 'the Urgency line still works as before');
+});
+
+test('t/2057 checkLandingVehicle: a second train with merge-approval success at its head is ALLOWED with a WARN; the one-landing rule still refuses it when the check is missing, pending, failed, for another sha, from another poster, or unreadable', async () => {
+  const lines = []; const warn = (m) => lines.push(m);
+  const p = secondTrain();
+  const allowed = await checkLandingVehicle('o/r', 42, { gh: ghApproval(p, [run()]), now: T0, log: () => {}, warn });
+  assert.equal(allowed.allow, true); assert.equal(allowed.reason, 'train');
+  assert.equal(lines.filter((l) => /^WARN: enqueue-pr: #42 .*another devops train landing.*Allowed: its merge-approval check run is success/.test(l)).length, 1);
+  assert.equal(allowed.calls, 3, 'the vehicle read, the merged-trains list, and the one check-runs read');
+  const cases = [
+    ['missing', []], ['pending', [run({ status: 'in_progress', conclusion: null })]], ['failure', [run({ conclusion: 'failure' })]], ['neutral', [run({ conclusion: 'neutral' })]],
+    ['success for ANOTHER head', [run({ head_sha: H2_40 })]], ['another poster', [run({ app: { id: 1 } })]], ['API error', new Error('HTTP 502')], ['junk answer', { not: 'a list' }],
+  ];
+  for (const [name, runs] of cases) {
+    lines.length = 0;
+    const v = await checkLandingVehicle('o/r', 42, { gh: ghApproval(p, runs), now: T0, log: () => {}, warn });
+    assert.equal(v.allow, false, name); assert.equal(v.reason, 'second_train_in_window', name);
+    assert.match(v.detail, /\(Not lifted by approval: its merge-approval check run (is not a success at this head|could not be read)/, name);
+  }
+});
+
+test('t/2057 checkLandingVehicle: the check-runs read happens ONLY for a train that would be refused (a first train, an Urgency train and a feature PR never ask), and it asks for the exact head and name', async () => {
+  const asked = [];
+  const spy = (p, list) => (args) => { if (args[0] === 'api' && /\/check-runs\?/.test(args[1])) { asked.push(args[1]); return JSON.stringify([run()]); } return ghWithMerged(p, list)(args); };
+  await checkLandingVehicle('o/r', 42, { gh: spy(secondTrain(), []), now: T0, ...quiet });                                   // first train in the window
+  await checkLandingVehicle('o/r', 42, { gh: spy(secondTrain({ body: 'Tier: T1\nUrgency: TL go p/9#1560' }), EARLIER), now: T0, ...quiet });   // urgency line
+  assert.deepEqual(asked, []);
+  await checkLandingVehicle('o/r', 42, { gh: spy(secondTrain(), EARLIER), now: T0, ...quiet });
+  assert.deepEqual(asked, [`repos/o/r/commits/${H40}/check-runs?check_name=merge-approval&per_page=100`]);
+});
+
+test('t/2057 the security train, an incident or feature PR and another area are unchanged: no extra read, same verdicts', async () => {
+  let asked = 0;
+  const spy = (p, list) => (args) => { if (args[0] === 'api' && /\/check-runs\?/.test(args[1])) { asked++; return JSON.stringify([run()]); } return ghWithMerged(p, list)(args); };
+  const other = await checkLandingVehicle('o/r', 42, { gh: spy(secondTrain({ headRefName: 'train/renderer-20261204b' }), EARLIER), now: T0, ...quiet });
+  assert.equal(other.allow, true); assert.equal(asked, 0, 'a different area is not a second train');
+  const sec = await checkLandingVehicle('o/r', 42, { gh: spy(secondTrain({ headRefName: 'train/security-20261204b', body: 'Tier: T1\nSecurity-fix: CVE-2026-1' }), [merged(5700, 'train/security-20261204', '2026-12-04T07:00:00Z')]), now: T0, ...quiet });
+  assert.equal(sec.allow, true); assert.equal(asked, 0);
+  assert.ok(ROUTE_REASONS.includes('second_train_in_window') && REFUSAL_REASONS.includes('second_train_in_window') && PING_REASONS.includes('second_train_in_window'), 'the unapproved case still uses the reason');
 });

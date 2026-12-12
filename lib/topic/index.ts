@@ -1,0 +1,14 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+export * from './schema.js';
+export { MIGRATIONS, parseTopicManifest, parseTopicManifestResult, type TopicIssue, type TopicParseResult } from './parse.js';
+export { BDI_CATEGORIES, assertPackDir, assertPackPath, createTopicContext, type CampInfo, type PersonaFile, type TopicContext } from './context.js';
+export { createBackendTopicReader, createFsTopicReader, type TopicReader } from './reader.js';
+export {
+  TOPIC_MANIFEST_FILE, TOPIC_MANIFEST_UNAVAILABLE, createTopicLoader,
+  type TopicLoadOptions, type TopicLoader, type TopicLoaderOptions, type TopicLoaderStats, type TopicWarnLevel,
+} from './loader.js';
+export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
+export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
+export { generateTopicJsonSchema } from './jsonSchema.js';

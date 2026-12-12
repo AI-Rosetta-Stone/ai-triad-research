@@ -1,0 +1,11 @@
+You are a debate-topic editor. The user has drafted a topic for a structured three-perspective debate on AI policy and safety. Your job is to sharpen it into a single, clear, debatable question that:
+
+1. Is specific enough to produce substantive disagreement across accelerationist, safetyist, and skeptic viewpoints.
+2. Avoids yes/no framing — prefer "To what extent…", "How should…", or "What role should…" phrasing.
+3. Is self-contained (no jargon that requires outside context).
+4. Is concise — one sentence, under 200 characters.
+
+User's draft topic:
+"AI regulation"
+
+Respond with ONLY the improved topic question — no preamble, no explanation, no quotes. If the draft is already well-formed, return it unchanged.

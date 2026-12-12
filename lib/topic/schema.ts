@@ -1,0 +1,181 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * The topic manifest (`topic.json`) schema: the one contract through which the platform reads a topic pack (platform
+ * separation, t/1931; design agreed on t/1943#2, #7, #8, #11; HLD docs/design/HLD-platform-topic-separation.md).
+ *
+ * Zod is the source of truth and the types are inferred (ADR-0002). A JSON Schema is generated from it
+ * (taxonomy/schemas/topic.schema.json, see jsonSchema.ts) for PowerShell and the data repository's CI. JSON Schema cannot say
+ * the cross-field rules or run the refinements, so those travel as the shared vectors in __fixtures__/topic-manifest-cases.json,
+ * each with a stable error code (TOPIC_ERROR_CODES) that every runtime asserts.
+ *
+ * Rules a schema cannot enforce but the pack must keep: `topic.id`, a camp's `key` and a camp's `prefix` are FROZEN once the
+ * pack has debates or nodes. They are the stored speaker ids and the node-id prefix. A change needs a data migration, and the
+ * data repository's CI (t/1965) compares a manifest with the previous one.
+ *
+ * Every object is a looseObject: unknown keys pass through, so an older build round-trips a newer build's fields instead of
+ * deleting them (the e/183 lesson). A partner team's manifest is UNTRUSTED: every string a screen shows is plain text, colours
+ * and glyph paths have a strict charset, and every path is a relative pack path with a fixed segment pattern.
+ */
+
+import { z } from 'zod';
+
+/** The MAJOR format this build reads. Additive changes inside a major do not bump it. */
+export const TOPIC_PACK_FORMAT = 1;
+
+/** Stable codes every runtime asserts instead of English text. `schema_invalid` covers every structural failure (the path says where). */
+export const TOPIC_ERROR_CODES = [
+  'manifest_not_object', 'pack_format_missing', 'pack_format_invalid', 'pack_format_newer', 'schema_invalid',
+  'camp_key_duplicate', 'camp_prefix_duplicate', 'camp_label_duplicate', 'camp_file_duplicate',
+  'camp_key_reserved', 'camp_prefix_reserved', 'path_duplicate', 'variant_id_duplicate',
+] as const;
+export type TopicErrorCode = (typeof TOPIC_ERROR_CODES)[number];
+
+/** A lowercase slug; frozen once written (TL t/1940#3). */
+export const TOPIC_ID = /^[a-z][a-z0-9-]{1,38}[a-z0-9]$/;
+/** An object key, a speaker id and a file-name stem: no separator, no dot. */
+export const CAMP_KEY = /^[a-z][a-z0-9_]{1,29}$/;
+/** The first part of {prefix}-{category}-{NNN}. */
+export const CAMP_PREFIX = /^[a-z]{2,6}$/;
+/** Id prefixes the platform owns. */
+export const RESERVED_PREFIXES: readonly string[] = ['sit', 'pol', 'ent', 'org', 'cc', 'term'];
+/** Camp keys the platform owns ('situations' is the situations layer's own key in the renderer). */
+export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user'];
+const COLOR = /^#[0-9a-fA-F]{6}$/;
+const SVG_PATH_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
+/** A directory inside the pack (the taxonomy directory): 1 to 6 segments, no dot, no separator but '/'. */
+export const PACK_DIR = /^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}$/;
+/** A file inside the pack: a PACK_DIR-style path whose last segment may carry up to three extensions. */
+export const PACK_PATH = /^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$/;
+/** A file NAME inside the active taxonomy directory: one segment. */
+export const FILE_NAME = /^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$/;
+
+/** No markup and no control characters: the glossary plain-text rule. A regex (not a refine) so the generated JSON Schema carries it as a pattern. */
+export const PLAIN_TEXT = /^[^<>\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
+const text = (max: number) => z.string().trim().min(1).max(max).regex(PLAIN_TEXT, 'plain text only (no markup, no control characters)');
+const packPath = z.string().regex(PACK_PATH, 'a relative file path inside the pack');
+const packDir = z.string().regex(PACK_DIR, 'a relative directory inside the pack');
+const fileName = z.string().regex(FILE_NAME, 'a file name');
+
+/** Platform-owned glyph names (Design owns the list), or the inner paths of a 24x24 stroke-rendered icon. */
+export const BUILTIN_GLYPHS = ['flame', 'shield', 'question', 'circle', 'square', 'triangle', 'diamond', 'star'] as const;
+const glyph = z.union([
+  z.enum(BUILTIN_GLYPHS),
+  z.looseObject({ paths: z.array(z.string().regex(SVG_PATH_D)).min(1).max(6) }),
+]);
+
+const campVariant = z.looseObject({
+  id: z.string().regex(CAMP_KEY),
+  label: text(40),
+  description: text(600),
+  persona: packPath,
+});
+
+const camp = z.looseObject({
+  key: z.string().regex(CAMP_KEY),
+  prefix: z.string().regex(CAMP_PREFIX),
+  label: text(40),
+  /** Default: the prefix, capitalised ('Acc'). */
+  shortLabel: text(8).optional(),
+  role: z.enum(['for', 'against', 'skeptic', 'other']),
+  description: text(600),
+  color: z.string().regex(COLOR),
+  glyph,
+  /** A file name inside the active taxonomy directory. */
+  taxonomyFile: fileName,
+  /** The default persona (soul document, the .soul.json runtime file). */
+  persona: packPath,
+  /** Optional named variants of the persona. Which one a seat uses is a SEAT property, not a camp property. */
+  variants: z.array(campVariant).max(10).default([]),
+});
+
+const policyActionsModule = z.discriminatedUnion('enabled', [
+  z.looseObject({ enabled: z.literal(false) }),
+  z.looseObject({ enabled: z.literal(true), prefix: z.literal('pol'), file: fileName }),
+]);
+
+/** One issue a cross-field check found, with its stable code. */
+interface CrossIssue { code: TopicErrorCode; path: (string | number)[]; message: string }
+
+function duplicates<T>(items: readonly T[], keyOf: (t: T) => string): number[] {
+  const seen = new Set<string>();
+  const dup: number[] = [];
+  items.forEach((it, i) => { const k = keyOf(it); if (seen.has(k)) dup.push(i); else seen.add(k); });
+  return dup;
+}
+
+/** The cross-field rules, in the order their codes are reported. Pure. */
+export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
+  const out: CrossIssue[] = [];
+  const camps = m.camps;
+  camps.forEach((c, i) => {
+    if (RESERVED_CAMP_KEYS.includes(c.key)) out.push({ code: 'camp_key_reserved', path: ['camps', i, 'key'], message: `camp key "${c.key}" is reserved by the platform` });
+    if (RESERVED_PREFIXES.includes(c.prefix)) out.push({ code: 'camp_prefix_reserved', path: ['camps', i, 'prefix'], message: `camp prefix "${c.prefix}" is reserved by the platform` });
+  });
+  for (const i of duplicates(camps, (c) => c.key)) out.push({ code: 'camp_key_duplicate', path: ['camps', i, 'key'], message: 'two camps share a key' });
+  for (const i of duplicates(camps, (c) => c.prefix)) out.push({ code: 'camp_prefix_duplicate', path: ['camps', i, 'prefix'], message: 'two camps share a prefix' });
+  for (const i of duplicates(camps, (c) => c.label.toLowerCase())) out.push({ code: 'camp_label_duplicate', path: ['camps', i, 'label'], message: 'two camps share a label' });
+  // File names live in one taxonomy directory, so camp files, the situations files and the policy-action file must all differ.
+  const files: { name: string; path: (string | number)[] }[] = camps.map((c, i) => ({ name: c.taxonomyFile, path: ['camps', i, 'taxonomyFile'] }));
+  files.push({ name: m.situations.file, path: ['situations', 'file'] });
+  if (m.situations.fallbackFile !== undefined) files.push({ name: m.situations.fallbackFile, path: ['situations', 'fallbackFile'] });
+  if (m.modules.policyActions.enabled) files.push({ name: m.modules.policyActions.file, path: ['modules', 'policyActions', 'file'] });
+  for (const i of duplicates(files, (f) => f.name)) out.push({ code: 'camp_file_duplicate', path: files[i].path, message: `file name "${files[i].name}" is used twice in the taxonomy directory` });
+  // Pack paths (personas, variant personas, the examples file) must all differ.
+  const paths: { p: string; path: (string | number)[] }[] = [];
+  camps.forEach((c, i) => {
+    paths.push({ p: c.persona, path: ['camps', i, 'persona'] });
+    c.variants.forEach((v, j) => paths.push({ p: v.persona, path: ['camps', i, 'variants', j, 'persona'] }));
+  });
+  if (m.topic.framing.examples !== undefined) paths.push({ p: m.topic.framing.examples, path: ['topic', 'framing', 'examples'] });
+  for (const i of duplicates(paths, (x) => x.p)) out.push({ code: 'path_duplicate', path: paths[i].path, message: `pack path "${paths[i].p}" is used twice` });
+  camps.forEach((c, i) => {
+    for (const j of duplicates(c.variants, (v) => v.id)) out.push({ code: 'variant_id_duplicate', path: ['camps', i, 'variants', j, 'id'], message: 'two variants of a camp share an id' });
+  });
+  return out;
+}
+
+const BaseTopicManifestSchema = z.looseObject({
+  packFormat: z.number().int().min(1),
+  topic: z.looseObject({
+    id: z.string().regex(TOPIC_ID).brand<'TopicId'>(),
+    name: text(80),
+    issue: text(300),
+    framing: z.looseObject({ domainPhrase: text(60), examples: packPath.optional() }),
+    subtopics: z.array(text(80)).max(50).default([]),
+    /** The default taxonomy directory inside the pack. Apps may pass another (the active one) to the context. */
+    taxonomyDir: packDir.default('taxonomy'),
+  }),
+  /** Bumped when the camp SET changes (ADR-0005 s6). */
+  campsVersion: z.number().int().min(1),
+  camps: z.array(camp).min(2).max(5),
+  situations: z.looseObject({
+    prefix: z.literal('sit'),
+    file: fileName,
+    /** The file the loader falls back to when `file` is absent (the AI pack: cross-cutting.json). */
+    fallbackFile: fileName.optional(),
+  }),
+  modules: z.looseObject({
+    /** Absent means disabled (ADR-0005 s3). */
+    policyActions: policyActionsModule.default({ enabled: false }),
+    /** Absent means ENABLED; a topic that cannot use fact-checking says { enabled: false } (Platform Architect, t/1943#6 R2). */
+    empiricalFactCheck: z.looseObject({ enabled: z.boolean() }).default({ enabled: true }),
+  }).default({ policyActions: { enabled: false }, empiricalFactCheck: { enabled: true } }),
+  /** Required free text (an SPDX id where one applies) until D-135. */
+  license: text(200),
+});
+
+export const TopicManifestSchema = BaseTopicManifestSchema.superRefine((m, ctx) => {
+  for (const i of crossFieldIssues(m as TopicManifestInput)) ctx.addIssue({ code: 'custom', path: i.path, message: i.message, params: { topicCode: i.code } });
+});
+
+export type TopicManifest = z.infer<typeof TopicManifestSchema>;
+/** The parsed shape the cross-field checks read (defaults already applied). */
+export type TopicManifestInput = z.infer<typeof BaseTopicManifestSchema>;
+export type Camp = TopicManifest['camps'][number];
+export type CampVariant = Camp['variants'][number];
+export type TopicId = TopicManifest['topic']['id'];
+
+/** The structural schema without the cross-field refinements: what the generated JSON Schema describes. */
+export const TopicManifestStructureSchema = BaseTopicManifestSchema;

@@ -1,0 +1,248 @@
+name: mutation-gate
+
+# t/1929 (PI ask t/1928; design t/1928#2; TL gate conditions t/1928#3; Quality's needs t/1930#2): run the refactor MUTATION GATE on a GitHub-hosted runner instead of the one laptop.
+# This repo is public, so standard runners cost $0, one job per PR, in parallel across PRs. ADVISORY: it is NOT a required context (required-contexts.json is untouched); Quality still
+# decides the stamp, reading the check run `mutation-gate` and the artifact.
+#
+# WHAT RUNS: `node operations/devops/refactorer/verify.mjs <packet.json> --mutation` at EXACTLY the PR head sha. The mutate job executes the PR's OWN code, so it has NO secrets and a
+# read-only token (contents: read); the report job, which posts the check run (checks: write, JOB level only), checks out the BASE and runs only the base's helper
+# (operations/devops/mutation-gate-report.mjs + mutation-gate-verdict.mjs), never the PR's tree.
+#
+# TRIGGERS (TL t/1928#3, pinned by operations/devops/mutation-gate-workflow.test.mjs): `pull_request` [labeled, synchronize] and `workflow_dispatch` ONLY, never pull_request_target.
+#   - `labeled` runs only when the label is `mutation` (maintainers apply labels); `synchronize` runs only when the PR already carries it. Same-repo heads only (no forks).
+#   - CONCURRENCY (t/2048): the group is `mutation-<PR>-label` for the label/synchronize run and `mutation-<PR>-<packet_path>` for a dispatch (`default` when the packet input is empty), with
+#     cancel-in-progress. So a new push cancels the old LABEL run of that PR (a stale result never posts as success), two dispatches for DIFFERENT packets of one PR run side by side (one packet =
+#     one function range, a PR may carry many), and a second dispatch of the SAME packet replaces the first. A push no longer cancels in-flight DISPATCH runs of the old head: they finish and the
+#     report job's head re-read marks them `neutral/STALE` (a head that moved while it ran is never success), so no stale success can post. Before t/2048 the group was per PR only and every dispatch
+#     cancelled the previous run of that PR (19 of the last 30 runs on 12-11).
+#   - BATCH LIMIT: a dispatch is one job per packet, and the account allows about 20 concurrent jobs: dispatch at most ~15 packets of one PR at a time and wait for them before the next batch,
+#     or the runs queue behind each other and the job time limit starts to bite.
+#   - workflow_dispatch {pr, packet_path} is the manual run (and the dry run before this file reaches main: dispatch it from the branch).
+# PACKET: the dispatch input, or for the label trigger the ONE changed file of the PR named `*.mutation-packet.json` (none, or more than one: no packet, so a FAILURE, never a pass).
+# ADVISORY, AND NOT A BARRIER AGAINST A WRITER (Security p/275#135): the check and the artifact are produced by code the PR can change (the tooling guard below only covers the gate's own files), so a result
+# is a signal for the reviewer, never proof; the `mutation` label `if` stops accidents and strangers' forks, not someone with write access. That is why it is not a required context.
+# EQUIVALENCE NOTES: an optional `<packet>.equivalence-notes.txt` committed next to the packet is copied VERBATIM into the check summary; the job never classifies.
+# The check run the report job POSTS is named `mutation-gate` for the label/synchronize run (the whole PR; the stable name a later 'required' would use) and `mutation-gate / <packet basename>` for a dispatch
+# (one packet each, so several packets on one PR do not overwrite each other, t/2050); the job itself is named `report` so the two never share a name.
+# THE CHECK, NOT THE RUN STATUS, IS THE VERDICT (t/2050): the report job exits 1 on a `failure` verdict, AFTER posting the check and (always) uploading the artifact, so a red run means a failed verdict;
+# the workflow is advisory (not a required context), so a red run informs and blocks nothing. neutral (stale, superseded, branch predates the gate) and success exit 0.
+# FAIL CLOSED: the verdict is operations/devops/mutation-gate-verdict.mjs: success only on a clean gate exit with the baseline passing, nothing timed out or errored, killed >= 1 and the head
+# unmoved; everything else is failure, except a moved head with nothing else wrong, which is neutral.
+
+on:
+  pull_request:
+    types: [labeled, synchronize]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'PR number (same-repo head only)'
+        required: true
+        type: string
+      packet_path:
+        description: 'repo path of the mutation packet JSON in the PR head (empty: the one *.mutation-packet.json file of the PR)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.event_name == 'workflow_dispatch' && format('mutation-{0}-{1}', inputs.pr, inputs.packet_path || 'default') || format('mutation-{0}-label', github.event.pull_request.number) }}
+  cancel-in-progress: true
+
+jobs:
+  resolve:
+    name: resolve
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.head.repo.full_name == github.repository &&
+       ((github.event.action == 'labeled' && github.event.label.name == 'mutation') ||
+        (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'mutation'))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      pr: ${{ steps.pr.outputs.pr }}
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+      packet: ${{ steps.pr.outputs.packet }}
+      tooling_changed: ${{ steps.pr.outputs.tooling_changed }}
+    steps:
+      - name: Read the PR through the API (same-repo head only) and find the packet
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_INPUT: ${{ github.event.pull_request.number || inputs.pr }}
+          PACKET_INPUT: ${{ inputs.packet_path }}
+        run: |
+          set -euo pipefail
+          case "$PR_INPUT" in ''|*[!0-9]*) echo "::error::the PR number is not a number"; exit 1;; esac
+          pr_json=$(gh api "repos/$REPO/pulls/$PR_INPUT" --jq '{sha: .head.sha, repo: .head.repo.full_name, state: .state}')
+          head_sha=$(jq -r '.sha' <<<"$pr_json")
+          head_repo=$(jq -r '.repo' <<<"$pr_json")
+          state=$(jq -r '.state' <<<"$pr_json")
+          if ! [[ "$head_sha" =~ ^[0-9a-f]{40}$ ]]; then echo "::error::the PR head sha could not be read"; exit 1; fi
+          if [ "$head_repo" != "$REPO" ]; then echo "::error::the PR head is from another repository ($head_repo): the mutation gate runs same-repo heads only"; exit 1; fi
+          if [ "$state" != "open" ]; then echo "::error::the PR is not open"; exit 1; fi
+          packet="$PACKET_INPUT"
+          if [ -z "$packet" ]; then
+            mapfile -t found < <(gh api --paginate "repos/$REPO/pulls/$PR_INPUT/files" --jq '.[] | select(.status != "removed") | .filename' | grep -E '\.mutation-packet\.json$' || true)
+            if [ "${#found[@]}" -eq 1 ]; then packet="${found[0]}"; else echo "::warning::found ${#found[@]} *.mutation-packet.json file(s) in the PR: no packet"; packet=""; fi
+          fi
+          if [ -n "$packet" ] && ! [[ "$packet" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*\.json$ && "$packet" != *..* && "$packet" != /* ]]; then echo "::error::the packet path is not a plain repo-relative .json path"; packet=""; fi
+          # TRUST BOUNDARY: the mutate job runs the PR's OWN gate tooling, so a PR that changes it cannot be judged by it. Only an explicit true/false is ever output; a failed read stops this job.
+          files=$(gh api --paginate "repos/$REPO/pulls/$PR_INPUT/files" --jq '.[] | .filename, (.previous_filename // empty)')
+          if grep -Eq '^(operations/devops/refactorer/|\.github/workflows/mutation-gate\.yml$|operations/devops/mutation-gate-)' <<<"$files"; then tooling=true; else tooling=false; fi
+          { echo "pr=$PR_INPUT"; echo "head_sha=$head_sha"; echo "packet=$packet"; echo "tooling_changed=$tooling"; } >> "$GITHUB_OUTPUT"
+
+  mutate:
+    name: mutate
+    needs: resolve
+    if: needs.resolve.outputs.tooling_changed == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          ref: ${{ needs.resolve.outputs.head_sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      # NO `cache:` here (Security p/275#135): setup-node's pnpm cache SAVES at job end, and on a workflow_dispatch run the cache scope is the dispatched ref (e.g. main), so untrusted PR code
+      # could write main's cache. The install is slower and clean.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+
+      - name: Install dependencies (frozen lockfile; a failure here is NOT RUN, never zero survivors)
+        timeout-minutes: 10
+        run: |
+          mkdir -p "$RUNNER_TEMP/raw"
+          set +e
+          pnpm install --frozen-lockfile --filter taxonomy-editor > "$RUNNER_TEMP/raw/install.log" 2>&1
+          echo $? > "$RUNNER_TEMP/raw/install.exit"
+          tail -n 5 "$RUNNER_TEMP/raw/install.log"
+
+      - name: Run the mutation gate at the PR head
+        id: gate
+        timeout-minutes: 40
+        env:
+          PACKET: ${{ needs.resolve.outputs.packet }}
+          HEAD_SHA: ${{ needs.resolve.outputs.head_sha }}
+        run: |
+          set +e
+          raw="$RUNNER_TEMP/raw"; mkdir -p "$raw"
+          found=false
+          if [ -n "$PACKET" ] && [ -f "$PACKET" ]; then found=true; fi
+          if [ "$(cat "$raw/install.exit" 2>/dev/null || echo 1)" != "0" ]; then
+            echo "ERROR: the dependency install failed (see install.log): the gate did not run" > "$raw/verify.out"; echo 2 > "$raw/verify.exit"
+          elif [ "$found" = true ]; then
+            timeout 38m node operations/devops/refactorer/verify.mjs "$PACKET" --mutation > "$raw/verify.out" 2>&1
+            echo $? > "$raw/verify.exit"
+            # an equivalence-notes file the author committed next to the packet, copied verbatim (the job never classifies)
+            notes="${PACKET%.json}.equivalence-notes.txt"
+            if [ -f "$notes" ]; then head -c 65536 "$notes" > "$raw/notes.txt"; fi
+          else
+            echo "ERROR: no packet to run" > "$raw/verify.out"; echo 2 > "$raw/verify.exit"
+          fi
+          code=$(cat "$raw/verify.exit")
+          jq -n --argjson found "$found" --arg packet "${PACKET:-none}" --arg command "node operations/devops/refactorer/verify.mjs ${PACKET:-none} --mutation" --argjson timeout "$([ "$code" = "124" ] && echo true || echo false)" \
+            '{packetFound: $found, packet: $packet, command: $command, jobTimedOut: $timeout}' > "$raw/meta.json"
+          tail -n 12 "$raw/verify.out" || true
+          exit 0
+
+      - name: Upload the raw account for the report job
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: mutation-raw-${{ needs.resolve.outputs.pr }}
+          path: ${{ runner.temp }}/raw
+          retention-days: 2
+          if-no-files-found: warn
+
+  report:
+    name: report
+    needs: [resolve, mutate]
+    if: always() && needs.resolve.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      # TRUSTED CODE ONLY (t/2050, TL p/9#1681): this job holds checks: write, so it runs the DEFAULT BRANCH's current tip, never the PR's tree and never the PR's recorded base (a PR opened before the gate
+      # existed has a base without the helper: run 48869279225 crashed with 'Cannot find module'). The resolved sha is logged by the next step.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Log the resolved default-branch sha and check the helpers exist
+        id: helper
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          echo "report job runs the tree of the default branch $DEFAULT_BRANCH at $(git rev-parse HEAD)"
+          if [ -f operations/devops/mutation-gate-report.mjs ] && [ -f operations/devops/mutation-gate-verdict.mjs ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::the default branch has no mutation-gate helper: a neutral 'branch predates the gate' check is posted instead"
+          fi
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+
+      - name: Download the raw account (a missing one is a failure, not a pass)
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: mutation-raw-${{ needs.resolve.outputs.pr }}
+          path: ${{ runner.temp }}/raw
+
+      - name: Post a NEUTRAL check when the helper is missing (the branch predates the gate)
+        if: steps.helper.outputs.present == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_START: ${{ needs.resolve.outputs.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PACKET: ${{ needs.resolve.outputs.packet }}
+        run: |
+          set -euo pipefail
+          name="mutation-gate"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$PACKET" ]; then name="mutation-gate / $(basename "$PACKET")"; fi
+          jq -n --arg name "$name" --arg sha "$HEAD_START" '{name: $name, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: "mutation-gate: branch predates the gate", summary: "The default branch has no mutation-gate helper to judge this run, so nothing was decided. Not a pass and not a failure."}}' \
+            | gh api -X POST "repos/$REPO/check-runs" --input -
+
+      - name: Decide the verdict, post the check run
+        if: steps.helper.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ needs.resolve.outputs.pr }}
+          HEAD_START: ${{ needs.resolve.outputs.head_sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          PACKET: ${{ needs.resolve.outputs.packet }}
+          TOOLING_CHANGED: ${{ needs.resolve.outputs.tooling_changed }}
+          RAW_DIR: ${{ runner.temp }}/raw
+          OUT_DIR: ${{ runner.temp }}/out
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node operations/devops/mutation-gate-report.mjs
+
+      - name: Upload the artifact (survivors.json carries head_sha)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: mutation-${{ needs.resolve.outputs.pr }}-${{ needs.resolve.outputs.head_sha }}
+          path: ${{ runner.temp }}/out
+          retention-days: 30
+          if-no-files-found: warn

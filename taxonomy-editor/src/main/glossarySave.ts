@@ -12,10 +12,11 @@
 
 import { ActionableError } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
-import { glossaryLinkKindsEnabled, checkGlossaryLinksExist, entryLink, resolveLinkCard } from '../../../lib/debate/glossaryLinks.js';
+import { checkGlossaryLinksExist, entryLink, resolveLinkCard } from '../../../lib/debate/glossaryLinks.js';
 import type { DebateGlossary } from '../../../lib/debate/debateGlossary.js';
 import type { TranscriptEntry } from '../../../lib/debate/types.js';
 import type { AuditEvent } from '../../../lib/linkTargets/index.js';
+import { desktopLinkKindsEnabled } from './desktopLinkKinds.js';
 import { appendDataWriteStrict, appendOrphan } from './dataWriteLog.js';
 import {
   assertBaseVersion, checkDebateGlossary, currentGlossaryVersion, fillUpdatedAt, loadGlossaryFile, saveGlossaryFile,
@@ -42,7 +43,7 @@ export interface GlossarySaveDeps {
 }
 
 export function linkCapabilities(env: Record<string, string | undefined>): GlossaryLinkCapabilities {
-  return { nonEntityLinks: glossaryLinkKindsEnabled(env), registryAdd: true };
+  return { nonEntityLinks: desktopLinkKindsEnabled(env), registryAdd: true };
 }
 
 /** Resolved cards for the linked entries, by glossary entry id. An entry whose link does not resolve has none (a WARN names it). */
@@ -77,7 +78,7 @@ export async function saveGlossary(
   deps: GlossarySaveDeps,
 ): Promise<SavedDebateGlossary> {
   const nowIso = deps.now ?? new Date().toISOString();
-  const nonEntityLinks = glossaryLinkKindsEnabled(deps.env);
+  const nonEntityLinks = desktopLinkKindsEnabled(deps.env);
   const clean = checkDebateGlossary(fillUpdatedAt(glossary, nowIso), debateId, transcript.length, nonEntityLinks);
   assertBaseVersion(currentGlossaryVersion(deps.debatesDir, debateId), baseVersion);
 

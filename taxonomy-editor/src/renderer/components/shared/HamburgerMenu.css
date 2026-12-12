@@ -181,3 +181,62 @@
   color: var(--text-secondary);
   text-align: left;
 }
+
+/* t/1936 (docs/ux/navigation-tool-memory.md section 5): a tool row of the More sheet. A tool with a remembered instance shows its title as a
+   muted second line (the hint line's slot, one line, ellipsis) and a List button at the row's right end (44 px) that goes to its collection. */
+.hamburger-tool-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hamburger-tool-row > .hamburger-item {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.hamburger-item-instance {
+  flex: 1 0 100%;
+  padding-left: calc(1.25em + 12px);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  color: var(--text-secondary);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hamburger-item.active .hamburger-item-instance {
+  color: inherit;
+}
+
+.hamburger-item:has(.hamburger-item-instance) {
+  flex-wrap: wrap;
+}
+
+.hamburger-list-btn {
+  flex: 0 0 auto;
+  align-self: center; /* t/1936: 44 px high and centred in the row, never stretched to a taller two-line row */
+  margin-inline-end: 8px; /* t/1936: inside the row's right padding, not flush with the drawer edge (Design p/25#1075 item 4) */
+  min-width: 44px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.hamburger-list-btn:hover {
+  background: var(--bg-hover);
+}
+
+.hamburger-list-btn:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}

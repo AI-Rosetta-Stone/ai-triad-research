@@ -213,6 +213,8 @@ export function registerEntityHandlers(): void {
       id: e.id,
       name: e.name,
       aliases: e.aliases,
+      // Only when the record sets it, so an unflagged entity's row is unchanged (t/1925, matcher flag t/1920).
+      ...(e.exact_case_aliases ? { exact_case_aliases: e.exact_case_aliases } : {}),
       entity_type: e.entity_type,
       status: e.status,
       confidence: e.confidence,

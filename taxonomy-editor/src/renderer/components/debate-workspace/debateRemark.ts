@@ -20,7 +20,7 @@ export const DEBATE_REMARK_PLUGINS: Pluggable[] = [remarkGfm, remarkColorizePov,
 export function useDebateRemarkPlugins(): Pluggable[] {
   const glossary = useGlossary();
   return useMemo(
-    () => (glossary && (glossary.entries.length || glossary.entityRows.size)
+    () => (glossary && (glossary.entries.length || glossary.entityRows.size || glossary.orgRows?.size)
       ? [...DEBATE_REMARK_PLUGINS, [remarkGlossary, { entries: glossary.entries, markMatches: glossary.markMatches }]] as Pluggable[]
       : DEBATE_REMARK_PLUGINS),
     [glossary],

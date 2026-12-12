@@ -150,13 +150,11 @@ test('lintCommandFor: ESLint from taxonomy-editor for TS (path relative to it), 
 
 // ---- t/1656: a TS file is linted from its NEAREST package with an eslint.config.* (the complexity baseline path is relative to the package's cwd) ----
 const REAL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-test('t/1656: lib, poviewer, summary-viewer, workflow-app and taxonomy-editor files each route to their own package, path relative to it (read from the real repo)', () => {
+test('t/1656: lib, summary-viewer and taxonomy-editor files each route to their own package, path relative to it (read from the real repo)', () => {
   const none = () => { throw new Error('no WARN expected'); };
   for (const [file, pkg, rel] of [
     ['summary-viewer/src/renderer/store/useStore.ts', 'summary-viewer', 'src/renderer/store/useStore.ts'],
     ['lib/debate/x.ts', 'lib', 'debate/x.ts'],
-    ['poviewer/src/a.ts', 'poviewer', 'src/a.ts'],
-    ['workflow-app/src/b.ts', 'workflow-app', 'src/b.ts'],
     ['taxonomy-editor/src/server/a.ts', 'taxonomy-editor', 'src/server/a.ts'],
   ]) assert.equal(lintCommandFor(file, null, REAL_ROOT, none), `cd ${pkg} && pnpm exec eslint --no-warn-ignored ${rel}`, file);
 });
@@ -694,4 +692,80 @@ test('newOverLimit (pure): named by name and count, unnamed by count only', () =
   // Unnamed: the name carries the line, which moves, so only the COUNT is compared.
   assert.equal(newOverLimit([m('<anonymous@77>', 15, 77)], packetWith([{ function: '<anonymous@19>', startLine: 19, cc: 20 }])).length, 0, 'the same unnamed function, moved');
   assert.equal(newOverLimit([m('<anonymous@77>', 15, 77), m('<anonymous@99>', 13, 99)], packetWith([{ function: '<anonymous@19>', startLine: 19, cc: 20 }])).length, 1, 'one more unnamed function over the target than before');
+});
+
+test('t/1896 the verify CLI takes the heavy-run lock: a held lock makes it fail loudly (exit 3, owner named) instead of running; a free lock is taken and released around the run', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-heavy-'));
+  const lock = path.join(dir, 'locks', 'heavy-run');
+  try {
+    const env = { ...process.env, HEAVY_LOCK_DIR: lock, HEAVY_LOCK_WAIT_MS: '1200', HEAVY_LOCK_AGENT: 'verify-test' };
+    delete env.HEAVY_LOCK_TOKEN;
+    const verify = path.join(path.dirname(fileURLToPath(import.meta.url)), 'verify.mjs');
+    const hl = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'heavy-lock.mjs');
+    // 1. free lock: the run starts (and fails on the missing packet, exit 2) and the lock is gone afterwards
+    const free = spawnSync(process.execPath, [verify, path.join(dir, 'no-such-packet.json')], { encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(free.status, 2, free.stderr);
+    assert.doesNotMatch(free.stderr + free.stdout, /heavy-lock/, 'a FREE lock is silent: drivers (drive.ps1, RefactorDrive.Tests t/1081) read the first output line of verify');
+    assert.equal(fs.existsSync(lock), false, 'the lock was released after the run');
+    // 2. held lock (by this live test process): verify does not run, it waits out the bound and names the owner
+    const held = spawnSync(process.execPath, [hl, 'acquire', '--agent', 'other-run', '--pid', String(process.pid), '--command', 'mutation'], { encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(held.status, 0, held.stderr);
+    const busy = spawnSync(process.execPath, [verify, path.join(dir, 'no-such-packet.json')], { encoding: 'utf8', env, timeout: 60000 });
+    assert.equal(busy.status, 3, busy.stderr);
+    assert.match(busy.stderr, /held by other-run \(pid \d+/);
+    assert.doesNotMatch(busy.stderr, /no-such-packet/, 'the run itself never started');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('t/1896 `main` itself does not take the lock (only the CLI branch does), so importers and these tests never wait', () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'verify.mjs'), 'utf8');
+  const mainBody = src.slice(src.indexOf('export async function main('), src.indexOf('if (process.argv[1]'));
+  assert.doesNotMatch(mainBody, /withHeavyLock|heavy-lock/);
+  assert.match(src.slice(src.indexOf('if (process.argv[1]')), /withHeavyLock\(\(\) => main\(argv\)/);
+});
+
+// ---- Quality p/262#163: the log filter says what it claims: a WAIT and a STALE CLEAR are still printed by the verify CLI (only a no-wait acquire is silent) ----
+import { spawn } from 'node:child_process';
+
+function lockFixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-heavy-log-'));
+  const lock = path.join(dir, 'locks', 'heavy-run');
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const env = { ...process.env, HEAVY_LOCK_DIR: lock, HEAVY_LOCK_WAIT_MS: '30000', HEAVY_LOCK_AGENT: 'verify-test' }; delete env.HEAVY_LOCK_TOKEN;
+  return { dir, lock, env, verify: path.join(here, 'verify.mjs'), hl: path.join(here, '..', 'heavy-lock.mjs'), packet: path.join(dir, 'no-such-packet.json') };
+}
+const runVerify = (f) => new Promise((resolve) => {
+  const c = spawn(process.execPath, [f.verify, f.packet], { env: f.env });
+  let err = ''; let out = ''; c.stderr.on('data', (d) => { err += d; }); c.stdout.on('data', (d) => { out += d; });
+  c.on('close', (code) => resolve({ code, err, out }));
+});
+
+test('t/1896 the verify CLI SAYS it waited: a lock held by another LIVE owner, released after a moment, gives `heavy-lock: acquired ... after N s` on stderr, and the run then proceeds', async () => {
+  const f = lockFixture();
+  try {
+    const held = spawnSync(process.execPath, [f.hl, 'acquire', '--agent', 'other-run', '--pid', String(process.pid), '--command', 'mutation'], { encoding: 'utf8', env: f.env, timeout: 60000 });
+    assert.equal(held.status, 0, held.stderr);
+    const token = JSON.parse(held.stdout).token;
+    const pending = runVerify(f);
+    await new Promise((r) => setTimeout(r, 1800));   // longer than the first 0.75-1.25 s poll, so there IS a wait
+    const rel = spawnSync(process.execPath, [f.hl, 'release', '--token', token], { encoding: 'utf8', env: f.env, timeout: 60000 });
+    assert.equal(rel.status, 0, rel.stderr);
+    const r = await pending;
+    assert.match(r.err, /heavy-lock: acquired by verify-test .* after \d+ s/, r.err);
+    assert.equal(r.code, 2, 'the run itself started and failed on the missing packet: ' + r.err);
+    assert.match(r.err, /no-such-packet/);
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
+});
+
+test('t/1896 the verify CLI SAYS it cleared a stale lock: an owner whose pid is gone is cleared, `heavy-lock: cleared a stale lock (its owner pid N is gone)` is on stderr, and the run proceeds', async () => {
+  const f = lockFixture();
+  try {
+    const dead = spawnSync(process.execPath, ['-e', '0']);   // a process that has exited: its pid is gone
+    fs.mkdirSync(f.lock, { recursive: true });
+    fs.writeFileSync(path.join(f.lock, 'owner.txt'), JSON.stringify({ token: 'e'.repeat(32), pid: dead.pid, startTime: '2000-01-01T00:00:00.000Z', agent: 'ghost', command: 'x', utc: '2026-12-11T00:00:00.000Z' }));
+    const r = await runVerify(f);
+    assert.match(r.err, new RegExp(`heavy-lock: cleared a stale lock \\(its owner pid ${dead.pid} is gone\\); was held by ghost`), r.err);
+    assert.equal(r.code, 2, r.err); assert.match(r.err, /no-such-packet/);
+    assert.equal(fs.existsSync(f.lock), false, 'the lock is released after the run');
+  } finally { fs.rmSync(f.dir, { recursive: true, force: true }); }
 });

@@ -83,8 +83,9 @@ function Add-EmiAliasEntries {
     foreach ($e in $Entities) {
         if (-not $e.PSObject.Properties['id']) { continue }
         $ref = [string]$e.id
+        $exactCase = if ($e.PSObject.Properties['exact_case_aliases'] -and $e.exact_case_aliases) { [string[]]@($e.exact_case_aliases) } else { $null }
         foreach ($s in (Get-EmiEntitySurfaces -Entity $e -Status $Status)) {
-            $m = New-EntityAliasMatcher -Surface $s -Policy $policy      # t/1411: null for a stop surface
+            $m = New-EntityAliasMatcher -Surface $s -Policy $policy -ExactCaseAliases $exactCase      # t/1411: null for a stop surface; t/1920: the record's exact_case_aliases
             if ($null -eq $m) { continue }
             $AliasEntries.Add([PSCustomObject]@{ EntityRef = $ref; Regex = $m.Regex; Mode = $m.Mode; Surface = $s })
         }

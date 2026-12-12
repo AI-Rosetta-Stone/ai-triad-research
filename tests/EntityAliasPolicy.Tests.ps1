@@ -207,3 +207,74 @@ Describe 'Claim resolver mask and needsContext (t/1721)' -Tag 'ingestion' {
         @($r[1]) | Should -Not -Contain 'ent-c4'
     }
 }
+
+Describe 'exact_case_aliases (t/1920)' -Tag 'ingestion' {
+    BeforeAll {
+        $script:Scan = {
+            param($Entities, $Text)
+            $aliases = [System.Collections.Generic.List[object]]::new()
+            Add-EmiAliasEntries -Entities $Entities -Status @('approved') -AliasEntries $aliases
+            $scan = Get-EmiContainerScan -Containers ([ordered]@{ c1 = $Text.Normalize([System.Text.NormalizationForm]::FormC) }) -AliasEntries $aliases
+            $acc = [System.Collections.Generic.List[object]]::new(); Add-EmiNonOverlappingCandidates -Candidates $scan['c1'].Candidates -Accepted $acc
+            @($acc | Sort-Object -Property @{ Expression = 'Offset' } | ForEach-Object { "$($_.EntityRef)|$($_.Quote)" })
+        }
+        $script:Text = 'In the Moment is a DARPA program; she lives in the moment.'
+        function script:Ent([object]$Flags) {
+            $e = [pscustomobject]@{ id = 'ent-560'; name = 'In the Moment'; aliases = @(); status = 'approved' }
+            if ($PSBoundParameters.ContainsKey('Flags')) { $e | Add-Member -NotePropertyName exact_case_aliases -NotePropertyValue $Flags }
+            $e
+        }
+    }
+    It 'a flagged surface matches only as written: the program is marked, the everyday phrase is not' {
+        $got = script:M $script:Scan @(@((script:Ent @('In the Moment'))), $script:Text)
+        $got | Should -Be @('ent-560|In the Moment')
+    }
+    It 'absent, null and empty flags change nothing: both spellings are marked (the general policy)' {
+        foreach ($flags in @($null, @())) {
+            $got = script:M $script:Scan @(@((script:Ent $flags)), $script:Text)
+            $got | Should -Be @('ent-560|In the Moment', 'ent-560|in the moment')
+        }
+        $none = [pscustomobject]@{ id = 'ent-560'; name = 'In the Moment'; aliases = @(); status = 'approved' }
+        (script:M $script:Scan @(@($none), $script:Text)) | Should -Be @('ent-560|In the Moment', 'ent-560|in the moment')
+    }
+    It 'compares in NFC after a trim, and a flag on another surface does not affect this one' {
+        $e = [pscustomobject]@{ id = 'ent-9'; name = 'Café Lab'; aliases = @('Cafe Lab'); status = 'approved'; exact_case_aliases = @("Cafe\u0301 Lab".Replace('\u0301', [string][char]0x0301) + ' ') }
+        $got = script:M $script:Scan @(@($e), 'Café Lab and café lab and Cafe Lab and cafe lab')
+        $got | Should -Be @('ent-9|Café Lab', 'ent-9|Cafe Lab', 'ent-9|cafe lab')
+    }
+    It 'the stop list still wins over a flag' {
+        $m = script:M { $pol = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @('Stopword') }; New-EntityAliasMatcher -Surface 'Stopword' -Policy $pol -ExactCaseAliases @('Stopword') }
+        $m | Should -BeNullOrEmpty
+    }
+    It 'Test-EntityExactCaseAlias and the matcher mode: listed insensitive surface becomes exact_case, unlisted stays insensitive' {
+        $r = script:M {
+            $pol = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @() }
+            [pscustomobject]@{ T = (Test-EntityExactCaseAlias -Surface 'In the Moment' -ExactCaseAliases @('in the moment')); T2 = (Test-EntityExactCaseAlias -Surface ' In the Moment ' -ExactCaseAliases @('In the Moment')); T3 = (Test-EntityExactCaseAlias -Surface 'x' -ExactCaseAliases $null)
+                Listed = (New-EntityAliasMatcher -Surface 'In the Moment' -Policy $pol -ExactCaseAliases @('In the Moment')).Mode; Unlisted = (New-EntityAliasMatcher -Surface 'In the Moment' -Policy $pol -ExactCaseAliases @('Other')).Mode }
+        }
+        $r.T | Should -BeFalse; $r.T2 | Should -BeTrue; $r.T3 | Should -BeFalse
+        $r.Listed | Should -Be 'exact_case'; $r.Unlisted | Should -Be 'insensitive'
+    }
+    It 'the claim resolver honours the flag too' {
+        $r = script:M {
+            param($e) $entries = @(Get-EntityAliasEntry -Entities @($e)); [pscustomobject]@{ Mode = ($entries | Select-Object -First 1).Mode }
+        } @((script:Ent @('In the Moment')))
+        $r.Mode | Should -Be 'exact_case'
+    }
+
+    It 'Test-EntityExactCaseAlias compares in NFC on BOTH sides: a decomposed surface matches a composed alias, and a decomposed alias matches a composed surface' {
+        $r = script:M {
+            $comp = "Caf$([char]0xE9) Lab"; $decomp = "Cafe$([char]0x301) Lab"
+            [pscustomobject]@{ SurfDecomp = (Test-EntityExactCaseAlias -Surface $decomp -ExactCaseAliases @($comp)); AliasDecomp = (Test-EntityExactCaseAlias -Surface $comp -ExactCaseAliases @($decomp))
+                Case = (Test-EntityExactCaseAlias -Surface $comp.ToLowerInvariant() -ExactCaseAliases @($comp)) }
+        }
+        $r.SurfDecomp | Should -BeTrue
+        $r.AliasDecomp | Should -BeTrue
+        $r.Case | Should -BeFalse -Because 'case for case: a lowercase surface is not the flagged one'
+    }
+    It 'New-EntityAliasMatcher with no -ExactCaseAliases leaves a surface insensitive (the parameter defaults to nothing, not to a listed surface)' {
+        $m = script:M { $pol = [pscustomobject]@{ Version = 1; CommonWords = @(); ExactCase = @(); Stop = @() }; [pscustomobject]@{ X = (New-EntityAliasMatcher -Surface 'x' -Policy $pol).Mode; Plain = (New-EntityAliasMatcher -Surface 'In the Moment' -Policy $pol).Mode } }
+        $m.X | Should -Be 'insensitive'
+        $m.Plain | Should -Be 'insensitive'
+    }
+}

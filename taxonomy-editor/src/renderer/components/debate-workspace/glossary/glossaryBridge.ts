@@ -7,6 +7,7 @@
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { EntityRegistryRow } from '@lib/debate/entityMentions';
+import type { Organization } from '@lib/organizations/types';
 import { rejectedNameMatches, type RejectedMatch } from '../../../../../../lib/linkTargets/rejectedMatches';
 import type { DebateGlossary, DebateGlossaryEntry } from './types';
 import type { GlossaryLinkCapabilities, LinkCards, LinkTargetSearchRequest, LinkTargetSearchResult, RegistryAddRequest, SavedDebateGlossary } from '../../../bridge/debateGlossaryTypes';
@@ -27,6 +28,8 @@ export interface GlossaryBridge {
   entityName(ref: string): Promise<string | null>;
   /** The approved-entity registry rows the Terms section scans the debate for (t/1601); rejects when the registry cannot be read. */
   listEntityRegistry(): Promise<EntityRegistryRow[]>;
+  /** t/1921: the organizations the inline marks scan the text for (names, aliases-free, short_name); rejects when they cannot be read. */
+  listOrganizations(): Promise<Organization[]>;
   /** t/1783: the rejected entities whose name or alias matches `surfaces`, with each one's reason and day. Rejects when the list or a record cannot be read. */
   rejectedMatches(surfaces: readonly string[]): Promise<RejectedMatch[]>;
   /** The linked entity's name and type for the Terms section's grouping (t/1602); null when it does not resolve. Never throws. */
@@ -62,6 +65,7 @@ const bridge: GlossaryBridge = {
     return rejectedNameMatches(surfaces, details.flatMap(d => (d.kind === 'entity' ? [d.record] : [])));
   },
   async listEntityRegistry() { return (await api.listEntities()) as EntityRegistryRow[]; },
+  listOrganizations: () => api.listOrganizations(),
   async entityInfo(ref) {
     try {
       const d = await api.getEntity(ref);

@@ -20,6 +20,7 @@ import { DictionaryLoader } from '../dictionary/loader.js';
 import { entityToItem, lineageToItem, orgToItem, termToItem } from './items.js';
 import { atomicWrite, fileChangedError, isFileChanged, readJsonFile, sha256Hex, withLock } from './fileOps.js';
 import { checkNames } from '../entities/nameRules.js';
+import { validateExternalRefs } from '../entities/externalRefs.js';
 import {
   assertEntityRecord, assertOrganizationRecord, assertTermRecord, checkGlossaryText, checkOrgFields, DOLCE_FOR_TYPE, ENTITY_TYPES, ORG_TYPES,
   type TextIssue,
@@ -54,6 +55,8 @@ export interface AddInput {
     primary_camp_origin?: string; // vocabulary: REQUIRED by the term schema (the first_turn speaker's POV)
     /** vocabulary: true when no debater introduced the term, so the camp is the first opening speaker's (flagged in the coinage note). */
     camp_fallback?: boolean;
+    /** entity, optional (t/1868): links to more information, validated with validateExternalRefs; absent means none. Organizations have their own `url`. */
+    external_refs?: { label: string; url: string }[];
   };
 }
 
@@ -145,7 +148,19 @@ function requiredFields(kind: AddKind, input: AddInput): AddRefusal | undefined 
   }
   if (!input.origin.debate_id || !input.origin.entry_id || !input.actor) return refuseFields('origin', 'origin.debate_id, origin.entry_id and actor are required');
   const bad = kind === 'organization' ? checkOrgFields(f, input.origin.debate_id) : undefined;
-  return bad ? refuseFields(bad.field, bad.message) : undefined;
+  if (bad) return refuseFields(bad.field, bad.message);
+  return kind === 'entity' ? refuseExternalRefs(f.external_refs) : undefined;
+}
+
+/** A 'fields' refusal naming every issue of the entity's links, or undefined when they are valid or absent. */
+function refuseExternalRefs(refs: unknown): AddRefusal | undefined {
+  const issues = validateExternalRefs(refs);
+  return issues.length === 0 ? undefined : refuseFields('external_refs', issues.map((i) => i.message).join(' '));
+}
+
+/** The links as stored: label and url trimmed (validateExternalRefs accepts surrounding spaces), [] when absent. */
+function storedExternalRefs(refs: unknown): { label: string; url: string }[] {
+  return Array.isArray(refs) ? refs.map((r: { label: string; url: string }) => ({ label: r.label.trim(), url: r.url.trim() })) : [];
 }
 
 /** Every linkable item across the four registries, for the duplicate check. Read inside the lock. */
@@ -224,7 +239,7 @@ function buildEntityRecord(list: Record<string, unknown>[], input: AddInput, cre
   const record = {
     id: nextNumber(list.map((r) => String(r.id)), 'ent'), name: input.term, aliases: input.aliases, entity_type: entityType,
     dolce_category: DOLCE_FOR_TYPE[entityType], description: input.definition, description_provenance: 'human-authored',
-    external_refs: [], source_refs: [], status: 'approved', created_at: iso, last_modified: iso, created_via: createdVia,
+    external_refs: storedExternalRefs((input.fields ?? {}).external_refs), source_refs: [], status: 'approved', created_at: iso, last_modified: iso, created_via: createdVia,
   };
   assertEntityRecord(record);
   return record;

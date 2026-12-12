@@ -102,6 +102,7 @@ import * as analytics from './community/analytics.js';
 import { FlightRecorder } from '../../../lib/flight-recorder/flightRecorder.js';
 import { INQUIRY_BOOT_ID } from './inquiryJobs.js';
 import { log, runWithRequestContext, generateRequestId, getRequestId, getRequestContext } from './logger.js';
+import { requestClientFields } from './requestFingerprint.js';
 import {
   registerReviewHandler,
   getReviewQueue,
@@ -624,6 +625,7 @@ function trackInflight(req: http.IncomingMessage, res: http.ServerResponse, requ
 /** Request-completion logging: registers the res.on('finish') handler (t/1022 anomaly warn). */
 function logRequestCompletionOnFinish(req: http.IncomingMessage, res: http.ServerResponse, requestId: string, requestStart: number): void {
   trackInflight(req, res, requestId);
+  const clientBuild = getRequestContext()?.clientBuild; // read here, inside the request's async context: the 'finish' callback may not run in it
   // Log request completion when response finishes
   res.on('finish', () => {
     const duration = Date.now() - requestStart;
@@ -638,6 +640,7 @@ function logRequestCompletionOnFinish(req: http.IncomingMessage, res: http.Serve
         status: res.statusCode,
         duration_ms: duration,
         heap_used_mb: Math.round(process.memoryUsage().heapUsed / 1048576), // t/1715: a heap series per request, so the next growth can be placed on a route
+        ...requestClientFields(req.headers, clientBuild), // t/1984: client build, referrer host, salted UA hash and class (never the raw UA, referrer or IP)
       }, 'Request completed');
       // t/1022: a 404 on /api/*/assets/*.js means index.html was served for an API
       // path (service-worker navigateFallback or SPA catch-all) — this should never

@@ -215,7 +215,10 @@ function Invoke-ClaimWindowExtraction {
         [Parameter(Mandatory)][scriptblock]$Invoke,
         [scriptblock]$WiderContext,
         # an experiment variant of the extraction prompt (t/1270); the default is the production claim-extract-r5
-        [string]$PromptFile
+        [string]$PromptFile,
+        # t/1245 experiments, both off by default (the prompt is then byte-identical to r5): a document outline after the section line, and read-only earlier text before the segment lines
+        [string]$Outline = '',
+        [string]$Overlap = ''
     )
     $log = [System.Collections.Generic.List[string]]::new()
     $byId = @{}; foreach ($s in $Segments) { $byId[[string](Get-CwField $s 'id')] = $s }
@@ -228,6 +231,8 @@ function Invoke-ClaimWindowExtraction {
     $ml = Get-ClaimMetadataLine $Metadata; if ($ml) { $head.Add("Document: $ml") }
     if ($Window.heading_path) { $head.Add("Section: $($Window.heading_path)") }
     foreach ($d in @($defSel.Definitions)) { $head.Add("Definition [$($d.segment)]: $($d.text)") }
+    if ($Outline) { $head.Add($Outline) }
+    if ($Overlap) { $head.Add($Overlap) }
     $prompt = ($head -join "`n") + "`n`n" + (Format-ClaimWindowSegments -Window $Window -Segments $Segments)
     $system = (Resolve-ClaimExtractPrompt -PromptFile $PromptFile).Text
 

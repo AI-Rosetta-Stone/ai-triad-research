@@ -3,6 +3,9 @@
 
 import { describe, it, expect, vi } from 'vitest';
 
+vi.mock('../storage/fileIO.js', () => ({ assertSafeId: () => undefined, getUserContentBackend: () => ({}) }));
+vi.mock('../config.js', () => ({ resolveDataPath: (p: string) => `/data/${p}` }));
+vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 vi.mock('../logger.js', () => ({ log: { server: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() } } }));
 
 import { planPublicAdditionsBackfill } from '../community/communityPublicAdditionsPlan.js';

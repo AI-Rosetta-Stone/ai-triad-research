@@ -15,7 +15,8 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { buildSearchRegex } from '../../utils/searchRegex';
 import { DescriptionToggle } from '../shared/DescriptionToggle';
 import { HighlightedTextarea } from '../shared/HighlightedField';
-import { triggerPovNodeRegeneration } from '../../utils/regeneratePlainDescription';
+import { triggerPovNodeRegeneration, isRegenerateDisabled, isProtectedPlainDescription } from '../../utils/regeneratePlainDescription';
+import { RegenerateButton } from '../shared/RegenerateButton';
 
 /** Entity-mention render segments for the read-only `description` field + their click handler (t/1908). */
 export interface DescriptionMention {
@@ -135,11 +136,14 @@ interface AdvancedToolbarProps {
   isEditing: boolean;
   onToggleEdit: () => void;
   showRegenerate: boolean;
-  regenerateDisabled: boolean;
+  /** The plain description is still being generated. */
+  regenerateGenerating: boolean;
+  /** A hand-fixed plain description (t/1898): Regenerate is locked and its reason is shown. */
+  regenerateLocked: boolean;
   onRegenerate: () => void;
 }
 
-function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription, showEdit, isEditing, onToggleEdit, showRegenerate, regenerateDisabled, onRegenerate }: AdvancedToolbarProps) {
+function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription, showEdit, isEditing, onToggleEdit, showRegenerate, regenerateGenerating, regenerateLocked, onRegenerate }: AdvancedToolbarProps) {
   return (
     <div className="nd-description-toolbar">
       <DescriptionToggle mode={descMode} onToggle={setDescMode} hasPlainDescription={hasPlainDescription} />
@@ -149,9 +153,7 @@ function AdvancedDescriptionToolbar({ descMode, setDescMode, hasPlainDescription
         </button>
       )}
       {showRegenerate && (
-        <button type="button" className="nd-desc-action-btn" disabled={regenerateDisabled} onClick={onRegenerate}>
-          &#8635; Regenerate
-        </button>
+        <RegenerateButton className="nd-desc-action-btn" generating={regenerateGenerating} locked={regenerateLocked} onRegenerate={onRegenerate} />
       )}
     </div>
   );
@@ -196,8 +198,9 @@ export function DescriptionSection({ pov, node, readOnly, err, nodeDetailMode, d
           isEditing={isEditing}
           onToggleEdit={() => setIsEditing(v => !v)}
           showRegenerate={!readOnly}
-          regenerateDisabled={node.plain_description === null}
-          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode)}
+          regenerateGenerating={isRegenerateDisabled(node.plain_description, node.plain_description_provenance)}
+          regenerateLocked={isProtectedPlainDescription(node.plain_description_provenance)}
+          onRegenerate={() => triggerPovNodeRegeneration(pov, node.id, node.description, updatePovNode, node.plain_description_provenance)}
         />
       )}
 

@@ -17,9 +17,12 @@ import { formatRecentTranscript, parseJsonRobust, stripCodeFences } from './help
 import { salvageJsonArray } from './partialJsonSalvage.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { prepareSynthesisLists } from './synthesisOrder.js';
+import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { assignDisagreementIds, linkDisagreementRefs, linkPositionsToStatements, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
-import { callByUsage } from '../ai-client/usageRegistry.js';
+import type { ModelRegistry } from '../ai-client/registry.js';
+import { callByUsage, getUsage } from '../ai-client/usageRegistry.js';
+import { callWithTruncationRetry, synthesisBudgetFor, type PhaseReply } from './synthesisBudget.js';
 
 // ── Types ────────────────────────────────────────────────
 
@@ -40,12 +43,20 @@ export interface SynthesisInput {
   transcriptEntries?: TranscriptEntry[];
   /** Context summaries for the labelled Phase 1 transcript, as the caller passed when building `transcript`. */
   contextSummaries?: { up_to_entry_id: string; summary: string; tier?: string }[];
+  /** The model of the `generate` path, for its output budget (t/1895). Absent: no explicit budget is sent. The usage-id path reads the usage's own model. */
+  model?: string;
+  /** The host-loaded ai-models registry, for each model's `maxOutputTokens` (t/1902). Absent: no model has a known ceiling, so no phase carries an explicit budget. */
+  registry?: ModelRegistry;
 }
 
 /** Verbatim window of the synthesis transcript; both callers build `transcript` with the same 50 (t/847). */
 export const SYNTHESIS_TRANSCRIPT_WINDOW = 50;
 
-export type SynthesisGenerateFn = (prompt: string, label: string) => Promise<string>;
+/**
+ * One model call. `maxTokens` is the output budget (thinking included) the phase asks for, absent when the model's ceiling is unknown. A caller that
+ * can tell why the reply stopped returns `{ text, stopReason }`; a reply that stops at 'max_tokens' is asked again once and then fails the phase (t/1895).
+ */
+export type SynthesisGenerateFn = (prompt: string, label: string, maxTokens?: number) => Promise<string | PhaseReply>;
 
 export type SynthesisProgressFn = (phase: 1 | 2 | 3, label: string) => void;
 
@@ -56,6 +67,8 @@ export interface SynthesisPhaseResult {
   data: Record<string, unknown>;
   /** Raw responses keyed by phase for diagnostics. */
   rawResponses: { extract: string; map: string; evaluate: string };
+  /** Why each phase's kept reply stopped, by usage id, for diagnostics (t/1895); only phases whose call reported a reason. */
+  stopReasons: Record<string, string>;
   elapsed_ms: number;
 }
 
@@ -112,6 +125,30 @@ function mergePhaseData(
   // t/774: lists whose every item was malformed; readers see "couldn't be read", not "none".
   const unreadable = Array.isArray(source.unreadable_lists) ? (source.unreadable_lists as string[]).filter(k => phaseKeys.includes(k)) : [];
   if (unreadable.length) target.unreadable_lists = [...((target.unreadable_lists as string[] | undefined) ?? []), ...unreadable];
+}
+
+// ── Reader text and map-derived disputes (t/1895) ─────────
+
+/**
+ * The last step before synthesis data leaves the phases: (1) a preference built while Phase 1 listed no disagreements is MARKED
+ * `derived_from: 'argument_map'` by code (not by the model), so the UI can say so honestly instead of showing a dispute with no positions;
+ * (2) every reader-facing text field is cleaned of claim ids and pipeline meta-text (synthesisReaderText.ts), with a WARN per field;
+ * (3) the lists are ordered as before.
+ */
+function finishSynthesisData(data: Record<string, unknown>, debateId: string | undefined, warn?: SynthesisWarnFn): ReturnType<typeof prepareSynthesisLists> {
+  markMapDerivedPreferences(data, warn);
+  sanitizeSynthesisReaderText(data, warn);
+  return prepareSynthesisLists(data, debateId);
+}
+
+/** Preferences with no disagreement to resolve (Phase 1 gave none) are the argument map's own: marked, with a WARN. */
+export function markMapDerivedPreferences(data: Record<string, unknown>, warn?: SynthesisWarnFn): number {
+  const noDisagreements = !Array.isArray(data.areas_of_disagreement) || data.areas_of_disagreement.length === 0;
+  const prefs = Array.isArray(data.preferences) ? (data.preferences as Record<string, unknown>[]) : [];
+  if (!noDisagreements || prefs.length === 0) return 0;
+  for (const p of prefs) p.derived_from = 'argument_map';
+  warn?.('Synthesis Phase 3', `Phase 1 listed no disagreements, so ${prefs.length} preference(s) come from the argument map and are marked derived_from: argument_map`, 'The readers are told the entries are map-derived');
+  return prefs.length;
 }
 
 // ── Phase runner ─────────────────────────────────────────
@@ -212,11 +249,23 @@ export async function runSynthesisPhases(
   const data: Record<string, unknown> = {};
   const degradedPhases: SynthesisPhaseName[] = [];
 
-  const synthGenerate = usageDeps
-    ? async (usageId: string, prompt: string, label: string) =>
-        (await callByUsage(usageId, { prompt }, usageDeps)).text
-    : async (_usageId: string, prompt: string, label: string) =>
-        generate(prompt, label);
+  // t/1895: every phase carries an output budget (thinking included); a reply cut off at it is asked again once, then the phase fails visibly,
+  // so Phase 3 never runs on a truncated list. The stop reason of each kept reply is recorded.
+  const stopReasons: Record<string, string> = {};
+  const synthGenerate = async (usageId: string, prompt: string, label: string): Promise<string> => {
+    const budget = synthesisBudgetFor(usageDeps ? getUsage(usageId, usageDeps.repoRoot).model : input.model, input.registry);
+    const outcome = await callWithTruncationRetry(
+      usageDeps
+        ? async (p, _l, maxTokens) => {
+            const r = await callByUsage(usageId, { prompt: p }, usageDeps, maxTokens ? { maxTokens } : undefined);
+            return { text: r.text, stopReason: r.stopReason };
+          }
+        : (p, l, maxTokens) => generate(p, l, maxTokens),
+      prompt, label, budget, warn,
+    );
+    if (outcome.stopReason) stopReasons[usageId] = outcome.stopReason;
+    return outcome.text;
+  };
 
   const policyContext = input.policyLines?.length
     ? `\n\n=== POLICY REGISTRY (reference pol-NNN IDs for policy implications) ===\n${input.policyLines.slice(0, 10).join('\n')}`
@@ -251,8 +300,9 @@ export async function runSynthesisPhases(
   if (maxPhase === 1) {
     applyDegradedMarker(data, degradedPhases);
     return {
-      data: prepareSynthesisLists(data, input.debateId),
+      data: finishSynthesisData(data, input.debateId, warn),
       rawResponses: { extract: extractRaw, map: '', evaluate: '' },
+      stopReasons,
       elapsed_ms: Date.now() - start,
     };
   }
@@ -293,8 +343,9 @@ export async function runSynthesisPhases(
   if (maxPhase === 2) {
     applyDegradedMarker(data, degradedPhases);
     return {
-      data: prepareSynthesisLists(data, input.debateId),
+      data: finishSynthesisData(data, input.debateId, warn),
       rawResponses: { extract: extractRaw, map: mapRaw, evaluate: '' },
+      stopReasons,
       elapsed_ms: Date.now() - start,
     };
   }
@@ -336,8 +387,9 @@ export async function runSynthesisPhases(
 
   return {
     // t/775: one ordering source for every caller (engine pipeline and the app's requestSynthesis).
-    data: prepareSynthesisLists(data, input.debateId),
+    data: finishSynthesisData(data, input.debateId, warn),
     rawResponses: { extract: extractRaw, map: mapRaw, evaluate: evalRaw },
+    stopReasons,
     elapsed_ms: Date.now() - start,
   };
 }

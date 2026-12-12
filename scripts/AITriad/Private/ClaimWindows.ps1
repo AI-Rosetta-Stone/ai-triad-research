@@ -182,3 +182,46 @@ function Format-ClaimWindowSegments {
     foreach ($id in @($Window.context_after)) { $lines.Add("[$id] (context) $([string](Get-CwField $byId[$id] 'text'))") }
     $lines -join "`n"
 }
+
+function Get-ClaimDocumentOutline {
+    <#
+    .SYNOPSIS
+        t/1245 (R4 arm B): the document's outline for the window prompt, one "[id] heading" line per heading segment in reading order, at most
+        MaxLines (40), plus a line saying how many were left out. Pure, no model call. Heading segments are not eligible, so their ids can never be cited.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][AllowEmptyCollection()][object[]]$Segments, [ValidateRange(1, 500)][int]$MaxLines = 40)
+    $heads = @($Segments | Where-Object { [string](Get-CwField $_ 'kind') -ceq 'heading' })
+    if ($heads.Count -eq 0) { return '' }
+    $lines = [System.Collections.Generic.List[string]]::new()
+    foreach ($h in @($heads | Select-Object -First $MaxLines)) { $lines.Add("[$([string](Get-CwField $h 'id'))] $(([string](Get-CwField $h 'text')) -replace '\s+', ' ')") }
+    if ($heads.Count -gt $MaxLines) { $lines.Add("(+$($heads.Count - $MaxLines) more headings not shown)") }
+    "Document outline (headings only, for orientation; do not cite):`n" + ($lines -join "`n")
+}
+
+function Get-ClaimOverlapText {
+    <#
+    .SYNOPSIS
+        t/1245 (R4 arm C): up to Tokens tokens of the eligible text just BEFORE a window's first context segment (the three context segments already
+        in the window are not repeated), whole segments only, in reading order, as read-only lines WITHOUT segment ids so nothing here can be cited.
+        Returns '' when Tokens is 0, the window starts the document, or the first earlier segment alone is over the budget. Pure, no model call.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)]$Window, [Parameter(Mandatory)][object[]]$Segments, [Parameter(Mandatory)][ValidateRange(0, 100000)][int]$Tokens)
+    if ($Tokens -le 0) { return '' }
+    $ids = @(@($Window.context_before) + @($Window.owned) | Where-Object { $_ })
+    if ($ids.Count -eq 0) { return '' }
+    $first = [string]$ids[0]; $pos = -1
+    for ($i = 0; $i -lt $Segments.Count; $i++) { if ([string](Get-CwField $Segments[$i] 'id') -ceq $first) { $pos = $i; break } }
+    if ($pos -le 0) { return '' }
+    $take = [System.Collections.Generic.List[string]]::new(); $used = 0
+    for ($i = $pos - 1; $i -ge 0; $i--) {
+        $t = [string](Get-CwField $Segments[$i] 'text'); $c = Get-ClaimTokenEstimate $t
+        if (($used + $c) -gt $Tokens) { break }
+        $used += $c; $take.Insert(0, $t)
+    }
+    if ($take.Count -eq 0) { return '' }
+    "Earlier text (read-only context, not part of the passage below; do not cite):`n" + ($take -join "`n")
+}

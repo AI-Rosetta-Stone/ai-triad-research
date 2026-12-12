@@ -1,0 +1,139 @@
+#!/bin/sh
+# ─────────────────────────────────────────────────────────────────────────────
+# reference-transaction — git itself refuses to move HEAD or refs/heads/main in the
+# SHARED checkout (t/1903, TL ruling t/1903#2 and review of 1439185ef, incident p/157#72).
+#
+# WHY: shared-checkout-git-guard.mjs is a PreToolUse hook; it reads command TEXT, so a
+# `git reset --hard` run by a script, an alias or a helper process is invisible to it.
+# git runs this hook for every ref update by every process, so it sees them all.
+#
+# WHAT: in the `prepared` state (exit non-zero aborts the whole transaction), a transaction
+# that updates
+#   • refs/heads/main, from ANY git dir (the ref is shared by every worktree, so a linked
+#     worktree could move the shared main too), or
+#   • HEAD in the SHARED checkout (git-dir == git-common-dir; HEAD is per worktree, so a
+#     linked worktree's own HEAD moves freely)
+# is refused unless AITRIAD_SHARED_CHECKOUT_FF=1 is in the environment. The approved setter is
+# the fast-forward tool (operations/devops/shared-checkout-ff.mjs) and a person doing a
+# deliberate pull; the text guard refuses an agent that sets it (t/1903#2). That catches
+# reset, checkout/switch, pull, merge, rebase and `branch -f main` from any process.
+# Commits made directly on the shared main are also refused by pre-commit (t/1926).
+#
+# NOT AFFECTED (checked by operations/devops/reference-transaction-hook.test.mjs):
+#   • a linked worktree's own HEAD and branches (feature branches, detach, switch);
+#   • every other ref (feature branches, refs/remotes/*, tags, ORIG_HEAD, AUTO_MERGE, stash);
+#   • `git worktree add` run in the shared checkout (it writes the NEW worktree's HEAD through
+#     this hook; the new admin dir .git/worktrees/<name> has no HEAD file yet, which tells them apart).
+#
+# FAILS CLOSED: if a transaction touches HEAD or refs/heads/main and the hook cannot resolve
+# the git dirs, it refuses (TL review of 1439185ef). A transaction that touches neither is never judged.
+#
+# LIMITS: the token is an environment variable, a speed bump and not a boundary: a process
+# that sets it passes. A process that sets core.hooksPath elsewhere, or `git -c
+# core.hooksPath=...`, skips every hook (the ff tool does exactly that, so post-merge never
+# runs unattended). A stale half-made worktree admin dir leaves the shared HEAD unguarded until
+# `git worktree prune`.
+#
+# PROOF RULE (TL p/7#672): this hook guards REFS only. git rewrites the working tree BEFORE the ref update it then refuses
+# (reset --hard, checkout, switch), so a proof on the REAL shared checkout uses ref-only commands (update-ref, branch -f,
+# reset --soft); tree-touching ones go on a scratch clone. The text guard is the only tree layer (incident 12-11 09:19Z, D-123).
+#
+# ROLLBACK: delete this file (or `git config core.hooksPath` to a folder without it).
+# Each refusal appends a line to <common git dir>/shared-checkout-guard.log (class=ref-update).
+# ─────────────────────────────────────────────────────────────────────────────
+
+state="$1"
+if [ "$state" != "prepared" ]; then
+  cat >/dev/null
+  exit 0
+fi
+
+main_touched=no
+head_touched=no
+while read -r old new ref; do
+  # old == new is not a move (TL review of e5f5a1263).
+  [ "$old" = "$new" ] && continue
+  case "$ref" in
+    refs/heads/main)
+      # `git pack-refs --all` and `git gc` do not send old == new for main (found by the test). They send a CREATION in
+      # packed-refs (old zero, new == the value main has now), then the DELETION of the loose copy (new zero, old == the
+      # value main still has, listed in packed-refs). Neither moves main. A real deletion of a packed main looks the
+      # same at this point and slips through (git refuses `branch -D` on the checked-out branch itself).
+      cur=$(git rev-parse -q --verify refs/heads/main 2>/dev/null)
+      case "$old" in *[!0]*) oldz=no ;; *) oldz=yes ;; esac
+      case "$new" in *[!0]*) newz=no ;; *) newz=yes ;; esac
+      # old zero does NOT prove a creation: `git update-ref refs/heads/main <sha>` without an old value also reports zero
+      # (found by the test). It is one only when main does not exist yet (the first commit of a new repository) or already
+      # holds the new value (the pack-refs copy).
+      if [ "$oldz" = yes ] && { [ -z "$cur" ] || [ "$new" = "$cur" ]; }; then continue; fi
+      if [ "$newz" = yes ] && [ "$old" = "$cur" ] && grep -q " refs/heads/main\$" "$(git rev-parse --git-common-dir 2>/dev/null)/packed-refs" 2>/dev/null; then continue; fi
+      main_touched=yes; main_old=$old; main_new=$new; main_cur=$cur ;;
+    HEAD) head_touched=yes; head_old=$old; head_new=$new ;;
+  esac
+done
+if [ "$main_touched" = no ] && [ "$head_touched" = no ]; then
+  exit 0
+fi
+if [ "$AITRIAD_SHARED_CHECKOUT_FF" = "1" ]; then
+  exit 0
+fi
+# Workflow mode (t/3638): `direct` is the PI's explicit relaxation that lets people COMMIT on the shared main (pre-commit
+# honours it). Direct means commits allowed, not rewinds: here only FORWARD moves pass (the old value is an ancestor of the
+# new one), so `reset --hard HEAD~1` and sideways moves are still refused (TL review of 769acdb4f). A symbolic HEAD update
+# (a branch switch) is not a rewind and passes. Anything else, a missing helper included, is the strict `worktree`.
+mode_helper="$(dirname "$0")/read-workflow-mode.sh"
+if [ -r "$mode_helper" ] && [ "$(sh "$mode_helper" 2>/dev/null)" = "direct" ]; then
+  real_sha() { case "$1" in *[!0-9a-f]*|"") return 1 ;; *[!0]*) [ ${#1} -ge 40 ] ;; *) return 1 ;; esac; }
+  if [ "$main_touched" = yes ]; then
+    base=$main_old
+    real_sha "$base" || base=$main_cur
+    if real_sha "$base" && real_sha "$main_new" && git merge-base --is-ancestor "$base" "$main_new" 2>/dev/null; then
+      main_touched=no
+    fi
+  fi
+  if [ "$head_touched" = yes ]; then
+    if real_sha "$head_old" && real_sha "$head_new"; then
+      git merge-base --is-ancestor "$head_old" "$head_new" 2>/dev/null && head_touched=no
+    else
+      head_touched=no
+    fi
+  fi
+  if [ "$main_touched" = no ] && [ "$head_touched" = no ]; then
+    exit 0
+  fi
+fi
+
+gitdir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null)
+common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+bad=""
+unresolved=no
+if [ -z "$gitdir" ] || [ -z "$common" ]; then
+  unresolved=yes
+  bad="HEAD or refs/heads/main"
+else
+  if [ "$main_touched" = yes ]; then
+    bad="refs/heads/main"
+  fi
+  if [ "$head_touched" = yes ] && [ "$gitdir" = "$common" ]; then
+    creating=no
+    for d in "$common"/worktrees/*/; do
+      if [ -d "$d" ] && [ ! -f "${d}HEAD" ]; then creating=yes; fi
+    done
+    if [ "$creating" = no ]; then bad="${bad:+$bad and }HEAD"; fi
+  fi
+fi
+[ -z "$bad" ] && exit 0
+
+if [ "$unresolved" = no ]; then
+  echo "$(date -u +%Y-%m-%dT%H:%M:%SZ)	collaborator=${INTERWEAVE_COLLABORATOR:-unknown}	pid=$$	class=ref-update	ref=$bad" >> "$common/shared-checkout-guard.log" 2>/dev/null
+fi
+cat >&2 <<MSG
+BLOCKED (t/1903, incident p/157#72): this git command would move $bad in the SHARED checkout,
+where other agents may have uncommitted work. The shared checkout stays on main; only the approved
+fast-forward tool (operations/devops/shared-checkout-ff.mjs, run by DevOps) moves it.
+To update the shared checkout yourself: node operations/devops/shared-checkout-ff.mjs
+$( [ "$unresolved" = yes ] && echo "(The hook could not resolve the git dirs, so it refuses rather than guess.)" )
+Do the work in a worktree: git worktree add -b <type>/<slug> .worktrees/<name> origin/main,
+then cd into it in the same command. Shared-tree repair: docs/shared-tree-divergence.md.
+MSG
+exit 1

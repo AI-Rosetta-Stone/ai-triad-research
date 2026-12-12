@@ -26,6 +26,7 @@ import { useEffect, useState } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import type { PublicInquiryShare } from '@lib/inquiry';
 import { PublicInquiryShareContent } from './PublicInquiryShareContent';
+import { withClientBuild } from '../bridge/clientBuild';
 import './PublicInquiryView.css';
 
 type LoadState =
@@ -63,7 +64,7 @@ export function PublicInquiryView() {
       try {
         const res = await fetch(
           `/api/public/inquiry/${encodeURIComponent(shareId)}`,
-          { method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal },
+          withClientBuild({ method: 'GET', credentials: 'omit', cache: 'no-store', signal: controller.signal }),
         );
         if (cancelled) return;
         if (res.status === 404) { setState({ status: 'missing' }); return; }

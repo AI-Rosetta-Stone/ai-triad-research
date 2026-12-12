@@ -114,6 +114,9 @@ function ConvertTo-TaxonomyNode {
     if ($null -ne $Node.PSObject.Properties['plain_description_version']) {
         $Obj.PlainDescriptionVersion = $Node.plain_description_version
     }
+    if ($null -ne $Node.PSObject.Properties['plain_description_provenance']) {
+        $Obj.PlainDescriptionProvenance = $Node.plain_description_provenance
+    }
 
     # Edit history
     if ($null -ne $Node.PSObject.Properties['label_history']) {

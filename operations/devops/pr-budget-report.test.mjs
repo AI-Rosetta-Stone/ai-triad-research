@@ -7,7 +7,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { analyze, formatText, formatTrains, isolationReason, MEDIAN_FLOOR, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf } from './pr-budget-report.mjs';
+import { analyze, formatText, formatTrains, isolationReason, MEDIAN_FLOOR, openTrainAreas, planMessages, run, ticketsOf, trainAreaOf, vehicleOf, withFeatureBodies } from './pr-budget-report.mjs';
 
 const TODAY = '2026-11-26';
 const NOW = `${TODAY}T18:00:00Z`;
@@ -290,4 +290,50 @@ test('t/1094 run: the line is in the report text and JSON, with no extra search 
   await run({ repo: 'o/r', json: true, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs, calls: 1 }), readBody: () => '', log: (l) => j.push(l), warn: () => {} });
   assert.equal(JSON.parse(j.join('\n')).landings.areas[0].max, 2);
   assert.match(formatLandings({ areas: [] }).join(''), /no area train merged/);
+});
+
+test('t/1865 withFeatureBodies: a merged feature PR with no body is read; a train, an incident, Dependabot, an unmerged PR and one that already has a body are not', () => {
+  const feat = mk({ headRefName: 'feat/t1801-x', body: '' });
+  const train = mk({ headRefName: 'train/devops-20261126', body: undefined });
+  const inc = mk({ headRefName: 'incident/t5-x', body: undefined });
+  const open = mk({ headRefName: 'feat/t7-x', body: undefined, mergedAt: null, state: 'OPEN' });
+  const has = mk({ headRefName: 'feat/t8-x', body: table(['t/8']) });
+  const bot = mk({ headRefName: 'dependabot/npm_and_yarn/x', body: undefined, author: 'dependabot[bot]' });
+  const asked = [];
+  const out = withFeatureBodies([feat, train, inc, open, has, bot], (num) => { asked.push(num); return table(['t/1', 't/2', 't/3']); });
+  assert.deepEqual(asked, [feat.number], 'only the merged feature PR without a body is read');
+  assert.equal(out.reads, 1); assert.deepEqual(out.unreadable, []);
+  assert.equal(ticketsOf(out.prs[0]).length, 3);
+  assert.equal(feat.body, '', 'the input is not mutated');
+});
+
+test('t/1865 run: a feature PR whose search result has no body counts its ticket table (3, not 1), and the body read is counted', async () => {
+  const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: (num) => { assert.equal(num, feat.number); return table(['t/1801', 't/1802', 't/1803']); }, ...quiet });
+  assert.equal(res.report.featureMerges[0].tickets.length, 3);
+  assert.equal(res.report.singleAlerts.length, 0, 'no false single-ticket alert');
+  assert.equal(res.report.githubCalls.bodyReads, 1);
+});
+
+test('t/1865 run: an unreadable feature body keeps the title/branch count and is marked in the report', async () => {
+  const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
+  const out = [];
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => { throw new Error('HTTP 502'); }, log: (l) => out.push(l), warn: () => {} });
+  assert.equal(res.report.featureMerges[0].tickets.length, 1);
+  assert.deepEqual(res.report.featureBodyUnreadable, [feat.number]);
+  const text = out.join('\n');
+  assert.ok(text.includes('body unreadable (counted from title/branch, so possibly undercounted, t/1865): #' + feat.number), text);
+});
+
+test('t/1865 run: a train-only day reads no feature body (no extra calls)', async () => {
+  const t = mk({ headRefName: 'train/devops-20261126', body: table(['t/4', 't/5', 't/6']) });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [t], calls: 1 }), readBody: () => { throw new Error('unused'); }, ...quiet });
+  assert.equal(res.report.githubCalls.bodyReads, 0);
+});
+
+test('t/1865 run: a readBody that returns null does not throw and the PR counts from its title/branch', async () => {
+  const feat = mk({ headRefName: 'feat/t1801-big', title: 't/1801: big', body: '' });
+  const res = await run({ repo: 'o/r', json: false, send: false }, { now: Date.parse(NOW), fetch: () => ({ prs: [feat], calls: 1 }), readBody: () => null, ...quiet });
+  assert.equal(res.report.featureMerges[0].tickets.length, 1);
+  assert.deepEqual(res.report.featureBodyUnreadable, [], 'a null body is read, not unreadable');
 });

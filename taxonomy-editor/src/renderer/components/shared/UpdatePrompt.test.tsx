@@ -217,3 +217,63 @@ describe('UpdatePrompt chip in the Home strip (t/1491)', () => {
     expect(slot.textContent).toBe('');
   });
 });
+
+// t/1988 (TL ruling): silent update for ANONYMOUS hidden or idle tabs only; signed-in keeps the prompt.
+describe('silent update for anonymous viewers (t/1988)', () => {
+  const idle = async () => { await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60_000 + 2_000); }); };
+
+  it('an anonymous viewer on a hidden tab with a waiting version updates and reloads at once', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = true; setVisibility('hidden');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    expect(h.updateServiceWorker).toHaveBeenCalledWith(true);
+    expect(h.updateServiceWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it('a visible anonymous tab in active use is not reloaded; it updates when the tab is hidden', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = true; setVisibility('visible');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+    act(() => { setVisibility('hidden'); });
+    expect(h.updateServiceWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it('a visible anonymous tab with no input for 10 minutes updates once', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = true; setVisibility('visible');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+    await idle();
+    expect(h.updateServiceWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it('a signed-in viewer (anonymity not set) on a hidden tab gets the prompt only, no reload', async () => {
+    h.needRefresh = true; setVisibility('hidden');
+    render(<UpdatePrompt />);
+    await idle();
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+  });
+
+  it('never silently reloads over unsaved edits', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = true; h.dirtySize = 2; setVisibility('hidden');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    await idle();
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  it('nothing waiting means no silent update', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = false; setVisibility('hidden');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    await idle();
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+  });
+});

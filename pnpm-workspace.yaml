@@ -2,9 +2,7 @@ packages:
   - taxonomy-editor
   - lib
   - lib/debate
-  - poviewer
   - summary-viewer
-  - workflow-app
 
 overrides:
   axios: ">=1.20.0 <2"

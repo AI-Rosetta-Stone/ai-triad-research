@@ -28,6 +28,10 @@ Describe 'drive.ps1 (t/1070)' -Tag 'devops' {
         $script:Pwsh = (Get-Process -Id $PID).Path
         $script:Node = (Get-Command node -ErrorAction SilentlyContinue)
         $script:Temps = [System.Collections.Generic.List[string]]::new()
+        # t/1896: verify.mjs's CLI takes the machine-wide heavy-run lock. A test must NEVER queue behind a real run on a shared machine (on 2026-12-11 the t/1081 test waited the full 1200 s behind another
+        # agent's hand-held lock and failed): point the lock at a private temp directory for these tests.
+        $script:PrevLockDir = $env:HEAVY_LOCK_DIR
+        $env:HEAVY_LOCK_DIR = Join-Path ([IO.Path]::GetTempPath()) ('heavy-lock-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8) + '/heavy-run')
 
         function New-Temp([string]$Prefix) {
             $d = Join-Path ([IO.Path]::GetTempPath()) "$Prefix-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
@@ -130,6 +134,7 @@ process.exit(1);
     }
 
     AfterAll {
+        if ($null -eq $script:PrevLockDir) { Remove-Item Env:HEAVY_LOCK_DIR -ErrorAction SilentlyContinue } else { $env:HEAVY_LOCK_DIR = $script:PrevLockDir }
         foreach ($d in @($script:Temps)) {
             if ($d) {
                 & git -C $d worktree prune 2>$null
@@ -569,8 +574,8 @@ process.exit(1);
         $r.Code | Should -Be 1 -Because $r.Out
         $r.Results[0].result | Should -Be 'TIMEOUT'
         $r.Out | Should -Match 'ran past the 0.05 minute cap'
-        # 3 s cap plus a few seconds of start-up. Without the kill the driver would wait out its 10 s grace period too (and the session would run on).
-        $r.Results[0].minutes | Should -BeLessThan 0.15
+        # 3 s cap plus start-up. A failed kill waits the 10 s grace too, so at least 13 s = 0.217 min; 0.21 still catches that and leaves 3 s of headroom under load (t/2049).
+        $r.Results[0].minutes | Should -BeLessThan 0.21
         (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
         (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Be '0'
         $modelPid = [int](Get-Content $pidFile)

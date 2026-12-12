@@ -226,6 +226,7 @@ export function formatText(r) {
     `Context only (no threshold): ${r.openedToday} PR(s) opened today, ${r.mergedToday} merged today.`,
     `Feature PRs merged today (author-written ticket tables; spot-check for padding) (${r.featureMerges.length}):`,
     ...(r.featureMerges.length ? r.featureMerges.map((x) => `  #${x.pr.number}: ${x.tickets.length} ticket(s) (${x.tickets.join(', ') || 'none'})`) : ['  none']),
+    ...((r.featureBodyUnreadable ?? []).length ? [`  ! body unreadable (counted from title/branch, so possibly undercounted, t/1865): ${r.featureBodyUnreadable.map((n) => `#${n}`).join(', ')}`] : []),
     `Merged today (${r.mergedTodayList.length}):`, ...(r.mergedTodayList.length ? r.mergedTodayList.map(row) : ['  none']),
     'Not measured yet: time from ticket-done to landed.',
   ].join('\n');
@@ -237,6 +238,23 @@ export function planMessages(r, { tl }) {
   return [{ to: tl, kind: 'tl', body: `${header}\n\n${formatText(r)}` }];
 }
 
+/**
+ * t/1865: the search result has no bodies, so a feature PR (whose tickets live in its body's ticket table) fell back to the t/N refs in its title and branch and
+ * counted as 1 (#6589: 12 tickets). Reads the body of each MERGED feature PR (the only ones analyze counts) that has none, through `bodyOf(number)`; a train, an
+ * incident, Dependabot or an unmerged PR is never read. A body that cannot be read keeps the title/branch fallback and is listed in `unreadable`.
+ * Returns { prs, reads, unreadable }; the input is not mutated.
+ */
+export function withFeatureBodies(prs, bodyOf) {
+  let reads = 0;
+  const unreadable = [];
+  const out = prs.map((p) => {
+    if (!p.mergedAt || p.body || vehicleOf(p) !== 'feature') return p; // the search returns body '' (toPr), so an empty body means not read
+    reads++;
+    try { return { ...p, body: String(bodyOf(p.number) ?? '') }; } catch { unreadable.push(p.number); return p; }
+  });
+  return { prs: out, reads, unreadable };
+}
+
 /** The whole run; every dependency injectable. Returns { report, messages, sent, failed }. */
 export async function run(o, deps = {}) {
   const log = deps.log ?? console.log;
@@ -244,10 +262,15 @@ export async function run(o, deps = {}) {
   const now = deps.now ?? Date.now();
   const nowIso = new Date(now).toISOString();
   const start = Date.parse(`${addDays(utcDay(nowIso), -LOOKBACK_DAYS)}T00:00:00Z`);
-  const { prs, calls } = (deps.fetch ?? fetchPrsCreated)(o.repo, start, now, deps.gh);
+  const fetched = (deps.fetch ?? fetchPrsCreated)(o.repo, start, now, deps.gh);
+  const calls = fetched.calls;
+  // t/1865: a feature PR's tickets are in its body, which the search does not return: read it for merged feature PRs only.
+  const fb = withFeatureBodies(fetched.prs, (n) => (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n));
+  const prs = fb.prs;
   const r = analyze(prs, nowIso);
+  r.featureBodyUnreadable = fb.unreadable;
   // t/889: bodies are not in the search result (they would make it heavy), so they are read ONLY for the areas that already have 2+ open trains.
-  let bodyReads = 0;
+  let bodyReads = fb.reads;
   r.openTrains = openTrainAreas(prs, (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); });
   // t/1094: landings per close, from the same merged-PR read (no new call); a body is read only for a security PR in a multi-landing window.
   r.landings = landingsPerClose(prs, nowIso, { bodyOf: (n) => { bodyReads++; return (deps.readBody ?? ((x) => readPrFacts(o.repo, x, deps.gh).body))(n); } });

@@ -9,7 +9,7 @@ function Test-SituationBdiCompliance {
         Layer A of the INCIDENT-B prevention (t/3007 / t/3011). Situations can enter
         `ai-triad-data` through paths that never call a PowerShell cmdlet — a bulk raw
         `git commit` of "sync pipeline outputs" (78c943cf), the taxonomy-editor
-        workflow-app, or ad-hoc session generation — so the cmdlet-side write guard
+        (or the since-retired Workflow Runner app), or ad-hoc session generation — so the cmdlet-side write guard
         (Set-SituationBdiInterpretation, t/2332) cannot catch them. The only choke
         point every path crosses is the commit into the data repo; this cmdlet is the
         validation core a data-boundary gate (Layer B, DevOps) invokes there.

@@ -1,0 +1,20 @@
+[
+  {
+    "Action": "Mandatory model evaluations",
+    "Id": "pol-001",
+    "MemberCount": 2,
+    "RealWorldRefs": "EU: AI Act [enacted]",
+    "SourcePOVs": "safetyist, skeptic",
+    "Status": "active",
+    "Tags": "eval"
+  },
+  {
+    "Action": "Audit logging",
+    "Id": "pol-003",
+    "MemberCount": 1,
+    "RealWorldRefs": null,
+    "SourcePOVs": "skeptic",
+    "Status": "active",
+    "Tags": "audit"
+  }
+]

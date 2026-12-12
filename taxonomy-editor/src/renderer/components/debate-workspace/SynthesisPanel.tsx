@@ -27,6 +27,7 @@ import { DisputeSentence, SettleRowsContext } from './DisputeSentence';
 import { WhyContext, WhyTab } from './WhyTab';
 import { useWhyGrounding, type WhyState } from './whyGrounding';
 import { strongerLine } from './disputeReasonText';
+import { DisputeExtras } from './DisputeExtras';
 import { countOccurrences } from './utils';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { FindContext, type PanelFind } from './panelFindContext';
@@ -274,6 +275,7 @@ function DisputeRow({ d, open, onToggle }: { d: DisputeCardView; open: boolean; 
             ))}
           </div>
         )}
+        <DisputeExtras d={d} whyInPill={winner >= 0} />
       </div>
     </article>
   );

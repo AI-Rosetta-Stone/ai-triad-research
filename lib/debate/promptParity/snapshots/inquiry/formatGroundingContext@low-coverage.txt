@@ -1,0 +1,5 @@
+  acc-beliefs-001 (accelerationist): Rapid Innovation
+  acc-desires-001 (accelerationist): Open Development
+  saf-beliefs-001 (safetyist): Catastrophic Risk Is Real
+  NOTE (safetyist): the taxonomy has no position that closely matches this question. The nodes above are this camp's nearest general positions, not a direct answer.
+  skp-intentions-001 (skeptic): Wait For Evidence

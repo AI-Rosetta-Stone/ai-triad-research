@@ -25,6 +25,9 @@
     current) and only regenerates the rest.
 .PARAMETER Force
     Regenerate all nodes, even those with up-to-date plain_description.
+    Also overwrites a plain_description marked hand-edited (plain_description_provenance 'human-edited' or
+    'agent-corrected', t/1897), which the batch otherwise skips with an INFO line; each overwritten node gets a WARN and
+    its provenance becomes 'ai-generated'.
 .PARAMETER Id
     Process only the specified node ID(s). Can be a single ID or a list.
 .EXAMPLE
@@ -73,26 +76,15 @@ function Invoke-VernacularBatch {
 
     $TaxFiles = @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
 
-    $SystemPrompt = @'
-You rewrite academic ontological descriptions into plain language that a high school student could understand.
-
-Rules:
-1. Write at a 10th-grade reading level (Flesch-Kincaid grade ~10).
-2. Use as many sentences as needed to faithfully convey the full meaning. Aim for 40-150 words — shorter for simple ideas, longer for complex multi-part claims. Never pad, but never truncate a meaningful distinction either.
-3. Drop the "A Belief/Desire/Intention within X discourse that..." opener — start directly with the idea.
-4. Convert "Encompasses:" items into natural prose — weave them into the explanation rather than dropping them. These sub-concepts are important.
-5. Drop the "Excludes:" clause — it's an ontological boundary marker, not part of the idea itself.
-6. Replace jargon with everyday words (e.g., "telemetry" → "monitoring", "post-scarcity" → "a world without shortages").
-7. Preserve the core claim and its important nuances — do not add, soften, or editorialize.
-8. Use active voice when possible.
-9. Return ONLY the rewritten text — no labels, no explanation.
-'@
+    $SystemPrompt = Get-VernacularSystemPrompt
 
     $NodesToProcess = [System.Collections.Generic.List[PSCustomObject]]::new()
     $SkippedExisting = 0
     $SkippedDeprecated = 0
     $SkippedEmpty = 0
     $SkippedByIdFilter = 0 # New counter
+    $SkippedHandEdited = 0
+    $MarkedIds = @{}   # node id -> true for a hand-edited node that -Force will overwrite (t/1897)
 
     foreach ($FileName in $TaxFiles) {
         $FilePath = Join-Path $TaxonomyPath $FileName
@@ -141,6 +133,18 @@ Rules:
                 continue
             }
 
+            # t/1897: a plain_description a person or an agent corrected by hand carries plain_description_provenance 'human-edited' or 'agent-corrected'. A version bump
+            # must not silently regenerate over it, so the batch skips it unless -Force, and -Force warns per overwritten node.
+            $Prov = if ($Node.PSObject.Properties['plain_description_provenance']) { [string]$Node.plain_description_provenance } else { '' }
+            $IsHandEdited = $Prov -in @('human-edited', 'agent-corrected')
+            if ($IsHandEdited -and -not $Force) {
+                $SkippedHandEdited++
+                Write-Verbose "Skipping $($Node.id): plain_description is $Prov (use -Force to overwrite)"
+                $NodeIndex++
+                continue
+            }
+            if ($IsHandEdited) { $MarkedIds[[string]$Node.id] = $Prov }
+
             if (-not $Force) {
                 $HasPlain = $Node.PSObject.Properties['plain_description'] -and
                             -not [string]::IsNullOrWhiteSpace($Node.plain_description)
@@ -166,6 +170,9 @@ Rules:
     }
 
     $Total = $NodesToProcess.Count
+    if ($SkippedHandEdited -gt 0) {
+        Write-Host "INFO: skipped $SkippedHandEdited node(s) whose plain_description is hand-edited (plain_description_provenance human-edited or agent-corrected); -Force overwrites them with a WARN per node."
+    }
     Write-Verbose "Nodes to process after filtering: $Total" # Changed to verbose
     Write-Verbose "Skipped (up-to-date): $SkippedExisting" # Changed to verbose
     Write-Verbose "Skipped (deprecated): $SkippedDeprecated" # Changed to verbose
@@ -175,14 +182,14 @@ Rules:
 
     if ($Total -eq 0) {
         Write-Host 'Nothing to generate — all nodes are up-to-date or filtered out.' # Updated message
-        return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter; Failed = 0 }
+        return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter + $SkippedHandEdited; SkippedHandEdited = $SkippedHandEdited; Failed = 0 }
     }
 
     # t/1420: -WhatIf (and -Confirm) must stop BEFORE any model call or write. The cmdlet declared SupportsShouldProcess but never asked,
     # so -WhatIf ran the whole batch and spent. Say what would happen, then return without touching anything.
     if (-not $PSCmdlet.ShouldProcess("$Total node(s) in $TaxonomyPath", "Generate plain descriptions with $Model (one call per node, written to the taxonomy files)")) {
-        Write-Host "WhatIf: would generate plain descriptions for $Total node(s) with $Model; skipped $($SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter)." -ForegroundColor Yellow
-        return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter; Failed = 0; Written = 0; WouldGenerate = $Total }
+        Write-Host "WhatIf: would generate plain descriptions for $Total node(s) with $Model; skipped $($SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter + $SkippedHandEdited) (of which $SkippedHandEdited hand-edited)$(if ($MarkedIds.Count -gt 0) { "; $($MarkedIds.Count) hand-edited node(s) would be OVERWRITTEN by -Force" })." -ForegroundColor Yellow
+        return [PSCustomObject]@{ Generated = 0; Skipped = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter + $SkippedHandEdited; Failed = 0; Written = 0; WouldGenerate = $Total }
     }
 
     $Generated = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
@@ -262,15 +269,12 @@ Rules:
             if ($FileResults.Count -eq 0) { continue }
 
             $Edits = [System.Collections.Generic.List[hashtable]]::new()
-            foreach ($NodeId in $FileResults.Keys) {
-                $Edits.Add(@{ NodeId = $NodeId; Field = 'plain_description';         Value = $FileResults[$NodeId] })
-                $Edits.Add(@{ NodeId = $NodeId; Field = 'plain_description_version'; Value = $Version })
-            }
+            foreach ($E in @(New-VernacularEditList -FileResults $FileResults -MarkedIds $MarkedIds -Version $Version)) { $Edits.Add($E) }
 
             $SurgResult = Save-JsonNodeFieldEdits -Path $FilePath -Edits $Edits.ToArray()
-            $WrittenTotal += [Math]::Floor($SurgResult.Applied / 2)
+            $WrittenTotal += @($Edits | Where-Object { $_.Field -eq 'plain_description' }).Count - @($SurgResult.NotFound | Select-Object -Unique).Count
             $FileName = Split-Path $FilePath -Leaf
-            Write-Verbose "Updated $([Math]::Floor($SurgResult.Applied / 2)) nodes in $FileName"
+            Write-Verbose "Updated $(@($Edits | Where-Object { $_.Field -eq 'plain_description' }).Count - @($SurgResult.NotFound | Select-Object -Unique).Count) nodes in $FileName"
             if (@($SurgResult.NotFound).Count -gt 0) {
                 Write-Warning "Invoke-VernacularBatch: nodes not found in ${FileName} (removed since the run started?) — not written: $(@($SurgResult.NotFound | Select-Object -Unique) -join ', ')"
             }
@@ -284,7 +288,7 @@ Rules:
 
     $GenCount  = @($Generated).Count
     $FailCount = @($Failed).Count
-    $SkipCount = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter # Updated skip count
+    $SkipCount = $SkippedExisting + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter + $SkippedHandEdited # Updated skip count
 
     Write-Host ""
     Write-Host "Done. Generated: $GenCount | Skipped: $SkipCount | Failed: $FailCount | Written: $WrittenTotal"
@@ -292,6 +296,7 @@ Rules:
     [PSCustomObject]@{
         Generated = $GenCount
         Skipped   = $SkipCount
+        SkippedHandEdited = $SkippedHandEdited
         Failed    = $FailCount
         Written   = $WrittenTotal
     }
