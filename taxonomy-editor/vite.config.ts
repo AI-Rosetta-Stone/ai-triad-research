@@ -280,6 +280,8 @@ export default defineConfig({
       '../../../lib/sourceIndex/**/*.test.ts', // t/4334 — canonical-doc-id algorithm (pure, fixture-based, Electron/web parity)
       '../../../lib/data-formats/**/*.test.ts', // t/4353 — file-writers registry shape + every writer path exists
       '../../../lib/test-support/**/*.test.ts', // t/4461 — test-run data-root write guard (mocked temp root only)
+      '../../../lib/topic/**/*.test.ts',     // t/2073 — topic context, manifest loader and parity tests (platform/topic separation, phase 1; TL p/10#1153)
+      '../../../lib/linkTargets/**/*.test.ts', // t/2073 — link-target registries (add/reverse/search, fixture-based; TL p/10#1153)
       '../../../lib/*.test.ts',
       // translation tests excluded — depend on ai-triad-data dictionary not available in CI
     ],
