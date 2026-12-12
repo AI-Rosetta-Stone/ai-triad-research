@@ -15,6 +15,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { gatedInterval, isPollAllowed, isViewerAnonymous, onPollAllowedChange } from '../../lib/pollGate';
+import { restoreScrollAfterReload, saveScrollForReload } from '../../lib/reloadScroll';
 import './UpdatePrompt.css';
 
 export const UPDATE_CHECK_MS = 60 * 60_000;
@@ -78,6 +79,9 @@ export function UpdatePrompt() {
   const hasUnsavedEdits = useTaxonomyStore(s => s.dirty.size > 0);
 
   useEffect(() => () => { stopChecks.current?.(); stopChecks.current = null; }, []);
+  // t/1994: once per page load, only when a silent reload saved a position for this page. The restore runs to completion on its own timer, so
+  // it is not stopped on unmount (React StrictMode mounts, unmounts and mounts again in dev).
+  useEffect(() => { restoreScrollAfterReload(); }, []);
   // t/1988 (TL ruling): an ANONYMOUS viewer (known only from a successful /api/auth/me) cannot have unsaved edits, so once a new
   // service worker is waiting and the tab is hidden or has been idle for the poll-gate idle window, activate it and reload silently.
   // That is what gets old bundles, and their older pollers, off the server. A signed-in viewer keeps the prompt (t/4387).
@@ -89,6 +93,7 @@ export function UpdatePrompt() {
       if (done || !isViewerAnonymous() || hasUnsavedEdits || isPollAllowed()) return;
       done = true;
       recordSw('anonymous tab is hidden or idle; updating to the new app version silently', 'info');
+      saveScrollForReload(); // t/1994: the reader keeps their place; restored once after the load
       void updateServiceWorker(true);
     };
     updateSilently();

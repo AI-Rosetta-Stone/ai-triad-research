@@ -10,37 +10,7 @@
     "excluded": [
       "lib/debate/promptParity",
       "lib/topic/builtinAi.ts"
-    ],
-    "total": 2082,
-    "files": 298,
-    "byKind": {
-      "name": 1590,
-      "file": 33,
-      "prefix": 459
-    },
-    "byArea": {
-      "lib": {
-        "sites": 552,
-        "files": 92,
-        "name": 419,
-        "file": 18,
-        "prefix": 115
-      },
-      "summary-viewer": {
-        "sites": 120,
-        "files": 11,
-        "name": 94,
-        "file": 6,
-        "prefix": 20
-      },
-      "taxonomy-editor": {
-        "sites": 1410,
-        "files": 195,
-        "name": 1077,
-        "file": 9,
-        "prefix": 324
-      }
-    }
+    ]
   },
   "lib/brief/render/deckTheme.ts": 3,
   "lib/chat/chatExportFormatters.ts": 12,
@@ -155,7 +125,9 @@
   "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts": 15,
   "taxonomy-editor/src/main/ipcSchemas.ts": 3,
   "taxonomy-editor/src/main/organizations.ts": 3,
-  "taxonomy-editor/src/renderer/App.tsx": 13,
+  "taxonomy-editor/src/renderer/App.tsx": 9,
+  "taxonomy-editor/src/renderer/app/appHelpers.ts": 3,
+  "taxonomy-editor/src/renderer/app/MainAppParts.tsx": 1,
   "taxonomy-editor/src/renderer/bridge/types.ts": 6,
   "taxonomy-editor/src/renderer/components/analysis/AttributeFilterPanel.tsx": 6,
   "taxonomy-editor/src/renderer/components/analysis/BdiGroundingPanel.tsx": 3,

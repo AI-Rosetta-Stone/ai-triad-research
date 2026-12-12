@@ -37,6 +37,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { dependabotExemption, evaluateT1ApprovalGuard } from './t1-approval-guard-predicate.mjs';
+import { requiresRefusalText, requiresVerdict } from './role-review-verdicts.mjs';
 import { carryApprovals, commitListOf, compareViaGh } from './approval-carry-over.mjs';
 
 function gh(args, options = {}) {
@@ -176,6 +177,9 @@ export function approvalFromApiVerdict({ tier, isDraft, headSha, inputs, tierChe
         : (r?.summary ?? null);
     return { allow: false, reason, warn: null, detail };
   }
+  // t/2079: the Tech Lead's `Requires: <role>` line at this head (closed grammar) must be met by each named role's own approval at the SAME head; the refusal names the missing role.
+  const rq = requiresVerdict({ reviews: base.botReviews, headSha, reviewerAppLogin: REVIEWER_APP_REST_LOGIN });
+  if (!rq.ok) return { allow: false, reason: 'requires_missing', warn: null, detail: requiresRefusalText(rq, headSha) };
   return { allow: true, reason: 'approved_at_head', warn: null, approver: r.approver };
 }
 

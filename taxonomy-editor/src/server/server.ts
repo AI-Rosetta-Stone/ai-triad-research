@@ -49,6 +49,7 @@ import { sharedOverlayStateFromEnv, startSharedOverlayDrainFromEnv } from './sha
 import { writeLifecycleDump, lifecycleDumpPruneSince, LIFECYCLE_DUMP_MAX_COUNT, LIFECYCLE_DUMP_MAX_AGE_MS } from './lifecycleDumps.js';
 import { SessionBranchManager, setSessionBranchNameStore } from './storage/sessionBranchManager.js';
 import { initAzureBlobBackends } from './storage/blobBackendInit.js';
+import { bootSourcesReader } from './sourcesBoot.js';
 import { flushOverlaysWithDeadline, shutdownGates, FORCE_EXIT_TIMEOUT_MS } from './shutdownOverlayFlush.js';
 import { logRequestMetrics, REQUEST_METRICS_LOG_DELAY_MS } from './requestMetricsLog.js';
 import { runWithUser, getCurrentUserId, getSessionBranchName, setSessionBranchName, deriveStorageUserId, type UserContext } from './security/userContext.js';
@@ -320,6 +321,7 @@ if (STORAGE_MODE === 'github-api') {
   // Taxonomy/conflicts/calibration stay on the GitHub backend.
   // t/4756: initialize blob backends with fail-closed validation (extracted to blobBackendInit.ts)
   await initAzureBlobBackends(serverRecorder);
+  bootSourcesReader(); // t/2038 (D-146): canonical.txt from the private sources repo when SOURCES_* is configured
 } else {
   // FilesystemBackend is the default in fileIO.ts — no action needed
   serverRecorder.record({

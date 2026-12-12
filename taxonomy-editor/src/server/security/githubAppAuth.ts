@@ -55,48 +55,56 @@ export interface SyncCredentials {
 
 // ── Private-key sourcing ──
 
-let cachedPrivateKey: string | null = null;
+/**
+ * A memoised loader for one App's private key: inline PEM from `inlineEnv` first, else the Key Vault secret named by
+ * `secretNameEnv` (via AZURE_KEYVAULT_URL). Each App gets its OWN loader and cache, so the data App and the read-only
+ * sources App never share a key or module state (t/2041).
+ */
+function makePrivateKeyLoader(inlineEnv: string, secretNameEnv: string): () => Promise<string | null> {
+  let cached: string | null = null;
+  return async function loadPrivateKey(): Promise<string | null> {
+    if (cached) return cached;
 
-async function loadPrivateKey(): Promise<string | null> {
-  if (cachedPrivateKey) return cachedPrivateKey;
-
-  const inline = process.env.GITHUB_APP_PRIVATE_KEY;
-  if (inline && inline.trim()) {
-    cachedPrivateKey = normalisePem(inline);
-    return cachedPrivateKey;
-  }
-
-  const vaultUrl = process.env.AZURE_KEYVAULT_URL;
-  const secretName = process.env.GITHUB_APP_PRIVATE_KEY_SECRET_NAME;
-  if (vaultUrl && secretName) {
-    try {
-       
-      const { SecretClient } = await import('@azure/keyvault-secrets');
-      const identity = await import('@azure/identity');
-
-      const credential = process.env.NODE_ENV === 'production'
-        ? new identity.ManagedIdentityCredential()
-        : new identity.DefaultAzureCredential();
-      const client = new SecretClient(vaultUrl, credential);
-      const resp = await client.getSecret(secretName);
-      if (resp?.value) {
-        cachedPrivateKey = normalisePem(resp.value);
-        return cachedPrivateKey;
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'github-auth',
-        level: 'error',
-        message: 'Operation failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      log.auth.warn({ err }, 'Failed to load private key from Key Vault');
+    const inline = process.env[inlineEnv];
+    if (inline && inline.trim()) {
+      cached = normalisePem(inline);
+      return cached;
     }
-  }
 
-  return null;
+    const vaultUrl = process.env.AZURE_KEYVAULT_URL;
+    const secretName = process.env[secretNameEnv];
+    if (vaultUrl && secretName) {
+      try {
+
+        const { SecretClient } = await import('@azure/keyvault-secrets');
+        const identity = await import('@azure/identity');
+
+        const credential = process.env.NODE_ENV === 'production'
+          ? new identity.ManagedIdentityCredential()
+          : new identity.DefaultAzureCredential();
+        const client = new SecretClient(vaultUrl, credential);
+        const resp = await client.getSecret(secretName);
+        if (resp?.value) {
+          cached = normalisePem(resp.value);
+          return cached;
+        }
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'github-auth',
+          level: 'error',
+          message: 'Operation failed',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+        log.auth.warn({ err }, 'Failed to load private key from Key Vault');
+      }
+    }
+
+    return null;
+  };
 }
+
+const loadDataAppPrivateKey = makePrivateKeyLoader('GITHUB_APP_PRIVATE_KEY', 'GITHUB_APP_PRIVATE_KEY_SECRET_NAME');
 
 /** Strip surrounding quotes, unescape `\n` from env-style single-line PEMs. */
 function normalisePem(raw: string): string {
@@ -134,60 +142,261 @@ function mintJwt(appId: string, privateKey: string): string {
 
 // ── Installation-token minting ──
 
-interface CachedInstallToken {
-  token: string;
-  expiresAt: number; // epoch ms
+export interface InstallationTokenMinterConfig {
+  appId: string;
+  installationId: string;
+  loadPrivateKey: () => Promise<string | null>;
+  /** Repository NAMES (no owner) the token is narrowed to. Absent: the installation's full set (the data App). */
+  repositories?: string[];
+  /** The owner those repositories must belong to: a minted token listing a repository under another owner is refused. */
+  owner?: string;
+  /** Permissions the token is narrowed to. Only 'read' is admitted by the type, so a write grant cannot be requested. */
+  permissions?: Record<string, 'read'>;
+  now?: () => number;
+  fetchImpl?: typeof fetch;
+  /** Abort the mint request after this long. Absent: no timeout (the data App's historical behaviour). */
+  timeoutMs?: number;
+  /** Failure WARNs at most this often (default 60 s); 0 reports every failure (the data App's historical behaviour). */
+  warnIntervalMs?: number;
+  /** Rethrow a mint error instead of returning null (the data App's historical behaviour only). Default false. */
+  throwOnError?: boolean;
+  /** Names the App in log lines (never an id or a value). */
+  label?: string;
 }
 
-let cachedInstallToken: CachedInstallToken | null = null;
+export interface InstallationTokenMinter {
+  /** A live installation token, or null when the mint is unavailable. Never throws (unless `throwOnError`). */
+  getToken(): Promise<string | null>;
+  /** Epoch ms when the cached token expires; 0 when none is cached. */
+  tokenExpiresAtMs(): number;
+}
+
+/**
+ * GitHub adds metadata:read to every token; any other key must be one we asked for, and every grant must be 'read'.
+ * Nothing requested means nothing to check (the data App).
+ */
+function permissionsMatch(asked: Record<string, 'read'> | undefined, granted: unknown): boolean {
+  if (!asked) return true;
+  if (!granted || typeof granted !== 'object') return false;
+  return Object.entries(granted as Record<string, unknown>).every(([k, v]) => v === 'read' && (k === 'metadata' || k in asked));
+}
+
+/** A repository-narrowed token must list at least one repository, and only ones we asked for. */
+function repositoriesMatch(asked: string[] | undefined, granted: unknown, owner?: string): boolean {
+  if (!asked) return true;
+  if (!Array.isArray(granted) || granted.length === 0) return false;
+  const wanted = new Set(asked.map((r) => r.toLowerCase()));
+  return granted.every((r) => {
+    const o = r && typeof r === 'object' ? (r as { name?: unknown; full_name?: unknown }) : {};
+    if (typeof o.name !== 'string' || !wanted.has(o.name.toLowerCase())) return false;
+    // An owner was configured: the installation's repository must live under THAT owner (a same-named repo elsewhere is refused).
+    return owner === undefined || (typeof o.full_name === 'string' && o.full_name.toLowerCase() === `${owner}/${o.name}`.toLowerCase());
+  });
+}
+
+export const MINT_WARN_INTERVAL_MS = 60_000;
+
+/**
+ * One installation-token minter with its OWN cache: single-flight, refreshed EXPIRY_SAFETY_MARGIN_MS before expiry, held in
+ * memory only. When `permissions` / `repositories` are given they go in the request body and the RESPONSE is checked against
+ * them (a token that carries more than was asked for is refused, fail closed). Failure logs carry the HTTP status and the
+ * label only: never an App id, an installation id, a key or a token.
+ */
+export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig): InstallationTokenMinter {
+  const now = cfg.now ?? (() => Date.now()); // read the clock at call time: a captured Date.now would ignore fake timers (t/679 test)
+  const doFetch = cfg.fetchImpl ?? fetch;
+  const label = cfg.label ?? 'github-app';
+  const warnInterval = cfg.warnIntervalMs ?? MINT_WARN_INTERVAL_MS;
+  let cached: { token: string; expiresAt: number } | null = null;
+  let inflight: Promise<string | null> | null = null;
+  let lastWarnMs = Number.NEGATIVE_INFINITY;
+  let suppressed = 0;
+
+  function warn(reason: string, status?: number): void {
+    const t = now();
+    if (warnInterval > 0 && t - lastWarnMs < warnInterval) { suppressed++; return; }
+    log.auth.warn({ app: label, reason, ...(status !== undefined ? { status } : {}), suppressedSinceLast: suppressed }, 'Installation token mint failed');
+    lastWarnMs = t;
+    suppressed = 0;
+  }
+
+  /** Does the minted token carry exactly what was asked for (nothing wider)? */
+  function grantMatches(data: { permissions?: unknown; repositories?: unknown }): boolean {
+    return permissionsMatch(cfg.permissions, data.permissions) && repositoriesMatch(cfg.repositories, data.repositories, cfg.owner);
+  }
+
+  async function mint(): Promise<string | null> {
+    const privateKey = await cfg.loadPrivateKey();
+    if (!privateKey) {
+      warn('no private key available');
+      return null;
+    }
+
+    const jwt = mintJwt(cfg.appId, privateKey);
+    const body: { permissions?: Record<string, 'read'>; repositories?: string[] } = {};
+    if (cfg.permissions) body.permissions = cfg.permissions;
+    if (cfg.repositories) body.repositories = cfg.repositories;
+    const hasBody = body.permissions !== undefined || body.repositories !== undefined;
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${jwt}`,
+      'User-Agent': USER_AGENT,
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+    if (hasBody) headers['Content-Type'] = 'application/json';
+    const res = await doFetch(`${GITHUB_API}/app/installations/${cfg.installationId}/access_tokens`, {
+      method: 'POST',
+      headers,
+      body: hasBody ? JSON.stringify(body) : undefined,
+      signal: cfg.timeoutMs ? AbortSignal.timeout(cfg.timeoutMs) : undefined,
+    });
+
+    if (!res.ok) {
+      // The error body is read and dropped: it is never logged.
+      await res.text().catch((err) => {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'github-app-auth',
+          level: 'warn',
+          message: 'Failed to read installation token error response body',
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+        return '';
+      });
+      warn('mint rejected', res.status);
+      return null;
+    }
+
+    const data = (await res.json()) as { token: string; expires_at: string; permissions?: unknown; repositories?: unknown };
+    if (!grantMatches(data)) {
+      warn('minted token is wider than requested (refused)', res.status);
+      return null;
+    }
+    cached = { token: data.token, expiresAt: new Date(data.expires_at).getTime() };
+    return data.token;
+  }
+
+  return {
+    async getToken(): Promise<string | null> {
+      if (cached && cached.expiresAt > now() + EXPIRY_SAFETY_MARGIN_MS) return cached.token;
+      if (!inflight) {
+        inflight = mint().finally(() => { inflight = null; });
+      }
+      try {
+        return await inflight;
+      } catch (err) {
+        // The data App rethrows exactly as before (its caller records and absorbs it); no new record or line from here.
+        const rethrow = cfg.throwOnError === true;
+        // Never the error text or stack: a transport error can carry a URL, and nothing here may carry a secret.
+        const errName = (err as Error)?.name ?? 'Error';
+        if (!rethrow) {
+          getGlobalRecorder()?.record({
+            type: 'system.error',
+            component: 'github-app-auth',
+            level: 'warn',
+            message: `Installation token mint errored (${label}); returning no token`,
+            error: { name: errName, message: 'mint error (text withheld)' },
+          });
+          warn(`mint error (${errName})`);
+        }
+        if (rethrow) throw err;
+        return null;
+      }
+    },
+    tokenExpiresAtMs(): number {
+      return cached?.expiresAt ?? 0;
+    },
+  };
+}
+
+// ── The data App (GITHUB_APP_*): a user of the minter, behaviour unchanged ──
+
+let dataApp: { key: string; minter: InstallationTokenMinter } | null = null;
 
 async function getInstallationToken(): Promise<string | null> {
   const appId = process.env.GITHUB_APP_ID;
   const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
   if (!appId || !installationId) return null;
 
-  if (cachedInstallToken && cachedInstallToken.expiresAt > Date.now() + EXPIRY_SAFETY_MARGIN_MS) {
-    return cachedInstallToken.token;
+  const key = `${appId}/${installationId}`;
+  if (!dataApp || dataApp.key !== key) {
+    dataApp = {
+      key,
+      minter: createInstallationTokenMinter({
+        appId, installationId, loadPrivateKey: loadDataAppPrivateKey,
+        label: 'data-app', warnIntervalMs: 0, throwOnError: true,
+      }),
+    };
   }
+  return dataApp.minter.getToken();
+}
 
-  const privateKey = await loadPrivateKey();
-  if (!privateKey) {
-    log.auth.warn('GITHUB_APP_ID set but no private key available');
-    return null;
+// ── The read-only sources App (SOURCES_APP_*, t/2041, D-146) ──
+//
+// A SECOND App with Contents:read on the ai-triad-sources repo only. Its own id, installation, key and cache: it shares no
+// state with the data App and never falls back to GITHUB_TOKEN or to the data App's token. It has no credentials-bundle
+// path (getCredentials / githubFetch) and no write method: the only thing it can produce is a read token for one repository.
+
+const SOURCES_REPO_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+/** The sources repository is fixed, not per environment (DeployAzure #6788 sets no SOURCES_REPO), so it is a code default. */
+export const DEFAULT_SOURCES_REPO = 'AI-Rosetta-Stone/ai-triad-sources';
+let warnedMalformedRepo: string | null = null;
+
+/**
+ * The sources repository as owner/name: SOURCES_REPO when it is set and well-formed; DEFAULT_SOURCES_REPO only when it is
+ * unset or blank; null when it is set but malformed (NOT a silent fall back to the default: a typo must not quietly point
+ * the reader at another repository, so the caller treats null as "sources not configured"). One WARN per bad value.
+ */
+export function getSourcesRepoSlug(): string | null {
+  const raw = (process.env.SOURCES_REPO ?? '').trim();
+  if (!raw) return DEFAULT_SOURCES_REPO;
+  if (SOURCES_REPO_RE.test(raw) && !raw.split('/').some((p) => p === '.' || p === '..')) return raw;
+  if (warnedMalformedRepo !== raw) {
+    warnedMalformedRepo = raw;
+    log.auth.warn({ app: 'sources-app' }, 'SOURCES_REPO is set but is not of the form owner/name; the sources App is treated as NOT configured (no fallback to the default repository)');
   }
+  return null;
+}
+export const SOURCES_MINT_TIMEOUT_MS = 10_000;
 
-  const jwt = mintJwt(appId, privateKey);
-  const res = await fetch(`${GITHUB_API}/app/installations/${installationId}/access_tokens`, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${jwt}`,
-      'User-Agent': USER_AGENT,
-      'X-GitHub-Api-Version': '2022-11-28',
-    },
+const loadSourcesAppPrivateKey = makePrivateKeyLoader('SOURCES_APP_PRIVATE_KEY', 'SOURCES_APP_PRIVATE_KEY_SECRET_NAME');
+
+let sourcesMinter: InstallationTokenMinter | null = null;
+
+/**
+ * The read-only sources App's minter, or null when it is unconfigured (SOURCES_APP_ID and SOURCES_APP_INSTALLATION_ID are
+ * required; SOURCES_REPO is optional and defaults to DEFAULT_SOURCES_REPO, but a malformed one makes this null; plus a key: SOURCES_APP_PRIVATE_KEY inline for tests and local use,
+ * or SOURCES_APP_PRIVATE_KEY_SECRET_NAME with AZURE_KEYVAULT_URL).
+ *
+ * Memoised on the FIRST SUCCESSFUL configuration and never re-reads the environment: a changed SOURCES_* value, a Key Vault
+ * rotation or a new key takes effect only on a container restart (the key is also cached once loaded). While unconfigured it
+ * keeps returning null and re-checks the environment on each call.
+ */
+export function getSourcesTokenMinter(): InstallationTokenMinter | null {
+  if (sourcesMinter) return sourcesMinter;
+  const appId = (process.env.SOURCES_APP_ID ?? '').trim();
+  const installationId = (process.env.SOURCES_APP_INSTALLATION_ID ?? '').trim();
+  const repo = getSourcesRepoSlug();
+  if (!appId || !installationId || repo === null) return null;
+  const hasKeySource = Boolean((process.env.SOURCES_APP_PRIVATE_KEY ?? '').trim())
+    || Boolean((process.env.AZURE_KEYVAULT_URL ?? '').trim() && (process.env.SOURCES_APP_PRIVATE_KEY_SECRET_NAME ?? '').trim());
+  if (!hasKeySource) return null;
+  sourcesMinter = createInstallationTokenMinter({
+    appId, installationId, loadPrivateKey: loadSourcesAppPrivateKey,
+    repositories: [repo.split('/')[1]],
+    owner: repo.split('/')[0],   // the installation's repository must belong to this owner (checked on the minted token)
+    permissions: { contents: 'read' },
+    timeoutMs: SOURCES_MINT_TIMEOUT_MS,
+    label: 'sources-app',
   });
+  return sourcesMinter;
+}
 
-  if (!res.ok) {
-    const body = await res.text().catch((err) => {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'github-app-auth',
-        level: 'warn',
-        message: 'Failed to read installation token error response body',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      return '';
-    });
-    log.auth.warn({ status: res.status }, 'Installation token mint failed');
-    return null;
-  }
-
-  const data = (await res.json()) as { token: string; expires_at: string };
-  cachedInstallToken = {
-    token: data.token,
-    expiresAt: new Date(data.expires_at).getTime(),
-  };
-  return data.token;
+/** @internal test seam: forget the memoised sources minter (and the data App's). */
+export function __resetAppMintersForTest(): void {
+  sourcesMinter = null;
+  dataApp = null;
+  warnedMalformedRepo = null;
 }
 
 // ── Runtime credential store (set via /api/sync/credentials) ──
@@ -256,7 +465,7 @@ export function getRepoSlug(): string | null {
  * starting a multi-step batch commit.
  */
 export function getTokenExpiryMs(): number {
-  return cachedInstallToken?.expiresAt ?? 0;
+  return dataApp?.minter.tokenExpiresAtMs() ?? 0;
 }
 
 /**
