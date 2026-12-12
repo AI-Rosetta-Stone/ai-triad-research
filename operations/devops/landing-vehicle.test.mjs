@@ -180,7 +180,7 @@ test('checkLandingVehicle: --budget-exempt-review is for incident PRs only; it n
 
 const CURRENT = () => ({ ok: true, reason: 'current', mainSha: 'f'.repeat(40), paths: ['operations/devops/enqueue-pr.mjs'] });
 
-test('enqueuePR: the vehicle check runs after the currency check and before any other read; a refusal throws before any gh call', async () => {
+test('enqueuePR: the vehicle check runs after the currency check and before any other read except the t/2086 mergeable read; a refusal throws before any other gh call', async () => {
   const order = [];
   const g = (args) => { order.push(`gh ${args.slice(0, 2).join(' ')}`); throw new Error('no gh call may happen'); };
   const refuse = async (repo, n, opts) => { order.push('vehicle'); assert.equal(opts.gh, g); return { allow: false, reason: 'not_a_vehicle', detail: 'head branch "fix/x" is not a landing vehicle', pr: { number: n } }; };
@@ -189,7 +189,8 @@ test('enqueuePR: the vehicle check runs after the currency check and before any 
     assert.match(err.message, /refusing to arm\/enqueue #42 on o\/r \(not_a_vehicle\)[\s\S]*Next steps:/);
     return true;
   });
-  assert.deepEqual(order, ['currency', 'vehicle']);
+  // t/2086: the one gh call before the vehicle is the mergeable read (its failure only WARNs: the later checks decide).
+  assert.deepEqual(order, ['currency', 'gh pr view', 'vehicle']);
 });
 
 test('enqueuePR: a stale copy is refused before the vehicle check runs', async () => {
@@ -202,6 +203,7 @@ test('enqueuePR: an allowed vehicle passes on to the PR read; a throwing or empt
   const order = [];
   const g = (args) => {
     const j = args.join(' ');
+    if (j.includes('--json mergeable')) { order.push('mergeable'); return JSON.stringify({ mergeable: 'MERGEABLE' }); }
     if (j.includes('headRefOid,body,isDraft')) { order.push('pr-view'); return JSON.stringify({ headRefOid: 'newhead00', body: 'Tier: T0', isDraft: false, labels: [] }); }
     if (j.includes('{changed_files}')) { order.push('gate-files'); throw new Error('gh: HTTP 502'); }
     order.push(`unexpected ${j}`);
@@ -209,7 +211,7 @@ test('enqueuePR: an allowed vehicle passes on to the PR read; a throwing or empt
   };
   const ok = async () => { order.push('vehicle'); return { allow: true, reason: 'train', vehicle: { kind: 'train' }, pr: { number: 42, headRefOid: 'newhead00' } }; };
   await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, gh: g, currency: CURRENT, vehicle: ok }), /files_unreadable/);
-  assert.deepEqual(order, ['vehicle', 'pr-view', 'gate-files']);
+  assert.deepEqual(order, ['mergeable', 'vehicle', 'pr-view', 'gate-files']);
   for (const vehicle of [async () => { throw new Error('boom'); }, async () => undefined]) {
     await assert.rejects(() => enqueuePR('o/r', 42, { sleepMs: 0, gh: g, currency: CURRENT, vehicle }), (err) => err.reason === 'vehicle_read_failed');
   }

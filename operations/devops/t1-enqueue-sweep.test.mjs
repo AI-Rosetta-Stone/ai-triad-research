@@ -683,7 +683,7 @@ function captureLogs() {
 }
 
 test('t/907 pure: HUMAN_REFUSAL_REASONS, latestReviewId, and the marker round-trip (Bot comments only)', () => {
-  assert.deepEqual([...HUMAN_REFUSAL_REASONS], ['gate_files_no_override', 'no_auto_enqueue']);
+  assert.deepEqual([...HUMAN_REFUSAL_REASONS], ['gate_files_no_override', 'no_auto_enqueue', 'pr_conflicting']);
   assert.equal(latestReviewId([{ id: 5 }, { id: 9 }, { id: 7 }]), 9);
   assert.equal(latestReviewId([]), 0);
   assert.equal(latestReviewId(undefined), 0);

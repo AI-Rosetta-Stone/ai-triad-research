@@ -345,7 +345,7 @@ const comments = (calls) => calls.gh.filter((a) => a[0] === 'pr' && a[1] === 'co
 
 test('t/944 pin: the human-clearable codes are exactly t/907\'s HUMAN_REFUSAL_REASONS (the T1 sweep), so the two sweeps cannot drift', () => {
   assert.deepEqual([...HUMAN_CLEARABLE_REFUSALS].sort(), [...HUMAN_REFUSAL_REASONS].sort());
-  assert.deepEqual([...HUMAN_CLEARABLE_REFUSALS].sort(), ['gate_files_no_override', 'no_auto_enqueue']);
+  assert.deepEqual([...HUMAN_CLEARABLE_REFUSALS].sort(), ['gate_files_no_override', 'no_auto_enqueue', 'pr_conflicting']);
 });
 
 test('t/944 arm 1: a LABELLED PR refused (no_auto_enqueue) -> ::notice::, no ::error::, the sweep resolves (exit 0), the PR is still disarmed and left unarmed, one comment', async () => {
