@@ -1,0 +1,15 @@
+{
+  "id": "g1590s4-saveSteps",
+  "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/saveSteps.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 1,
+  "endLine": 81,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1590",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run sessionSlice"
+}
