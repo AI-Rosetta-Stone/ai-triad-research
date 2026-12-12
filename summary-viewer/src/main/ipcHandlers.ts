@@ -7,12 +7,14 @@ import { app, ipcMain, clipboard } from 'electron';
 import { z } from 'zod';
 import { ActionableError } from '../../../lib/debate/errors';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
+import type { TopicContext } from '../../../lib/topic/index.js';
 import {
   discoverSources,
   loadSummary,
   loadTaxonomy,
   readSnapshot,
   addTaxonomyNode,
+  type AddTaxonomyNodeRequest,
   readPolicyRegistry,
   getTaxonomyDirs,
   getActiveTaxonomyDirName,
@@ -44,26 +46,31 @@ import {
 
 import { loadPromptWithFragments } from '../../../lib/electron-shared/promptLoader';
 
-export const addNodeSchema = z.tuple([z.object({
-  pov: z.string(),
-  category: z.string(),
-  label: z.string(),
-  description: z.string(),
-  interpretations: z.object({
-    accelerationist: z.string(),
-    safetyist: z.string(),
-    skeptic: z.string(),
-  }).optional(),
-  docId: z.string().optional(),
-  conceptIndex: z.number().optional(),
-})]);
+/**
+ * The add-taxonomy-node schema with the `interpretations` object keyed by the topic's camps (t/1972). For the built-in AI context it
+ * accepts and rejects exactly what the three-keyed schema it replaces did, with the same messages. The camp keys are read when the schema
+ * is built, so a handler registered for a context validates against that context. The result is typed by a cast: the three-keyed
+ * `interpretations` type is type-level and stays until phase 8 (t/1944#13 B).
+ */
+export function createAddNodeSchema(topic: TopicContext): z.ZodType<[AddTaxonomyNodeRequest]> {
+  const interpretations = z.object(Object.fromEntries(topic.campKeys.map((key) => [key, z.string()])));
+  return z.tuple([z.object({
+    pov: z.string(),
+    category: z.string(),
+    label: z.string(),
+    description: z.string(),
+    interpretations: interpretations.optional(),
+    docId: z.string().optional(),
+    conceptIndex: z.number().optional(),
+  })]) as unknown as z.ZodType<[AddTaxonomyNodeRequest]>;
+}
 
 // PROJECT_ROOT imported from fileIO (findProjectRoot walk-up to .aitriad.json) —
 // NOT a hardcoded __dirname offset. The compiled layout (dist/main/summary-viewer/
 // src/main) puts __dirname 5 levels deep, so the old `path.resolve(__dirname,
 // '../../..')` resolved to dist/main/ and broke all prompt + ai-models.json loads (t/1719).
 
-export function registerIpcHandlers(): void {
+export function registerIpcHandlers(topic: TopicContext): void {
   // === No-arg handlers (no validation needed) ===
 
   ipcMain.handle('get-taxonomy-dirs', () => getTaxonomyDirs());
@@ -161,7 +168,7 @@ export function registerIpcHandlers(): void {
 
   validatedHandle('get-nodes-by-pov-category', optionalString, (_event, pov?, category?) => {
     if (!pov) return [];
-    return getNodesByPovCategory(pov, category);
+    return getNodesByPovCategory(topic, pov, category);
   });
 
   // === String array ===
@@ -225,13 +232,13 @@ export function registerIpcHandlers(): void {
   // === String + record ===
 
   validatedHandle('update-node-fields', stringAndRecord, (_event, nodeId, fields) => {
-    return updateNodeFields(nodeId, fields);
+    return updateNodeFields(topic, nodeId, fields);
   });
 
   // === Object / unknown args ===
 
-  validatedHandle('add-taxonomy-node', addNodeSchema, (_event, req) => {
-    return addTaxonomyNode(req);
+  validatedHandle('add-taxonomy-node', createAddNodeSchema(topic), (_event, req) => {
+    return addTaxonomyNode(topic, req);
   });
 
   validatedHandle('persist-edges', unknownArray, (_event, edges) => {

@@ -10,6 +10,7 @@ import { renameSyncWithRetry } from '../../../lib/debate/persistence';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 import { assertSafeId } from '../../../lib/electron-shared/safeId.js';
+import { BDI_CATEGORIES, type TopicContext } from '../../../lib/topic/index.js';
 
 // Repo root via the shared electron resolver (walks to .aitriad.json/scripts/AITriad,
 // falls back to the packaged app path). Was a local findProjectRoot with a weak ../../.. fallback (t/1721).
@@ -361,31 +362,45 @@ export function readPolicyRegistry(): unknown {
   }
 }
 
-const POV_FILE_MAP: Record<string, string> = {
-  accelerationist: 'accelerationist.json',
-  safetyist: 'safetyist.json',
-  skeptic: 'skeptic.json',
-  'situations': 'situations.json',
-};
+// ── The camp list, file names and id shapes, read from a topic context (t/1972, platform separation phase 2) ──
+// Each takes the context as a REQUIRED argument (t/1944#13 A1).
 
-// Exported for the ID-invariant test (t/1682): POV_PREFIX_MAP, CATEGORY_PREFIX_MAP,
-// and NODE_ID_PATTERN are two sources of truth that must not drift (see the t/1677
-// regression). Exporting is behavior-neutral.
-export const POV_PREFIX_MAP: Record<string, string> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-  'situations': 'sit', // cc→sit migration (t/1677): map was missed when validator + comments were updated
-};
+/** The situations layer's own pov key: platform-owned (RESERVED_CAMP_KEYS in lib/topic), not a camp. */
+const SITUATIONS_POV = 'situations';
 
-export const CATEGORY_PREFIX_MAP: Record<string, string> = {
-  'Desires': 'desires',
-  'Beliefs': 'beliefs',
-  'Intentions': 'intentions',
-};
+const capitalise = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Valid ID shapes per the taxonomy schema. Situations: sit-NNN (cc→sit migration applied; legacy cc- no longer accepted). POV: {acc|saf|skp}-{desires|beliefs|intentions}-NNN. */
-export const NODE_ID_PATTERN = /^(acc|saf|skp)-(desires|beliefs|intentions)-\d{3}$|^sit-\d{3}$/;
+/** The taxonomy file NAME of a pov key (a camp's own file, or the situations file); undefined for an unknown pov. */
+export function taxonomyFileForPov(topic: TopicContext, pov: string): string | undefined {
+  if (pov === SITUATIONS_POV) return topic.manifest.situations.file;
+  return topic.campByKey(pov)?.taxonomyFile;
+}
+
+/** The id prefix of a pov key ('acc', 'sit', ...); undefined for an unknown pov. */
+export function idPrefixForPov(topic: TopicContext, pov: string): string | undefined {
+  if (pov === SITUATIONS_POV) return topic.manifest.situations.prefix;
+  return topic.campByKey(pov)?.prefix;
+}
+
+/** The id stem of a BDI category as the UI names it ('Beliefs' gives 'beliefs'); undefined for any other text. BDI is the platform's theory, not the topic's. */
+export function categoryIdStem(category: string): string | undefined {
+  return BDI_CATEGORIES.find((c) => capitalise(c) === category);
+}
+
+/** The taxonomy file name of the node an id belongs to, by its prefix; null when the prefix is no camp's and not the situations'. */
+export function taxonomyFileForNodeId(topic: TopicContext, nodeId: string): string | null {
+  for (const camp of topic.camps) {
+    if (nodeId.startsWith(camp.nodePrefix)) return camp.taxonomyFile;
+  }
+  if (nodeId.startsWith(`${topic.manifest.situations.prefix}-`)) return topic.manifest.situations.file;
+  return null;
+}
+
+/** The shape a generated node id is checked against, as the refusal message words it ('{acc|saf|skp}-{desires|beliefs|intentions}-NNN or sit-NNN'). */
+function nodeIdShapeText(topic: TopicContext): string {
+  const prefixes = topic.camps.map((c) => c.prefix).join('|');
+  return `{${prefixes}}-{${BDI_CATEGORIES.join('|')}}-NNN or ${topic.manifest.situations.prefix}-NNN`;
+}
 
 export interface AddTaxonomyNodeRequest {
   pov: string;
@@ -408,9 +423,9 @@ export interface AddTaxonomyNodeResult {
   error?: string;
 }
 
-export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
+export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
   if (req.docId != null) assertSafeId(req.docId, 'docId');
-  const fileName = POV_FILE_MAP[req.pov];
+  const fileName = taxonomyFileForPov(topic, req.pov);
   if (!fileName) {
     return { success: false, nodeId: '', error: `Unknown POV: ${req.pov}` };
   }
@@ -420,11 +435,11 @@ export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeRes
     return { success: false, nodeId: '', error: `Taxonomy file not found: ${fileName}` };
   }
 
-  const isCrossCutting = req.pov === 'situations';
-  const povPrefix = POV_PREFIX_MAP[req.pov];
+  const isCrossCutting = req.pov === SITUATIONS_POV;
+  const povPrefix = idPrefixForPov(topic, req.pov);
 
   if (!isCrossCutting) {
-    const catPrefix = CATEGORY_PREFIX_MAP[req.category];
+    const catPrefix = categoryIdStem(req.category);
     if (!catPrefix) {
       return { success: false, nodeId: '', error: `Unknown category: ${req.category}` };
     }
@@ -464,7 +479,7 @@ export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeRes
       newId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
     } else {
       // POV IDs: pov-category-NNN
-      const catPrefix = CATEGORY_PREFIX_MAP[req.category];
+      const catPrefix = categoryIdStem(req.category);
       const prefix = `${povPrefix}-${catPrefix}-`;
       let maxNum = 0;
       for (const node of raw.nodes) {
@@ -479,11 +494,11 @@ export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeRes
       newId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
     }
 
-    if (!NODE_ID_PATTERN.test(newId)) {
+    if (!topic.isNodeId(newId)) {
       return {
         success: false,
         nodeId: '',
-        error: `Generated node ID "${newId}" does not conform to the taxonomy schema (expected {acc|saf|skp}-{desires|beliefs|intentions}-NNN or sit-NNN). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${isCrossCutting ? `Check pov="${req.pov}" (category is ignored for situation nodes — check POV_PREFIX_MAP).` : `Check pov="${req.pov}" and category="${req.category}".`}`,
+        error: `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${isCrossCutting ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}".`}`,
       };
     }
 
@@ -492,11 +507,7 @@ export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeRes
           id: newId,
           label: req.label,
           description: req.description,
-          interpretations: req.interpretations || {
-            accelerationist: '',
-            safetyist: '',
-            skeptic: '',
-          },
+          interpretations: req.interpretations || Object.fromEntries(topic.campKeys.map((key) => [key, ''])),
           linked_nodes: [],
           conflict_ids: [],
         }
@@ -548,31 +559,19 @@ export function addTaxonomyNode(req: AddTaxonomyNodeRequest): AddTaxonomyNodeRes
 
 // ── Enrichment pipeline helpers ──────────────────────────────────────────────
 
-/** Map node ID prefix to POV file name */
-function povFileForNodeId(nodeId: string): string | null {
-  if (nodeId.startsWith('acc-')) return 'accelerationist.json';
-  if (nodeId.startsWith('saf-')) return 'safetyist.json';
-  if (nodeId.startsWith('skp-')) return 'skeptic.json';
-  if (nodeId.startsWith('sit-')) return 'situations.json';
-  return null;
-}
-
 /**
  * Patch fields on an existing taxonomy node. If parent_id is being set,
  * also updates the parent's children array.
  */
 const ALLOWED_NODE_FIELDS = new Set(['source_refs', 'parent_id', 'parent_relationship', 'parent_rationale', 'graph_attributes']);
 
-export function updateNodeFields(
-  nodeId: string,
-  fields: Record<string, unknown>,
-): { success: boolean; error?: string } {
+export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
   for (const key of Object.keys(fields)) {
     if (!ALLOWED_NODE_FIELDS.has(key)) {
       return { success: false, error: `Field "${key}" is not in the allowed update set` };
     }
   }
-  const fileName = povFileForNodeId(nodeId);
+  const fileName = taxonomyFileForNodeId(topic, nodeId);
   if (!fileName) return { success: false, error: `Cannot determine POV file for ${nodeId}` };
 
   const filePath = path.join(activeTaxonomyDir, fileName);
@@ -600,7 +599,7 @@ export function updateNodeFields(
     // If parent_id was set, update the parent's children array
     if ('parent_id' in fields && fields.parent_id) {
       const parentId = fields.parent_id as string;
-      const parentFileName = povFileForNodeId(parentId);
+      const parentFileName = taxonomyFileForNodeId(topic, parentId);
 
       if (parentFileName === fileName) {
         // Same file — update in place
@@ -721,8 +720,8 @@ export function persistEdges(
  * Return full node objects for a POV (optionally filtered by category).
  * Unlike loadTaxonomy(), includes parent_id, children, graph_attributes, etc.
  */
-export function getNodesByPovCategory(pov: string, category?: string): unknown[] {
-  const fileName = POV_FILE_MAP[pov];
+export function getNodesByPovCategory(topic: TopicContext, pov: string, category?: string): unknown[] {
+  const fileName = taxonomyFileForPov(topic, pov);
   if (!fileName) return [];
 
   const filePath = path.join(activeTaxonomyDir, fileName);

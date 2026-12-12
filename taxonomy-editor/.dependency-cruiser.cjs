@@ -81,6 +81,14 @@ module.exports = {
       from: { path: '(^|/)src/renderer/' },
       to: { path: '(^|[\\\\/])lib[\\\\/]debate[\\\\/]soulDocLoader\\.(ts|js)$', reachable: true },
     },
+    // lib/topic/index re-exports the loader (node:crypto) and the readers (node:fs): a renderer imports lib/topic/browser only (t/1970 S0, t/1944#13).
+    {
+      name: 'renderer-not-to-topic-node-entries',
+      comment: 'Nothing the renderer reaches may import lib/topic/index, loader or reader (node:crypto, node:fs); import lib/topic/browser — t/1970, t/1944#13.',
+      severity: 'error',
+      from: { path: '(^|/)src/renderer/' },
+      to: { path: '(^|[\\\\/])lib[\\\\/]topic[\\\\/](index|loader|reader)\\.(ts|js)$', reachable: true },
+    },
     {
       name: 'main-not-to-tagSoulRegistry',
       comment: 'Nothing Electron main reaches may import lib/debate/tagSoulRegistry: import.meta.glob does not exist under Node — t/3975.',

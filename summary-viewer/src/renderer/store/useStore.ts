@@ -13,6 +13,7 @@ import { buildHierarchyPlacementUserPrompt, buildAttributeExtractionUserPrompt, 
 import type { AIBackend, AIModel } from './aiModels';
 import { getStoredBackend, getStoredModel, storeBackend, storeModel, DEFAULT_MODELS } from './aiModels';
 import { nodePovFromId } from '@lib/debate';
+import type { TopicContext } from '@lib/topic/browser';
 
 interface SummaryViewerState {
   // Data
@@ -69,13 +70,13 @@ interface SummaryViewerState {
   clearKeyPoint: () => void;
   setTheme: (t: Theme) => void;
   togglePane1: () => void;
-  addToTaxonomy: (pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => Promise<{ success: boolean; nodeId: string; error?: string }>;
+  addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => Promise<{ success: boolean; nodeId: string; error?: string }>;
   runSimilarSearch: (concept: string, description: string) => Promise<void>;
   clearSimilarSearch: () => void;
   setSimilarThreshold: (t: number) => void;
   runPotentialEdges: (concept: { label: string; description: string; pov: string; category: string }) => Promise<void>;
   clearPotentialEdges: () => void;
-  runEnrichmentPipeline: (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => Promise<void>;
+  runEnrichmentPipelineIn: (topic: TopicContext, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => Promise<void>;
 }
 
 type StoreSet = (partial: Partial<SummaryViewerState> | ((state: SummaryViewerState) => Partial<SummaryViewerState>)) => void;
@@ -159,7 +160,7 @@ function storeCreatedNode(set: StoreSet, taxonomy: Record<string, TaxonomyNode>,
 interface NewNodeResult { success: boolean; nodeId: string; error?: string }
 
 function* addToTaxonomyFlow(
-  get: StoreGet, set: StoreSet, pov: string, category: string, label: string, description: string,
+  get: StoreGet, set: StoreSet, topic: TopicContext, pov: string, category: string, label: string, description: string,
   interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number,
 ): Flow<NewNodeResult> {
   // Semantic dedup: check if a near-duplicate node already exists via embedding similarity
@@ -195,7 +196,7 @@ function* addToTaxonomyFlow(
     set({ embeddingCache: new Map() });
 
     // Fire enrichment pipeline in the background (no await)
-    get().runEnrichmentPipeline(result.nodeId, pov, category, docId, label, description);
+    get().runEnrichmentPipelineIn(topic, result.nodeId, pov, category, docId, label, description);
   }
   return result;
 }
@@ -222,6 +223,7 @@ type EnrichmentStatus = EnrichmentProgress extends { status: infer S } ? S : nev
 
 /** Everything one enrichment step needs; built once by runEnrichmentPipeline. */
 interface EnrichmentContext {
+  topic: TopicContext;
   nodeId: string;
   pov: string;
   category: string;
@@ -379,10 +381,10 @@ function unselectedPovNodes(ranked: SemanticResult[], allNodes: CandidateNode[],
 
 function ensurePovDiversity(
   ranked: SemanticResult[], allNodes: CandidateNode[], selected: string[], povCounts: Record<string, number>,
-  sourcePov: string, minPerPov: number,
+  sourcePov: string, minPerPov: number, povOrder: readonly string[],
 ): void {
   // Second pass: ensure cross-POV diversity
-  for (const otherPov of ['accelerationist', 'safetyist', 'skeptic', 'situations']) {
+  for (const otherPov of povOrder) {
     if (otherPov === sourcePov) continue;
     const count = povCounts[otherPov] || 0;
     if (count >= minPerPov) continue;
@@ -396,7 +398,7 @@ function ensurePovDiversity(
 }
 
 /** Ids of the candidates the model is shown: the top K by similarity, topped up so each other POV has a few. */
-function chooseCandidateIds(ranked: SemanticResult[], allNodes: CandidateNode[], nodeId: string, sourcePov: string): string[] {
+function chooseCandidateIds(topic: TopicContext, ranked: SemanticResult[], allNodes: CandidateNode[], nodeId: string, sourcePov: string): string[] {
   // Take top 40 with cross-POV floor (min 4 per non-source POV)
   const TOP_K = 40;
   const MIN_PER_POV = 4;
@@ -413,13 +415,14 @@ function chooseCandidateIds(ranked: SemanticResult[], allNodes: CandidateNode[],
     povCounts[rPov] = (povCounts[rPov] || 0) + 1;
   }
 
-  ensurePovDiversity(ranked, allNodes, selected, povCounts, sourcePov, MIN_PER_POV);
+  // The camps in declared order, then the cross-cutting situations (the order the characterization pins).
+  ensurePovDiversity(ranked, allNodes, selected, povCounts, sourcePov, MIN_PER_POV, [...topic.campKeys, 'situations']);
   return selected;
 }
 
 /** Step 3 input: the nodes to compare against, narrowed by embedding similarity when embeddings exist. */
 function* selectEdgeCandidates(ctx: EnrichmentContext, allNodes: CandidateNode[]): Flow<CandidateNode[]> {
-  const { nodeId, pov, label, description, get, set } = ctx;
+  const { topic, nodeId, pov, label, description, get, set } = ctx;
   // Embedding-based pre-filtering
   let candidates = allNodes;
   try {
@@ -434,7 +437,7 @@ function* selectEdgeCandidates(ctx: EnrichmentContext, allNodes: CandidateNode[]
       const queryVector = (yield window.electronAPI.computeQueryEmbedding(queryText)) as number[];
       const ranked = rankBySimilarity(queryVector, cache, 0.0, 200);
 
-      const selected = chooseCandidateIds(ranked, allNodes, nodeId, pov);
+      const selected = chooseCandidateIds(topic, ranked, allNodes, nodeId, pov);
       const selectedSet = new Set(selected);
       candidates = allNodes.filter(n => selectedSet.has(n.id));
     }
@@ -516,7 +519,7 @@ function* enrichEdges(ctx: EnrichmentContext): Flow<void> {
   }
 }
 
-function* enrichmentFlow(get: StoreGet, set: StoreSet, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string): Flow<void> {
+function* enrichmentFlow(get: StoreGet, set: StoreSet, topic: TopicContext, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string): Flow<void> {
   const STEPS: EnrichmentProgress[] = [
     { step: 'source_linking', status: 'pending' },
     { step: 'parent_placement', status: 'pending' },
@@ -554,7 +557,7 @@ function* enrichmentFlow(get: StoreGet, set: StoreSet, nodeId: string, pov: stri
     const taxonomy = await window.electronAPI.loadTaxonomy() as Record<string, TaxonomyNode>;
     set({ taxonomy });
   };
-  const ctx: EnrichmentContext = { nodeId, pov, category, docId, label, description, model, get, set, updateStep, cleanJson, reloadTaxonomy };
+  const ctx: EnrichmentContext = { topic, nodeId, pov, category, docId, label, description, model, get, set, updateStep, cleanJson, reloadTaxonomy };
   yield* enrichSourceLinking(ctx);
   yield* enrichParentPlacement(ctx);
   yield* enrichAttributes(ctx);
@@ -726,8 +729,8 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set(state => ({ pane1Visible: !state.pane1Visible }));
   },
 
-  addToTaxonomy: (pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) =>
-    drive(addToTaxonomyFlow(get, set, pov, category, label, description, interpretations, docId, conceptIndex)),
+  addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) =>
+    drive(addToTaxonomyFlow(get, set, topic, pov, category, label, description, interpretations, docId, conceptIndex)),
 
   runSimilarSearch: async (concept: string, description: string) => {
     set({
@@ -828,6 +831,6 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set({ potentialEdgesQuery: null, potentialEdges: null, potentialEdgesLoading: false, potentialEdgesError: null });
   },
 
-  runEnrichmentPipeline: (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) =>
-    drive(enrichmentFlow(get, set, nodeId, pov, category, docId, label, description)),
+  runEnrichmentPipelineIn: (topic: TopicContext, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) =>
+    drive(enrichmentFlow(get, set, topic, nodeId, pov, category, docId, label, description)),
 }));

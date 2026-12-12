@@ -20,7 +20,8 @@
       "@lib/debate": ["../lib/debate/index.ts"],
       "@lib/debate/*": ["../lib/debate/*"],
       "@lib/flight-recorder/*": ["../lib/flight-recorder/*"],
-      "@lib/electron-shared/*": ["../lib/electron-shared/*"]
+      "@lib/electron-shared/*": ["../lib/electron-shared/*"],
+      "@lib/topic/*": ["../lib/topic/*"]
     }
   },
   "include": ["src/**/*"],
