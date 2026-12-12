@@ -25,8 +25,8 @@
     },
     "pov": {
       "type": "string",
-      "enum": ["accelerationist", "safetyist", "skeptic"],
-      "description": "The point-of-view camp this taxonomy represents."
+      "pattern": "^[a-z][a-z0-9_]{1,29}$",
+      "description": "The point-of-view camp this taxonomy represents: a camp key of the topic. That it IS one of the topic's camps is checked against the topic manifest by lib/topic/documentCheck.ts (t/1968), not by this schema."
     },
     "color_hex": {
       "type": "string",
@@ -67,8 +67,8 @@
         "id": {
           "type": "string",
           "minLength": 1,
-          "pattern": "^(acc|saf|skp)-(desires|beliefs|intentions)-\\d{3}$",
-          "description": "Unique identifier for this node. Format: {pov_prefix}-{category_prefix}-{sequence}. POV prefixes: acc (accelerationist), saf (safetyist), skp (skeptic). Category prefixes: desires (Desires), beliefs (Beliefs), intentions (Intentions).",
+          "pattern": "^[a-z]{2,6}-(desires|beliefs|intentions)-\\d{3}$",
+          "description": "Unique identifier for this node. Format: {pov_prefix}-{category_prefix}-{sequence}. The POV prefix is a camp prefix of the topic (the AI Triad pack: acc accelerationist, saf safetyist, skp skeptic); that it is one is checked against the topic manifest by lib/topic/documentCheck.ts (t/1968). Category prefixes: desires (Desires), beliefs (Beliefs), intentions (Intentions).",
           "examples": ["acc-desires-001", "saf-beliefs-002", "skp-intentions-001"]
         },
         "category": {

@@ -138,3 +138,66 @@ describe('the real AI data passes the manifest checks (skipped when the data rep
     expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, read('situations.json'))).toEqual([]);
   });
 });
+
+describe('the edited schemas plus the manifest checks keep what the old schemas enforced (t/1968 part 2)', () => {
+  const NAMES = ['pov-taxonomy.schema.json', 'situations-taxonomy.schema.json', 'conflict.schema.json'];
+  const load = (dir: string, name: string): Record<string, unknown> => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8')) as Record<string, unknown>;
+  const enums = (node: unknown, out: string[] = []): string[] => {
+    if (Array.isArray(node)) node.forEach((n) => enums(n, out));
+    else if (node !== null && typeof node === 'object') {
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'enum' && Array.isArray(v)) out.push(JSON.stringify(v));
+        else enums(v, out);
+      }
+    }
+    return out;
+  };
+
+  it.each(NAMES)('%s keeps `version` and `$schema` (the SBOM reads them)', (name) => {
+    const before = load(OLD, name);
+    const after = load(SCHEMAS, name);
+    expect(after.$schema).toBe(before.$schema);
+    expect(after.version).toBe(before.version);
+  });
+  it.each(NAMES)('%s drops only the camp enums: every other enum, the BDI categories included, is unchanged', (name) => {
+    const isCamp = (e: string) => e.includes('"accelerationist"');
+    const before = enums(load(OLD, name)).filter((e) => !isCamp(e));
+    const after = enums(load(SCHEMAS, name));
+    expect(after.some(isCamp), 'a camp enum is still in the schema').toBe(false);
+    expect(after).toEqual(before);
+    if (name === 'pov-taxonomy.schema.json') expect(after).toContain(JSON.stringify(['Desires', 'Beliefs', 'Intentions']));
+  });
+
+  /** Camp-related ajv error paths of any schema object, same notion as campErrorPaths. */
+  const campPaths = (schema: Record<string, unknown>, doc: unknown): string[] => {
+    const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
+    validate(doc);
+    const out: string[] = [];
+    for (const e of (validate.errors ?? []) as AjvError[]) {
+      const p = e.instancePath;
+      if (e.keyword === 'enum' && (p === '/pov' || /\/source_pov$/.test(p))) out.push(p);
+      else if (e.keyword === 'pattern' && (p === '/pov' || /^\/nodes\/\d+\/id$/.test(p) || /\/source_pov$/.test(p))) out.push(p);
+      else if (/^\/nodes\/\d+\/interpretations$/.test(p) && e.keyword === 'required' && CAMPS.includes(String(e.params.missingProperty))) out.push(p);
+      else if (/^\/nodes\/\d+\/interpretations$/.test(p) && e.keyword === 'additionalProperties') out.push(`${p}/${String(e.params.additionalProperty)}`);
+      else if (/^\/nodes\/\d+\/interpretations$/.test(p) && e.keyword === 'propertyNames') out.push(`${p}/${String(e.params.propertyName)}`);
+    }
+    return out;
+  };
+  const probes: [string, (d: unknown) => TopicDocProblem[], unknown][] = [
+    ['pov-taxonomy.schema.json', (d) => checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, d), { pov: 'cc', nodes: [{ id: 'cc-beliefs-001' }, { id: 'acc-desires-001' }, { id: 'xyz-wishes-001' }, { id: 'ACC-desires-001' }] }],
+    ['pov-taxonomy.schema.json', (d) => checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, d), { pov: 'Skeptic', nodes: [{ id: 'sit-001' }, { id: 'acc-desires-0012' }] }],
+    ['situations-taxonomy.schema.json', (d) => checkSituationsDocument(BUILTIN_AI_CONTEXT, d), { nodes: [{ interpretations: { accelerationist: 'x', safetyist: 'y' } }, { interpretations: { accelerationist: 'x', safetyist: 'y', skeptic: 'z', cc: 'w' } }, { interpretations: { Skeptic: 'x' } }] }],
+    ['conflict.schema.json', (d) => checkConflictDocument(BUILTIN_AI_CONTEXT, d), { qbaf: { graph: { nodes: [{ source_pov: 'cc' }, { source_pov: 'Skeptic' }, { source_pov: 'skeptic' }, { source_pov: 'situations' }] } } }],
+  ];
+  it.each(probes)('%s: whatever the old schema rejected about camps, the new schema or the manifest check still rejects', (name, check, doc) => {
+    const old = campPaths(load(OLD, name), doc);
+    expect(old.length, 'the probe must be rejected by the old schema').toBeGreaterThan(0);
+    const now = new Set([...campPaths(load(SCHEMAS, name), doc), ...paths(check(doc))]);
+    for (const p of old) expect(now, `the old schema rejected ${p}`).toContain(p);
+  });
+  it('the new schemas themselves accept a foreign camp name (the manifest check is what refuses it)', () => {
+    expect(campPaths(load(SCHEMAS, 'pov-taxonomy.schema.json'), { pov: 'pro', nodes: [{ id: 'pro-beliefs-001' }] })).toEqual([]);
+    expect(campPaths(load(SCHEMAS, 'situations-taxonomy.schema.json'), { nodes: [{ interpretations: { pro: 'x', con: 'y' } }] })).toEqual([]);
+    expect(campPaths(load(SCHEMAS, 'conflict.schema.json'), { qbaf: { graph: { nodes: [{ source_pov: 'con' }] } } })).toEqual([]);
+  });
+});

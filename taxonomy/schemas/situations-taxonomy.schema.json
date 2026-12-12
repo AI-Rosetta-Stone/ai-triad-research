@@ -108,23 +108,9 @@
         },
         "interpretations": {
           "type": "object",
-          "description": "Per-POV interpretations — the DOLCE D&S mechanism. Three Descriptions of one Situation. Each POV explains how it understands this concept. Each interpretation is either a plain string (legacy) or a BDI-decomposed object with belief, desire, intention, and summary fields.",
-          "required": ["accelerationist", "safetyist", "skeptic"],
-          "additionalProperties": false,
-          "properties": {
-            "accelerationist": {
-              "$ref": "#/$defs/Interpretation",
-              "description": "How the accelerationist POV interprets this situation."
-            },
-            "safetyist": {
-              "$ref": "#/$defs/Interpretation",
-              "description": "How the safetyist POV interprets this situation."
-            },
-            "skeptic": {
-              "$ref": "#/$defs/Interpretation",
-              "description": "How the skeptic POV interprets this situation."
-            }
-          }
+          "description": "Per-POV interpretations — the DOLCE D&S mechanism. One Description of the Situation per camp: each camp explains how it understands this concept. Keys are camp keys. WHICH camps (all of the topic's camps, no others) is checked against the topic manifest by lib/topic/documentCheck.ts (t/1968), not by this schema. Each interpretation is either a plain string (legacy) or a BDI-decomposed object with belief, desire, intention, and summary fields.",
+          "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,29}$" },
+          "additionalProperties": { "$ref": "#/$defs/Interpretation" }
         },
         "linked_nodes": {
           "type": "array",
