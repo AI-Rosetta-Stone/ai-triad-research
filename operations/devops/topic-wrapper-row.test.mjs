@@ -13,11 +13,18 @@ test('the real shape: total, 8 wrappers, per-area numbers, summary-viewer not co
   assert.deepEqual(s, { total: 89, wrappers: 8, areas: 'lib 5, taxonomy-editor 84', skipped: ['summary-viewer'], second: 'not available' });
 });
 
-test('the second number: shown when the script prints it (0 included), "not available" otherwise, never 0 by default', () => {
-  assert.equal(topicWrapperSummary({ ...OK, builtinContextImports: 3 }).second, '3');
-  assert.equal(topicWrapperSummary({ ...OK, builtinContextImports: 0 }).second, '0');
+test('the second number: read from builtinContextImports ({ total, edges }); "not available" when absent, never 0', () => {
+  const second = (v) => topicWrapperSummary({ ...OK, builtinContextImports: v }).second;
+  assert.equal(second({ total: 2, byArea: {}, files: ['x', 'y'], edges: ['1', '2', '3', '4', '5'], perFile: {} }), '2 files import the built-in context (5 named edges excluded)');
+  assert.equal(second({ total: 1, edges: ['e'] }), '1 file import the built-in context (1 named edge excluded)');
+  assert.equal(second({ total: 0, files: [], edges: [] }), '0 files import the built-in context (0 named edges excluded)');
   assert.equal(topicWrapperSummary(OK).second, 'not available');
-  assert.equal(topicWrapperSummary({ ...OK, builtinContextImports: 'many' }).second, 'not available');
+});
+
+test('a builtinContextImports that is present but malformed is an error, never "not available" or 0', () => {
+  for (const bad of [null, 3, 'many', [], { total: 'x', edges: [] }, { total: 2 }, { total: -1, edges: [] }]) {
+    assert.throws(() => topicWrapperSummary({ ...OK, builtinContextImports: bad }), /"builtinContextImports" is present but/, JSON.stringify(bad));
+  }
 });
 
 test('zero is a valid total once phase 2 ends, and the row says so without a verdict word', () => {

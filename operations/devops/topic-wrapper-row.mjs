@@ -7,10 +7,20 @@
 // visible) and is zero at the end of phase 2. So the row carries NO baseline, NO change and NO UP/down verdict (PA t/2069#5,
 // option a). It shows the total, the number of wrappers, each area's count, and any area that could not be counted.
 // An area in `skipped` is "not counted", never 0. The second number (imports of BUILTIN_AI_CONTEXT, t/2067 criterion 2b) is read
-// from `builtinContextImports` when the script prints it, else shown as "not available" (never 0).
+// from `builtinContextImports` ({ total, byArea, files, edges, perFile }, Shared Lib #6900) when the script prints it, else shown
+// as "not available" (never 0). Present but malformed is an error, not "not available". The edge list's length is shown beside it,
+// so a longer list of excluded edges is visible in review (PA t/2069#6).
 // Anything unreadable throws: the caller turns it into the report's warning plus a "could not run" row.
 
 const isCount = (n) => typeof n === 'number' && Number.isInteger(n) && n >= 0;
+
+function builtinContextText(v) {
+  if (v === undefined) return 'not available';
+  if (v === null || typeof v !== 'object' || Array.isArray(v) || !isCount(v.total) || !Array.isArray(v.edges)) {
+    throw new Error('"builtinContextImports" is present but is not { total: <whole number>, edges: [...] }');
+  }
+  return `${v.total} file${v.total === 1 ? '' : 's'} import the built-in context (${v.edges.length} named edge${v.edges.length === 1 ? '' : 's'} excluded)`;
+}
 
 /** @param {unknown} json parsed output of count-topic-wrappers.mjs. @returns {{ total: number, wrappers: number, areas: string, skipped: string[], second: string }} */
 export function topicWrapperSummary(json) {
@@ -27,7 +37,7 @@ export function topicWrapperSummary(json) {
   if (areaNames.length === 0) throw new Error(`no area was counted${skippedList.length ? ` (skipped: ${skippedList.join(', ')})` : ''}`);
   const sum = areaNames.reduce((s, a) => s + byArea[a], 0);
   if (sum !== total) throw new Error(`the areas sum to ${sum} but the total is ${total}`);
-  const second = isCount(json.builtinContextImports) ? String(json.builtinContextImports) : 'not available';
+  const second = builtinContextText(json.builtinContextImports);
   return { total, wrappers: wrappers.length, areas: areaNames.map((a) => `${a} ${byArea[a]}`).join(', '), skipped: skippedList, second };
 }
 
