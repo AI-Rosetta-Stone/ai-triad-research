@@ -116,11 +116,14 @@ Describe 'Test-TaxonomyDir characterisation (t/2075 step 2)' -Tag 'unit' {
         script:Write-Json $d 'embeddings.json' '{"nodes":{}}'
         script:Write-Json $d 'entity_extraction_log.json' '{"nodes":[{"node_id":"x"}]}'
         $empty = script:New-Dir
-        $out = InModuleScope AITriad -Parameters @{ D = $d; E = $empty } {
-            param($D, $E)
-            $saved = @($script:RepoRoot, $script:ModuleRoot)
-            $script:RepoRoot = $E; $script:ModuleRoot = $E
-            try { $w = @(Test-TaxonomyDir -Path $D -PassThru 3>&1 6>$null) } finally { $script:RepoRoot, $script:ModuleRoot = $saved }
+        # The loader script's location is the platform module's own (t/2075 step 2); before the move it was AITriad's RepoRoot/ModuleRoot.
+        # Either way the observable behaviour pinned here is the same: no embed_taxonomy.py found -> one warning, built-in skip list.
+        $rs = Get-Module RosettaStone
+        $out = InModuleScope AITriad -Parameters @{ D = $d; E = $empty; RS = $rs } {
+            param($D, $E, $RS)
+            $saved = & $RS { $script:ModuleParent }
+            & $RS { param($v) $script:ModuleParent = $v } $E
+            try { $w = @(Test-TaxonomyDir -Path $D -PassThru 3>&1 6>$null) } finally { & $RS { param($v) $script:ModuleParent = $v } $saved }
             @{ Warnings = @($w | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }); Result = @($w | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] })[0] }
         }
         @($out.Warnings).Count | Should -Be 1

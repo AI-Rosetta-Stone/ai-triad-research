@@ -33,3 +33,11 @@ The surface baseline records every default as written. The wrapper's `param` blo
 ## Loading
 
 `AITriad.psm1` loads RosettaStone by PATH like the other companions (dev: `scripts/RosettaStone/`; package: `<module root>/RosettaStone/`), with no `RequiredModules`/`NestedModules` entry, and an import failure THROWS (`Import-AITriadPlatformModule`). It is imported `-Global` and WITHOUT `-Force`: importing AITriad makes the RS commands visible in the caller's session (no re-export), and a RosettaStone instance the caller already loaded, with its session default, is kept in either import order (tested with the real modules). A dev edit to RosettaStone is picked up by `Import-Module RosettaStone -Force`. A context is only what `New-RSTopicContext` built: commands read validity and the manifest from recorded facts, so a look-alike object or an overwritten `IsValid` is refused. `PackRoot` is the directory `topic.json` lives in (the `lib/topic` meaning); the prompts folder is `PromptRoot`. AITriad exports exactly its 246 functions and 6 aliases; no RS name is re-exported.
+
+## Decisions made by the first moved command, `Test-TaxonomyDir` (t/2075 step 2, PA t/2075#7)
+
+- **Pack paths are context facts.** `TaxonomyDir` = `PackRoot` + the manifest's `topic.taxonomyDir` (absolute stays), kept in the facts table with `DataRoot`, `SourcesRoot`, `PackRoot`, `PromptRoot`. The wrapper still passes `Get-TaxonomyDir` as `-Path`; a test pins that the two agree for the AI pack.
+- **Platform code is found from the module's own location**: `embed_taxonomy.py` is resolved as `<parent of the RosettaStone folder>/embed_taxonomy.py` (dev `scripts/`, package module root), with no environment variable and not from AITriad's `RepoRoot`.
+- **A refusal about the wrapper's own input is raised by the wrapper**, with today's text (it names `.aitriad.json` and `$env:AI_TRIAD_DATA_ROOT`, which platform text cannot). The platform command raises its own, generic, not-found refusal for a caller that has none.
+- **Warnings keep the AITriad command's name**: the wrapper captures the platform's warnings (`-WarningVariable`) and re-emits them with the platform command name replaced by its own. Console output (the information stream) and the `-PassThru` object pass through unchanged.
+
