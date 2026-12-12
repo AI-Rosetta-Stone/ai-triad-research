@@ -10,6 +10,9 @@ import { flatModelOptions, type FlatModelOption } from '../shared/ModelPickerFla
 
 type RegistryModels = Readonly<Record<string, ReadonlyArray<{ value: string; label: string }>>>;
 
+/** Marks a saved model that the basic-tier list does not hold, so the user can tell why it is there (Design, t/2105). */
+export const SAVED_CHOICE_SUFFIX = ' (saved choice)';
+
 /** The registry's basic-tier model ids: the values of `debateTiers.basic` (one per backend). */
 export function basicTierModelIds(registry: { debateTiers?: { basic?: Readonly<Record<string, string>> } }): ReadonlySet<string> {
   return new Set(Object.values(registry.debateTiers?.basic ?? {}).filter((id): id is string => typeof id === 'string' && id !== ''));
@@ -18,7 +21,7 @@ export function basicTierModelIds(registry: { debateTiers?: { basic?: Readonly<R
 /**
  * The exploration-model options: the basic-tier models in registry order, labelled "<label> (<backend>)". When none of them is
  * in the picker lists the first three models are offered, as before. A SAVED model that is not in the list stays selectable and
- * shown (its registry label when it has one, else its id): a stored choice is never silently switched.
+ * shown last (its registry label when it has one, else its id, then " (saved choice)"): a stored choice is never silently switched.
  */
 export function explorationModelOptions(
   modelsByBackend: RegistryModels,
@@ -26,9 +29,19 @@ export function explorationModelOptions(
   saved: string | null,
 ): FlatModelOption[] {
   const basic = basicTierModelIds(registry);
-  const picked = flatModelOptions(modelsByBackend, m => basic.has(m.value));
-  const options = picked.length > 0 ? picked : flatModelOptions(modelsByBackend).slice(0, 3);
+  const shown = withoutDefaultMarks(modelsByBackend);
+  const picked = flatModelOptions(shown, m => basic.has(m.value));
+  const options = picked.length > 0 ? picked : flatModelOptions(shown).slice(0, 3);
   if (!saved || options.some(o => o.value === saved)) return options;
-  const known = flatModelOptions(modelsByBackend, m => m.value === saved)[0];
-  return [...options, known ?? { value: saved, label: saved, backend: '' }];
+  const known = flatModelOptions(shown, m => m.value === saved)[0];
+  return [...options, { value: saved, label: `${known?.label ?? saved}${SAVED_CHOICE_SUFFIX}`, backend: known?.backend ?? '' }];
+}
+
+/** A registry label's trailing " (default)" is the settings picker's mark; in this list it would read "(default) (gemini)". Only a TRAILING one goes. */
+export function stripDefaultMark(label: string): string {
+  return label.replace(/ \(default\)$/, '');
+}
+
+function withoutDefaultMarks(modelsByBackend: RegistryModels): RegistryModels {
+  return Object.fromEntries(Object.entries(modelsByBackend).map(([backend, models]) => [backend, models.map(m => ({ ...m, label: stripDefaultMark(m.label) }))]));
 }

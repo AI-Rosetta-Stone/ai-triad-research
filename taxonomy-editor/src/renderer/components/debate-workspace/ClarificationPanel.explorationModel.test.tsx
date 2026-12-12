@@ -94,7 +94,7 @@ describe('ClarificationPanel exploration model select (characterisation, t/1515)
     setModels({ gemini: [{ value: 'gemini-3.5-flash-lite', label: 'Flash Lite' }, { value: 'gemini-3.8-flash', label: '3.8 Flash' }] });
     render(<ClarificationActions />);
     const s = openSelect();
-    expect(pairs(s)).toEqual([['gemini-3.5-flash-lite', 'Flash Lite (gemini)'], ['gemini-3.8-flash', '3.8 Flash (gemini)']]);
+    expect(pairs(s)).toEqual([['gemini-3.5-flash-lite', 'Flash Lite (gemini)'], ['gemini-3.8-flash', '3.8 Flash (gemini) (saved choice)']]);
     expect(s.value).toBe('gemini-3.8-flash');
     expect(h.setExplorationModel).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /Debate options/i }).textContent).toContain('3.8 Flash');
