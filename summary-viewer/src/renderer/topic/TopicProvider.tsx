@@ -32,7 +32,7 @@ export function useTopic(): TopicContext {
       location: 'src/renderer/topic/TopicProvider.tsx useTopic',
       nextSteps: [
         'Wrap the app root in <TopicProvider topic={BUILTIN_AI_CONTEXT}> (index.tsx does this for the app).',
-        'In a component test, render through renderWithTopic from src/renderer/topic/testing.tsx.',
+        'In a component test, wrap the component in <TopicProvider topic={BUILTIN_AI_CONTEXT}>.',
       ],
       code: 'topic_provider_missing',
     });
