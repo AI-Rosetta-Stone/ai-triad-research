@@ -145,7 +145,7 @@ describe('addTaxonomyNode: an id that does not fit the schema is refused with th
     write('situations.json', [{ id: 'sit-999', label: 'last' }]);
     expect(io.addTaxonomyNode(topic, req('situations', 'x'))).toEqual({
       success: false, nodeId: '',
-      error: `${stem} "sit-1000" ${rule} Check pov="situations" (category is ignored for situation nodes — check POV_PREFIX_MAP).`,
+      error: `${stem} "sit-1000" ${rule} Check pov="situations" (category is ignored for situation nodes — check the topic context's camp prefixes).`,
     });
   });
 });
