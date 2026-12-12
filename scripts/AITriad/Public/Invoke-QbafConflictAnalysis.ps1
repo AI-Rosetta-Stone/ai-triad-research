@@ -91,6 +91,9 @@ function Invoke-QbafConflictAnalysis {
     )
 
     Set-StrictMode -Version Latest
+
+    # t/1993: -WhatIf must never spend. It implies -DryRun here: prompt preview, no model call, no writes.
+    if ($WhatIfPreference -and -not $DryRun) { $DryRun = [switch]$true }
     $ErrorActionPreference = 'Stop'
 
     $SummariesDir = Get-SummariesDir
@@ -438,6 +441,8 @@ function Invoke-QbafConflictAnalysis {
                 # LLM-confirm this specific pair. Failures are non-fatal — a rejected
                 # or errored candidate just doesn't add an edge, and Stage A output
                 # is preserved. Monotonicity holds.
+                # t/1993: -WhatIf never calls the model (the candidate is counted, not confirmed). -DryRun keeps Stage B (it only skips writes).
+                if ($WhatIfPreference) { continue }
                 try {
                     $Rendered = Get-Prompt -Name 'qbaf-pair-confirm' -Replacements @{
                         a_pov  = $A.DocId

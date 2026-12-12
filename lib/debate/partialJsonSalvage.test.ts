@@ -102,7 +102,7 @@ describe('synthesis phases salvage (t/774)', () => {
       session: { id: 'd1', topic: { final: 'Q?' }, transcript: [] }, config: { model: 'm' }, taxonomy: { policyRegistry: [] },
       generate: async (_p: string, label: string) => (/Extract/.test(label) ? ALL_BAD : '{}'), generateWithEvaluator: vi.fn(),
       addEntry: vi.fn((e) => { added.push(e as never); return { ...e, id: 'c1', timestamp: 't' }; }),
-      recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
+      adapter: {}, recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
     } as unknown as SynthesisContext;
     await new SynthesisPipeline(ctx).runSynthesis();
     expect(added[0].content).toContain("**Areas of Agreement:**\n\nAgreements couldn't be read for this synthesis.");
@@ -125,7 +125,7 @@ describe('synthesis phases salvage (t/774)', () => {
       session: { id: 'd1', topic: { final: 'Q?' }, transcript: [] }, config: { model: 'm' }, taxonomy: { policyRegistry: [] },
       generate: async (_p: string, label: string) => (/Extract/.test(label) ? allBadOne : '{}'), generateWithEvaluator: vi.fn(),
       addEntry: vi.fn((e) => { added.push(e as never); return { ...e, id: 'c1', timestamp: 't' }; }),
-      recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
+      adapter: {}, recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
     } as unknown as SynthesisContext;
     await new SynthesisPipeline(ctx).runSynthesis();
     expect(added[0].content).toContain(`${heading}\n\n${text}`);

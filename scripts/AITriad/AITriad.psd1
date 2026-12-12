@@ -327,7 +327,7 @@
     PrivateData = @{
         PSData = @{
             Tags       = @('AI', 'Taxonomy', 'Research', 'POV', 'Gemini')
-            ProjectUri = 'https://github.com/jsnov/ai-triad-research'
+            ProjectUri = 'https://github.com/AI-Rosetta-Stone/ai-triad-research'
         }
     }
 }

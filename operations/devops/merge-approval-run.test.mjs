@@ -56,7 +56,16 @@ function fakeWorld({ prs = {}, queue = null, installRepos = [FULL], fail = {}, o
       listFiles: Symbol('listFiles'), listReviews: Symbol('listReviews'), listCommits: Symbol('listCommits'),
     },
     issues: { listComments: Symbol('listComments') },
-    repos: { listPullRequestsAssociatedWithCommit: Symbol('assoc') },
+    repos: {
+      listPullRequestsAssociatedWithCommit: Symbol('assoc'),
+      // t/2058: the compare the stamp carry-over reads (basehead 'C...H'); a PR's `compare` is the answer, `compareFail` an error
+      compareCommitsWithBasehead: async ({ basehead }) => {
+        maybeFail('compare');
+        const head = basehead.split('...')[1]; const q = Object.values(prs).find((x) => x.head === head);
+        if (q?.compareFail) throw q.compareFail;
+        return { data: q?.compare ?? { status: 'diverged', ahead_by: 0, behind_by: 0, files: [] } };
+      },
+    },
     checks: {
       listForRef: Symbol('listForRef'),
       create: async (args) => { maybeFail('checks.create'); posts.push(args); return { data: { id: posts.length } }; },
@@ -469,4 +478,53 @@ test('t/881: the App snapshot lines carry the token name and the x-ratelimit res
   const script = yml.slice(yml.indexOf('const appSnapshot'), yml.indexOf('const appGithub'));
   assert.ok(script.length > 200, 'the appSnapshot source was sliced');
   assert.doesNotMatch(script, /process\.env\.APP_TOKEN/);
+});
+
+// ---- t/2058: stamp carry-over in the merge-approval run ----
+const OLDH = H('b'); const NEWH = H('a'); const FIRSTH = H('1');
+const carryPr = (over = {}) => ({
+  head: NEWH, body: 'Tier: T1\n', reviews: [appApproval(OLDH)],
+  commits: [{ sha: FIRSTH, parents: [] }, { sha: OLDH, parents: [FIRSTH] }, { sha: NEWH, parents: [OLDH] }],
+  compare: { status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: OLDH }, files: [{ filename: 'lib/foo.test.ts', status: 'modified' }] },
+  ...over,
+});
+const runCarry = (prs) => { const w = fakeWorld({ prs }); return runMergeApproval({ github: w.github, appGithub: w.appGithub, context: prCtx(3), tierConfig: TIER_CONFIG }).then((r) => ({ r, w })); };
+
+test('t/2058 run: a Quality approval at the earlier head counts at the new head when the delta is test-only, and the summary records the carry-over', async () => {
+  const { r, w } = await runCarry({ 3: carryPr() });
+  assert.deepEqual(r.posted.map((x) => x.conclusion), ['success']);
+  const summary = w.posts[0].output.summary;
+  assert.match(summary, /B t1-approval: PASS/);
+  assert.match(summary, /Approval carry-over: Quality review 5 at bbbbbbbbb counts at aaaaaaaaa: delta bbbbbbbbb\.\.\.aaaaaaaaa touches only test files: lib\/foo\.test\.ts/);
+});
+
+test('t/2058 run: without the carry (a non-test file, a gate file, a diverged head, a failed compare, no commit list) the same approval stays stale and the check FAILS', async () => {
+  const cases = [
+    ['a non-test file', carryPr({ compare: { status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: OLDH }, files: [{ filename: 'lib/foo.ts', status: 'modified' }] } })],
+    ['a workflow', carryPr({ compare: { status: 'ahead', ahead_by: 1, behind_by: 0, merge_base_commit: { sha: OLDH }, files: [{ filename: '.github/workflows/ci.yml', status: 'modified' }] } })],
+    ['diverged', carryPr({ compare: { status: 'diverged', ahead_by: 1, behind_by: 1, merge_base_commit: { sha: FIRSTH }, files: [{ filename: 'lib/foo.test.ts', status: 'modified' }] } })],
+    ['the compare fails', carryPr({ compareFail: httpError(502) })],
+    ['the old head is not on the PR\'s commit list', carryPr({ commits: [{ sha: FIRSTH, parents: [] }, { sha: H('c'), parents: [FIRSTH] }, { sha: NEWH, parents: [H('c')] }] })],
+    ['the commit list is empty', carryPr({ commits: [] })],
+    ['a merge commit (main merged in) after the approved one', carryPr({ commits: [{ sha: FIRSTH, parents: [] }, { sha: OLDH, parents: [FIRSTH] }, { sha: NEWH, parents: [OLDH, H('7')] }] })],
+    ['commits without parents info', carryPr({ commits: [{ sha: FIRSTH }, { sha: OLDH }, { sha: NEWH }] })],
+  ];
+  for (const [name, pr] of cases) {
+    const { r, w } = await runCarry({ 3: pr });
+    assert.deepEqual(r.posted.map((x) => x.conclusion), ['failure'], name);
+    assert.doesNotMatch(w.posts[0].output.summary, /Approval carry-over/, name);
+  }
+});
+
+test('t/2058 run: no extra request at all when nothing is a carry candidate (an approval already at the head, a conditional body, Second Opinion)', async () => {
+  for (const reviews of [[appApproval(NEWH)], [{ ...appApproval(OLDH), body: 'Approved (Quality): please add a test' }], [{ ...appApproval(OLDH), body: 'Approved (Second Opinion): ok' }]]) {
+    const { w } = await runCarry({ 3: carryPr({ reviews }) });
+    assert.equal(w.calls.includes('compare'), false); assert.equal(w.calls.filter((c) => c === 'listCommits').length, 0);
+  }
+});
+
+test('t/2058 run: a CHANGES_REQUESTED from the reviewer App at the earlier head still blocks, and a later request of the same role stops the carry', async () => {
+  const cr = { ...appApproval(OLDH), id: 9, state: 'CHANGES_REQUESTED', body: 'Changes requested (Quality): fix x', submitted_at: '2026-11-20T11:00:00Z' };
+  const { r } = await runCarry({ 3: carryPr({ reviews: [appApproval(OLDH), cr] }) });
+  assert.deepEqual(r.posted.map((x) => x.conclusion), ['failure']);
 });
