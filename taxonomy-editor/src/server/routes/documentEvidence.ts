@@ -15,7 +15,9 @@ import { json, error, param, query, statusForError, codeForError, limiterKeyIp, 
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
 import type { EvidenceReader } from '../../../../lib/claims/documentEvidenceTypes.js';
-import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
+import { createHostedEvidenceReader, getSourcesReader } from '../storage/hostedEvidenceReader.js';
+import type { SourcesRepoReader } from '../storage/sourcesRepoReader.js';
+import { createSourcesEvidenceReader } from '../sourcesEvidenceReader.js';
 import { sharedPointerCache } from '../storage/pointerCache.js';
 import { refuseAnonymousSignInRequired } from './signInRequired.js';
 import { isHostedAnonymousRequest } from '../security/userContext.js';
@@ -45,6 +47,8 @@ export interface DocumentEvidenceRouteDeps {
   /** t/1440: true when this document's current.json pointer is in the fresh pointer cache (ServerStorage, t/1774), so a read costs no GitHub request.
    *  Default: the process-wide cache the hosted reader fills (a legacy document has no pointer, so it is never cached: each read of it spends the uncached budget). */
   pointerFresh?: (docId: string) => boolean;
+  /** t/2038: the configured sources-repo reader, or null when SOURCES_* is unset (then canonical.txt is read from the data path only, as before). Default: the boot-configured one, read per request. */
+  sources?: () => SourcesRepoReader | null;
 }
 
 /** The validated document id, or null after the 400 has been written. */
@@ -93,6 +97,7 @@ function respondFailure(res: ServerResponse, err: unknown): void {
 export function registerDocumentEvidenceRoutes(r: Router, ctx: ServerCtx, deps: DocumentEvidenceRouteDeps = {}): void {
   const { get } = r;
   const makeReader = deps.reader ?? createHostedEvidenceReader;
+  const getSources = deps.sources ?? getSourcesReader;
   const unknown = createUnknownMemory();
   const pointerFresh = deps.pointerFresh ?? ((docId: string) => sharedPointerCache.has(`claims/v2/${docId}/current.json`));
 
@@ -141,7 +146,10 @@ export function registerDocumentEvidenceRoutes(r: Router, ctx: ServerCtx, deps: 
     // includeRejected is the diagnostics view (rejected and unresolved claims): signed-in only, ignored for an anonymous caller.
     const includeRejected = !anonymous && query(req, 'includeRejected') === '1';
     try {
-      const evidence = await getDocumentEvidence(docId, makeReader(), { includeRejected });
+      // t/2038: canonical.txt comes from the sources repo first when it is configured (the one resolver, lib/claims/canonicalPath.ts, falls back to the data copy
+      // only on a real 404; an outage throws {kind:'transient'} and answers 503 below). Unset: no sources reader, behaviour exactly as before.
+      const sources = getSources();
+      const evidence = await getDocumentEvidence(docId, makeReader(), { includeRejected, ...(sources ? { sourcesReader: createSourcesEvidenceReader(sources) } : {}) });
       // The read layer reports an unknown document as legacy with no items and fallback 'no_evidence' (and logs a WARN).
       if (evidence.fallback?.reason === 'no_evidence') { unknown.add(docId); error(res, 'Document not found', 404); return; }
       res.setHeader('Cache-Control', 'no-store'); // current.json is re-read on every call so a new run takes effect at once

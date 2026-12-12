@@ -12,6 +12,7 @@ vi.mock('../logger.js', async (orig) => {
   return { ...real, log: { ...real.log, server: { ...real.log.server, warn } } };
 });
 
+import { canonicalSourcesPath } from '../../../../lib/claims/canonicalPath.js';
 import { createSourcesRepoReader, type SourcesRepoReaderOptions, type SourcesTokenMinter } from '../storage/sourcesRepoReader.js';
 
 const SECRET = 'ghs_SECRET_TOKEN_VALUE';
@@ -440,15 +441,19 @@ describe('sourcesRepoReader (t/2042)', () => {
     expect(warn).toHaveBeenCalledTimes(2);
   });
 
-  it('recordFallback counts every fallback and WARNs once per document per minute, naming only the doc', () => {
-    const { reader, advance } = setup();
+  it('recordFallback is a COUNTER only: the count rises per call and nothing is logged (canonicalPath.ts WARNs once per run)', () => {
+    const { reader } = setup();
+    warn.mockClear();
     reader.recordFallback('doc-1'); reader.recordFallback('doc-1'); reader.recordFallback('doc-2');
     expect(reader.stats().fallbacksToLegacy).toBe(3);
-    expect(warn).toHaveBeenCalledTimes(2);
-    expect(JSON.stringify(warn.mock.calls[0])).toContain('sources_fallback_to_legacy');
-    advance(60_001);
-    reader.recordFallback('doc-1');
-    expect(warn).toHaveBeenCalledTimes(3);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('the default path is the shared canonicalSourcesPath (one definition of the layout)', async () => {
+    const { reader, fetchImpl } = setup();
+    fetchImpl.mockResolvedValue(ok('t'));
+    await reader.readCanonical('doc-9', 'run-9');
+    expect(String(fetchImpl.mock.calls[0][0])).toBe(`https://api.github.com/repos/org/ai-triad-sources/contents/${canonicalSourcesPath('doc-9', 'run-9')}`);
   });
 
   it('stats() reports reads, cache hits, failures and configured', async () => {

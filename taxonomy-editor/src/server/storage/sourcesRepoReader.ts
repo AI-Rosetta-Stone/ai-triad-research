@@ -22,6 +22,7 @@
 
 import { ActionableError } from '../../../../lib/debate/errors.js';
 import { log } from '../logger.js';
+import { canonicalSourcesPath } from '../../../../lib/claims/canonicalPath.js';
 
 /** The slice of Security's minter this reader needs (t/2041 contract). getToken never throws; null means no token. */
 export interface SourcesTokenMinter {
@@ -42,15 +43,13 @@ export interface SourcesReaderStats {
 export interface SourcesRepoReader {
   /** The run's canonical text, or null when the sources repo has no such file (a real 404). Throws {kind:'transient'} otherwise. */
   readCanonical(docId: string, runId: string): Promise<string | null>;
-  /** Called by the hosted reader when it falls back to the legacy data path after a null: counts it and WARNs once per doc per minute. */
+  /** Called by the sources adapter when it falls back to the data copy after a null: a COUNTER only (fallbacksToLegacy). The WARN is lib/claims/canonicalPath.ts's, once per run. */
   recordFallback(docId: string): void;
   stats(): SourcesReaderStats;
 }
 
-/** A pure (docId, runId) -> repo-relative path function. Shared Lib's resolver (t/2037) replaces the default when it lands. */
+/** A pure (docId, runId) -> repo-relative path function; the default is Shared Lib's one definition of the sources layout (t/2037). */
 export type SourcesPathResolver = (docId: string, runId: string) => string;
-
-export const defaultSourcesPath: SourcesPathResolver = (docId, runId) => `${docId}/derived/${runId}/canonical.txt`;
 
 export interface SourcesRepoReaderOptions {
   minter: SourcesTokenMinter;
@@ -117,7 +116,7 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   }
   const fetchImpl = opts.fetchImpl ?? fetch;
   const now = opts.now ?? Date.now;
-  const resolve = opts.resolvePath ?? defaultSourcesPath;
+  const resolve = opts.resolvePath ?? canonicalSourcesPath;
   const timeoutMs = opts.timeoutMs ?? 10_000;
   const maxBytes = opts.maxBytes ?? 20 * 1024 * 1024;
   const lruMaxEntries = opts.lruMaxEntries ?? 24;
@@ -359,9 +358,8 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
       inflight.set(key, p);
       return p;
     },
-    recordFallback(docId) {
-      counters.fallbacksToLegacy++;
-      warnOnce(`fallback:${docId}`, { docId }, 'sources_fallback_to_legacy: the sources repo has no canonical text for this document; reading the legacy data path (t/2042)');
+    recordFallback() {
+      counters.fallbacksToLegacy++; // counter only: canonicalPath.ts WARNs once per run, so a second WARN here would double the noise (t/2038)
     },
     stats() {
       return { configured: true, ...counters, circuitOpen: now() < openUntil, rateLimitRemaining: remaining };
