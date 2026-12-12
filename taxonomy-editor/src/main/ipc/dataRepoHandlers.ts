@@ -11,7 +11,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
 import { isDataAvailable, getDataRootPath, loadDataConfig, setDataRootPath } from '../fileIO.js';
-import { gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../dataRepoUrl.js';
+import { cloneFailure, gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../dataRepoUrl.js';
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -48,7 +48,9 @@ export function registerDataRepoHandlers(): void {
       }
       execFile('git', gitCloneArgs(repoUrl, resolved), { timeout: 300000, windowsHide: true, env: gitCloneEnv() }, (err, stdout, stderr) => {
         if (err) {
-          resolve({ success: false, message: stderr || err.message });
+          // The renderer's contract is {success, message}: the ActionableError's text is the message (a throw would lose it over IPC).
+          const failure = cloneFailure(stderr, err.message);
+          resolve({ success: false, message: `${failure.problem}. ${failure.nextSteps.join(' ')}` });
         } else {
           resolve({ success: true, message: stdout || 'Cloned successfully' });
         }

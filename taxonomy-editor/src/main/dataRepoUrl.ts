@@ -11,6 +11,7 @@
 // interim until phase 5's pack switcher, and it must never be set in the TRACKED .aitriad.json (a PR could redirect every clone;
 // dataRepoUrl.test.ts pins that). The value handed to git is the PARSED href, so git sees exactly what was validated.
 
+import { ActionableError } from '../../../lib/debate/errors.js';
 import { getGlobalRecorder } from '../../../lib/flight-recorder/index.js';
 
 export const DEFAULT_DATA_REPO_URL = 'https://github.com/AI-Rosetta-Stone/ai-triad-data.git';
@@ -56,4 +57,21 @@ export function gitCloneArgs(url: string, targetDir: string): string[] {
 /** The child environment: no terminal prompt, so a private or wrong address fails at once instead of waiting out the timeout. */
 export function gitCloneEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return { ...base, GIT_TERMINAL_PROMPT: '0' };
+}
+
+/**
+ * The failure of a clone as an ActionableError (ADR-001): git's own reason is kept, and a refused credential prompt
+ * (GIT_TERMINAL_PROMPT=0) says what to do instead of leaving the admin to read git's wording.
+ */
+export function cloneFailure(stderr: string, cause: string): ActionableError {
+  const reason = (stderr || cause).trim();
+  const prompted = /terminal prompts disabled|could not read (Username|Password)|Authentication failed/i.test(reason);
+  return new ActionableError({
+    goal: 'Clone the data repository',
+    problem: prompted ? `the repository asked for a login, which the app cannot answer: ${reason}` : reason,
+    location: 'ipc/dataRepoHandlers.ts → clone-data-repo',
+    nextSteps: prompted
+      ? ['Check the address (data_repo_url in .aitriad.json, or the default) and that the repository is public', 'For a private repository, clone it yourself with git and pick the folder as the data root']
+      : ['Check the network connection and the target folder, then retry'],
+  });
 }

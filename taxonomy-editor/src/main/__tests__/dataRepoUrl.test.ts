@@ -106,6 +106,15 @@ describe('clone-data-repo clones from the setting (t/1971)', () => {
     h.configured = 'https://example.org/other/pack-data.git';
     expect((await clone()).slice(4, 7)).toEqual(['clone', '--', 'https://example.org/other/pack-data.git']);
   });
+  it('a failed clone resolves {success:false} with the ActionableError text (the renderer contract is unchanged)', async () => {
+    h.execFile.mockImplementation((_c: string, _a: string[], _o: unknown, cb: (e: Error, out: string, err: string) => void) => cb(new Error('Command failed'), '', 'fatal: could not read Username for https://x: terminal prompts disabled'));
+    registerDataRepoHandlers();
+    const handler = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0] === 'clone-data-repo')![1];
+    const r = await handler({}, path.join(os.homedir(), 'topicclone-test')) as { success: boolean; message: string };
+    expect(r.success).toBe(false);
+    expect(r.message).toContain('asked for a login');
+    expect(r.message).toContain('terminal prompts disabled');
+  });
   it('falls back to the default for an address that is not https', async () => {
     h.configured = 'ext::sh -c evil';
     expect((await clone()).slice(4, 7)).toEqual(['clone', '--', DEFAULT_DATA_REPO_URL]);
