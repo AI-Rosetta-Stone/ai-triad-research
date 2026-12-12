@@ -17,6 +17,7 @@ import { stripDataUris } from './stripDataUris.js';
 import { fetchUrlForPrompt } from '../url-fetch/fetchUrlForPrompt.js';
 import { buildSupersessionIndex } from './supersession.js';
 import { repairSnapshotMojibake } from '../sanitize/repairSnapshotMojibake.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 // ── Types ────────────────────────────────────────────────
 
@@ -42,6 +43,12 @@ export interface LoadedTaxonomy {
   skeptic: { nodes: PovNode[] };
   /** Selectable situation nodes only (no superseded_by) (t/4872). */
   situations: { nodes: SituationNode[] };
+  /**
+   * Selectable nodes of EVERY camp of the topic the taxonomy was loaded for, by camp key (phase 2, t/2063). Set by loadTaxonomyIn as a NON-ENUMERABLE property:
+   * it is not part of the serialised shape (JSON, structured clone and Object.keys do not see it), so the three named fields above stay the only camps a consumer
+   * that serialises this object receives. Absent on an object that was not built by loadTaxonomyIn.
+   */
+  readonly byCamp?: Readonly<Record<string, { nodes: PovNode[] }>>;
   /** Selectable edge set — both source and target are non-superseded. Default for all consumers. */
   edges: EdgesFile | null;
   /** Full edge set including edges to/from superseded nodes. Use for history, display and QBAF readers. */
@@ -264,8 +271,8 @@ function loadJsonSafe<T>(filePath: string, fallback: T): T {
 }
 
 /** Merge synthetic multi-vector embeddings into the base embedding map in-place. */
-function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, NodeEmbedding>): void {
-  for (const pov of ['acc', 'saf', 'skp']) {
+function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, NodeEmbedding>, prefixes: readonly string[]): void {
+  for (const pov of prefixes) {
     const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
     const idxPath = path.join(synDir, `index_${pov}.json`);
     if (!fs.existsSync(npyPath) || !fs.existsSync(idxPath)) continue;
@@ -289,9 +296,9 @@ function loadSyntheticEmbeddings(synDir: string, embeddings: Record<string, Node
  * export-embeddings uses to build embeddings_<pov>.npy, so index i of a node's statement list
  * here corresponds to row i of embeddings[nodeId].vectors (set by loadSyntheticEmbeddings above).
  */
-function loadSyntheticStatementTexts(synDir: string): Record<string, string[]> {
+function loadSyntheticStatementTexts(synDir: string, prefixes: readonly string[]): Record<string, string[]> {
   const statements: Record<string, string[]> = {};
-  for (const pov of ['acc', 'saf', 'skp']) {
+  for (const pov of prefixes) {
     const corpusPath = path.join(synDir, `corpus_${pov}.json`);
     const corpus = loadJsonSafe<{ entries?: { node_id: string; statement: string; pruned?: boolean }[] }>(
       corpusPath, {},
@@ -315,15 +322,16 @@ function normalizeLineageMapping(
   return out;
 }
 
-export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
+export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): LoadedTaxonomy {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
   const taxonomyDir = path.join(dataRoot, config.taxonomy_dir);
 
-  const acc = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'accelerationist.json'), { nodes: [] });
-  const saf = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'safetyist.json'), { nodes: [] });
-  const skp = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'skeptic.json'), { nodes: [] });
-  const sit = loadJsonSafe<{ nodes: SituationNode[] }>(path.join(taxonomyDir, 'situations.json'), { nodes: [] });
+  // One file per camp of the topic, by the file NAME the manifest gives it, joined with THIS loader's own data root (never the context's resolved paths).
+  const campFiles: Record<string, { nodes: PovNode[] }> = {};
+  for (const camp of ctx.camps) campFiles[camp.key] = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, camp.taxonomyFile), { nodes: [] });
+  const campPrefixes = ctx.camps.map(c => c.prefix);
+  const sit = loadJsonSafe<{ nodes: SituationNode[] }>(path.join(taxonomyDir, ctx.manifest.situations.file), { nodes: [] });
   const allEdges = loadJsonSafe<EdgesFile | null>(path.join(taxonomyDir, 'edges.json'), null);
 
   // Embeddings: { model, dimension, node_count, nodes: { [id]: { pov, vector } } }
@@ -335,8 +343,8 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
 
   // Synthetic multi-vector embeddings (optional — produced by Export-SyntheticEmbeddings)
   const synDir = path.join(taxonomyDir, 'synthetic');
-  loadSyntheticEmbeddings(synDir, embeddings);
-  const syntheticStatements = loadSyntheticStatementTexts(synDir);
+  loadSyntheticEmbeddings(synDir, embeddings, campPrefixes);
+  const syntheticStatements = loadSyntheticStatementTexts(synDir, campPrefixes);
 
   // Policy registry
   const policyRaw = loadJsonSafe<{ policies?: { id: string; action: string; source_povs?: string[] }[] }>(
@@ -366,11 +374,7 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
   // ── Supersession: chain resolution + cycle/dangling/cross-kind detection (t/4872: situations
   // join the same combined index as POV nodes, so a cited id of either kind resolves the same
   // way — resolveNode/isSuperseded/allNodesById all operate over the union). ──────────────
-  const allPovNodes: PovNode[] = [
-    ...(acc.nodes ?? []),
-    ...(saf.nodes ?? []),
-    ...(skp.nodes ?? []),
-  ];
+  const allPovNodes: PovNode[] = ctx.camps.flatMap(c => campFiles[c.key].nodes ?? []);
   const allSupersedableNodes: (PovNode | SituationNode)[] = [...allPovNodes, ...(sit.nodes ?? [])];
 
   const warnSupersession = (message: string): void => {
@@ -390,10 +394,13 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
     ? { ...allEdges, edges: allEdges.edges.filter(e => !isSuperseded(e.source) && !isSuperseded(e.target)) }
     : null;
 
-  return {
-    accelerationist: { nodes: (acc.nodes ?? []).filter(n => !n.superseded_by) },
-    safetyist: { nodes: (saf.nodes ?? []).filter(n => !n.superseded_by) },
-    skeptic: { nodes: (skp.nodes ?? []).filter(n => !n.superseded_by) },
+  const selectable = (key: string): { nodes: PovNode[] } => ({ nodes: (campFiles[key]?.nodes ?? []).filter(n => !n.superseded_by) });
+  const byCamp = Object.fromEntries(ctx.camps.map(c => [c.key, selectable(c.key)]));
+  const loaded: LoadedTaxonomy = {
+    // the three named fields of the public shape (phase 8 removes them): filled by camp key, empty for a topic without that camp
+    accelerationist: selectable('accelerationist'),
+    safetyist: selectable('safetyist'),
+    skeptic: selectable('skeptic'),
     situations: { nodes: (sit.nodes ?? []).filter(n => !n.superseded_by) },
     edges,
     allEdges,
@@ -404,6 +411,23 @@ export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
     allNodesById,
     resolveNode,
   };
+  Object.defineProperty(loaded, 'byCamp', { value: byCamp, enumerable: false });
+  return loaded;
+}
+
+/**
+ * The selectable nodes of each camp of `ctx`, by camp key, from a loaded taxonomy (phase 2, t/2063). A taxonomy built by loadTaxonomyIn carries them; any
+ * other object (a test double, an older value) gets them from the three named fields, so only the camps those fields name appear.
+ */
+export function campTaxonomies(loaded: LoadedTaxonomy, ctx: TopicContext): Record<string, { nodes: PovNode[] }> {
+  if (loaded.byCamp) return Object.fromEntries(ctx.camps.filter(c => c.key in loaded.byCamp!).map(c => [c.key, loaded.byCamp![c.key]]));
+  const named = loaded as unknown as Record<string, { nodes: PovNode[] } | undefined>;
+  return Object.fromEntries(ctx.camps.filter(c => named[c.key]?.nodes).map(c => [c.key, named[c.key]!]));
+}
+
+/** @deprecated Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
+export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
+  return loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
 }
 
 // ── Conflict loading ─────────────────────────────────────
