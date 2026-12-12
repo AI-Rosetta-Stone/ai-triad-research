@@ -743,6 +743,10 @@ foreach ($_name in @('DocConverters', 'AIEnrich')) {
     }
 }
 
+# t/2075: the RosettaStone platform module, loaded by path like the companions above but a FAILURE THROWS (the wrappers call it).
+# AITriad never sets RosettaStone's session default topic (Use-RSTopic): the AI pack's context is passed in as -TopicContext.
+Import-AITriadPlatformModule -SearchDir $_companionDirs
+
 # t/107 → t/150: AIEnrich registers its OWN default call logger at import (logging is a property of
 # Invoke-AIApi, whatever the import order — TL p/37#25), so AITriad no longer registers one; it only
 # checks. Invoke-AIByUsage still passes its own logger, which replaces the default for that call.
