@@ -84,6 +84,7 @@ const PROCESS_SECTIONS = [
   'Review Routing — Quality (TL) vs Main (TL)', // who to ask; no predicate decides it
   'Meta-Doc Accuracy Skim — LessonsLearned / AGENTS.md PRs (t/3362, audit G4)',
   'Delta re-stamp (t/397, PI-approved 2026-11-11)',
+  'Carry-over and Requires lines in an approval (t/2058, t/2079)',
   "Reading a PR's review state (no assumptions)",
   'Async Review (implement-then-review)',
   'Review Queue Mechanics (required for all design reviews)',
