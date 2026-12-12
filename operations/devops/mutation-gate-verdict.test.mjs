@@ -169,3 +169,26 @@ test('the artifact carries head_sha (40-hex or null), every list Quality asked f
 test('SHA40 is exactly 40 lower-case hex', () => {
   assert.ok(SHA40.test(H1)); assert.ok(!SHA40.test(H1 + 'a')); assert.ok(!SHA40.test(H1.slice(1))); assert.ok(!SHA40.test('G'.repeat(40)));
 });
+
+// t/2045: a run cancelled by a newer push leaves no account at all; on the SUPERSEDED head that is 'superseded' (neutral), never a failure that blames the packet.
+test('t/2045: no account at all + a PR head now read and different = SUPERSEDED (neutral), naming both heads; it is never a success', () => {
+  const v = decideVerdict(good({ noAccount: true, packetFound: false, baselinePassed: false, timedOut: true, exitCode: undefined, headAtEnd: H2 }));
+  assert.equal(v.conclusion, 'neutral'); assert.match(v.title, /SUPERSEDED/);
+  assert.match(v.summary, new RegExp(H1)); assert.match(v.summary, new RegExp(H2)); assert.match(v.summary, /nothing was proven/);
+});
+
+test('t/2045: the same absence stays a FAILURE where superseded cannot be said: head unmoved, head unreadable, tooling changed or unknown, or a PARTIAL account', () => {
+  const none = { noAccount: true, packetFound: false, baselinePassed: false, timedOut: true, exitCode: undefined };
+  for (const [name, over, re] of [
+    ['head unmoved', { headAtEnd: H1 }, /packet was not found/],
+    ['head not read (null)', { headAtEnd: null }, /packet was not found/],
+    ['head not read (short sha)', { headAtEnd: 'abc1234' }, /packet was not found/],
+    ['tooling changed', { headAtEnd: H2, toolingChanged: true }, /changes the gate tooling/],
+    ['tooling unknown', { headAtEnd: H2, toolingChanged: undefined }, /could not tell whether/],
+    ['a partial account (noAccount false) and a moved head', { noAccount: false, headAtEnd: H2 }, /packet was not found/],
+    ['noAccount is not the boolean true', { noAccount: 'true', headAtEnd: H2 }, /packet was not found/],
+  ]) {
+    const v = decideVerdict(good({ ...none, ...over }));
+    assert.equal(v.conclusion, 'failure', name); assert.match(v.title, re, name);
+  }
+});

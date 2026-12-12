@@ -265,3 +265,29 @@ test('t/2050: the exit code is the verdict: success 0, neutral (moved head) 0, f
     const g4 = ghFake({ failPost: true }); assert.equal(run(env(ok), { gh: g4.gh, ...quiet }), 1);
   } finally { rm(ok.base); rm(bad.base); }
 });
+
+test('t/2045: a cancelled run (nothing in the raw dir) posts NEUTRAL "SUPERSEDED" on the old head when the PR head moved, and still a FAILURE when it did not', () => {
+  const emptyRaw = fs.mkdtempSync(path.join(os.tmpdir(), 'mgr-empty-')); const out = fs.mkdtempSync(path.join(os.tmpdir(), 'mgr-out-'));
+  try {
+    const mk = (head) => ({ REPO: 'o/r', PR: '12', HEAD_START: H1, TOOLING_CHANGED: 'false', RAW_DIR: emptyRaw, OUT_DIR: out, RUN_URL: 'https://example.invalid/run/1', _head: head });
+    const moved = ghFake({ head: H2 });
+    assert.equal(run(mk(H2), { gh: moved.gh, ...quiet }), 0);
+    const p1 = moved.posted()[0];
+    assert.equal(p1.conclusion, 'neutral'); assert.match(p1.output.title, /SUPERSEDED/); assert.equal(p1.head_sha, H1);
+    const same = ghFake({ head: H1 });
+    assert.equal(run(mk(H1), { gh: same.gh, ...quiet }), 1, 'an unmoved head with no account is a FAILURE verdict: the run exits 1 after posting (t/2050)');
+    assert.equal(same.posted()[0].conclusion, 'failure'); assert.match(same.posted()[0].output.title, /packet was not found/);
+    const unread = ghFake({ failRead: true });
+    run(mk(H1), { gh: unread.gh, ...quiet });
+    assert.equal(unread.posted()[0].conclusion, 'failure');
+  } finally { rm(emptyRaw); rm(out); }
+});
+
+test('t/2045: factsFrom marks noAccount only when out, exit code AND meta are ALL missing (any one present is a partial account, not a cancellation)', () => {
+  const mk = (over) => factsFrom({ out: null, exitCode: null, meta: null, notes: '', ...over }, H1, H2, 'false').facts.noAccount;
+  assert.equal(mk({}), true);
+  assert.equal(mk({ out: OUT }), false);
+  assert.equal(mk({ exitCode: 0 }), false);
+  assert.equal(mk({ meta: { packetFound: false } }), false);
+  assert.equal(mk({ out: OUT, exitCode: 0, meta: { packetFound: true } }), false);
+});
