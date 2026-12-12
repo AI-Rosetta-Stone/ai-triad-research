@@ -1,0 +1,39 @@
+You previously proposed this taxonomy edit:
+
+{
+  "edit_type": "add",
+  "node_id": null,
+  "category": "Desires",
+  "proposed_label": "Fast Licence Path",
+  "proposed_description": "A licence that clears in 30 days.",
+  "rationale": "Speed answers the slowdown worry.",
+  "confidence": "medium",
+  "evidence_entries": []
+}
+
+The proposed_description FAILED DOLCE genus-differentia compliance (attempt 2 of 3).
+Violations found:
+- [WARN] label-length: The label is too long.
+- [ERROR] no-self-reference: The description refers to the debate.
+
+FIX the proposed_description to resolve ALL violations above. The required format is exactly:
+  Line 1: "A [Belief|Desire|Intention] within [accelerationist|safetyist|skeptic] discourse that [ONE distinguishing concept]."
+  IMPORTANT: The POV discourse term MUST be exactly one of: accelerationist, safetyist, or skeptic. No other term is valid.
+  Line 2: "Encompasses: [2-5 sub-themes as comma-separated list]."
+  Line 3: "Excludes: [1-3 neighboring concepts named neutrally]."
+
+Do NOT add "Qualified by:", "Note:", "However:", or any other sections.
+Do NOT use causal connectors (rendering, thereby, thus, therefore, contingent on) in the differentia.
+State WHAT the position IS, not WHY it is correct. ONE concept only in the differentia.
+
+Return ONLY the corrected JSON object for this single edit (no markdown, no code fences):
+{
+  "edit_type": "add",
+  "node_id": null,
+  "category": "Desires",
+  "proposed_label": "Fast Licence Path",
+  "proposed_description": "CORRECTED description here",
+  "rationale": "Speed answers the slowdown worry.",
+  "confidence": "medium",
+  "evidence_entries": []
+}

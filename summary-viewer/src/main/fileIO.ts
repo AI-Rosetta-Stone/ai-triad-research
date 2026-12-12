@@ -752,7 +752,7 @@ export function readSnapshot(sourceId: string): string {
   return fs.readFileSync(filePath, 'utf-8');
 }
 
-// === Raw PDF resolution (mirrors poviewer/src/main/fileIO.ts) ===
+// === Raw PDF resolution ===
 // The renderer is sandboxed (no fs), so the raw PDF is read here and shipped
 // over IPC as bytes. Sources store the original document under <id>/raw/*.pdf.
 

@@ -117,6 +117,105 @@ function diffAppendByKey(
   return { newEntries, representable: true };
 }
 
+type Meta = Partial<Pick<DebateSession, 'title' | 'updated_at' | 'phase'>>;
+
+/** meta: the changed ones of title / updated_at / phase. */
+function diffMeta(base: DebateSession, current: DebateSession): Meta {
+  const meta: Meta = {};
+  if (!jsonEq(base.title, current.title)) meta.title = current.title;
+  if (!jsonEq(base.updated_at, current.updated_at)) meta.updated_at = current.updated_at;
+  if (!jsonEq(base.phase, current.phase)) meta.phase = current.phase;
+  return meta;
+}
+
+/** Generic top-level overlay for every non-structured analytics field (added, removed and changed keys). */
+function diffChangedFields(base: DebateSession, current: DebateSession): Record<string, unknown> {
+  const changedFields: Record<string, unknown> = {};
+  const baseRec = base as unknown as Record<string, unknown>;
+  const curRec = current as unknown as Record<string, unknown>;
+  const allKeys = new Set<string>([...Object.keys(baseRec), ...Object.keys(curRec)]);
+  for (const k of allKeys) {
+    if (STRUCTURED_KEYS.has(k)) continue;
+    if (!jsonEq(baseRec[k], curRec[k])) changedFields[k] = curRec[k];
+  }
+  return changedFields;
+}
+
+interface NetworkDiff {
+  changedNodes: ArgumentNetworkNode[];
+  removedNodeIds: string[];
+  changedEdges: ArgumentNetworkEdge[];
+  removedEdgeIds: string[];
+}
+
+/** argument_network nodes / edges: by-id upsert + remove. */
+function diffNetwork(base: DebateSession, current: DebateSession): NetworkDiff {
+  const baseNodes: ArgumentNetworkNode[] = base.argument_network?.nodes ?? [];
+  const curNodes: ArgumentNetworkNode[] = current.argument_network?.nodes ?? [];
+  const { changed: changedNodes, removedIds: removedNodeIds } = diffById(baseNodes, curNodes);
+
+  const baseEdges: ArgumentNetworkEdge[] = base.argument_network?.edges ?? [];
+  const curEdges: ArgumentNetworkEdge[] = current.argument_network?.edges ?? [];
+  const { changed: changedEdges, removedIds: removedEdgeIds } = diffById(baseEdges, curEdges);
+  return { changedNodes, removedNodeIds, changedEdges, removedEdgeIds };
+}
+
+const hasKeys = (o: object): boolean => Object.keys(o).length > 0;
+
+interface DeltaParts extends NetworkDiff {
+  newTranscriptEntries: TranscriptEntry[];
+  newMutations: ANMutation[];
+  newTurnEmbeddings: Record<string, number[]>;
+  meta: Meta;
+  changedFields: Record<string, unknown>;
+}
+
+function hasAnyChange(p: DeltaParts): boolean {
+  return (
+    p.newTranscriptEntries.length > 0 ||
+    p.newMutations.length > 0 ||
+    p.changedNodes.length > 0 ||
+    p.changedEdges.length > 0 ||
+    p.removedNodeIds.length > 0 ||
+    p.removedEdgeIds.length > 0 ||
+    hasKeys(p.meta) ||
+    hasKeys(p.newTurnEmbeddings) ||
+    hasKeys(p.changedFields)
+  );
+}
+
+function assembleDelta(debateId: string, baseVersion: number, p: DeltaParts): DebateDelta {
+  const delta: DebateDelta = {
+    debateId,
+    baseVersion,
+    newTranscriptEntries: p.newTranscriptEntries,
+    changedNodes: p.changedNodes,
+    changedEdges: p.changedEdges,
+    newMutations: p.newMutations,
+  };
+  if (p.removedNodeIds.length > 0) delta.removedNodeIds = p.removedNodeIds;
+  if (p.removedEdgeIds.length > 0) delta.removedEdgeIds = p.removedEdgeIds;
+  if (hasKeys(p.meta)) delta.meta = p.meta;
+  if (hasKeys(p.changedFields)) delta.changedFields = p.changedFields as Partial<DebateSession>;
+  if (hasKeys(p.newTurnEmbeddings)) delta.newTurnEmbeddings = p.newTurnEmbeddings;
+  return delta;
+}
+
+/** Append-only surfaces: transcript and argument_network.mutations. `null` when either is not a clean extension (caller full-PUTs). */
+function diffAppendOnly(
+  base: DebateSession,
+  current: DebateSession,
+): { newTranscriptEntries: TranscriptEntry[]; newMutations: ANMutation[] } | null {
+  const newTranscriptEntries = appendOnlyTail<TranscriptEntry>(base.transcript ?? [], current.transcript ?? []);
+  if (newTranscriptEntries === null) return null;
+  const newMutations = appendOnlyTail<ANMutation>(
+    base.argument_network?.mutations ?? [],
+    current.argument_network?.mutations ?? [],
+  );
+  if (newMutations === null) return null;
+  return { newTranscriptEntries, newMutations };
+}
+
 /**
  * Build the delta from `base` (last synced) to `current` (in memory), computed
  * against `baseVersion`. Pure — does no I/O, mutates neither argument.
@@ -132,81 +231,22 @@ export function buildDebateDelta(
   current: DebateSession,
   baseVersion: number,
 ): BuildDeltaResult {
-  // ── Append-only surfaces: transcript ──
-  const newTranscriptEntries = appendOnlyTail<TranscriptEntry>(
-    base.transcript ?? [],
-    current.transcript ?? [],
-  );
-  if (newTranscriptEntries === null) return { kind: 'full' };
-
-  // ── Append-only surfaces: argument_network.mutations ──
-  const baseMutations = base.argument_network?.mutations ?? [];
-  const curMutations = current.argument_network?.mutations ?? [];
-  const newMutations = appendOnlyTail<ANMutation>(baseMutations, curMutations);
-  if (newMutations === null) return { kind: 'full' };
+  const appended = diffAppendOnly(base, current);
+  if (appended === null) return { kind: 'full' };
 
   // ── Append/upsert-by-key surface: turn_embeddings (large, monotonically growing) ──
   // Sent as new-keys-only so per-save upload scales with turns ADDED, not total turns.
   // A key removal is unrepresentable by this surface → fall back to a full PUT.
-  const { newEntries: newTurnEmbeddings, representable: turnEmbeddingsRepresentable } =
-    diffAppendByKey(base.turn_embeddings, current.turn_embeddings);
-  if (!turnEmbeddingsRepresentable) return { kind: 'full' };
+  const { newEntries: newTurnEmbeddings, representable } = diffAppendByKey(base.turn_embeddings, current.turn_embeddings);
+  if (!representable) return { kind: 'full' };
 
-  // ── argument_network nodes / edges: by-id upsert + remove ──
-  const baseNodes: ArgumentNetworkNode[] = base.argument_network?.nodes ?? [];
-  const curNodes: ArgumentNetworkNode[] = current.argument_network?.nodes ?? [];
-  const { changed: changedNodes, removedIds: removedNodeIds } = diffById(baseNodes, curNodes);
-
-  const baseEdges: ArgumentNetworkEdge[] = base.argument_network?.edges ?? [];
-  const curEdges: ArgumentNetworkEdge[] = current.argument_network?.edges ?? [];
-  const { changed: changedEdges, removedIds: removedEdgeIds } = diffById(baseEdges, curEdges);
-
-  // ── meta: title / updated_at / phase ──
-  const meta: Partial<Pick<DebateSession, 'title' | 'updated_at' | 'phase'>> = {};
-  if (!jsonEq(base.title, current.title)) meta.title = current.title;
-  if (!jsonEq(base.updated_at, current.updated_at)) meta.updated_at = current.updated_at;
-  if (!jsonEq(base.phase, current.phase)) meta.phase = current.phase;
-
-  // ── changedFields: generic top-level overlay for every non-structured analytics field ──
-  const changedFields: Record<string, unknown> = {};
-  const baseRec = base as unknown as Record<string, unknown>;
-  const curRec = current as unknown as Record<string, unknown>;
-  const allKeys = new Set<string>([...Object.keys(baseRec), ...Object.keys(curRec)]);
-  for (const k of allKeys) {
-    if (STRUCTURED_KEYS.has(k)) continue;
-    if (!jsonEq(baseRec[k], curRec[k])) changedFields[k] = curRec[k];
-  }
-
-  const hasChanges =
-    newTranscriptEntries.length > 0 ||
-    newMutations.length > 0 ||
-    changedNodes.length > 0 ||
-    changedEdges.length > 0 ||
-    removedNodeIds.length > 0 ||
-    removedEdgeIds.length > 0 ||
-    Object.keys(meta).length > 0 ||
-    Object.keys(newTurnEmbeddings).length > 0 ||
-    Object.keys(changedFields).length > 0;
-
-  if (!hasChanges) return { kind: 'empty' };
-
-  const delta: DebateDelta = {
-    debateId: current.id,
-    baseVersion,
-    newTranscriptEntries,
-    changedNodes,
-    changedEdges,
-    newMutations,
+  const parts: DeltaParts = {
+    ...appended,
+    newTurnEmbeddings,
+    ...diffNetwork(base, current),
+    meta: diffMeta(base, current),
+    changedFields: diffChangedFields(base, current),
   };
-  if (removedNodeIds.length > 0) delta.removedNodeIds = removedNodeIds;
-  if (removedEdgeIds.length > 0) delta.removedEdgeIds = removedEdgeIds;
-  if (Object.keys(meta).length > 0) delta.meta = meta;
-  if (Object.keys(changedFields).length > 0) {
-    delta.changedFields = changedFields as Partial<DebateSession>;
-  }
-  if (Object.keys(newTurnEmbeddings).length > 0) {
-    delta.newTurnEmbeddings = newTurnEmbeddings;
-  }
-
-  return { kind: 'delta', delta };
+  if (!hasAnyChange(parts)) return { kind: 'empty' };
+  return { kind: 'delta', delta: assembleDelta(current.id, baseVersion, parts) };
 }

@@ -144,7 +144,7 @@ export function classifyEnqueueFailure(err) {
  * other failure (an API error, unreadable labels or state, a vehicle read failure, a budget or approval refusal) still fails the run.
  * Keep this equal to t1-enqueue-sweep.mjs's HUMAN_REFUSAL_REASONS (a test pins that).
  */
-export const HUMAN_CLEARABLE_REFUSALS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue']);
+export const HUMAN_CLEARABLE_REFUSALS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue', 'pr_conflicting']);
 
 /** PURE (t/944). The PR comment for a refusal a person must clear. The PR was disarmed and stays unarmed (t/600). */
 export function needsPersonComment({ reason, headSha }) {
@@ -154,6 +154,9 @@ export function needsPersonComment({ reason, headSha }) {
     return `${head} It carries \`no-auto-enqueue\`: a hold (Dependabot PRs open with it until a person has read the commits). ` +
       'A person releases it by removing the label, or arms deliberately with `enqueue-pr.mjs --override-hold`, which removes it once the arm succeeds (t/944). ' +
       'This sweep still disarms a PR that carries the label.';
+  }
+  if (reason === 'pr_conflicting') {
+    return `${head} It is CONFLICTING with its base, so reviews cannot re-trigger merge-approval: merge main into it (or rebase) and push (t/2086).`;
   }
   return `${head} It changes a workflow or a gate script, so it needs a Tech Lead or Security reviewer-App approval at this head: ` +
     '`node operations/devops/enqueue-pr.mjs <owner>/<repo> <pr> --gate-change-review=<review id> --by=<your collaborator id>`.';

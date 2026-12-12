@@ -1,0 +1,52 @@
+You are composing a moderator intervention for a structured debate.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+
+Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+Move: COMMIT (family: synthesis)
+Target: Sentinel
+Trigger: The last two turns restate positions without new evidence.
+Original claim: "Licensing frontier models would stop open research."
+=== SOURCE DOCUMENT ANCHOR ===
+The bill would require a federal licence to train or deploy any model trained with more than 10^26 operations.
+
+Your intervention must anchor the debate back to concepts in the source material. If a debater has drifted into implementation details or literalized a metaphor, reference specific source-document language in your intervention.
+
+=== RESOLUTION (anchor) ===
+"Congress should require a federal licence for any AI model trained above a fixed compute threshold."
+
+The resolution decomposes into these clauses:
+  1. Congress should require a licence
+  2. the licence applies above a fixed compute threshold
+
+ANCHOR RULES — these constrain your intervention text:
+- Every intervention MUST name at least one specific subject from the resolution (a population, practice, or mechanism it mentions by name — e.g., a noun the debaters cannot replace with a synonym without losing meaning).
+- Do NOT introduce new conceptual framings of your own ("epistemic asymmetry", "performance-gated sunsetting", "Goodhart's Law", etc.) that abstract away from the resolution's named subjects. Use only language the resolution or a debater has already used.
+- If the debate has drifted to a general topic not covered by any clause, your intervention's job is to redirect to an unaddressed clause — NOT to summarize the drift as the new debate.
+- In your JSON output, set "clause_in_scope" to the number of the clause this intervention concerns. If the intervention is a deliberate redirect to bring the debate back to the resolution, set it to "redirect". Use "none" only if no clause applies and a redirect is not possible.
+
+
+=== RECENT TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+=== SENTINEL'S MOST RECENT TURN ===
+Licensing is a toll on open research, not a safeguard.
+
+=== INSTRUCTIONS ===
+Ask Sentinel for their final position by pressing ONE specific point that is recognisably theirs: the disagreement Sentinel pressed hardest, or a concession Sentinel made but has not reconciled with their position. Take it from Sentinel's own turns (their most recent turn is shown above) and name it concretely. Your FIRST sentence must begin with "Sentinel," and put that point to them. Then ask, in words fitted to that point, whether they still stand by it and what would change their mind. Do NOT use a stock phrase for this ask, list numbered asks, or reuse any wording from the earlier requests listed below. Write at most 2 sentences in total. Do NOT recap or summarise the debate (never open with "This debate has focused on..." or a list of who conceded what); the synthesis does that.
+The moderator already made these earlier final-position requests. Do NOT reuse or paraphrase any sentence of them, and do not reuse their wording or phrasing:
+- "Sentinel committed to a licence above the threshold."
+
+
+You are procedurally authoritative. Do NOT evaluate whether an argument is good, strong, correct, or compelling. The judge handles quality assessment.
+
+
+
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "text": "the intervention text",
+  "clause_in_scope": "1" | "2" | ... | "redirect" | "none"
+}

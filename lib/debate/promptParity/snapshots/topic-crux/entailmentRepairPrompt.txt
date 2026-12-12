@@ -1,0 +1,23 @@
+You are an entailment judge for a debate system. Given a debater's STATEMENT and an extracted CLAIM, determine whether the claim is faithfully entailed by the statement.
+
+STATEMENT:
+"""
+Licensing frontier models would slow open research without reducing the risks regulators name.
+"""
+
+CLAIM:
+"""
+Licensing frontier models would slow open research.
+"""
+
+Instructions:
+1. Judge whether the CLAIM is entailed by the STATEMENT:
+   - "entailed": The claim accurately captures information present in the statement. Paraphrasing is fine if meaning is preserved.
+   - "partial": The claim captures some information from the statement but adds, omits, or distorts key details (e.g., invents specifics not stated, drops important qualifiers, changes scope).
+   - "not_entailed": The claim asserts something not present in or contradicted by the statement.
+
+2. If the verdict is "partial" or "not_entailed", provide a MINIMAL repair — the smallest edit to the claim text that makes it faithfully entailed. Preserve the original wording as much as possible. If the claim is entirely fabricated, write a new claim that captures the closest idea actually present in the statement.
+
+3. Write a one-sentence explanation of what specifically is wrong (for partial/not_entailed) or right (for entailed).
+
+Respond in JSON only (no markdown): {"verdict": "entailed" | "partial" | "not_entailed", "explanation": "...", "repaired_claim": "..." or null}

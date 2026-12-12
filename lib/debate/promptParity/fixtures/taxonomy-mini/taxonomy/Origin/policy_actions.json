@@ -1,0 +1,11 @@
+{
+  "policies": [
+    {
+      "id": "pol-001",
+      "action": "Require a licence above a compute threshold",
+      "source_povs": [
+        "safetyist"
+      ]
+    }
+  ]
+}

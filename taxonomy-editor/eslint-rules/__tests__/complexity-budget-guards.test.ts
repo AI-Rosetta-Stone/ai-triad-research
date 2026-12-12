@@ -3,7 +3,7 @@
 //  C2: check-complexity-budget-disables.mjs refuses inline bypasses of local/complexity-budget.
 //  C1: generate-complexity-baseline.mjs --ext filters the walk and rejects an extension it does not measure.
 // Also t/4442 part 2 (TL e/365#2): the same script's --include-tests flag, a second, narrower bypass
-// guard for require-windows-hide* in test files (poviewer/summary-viewer/workflow-app only).
+// guard for require-windows-hide* in test files (summary-viewer only).
 // Lives here with the rule's own tests (t/3093 precedent: lib eslint-rules are tested from taxonomy-editor).
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';

@@ -10,4 +10,5 @@ export {
   type TopicLoadOptions, type TopicLoader, type TopicLoaderOptions, type TopicLoaderStats, type TopicWarnLevel,
 } from './loader.js';
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
+export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
 export { generateTopicJsonSchema } from './jsonSchema.js';

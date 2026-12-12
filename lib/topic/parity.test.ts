@@ -37,13 +37,64 @@ function fileMapOf(rel: string): Record<string, string> {
   return map;
 }
 
+/**
+ * How a source file gets its taxonomy file names (t/1972 and every later slice that removes a hard-coded map):
+ *  - 'map': it still declares `const POV_FILE_MAP = { ... }`, compared with the manifest below;
+ *  - 'context': the map is gone and the file reads `taxonomyFile` from a TopicContext (it imports the type and names the field),
+ *    so parity holds by construction; summary-viewer/src/main/topicSwap.test.ts and the owner's tests pin the reading;
+ *  - 'neither': the map is gone and nothing reads the context either: a real gap, reported as a failure, never a pass.
+ */
+export function fileMapKind(src: string): 'map' | 'context' | 'neither' {
+  if (/const POV_FILE_MAP[^=]*=\s*\{/.test(src)) return 'map';
+  return /\bTopicContext\b/.test(src) && /\btaxonomyFile\b/.test(src) ? 'context' : 'neither';
+}
+
 const AI_PACK_MANIFEST = parseTopicManifest(JSON.parse(read('lib/topic/__fixtures__/ai-pack-topic.json')), 'ai-pack-topic.json');
 const MANIFESTS: [string, Readonly<TopicManifest>][] = [
   ['BUILTIN_AI_MANIFEST (the loader fallback)', BUILTIN_AI_MANIFEST],
   ['the AI pack topic.json (t/1962, sha256 ed1bf27b)', AI_PACK_MANIFEST],
 ];
 
+// t/2055: the same checks on a topic.json at a given path, for a scheduled job on the production file:
+//   AI_TRIAD_TOPIC_PARITY_PATH=<path to topic.json> npx vitest run --root .. lib/topic/parity.test.ts
+// When the variable is set the path MUST exist and parse: a missing or invalid file fails, it never skips.
+const LIVE_PATH = process.env.AI_TRIAD_TOPIC_PARITY_PATH;
+let liveError: string | null = null;
+if (LIVE_PATH !== undefined) {
+  try {
+    if (LIVE_PATH.trim() === '' || !fs.existsSync(LIVE_PATH)) throw new Error(`no file at ${JSON.stringify(LIVE_PATH)}`);
+    MANIFESTS.push([`the topic.json at ${LIVE_PATH}`, parseTopicManifest(JSON.parse(fs.readFileSync(LIVE_PATH, 'utf-8')), LIVE_PATH)]);
+  } catch (err) {
+    liveError = err instanceof Error ? err.message : String(err);
+  }
+}
+
+describe('the topic.json named by AI_TRIAD_TOPIC_PARITY_PATH (t/2055)', () => {
+  it('is readable and valid when the variable is set', () => {
+    expect(liveError, `AI_TRIAD_TOPIC_PARITY_PATH is set but its manifest cannot be checked: ${liveError}`).toBeNull();
+  });
+});
+
+/** Fields the AI pack may differ from the built-in on: its licence (D-135) is CC-BY-4.0, the built-in stands for a pack with no manifest. */
+const ALLOWED_DIFFERENCES = ['license'];
+
+/** Every leaf path where two parsed manifests differ, with both values (arrays by index, objects by key). */
+function manifestDifferences(a: unknown, b: unknown, at = ''): { path: string; a: unknown; b: unknown }[] {
+  const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
+  if (isObj(a) && isObj(b) && Array.isArray(a) === Array.isArray(b)) {
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    return [...keys].flatMap((k) => manifestDifferences(a[k], b[k], at === '' ? k : `${at}${Array.isArray(a) ? `[${k}]` : `.${k}`}`));
+  }
+  return JSON.stringify(a) === JSON.stringify(b) ? [] : [{ path: at, a, b }];
+}
+const parsedBuiltin = parseTopicManifest(structuredClone(BUILTIN_AI_MANIFEST), 'BUILTIN_AI_MANIFEST');
+
 describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
+  it('equals the built-in manifest except for the allow-list (fields no code constant pins: roles, issue, subtopics, framing, module switches...)', () => {
+    const diffs = manifestDifferences(parseTopicManifest(structuredClone(manifest), 'manifest'), parsedBuiltin).filter((d) => !ALLOWED_DIFFERENCES.includes(d.path));
+    expect(diffs.map((d) => `${d.path}: manifest ${JSON.stringify(d.a)} vs built-in ${JSON.stringify(d.b)}`), 'the manifest differs from BUILTIN_AI_MANIFEST').toEqual([]);
+  });
+
   const ctx = createTopicContext(manifest as TopicManifest, { packRoot: '/pack' });
   const same = (constant: string, field: string, actual: unknown, expected: unknown): void => {
     expect(actual, `${constant} differs from manifest ${field}`).toEqual(expected);
@@ -94,6 +145,9 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
   });
 
   it.each(['taxonomy-editor/src/main/fileIO.ts', 'summary-viewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
+    const kind = fileMapKind(read(rel));
+    expect(kind, `${rel} declares no POV_FILE_MAP and does not read taxonomyFile from a TopicContext either`).not.toBe('neither');
+    if (kind === 'context') return;
     const map = fileMapOf(rel);
     same(`POV_FILE_MAP (${rel})`, 'camps[].taxonomyFile and situations.file', map,
       { ...Object.fromEntries(ctx.camps.map((c) => [c.key, c.taxonomyFile])), situations: manifest.situations.file });
@@ -120,6 +174,24 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
 });
 
 describe('the parity test itself bites', () => {
+  it('fileMapKind tells a declared map, a context read and neither apart', () => {
+    const lines = (...l: string[]): string => l.join('\n');
+    expect(fileMapKind(lines("const POV_FILE_MAP: Record<string, string> = {", "  skeptic: 'a.json',", '};'))).toBe('map');
+    expect(fileMapKind(lines("import type { TopicContext } from '../topic/index.js';", 'const f = (t: TopicContext, k: string) => t.campByKey(k)?.taxonomyFile;'))).toBe('context');
+    expect(fileMapKind('const x = 1; // no map, no context')).toBe('neither');
+    expect(fileMapKind("const taxonomyFile = 'a.json';")).toBe('neither'); // the field name alone, without a context type
+    expect(fileMapKind("import type { TopicContext } from 'x';")).toBe('neither'); // the type alone, without the field
+    expect(fileMapKind(lines("import type { TopicContext } from 'x';", "const POV_FILE_MAP = { a: 'b' };", 't.taxonomyFile'))).toBe('map'); // a declared map is always compared
+  });
+  it('the built-in comparison reports a changed role, a flipped module switch and another topic.id by path and both values', () => {
+    const bent = structuredClone(parsedBuiltin) as TopicManifest;
+    bent.camps[0].role = `${bent.camps[0].role} (edited)`;
+    bent.modules.policyActions.enabled = !bent.modules.policyActions.enabled;
+    bent.topic.id = 'other-topic' as TopicManifest['topic']['id'];
+    const paths = manifestDifferences(bent, parsedBuiltin).map((d) => d.path);
+    expect(paths).toEqual(expect.arrayContaining(['camps[0].role', 'modules.policyActions.enabled', 'topic.id']));
+    expect(manifestDifferences(parsedBuiltin, structuredClone(parsedBuiltin))).toEqual([]);
+  });
   it('a manifest with a changed colour, key or file name is reported against the constant', () => {
     const bent = structuredClone(BUILTIN_AI_MANIFEST) as TopicManifest;
     bent.camps[0].color = '#000000';

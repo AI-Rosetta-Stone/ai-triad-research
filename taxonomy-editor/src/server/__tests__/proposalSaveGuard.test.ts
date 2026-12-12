@@ -99,12 +99,14 @@ describe('t/641: PUT /api/proposals/:filename', () => {
 });
 
 // Security p/93#98: a review save must keep every field Invoke-ProposalApply needs. Round-trip every real proposal file
-// in taxonomy/proposals/ (the generator's own output): it validates, and nothing it carries is dropped or changed.
+// in a committed fixture set (copies of the generator's own output; t/1978: the originals moved to the data repo and a
+// test must not depend on live data or a data checkout): it validates, and nothing it carries is dropped or changed.
+// Fixtures: NEW only (20260314-154030), NEW + RELABEL (20260412-071404), NEW + MERGE + RELABEL (20260406-172057).
 describe('t/641: real proposal files round-trip unchanged', () => {
-  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'taxonomy', 'proposals');
+  const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'proposals');
   const files = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
 
-  it('there are real files to check', () => { expect(files.length).toBeGreaterThan(0); });
+  it('there are real files to check', () => { expect(files.length).toBeGreaterThanOrEqual(3); });
 
   for (const f of files) {
     it(`${f} validates and round-trips with no field dropped`, () => {

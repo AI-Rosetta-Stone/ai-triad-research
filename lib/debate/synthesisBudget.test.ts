@@ -3,21 +3,82 @@
 
 // t/1895 (TL ruling): 24,576 output tokens per synthesis phase; a reply cut off at the limit is asked again once at twice the budget, capped by the
 // model's ceiling; still cut means the phase fails visibly.
-import { describe, it, expect, vi } from 'vitest';
-import { synthesisBudgetFor, callWithTruncationRetry, SYNTHESIS_OUTPUT_TOKENS } from './synthesisBudget.js';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { synthesisBudgetFor, callWithTruncationRetry, resetNoLimitWarnings, SYNTHESIS_OUTPUT_TOKENS } from './synthesisBudget.js';
+import type { ModelRegistry } from '../ai-client/registry.js';
+import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
 import { ActionableError } from './errors.js';
 
-describe('synthesisBudgetFor', () => {
-  it('gives a Gemini model 24,576 then a retry of twice that (49,152, inside its 65,536 ceiling)', () => {
+/** A registry with a backend default and one model override: the budget reads maxOutputTokens from here (t/1899, t/1902). */
+const reg = (): ModelRegistry => ({
+  models: [
+    { id: 'gem-a', backend: 'gemini' }, { id: 'gem-b', backend: 'gemini' }, { id: 'small-one', backend: 'gemini' },
+    { id: 'claude-a', backend: 'claude' }, { id: 'nolimit-a', backend: 'groq' },
+  ],
+  capabilityDefaults: {
+    gemini: { supportsTools: true, supportsVision: true, supportsStreaming: true, maxContextTokens: 1_000_000, maxOutputTokens: 65_536 },
+    claude: { supportsTools: true, supportsVision: true, supportsStreaming: true, maxContextTokens: 200_000, maxOutputTokens: 128_000 },
+    groq: { supportsTools: true, supportsVision: false, supportsStreaming: true, maxContextTokens: 131_072 },
+  },
+  modelCapabilities: { 'small-one': { maxOutputTokens: 30_000 } },
+} as unknown as ModelRegistry);
+
+describe('synthesisBudgetFor (reads the registry, t/1902)', () => {
+  beforeEach(() => resetNoLimitWarnings());
+
+  it('gives a 65,536-limit model 24,576 then twice that (49,152)', () => {
     expect(SYNTHESIS_OUTPUT_TOKENS).toBe(24_576);
-    expect(synthesisBudgetFor('gemini-3.6-flash')).toEqual({ first: 24_576, retry: 49_152 });
+    expect(synthesisBudgetFor('gem-a', reg())).toEqual({ first: 24_576, retry: 49_152 });
   });
-  it('caps a Claude model at its 32,000 ceiling: the retry is 32,000, not 49,152', () => {
-    expect(synthesisBudgetFor('claude-opus-5-5')).toEqual({ first: 24_576, retry: 32_000 });
+  it('a model with a larger limit also retries at twice the first budget (no hidden family cap)', () => {
+    expect(synthesisBudgetFor('claude-a', reg())).toEqual({ first: 24_576, retry: 49_152 });
   });
-  it('returns null for a model whose ceiling is not known, and for no model', () => {
-    expect(synthesisBudgetFor('groq-openai-gpt-oss-120b')).toBeNull();
-    expect(synthesisBudgetFor(undefined)).toBeNull();
+  it('a model override beats the backend default: a 30,000 limit caps the retry at 30,000', () => {
+    expect(synthesisBudgetFor('small-one', reg())).toEqual({ first: 24_576, retry: 30_000 });
+  });
+  it('a limit below the first budget lowers the first budget and leaves no retry room', () => {
+    const r = reg();
+    (r as unknown as { modelCapabilities: Record<string, unknown> }).modelCapabilities = { 'gem-b': { maxOutputTokens: 8_192 } };
+    expect(synthesisBudgetFor('gem-b', r)).toEqual({ first: 8_192, retry: 8_192 });
+  });
+  it('returns null for a model with no limit, for no model and for no registry', () => {
+    expect(synthesisBudgetFor('nolimit-a', reg())).toBeNull();
+    expect(synthesisBudgetFor(undefined, reg())).toBeNull();
+    expect(synthesisBudgetFor('gem-a')).toBeNull();
+  });
+  it('WARNs once per model when the limit is unset, naming the model and the missing registry', () => {
+    const record = vi.fn();
+    setGlobalRecorder({ record } as never);
+    try {
+      synthesisBudgetFor('nolimit-a', reg()); synthesisBudgetFor('nolimit-a', reg());
+      synthesisBudgetFor('gem-a'); synthesisBudgetFor('gem-a');
+      const warns = record.mock.calls.map(c => c[0]).filter(e => e.level === 'warn');
+      expect(warns).toHaveLength(2);
+      expect(warns[0].message).toContain("'nolimit-a' has no maxOutputTokens");
+      expect(warns[0].message).not.toContain('no registry');
+      expect(warns[1].message).toContain("'gem-a'");
+      expect(warns[1].message).toContain('no registry was supplied');
+    } finally { clearGlobalRecorder(); }
+  });
+  it('a limit that is not a positive number counts as unset', () => {
+    const r = reg();
+    (r as unknown as { modelCapabilities: Record<string, unknown> }).modelCapabilities = { 'gem-a': { maxOutputTokens: 0 }, 'gem-b': { maxOutputTokens: 'lots' } };
+    expect(synthesisBudgetFor('gem-a', r)).toBeNull();
+    expect(synthesisBudgetFor('gem-b', r)).toBeNull();
+  });
+  it('pin 3: a string or NaN maxOutputTokens counts as unset (null budget), not as a number', () => {
+    const r = reg();
+    (r as unknown as { modelCapabilities: Record<string, unknown> }).modelCapabilities = { 'gem-a': { maxOutputTokens: '5' }, 'gem-b': { maxOutputTokens: Number.NaN } };
+    expect(synthesisBudgetFor('gem-a', r)).toBeNull();
+    expect(synthesisBudgetFor('gem-b', r)).toBeNull();
+  });
+  it("the shipped ai-models.json gives today's synthesis models a limit (no WARN, no silent null)", () => {
+    const real = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'ai-models.json'), 'utf8')) as ModelRegistry;
+    expect(synthesisBudgetFor('gemini-3.6-flash', real)).toEqual({ first: 24_576, retry: 49_152 });
+    expect(synthesisBudgetFor('claude-sonnet-5-5', real)).toEqual({ first: 24_576, retry: 49_152 });
   });
 });
 

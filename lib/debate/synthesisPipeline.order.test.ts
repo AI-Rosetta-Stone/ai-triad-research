@@ -22,7 +22,7 @@ function run(data: Record<string, unknown>) {
     taxonomy: { policyRegistry: [] },
     generate, generateWithEvaluator: vi.fn(),
     addEntry: vi.fn((e) => { added.push(e as never); return { ...e, id: 'c1', timestamp: 't' }; }),
-    recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
+    adapter: {}, recordDiagnostic: vi.fn(), progress: vi.fn(), warn: vi.fn(), checkAborted: vi.fn(),
   } as unknown as SynthesisContext;
   return { pipeline: new SynthesisPipeline(ctx), added, record };
 }

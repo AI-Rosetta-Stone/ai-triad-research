@@ -43,6 +43,7 @@
 // failure that names the field.
 
 import { REVIEWER_APP_REST_LOGIN, gateFileChangeVerdict, isGateFile } from './gate-file-change.mjs';
+import { carryRecordLines } from './approval-carry-over.mjs';
 import {
   T1_REVIEWER_ROLES, canonicalRole, evaluateT1ApprovalGuard, latestRoleVerdicts, normalizeRole, ownerSlugFromBranch, parseTier,
 } from './t1-approval-guard-predicate.mjs';
@@ -260,7 +261,8 @@ export function evaluatePullRequest(pr, { tierConfig, reviewerLogin = REVIEWER_A
     headSha: pr.headSha,
     ok,
     failed: rules.filter(([, r]) => !r.ok).map(([n]) => n.split(' ')[0]),
-    lines: [`${label}: ${ok ? 'PASS' : 'FAIL'}`, ...rules.map(([n, r]) => `  ${n}: ${r.ok ? 'PASS' : 'FAIL'}, ${r.detail}`)],
+    // t/2058: carried approvals (a test-only delta since the review's head), as records in the summary. A record, never an input: nothing reads these lines back.
+    lines: [`${label}: ${ok ? 'PASS' : 'FAIL'}`, ...rules.map(([n, r]) => `  ${n}: ${r.ok ? 'PASS' : 'FAIL'}, ${r.detail}`), ...(Array.isArray(pr.carried) ? carryRecordLines(pr.carried).map((l) => `  ${l}`) : [])],
   };
 }
 

@@ -1,0 +1,35 @@
+You are a debate analyst evaluating whether active cruxes remain valid after a concession cascade.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== ACTIVE CRUXES ===
+- [cx-1] "Whether licensing slows open research" (polarity: 0.30, type: empirical)
+- [cx-2] "Whether compute thresholds track capability" (polarity: -0.20)
+
+=== RECENT CONCESSIONS ===
+- Prometheus: "A fast licence path would not slow research."
+
+=== RECENT TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+After these concessions, some cruxes may no longer represent the actual locus of disagreement. For each active crux, determine:
+1. Is this crux RESOLVED by the concessions (a speaker's concession makes the crux moot)?
+2. Is this crux SUPERSEDED (the debate has moved to a deeper or different disagreement)?
+3. Is this crux STILL ACTIVE (the concessions did not affect this disagreement)?
+
+For cruxes that are resolved or superseded, identify what NEW disagreement (if any) has emerged in its place.
+
+Respond in JSON only (no markdown, no code fences):
+{
+  "crux_verdicts": [
+    {"id": "crux-id", "verdict": "resolved" | "superseded" | "active", "reason": "one sentence explaining why"}
+  ],
+  "emerging_cruxes": [
+    {"description": "the new fundamental disagreement", "speakers_involved": ["speaker1", "speaker2"], "disagreement_type": "empirical" | "values" | "definitional", "reason": "what concession created this new frontier"}
+  ]
+}
+
+emerging_cruxes should only contain genuinely NEW disagreements that emerged FROM the concession cascade — not restatements of existing active cruxes. If no new cruxes emerged, return an empty array.

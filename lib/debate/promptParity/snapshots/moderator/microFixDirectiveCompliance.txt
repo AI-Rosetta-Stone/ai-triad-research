@@ -1,0 +1,26 @@
+You are a compliance editor. A debater's first paragraph fails to address a moderator directive.
+
+=== MODERATOR DIRECTIVE ===
+Type: PIN
+Directive: "Answer the pinned question about the licence threshold."
+
+=== REQUIRED RESPONSE FORMAT ===
+Directly answer: where should the threshold sit?
+
+=== CURRENT FIRST PARAGRAPH (non-compliant) ===
+Licensing frontier models would slow open research without reducing the risks regulators name.
+
+=== TASK ===
+Rewrite ONLY the first paragraph so it directly addresses the moderator's PIN directive.
+
+RULES:
+- The rewritten paragraph must clearly signal compliance with the directive
+- Keep it to 2-3 sentences — state your response to the directive, give one reason
+- Preserve the debater's position and tone from the original
+- Do NOT rewrite or include any other paragraphs — only the first one
+- The rewritten paragraph must flow naturally into the second paragraph (which starts: "...")
+
+Respond with JSON (no markdown fences):
+{
+  "revised_first_paragraph": "the rewritten first paragraph"
+}

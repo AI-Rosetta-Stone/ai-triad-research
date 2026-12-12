@@ -16,7 +16,7 @@
     AI model to use. Default: gemini-3.5-flash-lite.
 .PARAMETER Version
     Version tag written to plain_description_version for staleness detection.
-    Default: flash-lite:v1.
+    Default: flash-lite:v2 (v2 = the rule-10 prompt, t/1919).
 .PARAMETER Concurrency
     Number of parallel AI calls. Default: 10.
 .PARAMETER CheckpointEvery
@@ -52,7 +52,7 @@ function Invoke-VernacularBatch {
     param(
         [Parameter()][string]$TaxonomyPath,
         [Parameter()][string]$Model = (Get-AITierModel -Tier basic),
-        [Parameter()][string]$Version = 'flash-lite:v1',
+        [Parameter()][string]$Version = 'flash-lite:v2',
         [Parameter()][ValidateRange(1, 50)][int]$Concurrency = 10,
         [Parameter()][ValidateRange(1, [int]::MaxValue)][int]$CheckpointEvery = 100,
         [switch]$Force,
@@ -76,20 +76,7 @@ function Invoke-VernacularBatch {
 
     $TaxFiles = @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
 
-    $SystemPrompt = @'
-You rewrite academic ontological descriptions into plain language that a high school student could understand.
-
-Rules:
-1. Write at a 10th-grade reading level (Flesch-Kincaid grade ~10).
-2. Use as many sentences as needed to faithfully convey the full meaning. Aim for 40-150 words — shorter for simple ideas, longer for complex multi-part claims. Never pad, but never truncate a meaningful distinction either.
-3. Drop the "A Belief/Desire/Intention within X discourse that..." opener — start directly with the idea.
-4. Convert "Encompasses:" items into natural prose — weave them into the explanation rather than dropping them. These sub-concepts are important.
-5. Drop the "Excludes:" clause — it's an ontological boundary marker, not part of the idea itself.
-6. Replace jargon with everyday words (e.g., "telemetry" → "monitoring", "post-scarcity" → "a world without shortages").
-7. Preserve the core claim and its important nuances — do not add, soften, or editorialize.
-8. Use active voice when possible.
-9. Return ONLY the rewritten text — no labels, no explanation.
-'@
+    $SystemPrompt = Get-VernacularSystemPrompt
 
     $NodesToProcess = [System.Collections.Generic.List[PSCustomObject]]::new()
     $SkippedExisting = 0

@@ -486,7 +486,7 @@ Describe 'Invoke-TaxonomyProposal characterization (t/3910)' -Tag 'taxonomy' {
         @{ Name = 'rich';                           Text = '[DEPTH_EXPAND] (1)' }
         @{ Name = 'rich';                           Text = '[WIDTH_EXPAND] (1)' }
         @{ Name = 'rich';                           Text = 'New parent: acc-b-1' }
-        @{ Name = 'whatif';                         Text = 'Proposal file not written (WhatIf): 1 proposal(s) would go to' }
+        @{ Name = 'whatif';                         Text = 'Not called (WhatIf/Confirm): no model call made, no proposal file written' }
     ) {
         $g = [System.IO.File]::ReadAllText((Join-Path $script:GoldenDir "$Name.json"))
         $g.Contains(($Text | ConvertTo-Json).Trim('"')) | Should -BeTrue -Because "golden $Name should show: $Text"
@@ -528,6 +528,15 @@ Describe 'Invoke-TaxonomyProposal characterization (t/3910)' -Tag 'taxonomy' {
         $null = script:Invoke-Scenario $_
         @(Get-ChildItem -LiteralPath $script:RootFixture -Recurse -Force).Count | Should -Be 0
         @($script:Writes).Count | Should -Be 0
+    }
+
+    # t/1993: a dry run must never spend. -WhatIf stops at ShouldProcess BEFORE the model call and before key resolution.
+    It '<Name> makes zero model calls and resolves no API key (t/1993)' -ForEach @(
+        $script:Scenarios | Where-Object { $_.Name -eq 'whatif' }
+    ) {
+        $null = script:Invoke-Scenario $_
+        @($script:Calls | Where-Object { $_.call -eq 'ai' }).Count | Should -Be 0
+        @($script:Calls | Where-Object { $_.call -eq 'resolveKey' }).Count | Should -Be 0
     }
 
     It 'dictionary list fields stay JSON arrays in the prompt (t/4076 item 7)' -ForEach @(

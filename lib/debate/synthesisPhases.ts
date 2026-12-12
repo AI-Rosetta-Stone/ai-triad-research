@@ -20,6 +20,7 @@ import { prepareSynthesisLists } from './synthesisOrder.js';
 import { sanitizeSynthesisReaderText } from './synthesisReaderText.js';
 import { assignDisagreementIds, linkDisagreementRefs, linkPositionsToStatements, linkPreferencesToDisagreements, splitUnresolvedQuestions } from './synthesisLinks.js';
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
+import type { ModelRegistry } from '../ai-client/registry.js';
 import { callByUsage, getUsage } from '../ai-client/usageRegistry.js';
 import { callWithTruncationRetry, synthesisBudgetFor, type PhaseReply } from './synthesisBudget.js';
 
@@ -44,6 +45,8 @@ export interface SynthesisInput {
   contextSummaries?: { up_to_entry_id: string; summary: string; tier?: string }[];
   /** The model of the `generate` path, for its output budget (t/1895). Absent: no explicit budget is sent. The usage-id path reads the usage's own model. */
   model?: string;
+  /** The host-loaded ai-models registry, for each model's `maxOutputTokens` (t/1902). Absent: no model has a known ceiling, so no phase carries an explicit budget. */
+  registry?: ModelRegistry;
 }
 
 /** Verbatim window of the synthesis transcript; both callers build `transcript` with the same 50 (t/847). */
@@ -250,7 +253,7 @@ export async function runSynthesisPhases(
   // so Phase 3 never runs on a truncated list. The stop reason of each kept reply is recorded.
   const stopReasons: Record<string, string> = {};
   const synthGenerate = async (usageId: string, prompt: string, label: string): Promise<string> => {
-    const budget = synthesisBudgetFor(usageDeps ? getUsage(usageId, usageDeps.repoRoot).model : input.model);
+    const budget = synthesisBudgetFor(usageDeps ? getUsage(usageId, usageDeps.repoRoot).model : input.model, input.registry);
     const outcome = await callWithTruncationRetry(
       usageDeps
         ? async (p, _l, maxTokens) => {

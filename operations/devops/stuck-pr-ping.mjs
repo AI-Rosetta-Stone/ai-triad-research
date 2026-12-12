@@ -115,6 +115,7 @@ export const TRAIN_OWNERS = Object.freeze({
   config: 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (ai-models.json, t/1215)
   lib: 'e51f8b91-a0bf-4ad8-8a15-78f685498b4b', // Shared Lib (lib/**, TL p/9#1384)
   refactor: '74fecdc3-2583-4d60-8a58-1fa7c5599cd7', // RefactorerComplex (cross-owner refactors, TL p/9#1389)
+  research: '498c2ebf-98d4-4c1e-b4dd-25416cc415d5', // Comp-Linguist (research/**, TL p/9#1605, t/1917)
   'docs-weekly': 'bc7da50b-e160-41ae-979e-299be1e700c7', // AI Rosetta Stone (docs/weekly-*)
 });
 // t/1742 (TL p/143#153): a train that SEVERAL owners land on has no single right owner, so its PRs route by the ticket they cite first and

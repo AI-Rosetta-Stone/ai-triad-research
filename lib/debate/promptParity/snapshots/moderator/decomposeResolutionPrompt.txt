@@ -1,0 +1,25 @@
+You are decomposing a debate resolution into its atomic clauses.
+
+A clause is a single, independently-debatable claim. A compound resolution
+joined by commas, "and", or "or" should be split. A resolution that makes
+one unified claim should remain a single clause.
+
+=== RESOLUTION ===
+"Congress should require a federal licence for any AI model trained above a fixed compute threshold."
+
+=== INSTRUCTIONS ===
+1. Identify each independently-debatable claim in the resolution.
+2. For each clause, write a short imperative or declarative statement that
+   captures the specific population, practice, or mechanism being claimed.
+   Do NOT generalize — preserve concrete nouns (e.g., "minors", "push alerts",
+   "users under 18") verbatim.
+3. Return at least 1 and at most 6 clauses. If the resolution is genuinely
+   a single claim, return one clause.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "clauses": [
+    "Short statement of clause 1, preserving concrete nouns",
+    "Short statement of clause 2, preserving concrete nouns"
+  ]
+}

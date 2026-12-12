@@ -228,6 +228,14 @@ run_clean() {
 # split on TAB, as the step loop does.
 PREPUSH_ARG_BUDGET=${AITRIAD_PREPUSH_ARG_BUDGET:-6000}
 case "$PREPUSH_ARG_BUDGET" in ''|*[!0-9]*) PREPUSH_ARG_BUDGET=6000 ;; esac
+# t/2059: through `pnpm exec` the vitest command line passes TWO cmd.exe hops (pnpm.cmd, then node_modules/.bin/vitest.CMD), each capped
+# at 8191 chars, and a long worktree path eats the margin, so a big diff failed with "The command line is too long" even in budget
+# batches. When the package's own vitest.mjs exists, vitest_batch runs it with `node` directly: one CreateProcess call, cap 32767,
+# so its batches use VITEST_DIRECT_BUDGET (default 20000, or AITRIAD_PREPUSH_ARG_BUDGET when set). Otherwise the pnpm path and the
+# smaller budget stand.
+VITEST_DIRECT_BUDGET=${AITRIAD_PREPUSH_ARG_BUDGET:-20000}
+case "$VITEST_DIRECT_BUDGET" in ''|*[!0-9]*) VITEST_DIRECT_BUDGET=20000 ;; esac
+vitest_direct_js() { [ -f "$ROOT/$pkg/node_modules/vitest/vitest.mjs" ] && echo "$ROOT/$pkg/node_modules/vitest/vitest.mjs"; }
 _call_batch() {
   _cb_fn=$1; _cb_files=$2; _cb_old=$IFS
   set -f; IFS=$TAB; set -- $_cb_files; IFS=$_cb_old; set +f
@@ -239,10 +247,12 @@ for_batches() {
     echo "pre-push: BLOCKED a check was due for files but its list is empty (t/1009); refusing to pass it." >&2
     return 1
   fi
+  _fb_budget=$PREPUSH_ARG_BUDGET
+  [ "$_fb_fn" = vitest_batch ] && [ -n "$(vitest_direct_js)" ] && _fb_budget=$VITEST_DIRECT_BUDGET
   _fb_batch=""; _fb_len=0; _fb_n=0
   for _fb_f in "$@"; do
     _fb_l=$(( ${#_fb_f} + 3 ))
-    if [ -n "$_fb_batch" ] && [ $(( _fb_len + _fb_l )) -gt "$PREPUSH_ARG_BUDGET" ]; then
+    if [ -n "$_fb_batch" ] && [ $(( _fb_len + _fb_l )) -gt "$_fb_budget" ]; then
       _fb_n=$(( _fb_n + 1 ))
       _call_batch "$_fb_fn" "$_fb_batch" || return $?
       _fb_batch=""; _fb_len=0
@@ -260,6 +270,12 @@ vitest_batch() {
   # t/1545: the output is also appended to $VT_LOG (the delta run's test count). The status goes through a file because a pipe
   # would report tee's, not vitest's.
   _vb_rc=$(mktemp)
+  _vb_js=$(vitest_direct_js)
+  if [ -n "$_vb_js" ]; then
+    ( cd "$ROOT/$pkg" && { run_clean node "$_vb_js" related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" --testTimeout="$TEST_TIMEOUT_MS" --hookTimeout="$HOOK_TIMEOUT_MS" "$@"; echo $? >"$_vb_rc"; } 2>&1 | tee -a "${VT_LOG:-/dev/null}" >&2 )
+    _vb_st=$(cat "$_vb_rc" 2>/dev/null); rm -f "$_vb_rc"
+    return "${_vb_st:-1}"
+  fi
   ( cd "$ROOT/$pkg" && { run_clean pnpm exec vitest related --run --passWithNoTests --pool=forks --maxWorkers="$VITEST_WORKERS" --testTimeout="$TEST_TIMEOUT_MS" --hookTimeout="$HOOK_TIMEOUT_MS" "$@"; echo $? >"$_vb_rc"; } 2>&1 | tee -a "${VT_LOG:-/dev/null}" >&2 )
   _vb_st=$(cat "$_vb_rc" 2>/dev/null); rm -f "$_vb_rc"
   return "${_vb_st:-1}"
