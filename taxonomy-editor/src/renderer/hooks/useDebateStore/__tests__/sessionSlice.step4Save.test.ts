@@ -271,6 +271,25 @@ describe('saveDebate: what each persist path records and stores (t/1590 step 4)'
     expect(store.getState()._lastSyncedVersion).toBe(3);
   });
 
+  it('a baseline with only ONE half set (version without snapshot, or snapshot without version) still takes the first-save full PUT, never a delta', async () => {
+    const active = makeBaseSession('d1', 4);
+    seed(store, active);
+    store.setState({ _lastSyncedVersion: 4, _lastSyncedSnapshot: null });
+    await store.getState().saveDebate('half-1');
+    expect(mockSaveDebateSession).toHaveBeenCalledTimes(1);
+    expect(mockSaveDebateDelta).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    mockSaveDebateSession.mockResolvedValue(undefined);
+    mockSaveDebateDelta.mockResolvedValue({ newVersion: 3 });
+    const active2 = makeBaseSession('d1', 4);
+    seed(store, active2);
+    store.setState({ _lastSyncedVersion: null, _lastSyncedSnapshot: makeBaseSession('d1', 4) });
+    await store.getState().saveDebate('half-2');
+    expect(mockSaveDebateSession).toHaveBeenCalledTimes(1);
+    expect(mockSaveDebateDelta).not.toHaveBeenCalled();
+  });
+
   it('a delta error with NO errorCode is rethrown to the outer handler (no full-PUT fallback, no state.save event)', async () => {
     const snapshot = makeBaseSession('d1', 2);
     const active = structuredClone(snapshot);
