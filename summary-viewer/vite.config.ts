@@ -15,6 +15,7 @@ export default defineConfig({
       '@lib/debate': path.resolve(__dirname, '../lib/debate'),
       '@lib/flight-recorder': path.resolve(__dirname, '../lib/flight-recorder'),
       '@lib/electron-shared': path.resolve(__dirname, '../lib/electron-shared'),
+      '@lib/topic': path.resolve(__dirname, '../lib/topic'), // t/1972: import '@lib/topic/browser' only (browser-safe entry)
     },
     // Ensure shared lib files (lib/electron-shared/) resolve React from this project
     dedupe: ['react', 'react-dom'],

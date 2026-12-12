@@ -18,6 +18,7 @@ export default defineConfig({
       '@lib/debate': path.resolve(__dirname, '../lib/debate'),
       '@lib/flight-recorder': path.resolve(__dirname, '../lib/flight-recorder'),
       '@lib/electron-shared': path.resolve(__dirname, '../lib/electron-shared'),
+      '@lib/topic': path.resolve(__dirname, '../lib/topic'),
     },
   },
   test: {
