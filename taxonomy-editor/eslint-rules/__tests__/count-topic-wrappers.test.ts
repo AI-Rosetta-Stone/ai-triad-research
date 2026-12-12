@@ -104,6 +104,18 @@ describe('countBuiltinImports (criterion 2(b))', () => {
     expect(out.byArea).toEqual({ lib: 2, 'taxonomy-editor': 1, 'summary-viewer': 0 });
     expect(out.total).toBe(3);
   });
+  it('importsBuiltinContext also sees a re-export, a namespace import, export * and a dynamic import() of a topic module', () => {
+    expect(importsBuiltinContext("export { BUILTIN_AI_CONTEXT as X } from '../topic/browser.js';")).toBe(true);
+    expect(importsBuiltinContext("export type { BUILTIN_AI_MANIFEST } from '../topic/index.js';")).toBe(true);
+    expect(importsBuiltinContext("import * as topic from '../topic/browser.js';")).toBe(true);
+    expect(importsBuiltinContext("export * from '@lib/topic/builtinContext';")).toBe(true);
+    expect(importsBuiltinContext("const t = await import('../topic/browser.js');")).toBe(true);
+    // not the constants' modules, and not a mention
+    expect(importsBuiltinContext("import * as fs from 'node:fs';")).toBe(false);
+    expect(importsBuiltinContext("import * as t from '../topic/schema.js';")).toBe(false);
+    expect(importsBuiltinContext("const t = await import('./other.js');")).toBe(false);
+    expect(importsBuiltinContext("export { OTHER } from '../topic/browser.js';")).toBe(false);
+  });
   it('importsBuiltinContext reads import statements, not mentions', () => {
     expect(importsBuiltinContext(imp)).toBe(true);
     expect(importsBuiltinContext("import { BUILTIN_AI_MANIFEST } from 'x';")).toBe(true);
