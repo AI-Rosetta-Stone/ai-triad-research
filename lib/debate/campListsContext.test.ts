@@ -91,3 +91,32 @@ describe('the deprecated list constants are the built-in AI context\'s camps', (
     expect([...DEBATE_CAMP_ORDER]).toEqual(BUILTIN_AI_CONTEXT.camps.map(c => c.prefix));
   });
 });
+
+describe('formatVocabularyContextIn: the exact output (RefactorerComplex survivors, t/2062)', () => {
+  const std = (c: string, camp: string, def: string) => ({ canonical_form: c, display_form: c.toUpperCase(), definition: def, primary_camp_origin: camp });
+  const HEAD = '=== VOCABULARY CONSTRAINTS ===\nUse only standardized terms from the vocabulary below. Do not use bare colloquial terms — they are ambiguous across camps and the system will reject them. The display form will be substituted for the canonical form when output is shown to readers.\n\n';
+  it('own terms (definition cut at 120 characters with "..."), cross-camp terms naming their camp (cut at 100), and the do-not-use-bare list, byte for byte', () => {
+    const out = formatVocabularyContextIn(BUILTIN_AI_CONTEXT, {
+      pov: 'safetyist',
+      standardizedTerms: [std('own_term', 'safetyist', 'o'.repeat(130)), std('short_own', 'safetyist', 'Short.'), std('cross_term', 'skeptic', 'x'.repeat(130)), std('exact', 'accelerationist', 'e'.repeat(100))] as never,
+      colloquialTerms: [{ colloquial_term: 'risk', status: 'do_not_use_bare' }, { colloquial_term: 'fine', status: 'ok' }, { colloquial_term: 'harm', status: 'do_not_use_bare' }] as never,
+    });
+    expect(out).toBe(
+      HEAD
+      + "Your camp's terms (safetyist):\n"
+      + `  own_term → "OWN_TERM": ${'o'.repeat(117)}...\n`
+      + '  short_own → "SHORT_OWN": Short.\n\n'
+      + 'Cross-camp terms you may engage with:\n'
+      + `  cross_term → "CROSS_TERM" (skeptic): ${'x'.repeat(97)}...\n`
+      + `  exact → "EXACT" (accelerationist): ${'e'.repeat(100)}\n\n`
+      + 'DO NOT USE BARE (ambiguous across camps):\n'
+      + '  "risk", "harm"\n',
+    );
+  });
+  it('no own terms: no "Your camp\'s terms" block; no cross terms: no cross block; no bare terms: no bare block', () => {
+    const onlyOwn = formatVocabularyContextIn(BUILTIN_AI_CONTEXT, { pov: 'skeptic', standardizedTerms: [std('a', 'skeptic', 'A.')] as never, colloquialTerms: [] as never });
+    expect(onlyOwn).toBe(HEAD + "Your camp's terms (skeptic):\n  a → \"A\": A.\n");
+    const onlyCross = formatVocabularyContextIn(BUILTIN_AI_CONTEXT, { pov: 'skeptic', standardizedTerms: [std('b', 'safetyist', 'B.')] as never, colloquialTerms: [] as never });
+    expect(onlyCross).toBe(HEAD + 'Cross-camp terms you may engage with:\n  b → "B" (safetyist): B.\n');
+  });
+});
