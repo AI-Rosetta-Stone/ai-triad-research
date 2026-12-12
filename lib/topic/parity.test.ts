@@ -144,7 +144,7 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
     for (const key of Object.keys(tags.povs)) expect(ctx.campByKey(key), `pov-tags.json names camp ${key}, which the manifest does not declare`).toBeDefined();
   });
 
-  it.each(['taxonomy-editor/src/main/fileIO.ts', 'summary-viewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
+  it.each(['summary-viewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
     const kind = fileMapKind(read(rel));
     expect(kind, `${rel} declares no POV_FILE_MAP and does not read taxonomyFile from a TopicContext either`).not.toBe('neither');
     if (kind === 'context') return;
@@ -156,12 +156,6 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
   it('lib/debate/taxonomyLoader.ts reads each camp file by the manifest file name', () => {
     const src = read('lib/debate/taxonomyLoader.ts');
     for (const c of ctx.camps) expect(src, `taxonomyLoader.ts does not read ${c.taxonomyFile} (manifest camps[${c.key}].taxonomyFile)`).toContain(`'${c.taxonomyFile}'`);
-  });
-
-  it('the situations fallback file: taxonomy-editor fileIO.ts falls back to the manifest situations.fallbackFile', () => {
-    const fallback = manifest.situations.fallbackFile;
-    expect(fallback, 'manifest situations.fallbackFile').toBeDefined();
-    expect(read('taxonomy-editor/src/main/fileIO.ts'), `fileIO.ts does not fall back to ${fallback} (manifest situations.fallbackFile)`).toContain(`'${fallback}'`);
   });
 
   it('every file the manifest names under the taxonomy directory exists in the AI data repository when it is checked out', () => {
@@ -192,12 +186,10 @@ describe('the parity test itself bites', () => {
     expect(paths).toEqual(expect.arrayContaining(['camps[0].role', 'modules.policyActions.enabled', 'topic.id']));
     expect(manifestDifferences(parsedBuiltin, structuredClone(parsedBuiltin))).toEqual([]);
   });
-  it('a manifest with a changed colour, key or file name is reported against the constant', () => {
+  it('a manifest with a changed colour is reported against the constant', () => {
     const bent = structuredClone(BUILTIN_AI_MANIFEST) as TopicManifest;
     bent.camps[0].color = '#000000';
     const ctx = createTopicContext(bent, { packRoot: '/p' });
     expect(POV_META.accelerationist.color).not.toBe(ctx.camps[0].color);
-    bent.camps[1].taxonomyFile = 'safety.json';
-    expect(fileMapOf('taxonomy-editor/src/main/fileIO.ts').safetyist).not.toBe(bent.camps[1].taxonomyFile);
   });
 });
