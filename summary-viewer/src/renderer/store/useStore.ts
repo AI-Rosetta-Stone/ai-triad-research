@@ -13,7 +13,7 @@ import { buildHierarchyPlacementUserPrompt, buildAttributeExtractionUserPrompt, 
 import type { AIBackend, AIModel } from './aiModels';
 import { getStoredBackend, getStoredModel, storeBackend, storeModel, DEFAULT_MODELS } from './aiModels';
 import { nodePovFromId } from '@lib/debate';
-import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
+import type { TopicContext } from '@lib/topic/browser';
 
 interface SummaryViewerState {
   // Data
@@ -70,16 +70,12 @@ interface SummaryViewerState {
   clearKeyPoint: () => void;
   setTheme: (t: Theme) => void;
   togglePane1: () => void;
-  /** @deprecated [topic-wrapper] Calls addToTaxonomyIn with the built-in AI context; the caller moves to addToTaxonomyIn(useTopic(), ...) (t/1972). */
-  addToTaxonomy: (pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => Promise<{ success: boolean; nodeId: string; error?: string }>;
   addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) => Promise<{ success: boolean; nodeId: string; error?: string }>;
   runSimilarSearch: (concept: string, description: string) => Promise<void>;
   clearSimilarSearch: () => void;
   setSimilarThreshold: (t: number) => void;
   runPotentialEdges: (concept: { label: string; description: string; pov: string; category: string }) => Promise<void>;
   clearPotentialEdges: () => void;
-  /** @deprecated [topic-wrapper] Calls runEnrichmentPipelineIn with the built-in AI context (t/1972). */
-  runEnrichmentPipeline: (nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => Promise<void>;
   runEnrichmentPipelineIn: (topic: TopicContext, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) => Promise<void>;
 }
 
@@ -733,9 +729,6 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set(state => ({ pane1Visible: !state.pane1Visible }));
   },
 
-  // @deprecated [topic-wrapper]: the built-in AI context stands in until KeyPointsPane passes useTopic() (t/1972).
-  addToTaxonomy: (pov, category, label, description, interpretations, docId, conceptIndex) =>
-    get().addToTaxonomyIn(BUILTIN_AI_CONTEXT, pov, category, label, description, interpretations, docId, conceptIndex),
   addToTaxonomyIn: (topic: TopicContext, pov: string, category: string, label: string, description: string, interpretations?: { accelerationist: string; safetyist: string; skeptic: string }, docId?: string, conceptIndex?: number) =>
     drive(addToTaxonomyFlow(get, set, topic, pov, category, label, description, interpretations, docId, conceptIndex)),
 
@@ -838,9 +831,6 @@ export const useStore = create<SummaryViewerState>((set, get) => ({
     set({ potentialEdgesQuery: null, potentialEdges: null, potentialEdgesLoading: false, potentialEdgesError: null });
   },
 
-  // @deprecated [topic-wrapper] (t/1972)
-  runEnrichmentPipeline: (nodeId, pov, category, docId, label, description) =>
-    get().runEnrichmentPipelineIn(BUILTIN_AI_CONTEXT, nodeId, pov, category, docId, label, description),
   runEnrichmentPipelineIn: (topic: TopicContext, nodeId: string, pov: string, category: string, docId?: string, label?: string, description?: string) =>
     drive(enrichmentFlow(get, set, topic, nodeId, pov, category, docId, label, description)),
 }));
