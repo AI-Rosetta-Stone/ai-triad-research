@@ -5,7 +5,7 @@
 // mutant into the packet's file and restores it; the drivers check out, restore and clean). Run against the SHARED checkout, that rewrites other
 // agents' work: on 2026-12-11 20:00 EST a forced checkout from a gate script rewrote 21 tracked files there (repaired by DevOps, p/387#33).
 // assertLinkedWorktree refuses unless the tree is a LINKED worktree (git-dir differs from git-common-dir) whose top level is under a
-// `.worktrees/` directory or under C:/rs/. Call it before any tree-changing step.
+// `.worktrees/` directory (t/2089: the C:/rs/ allowance is gone, since t/2059 lifted that exception). Call it before any tree-changing step.
 // A GitHub Actions runner is the one exception: its checkout is a main working tree, but it is ephemeral and serves no one else; the guard says
 // so with a WARN and lets it through (the mutation-gate workflow runs verify.mjs --mutation there, t/1928). It is recognised by GITHUB_ACTIONS=true
 // AND the dir being GITHUB_WORKSPACE, never by the first alone.
@@ -16,10 +16,10 @@ import { actionableError } from './measure.mjs';
 
 const norm = (p) => path.resolve(p).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
 
-/** PURE. Is `top` (a worktree's top level) under a `.worktrees/` directory or under C:/rs/? */
+/** PURE. Is `top` (a worktree's top level) under a `.worktrees/` directory? */
 export function isAllowedWorktreePath(top) {
   const t = norm(top);
-  return /\/\.worktrees\/[^/]+/.test(t) || t.startsWith('c:/rs/');
+  return /\/\.worktrees\/[^/]+/.test(t);
 }
 
 /** git rev-parse in `dir`; returns trimmed stdout or null when git fails (not a checkout). */
@@ -30,7 +30,7 @@ function revParse(dir, flag, run) {
 }
 
 /**
- * Refuses (throws an ActionableError) unless `dir` is a linked worktree under `.worktrees/` or C:/rs/. Returns the worktree's top level.
+ * Refuses (throws an ActionableError) unless `dir` is a linked worktree under `.worktrees/`. Returns the worktree's top level.
  * `run` and `env` are injectable for tests; `log` receives the WARN of the CI exception.
  */
 export function assertLinkedWorktree(dir, { run = spawnSync, env = process.env, log = console.error, step = 'a tree-changing step' } = {}) {
@@ -59,9 +59,9 @@ export function assertLinkedWorktree(dir, { run = spawnSync, env = process.env, 
   if (!isAllowedWorktreePath(top)) {
     throw actionableError({
       goal: `Run ${step} in a refactor worktree`,
-      problem: `${top} is a linked worktree, but not under a .worktrees/ directory or C:/rs/, so it may be someone else's`,
+      problem: `${top} is a linked worktree, but not under a .worktrees/ directory, so it may be someone else's`,
       location,
-      nextSteps: ['Use a worktree under .worktrees/ (root AGENTS.md: one reusable worktree per agent)', 'Or under C:/rs/ when a ticket names that path'],
+      nextSteps: ['Use a worktree under .worktrees/ (root AGENTS.md: one reusable worktree per agent)'],
     });
   }
   return top;

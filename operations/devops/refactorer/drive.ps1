@@ -141,6 +141,25 @@ function Invoke-DriveGitChecked {
     $r
 }
 
+function Assert-DriveLinkedWorktree {
+    # t/2089: before the driver changes files in $Dir (checkout --detach, and later restore, reset, clean, switch), the same guard verify.mjs
+    # --mutation calls (worktree-guard.mjs, t/2078) must accept it: a LINKED worktree under .worktrees/. The path check above cannot see a nested
+    # main repository sitting at .worktrees/refactor-*; the guard can. A refusal stops the run before anything is changed. It runs on the REUSE path
+    # only: a worktree the driver has just made with `git worktree add` is linked by construction, and every later step runs in that same $wt.
+    param([string]$Dir, [string]$Step)
+    $guard = Join-Path $PSScriptRoot 'worktree-guard.mjs'
+    $clean = @{}
+    foreach ($v in @(Get-ChildItem Env: | Where-Object { $_.Name -like 'GIT_*' })) { $clean[$v.Name] = $v.Value; Remove-Item "Env:$($v.Name)" }
+    try {
+        $out = @(& node $guard $Dir 2>&1)
+        $code = $LASTEXITCODE
+    }
+    finally { foreach ($k in $clean.Keys) { Set-Item "Env:$k" $clean[$k] } }
+    if ($code -ne 0) {
+        Stop-Drive -Goal "$Step in worktree $Dir" -Problem "the worktree guard refused it (exit $code): $($out -join "`n")" -Location 'drive.ps1 Assert-DriveLinkedWorktree (worktree-guard.mjs)' -NextSteps @('Remove the folder so the driver creates a linked worktree there, or pass -WorktreePath with one')
+    }
+}
+
 function Get-DriveChangedPaths {
     # Every path `git status` reports in $Dir (modified, added, deleted, untracked files; a rename gives both names), '/'-separated.
     param([string]$Dir)
@@ -339,6 +358,7 @@ try {
         if ($dirty.Trim()) {
             Stop-Drive -Goal "Reuse worktree $wt" -Problem "it has uncommitted changes, which the driver will not discard because it did not make them:`n$dirty" -Location $wt -NextSteps @('Commit or discard them by hand, then run again')
         }
+        Assert-DriveLinkedWorktree -Dir $wt -Step "Reuse"
         $moved = Invoke-DriveGit -Dir $wt -Arguments @('checkout', '--detach', '--quiet', $tipSha)
         if ($moved.Code -ne 0) { Stop-Drive -Goal "Reuse worktree $wt" -Problem $moved.Out -Location $wt -NextSteps @('Remove the worktree and run again') }
     }
