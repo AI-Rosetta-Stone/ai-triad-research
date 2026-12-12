@@ -108,3 +108,224 @@ Describe 'Write-ClaimRun writes the sources layout (t/2039)' -Tag 'unit' {
         if ($UseSrc) { [System.IO.File]::ReadAllText($res.Src) | Should -BeExactly 'Alpha holds.' } else { Test-Path -LiteralPath $res.Src | Should -BeFalse }
     }
 }
+
+# Quality p/43#634: the guard, the wiring and the readers, pinned.
+Describe 'Get-ClaimCanonicalSourcesRoot guard (t/2039)' -Tag 'unit' {
+    BeforeEach {
+        $script:G = Join-Path $script:Root "g-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+        $script:GData = Join-Path $script:G 'data'
+        $script:GSrc = Join-Path $script:G 'sources'
+        New-Item -ItemType Directory -Path (Join-Path $script:GData 'claims/v2'), $script:GSrc, "$($script:GData)-x" -Force | Out-Null
+    }
+    It 'gives the sources dir for a path <Where> the data root' -ForEach @(
+        @{ Where = 'inside'; Sub = 'claims/v2'; Sep = '' }
+        @{ Where = 'equal to'; Sub = ''; Sep = '' }
+        @{ Where = 'inside (trailing slash on the path)'; Sub = 'claims/v2'; Sep = '/' }
+        @{ Where = 'equal to (trailing slash on the path)'; Sub = ''; Sep = '/' }
+    ) {
+        $r = InModuleScope AITriad -Parameters @{ D = $script:GData; S = $script:GSrc; Sub = $Sub; Sep = $Sep } {
+            param($D, $S, $Sub, $Sep)
+            Mock Get-DataRoot { $D }; Mock Get-SourcesDir { $S }
+            $p = if ($Sub) { Join-Path $D $Sub } else { $D }
+            Get-ClaimCanonicalSourcesRoot -ForPath ($p + $Sep)
+        }
+        $r | Should -Be $script:GSrc
+    }
+    It 'gives the sources dir when the data root itself has a trailing slash' {
+        $r = InModuleScope AITriad -Parameters @{ D = $script:GData; S = $script:GSrc } {
+            param($D, $S)
+            Mock Get-DataRoot { "$D/" }; Mock Get-SourcesDir { $S }
+            Get-ClaimCanonicalSourcesRoot -ForPath (Join-Path $D 'claims/v2')
+        }
+        $r | Should -Be $script:GSrc
+    }
+    It 'gives $null for <Where>' -ForEach @(
+        @{ Where = 'a path outside the data root'; Path = 'elsewhere' }
+        @{ Where = 'a sibling that shares the data root as a name prefix (<root>-x)'; Path = 'data-x' }
+    ) {
+        $r = InModuleScope AITriad -Parameters @{ G = $script:G; D = $script:GData; S = $script:GSrc; Path = $Path } {
+            param($G, $D, $S, $Path)
+            Mock Get-DataRoot { $D }; Mock Get-SourcesDir { $S }
+            Get-ClaimCanonicalSourcesRoot -ForPath (Join-Path $G $Path)
+        }
+        $r | Should -BeNullOrEmpty
+    }
+    It 'gives $null when there is no data root (Get-DataRoot throws or returns nothing)' -ForEach @(@{ Mode = 'throws' }, @{ Mode = 'empty' }) {
+        $r = InModuleScope AITriad -Parameters @{ D = $script:GData; S = $script:GSrc; Mode = $Mode } {
+            param($D, $S, $Mode)
+            if ($Mode -eq 'throws') { Mock Get-DataRoot { throw 'no data root' } } else { Mock Get-DataRoot { $null } }
+            Mock Get-SourcesDir { $S }
+            Get-ClaimCanonicalSourcesRoot -ForPath $D
+        }
+        $r | Should -BeNullOrEmpty
+    }
+    It 'applies no guard without -ForPath' {
+        $r = InModuleScope AITriad -Parameters @{ S = $script:GSrc } { param($S) Mock Get-DataRoot { throw 'must not be needed' }; Mock Get-SourcesDir { $S }; Get-ClaimCanonicalSourcesRoot }
+        $r | Should -Be $script:GSrc
+    }
+    It 'gives $null when the sources dir is <Case> (no stray folders)' -ForEach @(@{ Case = 'configured but missing' }, @{ Case = 'empty' }, @{ Case = 'null' }, @{ Case = 'not resolvable (Get-SourcesDir throws)' }) {
+        $r = InModuleScope AITriad -Parameters @{ D = $script:GData; G = $script:G; Case = $Case } {
+            param($D, $G, $Case)
+            Mock Get-DataRoot { $D }
+            switch ($Case) {
+                'configured but missing' { $m = Join-Path $G 'no-such-sources'; Mock Get-SourcesDir { $m }.GetNewClosure() }
+                'empty' { Mock Get-SourcesDir { '' } }
+                'null' { Mock Get-SourcesDir { $null } }
+                default { Mock Get-SourcesDir { throw 'no sources' } }
+            }
+            Get-ClaimCanonicalSourcesRoot -ForPath $D
+        }
+        $r | Should -BeNullOrEmpty
+    }
+}
+
+Describe 'Resolve and Write helpers (t/2039)' -Tag 'unit' {
+    BeforeEach {
+        $script:H = Join-Path $script:Root "h-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+        $script:HSrc = Join-Path $script:H 'sources'
+        $script:HRun = Join-Path $script:H 'run'
+        New-Item -ItemType Directory -Path (Join-Path $script:HSrc 'doc-h/derived/r1'), $script:HRun -Force | Out-Null
+        Set-Content -LiteralPath (Join-Path $script:HSrc 'doc-h/derived/r1/canonical.txt') -Value 'NEW' -NoNewline
+        Set-Content -LiteralPath (Join-Path $script:HRun 'canonical.txt') -Value 'OLD' -NoNewline
+    }
+    It 'names the origin: sources when the new place has it, data when only the run directory does' {
+        $r = InModuleScope AITriad -Parameters @{ S = $script:HSrc; RD = $script:HRun } {
+            param($S, $RD)
+            @{
+                New = Resolve-ClaimCanonicalFile -DocId 'doc-h' -RunId 'r1' -RunDir $RD -SourcesRoot $S
+                Old = Resolve-ClaimCanonicalFile -DocId 'doc-h' -RunId 'r2' -RunDir $RD -SourcesRoot $S 3>$null
+                None = Resolve-ClaimCanonicalFile -DocId 'doc-h' -RunId 'r1' -RunDir $RD -SourcesRoot $null
+            }
+        }
+        $r.New.Origin | Should -BeExactly 'sources'
+        $r.Old.Origin | Should -BeExactly 'data'
+        $r.None.Origin | Should -BeExactly 'data'
+    }
+    It 'warns once per RUN, so two runs of one document each warn once' {
+        $n = InModuleScope AITriad -Parameters @{ S = $script:HSrc; RD = $script:HRun; U = [guid]::NewGuid().ToString('N').Substring(0, 6) } {
+            param($S, $RD, $U)
+            $all = foreach ($run in "ra-$U", "rb-$U", "ra-$U") { Resolve-ClaimCanonicalFile -DocId 'doc-h' -RunId $run -RunDir $RD -SourcesRoot $S 3>&1 }
+            @($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count
+        }
+        $n | Should -Be 2
+    }
+    It 'Write-ClaimCanonicalToSources with <Root> as the sources root warns and writes nothing' -ForEach @(@{ Root = 'null' }, @{ Root = 'empty' }) {
+        $r = InModuleScope AITriad -Parameters @{ Root = $Root } {
+            param($Root)
+            $v = if ($Root -eq 'null') { $null } else { '' }
+            $all = @(Write-ClaimCanonicalToSources -DocId 'doc-h' -RunId 'r1' -Text 'x' -SourcesRoot $v 3>&1)
+            @{ Out = @($all | Where-Object { $_ -is [string] }); Warn = @($all | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count }
+        }
+        $r.Out.Count | Should -Be 0
+        $r.Warn | Should -Be 1
+    }
+    It 'Read-ClaimCanonicalText without -SourcesRoot asks for the guarded root with -ForPath = the run directory; a bound root skips that' {
+        $r = InModuleScope AITriad -Parameters @{ S = $script:HSrc; RD = $script:HRun } {
+            param($S, $RD)
+            Mock Get-ClaimCanonicalSourcesRoot { $S }
+            $run = [pscustomobject]@{ DocId = 'doc-h'; RunId = 'r1'; RunDir = $RD }
+            $t1 = Read-ClaimCanonicalText -Run $run
+            Should -Invoke Get-ClaimCanonicalSourcesRoot -Times 1 -Exactly -ParameterFilter { $ForPath -eq $RD }
+            $t2 = Read-ClaimCanonicalText -Run $run -SourcesRoot $null
+            Should -Invoke Get-ClaimCanonicalSourcesRoot -Times 1 -Exactly
+            @($t1, $t2)
+        }
+        $r[0] | Should -BeExactly 'NEW'
+        $r[1] | Should -BeExactly 'OLD'
+    }
+}
+
+Describe 'Write-ClaimRun wiring (t/2039)' -Tag 'unit' {
+    BeforeEach {
+        $script:W = Join-Path $script:Root "w-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+        $script:WStore = Join-Path $script:W 'store'
+        $script:WSrc = Join-Path $script:W 'src'
+        New-Item -ItemType Directory -Path $script:WStore, (Join-Path $script:WSrc 'doc-w') -Force | Out-Null
+    }
+    It 'unbound: asks for the guarded root with -ForPath = the store root, and writes the sources copy there' {
+        $r = InModuleScope AITriad -Parameters @{ Store = $script:WStore; Src = $script:WSrc } {
+            param($Store, $Src)
+            Mock Get-ClaimCanonicalSourcesRoot { $Src }
+            $text = 'Alpha holds.'
+            $null = Write-ClaimRun -StoreRoot $Store -DocId 'doc-w' -RunId 'r1' -CanonicalText $text -CanonicalSha256 (Get-ClaimSha256Hex -Text $text) -JudgeRate 1.0 -ArchiveRoot (Join-Path (Split-Path -Parent $Store) 'arch') -WarningAction SilentlyContinue
+            Should -Invoke Get-ClaimCanonicalSourcesRoot -Times 1 -Exactly -ParameterFilter { $ForPath -eq $Store }
+            Test-Path -LiteralPath (Join-Path $Src 'doc-w/derived/r1/canonical.txt')
+        }
+        $r | Should -BeTrue
+    }
+    It 'a bound -SourcesRoot is used and the default lookup is not consulted; a bound $null writes no sources copy' {
+        $r = InModuleScope AITriad -Parameters @{ Store = $script:WStore; Src = $script:WSrc; Other = (Join-Path $script:W 'other') } {
+            param($Store, $Src, $Other)
+            New-Item -ItemType Directory -Path (Join-Path $Other 'doc-w') -Force | Out-Null
+            Mock Get-ClaimCanonicalSourcesRoot { $Other }
+            $text = 'Alpha holds.'; $sha = Get-ClaimSha256Hex -Text $text; $arch = Join-Path (Split-Path -Parent $Store) 'arch'
+            $null = Write-ClaimRun -StoreRoot $Store -DocId 'doc-w' -RunId 'r1' -CanonicalText $text -CanonicalSha256 $sha -JudgeRate 1.0 -ArchiveRoot $arch -SourcesRoot $Src -WarningAction SilentlyContinue
+            Should -Invoke Get-ClaimCanonicalSourcesRoot -Times 0 -Exactly
+            $null = Write-ClaimRun -StoreRoot $Store -DocId 'doc-w' -RunId 'r2' -CanonicalText $text -CanonicalSha256 $sha -JudgeRate 1.0 -ArchiveRoot $arch -SourcesRoot $null -WarningAction SilentlyContinue
+            @{ Bound = (Test-Path -LiteralPath (Join-Path $Src 'doc-w/derived/r1/canonical.txt')); Other = (Test-Path -LiteralPath (Join-Path $Other 'doc-w/derived/r1/canonical.txt')); NullRun = (Test-Path -LiteralPath (Join-Path $Src 'doc-w/derived/r2/canonical.txt')) }
+        }
+        $r.Bound | Should -BeTrue
+        $r.Other | Should -BeFalse
+        $r.NullRun | Should -BeFalse
+    }
+    It 'with the run-dir copy switched off: kept when there is no sources root, dropped when the sources copy was written' -ForEach @(@{ UseSrc = $false; Expect = $true }, @{ UseSrc = $true; Expect = $false }) {
+        $r = InModuleScope AITriad -Parameters @{ Store = $script:WStore; Src = $script:WSrc; UseSrc = $UseSrc } {
+            param($Store, $Src, $UseSrc)
+            $script:ClaimCanonicalKeepRunDirCopy = $false
+            try {
+                $text = 'Alpha holds.'
+                $root = if ($UseSrc) { $Src } else { $null }
+                $null = Write-ClaimRun -StoreRoot $Store -DocId 'doc-w' -RunId 'r1' -CanonicalText $text -CanonicalSha256 (Get-ClaimSha256Hex -Text $text) -JudgeRate 1.0 -ArchiveRoot (Join-Path (Split-Path -Parent $Store) 'arch') -SourcesRoot $root -WarningAction SilentlyContinue
+            } finally { $script:ClaimCanonicalKeepRunDirCopy = $true }
+            Test-Path -LiteralPath (Join-Path $Store 'doc-w/runs/r1/canonical.txt')
+        }
+        $r | Should -Be $Expect
+    }
+}
+
+Describe 'the four canonical.txt readers go through Read-ClaimCanonicalText (t/2039)' -Tag 'unit' {
+    BeforeEach {
+        $script:RR = Join-Path $script:Root "rr-$([guid]::NewGuid().ToString('N').Substring(0,6))"
+        New-Item -ItemType Directory -Path $script:RR -Force | Out-Null
+    }
+    It 'Invoke-ClaimEvidenceProfilePass reads canonical text through the resolver' {
+        InModuleScope AITriad -Parameters @{ RR = $script:RR } {
+            param($RR)
+            Mock Read-ClaimCanonicalText { 'X' }
+            $run = [pscustomobject]@{ DocId = 'doc-r'; RunId = 'r1'; RunDir = $RR; Claims = @() }
+            try { $null = Invoke-ClaimEvidenceProfilePass -Run $run -Ledger ([pscustomobject]@{}) -Caller { } -Model 'gemini-3.5-flash-lite' -WarningAction SilentlyContinue 3>$null } catch { $null = $_ }
+            Should -Invoke Read-ClaimCanonicalText -Times 1 -Exactly
+        }
+    }
+    It 'Invoke-ClaimEntityPass reads canonical text through the resolver' {
+        InModuleScope AITriad -Parameters @{ RR = $script:RR } {
+            param($RR)
+            Mock Read-ClaimCanonicalText { 'X' }
+            Mock Invoke-ClaimNodeCli { [pscustomobject]@{ error = [pscustomobject]@{ code = 'stop'; message = 'stop' } } }
+            $run = [pscustomobject]@{ DocId = 'doc-r'; RunId = 'r1'; RunDir = $RR; Claims = @() }
+            try { $null = Invoke-ClaimEntityPass -Run $run -Session ([pscustomobject]@{}) -WarningAction SilentlyContinue } catch { $null = $_ }
+            Should -Invoke Read-ClaimCanonicalText -Times 1 -Exactly
+        }
+    }
+    It 'Invoke-ClaimVocabularyPass reads canonical text through the resolver' {
+        InModuleScope AITriad -Parameters @{ RR = $script:RR } {
+            param($RR)
+            Mock Read-ClaimCanonicalText { 'X' }
+            Mock Assert-ClaimModelPinned { }
+            Mock Invoke-ClaimNodeCli { [pscustomobject]@{ error = [pscustomobject]@{ code = 'stop'; message = 'stop' } } }
+            $run = [pscustomobject]@{ DocId = 'doc-r'; RunId = 'r1'; RunDir = $RR; Claims = @() }
+            try { $null = Invoke-ClaimVocabularyPass -Run $run -Session ([pscustomobject]@{}) -Ledger ([pscustomobject]@{}) -Caller { } -Model 'gemini-3.5-flash-lite' -WarningAction SilentlyContinue } catch { $null = $_ }
+            Should -Invoke Read-ClaimCanonicalText -Times 1 -Exactly
+        }
+    }
+    It 'Export-ClaimJudgeItems reads canonical text through the resolver' {
+        $out = Join-Path $script:RR 'items.json'
+        InModuleScope AITriad -Parameters @{ RR = $script:RR; Out = $out } {
+            param($RR, $Out)
+            Mock Read-ClaimCanonicalText { 'X' }
+            Mock Get-ClaimEnrichRun { [pscustomobject]@{ DocId = 'doc-r'; RunId = 'r1'; RunDir = $RR; Claims = @() } }
+            try { $null = Export-ClaimJudgeItems -Documents @([pscustomobject]@{ doc_id = 'doc-r'; run_id = 'r1' }) -StoreRoot $RR -OutFile $Out -Remaining -WarningAction SilentlyContinue 6>$null } catch { $null = $_ }
+            Should -Invoke Read-ClaimCanonicalText -Times 1 -Exactly
+        }
+    }
+}
