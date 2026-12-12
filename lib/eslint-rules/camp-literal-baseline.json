@@ -9,10 +9,10 @@
       "poviewer",
       "workflow-app"
     ],
-    "total": 2452,
-    "files": 328,
+    "total": 2446,
+    "files": 329,
     "byKind": {
-      "name": 1875,
+      "name": 1869,
       "file": 39,
       "prefix": 538
     },
@@ -39,9 +39,9 @@
         "prefix": 20
       },
       "taxonomy-editor": {
-        "sites": 1416,
-        "files": 194,
-        "name": 1083,
+        "sites": 1410,
+        "files": 195,
+        "name": 1077,
         "file": 9,
         "prefix": 324
       },
@@ -325,10 +325,11 @@
   "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 39,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": 3,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 21,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 15,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": 3,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": 6,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 2,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisHelpers.ts": 1,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 1,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/topicCritiqueSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/usePrecache.ts": 9,
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": 21,
