@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/jsnov/ai-triad-research/taxonomy/schemas/conflict.schema.json",
+  "title": "Conflict Claim File",
+  "description": "Schema for a conflict claim file in the AI Triad Research project. Each file tracks a single factual claim that is disputed or supported across multiple source documents, with optional QBAF strength computation.",
+  "type": "object",
+  "required": [
+    "claim_id",
+    "claim_label",
+    "description",
+    "status",
+    "linked_taxonomy_nodes",
+    "instances",
+    "human_notes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "claim_id": {
+      "type": "string",
+      "pattern": "^conflict-[a-z0-9-]+$",
+      "description": "Unique identifier for this conflict claim. Format: conflict-{slug}.",
+      "examples": ["conflict-agi-timelines-001", "conflict-scaling-laws-001"]
+    },
+    "claim_label": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "description": "Short human-readable label for the disputed claim."
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Verbatim text of the factual claim being tracked."
+    },
+    "status": {
+      "type": "string",
+      "enum": ["open", "resolved", "wont-fix"],
+      "description": "Current resolution status. open: actively disputed. resolved: consensus reached. wont-fix: acknowledged but not worth resolving."
+    },
+    "linked_taxonomy_nodes": {
+      "oneOf": [
+        { "type": "string" },
+        { "type": "array", "items": { "type": "string" } }
+      ],
+      "description": "Taxonomy node ID(s) related to this conflict. May be a single string (legacy) or an array."
+    },
+    "instances": {
+      "type": "array",
+      "description": "Stack of document instances that reference this claim, ordered by date_flagged.",
+      "items": {
+        "$ref": "#/$defs/ConflictInstance"
+      }
+    },
+    "human_notes": {
+      "type": "array",
+      "description": "Human-authored annotations on this conflict.",
+      "items": {
+        "$ref": "#/$defs/ConflictNote"
+      }
+    },
+    "verdict": {
+      "type": "object",
+      "description": "Optional resolution verdict from debate harvest. Added by harvest promote.",
+      "properties": {
+        "prevailing_stance": { "type": "string" },
+        "criterion": { "type": "string" },
+        "rationale": { "type": "string" },
+        "debate_id": { "type": "string" },
+        "dialectic_trace": {
+          "$ref": "#/$defs/DialecticTrace",
+          "description": "Optional dialectic trace explaining the reasoning chain behind this verdict."
+        }
+      }
+    },
+    "qbaf": {
+      "$ref": "#/$defs/QbafAnalysis",
+      "description": "Optional QBAF strength computation. Absent on pre-QBAF conflicts."
+    },
+    "_schema_version": {
+      "type": "string",
+      "description": "Schema version tag. Present in consolidated wrapper files."
+    },
+    "source": {
+      "type": "string",
+      "description": "Origin of this conflict record (e.g., 'debate-harvest')."
+    },
+    "source_debate_id": {
+      "type": "string",
+      "description": "Debate ID that produced this conflict, when source is 'debate-harvest'."
+    }
+  },
+  "$defs": {
+    "ConflictNote": {
+      "type": "object",
+      "description": "A human-authored annotation on a conflict.",
+      "required": ["author", "date", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who wrote this note."
+        },
+        "date": {
+          "type": "string",
+          "format": "date",
+          "description": "ISO 8601 date when the note was written."
+        },
+        "note": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The note content."
+        }
+      }
+    },
+    "ConflictInstance": {
+      "type": "object",
+      "required": ["doc_id", "stance", "assertion", "date_flagged"],
+      "additionalProperties": false,
+      "properties": {
+        "doc_id": {
+          "type": "string",
+          "description": "Source document ID that references this claim."
+        },
+        "stance": {
+          "type": "string",
+          "enum": ["supports", "disputes", "neutral", "qualifies"],
+          "description": "How this document relates to the claim."
+        },
+        "assertion": {
+          "type": "string",
+          "description": "The specific text from the document asserting or disputing the claim."
+        },
+        "date_flagged": {
+          "type": "string",
+          "format": "date",
+          "description": "ISO 8601 date when this instance was flagged."
+        },
+        "temporal_scope": {
+          "type": "string",
+          "enum": ["current_state", "predictive", "historical", "timeless"],
+          "description": "Optional temporal classification of when the claim applies."
+        },
+        "temporal_bound": {
+          "type": "string",
+          "description": "Optional specific time reference (e.g., 'by 2030', 'as of Q1 2026')."
+        },
+        "attack_type": {
+          "type": "string",
+          "enum": ["rebut", "undercut", "undermine"],
+          "description": "Optional AIF attack classification when stance is 'disputes'."
+        },
+        "target_claim": {
+          "type": "string",
+          "description": "Optional: the specific claim being attacked (when attack_type is present)."
+        },
+        "counter_evidence": {
+          "type": "string",
+          "description": "Optional: specific evidence cited against the claim."
+        }
+      }
+    },
+    "QbafAnalysis": {
+      "type": "object",
+      "$comment": "Governs the inline 'qbaf' field in conflict files only. The flat files in qbaf-conflicts/ are a separate artifact produced by Invoke-QbafConflictAnalysis and are NOT governed by this schema.",
+      "description": "QBAF (Quantitative Bipolar Argumentation Framework) strength computation results.",
+      "required": ["graph", "computed_at", "algorithm"],
+      "additionalProperties": false,
+      "properties": {
+        "graph": {
+          "type": "object",
+          "description": "The QBAF argument graph with nodes (claims) and edges (attack/support relations).",
+          "required": ["nodes", "edges"],
+          "properties": {
+            "nodes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["id", "text", "source_pov", "base_strength", "computed_strength"],
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Unique claim identifier within this QBAF graph."
+                  },
+                  "text": {
+                    "type": "string",
+                    "description": "The claim text."
+                  },
+                  "source_pov": {
+                    "type": "string",
+                    "enum": ["accelerationist", "safetyist", "skeptic", "situations"],
+                    "description": "Which POV originated this claim."
+                  },
+                  "base_strength": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "description": "Initial argument strength before propagation. For Desires/Intentions: AI-computed via BDI-aware evidence rubric (v3). For Beliefs: human-assigned."
+                  },
+                  "computed_strength": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "description": "Final acceptability score after DF-QuAD propagation through attack/support network."
+                  },
+                  "evidence_criteria": {
+                    "type": "object",
+                    "description": "Optional: the decomposed scoring criteria that produced base_strength. Makes scores auditable.",
+                    "properties": {
+                      "category": {
+                        "type": "string",
+                        "enum": ["Beliefs", "Desires", "Intentions"]
+                      },
+                      "specificity": {
+                        "type": "string",
+                        "enum": ["vague", "qualified", "precise"]
+                      },
+                      "has_warrant": { "type": "boolean" },
+                      "internally_consistent": { "type": "boolean" },
+                      "cites_source": { "type": "boolean" },
+                      "source_quality": {
+                        "type": "string",
+                        "enum": ["none", "anecdotal", "institutional", "peer_reviewed", "replicated"]
+                      },
+                      "source_consistent": {
+                        "oneOf": [
+                          { "type": "boolean" },
+                          { "type": "string", "enum": ["unknown"] }
+                        ]
+                      },
+                      "values_grounded": { "type": "boolean" },
+                      "tradeoff_acknowledged": { "type": "boolean" },
+                      "precedent_cited": { "type": "boolean" },
+                      "mechanism_specified": { "type": "boolean" },
+                      "scope_bounded": { "type": "boolean" },
+                      "failure_mode_addressed": { "type": "boolean" },
+                      "is_contested": { "type": "boolean" }
+                    }
+                  },
+                  "scoring_method": {
+                    "type": "string",
+                    "enum": ["ai_rubric_v3", "human_assigned"],
+                    "description": "How base_strength was determined."
+                  }
+                }
+              }
+            },
+            "edges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["source", "target", "type", "weight"],
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "type": "string",
+                    "description": "Source claim ID (the attacker or supporter)."
+                  },
+                  "target": {
+                    "type": "string",
+                    "description": "Target claim ID (the claim being attacked or supported)."
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": ["attacks", "supports"],
+                    "description": "Relationship type in QBAF terms."
+                  },
+                  "attack_type": {
+                    "type": "string",
+                    "enum": ["rebut", "undercut", "undermine"],
+                    "description": "AIF attack classification. Present only when type is 'attacks'."
+                  },
+                  "weight": {
+                    "type": "number",
+                    "minimum": 0.0,
+                    "maximum": 1.0,
+                    "description": "Attack/support magnitude."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "resolution": {
+          "type": "object",
+          "description": "Optional: which claim prevails after QBAF computation. When the top−runner-up margin is below the margin floor (QBAF_MARGIN_FLOOR, t/3151), the sides are not meaningfully separated: verdict is 'undecided' and prevailing_claim/prevailing_strength are null.",
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": ["decided", "undecided"],
+              "description": "Whether QBAF meaningfully separated the sides (t/3151). 'undecided' when the top−runner-up margin is below the margin floor; 'decided' otherwise."
+            },
+            "prevailing_claim": {
+              "type": ["string", "null"],
+              "description": "ID of the claim with highest computed_strength. null when verdict is 'undecided'."
+            },
+            "prevailing_strength": {
+              "type": ["number", "null"],
+              "minimum": 0.0,
+              "maximum": 1.0,
+              "description": "Computed strength of the prevailing claim. null when verdict is 'undecided'."
+            },
+            "margin": {
+              "type": "number",
+              "description": "Difference between top two claims' computed_strength."
+            },
+            "criterion": {
+              "type": "string",
+              "enum": ["qbaf_computed_strength"],
+              "description": "Resolution method used."
+            },
+            "reason": {
+              "type": "string",
+              "description": "Human-readable explanation, present on the 'undecided' path (e.g. 'margin below floor — sides not meaningfully separated')."
+            }
+          }
+        },
+        "computed_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 timestamp of when QBAF analysis was performed."
+        },
+        "algorithm": {
+          "type": "string",
+          "enum": ["df-quad", "df-quad-sum-clamp"],
+          "$comment": "df-quad = classic DF-QuAD. df-quad-sum-clamp = sum-and-clamp bipolar variant used by lib/debate/qbaf.ts (see docs/aggregative-semantics-review.md). Existing data stores 'df-quad'; new writes should use 'df-quad-sum-clamp'.",
+          "description": "Gradual semantics algorithm used."
+        },
+        "iterations": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Number of propagation iterations until convergence."
+        },
+        "oscillation_detected": {
+          "type": "boolean",
+          "description": "True if the propagation detected oscillation and applied damping."
+        },
+        "damping_level": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4,
+          "description": "Damping tier applied (0 = none, 1-4 = progressive damping). Present only when oscillation_detected is true."
+        }
+      },
+      "$comment_unmapped_edges": "4 of 8 canonical edge types (RESPONDS_TO, TENSION_WITH, INTERPRETS, CONVERGES_WITH) are deliberately unmapped in QBAF strength computation — they represent dialectical or structural relations, not attack/support. Full mapping is a separate design decision."
+    },
+    "DialecticTrace": {
+      "type": "object",
+      "description": "A minimal argument path explaining why a position prevailed in a debate. Based on Loui (1995) computational dialectics: the dialectic structure is the explanation.",
+      "required": ["conflict", "prevailing", "criterion", "steps", "debate_id", "generated_at"],
+      "additionalProperties": false,
+      "properties": {
+        "conflict": {
+          "type": "string",
+          "description": "The conflict or dispute this trace explains."
+        },
+        "prevailing": {
+          "type": "string",
+          "description": "Which position prevailed."
+        },
+        "criterion": {
+          "type": "string",
+          "description": "Resolution criterion (e.g., empirical_evidence, logical_validity)."
+        },
+        "steps": {
+          "type": "array",
+          "description": "Ordered argument chain — each step is a dialectical move in the debate.",
+          "items": {
+            "$ref": "#/$defs/DialecticTraceStep"
+          }
+        },
+        "debate_id": {
+          "type": "string",
+          "description": "ID of the debate session that produced this trace."
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "When the trace was generated."
+        }
+      }
+    },
+    "DialecticTraceStep": {
+      "type": "object",
+      "description": "A single step in a dialectic trace — one claim and its dialectical role.",
+      "required": ["step", "claim_id", "speaker", "claim", "action"],
+      "additionalProperties": false,
+      "properties": {
+        "step": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Step number (1-indexed)."
+        },
+        "claim_id": {
+          "type": "string",
+          "description": "The argument network node ID."
+        },
+        "speaker": {
+          "type": "string",
+          "description": "Who made this claim (pover ID or system/document)."
+        },
+        "claim": {
+          "type": "string",
+          "description": "The claim text."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["asserted", "attacked", "supported", "conceded", "unaddressed"],
+          "description": "What dialectical action this step represents."
+        },
+        "scheme": {
+          "type": "string",
+          "description": "Dialectical move (DISTINGUISH, EMPIRICAL_CHALLENGE, etc.)."
+        },
+        "attack_type": {
+          "type": "string",
+          "enum": ["rebut", "undercut", "undermine"],
+          "description": "AIF attack type when action is 'attacked'."
+        },
+        "responds_to": {
+          "type": "string",
+          "description": "The AN node ID this step responds to."
+        },
+        "strength": {
+          "type": "number",
+          "minimum": 0.0,
+          "maximum": 1.0,
+          "description": "QBAF computed strength at this step."
+        },
+        "turn": {
+          "type": "integer",
+          "description": "Turn number in the debate."
+        }
+      }
+    }
+  }
+}
