@@ -1,0 +1,85 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/1971 (phase 2 slice, t/1944): characterisation of the desktop taxonomy file map and the situations fallback in
+// fileIO.ts. It pins OUTPUTS (which file each camp key reads and writes, which file 'situations' resolves to and when it
+// falls back, the unknown-key error text), not the literal, so it passes before and after the file map moves to the topic
+// context. Runs against a throwaway data root, like syntheticEmbeddingsWrite.test.ts.
+
+import fs from 'fs';
+import path from 'path';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const H = vi.hoisted(() => {
+  const base = process.env.TEMP || process.env.TMPDIR || '/tmp';
+  const root = `${base}/topicfilemap-${process.pid}-${Date.now()}`;
+  process.env.AI_TRIAD_DATA_ROOT = root;
+  return { root };
+});
+
+vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
+
+import { getActiveTaxonomyDirPath, readTaxonomyFile, resolveSituationsFilePath, writeTaxonomyFile } from '../fileIO.js';
+
+let dir: string;
+const put = (name: string, body: unknown): void => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
+
+beforeEach(() => {
+  dir = getActiveTaxonomyDirPath();
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+afterAll(() => { fs.rmSync(H.root, { recursive: true, force: true }); });
+
+const CAMP_FILES: Record<string, string> = { accelerationist: 'accelerationist.json', safetyist: 'safetyist.json', skeptic: 'skeptic.json' };
+
+describe('readTaxonomyFile / writeTaxonomyFile: one file per camp key (t/1971 characterisation)', () => {
+  it.each(Object.entries(CAMP_FILES))('%s reads %s from the active taxonomy directory', (pov, file) => {
+    put(file, { marker: pov });
+    expect(readTaxonomyFile(pov)).toEqual({ marker: pov });
+  });
+
+  it.each(Object.entries(CAMP_FILES))('%s writes %s, pretty-printed with a trailing newline', (pov, file) => {
+    fs.mkdirSync(dir, { recursive: true });
+    writeTaxonomyFile(pov, { marker: pov });
+    expect(fs.readFileSync(path.join(dir, file), 'utf-8')).toBe(`${JSON.stringify({ marker: pov }, null, 2)}\n`);
+    expect(fs.readdirSync(dir)).toEqual([file]);
+  });
+
+  it('an unknown key is refused with the same message, listing the keys in declared order', () => {
+    const read = () => readTaxonomyFile('nope');
+    expect(read).toThrow(/Unknown POV: "nope"/);
+    try { read(); } catch (e) {
+      const err = e as { problem?: string; nextSteps?: string[]; location?: string; goal?: string };
+      expect(err.goal).toBe('Resolve taxonomy POV directory');
+      expect(err.location).toBe('main/fileIO.ts → readTaxonomyFile');
+      expect(err.nextSteps).toEqual([
+        'Use one of the known POV keys: accelerationist, safetyist, skeptic, situations',
+        'Check the renderer is passing the correct POV identifier',
+      ]);
+    }
+    expect(() => writeTaxonomyFile('nope', {})).toThrow(/Unknown POV: "nope"/);
+  });
+});
+
+describe('the situations file and its cross-cutting fallback (t/1971 characterisation)', () => {
+  it('prefers situations.json when it exists', () => {
+    put('situations.json', { which: 'situations' }); put('cross-cutting.json', { which: 'cross' });
+    expect(resolveSituationsFilePath()).toBe(path.join(dir, 'situations.json'));
+    expect(readTaxonomyFile('situations')).toEqual({ which: 'situations' });
+  });
+
+  it('falls back to cross-cutting.json when situations.json is absent, for read and write', () => {
+    put('cross-cutting.json', { which: 'cross' });
+    expect(resolveSituationsFilePath()).toBe(path.join(dir, 'cross-cutting.json'));
+    expect(readTaxonomyFile('situations')).toEqual({ which: 'cross' });
+    writeTaxonomyFile('situations', { which: 'rewritten' });
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'cross-cutting.json'), 'utf-8'))).toEqual({ which: 'rewritten' });
+    expect(fs.existsSync(path.join(dir, 'situations.json'))).toBe(false);
+  });
+
+  it('with neither file it resolves to cross-cutting.json (the read then fails on that path)', () => {
+    fs.mkdirSync(dir, { recursive: true });
+    expect(resolveSituationsFilePath()).toBe(path.join(dir, 'cross-cutting.json'));
+    expect(() => readTaxonomyFile('situations')).toThrow();
+  });
+});
