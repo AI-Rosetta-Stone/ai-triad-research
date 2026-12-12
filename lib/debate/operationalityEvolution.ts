@@ -19,6 +19,7 @@
  */
 
 import type { WeightHistoryEntry, PovNode } from './taxonomyTypes.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 import type {
   ArgumentNetworkNode,
   ArgumentNetworkEdge,
@@ -232,7 +233,8 @@ export function computeOperationalityUpdates(
  * Compute cross-POV adoption updates.
  * When an opposing camp adopts an Intention's strategy (supports edge), increase by +1.
  */
-export function computeCrossPovAdoption(
+export function computeCrossPovAdoptionIn(
+  ctx: TopicContext,
   nodes: ArgumentNetworkNode[],
   edges: ArgumentNetworkEdge[],
   intentions: Map<string, PovNode>,
@@ -260,10 +262,7 @@ export function computeCrossPovAdoption(
     if (!intention || intention.category !== 'Intentions') continue;
 
     // Check cross-POV
-    const intentionPov = intentionId.startsWith('acc-') ? 'accelerationist'
-      : intentionId.startsWith('saf-') ? 'safetyist'
-      : intentionId.startsWith('skp-') ? 'skeptic'
-      : null;
+    const intentionPov = ctx.camps.find(c => intentionId.startsWith(c.nodePrefix))?.key ?? null;
     if (!intentionPov) continue;
 
     const supporterPov = speakerPovMap[sourceNode.speaker];
@@ -287,6 +286,18 @@ export function computeCrossPovAdoption(
   }
 
   return updates;
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeCrossPovAdoptionIn(ctx, ...). */
+export function computeCrossPovAdoption(
+  nodes: ArgumentNetworkNode[],
+  edges: ArgumentNetworkEdge[],
+  intentions: Map<string, PovNode>,
+  initial_operationalities: Map<string, number>,
+  debate_id: string,
+  speakerPovMap: Record<string, string>,
+): OperationalityUpdate[] {
+  return computeCrossPovAdoptionIn(BUILTIN_AI_CONTEXT, nodes, edges, intentions, initial_operationalities, debate_id, speakerPovMap);
 }
 
 // ── Productive strategy detection ────────────────────────
@@ -351,7 +362,8 @@ export function computeProductiveStrategy(
  * Compute self_concession updates: Intention's advocate conceded the strategy → -1.
  * Matches conceded text against Intention node descriptions via significant word overlap.
  */
-export function computeSelfConcession(
+export function computeSelfConcessionIn(
+  ctx: TopicContext,
   nodes: ArgumentNetworkNode[],
   intentions: Map<string, PovNode>,
   initial_operationalities: Map<string, number>,
@@ -365,9 +377,8 @@ export function computeSelfConcession(
   // Map Intention IDs to their owning POV
   const intentionPovMap = new Map<string, string>();
   for (const [id] of intentions) {
-    if (id.startsWith('acc-')) intentionPovMap.set(id, 'accelerationist');
-    else if (id.startsWith('saf-')) intentionPovMap.set(id, 'safetyist');
-    else if (id.startsWith('skp-')) intentionPovMap.set(id, 'skeptic');
+    const camp = ctx.camps.find(c => id.startsWith(c.nodePrefix));
+    if (camp) intentionPovMap.set(id, camp.key);
   }
 
   // Build reverse map: pov → speakers
@@ -426,6 +437,19 @@ export function computeSelfConcession(
   }
 
   return updates;
+}
+
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeSelfConcessionIn(ctx, ...). */
+export function computeSelfConcession(
+  nodes: ArgumentNetworkNode[],
+  intentions: Map<string, PovNode>,
+  initial_operationalities: Map<string, number>,
+  commitments: Record<string, CommitmentStore>,
+  debate_id: string,
+  speakerPovMap: Record<string, string>,
+  alreadyUpdated?: Set<string>,
+): OperationalityUpdate[] {
+  return computeSelfConcessionIn(BUILTIN_AI_CONTEXT, nodes, intentions, initial_operationalities, commitments, debate_id, speakerPovMap, alreadyUpdated);
 }
 
 // ── History entry builder ───────────────────────────────
