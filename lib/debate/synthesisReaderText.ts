@@ -75,36 +75,46 @@ function reasonsOf(sentence: string): string[] {
 /** The camp wording for a claim id (C9), or the displayed label (D2) of a disagreement id (D3, d3); undefined when the id is not known. */
 export type CampOf = (claimId: string) => string | undefined;
 
+/** The camp and the ordinal of a claim within its camp in this sentence (1 = the first claim of the camp, 2 = another, 3 = a further), or null for an unknown claim. */
+type ClaimWording = { camp: string; n: number } | null;
+
+/** A sub-claim (C12b) the map does not list takes the camp of its parent (C12). */
+function campOfClaim(token: string, campOf?: CampOf): string | undefined {
+  return campOf?.(token) ?? campOf?.(token.replace(/[a-z]$/, ''));
+}
+
+/** The text for one claim id given what stands around it: after a camp possessive, after "the" (no second article), before 's (no possessive on a possessive). */
+function claimPhrase(w: ClaimWording, before: string, after: string): string {
+  if (ENDS_IN_CAMP_POSSESSIVE.test(before)) return 'claim';
+  if (!w) return 'that claim';
+  const possessiveNext = after.startsWith("'s");
+  if (/\bthe\s$/i.test(before)) return w.n === 1 && !possessiveNext ? `${w.camp}'s claim` : `${w.camp} claim`;
+  if (w.n === 1) return possessiveNext ? `the ${w.camp} claim` : `the ${w.camp}'s claim`;
+  return w.n === 2 ? `another ${w.camp} claim` : `a further ${w.camp} claim`;
+}
+
 /**
  * Replaces each claim id in one sentence with camp wording (TL ruling, t/1895): "C9 attacks C3." becomes "The Safetyist's claim attacks the
  * Skeptic's claim." A second claim of the same camp in the sentence reads "another Safetyist claim", a third "a further Safetyist claim"; an id the
  * argument map does not know reads "that claim"; a disagreement id (D3, d3) reads "that dispute". The same id keeps the same wording.
  */
 function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {
-  const wording = new Map<string, { camp: string; n: number } | null>();
+  const wording = new Map<string, ClaimWording>();
   const perCamp = new Map<string, number>();
-  let replaced = false;
   const dropped = sentence.replace(ID_ONLY_PARENTHETICAL, '');
   // a sentence that is nothing but a citation keeps it, reworded below, rather than becoming blank
   const noCitations = dropped.trim() === '' ? sentence : dropped;
-  if (noCitations !== sentence) replaced = true;
+  let replaced = noCitations !== sentence;
   const text = noCitations.replace(ID_TOKEN_GLOBAL, (token, offset: number, whole: string) => {
     replaced = true;
     if (token[0] !== 'C') { const label = campOf?.(token); return label ? `dispute ${label}` : 'that dispute'; }
     if (!wording.has(token)) {
-      // a sub-claim (C12b) the map does not list takes the camp of its parent (C12)
-      const camp = campOf?.(token) ?? campOf?.(token.replace(/[a-z]$/, ''));
-      if (camp) { const n = (perCamp.get(camp) ?? 0) + 1; perCamp.set(camp, n); wording.set(token, { camp, n }); } else wording.set(token, null);
+      const camp = campOfClaim(token, campOf);
+      const n = camp ? (perCamp.get(camp) ?? 0) + 1 : 0;
+      if (camp) perCamp.set(camp, n);
+      wording.set(token, camp ? { camp, n } : null);
     }
-    const w = wording.get(token);
-    if (ENDS_IN_CAMP_POSSESSIVE.test(whole.slice(Math.max(0, offset - 24), offset))) return 'claim';
-    // "as the C9 shows": the article is already there, so the wording does not bring a second one ("the the Safetyist's claim")
-    if (w && /\bthe\s$/i.test(whole.slice(Math.max(0, offset - 8), offset))) return w.n === 1 ? (whole.startsWith("'s", offset + token.length) ? `${w.camp} claim` : `${w.camp}'s claim`) : `${w.camp} claim`;
-    if (!w) return 'that claim';
-    // an id followed by 's (C5's trigger) reads "the Accelerationist claim's trigger", not a possessive on a possessive
-    const possessiveNext = whole.startsWith("'s", offset + token.length);
-    if (w.n === 1) return possessiveNext ? `the ${w.camp} claim` : `the ${w.camp}'s claim`;
-    return w.n === 2 ? `another ${w.camp} claim` : `a further ${w.camp} claim`;
+    return claimPhrase(wording.get(token) ?? null, whole.slice(Math.max(0, offset - 24), offset), whole.slice(offset + token.length, offset + token.length + 2));
   });
   return { text: replaced ? capitalise(text, sentence) : text, replaced };
 }
