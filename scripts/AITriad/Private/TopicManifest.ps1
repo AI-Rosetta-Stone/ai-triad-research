@@ -271,6 +271,7 @@ function Get-TopicPovFileMap {
     $Sit = $Manifest['situations']
     if ($Sit -and $Sit['file']) { $Map['situations'] = [string]$Sit['file'] }
     $Map
+}
 
 function Get-TopicManifestFileStamp {
     # The cache stamp of a topic.json path: size and write time, or 'absent'.
