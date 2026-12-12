@@ -329,4 +329,26 @@ describe('POST /api/policy-registry/recount (t/4039)', () => {
     expect(status).toBe(409);
     expect((body as { code?: string } | undefined)?.code).toBe('WRITE_CONFLICT');
   });
+
+  it('a missing core POV file is 404 with a fixed message that does not carry the file path (t/2000)', async () => {
+    readFileWithVersionMock.mockResolvedValue({ content: REGISTRY_RAW, version: 'v1' });
+    readTaxonomyFileMock.mockRejectedValue(new ActionableError({
+      goal: 'Read taxonomy file', problem: 'Taxonomy file not found: /data/taxonomy/Origin/skeptic.json', location: 'l', nextSteps: [],
+      httpStatus: 404, code: 'TAXONOMY_FILE_NOT_FOUND',
+    }));
+    writeFileMock.mockResolvedValue(undefined);
+
+    // error() sends the ActionableError cause's "goal: problem" in production whatever message it is given (Security p/93#393),
+    // so the path check runs in production mode as well as the default test mode.
+    for (const env of ['test', 'production']) {
+      vi.stubEnv('NODE_ENV', env);
+      try {
+        const { status, body } = await invoke({ body: { ids: ['pol-001'] } });
+        expect(status).toBe(404);
+        expect(body).toMatchObject({ error: 'Unknown taxonomy file', code: 'TAXONOMY_FILE_NOT_FOUND' });
+        expect(JSON.stringify(body)).not.toMatch(/skeptic\.json|Origin/);
+      } finally { vi.unstubAllEnvs(); }
+    }
+    expect(writeFileMock).not.toHaveBeenCalled();
+  });
 });

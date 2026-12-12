@@ -6,12 +6,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import http from 'http';
 
-const S = vi.hoisted(() => ({ warn: undefined as unknown, byUsage: undefined as unknown }));
+const S = vi.hoisted(() => ({ warn: undefined as unknown, byUsage: undefined as unknown, cap: 65_536 }));
 const BYOK = { level: 'byok', allowedBackends: ['gemini'], pinnedModel: undefined, limits: { requestsPerMinute: 100, tokensPerDay: 1_000_000 }, serverProvidedKey: false };
 
 vi.mock('../routes/dailyTokenGate.js', () => ({
   reserveDailyTokens: vi.fn(async () => ({ ok: true, hold: { id: 'h', docName: 'd', keyTag: 't', reserved: 0, limit: 0, inMemory: false } })),
-  refuseDailyReserve: vi.fn(), settleDailyTokens: vi.fn(async () => undefined), assumedOutputCapTokens: () => 65_536,
+  refuseDailyReserve: vi.fn(), settleDailyTokens: vi.fn(async () => undefined), assumedOutputCapTokens: () => S.cap,
   estimateUsage: () => ({ inputTokens: 1, outputTokens: 1 }), getDailyTokenBudget: vi.fn(), bookDailyTokens: vi.fn(),
   reservePaidFallback: vi.fn(async () => ({ proceed: true, hold: null })), estimateCallTokens: () => 2_000,
   dailyTokenBudgetHealth: () => ({ store: 'unused', durable: false }),
@@ -66,7 +66,7 @@ const overrides = () => (S.byUsage as any).mock.calls[0][2] as Record<string, un
 const warns = () => (S.warn as any).mock.calls.filter((c: unknown[]) => /maxTokens/.test(String(c[1])));
 
 beforeEach(() => {
-  (S.warn as any).mockClear();
+  (S.warn as any).mockClear(); S.cap = 65_536;
   (S.byUsage as any).mockReset().mockResolvedValue({ text: 'hi', tokenUsage: { inputTokens: 1, outputTokens: 1, totalTokens: 2 }, servedModel: 'gemini-2.5-flash', stopReason: 'max_tokens' });
 });
 
@@ -90,6 +90,18 @@ describe('t/1906: clampGenerateMaxTokens', () => {
     expect(clampGenerateMaxTokens(bad)).toBeUndefined();
     expect(warns()).toHaveLength(1);
   });
+  it('with the configured daily output cap below 32,000, the request is clamped to that cap, with a WARN', () => {
+    S.cap = 4_096;
+    expect(clampGenerateMaxTokens(20_000)).toBe(4_096);
+    expect(warns()).toHaveLength(1);
+    expect(clampGenerateMaxTokens(4_096)).toBe(4_096);
+    expect(clampGenerateMaxTokens(100)).toBe(100);
+    expect(warns()).toHaveLength(1);
+  });
+  it('with the configured cap above 32,000, 32,000 is still the ceiling', () => {
+    S.cap = 100_000;
+    expect(clampGenerateMaxTokens(50_000)).toBe(32_000);
+  });
   it('the ceiling is 32,000, the desktop handler\'s', () => { expect(GENERATE_MAX_TOKENS_CEILING).toBe(32_000); });
 });
 
@@ -98,6 +110,11 @@ describe('t/1906: POST /api/ai/generate', () => {
     const res = await call({ prompt: 'p', maxTokens: 24_576 });
     expect(overrides().maxTokens).toBe(24_576);
     expect(JSON.parse(res.body)).toMatchObject({ text: 'hi', servedModel: 'gemini-2.5-flash', stopReason: 'max_tokens' });
+  });
+  it('a request above the configured daily output cap reaches the provider clamped to that cap', async () => {
+    S.cap = 4_096;
+    await call({ prompt: 'p', maxTokens: 20_000 });
+    expect(overrides().maxTokens).toBe(4_096);
   });
   it('clamps an oversized maxTokens before the provider sees it', async () => {
     await call({ prompt: 'p', maxTokens: 10_000_000 });

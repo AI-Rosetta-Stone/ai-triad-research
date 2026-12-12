@@ -7,13 +7,12 @@
   "overrideCommand": false,
   "workspaceFolder": "/workspaces/ai-triad-research",
   "runServices": ["neo4j"],
-  "forwardPorts": [5173, 5174, 5175, 7862, 7474],
+  "forwardPorts": [5173, 5175, 7862, 7474],
   "portsAttributes": {
     "5173": {
       "label": "taxonomy-editor (vite)",
       "onAutoForward": "openBrowser"
     },
-    "5174": { "label": "poviewer (vite)", "onAutoForward": "notify" },
     "5175": { "label": "summary-viewer (vite)", "onAutoForward": "notify" },
     "7862": {
       "label": "taxonomy-editor API server",

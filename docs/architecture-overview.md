@@ -151,7 +151,7 @@ The primary user interface — an Electron + React application for editing taxon
 
 ### 5. Supporting Applications
 
-Two additional Electron apps: POViewer (three-pane document viewer with PDF rendering and AI summarization) and Summary Viewer (summary browser).
+One additional Electron app: Summary Viewer (summary browser). A second one, a three-pane document viewer, was retired on 2026-12-11 (D-138).
 
 ### 6. Infrastructure & Deployment
 

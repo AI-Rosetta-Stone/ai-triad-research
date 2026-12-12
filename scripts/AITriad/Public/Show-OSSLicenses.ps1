@@ -10,7 +10,7 @@ function Show-OSSLicenses {
         and outputs their contents. By default shows notices for all three apps.
         Use -App to filter to a specific application.
     .PARAMETER App
-        Which app's notices to display: TaxonomyEditor, POViewer, SummaryViewer, or All (default).
+        Which app's notices to display: TaxonomyEditor, SummaryViewer, or All (default).
     .PARAMETER PassThru
         Return the file path(s) instead of displaying content.
     .EXAMPLE
@@ -31,7 +31,7 @@ function Show-OSSLicenses {
     #>
     [CmdletBinding()]
     param(
-        [ValidateSet('All', 'TaxonomyEditor', 'POViewer', 'SummaryViewer')]
+        [ValidateSet('All', 'TaxonomyEditor', 'SummaryViewer')]
         [string]$App = 'All',
 
         [switch]$PassThru
@@ -42,7 +42,6 @@ function Show-OSSLicenses {
 
     $apps = @{
         TaxonomyEditor = @{ Label = 'Taxonomy Editor'; Dir = 'taxonomy-editor' }
-        POViewer       = @{ Label = 'POViewer';        Dir = 'poviewer' }
         SummaryViewer  = @{ Label = 'Summary Viewer';  Dir = 'summary-viewer' }
     }
 

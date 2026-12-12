@@ -7,7 +7,7 @@
 //   node operations/devops/camp-literal-report.mjs            from the repo root; needs lib's dependencies (the TS count)
 //
 // The counts (each owner's script and baseline are the source of truth; this only reports):
-//   TypeScript   node lib/eslint-rules/generate-camp-literal-baseline.mjs --check   vs lib/eslint-rules/camp-literal-baseline.json (__meta__.total)
+//   TypeScript   node lib/eslint-rules/generate-camp-literal-baseline.mjs --check   vs lib/eslint-rules/camp-literal-baseline.json (the sum of its file entries, t/2085)
 //   PowerShell   pwsh scripts/Measure-CampLiteral.ps1 -OutputPath <tmp>             vs tests/baselines/camp-literals.json (totals.total)
 //   Python       python research/comp-linguist/scripts/count_camp_literals.py       vs research/comp-linguist/docs/camp-literal-baseline.json (total_code)
 // Output: one ::notice:: line per count, a table in the job summary ($GITHUB_STEP_SUMMARY) and on stdout.
@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { typescriptBaselineTotal } from './camp-literal-baseline-total.mjs';
 
 const TIMEOUT_MS = 240_000;
 
@@ -33,7 +34,7 @@ const counts = [
   {
     name: 'TypeScript',
     baselinePath: 'lib/eslint-rules/camp-literal-baseline.json',
-    baseline: (j) => j.__meta__.total,
+    baseline: (j) => typescriptBaselineTotal(j), // t/2085: the sum of the file entries, not __meta__.total (leaving the file, t/2087)
     current: () => JSON.parse(run('node', ['lib/eslint-rules/generate-camp-literal-baseline.mjs', '--check'])).total,
   },
   {
