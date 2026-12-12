@@ -8,6 +8,9 @@ import {
 } from '../shared/createDebateSteps';
 import { latchUnobservedHistory } from '../shared/failoverTracking';
 import { migrateLoadedSession, isLoadStale, loadedSessionState, recordPersonalLoad, recoverInterruptedTurn } from '../shared/loadDebateSteps';
+import { buildConflictSource } from '../shared/conflictSource';
+import { clearActiveIfDeleted, recordDebateDeleted } from '../shared/deleteDebateSteps';
+import { recordSaved, fullPutAndSeed, saveByDelta } from '../shared/saveSteps';
 import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
 import type { DebateStore } from '../types';
 import type {
@@ -315,72 +318,17 @@ type SaveDiag = ReturnType<typeof buildSaveDiag>;
  */
 async function persistDebateToServer(activeDebate: DebateSession, saveDiag: SaveDiag, get: SessionGet, set: SessionSet): Promise<void> {
   const { _lastSyncedVersion, _lastSyncedSnapshot } = get();
-
-  // Post-save bookkeeping shared by every success path: refresh the sessions
-  // summary row and emit the flight-recorder save event.
-  const recordSaved = (mode: string, saveVersion?: number) => {
-    set((state) => ({
-      sessions: state.sessions.map((s) =>
-        s.id === activeDebate.id
-          ? { ...s, title: activeDebate.title, updated_at: activeDebate.updated_at, phase: activeDebate.phase }
-          : s,
-      ),
-    }));
-    getGlobalRecorder()?.record({ type: 'state.save', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Debate saved', data: { ...saveDiag, save_mode: mode, save_version: saveVersion } });
-  };
-
-  // Full PUT + baseline seed. `baseVersion` is the version the server currently
-  // holds; we stamp baseVersion+1 so a subsequent delta's baseVersion matches the
-  // stored value. The snapshot we install is the EXACT state we sent, captured
-  // BEFORE the await — never a post-await re-clone (t/1637 load-bearing condition:
-  // an edit landing mid-flight must survive into the next delta).
-  const fullPutAndSeed = async (baseVersion: number) => {
-    const nextVersion = baseVersion + 1;
-    activeDebate._saveVersion = nextVersion;
-    const sent = structuredClone(activeDebate);
-    await api.saveDebateSession(activeDebate, saveDiag.caller);
-    set({ _lastSyncedSnapshot: sent, _lastSyncedVersion: nextVersion });
-    recordSaved('full', nextVersion);
-  };
-
   if (isElectronMode()) {
     // Electron desktop: local full-save, no version bookkeeping (deltas are
     // a web-only optimization).
     await api.saveDebateSession(activeDebate, saveDiag.caller);
-    recordSaved('electron');
+    recordSaved(set, activeDebate, saveDiag, 'electron');
   } else if (_lastSyncedVersion === null || _lastSyncedSnapshot === null) {
     // Web, first save of a freshly-created (never-synced) session.
-    await fullPutAndSeed(activeDebate._saveVersion ?? 0);
+    await fullPutAndSeed(set, activeDebate, saveDiag, activeDebate._saveVersion ?? 0);
   } else {
     // Web, 2nd+ save with an established baseline → incremental delta.
-    const result = buildDebateDelta(_lastSyncedSnapshot, activeDebate, _lastSyncedVersion);
-    if (result.kind === 'empty') {
-      // Nothing changed since the last sync — skip the network round-trip.
-      getGlobalRecorder()?.record({ type: 'state.save', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Debate save skipped — no changes since last sync', data: { ...saveDiag, save_mode: 'noop' } });
-    } else if (result.kind === 'full') {
-      // A change the delta model can't represent (in-place transcript/mutation
-      // edit or truncation) — full-PUT and re-baseline.
-      await fullPutAndSeed(_lastSyncedVersion);
-    } else {
-      const sent = structuredClone(activeDebate);
-      try {
-        const { newVersion } = await api.saveDebateDelta(result.delta);
-        activeDebate._saveVersion = newVersion;
-        sent._saveVersion = newVersion;
-        set({ _lastSyncedSnapshot: sent, _lastSyncedVersion: newVersion });
-        recordSaved('delta', newVersion);
-      } catch (deltaErr) {
-        const code = (deltaErr as Error & { errorCode?: string }).errorCode;
-        if (code !== 'version_conflict') throw deltaErr; // save_in_progress / other → outer catch
-        // Stale baseVersion: another writer advanced the server. Fall back to
-        // an UNCONDITIONAL (never version-gated) full PUT — last-writer-wins —
-        // so a second concurrent write can't re-conflict us into a retry loop
-        // (t/1637). Stamp from the server's reported currentVersion when present.
-        const currentVersion = (deltaErr as Error & { currentVersion?: number }).currentVersion;
-        getGlobalRecorder()?.record({ type: 'state.save-coalesced', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: `Delta save version_conflict (server at ${currentVersion ?? '?'}) — falling back to full PUT` });
-        await fullPutAndSeed(typeof currentVersion === 'number' ? currentVersion : _lastSyncedVersion);
-      }
-    }
+    await saveByDelta(set, activeDebate, saveDiag, buildDebateDelta(_lastSyncedSnapshot, activeDebate, _lastSyncedVersion), _lastSyncedVersion);
   }
 }
 
@@ -763,46 +711,7 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     const conflict = taxState.conflicts.find(c => c.claim_id === claimId);
     if (!conflict) throw new Error(`Conflict ${claimId} not found`);
 
-    const lines: string[] = [
-      `=== CONFLICT: ${conflict.claim_id} ===`,
-      `Claim: ${conflict.claim_label}`,
-      `Description: ${conflict.description}`,
-      `Status: ${conflict.status}`,
-    ];
-
-    if (conflict.instances.length > 0) {
-      lines.push('', '=== DOCUMENTED INSTANCES ===');
-      for (const inst of conflict.instances) {
-        lines.push(`- [${inst.doc_id}] (${inst.stance}): ${inst.assertion}`);
-      }
-    }
-
-    if (conflict.linked_taxonomy_nodes.length > 0) {
-      lines.push('', '=== LINKED TAXONOMY NODES ===');
-      for (const linkedId of conflict.linked_taxonomy_nodes) {
-        for (const pov of POV_KEYS) {
-          const file = taxState[pov];
-          const node = file?.nodes.find(n => n.id === linkedId);
-          if (node) {
-            lines.push(`[${node.id}] ${node.label}: ${node.description}`);
-            break;
-          }
-        }
-        const sitNode = taxState.situations?.nodes.find(n => n.id === linkedId);
-        if (sitNode) {
-          lines.push(`[${sitNode.id}] ${sitNode.label}: ${sitNode.description}`);
-        }
-      }
-    }
-
-    if (conflict.human_notes.length > 0) {
-      lines.push('', '=== HUMAN NOTES ===');
-      for (const note of conflict.human_notes) {
-        lines.push(`- ${note.author} (${note.date}): ${note.note}`);
-      }
-    }
-
-    const sourceContent = lines.join('\n');
+    const sourceContent = buildConflictSource(conflict, taxState);
     const topic = `Conflict: ${conflict.claim_label}`;
     const allPovers = [...AI_POVERS] as SpeakerId[];
 
@@ -926,16 +835,9 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
       throw err;
     }
     try {
-      const { activeDebateId } = get();
-      if (activeDebateId === id) {
-        set({ activeDebateId: null, activeDebate: null, ...PERSONAL_SESSION_RESET, debateModel: null });
-        setActiveDebateId(null);
-        getGlobalRecorder()?.setEventContext({ debate_id: undefined, run_id: undefined, phase: undefined, round: undefined, turn_index: undefined, speaker: undefined });
-      }
+      clearActiveIfDeleted(get, set, id, PERSONAL_SESSION_RESET);
       await get().loadSessions();
-      getGlobalRecorder()?.record({ type: 'lifecycle', component: 'debate-store', level: 'info', debate_id: id, message: 'Debate deleted' });
-      getGlobalRecorder()?.record({ type: 'debate.lifecycle', component: 'debate-store', level: 'info', debate_id: id, message: 'debate.ended', data: { reason: 'deleted' } });
-      trackDebateAbandon(id, 'deleted');
+      recordDebateDeleted(id);
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
