@@ -15,7 +15,7 @@ BeforeAll {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
         $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-GitFetchRetry' }, $true)
         if (-not $f) { throw "$Name.ps1 has no Invoke-GitFetchRetry" }
-        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
+        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Invoke-StaleLockSweep') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
     }
     # A scripted runner: each call returns the next { Out, Code } of the plan; the last one repeats.
     function script:New-Plan { param([object[]]$Steps) $script:Plan = $Steps; $script:Calls = 0; $script:Slept = [System.Collections.Generic.List[int]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
@@ -54,6 +54,24 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
         New-Plan @((Out 'fatal: unable to access: Temporary failure in name resolution' 128), (Out '' 0))
         (Invoke-GitFetchRetry -Dir 'x' -Runner $script:Runner -Sleep $script:Sleeper).Code | Should -Be 0
         $script:Calls | Should -Be 2
+    }
+    It "t/2118: a fetch that fails because a LOCK FILE exists (packed-refs.lock) is retryable and sweeps stale locks ONCE before the retry; a failure that names no lock does not sweep" {
+        Mock Invoke-StaleLockSweep {}
+        New-Plan @((Out "fatal: Unable to create 'C:/r/.git/packed-refs.lock': File exists. Another git process seems to be running in this repository" 128), (Out '' 0))
+        $r = Invoke-GitFetchRetry -Dir 'the-wt' -Runner $script:Runner -Sleep $script:Sleeper
+        $r.Code | Should -Be 0; $script:Calls | Should -Be 2
+        ($script:Slept -join ',') | Should -Be '5'
+        Should -Invoke Invoke-StaleLockSweep -Times 1 -Exactly -ParameterFilter { $Dir -eq 'the-wt' }
+        New-Plan @((Out 'fatal: unable to access: Could not resolve host: github.com' 128), (Out '' 0))
+        (Invoke-GitFetchRetry -Dir 'the-wt' -Runner $script:Runner -Sleep $script:Sleeper).Code | Should -Be 0
+        Should -Invoke Invoke-StaleLockSweep -Times 1 -Exactly
+    }
+    It "t/2118: a lock error is retried up to the same 4 tries, sweeping after EVERY failed try (also the last, so the next tick starts clean), and still returns the failure (never success)" {
+        Mock Invoke-StaleLockSweep {}
+        New-Plan @((Out "fatal: Unable to create 'C:/r/.git/packed-refs.lock': File exists." 128))
+        $r = Invoke-GitFetchRetry -Dir 'x' -Runner $script:Runner -Sleep $script:Sleeper
+        $r.Code | Should -Be 128; $script:Calls | Should -Be 4
+        Should -Invoke Invoke-StaleLockSweep -Times 4 -Exactly
     }
     It 'a persistent retryable error gives up after 4 tries (3 retries: 5, 30, 120 s) and returns the failure, never success' {
         New-Plan @((Out "cannot lock ref 'refs/remotes/origin/main'" 1))
