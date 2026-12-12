@@ -117,7 +117,7 @@
   "summary-viewer/src/renderer/types/types.ts": 9,
   "taxonomy-editor/scripts/topic-refinement-experiment.ts": 3,
   "taxonomy-editor/src/main/chatSyntheticStatements.ts": 12,
-  "taxonomy-editor/src/main/fileIO.ts": 9,
+  "taxonomy-editor/src/main/fileIO.ts": 3,
   "taxonomy-editor/src/main/glossaryRegistryAdd.ts": 12,
   "taxonomy-editor/src/main/ipc/debateHandlers.ts": 6,
   "taxonomy-editor/src/main/ipc/entityHandlers.ts": 6,
