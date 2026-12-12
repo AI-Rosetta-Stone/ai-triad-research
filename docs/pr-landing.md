@@ -36,6 +36,7 @@ Batch your work into a vehicle: every change lands in one of three. We measure t
   - `train/renderer-YYYYMMDD`: `taxonomy-editor/src/renderer` and the web build. Owner: Rosetta Stone.
     - `taxonomy-editor/src/main` (Electron main) also rides `train/renderer`, owner Rosetta Stone (TL ruling, t/735). It has no train of its own.
   - `train/debate-YYYYMMDD`: `lib/debate` and `lib/ai-client`. Owner: Debate Engine.
+  - `train/research-YYYYMMDD`: `research/**` (Comp-Linguist's scripts and analyses). Owner: Comp-Linguist.
   - `train/config-YYYYMMDD`: `ai-models.json` and the model-registry gate. Owner: AI Rosetta Stone.
   - `docs/weekly-YYYY-WW`: docs, AGENTS.md and guidance (the weekly docs train). Owners: Documentation and AI Rosetta Stone.
   - Other areas use the nearest train. When it's unclear, ask the TL.
