@@ -296,6 +296,24 @@ describe('createTopicLoader', () => {
     await f.loader.load(); // warm now: the last good context, not the degraded state
     expect(f.loader.stats().main.degraded).toBeNull();
   });
+  it('degraded is cleared when the file later turns out absent or unreachable (the reason is no longer "invalid"), and when it recovers', async () => {
+    for (const later of [null, new Error('down')]) {
+      const f = fixture(invalid);
+      await f.loader.load();
+      expect(f.loader.stats().main.degraded).toMatchObject({ kind: 'invalid' });
+      f.state.value = later;
+      f.tick(60_001);
+      expect((await f.loader.load()).id).toBe('ai-policy'); // still the built-in
+      expect(f.loader.stats().main.degraded, String(later)).toBeNull();
+    }
+    const g = fixture(invalid);
+    await g.loader.load();
+    expect(g.loader.stats().main.degraded).not.toBeNull();
+    g.state.value = GOOD;
+    g.tick(60_001);
+    await g.loader.load();
+    expect(g.loader.stats().main.degraded).toBeNull();
+  });
   it('an author-edit ref still throws on an invalid manifest, even with a built-in supplied', async () => {
     for (const body of [bad, invalid, 'not json']) {
       const g = fixture(body);
