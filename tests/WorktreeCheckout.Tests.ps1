@@ -292,6 +292,39 @@ Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as
             @($script:Logged | Where-Object { $_ -match 'not a linked worktree.*never forced' }).Count | Should -Be 2
         } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
+    It 'a .git FILE that names a git directory that does NOT exist is refused with the shared-checkout wording: no lock removed, no git called (Quality t/2043 survivor gitdir-must-exist-dropped)' {
+        $base = Join-Path ([IO.Path]::GetTempPath()) ('t2043-gd-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $base | Out-Null
+        try {
+            [IO.File]::WriteAllText((Join-Path $base '.git'), "gitdir: $(Join-Path $base 'no-such-git-dir')`n")
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $base -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+            @($script:Logged | Where-Object { $_ -match 'not a linked worktree.*never forced' }).Count | Should -Be 1
+            # a relative gitdir that does not exist is refused the same way
+            [IO.File]::WriteAllText((Join-Path $base '.git'), "gitdir: ../nowhere/worktrees/x`n")
+            (Repair-KilledWorktree -Dir $base -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+            # a .git file that is not a gitdir line is refused too
+            [IO.File]::WriteAllText((Join-Path $base '.git'), "junk`n")
+            (Repair-KilledWorktree -Dir $base -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+        } finally { Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a FAILED status read before the forced checkout is not counted as a clean tree: the log says the count is unknown, and the force still runs once (Quality t/2043 survivor status-code-unchecked)' {
+        $r = New-Killed
+        try {
+            New-Plan @{}
+            $script:Seen = [System.Collections.Generic.List[string]]::new()
+            $runner = { param($d, $a) $script:Seen.Add($a -join ' '); if ($a[0] -eq 'status') { [pscustomobject]@{ Out = @(' M a.txt', ' M b.txt'); Code = 128 } } else { [pscustomobject]@{ Out = @(); Code = 0 } } }
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $runner) | Should -Be 'healed'
+            @($script:Logged | Where-Object { $_ -match 'count unknown' }).Count | Should -Be 1
+            @($script:Logged | Where-Object { $_ -match 'were reset' -and $_ -match '\b2 tracked' }).Count | Should -Be 0
+            ($script:Seen | Where-Object { $_ -match '^checkout -f --detach origin/main$' }).Count | Should -Be 1
+            # and a status read that SUCCEEDS with two lines counts them
+            New-Plan @{}
+            $ok = { param($d, $a) if ($a[0] -eq 'status') { [pscustomobject]@{ Out = @(' M a.txt', ' M b.txt'); Code = 0 } } else { [pscustomobject]@{ Out = @(); Code = 0 } } }
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $ok) | Should -Be 'healed'
+            @($script:Logged | Where-Object { $_ -match '2 tracked file\(s\) were reset' }).Count | Should -Be 1
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
     It 'a forced checkout that fails is logged as a WARN and returns heal-failed (the lock is still gone), and it never throws' {
         $r = New-Killed
         try {
