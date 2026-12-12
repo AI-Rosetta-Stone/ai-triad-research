@@ -33,7 +33,10 @@ Describe 'AITriad public surface (t/2075 step 0)' -Tag 'baseline' {
     It 'every alias still points at its command' {
         foreach ($a in $script:Old.aliases.Keys) { $script:NowH.aliases[$a] | Should -BeExactly $script:Old.aliases[$a] -Because "alias $a" }
     }
-    It 'every command keeps its syntax, parameters, output types, ShouldProcess and help' {
+    It 'the classes AITriad defines keep their identity (name, bases, members)' {
+        ($script:NowH.classes | ConvertTo-Json -Depth 6 -Compress) | Should -BeExactly ($script:Old.classes | ConvertTo-Json -Depth 6 -Compress)
+    }
+    It 'every command keeps its syntax, parameters, output types, ShouldProcess, pipeline blocks, error types and help' {
         $diff = foreach ($n in @($script:Old.commands.Keys | Sort-Object)) {
             $o = ($script:Old.commands[$n] | ConvertTo-Json -Depth 6 -Compress)
             $c = ($script:NowH.commands[$n] | ConvertTo-Json -Depth 6 -Compress)
