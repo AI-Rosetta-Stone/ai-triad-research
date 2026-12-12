@@ -230,7 +230,7 @@ and category and sort them by how many documents back them.
 | **The tool** | Shows what stage 6 already measures: documents and nodes per camp and sub-topic, the coverage grid, and the concepts that fit no existing node. It makes no suggestion to split, merge or add a camp. |
 | **Written** | A change to the camps, made by the person on the camp screen of stage 3, raises `campsVersion`. |
 | **Approved** | Each change |
-| **Reuses** | The stage 6 grid and the unmapped-concept records. It costs no model call. |
+| **Reuses** | The stage 6 grid, and the unmapped-concept records. The summary viewer lists those per document today and `Get-TaxonomyHealth` counts them across the pack; the pack-wide list (concept, suggested label, document, open or resolved) is a new view over the same records. It costs no model call. |
 
 **Decided (D-156, 2026-12-11).** The flow does not discover camps automatically. The person names
 the camps at stage 3, where the tool drafts candidates for them to edit, and this stage is a
