@@ -4,7 +4,7 @@
 import { useState, useMemo, useCallback, useRef } from 'react';
 import { useStore } from '../store/useStore';
 import { useTopic } from '../topic/TopicProvider';
-import type { TopicContext } from '@lib/topic/browser';
+import { povLabel } from '../topic/campViews';
 import SettingsDialog from './SettingsDialog';
 import type { PotentialEdge, TaxonomyNode } from '../types/types';
 import { nodePovFromId } from '@lib/debate';
@@ -17,13 +17,6 @@ interface ResolvedEdge extends PotentialEdge {
   targetDescription: string;
   targetCategory: string;
   targetPov: string;
-}
-
-function povLabel(topic: TopicContext, pov: string): string {
-  const camp = topic.campByKey(pov);
-  if (camp) return camp.shortLabel;
-  if (pov === 'situations') return 'CC';
-  return pov.slice(0, 3);
 }
 
 export default function PotentialEdgesPane() {

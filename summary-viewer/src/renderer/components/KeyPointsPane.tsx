@@ -5,6 +5,7 @@ import { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useStore } from '../store/useStore';
 import { useTopic } from '../topic/TopicProvider';
+import { initialExpandedPovs, emptyPovGroups, unmappedPovOrder } from '../topic/campViews';
 import type { KeyPoint, PipelineSummary, GraphAttributes, TaxonomyNode } from '../types/types';
 import { rankBySimilarity } from '../utils/similarity';
 import type { SemanticResult } from '../utils/similarity';
@@ -666,7 +667,7 @@ export default function KeyPointsPane() {
     return saved === 'document' ? 'document' : 'pov';
   });
   const [expandedPovs, setExpandedPovs] = useState<Set<string>>(
-    new Set(topic.campKeys)
+    initialExpandedPovs(topic)
   );
   const [expandedDocs, setExpandedDocs] = useState<Set<string>>(new Set());
   const [expandedFragments, setExpandedFragments] = useState<Set<string>>(new Set());
@@ -744,7 +745,7 @@ export default function KeyPointsPane() {
   }, []);
 
   const { groupedByPov, factualClaims, unmappedConcepts } = useMemo(() => {
-    const groups: Record<string, GroupedPoint[]> = Object.fromEntries(topic.campKeys.map(k => [k, [] as GroupedPoint[]]));
+    const groups: Record<string, GroupedPoint[]> = emptyPovGroups<GroupedPoint>(topic);
     const claims: AggregatedClaim[] = [];
     const unmapped: AggregatedUnmapped[] = [];
 
@@ -1241,7 +1242,7 @@ export default function KeyPointsPane() {
         {/* === Unmapped Concepts === */}
         {hasSelection && unmappedConcepts.length > 0 && (() => {
           // Group by POV, sort each group by label
-          const POV_ORDER = [...topic.campKeys, 'situations'];
+          const POV_ORDER = unmappedPovOrder(topic);
           const byPov = new Map<string, AggregatedUnmapped[]>();
           for (const pov of POV_ORDER) byPov.set(pov, []);
           for (const uc of unmappedConcepts) {
