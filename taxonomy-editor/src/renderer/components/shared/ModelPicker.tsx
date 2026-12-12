@@ -5,6 +5,8 @@
 // NewOpEdDialog.tsx (~:382-424) and NewDebateDialog.tsx (~:601), which each had their own copy
 // of this block. Don't add a third copy — use this component. Moving those two dialogs onto it
 // is a follow-up (not required for t/4770), so their markup/classes are untouched here.
+// t/1515: the FLAT mode (one select over every backend's models, labelled "<label> (<backend>)") lives in ModelPickerFlat.tsx, a leaf with no
+// imports, so panels that only need one select do not pull this component's bridge and settings imports into their tests.
 
 import { useState } from 'react';
 import { api } from '@bridge';
