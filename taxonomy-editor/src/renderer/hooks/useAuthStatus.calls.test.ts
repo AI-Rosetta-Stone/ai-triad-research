@@ -9,8 +9,9 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { useAuthStatus } from './useAuthStatus';
 
+const recorded = vi.hoisted(() => ({ record: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({
-  getGlobalRecorder: () => ({ record: vi.fn() }),
+  getGlobalRecorder: () => ({ record: recorded.record }),
 }));
 vi.mock('../bridge/web-bridge', () => ({ bridgeGet: vi.fn() }));
 vi.mock('../lib/pollGate', () => ({ noteAuthMeAnswer: vi.fn() }));
@@ -27,6 +28,7 @@ describe('useAuthStatus: the /api/auth/me answer reaches the poll gate and the t
     import.meta.env.VITE_TARGET = 'web';
     vi.mocked(noteAuthMeAnswer).mockClear();
     vi.mocked(bindToolMemoryOwner).mockClear();
+    recorded.record.mockClear();
   });
   afterEach(() => {
     import.meta.env.VITE_TARGET = originalTarget;
@@ -43,6 +45,8 @@ describe('useAuthStatus: the /api/auth/me answer reaches the poll gate and the t
     expect(noteAuthMeAnswer).toHaveBeenCalledWith(answer);
     expect(bindToolMemoryOwner).toHaveBeenCalledTimes(1);
     expect(bindToolMemoryOwner).toHaveBeenCalledWith('user', 'anonymous');
+    // The gate hears the answer before the tool memory is bound (Quality p/418#35).
+    expect(vi.mocked(noteAuthMeAnswer).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(bindToolMemoryOwner).mock.invocationCallOrder[0]);
     expect(result.current).toEqual(answer);
   });
 
@@ -63,6 +67,8 @@ describe('useAuthStatus: the /api/auth/me answer reaches the poll gate and the t
     const { result } = renderHook(() => useAuthStatus());
     await waitFor(() => expect(noteAuthMeAnswer).toHaveBeenCalledWith(null));
     expect(bindToolMemoryOwner).not.toHaveBeenCalled();
+    // The `if (info)` guard (Quality p/418#35): without it the null throws inside the .then and the .catch swallows it, so the recorder would log a warning.
+    expect(recorded.record).not.toHaveBeenCalled();
     expect(result.current).toBeNull();
   });
 

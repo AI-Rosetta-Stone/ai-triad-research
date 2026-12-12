@@ -5,7 +5,7 @@
 // files shaped like GET /api/taxonomy/:pov returns them. Pins that labels resolve end to end for published-format ids,
 // including ids from three different files, and that a load that never answers leaves raw ids (no throw).
 
-import { describe, it, expect, vi, afterEach } from 'vitest';
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import type { DebateSession } from '../../types/debate';
 
@@ -20,6 +20,7 @@ const FILES: Record<string, unknown> = {
 };
 
 const { GroundingPanel } = await import('./GroundingPanel');
+const { __resetTaxonomyReadCacheForTests } = await import('../../bridge/web-bridge');
 
 const debate = (...ids: string[]) => ({
   id: 'd1',
@@ -27,11 +28,10 @@ const debate = (...ids: string[]) => ({
 }) as unknown as DebateSession;
 
 describe('GroundingPanel through the web bridge (t/1999)', () => {
+  // t/2097: the web bridge keeps a shared read cache for the life of the module; start each test as a fresh page load, whatever the order.
+  beforeEach(() => { __resetTaxonomyReadCacheForTests(); });
   afterEach(() => { vi.unstubAllGlobals(); });
 
-  // Order matters (t/2020): the web bridge now keeps a shared read cache for the life of the module, so a test that
-  // loads labels successfully would leave them cached for the failing-load test. The failing load runs first; a failed
-  // load is never cached, so the success test below still starts empty.
   it('shows raw ids, without throwing, when every taxonomy request fails', async () => {
     vi.stubGlobal('fetch', async () => new Response('no', { status: 403 }));
     render(<GroundingPanel debate={debate('saf-desires-001')} />);
