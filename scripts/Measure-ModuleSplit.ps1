@@ -105,5 +105,5 @@ $md.Add('|---|---|---|---|---|---|---|')
 foreach ($r in $rows) { $md.Add("| $($r.Name) | $($r.Class) | $($r.Kind) | $(if ($r.ReachesBackend) { 'yes' } else { '' }) | $($r.PlatformName) | $($r.OwnCampSites) | $($r.CampFilesInClosure) |") }
 $dir = Split-Path -Parent $OutputPath
 if ($dir -and -not (Test-Path -LiteralPath $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
-[System.IO.File]::WriteAllText($OutputPath, (($md -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))
+[System.IO.File]::WriteAllText($OutputPath, (($md -join "`n") + "`n"), [System.Text.UTF8Encoding]::new($false))   # sink-guard-allow: writes the name table (Markdown) under tests/baselines in this repo; it only NAMES the data helpers, it writes no data file
 Write-Host "Wrote $OutputPath ($($counts -join ', '))"
