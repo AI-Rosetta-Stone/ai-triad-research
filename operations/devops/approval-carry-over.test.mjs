@@ -315,3 +315,57 @@ test('t/2058 (Security p/275#164): an unparsable CHANGES_REQUESTED from the revi
 test('isTestPath: only the three named directories make a path a test; src/, lib/, spec/, test/ (singular), e2e/ and mocks/ do not', () => {
   for (const p of ['lib/src/a.ts', 'src/x.json', 'spec/a.ts', 'test/a.ts', 'e2e/a.ts', 'mocks/a.ts', 'lib/mocks/a.ts', 'fixtures/a.json', 'lib/fixtures/a.json']) assert.equal(isTestPath(p), false, p);
 });
+
+// ---- Quality p/262#199: three must-pins and two should-pins ----
+test('Quality #199 (1): only *.Tests.ps1 is a PowerShell test: production .ps1 and *.Test.ps1 are not; tests/helper.ps1 is accepted only because of the tests/ directory', () => {
+  for (const p of ['scripts/AITriad/Public/Invoke-Foo.ps1', 'scripts/AITriad/Private/Foo.ps1', 'operations/devops/scheduled/pr-doctor.ps1', 'scripts/Foo.Test.ps1', 'scripts/Foo.tests.ps1', 'scripts/FooTests.ps1', 'scripts/Foo.Tests.ps1.bak', 'scripts/Foo.Tests.psm1']) assert.equal(isTestPath(p), false, p);
+  assert.equal(isTestPath('scripts/AITriad/Foo.Tests.ps1'), true);
+  assert.equal(isTestPath('tests/helper.ps1'), true, 'a script under tests/ is accepted because of the directory only');
+  assert.equal(isTestPath('lib/tests.ps1'), false, 'a file merely called tests.ps1 outside a tests/ directory is not a test');
+});
+
+test('Quality #199 (2): a Python test is test_*.py as a whole file name (or *.test.py): a name that merely CONTAINS test_ is not a test', () => {
+  for (const p of ['research/comp-linguist/scripts/latest_report.py', 'lib/contest_x.py', 'x/attest_foo.py', 'x/protest_a.py', 'x/test.py', 'x/xtest_a.py', 'x/a_test_b.py', 'lib/test_a.pyc', 'lib/test_a.py.orig']) assert.equal(isTestPath(p), false, p);
+  for (const p of ['x/test_a.py', 'test_a.py', 'research/x/scripts/test_reconcile.py', 'x/a.test.py']) assert.equal(isTestPath(p), true, p);
+});
+
+test('Quality #199 (3): commit ids are matched WHOLE: 41 hex, a suffix, a prefix, upper case, a ref name and a ;-suffixed id are refused in classifyDelta and carryApprovals', () => {
+  const bad = [C1 + 'a', C1 + ';', C1 + ' x', 'x' + C1, 'A'.repeat(40), 'refs/heads/main', C1.slice(0, 39), C1 + '\n' + C1];
+  for (const b of bad) {
+    assert.equal(classifyDelta({ compare: cmp(), base: b, head: C2, prCommits: PR, mergeShas: [] }).ok, false, 'base ' + JSON.stringify(b));
+    assert.equal(classifyDelta({ compare: cmp(), base: C1, head: b, prCommits: PR, mergeShas: [] }).ok, false, 'head ' + JSON.stringify(b));
+    assert.equal(classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: [C0, C1, b], mergeShas: [] }).ok, false, 'list entry ' + JSON.stringify(b));
+    const r = carry({ reviews: [review({ commit_id: b })] }); assert.deepEqual(r.carried, [], 'review commit ' + JSON.stringify(b)); assert.equal(r.reviews[0].commit_id, b, 'the review is returned unchanged');
+  }
+  assert.deepEqual(carry({ headSha: C2 + 'a' }).carried, [], 'a malformed head carries nothing');
+  assert.deepEqual(carry({ headSha: C2 + ';' }).carried, []);
+});
+
+test('Quality #199 should-pin: a CHANGES_REQUESTED at the SAME instant as the approval blocks it (>=, not >); one a second earlier does not', () => {
+  const cr = (at) => review({ id: 20, state: 'CHANGES_REQUESTED', submitted_at: at, body: 'Changes requested (Tech Lead): x' });
+  assert.deepEqual(carry({ reviews: [review(), cr('2026-12-11T10:00:00Z')] }).carried, []);
+  assert.equal(carry({ reviews: [review(), cr('2026-12-11T09:59:59Z')] }).carried.length, 1);
+  assert.deepEqual(carry({ reviews: [review(), cr('2026-12-11T10:00:01Z')] }).carried, []);
+});
+
+test('Quality #199 should-pin: an unreadable mergeShas refuses (it never defaults to "no merges"): a commit-list answer without merge info carries nothing at every entry point', async () => {
+  for (const mergeShas of [undefined, null, 'x', {}]) assert.match(classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: PR, mergeShas }).reason, /unreadable/);
+  assert.deepEqual(carryApprovals({ reviews: [review()], headSha: C2, prCommits: PR, compareFn: () => cmp(), reviewerLogin: APP }).carried, []);
+  const noMerge = await carryApprovalsAsync({ reviews: [review()], headSha: C2, reviewerLogin: APP, readCommits: async () => ({ shas: PR }), readCompare: async () => cmp() });
+  assert.deepEqual(noMerge.carried, []);
+  const asList = await carryApprovalsAsync({ reviews: [review()], headSha: C2, reviewerLogin: APP, readCommits: async () => PR, readCompare: async () => cmp() });
+  assert.deepEqual(asList.carried, [], 'a bare list of shas (the old shape) has no merge info');
+});
+
+test('Quality #199 (3, consistent world): even when the list, the compare and the review ALL agree on a malformed id (41 hex, a suffix, a prefix), only the id check refuses it', () => {
+  for (const bad of [C1 + 'a', C1 + ';', 'x' + C1, C1 + C1]) {
+    const asBase = classifyDelta({ compare: cmp({ merge_base_commit: { sha: bad } }), base: bad, head: C2, prCommits: [C0, bad, C2], mergeShas: [] });
+    assert.equal(asBase.ok, false, 'base ' + bad); assert.match(asBase.reason, /missing or malformed/);
+    const asHead = classifyDelta({ compare: cmp(), base: C1, head: bad, prCommits: [C0, C1, bad], mergeShas: [] });
+    assert.equal(asHead.ok, false, 'head ' + bad); assert.match(asHead.reason, /missing or malformed/);
+    const viaCarry = carryApprovals({ reviews: [review({ commit_id: bad })], headSha: C2, prCommits: [C0, bad, C2], mergeShas: [], compareFn: () => cmp({ merge_base_commit: { sha: bad } }), reviewerLogin: APP });
+    assert.deepEqual(viaCarry.carried, [], 'review ' + bad);
+    const listBad = classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: [C0, C1, bad, C2], mergeShas: [], });
+    assert.equal(listBad.ok, false);
+  }
+});
