@@ -231,7 +231,7 @@ writes its result into the pack, so the work can stop and resume.
 | 4. Seed the BDI | Reviews a first set of beliefs, desires and intentions per camp, and a first set of situations | Drafts them. Every seed node is marked as unsourced until a document supports it. | Partly: `Invoke-TaxonomyProposal`, `Find-SituationCandidates` |
 | 5. Draft the personas | Reads each camp's persona and adjusts it | Drafts a soul document per camp, then runs one short debate so the person can hear the voices | New drafting; the debate exists |
 | 6. Find and pick documents | Chooses documents to ingest, guided by a coverage grid of camps against sub-topics | Suggests search queries and sources for the thin cells, ingests, summarises, and proposes taxonomy changes to accept or reject | Mostly: `Get-IngestionPriority`, `Find-AITSource`, `Import-AITriadDocument`, `Invoke-POVSummary`, `Approve-TaxonomyProposal` |
-| 7. Check the camps | Decides on any suggested change to the camps | After enough documents, analyses agreement and disagreement and reports whether the camps fit | New (camp ADR, section 5) |
+| 7. Review the camps | Looks at how documents and nodes spread over the camps and decides whether the camps still fit | Shows the stage 6 measures per camp and sub-topic and the concepts that fit no node. It suggests no change to the camps (D-156). | Mostly: the stage 6 coverage grid |
 | 8. Debate to improve the BDI | Picks debate topics from a ranked list and reviews what each debate adds | Proposes topics where a debate will teach the most, runs the debate, and harvests new and refined nodes | Mostly: `Find-Conflict`, `Export-AggregatedCruxes`, `Invoke-AITDebate`, `Show-DebateHarvest` |
 | 9. Share or host | Pushes the pack to GitHub; asks for hosting | Checks the pack; hosting needs the PI's approval | Partly |
 
@@ -257,8 +257,8 @@ writes its result into the pack, so the work can stop and resume.
 A "Topic Home" page shows where the topic stands on these measures and names the next best
 action. The same page works for the AI topic, which gives the existing users something new.
 
-The thresholds above (ten to fifteen documents, the health check's values, the document count
-for stage 7) are starting values. The pilot measures them.
+The thresholds above (ten to fifteen documents, the health check's values) are starting values.
+The pilot measures them.
 
 The flow is user-facing, so its screens need Design's approval, and its direction is the PI's.
 The first deliverable of this workstream is a UX spec for Design and the PI, before any build.
@@ -293,11 +293,11 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 | **6. Stamps in Azure** | Split the template into platform layer and stamp. Adopt AI production as the first stamp. Add per-topic roles and the anonymous-reading setting. Then create the energy policy stamp. | What-if shows no change to AI resources; staging first; existing smoke and persona tests | Redeploy the previous template; a new stamp can be deleted without touching AI |
 | **7. Module split** | Add the platform module. `AITriad` becomes the wrapper. | Command output snapshots unchanged | Revert; the wrapper is the same module as before |
 | **8. Variable camp count** | Schemas, debate seating and screens accept two to five camps. | Fixture packs with two and five camps; AI parity still holds; a debate-quality check on the AI topic | Revert; no pack depends on it until one declares a count other than three |
-| **9. Camp identification** | A research track with Comp Linguist: test the method blind on the AI corpus, then build stage 7 of the flow. | The method recovers the AI camps before it is offered to users | Additive |
+| **9. Camp identification (parked)** | Parked by the PI's decision D-156 (2026-12-11): the flow does not discover camps automatically, and stage 7 is a review the person does. The study that was run is recorded on t/1980. | None; nothing is built | Reopened only by a new decision of the PI |
 
 Phases 0 to 4 are the separation. They change no behaviour for anyone. Phases 5 to 7 deliver the
-second topic. Phases 8 and 9 widen what a topic can be. Phase 7 can run beside phases 2 and 3,
-and phase 9 can start once phase 1 is done.
+second topic. Phase 8 widens what a topic can be. Phase 9 is parked (D-156). Phase 7 can run beside phases 2
+and 3.
 
 Phase 0 and the manifest interface of phase 1 start now, at normal priority behind current PI
 requests. No work on Azure starts before phase 5 has the pilot pack working on the desktop
@@ -339,7 +339,7 @@ Owners are from `resolve-owner` and `docs/ownership-exceptions.md`.
 | `.github/workflows/` | DevOps & Release (Docker and Azure for their rows) | Fixture-pack CI, compatibility job, reusable pack workflows, pack as an input |
 | Data repository CI | DevOps Lead | Manifest check; move to reusable workflows |
 | Gate on behaviour-preserving slices in any folder | RefactorerComplex gates; the owner implements | Phase 2 in the main: characterisation tests first, mutation gate in CI (t/1928) |
-| Camp-identification method | Comp Linguist | Phase 9 |
+| Camp-identification method | Comp Linguist | Phase 9, parked (D-156) |
 | Screens and flow | Design | UX spec review and approval |
 
 ## Ticket DAG
@@ -379,14 +379,15 @@ spent to produce it.
 | Debates | $0.093 per short debate of about 46 calls (t/1050#87). Full scripted debates make 142 to 190 calls, and their captured prompts suggest $0.30 to $0.90 each. That upper figure is inferred, not measured. | 30 debates | $3 to $27 |
 | Setting up the topic (stages 1 to 5 of the flow) | Not measured; the prompts do not exist yet. A few dozen calls. | once | under $2, assumed |
 | Entities, glossary, edges | $0.008 per node and $0.017 per debate where measured (t/1050#196, #162); edge discovery not measured | | under $3, assumed |
-| **Subtotal without claim extraction** | | | **about $11 to $38** |
-| Claim extraction with its judge | $0.31 per document (t/1050#153; $0.18 for extraction alone) | 100 documents | about $31 |
+| **Pilot estimate** (no stage needs extracted claims since D-156) | | | **about $11 to $38** |
+| Claim extraction with its judge, if a topic's owner asks for it | $0.31 per document (t/1050#153; $0.18 for extraction alone) | 100 documents | about $31 |
 | **Total with claim extraction** | | | **about $42 to $69** |
 
 What the table does not cover:
 
-- **Claim extraction dominates.** The camp check (stage 7) needs extracted claims, so a pilot that
-  tests camp identification pays for it. A pilot that stops at stage 6 does not.
+- **Claim extraction dominates where it is used.** No stage of the flow needs extracted claims since
+  D-156 (stage 7 is a review the person does), so the pilot does not pay for it. A topic whose owner
+  wants claim-level analysis does.
 - **Estimates have run over before.** The same ledger records one extraction wave about 38% over
   its estimate (t/1050#153). The background research also reported a job at 3.5 times its
   estimate because a model billed its thinking as output (t/1050#212); I did not re-read that
@@ -435,7 +436,7 @@ the list as orientation.
 | The manifest format is wrong and packs outside our organisation depend on it | `packFormat` versioning and one shared parser; no partner pack before the pilot has exercised the format |
 | Camp names creep back into platform code | The boundary guard, blocking once the count is zero |
 | Generated seed taxonomies are mistaken for research | Seed nodes are marked and counted apart; the sourced share is always shown |
-| Embedding clustering finds sub-topics and is taken for camps | The camp check uses agreement signals. The study (t/1976) scores methods within one sub-topic and on a held-out sub-topic, because the AI camps differ partly by subject and a good score across sub-topics would mislead |
+| Embedding clustering finds sub-topics and is taken for camps | The flow derives camps from no analysis of the documents (D-156): the tool drafts candidates from the issue and the sub-topics, and the person names and reviews them. The clustering helper keeps its present use, thematic grouping and coverage gaps |
 | The work competes with current work for the same owners | Phases 0 to 4 are small slices that fit the trains; the TL sequences them against the roadmap |
 
 ## Tech Lead rulings on the review (t/1940#3)
