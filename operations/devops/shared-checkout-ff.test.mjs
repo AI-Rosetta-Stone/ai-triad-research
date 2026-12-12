@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit } from './shared-checkout-ff.mjs';
+import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -32,6 +32,7 @@ function world(o = {}) {
     others: [], // ls-files --others --modified
     blobs: {}, disk: {}, moves: [], restores: [], blobRevs: [], restoreFails: false, moveFails: false, // t/1640: origin/main blob shas, on-disk hash-object shas, moves made
     fetchFails: false, mergeFails: false, head: HEAD, target: TARGET,
+    wtEqIndex: false, indexEqTarget: false, wtDiff: [], idxDiff: [],   // t/2047
     calls: [],
     ...o,
   };
@@ -52,6 +53,12 @@ function world(o = {}) {
     if (args[0] === 'rev-list') return `${w.ahead}\t${w.behind}\n`;
     if (args[0] === 'status') return w.status;
     if (args[0] === 'merge-base') { if (w.ancestor === 'error') throw Object.assign(new Error('fatal: bad object'), { status: 128 }); if (!w.ancestor) throw Object.assign(new Error(''), { status: 1 }); return ''; }
+    if (args[0] === 'diff' && args.includes('--quiet')) {   // t/2047: worktree == index, index == the target's tree (default: they DIFFER, so a tracked modification refuses as before)
+      const eq = args.includes('--cached') ? w.indexEqTarget : w.wtEqIndex;
+      if (!eq) throw Object.assign(new Error('diff differs'), { status: 1 });
+      return '';
+    }
+    if (args[0] === 'diff' && args.includes('--name-only') && !args.includes('--diff-filter=A')) return (args.includes('--cached') ? w.idxDiff : w.wtDiff).map((p) => `${p}\0`).join('');
     if (args[0] === 'diff') return w.added.map((p) => `${p}\0`).join('');
     if (args[0] === 'ls-files') { const i = args.indexOf('--'); const only = i >= 0 ? args[i + 1] : null; return w.others.filter((p) => !only || p === only).map((p) => `${p}\0`).join(''); }
     if (args[0] === 'rev-parse' && /^[^:-][^:]*:./.test(args[1])) { w.blobRevs.push(args[1].split(':')[0]); const p = args[1].slice(args[1].indexOf(':') + 1); if (!(p in w.blobs)) throw new Error('fatal: path does not exist'); return `${w.blobs[p]}\n`; }
@@ -114,7 +121,7 @@ async function go(w, app, extra = {}) {
       make() { if (extra.hooksFail) throw new Error('EACCES'); const d = path.join(path.resolve('/tmp'), `nohooks-${this.made.length}`); this.made.push(d); return d; },
       remove(d) { this.removed.push(d); },
     };
-    const out = await run({ root: ROOT, sender: SENDER, lead: LEAD, deps: { git: w.git, fsx: w.fsx, app, hooks, quarantineDir: path.resolve('/q'), stamp: () => 'STAMP', sleep: async (ms) => { sleeps.push(ms); if (extra.duringWait) extra.duringWait(w); }, now: () => NOW }, ...extra });
+    const out = await run({ root: ROOT, sender: SENDER, lead: LEAD, deps: { git: w.git, fsx: w.fsx, app, hooks, quarantineDir: path.resolve('/q'), stamp: () => 'STAMP', sleep: async (ms) => { sleeps.push(ms); if (extra.duringWait) extra.duringWait(w); }, now: () => NOW, ...(extra.depsExtra ?? {}) }, ...extra });
     return { out, sleeps, logs, hooks };
   } finally { mocks.forEach((m) => m.mock.restore()); }
 }
@@ -124,7 +131,7 @@ const merged = (w) => w.calls.some((c) => /(^| )merge --ff-only/.test(c));
 // ---- the five conditions (pure verdict over collected facts) ----
 test('safe: on main, behind, clean, nothing in the way, no locks, fast-forwardable', () => {
   const w = world();
-  assert.deepEqual(safeCaseVerdict(collectFacts(ROOT, w)), { safe: true, reasons: [], quarantine: [] });
+  assert.deepEqual(safeCaseVerdict(collectFacts(ROOT, w)), { safe: true, reasons: [], quarantine: [], heal: false });
 });
 
 for (const [name, o, reason] of [
@@ -708,4 +715,324 @@ test('t/1903 makeGit (the real shim): with env the child gets process.env plus t
   assert.equal(seen[1].opts.encoding, 'utf8');
   git(['fetch', 'origin']);
   assert.ok(seen.slice(1).every((c) => !('env' in c.opts)), 'only the call given the env carries it');
+});
+
+// ---- t/2047 (TL ruling p/9#1676, incident t/557#73): heal the "bare pull refused at the ref update" state: worktree == index == the target's tree ----
+const healWorld = (o = {}) => world({ status: 'M  lib/a.ts\nA  lib/new.ts\n', wtEqIndex: true, indexEqTarget: true, files: { 'lib/new.ts': { mtimeMs: 1 } }, ...o });
+const GUARD_LINE = '2026-11-25T08:40:00Z\tcollaborator=unknown\tpid=845440\tclass=ref-update\tref=refs/heads/main';
+
+test('t/2047: worktree == index == the target tree heals: the verdict is safe with heal=true even though files are staged and the incoming path is already on disk (it is tracked, not a collision)', () => {
+  const f = collectFacts(ROOT, healWorld());
+  assert.equal(f.healable, true); assert.deepEqual(f.differing, []);
+  const v = safeCaseVerdict(f);
+  assert.deepEqual(v, { safe: true, reasons: [], quarantine: [], heal: true });
+});
+
+test('t/2047: the heal runs the SAME notice, 5-minute wait, hold read and re-check, then a ref-only ff-only merge with the allowed variable only on the merge, and says WARN with the guard log\'s last refusal', async () => {
+  const w = healWorld(); const app = fakeApp();
+  const { out, sleeps, hooks, logs } = await go(w, app, { depsExtra: { lastRefusal: async () => GUARD_LINE } });
+  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(out.action, 'fast-forwarded');
+  assert.deepEqual(sleeps, [5 * 60 * 1000], 'the notice wait still applies');
+  assert.ok(sends(app).length >= 1 && sends(app).every((c) => c.input.body.startsWith(NOTICE_TEXT) && /already equal the target/.test(c.input.body)));
+  assert.ok(w.calls.includes(`-c core.hooksPath=${hooks.made[0]} merge --ff-only -q ${TARGET}`), w.calls.join('\n'));
+  assert.deepEqual(w.mergeEnvs, [FF_ENV], 'the variable goes on the merge call only');
+  assert.equal(w.calls.filter((c) => /^(checkout|reset|stash|clean|restore)\b/.test(c)).length, 0, 'no tree-touching command is ever run');
+  const ticket = app.calls.find((c) => c.appName === 'tickets').input.body;
+  assert.match(ticket, /WARN: the shared checkout's index and tree already equalled bbbbbbbbb \(an earlier pull was refused at the ref update; HEAD lagged\): healed by a ref-only fast-forward; the guard log's last ref-update refusal: 2026-11-25T08:40:00Z\t.*class=ref-update/);
+  assert.ok(logs.some((l) => /^WARN: the shared checkout's index and tree already equalled/.test(l)), 'a WARN on the console too');
+});
+
+test('t/2047: with no refusal line in the guard log the WARN says so; an unreadable log is the same, never a failure', async () => {
+  for (const lastRefusal of [async () => null, async () => { throw new Error('EBUSY'); }, undefined]) {
+    const w = healWorld(); const app = fakeApp();
+    const { out } = await go(w, app, lastRefusal ? { depsExtra: { lastRefusal } } : {});
+    assert.equal(out.exit, 0);
+    assert.match(app.calls.find((c) => c.appName === 'tickets').input.body, /no ref-update refusal line in the guard log in the last hour/);
+  }
+});
+
+test('t/2047: ONE differing file REFUSES (exit 2): the index differs from the target, the path is named, nothing is sent and nothing changes', async () => {
+  const w = healWorld({ indexEqTarget: false, idxDiff: ['docs/other.md'] }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 2); assert.equal(out.action, 'not-safe');
+  assert.ok(out.reasons.includes('tracked-modifications')); assert.ok(out.reasons.includes('differs-from-target: docs/other.md'), out.reasons.join(' | '));
+  assert.deepEqual(app.calls, []); assert.equal(merged(w), false);
+  assert.equal(w.calls.filter((c) => /^(checkout|reset|stash|clean|restore|update-ref)\b/.test(c)).length, 0);
+});
+
+test('t/2047: an UNSTAGED difference (worktree != index) refuses, with its path named, even when the index equals the target', async () => {
+  const w = healWorld({ wtEqIndex: false, wtDiff: ['lib/a.ts'] }); const app = fakeApp();
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 2); assert.ok(out.reasons.includes('differs-from-target: lib/a.ts'), out.reasons.join(' | '));
+  assert.equal(merged(w), false); assert.deepEqual(app.calls, []);
+});
+
+test('t/2047: the differing paths are listed up to 20 and then "..." (the first 20, sorted)', () => {
+  const idxDiff = Array.from({ length: 30 }, (_, i) => `d/f${String(i).padStart(2, '0')}.md`);
+  const v = safeCaseVerdict(collectFacts(ROOT, healWorld({ indexEqTarget: false, idxDiff })));
+  const line = v.reasons.find((r) => r.startsWith('differs-from-target:'));
+  assert.equal(line.match(/d\/f\d\d\.md/g).length, 20, line);
+  assert.ok(line.includes('d/f00.md') && line.includes('d/f19.md') && !line.includes('d/f20.md'), 'the first 20, sorted');
+  assert.ok(line.endsWith(', ...'));
+});
+
+test('t/2047: a git LOCK refuses even in the otherwise healable state', async () => {
+  for (const entry of ['index.lock', 'HEAD.lock']) {
+    const w = healWorld({ gitDirEntries: ['HEAD', 'config', 'index', entry] }); const app = fakeApp();
+    const { out } = await go(w, app);
+    assert.equal(out.exit, 2, entry); assert.ok(out.reasons.some((r) => r.startsWith('git-lock:')), out.reasons.join(' | '));
+    assert.equal(merged(w), false);
+  }
+});
+
+test('t/2047: HEAD not an ancestor of the target (diverged or ahead) refuses in the otherwise healable state; so does not being on main', async () => {
+  for (const o of [{ ancestor: false, ahead: 2 }, { ancestor: false }, { branch: 'feature/x' }]) {
+    const w = healWorld(o); const app = fakeApp();
+    const { out } = await go(w, app);
+    assert.equal(out.exit, 2, JSON.stringify(o)); assert.equal(merged(w), false); assert.deepEqual(app.calls, []);
+  }
+});
+
+test('t/2047: a hold during the wait stops the heal like any other fast-forward (nothing moves)', async () => {
+  const w = healWorld(); const app = fakeApp({ replies: { [LEAD]: [{ ref: 'p/x#1', sender: { id: LEAD }, body: 'hold' }] } });
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 3); assert.equal(out.action, 'held'); assert.equal(merged(w), false);
+});
+
+test('t/2047: the state changing during the wait (a file now differs from the target) STOPS at the re-check and merges nothing', async () => {
+  const w = healWorld(); const app = fakeApp();
+  const { out } = await go(w, app, { duringWait: (x) => { x.indexEqTarget = false; x.idxDiff = ['lib/a.ts']; } });
+  assert.equal(out.exit, 3); assert.equal(merged(w), false);
+  assert.ok(sends(app).some((c) => /STOPPED at the re-check/.test(c.input.body)), 'the Lead is told');
+});
+
+test('t/2047: a read that fails (git diff exits with an error, not 1) is unreadable: cannot-verify, never a heal', () => {
+  const w = healWorld(); const orig = w.git;
+  w.git = (argv, env) => { if (argv[0] === 'diff' && argv.includes('--quiet')) throw Object.assign(new Error('fatal: bad revision'), { status: 128 }); return orig(argv, env); };
+  const v = safeCaseVerdict(collectFacts(ROOT, w));
+  assert.equal(v.safe, false); assert.match(v.reasons[0], /^cannot-verify: /); assert.equal(v.heal, false);
+});
+
+test('t/2047: nothing modified means the plain path as before (no diff --quiet is even asked, and heal is false)', () => {
+  const w = world(); const f = collectFacts(ROOT, w);
+  assert.equal(f.healable, false); assert.equal(w.calls.filter((c) => c.includes('--quiet')).length, 0);
+  assert.equal(safeCaseVerdict(f).heal, false);
+});
+
+// ---- t/2022: no message grows with the number of moved files ----
+test('t/2022 capList: at most N items then the count of the rest; short lists untouched', () => {
+  assert.equal(capList(['a', 'b']), 'a, b');
+  assert.equal(capList(Array.from({ length: 10 }, (_, i) => `p${i}`)), Array.from({ length: 10 }, (_, i) => `p${i}`).join(', '));
+  assert.equal(capList(Array.from({ length: 11 }, (_, i) => `p${i}`)), 'p0, p1, p2, p3, p4, p5, p6, p7, p8, p9 and 1 more (11 in all)');
+  assert.equal(capList([]), '');
+});
+
+test('t/2022: 200 moved paths of 250 characters: every chat body and the ticket stay small, the count is stated, and the FULL list goes to a file whose path is quoted', async () => {
+  const names = Array.from({ length: 200 }, (_, i) => `${'d'.repeat(120)}/${String(i).padStart(3, '0')}${'x'.repeat(124)}.md`);
+  assert.ok(names.every((n) => n.length >= 250));
+  const w = world({ added: names, files: Object.fromEntries(names.map((n) => [n, { mtimeMs: 1 }])), others: names, blobs: Object.fromEntries(names.map((n) => [n, 'a'.repeat(40)])), disk: Object.fromEntries(names.map((n) => [n, 'a'.repeat(40)])) });
+  const app = fakeApp(); const saved = [];
+  const { out } = await go(w, app, { depsExtra: { saveList: (lines) => { saved.push(...lines); return 'C:/q/moved-STAMP.txt'; } } });
+  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(out.moved.length, 200);
+  for (const c of app.calls.filter((x) => x.command === 'send' || x.command === 'comment')) assert.ok(c.input.body.length < 8000, `${c.command} body is ${c.input.body.length} chars`);   // 10 listed paths of ~500 characters (path + quarantine path), however many moved
+  const ticket = app.calls.find((c) => c.appName === 'tickets').input.body;
+  assert.match(ticket, /and 190 more \(200 in all\)/); assert.match(ticket, /full list: C:\/q\/moved-STAMP\.txt/);
+  assert.equal(saved.length, 200); assert.ok(saved[0].startsWith(names[0] + '\t'));
+});
+
+test('t/2022: a quarantine failure after many moves says so in a short body (first 10 + count + the list file); a list that cannot be saved is said, not thrown', async () => {
+  const names = Array.from({ length: 40 }, (_, i) => `docs/${'q'.repeat(200)}${i}.md`);
+  const w = world({ added: names, files: Object.fromEntries(names.map((n) => [n, { mtimeMs: 1 }])), others: names, blobs: Object.fromEntries(names.map((n) => [n, 'a'.repeat(40)])), disk: Object.fromEntries(names.map((n) => [n, 'a'.repeat(40)])) });
+  const orig = w.fsx.moveAside; let n = 0;
+  w.fsx.moveAside = (a, b) => { n++; if (n === 31) throw new Error('EPERM'); return orig(a, b); };
+  const app = fakeApp();
+  const { out } = await go(w, app, { depsExtra: { saveList: () => { throw new Error('disk full'); } } });
+  assert.equal(out.exit, 3);
+  const stop = sends(app).find((c) => /STOPPED: could not move/.test(c.input.body));
+  assert.ok(stop && stop.input.body.length < 4000, stop?.input.body.length);
+  assert.match(stop.input.body, /and 20 more \(30 in all\)/); assert.match(stop.input.body, /could not be saved: disk full/);
+});
+
+test('t/2022: with NO recent writers the Lead is still noticed, and a failed notice stops BEFORE any merge (the notice step is never skipped)', async () => {
+  const w = world(); const app = fakeApp({ failSendTo: LEAD });
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 3); assert.equal(out.action, 'stopped'); assert.ok(out.reasons[0].startsWith('notice-failed'));
+  assert.equal(merged(w), false);
+  const ok = fakeApp(); const w2 = world(); await go(w2, ok);
+  assert.deepEqual(sends(ok).map((s) => s.input.to), [LEAD], 'zero writers still means the Lead gets the notice');
+});
+
+// ---- the guard log line ----
+test('t/2047 lastRefusalLine: the LAST class=ref-update line within the hour; older, other classes, bad times and empty input give null', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  const log = [
+    '2026-12-11T20:10:54Z\tcollaborator=unknown\tpid=1\tclass=ref-update\tref=refs/heads/main',
+    '2026-12-11T20:18:49.694Z\tcollaborator=x\tclass=token\tcommand=AITRIAD_SHARED_CHECKOUT_FF',
+    '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD',
+  ].join('\n');
+  assert.equal(lastRefusalLine(log, now), '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD');
+  assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:25:00Z')), null, 'both older than an hour');
+  assert.equal(lastRefusalLine(log, Date.parse('2026-12-11T21:19:00Z')), '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD', 'just inside the hour');
+  assert.equal(lastRefusalLine('', now), null); assert.equal(lastRefusalLine(undefined, now), null);
+  assert.equal(lastRefusalLine('garbage\tclass=ref-update\n', now), 'a refusal line could not be parsed', 'a matching line without a readable time is reported as unparsable, never quoted');
+  assert.equal(lastRefusalLine('2026-12-11T20:40:00Z\tclass=ref-update\tref=refs/heads/main', now), null, 'a time in the future (clock skew over a minute) is not used');
+  assert.equal(lastRefusalLine('2026-12-11T20:10:00Z\tclass=pull\tcommand=git pull', now), null, 'another class');
+});
+
+test('t/2022 writeMovedList (CodeQL 6938): with a folder it writes moved-<stamp>.txt there, exclusively (a second write of the same name is refused, never overwritten), 0600; with NO folder it makes a private mkdtemp directory, never a fixed name in the temp dir', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'wml-'));
+  try {
+    const dir = path.join(base, 'q', 'deep');
+    const f = writeMovedList(dir, ['a\tb', 'c\td'], 'S1');
+    assert.equal(f, path.join(dir, 'moved-S1.txt')); assert.equal(fs.readFileSync(f, 'utf8'), 'a\tb\nc\td\n');
+    if (process.platform !== 'win32') assert.equal(fs.statSync(f).mode & 0o777, 0o600);
+    assert.throws(() => writeMovedList(dir, ['x'], 'S1'), (e) => e.code === 'EEXIST', 'an existing file is never overwritten');
+    assert.equal(fs.readFileSync(f, 'utf8'), 'a\tb\nc\td\n');
+    const g = writeMovedList(null, ['z'], 'S2', fs, base);
+    assert.match(path.relative(base, g), /^aitriad-ff-moved-[A-Za-z0-9]{6}[/\\]moved-S2\.txt$/);
+    const h = writeMovedList(null, ['z'], 'S2', fs, base);
+    assert.notEqual(path.dirname(g), path.dirname(h), 'every call gets its own private directory');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('t/2022 writeMovedList passes the private modes to the file system (0700 directories, 0600 file, exclusive create), whatever the platform enforces', () => {
+  const calls = [];
+  const spy = { mkdtempSync: (p) => { calls.push(['mkdtemp', p]); return p + 'ABC123'; }, mkdirSync: (d, o) => calls.push(['mkdir', d, o]), writeFileSync: (f, t, o) => calls.push(['write', f, t, o]) };
+  writeMovedList(null, ['a', 'b'], 'S', spy, '/tmp');
+  assert.deepEqual(calls.map((c) => c[0]), ['mkdtemp', 'mkdir', 'write']);
+  assert.deepEqual(calls[1][2], { recursive: true, mode: 0o700 });
+  assert.deepEqual(calls[2][3], { flag: 'wx', mode: 0o600 });
+  assert.equal(calls[2][2], 'a\nb\n');
+});
+
+// ---- Security p/131#342: the heal WARN quotes ONLY allowlisted fields of the guard-log line ----
+const SECRET_LINE = '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=refs/heads/main\tos_user=jsnov\tparent=git.exe\tparent_cmd=git pull --password hunter2\textra_unknown=zzz-secret';
+
+test('Security p/131#342: lastRefusalLine keeps only time, collaborator, pid, class and ref: os_user, parent, parent_cmd and ANY unknown field are dropped (allowlist, not a denylist)', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  const q = lastRefusalLine(SECRET_LINE, now);
+  assert.equal(q, '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=refs/heads/main');
+  for (const bad of ['hunter2', 'parent_cmd', 'os_user', 'parent=', 'extra_unknown', 'zzz-secret', 'password']) assert.ok(!q.includes(bad), bad);
+  // a line with only the old fields is quoted unchanged
+  const old = '2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=HEAD';
+  assert.equal(lastRefusalLine(old, now), old);
+  // an allowlisted field with an odd value is masked, never quoted raw; a repeated field keeps the first
+  const odd = lastRefusalLine('2026-12-11T20:20:00Z\tcollaborator=a b;rm -rf\tpid=2\tclass=ref-update\tref=x\tref=y', now);
+  assert.equal(odd, '2026-12-11T20:20:00Z\tcollaborator=?\tpid=2\tclass=ref-update\tref=x');
+  // an unparsable matching line is NEVER quoted raw
+  for (const raw of ['garbage\tclass=ref-update\tparent_cmd=git pull --password hunter2', '\tclass=ref-update\tparent_cmd=secret', '2026-13-45\tclass=ref-update\tparent_cmd=secret']) {
+    const r = lastRefusalLine(raw, now); assert.equal(r, 'a refusal line could not be parsed', raw); assert.ok(!/secret|hunter2|parent_cmd/.test(r));
+  }
+});
+
+test('Security p/131#342: through the whole heal run, neither the console WARN, the posted ticket comment nor any chat body ever contains the dropped fields', async () => {
+  const w = healWorld(); const app = fakeApp();
+  const { out, logs } = await go(w, app, { depsExtra: { lastRefusal: async (nowMs) => lastRefusalLine(SECRET_LINE, Date.parse('2026-12-11T20:30:00Z') + 0 * nowMs) } });
+  assert.equal(out.exit, 0, JSON.stringify(out));
+  const everything = [...logs, ...app.calls.map((c) => JSON.stringify(c.input))].join('\n');
+  for (const bad of ['hunter2', 'parent_cmd', 'os_user', 'extra_unknown', 'zzz-secret']) assert.ok(!everything.includes(bad), `${bad} leaked`);
+  assert.match(app.calls.find((c) => c.appName === 'tickets').input.body, /the guard log's last ref-update refusal: 2026-12-11T20:20:00Z\tcollaborator=unknown\tpid=2\tclass=ref-update\tref=refs\/heads\/main/);
+  assert.ok(logs.some((l) => /^WARN: .*class=ref-update\tref=refs\/heads\/main$/.test(l)), 'the console WARN carries the sanitized line');
+});
+
+// ---- Quality p/233#1130: 'equal' is equal AS GIT SEES IT, proven with a real repository under core.autocrlf=true ----
+function crlfRepo() {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ffeol-'));
+  const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=true', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+  const origin = path.join(base, 'origin.git'); const seed = path.join(base, 'seed'); const clone = path.join(base, 'clone');
+  fs.mkdirSync(origin); execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+  fs.mkdirSync(seed); g(seed, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(seed, '.gitattributes'), '* text=auto\n'); fs.writeFileSync(path.join(seed, 'f.txt'), 'a\nb\n');
+  g(seed, 'add', '-A'); g(seed, 'commit', '-q', '-m', 'one'); g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', '-q', 'origin', 'main');
+  execFileSync('git', ['clone', '-q', '-c', 'core.autocrlf=true', origin, clone]);
+  fs.writeFileSync(path.join(seed, 'f.txt'), 'a\nb\nc\n'); g(seed, 'commit', '-q', '-am', 'two'); g(seed, 'push', '-q', 'origin', 'main');
+  g(clone, 'fetch', '-q', 'origin');
+  // the refused-pull state: index and worktree moved to origin/main's tree, HEAD left behind (the eol filter writes CRLF into the worktree)
+  g(clone, 'read-tree', '-u', '--reset', 'origin/main');
+  return { base, clone, g };
+}
+const realFacts = (clone) => collectFacts(clone, { git: makeGit(clone), fsx: realFsx() });
+
+test('Quality p/233#1130 (REAL git, core.autocrlf=true, * text=auto): a CRLF-only difference between worktree and index is EQUAL as git sees it, so the heal state holds: LF in the index == the target exactly, CRLF in the worktree', () => {
+  const r = crlfRepo();
+  try {
+    const onDisk = fs.readFileSync(path.join(r.clone, 'f.txt'));
+    assert.ok(onDisk.includes(Buffer.from('\r\n')), 'the worktree really holds CRLF while the index holds LF');
+    const f = realFacts(r.clone);
+    assert.equal(f.error, undefined, f.error); assert.deepEqual(f.trackedMods.length > 0, true, 'git status shows the staged difference from HEAD');
+    assert.equal(f.healable, true); assert.deepEqual(f.differing, []);
+    assert.equal(safeCaseVerdict(f).heal, true);
+  } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+});
+
+test('Quality p/233#1130 (REAL git): a ONE-CHARACTER content difference refuses, in the worktree (unstaged) and in the index, and names the file', () => {
+  const r = crlfRepo();
+  try {
+    fs.writeFileSync(path.join(r.clone, 'f.txt'), 'a\r\nb\r\nX\r\n');   // same length and line endings as the target, one character different
+    const wt = realFacts(r.clone);
+    assert.equal(wt.healable, false); assert.deepEqual(wt.differing, ['f.txt']);
+    const v = safeCaseVerdict(wt); assert.equal(v.safe, false); assert.ok(v.reasons.includes('differs-from-target: f.txt'));
+    r.g(r.clone, 'add', 'f.txt');   // now the INDEX differs from the target (exact comparison), worktree == index
+    const ix = realFacts(r.clone);
+    assert.equal(ix.healable, false); assert.deepEqual(ix.differing, ['f.txt']); assert.equal(safeCaseVerdict(ix).heal, false);
+  } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+});
+
+test('Quality p/233#1130 (REAL git): the INDEX must equal the target EXACTLY: an index blob that differs from the target only by CRLF is NOT equal (no eol filter on that comparison), so it refuses', () => {
+  const r = crlfRepo();
+  try {
+    const crlf = execFileSync('git', ['hash-object', '-w', '--no-filters', '--stdin'], { cwd: r.clone, input: 'a\r\nb\r\nc\r\n', encoding: 'utf8' }).trim();
+    r.g(r.clone, 'update-index', '--cacheinfo', `100644,${crlf},f.txt`);   // the index now holds CRLF bytes where the target holds LF
+    fs.writeFileSync(path.join(r.clone, 'f.txt'), 'a\r\nb\r\nc\r\n');       // and the worktree matches the index
+    const f = realFacts(r.clone);
+    assert.equal(f.healable, false, 'worktree == index, but index != target exactly'); assert.deepEqual(f.differing, ['f.txt']);
+    assert.equal(safeCaseVerdict(f).heal, false);
+  } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+});
+
+// ---- Quality p/119#319 must-pins (t/2047) ----
+test('Quality #319 (1) REAL git, core.autocrlf=true: a WHITESPACE-ONLY content change (a space, a tab, trailing whitespace) in the worktree REFUSES the heal, while a CRLF-only difference heals', () => {
+  for (const [name, content] of [['a space added to one line', 'a \r\nb\r\nc\r\n'], ['a tab added to one line', 'a\t\r\nb\r\nc\r\n'], ['a space inside a line', 'a\r\nb c\r\nc\r\n'], ['trailing blank spaces', 'a\r\nb\r\nc  \r\n']]) {
+    const r = crlfRepo();
+    try {
+      const f0 = realFacts(r.clone); assert.equal(f0.healable, true, 'the unmodified CRLF state heals (control)');
+      fs.writeFileSync(path.join(r.clone, 'f.txt'), content);
+      const f = realFacts(r.clone);
+      assert.equal(f.healable, false, name); assert.deepEqual(f.differing, ['f.txt'], name);
+      assert.equal(safeCaseVerdict(f).heal, false, name);
+    } finally { fs.rmSync(r.base, { recursive: true, force: true }); }
+  }
+});
+
+test('Quality #319 (2) the quoted time field must be strictly ISO: a first field Date.parse accepts but is not YYYY-MM-DDTHH:MM:SS(.fff)Z returns the FIXED unparsable text, never the line', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  for (const first of ['Dec 11 2026 10:00 evil', 'Fri, 11 Dec 2026 20:20:00 GMT', '2026-12-11 20:20:00Z', '2026-12-11T20:20:00+00:00', '2026-12-11T20:20:00', '12/11/2026 20:20 UTC', '2026-12-11T20:20:00Zextra']) {
+    const line = `${first}\tcollaborator=unknown\tclass=ref-update\tparent_cmd=git pull --password hunter2`;
+    const r = lastRefusalLine(line, now);
+    assert.equal(r, 'a refusal line could not be parsed', first); assert.ok(!/hunter2|evil|parent_cmd/.test(String(r)), first);
+  }
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00.123Z\tclass=ref-update\tref=HEAD', now), '2026-12-11T20:20:00.123Z\tclass=ref-update\tref=HEAD', 'a fractional-second ISO time is fine');
+});
+
+test('Quality #319 (3) a line with TWO class fields (class=other then class=ref-update) is the fixed unparsable text, not the raw line; a repeated ref keeps the first', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tcollaborator=x\tclass=other\tclass=ref-update\tparent_cmd=secret', now), 'a refusal line could not be parsed');
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=ref-update\tclass=other\tparent_cmd=secret', now), '2026-12-11T20:20:00Z\tclass=ref-update', 'the FIRST class decides and is the one quoted');
+});
+
+test('Quality #319 (4) the verdict heal flag is FALSE whenever another reason refuses (a lock, ahead > 0, not an ancestor), even in the otherwise healable state', () => {
+  const base = { branch: 'main', ahead: 0, behind: 3, trackedMods: ['M  a'], locks: [], collisions: [], identical: [], ffable: true, healable: true, differing: [] };
+  assert.deepEqual(safeCaseVerdict(base), { safe: true, reasons: [], quarantine: [], heal: true });
+  for (const over of [{ locks: ['.git/index.lock'] }, { ahead: 2 }, { ffable: false }, { branch: 'x' }, { behind: 0 }]) {
+    const v = safeCaseVerdict({ ...base, ...over }); assert.equal(v.safe, false, JSON.stringify(over)); assert.equal(v.heal, false, JSON.stringify(over));
+  }
+});
+
+test('Quality #319 should-pin: a 121-character allowlisted value becomes ?, a 120-character one is kept, and a "class=ref-update" inside another field\'s value does not select a line', () => {
+  const now = Date.parse('2026-12-11T20:30:00Z');
+  const long = lastRefusalLine(`2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(121)}\tclass=ref-update`, now);
+  assert.equal(long, '2026-12-11T20:20:00Z\tcollaborator=?\tclass=ref-update');
+  assert.equal(lastRefusalLine(`2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`, now), `2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`);
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=git class=ref-update', now), null, 'no tab before the inner class=ref-update');
+  assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=x\tclass=ref-updated', now), null, 'class=ref-updated is not class=ref-update');
 });
