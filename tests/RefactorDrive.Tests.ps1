@@ -626,6 +626,21 @@ process.exit(1);
         (Invoke-TestGit $s.Repo @('rev-list', '--count', 'main..feat/t1031')).Out | Should -Not -Be '1'
     }
 
+    It 't/2089: refuses a MAIN repository sitting at .worktrees/refactor-* (a clone, not a linked worktree) before any checkout there' -Skip:(-not $hasNode) {
+        # The path check passes (right folder, a git root, clean), and before t/2089 the reuse path ran `checkout --detach` in it. The
+        # worktree guard (worktree-guard.mjs, t/2078) sees that git-dir equals git-common-dir and stops the run first.
+        $s = New-Scratch
+        $null = Invoke-TestGit $s.Repo @('clone', '-q', $s.Repo, $s.Wt)
+        $r = Invoke-Drive $s "Set-Content taxonomy-editor/src/a.ts '// GOOD'"
+        $r.Code | Should -Be 2
+        $r.Out | Should -Match 'Goal:\s+Reuse in worktree'
+        $r.Out | Should -Match 'the worktree guard refused it \(exit 2\)'
+        $r.Out | Should -Match 'MAIN working tree'
+        $r.Results.Count | Should -Be 0 -Because 'a refusal is not a run'
+        (Invoke-TestGit $s.Wt @('symbolic-ref', '-q', 'HEAD')).Out | Should -Be 'refs/heads/main' -Because 'the clone was not checked out (still on its branch, not detached)'
+        (Get-Content (Join-Path $s.Wt 'taxonomy-editor/src/a.ts')) | Should -Be '// ORIGINAL'
+    }
+
     It 'refuses an unreadable or incomplete packet, and a branch that is checked out in a worktree' -Skip:(-not $hasNode) {
         $s = New-Scratch
         Set-Content (Join-Path $s.Repo 'bad.json') '{not json'

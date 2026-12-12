@@ -15,6 +15,7 @@ import type { Router } from '../httpKit.js';
 import type { ServerCtx } from './context.js';
 import { json, error, unparseableClientIpCount } from '../httpKit.js';
 import { getPublicProjectionDegradedCount } from '../community/debatePublicAdditions.js';
+import { sourcesRepoHealth } from './sourcesRepoHealth.js';
 import { classifyDataUnavailable, type ReadinessState } from './readiness.js';
 import { getDataRootReadyState } from './dataRootReadiness.js'; // t/3309: cache-once data-root readiness
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
@@ -281,6 +282,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
         githubRateLimitRemaining, githubRateLimitResetsAt, githubRateLimitObservedAt, githubCircuitOpen, entityRegistryDegraded, organizationsRegistryDegraded,
         freePoolBudget: freePoolBudgetHealth(),
         blobBackend: blobBackendHealth(),
+        sourcesRepo: sourcesRepoHealth(), // t/2038: the private sources repo canonical.txt is read from (counts and flags only)
         chatReplyParse: getChatReplyParseCounts(), // t/618: finished chat replies that failed to parse (counts only)
         groundingFallbacks: getGroundingFallbackCounts(), // t/1168: grounded-search calls that degraded to Tavily / plain generation (counts only, per process)
         unparseableClientIpCount: unparseableClientIpCount(), // t/866: requests keyed on the shared ip-unparseable limiter bucket
@@ -323,6 +325,7 @@ export function registerMetaRoutes(r: Router, ctx: ServerCtx): void {
     base.freePoolBudget = freePoolBudgetHealth();
     base.dailyTokenBudget = dailyTokenBudgetHealth(); // t/746: which store the daily allowance is on, and whether it is durable
     base.blobBackend = blobBackendHealth();
+    base.sourcesRepo = sourcesRepoHealth();
     Object.assign(base, sharedOverlayDrainField);
 
     // t/3086: embeddings cache probe result — surfaces t/3085 condition in /health without FR access.

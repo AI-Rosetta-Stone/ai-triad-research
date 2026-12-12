@@ -25,6 +25,8 @@
 
 BeforeAll {
     Import-Module (Join-Path $PSScriptRoot '..' 'scripts' 'AIEnrich.psm1') -Force -WarningAction SilentlyContinue
+    # t/2094: AIEnrich is imported alone here, so register a no-op default call logger (the backend will refuse unlogged calls).
+    Set-AIDefaultCallLogger -Logger { param($RetryCount, $Status, $Context) }
 
     $script:D = [string][char]0x2014   # em dash, as in Invoke-AIApi's messages
     $script:Key = 'unit-test-key-t4078'

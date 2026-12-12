@@ -230,3 +230,14 @@ describe('the Debates row action submits to the community (t/1745)', () => {
     expect(cfg.onShare).toBe(onShare);
   });
 });
+
+describe('the Debate list search says it takes an id (t/2053, Design p/25#1100)', () => {
+  const cfg = buildDebateLibraryConfig({ editModeActive: false, onEditModeEnter: vi.fn(), onEditModeExit: vi.fn(), editModeActions: [], selectedIds: new Set(), onToggleSelect: vi.fn(), rowActions: () => [], onRename: vi.fn(), renamingId: null, setRenamingId: vi.fn(), onExportMy: vi.fn(), onExportCommunity: vi.fn(), onShare: vi.fn(), onCopy: vi.fn(), showCopy: () => false, onBrief: vi.fn(), briefWebOnly: false });
+  it('both lists use one placeholder', () => {
+    expect(cfg.searchPlaceholderMy).toBe('Search or paste a debate ID');
+    expect(cfg.searchPlaceholderCommunity).toBe('Search or paste a debate ID');
+  });
+  it('the empty My list still completes "No debates yet." (the label no longer comes from the placeholder)', () => {
+    expect(cfg.myEmptyLabel).toBe('debates');
+  });
+});

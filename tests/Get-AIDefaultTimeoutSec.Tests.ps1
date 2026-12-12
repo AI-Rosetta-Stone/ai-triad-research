@@ -12,6 +12,8 @@
 BeforeAll {
     $ModulePath = Join-Path $PSScriptRoot '..' 'scripts' 'AIEnrich.psm1'
     Import-Module $ModulePath -Force -WarningAction SilentlyContinue
+    # t/2094: AIEnrich is imported alone here, so register a no-op default call logger (the backend will refuse unlogged calls).
+    Set-AIDefaultCallLogger -Logger { param($RetryCount, $Status, $Context) }
 
     # Helper: call the private function via the module's script scope
     function Invoke-DefaultTimeout { param([string]$Model)

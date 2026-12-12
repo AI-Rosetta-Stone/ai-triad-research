@@ -16,6 +16,18 @@ import path from 'node:path';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const HOOK = path.resolve(here, '..', '..', '.githooks', 'reference-transaction');
 const haveGit = spawnSync('git', ['--version']).status === 0;
+// The caller lookup walks the WINDOWS process chain (ps -W, then PowerShell). Elsewhere (the Linux CI runner) neither exists: the hook
+// then logs parent='?' and parent_cmd='?' by design, so the tests assert the names on Windows and the safe fallback elsewhere.
+const WINDOWS = process.platform === 'win32';
+function assertCallerNamed(l) {
+  if (WINDOWS) {
+    assert.match(l, /\tparent=[^\t]*node[^\t]*\t/i, `the caller (node) is named: ${l}`);
+    assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, `the caller's command line is logged: ${l}`);
+  } else {
+    assert.match(l, /\tparent=\?\t/, `no Windows chain here: parent is '?': ${l}`);
+    assert.match(l, /\tparent_cmd=\?$/, `no Windows chain here: parent_cmd is '?': ${l}`);
+  }
+}
 const opts = { skip: !haveGit && 'git not available' };
 
 const run = (cwd, args, env = {}) => spawnSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', ...env } });
@@ -168,4 +180,117 @@ test('CI #6751: workflow mode `direct` (.orca/workflow-mode line 1, t/3638) lets
   assert.equal(ok(s.repo, ['rev-parse', 'main']), afterCommit, 'main is where the commit left it');
   ok(s.repo, ['commit', '-q', '--allow-empty', '-m', 'forward again']);                                   // a forward move still passes
   assert.notEqual(ok(s.repo, ['rev-parse', 'main']), afterCommit);
+});
+
+test('t/557 (TL p/7#695): a refusal with INTERWEAVE_COLLABORATOR unset logs the OS user and the caller process; with it set, only the id; never the environment', opts, () => {
+  const s = setup();
+  const SECRET = 'sk-test-DO-NOT-LOG-12345';
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '', SECRET_TOKEN: SECRET };
+  delete env.INTERWEAVE_COLLABORATOR;
+  spawnSync(process.execPath, [runner], { env });
+  const lines = readFileSync(s.log, 'utf8').trim().split('\n');
+  const l = lines[lines.length - 1];
+  assert.match(l, /\tcollaborator=unknown\t/);
+  assert.match(l, /\tos_user=[^\t]+\t/, l);
+  assertCallerNamed(l);
+  assert.ok(!l.includes(SECRET) && !/SECRET_TOKEN/.test(l), 'no environment in the log');
+  assert.ok(l.split('\t').pop().length < 400);
+  spawnSync(process.execPath, [runner], { env: { ...env, INTERWEAVE_COLLABORATOR: 'collab-9' } });
+  const l2 = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assert.match(l2, /\tcollaborator=collab-9\t/);
+  assert.ok(!/os_user=|parent=/.test(l2), 'a named session logs no extra fields');
+});
+
+test('TL review of #6797: secrets on the caller command line are redacted before they reach the log, and the rest of the line stays', opts, () => {
+  const s = setup();
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const fakes = ['ghp_FAKEfake1234567890FAKE', 'github_pat_11FAKE_fake99', 'FakeBearerValue.abc.def', 'hunter2fake', 'ghs_FAKEinurl', 'urlpassfake', 'apikeyfake123'];
+  const args = [`--token=${fakes[0]}`, `--auth=${fakes[1]}`, 'Authorization:', 'Bearer', fakes[2], `password=${fakes[3]}`, `https://x-access-token:${fakes[4]}@github.com/o/r`, `https://user:${fakes[5]}@host/x`, `api_key=${fakes[6]}`, 'visible-marker'];
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '' };
+  delete env.INTERWEAVE_COLLABORATOR;
+  spawnSync(process.execPath, [runner, ...args], { env });
+  const l = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  if (WINDOWS) assert.match(l, /\tparent_cmd=[^\t]*caller-script\.mjs/, l);
+  else assert.match(l, /\tos_user=[^\t]+\tparent=\?\tparent_cmd=\?$/, l);
+  for (const f of fakes) assert.ok(!l.includes(f), `${f} must not be in the log line: ${l}`);
+  if (WINDOWS) assert.match(l, /<redacted>/); // elsewhere the caller is never looked up (parent_cmd is ?), so there is nothing to redact
+  assert.match(l, /collaborator=unknown/);
+});
+
+// Quality's mutants on #6797 (p/56#81): each case below runs the real hook with ONE argument that exactly one rule can match, so deleting that
+// rule (or the flatten, or the cut) fails a test. A rule shared with another rule in one test would stay green when removed.
+function refusedLogLines(s, args) {
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const env = { ...process.env };
+  env['AITRIAD_SHARED' + '_CHECKOUT_FF'] = '';
+  delete env.INTERWEAVE_COLLABORATOR;
+  const before = existsSync(s.log) ? readFileSync(s.log, 'utf8').split('\n').filter(Boolean).length : 0;
+  spawnSync(process.execPath, [runner, ...args], { env });
+  const all = readFileSync(s.log, 'utf8').split('\n').filter(Boolean);
+  return { fresh: all.slice(before), all };
+}
+
+const RULES = [
+  ['ghp token (bare)', 'ghp_BAREonlyfake1234567890', 'ghp_BAREonlyfake1234567890'],
+  ['github_pat token (bare)', 'github_pat_11BAREonly_fake99', 'github_pat_11BAREonly_fake99'],
+  ['Bearer header (no =)', 'Authorization: Bearer BearerOnlyFakeValue', 'BearerOnlyFakeValue'],
+  ['x-access-token:value@ (no scheme)', 'x-access-token:XatOnlyFake123@host', 'XatOnlyFake123'],
+  ['https://user:pass@host', 'https://someuser:UrlPassOnlyFake@host/x', 'UrlPassOnlyFake'],
+  ['--password=value', '--password=PwOnlyFake123', 'PwOnlyFake123'],
+];
+for (const [name, arg, secret] of RULES) {
+  test(`t/557 redaction rule on its own: ${name}`, opts, () => {
+    const s = setup();
+    const { fresh } = refusedLogLines(s, [arg, 'visible-marker']);
+    assert.equal(fresh.length, 1, `one new log line: ${fresh.join(' | ')}`);
+    assert.ok(!fresh[0].includes(secret), `${secret} must not be in the log line: ${fresh[0]}`);
+    if (WINDOWS) {
+      assert.match(fresh[0], /<redacted>/, fresh[0]);
+      assert.match(fresh[0], /visible-marker/, 'the rest of the command line stays');
+    }
+  });
+}
+
+test('t/557 flatten: a newline, a tab and a fake collaborator= field in the caller command line cannot forge a log line or field', opts, () => {
+  const s = setup();
+  const { fresh } = refusedLogLines(s, ['first\nsecond\tcollaborator=forged\tpid=1', 'visible-marker']);
+  assert.equal(fresh.length, 1, `exactly one new log line, not a forged second one: ${JSON.stringify(fresh)}`);
+  assert.equal(fresh[0].split('\t').filter((x) => x.startsWith('collaborator=')).length, 1, `exactly one collaborator= field (the forged text stays inside parent_cmd): ${fresh[0]}`);
+  assert.equal(fresh[0].split('\t').length, 8, `the fixed 8 tab-separated fields (no extra from the caller): ${JSON.stringify(fresh[0])}`);
+});
+
+test('t/557 cut: a 400-character command line is logged as at most 160 characters; os_user is the real user', opts, () => {
+  const s = setup();
+  const { fresh } = refusedLogLines(s, ['x'.repeat(400)]);
+  assert.equal(fresh.length, 1);
+  const cmd = fresh[0].split('\t').pop().replace(/^parent_cmd=/, '');
+  assert.ok(cmd.length <= 160, `parent_cmd is ${cmd.length} characters: ${cmd}`);
+  if (WINDOWS) assert.ok(cmd.length >= 150, `the line is cut, not dropped (${cmd.length})`);
+  const user = /\tos_user=([^\t]+)\t/.exec(fresh[0])?.[1];
+  assert.equal(user?.toLowerCase(), os.userInfo().username.toLowerCase(), `os_user is the OS user: ${fresh[0]}`);
+});
+
+test('Security p/306#30: space-separated secrets, token <40 hex>, bare sk-ant- and AKIA keys are redacted, and redaction runs on the FULL line before the cut (a secret past 160 chars never leaks as a fragment)', opts, () => {
+  const s = setup();
+  const runner = path.join(s.tmp, 'caller-script.mjs');
+  writeFileSync(runner, `import { spawnSync } from 'node:child_process'; spawnSync('git', ['reset', '--soft', 'HEAD~1'], { cwd: ${JSON.stringify(s.repo)}, env: process.env })\n`);
+  const fakes = ['hunterfake2', 'pfake3', 'userfake:pwfake4', 'azfake5', '0123456789abcdef0123456789abcdef01234567', 'sk-ant-api03-FAKEkey_123', 'AKIAFAKEFAKEFAKE1234', 'tokfake6', 'keyfake7'];
+  const args = ['--password', fakes[0], '-p', fakes[1], '-u', fakes[2], '-p', fakes[3], 'Authorization:', 'token', fakes[4], fakes[5], fakes[6], '--token', fakes[7], '--api-key', fakes[8], 'ok-marker'];
+  const env = { ...process.env, AITRIAD_SHARED_CHECKOUT_FF: '' };
+  delete env.INTERWEAVE_COLLABORATOR;
+  spawnSync(process.execPath, [runner, ...args], { env });
+  const l = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assertCallerNamed(l);
+  for (const f of fakes.flatMap((x) => x.split(':'))) assert.ok(!l.includes(f), `${f} must not be in the log line: ${l}`);
+  // a long line: padding pushes a secret across the 160-char cut; no fragment of it may survive.
+  const pad = ['--flag-' + 'x'.repeat(120)];
+  const secret = 'ghp_LONGLINEFAKE1234567890abcdef';
+  spawnSync(process.execPath, [runner, ...pad, `https://x-access-token:${secret}@github.com/o/r`], { env });
+  const l2 = readFileSync(s.log, 'utf8').trim().split('\n').pop();
+  assert.ok(!l2.includes('LONGLINEFAKE') && !l2.includes('ghp_') && !l2.includes('x-access-token:ghp'), l2);
+  assert.ok(l2.split('\t').pop().length <= 175, 'still cut after redaction');
 });

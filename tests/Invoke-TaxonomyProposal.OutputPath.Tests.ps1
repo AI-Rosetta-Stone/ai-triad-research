@@ -54,3 +54,20 @@ Describe 'Resolve-TaxonomyProposalOutputPath (t/1978)' -Tag 'unit' {
         }
     }
 }
+
+Describe 'Save-TaxonomyProposalDebugFile (t/1978)' -Tag 'unit' {
+    It 'writes the raw reply under the DATA root proposals folder, never the code repository, and still throws' {
+        $r = InModuleScope AITriad -Parameters @{ D = $script:Data; C = $script:Code } {
+            param($D, $C)
+            Mock Get-DataRoot { if ($IgnoreEnvOverride) { Join-Path ([System.IO.Path]::GetTempPath()) 't1978-protected-root' } else { $D } }   # the protected (configured) root is not the scratch one
+            Mock Write-Fail { }
+            $err = $null; $script:E = $null
+            $prev = $env:AI_TRIAD_DATA_ROOT; $env:AI_TRIAD_DATA_ROOT = $D   # a scratch root, so the test-run write check (t/4454) lets the write through
+            try { Save-TaxonomyProposalDebugFile -RawText 'not json' -ParseError 'bad' } catch { $err = $_ } finally { $env:AI_TRIAD_DATA_ROOT = $prev }
+            @{ Err = [bool]$err; Msg = [string]$err; DataFiles = @(Get-ChildItem -LiteralPath (Join-Path (Join-Path $D 'taxonomy') 'proposals') -Filter 'proposal-debug-*.txt' -ErrorAction SilentlyContinue).Count; CodeDir = (Test-Path -LiteralPath (Join-Path $C 'taxonomy')) }
+        }
+        $r.Err | Should -BeTrue -Because $r.Msg
+        $r.DataFiles | Should -Be 1 -Because $r.Msg
+        $r.CodeDir | Should -BeFalse
+    }
+}

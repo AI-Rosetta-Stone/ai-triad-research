@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
   updateServiceWorker: vi.fn().mockResolvedValue(undefined),
   onRegisteredSW: undefined as undefined | ((url: string, r: ServiceWorkerRegistration | undefined) => void),
   record: vi.fn(),
+  saveScroll: vi.fn(() => true),
+  restoreScroll: vi.fn(() => () => undefined),
 }));
 
 vi.mock('virtual:pwa-register/react', () => ({
@@ -24,6 +26,7 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: (sel: (s: { dirty: Set<string> }) => unknown) => sel({ dirty: new Set(Array.from({ length: h.dirtySize }, (_, i) => `f${i}`)) }),
 }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: h.record }) }));
+vi.mock('../../lib/reloadScroll', () => ({ saveScrollForReload: h.saveScroll, restoreScrollAfterReload: h.restoreScroll }));
 
 const { UpdatePrompt, startUpdateChecks, UPDATE_CHECK_MS, VISIBLE_RECHECK_MIN_MS } = await import('./UpdatePrompt');
 const { __resetPollGateForTests } = await import('../../lib/pollGate');
@@ -37,7 +40,7 @@ const fakeRegistration = (update = vi.fn().mockResolvedValue(undefined)) => ({ u
 beforeEach(() => {
   vi.useFakeTimers();
   h.needRefresh = false; h.dirtySize = 0; h.onRegisteredSW = undefined;
-  h.updateServiceWorker.mockClear(); h.record.mockClear();
+  h.updateServiceWorker.mockClear(); h.record.mockClear(); h.saveScroll.mockClear(); h.restoreScroll.mockClear();
   setVisibility('visible');
   __resetPollGateForTests(Date.now());
 });
@@ -274,6 +277,40 @@ describe('silent update for anonymous viewers (t/1988)', () => {
     setViewerAnonymous(true);
     render(<UpdatePrompt />);
     await idle();
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+  });
+});
+
+// t/1994 (Design): the silent reload keeps the reader's place.
+describe('scroll position across the silent reload (t/1994)', () => {
+  it('restore is started once when the prompt mounts', () => {
+    render(<UpdatePrompt />);
+    expect(h.restoreScroll).toHaveBeenCalledTimes(1);
+  });
+
+  it('the scroll position is saved once, BEFORE the silent update', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = true; setVisibility('hidden');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    expect(h.saveScroll).toHaveBeenCalledTimes(1);
+    expect(h.updateServiceWorker).toHaveBeenCalledTimes(1);
+    expect(h.saveScroll.mock.invocationCallOrder[0]).toBeLessThan(h.updateServiceWorker.mock.invocationCallOrder[0]);
+  });
+
+  it('nothing is saved when anonymity is unknown (the prompt only)', () => {
+    h.needRefresh = true; setVisibility('hidden');
+    render(<UpdatePrompt />);
+    expect(h.saveScroll).not.toHaveBeenCalled();
+    expect(h.updateServiceWorker).not.toHaveBeenCalled();
+  });
+
+  it('nothing is saved over unsaved edits, even for an anonymous hidden tab', async () => {
+    const { setViewerAnonymous } = await import('../../lib/pollGate');
+    h.needRefresh = true; h.dirtySize = 1; setVisibility('hidden');
+    setViewerAnonymous(true);
+    render(<UpdatePrompt />);
+    expect(h.saveScroll).not.toHaveBeenCalled();
     expect(h.updateServiceWorker).not.toHaveBeenCalled();
   });
 });

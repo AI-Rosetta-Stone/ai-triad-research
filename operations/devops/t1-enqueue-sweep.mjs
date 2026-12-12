@@ -163,7 +163,7 @@ export function selectT1Candidates(prs, nowMs = Date.now()) {
       if (v.reason === 'approval_lookup_error') {
         reason = `WARN: could not read the approval at the head (${v.detail}) -- failing closed (the next sweep retries)`;
       } else if (!v.allow || v.reason !== 'approved_at_head') {
-        reason = `approval at head is ${v.reason}`;
+        reason = v.reason === 'requires_missing' ? `approval at head is requires_missing: ${v.detail}` : `approval at head is ${v.reason}`;   // t/2079: the skip names the missing role
       } else if (!headBoundApprover(pr)) {
         reason = 'no reviewer-App approval review bound to the current head SHA (stale or comment-only approval)';
       }
