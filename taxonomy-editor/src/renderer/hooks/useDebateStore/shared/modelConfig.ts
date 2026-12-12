@@ -71,3 +71,8 @@ export function getConfiguredModel(): string {
   console.log(`[model] Using global model: ${globalModel}`);
   return globalModel;
 }
+
+/** The bundled ai-models registry, for callers that need a model's capabilities (the synthesis output budget reads `maxOutputTokens`, t/1902). */
+export function getModelRegistry(): ModelRegistry {
+  return registry;
+}

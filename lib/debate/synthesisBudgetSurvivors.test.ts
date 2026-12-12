@@ -15,8 +15,14 @@ import { runSynthesisPhases } from './synthesisPhases.js';
 import { cleanReaderText } from './synthesisReaderText.js';
 import { carryChangesIntoContent, scanDebate } from './synthesisReaderTextCli.js';
 import type { UsageCallDeps } from '../ai-client/usageRegistry.js';
+import type { ModelRegistry } from '../ai-client/registry.js';
 
-const input = { topic: 'Is AI good?', transcript: 'Safetyist: x', audience: 'policymakers', model: 'gemini-3.1-flash' } as unknown as Parameters<typeof runSynthesisPhases>[0];
+// A registry where a claude model is limited to 32,000 and a gemini model to 65,536 (the usage's model and input.model differ on purpose).
+const registry = {
+  models: [{ id: 'claude-sonnet-5-5', backend: 'claude' }, { id: 'gemini-3.1-flash', backend: 'gemini' }],
+  capabilityDefaults: { claude: { maxOutputTokens: 32_000 }, gemini: { maxOutputTokens: 65_536 } },
+} as unknown as ModelRegistry;
+const input = { topic: 'Is AI good?', transcript: 'Safetyist: x', audience: 'policymakers', model: 'gemini-3.1-flash', registry } as unknown as Parameters<typeof runSynthesisPhases>[0];
 const deps = { repoRoot: 'repo' } as unknown as UsageCallDeps;
 const neverGenerate = vi.fn(async () => { throw new Error('the usage path must not use generate'); });
 
