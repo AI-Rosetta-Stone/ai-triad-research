@@ -107,6 +107,15 @@ Describe 'pr-doctor.ps1 (t/1499)' {
         $lastArgs | Should -Not -Match 'max-actions-per-day'
     }
 
+    It 't/1927: the range is pinned at BOTH ends: -DailyCap 1 and -DailyCap 100 are accepted and reach the sweep unchanged' {
+        foreach ($ok in @('1', '100')) {
+            $r = Invoke-Doctor $script:F $script:S 0 '' @('-DailyCap', $ok)
+            $r.Exit | Should -Be 0 -Because "cap '$ok' is inside 1 to 100: $($r.Out)"
+            $lastArgs = @($r.Log -split "`n" | Where-Object { $_ -match 'sweep: ARGS' })[-1]
+            $lastArgs | Should -Match "--max-actions-per-day=$ok(\s|$)"
+        }
+    }
+
     It 't/1927: an invalid -DailyCap (0, 101, -5, 1e3, 0x10, a word, a fraction) is refused BEFORE anything runs: non-zero exit, the reason named, the sweep never started, no default substituted' {
         foreach ($bad in @('0', '101', '-5', '1e3', '0x10', 'unlimited', '2.5', '1000000')) {
             $r = Invoke-Doctor $script:F $script:S 0 '' @('-DailyCap', $bad)

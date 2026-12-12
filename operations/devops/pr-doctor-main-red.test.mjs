@@ -231,3 +231,58 @@ test('t/2104 runner: a PR whose FIRST failed run is another workflow but whose b
     assert.ok(/#1/.test(s.pings.find((p) => p.to === COLLABORATORS['DevOps Lead']).body) && !/#2/.test(s.pings.find((p) => p.to === COLLABORATORS['DevOps Lead']).body));
   } finally { t.done(); }
 });
+
+// ---- Quality's must-pins on #6870 (p/119#326, via the Lead p/233#1222) ----
+test('must-pin: when reading a PR\'s failed jobs THROWS the PR does NOT take main\'s jobs: it is pinged on its own, with the WARN logged, and is not in the main-red ping', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    const a = item(1); const b = item(2);
+    const r = await run(baseOpts(t), rdeps(s, [a, b], {
+      mainRun: async () => MAIN(),
+      failedJobsOf: async (id) => { if (id === 901) throw new Error('gh: HTTP 502\nsecond line'); return ['test-electron-vitest (3)']; },
+    }));
+    assert.equal(r, 0);
+    assert.deepEqual(s.pings.map((p) => p.to).sort(), [COLLABORATORS['DevOps Lead'], 'owner-1'].sort(), 'PR 1 (unreadable jobs) is pinged on its own; PR 2 is folded into the one main-red ping');
+    const lead = s.pings.find((p) => p.to === COLLABORATORS['DevOps Lead']).body;
+    assert.ok(/#2/.test(lead) && !/#1/.test(lead), `the main-red ping names only the PR whose jobs were read: ${lead}`);
+    assert.ok(s.lines.some((l) => /^WARN: #1 could not read the failed jobs of run 901 \(gh: HTTP 502\); pinged per PR as before/.test(l)), s.lines.join('\n'));
+  } finally { t.done(); }
+});
+
+test('must-pin: failedJobsOf asks for the jobs whose conclusion == "failure" (not != "success": a cancelled or skipped job is not a failure), on the given run, through the jobs API', () => {
+  const gh = ghOf(() => JSON.stringify(['a']));
+  assert.deepEqual(failedJobsOf('o/r', 123, gh), ['a']);
+  assert.equal(gh.calls.length, 1);
+  assert.match(gh.calls[0], /^api repos\/o\/r\/actions\/runs\/123\/jobs\?per_page=100 --jq /);
+  assert.ok(gh.calls[0].includes('select(.conclusion == "failure")'), gh.calls[0]);
+  assert.ok(!gh.calls[0].includes('!= "success"'), 'not the looser filter');
+  // and the filter itself, over a fixture, by the same jq the call passes (gh evaluates it; here jq-in-JS is not available, so the filter text is the contract)
+  assert.ok(/\.jobs\[\] \| select\(\.conclusion == "failure"\) \| \.name/.test(gh.calls[0]));
+});
+
+test('must-pin: safeName cuts a 200-character job name to at most 60 characters in the ping', () => {
+  const n = mainRedNeed(MAIN({ failedJobs: ['j'.repeat(200)] }), [1]);
+  const named = /failing: (j+)\./.exec(n);
+  assert.ok(named, n);
+  assert.equal(named[1].length, 60);
+  assert.ok(!n.includes('j'.repeat(61)));
+});
+
+test('small pins: the PR list in the ping is sorted NUMERICALLY (#9 before #10), and the ledger accepts a main-red key of 1 to 9 hex characters only (a 40-hex key is refused)', () => {
+  const n = mainRedNeed(MAIN(), [10, 9, 100, 2]);
+  assert.ok(n.includes('#2 #9 #10 #100'), n);
+  const at = (k) => ({ ...EMPTY(), keys: { [k]: { at: new Date(NOW).toISOString(), count: 1 } } });
+  assert.equal(ledgerProblem(at(`main-red@${'a'.repeat(9)}`)), null);
+  assert.equal(ledgerProblem(at('main-red@a')), null);
+  assert.equal(ledgerProblem(at(`main-red@${'a'.repeat(10)}`)), 'a key has an unexpected shape');
+  assert.equal(ledgerProblem(at(`main-red@${'a'.repeat(40)}`)), 'a key has an unexpected shape');
+  assert.equal(mainRedKeyOf('a'.repeat(40)), `main-red@${'a'.repeat(9)}`, 'the key the doctor writes is always 9 characters');
+});
+
+test('blockerCiRunOf: the ci.yml match is anchored at the END: ci.yml.old, ci.yml.bak, ci.yml5 and xci.yml are NOT ci.yml (Quality p/119#330)', () => {
+  for (const p of ['.github/workflows/ci.yml.old', '.github/workflows/ci.yml.bak', '.github/workflows/ci.yml5', '.github/workflows/xci.yml', 'ci.yml.old', '.github/workflows/ci.yml/']) {
+    const it = { blocker: { detail: { runId: 9 } }, facts: { runs: [{ id: 9, path: p }] } };
+    assert.equal(blockerCiRunOf(it), null, p);
+  }
+  for (const p of ['.github/workflows/ci.yml', 'ci.yml']) assert.notEqual(blockerCiRunOf({ blocker: { detail: { runId: 9 } }, facts: { runs: [{ id: 9, path: p }] } }), null, p);
+});
