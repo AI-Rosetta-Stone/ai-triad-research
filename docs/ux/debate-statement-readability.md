@@ -12,7 +12,7 @@ Measured on the S9 statement of the t/1855 debate: one `<p>`, about 2,300 charac
 
 1. **Paragraphs** are the main fix: written by the model (source), and made by the display for old debates (fallback).
 2. **Reading typography** for the open statement body.
-3. **A restrained initial** (human ask: the first letter of every open statement), section 4.5. A two-line initial sits inside the first two lines, so it costs no height; the risk is noise when many statements are open at once, so it is small, quiet and only on open statements.
+3. **A restrained initial** (human ask: the first letter of every open statement), section 4.5. **Dropped (t/2051)**: a floated first letter makes copied text lose a space (`Iconcede`).
 4. Section 6 lists what is deferred until we see 1 and 2 in the app.
 
 ## 3. Source: Debate Engine's speaker prompt (every statement-writing prompt: opening, response, closing)
@@ -61,14 +61,11 @@ The 95ch measure came from the human's ask to use the width (t/2240); 75ch is a 
 
 Collapsed statements, the clamped preview (first lines), the speaker rule, the chips, the Why and How tabs and the fact-check panels are unchanged. The collapsed preview shows the first paragraph's first lines, as today.
 
-### 4.5 Initial letter (open statements only)
+### 4.5 Initial letter (dropped, t/2051)
 
-- The first letter of the **first paragraph** of an **open** statement is a **two-line initial**: CSS `::first-letter` on the first paragraph (`float: left; font-size: 2.6em; line-height: 0.85; font-weight: 700; margin: 0.05em 0.12em 0 0`), no extra element, so a screen reader reads the word normally and Copy is unchanged. Tune the size so the initial's height equals exactly two lines of body text.
-- **Colour:** the speaker's camp colour (`--color-acc`, `--color-saf`, `--color-skp`; `--text-primary` for Moderator and System), the same token as the speaker name, so it passes contrast in all four themes (measure it; fall back to `--text-primary` in any theme where the camp colour is under 4.5:1 at that size, 3:1 is allowed for large text over 24 px).
-- **Not applied** when: the statement is collapsed or clamped; the first character is not a letter (a quote mark, digit, bracket or symbol: skip the initial, do not enlarge punctuation); the first paragraph is shorter than 3 lines at the current width (it would crowd the second paragraph); the statement is a fact check, a system message or a Moderator line shorter than 40 words; at **390 px** (a 2-line initial at that width leaves 3 short lines; skip it).
-- **Term marks:** if the first word is a marked term, the initial letter carries no underline (the mark continues from the second letter); the rest of the word keeps the mark. If that looks broken in the app, skip the initial when the first word is a marked term.
-- The speaker rule at the left and the chips are unchanged; the initial sits to the right of the rule inside the card's padding.
-- Print and forced-colours: plain text, no initial.
+**Decision (Design, t/2051): no initial letter.** The original spec asked for a two-line initial made with CSS `::first-letter` (`float: left`). Chrome's `innerText` and `Selection.toString()` then drop the space after the floated letter, so selected text copies as `Iconcede` for `I concede` (reproduced by DebateWorkspace in headless Chrome; the accessibility tree keeps the space). Readers copy statements into notes and papers, so a silent wrong paste is worse than losing a decoration. The rule, its colour tokens, the `data-initial` attribute and `statementInitial.ts` were removed (#6827); the paragraph gap in section 4.3 is unchanged.
+
+An initial may return only as an explicit element, with a copy test that pastes `I concede`, as a new ticket.
 
 ### 4.4 Narrow screens
 
