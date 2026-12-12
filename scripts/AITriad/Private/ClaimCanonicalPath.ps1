@@ -135,6 +135,6 @@ function Write-ClaimCanonicalToSources {
     }
     $file = Join-Path $SourcesRoot ($rel.SourcesPath -replace '/', [System.IO.Path]::DirectorySeparatorChar)
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $file) | Out-Null
-    [System.IO.File]::WriteAllText($file, $Text, [System.Text.UTF8Encoding]::new($false))   # exact bytes: canonical_sha256 covers them
+    Write-Utf8NoBom -Path $file -Value $Text -NoNewline   # the guarded funnel, same call as the run-dir copy in Write-ClaimRun: canonical_sha256 covers these bytes
     $file
 }
