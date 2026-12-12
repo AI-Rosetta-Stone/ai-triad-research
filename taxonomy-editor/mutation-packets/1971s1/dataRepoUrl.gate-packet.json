@@ -1,0 +1,15 @@
+{
+  "id": "g1971s1-dataRepoUrl",
+  "file": "taxonomy-editor/src/main/dataRepoUrl.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 1,
+  "endLine": 77,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1971",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run fileIO dataRepoUrl taxonomyFileMap dataRepoHandlers"
+}
