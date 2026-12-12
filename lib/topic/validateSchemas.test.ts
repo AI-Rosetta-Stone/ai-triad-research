@@ -44,19 +44,33 @@ const tmpRoots: string[] = [];
 afterEach(() => { while (tmpRoots.length > 0) fs.rmSync(tmpRoots.pop() as string, { recursive: true, force: true }); });
 
 /** A data root holding the given taxonomy files (and conflicts), then the report the script prints for it. */
-function runScript(files: { taxonomy?: Record<string, unknown>; conflicts?: Record<string, unknown> }): { status: number | null; out: string; lines: string[] } {
+interface RunOptions {
+  taxonomy?: Record<string, unknown>;
+  conflicts?: Record<string, unknown>;
+  /** The ratchet baseline's per-file counts (default: far above anything, so a test about something else never trips it); 'missing' or 'broken' for those cases. */
+  baseline?: Record<string, number> | 'missing' | 'broken';
+  args?: string[];
+}
+interface RunResult { status: number | null; out: string; lines: string[]; lastStdout: string; baselinePath: string }
+const HUGE = Object.fromEntries(['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json', 'conflict-a.json', 'edges.json'].map((f) => [f, 1_000_000]));
+
+function runScript(files: RunOptions): RunResult {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-'));
   tmpRoots.push(root);
+  const baselinePath = path.join(root, 'baseline.json');
+  if (files.baseline === 'broken') fs.writeFileSync(baselinePath, '{ not json');
+  else if (files.baseline !== 'missing') fs.writeFileSync(baselinePath, JSON.stringify({ dataRef: 'testref', violations: files.baseline ?? HUGE }));
   for (const [dir, docs] of [[CONFIG.taxonomy_dir, files.taxonomy ?? {}], [CONFIG.conflicts_dir, files.conflicts ?? {}]] as const) {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
     for (const [name, doc] of Object.entries(docs)) fs.writeFileSync(path.join(root, dir, name), JSON.stringify(doc));
   }
-  const r = spawnSync(process.execPath, ['--import', 'tsx', SCRIPT], {
+  const r = spawnSync(process.execPath, ['--import', 'tsx', SCRIPT, ...(files.args ?? [])], {
     cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000,
-    env: { ...process.env, AI_TRIAD_DATA_ROOT: root, NODE_PATH: path.join(ROOT, 'taxonomy-editor', 'node_modules') },
+    env: { ...process.env, AI_TRIAD_DATA_ROOT: root, AI_TRIAD_VALIDATE_BASELINE: baselinePath, NODE_PATH: path.join(ROOT, 'taxonomy-editor', 'node_modules') },
   });
   const out = `${r.stdout}${r.stderr}`.split('\n').filter((l) => !l.startsWith('unknown format')).join('\n');
-  return { status: r.status, out, lines: out.split('\n') };
+  const stdoutLines = r.stdout.split('\n').filter((l) => l.trim() !== '');
+  return { status: r.status, out, lines: out.split('\n'), lastStdout: stdoutLines[stdoutLines.length - 1] ?? '', baselinePath };
 }
 
 const goodCamps = (): Record<string, unknown> => ({
@@ -137,6 +151,77 @@ describe('scripts/validate-schemas.mjs under tsx, on a temporary data root', () 
     expect(ok.out).toContain('Violations: 0');
   });
 }, 120_000);
+
+describe('the per-file violation ratchet of scripts/validate-schemas.mjs (t/2132)', () => {
+  const skp = (ids: string[]) => ({ ...goodCamps(), 'skeptic.json': povDoc('skeptic', ids) }); // each id that is not the topic's is one topic-check problem
+  const BAD3 = ['cc-beliefs-001', 'cc-beliefs-002', 'cc-beliefs-003'];
+
+  it('a count equal to its baseline passes (exit 0) and the last stdout line says ok', () => {
+    const r = runScript({ taxonomy: skp(BAD3), baseline: { 'skeptic.json': 3 } });
+    expect(r.status).toBe(0);
+    expect(r.lastStdout).toBe('RATCHET: ok, no count above its baseline');
+    expect(r.out).toContain('baseline taken at data ref testref');
+  });
+
+  it('a count one above its baseline exits 1 and the LAST stdout line names the file and both counts', () => {
+    const r = runScript({ taxonomy: skp(BAD3), baseline: { 'skeptic.json': 2 } });
+    expect(r.status).toBe(1);
+    expect(r.lastStdout).toBe('RATCHET: 1 file(s) rose above the baseline: skeptic.json 2 -> 3');
+    expect(r.out).toContain('ratchet: FAILED');
+  });
+
+  it('a file with no baseline entry has a baseline of 0, so its first violation exits 1', () => {
+    const r = runScript({ taxonomy: skp(['cc-beliefs-001']), baseline: {} });
+    expect(r.status).toBe(1);
+    expect(r.lastStdout).toBe('RATCHET: 1 file(s) rose above the baseline: skeptic.json 0 -> 1');
+  });
+
+  it('several risen files are all listed in the last line', () => {
+    const r = runScript({ taxonomy: { ...skp(['cc-beliefs-001']), 'safetyist.json': povDoc('safetyist', ['cc-beliefs-001', 'cc-beliefs-002']) }, baseline: {} });
+    expect(r.status).toBe(1);
+    expect(r.lastStdout).toMatch(/^RATCHET: 2 file\(s\) rose above the baseline: /);
+    expect(r.lastStdout).toContain('safetyist.json 0 -> 2');
+    expect(r.lastStdout).toContain('skeptic.json 0 -> 1');
+  });
+
+  it('a count below its baseline passes (exit 0) and says the baseline can be lowered; so does a file that became clean', () => {
+    const below = runScript({ taxonomy: skp(['cc-beliefs-001']), baseline: { 'skeptic.json': 3 } });
+    expect(below.status).toBe(0);
+    expect(below.out).toContain('skeptic.json is below its baseline (1 < 3)');
+    const clean = runScript({ taxonomy: goodCamps(), baseline: { 'skeptic.json': 3 } });
+    expect(clean.status).toBe(0);
+    expect(clean.out).toContain('skeptic.json has no violations now (baseline 3)');
+    expect(clean.lastStdout).toBe('RATCHET: ok, no count above its baseline');
+  });
+
+  it('the count is the ajv errors plus the topic-check problems of the file', () => {
+    const noColour = (doc: Record<string, unknown>) => { const { color_hex: _omit, ...rest } = doc; return rest; };
+    const r = runScript({ taxonomy: { ...goodCamps(), 'skeptic.json': noColour(povDoc('skeptic', BAD3)) }, baseline: { 'skeptic.json': 1 } });
+    // one ajv error (the missing colour) plus three topic-check problems = 4
+    expect(r.lastStdout).toBe('RATCHET: 1 file(s) rose above the baseline: skeptic.json 1 -> 4');
+  });
+
+  it('no baseline file, or an unreadable one, is "could not run": exit 2, never a pass', () => {
+    for (const baseline of ['missing', 'broken'] as const) {
+      const r = runScript({ taxonomy: goodCamps(), baseline });
+      expect(r.status).toBe(2);
+      expect(r.out).toContain('could not run');
+      expect(r.lastStdout).toBe('RATCHET: could not run (no readable baseline)');
+    }
+  });
+
+  it('--update-baseline writes the current counts and the data ref, prints each rise and fall, and exits 0', () => {
+    const r = runScript({ taxonomy: skp(BAD3), baseline: { 'skeptic.json': 5, 'safetyist.json': 2 }, args: ['--update-baseline'] });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('BASELINE FALL skeptic.json: 5 -> 3');
+    expect(r.out).toContain('BASELINE FALL safetyist.json: 2 -> 0');
+    const written = JSON.parse(fs.readFileSync(r.baselinePath, 'utf8')) as { dataRef: unknown; violations: Record<string, number> };
+    expect(written.violations).toEqual({ 'skeptic.json': 3 });
+    expect('dataRef' in written).toBe(true);
+    const rise = runScript({ taxonomy: skp(BAD3), baseline: {}, args: ['--update-baseline'] });
+    expect(rise.out).toContain('BASELINE RISE skeptic.json: 0 -> 3');
+  });
+}, 180_000);
 
 // ── (B) what the schemas enforce alone ────────────────────────────────────────────────────────────────────────────────────────────
 

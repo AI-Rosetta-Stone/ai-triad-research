@@ -1,0 +1,11 @@
+{
+  "_doc": "Per-file schema violation counts (ajv errors plus topic-check problems) that scripts/validate-schemas.mjs must not exceed. A file not listed has a baseline of 0. Regenerate: pnpm exec tsx scripts/validate-schemas.mjs --update-baseline, then review the diff; a rise needs the PR body to name it (t/2132).",
+  "dataRef": "dfb136d0266d33247e9606d8b69af8bbe4e24193",
+  "violations": {
+    "accelerationist.json": 1478,
+    "edges.json": 46900,
+    "safetyist.json": 2404,
+    "situations.json": 2934,
+    "skeptic.json": 2714
+  }
+}
