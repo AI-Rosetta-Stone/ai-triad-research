@@ -17,6 +17,7 @@ import { lineageMarkdownComponents } from '../../utils/lineageMatcher';
 import { speakerLabel, fixMarkdownLinks } from './utils';
 import { TopicCritiqueCard, DIMENSION_LABELS, RATING_COLORS } from './TopicCritique';
 import { MODELS_BY_BACKEND } from '../../hooks/useTaxonomyStore';
+import { flatModelOptions, ModelPickerFlat } from '../shared/ModelPickerFlat';
 import { EXPLORATION_PRESET } from '@lib/debate/explorationPresetConfig';
 import './ClarificationPanel.css';
 
@@ -300,14 +301,7 @@ function DebateOptionsPopover({
       )}
       <div className="debate-options-section">
         <span className="debate-options-section-label">Exploration model</span>
-        <select
-          value={explorationModel || cheapModels[0]?.value || ''}
-          onChange={e => setExplorationModel(e.target.value)}
-        >
-          {cheapModels.map(m => (
-            <option key={m.value} value={m.value}>{m.label}</option>
-          ))}
-        </select>
+        <ModelPickerFlat options={cheapModels} value={explorationModel || cheapModels[0]?.value || ''} onChange={setExplorationModel} />
       </div>
     </div>
   );
@@ -434,11 +428,9 @@ function DebateSetupFooter() {
   );
 
   const cheapModels = useMemo(() => {
-    const all = Object.entries(MODELS_BY_BACKEND).flatMap(([backend, models]) =>
-      models.map(m => ({ ...m, label: `${m.label} (${backend})` })),
-    );
-    const cheap = all.filter(m => /flash|haiku|llama/i.test(m.label));
-    return cheap.length > 0 ? cheap : all.slice(0, 3);
+    // The caller's predicate: it reads the displayed label (with the "(backend)" suffix). Picking by id text is tracked on t/2105.
+    const cheap = flatModelOptions(MODELS_BY_BACKEND, m => /flash|haiku|llama/i.test(m.label));
+    return cheap.length > 0 ? cheap : flatModelOptions(MODELS_BY_BACKEND).slice(0, 3);
   }, []);
 
   const [submitting, setSubmitting] = useState(false);
