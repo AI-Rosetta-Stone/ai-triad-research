@@ -83,3 +83,67 @@ Describe 'Test-RSTaxonomyDir (t/2075 step 2)' -Tag 'unit' {
         $r.Ok | Should -BeTrue
     }
 }
+
+Describe 'the AITriad wrapper keeps its output (PA t/2075#9)' -Tag 'unit' {
+    BeforeAll {
+        function script:New-TaxDir { $d = script:New-Dir; [System.IO.File]::WriteAllText((Join-Path $d 'a.json'), '{"nodes":[{"id":"x-1"}]}'); $d }
+        $script:WantProps = @('Ok', 'Directory', 'FileCount', 'IngestCount', 'SkipCount', 'Problems', 'Details')
+    }
+
+    It 'the platform -PassThru object carries TopicId, and the wrapper strips it: exactly the old properties, in the old order' {
+        $d = script:New-TaxDir
+        $ctx = New-RSTopicContext -Manifest (script:Get-Pack) -DataRoot 'x'
+        $p = Test-RSTaxonomyDir -TopicContext $ctx -Path $d -PassThru 6>$null
+        $p.TopicId | Should -Be 'ai-policy'
+        $w = Test-TaxonomyDir -Path $d -PassThru 3>$null 6>$null
+        @($w.PSObject.Properties.Name) | Should -Be $script:WantProps
+        $w.PSObject.Properties['TopicId'] | Should -BeNullOrEmpty
+        ($w | ConvertTo-Json -Depth 5 -Compress) | Should -Not -Match 'TopicId'
+        $w.Ok | Should -BeTrue
+    }
+
+    It '<State> topic.json: the wrapper output and the messages it adds' -ForEach @(
+        @{ State = 'valid'; Warns = 0; Match = $null }
+        @{ State = 'absent'; Warns = 1; Match = 'topic.json not found at *' }
+        @{ State = 'invalid'; Warns = 1; Match = 'ERROR: topic.json at * is invalid *' }
+    ) {
+        $root = script:New-Dir
+        $tax = Join-Path $root 'taxonomy' 'Origin'
+        New-Item -ItemType Directory -Path $tax -Force | Out-Null
+        [System.IO.File]::WriteAllText((Join-Path $tax 'a.json'), '{"nodes":[{"id":"x-1"}]}')
+        if ($State -eq 'valid') { [System.IO.File]::WriteAllText((Join-Path $root 'topic.json'), ((script:Get-Pack) | ConvertTo-Json -Depth 20)) }
+        if ($State -eq 'invalid') { [System.IO.File]::WriteAllText((Join-Path $root 'topic.json'), '{ "packFormat": 1') }
+        $r = InModuleScope AITriad -Parameters @{ R = $root; T = $tax } {
+            param($R, $T)
+            $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            Mock Get-DataRoot { $R }
+            $out = @(Test-TaxonomyDir -Path $T -PassThru 3>&1 6>$null)
+            @{ Warns = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+               Result = @($out | Where-Object { $_ -isnot [System.Management.Automation.WarningRecord] }) }
+        }
+        @($r.Result).Count | Should -Be 1
+        @($r.Result[0].PSObject.Properties.Name) | Should -Be $script:WantProps
+        $r.Result[0].Ok | Should -BeTrue
+        @($r.Warns | Where-Object { $_ -notlike 'Test-TaxonomyDir: could not parse*' }).Count | Should -Be $Warns
+        if ($Match) { @($r.Warns | Where-Object { $_ -like $Match }).Count | Should -Be 1 }
+    }
+
+    It 'a warning the platform command raised BEFORE it threw is not lost, and keeps the wrapper name' {
+        $d = script:New-TaxDir
+        $empty = script:New-Dir
+        $rs = Get-Module RosettaStone
+        $r = InModuleScope AITriad -Parameters @{ D = $d; E = $empty; RS = $rs } {
+            param($D, $E, $RS)
+            $saved = & $RS { $script:ModuleParent }
+            & $RS { param($v) $script:ModuleParent = $v } $E
+            Mock Get-ChildItem -ModuleName RosettaStone { throw 'listing failed' }
+            $err = $null; $wv = $null
+            try { Test-TaxonomyDir -Path $D -WarningVariable wv 3>$null 6>$null } catch { $err = $_ } finally { & $RS { param($v) $script:ModuleParent = $v } $saved }
+            @{ Err = $err; Out = @($wv) }
+        }
+        $r.Err | Should -Not -BeNullOrEmpty
+        $r.Err.Exception.Message | Should -Match 'listing failed'
+        $renamed = @($r.Out | ForEach-Object { "$_" } | Where-Object { $_ -like 'Test-TaxonomyDir: could not parse SKIP_FILES from *' })
+        $renamed.Count | Should -Be 1 -Because 'the warning raised before the throw must still arrive, under the wrapper''s name'
+    }
+}

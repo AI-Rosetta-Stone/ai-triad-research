@@ -73,9 +73,11 @@ function Test-TaxonomyDir {
             ))
     }
 
-    # The platform command warns under its own name; this command's text is unchanged.
-    $Warn = $null
-    $Result = RosettaStone\Test-RSTaxonomyDir -TopicContext (Get-AITriadTopicContext) -Path $Path -PassThru:$PassThru -WarningVariable Warn -WarningAction SilentlyContinue
-    foreach ($W in @($Warn)) { Write-Warning (([string]$W) -replace '^Test-RSTaxonomyDir:', 'Test-TaxonomyDir:') }
-    if ($PassThru) { $Result }
+    # The platform command warns under its own name and its -PassThru object carries TopicId; this command's text and object are unchanged.
+    # Warnings are merged into the pipeline and renamed IN PLACE (so one that precedes a throw is not lost and none moves after the report).
+    RosettaStone\Test-RSTaxonomyDir -TopicContext (Get-AITriadTopicContext) -Path $Path -PassThru:$PassThru 3>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Test-RSTaxonomyDir:', 'Test-TaxonomyDir:') }
+        elseif ($_ -is [pscustomobject] -and $_.PSObject.Properties['TopicId']) { $_ | Select-Object -Property * -ExcludeProperty TopicId }
+        else { $_ }
+    }
 }

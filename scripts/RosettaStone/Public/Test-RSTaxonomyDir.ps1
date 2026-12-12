@@ -200,6 +200,7 @@ function Test-RSTaxonomyDir {
 
     if ($PassThru) {
         [PSCustomObject]@{
+            TopicId     = $TopicContext.TopicId
             Ok          = $Ok
             Directory   = $Path
             FileCount   = $FileCount
