@@ -40,7 +40,7 @@ fi
 /** Build a sandbox and run the real script in it. counts/baselines: {ts, ps, py} (number, or 'fail' for the count). */
 function runReport({ now, base, tsBadOutput = false }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'camp-report-test-'));
-  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify({ __meta__: { total: base.ts } }));
+  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify({ __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
   write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
   write(path.join(dir, 'research/comp-linguist/docs/camp-literal-baseline.json'), JSON.stringify({ total_code: base.py }));
   write(
