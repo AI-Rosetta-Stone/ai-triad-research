@@ -16,6 +16,7 @@ export type RailHintPlacement = 'right' | 'below';
 
 const EDGE = 8;
 const GRACE_MS = 150;
+const MIN_BESIDE_ROOM = 120; // px a right-placed card needs beside its control to stay there
 
 export function useRailHint(hint: string | undefined, placement: RailHintPlacement = 'right') {
   const [rect, setRect] = useState<DOMRect | null>(null);
@@ -38,12 +39,17 @@ export function useRailHint(hint: string | undefined, placement: RailHintPlaceme
     const el = cardRef.current;
     if (!rect || !el) return;
     const w = el.offsetWidth;
-    const left = Math.max(EDGE, Math.min(parseFloat(el.style.left), window.innerWidth - EDGE - w));
+    const placed = parseFloat(el.style.left);
+    // t/2117: a card beside the rail never slides left over the control it describes (at phone widths it is wider than the room to the
+    // right of the rail, and clamping its left edge would cover the focused control, WCAG 2.2 Focus Not Obscured): it stays where it was
+    // placed and wraps inside the room that is left. Only when that room is too small to read does the old clamp apply.
+    const keepBeside = placement === 'right' && window.innerWidth - EDGE - placed >= MIN_BESIDE_ROOM;
+    const left = keepBeside ? placed : Math.max(EDGE, Math.min(placed, window.innerWidth - EDGE - w));
     el.style.left = `${left}px`;
     // The card is placed by `left` alone, so its shrink-to-fit width would run to the viewport edge: cap it by the room that is left.
     el.style.maxWidth = `${Math.max(0, window.innerWidth - EDGE - left)}px`;
     if (el.scrollWidth > el.clientWidth) el.style.whiteSpace = 'normal';
-  }, [rect]);
+  }, [rect, placement]);
   // The card is placed once, from the rect at show time: hide it when anything scrolls (the rail or the page) rather than leave it adrift.
   useEffect(() => {
     if (!rect) return;

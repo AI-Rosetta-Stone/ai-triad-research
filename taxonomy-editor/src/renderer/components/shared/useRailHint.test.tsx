@@ -77,6 +77,44 @@ describe('useRailHint', () => {
     expect(card.style.maxWidth).toBe(`${window.innerWidth - 16}px`); // the width is capped so the right edge keeps its 8px too
   });
 
+  describe('a card beside the rail at phone widths (t/2117)', () => {
+    const RAIL_RIGHT = 88;
+    const open = (innerWidth: number, cardWidth: number, placement: RailHintPlacement = 'right') => {
+      vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(innerWidth);
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(cardWidth);
+      render(<Probe hint="Open the debate workspace" placement={placement} />);
+      const b = screen.getByRole('button');
+      b.getBoundingClientRect = () => ({ left: 8, right: RAIL_RIGHT, top: 100, bottom: 140, width: 80, height: 40, x: 8, y: 100, toJSON: () => ({}) });
+      fireEvent.mouseEnter(b);
+      return document.querySelector('.toolbar-hint') as HTMLElement;
+    };
+
+    it('a card wider than the room stays right of the rail (x >= 92) and is capped to the room that is left', () => {
+      const card = open(390, 300);
+      expect(parseFloat(card.style.left)).toBeGreaterThanOrEqual(RAIL_RIGHT + 4);
+      expect(card.style.left).toBe('96px');
+      expect(card.style.maxWidth).toBe('286px'); // 390 - 8 - 96
+    });
+
+    it('the same at 360 and 412', () => {
+      expect(open(360, 280).style.left).toBe('96px');
+    });
+
+    it('a card that fits is placed where it always was', () => {
+      expect(open(1200, 200).style.left).toBe('96px');
+    });
+
+    it('with almost no room beside the control the old clamp still keeps the card inside the viewport', () => {
+      const card = open(180, 150);            // 180 - 8 - 96 = 76 px of room, under the minimum
+      expect(card.style.left).toBe('22px');   // 180 - 8 - 150
+    });
+
+    it('"below" is unchanged: it is still clamped, not kept beside', () => {
+      const card = open(390, 380, 'below');
+      expect(card.style.left).toBe('8px');
+    });
+  });
+
   it('a mouse-click focus (not focus-visible) shows no card', () => {
     focusVisible(false);
     render(<Probe hint="Do the thing" />);
