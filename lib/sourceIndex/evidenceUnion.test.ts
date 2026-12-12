@@ -190,3 +190,24 @@ describe('deriveEntityMentionContainersForTopic reads the camps from the topic (
     expect(deriveEntityMentionContainersForTopic(BUILTIN_AI_CONTEXT, 'a', [canon, builtin])).toEqual(deriveEntityMentionContainers('a', [canon, builtin]));
   });
 });
+
+describe('deriveEntityMentionContainers: malformed entries and copy order (mutation-gate pins, t/1968)', () => {
+  const pov = (...kps: unknown[]) => ({ pov_summaries: { skeptic: { key_points: kps } } });
+  it('a key point or factual claim that is not an object, or has no text, takes its index but makes no container', () => {
+    const canon = { id: 'c', summary: {} };
+    const copy = { id: 'x', summary: { ...pov(null, 3, 'str', { point: '' }, { point: 7 }, { point: 'the real point' }), factual_claims: [null, 'str', { claim: '' }, { claim: 9 }, { claim: 'the real claim' }] } };
+    expect(deriveEntityMentionContainers('c', [canon, copy])).toEqual({
+      'summary:c#via-x-skp-kp-5': 'the real point',
+      'summary:c#via-x-fc-4': 'the real claim',
+    });
+  });
+  it('copies are taken in id order whatever order they arrive in: the earlier id keeps a shared new item', () => {
+    const same = (text: string) => ({ summary: pov({ point: text }) });
+    const arrivals = [
+      [{ id: 'c', summary: {} }, { id: 'b', ...same('shared new point') }, { id: 'a', ...same('shared new point') }, { id: 'd', ...same('shared new point') }],
+      [{ id: 'c', summary: {} }, { id: 'd', ...same('shared new point') }, { id: 'a', ...same('shared new point') }, { id: 'b', ...same('shared new point') }],
+      [{ id: 'c', summary: {} }, { id: 'a', ...same('shared new point') }, { id: 'b', ...same('shared new point') }, { id: 'd', ...same('shared new point') }],
+    ];
+    for (const summaries of arrivals) expect(deriveEntityMentionContainers('c', summaries)).toEqual({ 'summary:c#via-a-skp-kp-0': 'shared new point' });
+  });
+});
