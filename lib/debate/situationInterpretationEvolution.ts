@@ -141,7 +141,7 @@ export function computeInterpretationRevisionProposalsIn(ctx: TopicContext, opts
   return proposals;
 }
 
-/** @deprecated Reads the built-in AI context; use computeInterpretationRevisionProposalsIn(ctx, opts). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use computeInterpretationRevisionProposalsIn(ctx, opts). */
 export function computeInterpretationRevisionProposals(opts: Parameters<typeof computeInterpretationRevisionProposalsIn>[1]): InterpretationRevisionProposal[] {
   return computeInterpretationRevisionProposalsIn(BUILTIN_AI_CONTEXT, opts);
 }

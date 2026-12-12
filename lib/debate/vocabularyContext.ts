@@ -51,7 +51,7 @@ export function formatVocabularyContextIn(ctx: TopicContext, options: Vocabulary
   return lines.join('\n');
 }
 
-/** @deprecated Reads the built-in AI context; use formatVocabularyContextIn(ctx, options). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use formatVocabularyContextIn(ctx, options). */
 export function formatVocabularyContext(options: VocabularyContextOptions): string {
   return formatVocabularyContextIn(BUILTIN_AI_CONTEXT, options);
 }

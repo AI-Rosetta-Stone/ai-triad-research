@@ -109,7 +109,7 @@ export function validateNodeIdIn(ctx: TopicContext, id: string): NodeIdValidatio
   };
 }
 
-/** @deprecated Reads the built-in AI context; use validateNodeIdIn(ctx, id). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use validateNodeIdIn(ctx, id). */
 export function validateNodeId(id: string): NodeIdValidation {
   return validateNodeIdIn(BUILTIN_AI_CONTEXT, id);
 }
@@ -144,7 +144,7 @@ export function validatePovNodeIdIn(ctx: TopicContext, id: string, category: Cat
   return result;
 }
 
-/** @deprecated Reads the built-in AI context; use validatePovNodeIdIn(ctx, id, category). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use validatePovNodeIdIn(ctx, id, category). */
 export function validatePovNodeId(id: string, category: Category): NodeIdValidation {
   return validatePovNodeIdIn(BUILTIN_AI_CONTEXT, id, category);
 }
@@ -156,7 +156,7 @@ export function extractPovFromIdIn(ctx: TopicContext, id: string): string | unde
   return povMatch(ctx, id)?.[1];
 }
 
-/** @deprecated Reads the built-in AI context; use extractPovFromIdIn(ctx, id). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use extractPovFromIdIn(ctx, id). */
 export function extractPovFromId(id: string): string | undefined {
   return extractPovFromIdIn(BUILTIN_AI_CONTEXT, id);
 }
@@ -169,7 +169,7 @@ export function extractCategoryFromIdIn(ctx: TopicContext, id: string): Category
   return match ? CATEGORY_ID_TO_TYPE[match[2]] : undefined;
 }
 
-/** @deprecated Reads the built-in AI context; use extractCategoryFromIdIn(ctx, id). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use extractCategoryFromIdIn(ctx, id). */
 export function extractCategoryFromId(id: string): Category | undefined {
   return extractCategoryFromIdIn(BUILTIN_AI_CONTEXT, id);
 }

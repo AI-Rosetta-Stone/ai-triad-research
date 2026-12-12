@@ -243,13 +243,13 @@ export { POVER_INFO } from '../poverInfo.js';
 /**
  * The three AI debater IDs (excludes 'user'), read from the built-in AI topic's camps (phase 2, t/2062). The tuple TYPE stays the three names (a type cannot read a
  * runtime context: type-level, phase 3); code that serves a topic takes the camp keys from its TopicContext (`ctx.campKeys`).
- * @deprecated A legacy export for current importers (t/1967 AC2); the last slice of t/1967 removes it.
+ * @deprecated [topic-wrapper] A legacy export for current importers (t/1967 AC2); the last slice of t/1967 removes it.
  */
 export const AI_POVERS = BUILTIN_AI_CONTEXT.campKeys as unknown as readonly ['accelerationist', 'safetyist', 'skeptic'] satisfies readonly Exclude<SpeakerId, 'user'>[];
 
 /**
  * The three taxonomy POV keys of the built-in AI topic, read from its camps. Same tuple type as before.
- * @deprecated A legacy export for current importers (t/1967 AC2); use ctx.campKeys.
+ * @deprecated [topic-wrapper] A legacy export for current importers (t/1967 AC2); use ctx.campKeys.
  */
 export const POV_KEYS = BUILTIN_AI_CONTEXT.campKeys as unknown as readonly ['accelerationist', 'safetyist', 'skeptic'];
 

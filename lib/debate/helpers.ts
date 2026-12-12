@@ -365,7 +365,7 @@ export function parseAtMentionIn(ctx: TopicContext, input: string): { targets: S
   return { targets, cleanedInput: remaining };
 }
 
-/** Parse @-mentions from user input of the built-in AI topic. @deprecated Reads the built-in AI context; use parseAtMentionIn(ctx, input). */
+/** Parse @-mentions from user input of the built-in AI topic. @deprecated [topic-wrapper] Reads the built-in AI context; use parseAtMentionIn(ctx, input). */
 export function parseAtMention(input: string): { targets: SpeakerId[]; cleanedInput: string } {
   return parseAtMentionIn(BUILTIN_AI_CONTEXT, input);
 }

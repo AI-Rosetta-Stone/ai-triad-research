@@ -13,7 +13,7 @@ import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 /**
  * POV node ID prefixes of the built-in AI topic. Key = prefix (including trailing hyphen), value = POV name.
- * @deprecated A legacy export for current importers (t/1967 AC2): it reads the built-in AI context. Code that serves a topic takes a TopicContext and
+ * @deprecated [topic-wrapper] A legacy export for current importers (t/1967 AC2): it reads the built-in AI context. Code that serves a topic takes a TopicContext and
  * uses the *In functions below; the last slice of t/1967 removes this.
  */
 export const POV_PREFIXES: Record<string, string> = Object.fromEntries(BUILTIN_AI_CONTEXT.camps.map(c => [c.nodePrefix, c.key]));
@@ -54,7 +54,7 @@ export function nodePovFromIdIn(ctx: TopicContext, id: string): string | null {
   return null;
 }
 
-/** @deprecated Reads the built-in AI context; use nodePovFromIdIn(ctx, id). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use nodePovFromIdIn(ctx, id). */
 export function nodePovFromId(id: string): string | null {
   return nodePovFromIdIn(BUILTIN_AI_CONTEXT, id);
 }
@@ -72,7 +72,7 @@ export function nodeTypeFromIdIn(ctx: TopicContext, id: string): 'pov' | 'situat
   return null;
 }
 
-/** @deprecated Reads the built-in AI context; use nodeTypeFromIdIn(ctx, id). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use nodeTypeFromIdIn(ctx, id). */
 export function nodeTypeFromId(id: string): 'pov' | 'situation' | 'conflict' | null {
   return nodeTypeFromIdIn(BUILTIN_AI_CONTEXT, id);
 }
@@ -84,7 +84,7 @@ export function isNodeOfPovIn(ctx: TopicContext, id: string, pov: string): boole
   return nodePovFromIdIn(ctx, id) === pov;
 }
 
-/** @deprecated Reads the built-in AI context; use isNodeOfPovIn(ctx, id, pov). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use isNodeOfPovIn(ctx, id, pov). */
 export function isNodeOfPov(id: string, pov: string): boolean {
   return isNodeOfPovIn(BUILTIN_AI_CONTEXT, id, pov);
 }
@@ -133,7 +133,7 @@ export function fuzzyCorrectNodeIdIn(ctx: TopicContext, badId: string, knownIds:
   return null;
 }
 
-/** @deprecated Reads the built-in AI context; use fuzzyCorrectNodeIdIn(ctx, badId, knownIds). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use fuzzyCorrectNodeIdIn(ctx, badId, knownIds). */
 export function fuzzyCorrectNodeId(badId: string, knownIds: Set<string>): string | null {
   return fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, badId, knownIds);
 }
@@ -175,7 +175,7 @@ export function sanitizeNodeIdsIn(
   return { sanitized, corrections, removed };
 }
 
-/** @deprecated Reads the built-in AI context; use sanitizeNodeIdsIn(ctx, ids, knownIds). */
+/** @deprecated [topic-wrapper] Reads the built-in AI context; use sanitizeNodeIdsIn(ctx, ids, knownIds). */
 export function sanitizeNodeIds(
   ids: string[],
   knownIds: Set<string>,
