@@ -312,11 +312,19 @@ export function createInstallationTokenMinter(cfg: InstallationTokenMinterConfig
 // ── The data App (GITHUB_APP_*): a user of the minter, behaviour unchanged ──
 
 let dataApp: { key: string; minter: InstallationTokenMinter } | null = null;
+let warnedPartialDataApp = false;
 
 async function getInstallationToken(): Promise<string | null> {
   const appId = process.env.GITHUB_APP_ID;
   const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
-  if (!appId || !installationId) return null;
+  if (!appId || !installationId) {
+    // Exactly one id set is a half-configured App: say so once per process (names the missing variable, never a value). Both unset stays silent.
+    if ((appId || installationId) && !warnedPartialDataApp) {
+      warnedPartialDataApp = true;
+      log.auth.warn({ app: 'data-app', missing: appId ? 'GITHUB_APP_INSTALLATION_ID' : 'GITHUB_APP_ID' }, 'GitHub App is half-configured (one of GITHUB_APP_ID / GITHUB_APP_INSTALLATION_ID is unset): treated as NOT configured, falling through to GITHUB_TOKEN');
+    }
+    return null;
+  }
 
   const key = `${appId}/${installationId}`;
   if (!dataApp || dataApp.key !== key) {
@@ -396,6 +404,7 @@ export function getSourcesTokenMinter(): InstallationTokenMinter | null {
 export function __resetAppMintersForTest(): void {
   sourcesMinter = null;
   dataApp = null;
+  warnedPartialDataApp = false;
   warnedMalformedRepo = null;
 }
 
