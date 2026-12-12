@@ -149,3 +149,86 @@ Describe 'the AITriad wrapper keeps its output (PA t/2075#9)' -Tag 'unit' {
         $renamed.Count | Should -Be 1 -Because 'the warning raised before the throw must still arrive, under the wrapper''s name'
     }
 }
+
+Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit' {
+    BeforeEach { Use-RSTopic -Clear }
+    AfterAll { Use-RSTopic -Clear }
+
+    It 'the default path is the context TaxonomyDir (PackRoot + taxonomyDir), not the PackRoot: a bad file in the PackRoot is not scanned, and another taxonomyDir scans another folder' {
+        $pack = script:New-Dir
+        foreach ($sub in 'tax-a', 'tax-b') { New-Item -ItemType Directory -Path (Join-Path $pack $sub) | Out-Null }
+        [System.IO.File]::WriteAllText((Join-Path $pack 'stray-bad.json'), '{"nodes":[{"node_id":"x"}]}')
+        [System.IO.File]::WriteAllText((Join-Path $pack 'tax-a' 'a1.json'), '{"nodes":[{"id":"a-1"}]}')
+        [System.IO.File]::WriteAllText((Join-Path $pack 'tax-b' 'b1.json'), '{"nodes":[{"id":"b-1"}]}')
+        [System.IO.File]::WriteAllText((Join-Path $pack 'tax-b' 'b2.json'), '{"nodes":[{"id":"b-2"}]}')
+        $ra = $null; $rb = $null
+        foreach ($t in @(@('tax-a', [ref]$ra), @('tax-b', [ref]$rb))) {
+            $m = script:Get-Pack; $m['topic']['taxonomyDir'] = $t[0]
+            $t[1].Value = Test-RSTaxonomyDir -TopicContext (New-RSTopicContext -Manifest $m -DataRoot $pack -PackRoot $pack) -PassThru 6>$null
+        }
+        $ra.Directory | Should -Be (Join-Path $pack 'tax-a')
+        $ra.FileCount | Should -Be 1
+        $rb.Directory | Should -Be (Join-Path $pack 'tax-b')
+        $rb.FileCount | Should -Be 2
+        $ra.Ok | Should -BeTrue -Because 'stray-bad.json sits in the PackRoot, not in the taxonomy directory'
+    }
+
+    It 'an absolute taxonomyDir is the TaxonomyDir as it is (not joined under the PackRoot)' {
+        $abs = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $abs 'z.json'), '{"nodes":[{"id":"z-1"}]}')
+        $m = script:Get-Pack; $m['topic']['taxonomyDir'] = $abs
+        $ctx = New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot (Join-Path ([System.IO.Path]::GetTempPath()) 'other-pack')
+        $ctx.TaxonomyDir | Should -Be $abs
+        (Test-RSTaxonomyDir -TopicContext $ctx -PassThru 6>$null).Directory | Should -Be $abs
+    }
+
+    It 'the skip list and the embeddings- prefix are case-insensitive, as the old function was' {
+        $d = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $d 'EDGES.json'), '{"nodes":{}}')
+        [System.IO.File]::WriteAllText((Join-Path $d 'Embeddings-x.json'), '{"nodes":{}}')
+        [System.IO.File]::WriteAllText((Join-Path $d 'ok.json'), '{"nodes":[{"id":"o-1"}]}')
+        $r = Test-RSTaxonomyDir -TopicContext (New-RSTopicContext -Manifest (script:Get-Pack) -DataRoot 'd') -Path $d -PassThru 6>$null
+        $r.SkipCount | Should -Be 2
+        $r.Ok | Should -BeTrue
+    }
+
+    It 'Details are in file-name order, not length or write order' {
+        $d = script:New-Dir
+        # different byte sizes in the opposite order of the names (zz smallest, a-long-name largest), so a size or write-order sort would differ
+        [System.IO.File]::WriteAllText((Join-Path $d 'zz.json'), '{"nodes":[{"id":"x"}]}')
+        [System.IO.File]::WriteAllText((Join-Path $d 'm.json'), '{"nodes":[{"id":"x"},{"id":"y"}]}')
+        [System.IO.File]::WriteAllText((Join-Path $d 'a-long-name.json'), '{"nodes":[{"id":"x"},{"id":"y"},{"id":"z"},{"id":"w"}]}')
+        $r = Test-RSTaxonomyDir -TopicContext (New-RSTopicContext -Manifest (script:Get-Pack) -DataRoot 'd') -Path $d -PassThru 6>$null
+        @($r.Details | ForEach-Object File) | Should -Be @('a-long-name.json', 'm.json', 'zz.json')
+    }
+
+    It 'the loader script beside the RosettaStone folder decides the skip list (a SKIP_FILES entry that is not in the default list is skipped, and a default one is not)' {
+        $base = script:New-Dir
+        Copy-Item (Join-Path $PSScriptRoot '..' 'scripts' 'RosettaStone') (Join-Path $base 'RosettaStone') -Recurse
+        [System.IO.File]::WriteAllText((Join-Path $base 'embed_taxonomy.py'), "SKIP_FILES = {`"only-here.json`"}`n")
+        $d = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $d 'only-here.json'), '{"nodes":[{"node_id":"x"}]}')
+        [System.IO.File]::WriteAllText((Join-Path $d 'edges.json'), '{"nodes":[{"node_id":"x"}]}')
+        $body = @'
+Import-Module (Join-Path $env:RS_TEST_BASE 'RosettaStone' 'RosettaStone.psd1') -Force
+$m = Get-Content -Raw $env:RS_TEST_PACK | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50
+$r = Test-RSTaxonomyDir -TopicContext (New-RSTopicContext -Manifest $m -DataRoot 'd') -Path $env:RS_TEST_DIR -PassThru 6>$null 3>$null
+[pscustomobject]@{ Skipped = @($r.Details | Where-Object Action -eq 'Skip' | ForEach-Object File); Problems = $r.Problems } | ConvertTo-Json -Compress
+'@
+        $env:RS_TEST_BASE = $base; $env:RS_TEST_DIR = $d; $env:RS_TEST_PACK = (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json')
+        try { $out = & pwsh -NoProfile -NonInteractive -Command $body 2>&1 } finally { Remove-Item Env:RS_TEST_BASE, Env:RS_TEST_DIR, Env:RS_TEST_PACK -ErrorAction SilentlyContinue }
+        $r = ($out | Select-Object -Last 1) | ConvertFrom-Json
+        @($r.Skipped) | Should -Be @('only-here.json') -Because 'the parsed list has only-here.json; edges.json is in the default list but not in this parsed one'
+        $r.Problems | Should -Be 1
+    }
+
+    It 'a context whose manifest names no taxonomyDir and no -Path: the refusal gives the actionable text' {
+        $m = script:Get-Pack; $m['topic'].Remove('taxonomyDir')
+        $ctx = New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'p'
+        $ctx.TaxonomyDir | Should -Be ''
+        $err = try { Test-RSTaxonomyDir -TopicContext $ctx } catch { $_ }
+        $err.FullyQualifiedErrorId | Should -Be 'ActionableError'
+        $err.Exception.Message | Should -BeLike '*Taxonomy directory not found:*'
+        $err.Exception.Message | Should -BeLike '*Pass an explicit -Path to the taxonomy directory, or use a topic context whose manifest names one.*'
+    }
+}
