@@ -193,8 +193,11 @@ function campLookup(argumentMap: unknown, areasOfDisagreement?: unknown): CampOf
  * hold ids (claim_ids, disagreement_id, prevails, argument_map, supported_by) are never touched.
  */
 export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {
+  return sanitizeWithLookup(data, campLookup(data.argument_map, data.areas_of_disagreement), warn, onChange);
+}
+
+function sanitizeWithLookup(data: Record<string, unknown>, campOf: CampOf, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {
   let n = 0;
-  const campOf = campLookup(data.argument_map, data.areas_of_disagreement);
   const tr = data.topic_resolution;
   if (tr && typeof tr === 'object') for (const k of ['restated_question', 'where_it_landed', 'what_would_resolve_it']) n += cleanField(tr as Record<string, unknown>, k, 'topic_resolution', campOf, warn, onChange) ? 1 : 0;
   asRecords(data.preferences).forEach((p, i) => { for (const k of ['conflict', 'rationale', 'what_would_change_this']) n += cleanField(p, k, `preferences[${i}]`, campOf, warn, onChange) ? 1 : 0; });
@@ -228,7 +231,8 @@ export function cleanLegacySynthesis<T extends LegacySynthesis>(synthesis: T): T
     const list = copy[key];
     if (Array.isArray(list)) (copy as Record<string, unknown>)[key] = list.map(clean);
   }
-  sanitizeSynthesisReaderText(copy as Record<string, unknown>);
+  // t/2083: an exported file shows no D1/D2 rows for a label to point at, so a disagreement id reads "that dispute" here (no lookup at all).
+  sanitizeWithLookup(copy as Record<string, unknown>, () => undefined);
   if (JSON.stringify(copy) !== JSON.stringify(synthesis)) {
     getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: 'Synthesis export: cleaned claim ids or pipeline meta-text from the stored synthesis at export time; the stored synthesis is unchanged' });
   }
