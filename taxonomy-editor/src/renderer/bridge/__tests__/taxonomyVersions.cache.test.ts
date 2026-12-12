@@ -264,3 +264,22 @@ describe('failures are never cached', () => {
     void f;
   });
 });
+
+describe('clearReadCache (t/2097)', () => {
+  it('drops every shared entry, so the next load goes to the network again', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    await Promise.all(POVS.map(p => v.load(p)));
+    expect(f.gets).toHaveLength(4);
+    v.clearReadCache();
+    await Promise.all(POVS.map(p => v.load(p)));
+    expect(f.gets).toHaveLength(8);
+  });
+
+  it('does not touch the version cell an editor load set', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    await v.loadForEdit('safetyist');
+    v.clearReadCache();
+    await v.save('safetyist', {});
+    expect(f.puts).toBe(1);
+  });
+});

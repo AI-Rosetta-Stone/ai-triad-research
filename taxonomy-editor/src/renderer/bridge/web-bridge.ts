@@ -185,6 +185,9 @@ export async function fetchWithSessionRecovery(path: string, init: RequestInit, 
 }
 const taxonomyVersions /* t/4187: ETag/If-Match version cell, taxonomyVersions.ts; a PUT is never retried */ = createTaxonomyVersions((path, init) => { const m = init.method ?? 'GET', cat = categorizeEndpoint(path, m); return fetchWithSessionRecovery(path, init, { timeoutMs: m === 'GET' ? DEFAULT_READ_TIMEOUT_MS : DEFAULT_MUTATION_TIMEOUT_MS, maxRetries: m === 'GET' ? defaultMaxRetries(cat, 'GET') : 0, critical: true, category: cat }); });
 
+/** Test-only (t/2097): forget what the shared taxonomy read cache holds, so a test starts as a fresh page load. */
+export function __resetTaxonomyReadCacheForTests(): void { taxonomyVersions.clearReadCache(); }
+
 async function isAnonymous(): Promise<boolean> {
   if (_authAnonymous !== null) return _authAnonymous;
   try {
