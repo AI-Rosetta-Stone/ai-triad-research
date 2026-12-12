@@ -772,34 +772,13 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
 
 # ---------- selftest ----------
 def _fixtures():
-    """Synthetic in-memory inputs for a HERMETIC selftest — zero data-repo reads (t/3189), so the
-    contract gate runs on any host / CI runner without an ai-triad-data checkout. Fresh objects each
-    call (selftest mutates them). Exercises: surface links, an embedding-proposed ref, an entity ref,
-    a node:* mention, a situation mention, and preserved sei:*/summary:* containers."""
-    terms = [
-        {"cf": "adaptive_governance", "phrases": ["adaptive governance"], "file": None},
-        {"cf": "strict_liability", "phrases": ["strict liability"], "file": None},
-        {"cf": "human_oversight", "phrases": ["human oversight"], "file": None},
-    ]
-    ents = [("ent-001", [("exact", "Manhattan Project"), ("alias", "Manhattan")])]
-    mk = lambda nid, desc: {"id": nid, "label": nid, "description": desc}
-    pov = {
-        "accelerationist": {"nodes": [mk("acc-1", "adaptive governance is the priority"),
-                                      mk("acc-2", "markets favor rapid deployment")]},
-        "safetyist": {"nodes": [mk("saf-1", "human oversight, unlike the Manhattan Project, is essential"),
-                                mk("saf-2", "precaution over speed")]},
-        "skeptic": {"nodes": [mk("skp-1", "the hype exceeds reality")]},
-    }
-    ms = {"containers": {
-        "sei:doc-1#e1": {"text_sha256": "x", "extracted_at": "t", "mentions": []},
-        "summary:doc-1#acc-kp-1": {"text_sha256": "y", "extracted_at": "t", "mentions": []},
-    }}
-    # one embedding-proposed case: acc-1's (already unit-norm) vector aligns with the human_oversight sense vector
-    v = [1.0, 0.0, 0.0, 0.0]
-    nv = {"acc-1": np.array(v, dtype=np.float64)}
-    sense = {"human_oversight": {"embedding": v}}
-    sit = [("sit-001", "a debate invoking the Manhattan Project as precedent")]
-    return terms, ents, pov, ms, nv, sense, sit
+    """Synthetic in-memory inputs for a HERMETIC selftest (t/3189): zero data-repo reads. The data lives in
+    fixtures/reconcile_grounding_fixtures.py (t/2071). Fresh objects each call (selftest mutates them)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "reconcile_grounding_fixtures.py")
+    spec = importlib.util.spec_from_file_location("reconcile_grounding_fixtures", path)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod.make_fixtures(np)
 
 def selftest():
     # CANONICAL BYTES (t/1913, #172): an integral float is written as an int, a fractional one is kept, bool
@@ -943,12 +922,13 @@ def selftest():
     s2, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert s2["changed"] == 0, f"FAIL: not idempotent, {s2['changed']} changed on warm run"
     # CHANGE-DETECTION: edit one node -> only it re-resolves
-    tgt = pov["accelerationist"]["nodes"][0]; tgt["description"] = (tgt.get("description") or "") + " strict liability regime."
+    pk = list(pov)   # the fixture's group keys, by position (no camp names in this file)
+    tgt = pov[pk[0]]["nodes"][0]; tgt["description"] = (tgt.get("description") or "") + " strict liability regime."
     s3, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert s3["changed"] == 1, f"FAIL: change-detection re-resolved {s3['changed']} nodes, expected 1"
     # REMOVAL-PURGE: drop a node -> purged from mentions + sidecar
-    victim = pov["safetyist"]["nodes"][0]["id"]
-    pov["safetyist"]["nodes"] = pov["safetyist"]["nodes"][1:]
+    victim = pov[pk[1]]["nodes"][0]["id"]
+    pov[pk[1]]["nodes"] = pov[pk[1]]["nodes"][1:]
     s4, ubn4 = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert victim not in sc, "FAIL: removed node still in sidecar"
     assert ("node:" + victim) not in ms["containers"], "FAIL: removed node still has node:* mention"
@@ -972,7 +952,8 @@ def selftest():
     _t2, _e2, pov2, ms2, _nv2, _s2, _sit2 = _fixtures()  # fresh synthetic tree (hermetic, t/3189)
     sc2 = {}
     reconcile(pov2, ms2, sc2, terms, ents, nv, sense, sit)  # cold baseline: full refs + sidecar
-    a, b = pov2["accelerationist"]["nodes"][0], pov2["accelerationist"]["nodes"][1]
+    pk2 = list(pov2)
+    a, b = pov2[pk2[0]]["nodes"][0], pov2[pk2[0]]["nodes"][1]
     bump = " adaptive governance oversight, strict liability regime."
     a["description"] = (a.get("description") or "") + bump
     b["description"] = (b.get("description") or "") + bump  # b edited too but NOT in the scoped set
@@ -980,7 +961,7 @@ def selftest():
     ssc, sub, touched = reconcile_scoped(pov2, ms2, sc2, [a["id"]], terms, ents, nv, sense, sit)
     assert ssc["changed"] == 1, f"FAIL: scoped re-resolved {ssc['changed']} nodes, expected 1"
     assert b.get("concept_refs") == b_refs_before, "FAIL: scoped run mutated a non-dirty node's refs"
-    assert touched == {"accelerationist"}, f"FAIL: scoped touched_povs {touched}, expected {{accelerationist}}"
+    assert touched == {pk2[0]}, f"FAIL: scoped touched_povs {touched}, expected {{{pk2[0]}}}"
     fwd2 = {}
     for data in pov2.values():
         for n in data["nodes"]:

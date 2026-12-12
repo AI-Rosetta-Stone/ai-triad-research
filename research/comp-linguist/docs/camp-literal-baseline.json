@@ -4,9 +4,9 @@
     "scripts",
     "tools"
   ],
-  "total_code": 100,
+  "total_code": 83,
   "total_docstring": 8,
-  "total_comment": 6,
+  "total_comment": 5,
   "files": {
     "scripts/autofix-graph-attributes.py": {
       "code": 3,
@@ -53,12 +53,11 @@
       }
     },
     "scripts/reconcile_grounding.py": {
-      "code": 20,
+      "code": 3,
       "docstring": 0,
-      "comment": 1,
+      "comment": 0,
       "code_by_kind": {
-        "name": 14,
-        "prefix": 6
+        "name": 3
       }
     },
     "scripts/t4211_reflection_tag_baseline.py": {
