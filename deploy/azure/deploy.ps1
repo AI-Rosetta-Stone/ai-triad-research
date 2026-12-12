@@ -236,7 +236,7 @@ if ($SeedData) {
         git clone --depth 1 https://github.com/AI-Rosetta-Stone/ai-triad-data.git $tempDir
 
         # Remove large files not needed by the web app (~900 MB savings)
-        # Raw PDFs/DOCX — not used by the web app (on-demand PDF analysis was a retired desktop viewer's job)
+        # Raw PDFs/DOCX — only used by poviewer for on-demand PDF analysis
         $rawDirs = Get-ChildItem -Path (Join-Path $tempDir 'sources') -Directory -ErrorAction SilentlyContinue |
             ForEach-Object { Join-Path $_.FullName 'raw' } |
             Where-Object { Test-Path $_ }
