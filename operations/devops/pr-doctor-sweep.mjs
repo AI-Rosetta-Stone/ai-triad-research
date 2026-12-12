@@ -34,6 +34,7 @@ import {
   decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
+import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
 import { ghLimitOptions, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
@@ -265,6 +266,20 @@ export async function run(o, deps = {}) {
 
   // ---- decide, cap, carry out ----
   const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
+  // ---- t/2136: monitored workflows (health-monitor.yml): a red JOB pings its owner, once per streak and once more after 24 h. Read every sweep, whether or not a PR is failing.
+  const monitorPlans = [];
+  for (const file of o.monitors ?? MONITORED_WORKFLOWS) {
+    let obs;
+    try { obs = deps.monitorRun ? await deps.monitorRun(file, ledger.monitors?.[file] ?? {}) : monitorRunOf(o.repo, ghRead, file, ledger.monitors?.[file] ?? {}); }
+    catch (e) { obs = { ok: false, reason: String(e?.message ?? e).split(/\r?\n/)[0] }; }
+    if (!obs.ok) { append(`WARN: could not read ${file}'s runs (${String(obs.reason).slice(0, 160)}); no monitor ping this run, its state is left as it was (an unreadable run is never read as green).`); continue; }
+    if (!obs.run) { append(`monitor ${file}: no completed run on main`); continue; }
+    const plan = planMonitor(file, obs, ledger.monitors?.[file] ?? {}, nowMs);
+    monitorPlans.push({ file, state: plan.state });
+    for (const a of plan.actions) actions.push(a);
+    const red = Object.keys(plan.state);
+    append(`monitor ${file}: newest run ${obs.run.id}, ${red.length ? `RED jobs: ${red.join(', ')}` : 'no red job'}${plan.actions.length ? `, ${plan.actions.length} ping(s) due` : ''}`);
+  }
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
@@ -302,7 +317,8 @@ export async function run(o, deps = {}) {
 
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks }, nowMs), fsx); }
+    const monitors = Object.fromEntries(monitorPlans.map((p) => [p.file, applyMonitorPings(p.state, done.filter((d) => d.monitor && d.file === p.file).flatMap((d) => d.jobs), nowMs)]));
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors }, nowMs), fsx); }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
   }
   const classes = {};
