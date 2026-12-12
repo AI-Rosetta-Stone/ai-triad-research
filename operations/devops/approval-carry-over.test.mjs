@@ -4,7 +4,7 @@
 // t/2058: stamp carry-over. Pure core with fakes: the test-path allowlist, the closed body grammar, the delta classifier, carryApprovals. Run: node --test operations/devops/approval-carry-over.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { COMPARE_FILE_CAP, COMPARE_PAGE_SIZE, approvalBodyCarries, commitListOf, carryApprovalsAsync, compareShape, isGateTest, carryApprovals, carryRecordLines, classifyDelta, compareViaGh, isTestPath, readPrCommitsViaGh } from './approval-carry-over.mjs';
+import { COMPARE_FILE_CAP, COMPARE_PAGE_SIZE, approvalBodyCarries, commitListOf, carryApprovalsAsync, compareShape, isGateTest, carryApprovals, carryRecordLines, classifyDelta, compareViaGh, isTestPath, readPrCommitsViaGh, codePath } from './approval-carry-over.mjs';
 import { GATE_SCRIPTS, REVIEWER_APP_REST_LOGIN } from './gate-file-change.mjs';
 
 const sha = (c) => c.repeat(40);
@@ -57,7 +57,7 @@ test('classifyDelta: a test-only, ancestry-clean delta is ok and returns the sor
 
 test('classifyDelta: every way to fail closed', () => {
   const t = (name, over, re) => { const r = classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: PR, mergeShas: [], ...over }); assert.equal(r.ok, false, name); assert.match(r.reason, re, name); };
-  t('one non-test file', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'modified' }, { filename: 'lib/a.ts', status: 'modified' }] }) }, /lib\/a\.ts is not a test file/);
+  t('one non-test file', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'modified' }, { filename: 'lib/a.ts', status: 'modified' }] }) }, /`lib\/a\.ts` is not a test file/);
   t('removed test', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'removed' }] }) }, /only added or modified/);
   t('renamed test', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'renamed', previous_filename: 'lib/b.test.ts' }] }) }, /only added or modified/);
   t('rename marked modified but with a previous filename', { compare: cmp({ files: [{ filename: 'lib/a.test.ts', status: 'modified', previous_filename: 'lib/b.ts' }] }) }, /rename/);
@@ -367,5 +367,63 @@ test('Quality #199 (3, consistent world): even when the list, the compare and th
     assert.deepEqual(viaCarry.carried, [], 'review ' + bad);
     const listBad = classifyDelta({ compare: cmp(), base: C1, head: C2, prCommits: [C0, C1, bad, C2], mergeShas: [], });
     assert.equal(listBad.ok, false);
+  }
+});
+
+// ---- t/2108: a 'Requires: <role>, <role>' LIST is ONE stamp-only sentence ----
+const carriesBody = (body) => approvalBodyCarries(body);
+test('t/2108: a multi-role Requires LIST is a stamp-only sentence, so a TL approval naming two or three roles CARRIES (every list shape the Requires line parser accepts)', () => {
+  for (const line of [
+    'Requires: Quality, Security', 'Requires: Quality and Security at this head', 'Requires: Quality, Security and Design', 'Requires: Quality, Security, and Design',
+    'Requires: quality; security', 'Requires: Quality & Security.', 'requires: QUALITY AND SECURITY stamps at the head.', 'Requires: Quality, Security approvals', 'Requires: Design', 'Requires: Quality',
+    'Requires: Tech Lead, Second Opinion',
+  ]) {
+    const r = carriesBody('Approved (Tech Lead): read the diff.\n' + line);
+    assert.equal(r.carries, true, line + ' :: ' + r.reason);
+  }
+  assert.equal(carriesBody('Approved (Tech Lead): Requires: Quality, Security at this head').carries, true, 'on the first line, after the role prefix');
+});
+
+test('t/2108: the list does NOT open a hole: a request after it, an unknown role, a dangling separator, prose that merely says requires, and a list in the middle of a sentence all still block', () => {
+  const blocks = (body, why) => { const r = carriesBody(body); assert.equal(r.carries, false, why + ' :: ' + JSON.stringify(r)); return r; };
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality, Security. Also please fix the typo.', 'a request after the list');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality, Wizard', 'an unknown role in the list');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality, Security, Wizard at this head', 'an unknown role at the end');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality,', 'a dangling comma');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality and', 'a dangling and');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality Security', 'no separator');
+  blocks('Approved (Tech Lead): this requires a second look at the parser.', 'prose with requires');
+  blocks('Approved (Tech Lead): ok. Requires: Quality, Security must be re-read first.', 'a list inside a request sentence');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality, Security until the doc lands', 'a condition after the list');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality, Security\nplease add a test', 'a request on the next line');
+  blocks('Approved (Tech Lead): ok.\nRequires: Qualityx', 'a role word with a tail');
+  blocks('Approved (Tech Lead): ok.\nRequires: Quality\nSome other sentence about the change', 'a weak word on another line with no opt-in');
+});
+
+test('t/2108: the list reuses the Requires parser\'s role words (no second copy): every one of them is accepted in a one-role line, and the opt-in line still relaxes only the WEAK words', async () => {
+  const { REQUIRES_ROLES, REQUIRES_LEFT_TO_OTHER_GATES } = await import('./role-review-verdicts.mjs');
+  for (const role of [...REQUIRES_ROLES, ...REQUIRES_LEFT_TO_OTHER_GATES]) assert.equal(carriesBody('Approved (Tech Lead): ok.\nRequires: ' + role).carries, true, role);
+  assert.equal(carriesBody('Approved (Tech Lead): ok.\nRequires: Quality, Security\nCarry-over: allowed\nthe added test is fine').carries, true, 'opt-in relaxes a weak word next to a list');
+  assert.equal(carriesBody('Approved (Tech Lead): ok.\nRequires: Quality, Security\nCarry-over: allowed\nplease add a test').carries, false, 'a strong word still blocks with the opt-in');
+});
+
+// ---- t/2108 (Security p/131#360): a PR-author path in a refusal reason is shown as code ----
+test('t/2108: codePath wraps a path in backticks and strips backticks, so a markdown link in a path cannot render; every classifyDelta reason that names a path uses it', () => {
+  assert.equal(codePath('lib/a.ts'), '`lib/a.ts`');
+  assert.equal(codePath('lib/[x](http://evil)/a.ts'), '`lib/[x](http://evil)/a.ts`');
+  assert.equal(codePath('a`b`c'), '`abc`');
+  assert.equal(codePath(undefined), '``');
+  const evil = 'lib/[click](http://evil.example)/a.ts';
+  const bad = (over) => classifyDelta({ compare: cmp(over), base: C1, head: C2, prCommits: PR, mergeShas: [] });
+  for (const over of [
+    { files: [{ filename: evil, status: 'modified' }] },
+    { files: [{ filename: evil, status: 'removed' }] },
+    { files: [{ filename: evil, status: 'renamed', previous_filename: 'x' }] },
+    { files: [{ filename: evil, status: 'modified', previous_filename: 'x' }] },   // reaches the previous-filename reason (a renamed status stops at the status reason first)
+    { files: [{ filename: '.github/[click](http://evil.example).yml', status: 'modified' }] },
+  ]) {
+    const r = bad(over);
+    assert.equal(r.ok, false);
+    assert.ok(r.reason.includes('`') && /`[^`]*\[click\]\(http:\/\/evil\.example\)[^`]*`/.test(r.reason), r.reason);
   }
 });
