@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { run, readRaw, readHeadNow, factsFrom, postCheck, toolingFlag, CHECK_NAME, MAX_NOTES_BYTES } from './mutation-gate-report.mjs';
+import { run, readRaw, readHeadNow, factsFrom, postCheck, toolingFlag, checkNameFor, CHECK_NAME, MAX_NOTES_BYTES } from './mutation-gate-report.mjs';
 
 const H1 = 'a'.repeat(40); const H2 = 'b'.repeat(40);
 const OUT = ['PASS mutation=9/10 (90%) valid=10 invalid=0 bar=80% min=5 base=12s bands=4/4',
@@ -84,7 +84,8 @@ test('FAIL CLOSED on the raw account: missing files, a bad exit file, a gate ERR
   ];
   for (const [name, spec, re] of cases) {
     const w = world(spec); try {
-      const g = ghFake(); assert.equal(run(env(w), { gh: g.gh, ...quiet }), 0, name);
+      const g = ghFake(); assert.equal(run(env(w), { gh: g.gh, ...quiet }), 1, `${name}: a failure verdict exits 1 (t/2050), after the check was posted`);
+      assert.equal(g.posted().length, 1, `${name}: the check is posted before the exit`);
       const p = g.posted()[0]; assert.equal(p.conclusion, 'failure', `${name}: ${p.output.title}`); assert.match(`${p.output.title}\n${p.output.summary}`, re, name);
     } finally { rm(w.base); }
   }
@@ -226,4 +227,41 @@ test('readRaw opens every file read-only: the flag of every openSync call is exa
   readRaw('/raw', fsx);
   const flags = fsx.calls.filter((c) => c[0] === 'open').map((c) => c[2]);
   assert.equal(flags.length, 4); assert.deepEqual([...new Set(flags)], ['r']);
+});
+
+// ---- t/2050: per-packet check names and the exit code ----
+test('t/2050 checkNameFor: the label/synchronize run keeps the stable name; a dispatch posts `mutation-gate / <packet basename>`; a missing or odd packet falls back to the stable name', () => {
+  assert.equal(checkNameFor('pull_request', 'ops/a.mutation-packet.json'), 'mutation-gate');
+  assert.equal(checkNameFor('pull_request', ''), 'mutation-gate');
+  assert.equal(checkNameFor('workflow_dispatch', 'ops/sub/a.mutation-packet.json'), 'mutation-gate / a.mutation-packet.json');
+  assert.equal(checkNameFor('workflow_dispatch', 'a.json'), 'mutation-gate / a.json');
+  assert.equal(checkNameFor('workflow_dispatch', 'ops' + String.fromCharCode(92) + 'b.json'), 'mutation-gate / b.json', 'a backslash path too');
+  for (const bad of ['', undefined, null, 5, 'ops/', '/']) assert.equal(checkNameFor('workflow_dispatch', bad), 'mutation-gate', JSON.stringify(bad));
+  assert.equal(checkNameFor('workflow_dispatch', 'ops/a b;$(x).json'), 'mutation-gate / abx.json', 'only a safe character set survives');
+  assert.ok(checkNameFor('workflow_dispatch', 'x'.repeat(300) + '.json').length <= 'mutation-gate / '.length + 100);
+  assert.notEqual(checkNameFor('workflow_dispatch', 'ops/a.json'), checkNameFor('workflow_dispatch', 'ops/b.json'));
+});
+
+test('t/2050: the posted check carries the per-packet name for a dispatch and the stable name for the label run; two packets of one PR post two different names', () => {
+  const w = world(); try {
+    const names = [];
+    for (const [ev, pk] of [['pull_request', undefined], ['workflow_dispatch', 'ops/a.mutation-packet.json'], ['workflow_dispatch', 'ops/b.mutation-packet.json']]) {
+      const g = ghFake(); assert.equal(run({ ...env(w), EVENT_NAME: ev, PACKET: pk }, { gh: g.gh, ...quiet }), 0);
+      names.push(g.posted()[0].name);
+    }
+    assert.deepEqual(names, ['mutation-gate', 'mutation-gate / a.mutation-packet.json', 'mutation-gate / b.mutation-packet.json']);
+  } finally { rm(w.base); }
+});
+
+test('t/2050: the exit code is the verdict: success 0, neutral (moved head) 0, failure 1, a check that cannot be posted 1; and the check is posted and the artifact written BEFORE a failing exit', () => {
+  const ok = world(); const bad = world({ out: 'FAIL mutation=2/9 (22%) valid=9', exit: '1' });
+  try {
+    const g1 = ghFake(); assert.equal(run(env(ok), { gh: g1.gh, ...quiet }), 0); assert.equal(g1.posted()[0].conclusion, 'success');
+    const g2 = ghFake({ head: H2 }); assert.equal(run(env(ok), { gh: g2.gh, ...quiet }), 0); assert.equal(g2.posted()[0].conclusion, 'neutral');
+    const g3 = ghFake(); assert.equal(run(env(bad), { gh: g3.gh, ...quiet }), 1);
+    assert.equal(g3.posted()[0].conclusion, 'failure', 'posted before the exit');
+    const art = JSON.parse(fs.readFileSync(path.join(bad.outDir, 'verdict.json'), 'utf8')); assert.equal(art.conclusion, 'failure'); assert.equal(art.head_sha, H1);
+    assert.equal(fs.existsSync(path.join(bad.outDir, 'survivors.json')), true, 'the artifact is written before the exit');
+    const g4 = ghFake({ failPost: true }); assert.equal(run(env(ok), { gh: g4.gh, ...quiet }), 1);
+  } finally { rm(ok.base); rm(bad.base); }
 });

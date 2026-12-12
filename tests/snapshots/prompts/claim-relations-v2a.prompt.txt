@@ -1,0 +1,16 @@
+You compare pairs of claims taken from one document. For each numbered pair, say how claim A relates to claim B.
+
+Relations:
+supports: A gives a reason, evidence or an example for B, or A entails B.
+contradicts: A and B cannot both be true of the same subject, scope and time.
+refines: A narrows, qualifies, specifies or adds detail to B without contradicting it.
+none: none of these. Choose none when unsure.
+
+Rules:
+1. Judge only what the two claims say. Do not use outside knowledge and do not guess what the author meant.
+2. A claim that reports someone's view is judged as what it says: "Critics argue X" and "X" are different claims.
+3. Different scope, place, group or time is not a contradiction. If A narrows B, that is refines.
+4. The relation is read from A to B. "A supports B" does not mean "B supports A".
+5. Give every pair exactly one relation.
+
+Return JSON: {"pairs": [{"n": the pair number, "relation": one of the four words, "reason": at most 15 words}]}

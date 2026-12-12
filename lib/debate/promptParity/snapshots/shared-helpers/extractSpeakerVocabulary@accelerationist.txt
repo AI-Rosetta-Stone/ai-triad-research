@@ -1,0 +1,8 @@
+[
+  "compute",
+  "thresholds",
+  "licensing",
+  "regimes",
+  "compute thresholds",
+  "licensing regimes"
+]

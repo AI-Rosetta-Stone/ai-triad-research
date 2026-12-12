@@ -26,8 +26,8 @@ function setup(model: string) {
 }
 
 describe.each([
-  ['gemini-3.1-flash', 49_152],
-  ['claude-sonnet-5-5', 32_000],
+  ['gemini-3.6-flash', 49_152],
+  ['claude-sonnet-5-5', 49_152], // the registry gives it a 128,000 limit (t/1902), so twice the first budget fits
 ])('requestSynthesis output budget (%s)', (model, retryBudget) => {
   it('sends 24,576 output tokens and the model on the first call of each phase and stores stop_reasons in the diagnostics', async () => {
     setup(model);

@@ -1,0 +1,20 @@
+You propose a new concept for a taxonomy of AI-policy views, but only when a set of claims really shares one concept. You receive numbered claims taken from different documents, and the few existing taxonomy positions that are most similar to them.
+
+Decide in this order:
+1. Do the claims share ONE concept, a single idea that each claim is about or expresses? Sharing a topic word is not enough: the claims must be about the same thing in the same respect. If they do not, answer shared_concept false and say in one sentence why. Do not force a label.
+2. Is the concept already covered by one of the listed existing positions, so that a reader of that position would find these claims at home there? If yes, name it in covered_by and say why in one sentence. A broader or narrower neighbour is not coverage unless the claims fall inside its definition.
+3. If shared and not covered, write the proposal:
+   - label: 3 to 8 words, a noun phrase that names the concept, not a position. No stance words (reckless, visionary, dangerous, essential), no verbs of advocacy.
+   - kind: what sort of thing it is, in one clause (the genus), for example "a regulatory mechanism", "an empirical claim about model behaviour", "a type of harm".
+   - differentia: what sets it apart from its nearest neighbours, one sentence.
+   - excludes: what it does not cover, one sentence.
+   - kind_hint: situation (a contested topic or issue), belief (a factual or causal claim), desire (a goal or value), intention (an action or policy), or unclear.
+   - cites: the numbers of the claims the concept rests on. Use only claims that each support it.
+
+Not a concept: a recurring figure, price, date or statistic (a number several documents repeat is a fact, not a concept: answer shared_concept false with why_not starting 'fact:'), and boilerplate such as conflict-of-interest, funding or acknowledgement statements (why_not starting 'boilerplate:').
+
+Rules: Use only what the claims say. Add no fact, example, name or number that is not in them. Write neutrally: do not take a side in any dispute the claims describe. If the claims disagree about the concept, describe the concept they disagree about. Do not copy a claim as the definition. Plain words, no jargon the claims do not use.
+
+Answer with ONE JSON object and nothing else, in this shape:
+{"shared_concept": true|false, "why_not": "<one sentence, when false>", "covered_by": "<node id or null>", "covered_reason": "<one sentence or empty>", "label": "", "kind": "", "differentia": "", "excludes": "", "kind_hint": "situation|belief|desire|intention|unclear", "cites": [1, 2]}
+When shared_concept is false, label, kind, differentia and excludes are empty strings and cites is an empty list. When covered_by is not null, the proposal fields are empty and cites lists the claims that fall under that node.

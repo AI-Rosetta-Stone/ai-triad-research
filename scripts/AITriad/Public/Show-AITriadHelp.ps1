@@ -32,13 +32,9 @@ function Show-AITriadHelp {
         Show-AITriadHelp -PassThru
         # Returns the temp file path without opening a browser.
     .LINK
-        Show-POViewer
-    .LINK
         Show-SummaryViewer
     .LINK
         Show-TaxonomyEditor
-    .LINK
-        Show-WorkflowRunner
     #>
     [CmdletBinding()]
     param(
@@ -190,9 +186,9 @@ function Show-AITriadHelp {
         'Invoke-CcToSitMigration' = 'Data Repair & Migration'; 'Invoke-SchemaMigration' = 'Data Repair & Migration'
 
         # Apps & Utilities
-        'Show-AITriadHelp' = 'Apps & Utilities'; 'Show-POViewer' = 'Apps & Utilities'
+        'Show-AITriadHelp' = 'Apps & Utilities'
         'Show-SummaryViewer' = 'Apps & Utilities'; 'Show-TaxonomyEditor' = 'Apps & Utilities'
-        'Show-WorkflowRunner' = 'Apps & Utilities'; 'Convert-MD2PDF' = 'Apps & Utilities'
+        'Convert-MD2PDF' = 'Apps & Utilities'
         'Repair-Markdown' = 'Apps & Utilities'; 'Show-Markdown' = 'Apps & Utilities'
         'Show-OSSLicenses' = 'Apps & Utilities'; 'Get-AITSBOM' = 'Apps & Utilities'
         'Invoke-PIIAudit' = 'Apps & Utilities'

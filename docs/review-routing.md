@@ -36,7 +36,7 @@ As of 2026-11-30 it is the **only** Quality instance. For the current set, run t
 
 Design's review is a **gate** for user-facing changes, on top of the tier's own review.
 
-- **User-facing:** the PR changes non-test `.tsx` or `.css` under `taxonomy-editor/src/renderer/**`, `poviewer/src/**` or `summary-viewer/src/**`; user-visible copy (`lib/electron-shared/introCopy.ts`); or `index.html` / public share pages. Test-, fixture- and type-only changes are not.
+- **User-facing:** the PR changes non-test `.tsx` or `.css` under `taxonomy-editor/src/renderer/**` or `summary-viewer/src/**`; user-visible copy (`lib/electron-shared/introCopy.ts`); or `index.html` / public share pages. Test-, fixture- and type-only changes are not.
 - **Author:** attach before/after screenshots or a short recording from the running app (plus the hosted view for a web surface) and ping Design by collaborator id (`b3036a9f-409f-454c-9d90-42b3bffeb192`) with the PR number.
 - **Passes the gate:** Design posts, through the reviewer App **on the current head**, either `Approved (Design): …` or `Design-exempt (Design): <reason>` (no visible change). **Only Design grants an exemption.** A new push needs Design again.
 - **Arming:** a user-facing PR arms only after Design passes it, **even at T0**. A user-facing T1 needs both Quality's and Design's approvals.
@@ -80,6 +80,12 @@ An approval binds to a head, so any push after approval needs a new stamp. When 
    - one line on what changed and why.
 2. **The reviewer** reads only `git diff <approved-head>..<new-head>`. If it is delta-only and correct, they post `Approved (<role>):` at the new head, saying in the body that it's a delta re-stamp from `<approved-head>`.
 3. **Not delta-only** (new behaviour, new files, or a rebase that changed the code under review): the reviewer says so and does a full review. A rebase with no content change counts as delta-only when `git range-diff` shows no change in the PR's own commits; the author pastes that output.
+
+## Carry-over and Requires lines in an approval (t/2058, t/2079)
+
+**Carry-over.** A reviewer-App approval at an earlier head counts at the current head when the merge-approval gate PROVES the delta since it touches only test files (computed from the PR's commit list and the compare API; the delta must be ancestry-clean, have no merge commit, fewer than 100 files, only added or modified files that are tests, no gate file, no workflow, no .github file, no test of a gate script, no baseline, snapshot or golden data). To let an approval carry, put a line that is exactly `Carry-over: allowed` in the review body; without it the body must be free of request words (please, must, need, until, unless, fix, change, add, remove, before, once, still, after, if ...). Strong request words (please, must, need, until, unless, blocker, conditional, pending, should, require ...) block a carry even with the line. A Second Opinion clearance, a CHANGES_REQUESTED or dismissed review, and another reviewer's stamp never carry: each role still needs its own approval at the head. The merge-approval check summary records each carry (`Approval carry-over: ...`); nothing reads that line back.
+
+**Requires.** A line that starts with `Requires:` in an `Approved (Tech Lead)` review at the head, for example `Requires: Quality` or `Requires: Quality, Security`, makes each named role's own approval at the SAME head a condition: merge-approval, enqueue-pr and the T1 sweep refuse until it is there, and name the missing role. Put a role condition on its OWN line (the line must start with `Requires:`); keep any non-role condition in prose (a sentence, not a Requires line). A role the gate does not know (anything but Quality, Security, Design, Tech Lead; Second Opinion is named but left to consult-hold-guard) makes the check refuse, so do not write other words after `Requires:`.
 
 ## Second Opinion clearance is a reviewer-App review (t/439, TL t/439#4)
 

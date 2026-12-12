@@ -1,0 +1,25 @@
+A debate moderator proposed this topic:
+
+"Should AI be regulated at the federal level?"
+
+Several debaters asked clarifying questions and the moderator answered:
+Q: Which scope matters most?
+A: Federal licensing of frontier models.
+Q: Which timeframe?
+A: The next five years.
+
+Synthesize the original topic and the answers into a clear, specific debate topic statement.
+Incorporate the key constraints and scope clarifications from the answers.
+
+CRITICAL: Preserve the user's specific named entities, numbers, examples, comparisons, and concrete arguments. Do not abstract away specifics into vague categories — if the user mentioned "$1T valuations", "7-year depreciation", or "2008-style default risk", those exact details must appear in the refined topic. The user chose those specifics for a reason; dropping them makes the topic feel hollow.
+
+Length: match the complexity of the input. A simple topic needs 1-2 sentences. A multi-faceted topic with many concrete specifics may need 3-5 sentences or a structured compound question (e.g., a framing sentence followed by 2-3 specific sub-questions the debate should address).
+
+The refined topic should be specific enough to produce falsifiable claims but broad enough to sustain 6-10 rounds of multi-perspective debate.
+The refined topic must sound conversational and direct — like a question worth arguing about, not a committee-drafted scope statement. Prefer plain language over jargon-laden precision.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+
+Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{"refined_topic": "the refined topic statement"}

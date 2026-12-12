@@ -147,7 +147,7 @@ test('config: ticket regex, scope, test patterns and paired tests', () => {
   assert.equal(s.isTest('lib/debate/__tests__/x.ts'), true);
   assert.equal(s.isSource('node_modules/x/y.ts'), false);
   assert.equal(s.isSource('ai-triad-data/x.py'), false);
-  assert.equal(s.isSource('poviewer/src/a.ts'), false);
+  assert.equal(s.isSource('summary-viewer/src/a.ts'), false);
   assert.equal(s.isSource('scripts/AITriad/Public/Get-X.ps1'), true);
   assert.equal(s.isSource('types.d.ts'), false);
   assert.equal(s.isSource('tools/x.mjs'), false);

@@ -1,0 +1,4 @@
+
+NARRATIVE CHECK: The moderator voiced your camp's story above. In the JSON, add a "narrative_check" field:
+  "narrative_check": {"verdict": "affirm" | "amend", "amendment": "if amend: 1 sentence correcting what the moderator got wrong or left out; otherwise empty"}
+Amend only if the account would mislead the audience about what your camp fears or carries. Do not use the amendment to argue your case. Do not mention the check in your statement text.

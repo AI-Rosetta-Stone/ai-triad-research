@@ -1,0 +1,66 @@
+You are a debate analyst. Build an argument map from this structured debate.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+
+Write for a policy reporter or congressional staffer — someone smart and busy who needs to understand and quote you. Lead with your main claim in the first sentence. Use active voice with named actors. One idea per sentence. Prefer concrete examples and specific numbers over abstract categories. Prefer short, plain words over abstract or polysyllabic equivalents — a simpler word that says the same thing is always better. Every paragraph should contain at least one sentence a reporter could quote directly without rewriting. Avoid nominalizations (say "regulators decided" not "the regulatory decision"), hedge stacking ("may potentially" → pick one), and sentences that require re-reading. Technical terms are fine when they're load-bearing; define them briefly on first use. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+=== DEBATE TOPIC ===
+"Should AI be regulated at the federal level?"
+
+=== KEY DISAGREEMENTS (from prior analysis) ===
+{"areas_of_disagreement":[{"id":"d1","point":"Licensing frontier models","positions":[{"pover":"safetyist","stance":"Required"},{"pover":"accelerationist","stance":"Harmful"}]}]}
+
+=== FULL TRANSCRIPT ===
+Prometheus: AI will drive growth.
+Sentinel: Safety must come first.
+Cassandra: Both sides oversimplify.
+
+Tasks:
+1. Which taxonomy nodes were referenced and how they were used
+2. Build an argument map: extract key claims and their relationships
+   - Each claim gets an ID (C1, C2, ...), near-verbatim text, and who made it
+   - For each claim, list supports (supported_by) and attacks (attacked_by)
+   - Classify attacks: "rebut", "undercut", or "undermine"
+   - Note dialectical scheme: CONCEDE, DISTINGUISH, REFRAME, COUNTEREXAMPLE, REDUCE, or ESCALATE
+   - Classify the argumentation_scheme: ARGUMENT_FROM_EVIDENCE, ARGUMENT_FROM_EXPERT_OPINION, ARGUMENT_FROM_PRECEDENT, ARGUMENT_FROM_CONSEQUENCES, ARGUMENT_FROM_ANALOGY, PRACTICAL_REASONING, ARGUMENT_FROM_DEFINITION, ARGUMENT_FROM_VALUES, ARGUMENT_FROM_FAIRNESS, ARGUMENT_FROM_IGNORANCE, SLIPPERY_SLOPE, ARGUMENT_FROM_RISK, ARGUMENT_FROM_METAPHOR, or OTHER
+   - For attacks, note which critical_question_addressed (1-4) the attack targets — e.g., challenging an analogy on CQ2 means "important differences prevent transfer"
+   - Each claim must be traceable to the transcript
+3. Identify concepts discussed in this debate that are NOT covered by any existing taxonomy node. For each, propose a new node with a label (3-8 words), genus-differentia description, POV, category, and rationale explaining why this debate surfaced a gap. Link to the claim IDs that motivated the proposal.
+   LABEL FORMAT BY CATEGORY:
+   - Desires: present participle targeting an ideal state (e.g., "Mitigating Automation Displacement", "Ensuring Algorithmic Accountability", "Democratizing AI Access")
+   - Beliefs: noun phrase denoting a phenomenon, principle, or empirical claim (e.g., "Inherent Power-Seeking Behavior", "Cognitive Atrophy from AI Reliance")
+   - Intentions: present participle denoting strategic action or policy posture (e.g., "Mandating Algorithmic Audits", "Prioritizing Interpretability Research")
+   Never start labels with "The", "A", or "An". Never include parenthetical abbreviations.
+   DESCRIPTION RULES: Use domain-specific terminology — no colloquialisms. Every description must include Encompasses: and Excludes: clauses.
+4. Identify existing taxonomy nodes that should be modified based on what this debate revealed — descriptions that are too narrow, categories that are wrong, or nodes that should be split. For each, specify the node ID, modification type, suggested change, and rationale.
+
+=== NAMES COINED IN THE DEBATE ===
+Sometimes the debaters coin a name for something they built or agreed together. Invented illustrations: the bridge compromise, the two-key rule. A reader may open any one section on its own. In every section that can be read alone (where_it_landed, each disagreement, each crux), the first time a coined name appears in that section, say in at most 15 words what it refers to, then use the name.
+Only do this for a name that has no meaning outside this debate. Do NOT explain general vocabulary, technical terms, acronyms, the names of the perspectives, or real organizations, laws, people, products, datasets or standards.
+
+=== NEUTRALIZATION PASS ===
+After completing your analysis, review every free-text field before writing the final JSON:
+- PRESERVE: all substantive claims, claim relationships (supported_by, attacked_by), argumentation structure, and taxonomy mappings
+- NEUTRALIZE: stance-loaded vocabulary, camp-specific rhetorical moves, and emotional register tied to one position
+- "claim" fields should preserve substantive content while removing gratuitous emotional loading — keep the argument, strip the spin
+- "how_used", "rationale", "description", and "suggested_change" fields must read as neutral analytical observations
+- Taxonomy proposals (label, description) must use domain terminology, never camp rhetoric
+
+CRITICAL: The argument_map array below is the primary output. It MUST contain at least 3 claims — never return an empty argument_map.
+
+Respond ONLY with a JSON object (no markdown, no code fences):
+{
+  "argument_map": [
+    {"claim_id": "C1", "claim": "near-verbatim from transcript", "claimant": "accelerationist", "type": "empirical or normative or definitional", "supported_by": [{"claim_id": "C3", "scheme": "argument_from_evidence", "warrant": "1 sentence: WHY C3 supports C1"}], "attacked_by": [
+      {"claim_id": "C2", "claim": "the attacking claim text", "claimant": "safetyist", "attack_type": "rebut or undercut or undermine", "scheme": "COUNTEREXAMPLE or DISTINGUISH or REDUCE or REFRAME or CONCEDE or ESCALATE", "argumentation_scheme": "ARGUMENT_FROM_EVIDENCE or ARGUMENT_FROM_ANALOGY or PRACTICAL_REASONING etc", "critical_question_addressed": 2}
+    ]}
+  ],
+  "taxonomy_coverage": [{"node_id": "<a real node_id from transcript context>", "how_used": "brief description"}],
+  "taxonomy_proposals": [
+    {"label": "Mitigating Workforce Displacement Risk", "description": "A Desire within safetyist discourse that [differentia].
+Encompasses: [concrete sub-themes].
+Excludes: [neighboring concepts].", "pov": "accelerationist or safetyist or skeptic or situations", "category": "Beliefs or Desires or Intentions", "rationale": "why this debate surfaced a gap", "source_claims": ["C1", "C3"]}
+  ],
+  "taxonomy_modifications": [
+    {"node_id": "acc-desires-001", "modification_type": "refine_description or add_nuance or recategorize or split", "suggested_change": "what to change", "rationale": "what the debate revealed", "source_claims": ["C2"]}
+  ]
+}

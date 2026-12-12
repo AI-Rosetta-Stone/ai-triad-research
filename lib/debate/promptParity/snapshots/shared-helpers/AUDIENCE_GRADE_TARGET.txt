@@ -1,0 +1,22 @@
+{
+  "policymakers": {
+    "target": 12,
+    "ceiling": 13
+  },
+  "technical_researchers": {
+    "target": 10,
+    "ceiling": 11
+  },
+  "industry_leaders": {
+    "target": 10,
+    "ceiling": 11
+  },
+  "academic_community": {
+    "target": 10,
+    "ceiling": 11
+  },
+  "general_public": {
+    "target": 10,
+    "ceiling": 11
+  }
+}

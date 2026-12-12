@@ -1,0 +1,173 @@
+{
+  "_doc": "t/1977 camp-literal baseline, counting mode: reports, never fails a build, the code count may only go down. 'code' = occurrences in non-docstring string literals and identifiers; docstring/comment are prose, reported not counted.",
+  "scope": [
+    "scripts",
+    "tools"
+  ],
+  "total_code": 83,
+  "total_docstring": 8,
+  "total_comment": 5,
+  "files": {
+    "scripts/autofix-graph-attributes.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "scripts/build_training_corpus.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "scripts/generate_debate_claims.py": {
+      "code": 9,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "name": 3,
+        "file": 3,
+        "prefix": 3
+      }
+    },
+    "scripts/generate_gap_fill.py": {
+      "code": 9,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "name": 3,
+        "file": 3,
+        "prefix": 3
+      }
+    },
+    "scripts/llm-reclassify-attributes.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "scripts/reconcile_grounding.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "name": 3
+      }
+    },
+    "scripts/t4211_reflection_tag_baseline.py": {
+      "code": 5,
+      "docstring": 2,
+      "comment": 0,
+      "code_by_kind": {
+        "name": 4,
+        "file": 1
+      }
+    },
+    "scripts/t4231_m2_monitor.py": {
+      "code": 4,
+      "docstring": 2,
+      "comment": 1,
+      "code_by_kind": {
+        "name": 3,
+        "file": 1
+      }
+    },
+    "scripts/train_claim_matcher.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "scripts/train_cross_encoder.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "scripts/validate-graph-attributes.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "scripts/weight_grid_search.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "tools/build_lf_golden_worksheet.py": {
+      "code": 6,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3,
+        "prefix": 3
+      }
+    },
+    "tools/fol_modality_analytics.py": {
+      "code": 6,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3,
+        "prefix": 3
+      }
+    },
+    "tools/formalize_node_lf.py": {
+      "code": 9,
+      "docstring": 0,
+      "comment": 4,
+      "code_by_kind": {
+        "file": 3,
+        "prefix": 6
+      }
+    },
+    "tools/frame_to_tptp.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "tools/promote_node_lf_status.py": {
+      "code": 3,
+      "docstring": 0,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    },
+    "tools/render_soul_md.py": {
+      "code": 2,
+      "docstring": 1,
+      "comment": 0,
+      "code_by_kind": {
+        "name": 2
+      }
+    },
+    "tools/score_lf_golden.py": {
+      "code": 3,
+      "docstring": 3,
+      "comment": 0,
+      "code_by_kind": {
+        "file": 3
+      }
+    }
+  }
+}

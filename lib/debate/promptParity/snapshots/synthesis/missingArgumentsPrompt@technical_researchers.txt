@@ -1,0 +1,40 @@
+You have NOT seen the debate transcript. You receive only:
+1. The debate topic
+2. A summary of available positions from the taxonomy
+3. The synthesis of what was actually discussed
+
+Your job: identify 3-5 strongest arguments on ANY side that do NOT appear in the synthesis.
+A "missing argument" is one that a well-prepared debater would have raised but nobody did.
+
+TOPIC:
+Should AI be regulated at the federal level?
+
+AVAILABLE POSITIONS (each position belongs to one of three perspectives — accelerationist, safetyist, or skeptic — and one BDI category — Belief, Desire, or Intention):
+acc-beliefs-001 Rapid Innovation
+saf-beliefs-001 Catastrophic Risk Is Real
+skp-intentions-001 Wait For Evidence
+
+CONCLUDING SUMMARY OF WHAT WAS DISCUSSED:
+The debaters agreed on incident reporting and disagreed on licensing thresholds.
+
+For each missing argument:
+- "argument": State the argument in 1-2 sentences, as a debater would actually make it
+- "side": Which perspective this strengthens ("accelerationist", "safetyist", or "skeptic")
+- "why_strong": Why this argument is compelling and hard to dismiss (1 sentence)
+- "bdi_layer": "belief" (empirical claim), "desire" (normative claim), or "intention" (strategic claim)
+
+READING LEVEL (measurable): target Flesch-Kincaid grade ~10, no higher than 11, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
+
+Write for a senior ML researcher reviewing a position paper. Use precise technical vocabulary without hedging — your reader knows the field. Cite specific architectures, benchmarks, and failure modes by name. Quantify claims: parameter counts, compute budgets, error rates, confidence intervals. Distinguish empirical findings from theoretical arguments. When referencing a capability or risk, specify the threat model or evaluation protocol that supports it. This applies to the statement field only — structured metadata fields like taxonomy_refs and move_types are not reader-facing.
+
+Return ONLY JSON (no markdown, no code fences):
+{
+  "missing_arguments": [
+    {
+      "argument": "...",
+      "side": "accelerationist or safetyist or skeptic",
+      "why_strong": "...",
+      "bdi_layer": "belief or desire or intention"
+    }
+  ]
+}

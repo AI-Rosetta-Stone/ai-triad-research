@@ -1,0 +1,23 @@
+Given a list of INFORMATION ELEMENTS from a debate statement and a list of EXTRACTED CLAIMS, determine which elements are covered by the claims.
+
+INFORMATION ELEMENTS:
+  1. [action] Congress requires a licence
+  2. [condition] above a fixed compute threshold
+
+EXTRACTED CLAIMS:
+  1. Sentinel argued the licence is a safeguard.
+  2. Prometheus argued the threshold is arbitrary.
+
+Instructions:
+1. For each information element, check if ANY extracted claim captures its core content (explicitly or by implication).
+2. A claim "covers" an element if reading the claim would tell you the same factual or normative content as the element, even if worded differently.
+3. Partial coverage counts as covered — if the claim captures the main idea but drops minor qualifiers, mark it as covered.
+4. An element is "not covered" only if NO claim addresses its content at all.
+
+Respond in JSON:
+{
+  "coverage": [
+    { "element_index": 1, "covered": true, "covering_claim_index": 2 },
+    { "element_index": 2, "covered": false, "covering_claim_index": null }
+  ]
+}

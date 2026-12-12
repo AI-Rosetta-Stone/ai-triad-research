@@ -1,0 +1,36 @@
+{
+  "_schema_version": "1.0.0",
+  "nodes": [
+    {
+      "id": "sit-001",
+      "label": "Compute thresholds",
+      "description": "A fixture situation.",
+      "parent_id": null,
+      "interpretations": {
+        "accelerationist": {
+          "belief": "a",
+          "desire": "a",
+          "intention": "a",
+          "summary": "a"
+        },
+        "safetyist": {
+          "belief": "s",
+          "desire": "s",
+          "intention": "s",
+          "summary": "s"
+        },
+        "skeptic": {
+          "belief": "k",
+          "desire": "k",
+          "intention": "k",
+          "summary": "k"
+        }
+      },
+      "linked_nodes": [
+        "acc-beliefs-001",
+        "saf-beliefs-001"
+      ],
+      "conflict_ids": []
+    }
+  ]
+}

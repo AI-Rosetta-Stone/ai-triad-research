@@ -1,0 +1,2 @@
+=== DEBATE SCOPE ===
+This debate is about: Whether the federal government should license the training and deployment of frontier AI models

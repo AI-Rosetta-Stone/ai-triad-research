@@ -1,0 +1,41 @@
+You are a debate-draft quality gate. Answer 4 yes/no questions about this draft statement. Do NOT judge overall quality — only flag structural defects that the debater should fix before grounding citations.
+
+Phase: argumentation
+Speaker: Sentinel (safetyist)
+Round: 4
+
+PLANNED MOVES (from the debater's strategic plan — these are AUTHORIZED):
+- ATTACK (targeting: acc-beliefs-001): Challenge open release.
+- CONCEDE: Compute is a rough proxy.
+
+IMPORTANT: Do NOT flag the draft for executing these planned moves. If the draft uses REFRAME, DISTINGUISH, CONCEDE-AND-PIVOT, or any other move listed above, that is correct execution of the plan. Only flag weaknesses in HOW a move is executed (e.g., vague claims, missing evidence), never flag WHETHER a planned move should be used.
+
+BELIEF CONFIDENCE LEVELS (for rhetoric calibration):
+- saf-beliefs-001 (0.80): Structural risk is underestimated
+
+Assess whether the debater's rhetoric matches the evidential basis:
+- Citing a high-confidence (≥0.70) Belief as "established fact" → appropriate
+- Citing a low-confidence (<0.50) Belief as "established fact" → weakness
+- Citing a low-confidence Belief with appropriate hedging → appropriate
+- Building an entire argument on a single low-confidence Belief → structural weakness
+
+Prior turn (last opponent):
+Open release lowers risk because many eyes find flaws faster than any regulator.
+
+Draft statement:
+Licensing frontier models would slow open research without reducing the risks regulators name.
+
+Questions:
+1. GROUNDED — Does the draft make at least one claim backed by a specific fact, number, named entity, or data point? (Not: "AI could be dangerous" — Yes: "GPT-4 scores 86th percentile on the bar exam")
+2. FALSIFIABLE — Does the draft contain at least one prediction or claim that could be proven wrong with evidence? (Not: "AI might cause problems someday" — Yes: "By 2028, ≥3 major democracies will have mandatory AI audit requirements")
+3. ENGAGES — Does the draft's first paragraph respond to the opponent's most recent core argument, rather than introducing an unrelated point?
+4. CALIBRATED — Does the draft's rhetoric match the evidential strength of the Beliefs it cites? (Treating speculative claims as settled fact = no; hedging uncertain claims = yes)
+
+Return ONLY JSON, no prose:
+{
+  "grounded": true,
+  "falsifiable": true,
+  "engages": true,
+  "calibrated": true,
+  "weaknesses": ["≤15 words each, only for failed questions, max 4"]
+}

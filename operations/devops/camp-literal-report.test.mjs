@@ -1,0 +1,123 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+// t/2028: pins camp-literal-report.mjs (t/1956), the place where a count could later become a ratchet.
+// Run: node --test operations/devops/camp-literal-report.test.mjs   (picked up by ci.yml's gate-self-health `node --test operations/devops/*.test.mjs`)
+//
+// The script runs three counters. Each case runs the REAL script as a child process in a temp directory that holds fake
+// baselines, a fake TypeScript counter (the script calls `node <path>`, so a stub file at that path), and `pwsh` and
+// `python3` shims on PATH. Nothing real is counted. POSIX only: spawnSync cannot run a .cmd shim on Windows.
+import assert from 'node:assert/strict';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const SCRIPT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'camp-literal-report.mjs');
+const skip = process.platform === 'win32' ? 'POSIX only (shims for pwsh and python3)' : false;
+
+const write = (file, text) => {
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(file, text);
+};
+
+// Shim body: CL_PS / CL_PY decide what the fake pwsh / python3 do. 'fail' exits 3; a number is the count.
+const SHIM = `#!/bin/sh
+case "$0" in
+  *pwsh) v="$CL_PS" ;;
+  *) v="$CL_PY" ;;
+esac
+[ "$v" = fail ] && { echo "stub counter failed" >&2; exit 3; }
+if [ "$(basename "$0")" = pwsh ]; then
+  out=""; while [ $# -gt 0 ]; do [ "$1" = -OutputPath ] && out="$2"; shift; done
+  printf '{"totals":{"total":%s}}' "$v" > "$out"
+else
+  echo "camp literals (code): $v (baseline 0); stub"
+fi
+`;
+
+/** Build a sandbox and run the real script in it. counts/baselines: {ts, ps, py} (number, or 'fail' for the count). */
+function runReport({ now, base, tsBadOutput = false }) {
+  const dir = mkdtempSync(path.join(tmpdir(), 'camp-report-test-'));
+  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify({ __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
+  write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
+  write(path.join(dir, 'research/comp-linguist/docs/camp-literal-baseline.json'), JSON.stringify({ total_code: base.py }));
+  write(
+    path.join(dir, 'lib/eslint-rules/generate-camp-literal-baseline.mjs'),
+    now.ts === 'fail'
+      ? 'process.stderr.write("stub ts failed"); process.exit(2);\n'
+      : tsBadOutput ? 'console.log("not json");\n' : `console.log(JSON.stringify({ total: ${now.ts} }));\n`,
+  );
+  const bin = path.join(dir, 'bin');
+  for (const name of ['pwsh', 'python3']) {
+    write(path.join(bin, name), SHIM);
+    chmodSync(path.join(bin, name), 0o755);
+  }
+  const summary = path.join(dir, 'summary.md');
+  writeFileSync(summary, '');
+  const r = spawnSync(process.execPath, [SCRIPT], {
+    cwd: dir,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, CL_PS: String(now.ps), CL_PY: String(now.py), GITHUB_STEP_SUMMARY: summary },
+  });
+  return { status: r.status, out: r.stdout, summary: readFileSync(summary, 'utf8') };
+}
+
+const BASE = { ts: 100, ps: 50, py: 10 };
+const notice = (out, name) => out.split('\n').find((l) => l.startsWith(`::notice::t/1956 camp literals ${name}:`));
+const row = (summary, name) => summary.split('\n').find((l) => l.startsWith(`| ${name} |`));
+
+test('unchanged counts: a notice and a summary row each say unchanged, exit 0', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE });
+  assert.equal(r.status, 0);
+  assert.equal(notice(r.out, 'TypeScript'), '::notice::t/1956 camp literals TypeScript: 100 (baseline 100, change +0, unchanged)');
+  assert.equal(notice(r.out, 'PowerShell'), '::notice::t/1956 camp literals PowerShell: 50 (baseline 50, change +0, unchanged)');
+  assert.equal(notice(r.out, 'Python'), '::notice::t/1956 camp literals Python: 10 (baseline 10, change +0, unchanged)');
+  assert.equal(row(r.summary, 'TypeScript'), '| TypeScript | 100 | 100 | +0 | unchanged |');
+  assert.ok(!r.out.includes('::warning::'));
+});
+
+test('a fall is reported as down (good) with a negative change, exit 0', { skip }, () => {
+  const r = runReport({ now: { ts: 90, ps: 50, py: 10 }, base: BASE });
+  assert.equal(r.status, 0);
+  assert.equal(notice(r.out, 'TypeScript'), '::notice::t/1956 camp literals TypeScript: 90 (baseline 100, change -10, down (good))');
+  assert.equal(row(r.summary, 'TypeScript'), '| TypeScript | 90 | 100 | -10 | down (good) |');
+});
+
+test('a rise is reported as UP with a positive change, and still exits 0 (counting mode)', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 57, py: 10 }, base: BASE });
+  assert.equal(r.status, 0, 'a rise must not fail the build');
+  assert.equal(notice(r.out, 'PowerShell'), '::notice::t/1956 camp literals PowerShell: 57 (baseline 50, change +7, UP)');
+  assert.equal(row(r.summary, 'PowerShell'), '| PowerShell | 57 | 50 | +7 | UP |');
+});
+
+for (const [name, now, label] of [
+  ['TypeScript', { ts: 'fail', ps: 50, py: 10 }, 'TypeScript'],
+  ['PowerShell', { ts: 100, ps: 'fail', py: 10 }, 'PowerShell'],
+  ['Python', { ts: 100, ps: 50, py: 'fail' }, 'Python'],
+]) {
+  test(`${name} counter cannot run: a warning and a "could not run" row, the other two still report, exit 0`, { skip }, () => {
+    const r = runReport({ now, base: BASE });
+    assert.equal(r.status, 0, 'a counter that cannot run must not fail the build');
+    assert.match(r.out, new RegExp(`::warning::t/1956 camp-literal count ${label} could not run \\(counting mode: the build is not failed\\)`));
+    assert.match(row(r.summary, label), /could not run:/);
+    assert.equal(notice(r.out, label), undefined, 'no notice for the count that did not run');
+    const others = ['TypeScript', 'PowerShell', 'Python'].filter((n) => n !== label);
+    for (const o of others) assert.match(notice(r.out, o), /unchanged/, `${o} still reports`);
+  });
+}
+
+test('a counter that prints unreadable output is a "could not run", not a pass; exit 0', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, tsBadOutput: true });
+  assert.equal(r.status, 0);
+  assert.match(r.out, /::warning::t\/1956 camp-literal count TypeScript could not run/);
+  assert.match(row(r.summary, 'TypeScript'), /could not run:/);
+});
+
+test('every counter failing still exits 0 with three warnings and three rows', { skip }, () => {
+  const r = runReport({ now: { ts: 'fail', ps: 'fail', py: 'fail' }, base: BASE });
+  assert.equal(r.status, 0);
+  assert.equal((r.out.match(/::warning::t\/1956 camp-literal count/g) ?? []).length, 3);
+  assert.equal((r.summary.match(/could not run:/g) ?? []).length, 3);
+});

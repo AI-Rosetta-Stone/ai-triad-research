@@ -142,7 +142,7 @@ export function registerIpcHandlers(): void {
 
   // Ships the raw PDF for a source to the sandboxed renderer as an ArrayBuffer
   // (pane 3 real-PDF viewer). Returns null when the source has no raw PDF —
-  // the renderer falls back to the Markdown snapshot. Mirrors poviewer.
+  // the renderer falls back to the Markdown snapshot.
   validatedHandle('get-pdf-bytes', oneString, (_event, sourceId) => {
     const buf = readRawPdfBytes(sourceId);
     if (!buf) return null;

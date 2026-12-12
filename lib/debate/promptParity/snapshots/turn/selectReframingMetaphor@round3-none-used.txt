@@ -1,0 +1,8 @@
+=== source ===
+commons
+=== prompt ===
+What if AI models are not products owned by companies but a COMMONS — a shared resource that everyone depends on but no one fully controls, like fisheries or the atmosphere?
+=== reveals ===
+Tragedy-of-the-commons dynamics; the question of who bears the cost of stewardship; the difference between ownership and governance.
+=== challenges ===
+The assumption that market competition produces optimal AI outcomes.

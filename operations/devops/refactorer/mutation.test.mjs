@@ -12,7 +12,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { applyMutant, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, scoreMutants } from './mutation.mjs';
+import { applyMutant, EXHAUSTIVE_MAX, firstFailingTest, generateMutants, MAX_MUTANTS, runMutation, scoreMutants } from './mutation.mjs';
 import { main, runShell } from './verify.mjs';
 import { parseTs } from './measure.mjs';
 
@@ -79,7 +79,7 @@ const go = (r, packet, o = {}) => runMutation(packet, { repoRoot: r, run: runShe
 
 test('generateMutants: every operator that has a site in the function is generated, in line order, inside the function only', needEslint, async () => {
   const ast = await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO);
-  const g = generateMutants(ast, SOURCE, PACKET);
+  const g = generateMutants(ast, SOURCE, PACKET, MAX_MUTANTS, 0);   // t/2078: ask for the sample (the fixture is under EXHAUSTIVE_MAX sites)
   assert.ok(g.mutants.length > 0 && g.mutants.length <= MAX_MUTANTS, 'capped');
   const everySite = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO), SOURCE, PACKET, 1000);
   assert.deepEqual([...new Set(everySite.mutants.map((m) => m.op))].sort(), ['B1', 'C1', 'C2', 'E1', 'O1', 'R1', 'S1', 'S2', 'T1'], 'this fixture has a site for every operator');
@@ -88,7 +88,7 @@ test('generateMutants: every operator that has a site in the function is generat
   assert.deepEqual([...g.mutants].map((m) => m.line), [...g.mutants].map((m) => m.line).sort((a, b) => a - b), 'deterministic order by line');
   assert.ok(g.mutants.every((m) => m.line >= 1 && m.line <= 13), 'never the function after it');
   assert.ok(!g.mutants.some((m) => /untouched literal/.test(applyMutant(SOURCE, m).split('\n')[14] ?? '') && /zzz/.test(applyMutant(SOURCE, m).split('\n')[14] ?? '')), 'other() is not mutated');
-  const again = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO), SOURCE, PACKET);
+  const again = generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', SOURCE, MO), SOURCE, PACKET, MAX_MUTANTS, 0);
   assert.deepEqual(again.mutants.map((m) => [m.op, m.start, m.replacement]), g.mutants.map((m) => [m.op, m.start, m.replacement]), 'same input, same mutants');
   // Every mutant parses (none of the generated ones is INVALID for this fixture).
   for (const m of g.mutants) await parseTs(REAL_ROOT, 'src/a.mjs', applyMutant(SOURCE, m), MO);
@@ -184,7 +184,8 @@ test('verify.mjs --mutation: the CLI mode prints the line and the detail and exi
     const run = async (testCommand) => {
       fs.writeFileSync(path.join(f.r, 'p.json'), JSON.stringify({ ...PACKET, testCommand }));
       const out = [];
-      const code = await main([path.join(f.r, 'p.json'), '--repo', f.r, '--mutation'], { log: (l) => out.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
+      // t/2078: the fixture is a scratch repo, not a .worktrees/ worktree; the guard itself is tested in worktree-guard.test.mjs.
+      const code = await main([path.join(f.r, 'p.json'), '--repo', f.r, '--mutation'], { log: (l) => out.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT }, assertTree: () => {} });
       return { code, out };
     };
     const strong = await run('node strong.mjs');
@@ -215,7 +216,7 @@ assert.equal(f(0, 0), 0);
 
 test('t/1144 stratified cap: the sample covers every line band, in line order, and is reproducible (same input, same mutants)', needEslint, async () => {
   const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
-  const g = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  const g = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, 0);   // t/2078: the sample, asked for explicitly
   assert.ok(g.totalSites > MAX_MUTANTS, `fixture must exceed the cap: ${g.totalSites}`);
   assert.equal(g.mutants.length, MAX_MUTANTS);
   assert.deepEqual(g.bands, { covered: 4, of: 4 });
@@ -224,7 +225,7 @@ test('t/1144 stratified cap: the sample covers every line band, in line order, a
   for (let b = 0; b < 4; b++) assert.ok(g.mutants.filter((m) => band(m) === b).length >= 4, `band ${b} is represented`);
   assert.deepEqual(g.mutants.map((m) => m.line), g.mutants.map((m) => m.line).sort((a, b) => a - b), 'output stays in line order');
   assert.deepEqual(g.mutants.map((m) => m.id), g.mutants.map((_, i) => i + 1));
-  const again = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  const again = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, 0);
   assert.deepEqual(again.mutants.map((m) => [m.op, m.start, m.replacement]), g.mutants.map((m) => [m.op, m.start, m.replacement]), 'reproducible');
   assert.ok(g.mutants.some((m) => m.line > 3 + 20), 'the back half is sampled (the old first-20 cut was all front half)');
 });
@@ -272,4 +273,66 @@ assert.equal(f(99, 99), 0);
     const res = await go(f.r, { ...LONG_PACKET, endLine: full.split('\n').length - 1 });
     assert.match(res.line, /^PASS mutation=\d+\/\d+ .* bands=4\/4/, `${res.line}\n${res.detail.join('\n')}`);
   } finally { f.done(); }
+});
+
+test('t/2078 exhaustive: a range with EXHAUSTIVE_MAX sites or fewer runs EVERY site (no sample); above it the sample of MAX_MUTANTS stays', needEslint, async () => {
+  const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
+  const all = generateMutants(await ast(), LONG_SRC, LONG_PACKET);
+  assert.ok(all.totalSites > MAX_MUTANTS && all.totalSites <= EXHAUSTIVE_MAX, `fixture between the cap and the exhaustive bound: ${all.totalSites}`);
+  assert.equal(all.exhaustive, true);
+  assert.equal(all.mutants.length, all.totalSites, 'every site runs');
+  const sampled = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, all.totalSites - 1);   // a bound just under the site count
+  assert.equal(sampled.exhaustive, false);
+  assert.equal(sampled.mutants.length, MAX_MUTANTS, 'over the bound: the sample');
+});
+
+test('t/2078 exhaustive: packet field mutation: "all" forces every site above the bound; absent means the default rule', needEslint, async () => {
+  const ast = () => parseTs(REAL_ROOT, 'src/a.mjs', LONG_SRC, MO);
+  const forced = generateMutants(await ast(), LONG_SRC, { ...LONG_PACKET, mutation: 'all' }, MAX_MUTANTS, 0);
+  assert.equal(forced.exhaustive, true);
+  assert.equal(forced.mutants.length, forced.totalSites);
+  const dflt = generateMutants(await ast(), LONG_SRC, LONG_PACKET, MAX_MUTANTS, 0);
+  assert.equal(dflt.exhaustive, false, 'mutation: "all" is off by default');
+});
+
+test('t/2078 exhaustive: runMutation refuses a "mutation" field other than "all"', async () => {
+  const r = fs.mkdtempSync(path.join(os.tmpdir(), 't2078-mf-'));
+  await assert.rejects(() => runMutation({ id: 'x', file: 'a.mjs', startLine: 1, endLine: 2, testCommand: 'node -e "0"', mutation: 'some' }, { repoRoot: r, run: async () => ({ status: 0, out: '' }), timeoutMs: 1000, measureOpts: MO }),
+    (e) => e.actionable === true && /the only value is "all"/.test(e.message));
+});
+
+
+// t/2078 (DevOps Lead p/387#35): the drawn set is the same for comment-only and whitespace-only edits, and different for a real code edit.
+const NL = String.fromCharCode(10);
+const sig = (g) => g.mutants.map((m) => `${m.op}|${m.before}|${m.after}`);
+const sampleOf = async (src, packet) => generateMutants(await parseTs(REAL_ROOT, 'src/a.mjs', src, MO), src, packet, MAX_MUTANTS, 0);   // force the sample
+
+test('t/2078 seed: a comment-only edit (same lines) and a whitespace-only edit draw the SAME sites', needEslint, async () => {
+  const base = await sampleOf(LONG_SRC, LONG_PACKET);
+  assert.ok(base.totalSites > MAX_MUTANTS, 'the fixture is sampled');
+  const commented = LONG_SRC.split(NL).map((l, i) => (i > 0 && i < LONG_END - 1 && i % 3 === 0 && l.trim() !== '' ? `${l} // note ${i}` : l)).join(NL);
+  assert.notEqual(commented, LONG_SRC);
+  assert.deepEqual(sig(await sampleOf(commented, LONG_PACKET)), sig(base), 'trailing comments change nothing');
+  const respaced = LONG_SRC.split(NL).map((l, i) => (i > 0 && i < LONG_END - 1 ? `  ${l}` : l)).join(NL);
+  assert.notEqual(respaced, LONG_SRC);
+  assert.deepEqual(sig(await sampleOf(respaced, LONG_PACKET)), sig(base), 'indentation changes nothing');
+});
+
+test('t/2078 seed: comment LINES inserted inside the range (the packet range widened to match) draw the SAME sites', needEslint, async () => {
+  const base = await sampleOf(LONG_SRC, LONG_PACKET);
+  const at = [3, Math.floor(LONG_END / 2), LONG_END - 3];
+  const out = [];
+  LONG_SRC.split(NL).forEach((l, i) => { if (at.includes(i)) out.push('  // an inserted comment line', ''); out.push(l); });
+  const shifted = { ...LONG_PACKET, endLine: LONG_PACKET.endLine + 2 * at.length };
+  assert.deepEqual(sig(await sampleOf(out.join(NL), shifted)), sig(base));
+});
+
+test('t/2078 seed: a real code edit draws a DIFFERENT set', needEslint, async () => {
+  const base = await sampleOf(LONG_SRC, LONG_PACKET);
+  const lines = LONG_SRC.split(NL);
+  const i = lines.findIndex((l, k) => k > 0 && /return/.test(l));
+  assert.ok(i > 0, 'the fixture has a return to edit');
+  lines.splice(i, 0, '  if (a === 99) return 99;');
+  const edited = await sampleOf(lines.join(NL), { ...LONG_PACKET, endLine: LONG_PACKET.endLine + 1 });
+  assert.notDeepEqual(sig(edited), sig(base));
 });

@@ -18,6 +18,13 @@ import { fileURLToPath } from 'node:url';
 import { SHA40, buildArtifact, decideVerdict, parseMutationOutput } from './mutation-gate-verdict.mjs';
 
 export const CHECK_NAME = 'mutation-gate';
+
+/** PURE (t/2050). The check name: `mutation-gate` for the label/synchronize run (the whole PR, the stable name), `mutation-gate / <packet basename>` for a dispatch, so several packets of one PR keep one check each. A missing or odd packet path falls back to the stable name. */
+export function checkNameFor(eventName, packet) {
+  if (eventName !== 'workflow_dispatch' || typeof packet !== 'string' || !packet) return CHECK_NAME;
+  const base = packet.split(/[/\\]/).pop().replace(/[^A-Za-z0-9._-]/g, '').slice(0, 100);
+  return base ? `${CHECK_NAME} / ${base}` : CHECK_NAME;
+}
 export const MAX_RAW_BYTES = 4 * 1024 * 1024;
 export const MAX_NOTES_BYTES = 64 * 1024;
 
@@ -90,8 +97,8 @@ export function readHeadNow(repo, pr, gh = defaultGh) {
 }
 
 /** Posts the check run on `headStart` (the sha that was judged), conclusion and text from the verdict. */
-export function postCheck({ repo, headStart, verdict, runUrl, gh = defaultGh }) {
-  const body = { name: CHECK_NAME, head_sha: headStart, status: 'completed', conclusion: verdict.conclusion, output: { title: verdict.title.slice(0, 250), summary: verdict.summary } };
+export function postCheck({ repo, headStart, verdict, runUrl, name = CHECK_NAME, gh = defaultGh }) {
+  const body = { name, head_sha: headStart, status: 'completed', conclusion: verdict.conclusion, output: { title: verdict.title.slice(0, 250), summary: verdict.summary } };
   if (runUrl) body.details_url = runUrl;
   gh(['api', '-X', 'POST', `repos/${repo}/check-runs`, '--input', '-'], JSON.stringify(body));
 }
@@ -109,9 +116,11 @@ export function run(env, { fsx = fs, gh = defaultGh, log = console.log, errLog =
     fsx.writeFileSync(path.join(env.OUT_DIR, 'survivors.json'), JSON.stringify(artifact, null, 2));
     fsx.writeFileSync(path.join(env.OUT_DIR, 'verdict.json'), JSON.stringify({ head_sha: headStart, head_at_end: headEnd, ...verdict }, null, 2));
   } catch (e) { errLog(`mutation-gate-report: could not write the artifact (${e.message})`); }
-  try { postCheck({ repo, headStart, verdict, runUrl: env.RUN_URL, gh }); } catch (e) { errLog(`mutation-gate-report: could not post the check run (${String(e.stderr || e.message).split('\n')[0]})`); return 1; }
-  log(`mutation-gate-report: ${CHECK_NAME} on ${headStart.slice(0, 9)}: ${verdict.conclusion}: ${verdict.title}`);
-  return 0;
+  const name = checkNameFor(env.EVENT_NAME, env.PACKET);
+  try { postCheck({ repo, headStart, verdict, runUrl: env.RUN_URL, name, gh }); } catch (e) { errLog(`mutation-gate-report: could not post the check run (${String(e.stderr || e.message).split('\n')[0]})`); return 1; }
+  log(`mutation-gate-report: ${name} on ${headStart.slice(0, 9)}: ${verdict.conclusion}: ${verdict.title}`);
+  // t/2050: the check is posted and the artifact written; a FAILURE verdict now makes the run red too (exit 1). success, neutral (stale, superseded) stay 0.
+  return verdict.conclusion === 'failure' ? 1 : 0;
 }
 
 if (process.argv[1] && path.resolve(fileURLToPath(import.meta.url)) === path.resolve(process.argv[1])) process.exit(run(process.env));

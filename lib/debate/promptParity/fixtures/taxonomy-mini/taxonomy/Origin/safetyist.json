@@ -1,0 +1,33 @@
+{
+  "_schema_version": "1.0.0",
+  "pov": "safetyist",
+  "nodes": [
+    {
+      "id": "saf-beliefs-001",
+      "category": "Beliefs",
+      "label": "Frontier risk is under-measured",
+      "description": "Frontier risk is under-measured. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "saf-desires-001",
+      "category": "Desires",
+      "label": "Catastrophe avoidance",
+      "description": "Catastrophe avoidance. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "saf-intentions-001",
+      "category": "Intentions",
+      "label": "Licensing before deployment",
+      "description": "Licensing before deployment. A fixture node.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    }
+  ]
+}

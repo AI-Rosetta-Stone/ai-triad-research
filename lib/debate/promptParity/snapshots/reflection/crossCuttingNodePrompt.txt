@@ -1,0 +1,42 @@
+You are analyzing areas of agreement from a multi-perspective AI policy debate to identify candidates for shared "situation nodes" — contested concepts that all perspectives engage with.
+
+DEBATE TOPIC: Should AI be regulated at the federal level?
+
+AREAS OF AGREEMENT (all three perspectives concur):
+1. "Independent audits help." (agreed by: safetyist, skeptic)
+2. "A fast licence path is acceptable." (agreed by: accelerationist, safetyist)
+
+EXISTING SITUATION NODES (do not duplicate):
+  - Frontier Licensing
+  - Open Weights
+
+YOUR TASK: For each agreement, determine:
+1. Does this already map to an existing situation node above? If so, output maps_to_existing with the label.
+2. If not, propose a new situation node with BDI-decomposed interpretations.
+
+Even when perspectives agree on a surface point, they often agree FOR DIFFERENT REASONS. Capture this nuance in the per-POV interpretations. Each interpretation should have:
+- belief: one-sentence empirical claim explaining WHY this POV accepts the agreement
+- desire: one-sentence normative commitment this agreement serves for this POV
+- intention: one-sentence strategic reasoning about HOW this POV would implement it
+- summary: headline summary of this POV's interpretation
+
+Node descriptions should follow genus-differentia format: "A situation within AI policy discourse that [differentia]. Encompasses: [scope]. Excludes: [boundaries]."
+
+Respond with JSON:
+{
+  "proposals": [
+    {
+      "agreement_text": "...",
+      "proposed_label": "Short Label",
+      "proposed_description": "A situation within AI policy discourse that ...",
+      "interpretations": {
+        "accelerationist": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." },
+        "safetyist": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." },
+        "skeptic": { "belief": "...", "desire": "...", "intention": "...", "summary": "..." }
+      },
+      "linked_nodes": ["acc-beliefs-001", "saf-desires-003"],
+      "rationale": "...",
+      "maps_to_existing": null
+    }
+  ]
+}

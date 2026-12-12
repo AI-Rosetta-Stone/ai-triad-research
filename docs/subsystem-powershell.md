@@ -125,13 +125,11 @@ The summarization pipeline is the most complex subsystem, involving 7 stages:
 | Cmdlet | Purpose |
 |---|---|
 | `Show-TaxonomyEditor` | Launch Taxonomy Editor (Electron) |
-| `Show-POViewer` | Launch POV Viewer |
 | `Show-SummaryViewer` | Launch Summary Viewer |
 | `Show-AITriadHelp` | Generate HTML command reference |
 | `Show-GraphOverview` | Structural overview of taxonomy graph |
 | `Show-Markdown` | Render Markdown for viewing |
 | `Show-DebateDiagnostics` | Analyze debate turn-by-turn |
-| `Show-WorkflowRunner` | Launch batch workflow GUI |
 
 ### Remaining Cmdlets
 

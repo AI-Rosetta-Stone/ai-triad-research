@@ -1,0 +1,58 @@
+[
+  {
+    "CreatedAt": "",
+    "Description": "",
+    "ExternalLinks": null,
+    "Founded": 0,
+    "Headquarters": "",
+    "Id": "org-002",
+    "KeyFigures": null,
+    "LastModified": "",
+    "Name": "Org Two",
+    "PolicyEngagement": null,
+    "PovAlignment": {
+      "skeptic": {
+        "Rationale": "",
+        "Score": 0.9
+      }
+    },
+    "PovAlignmentDerived": null,
+    "ShortName": "",
+    "SourceRefs": null,
+    "Status": "active",
+    "Tags": null,
+    "TopicEngagement": null,
+    "Type": "company",
+    "Url": ""
+  },
+  {
+    "CreatedAt": "",
+    "Description": "",
+    "ExternalLinks": null,
+    "Founded": 0,
+    "Headquarters": "",
+    "Id": "org-001",
+    "KeyFigures": null,
+    "LastModified": "",
+    "Name": "Org One",
+    "PolicyEngagement": null,
+    "PovAlignment": {
+      "safetyist": {
+        "Rationale": "",
+        "Score": -0.2
+      },
+      "skeptic": {
+        "Rationale": "",
+        "Score": 0.5
+      }
+    },
+    "PovAlignmentDerived": null,
+    "ShortName": "",
+    "SourceRefs": null,
+    "Status": "active",
+    "Tags": null,
+    "TopicEngagement": null,
+    "Type": "company",
+    "Url": ""
+  }
+]

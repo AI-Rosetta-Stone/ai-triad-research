@@ -22,7 +22,7 @@ function Invoke-ClaimVocabularyPass {
     )
     Set-StrictMode -Version Latest
     Assert-ClaimModelPinned -Model $Model
-    $canon = [System.IO.File]::ReadAllText((Join-Path $Run.RunDir 'canonical.txt'))
+    $canon = Read-ClaimCanonicalText -Run $Run
     $docId = [string]$Run.DocId
     if (-not $canon.IsNormalized([System.Text.NormalizationForm]::FormC)) {
         Write-Warning "Invoke-ClaimVocabularyPass: canonical.txt of $docId is not NFC; the vocabulary pass is SKIPPED for it (no vocabulary file)."

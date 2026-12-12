@@ -1,0 +1,32 @@
+OUTPUT SCHEMA:
+
+Return a JSON object mapping node IDs to their policy actions:
+
+{
+  "node_id_1": {
+    "policy_actions": [
+      {
+        "policy_id": "pol-028",
+        "action": "Fund AI safety research initiatives",
+        "framing": "The urgency to be the first to develop safe super-AI implies that dedicated research funding is essential to ensure AI development is beneficial."
+      },
+      {
+        "policy_id": null,
+        "action": "Establish federal incident reporting requirements for AI system failures",
+        "framing": "The node's documentation of unintended harmful behaviors implies that a centralized reporting system would enable pattern detection across deployments."
+      }
+    ]
+  },
+  "node_id_2": {
+    "policy_actions": []
+  }
+}
+
+CONSTRAINTS:
+  - The top-level keys MUST be the exact node IDs provided in the input.
+  - Every node in the input MUST have a corresponding entry in the output.
+  - The "policy_actions" array may be empty (0 items) or contain up to 3 items.
+  - Each "action" must be specific and concrete (5-20 words). Name the mechanism, target, and scope.
+  - Each "framing" must be 1-3 sentences grounded in the specific node content.
+  - "policy_id": If the EXISTING POLICY REGISTRY contains a matching policy, set this to its pol-NNN ID. If no match, set to null (a new ID will be assigned automatically).
+  - Return ONLY the JSON object. No markdown, no commentary.
