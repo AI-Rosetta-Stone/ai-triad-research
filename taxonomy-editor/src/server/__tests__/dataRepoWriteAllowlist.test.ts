@@ -51,6 +51,11 @@ const KNOWN_BAD: Array<[string, string]> = [
   ['*.jsonl dump at the root', 'data-writes.jsonl'],
   ['preferences/ (per-user; belongs in user content)', 'preferences/u-123.json'],
   ['community/ (user content)', 'community/_submissions/sub-1.json'],
+  // t/2034 (t/1943): the topic manifest is written by PowerShell under the data-mutation playbook, never by the app. Adding it here is a Security-reviewed change that must break these.
+  ['topic manifest (t/1943)', 'topic.json'],
+  ['topic manifest, any casing', 'TOPIC.json'],
+  ['topic manifest, mixed casing', 'Topic.JSON'],
+  ['topic manifest under the taxonomy dir', 'taxonomy/Origin/topic.json'],
 ];
 
 describe('isCommittableDataRepoPath (t/638)', () => {

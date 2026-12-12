@@ -125,7 +125,7 @@ describe('conflicts/proposal save routes — If-Match precondition (t/4190, t/41
 
   it('PUT /api/proposals/:filename requires If-Match: 428 BASE_VERSION_REQUIRED, nothing saved', async () => {
     const res = await asOperator(() => invoke(
-      registerSourcesRoutes, 'PUT', '/api/proposals/:filename', VALID_PROPOSAL_FILE, {}, '/api/proposals/p1.json',
+      registerSourcesRoutes, 'PUT', '/api/proposals/:filename', VALID_PROPOSAL_FILE, {}, '/api/proposals/taxonomy-proposal-p1.json',
     ));
     expect(res.status).toBe(428);
     expect(saveProposalMock).not.toHaveBeenCalled();
@@ -134,16 +134,16 @@ describe('conflicts/proposal save routes — If-Match precondition (t/4190, t/41
   it('PUT /api/proposals/:filename with If-Match saves with the baseSha and returns the new ETag', async () => {
     const res = await asOperator(() => invoke(
       registerSourcesRoutes, 'PUT', '/api/proposals/:filename', VALID_PROPOSAL_FILE,
-      { 'if-match': `"${TEST_BASE_SHA}"` }, '/api/proposals/p1.json',
+      { 'if-match': `"${TEST_BASE_SHA}"` }, '/api/proposals/taxonomy-proposal-p1.json',
     ));
     expect(res.status).toBe(200);
-    expect(saveProposalMock).toHaveBeenCalledWith('p1.json', VALID_PROPOSAL_FILE, { baseSha: TEST_BASE_SHA });
+    expect(saveProposalMock).toHaveBeenCalledWith('taxonomy-proposal-p1.json', VALID_PROPOSAL_FILE, { baseSha: TEST_BASE_SHA });
     expect(res.headers.ETag).toBe('"new-sha"');
   });
 
   it('GET /api/proposals/:filename returns the proposal content with an ETag', async () => {
     const res = await invoke(
-      registerSourcesRoutes, 'GET', '/api/proposals/:filename', undefined, {}, '/api/proposals/p1.json',
+      registerSourcesRoutes, 'GET', '/api/proposals/:filename', undefined, {}, '/api/proposals/taxonomy-proposal-p1.json',
     );
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ foo: 'bar' });
