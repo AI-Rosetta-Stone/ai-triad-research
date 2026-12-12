@@ -62,7 +62,7 @@ Describe 'Invoke-VernacularBatch Skip Logic' -Tag 'enrichment' {
                 [PSCustomObject]@{ id = 'test-002'; description = '' }
                 [PSCustomObject]@{ id = 'test-003'; description = 'Short' }
                 [PSCustomObject]@{ id = 'test-004'; description = '[DEPRECATED] This node has been deprecated and should be skipped entirely' }
-                [PSCustomObject]@{ id = 'test-005'; description = 'Another valid description that is long enough for processing'; plain_description = 'Already generated'; plain_description_version = 'flash-lite:v1' }
+                [PSCustomObject]@{ id = 'test-005'; description = 'Another valid description that is long enough for processing'; plain_description = 'Already generated'; plain_description_version = 'flash-lite:v2' }
                 [PSCustomObject]@{ id = 'test-006'; description = 'Valid node with stale version tag that should be regenerated'; plain_description = 'Old text'; plain_description_version = 'old-version:v0' }
                 [PSCustomObject]@{ id = 'test-007'; description = $null }
             )
@@ -131,7 +131,7 @@ Describe 'Invoke-VernacularBatch Skip Logic' -Tag 'enrichment' {
                     [PSCustomObject]@{ id = 'test-002'; description = '' }
                     [PSCustomObject]@{ id = 'test-003'; description = 'Short' }
                     [PSCustomObject]@{ id = 'test-004'; description = '[DEPRECATED] This node has been deprecated and should be skipped entirely' }
-                    [PSCustomObject]@{ id = 'test-005'; description = 'Another valid description that is long enough for processing'; plain_description = 'Already generated'; plain_description_version = 'flash-lite:v1' }
+                    [PSCustomObject]@{ id = 'test-005'; description = 'Another valid description that is long enough for processing'; plain_description = 'Already generated'; plain_description_version = 'flash-lite:v2' }
                     [PSCustomObject]@{ id = 'test-006'; description = 'Valid node with stale version tag that should be regenerated'; plain_description = 'Old text'; plain_description_version = 'old-version:v0' }
                     [PSCustomObject]@{ id = 'test-007'; description = $null }
                 )
@@ -154,7 +154,7 @@ Describe 'Invoke-VernacularBatch Skip Logic' -Tag 'enrichment' {
                 $TaxData = [PSCustomObject]@{
                     _schema_version = '3.0'; pov = 'test'
                     nodes = @(
-                        [PSCustomObject]@{ id = 'f-001'; description = 'A sufficiently long description for testing force mode behavior'; plain_description = 'Already done'; plain_description_version = 'flash-lite:v1' }
+                        [PSCustomObject]@{ id = 'f-001'; description = 'A sufficiently long description for testing force mode behavior'; plain_description = 'Already done'; plain_description_version = 'flash-lite:v2' }
                     )
                 }
                 $TaxData | ConvertTo-Json -Depth 10 |
@@ -409,9 +409,9 @@ Describe 'Invoke-VernacularBatch system prompt (t/1919)' -Tag 'enrichment' {
             Should -Be '47f6153148c93c89138972c1837f05502344614a87e6a83d70bc69ba3fbffdf5'
         $lines[-1].TrimEnd() | Should -BeLike '10. *'
     }
-    It 'Invoke-VernacularBatch uses that prompt and still defaults the version to flash-lite:v1 (a prompt change alone regenerates nothing)' {
+    It 'Invoke-VernacularBatch uses that prompt and still defaults the version to flash-lite:v2 (the rule-10 prompt is v2: t/1919, TL ruling t/1919#9)' {
         $cmd = Get-Command Invoke-VernacularBatch -Module AITriad
         $cmd.ScriptBlock.ToString() | Should -Match '\$SystemPrompt = Get-VernacularSystemPrompt'
-        $cmd.ScriptBlock.ToString() | Should -Match "\[string\]\`$Version = 'flash-lite:v1'"
+        $cmd.ScriptBlock.ToString() | Should -Match "\[string\]\`$Version = 'flash-lite:v2'"
     }
 }
