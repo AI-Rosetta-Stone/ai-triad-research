@@ -235,6 +235,51 @@ function ConvertTo-TopicManifestCopy {
     ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Manifest -Depth 50) -AsHashtable -NoEnumerate -Depth 50
 }
 
+function Get-TopicManifestFileStamp {
+    # The cache stamp of a topic.json path: size and write time, or 'absent'.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    if (Test-Path -LiteralPath $Path -PathType Leaf) { $i = Get-Item -LiteralPath $Path; return "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" }
+    'absent'
+}
+
+$script:TopicNodePrefixCache = @{}
+
+function Get-TopicNodePrefixMap {
+    <#
+    .SYNOPSIS
+        The id-prefix maps of the active topic, from its manifest (t/1973 slice 2): the camps in manifest order, then the situations.
+    .DESCRIPTION
+        Returns @{ PovByGlob; PrefixByPov }. PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
+        for the situations prefix), the form Get-ClaimNodePov and Get-POVSummaryNodePov match with -like. PrefixByPov maps a camp key
+        to '<prefix>-' (camps only; the situations bucket is not a POV scope), case-insensitive like the literal hashtable it replaces.
+        Built from Get-AITriadTopicManifestForRead (so an absent or invalid topic.json is the built-in AI pack) and cached per
+        topic.json path and file state, because the callers run once per node id. The result is shared: callers must not edit it.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Path = Join-Path $DataRoot 'topic.json'
+    $Stamp = Get-TopicManifestFileStamp -Path $Path
+    $Hit = $script:TopicNodePrefixCache[$Path]
+    if ($Hit -and $Hit.Stamp -eq $Stamp) { return $Hit.Maps }
+    $Manifest = Get-AITriadTopicManifestForRead -DataRoot $DataRoot
+    $PovByGlob = [ordered]@{}
+    $PrefixByPov = @{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if (-not $Camp['prefix'] -or -not $Camp['key']) { continue }
+        $PovByGlob["$($Camp['prefix'])-*"] = [string]$Camp['key']
+        $PrefixByPov[[string]$Camp['key']] = "$($Camp['prefix'])-"
+    }
+    $Sit = $Manifest['situations']
+    if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
+    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov }
+    $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
+    $Maps
+}
+
 function Get-AITriadTopicManifestForRead {
     <#
     .SYNOPSIS
@@ -252,7 +297,7 @@ function Get-AITriadTopicManifestForRead {
     param([string]$DataRoot)
     if (-not $DataRoot) { $DataRoot = Get-DataRoot }
     $Path = Join-Path $DataRoot 'topic.json'
-    $Stamp = if (Test-Path -LiteralPath $Path -PathType Leaf) { $i = Get-Item -LiteralPath $Path; "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" } else { 'absent' }
+    $Stamp = Get-TopicManifestFileStamp -Path $Path
     $Key = "$Path|$Stamp"
     # One cache entry per path (a rewrite of topic.json replaces its entry, so entries do not accumulate). The stamp is size and write
     # time: a same-size rewrite within one filesystem tick is not seen, which is accepted for reads (PA t/1973#10); no write command may use this.

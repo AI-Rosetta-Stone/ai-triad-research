@@ -884,7 +884,7 @@ function Write-SummaryDocument {
 function Get-ClaimNodePov([object]$NodeId) {
     # The POV camp a linked taxonomy node ID belongs to, by prefix; $null for a null or other ID.
     if ($null -eq $NodeId) { return $null }
-    $PovByPrefix = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
+    $PovByPrefix = (Get-TopicNodePrefixMap).PovByGlob
     foreach ($Prefix in $PovByPrefix.Keys) {
         if ($NodeId -like $Prefix) { return $PovByPrefix[$Prefix] }
     }
