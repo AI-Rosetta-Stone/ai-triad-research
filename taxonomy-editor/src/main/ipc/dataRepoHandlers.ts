@@ -10,7 +10,8 @@ import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
-import { isDataAvailable, getDataRootPath, setDataRootPath } from '../fileIO.js';
+import { isDataAvailable, getDataRootPath, loadDataConfig, setDataRootPath } from '../fileIO.js';
+import { resolveDataRepoUrl } from '../dataRepoUrl.js';
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -39,7 +40,7 @@ export function registerDataRepoHandlers(): void {
     if (!resolved.startsWith(home + path.sep) && resolved !== home) {
       return { success: false, message: `Target path must be within ${home}` };
     }
-    const repoUrl = 'https://github.com/AI-Rosetta-Stone/ai-triad-data.git';
+    const repoUrl = resolveDataRepoUrl(loadDataConfig().data_repo_url);
     return new Promise<{ success: boolean; message: string }>((resolve) => {
       const parentDir = path.dirname(resolved);
       if (!fs.existsSync(parentDir)) {

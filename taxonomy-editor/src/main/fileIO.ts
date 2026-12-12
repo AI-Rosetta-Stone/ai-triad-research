@@ -24,6 +24,8 @@ import {
   type SourceIdentityDoc, type SourceIdentityMeta, type Verbatim,
 } from '../../../lib/sourceIndex/types.js';
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
+import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
   mergeGroupEvidence, type EvidenceUnionMember, type GroupMemberKind, type LegacyChunkManifest,
@@ -58,6 +60,8 @@ function getPlatformDataDir(): string {
 interface AiTriadConfig {
   data_root: string;
   sources_root?: string;
+  /** The address the desktop clones its data repository from; default: the AI data repository (t/1971, dataRepoUrl.ts). */
+  data_repo_url?: string;
   taxonomy_dir: string;
   sources_dir: string;
   summaries_dir: string;
@@ -232,19 +236,20 @@ export function getSourcesDir(): string | null {
 }
 export function getSummariesDir(): string { return SUMMARIES_DIR; }
 
-const POV_FILE_MAP: Record<string, string> = {
-  accelerationist: 'accelerationist.json',
-  safetyist: 'safetyist.json',
-  skeptic: 'skeptic.json',
-  // Situations migration: renderer uses 'situations' key, resolves to situations.json (or cross-cutting.json fallback)
-  'situations': 'situations.json',
-};
-
-/** Resolve the situations/cross-cutting file — tries situations.json first, falls back to cross-cutting.json. */
-export function resolveSituationsFilePath(): string {
-  const sitPath = path.join(activeTaxonomyDir, 'situations.json');
+/** Resolve the situations file for a topic: its situations file first, then the manifest's fallback file (AI topic: cross-cutting.json). */
+export function resolveSituationsFilePathFor(ctx: TopicContext): string {
+  const { file, fallbackFile } = ctx.manifest.situations;
+  const sitPath = path.join(activeTaxonomyDir, file);
   if (fs.existsSync(sitPath)) return sitPath;
-  return path.join(activeTaxonomyDir, 'cross-cutting.json');
+  return path.join(activeTaxonomyDir, fallbackFile ?? file);
+}
+
+/**
+ * @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT: the callers in main/ipc still pass no context (a later slice of
+ * t/1971 moves them). Use resolveSituationsFilePathFor(ctx).
+ */
+export function resolveSituationsFilePath(): string {
+  return resolveSituationsFilePathFor(BUILTIN_AI_CONTEXT);
 }
 
 export function getTaxonomyDirs(): string[] {
@@ -370,24 +375,20 @@ function writeJsonFileAtomic(filePath: string, data: unknown): void {
   writeStringAtomic(filePath, JSON.stringify(data, null, 2) + '\n', 'writeJsonFileAtomic');
 }
 
-export function readTaxonomyFile(pov: string): unknown {
-  // Situations migration: fall back to cross-cutting.json if situations.json doesn't exist
+export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
+  // Situations migration: fall back to the topic's fallback file (AI: cross-cutting.json) if its situations file doesn't exist
   if (pov === 'situations') {
-    return parseJsonFile(resolveSituationsFilePath());
+    return parseJsonFile(resolveSituationsFilePathFor(ctx));
   }
-  const filename = POV_FILE_MAP[pov];
-  if (!filename) {
-    throw new ActionableError({
-      goal: 'Resolve taxonomy POV directory',
-      problem: `Unknown POV: "${pov}"`,
-      location: 'main/fileIO.ts → readTaxonomyFile',
-      nextSteps: [
-        `Use one of the known POV keys: ${Object.keys(POV_FILE_MAP).join(', ')}`,
-        'Check the renderer is passing the correct POV identifier',
-      ],
-    });
-  }
+  const fileMap = taxonomyFileMapOf(ctx);
+  const filename = fileMap[pov];
+  if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → readTaxonomyFile');
   return parseJsonFile(path.join(activeTaxonomyDir, filename));
+}
+
+/** @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT (callers in main/ipc move in a later slice of t/1971). Use readTaxonomyFileFor(ctx, pov). */
+export function readTaxonomyFile(pov: string): unknown {
+  return readTaxonomyFileFor(BUILTIN_AI_CONTEXT, pov);
 }
 
 const SYNTHETIC_POV_KEYS = new Set(['acc', 'saf', 'skp']);
@@ -484,25 +485,21 @@ export function readLineageEnrichments(): Record<string, unknown> {
   }
 }
 
-export function writeTaxonomyFile(pov: string, data: unknown): void {
-  // Situations migration: write to whichever file currently exists (prefer situations.json)
+export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unknown): void {
+  // Situations migration: write to whichever file currently exists (prefer the topic's situations file)
   if (pov === 'situations') {
-    writeJsonFileAtomic(resolveSituationsFilePath(), data);
+    writeJsonFileAtomic(resolveSituationsFilePathFor(ctx), data);
     return;
   }
-  const filename = POV_FILE_MAP[pov];
-  if (!filename) {
-    throw new ActionableError({
-      goal: 'Resolve taxonomy POV directory',
-      problem: `Unknown POV: "${pov}"`,
-      location: 'main/fileIO.ts → writeTaxonomyFile',
-      nextSteps: [
-        `Use one of the known POV keys: ${Object.keys(POV_FILE_MAP).join(', ')}`,
-        'Check the renderer is passing the correct POV identifier',
-      ],
-    });
-  }
+  const fileMap = taxonomyFileMapOf(ctx);
+  const filename = fileMap[pov];
+  if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → writeTaxonomyFile');
   writeJsonFileAtomic(path.join(activeTaxonomyDir, filename), data);
+}
+
+/** @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT (callers in main/ipc move in a later slice of t/1971). Use writeTaxonomyFileFor(ctx, pov, data). */
+export function writeTaxonomyFile(pov: string, data: unknown): void {
+  writeTaxonomyFileFor(BUILTIN_AI_CONTEXT, pov, data);
 }
 
 export function readPolicyRegistry(): unknown {
@@ -1425,12 +1422,11 @@ export type PolicySourceIndex = Record<string, PolicySourceReference[]>;
  */
 /** Scan all non-situation POV files for node→policy_id references. Extracted verbatim
  *  from buildPolicySourceIndex step 2 (t/1914 complexity split). */
-function buildNodePolicyMap(): Map<string, string[]> {
+function buildNodePolicyMap(ctx: TopicContext): Map<string, string[]> {
   const nodeToPolicies = new Map<string, string[]>();
-  for (const pov of Object.keys(POV_FILE_MAP)) {
-    if (pov === 'situations') continue;
+  for (const pov of ctx.campKeys) {
     try {
-      const file = readTaxonomyFile(pov) as { nodes?: Array<{ id: string; graph_attributes?: { policy_actions?: { policy_id?: string }[] } }> };
+      const file = readTaxonomyFileFor(ctx, pov) as { nodes?: Array<{ id: string; graph_attributes?: { policy_actions?: { policy_id?: string }[] } }> };
       if (!file?.nodes) continue;
       for (const node of file.nodes) {
         const actions = node.graph_attributes?.policy_actions;
@@ -1446,7 +1442,7 @@ function buildNodePolicyMap(): Map<string, string[]> {
   return nodeToPolicies;
 }
 
-export function buildPolicySourceIndex(): PolicySourceIndex {
+export function buildPolicySourceIndexFor(ctx: TopicContext): PolicySourceIndex {
   const result: PolicySourceIndex = {};
 
   // 1. Load policy registry to get all policy IDs
@@ -1457,7 +1453,7 @@ export function buildPolicySourceIndex(): PolicySourceIndex {
   }
 
   // 2. Build node → policy mapping by scanning all POV files
-  const nodeToPolicies = buildNodePolicyMap();
+  const nodeToPolicies = buildNodePolicyMap(ctx);
 
   // 3. Build or reuse the node-source index
   const nodeSourceIdx = buildNodeSourceIndex();
@@ -1491,4 +1487,9 @@ export function buildPolicySourceIndex(): PolicySourceIndex {
   }
 
   return result;
+}
+
+/** @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT (its caller in main/ipc moves in a later slice of t/1971). Use buildPolicySourceIndexFor(ctx). */
+export function buildPolicySourceIndex(): PolicySourceIndex {
+  return buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT);
 }

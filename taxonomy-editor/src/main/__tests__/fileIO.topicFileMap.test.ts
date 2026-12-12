@@ -83,3 +83,40 @@ describe('the situations file and its cross-cutting fallback (t/1971 characteris
     expect(() => readTaxonomyFile('situations')).toThrow();
   });
 });
+
+// ── the context-swap proof (t/1971): the read is real, not the old literal ──
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
+import { readTaxonomyFileFor, resolveSituationsFilePathFor, writeTaxonomyFileFor } from '../fileIO.js';
+
+const swapped = createTopicContext({
+  ...BUILTIN_AI_MANIFEST,
+  camps: [
+    { ...BUILTIN_AI_MANIFEST.camps[2], taxonomyFile: 'skeptic-v2.json' },
+    { ...BUILTIN_AI_MANIFEST.camps[0], taxonomyFile: 'accel.json' },
+    BUILTIN_AI_MANIFEST.camps[1],
+  ],
+  situations: { ...BUILTIN_AI_MANIFEST.situations, file: 'scenes.json', fallbackFile: 'misc.json' },
+} as unknown as TopicManifest, { packRoot: '<test>' });
+
+describe('the file map follows the topic context passed in (t/1971 context swap)', () => {
+  it('reads and writes the camp file names of the context, not the built-in ones', () => {
+    put('skeptic-v2.json', { marker: 'v2' });
+    expect(readTaxonomyFileFor(swapped, 'skeptic')).toEqual({ marker: 'v2' });
+    writeTaxonomyFileFor(swapped, 'accelerationist', { marker: 'accel' });
+    expect(fs.readdirSync(dir).sort()).toEqual(['accel.json', 'skeptic-v2.json']);
+  });
+
+  it("resolves 'situations' and its fallback from the context's file names", () => {
+    fs.mkdirSync(dir, { recursive: true });
+    expect(resolveSituationsFilePathFor(swapped)).toBe(path.join(dir, 'misc.json'));
+    put('misc.json', {});
+    put('scenes.json', {});
+    expect(resolveSituationsFilePathFor(swapped)).toBe(path.join(dir, 'scenes.json'));
+  });
+
+  it("lists the context's camp keys, in its order, in the unknown-key message", () => {
+    try { readTaxonomyFileFor(swapped, 'nope'); expect.unreachable(); } catch (e) {
+      expect((e as { nextSteps: string[] }).nextSteps[0]).toBe('Use one of the known POV keys: skeptic, accelerationist, safetyist, situations');
+    }
+  });
+});
