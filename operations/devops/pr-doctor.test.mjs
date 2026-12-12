@@ -1062,13 +1062,18 @@ for (const [name, failTo] of [['the Lead\'s send is confirmed and Security\'s fa
   });
 }
 
-test('t/1723 (1): the scheduled wrapper passes no --max-actions-per-day (and no per-run option), so the validated default 40 applies on the clock', () => {
-  const ps = fs.readFileSync(path.join(here, 'scheduled', 'pr-doctor.ps1'), 'utf8');
+test('t/1723 (1), t/1927 rule 3 (Security t/1927#2 (1)): the wrapper passes a cap ONLY through the validated -DailyCap argument (empty by default, never a literal in code), so the validated default 40 applies on the clock until the Lead sets one', () => {
+  const ps = fs.readFileSync(path.join(here, 'scheduled', 'pr-doctor.ps1'), 'utf8').replace(/\r\n/g, '\n');
   const code = ps.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
-  assert.doesNotMatch(code, /max-actions|MaxActions|maxPerDay|per-day|PerDay/i, 'no cap option anywhere in the wrapper code');
-  const args = code.split('\n').filter((l) => /\$nodeArgs/.test(l)).join('\n');
+  assert.match(code, /\[string\]\$DailyCap = ''/, 'the parameter defaults to empty: no cap is passed unless the task command line gives one');
+  assert.match(code, /\$script:DailyCapValue = Get-ValidDailyCap \$DailyCap/, 'it is validated before anything runs');
+  const capLines = code.split('\n').filter((l) => /max-actions|MaxActions|maxPerDay|per-day|PerDay/i.test(l));
+  assert.deepEqual(capLines.map((l) => l.trim()), ['if ($null -ne $script:DailyCapValue) { $nodeArgs += "--max-actions-per-day=$($script:DailyCapValue)" }'], 'the cap flag appears once, only from the validated value');
+  assert.doesNotMatch(code, /--max-actions-per-day=\d/, 'no literal cap in the wrapper code');
+  assert.doesNotMatch(code, /per-run|PerRun|max-actions-per-run/i, 'and no per-run option');
+  const args = code.split('\n').filter((l) => /\$nodeArgs = /.test(l)).join('\n');
   assert.match(args, /--ledger=/); assert.match(args, /--log=/);
-  assert.doesNotMatch(args, /--max/, 'the node argument list carries no cap flag');
+  assert.doesNotMatch(args, /--max/, 'the base argument list carries no cap flag');
   assert.equal(MAX_ACTIONS_PER_DAY, 40, 'and the default it falls back to is 40');
 });
 
