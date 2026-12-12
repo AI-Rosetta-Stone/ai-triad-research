@@ -79,6 +79,57 @@ test('green clears: a success of the job removes its streak, a LATER red is a ne
   assert.equal(retry.actions.length, 1);
 });
 
+// Quality p/119#383: the pins that were missing.
+test('a skipped, cancelled or null job with NO state starts NO streak and pings nobody (only a failure starts one)', () => {
+  for (const conclusion of ['skipped', 'cancelled', null, 'neutral', 'timed_out', 'startup_failure']) {
+    const r = planMonitor(FILE, OBS([J('x', conclusion)]), {}, NOW);
+    assert.deepEqual(r.state, {}, String(conclusion));
+    assert.deepEqual(r.actions, [], String(conclusion));
+  }
+  const red = planMonitor(FILE, OBS([J('x', 'failure', 'S')]), {}, NOW);
+  assert.equal(red.actions.length, 1);
+  assert.equal(red.actions[0].acting, false, 'a ping, never an acting action');
+  assert.equal(red.actions[0].mode, 'ping');
+});
+
+test('two jobs of the SAME owner, one due for a first ping and one for the 24 h one, in ONE sweep: two actions, one of each kind, each with its own text', () => {
+  const prev = { 'b-job': RED('x', { pings: [iso(NOW - 25 * H)] }) };   // b-job was pinged 25 h ago; a-job is new
+  const { actions } = planMonitor(FILE, OBS([J('a-job', 'failure', 'SA'), J('b-job', 'failure', 'SB')]), prev, NOW);
+  assert.equal(actions.length, 2);
+  const first = actions.find((a) => a.kind === 'first');
+  const again = actions.find((a) => a.kind === 'again');
+  assert.ok(first && again, 'one of each kind');
+  assert.equal(first.to, again.to, 'the same owner (the DevOps Lead)');
+  assert.deepEqual(first.jobs, ['a-job']); assert.deepEqual(again.jobs, ['b-job']);
+  assert.match(first.need, /is RED: a-job/); assert.ok(!first.need.includes('b-job'));
+  assert.match(again.need, /STILL RED after 24 h .*b-job/); assert.ok(!again.need.includes('a-job'));
+  assert.notEqual(first.key, again.key);
+});
+
+test('the streak start kept in the state WINS over a fresh walk-back result (the start never moves while the job stays red)', () => {
+  const prev = { 'staging-role-drift': RED('x', { since: SINCE(480, '2026-12-04T06:19:00Z'), pings: [iso(NOW - H)] }) };
+  const o = OBS([J('staging-role-drift', 'failure', 'S')], { since: { 'staging-role-drift': SINCE(999, '2026-12-12T01:00:00Z') } });
+  const { state } = planMonitor(FILE, o, prev, NOW);
+  assert.equal(state['staging-role-drift'].since.id, 480);
+  assert.equal(state['staging-role-drift'].since.at, '2026-12-04T06:19:00Z');
+});
+
+test('runner, TWO monitored files with the same job name: a ping sent for one file never stamps the other file\'s job', async () => {
+  const t = tmpEnv();
+  try {
+    const s = spy();
+    s.appRun = async (app, cmd, args) => { if (/other\.yml/.test(args.body)) throw new Error('daemon down'); s.pings.push({ to: args.to, body: args.body }); return { ping: 'p/1#1' }; };
+    const monitorRun = async (file) => OBS([J('shared-job', 'failure', 'S')], { run: RUNOF(file === FILE ? 500 : 600) });
+    const d = rdeps(s, NOW, monitorRun);
+    await run(baseOpts(t, { monitors: [FILE, 'other.yml'] }), d);
+    assert.equal(s.pings.length, 1, 'the ping for health-monitor.yml went, the one for other.yml failed');
+    assert.match(s.pings[0].body, /health-monitor\.yml on main is RED/);
+    const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8')).monitors;
+    assert.deepEqual(saved[FILE]['shared-job'].pings, [iso(NOW)], 'stamped: its ping was sent');
+    assert.deepEqual(saved['other.yml']['shared-job'].pings, [], 'NOT stamped: its ping was never sent, so the next sweep retries');
+  } finally { t.done(); }
+});
+
 test('names in the ping are sanitised and a run URL that is not a github.com run URL is shown as "run <id>"; the template carries no free text', () => {
   const o = OBS([J('@everyone <b>x</b>', 'failure', 'step `rm` | $(x)')], { run: { id: 7, url: 'http://evil.example/x', at: '2026-12-12T21:01:38Z' } });
   const { actions } = planMonitor(FILE, o, {}, NOW);
