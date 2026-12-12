@@ -19,6 +19,7 @@ import { installNavSubscriber } from './subscriber';
 import { activateTool, __resetActivationForTest } from './activateTool';
 import { expectReplace } from './index';
 import { placeOf, type AppState } from './placeOf';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { goToPath } from './restore';
 import { __resetToolMemoryForTest, recordPlace } from './toolMemory';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
@@ -42,7 +43,8 @@ function readAppStateForTest(): AppState {
 
 const realDeps = () => ({
   history: history as Pick<NavHistory, 'current'>,
-  goTo: goToPath,
+  topic: BUILTIN_AI_CONTEXT,
+  goTo: (path: string) => goToPath(BUILTIN_AI_CONTEXT, path),
   setTab: (tab: Parameters<ReturnType<typeof useTaxonomyStore.getState>['setActiveTab']>[0]) => useTaxonomyStore.getState().setActiveTab(tab),
   placeKeyIfActive: (tab: never) => placeOf({ ...readAppStateForTest(), activeTab: tab }).placeKey,
   expect: expectReplace,
@@ -59,7 +61,7 @@ function userOnTaxonomyRememberingDebate(id: string, path: string): void {
   history = new MemoryHistory();
   history.subscribe(e => recordPlace(e));
   history.push({ path: '/taxonomy/acc', placeKey: 'taxonomy:none', label: 'Taxonomy' });
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, goToPath);
+  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 }
 
 beforeEach(() => {

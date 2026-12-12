@@ -6,6 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, within, act, cleanup } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { LocationBarHost } from './LocationBarHost';
 import { navHistory } from '../../navigation';
@@ -100,7 +101,7 @@ afterEach(() => { cleanup(); });
 
 describe('sub-crumbs on the location bar (t/1767)', () => {
   it('appends the pane crumbs after the place crumbs; the deepest is aria-current=location', () => {
-    render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Brief', 'Cross examination', 'Round 2']);
     const current = screen.getByText('Round 2').closest('li')!;
     expect(current).toHaveAttribute('aria-current', 'location');
@@ -108,14 +109,14 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
   });
 
   it('removes them when the pane unmounts', () => {
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     expect(screen.getByText('Round 2')).toBeInTheDocument();
     rerender(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Chat', 'First chat']);
   });
 
   it('null (or an empty list) removes them while the pane stays mounted', () => {
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     rerender(<><LocationBarHost /><Pane crumbs={null} /></>);
     expect(crumbTexts()).toEqual(['Chat', 'First chat']);
     rerender(<><LocationBarHost /><Pane crumbs={SUB} /></>);
@@ -125,13 +126,13 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
   });
 
   it('follows the pane: new crumbs replace the old ones', () => {
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Report' }, { key: 'section', text: 'Disputes' }]} /></>);
     expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Report', 'Disputes']);
   });
 
   it('clears them when the place changes under a pane that does not update them', () => {
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     expect(screen.getByText('Round 2')).toBeInTheDocument();
     historyAt([HOME, CHAT1, CHAT2], 2);
     openChat('c2', 'Second chat');
@@ -142,7 +143,7 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
 
   it('place isolation: crumbs set on place A never show on place B, and returning to A does not resurrect them', () => {
     const tree = () => <><LocationBarHost /><Pane key="a" crumbs={SUB} /></>; // the same pane, the same crumbs, never re-set (a fresh element so the bar re-renders)
-    const { rerender } = render(tree());
+    const { rerender } = renderWithTopic(tree());
     expect(screen.getByText('Round 2')).toBeInTheDocument();
     historyAt([HOME, CHAT1, CHAT2], 2);
     openChat('c2', 'Second chat');
@@ -156,7 +157,7 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
 
   it('owner isolation: a second pane replaces the first; the first unmounting or setting null leaves the second pane crumbs', () => {
     const OTHER: SubCrumb[] = [{ key: 'view', text: 'Report' }, { key: 'section', text: 'Disputes' }];
-    const { rerender } = render(<><LocationBarHost /><Pane key="a" crumbs={SUB} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane key="a" crumbs={SUB} /></>);
     rerender(<><LocationBarHost /><Pane key="a" crumbs={SUB} /><Other key="b" crumbs={OTHER} /></>); // b mounts later: last write wins
     expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Report', 'Disputes']);
     rerender(<><LocationBarHost /><Pane key="a" crumbs={null} /><Other key="b" crumbs={OTHER} /></>); // a sets null: not b's slot to clear
@@ -168,14 +169,14 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
   });
 
   it('a changed crumb text under the same key updates the bar', () => {
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={[{ key: 'section', text: 'Round 2' }]} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={[{ key: 'section', text: 'Round 2' }]} /></>);
     rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'section', text: 'Round 3' }]} /></>);
     expect(crumbTexts()).toEqual(['Chat', 'First chat', 'Round 3']);
   });
 
   it('gaining or losing an onSelect under the same key and text switches the crumb between text and button', async () => {
     const onSelect = vi.fn();
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief' }, { key: 'section', text: 'Round 2' }]} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief' }, { key: 'section', text: 'Round 2' }]} /></>);
     expect(screen.queryByRole('button', { name: 'Brief' })).toBeNull();
     rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect }, { key: 'section', text: 'Round 2' }]} /></>);
     await userEvent.click(screen.getByRole('button', { name: 'Brief' }));
@@ -184,7 +185,7 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
 
   it('a sub-crumb with onSelect is a button that calls onSelect and adds no history; the last one (the current crumb) is a button too (t/1851)', async () => {
     const onSelect = vi.fn();
-    render(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect }, { key: 'section', text: 'Round 2', onSelect: vi.fn() }]} /></>);
+    renderWithTopic(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect }, { key: 'section', text: 'Round 2', onSelect: vi.fn() }]} /></>);
     const button = screen.getByRole('button', { name: 'Brief' });
     await userEvent.click(button);
     expect(onSelect).toHaveBeenCalledTimes(1);
@@ -198,7 +199,7 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
   it('calls the latest onSelect closure, not the one from the first render', async () => {
     const first = vi.fn();
     const second = vi.fn();
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect: first }, { key: 'x', text: 'Here' }]} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect: first }, { key: 'x', text: 'Here' }]} /></>);
     rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Brief', onSelect: second }, { key: 'x', text: 'Here' }]} /></>);
     await userEvent.click(screen.getByRole('button', { name: 'Brief' }));
     expect(first).not.toHaveBeenCalled();
@@ -206,13 +207,13 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
   });
 
   it('does not announce sub-crumb updates', () => {
-    const { container, rerender } = render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    const { container, rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     rerender(<><LocationBarHost /><Pane crumbs={[{ key: 'view', text: 'Transcript' }, { key: 'section', text: 'Round 3' }]} /></>);
     expect(container.querySelector('.nav-locbar-live')?.textContent).toBe('');
   });
 
   it('Back ignores them: its name and target come from the history', async () => {
-    render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     const back = screen.getByRole('button', { name: 'Back to Rosetta Stone' });
     await userEvent.click(back);
     expect(navHistory.back).toHaveBeenCalledTimes(1);
@@ -220,12 +221,12 @@ describe('sub-crumbs on the location bar (t/1767)', () => {
 
   it('the phone bar stays ← title: no sub-crumbs', () => {
     vi.mocked(useBreakpoint).mockReturnValue('phone' as never);
-    render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     expect(screen.queryByText('Round 2')).toBeNull();
   });
 
   it('a second pane replacing the first, then unmounting, leaves no stale crumbs from the first', () => {
-    const { rerender } = render(<><LocationBarHost /><Pane crumbs={SUB} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><Pane crumbs={SUB} /></>);
     rerender(<><LocationBarHost /><Pane crumbs={SUB} /><div /></>);
     act(() => {});
     rerender(<LocationBarHost />);
@@ -240,14 +241,14 @@ describe('the title action a pane publishes for a debate item (t/1852)', () => {
   });
 
   it('without a titleSelect the debate title crumb stays plain text', () => {
-    render(<><LocationBarHost /><TitlePane /></>);
+    renderWithTopic(<><LocationBarHost /><TitlePane /></>);
     expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
     expect(screen.getByText('First debate').closest('li')!.querySelector('button')).toBeNull();
   });
 
   it('with a titleSelect the title crumb is a button that calls it and pushes no history', async () => {
     const onTitle = vi.fn();
-    render(<><LocationBarHost /><TitlePane onTitle={onTitle} /></>);
+    renderWithTopic(<><LocationBarHost /><TitlePane onTitle={onTitle} /></>);
     await userEvent.click(screen.getByRole('button', { name: 'First debate' }));
     expect(onTitle).toHaveBeenCalledTimes(1);
     expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
@@ -256,7 +257,7 @@ describe('the title action a pane publishes for a debate item (t/1852)', () => {
   it('works with no sub-crumbs at all, and the click calls the latest closure', async () => {
     const first = vi.fn();
     const second = vi.fn();
-    const { rerender } = render(<><LocationBarHost /><TitlePane crumbs={null} onTitle={first} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><TitlePane crumbs={null} onTitle={first} /></>);
     rerender(<><LocationBarHost /><TitlePane crumbs={null} onTitle={second} /></>);
     await userEvent.click(screen.getByRole('button', { name: 'First debate' }));
     expect(first).not.toHaveBeenCalled();
@@ -264,7 +265,7 @@ describe('the title action a pane publishes for a debate item (t/1852)', () => {
   });
 
   it('is removed when the pane unmounts', () => {
-    const { rerender } = render(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
     expect(screen.getByRole('button', { name: 'First debate' })).toBeInTheDocument();
     rerender(<LocationBarHost />);
     expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
@@ -272,7 +273,7 @@ describe('the title action a pane publishes for a debate item (t/1852)', () => {
   });
 
   it('is removed when the pane stops publishing it', () => {
-    const { rerender } = render(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
+    const { rerender } = renderWithTopic(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
     rerender(<><LocationBarHost /><TitlePane /></>);
     expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
   });
@@ -280,14 +281,14 @@ describe('the title action a pane publishes for a debate item (t/1852)', () => {
   it('place isolation: it never applies to another place', () => {
     const onTitle = vi.fn();
     expect(titleSelectFor('debate:d1')).toBeUndefined();
-    render(<><LocationBarHost /><TitlePane onTitle={onTitle} /></>);
+    renderWithTopic(<><LocationBarHost /><TitlePane onTitle={onTitle} /></>);
     expect(titleSelectFor('debate:d1')).toBeDefined();
     expect(titleSelectFor('debate:d2')).toBeUndefined();
   });
 
   it('is not applied at phone width (the bar stays back + title)', () => {
     vi.mocked(useBreakpoint).mockReturnValue('phone' as never);
-    render(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
+    renderWithTopic(<><LocationBarHost /><TitlePane onTitle={vi.fn()} /></>);
     expect(screen.queryByRole('button', { name: 'First debate' })).toBeNull();
   });
 });

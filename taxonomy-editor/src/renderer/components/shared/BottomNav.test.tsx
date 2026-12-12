@@ -7,7 +7,8 @@
 // completeness.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const mockTaxonomyStore = {
   activeTab: 'debate' as string,
@@ -33,7 +34,7 @@ describe('BottomNav — primary nav order (t/1186, Design t/1186#3: Debate, Ask,
   it('shows Debate before Chat in the debate-context pair, then Search, then More', () => {
     mockBreakpoint.value = 'phone';
     mockTaxonomyStore.activeTab = 'debate';
-    render(<BottomNav />);
+    renderWithTopic(<BottomNav />);
     const debate = screen.getByRole('button', { name: /Debate/ });
     const chat = screen.getByRole('button', { name: /Chat/ });
     const search = screen.getByRole('button', { name: /Search/ });
@@ -46,7 +47,7 @@ describe('BottomNav — primary nav order (t/1186, Design t/1186#3: Debate, Ask,
   it('shows Debate before Taxonomy in the non-debate-context pair, then Search, then More', () => {
     mockBreakpoint.value = 'tablet'; // !isPhone, so the Debate button in this branch is shown
     mockTaxonomyStore.activeTab = 'accelerationist';
-    render(<BottomNav />);
+    renderWithTopic(<BottomNav />);
     const debate = screen.getByRole('button', { name: /Debate/ });
     const taxonomy = screen.getByRole('button', { name: /Taxonomy/ });
     const search = screen.getByRole('button', { name: /Search/ });

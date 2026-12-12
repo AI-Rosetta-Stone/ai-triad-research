@@ -7,6 +7,7 @@
 // to the calls, unchanged after the change.
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { restorePath, goToPath } from '../navigation/restore';
 import { collectionPathOf } from '../navigation/activateTool';
@@ -26,24 +27,24 @@ describe('the camp prefix of a /taxonomy address opens that camp tab (t/1970 S1)
   });
 
   it.each(TABS)('restorePath("/taxonomy/%s") shows the %s tab with nothing selected', (prefix, tab) => {
-    restorePath(`/taxonomy/${prefix}`);
+    restorePath(BUILTIN_AI_CONTEXT, `/taxonomy/${prefix}`);
     expect(useTaxonomyStore.getState().activeTab).toBe(tab);
     expect(useTaxonomyStore.getState().selectedNodeId).toBeNull();
   });
 
   it.each(TABS)('goToPath("/taxonomy/%s") shows the %s tab', (prefix, tab) => {
-    goToPath(`/taxonomy/${prefix}`);
+    goToPath(BUILTIN_AI_CONTEXT, `/taxonomy/${prefix}`);
     expect(useTaxonomyStore.getState().activeTab).toBe(tab);
   });
 
   it('a node address opens the node in its camp tab', () => {
-    restorePath('/taxonomy/skp?node=skp-beliefs-001');
+    restorePath(BUILTIN_AI_CONTEXT, '/taxonomy/skp?node=skp-beliefs-001');
     expect(useTaxonomyStore.getState().activeTab).toBe('skeptic');
     expect(useTaxonomyStore.getState().selectedNodeId).toBe('skp-beliefs-001');
   });
 
   it('an address with a prefix that is not a camp matches no taxonomy route (falls back to the landing page)', () => {
-    restorePath('/taxonomy/xyz');
+    restorePath(BUILTIN_AI_CONTEXT, '/taxonomy/xyz');
     expect(useTaxonomyStore.getState().activeTab).not.toBe('accelerationist');
     expect(useTaxonomyStore.getState().activeTab).not.toBe('safetyist');
     expect(useTaxonomyStore.getState().activeTab).not.toBe('skeptic');
@@ -54,20 +55,20 @@ describe('the camp of a remembered taxonomy path (t/1970 S1)', () => {
   beforeEach(() => clearToolMemory());
 
   it.each(TABS)('collectionPathOf("taxonomy", "/taxonomy/%s?node=x") is the camp with nothing selected', (prefix) => {
-    expect(collectionPathOf('taxonomy', `/taxonomy/${prefix}?node=x`)).toBe(`/taxonomy/${prefix}`);
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'taxonomy', `/taxonomy/${prefix}?node=x`)).toBe(`/taxonomy/${prefix}`);
   });
 
   it('with no path and nothing remembered it is the default camp, acc', () => {
-    expect(collectionPathOf('taxonomy')).toBe('/taxonomy/acc');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'taxonomy')).toBe('/taxonomy/acc');
   });
 
   it('a path that is not a taxonomy path gives the default camp', () => {
-    expect(collectionPathOf('taxonomy', '/chat/c1')).toBe('/taxonomy/acc');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'taxonomy', '/chat/c1')).toBe('/taxonomy/acc');
   });
 
   it('the other tools keep their fixed collection paths', () => {
-    expect(collectionPathOf('debate')).toBe('/debate');
-    expect(collectionPathOf('chat')).toBe('/chat');
-    expect(collectionPathOf('rosetta-stone')).toBe('/');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'debate')).toBe('/debate');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'chat')).toBe('/chat');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'rosetta-stone')).toBe('/');
   });
 });

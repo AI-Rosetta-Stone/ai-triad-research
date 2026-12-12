@@ -2,6 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('../../utils/lineageMatcher', () => ({ extractLineageNames: () => [] }));
 vi.mock('./VocabularyPanel', () => ({
@@ -85,7 +86,7 @@ describe('StatementHowLayout', () => {
 
   function renderHow(over: Record<string, unknown> = {}) {
     const props = { nodes: NODES, edges: EDGES, entry: ENTRY, ...over };
-    return render(
+    return renderWithTopic(
       <StatementHowLayout
         entry={props.entry as never}
         debate={{ argument_network: { nodes: props.nodes as never, edges: props.edges as never } }}
@@ -188,7 +189,7 @@ describe('StatementHowLayout', () => {
 describe('anchor chip (t/469, t/1327)', () => {
   it('opens the node popup from the claim anchor chip, and keeps it a keyboard button', async () => {
     const anchored = [{ id: 'AN-1', text: 'Claim one', source_entry_id: 'e2', taxonomy_refs: ['skp-beliefs-001'], claim_taxonomy_attribution: { primary_ref: 'skp-beliefs-001', attribution_confidence: 0.8 } }] as never;
-    const { container } = render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: anchored, edges: [] } }} />);
+    const { container } = renderWithTopic(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: anchored, edges: [] } }} />);
     const chip = container.querySelector('.claim-map-anchor-chip') as HTMLElement;
     expect(chip.textContent).toBe('skp-beliefs-001');
     expect(chip.getAttribute('aria-label')).toContain('skp-beliefs-001');
@@ -210,7 +211,7 @@ describe('BDI anchor is the claim attribution, never the statement ref (t/989)',
   const an = (id: string, text: string, attribution?: object) =>
     ({ id, text, source_entry_id: 'e2', taxonomy_refs: STATEMENT_REFS, ...(attribution ? { claim_taxonomy_attribution: attribution } : {}) });
   const renderNodes = (nodes: object[]) =>
-    render(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: nodes as never, edges: [] } }} />);
+    renderWithTopic(<StatementHowLayout entry={ENTRY} debate={{ argument_network: { nodes: nodes as never, edges: [] } }} />);
 
   it('shows each claim its own primary_ref when the claims in one turn differ', () => {
     renderNodes([
@@ -242,7 +243,7 @@ describe('BDI anchor is the claim attribution, never the statement ref (t/989)',
 describe('planned moves show their detail (t/469 amendment)', () => {
   it('renders each move detail in full, beside its chip, with no convergence section', () => {
     const e = { ...ENTRY, metadata: { move_types: [{ move: 'BURDEN SHIFT', detail: 'Demand that opponents provide a viable rollback plan for capabilities that surpass verification.' }] } };
-    const { container } = render(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} />);
+    const { container } = renderWithTopic(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} />);
     expect(screen.getByText(/Demand that opponents provide a viable rollback plan/)).toBeTruthy();
     expect(container.querySelector('.sh-move-row .sh-move-detail')).not.toBeNull();
     expect(container.querySelector('[aria-label="Convergence"]')).toBeNull();
@@ -252,7 +253,7 @@ describe('planned moves show their detail (t/469 amendment)', () => {
 describe('a planned move chip explains the move (human request)', () => {
   it('is a focusable button described by a plain sentence; an unknown move stays a plain chip', () => {
     const e = { ...ENTRY, metadata: { move_types: [{ move: 'BURDEN SHIFT', detail: 'd1' }, { move: 'MAKE-IT-UP', detail: 'd2' }] } };
-    const { container } = render(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} />);
+    const { container } = renderWithTopic(<StatementHowLayout entry={e as never} debate={{ argument_network: { nodes: NODES, edges: EDGES } }} />);
     const chips = container.querySelectorAll('.sh-move-row .sh-move-chip');
     expect(chips[0].tagName).toBe('BUTTON');
     const desc = document.getElementById(chips[0].getAttribute('aria-describedby')!);
@@ -265,11 +266,11 @@ describe('Plan and Claims tabs split the How layout (human request)', () => {
   const e = { ...ENTRY, metadata: { move_types: [{ move: 'DISTINGUISH', detail: 'd' }] } };
   const debate = { argument_network: { nodes: NODES, edges: EDGES } };
   it('the Plan part has the moves and no claim cards; the Claims part has the claim cards and no plan', () => {
-    const plan = render(<StatementHowLayout part="plan" entry={e as never} debate={debate} />);
+    const plan = renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={debate} />);
     expect(plan.container.querySelector('.sh-moves')).not.toBeNull();
     expect(plan.container.querySelector('.sh-claims')).toBeNull();
     plan.unmount();
-    const claims = render(<StatementHowLayout part="claims" entry={e as never} debate={debate} />);
+    const claims = renderWithTopic(<StatementHowLayout part="claims" entry={e as never} debate={debate} />);
     expect(claims.container.querySelector('.sh-claims')).not.toBeNull();
     expect(claims.container.querySelector('.sh-moves')).toBeNull();
     expect(claims.container.querySelector('.sh-header')).toBeNull();
@@ -291,7 +292,7 @@ describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
   });
 
   it('colours the attacker id by camp; the visible text is aria-hidden and the full form is read instead (t/845, t/988)', () => {
-    const { container } = render(<div><PairLabel item={atk} /></div>);
+    const { container } = renderWithTopic(<div><PairLabel item={atk} /></div>);
     const visible = container.querySelector('[aria-hidden="true"]') as HTMLElement;
     expect(visible.textContent).toBe(pairLabel(atk));
     const coloured = container.querySelectorAll('.pov-name');
@@ -299,7 +300,7 @@ describe('claim labels and attacker speaker (t/469 amendment, t/988)', () => {
     expect(coloured[0].className).toBe('pov-name sh-pair-id pov-saf'); // sh-pair-id is white-space: nowrap, so the id never breaks at its hyphen
     expect(coloured[0].textContent).toBe('SAF-AN-42');
     expect(container.querySelector('.sh-sr-only')?.textContent).toBe('Attacked by Safetyist, SAF-AN-42');
-    const plain = render(<div><PairLabel item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
+    const plain = renderWithTopic(<div><PairLabel item={{ id: 'AN-42', text: '', kind: 'supports' }} /></div>).container;
     expect(plain.querySelector('.pov-name')).toBeNull();
     expect(plain.querySelector('.sh-pair-id')?.textContent).toBe('AN-42');
     expect(plain.querySelector('[aria-hidden="true"]')?.textContent).toBe('SUPPORTED BY AN-42');
@@ -312,14 +313,14 @@ describe('the Plan tab is never a bare header (t/1465)', () => {
 
   it("a statement with no claims and no plan fields says 'No plan was recorded for this statement', not just the eyebrow", () => {
     const e = { ...(ENTRY as object), id: 'e9', metadata: {} };
-    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />); // the network has no claim for e9
+    renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />); // the network has no claim for e9
     expect(screen.getByText('No plan was recorded for this statement')).toBeTruthy();
     expect(screen.queryByText(/STATEMENT$/)).toBeNull();
   });
 
   it("an opening with claims and no plan fields says 'No plan was recorded', not a bare header with the claims count (t/1629)", () => {
     const e = { ...(ENTRY as object), type: 'opening', metadata: { my_claims: [{ claim: 'Claim one' }] } }; // e2 owns the network's AN-1
-    const { container } = render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    const { container } = renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
     expect(screen.getByText('No plan was recorded for this statement')).toBeTruthy();
     expect(container.querySelector('.sh-header')).toBeNull();
     expect(screen.queryByText(/STATEMENT$/)).toBeNull();
@@ -327,34 +328,34 @@ describe('the Plan tab is never a bare header (t/1465)', () => {
 
   it('with claims and a plan field the plan still shows (the claims count is no longer what decides)', () => {
     const e = { ...(ENTRY as object), type: 'opening', metadata: { focus_point: 'Answer the audit point' } };
-    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
     expect(screen.getByText('Answer the audit point')).toBeTruthy();
     expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
   });
 
   it('the plan does not depend on the argument network: with no network the focus and moves still show', () => {
     const e = { ...(ENTRY as object), metadata: { focus_point: 'Answer the audit point', move_types: [{ move: 'DISTINGUISH', target: 'none' }] } };
-    render(<StatementHowLayout part="plan" entry={e as never} debate={{ transcript: [e] } as never} />);
+    renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={{ transcript: [e] } as never} />);
     expect(screen.queryByText('No argument network yet')).toBeNull();
     expect(screen.getByText('Answer the audit point')).toBeTruthy();
     expect(screen.getByLabelText('Planned moves')).toBeTruthy();
   });
 
   it('the Claims tab still says there is no network when there is none', () => {
-    render(<StatementHowLayout part="claims" entry={ENTRY} debate={{ transcript: [ENTRY] } as never} />);
+    renderWithTopic(<StatementHowLayout part="claims" entry={ENTRY} debate={{ transcript: [ENTRY] } as never} />);
     expect(screen.getByText('No argument network yet')).toBeTruthy();
   });
 
   it('assumptions alone still show (no eyebrow-only header, no empty state)', () => {
     const e = { ...(ENTRY as object), id: 'e9', metadata: { key_assumptions: [{ assumption: 'Audits can be staffed' }] } };
-    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
     expect(screen.getByText('Audits can be staffed')).toBeTruthy();
     expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
   });
 
   it('anticipated responses alone still show (a plan with only responses is not empty)', () => {
     const e = { ...(ENTRY as object), id: 'e9', metadata: { anticipated_responses: ['Labs will argue X. I counter Y.'] } };
-    render(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
+    renderWithTopic(<StatementHowLayout part="plan" entry={e as never} debate={debate()} />);
     expect(screen.getByText(/Labs will argue X/)).toBeTruthy();
     expect(screen.queryByText('No plan was recorded for this statement')).toBeNull();
   });

@@ -6,6 +6,7 @@
 // is a spy.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 
 const record = vi.fn();
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record }) }));
@@ -77,13 +78,13 @@ describe('navigation flight-recorder trace (t/4769)', () => {
   });
 
   it('restorePath records the matched route, params and expected placeKey; ids only, no labels', () => {
-    restorePath('/chat/c-1?x=1');
+    restorePath(BUILTIN_AI_CONTEXT, '/chat/c-1?x=1');
     expect(named('nav.restore')).toEqual([{ path: '/chat/c-1?x=1', routeId: 'chat-item', params: { chatId: 'c-1' }, expectedPlaceKey: 'chat:c-1', fellBack: false }]);
     expect(navEvents().every(e => !('label' in (e.data ?? {})))).toBe(true);
   });
 
   it('restorePath records a fallback to the landing page', () => {
-    restorePath('/nowhere');
+    restorePath(BUILTIN_AI_CONTEXT, '/nowhere');
     expect(named('nav.restore')).toEqual([expect.objectContaining({ routeId: 'rosetta-stone', expectedPlaceKey: 'rosetta-stone', fellBack: true })]);
   });
 });

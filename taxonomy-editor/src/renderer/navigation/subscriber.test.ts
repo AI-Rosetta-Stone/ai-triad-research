@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { carryView, installNavSubscriber, setRestoringFlag, expectReplace, replaceView, resyncToState, type NavStores, type SubscribableStore } from './subscriber';
 import { MemoryHistory } from './navHistory';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
@@ -151,13 +152,13 @@ describe('installNavSubscriber real store integration (t/4640 AC7)', () => {
     const history = new MemoryHistory();
     unsubscribe = installNavSubscriber({ taxonomy: useTaxonomyStore }, history);
 
-    goToPath('/taxonomy/skp');
+    goToPath(BUILTIN_AI_CONTEXT, '/taxonomy/skp');
     expect(history.current()?.placeKey).toBe('taxonomy:none');
     const before = history.entries().length;
     const at = history.index();
 
-    goToPath('/taxonomy/skp');
-    goToPath('/taxonomy/skp');
+    goToPath(BUILTIN_AI_CONTEXT, '/taxonomy/skp');
+    goToPath(BUILTIN_AI_CONTEXT, '/taxonomy/skp');
     expect(history.entries().length).toBe(before);
     expect(history.index()).toBe(at);
   });

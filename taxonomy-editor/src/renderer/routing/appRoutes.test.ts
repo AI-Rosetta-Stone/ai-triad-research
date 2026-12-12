@@ -7,6 +7,7 @@
 // and each route's restore() calls the tool's real open action.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { placeOf, type AppState } from '../navigation/placeOf';
 import { openedFromHome, clearOpenedFromHome } from '../components/homeReplay';
 import { markMemoryReturn, clearMemoryReturn } from '../navigation/toolMemory';
@@ -100,7 +101,7 @@ function restore(path: string): void {
   const [pathname, qs] = path.split('?');
   const match = findRoute(pathname);
   if (!match) throw new Error(`no route for ${path}`);
-  match.route.restore(match.params, new URLSearchParams(qs ?? ''));
+  match.route.restore(match.params, new URLSearchParams(qs ?? ''), BUILTIN_AI_CONTEXT);
 }
 
 beforeEach(() => {

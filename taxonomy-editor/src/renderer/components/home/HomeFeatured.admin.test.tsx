@@ -1,6 +1,7 @@
 // t/1708: the Edit button on Home's Featured debates: admins on the web build only (PI D-95).
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { screen, fireEvent, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const listCommunityDebates = vi.fn();
 let electron = false;
@@ -29,14 +30,14 @@ beforeEach(() => { vi.clearAllMocks(); electron = false; admin = false; listComm
 
 describe('HomeFeatured: the Edit button', () => {
   it('a non-admin sees the section exactly as before: no Edit button', async () => {
-    render(<HomeFeatured />);
+    renderWithTopic(<HomeFeatured />);
     await screen.findByText('Alpha');
     expect(screen.queryByRole('button', { name: 'Edit featured debates' })).toBeNull();
   });
 
   it('an admin on the web build sees Edit on the heading row', async () => {
     admin = true;
-    render(<HomeFeatured />);
+    renderWithTopic(<HomeFeatured />);
     await screen.findByText('Alpha');
     const edit = screen.getByRole('button', { name: 'Edit featured debates' });
     expect(edit.textContent).toBe('Edit');
@@ -45,7 +46,7 @@ describe('HomeFeatured: the Edit button', () => {
 
   it('the desktop hides it even though the desktop user is the admin (D-95)', async () => {
     admin = true; electron = true;
-    render(<HomeFeatured />);
+    renderWithTopic(<HomeFeatured />);
     await screen.findByText('Alpha');
     expect(screen.queryByRole('button', { name: 'Edit featured debates' })).toBeNull();
   });
@@ -53,19 +54,19 @@ describe('HomeFeatured: the Edit button', () => {
   it('an admin still sees the heading, the note and Edit when there are no featured debates; others see no section', async () => {
     listCommunityDebates.mockResolvedValue([]);
     admin = true;
-    const { unmount } = render(<HomeFeatured />);
+    const { unmount } = renderWithTopic(<HomeFeatured />);
     await screen.findByText('No featured debates available. Use Edit to choose up to three.');
     expect(screen.getByRole('button', { name: 'Edit featured debates' })).toBeTruthy();
     unmount();
     admin = false;
-    const { container } = render(<HomeFeatured />);
+    const { container } = renderWithTopic(<HomeFeatured />);
     await waitFor(() => expect(listCommunityDebates).toHaveBeenCalledTimes(2));
     expect(container.querySelector('section')).toBeNull();
   });
 
   it('Edit opens the dialog; closing it leaves Home as it was; a save refreshes the client config and announces it', async () => {
     admin = true;
-    render(<HomeFeatured />);
+    renderWithTopic(<HomeFeatured />);
     await screen.findByText('Alpha');
     fireEvent.click(screen.getByRole('button', { name: 'Edit featured debates' }));
     fireEvent.click(screen.getByRole('button', { name: 'close' }));
