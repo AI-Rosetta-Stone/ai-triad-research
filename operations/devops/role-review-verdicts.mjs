@@ -353,7 +353,14 @@ export function requiresVerdict({ reviews, headSha, reviewerAppLogin }) {
     if (!m || canonicalRole(m[2].trim()) !== role) return false;
     return m[1] === 'Approved' || (role === 'Design' && m[1] === 'Design-exempt');
   };
-  const missing = required.filter((role) => !mine.some((r) => satisfies(r, role)));
+  // t/2103: a Design exemption is posted as a COMMENTED review (it is not an approval), so it is read from the reviewer App's APPROVED or COMMENTED reviews at the head, with a non-empty reason (the
+  // same grammar parseVerdict applies); an `Approved (<role>)` still needs state APPROVED. A CHANGES_REQUESTED or DISMISSED review is never a stamp.
+  const exempt = (reviews ?? []).filter((r) => r && r.login === reviewerAppLogin && r.commitId === headSha && (r.state === 'COMMENTED' || r.state === 'APPROVED'));
+  const designExempt = exempt.some((r) => {
+    const m = /^\s*Design-exempt \(([^)\n]{1,60})\)[:,.]\s*\S/.exec(String(r.body ?? ''));
+    return Boolean(m) && canonicalRole(m[1].trim()) === 'Design';
+  });
+  const missing = required.filter((role) => !mine.some((r) => satisfies(r, role)) && !(role === 'Design' && designExempt));
   return { ok: missing.length === 0 && unknown.length === 0, required, missing, unknown, ignored };
 }
 
