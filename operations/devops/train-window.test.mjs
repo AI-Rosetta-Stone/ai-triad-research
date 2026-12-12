@@ -4,7 +4,7 @@
 // t/1139, t/1149: the shared pre-close window for area trains. Run: node --test operations/devops/train-window.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MISSED_WINDOW_GRACE_MS, trainWindowSkipReason } from './train-window.mjs';
+import { MISSED_WINDOW_GRACE_MS, approvedAtHeadFromContexts, trainWindowSkipReason } from './train-window.mjs';
 import { selectT0Candidates } from './t0-enqueue-sweep.mjs';
 import { selectT1Candidates } from './t1-enqueue-sweep.mjs';
 
@@ -88,4 +88,33 @@ test('t/1149 T1 sweep shares the module and applies it AFTER approval: an unappr
   const { enqueue, skip } = selectT1Candidates([{ ...t1, approvalInputs: undefined }], now);
   assert.deepEqual(enqueue, []);
   assert.doesNotMatch(skip[0].reason, /lands only in the 60 minutes/, skip[0].reason);
+});
+
+// ---- t/2057 (TL p/9#1692): a train whose merge-approval check run is SUCCESS at its head is not held by the pre-close window ----
+const MA = (over = {}) => ({ name: 'merge-approval', status: 'COMPLETED', conclusion: 'SUCCESS', startedAt: '2026-12-04T14:00:00Z', checkSuite: { app: { databaseId: 5912670 } }, ...over });
+
+test('t/2057 approvedAtHeadFromContexts: only a COMPLETED SUCCESS merge-approval counts; the NEWEST run of the name decides; missing contexts are not approved', () => {
+  assert.equal(approvedAtHeadFromContexts([MA()]), true);
+  for (const [n, ctx] of [['none', []], ['undefined', undefined], ['other name', [MA({ name: 'ci-gate' })]], ['in progress', [MA({ status: 'IN_PROGRESS', conclusion: null })]], ['status not completed even with a SUCCESS conclusion', [MA({ status: 'IN_PROGRESS' })]], ['posted by ANOTHER app (GitHub Actions 15368)', [MA({ checkSuite: { app: { databaseId: 15368 } } })]], ['no app on the run', [MA({ checkSuite: undefined })]], ['app id as a string', [MA({ checkSuite: { app: { databaseId: '5912670' } } })]], ['failure', [MA({ conclusion: 'FAILURE' })]],
+    ['neutral', [MA({ conclusion: 'NEUTRAL' })]], ['success then a NEWER failure', [MA(), MA({ conclusion: 'FAILURE', startedAt: '2026-12-04T14:30:00Z' })]],
+    ['success then a QUEUED re-run (startedAt null)', [MA(), MA({ status: 'QUEUED', conclusion: null, startedAt: null })]], ['a queued re-run listed FIRST', [MA({ status: 'QUEUED', conclusion: null, startedAt: null }), MA()]],
+    ['success then a re-run with a missing startedAt', [MA(), MA({ status: 'IN_PROGRESS', conclusion: null, startedAt: undefined })]]]) assert.equal(approvedAtHeadFromContexts(ctx), false, n);
+  assert.equal(approvedAtHeadFromContexts([MA({ conclusion: 'FAILURE' }), MA({ startedAt: '2026-12-04T14:30:00Z' })]), true, 'a newer success after a failed run (a re-run)');
+});
+
+test('t/2057 trainWindowSkipReason: out of window an APPROVED area train is not skipped, an unapproved one still is, and security/feature are unchanged', () => {
+  const out = at('2026-12-04T15:00:00Z');
+  assert.equal(trainWindowSkipReason({ headRefName: TRAIN, contexts: [MA()] }, out), null);
+  assert.match(trainWindowSkipReason({ headRefName: TRAIN, contexts: [MA({ conclusion: 'FAILURE' })] }, out), /lands only in the 60 minutes before a close/);
+  assert.match(trainWindowSkipReason({ headRefName: TRAIN, contexts: [] }, out), /lands only in the 60 minutes before a close/);
+  assert.match(trainWindowSkipReason({ headRefName: TRAIN }, out), /lands only in the 60 minutes before a close/, 'no contexts at all fails closed');
+  const justAfterClose = at('2026-12-04T06:05:00Z');
+  assert.equal(trainWindowSkipReason({ headRefName: TRAIN, contexts: [MA()] }, justAfterClose), null, 'not even the missed-window WARN for an approved train');
+});
+
+test('t/2057 T0 sweep: an otherwise-ready area train whose merge-approval is success enqueues OUT of the window; with the check failing it is still skipped by the window', () => {
+  const ok = selectT0Candidates([t0pr(NOW0, { headRefName: TRAIN, contexts: [...greenAt(minsAgo(30, NOW0)), MA({ startedAt: minsAgo(30, NOW0) })] })], NOW0);
+  assert.equal(ok.enqueue.length, 1, JSON.stringify(ok.skip));
+  const bad = selectT0Candidates([t0pr(NOW0, { headRefName: TRAIN, contexts: [...greenAt(minsAgo(30, NOW0)), MA({ conclusion: 'FAILURE', startedAt: minsAgo(30, NOW0) })] })], NOW0);
+  assert.deepEqual(bad.enqueue, []); assert.match(bad.skip[0].reason, /lands only in the 60 minutes/);
 });

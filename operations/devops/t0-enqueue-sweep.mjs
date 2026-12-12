@@ -328,7 +328,8 @@ export function hasReviewDataError({ files, reviews, comments }) {
 }
 
 // A full-suite PR has more than 100 contexts; allContextsFor reads past the first page (#4475).
-const CONTEXT_FIELDS = '... on CheckRun{name status conclusion startedAt} ... on StatusContext{context state}';
+// t/2057: checkSuite{app{databaseId}} is the poster of a check run; train-window.mjs lifts the pre-close window only for a merge-approval run posted by the merge-approval App.
+const CONTEXT_FIELDS = '... on CheckRun{name status conclusion startedAt checkSuite{app{databaseId}}} ... on StatusContext{context state}';
 
 // Exported for t1-enqueue-sweep.mjs (t/73); `headRefName` is read only by the T1 self-approval check.
 export function listOpenPRs(repo) {
