@@ -37,6 +37,8 @@
 
 import { execFileSync } from 'node:child_process';
 import { dependabotExemption, evaluateT1ApprovalGuard } from './t1-approval-guard-predicate.mjs';
+import { requiresRefusalText, requiresVerdict } from './role-review-verdicts.mjs';
+import { carryApprovals, commitListOf, compareViaGh } from './approval-carry-over.mjs';
 
 function gh(args, options = {}) {
   return execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...options });
@@ -80,8 +82,11 @@ export function fetchApprovalInputs(repo, prNumber, expectedHeadSha, ghFn = gh) 
     // t/776: the Dependabot exemption also reads the changed paths (a count mismatch is caught there).
     const files = pages(`repos/${repo}/pulls/${prNumber}/files?per_page=100`).map((f) => ({ filename: f.filename, previous_filename: f.previous_filename, status: f.status, patch: f.patch }));
     const comments = pages(`repos/${repo}/issues/${prNumber}/comments?per_page=100`);
-    const reviews = pages(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
-    return { pr, commits, files, comments, reviews, error: null };
+    const rawReviews = pages(`repos/${repo}/pulls/${prNumber}/reviews?per_page=100`);
+    // t/2058: an approval at an earlier head counts at this head when the delta is PROVEN test-only (approval-carry-over.mjs; the commit list above is already checked complete). A compare is read only for a real candidate;
+    // anything unreadable carries nothing.
+    const carry = carryApprovals({ reviews: rawReviews, headSha: pr.head.sha, prCommits: commitListOf(commits)?.shas ?? null, mergeShas: commitListOf(commits)?.mergeShas ?? null, compareFn: (base, head) => compareViaGh(repo, base, head, ghFn), reviewerLogin: REVIEWER_APP_REST_LOGIN });
+    return { pr, commits, files, comments, reviews: carry.reviews, carried: carry.carried, error: null };
   } catch (err) {
     return { error: err };
   }
@@ -172,6 +177,9 @@ export function approvalFromApiVerdict({ tier, isDraft, headSha, inputs, tierChe
         : (r?.summary ?? null);
     return { allow: false, reason, warn: null, detail };
   }
+  // t/2079: the Tech Lead's `Requires: <role>` line at this head (closed grammar) must be met by each named role's own approval at the SAME head; the refusal names the missing role.
+  const rq = requiresVerdict({ reviews: base.botReviews, headSha, reviewerAppLogin: REVIEWER_APP_REST_LOGIN });
+  if (!rq.ok) return { allow: false, reason: 'requires_missing', warn: null, detail: requiresRefusalText(rq, headSha) };
   return { allow: true, reason: 'approved_at_head', warn: null, approver: r.approver };
 }
 

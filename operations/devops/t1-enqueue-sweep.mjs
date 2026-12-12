@@ -75,7 +75,7 @@ export const GUARD_NUDGE_MARKER = '<!-- t1-sweep-guard-rerun:';
 // The sweep treats them as a per-PR skip: one ::notice::, one marker comment per head and latest
 // review id, exit 0, and no enqueue-pr call on later runs until the head or the latest review changes.
 // Every other refusal and failure still fails the run.
-export const HUMAN_REFUSAL_REASONS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue']);
+export const HUMAN_REFUSAL_REASONS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue', 'pr_conflicting']);
 export const NEEDS_HUMAN_MARKER = '<!-- t1-sweep-needs-human:';
 
 /** PURE. The highest review id in the API's review list (0 when none or unreadable). */
@@ -127,8 +127,13 @@ export function declaresT1(body) {
  * (review commit === head) and is not the branch owner's own role, or null.
  */
 export function headBoundApprover(pr) {
+  // t/2058: when an earlier approval was CARRIED to this head (approval-carry-over.mjs, proven test-only delta, read by fetchApprovalInputs), the REST reviews with the carried commit ids are the ones that are head-bound (REST names the App with a [bot] suffix, GraphQL without).
+  const carried = pr.approvalInputs?.carried?.length > 0 && Array.isArray(pr.approvalInputs.reviews);
+  const reviews = carried
+    ? pr.approvalInputs.reviews.map((r) => ({ body: r.body, login: r.user?.login ? r.user.login.replace(/\[bot\]$/, '') : null, commitId: r.commit_id ?? null, submittedAt: r.submitted_at, state: r.state }))
+    : pr.reviews;
   const verdicts = latestRoleVerdicts({
-    reviews: pr.reviews, comments: [], reviewerAppLogin: REVIEWER_APP_LOGIN, headSha: pr.headRefOid, lastPushAt: null,
+    reviews, comments: [], reviewerAppLogin: REVIEWER_APP_LOGIN, headSha: pr.headRefOid, lastPushAt: null,
   });
   const ownerSlug = ownerSlugFromBranch(pr.headRefName);
   for (const [role, v] of verdicts) {
@@ -158,7 +163,7 @@ export function selectT1Candidates(prs, nowMs = Date.now()) {
       if (v.reason === 'approval_lookup_error') {
         reason = `WARN: could not read the approval at the head (${v.detail}) -- failing closed (the next sweep retries)`;
       } else if (!v.allow || v.reason !== 'approved_at_head') {
-        reason = `approval at head is ${v.reason}`;
+        reason = v.reason === 'requires_missing' ? `approval at head is requires_missing: ${v.detail}` : `approval at head is ${v.reason}`;   // t/2079: the skip names the missing role
       } else if (!headBoundApprover(pr)) {
         reason = 'no reviewer-App approval review bound to the current head SHA (stale or comment-only approval)';
       }
@@ -204,6 +209,7 @@ export function postGuardNudge(repo, number, { headRefOid }, { ghFn = gh, nowMs 
 
 const NEEDS_HUMAN_NEXT = {
   gate_files_no_override: 'It changes workflow or gate files, so a Tech Lead or Security reviewer-App approval at this head is needed, then enqueue it by hand: `node operations/devops/enqueue-pr.mjs <owner>/<repo> <N> --gate-change-review <review id> --by <collaborator id>`.',
+  pr_conflicting: 'It is CONFLICTING with main, so reviews cannot re-trigger merge-approval: its author merges main and pushes (reviewers then re-approve the new head).',
   no_auto_enqueue: 'It carries `no-auto-enqueue`; its author removes the label when the head is final.',
 };
 

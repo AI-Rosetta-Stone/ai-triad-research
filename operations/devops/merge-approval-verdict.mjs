@@ -43,6 +43,8 @@
 // failure that names the field.
 
 import { REVIEWER_APP_REST_LOGIN, gateFileChangeVerdict, isGateFile } from './gate-file-change.mjs';
+import { carryRecordLines } from './approval-carry-over.mjs';
+import { requiresRefusalText, requiresVerdict } from './role-review-verdicts.mjs';
 import {
   T1_REVIEWER_ROLES, canonicalRole, evaluateT1ApprovalGuard, latestRoleVerdicts, normalizeRole, ownerSlugFromBranch, parseTier,
 } from './t1-approval-guard-predicate.mjs';
@@ -193,6 +195,9 @@ export function ruleT1Approval(pr, { reviewerLogin = REVIEWER_APP_REST_LOGIN } =
   if (r.pass) {
     // t/739 (decision 6): say WHICH review was counted. The slot carries the review's time, so the
     // id is read back from the reviewer App's reviews at the head with that time.
+    // t/2079: a `Requires: <role>` line in a Tech Lead approval at the head makes that role's own approval at the SAME head a condition (closed grammar in role-review-verdicts.mjs).
+    const rq = requiresVerdict({ reviews: predicateReviews(pr.reviews, reviewerLogin), headSha: pr.headSha, reviewerAppLogin: reviewerLogin });
+    if (!rq.ok) return fail(`${tier}, ${requiresRefusalText(rq, pr.headSha)}`);
     const counted = pr.reviews.find((x) => x?.user?.login === reviewerLogin && x.commit_id === pr.headSha && x.submitted_at === r.approver?.at);
     return pass(`${tier}, approved by ${r.approver?.role ?? 'the reviewer App'} (review ${counted?.id ?? 'id not found'}) at ${short(pr.headSha)}`);
   }
@@ -260,7 +265,8 @@ export function evaluatePullRequest(pr, { tierConfig, reviewerLogin = REVIEWER_A
     headSha: pr.headSha,
     ok,
     failed: rules.filter(([, r]) => !r.ok).map(([n]) => n.split(' ')[0]),
-    lines: [`${label}: ${ok ? 'PASS' : 'FAIL'}`, ...rules.map(([n, r]) => `  ${n}: ${r.ok ? 'PASS' : 'FAIL'}, ${r.detail}`)],
+    // t/2058: carried approvals (a test-only delta since the review's head), as records in the summary. A record, never an input: nothing reads these lines back.
+    lines: [`${label}: ${ok ? 'PASS' : 'FAIL'}`, ...rules.map(([n, r]) => `  ${n}: ${r.ok ? 'PASS' : 'FAIL'}, ${r.detail}`), ...(Array.isArray(pr.carried) ? carryRecordLines(pr.carried).map((l) => `  ${l}`) : [])],
   };
 }
 

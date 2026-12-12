@@ -10,8 +10,11 @@
  *   1. read and valid          -> build the context, remember it as the last good one for that ref.
  *   2. unreachable, or present but invalid / newer major, and a last good context exists
  *                              -> keep serving the LAST GOOD context; warn (once a minute) and count it.
- *   3. cold start (nothing loaded yet): unreachable or absent, with a fallback given -> the fallback context, with a warn.
- *                              invalid or newer major, or nothing to fall back to -> ActionableError, code topic_manifest_unavailable.
+ *   3. cold start (nothing loaded yet), a fallback given, and the MAIN ref: absent or unreachable -> the fallback context, with a
+ *                              warn; present but invalid or a newer major -> the fallback context at ERROR, with `degraded` set on
+ *                              stats() (t/2054). A bad file on main must not stop the server at its next restart. It recovers on the
+ *                              next read after ttlMs. A non-main (author edit) ref, or nothing to fall back to, throws
+ *                              ActionableError, code topic_manifest_unavailable: an author editing topic.json must see the error.
  *   4. the built-in default is used only for "never loaded". It is never an "accept any camp" fallback.
  * Concurrent loads of one ref share one in-flight read. A ref other than `mainRef` is read only with `authorEdit: true`.
  */
@@ -40,7 +43,9 @@ export interface TopicLoaderOptions {
   mainRef?: string;
 }
 export interface TopicLoadOptions { ref?: string; authorEdit?: boolean }
-export interface TopicLoaderStats { reads: number; fallbacks: number; failures: number; lastGoodAgeMs: number | null }
+/** Why the built-in is being served instead of the pack's manifest. `code` is the first parse issue code (e.g. pack_format_newer, schema_invalid). */
+export interface TopicDegraded { kind: 'invalid' | 'newer_major'; code: string; reason: string }
+export interface TopicLoaderStats { reads: number; fallbacks: number; failures: number; lastGoodAgeMs: number | null; degraded: TopicDegraded | null }
 export interface TopicLoader {
   load(opts?: TopicLoadOptions): Promise<TopicContext>;
   stats(): Record<string, TopicLoaderStats>;
@@ -50,6 +55,7 @@ export interface TopicLoader {
 interface RefState {
   good?: { ctx: TopicContext; token: string; at: number };
   fallbackCtx?: TopicContext;
+  degraded?: TopicDegraded;
   /** The cold-start error, served again until the next check so a bad manifest is not re-read on every request. */
   coldError?: ActionableError;
   nextCheckAt: number;
@@ -63,6 +69,8 @@ type Outcome =
   | { kind: 'absent' }
   | { kind: 'unreachable'; reason: string }
   | { kind: 'invalid'; reason: string; code: string };
+
+const describe = (out: Exclude<Outcome, { kind: 'ok' }>): string => out.kind === 'absent' ? 'topic.json is absent' : out.kind === 'unreachable' ? `unreachable (${out.reason})` : `invalid (${out.reason})`;
 
 const errText = (e: unknown): string => (e instanceof ActionableError ? e.problem : e instanceof Error ? e.message : String(e)).slice(0, 300);
 
@@ -104,6 +112,27 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
     });
   }
 
+  /** The failure paths of one read (t/2054). Returns the context to serve, or undefined when the caller must throw. */
+  function coldServe(ref: string, s: RefState, out: Exclude<Outcome, { kind: 'ok' }>): TopicContext | undefined {
+    const what = describe(out);
+    if (s.good) {
+      warnOnce(s, ref, out.kind === 'invalid' ? 'error' : 'warn', `${what}; serving the last good context`);
+      return s.good.ctx;
+    }
+    if (!opts.fallback) return undefined;
+    if (out.kind === 'invalid') {
+      if (ref !== mainRef) return undefined; // an author edit must see the error
+      s.degraded = { kind: out.code === 'pack_format_newer' ? 'newer_major' : 'invalid', code: out.code, reason: out.reason };
+      warnOnce(s, ref, 'error', `${what} [${out.code}]; nothing was loaded before, so the built-in fallback applies (ERROR: the pack's manifest is being ignored)`);
+    } else {
+      s.degraded = undefined;
+      warnOnce(s, ref, 'warn', `${what}; nothing was loaded before, so the built-in fallback applies (WARN: fallback taken)`);
+    }
+    s.stats.fallbacks++;
+    s.fallbackCtx ??= createTopicContext(opts.fallback, { packRoot: opts.packRoot });
+    return s.fallbackCtx;
+  }
+
   async function refresh(ref: string, s: RefState): Promise<TopicContext> {
     s.stats.reads++;
     const out = await read(ref);
@@ -113,21 +142,13 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
       s.coldError = undefined;
       s.good = { ctx: s.good && s.good.token === out.token ? s.good.ctx : out.ctx, token: out.token, at: t };
       s.fallbackCtx = undefined;
+      s.degraded = undefined;
       return s.good.ctx;
     }
     s.stats.failures++;
-    const what = out.kind === 'absent' ? 'topic.json is absent' : out.kind === 'unreachable' ? `unreachable (${out.reason})` : `invalid (${out.reason})`;
-    if (s.good) {
-      warnOnce(s, ref, out.kind === 'invalid' ? 'error' : 'warn', `${what}; serving the last good context`);
-      return s.good.ctx;
-    }
-    if ((out.kind === 'absent' || out.kind === 'unreachable') && opts.fallback) {
-      s.stats.fallbacks++;
-      warnOnce(s, ref, 'warn', `${what}; nothing was loaded before, so the built-in fallback applies (WARN: fallback taken)`);
-      s.fallbackCtx ??= createTopicContext(opts.fallback, { packRoot: opts.packRoot });
-      return s.fallbackCtx;
-    }
-    s.coldError = unavailable(ref, `the topic manifest cannot be used: ${what}${out.kind === 'invalid' ? ` [${out.code}]` : ''}`);
+    const served = coldServe(ref, s, out);
+    if (served) return served;
+    s.coldError = unavailable(ref, `the topic manifest cannot be used: ${describe(out)}${out.kind === 'invalid' ? ` [${out.code}]` : ''}`);
     throw s.coldError;
   }
 
@@ -156,7 +177,7 @@ export function createTopicLoader(reader: TopicReader, opts: TopicLoaderOptions)
     },
     stats() {
       const out: Record<string, TopicLoaderStats> = {};
-      for (const [ref, s] of states) out[ref] = { ...s.stats, lastGoodAgeMs: s.good ? now() - s.good.at : null };
+      for (const [ref, s] of states) out[ref] = { ...s.stats, lastGoodAgeMs: s.good ? now() - s.good.at : null, degraded: s.degraded ?? null };
       return out;
     },
     resetForTest() { states.clear(); },

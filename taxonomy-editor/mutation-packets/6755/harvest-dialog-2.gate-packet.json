@@ -1,0 +1,15 @@
+{
+  "id": "g6755-harvest-dialog-2",
+  "file": "taxonomy-editor/src/renderer/components/shared/HarvestDialog.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 361,
+  "endLine": 723,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1587",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run HarvestDialog harvestCandidates harvestGeneration"
+}

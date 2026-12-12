@@ -152,7 +152,7 @@ describe('the evaluate prompt carries the reader-text rules', () => {
 });
 
 describe('a cut-off Phase 1 fails the synthesis, and Phase 3 never runs on the truncated-empty list (TL ruling, t/1895)', () => {
-  const INPUT = { topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...', model: 'claude-opus-5-5' };
+  const INPUT = { topic: 'Under what conditions could legal limits reduce risk?', transcript: 'ACC: ... SAF: ... SKP: ...', model: 'claude-opus-5-5', registry: { models: [{ id: 'claude-opus-5-5', backend: 'claude' }], modelCapabilities: { 'claude-opus-5-5': { maxOutputTokens: 32_000 } } } };
   const cut = { text: '{"areas_of_agreement":[{"point":"All three camps back one federal statute.', stopReason: 'max_tokens' };
 
   it('Phase 1 cut twice: the run throws after two calls; no Phase 2 or Phase 3 call is made', async () => {
@@ -253,6 +253,29 @@ describe('survivors named by Quality on #6747 (p/132#297)', () => {
   });
 });
 
+describe('a disagreement id keeps the displayed dispute label (t/1907, Design p/308#160)', () => {
+  const synth = () => ({
+    // the model's ids (d1, D3) differ from the labels the tiles show: D{n} is the position among the disagreements that have a point
+    areas_of_disagreement: [{ id: 'd1', point: 'First?' }, { id: 'x', point: '   ' }, { id: 'D3', point: 'Second?' }],
+    preferences: [{ conflict: 'Second?', rationale: 'See D3, and d1, but not D9.', what_would_change_this: 'Nothing.' }],
+  });
+  it('writes "dispute D{n}" with the displayed label when the id maps to a row, and "that dispute" otherwise', () => {
+    const s = synth();
+    sanitizeSynthesisReaderText(s);
+    expect(s.preferences[0].rationale).toBe('See dispute D2, and dispute D1, but not that dispute.');
+  });
+  it('a second pass changes nothing, the label it wrote is not read as an id', () => {
+    const s = synth();
+    sanitizeSynthesisReaderText(s);
+    expect(sanitizeSynthesisReaderText(s)).toBe(0);
+  });
+  it('leaves the structural ids alone', () => {
+    const s = synth();
+    sanitizeSynthesisReaderText(s);
+    expect(s.areas_of_disagreement.map(d => d.id)).toEqual(['d1', 'x', 'D3']);
+  });
+});
+
 describe('the synthesis view cleans stored text at read time (t/1922)', () => {
   const stored = () => ({
     argument_map: [{ claim_id: 'C9', claimant: 'safetyist' }, { claim_id: 'C3', claimant: 'skeptic' }],
@@ -336,5 +359,29 @@ describe('read-time cleaner survivors (Quality pins 1, 2, 4 and the unknown clai
     const s = { argument_map: [{ claim_id: 'C9', claimant: 'mystery-camp' }], areas_of_disagreement: [], preferences: [{ conflict: 'Q?', rationale: 'C9 holds.', what_would_change_this: 'x' }] };
     expect(sanitizeSynthesisReaderText(s as never)).toBe(1);
     expect((s.preferences[0] as { rationale: string }).rationale).toBe("The mystery-camp's claim holds.");
+  });
+});
+
+describe('dispute label idempotency and registry guards (Quality pins on #6787)', () => {
+  it('pin 1: text that already says "dispute D2" is unchanged on a second pass, with no WARN', () => {
+    const c = cleanReaderText('See dispute D2 for the details.');
+    expect(c).toEqual({ text: 'See dispute D2 for the details.', changed: false, reasons: [] });
+    const warn = vi.fn();
+    const s = { areas_of_disagreement: [{ id: 'd1', point: 'First?' }], preferences: [{ conflict: 'First?', rationale: 'See dispute D1.', what_would_change_this: 'x' }] };
+    expect(sanitizeSynthesisReaderText(s as never, warn)).toBe(0);
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it('pin 2: only the exact "dispute " prefix protects a label: "disputes D2" and "dispute  D2" are still ids', () => {
+    expect(cleanReaderText('dispute D2 stays.').changed).toBe(false);
+    expect(cleanReaderText('disputes D2 changes.').text).toBe('disputes that dispute changes.');
+    expect(cleanReaderText('dispute  D2 changes.').text).toBe('dispute  that dispute changes.');
+  });
+  it('pin 4: a disagreement whose point is not a string (null, a number) is skipped, not thrown on, and does not shift the labels', () => {
+    const s = {
+      areas_of_disagreement: [{ id: 'd1', point: null }, { id: 'd2', point: 5 }, { id: 'd3', point: 'Real?' }],
+      preferences: [{ conflict: 'Real?', rationale: 'See d3 and d1.', what_would_change_this: 'x' }],
+    };
+    expect(() => sanitizeSynthesisReaderText(s as never)).not.toThrow();
+    expect((s.preferences[0] as { rationale: string }).rationale).toBe('See dispute D1 and that dispute.');
   });
 });

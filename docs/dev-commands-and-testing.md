@@ -32,8 +32,7 @@ cd taxonomy-editor && npm run test:watch         # watch mode
 cd taxonomy-editor && npm run dev                # dev server (port 5173)
 cd taxonomy-editor && npx tsc --noEmit -p tsconfig.main.json  # type check
 
-# POViewer / Summary Viewer (no test suites yet)
-cd poviewer && npm ci && npm run dev             # port 5174
+# Summary Viewer (no test suite yet)
 cd summary-viewer && npm ci && npm run dev       # port 5175
 ```
 
@@ -53,7 +52,7 @@ node scripts/depgraph.mjs --orphans            # files imported by nothing
 
 ## Repository Map
 
-`REPO_MAP.md` (root) is an auto-generated index of TypeScript files ranked by import count, with top exported symbols per file. **Coverage: taxonomy-editor + lib only** (poviewer/summary-viewer are not indexed), top-8 files per directory (leaf components with no importers are omitted — grep for those). Regenerate with:
+`REPO_MAP.md` (root) is an auto-generated index of TypeScript files ranked by import count, with top exported symbols per file. **Coverage: taxonomy-editor + lib only** (summary-viewer is not indexed), top-8 files per directory (leaf components with no importers are omitted — grep for those). Regenerate with:
 
 ```bash
 cd taxonomy-editor && node scripts/depgraph.mjs --repomap > ../REPO_MAP.md

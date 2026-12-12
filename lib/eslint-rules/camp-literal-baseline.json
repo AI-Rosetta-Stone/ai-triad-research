@@ -5,54 +5,12 @@
     "scan": [
       "lib",
       "taxonomy-editor",
-      "summary-viewer",
-      "poviewer",
-      "workflow-app"
+      "summary-viewer"
     ],
-    "total": 2452,
-    "files": 328,
-    "byKind": {
-      "name": 1875,
-      "file": 39,
-      "prefix": 538
-    },
-    "byArea": {
-      "lib": {
-        "sites": 744,
-        "files": 104,
-        "name": 557,
-        "file": 21,
-        "prefix": 166
-      },
-      "poviewer": {
-        "sites": 163,
-        "files": 17,
-        "name": 132,
-        "file": 3,
-        "prefix": 28
-      },
-      "summary-viewer": {
-        "sites": 120,
-        "files": 11,
-        "name": 94,
-        "file": 6,
-        "prefix": 20
-      },
-      "taxonomy-editor": {
-        "sites": 1416,
-        "files": 194,
-        "name": 1083,
-        "file": 9,
-        "prefix": 324
-      },
-      "workflow-app": {
-        "sites": 9,
-        "files": 2,
-        "name": 9,
-        "file": 0,
-        "prefix": 0
-      }
-    }
+    "excluded": [
+      "lib/debate/promptParity",
+      "lib/topic/builtinAi.ts"
+    ]
   },
   "lib/brief/render/deckTheme.ts": 3,
   "lib/chat/chatExportFormatters.ts": 12,
@@ -100,17 +58,6 @@
   "lib/debate/operationalityEvolution.ts": 12,
   "lib/debate/policyScoring.ts": 6,
   "lib/debate/poverInfo.ts": 3,
-  "lib/debate/promptParity/cases/envelopes.ts": 16,
-  "lib/debate/promptParity/cases/inquiry.ts": 9,
-  "lib/debate/promptParity/cases/narrative.ts": 2,
-  "lib/debate/promptParity/cases/opening.ts": 15,
-  "lib/debate/promptParity/cases/reflection.ts": 36,
-  "lib/debate/promptParity/cases/reflectionTagCheck.ts": 4,
-  "lib/debate/promptParity/cases/shared-helpers.ts": 12,
-  "lib/debate/promptParity/cases/synthesis.ts": 13,
-  "lib/debate/promptParity/cases/turn-pipeline.ts": 29,
-  "lib/debate/promptParity/cases/turn.ts": 19,
-  "lib/debate/promptParity/scenario.ts": 19,
   "lib/debate/prompts/inquiry.ts": 1,
   "lib/debate/prompts/moderator.ts": 4,
   "lib/debate/prompts/narrative.ts": 1,
@@ -156,25 +103,7 @@
   "lib/schema/extractors.ts": 3,
   "lib/schema/povTags.ts": 9,
   "lib/sourceIndex/evidenceUnion.ts": 9,
-  "lib/topic/builtinAi.ts": 18,
   "lib/topic/schema.ts": 1,
-  "poviewer/src/main/aiEngine.ts": 1,
-  "poviewer/src/main/fileIO.ts": 6,
-  "poviewer/src/main/promptTemplates.ts": 1,
-  "poviewer/src/renderer/components/FilterBar.tsx": 6,
-  "poviewer/src/renderer/components/GapsView.tsx": 3,
-  "poviewer/src/renderer/components/HighlightedText.tsx": 3,
-  "poviewer/src/renderer/components/MappingBlock.tsx": 6,
-  "poviewer/src/renderer/components/PdfViewer.tsx": 9,
-  "poviewer/src/renderer/components/PointBadge.tsx": 3,
-  "poviewer/src/renderer/components/ProposeNodeDialog.tsx": 4,
-  "poviewer/src/renderer/components/SummaryStats.tsx": 3,
-  "poviewer/src/renderer/components/TaxonomyManager.tsx": 3,
-  "poviewer/src/renderer/data/hardcodedData.ts": 79,
-  "poviewer/src/renderer/store/useAnalysisStore.ts": 3,
-  "poviewer/src/renderer/store/useAppStore.ts": 18,
-  "poviewer/src/renderer/types/types.ts": 12,
-  "poviewer/src/renderer/utils/pipelineAdapter.ts": 3,
   "summary-viewer/src/main/fileIO.ts": 29,
   "summary-viewer/src/main/ipcHandlers.ts": 3,
   "summary-viewer/src/main/preload.ts": 3,
@@ -196,7 +125,9 @@
   "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts": 15,
   "taxonomy-editor/src/main/ipcSchemas.ts": 3,
   "taxonomy-editor/src/main/organizations.ts": 3,
-  "taxonomy-editor/src/renderer/App.tsx": 13,
+  "taxonomy-editor/src/renderer/App.tsx": 9,
+  "taxonomy-editor/src/renderer/app/appHelpers.ts": 3,
+  "taxonomy-editor/src/renderer/app/MainAppParts.tsx": 1,
   "taxonomy-editor/src/renderer/bridge/types.ts": 6,
   "taxonomy-editor/src/renderer/components/analysis/AttributeFilterPanel.tsx": 6,
   "taxonomy-editor/src/renderer/components/analysis/BdiGroundingPanel.tsx": 3,
@@ -322,13 +253,14 @@
   "taxonomy-editor/src/renderer/data/promptCatalog.ts": 3,
   "taxonomy-editor/src/renderer/data/rhetoricalStrategyInfo.ts": 13,
   "taxonomy-editor/src/renderer/hooks/useChatStore.ts": 21,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 39,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 36,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": 3,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 21,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 15,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": 3,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": 6,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 2,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisHelpers.ts": 1,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 1,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/topicCritiqueSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/usePrecache.ts": 9,
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": 21,
@@ -379,7 +311,5 @@
   "taxonomy-editor/src/server/routes/taxonomy.ts": 7,
   "taxonomy-editor/src/server/server.ts": 3,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3,
-  "workflow-app/src/main/pipeline.ts": 3,
-  "workflow-app/src/renderer/components/ImportConfig.tsx": 6
+  "taxonomy-editor/src/server/storage/fileIO.ts": 3
 }

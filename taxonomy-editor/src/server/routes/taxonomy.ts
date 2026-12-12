@@ -19,6 +19,7 @@ import { isAnonymousUser, getCurrentUserId } from '../security/userContext.js';
 import { getFlag } from '../featureFlags.js';
 import { enqueueGroundingReconcile } from '../groundingReconcileHook.js';
 import { log } from '../logger.js';
+import { ActionableError } from '../../../../lib/debate/errors.js';
 import { findSituationBdiViolations } from '../../../../lib/debate/taxonomyTypes.js';
 import type { SituationNode } from '../../../../lib/debate/taxonomyTypes.js';
 import { isAdmin } from '../community/community.js';
@@ -472,7 +473,17 @@ export function registerTaxonomyRoutes(r: Router, ctx: ServerCtx): void {
         totalMs: Number(tWriteEnd - tLoadStart) / 1e6,
         bytes: buffer.length,
       }, 'GET /api/taxonomy/:pov phase timings (t/4241)');
-    } catch (err) { getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read taxonomy file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } }); error(res, String(err), 500, err); }
+    } catch (err) {
+      // t/2000: a safe name with no file is an expected 404 (client-chosen name), not a server fault: WARN, route
+      // pattern only (the name is caller-controlled), and a generic body (the error text carries the file path).
+      if (err instanceof ActionableError && err.code === 'TAXONOMY_FILE_NOT_FOUND') {
+        log.api.warn({ component: 'api', route: '/api/taxonomy/:pov' }, 'GET /api/taxonomy/:pov: no such taxonomy file (404)');
+        error(res, 'Unknown taxonomy file', 404, undefined, { code: 'TAXONOMY_FILE_NOT_FOUND' });
+        return;
+      }
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'server', level: 'error', message: 'Failed to read taxonomy file', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
+      error(res, String(err), 500, err);
+    }
   });
 
   put('/api/taxonomy/:pov', async (req, res, body) => {

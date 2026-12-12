@@ -1,0 +1,15 @@
+{
+  "id": "g1590-slice",
+  "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts",
+  "function": "createSessionSlice",
+  "qname": "createSessionSlice",
+  "startLine": 826,
+  "endLine": 905,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1590",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run sessionSlice"
+}

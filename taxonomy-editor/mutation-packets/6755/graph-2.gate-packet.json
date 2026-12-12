@@ -1,0 +1,15 @@
+{
+  "id": "g6755-graph-2",
+  "file": "taxonomy-editor/src/renderer/components/taxonomy/GraphAttributesPanel.tsx",
+  "function": "range",
+  "qname": "range",
+  "startLine": 661,
+  "endLine": 984,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1878",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && pnpm exec vitest run GraphAttributesPanel"
+}

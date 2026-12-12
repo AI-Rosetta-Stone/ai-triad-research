@@ -18,7 +18,7 @@ Describe 'Invoke-VernacularBatch -WhatIf' -Tag 'ingestion' {
     BeforeEach {
         $script:Tax = Join-Path $TestDrive ([guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Path $script:Tax | Out-Null
         $long = 'A Belief within accelerationist discourse that scaling compute reliably improves capability.'
-        [System.IO.File]::WriteAllText((Join-Path $script:Tax 'accelerationist.json'), (@{ nodes = @(@{ id = 'acc-beliefs-001'; description = $long }, @{ id = 'acc-beliefs-002'; description = $long; plain_description = 'done'; plain_description_version = 'flash-lite:v1' }) } | ConvertTo-Json -Depth 5))
+        [System.IO.File]::WriteAllText((Join-Path $script:Tax 'accelerationist.json'), (@{ nodes = @(@{ id = 'acc-beliefs-001'; description = $long }, @{ id = 'acc-beliefs-002'; description = $long; plain_description = 'done'; plain_description_version = 'flash-lite:v2' }) } | ConvertTo-Json -Depth 5))
         $script:Before = [System.IO.File]::ReadAllBytes((Join-Path $script:Tax 'accelerationist.json'))
         Mock Invoke-AIApi { throw 'the model must not be called under -WhatIf' } -ModuleName AITriad
     }

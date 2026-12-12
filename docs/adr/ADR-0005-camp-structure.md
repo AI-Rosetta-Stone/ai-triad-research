@@ -1,7 +1,7 @@
 # ADR-0005: Camp structure per topic, and how camps are identified
 
-**Status:** Accepted (TL review t/1940#3, 2026-12-11) · **Date:** 2026-12-11
-**Deciders:** PI (D-126, t/1931#8; also D-133)
+**Status:** Accepted (TL review t/1940#3, 2026-12-11); section 5 amended 2026-12-11 (D-156) · **Date:** 2026-12-11
+**Deciders:** PI (D-126, t/1931#8; also D-133 and D-137)
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -69,12 +69,19 @@ camps with the same role. The role does carry meaning for the engine. The skepti
 reframe is something prompts can ask for by role, where today they ask for it by the AI camp's
 name.
 
-For the AI topic I propose accelerationist as `for`, safetyist as `against` and skeptic as
-`skeptic`, toward an overall issue such as the rapid development and deployment of advanced AI.
-That wording is my reading. It needs the PI's confirmation before the manifest is written,
-because it frames the research.
+For the AI topic, accelerationist is `for`, safetyist is `against` and skeptic is `skeptic`,
+toward the overall issue "The rapid development and deployment of advanced AI". The wording
+frames the research, so I put it to the PI, who confirmed it (D-137).
 
 ### 5. Identifying camps is a job the platform does, at two moments
+
+**Amended 2026-12-11 (PI decision D-156, t/1950).** The second moment below is not built. The
+platform proposes camps when a topic is created, and the person edits and accepts them. After
+documents have been ingested, the person reviews the camps with what the tool already measures
+(documents and nodes per camp and sub-topic, and the concepts that fit no node); the tool
+suggests no change. The research track (HLD phase 9) is parked, and only a new decision of the
+PI reopens it. The text below is kept as the reasoning at the time; the record of the study that
+was run is on t/1980.
 
 **When a topic is created, before any documents.** From the overall issue and the key sub-topics,
 the tool proposes camps on the three-role template, with a label, a description and a draft

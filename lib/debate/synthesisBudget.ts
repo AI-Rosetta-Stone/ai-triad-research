@@ -9,22 +9,18 @@
  * reader fields. Rulings: every phase gets 24,576 output tokens including thinking; a reply that stops at the limit is asked again ONCE at twice
  * the budget, capped by the model's own ceiling; still cut means the phase FAILS VISIBLY (an error, so Phase 3 never runs on a truncated list).
  *
- * The registry (ai-models.json) holds no per-model output limit, so the ceilings live here, per backend, and only for backends whose models all
- * allow them. A model on any other backend gets no explicit budget (today's behaviour) and a cut-off reply still fails visibly.
+ * The model's output ceiling is the registry's `maxOutputTokens` (ai-models.json, t/1899, t/1902). A model with no limit there gets no explicit budget
+ * (today's behaviour, with a WARN once per model) and a cut-off reply still fails visibly.
  */
 
 import { ActionableError } from './errors.js';
+import { getModelCapabilities, type ModelRegistry } from '../ai-client/registry.js';
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 
 /** Output tokens, thinking included, for each synthesis phase (TL, t/1895). */
 export const SYNTHESIS_OUTPUT_TOKENS = 24_576;
 /** The retry asks for this many times the first budget. */
 export const SYNTHESIS_RETRY_FACTOR = 2;
-
-/** Output ceilings by model-id prefix: Gemini models allow 65,536, Claude models 32,000 or more (the lowest of the families in the registry). */
-const OUTPUT_CEILINGS: readonly { prefix: string; ceiling: number }[] = [
-  { prefix: 'gemini', ceiling: 65_536 },
-  { prefix: 'claude', ceiling: 32_000 },
-];
 
 export interface SynthesisBudget {
   /** The budget of the first call. */
@@ -33,13 +29,38 @@ export interface SynthesisBudget {
   retry: number;
 }
 
-/** The budget for a model, or null when its output ceiling is not known (the call then carries no explicit budget). */
-export function synthesisBudgetFor(model: string | undefined): SynthesisBudget | null {
-  const m = (model ?? '').toLowerCase();
-  const hit = OUTPUT_CEILINGS.find(c => m.startsWith(c.prefix));
-  if (!hit) return null;
-  const first = Math.min(SYNTHESIS_OUTPUT_TOKENS, hit.ceiling);
-  return { first, retry: Math.min(first * SYNTHESIS_RETRY_FACTOR, hit.ceiling) };
+/** Models already reported as having no output limit in the registry, so the WARN is once per model, not once per call (t/1902). */
+const warnedNoLimit = new Set<string>();
+/** Test seam: forget which models were reported. */
+export function resetNoLimitWarnings(): void { warnedNoLimit.clear(); }
+
+/** The output ceiling the registry gives a model (`maxOutputTokens`, t/1899), or undefined when it has none or no registry was supplied. */
+function registryCeiling(model: string, registry: ModelRegistry | undefined): number | undefined {
+  if (!registry) return undefined;
+  const ceiling = getModelCapabilities(registry, model).maxOutputTokens;
+  return typeof ceiling === 'number' && ceiling > 0 ? ceiling : undefined;
+}
+
+/**
+ * The budget for a model, from the registry's per-model output limit (ai-models.json capabilityDefaults / modelCapabilities, t/1899, t/1902), or null
+ * when the model has no limit there or no model or registry was given: the call then carries no explicit budget, as before. A model with no
+ * limit is reported once with a WARN so the gap in the registry is visible.
+ */
+export function synthesisBudgetFor(model: string | undefined, registry?: ModelRegistry): SynthesisBudget | null {
+  if (!model) return null;
+  const ceiling = registryCeiling(model, registry);
+  if (ceiling === undefined) {
+    if (!warnedNoLimit.has(model)) {
+      warnedNoLimit.add(model);
+      getGlobalRecorder()?.record({
+        type: 'system.error', component: 'synthesis-budget', level: 'warn',
+        message: `Synthesis budget: model '${model}' has no maxOutputTokens in the registry${registry ? '' : ' (no registry was supplied)'}, so its synthesis phases carry no explicit output budget; add maxOutputTokens to its capabilities in ai-models.json`,
+      });
+    }
+    return null;
+  }
+  const first = Math.min(SYNTHESIS_OUTPUT_TOKENS, ceiling);
+  return { first, retry: Math.min(first * SYNTHESIS_RETRY_FACTOR, ceiling) };
 }
 
 /** One model reply: the text, and why it stopped when the caller knows. */

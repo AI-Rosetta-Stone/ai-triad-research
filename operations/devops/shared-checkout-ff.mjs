@@ -25,6 +25,13 @@
 //   Exit 0 fast-forwarded | 2 safe case does not hold (caller alerts as today) | 3 stopped: a hold,
 //   a failed notice or a failed re-check (the Lead was pinged) | 1 error (the Lead was pinged if possible).
 //
+// t/2047 (TL ruling p/9#1676, incident t/557#73): the ONE state the tracked-modifications rule used to refuse that is safe to heal: a bare pull rewrote the index and tree to origin/main and the
+// reference-transaction hook then refused the ref update, so HEAD lags with the target's whole tree staged. When branch=main, 0 ahead, HEAD is an ancestor, there are no locks, the WORKTREE equals the
+// INDEX (`git diff --quiet`) AND the INDEX equals the TARGET's tree (`git diff --cached --quiet <target>`, every path), the merge is a ref-only fast-forward and is done after the usual notice and hold read,
+// with a WARN (and the guard log's last ref-update refusal of the last hour, if any). ONE differing path (one changed character of one file) keeps the refusal: exit 2, the differing paths listed (first 20).
+// EQUAL AS GIT SEES IT, not byte for byte (Quality p/233#1130): index == target EXACTLY (`git diff --cached` compares blob ids), worktree == index AFTER the repository's eol filters (`git diff --quiet`, the standard
+// `git status` uses; a CRLF-only worktree copy of an LF index file counts as equal, 1,826 files here are like that by design, so a byte rule could never be met). The tool changes no file, only HEAD.
+//
 // Pure core: safeCaseVerdict, writersSince, findHolds. Impure shims (all injectable): collectFacts,
 // recentWrites, appRun (the local Interweave daemon), run.
 
@@ -45,22 +52,28 @@ const DAEMON_MCP = 'http://127.0.0.1:7420/api/mcp';
 
 /**
  * PURE. Whether the safe behind-only case holds. `facts`: { error?, branch, ahead, behind, trackedMods: [],
- * locks: [], collisions: [], identical: [] (collisions that are byte-identical untracked files), ffable: bool }. Returns { safe, reasons: [why not], quarantine: [paths to move aside] }.
+ * locks: [], collisions: [], identical: [] (collisions that are byte-identical untracked files), ffable: bool, healable?: bool (t/2047: worktree == index == the target's tree), differing?: [paths] }.
+ * Returns { safe, reasons: [why not], quarantine: [paths to move aside], heal: bool }.
  */
 export function safeCaseVerdict(facts) {
-  if (!facts || facts.error) return { safe: false, reasons: [`cannot-verify: ${facts?.error ?? 'no reading'}`] };
+  if (!facts || facts.error) return { safe: false, reasons: [`cannot-verify: ${facts?.error ?? 'no reading'}`], quarantine: [], heal: false };
   const reasons = [];
   if (facts.branch !== 'main') reasons.push('not-on-main');
   if (!(facts.ahead === 0)) reasons.push('ahead-of-origin');
   if (!(facts.behind > 0)) reasons.push('not-behind');
-  if (facts.trackedMods?.length) reasons.push('tracked-modifications');
+  // t/2047: the healable state (worktree == index == the target's tree) is NOT a modification: every incoming path is already in the index with the target's content, so no collision can exist either.
+  const heal = facts.healable === true && facts.trackedMods?.length > 0;
+  if (facts.trackedMods?.length && !heal) {
+    reasons.push('tracked-modifications');
+    if (facts.differing?.length) reasons.push(`differs-from-target: ${facts.differing.slice(0, 20).join(', ')}${facts.differing.length > 20 ? ', ...' : ''}`);
+  }
   // t/1640: a collision that is an untracked file byte-identical to origin/main's copy (facts.identical) is quarantined, not a reason to refuse.
-  const blocking = (facts.collisions ?? []).filter((p) => !(facts.identical ?? []).includes(p));
+  const blocking = heal ? [] : (facts.collisions ?? []).filter((p) => !(facts.identical ?? []).includes(p));
   if (blocking.length) reasons.push(`untracked-collision: ${blocking.slice(0, 5).join(', ')}`);
   if (facts.locks?.length) reasons.push(`git-lock: ${facts.locks.join(', ')}`);
   if (facts.ffable !== true) reasons.push('not-fast-forwardable');
-  const quarantine = (facts.collisions ?? []).filter((p) => (facts.identical ?? []).includes(p));
-  return { safe: reasons.length === 0, reasons, quarantine };
+  const quarantine = heal ? [] : (facts.collisions ?? []).filter((p) => (facts.identical ?? []).includes(p));
+  return { safe: reasons.length === 0, reasons, quarantine, heal: heal && reasons.length === 0 };
 }
 
 /**
@@ -94,6 +107,18 @@ export function collectFacts(root, { git, fsx }) {
     if (!m) throw new Error('unexpected rev-list output');
     const [ahead, behind] = [Number(m[1]), Number(m[2])];
     const trackedMods = String(git(['status', '--porcelain', '--untracked-files=no'])).split('\n').filter((l) => l.trim()).map((l) => l.slice(3));
+    // t/2047: only when something is modified, prove or refute 'worktree == index == the target's tree'. `git diff --quiet` exits 1 on a difference (anything else is unreadable and throws).
+    let healable = false; let differing = [];
+    if (trackedMods.length) {
+      const same = (args) => { try { git(args); return true; } catch (err) { if (err?.status === 1) return false; throw err; } };
+      const worktreeEqIndex = same(['diff', '--quiet']);
+      const indexEqTarget = same(['diff', '--cached', '--quiet', target]);
+      healable = worktreeEqIndex && indexEqTarget;
+      if (!healable) {
+        const names = (args) => String(git(args)).split('\0').filter(Boolean);
+        differing = [...new Set([...names(['diff', '--name-only', '-z']), ...names(['diff', '--cached', '--name-only', '-z', target])])].sort().slice(0, 21);
+      }
+    }
     let ffable = false;
     try { git(['merge-base', '--is-ancestor', 'HEAD', 'origin/main']); ffable = true; } catch (err) {
       if (err?.status !== 1) throw err; // 1 = not an ancestor; anything else is unreadable
@@ -119,7 +144,7 @@ export function collectFacts(root, { git, fsx }) {
     const gitDir = path.join(root, '.git');
     const locks = fsx.readdir(gitDir).filter((n) => n.endsWith('.lock')).map((n) => `.git/${n}`);
     if (fsx.lstat(path.join(gitDir, 'refs', 'heads', 'main.lock'))) locks.push('.git/refs/heads/main.lock');
-    return { branch, head, target, ahead, behind, trackedMods, ffable, collisions, identical, locks };
+    return { branch, head, target, ahead, behind, trackedMods, ffable, collisions, identical, locks, healable, differing };
   } catch (err) {
     return { error: String(err?.stderr || err?.message || err).trim().split('\n')[0] };
   }
@@ -213,6 +238,54 @@ export async function appRun(app, command, input, { fetchFn = fetch, nowFn = Dat
 const short = (sha) => String(sha ?? '').slice(0, 9);
 
 /**
+ * Impure (t/2022, CodeQL alert 6938). Writes the full moved list as `moved-<stamp>.txt` and returns its path. The folder is `baseDir` (created 0700, recursive) or, when there is none (no LOCALAPPDATA, no --quarantine-dir),
+ * a fresh private directory made by mkdtemp inside the temp dir: never a fixed name in the shared temp folder. The file is created EXCLUSIVELY (flag wx: an existing file or a planted link is refused, never followed or overwritten) with mode 0600.
+ */
+export function writeMovedList(baseDir, lines, stamp, fsApi = fs, tmp = os.tmpdir()) {
+  const dir = baseDir ?? fsApi.mkdtempSync(path.join(tmp, 'aitriad-ff-moved-'));
+  fsApi.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const f = path.join(dir, `moved-${stamp}.txt`);
+  fsApi.writeFileSync(f, lines.join('\n') + '\n', { flag: 'wx', mode: 0o600 });
+  return f;
+}
+
+/** PURE (t/2022). At most `max` items of a list for a chat or ticket body, then the count of the rest: a body never grows with the number of moved files (a long list in one message is what failed with ENAMETOOLONG). */
+export function capList(items, max = 10) {
+  const a = [...items];
+  return a.length <= max ? a.join(', ') : `${a.slice(0, max).join(', ')} and ${a.length - max} more (${a.length} in all)`;
+}
+
+export const REFUSAL_UNPARSABLE = 'a refusal line could not be parsed';
+const REFUSAL_FIELDS = ['collaborator', 'pid', 'class', 'ref'];   // the ALLOWLIST: every other field (os_user, parent, parent_cmd, a command line, anything unknown) is dropped before the line is quoted anywhere
+const SAFE_VALUE = /^[A-Za-z0-9_.:/@-]{1,120}$/;
+
+/**
+ * PURE (t/2047, Security p/131#342). The last `class=ref-update` line of the shared-checkout guard log that is not older than `windowMs` (default 1 h), as a SAFE quotation, or null.
+ * A guard-log line can carry the caller's command line (parent_cmd=...), and the heal WARN is printed on the console AND posted in a permanent ticket comment, so only the time and the ALLOWLISTED fields
+ * (collaborator, pid, class, ref) are kept, each value limited to a plain character set (anything else becomes '?'); every other field is dropped, known or not. A matching line whose time cannot be
+ * read is quoted as REFUSAL_UNPARSABLE, never raw.
+ */
+export function lastRefusalLine(text, nowMs, windowMs = 60 * 60 * 1000) {
+  const lines = String(text ?? '').split('\n').filter((l) => /\tclass=ref-update(\t|$)/.test(l));
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const fields = lines[i].trim().split('\t');
+    const t = Date.parse(fields[0]);
+    if (!Number.isFinite(t) || !/^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(fields[0])) return REFUSAL_UNPARSABLE;
+    if (!(nowMs - t <= windowMs && nowMs - t >= -60 * 1000)) continue;
+    const kept = new Map();
+    for (const f of fields.slice(1)) {
+      const eq = f.indexOf('=');
+      if (eq <= 0) continue;
+      const key = f.slice(0, eq);
+      if (REFUSAL_FIELDS.includes(key) && !kept.has(key)) kept.set(key, SAFE_VALUE.test(f.slice(eq + 1)) ? f.slice(eq + 1) : '?');
+    }
+    if (kept.get('class') !== 'ref-update') return REFUSAL_UNPARSABLE;
+    return [fields[0], ...REFUSAL_FIELDS.filter((k2) => kept.has(k2)).map((k2) => `${k2}=${kept.get(k2)}`)].join('\t');
+  }
+  return null;
+}
+
+/**
  * t/1903 (Quality p/119#274): the REAL git shim as a factory so a test can reach it. A call WITH `env` gets the whole process environment plus those variables (the child keeps
  * PATH); a call without one passes no `env` option at all (it inherits). `execFile` is injectable for tests.
  */
@@ -231,6 +304,8 @@ export function ffArgv(hooksDir, target) {
 export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, deps }) {
   const { git, fsx, app, sleep, now, hooks } = deps;
   const log = (m) => console.log(m);
+  // t/2022: the FULL moved list never goes into a message (a chat call with 147 long paths failed with spawn ENAMETOOLONG); it goes to a file next to the quarantine folder and the file's path is quoted.
+  const saveMovedList = (list) => { try { return deps.saveList ? deps.saveList(list.map((m) => `${m.path}\t${m.dest}`)) : '(not saved: no list writer)'; } catch (e) { return `(could not be saved: ${e.message})`; } };
   const pingLead = async (body) => {
     try { await app('chat', 'send', { sender, to: lead, body }); } catch (err) { console.warn(`WARN: could not ping the Lead: ${err.message}`); }
   };
@@ -257,7 +332,7 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
   const notices = [];
   for (const to of recipients) {
     try {
-      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${v.quarantine.slice(0, 8).join(', ')}.` : ''}` });
+      const r = await app('chat', 'send', { sender, to, body: `${NOTICE_TEXT} Shared checkout ${short(facts.head)} → origin/main ${short(facts.target)} (${facts.behind} behind).${v.quarantine.length ? ` Untracked files byte-identical to origin/main's copy will be moved aside first (quarantine, kept): ${capList(v.quarantine, 8)}.` : ''}${v.heal ? ' The index and tree already equal the target (an earlier pull was refused at the ref update): only HEAD moves.' : ''}` });
       notices.push({ to, ping: r.ping, seq: Number(String(r.ping).split('#')[1]) });
     } catch (err) {
       await pingLead(`Shared-checkout fast-forward (t/604) STOPPED: the notice to ${to} failed (${err.message}). Notified so far: ${notices.map((n) => n.ping).join(', ') || 'none'}. Not fast-forwarding.`);
@@ -289,17 +364,18 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
     await pingLead(`Shared-checkout fast-forward (t/604) STOPPED at the re-check: ${v2.reasons.join('; ')}. Not fast-forwarding.`);
     return { exit: 3, action: 'stopped', reasons: v2.reasons, notices };
   }
+  // t/2047: no separate check for the healed state is needed here: v2 is the SAME verdict over fresh facts, so a tree that stopped equalling the target is 'tracked-modifications' and stops above, and one whose modifications vanished is the plain safe case.
   // t/1640: move the byte-identical untracked collisions aside, each re-proved byte-identical at this moment; a failed or no-longer-identical one STOPS the run.
   const moved = [];
   for (const p of v2.quarantine) {
     const st = fsx.lstat(path.join(root, p));
     if (!isIdenticalUntrackedFile(root, p, st, { git, target: again.target })) {
-      await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: ${p} stopped being a byte-identical untracked copy of origin/main's just before it was to be moved aside. Moved so far: ${moved.map((m) => m.dest).join(', ') || 'none'}. Not fast-forwarding.`);
+      await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: ${p} stopped being a byte-identical untracked copy of origin/main's just before it was to be moved aside. Moved so far: ${capList(moved.map((m) => m.dest)) || 'none'}${moved.length > 10 ? ` (full list: ${saveMovedList(moved)})` : ''}. Not fast-forwarding.`);
       return { exit: 3, action: 'stopped', reasons: [`quarantine-changed: ${p}`], notices, moved };
     }
     const dest = path.join(deps.quarantineDir, deps.stamp(), ...p.split('/'));
     try { fsx.moveAside(path.join(root, p), dest); } catch (err) {
-      await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: could not move ${p} aside to ${dest} (${err.message}). Moved so far: ${moved.map((m) => m.dest).join(', ') || 'none'}. Not fast-forwarding.`);
+      await pingLead(`Shared-checkout fast-forward (t/1640) STOPPED: could not move ${p} aside to ${dest} (${err.message}). Moved so far: ${capList(moved.map((m) => m.dest)) || 'none'}${moved.length > 10 ? ` (full list: ${saveMovedList(moved)})` : ''}. Not fast-forwarding.`);
       return { exit: 3, action: 'stopped', reasons: [`quarantine-failed: ${p}`], notices, moved };
     }
     log(`QUARANTINE: moved ${p} (byte-identical to origin/main's copy, untracked) to ${dest}`);
@@ -326,17 +402,26 @@ export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, 
       try { fsx.moveAside(m.dest, path.join(root, m.path)); restored.push(m); log(`RESTORED: moved ${m.path} back from ${m.dest} (the merge was refused)`); } catch (e2) { stuck.push({ ...m, why: e2.message }); }
     }
     await pingLead(`Shared-checkout fast-forward (t/604) FAILED: \`git merge --ff-only\` refused (${why}). ` +
-      (restored.length ? `Moved back to where they were: ${restored.map((m) => m.path).join(', ')}. ` : '') +
-      (stuck.length ? `COULD NOT move back (still in quarantine, byte-identical to origin/main's): ${stuck.map((m) => `${m.path} -> ${m.dest} (${m.why})`).join('; ')}. ` : '') +
+      (restored.length ? `Moved back to where they were: ${capList(restored.map((m) => m.path))}. ` : '') +
+      (stuck.length ? `COULD NOT move back (still in quarantine, byte-identical to origin/main's): ${capList(stuck.map((m) => `${m.path} -> ${m.dest} (${m.why})`))}${stuck.length > 10 ? ` (full list: ${saveMovedList(stuck)})` : ''}. ` : '') +
       'Nothing else was touched.');
     return { exit: 3, action: 'stopped', reasons: [`ff-failed: ${why}`], notices, moved: stuck, restored };
   } finally {
     try { hooks.remove(hooksDir); } catch { console.warn(`WARN: could not remove the empty hooks dir ${hooksDir}; harmless, left in the temp folder.`); }
   }
   const after = String(git(['rev-parse', 'HEAD'])).trim();
+  // t/2047: the heal is a WARN on the console and in the ticket, naming the guard's last ref-update refusal of the last hour when there is one.
+  let healWarn = '';
+  if (v2.heal) {
+    let refusal = null;
+    try { refusal = deps.lastRefusal ? await deps.lastRefusal(now()) : null; } catch { refusal = null; }
+    healWarn = `WARN: the shared checkout's index and tree already equalled ${short(again.target)} (an earlier pull was refused at the ref update; HEAD lagged): healed by a ref-only fast-forward${refusal ? `; the guard log's last ref-update refusal: ${refusal}` : '; no ref-update refusal line in the guard log in the last hour'}`;
+    console.warn(healWarn);
+  }
   const body = `**Shared checkout fast-forwarded (t/604, TL standing rule p/9#583).** ${short(again.head)} → ${short(after)} = origin/main (${again.behind} commits). ` +
-    `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.` +
-    (moved.length ? ` Moved aside first, untracked and byte-identical to origin/main's copy (kept in quarantine): ${moved.map((m) => `${m.path} -> ${m.dest}`).join('; ')}.` : '') +
+    `Notice ${noticeMinutes} min: ${notices.map((n) => n.ping).join(', ')}; no hold. ` +
+    (v2.heal ? `${healWarn}. Re-checked just before: on main, 0 ahead, worktree == index == the target's tree, no locks.` : 'Re-checked just before: on main, 0 ahead, no tracked mods, no collisions, no locks.') +
+    (moved.length ? ` Moved aside first, untracked and byte-identical to origin/main's copy (kept in quarantine): ${capList(moved.map((m) => `${m.path} -> ${m.dest}`), 10)}${moved.length > 10 ? ` (full list: ${saveMovedList(moved)})` : ''}.` : '') +
     (writerDirs.length ? ` Recent shared-tree writes: ${writerDirs.map((d) => path.relative(root, d) || '.').slice(0, 8).join(', ')}.` : '');
   try { await app('tickets', 'comment', { author: sender, id: TICKET, body }); } catch (err) {
     await pingLead(`${body}\n\n(WARN: could not post this on ${TICKET}: ${err.message})`);
@@ -363,6 +448,10 @@ if (isCliEntry) {
     app: (a, c, i) => appRun(a, c, i),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     now: () => Date.now(),
+    // t/2022: the full moved list, one 'path<TAB>quarantine path' per line, next to the quarantine folders (never a fixed name in the shared temp dir: CodeQL js/insecure-temporary-file, alert 6938).
+    saveList: (lines) => writeMovedList(opt('--quarantine-dir') ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
+    // t/2047: the guard log lives in the common git dir of the shared checkout.
+    lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
     hooks: {
       make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),
       remove: (d) => fs.rmdirSync(d), // rmdir, not rm -r: it is empty, and stays a no-op if anything appeared in it

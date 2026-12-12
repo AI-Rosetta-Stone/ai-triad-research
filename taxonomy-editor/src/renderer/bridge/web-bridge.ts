@@ -712,7 +712,7 @@ const rawApi: AppAPI = {
   getActiveTaxonomyDir: () => get('/api/taxonomy-dir/active'),
   setTaxonomyDir: (dirName) => put('/api/taxonomy-dir/active', { dirName }).then(() => {}),
   // Taxonomy CRUD
-  loadTaxonomyFile: (pov) => taxonomyVersions.load(pov),
+  loadTaxonomyFile: (pov, opts) => taxonomyVersions.load(pov, opts), // t/2020: shared 5-min read cache; { fresh: true } bypasses it
   loadTaxonomyFileForEdit: (pov) => taxonomyVersions.loadForEdit(pov),
   loadTaxonomyFilesForEdit: (povs) => taxonomyVersions.loadManyForEdit(povs),
   saveTaxonomyFile: (pov, data) => taxonomyVersions.save(pov, data),

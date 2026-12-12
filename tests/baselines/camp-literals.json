@@ -1,13 +1,13 @@
 {
   "_doc": "Camp-literal baseline for scripts/AITriad outside tests (t/1953). Counting mode; produced by scripts/Measure-CampLiteral.ps1. Lines per category, not occurrences.",
   "totals": {
-    "files": 149,
+    "files": 148,
     "ValidateSetCamp": 29,
-    "TaxonomyFileName": 46,
+    "TaxonomyFileName": 45,
     "IdPrefixMap": 73,
     "CampNameLiteral": 231,
-    "total": 379,
-    "filesNamingTaxonomyJson": 23
+    "total": 378,
+    "filesNamingTaxonomyJson": 22
   },
   "files": [
     {
@@ -1121,14 +1121,6 @@
       "IdPrefixMap": 0,
       "CampNameLiteral": 20,
       "total": 20
-    },
-    {
-      "file": "scripts/AITriad/Public/Show-WorkflowRunner.ps1",
-      "ValidateSetCamp": 0,
-      "TaxonomyFileName": 1,
-      "IdPrefixMap": 0,
-      "CampNameLiteral": 0,
-      "total": 1
     },
     {
       "file": "scripts/AITriad/Public/Test-CitationLinkIntegrity.ps1",

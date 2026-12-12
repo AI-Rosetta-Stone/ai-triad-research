@@ -33,6 +33,7 @@
     { "file": "required-contexts-drift.yml",  "maxSilentHours": 60  },
     { "file": "sbom.yml",                     "maxSilentHours": 348 },
     { "file": "signin-secret-expiry.yml",     "maxSilentHours": 348 },
-    { "file": "sources-index.yml",            "maxSilentHours": 10  }
+    { "file": "sources-index.yml",            "maxSilentHours": 10  },
+    { "file": "topic-manifest-parity.yml",    "maxSilentHours": 60  }
   ]
 }

@@ -33,7 +33,7 @@
   ],
   "warnings": [],
   "verbose": [
-    "Performing the operation \"Write taxonomy proposal file\" on target \"<ROOT>/taxonomy/proposals/proposal-20260102-030405.json\"."
+    "Performing the operation \"Call gemini-3.6-flash (about 1054 prompt tokens) and write taxonomy proposal file\" on target \"<ROOT>/taxonomy/proposals/proposal-20260102-030405.json\"."
   ],
   "error": null,
   "output": [],

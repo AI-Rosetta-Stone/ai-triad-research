@@ -68,12 +68,30 @@ O = os.path.join(D, "taxonomy", "Origin")
 STD = os.path.join(D, "dictionary", "standardized")
 MENTIONS = os.path.join(O, "entity_mentions.json")
 SIDECAR = os.path.join(O, "grounding_index.json")
+QUEUE_PATH = os.path.join(O, "grounding_review_queue.json")
 LOCKFILE = os.path.join(O, "entity_mentions.lock")
 LOCK_WAIT_SEC = 60    # max wait for a live lock before erroring
 LOCK_STALE_SEC = 120  # a holder older than this (by mtime) is presumed dead and broken
 LOCK_POLL_SEC = 0.5
 LOCK_MAX_HOLD_SEC = 1800  # heartbeat stops after this, so a hung holder's lock goes stale (t/4193#4)
 CON_TAU = 0.55
+# t/1915 matcher fix (sample read t/1915#2: 13 of 22 added links wrong). All three parameters are
+# STIPULATED (provenance class: stipulated; evidence = that sample read, n=22, one agent reader).
+HUB_FRAC = 0.05       # a term may be proposed on at most this share of nodes (hub dampening)
+HUB_MIN_NODES = 200   # dampening only runs on a real corpus; tiny hermetic fixtures are left alone
+MAX_PROPOSALS = 3     # at most this many embedding-proposed terms per node (highest cosine first)
+MATCHER_VERSION = "t1915-v4"  # folded into _vocab_sha so a matcher change re-resolves every node
+
+# PROPOSE-ONLY (TL ruling t/1915#9): the matcher failed three blind resamples (59%, 37%, 40% of added links wrong;
+# bar 10%, Wilson upper < 20%). So by default NEITHER the full sweep NOR the inline per-node hook writes a link
+# into a node, an entity_mentions container or the sidecar: every difference between the stored grounding and the
+# fresh resolution goes to a review queue (grounding_review_queue.json) as a PROPOSED entry. --auto-link restores
+# the old writing behaviour and is for the selftest and a future run after a resample passes the bar.
+AUTO_LINK = "--auto-link" in sys.argv
+# t/1915 (TL p/140#693): embedding-path proposals are OFF by default (a blind sample read 7 of 14 wrong). With them off, a stored
+# embedding-proposed ref is neither re-proposed nor queued for removal: it is left alone. --embed-proposals turns them back on.
+EMBED_PROPOSALS = "--embed-proposals" in sys.argv
+QUEUE = {}   # node id -> [queue entries] produced by this run
 APPLY = "--apply" in sys.argv
 SELFTEST = "--selftest" in sys.argv
 
@@ -103,6 +121,12 @@ def word_span(surface, text_lower):
     m = re.search(r"\b" + re.escape(surface.lower()) + r"\b", text_lower)
     return m.start() if m else None
 
+def _entity_word_span(surface, text_lower):
+    """word_span for entity surfaces, but a surface directly preceded by a hyphen or a word character is not a hit:
+    'Scale AI' must not link on 'Infrastructure-Scale AI' (t/1915 blind sample A25)."""
+    m = re.search(r"(?<![\w-])" + re.escape(surface.lower()) + r"\b", text_lower)
+    return m.start() if m else None
+
 def entity_span(surface, text, low):
     """Entity surface match with an acronym case-sensitivity guard (t/3222). An all-caps alpha
     acronym surface (AIMS, GDPR, RLHF) matches CASE-SENSITIVELY against the original text: the
@@ -113,17 +137,72 @@ def entity_span(surface, text, low):
     if surface.isalpha() and surface.isupper() and len(surface) >= 2:
         m = re.search(r"\b" + re.escape(surface) + r"\b", text)
         return m.start() if m else None
-    return word_span(surface, low)
+    # t/1915: a single-token MIXED-case surface with >= 2 capitals (SCoRe, MiDAS, iOS) is also a
+    # case-sensitive name: "SCoRe" (an RL method) was linking 14 nodes on the word "score", "MiDAS" on "King Midas".
+    if " " not in surface and sum(1 for c in surface if c.isupper()) >= 2:
+        m = re.search(r"\b" + re.escape(surface) + r"\b", text)
+        return m.start() if m else None
+    return _entity_word_span(surface, low)
+
+_EXCL = re.compile(r"Excludes:.*?(?=Encompasses:|\Z)", re.S)
+
+def match_text(n):
+    """node_text(n) with each `Excludes:` clause of the DESCRIPTION blanked to spaces (same length, so
+    every offset still indexes node_text). A surface that occurs only in what the node says it is NOT about
+    must not link the node (t/1915: 'deployment certification' in an Excludes line linked deployment_gated)."""
+    desc = n.get("description", "") or ""
+    desc = _EXCL.sub(lambda m: " " * len(m.group(0)), desc)
+    parts = [n.get("label", ""), desc]
+    if n.get("plain_description"):
+        parts.append(n["plain_description"])
+    return "\n".join(parts)
+
+_TAU_CACHE = {}
+def term_taus(terms, nv, sense):
+    """Per-term embedding threshold with hub dampening (t/1915): a term whose cosine >= CON_TAU holds on
+    more than HUB_FRAC of all nodes gets its threshold raised to the cosine of its HUB_FRAC-share-th node."""
+    key = (id(nv), id(sense), len(nv), len(sense))
+    if key in _TAU_CACHE: return _TAU_CACHE[key]
+    taus = {}
+    if len(nv) >= HUB_MIN_NODES and sense:
+        ids = sorted(nv)
+        M = np.stack([nv[i] for i in ids])
+        keep = max(1, int(HUB_FRAC * len(ids)))
+        for t in terms:
+            cf = t["cf"]
+            if cf not in sense: continue
+            sv = np.array(sense[cf]["embedding"], dtype=np.float64); sv = sv / (np.linalg.norm(sv) + 1e-9)
+            cos = np.sort(M @ sv)[::-1]
+            if int((cos >= CON_TAU).sum()) > keep:
+                taus[cf] = max(CON_TAU, float(cos[keep - 1]))
+    _TAU_CACHE.clear(); _TAU_CACHE[key] = taus
+    return taus
 
 def load_json(path):
     with open(path, encoding="utf-8") as f:
         return json.load(f)
 
+def canon_numbers(o):
+    """Integral floats become ints, recursively. The canonical writers (JSON.stringify via
+    scripts/json-canonical.mjs, i.e. Write-PovTaxonomyFile) emit `1` for 1.0, Python's json emits `1.0`;
+    a file written here with `1.0` fails the writer's byte round-trip test and turned main CI red (t/1913,
+    #172). bool is an int subclass and is left alone; NaN/inf never occur in these files."""
+    if isinstance(o, bool):
+        return o
+    if isinstance(o, float) and o.is_integer():
+        return int(o)
+    if isinstance(o, dict):
+        return {k: canon_numbers(v) for k, v in o.items()}
+    if isinstance(o, list):
+        return [canon_numbers(v) for v in o]
+    return o
+
 def dump_json(path, obj):
-    # atomic write: tmp + rename, so no reader (incl. the PS cmdlet) ever sees a torn file (t/3194)
+    # atomic write: tmp + rename, so no reader (incl. the PS cmdlet) ever sees a torn file (t/3194).
+    # Canonical bytes: integral floats as ints (canon_numbers) and LF newlines even on Windows (t/1913).
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(json.dumps(obj, indent=2, ensure_ascii=False) + "\n")
+    with open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        f.write(json.dumps(canon_numbers(obj), indent=2, ensure_ascii=False) + "\n")
     os.replace(tmp, path)
 
 class LockLost(RuntimeError):
@@ -453,33 +532,121 @@ def load_vectors():
     return nv, sense
 
 # ---------- resolve one node ----------
+AMBIGUOUS = []   # (node id, kind, surface, sorted candidate refs) for a person to resolve (t/1915)
+_OWN_CACHE = {}
+
+def _owners(terms, ents):
+    """surface (lower-cased) -> set of dictionary terms / entity ids that claim it. Cached per vocabulary object."""
+    key = (id(terms), id(ents), len(terms), len(ents))
+    if key not in _OWN_CACHE:
+        to, eo = {}, {}
+        for t in terms:
+            for ph in t["phrases"]: to.setdefault(ph.lower(), set()).add("term:" + t["cf"])
+        for eid, surfs in ents:
+            for _, s in surfs: eo.setdefault(s.lower(), set()).add(eid)
+        _OWN_CACHE.clear(); _OWN_CACHE[key] = (to, eo)
+    return _OWN_CACHE[key]
+
 def resolve(n, terms, ents, nv, sense):
-    txt = node_text(n); low = txt.lower()
+    txt = match_text(n); low = txt.lower()   # Excludes clauses blanked, offsets unchanged (t/1915)
+    town, eown = _owners(terms, ents)
     crefs = []
     surfaced = set()
+    seen_amb = set()
     for t in terms:
-        m = next((ph for ph in t["phrases"] if word_span(ph, low) is not None), None)
+        m = None
+        for ph in t["phrases"]:
+            if word_span(ph, low) is None: continue
+            cands = town[ph.lower()]
+            if len(cands) > 1:   # ambiguous surface: never auto-linked, logged for a person (TL t/1915#5, as t/1886)
+                if ph.lower() not in seen_amb:
+                    seen_amb.add(ph.lower()); AMBIGUOUS.append((n["id"], "term", ph, sorted(cands)))
+                continue
+            m = ph; break
         if m:
             crefs.append({"ref": "term:" + t["cf"], "surface": m, "method": "surface", "link_confidence": 1.0, "status": "linked"})
             surfaced.add(t["cf"])
     # embedding-proposed concepts (not already surface-linked)
     vec = nv.get(n["id"])
-    if vec is not None and sense:
+    if vec is not None and sense and EMBED_PROPOSALS:
+        taus = term_taus(terms, nv, sense)
+        props = []
         for t in terms:
             if t["cf"] in surfaced or t["cf"] not in sense:
                 continue
             sv = np.array(sense[t["cf"]]["embedding"], dtype=np.float64); sv = sv / (np.linalg.norm(sv) + 1e-9)
             cos = float(vec @ sv)
-            if cos >= CON_TAU:
-                crefs.append({"ref": "term:" + t["cf"], "surface": "", "method": "embedding", "link_confidence": round(cos, 4), "status": "proposed"})
+            if cos >= taus.get(t["cf"], CON_TAU):
+                props.append((cos, t["cf"]))
+        for cos, cf in sorted(props, key=lambda x: (-x[0], x[1]))[:MAX_PROPOSALS]:
+            crefs.append({"ref": "term:" + cf, "surface": "", "method": "embedding", "link_confidence": round(cos, 4), "status": "proposed"})
     erefs, mentions = [], []
     for eid, surfs in ents:
-        hit = next(((meth, s, entity_span(s, txt, low)) for meth, s in surfs if entity_span(s, txt, low) is not None), None)
+        hit = None
+        for meth, s in surfs:
+            off = entity_span(s, txt, low)
+            if off is None: continue
+            if len(eown[s.lower()]) > 1:   # one surface, several registry items: not linked, logged
+                if ("e", s.lower()) not in seen_amb:
+                    seen_amb.add(("e", s.lower())); AMBIGUOUS.append((n["id"], "entity", s, sorted(eown[s.lower()])))
+                continue
+            hit = (meth, s, off); break
         if hit:
             meth, s, off = hit
             erefs.append({"ref": eid, "surface": s, "method": meth, "link_confidence": 1.0, "match_level": "exact", "status": "linked"})
             mentions.append({"entity_ref": eid, "quote": txt[off:off + len(s)], "offset": off, "discovered_by": meth})
     return crefs, erefs, mentions
+
+def _removal_reason(n, r):
+    """Why a stored link is queued for removal: 'excludes_only' = its surface occurs in the node text only inside an Excludes clause
+    (the old matcher read Excludes text); 'surface_absent' = the surface is not in the node text at all; 'other' = the surface is in
+    the body, so the removal is the ambiguity rule or a changed dictionary (per-item review only). Only linked surface/alias/exact
+    refs get a reason that can be bulk-reviewed; the rest are 'other'."""
+    surf = (r.get("surface") or "").strip()
+    if not surf or r.get("method") not in ("surface", "alias", "exact"): return "other"
+    full = node_text(n).lower(); body = match_text(n).lower()
+    if word_span(surf, full) is None: return "surface_absent"
+    if word_span(surf, body) is None: return "excludes_only"
+    return "other"
+
+def _queue_node(n, crefs, erefs, now):
+    """Propose-only: diff the fresh resolution (crefs, erefs) against what the node stores and queue every
+    difference. Nothing is written to the node. Replaces this node's earlier queue entries (idempotent)."""
+    txt = node_text(n); low = txt.lower(); entries = []
+    for kind, stored, fresh in (("concept", n.get("concept_refs") or [], crefs), ("entity", n.get("entity_refs") or [], erefs)):
+        so = {r["ref"]: r for r in stored}; fo = {r["ref"]: r for r in fresh}
+        for ref, r in fo.items():
+            if ref in so: continue
+            surf = r.get("surface") or ""
+            k = low.find(surf.lower()) if surf else -1
+            span = txt[max(0, k - 80): k + len(surf) + 80] if k >= 0 else ""
+            entries.append({"node": n["id"], "action": "add", "kind": kind, "ref": ref, "status": "proposed", "method": r.get("method"),
+                            "surface": surf, "link_confidence": r.get("link_confidence"), "span": span})
+        for ref, r in so.items():
+            if ref in fo: continue
+            if r.get("method") == "embedding" and not EMBED_PROPOSALS: continue   # left alone while embedding proposals are off
+            entries.append({"node": n["id"], "action": "remove", "kind": kind, "ref": ref, "status": r.get("status"), "method": r.get("method"),
+                            "surface": r.get("surface") or "", "link_confidence": r.get("link_confidence"), "span": "",
+                            "reason": _removal_reason(n, r)})
+    QUEUE[n["id"]] = entries
+    return len(entries)
+
+def write_queue(current_ids, full):
+    """Merge this run's QUEUE into grounding_review_queue.json (per-node replace; empty nodes dropped; with `full`,
+    nodes no longer in the taxonomy are dropped too). Written only with --apply."""
+    old = load_json(QUEUE_PATH) if os.path.exists(QUEUE_PATH) else {}
+    nodes = dict(old.get("nodes") or {})
+    for nid, ents_ in QUEUE.items():
+        if ents_: nodes[nid] = ents_
+        else: nodes.pop(nid, None)
+    if full:
+        for nid in [x for x in nodes if x not in current_ids]: del nodes[nid]
+    n_entries = sum(len(v) for v in nodes.values())
+    out = {"_doc": "Propose-only grounding review queue (t/1915). Entries are PROPOSED, never linked; accepted ones reach nodes only through a reviewed data PR.",
+           "matcher_version": MATCHER_VERSION, "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+           "entry_count": n_entries, "nodes": {k: nodes[k] for k in sorted(nodes)}}
+    if APPLY: dump_json(QUEUE_PATH, out)
+    print(f"review queue: {n_entries} entries on {len(nodes)} nodes" + ("" if APPLY else " (dry run, not written)"))
 
 def _vocab_sha(terms, ents):
     """Hash of the resolver vocabulary (term phrases + entity surfaces). If this changes, already-
@@ -488,7 +655,7 @@ def _vocab_sha(terms, ents):
     `_vocab_sha` sidecar sentinel and invalidates the per-node hash gate when it differs (G9, t/3164)."""
     tv = sorted(p for t in terms for p in t.get("phrases", []))
     ev = sorted(s for _, surfs in ents for _, s in surfs)
-    return sha(json.dumps([tv, ev], ensure_ascii=False))  # unambiguous canonical serialization
+    return sha(json.dumps([MATCHER_VERSION, tv, ev], ensure_ascii=False))  # unambiguous canonical serialization
 
 # ---------- core reconcile (in-memory) ----------
 def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situations=()):
@@ -516,6 +683,8 @@ def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situati
             if not vocab_changed and sidecar.get(nid) == h:
                 skipped += 1; continue
             crefs, erefs, mentions = resolve(n, terms, ents, nv, sense)
+            if not AUTO_LINK:
+                _queue_node(n, crefs, erefs, now); changed += 1; continue
             if crefs: n["concept_refs"] = crefs
             elif "concept_refs" in n: del n["concept_refs"]
             if erefs: n["entity_refs"] = erefs
@@ -532,6 +701,7 @@ def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situati
         h = sha(stext)
         if not vocab_changed and sidecar.get(sid) == h:
             skipped += 1; continue
+        if not AUTO_LINK: continue
         mentions = entity_mentions_for(stext, stext.lower(), ents)
         key = "node:" + sid
         if mentions:
@@ -544,7 +714,7 @@ def reconcile(pov_data, mentions_store, sidecar, terms, ents, nv, sense, situati
     for nid in removed:
         del sidecar[nid]
         mentions_store["containers"].pop("node:" + nid, None)
-    sidecar["_vocab_sha"] = vsha  # stamp current vocabulary state (G9, t/3164)
+    if AUTO_LINK: sidecar["_vocab_sha"] = vsha  # stamp (propose-only never stamps: nothing was resolved INTO the nodes) current vocabulary state (G9, t/3164)
     # derive used_by_nodes from forward concept_refs (condition 4)
     by_term = {}
     for data in pov_data.values():
@@ -581,6 +751,8 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
             if sidecar.get(nid) == h:
                 skipped += 1; continue
             crefs, erefs, mentions = resolve(n, terms, ents, nv, sense)
+            if not AUTO_LINK:
+                _queue_node(n, crefs, erefs, now); changed += 1; continue
             if crefs: n["concept_refs"] = crefs
             elif "concept_refs" in n: del n["concept_refs"]
             if erefs: n["entity_refs"] = erefs
@@ -599,6 +771,7 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
         h = sha(stext)
         if sidecar.get(sid) == h:
             skipped += 1; continue
+        if not AUTO_LINK: continue
         mentions = entity_mentions_for(stext, stext.lower(), ents)
         key = "node:" + sid
         if mentions:
@@ -622,36 +795,174 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
 
 # ---------- selftest ----------
 def _fixtures():
-    """Synthetic in-memory inputs for a HERMETIC selftest — zero data-repo reads (t/3189), so the
-    contract gate runs on any host / CI runner without an ai-triad-data checkout. Fresh objects each
-    call (selftest mutates them). Exercises: surface links, an embedding-proposed ref, an entity ref,
-    a node:* mention, a situation mention, and preserved sei:*/summary:* containers."""
-    terms = [
-        {"cf": "adaptive_governance", "phrases": ["adaptive governance"], "file": None},
-        {"cf": "strict_liability", "phrases": ["strict liability"], "file": None},
-        {"cf": "human_oversight", "phrases": ["human oversight"], "file": None},
-    ]
-    ents = [("ent-001", [("exact", "Manhattan Project"), ("alias", "Manhattan")])]
-    mk = lambda nid, desc: {"id": nid, "label": nid, "description": desc}
-    pov = {
-        "accelerationist": {"nodes": [mk("acc-1", "adaptive governance is the priority"),
-                                      mk("acc-2", "markets favor rapid deployment")]},
-        "safetyist": {"nodes": [mk("saf-1", "human oversight, unlike the Manhattan Project, is essential"),
-                                mk("saf-2", "precaution over speed")]},
-        "skeptic": {"nodes": [mk("skp-1", "the hype exceeds reality")]},
-    }
-    ms = {"containers": {
-        "sei:doc-1#e1": {"text_sha256": "x", "extracted_at": "t", "mentions": []},
-        "summary:doc-1#acc-kp-1": {"text_sha256": "y", "extracted_at": "t", "mentions": []},
-    }}
-    # one embedding-proposed case: acc-1's (already unit-norm) vector aligns with the human_oversight sense vector
-    v = [1.0, 0.0, 0.0, 0.0]
-    nv = {"acc-1": np.array(v, dtype=np.float64)}
-    sense = {"human_oversight": {"embedding": v}}
-    sit = [("sit-001", "a debate invoking the Manhattan Project as precedent")]
-    return terms, ents, pov, ms, nv, sense, sit
+    """Synthetic in-memory inputs for a HERMETIC selftest (t/3189): zero data-repo reads. The data lives in
+    fixtures/reconcile_grounding_fixtures.py (t/2071). Fresh objects each call (selftest mutates them)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "reconcile_grounding_fixtures.py")
+    spec = importlib.util.spec_from_file_location("reconcile_grounding_fixtures", path)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod.make_fixtures(np)
 
 def selftest():
+    global EMBED_PROPOSALS
+    assert EMBED_PROPOSALS is False and "--embed-proposals" not in sys.argv, "FAIL: embedding proposals must be OFF by default (TL p/140#693)"
+    EMBED_PROPOSALS = True   # the embedding tests below need them on; the off-state is tested in the t/1915 pins block
+    # CANONICAL BYTES (t/1913, #172): an integral float is written as an int, a fractional one is kept, bool
+    # is untouched, and the file has LF only, so it equals what JSON.stringify(o, null, 2) + "\n" writes.
+    import tempfile, subprocess, shutil
+    sample = {"a": [{"link_confidence": 1.0, "x": 0.5627, "ok": True, "n": 2.0, "deep": {"v": [1.0, 0.0, -3.0]}}]}
+    tdir = tempfile.mkdtemp()
+    try:
+        tp = os.path.join(tdir, "canon.json")
+        dump_json(tp, sample)
+        raw = open(tp, "rb").read()
+        assert b"\r" not in raw, "FAIL: dump_json wrote CR (needs LF only)"
+        assert b"1.0" not in raw and b"2.0" not in raw and b"0.0" not in raw, "FAIL: integral float written with a .0"
+        back = json.loads(raw)
+        assert back == sample and back["a"][0]["x"] == 0.5627 and back["a"][0]["ok"] is True, "FAIL: dump_json changed a value"
+        node = shutil.which("node")
+        if node:  # the writer's own rule, when node is on PATH (always in CI)
+            out = subprocess.run([node, "-e", "const fs=require('fs');process.stdout.write(JSON.stringify(JSON.parse(fs.readFileSync(process.argv[1],'utf8')),null,2)+'\\n')", tp],
+                                 capture_output=True, check=True).stdout
+            assert out == raw, "FAIL: dump_json bytes differ from JSON.stringify(o, null, 2) + newline"
+    finally:
+        shutil.rmtree(tdir, ignore_errors=True)
+    # MATCHER FIXTURE (t/1915; these are the observed failures of the t/1915#2 sample read).
+    # (a) a mixed-case single-token alias is case-sensitive: "SCoRe" must not match the word "score",
+    #     "MiDAS" must not match "King Midas"; the real spelling still matches; all-caps and multiword unchanged.
+    for surf, text, want in [("SCoRe", "a composite score of four indices", False), ("SCoRe", "the SCoRe method improves self-correction", True),
+                             ("MiDAS", "the King Midas problem", False), ("MiDAS", "MiDAS flagged 93 percent wrongly", True),
+                             ("GDPR", "the gdpr text", False), ("Federal Trade Commission", "the federal trade commission said", True)]:
+        got = entity_span(surf, text, text.lower()) is not None
+        assert got == want, f"FAIL: entity_span({surf!r}, {text!r}) = {got}, want {want}"
+    # (b) a surface that occurs only in the node's Excludes clause does not link; one in the body still does.
+    xt = [{"cf": "deployment_gated", "phrases": ["deployment certification"], "file": None},
+          {"cf": "strict_liability", "phrases": ["strict liability"], "file": None}]
+    xn = {"id": "t-1", "label": "t-1", "description": "Streams telemetry to registries. Excludes: static deployment certification boards. Encompasses: strict liability for gaps."}
+    xc, _, _ = resolve(xn, xt, [], {}, {})
+    got = {c["ref"] for c in xc}
+    assert got == {"term:strict_liability"}, f"FAIL: Excludes-aware linking, got {got}"
+    # (b2) ambiguity: a surface claimed by more than one term / entity is NOT linked and is logged (TL t/1915#5).
+    at = [{"cf": "tp_valued", "phrases": ["technological progress", "economic growth"], "file": None},
+          {"cf": "tp_contested", "phrases": ["technological progress"], "file": None},
+          {"cf": "tp_descriptive", "phrases": ["technological progress"], "file": None}]
+    ae = [("ent-1", [("alias", "Acme Corp")]), ("ent-2", [("alias", "Acme Corp")]), ("ent-3", [("exact", "Zeta Institute")])]
+    AMBIGUOUS.clear()
+    an = {"id": "amb-1", "label": "amb-1", "description": "Acme Corp and the Zeta Institute argue that technological progress and economic growth matter."}
+    ac, ae_refs, _ = resolve(an, at, ae, {}, {})
+    assert {c["ref"] for c in ac} == {"term:tp_valued"} and ac[0]["surface"] == "economic growth", f"FAIL: ambiguity, concept refs {ac}"
+    assert [r["ref"] for r in ae_refs] == ["ent-3"], f"FAIL: ambiguity, entity refs {ae_refs}"
+    kinds = {(a[1], a[2].lower()) for a in AMBIGUOUS}
+    assert kinds == {("term", "technological progress"), ("entity", "acme corp")}, f"FAIL: ambiguity log {kinds}"
+    AMBIGUOUS.clear()
+    # (c) hub dampening: one hub term that clears CON_TAU on every node keeps only its top HUB_FRAC share;
+    #     MAX_PROPOSALS caps proposals per node; a rare term is untouched.
+    rng = np.random.default_rng(0)
+    N = 400
+    base = np.array([1.0, 0, 0, 0, 0, 0]); rare = np.array([0, 1.0, 0, 0, 0, 0])
+    hub_nv = {}
+    for i in range(N):
+        v = base * (0.6 + 0.3 * i / N) + rng.normal(0, 0.02, 6); v[1] = 0.0; v[2:] += rng.normal(0, 0.3, 4); hub_nv[f"n{i}"] = v / np.linalg.norm(v)
+    hub_nv["rare"] = rare.copy()
+    hsense = {"hub": {"embedding": base.tolist()}, "rare": {"embedding": rare.tolist()}}
+    hterms = [{"cf": "hub", "phrases": [], "file": None}, {"cf": "rare", "phrases": [], "file": None}]
+    hits = sum(1 for i in range(N) if any(c["ref"] == "term:hub" for c in resolve({"id": f"n{i}", "label": "", "description": "x"}, hterms, [], hub_nv, hsense)[0]))
+    assert 0 < hits <= int(HUB_FRAC * (N + 1)) + 1, f"FAIL: hub dampening, hub on {hits} of {N} nodes (cap {int(HUB_FRAC * (N + 1))})"
+    assert any(c["ref"] == "term:rare" for c in resolve({"id": "rare", "label": "", "description": "x"}, hterms, [], hub_nv, hsense)[0]), "FAIL: rare term dropped"
+    many = [{"cf": f"m{k}", "phrases": [], "file": None} for k in range(6)]
+    msense = {f"m{k}": {"embedding": [1.0, 0, 0, 0]} for k in range(6)}
+    mc = resolve({"id": "one", "label": "", "description": "x"}, many, [], {"one": np.array([1.0, 0, 0, 0])}, msense)[0]
+    assert len(mc) == MAX_PROPOSALS, f"FAIL: MAX_PROPOSALS, got {len(mc)} proposals"
+    # t/1915 (TL p/140#693) pins: embedding proposals off by default and left alone; a hyphen before an entity alias is not a hit; removal reasons.
+    EMBED_PROPOSALS = False
+    off_t = [{"cf": "off_a", "phrases": [], "file": None}]; off_s = {"off_a": {"embedding": [1.0, 0, 0, 0]}}
+    assert resolve({"id": "o", "label": "", "description": "x"}, off_t, [], {"o": np.array([1.0, 0, 0, 0])}, off_s)[0] == [], "FAIL: embedding proposals appeared while off"
+    EMBED_PROPOSALS = True   # the embedding tests below need them on
+    sf = lambda a, t: _entity_word_span(a, t.lower())
+    assert sf("Scale AI", "Infrastructure-Scale AI grids") is None and sf("Scale AI", "Scale AI raised funds") == 0 and sf("Scale AI", "the Scale AI team") == 4, "FAIL: entity alias boundary"
+    rn = {"id": "r", "label": "r", "description": "Body about alpha topics. Excludes: beta policy. Encompasses: gamma."}
+    mk_r = lambda sfc: {"ref": "term:x", "surface": sfc, "method": "surface", "status": "linked"}
+    assert (_removal_reason(rn, mk_r("beta policy")), _removal_reason(rn, mk_r("delta thing")), _removal_reason(rn, mk_r("alpha"))) == ("excludes_only", "surface_absent", "other"), "FAIL: removal reasons"
+    EMBED_PROPOSALS = False
+    q_n = {"id": "q", "label": "q", "description": "plain", "concept_refs": [{"ref": "term:old", "status": "proposed", "method": "embedding", "surface": "", "link_confidence": 0.6}]}
+    _queue_node(q_n, [], [], "now"); assert QUEUE["q"] == [], "FAIL: a stored embedding ref was queued for removal while embedding is off"
+    QUEUE.clear(); EMBED_PROPOSALS = True
+    _queue_node(q_n, [], [], "now"); assert [e["action"] for e in QUEUE["q"]] == ["remove"], "FAIL: embedding removal not queued when on"
+    QUEUE.clear()
+    # Quality p/167#30 pins: a kept ref is not queued; entity_span/resolve use the hyphen boundary; the lookbehind covers word characters;
+    # the queued entry carries the reason; a non-surface method is 'other'; the matcher version is pinned.
+    assert MATCHER_VERSION == "t1915-v4", "FAIL: matcher version must be bumped with a matcher change"
+    kept_n = {"id": "k", "label": "k", "description": "plain", "concept_refs": [{"ref": "term:keep", "status": "linked", "method": "surface", "surface": "plain"}]}
+    _queue_node(kept_n, [{"ref": "term:keep", "surface": "plain", "method": "surface", "status": "linked"}], [], "now")
+    assert QUEUE["k"] == [], "FAIL: a stored ref the matcher still finds was queued"
+    QUEUE.clear()
+    _OWN_CACHE.clear(); ent_l = [("ent-x", [("alias", "Scale AI")])]
+    def ent_hits(desc):
+        _OWN_CACHE.clear()
+        return [r["ref"] for r in resolve({"id": "e", "label": "e", "description": desc}, [], ent_l, {}, {})[1]]
+    assert ent_hits("Infrastructure-Scale AI grids") == [] and ent_hits("the Scale AI team") == ["ent-x"], "FAIL: resolve must apply the hyphen boundary to entity aliases"
+    assert ent_hits("xScale AI") == [] and ent_hits("9Scale AI") == [] and ent_hits("_Scale AI") == [], "FAIL: a word character before an entity alias is not a hit"
+    _OWN_CACHE.clear()
+    rq = {"id": "r2", "label": "r2", "description": "Body about alpha. Excludes: beta policy.",
+          "concept_refs": [{"ref": "term:a", "status": "linked", "method": "surface", "surface": "beta policy"},
+                           {"ref": "term:b", "status": "linked", "method": "surface", "surface": "delta thing"},
+                           {"ref": "term:c", "status": "linked", "method": "surface", "surface": "alpha"}]}
+    _queue_node(rq, [], [], "now")
+    assert {e["ref"]: e["reason"] for e in QUEUE["r2"]} == {"term:a": "excludes_only", "term:b": "surface_absent", "term:c": "other"}, "FAIL: queued removals must carry their reason"
+    QUEUE.clear()
+    assert _removal_reason(rq, {"ref": "term:z", "surface": "beta policy", "method": "embedding", "status": "proposed"}) == "other", "FAIL: a non-surface method gets reason other"
+    # PINS (Quality p/167#20): literals, not the module constants, so a changed constant fails here.
+    assert (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS) == (0.05, 200, 3), "FAIL: matcher constants changed (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS): re-derive the pins below on purpose"
+    # (p1) proposals keep the THREE HIGHEST cosines, in descending order, out of five distinct ones
+    cosv = [0.99, 0.60, 0.95, 0.80, 0.90]
+    ft = [{"cf": f"c{int(c * 100)}", "phrases": [], "file": None} for c in cosv]
+    fs = {f"c{int(c * 100)}": {"embedding": [c, (1 - c * c) ** 0.5, 0, 0]} for c in cosv}
+    pc = resolve({"id": "ord", "label": "", "description": "x"}, ft, [], {"ord": np.array([1.0, 0, 0, 0])}, fs)[0]
+    assert [c["ref"] for c in pc] == ["term:c99", "term:c95", "term:c90"], f"FAIL: proposals must be the top three by cosine, got {[c['ref'] for c in pc]}"
+    # (p2) hub dampening against literals: a term above CON_TAU on 6% of 300 nodes keeps at most 5% (15); a 100-node corpus is left alone
+    def hub_corpus(total, n_hot):
+        nvx = {}
+        for i in range(total):
+            if i < n_hot: c = 0.95 - 0.002 * i; vv = np.array([c, (1 - c * c) ** 0.5, 0, 0])
+            else: vv = np.array([0.0, 1.0, 0, 0])
+            nvx[f"h{i}"] = vv
+        return nvx
+    ht = [{"cf": "hubx", "phrases": [], "file": None}]; hs = {"hubx": {"embedding": [1.0, 0, 0, 0]}}
+    def hub_hits(total, n_hot):
+        nvx = hub_corpus(total, n_hot); _TAU_CACHE.clear()
+        return sum(1 for k in nvx if any(c["ref"] == "term:hubx" for c in resolve({"id": k, "label": "", "description": "x"}, ht, [], nvx, hs)[0]))
+    h300 = hub_hits(300, 18)
+    assert 10 <= h300 <= 15, f"FAIL: a term on 6% of 300 nodes must be dampened to at most 5% (15 nodes), got {h300}"
+    h100 = hub_hits(100, 100)
+    assert h100 == 100, f"FAIL: a 100-node corpus is below the dampening minimum and must be left alone, got {h100} of 100"
+    _TAU_CACHE.clear()
+    # (p3) the Excludes blanking keeps every offset: same length, and a surface AFTER the clause sits at the same index in both texts
+    xn2 = {"id": "o-1", "label": "o-1", "description": "Excludes: static deployment boards. Encompasses: strict liability for gaps."}
+    assert len(match_text(xn2)) == len(node_text(xn2)), "FAIL: match_text changed the text length (offsets would shift)"
+    assert match_text(xn2).lower().find("strict liability") == node_text(xn2).lower().find("strict liability") >= 0, "FAIL: an offset after an Excludes clause moved"
+    assert "deployment" not in match_text(xn2), "FAIL: the Excludes clause was not blanked"
+    # (p4) the mixed-case rule needs TWO capitals: one capital stays case-insensitive, two do not
+    for surf, text, want in [("Score", "a composite score of four indices", True), ("Alignment", "the alignment problem", True),
+                             ("SCoRe", "a composite score of four indices", False)]:
+        assert (entity_span(surf, text, text.lower()) is not None) == want, f"FAIL: mixed-case rule, entity_span({surf!r}, {text!r}), want {want}"
+    # PROPOSE-ONLY (t/1915#9): with AUTO_LINK off, a full sweep and a scoped run change NO node, mention or sidecar
+    # and queue the differences as 'proposed'.
+    global AUTO_LINK
+    terms, ents, pov, ms, nv, sense, sit = _fixtures()
+    snap = json.dumps([pov, ms], sort_keys=True); sc = {}; QUEUE.clear()
+    # the DEFAULT must be propose-only: this selftest is started without --auto-link, so the module-level default is read here, not set
+    assert "--auto-link" not in sys.argv, "FAIL: run the selftest without --auto-link (it pins the propose-only default)"
+    assert AUTO_LINK is False, "FAIL: AUTO_LINK must default to False (propose-only, TL t/1915#9)"
+    st, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
+    assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {}, "FAIL: propose-only wrote to a node, mention or sidecar"
+    q = [e for v in QUEUE.values() for e in v]
+    fx = [n["id"] for grp in pov.values() for n in grp["nodes"]]   # fixture node ids in file order: first, second, third node (ids are not repeated as literals here)
+    n1, n3 = fx[0], fx[2]
+    assert {(e["node"], e["ref"]) for e in q} >= {(n1, "term:adaptive_governance"), (n3, "term:human_oversight"), (n3, "ent-001")}, f"FAIL: propose-only queue {q}"
+    assert all(e["status"] == "proposed" and e["action"] == "add" for e in q), "FAIL: queue entry not proposed"
+    QUEUE.clear(); reconcile_scoped(pov, ms, sc, [n1], terms, ents, nv, sense, sit)
+    assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {} and set(QUEUE) == {n1}, "FAIL: scoped propose-only wrote or queued the wrong nodes"
+    QUEUE.clear(); AUTO_LINK = True   # the legacy parts below test the writing path
     terms, ents, pov, ms, nv, sense, sit = _fixtures()
     sc = {}
     sei_before = {k for k in ms["containers"] if k.startswith("sei:")}
@@ -675,12 +986,13 @@ def selftest():
     s2, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert s2["changed"] == 0, f"FAIL: not idempotent, {s2['changed']} changed on warm run"
     # CHANGE-DETECTION: edit one node -> only it re-resolves
-    tgt = pov["accelerationist"]["nodes"][0]; tgt["description"] = (tgt.get("description") or "") + " strict liability regime."
+    pk = list(pov)   # the fixture's group keys, by position (no camp names in this file)
+    tgt = pov[pk[0]]["nodes"][0]; tgt["description"] = (tgt.get("description") or "") + " strict liability regime."
     s3, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert s3["changed"] == 1, f"FAIL: change-detection re-resolved {s3['changed']} nodes, expected 1"
     # REMOVAL-PURGE: drop a node -> purged from mentions + sidecar
-    victim = pov["safetyist"]["nodes"][0]["id"]
-    pov["safetyist"]["nodes"] = pov["safetyist"]["nodes"][1:]
+    victim = pov[pk[1]]["nodes"][0]["id"]
+    pov[pk[1]]["nodes"] = pov[pk[1]]["nodes"][1:]
     s4, ubn4 = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert victim not in sc, "FAIL: removed node still in sidecar"
     assert ("node:" + victim) not in ms["containers"], "FAIL: removed node still has node:* mention"
@@ -704,7 +1016,8 @@ def selftest():
     _t2, _e2, pov2, ms2, _nv2, _s2, _sit2 = _fixtures()  # fresh synthetic tree (hermetic, t/3189)
     sc2 = {}
     reconcile(pov2, ms2, sc2, terms, ents, nv, sense, sit)  # cold baseline: full refs + sidecar
-    a, b = pov2["accelerationist"]["nodes"][0], pov2["accelerationist"]["nodes"][1]
+    pk2 = list(pov2)
+    a, b = pov2[pk2[0]]["nodes"][0], pov2[pk2[0]]["nodes"][1]
     bump = " adaptive governance oversight, strict liability regime."
     a["description"] = (a.get("description") or "") + bump
     b["description"] = (b.get("description") or "") + bump  # b edited too but NOT in the scoped set
@@ -712,7 +1025,7 @@ def selftest():
     ssc, sub, touched = reconcile_scoped(pov2, ms2, sc2, [a["id"]], terms, ents, nv, sense, sit)
     assert ssc["changed"] == 1, f"FAIL: scoped re-resolved {ssc['changed']} nodes, expected 1"
     assert b.get("concept_refs") == b_refs_before, "FAIL: scoped run mutated a non-dirty node's refs"
-    assert touched == {"accelerationist"}, f"FAIL: scoped touched_povs {touched}, expected {{accelerationist}}"
+    assert touched == {pk2[0]}, f"FAIL: scoped touched_povs {touched}, expected {{{pk2[0]}}}"
     fwd2 = {}
     for data in pov2.values():
         for n in data["nodes"]:
@@ -842,6 +1155,15 @@ def commit_mentions(ms):
         # observability for the t/3163 lock-hold gate: must stay well under the 120s stale-break.
         sys.stderr.write(f"grounding_lock held {held:.2f}s (node:* merge; PS-shared critical section)\n")
 
+def report_ambiguous():
+    """Print the ambiguous-surface log (surface claimed by several terms/entities, not linked) and, with
+    --ambiguous-out <path>, write it for a person to resolve (TL t/1915#5)."""
+    out = _arg("--ambiguous-out")
+    print(f"ambiguous surfaces not linked: {len(AMBIGUOUS)} node-surface pairs, {len({(a[1], a[2].lower()) for a in AMBIGUOUS})} distinct surfaces")
+    if out:
+        with open(out, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump([{"node": a[0], "kind": a[1], "surface": a[2], "candidates": a[3]} for a in AMBIGUOUS], fh, indent=1, ensure_ascii=False)
+
 def run_live():
     """Resolve grounding and write. Resolution + the reconciler-OWNED writes (pov concept_refs/
     entity_refs, dict used_by_nodes, sidecar) run OUTSIDE the lock — none of those are shared with
@@ -854,7 +1176,10 @@ def run_live():
         # G8a scoped mode (t/3171): re-resolve only the dirty-set; bound writes to touched POV + changed dict files.
         # Presence of --nodes forces scoped mode; an empty/malformed id list is a safe no-op, NEVER a full apply.
         stats, ubn, touched = reconcile_scoped(pov, ms, sc, SCOPED_IDS, terms, ents, nv, sense, sit)
-        print(json.dumps(stats, indent=2))
+        print(json.dumps(stats, indent=2)); report_ambiguous()
+        if not AUTO_LINK:
+            write_queue({n["id"] for d in pov.values() for n in d["nodes"]}, full=False)
+            print("PROPOSE-ONLY (scoped): no node, mention or sidecar written"); return
         print(f"scoped nodes: {len(SCOPED_IDS)}  touched POVs: {sorted(touched)}  used_by_nodes terms: {len(ubn)}")
         if APPLY:
             for p in touched:
@@ -874,7 +1199,10 @@ def run_live():
             print("DRY RUN (scoped)")
     else:
         stats, ubn = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
-        print(json.dumps(stats, indent=2))
+        print(json.dumps(stats, indent=2)); report_ambiguous()
+        if not AUTO_LINK:
+            write_queue({n["id"] for d in pov.values() for n in d["nodes"]}, full=True)
+            print("PROPOSE-ONLY (sweep): no node, mention or sidecar written"); return
         print(f"used_by_nodes terms: {len(ubn)}  total node-links: {sum(len(v) for v in ubn.values())}")
         if APPLY:
             for p, data in pov.items():

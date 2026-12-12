@@ -21,7 +21,7 @@ BeforeAll {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
         $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-WorktreeCheckout' }, $true)
         if (-not $f) { throw "$Name.ps1 has no Invoke-WorktreeCheckout" }
-        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
+        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Get-WorktreeGitDir', 'Get-GitCommandLines') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
     }
     function script:Log([string]$m) { $script:Logged.Add($m) }
     # A scripted runner: each call is matched on its first git argument and returns the next canned { Out, Code } for it; every call is recorded.
@@ -215,6 +215,144 @@ Describe 'the REAL-git cases are isolated from the host git config (Quality p/26
     It 'a clone made by the test setup has the autocrlf=false it asked for, whatever the host says' {
         $r = New-Repo
         try { (& git -C $r.Wt config --get core.autocrlf) | Should -Be 'false' } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
+# t/2043 (Lead p/233#1106): after a git call in the task's OWN worktree is killed at its time bound, the stale index.lock is removed (no live git names the worktree) and the checkout is forced there, so the NEXT tick passes; the killed tick still ends as ERROR.
+Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as shipped in <_>.ps1)' -ForEach $script:Names {
+    BeforeAll {
+        . ([scriptblock]::Create((Get-CheckoutFunction $_)))
+        $script:RealGit = { param($d, $a) $o = & git -C $d -c core.autocrlf=false @a 2>&1; [pscustomobject]@{ Out = @($o | ForEach-Object { "$_" }); Code = $LASTEXITCODE } }
+        $script:NoGit = { ,@() }
+        function script:Get-LockPath([string]$Wt) { $g = (Get-Content -LiteralPath (Join-Path $Wt '.git') -TotalCount 1) -replace '^gitdir:\s*', ''; Join-Path $g 'index.lock' }
+        # what a killed `git checkout --detach origin/main` leaves: a zero-byte index.lock, tracked files already rewritten to origin/main's content, and an untracked file origin/main adds
+        function script:New-Killed { $r = New-Repo; $lock = Get-LockPath $r.Wt; New-Item -ItemType File -Path $lock | Out-Null; [IO.File]::WriteAllText((Join-Path $r.Wt 'f.txt'), "a`nb`nc`n"); New-Item -ItemType Directory -Path (Join-Path $r.Wt 'docs') -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $r.Wt 'docs/new.md'), "new`n"); $r | Add-Member -NotePropertyName Lock -NotePropertyValue $lock -PassThru }
+    }
+    It 'REAL git, the 12-11 case: a zero-byte index.lock and a half-applied tree are healed: the lock is gone, HEAD is origin/main, tracked files are clean, and the log names the lock and the reset count' {
+        $r = New-Killed
+        try {
+            (& git -C $r.Wt -c core.autocrlf=false checkout -q --detach origin/main 2>&1) | Out-String | Should -Match 'index\.lock'   # the damage is real: git refuses while the lock is there
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $script:RealGit) | Should -Be 'healed'
+            Test-Path -LiteralPath $r.Lock | Should -BeFalse
+            (& git -C $r.Wt rev-parse HEAD).Trim() | Should -Be (& git -C $r.Wt rev-parse origin/main).Trim()
+            @(& git -C $r.Wt -c core.autocrlf=false status --porcelain --untracked-files=no).Count | Should -Be 0
+            @($script:Logged | Where-Object { $_ -match '^WARN: removed the stale .*index\.lock left by the killed git' }).Count | Should -Be 1
+            @($script:Logged | Where-Object { $_ -match '^WARN: forced the checkout of origin/main in .* after the killed git; 1 tracked file\(s\) were reset' }).Count | Should -Be 1
+            # and the NEXT tick's ordinary checkout now passes
+            { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Not -Throw
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a live git that names the worktree keeps the lock and the tree as they are (no force), whichever slashes or case its command line uses' {
+        $r = New-Killed
+        try {
+            foreach ($line in @("git -C $($r.Wt) checkout -q --detach origin/main", ("git -C " + $r.Wt.Replace('\', '/').ToUpperInvariant() + " status"))) {
+                New-Plan @{}
+                $script:Healer = [System.Collections.Generic.List[string]]::new()
+                $spy = { param($d, $a) $script:Healer.Add($a -join ' '); [pscustomobject]@{ Out = @(); Code = 0 } }
+                (Repair-KilledWorktree -Dir $r.Wt -GitProcesses ({ $line }.GetNewClosure()) -HealRunner $spy) | Should -Be 'live-git'
+                Test-Path -LiteralPath $r.Lock | Should -BeTrue
+                $script:Healer.Count | Should -Be 0
+                @($script:Logged | Where-Object { $_ -match '^WARN: not healing after the killed git.*still name this worktree' }).Count | Should -Be 1
+            }
+            # a git on ANOTHER worktree does not block the heal
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses { @('git -C C:/somewhere/else status') } -HealRunner $script:RealGit) | Should -Be 'healed'
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'fails closed: when the git processes cannot be listed, nothing is removed or forced' {
+        $r = New-Killed
+        try {
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses { $null } -HealRunner { throw 'must not run' }) | Should -Be 'unknown'
+            Test-Path -LiteralPath $r.Lock | Should -BeTrue
+            @($script:Logged | Where-Object { $_ -match 'could not be listed' }).Count | Should -Be 1
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a lock NEWER than the kill is not the killed git''s: kept, nothing forced' {
+        $r = New-Killed
+        try {
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $r.Wt -KillTime ([datetime]::UtcNow.AddMinutes(-10)) -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'lock-newer'
+            Test-Path -LiteralPath $r.Lock | Should -BeTrue
+            (Repair-KilledWorktree -Dir $r.Wt -KillTime ([datetime]::UtcNow.AddMinutes(10)) -GitProcesses $script:NoGit -HealRunner $script:RealGit) | Should -Be 'healed'
+            Test-Path -LiteralPath $r.Lock | Should -BeFalse
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'the SHARED checkout (a .git DIRECTORY) is refused: no lock removed, no force, and the same for a path that is not a worktree at all' {
+        $r = New-Repo
+        try {
+            $mainLock = Join-Path $r.Main '.git/index.lock'; New-Item -ItemType File -Path $mainLock | Out-Null
+            [IO.File]::WriteAllText((Join-Path $r.Main 'f.txt'), "edited`n")
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $r.Main -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+            Test-Path -LiteralPath $mainLock | Should -BeTrue
+            [IO.File]::ReadAllText((Join-Path $r.Main 'f.txt')) | Should -Be "edited`n"
+            (Repair-KilledWorktree -Dir (Join-Path $r.Base 'nowhere') -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+            @($script:Logged | Where-Object { $_ -match 'not a linked worktree.*never forced' }).Count | Should -Be 2
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a .git FILE that names a git directory that does NOT exist is refused with the shared-checkout wording: no lock removed, no git called (Quality t/2043 survivor gitdir-must-exist-dropped)' {
+        $base = Join-Path ([IO.Path]::GetTempPath()) ('t2043-gd-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+        New-Item -ItemType Directory -Path $base | Out-Null
+        try {
+            [IO.File]::WriteAllText((Join-Path $base '.git'), "gitdir: $(Join-Path $base 'no-such-git-dir')`n")
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $base -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+            @($script:Logged | Where-Object { $_ -match 'not a linked worktree.*never forced' }).Count | Should -Be 1
+            # a relative gitdir that does not exist is refused the same way
+            [IO.File]::WriteAllText((Join-Path $base '.git'), "gitdir: ../nowhere/worktrees/x`n")
+            (Repair-KilledWorktree -Dir $base -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+            # a .git file that is not a gitdir line is refused too
+            [IO.File]::WriteAllText((Join-Path $base '.git'), "junk`n")
+            (Repair-KilledWorktree -Dir $base -GitProcesses $script:NoGit -HealRunner { throw 'must not run' }) | Should -Be 'refused'
+        } finally { Remove-Item $base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a FAILED status read before the forced checkout is not counted as a clean tree: the log says the count is unknown, and the force still runs once (Quality t/2043 survivor status-code-unchecked)' {
+        $r = New-Killed
+        try {
+            New-Plan @{}
+            $script:Seen = [System.Collections.Generic.List[string]]::new()
+            $runner = { param($d, $a) $script:Seen.Add($a -join ' '); if ($a[0] -eq 'status') { [pscustomobject]@{ Out = @(' M a.txt', ' M b.txt'); Code = 128 } } else { [pscustomobject]@{ Out = @(); Code = 0 } } }
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $runner) | Should -Be 'healed'
+            @($script:Logged | Where-Object { $_ -match 'count unknown' }).Count | Should -Be 1
+            @($script:Logged | Where-Object { $_ -match 'were reset' -and $_ -match '\b2 tracked' }).Count | Should -Be 0
+            ($script:Seen | Where-Object { $_ -match '^checkout -f --detach origin/main$' }).Count | Should -Be 1
+            # and a status read that SUCCEEDS with two lines counts them
+            New-Plan @{}
+            $ok = { param($d, $a) if ($a[0] -eq 'status') { [pscustomobject]@{ Out = @(' M a.txt', ' M b.txt'); Code = 0 } } else { [pscustomobject]@{ Out = @(); Code = 0 } } }
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $ok) | Should -Be 'healed'
+            @($script:Logged | Where-Object { $_ -match '2 tracked file\(s\) were reset' }).Count | Should -Be 1
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'a forced checkout that fails is logged as a WARN and returns heal-failed (the lock is still gone), and it never throws' {
+        $r = New-Killed
+        try {
+            New-Plan @{}
+            $failing = { param($d, $a) if ($a[0] -eq 'checkout') { [pscustomobject]@{ Out = @('fatal: bad'); Code = 128 } } else { [pscustomobject]@{ Out = @(' M f.txt'); Code = 0 } } }
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $failing) | Should -Be 'heal-failed'
+            Test-Path -LiteralPath $r.Lock | Should -BeFalse
+            @($script:Logged | Where-Object { $_ -match '^WARN: the forced checkout of origin/main .* failed \(exit 128\)' }).Count | Should -Be 1
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 'the hook: a TIMED-OUT git in Invoke-WorktreeCheckout runs the heal on that worktree and the run STILL ends as an ERROR (the failure is not hidden)' {
+        New-Plan @{}
+        $script:Healed = [System.Collections.Generic.List[string]]::new()
+        $timed = { param($d, $a) [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true } }
+        { Invoke-WorktreeCheckout -Dir 'wt1' -Runner $timed -Heal { param($d) $script:Healed.Add($d) } } | Should -Throw '*timed out*'
+        $script:Healed.ToArray() | Should -Be @('wt1')
+    }
+    It 'the hook: a step that was NOT STARTED (budget spent) or that did not time out heals nothing; a heal that throws is a WARN and does not replace the ERROR' {
+        New-Plan @{}
+        $script:Healed = [System.Collections.Generic.List[string]]::new()
+        $notStarted = { param($d, $a) [pscustomobject]@{ Out = @('x'); Code = 124; TimedOut = $true; NotStarted = $true } }
+        { Invoke-WorktreeCheckout -Dir 'wt1' -Runner $notStarted -Heal { param($d) $script:Healed.Add($d) } } | Should -Throw '*not started*'
+        $ok = { param($d, $a) [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+        Invoke-WorktreeCheckout -Dir 'wt1' -Runner $ok -Heal { param($d) $script:Healed.Add($d) }
+        $script:Healed.Count | Should -Be 0
+        $timed = { param($d, $a) [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true } }
+        { Invoke-WorktreeCheckout -Dir 'wt1' -Runner $timed -Heal { param($d) throw 'heal broke' } } | Should -Throw '*timed out*'
+        @($script:Logged | Where-Object { $_ -match '^WARN: healing the worktree after the killed git failed: heal broke' }).Count | Should -Be 1
     }
 }
 

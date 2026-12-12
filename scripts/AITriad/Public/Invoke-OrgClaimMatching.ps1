@@ -185,6 +185,10 @@ function Invoke-OrgClaimMatching {
     )
 
     Set-StrictMode -Version Latest
+
+    # t/1993: -WhatIf must never spend. The endorsement gate is the only model call here, so -WhatIf skips it
+    # (nothing is written under -WhatIf, so its verdicts would only be discarded).
+    if ($WhatIfPreference -and -not $SkipEndorsementGate) { $SkipEndorsementGate = [switch]$true }
     $ErrorActionPreference = 'Stop'
 
     # ── Load claims ──────────────────────────────────────────────────────

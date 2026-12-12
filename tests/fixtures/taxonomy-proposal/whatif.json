@@ -13,13 +13,7 @@
     "[Green]    ✓  High-variance nodes : 1",
     "[Yellow]    ⚠  Dictionary not found at <ROOT>/dictionary — vocabulary constraints will be omitted",
     "[Green]    ✓  Prompt assembled: 4217 chars (~1054 tokens est.)",
-    "[Cyan] \n▶  Calling AI API (gemini-3.6-flash)",
-    "[Gray]    →  Sending request...",
-    "[Green]    ✓  Response received from mock-backend in 0s",
-    "[Cyan] \n▶  Parsing AI response",
-    "[Green]    ✓  Valid JSON received",
-    "[Green]    ✓  1 proposal(s) after validation",
-    "[Gray]    →  Proposal file not written (WhatIf): 1 proposal(s) would go to <ROOT>/taxonomy/proposals/proposal-20260102-030405.json"
+    "[Gray]    →  Not called (WhatIf/Confirm): no model call made, no proposal file written; it would write to <ROOT>/taxonomy/proposals/proposal-20260102-030405.json"
   ],
   "warnings": [],
   "verbose": [],
@@ -27,27 +21,12 @@
   "output": [],
   "calls": [
     {
-      "call": "resolveKey",
-      "explicitKey": "",
-      "backend": "gemini"
-    },
-    {
       "call": "prompt",
       "name": "taxonomy-proposal",
       "replacements": {
         "SUMMARY_COUNT": "42",
         "TAXONOMY_VERSION": "9.9.9"
       }
-    },
-    {
-      "call": "ai",
-      "model": "gemini-3.6-flash",
-      "apiKey": "",
-      "temperature": 0.3,
-      "maxTokens": 65536,
-      "jsonMode": true,
-      "timeoutSec": 600,
-      "prompt": "<<taxonomy-proposal v=9.9.9 n=42>>\n\n=== HEALTH DATA ===\n\n--- EXISTING TAXONOMY NODES ---\nJSON:[{\"description\":\"Compute keeps getting cheaper.\",\"id\":\"acc-b-1\",\"label\":\"Label acc-b-1\"},{\"description\":\"\",\"id\":\"acc-b-2\",\"label\":\"Label acc-b-2\"},{\"description\":\"Growth.\",\"id\":\"acc-d-1\",\"label\":\"Label acc-d-1\"},{\"description\":\"Alignment is hard.\",\"id\":\"saf-b-1\",\"label\":\"Label saf-b-1\"},{\"description\":\"Oversight.\",\"id\":\"saf-b-2\",\"label\":\"Label saf-b-2\"},{\"description\":\"A frontier lab release.\",\"id\":\"sit-1\",\"label\":\"Label sit-1\"}]\n\n--- UNMAPPED CONCEPTS (sorted by frequency) ---\nJSON:[{\"concept\":\"Compute overhang\",\"doc_count\":2,\"frequency\":3,\"nearest_nodes\":[{\"id\":\"acc-b-1\",\"label\":\"Label acc-b-1\",\"similarity\":0.81},{\"id\":\"acc-unknown\",\"label\":\"\",\"similarity\":0.55}],\"suggested_category\":\"Beliefs\",\"suggested_pov\":\"safetyist\"},{\"concept\":\"Model welfare\",\"doc_count\":1,\"frequency\":2,\"suggested_category\":\"Beliefs\",\"suggested_pov\":\"safetyist\"}]\n\n--- CITATION STATISTICS (orphans, most-cited, high-variance) ---\nJSON:{\"high_variance\":[{\"id\":\"saf-b-1\",\"label\":\"Alignment is hard\",\"total_stances\":9}],\"most_cited\":[{\"citations\":99,\"id\":\"cited-1\",\"label\":\"Cited 1\"},{\"citations\":98,\"id\":\"cited-2\",\"label\":\"Cited 2\"},{\"citations\":97,\"id\":\"cited-3\",\"label\":\"Cited 3\"},{\"citations\":96,\"id\":\"cited-4\",\"label\":\"Cited 4\"},{\"citations\":95,\"id\":\"cited-5\",\"label\":\"Cited 5\"},{\"citations\":94,\"id\":\"cited-6\",\"label\":\"Cited 6\"},{\"citations\":93,\"id\":\"cited-7\",\"label\":\"Cited 7\"},{\"citations\":92,\"id\":\"cited-8\",\"label\":\"Cited 8\"},{\"citations\":91,\"id\":\"cited-9\",\"label\":\"Cited 9\"},{\"citations\":90,\"id\":\"cited-10\",\"label\":\"Cited 10\"}],\"orphan_count\":52,\"orphan_nodes\":[{\"id\":\"orph-1\",\"label\":\"Orphan 1\"},{\"id\":\"orph-2\",\"label\":\"Orphan 2\"},{\"id\":\"orph-3\",\"label\":\"Orphan 3\"},{\"id\":\"orph-4\",\"label\":\"Orphan 4\"},{\"id\":\"orph-5\",\"label\":\"Orphan 5\"},{\"id\":\"orph-6\",\"label\":\"Orphan 6\"},{\"id\":\"orph-7\",\"label\":\"Orphan 7\"},{\"id\":\"orph-8\",\"label\":\"Orphan 8\"},{\"id\":\"orph-9\",\"label\":\"Orphan 9\"},{\"id\":\"orph-10\",\"label\":\"Orphan 10\"},{\"id\":\"orph-11\",\"label\":\"Orphan 11\"},{\"id\":\"orph-12\",\"label\":\"Orphan 12\"},{\"id\":\"orph-13\",\"label\":\"Orphan 13\"},{\"id\":\"orph-14\",\"label\":\"Orphan 14\"},{\"id\":\"orph-15\",\"label\":\"Orphan 15\"},{\"id\":\"orph-16\",\"label\":\"Orphan 16\"},{\"id\":\"orph-17\",\"label\":\"Orphan 17\"},{\"id\":\"orph-18\",\"label\":\"Orphan 18\"},{\"id\":\"orph-19\",\"label\":\"Orphan 19\"},{\"id\":\"orph-20\",\"label\":\"Orphan 20\"},{\"id\":\"orph-21\",\"label\":\"Orphan 21\"},{\"id\":\"orph-22\",\"label\":\"Orphan 22\"},{\"id\":\"orph-23\",\"label\":\"Orphan 23\"},{\"id\":\"orph-24\",\"label\":\"Orphan 24\"},{\"id\":\"orph-25\",\"label\":\"Orphan 25\"},{\"id\":\"orph-26\",\"label\":\"Orphan 26\"},{\"id\":\"orph-27\",\"label\":\"Orphan 27\"},{\"id\":\"orph-28\",\"label\":\"Orphan 28\"},{\"id\":\"orph-29\",\"label\":\"Orphan 29\"},{\"id\":\"orph-30\",\"label\":\"Orphan 30\"},{\"id\":\"orph-31\",\"label\":\"Orphan 31\"},{\"id\":\"orph-32\",\"label\":\"Orphan 32\"},{\"id\":\"orph-33\",\"label\":\"Orphan 33\"},{\"id\":\"orph-34\",\"label\":\"Orphan 34\"},{\"id\":\"orph-35\",\"label\":\"Orphan 35\"},{\"id\":\"orph-36\",\"label\":\"Orphan 36\"},{\"id\":\"orph-37\",\"label\":\"Orphan 37\"},{\"id\":\"orph-38\",\"label\":\"Orphan 38\"},{\"id\":\"orph-39\",\"label\":\"Orphan 39\"},{\"id\":\"orph-40\",\"label\":\"Orphan 40\"},{\"id\":\"orph-41\",\"label\":\"Orphan 41\"},{\"id\":\"orph-42\",\"label\":\"Orphan 42\"},{\"id\":\"orph-43\",\"label\":\"Orphan 43\"},{\"id\":\"orph-44\",\"label\":\"Orphan 44\"},{\"id\":\"orph-45\",\"label\":\"Orphan 45\"},{\"id\":\"orph-46\",\"label\":\"Orphan 46\"},{\"id\":\"orph-47\",\"label\":\"Orphan 47\"},{\"id\":\"orph-48\",\"label\":\"Orphan 48\"},{\"id\":\"orph-49\",\"label\":\"Orphan 49\"},{\"id\":\"orph-50\",\"label\":\"Orphan 50\"}]}\n\n--- COVERAGE BALANCE (nodes per POV per category) ---\nJSON:{\"accelerationist\":{\"Beliefs\":2,\"Desires\":1},\"safetyist\":{\"Beliefs\":2}}\n\n--- VOCABULARY (STANDARDIZED TERMS) ---\nThese are the project's controlled vocabulary terms. Each has a canonical_form (machine ID used in node vocabulary_terms arrays), a display_form (human-readable), a definition, and the primary camp that coined it. Proposals MUST use these terms instead of bare colloquial forms.\nJSON:[]\n\n--- VOCABULARY (COLLOQUIAL TERMS — DO NOT USE BARE) ---\nThese colloquial terms are ambiguous across camps. Each resolves to different standardized terms depending on context. Never use these bare in descriptions or labels — always use the camp-appropriate standardized form.\nJSON:[]"
     }
   ],
   "writes": [],

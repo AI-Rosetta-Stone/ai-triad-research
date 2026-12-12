@@ -32,7 +32,7 @@
   ],
   "warnings": [],
   "verbose": [
-    "Performing the operation \"Write taxonomy proposal file\" on target \"<ROOT>/out/custom/my-proposal.json\"."
+    "Performing the operation \"Call groq-openai-gpt-oss-20b (about 1132 prompt tokens) and write taxonomy proposal file\" on target \"<ROOT>/out/custom/my-proposal.json\"."
   ],
   "error": null,
   "output": [],

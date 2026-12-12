@@ -142,7 +142,8 @@ following.
   sharing it will contend. Whether partner stamps share the pool or it serves our own topics
   only is decided when the first partner stamp is planned. It is not decided here.
 - The PI's own pilot topic runs on the project's keys under a budget the PI sets after seeing an
-  estimate. The estimate is in the HLD ("Cost of the pilot"). The budget is D-136.
+  estimate. The estimate is in the HLD ("Cost of the pilot"). The PI set the ceiling at $100,
+  released in two parts (D-136).
 
 ## Related decisions
 

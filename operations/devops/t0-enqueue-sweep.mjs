@@ -134,13 +134,50 @@ export function headPushedAt(contexts) {
  * since the author has delivered the fix. Push time unknown counts as no push (fails closed).
  */
 export function manualDequeueHold(queueEvents, pushedMs) {
+  const h = queueRemovalHold(queueEvents, pushedMs);
+  return h && h.kind === 'dequeued' ? { removedAt: h.removedAt, actor: h.actor } : null;
+}
+
+/**
+ * PURE (t/2096, TL p/9#1727). The same hold, widened: a PR removed from the queue by a person (kind 'dequeued', reason manual) OR by
+ * github-merge-queue[bot] (kind 'ejected': failed_checks, a merge conflict, ... any reason but 'merged') stays out until a NEW HEAD is
+ * pushed. An ejection at the same head would fail the same way on the next try (#6822: removed 05:19:42Z for failed_checks, re-enqueued
+ * 53 s later at the same head). `queueEvents` is the PR's Added/RemovedFromMergeQueue timeline, oldest first; only the latest event
+ * counts, a push after the removal ends the hold, an unknown push time counts as no push (fails closed). Returns
+ * { kind, removedAt, actor, reason } or null.
+ */
+export function queueRemovalHold(queueEvents, pushedMs) {
   const last = (queueEvents ?? []).at(-1);
   if (!last || last.type !== 'RemovedFromMergeQueueEvent') return null;
-  if (String(last.reason ?? '').toLowerCase() !== 'manual') return null;
+  const reason = String(last.reason ?? '').toLowerCase();
+  if (reason === 'merged') return null;
   const removedMs = Date.parse(last.createdAt ?? '');
-  if (Number.isNaN(removedMs)) return null;
-  if (pushedMs != null && pushedMs > removedMs) return null;
-  return { removedAt: last.createdAt, actor: last.actor ?? 'unknown' };
+  // An unparsable removal time cannot be compared with a push, so it holds (fails closed, as the doc says); it is not "no removal".
+  if (!Number.isNaN(removedMs) && pushedMs != null && pushedMs > removedMs) return null;
+  return { kind: reason === 'manual' ? 'dequeued' : 'ejected', removedAt: last.createdAt, actor: last.actor ?? 'unknown', reason: last.reason ?? 'unknown' };
+}
+
+/**
+ * PURE (t/2096). One search node's merge-queue timeline as queueEvents, oldest first. A timeline that did not come back (no
+ * `timelineItems.nodes` array) is null, which the sweeps skip with a WARN; it is NEVER [] (an empty list reads as 'clear', the
+ * #6822 failure mode). A real, empty timeline is [].
+ */
+export function queueEventsOf(node) {
+  const nodes = node?.timelineItems?.nodes;
+  if (!Array.isArray(nodes)) return null;
+  return nodes.map((e) => ({ type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null }));
+}
+
+/**
+ * PURE (t/2096). The queue-history verdict for one candidate, as one log fragment: clear | dequeued | ejected | unknown, and the timeline
+ * event it relied on. 'unknown' (queueEvents === null: the timeline was not read) is a skip, never 'clear'.
+ */
+export function queueVerdict(pr) {
+  if (pr.queueEvents === null) return { verdict: 'unknown', event: 'timeline not read' };
+  const last = (pr.queueEvents ?? []).at(-1);
+  const event = last ? `${last.type.replace('MergeQueueEvent', '')} ${last.createdAt}${last.reason ? ` reason=${last.reason}` : ''}${last.actor ? ` by ${last.actor}` : ''}` : 'none';
+  const hold = queueRemovalHold(pr.queueEvents, headPushedAt(pr.contexts));
+  return { verdict: hold ? hold.kind : 'clear', event, hold };
 }
 
 /**
@@ -170,9 +207,14 @@ export function sharedSkipReason(pr, { declares, tierName, afterConflict = null 
   else if (pr.isInMergeQueue) reason = 'already in merge queue';
   else if (/dependabot/i.test(pr.author ?? '')) reason = 'Dependabot PR (handled by dependabot-enqueue-sweep)';
   else if (blocking) reason = `label ${blocking}`;
-  else if ((hold = manualDequeueHold(pr.queueEvents, headPushedAt(pr.contexts)))) {
-    reason = `WARN: manually dequeued by ${hold.actor} at ${hold.removedAt} and nothing pushed since ` +
-      '(push a new head, or enqueue it by hand, to release it)';
+  else if (pr.queueEvents === null) {
+    // t/2096: an unread timeline is a skip with a WARN, never 'clear' (listOpenPRs sets null when the search returned no timeline).
+    reason = 'WARN: could not read the merge-queue timeline (verdict=unknown) -- failing closed; the next pass reads it again';
+  }
+  else if ((hold = queueRemovalHold(pr.queueEvents, headPushedAt(pr.contexts)))) {
+    reason = hold.kind === 'dequeued'
+      ? `WARN: manually dequeued by ${hold.actor} at ${hold.removedAt} and nothing pushed since (push a new head, or enqueue it by hand, to release it)`
+      : `WARN: removed from the merge queue by ${hold.actor} (${hold.reason}) at ${hold.removedAt} and nothing pushed since (verdict=ejected; the same head would fail the same way: push a new head, or enqueue it by hand, to release it)`;
   }
   else if (pr.mergeStateStatus === 'DIRTY') reason = 'merge conflict';
   // A sweep's own rule that must run at this point in the order (T0: the t/309 re-pin re-check).
@@ -328,7 +370,8 @@ export function hasReviewDataError({ files, reviews, comments }) {
 }
 
 // A full-suite PR has more than 100 contexts; allContextsFor reads past the first page (#4475).
-const CONTEXT_FIELDS = '... on CheckRun{name status conclusion startedAt} ... on StatusContext{context state}';
+// t/2057: checkSuite{app{databaseId}} is the poster of a check run; train-window.mjs lifts the pre-close window only for a merge-approval run posted by the merge-approval App.
+const CONTEXT_FIELDS = '... on CheckRun{name status conclusion startedAt checkSuite{app{databaseId}}} ... on StatusContext{context state}';
 
 // Exported for t1-enqueue-sweep.mjs (t/73); `headRefName` is read only by the T1 self-approval check.
 export function listOpenPRs(repo) {
@@ -367,9 +410,7 @@ export function listOpenPRs(repo) {
         comments: (n.comments?.nodes ?? []).map((c) => ({
           body: c.body, login: c.author?.login ?? null, createdAt: c.createdAt, updatedAt: c.lastEditedAt ?? null,
         })),
-        queueEvents: (n.timelineItems?.nodes ?? []).map((e) => ({
-          type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null,
-        })),
+        queueEvents: queueEventsOf(n),
         contexts: allContextsFor(repo, n.number, n.commits.nodes[0]?.commit.statusCheckRollup?.contexts, CONTEXT_FIELDS),
       });
     }
@@ -568,6 +609,8 @@ export async function sweep(repo, { dryRun = false, waitMaxMinutes = 0 } = {}) {
       // t/423: skip only a confirmed exit-3 (EJECTED) on this PR's latest queue run. Anything else
       // proceeds as before, with a WARN when the state could not be read (fail open).
       const eject = ejectedCheck(pr.number, pr.contexts);
+      const qv = queueVerdict(pr);
+      console.log(`verdict #${pr.number}: queue-history=${qv.verdict} (last event: ${qv.event}); ejected-batch=${eject.verdict}${eject.runId ? ` run=${eject.runId}` : ''}${eject.reason ? ` (${eject.reason})` : ''}`);
       if (eject.verdict === 'ejected') {
         console.log(`skip #${pr.number}: its merge-queue batch was ejected (run ${eject.runId}, t/423); not enqueuing`);
         continue;

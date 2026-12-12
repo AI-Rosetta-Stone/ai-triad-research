@@ -134,3 +134,55 @@ test('t/1009: an empty list passed to a batched step fails closed (the source sa
     assert.match(src, new RegExp(`for_batches ${step} "\\$@"`), `${step} runs through for_batches`);
   }
 });
+
+// ── t/2059: the vitest file list no longer rides pnpm's two cmd.exe hops (8191 chars each) ─────────────────────────────────────
+// Stub package vitest: node_modules/vitest/vitest.mjs logs "direct|<args>" and fails when an argument names FAILME.
+const DIRECT_STUB = `import fs from 'node:fs';
+fs.appendFileSync(process.env.STUB_LOG, 'direct|' + process.argv.slice(2).join(' ') + '\\n');
+process.exit(process.argv.some((a) => a.includes('FAILME')) ? 1 : 0);
+`;
+function withDirectVitest(repo) {
+  const dir = path.join(repo.r, 'taxonomy-editor', 'node_modules', 'vitest');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'vitest.mjs'), DIRECT_STUB);
+  // untracked files make the hook downgrade a failure to a warning (dirty tree), which would hide the failing-batch case
+  fs.appendFileSync(path.join(repo.r, '.git', 'info', 'exclude'), 'node_modules/' + String.fromCharCode(10));
+}
+const directCalls = (calls) => calls.filter((c) => c.startsWith('direct|'));
+
+test('t/2059: with the package vitest present, a many-file diff from a LONG path runs through node directly, in few big batches, every file once, never through pnpm', { skip: !SH && 'needs sh' }, () => {
+  const repo = pushRepo(300);
+  withDirectVitest(repo);
+  const { res, calls, out, bin } = run(repo);
+  try {
+    assert.equal(res.status, 0, out.slice(-1500));
+    assert.equal(vitestCalls(calls).length, 0, 'vitest related never went through pnpm exec');
+    const d = directCalls(calls);
+    assert.ok(d.length >= 1, 'the direct stub ran');
+    const top = execFileSync('git', ['-C', repo.r, 'rev-parse', '--show-toplevel'], { encoding: 'utf8', env: cleanEnv }).trim();
+    const want = repo.files.map((f) => path.posix.join(top, f));
+    const seen = d.flatMap(filesOf);
+    assert.deepEqual([...seen].sort(), [...want].sort(), 'every due file ran, exactly once');
+    assert.equal(new Set(seen).size, seen.length);
+    // The old budget (6000) would need many more batches than the direct one (20000, under CreateProcess' 32767).
+    const oldBatches = Math.ceil(want.join(' ').length / 6000);
+    assert.ok(d.length < oldBatches, `fewer batches than the pnpm path (${d.length} < ${oldBatches})`);
+    for (const line of d) assert.ok(filesOf(line).join(' ').length <= 20000 + 200, `a direct batch stayed under the 32767 limit: ${line.length}`);
+    assert.ok(seen.join(' ').length > 8191, 'the whole list is longer than the 8191 cmd.exe limit that broke the pnpm path');
+  } finally { fs.rmSync(repo.r, { recursive: true, force: true }); fs.rmSync(bin, { recursive: true, force: true }); }
+});
+
+test('t/2059: a failing direct batch fails the push; without the package vitest the pnpm path and its 6000 budget still apply', { skip: !SH && 'needs sh' }, () => {
+  const bad = pushRepo(300, { failName: 'FAILME.ts' });
+  withDirectVitest(bad);
+  const r1 = run(bad);
+  try { assert.equal(r1.res.status, 1, `a failing direct batch must block the push:\n${r1.out.slice(-1200)}`); }
+  finally { fs.rmSync(bad.r, { recursive: true, force: true }); fs.rmSync(r1.bin, { recursive: true, force: true }); }
+  const plain = pushRepo(200);
+  const r2 = run(plain);
+  try {
+    assert.equal(r2.res.status, 0, r2.out.slice(-1200));
+    assert.ok(vitestCalls(r2.calls).length > 1, 'the pnpm fallback still batches');
+    assert.equal(directCalls(r2.calls).length, 0);
+  } finally { fs.rmSync(plain.r, { recursive: true, force: true }); fs.rmSync(r2.bin, { recursive: true, force: true }); }
+});
