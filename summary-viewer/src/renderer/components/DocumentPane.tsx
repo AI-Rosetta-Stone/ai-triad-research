@@ -206,71 +206,147 @@ export default function DocumentPane() {
    */
   const resolveSearchQuery = useCallback((fullText: string, container: HTMLElement): string => {
     const q = fullText.trim();
-    if (countTextMatches(container, q) > 0) return q;
+    if (isExactMatch(q, container, countTextMatches)) return q;
 
-    const words = q.split(/\s+/);
-    for (let windowSize = Math.min(4, words.length - 1); windowSize >= 2; windowSize--) {
-      for (let i = 0; i <= words.length - windowSize; i++) {
-        const phrase = words.slice(i, i + windowSize).join(' ');
-        if (countTextMatches(container, phrase) > 0) return phrase;
-      }
-    }
+    const bestPhrase = findBestPhrase(q, container, countTextMatches);
+    if (bestPhrase) return bestPhrase;
 
-    const stopWords = new Set(['which', 'their', 'there', 'would', 'could', 'should', 'about', 'these', 'those', 'being', 'between', 'through', 'during', 'before', 'after', 'other', 'because', 'while', 'where', 'since']);
-    const distinctive = words
-      .filter(w => w.length >= 6 && !stopWords.has(w.toLowerCase().replace(/[^a-z]/g, '')))
-      .sort((a, b) => b.length - a.length);
-    for (const word of distinctive) {
-      if (countTextMatches(container, word) > 0) return word;
-    }
+    const bestDistinctiveWord = findBestDistinctiveWord(q, container, countTextMatches);
+    if (bestDistinctiveWord) return bestDistinctiveWord;
 
     return q;
   }, [countTextMatches]);
 
+  /** Check if query matches exactly in container */
+  const isExactMatch = (query: string, container: HTMLElement, countFn: (c: HTMLElement, q: string) => number): boolean => {
+    return countFn(container, query) > 0;
+  };
+
+  /** Find best phrase match using sliding windows */
+  const findBestPhrase = useCallback((fullText: string, container: HTMLElement, countFn: (c: HTMLElement, q: string) => number): string | null => {
+    const words = fullText.trim().split(/\s+/);
+    const maxWindowSize = getInitialWindowSize(words.length);
+
+    for (let windowSize = maxWindowSize; windowSize >= 2; windowSize--) {
+      const phrase = findMatchingPhrase(words, windowSize, container, countFn);
+      if (phrase) return phrase;
+    }
+    return null;
+  }, []);
+
+  /** Determine initial window size based on word count */
+  const getInitialWindowSize = (wordCount: number): number => {
+    return Math.min(4, wordCount - 1);
+  };
+
+  /** Try to find a matching phrase with given window size */
+  const findMatchingPhrase = (words: string[], windowSize: number, container: HTMLElement, countFn: (c: HTMLElement, q: string) => number): string | null => {
+    for (let i = 0; i <= words.length - windowSize; i++) {
+      const phrase = words.slice(i, i + windowSize).join(' ');
+      if (countFn(container, phrase) > 0) return phrase;
+    }
+    return null;
+  };
+
+  /** Find best distinctive word (length >= 6, not a stop word) */
+  const findBestDistinctiveWord = useCallback((fullText: string, container: HTMLElement, countFn: (c: HTMLElement, q: string) => number): string | null => {
+    const words = fullText.trim().split(/\s+/);
+    const stopWords = new Set(['which', 'their', 'there', 'would', 'could', 'should', 'about', 'these', 'those', 'being', 'between', 'through', 'during', 'before', 'after', 'other', 'because', 'while', 'where', 'since']);
+
+    const distinctive = words
+      .filter(w => isDistinctiveWord(w, stopWords))
+      .sort((a, b) => b.length - a.length);
+
+    for (const word of distinctive) {
+      if (countFn(container, word) > 0) return word;
+    }
+    return null;
+  }, []);
+
+  /** Check if word is distinctive (length >= 6 and not a stop word) */
+  const isDistinctiveWord = (word: string, stopWords: Set<string>): boolean => {
+    const cleanWord = word.toLowerCase().replace(/[^a-z]/g, '');
+    return word.length >= 6 && !stopWords.has(cleanWord);
+  };
+
   // ── Regex-based highlight (for raw / wildcard / regex modes) ─────
   const highlightWithRegex = useCallback((container: HTMLElement, regex: RegExp): number => {
+    const textNodes = collectTextNodes(container);
+    return processAllTextNodes(textNodes, regex);
+  }, []);
+
+  /** Collect all text nodes from container */
+  const collectTextNodes = useCallback((container: HTMLElement): Text[] => {
     const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
     const textNodes: Text[] = [];
     let node: Text | null;
     while ((node = walker.nextNode() as Text | null)) {
       textNodes.push(node);
     }
+    return textNodes;
+  }, []);
 
+  /** Process all text nodes and apply regex highlighting */
+  const processAllTextNodes = useCallback((textNodes: Text[], regex: RegExp): number => {
     let total = 0;
     for (const textNode of textNodes) {
-      const text = textNode.textContent || '';
-      regex.lastIndex = 0;
-      const indices: Array<{ start: number; end: number }> = [];
-      let m: RegExpExecArray | null;
-      while ((m = regex.exec(text)) !== null) {
-        if (m[0].length === 0) { regex.lastIndex++; continue; }
-        indices.push({ start: m.index, end: m.index + m[0].length });
-        if (indices.length > 500) break;
-      }
-      if (indices.length === 0) continue;
-
-      const frag = document.createDocumentFragment();
-      let lastEnd = 0;
-      for (const { start, end } of indices) {
-        if (start > lastEnd) {
-          frag.appendChild(document.createTextNode(text.slice(lastEnd, start)));
-        }
-        const mark = document.createElement('mark');
-        mark.className = 'search-highlight';
-        mark.dataset.matchIndex = String(total);
-        mark.textContent = text.slice(start, end);
-        frag.appendChild(mark);
-        total++;
-        lastEnd = end;
-      }
-      if (lastEnd < text.length) {
-        frag.appendChild(document.createTextNode(text.slice(lastEnd)));
-      }
-      textNode.parentNode?.replaceChild(frag, textNode);
+      total += processSingleTextNode(textNode, regex, total);
     }
-
     return total;
   }, []);
+
+  /** Process a single text node: find matches and replace with highlighted fragments */
+  const processSingleTextNode = useCallback((textNode: Text, regex: RegExp, startMatchIndex: number): number => {
+    const text = textNode.textContent || '';
+    regex.lastIndex = 0;
+    const indices = findRegexMatches(text, regex);
+
+    if (indices.length === 0) return 0;
+
+    const frag = document.createDocumentFragment();
+    let lastEnd = 0;
+    let matchCount = 0;
+
+    for (const { start, end } of indices) {
+      if (start > lastEnd) {
+        frag.appendChild(document.createTextNode(text.slice(lastEnd, start)));
+      }
+      const mark = createHighlightedMark(text, start, end, matchCount, startMatchIndex);
+      frag.appendChild(mark);
+      matchCount++;
+      lastEnd = end;
+    }
+
+    if (lastEnd < text.length) {
+      frag.appendChild(document.createTextNode(text.slice(lastEnd)));
+    }
+    textNode.parentNode?.replaceChild(frag, textNode);
+    return matchCount;
+  }, []);
+
+  /** Create a highlighted mark element */
+  const createHighlightedMark = (text: string, start: number, end: number, matchIndex: number, globalMatchIndex: number): HTMLSpanElement => {
+    const mark = document.createElement('mark');
+    mark.className = 'search-highlight';
+    mark.dataset.matchIndex = String(globalMatchIndex + matchIndex);
+    mark.textContent = text.slice(start, end);
+    return mark;
+  };
+
+  /** Find all regex matches in text, respecting 500-match limit */
+  const findRegexMatches = useCallback((text: string, regex: RegExp): Array<{ start: number; end: number }> => {
+    regex.lastIndex = 0;
+    const indices: Array<{ start: number; end: number }> = [];
+    let m: RegExpExecArray | null;
+    while ((m = regex.exec(text)) !== null) {
+      if (m[0].length === 0) { regex.lastIndex++; continue; }
+      indices.push({ start: m.index, end: m.index + m[0].length });
+      if (indices.length > 500) break;
+    }
+    return indices;
+  }, []);
+
+  // ── Clear all highlights ─────────────────────────────────────────
 
   // ── Clear all highlights ─────────────────────────────────────────
   const clearHighlights = useCallback((container: HTMLElement) => {

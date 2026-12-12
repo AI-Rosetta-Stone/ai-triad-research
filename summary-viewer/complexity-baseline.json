@@ -8,8 +8,8 @@
     "countOver": 3
   },
   "src/renderer/components/DocumentPane.tsx": {
-    "max": 30,
-    "countOver": 2
+    "max": 8,
+    "countOver": 0
   },
   "src/renderer/components/KeyPointsPane.tsx": {
     "max": 24,
