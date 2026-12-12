@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, cleanCommandText, COMMAND_TEXT_MAX, DEFAULT_WAIT_MS,
+  acquire, release, status, classify, clearStale, withHeavyLock, backoffMs, defaultProcInfo, parseCli, cli, readOwner, cleanCommandText, defaultCommandText, COMMAND_TEXT_MAX, DEFAULT_WAIT_MS,
   HeavyLockError, OWNERLESS_GRACE_MS, DEFAULT_LOCK_DIR,
 } from './heavy-lock.mjs';
 
@@ -502,5 +502,35 @@ test('t/2030 a waiter sees the --command text in the owner line it prints (no ch
     await assert.rejects(() => acquire({ dir, agent: 'other', waitMs: 1 }, { sleep: async () => {}, log: () => {} }), (e) => { msg = e.message; return e.code === 'busy'; });
     assert.match(msg, /quality-techlead/); assert.match(msg, /PR 6760 mutants/);
     release({ dir, token: held.token });
+  } finally { rm(base); }
+});
+
+// t/2119 (Security p/275#188): without --command the owner text is the wrapped command's joined arguments; they get the same one-line, clipped treatment (not refused: a multi-line `node -e` script is legitimate).
+test('t/2119 defaultCommandText: control characters become a space, whitespace folds, long text is clipped at the bound, an empty command has a fixed text, a normal line is unchanged', () => {
+  assert.equal(defaultCommandText(['node', 'a.mjs', '--x']), 'node a.mjs --x');
+  assert.equal(defaultCommandText(['node', '-e', 'a\nb\r\nc\td']), 'node -e a b c d');
+  assert.equal(defaultCommandText(['x y\u0085z\u007fw\u0000v']), 'x y z w v');
+  assert.equal(defaultCommandText(['a', '', 'b']), 'a b');
+  assert.equal(defaultCommandText(['', '  ']), 'wrapped command');
+  assert.equal(defaultCommandText(['y'.repeat(COMMAND_TEXT_MAX)]), 'y'.repeat(COMMAND_TEXT_MAX));
+  const clipped = defaultCommandText(['y'.repeat(COMMAND_TEXT_MAX + 1)]);
+  assert.equal(clipped.length, COMMAND_TEXT_MAX);
+  assert.ok(clipped.endsWith('...'));
+  assert.ok(!/[\u0000-\u001f]/.test(defaultCommandText(['\u001b[31mred\u001b[0m'])));
+});
+
+test('t/2119 CLI run without --command: a wrapped command with newlines and a very long argument gets a one-line, clipped owner text; owner.txt stays valid JSON with the real pid and token', () => {
+  const { base, dir } = tmp();
+  try {
+    const reader = 'const o = JSON.parse(require("fs").readFileSync(require("path").join(process.env.HEAVY_LOCK_DIR, "owner.txt"), "utf8"));\nconsole.log("CMD=" + JSON.stringify(o.command) + "|PIDTYPE=" + typeof o.pid + "|TOKEN=" + typeof o.token);\n// ' + 'z'.repeat(400);
+    const r = nodeCli(['run', '--agent', 'q', '--', process.execPath, '-e', reader], { HEAVY_LOCK_DIR: dir });
+    assert.equal(r.status, 0, r.stderr);
+    const m = /CMD=("(?:[^"\\]|\\.)*")\|PIDTYPE=number\|TOKEN=string/.exec(r.stdout);
+    assert.ok(m, r.stdout);
+    const text = JSON.parse(m[1]);
+    assert.ok(!/[\u0000-\u001f]/.test(text), 'one line');
+    assert.equal(text.length, COMMAND_TEXT_MAX);
+    assert.ok(text.endsWith('...'));
+    assert.ok(text.startsWith(`${process.execPath} -e const o = JSON.parse(`), text);
   } finally { rm(base); }
 });

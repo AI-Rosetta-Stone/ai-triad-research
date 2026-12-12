@@ -216,6 +216,12 @@ export function cleanCommandText(v) {
   if (!t) throw new HeavyLockError('usage', '--command must not be empty');
   return t.length > COMMAND_TEXT_MAX ? `${t.slice(0, COMMAND_TEXT_MAX - 3)}...` : t;
 }
+/** t/2119: the owner text WITHOUT --command is the wrapped command's joined arguments. They are not refused (a legitimate `node -e "<multi-line script>"` has newlines); they get the same one-line, not-empty, COMMAND_TEXT_MAX treatment: control characters become a space, runs of whitespace fold, the text is clipped. */
+export function defaultCommandText(rest) {
+  const t = rest.join(' ').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, ' ').replace(/ {2,}/g, ' ').trim();
+  if (!t) return 'wrapped command';
+  return t.length > COMMAND_TEXT_MAX ? `${t.slice(0, COMMAND_TEXT_MAX - 3)}...` : t;
+}
 
 export function parseCli(argv) {
   const o = { cmd: argv[0] ?? '', agent: undefined, command: undefined, pid: undefined, token: undefined, waitMs: undefined, force: false, rest: [] };
@@ -257,7 +263,7 @@ export async function cli(argv, { out = console.log, err = console.error, deps =
       process.on('SIGINT', fwd('SIGINT')); process.on('SIGTERM', fwd('SIGTERM'));
       child.on('error', (e) => { err(`heavy-lock: could not start ${exe} (${e.message})`); resolve(127); });
       child.on('exit', (c, sig) => resolve(c ?? (sig ? 128 : 1)));
-    }), { dir, agent: o.agent, command: o.command ?? o.rest.join(' '), waitMs: o.waitMs }, { ...deps, log: (m) => err(m) });
+    }), { dir, agent: o.agent, command: o.command ?? defaultCommandText(o.rest), waitMs: o.waitMs }, { ...deps, log: (m) => err(m) });
     return code;
   } catch (e) {
     if (e instanceof HeavyLockError) { err(`heavy-lock: ${e.message}`); return e.code === 'busy' ? 3 : e.code === 'not_owner' ? 4 : 2; }
