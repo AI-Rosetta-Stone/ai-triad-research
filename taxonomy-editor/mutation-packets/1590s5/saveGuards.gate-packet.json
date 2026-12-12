@@ -11,5 +11,5 @@
   "ticket": "t/1590",
   "issue": 1,
   "fileBaseline": [],
-  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run sessionSlice"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run saveGuards sessionSlice.step5Save"
 }
