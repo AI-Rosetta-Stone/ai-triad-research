@@ -236,3 +236,114 @@ $r = Test-RSTaxonomyDir -TopicContext (New-RSTopicContext -Manifest $m -DataRoot
         $err.Exception.Message | Should -BeLike '*Pass an explicit -Path to the taxonomy directory, or use a topic context whose manifest names one.*'
     }
 }
+
+Describe 'Test-RSTaxonomyDir golden report (CI mutation gate pins, t/2075 step 2)' -Tag 'unit' {
+    BeforeAll {
+        function script:Invoke-Golden([string]$Dir, [string]$ModuleParentDir) {
+            $rs = Get-Module RosettaStone
+            & $rs {
+                param($D, $MP, $Ctx)
+                $saved = $script:ModuleParent
+                if ($MP) { $script:ModuleParent = $MP }
+                $script:HostLog = [System.Collections.Generic.List[string]]::new()
+                Mock Write-Host { $script:HostLog.Add("$($PesterBoundParameters['Object'])|$($PesterBoundParameters['ForegroundColor'])") }
+                $w = $null
+                try { $r = Test-RSTaxonomyDir -TopicContext $Ctx -Path $D -PassThru -WarningVariable w -WarningAction SilentlyContinue }
+                finally { $script:ModuleParent = $saved }
+                @{ Result = $r; Host = @($script:HostLog); Warn = @($w | ForEach-Object { "$_" }) }
+            } $Dir $ModuleParentDir (New-RSTopicContext -Manifest (script:Get-Pack) -DataRoot 'd')
+        }
+    }
+
+    It 'classifies every kind of file, and the report text, colours and counts are exact' {
+        $d = script:New-Dir
+        $w = { param($n, $t) [System.IO.File]::WriteAllText((Join-Path $d $n), $t) }
+        & $w 'agood.json' '{"nodes":[{"id":"a-1"},{"id":"a-2"}]}'
+        & $w 'bbad.json' '{ "nodes": '
+        & $w 'cnone.json' '{"x":1}'
+        & $w 'ddict.json' '{"nodes":{"k":1}}'
+        & $w 'enoid.json' '{"nodes":[{"nid":1},{"x":1},7]}'
+        & $w 'fnoidplain.json' '{"nodes":[{"x":1}]}'
+        & $w 'edges.json' '{}'
+        & $w 'embeddings-ix.json' '{}'
+        $empty = script:New-Dir
+        $g = script:Invoke-Golden $d $empty
+        $r = $g.Result
+        $r.Ok | Should -BeFalse
+        $r.FileCount | Should -Be 8
+        $r.IngestCount | Should -Be 6
+        $r.SkipCount | Should -Be 2
+        $r.Problems | Should -Be 4
+        $r.Directory | Should -Be $d
+        $r.TopicId | Should -Be 'ai-policy'
+        $by = @{}; foreach ($x in $r.Details) { $by[$x.File] = $x }
+        @($r.Details | ForEach-Object File) | Should -Be @('agood.json', 'bbad.json', 'cnone.json', 'ddict.json', 'edges.json', 'embeddings-ix.json', 'enoid.json', 'fnoidplain.json')
+        $by['agood.json'] | ForEach-Object { $_.Action | Should -Be 'Ingest'; $_.Severity | Should -Be 'Ok'; $_.NodeCount | Should -Be 2; $_.Reason | Should -Be 'valid POV nodes' }
+        $by['bbad.json'] | ForEach-Object { $_.Action | Should -Be 'Ingest'; $_.Severity | Should -Be 'Error'; $_.NodeCount | Should -BeNullOrEmpty; $_.Reason | Should -BeLike 'invalid JSON: *' }
+        $by['cnone.json'] | ForEach-Object { $_.Action | Should -Be 'Ingest'; $_.Severity | Should -Be 'Warning'; $_.NodeCount | Should -Be 0; $_.Reason | Should -Be "no 'nodes' array (ingested but contributes 0 nodes)" }
+        $by['ddict.json'] | ForEach-Object { $_.Action | Should -Be 'Ingest'; $_.Severity | Should -Be 'Error'; $_.NodeCount | Should -BeNullOrEmpty; $_.Reason | Should -Be "'nodes' is an object, not an array of node dicts" }
+        $by['enoid.json'] | ForEach-Object { $_.Action | Should -Be 'Ingest'; $_.Severity | Should -Be 'Error'; $_.NodeCount | Should -Be 3; $_.Reason | Should -Be "3 of 3 'nodes' entries lack an 'id' field (entries carry 'nid' instead of 'id') $([char]0x2014) this crashes the embedding run" }
+        $by['fnoidplain.json'] | ForEach-Object { $_.Reason | Should -Be "1 of 1 'nodes' entries lack an 'id' field $([char]0x2014) this crashes the embedding run" }
+        $by['edges.json'] | ForEach-Object { $_.Action | Should -Be 'Skip'; $_.Severity | Should -Be 'Info'; $_.NodeCount | Should -BeNullOrEmpty; $_.Reason | Should -Be 'in SKIP_FILES' }
+        $by['embeddings-ix.json'] | ForEach-Object { $_.Action | Should -Be 'Skip'; $_.Severity | Should -Be 'Info'; $_.Reason | Should -Be "embedding-index artifact ('embeddings-*')" }
+        $h = $g.Host
+        $h[0] | Should -Be '|'
+        $h[1] | Should -Be '=== Taxonomy Directory Pre-Validation ===|Cyan'
+        $h[2] | Should -Be "  Directory:   $d|White"
+        $h[3] | Should -Be '  JSON files:  8|White'
+        $h[4] | Should -Be '  Would ingest: 6    Would skip: 2|White'
+        $h[5] | Should -Be '  Problems:    4|Red'
+        $h[6] | Should -Be '|'
+        $h[7] | Should -Be '  [INGEST] agood.json: valid POV nodes|Green'
+        $h[8] | Should -Match ('^' + [regex]::Escape('  [INGEST] bbad.json: invalid JSON: ') + '.*\|Red$')
+        $h[9] | Should -Be "  [INGEST] cnone.json: no 'nodes' array (ingested but contributes 0 nodes)|Yellow"
+        $h[10] | Should -Be "  [INGEST] ddict.json: 'nodes' is an object, not an array of node dicts|Red"
+        $h[11] | Should -Be '  [SKIP  ] edges.json: in SKIP_FILES|DarkGray'
+        $h[12] | Should -Be "  [SKIP  ] embeddings-ix.json: embedding-index artifact ('embeddings-*')|DarkGray"
+        $h[13] | Should -Match ('^' + [regex]::Escape('  [INGEST] enoid.json: 3 of 3') + '.*\|Red$')
+        $h[14] | Should -Match ('^' + [regex]::Escape('  [INGEST] fnoidplain.json: 1 of 1') + '.*\|Red$')
+        $h[15] | Should -Be '|'
+        $h[16] | Should -Be "  4 file(s) would crash or degrade the embedding run. Fix or add to SKIP_FILES in embed_taxonomy.py before embedding.|Red"
+        $h[17] | Should -Be '|'
+        $h.Count | Should -Be 18
+    }
+
+    It 'a clean directory: Ok, the green summary, and the safe-to-run line' {
+        $d = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $d 'a.json'), '{"nodes":[{"id":"a-1"}]}')
+        $g = script:Invoke-Golden $d (script:New-Dir)
+        $g.Result.Ok | Should -BeTrue
+        $g.Result.Problems | Should -Be 0
+        $g.Host[5] | Should -Be '  Problems:    0|Green'
+        $g.Host[7] | Should -Be '  [INGEST] a.json: valid POV nodes|Green'
+        $g.Host[9] | Should -Be "  No ingest-blocking problems found $([char]0x2014) safe to run Update-TaxEmbeddings.|Green"
+    }
+
+    It 'no loader script: warns once, names the path, and skips exactly the six built-in names' {
+        $d = script:New-Dir
+        $names = 'embeddings.json', 'edges.json', 'policy_actions.json', 'lineage_categories.json', '_archived_edges.json', 'interpretation_embeddings.json', 'other.json'
+        foreach ($n in $names) { [System.IO.File]::WriteAllText((Join-Path $d $n), '{"nodes":[{"id":"x"}]}') }
+        $mp = script:New-Dir
+        $g = script:Invoke-Golden $d $mp
+        $g.Result.SkipCount | Should -Be 6
+        $g.Result.IngestCount | Should -Be 1
+        @($g.Result.Details | Where-Object Action -eq 'Skip' | ForEach-Object File | Sort-Object) | Should -Be @('_archived_edges.json', 'edges.json', 'embeddings.json', 'interpretation_embeddings.json', 'lineage_categories.json', 'policy_actions.json')
+        $g.Warn.Count | Should -Be 1
+        $g.Warn[0] | Should -Be "Test-RSTaxonomyDir: could not parse SKIP_FILES from '$(Join-Path $mp 'embed_taxonomy.py')' $([char]0x2014) using the built-in default. If the loader's skip list has changed, results may be stale."
+    }
+
+    It 'a parsed loader skip list replaces the built-in one (an EMPTY set falls back to it)' {
+        $d = script:New-Dir
+        foreach ($n in 'only.json', 'edges.json') { [System.IO.File]::WriteAllText((Join-Path $d $n), '{"nodes":[{"id":"x"}]}') }
+        $mp = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $mp 'embed_taxonomy.py'), "SKIP_FILES = {`"only.json`"}`n")
+        $g = script:Invoke-Golden $d $mp
+        $g.Warn.Count | Should -Be 0
+        @($g.Result.Details | Where-Object Action -eq 'Skip' | ForEach-Object File) | Should -Be @('only.json')
+        $mp2 = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $mp2 'embed_taxonomy.py'), "SKIP_FILES = {x}`n")
+        $g2 = script:Invoke-Golden $d $mp2
+        $g2.Warn.Count | Should -Be 1
+        @($g2.Result.Details | Where-Object Action -eq 'Skip' | ForEach-Object File) | Should -Be @('edges.json')
+    }
+}
