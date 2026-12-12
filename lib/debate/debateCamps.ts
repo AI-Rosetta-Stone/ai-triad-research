@@ -13,33 +13,36 @@
  */
 
 import { migrateSpeakerId } from './types/phase.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 /** The camp short ids used in list rows (the same ids as the Op-Ed camp tags). */
 export type DebateCamp = 'acc' | 'saf' | 'skp';
 
-/** The fixed display order. */
-export const DEBATE_CAMP_ORDER: readonly DebateCamp[] = ['acc', 'saf', 'skp'];
-
-const CAMP_BY_SPEAKER: Readonly<Record<string, DebateCamp>> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-};
+/**
+ * The fixed display order of the built-in AI topic's camps, read from it (the declared order). The element TYPE stays the three ids (type-level, phase 3).
+ * @deprecated A legacy export for current importers (t/1967 AC2); use ctx.camps.
+ */
+export const DEBATE_CAMP_ORDER: readonly DebateCamp[] = BUILTIN_AI_CONTEXT.camps.map(c => c.prefix) as DebateCamp[];
 
 /**
- * The camps that spoke, in the fixed order acc, saf, skp, without duplicates.
+ * The camps of `ctx` that spoke, as their camp ids (prefixes) in the topic's declared order, without duplicates.
  * A non-array input, or a transcript with no debater turn, gives []. Never throws.
  */
-export function campsFromTranscript(transcript: unknown): DebateCamp[] {
+export function campsFromTranscriptIn(ctx: TopicContext, transcript: unknown): string[] {
   if (!Array.isArray(transcript)) return [];
-  const seen = new Set<DebateCamp>();
+  const seen = new Set<string>();
   for (const entry of transcript) {
     if (typeof entry !== 'object' || entry === null) continue;
     const { type, speaker } = entry as { type?: unknown; speaker?: unknown };
     if (type !== 'statement' && type !== 'opening') continue;
     if (typeof speaker !== 'string') continue;
-    const camp = CAMP_BY_SPEAKER[migrateSpeakerId(speaker)];
+    const camp = ctx.campByKey(migrateSpeakerId(speaker))?.prefix;
     if (camp) seen.add(camp);
   }
-  return DEBATE_CAMP_ORDER.filter(c => seen.has(c));
+  return ctx.camps.map(c => c.prefix).filter(p => seen.has(p));
+}
+
+/** The camps that spoke, in the fixed order acc, saf, skp, without duplicates. @deprecated Reads the built-in AI context; use campsFromTranscriptIn(ctx, transcript). */
+export function campsFromTranscript(transcript: unknown): DebateCamp[] {
+  return campsFromTranscriptIn(BUILTIN_AI_CONTEXT, transcript) as DebateCamp[];
 }
