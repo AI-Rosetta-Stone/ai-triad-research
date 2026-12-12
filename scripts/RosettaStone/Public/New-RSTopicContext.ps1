@@ -58,7 +58,7 @@ function New-RSTopicContext {
     $problem = [string]$ValidityProblem
     # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty when the context has no PackRoot or the manifest names none.
     $taxRel = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
-    $taxonomyDir = if ([string]::IsNullOrEmpty($taxRel)) { '' } elseif ([System.IO.Path]::IsPathRooted($taxRel)) { $taxRel } elseif ([string]::IsNullOrEmpty($PackRoot)) { '' } else { Join-Path $PackRoot $taxRel }
+    $taxonomyDir = if ([string]::IsNullOrEmpty($taxRel)) { '' } elseif ([System.IO.Path]::IsPathRooted($taxRel)) { $taxRel } elseif ([string]::IsNullOrEmpty($PackRoot)) { '' } else { [System.IO.Path]::Combine($PackRoot, $taxRel) }  # not Join-Path: it resolves a 'C:/...' string as a PSDrive on Linux
     $values = [ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; TaxonomyDir = $taxonomyDir; IsValid = $isValid; ValidityProblem = $problem }
 
     $ctx = [pscustomobject]@{}

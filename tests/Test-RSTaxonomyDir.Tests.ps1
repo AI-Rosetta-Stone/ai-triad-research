@@ -20,7 +20,7 @@ Describe 'TaxonomyDir is a context fact' -Tag 'unit' {
     It 'is PackRoot plus the manifest topic.taxonomyDir; absolute stays; empty without a PackRoot' {
         $m = script:Get-Pack
         $m['topic']['taxonomyDir'] = 'pack/tax'
-        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot (Join-Path 'C:' 'p')).TaxonomyDir | Should -Be (Join-Path (Join-Path 'C:' 'p') 'pack/tax')
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'pack/tax'))
         $abs = Join-Path ([System.IO.Path]::GetTempPath()) 'abs-tax'
         $m['topic']['taxonomyDir'] = $abs
         (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'x').TaxonomyDir | Should -Be $abs
