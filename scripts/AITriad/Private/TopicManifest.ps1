@@ -240,7 +240,7 @@ function Get-AITriadTopicManifestForRead {
     .SYNOPSIS
         The topic manifest for a READ command: never throws on a bad manifest (TL ruling t/1973#3).
     .DESCRIPTION
-        Absent topic.json: the built-in AI pack, noted once on the verbose stream (a WARN here would change the transcript of every read command run against a data root without topic.json). Present but invalid: the built-in
+        Absent topic.json: the built-in AI pack, with ONE WARN per process and data root (it names the topic.json path under the data root and says the built-in manifest was used; t/2100 ended the verbose-only exception of t/1973 slice 1). Present but invalid: the built-in
         AI pack with an ERROR line that names the file and the first problem, so a read keeps working but never silently.
         A command that WRITES pack data must not use this: it calls Get-AITriadTopicManifest and lets the ActionableError stop it.
         The result is cached per topic.json (path, size, write time) so a per-id caller does not re-read the file, and each
@@ -262,9 +262,8 @@ function Get-AITriadTopicManifestForRead {
     try {
         $Warn = $null
         $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
-        # An ABSENT manifest is the normal state of a data root that has not been given topic.json yet (and of every fixture), so a read
-        # notes the fallback on the verbose stream, once; Get-AITriadTopicManifest keeps its WARN for callers that ask for the manifest itself.
-        foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Key|$w")) { Write-Verbose ([string]$w) } }
+        # An ABSENT manifest falls back to the built-in AI pack: log it as a WARN, once per process and path (every fallback is logged, docs/error-handling.md).
+        foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Key|$w")) { Write-Warning ([string]$w) } }
     }
     catch {
         $Msg = $_.Exception.Message

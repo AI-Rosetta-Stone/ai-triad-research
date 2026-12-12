@@ -760,7 +760,7 @@ Describe 'Finalize-Summary end to end via Invoke-DocumentSummary, Invoke-AIApi m
             # t/4572 write-freeze: e2e test uses mocked engine so freeze is irrelevant; bypass it.
             Mock Test-NliDirectionalGateFrozen -ModuleName AITriad { $false }
             # Fresh module state for the parts Invoke-DocumentSummary does not reset itself.
-            & $script:Mod { $script:CachedEmbeddings = $null; $script:TaxonomyNodeIdSet = $null }
+            & $script:Mod { $script:CachedEmbeddings = $null; $script:TaxonomyNodeIdSet = $null; $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new() }   # t/2100: the absent-topic.json WARN is once per process, so each run starts with it unseen
 
             $records = [System.Collections.Generic.List[object]]::new()
             & $script:Mod { param($D, $P) Invoke-DocumentSummary -Doc $D @P 2>&1 3>&1 6>&1 } $doc $script:E2EShared |
