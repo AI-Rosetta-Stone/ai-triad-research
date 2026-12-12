@@ -31,6 +31,8 @@ BeforeAll {
     $script:RepoRoot = 'unused'
 
     function Get-TaxonomyDir { $script:TaxDir }
+    # t/1973 slice 3: the POV bucket -> file map is the topic manifest's (Get-TopicPovFileMap, tested in TopicPovFileMap.TopicContext.Tests); this suite stubs it with the built-in AI pack.
+    function Get-TopicPovFileMap { [ordered]@{ accelerationist = 'accelerationist.json'; safetyist = 'safetyist.json'; skeptic = 'skeptic.json'; situations = 'situations.json' } }
     function Read-PovTaxonomyFile { param($Path) $script:RawData }
     function Write-PovTaxonomyFile { param($Path, $Data) $script:WrittenData = $Data }
     function Test-PovNodeId {

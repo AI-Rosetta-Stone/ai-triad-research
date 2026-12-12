@@ -29,12 +29,8 @@ function Invoke-ProposalApply {
 
     $TaxDir = Get-TaxonomyDir
 
-    $PovFileMap = @{
-        accelerationist = 'accelerationist.json'
-        safetyist       = 'safetyist.json'
-        skeptic         = 'skeptic.json'
-        'situations' = 'situations.json'
-    }
+    # The POV buckets and their files come from the topic manifest, read STRICTLY: this command writes, so an invalid topic.json stops it (t/1973 slice 3).
+    $PovFileMap = Get-TopicPovFileMap
 
     $FileName = $PovFileMap[$Proposal.pov]
     if (-not $FileName) {
