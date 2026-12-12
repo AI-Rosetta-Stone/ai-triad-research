@@ -118,6 +118,15 @@ function Assert-WorktreeIsOwnTopLevel {
 }
 # t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
 # ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
+# t/2118 (Lead p/233#1257): a killed git leaves lock files other than index.lock (AUTO_MERGE.lock, packed-refs.lock, a ref lock). Clear-StaleGitLocks.ps1 (installed next to this script) removes only zero-byte *.lock files
+# older than 10 min that no git process older than the file can own, and logs each; a missing or failing sweep never stops the run. Identical in all six wrappers.
+function Invoke-StaleLockSweep {
+    param([string]$Dir)
+    if (-not $PSScriptRoot) { return }
+    $sweep = Join-Path $PSScriptRoot 'Clear-StaleGitLocks.ps1'
+    if (-not (Test-Path -LiteralPath $sweep)) { Log ('WARN: {0} is not next to this script; stale git locks are not swept (run Install-ScheduledTaskScripts.ps1)' -f $sweep); return }
+    try { . $sweep; $null = Clear-StaleGitLocks -Dir $Dir -Log { param($m) Log $m } } catch { Log ('WARN: sweeping stale git locks failed: ' + (($_.Exception.Message -split "`n")[0])) }
+}
 function Invoke-GitFetchRetry {
     param([string]$Dir, [scriptblock]$Runner = { param($d) Invoke-GitBounded -Dir $d -GitArgs @('fetch', '-q', 'origin') -Stage 'git fetch' }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
     $attempt = 0
@@ -126,7 +135,8 @@ function Invoke-GitFetchRetry {
         Assert-NotTimedOut $r 'git fetch'
         if ($r.Code -eq 0) { return $r }
         $text = (@($r.Out) -join ' ')
-        $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution'
+        $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution|Unable to create ''[^'']+\.lock'': File exists'
+        if ($retryable -and $text -match '\.lock''?: File exists') { Invoke-StaleLockSweep -Dir $Dir }
         if (-not $retryable -or $attempt -ge $DelaysSeconds.Count) { return $r }
         Log ('WARN: git fetch failed with a retryable error (try {0} of {1}): {2}; retrying in {3} s' -f ($attempt + 1), ($DelaysSeconds.Count + 1), $text.Substring(0, [Math]::Min(160, $text.Length)), $DelaysSeconds[$attempt])
         & $Sleep $DelaysSeconds[$attempt]
@@ -179,6 +189,7 @@ function Repair-KilledWorktree {
         Remove-Item -LiteralPath $lock -Force
         Log ('WARN: removed the stale {0} left by the killed git (last written {1:o}; no git process names {2})' -f $lock, $mt, $Dir)
     }
+    Invoke-StaleLockSweep -Dir $Dir
     $st = & $HealRunner $Dir @('status', '--porcelain', '--untracked-files=no')
     $n = if ($st -and $st.Code -eq 0) { @(@($st.Out) | Where-Object { $_ }).Count } else { -1 }
     $f = & $HealRunner $Dir @('checkout', '-f', '--detach', 'origin/main')
