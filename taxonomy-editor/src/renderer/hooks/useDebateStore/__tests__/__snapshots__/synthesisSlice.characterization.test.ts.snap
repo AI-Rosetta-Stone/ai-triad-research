@@ -1,0 +1,29 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`requestSynthesis passes > renders every disagreement, crux, document claim, preference, unresolved question and the argument map section 1`] = `
+"
+## Areas of Disagreement
+
+- **Dispute D1** [empirical] {belief}
+  - *Resolution path: resolvable by evidence*
+  - Safetyist: St
+  - zzz: Z
+- **Dispute D2** {desire}
+  - *Resolution path: negotiable via tradeoffs*
+- **Dispute D3**
+  - *Resolution path: custom path*
+- **Dispute D4**
+
+## Cruxes
+
+- Q? [empirical]
+  - If yes: Y
+  - If no: N
+- Q2?
+
+## Unresolved Questions
+
+- U1"
+`;
+
+exports[`requestSynthesis passes > with an unparseable synthesis, shows the raw text block 1`] = `""`;

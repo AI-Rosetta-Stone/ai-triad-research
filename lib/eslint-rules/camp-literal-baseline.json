@@ -11,10 +11,10 @@
       "lib/debate/promptParity",
       "lib/topic/builtinAi.ts"
     ],
-    "total": 2088,
-    "files": 297,
+    "total": 2082,
+    "files": 298,
     "byKind": {
-      "name": 1596,
+      "name": 1590,
       "file": 33,
       "prefix": 459
     },
@@ -34,9 +34,9 @@
         "prefix": 20
       },
       "taxonomy-editor": {
-        "sites": 1416,
-        "files": 194,
-        "name": 1083,
+        "sites": 1410,
+        "files": 195,
+        "name": 1077,
         "file": 9,
         "prefix": 324
       }
@@ -284,10 +284,11 @@
   "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 39,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": 3,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 21,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 15,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": 3,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": 6,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 2,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisHelpers.ts": 1,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 1,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/topicCritiqueSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/usePrecache.ts": 9,
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": 21,

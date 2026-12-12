@@ -16,16 +16,18 @@ import { trackAICall } from '../lib/analyticsEmitter';
 import { utf8ByteLength } from '@lib/ai-client/index';
 import type { AppAPI } from './types';
 
+/** `{a,b,c,d,e}…+N`: the first five keys of an object and how many more there are. */
+function summarizeObject(arg: object): string {
+  const keys = Object.keys(arg);
+  return `{${keys.slice(0, 5).join(',')}}${keys.length > 5 ? `…+${keys.length - 5}` : ''}`;
+}
+
 /** Truncate an argument for logging. Keeps strings short, summarizes objects. */
 function truncateArg(arg: unknown, maxLen = 200): unknown {
-  if (arg === null || arg === undefined) return arg;
+  if (arg === null || arg === undefined || typeof arg === 'number' || typeof arg === 'boolean') return arg;
   if (typeof arg === 'string') return arg.length > maxLen ? arg.slice(0, maxLen) + '…' : arg;
-  if (typeof arg === 'number' || typeof arg === 'boolean') return arg;
   if (Array.isArray(arg)) return `[Array(${arg.length})]`;
-  if (typeof arg === 'object') {
-    const keys = Object.keys(arg as object);
-    return `{${keys.slice(0, 5).join(',')}}${keys.length > 5 ? `…+${keys.length - 5}` : ''}`;
-  }
+  if (typeof arg === 'object') return summarizeObject(arg);
   return String(arg).slice(0, maxLen);
 }
 
@@ -95,6 +97,9 @@ type _ExpectedGenerateTextParams = [
 ];
 true satisfies _Equal<_PinnedGenerateTextParams, _ExpectedGenerateTextParams>;
 
+/** Position of the `model` argument for the AI methods with a single per-call model (see aiCallMeta). */
+const AI_MODEL_ARG_INDEX: ReadonlyMap<string, number> = new Map([['generateTextWithSearch', 1], ['startChatStream', 2]]);
+
 /**
  * `model`/`timeoutMs`/`purpose`/`maxTokens`/`promptBytes` for the ai.request/ai.response/ai.error
  * FR events (t/3519, maxTokens added t/3524, promptBytes added t/3568). The t/3518 triage found
@@ -117,104 +122,109 @@ true satisfies _Equal<_PinnedGenerateTextParams, _ExpectedGenerateTextParams>;
  * nliClassify) call a fixed server-side model with no per-call selection — nothing to extract.
  */
 function aiCallMeta(method: string, args: unknown[]): { model?: string; timeoutMs?: number; purpose?: string; maxTokens?: number; promptBytes?: number } {
-  if (method === 'generateText') {
-    const opts = args[4] as { purpose?: string; maxTokens?: number } | undefined;
-    return {
-      model: typeof args[1] === 'string' ? args[1] : undefined,
-      timeoutMs: typeof args[2] === 'number' ? args[2] : undefined,
-      purpose: typeof opts?.purpose === 'string' ? opts.purpose : undefined,
-      maxTokens: typeof opts?.maxTokens === 'number' ? opts.maxTokens : undefined,
-      // t/3568: on the ai.request emit specifically — a timeout has no response, so
-      // prompt_chars (extractResultMeta, response-path only) is lost exactly when this is
-      // needed most. Byte length (not .length) to match the provider-side promptBytes/
-      // requestBytes fields from t/3566 and be correct for multi-byte content.
-      promptBytes: typeof args[0] === 'string' ? utf8ByteLength(args[0]) : undefined,
-    };
-  }
-  if (method === 'generateTextWithSearch') {
-    return { model: typeof args[1] === 'string' ? args[1] : undefined };
-  }
-  if (method === 'startChatStream') {
-    return { model: typeof args[2] === 'string' ? args[2] : undefined };
-  }
-  return {};
+  if (method === 'generateText') return generateTextCallMeta(args);
+  const modelArg = AI_MODEL_ARG_INDEX.get(method);
+  return modelArg === undefined ? {} : { model: typeof args[modelArg] === 'string' ? (args[modelArg] as string) : undefined };
 }
+
+function generateTextCallMeta(args: unknown[]): { model?: string; timeoutMs?: number; purpose?: string; maxTokens?: number; promptBytes?: number } {
+  const opts = args[4] as { purpose?: string; maxTokens?: number } | undefined;
+  return {
+    model: typeof args[1] === 'string' ? args[1] : undefined,
+    timeoutMs: typeof args[2] === 'number' ? args[2] : undefined,
+    purpose: typeof opts?.purpose === 'string' ? opts.purpose : undefined,
+    maxTokens: typeof opts?.maxTokens === 'number' ? opts.maxTokens : undefined,
+    // t/3568: on the ai.request emit specifically — a timeout has no response, so
+    // prompt_chars (extractResultMeta, response-path only) is lost exactly when this is
+    // needed most. Byte length (not .length) to match the provider-side promptBytes/
+    // requestBytes fields from t/3566 and be correct for multi-byte content.
+    promptBytes: typeof args[0] === 'string' ? utf8ByteLength(args[0]) : undefined,
+  };
+}
+
+type ResultMetaFn = (v: Record<string, unknown>, args: unknown[]) => Record<string, unknown> | undefined;
+
+const lengthOrUndefined = (x: unknown): number | undefined => (Array.isArray(x) ? x.length : undefined);
+
+/** loadTaxonomyFile + loadTaxonomyFileForEdit (t/4187). */
+const taxonomyFileMeta: ResultMetaFn = (v, args) => ({ pov: args[0], node_count: lengthOrUndefined(v.nodes) });
+
+/** Log returned debate IDs so a 404 dump can distinguish an orphaned index from user navigation: was the missing ID actually in the list? (t/2365) */
+const debateSessionsMeta: ResultMetaFn = (v) => {
+  if (!Array.isArray(v)) return undefined;
+  const ids = (v as Array<{ id?: unknown }>)
+    .map((s) => s?.id)
+    .filter((id): id is string => typeof id === 'string');
+  return { count: v.length, ids: ids.slice(0, 20) };
+};
+
+/**
+ * Record the RESULT SHAPE, not just the count, so a summary-vs-full regression is
+ * visible in the dump alone (t/2606). The t/2605 crash was listOpEdSets returning a
+ * full OpEdSet[] where the caller expected OpEdSetSummary[] (no `opeds`); result_type
+ * makes a repeat diagnosable without re-reading source. Empty list → 'summary' (the
+ * expected default). `has_opeds` is the same signal at the per-row level.
+ */
+const opEdSetsMeta: ResultMetaFn = (v) => {
+  if (!Array.isArray(v)) return undefined;
+  const first = (v as unknown[])[0] as Record<string, unknown> | undefined;
+  const has_opeds = !!first && 'opeds' in first;
+  return { count: (v as unknown[]).length, result_type: has_opeds ? 'full' : 'summary', has_opeds };
+};
+
+/**
+ * Record grounding presence on the loaded set so a "grounding No data" report is
+ * diagnosable from the dump alone — distinguishes "grounding absent in the payload"
+ * from "present but not rendering" (which previously needed the on-disk JSON). t/2621.
+ */
+const opEdSetMeta: ResultMetaFn = (v) => {
+  const opeds = Array.isArray(v.opeds) ? (v.opeds as Array<{ grounding?: unknown[] }>) : [];
+  const grounded_member_count = opeds.filter(m => (m.grounding?.length ?? 0) > 0).length;
+  return { member_count: opeds.length, has_grounding: grounded_member_count > 0, grounded_member_count };
+};
+
+const conflictsMeta: ResultMetaFn = (v) => ({ count: Array.isArray(v) ? (v as unknown[]).length : lengthOrUndefined(v.conflicts) });
+
+/** The text of a generateText result, as response_chars and a 300-char preview. */
+function responseTextMeta(text: unknown): Record<string, unknown> {
+  if (typeof text !== 'string') return {};
+  return { response_chars: text.length, response_preview: text.slice(0, 300) + (text.length > 300 ? '…' : '') };
+}
+
+const generateTextMeta: ResultMetaFn = (v, args) => {
+  const meta: Record<string, unknown> = responseTextMeta(v.text);
+  // t/3544: prompt length reveals whether the context window (not the response cap) is the
+  // binding constraint — the maxTokens half of this picture already rides aiCallMeta (t/3524).
+  if (typeof args[0] === 'string') meta.prompt_chars = args[0].length;
+  const usage = v.tokenUsage as Record<string, unknown> | undefined;
+  if (usage) {
+    meta.input_tokens = usage.inputTokens;
+    meta.output_tokens = usage.outputTokens;
+  }
+  // t/3568 item 2: provider diagnostics (requestBytes/httpStatus/headersMs/bodyReadMs/
+  // responseBytes, +ttftMs/e2eMs on xAI) threaded across IPC by t/3569. Only rides the
+  // SUCCESS path — see the doc comment on AppAPI['generateText'] (bridge/types.ts) for why
+  // there is nothing to attach here on a rejected call yet.
+  if (v.diagnostics && typeof v.diagnostics === 'object') meta.diagnostics = v.diagnostics;
+  return Object.keys(meta).length > 0 ? meta : undefined;
+};
+
+const RESULT_META: ReadonlyMap<string, ResultMetaFn> = new Map<string, ResultMetaFn>([
+  ['loadSituations', (v) => ({ node_count: lengthOrUndefined(v.nodes) })],
+  ['loadConflicts', conflictsMeta],
+  ['loadEdges', (v) => ({ edge_count: lengthOrUndefined(v.edges) })],
+  ['listDebateSessionsMeta', debateSessionsMeta],
+  ['listOpEdSets', opEdSetsMeta],
+  ['loadOpEdSet', opEdSetMeta],
+  ['generateText', generateTextMeta],
+  ['generateTextWithSearch', generateTextMeta],
+]);
 
 /** Extract result metadata for data-loading methods to enrich completion events. */
 function extractResultMeta(method: string, args: unknown[], value: unknown): Record<string, unknown> | undefined {
   if (!value || typeof value !== 'object') return undefined;
-  const v = value as Record<string, unknown>;
-  if (method.startsWith('loadTaxonomyFile')) { // + loadTaxonomyFileForEdit (t/4187); one branch for the complexity budget
-    const nodes = v.nodes;
-    return { pov: args[0], node_count: Array.isArray(nodes) ? nodes.length : undefined };
-  }
-  if (method === 'loadSituations') {
-    const nodes = v.nodes;
-    return { node_count: Array.isArray(nodes) ? nodes.length : undefined };
-  }
-  if (method === 'loadConflicts') {
-    return { count: Array.isArray(v) ? (v as unknown[]).length : Array.isArray(v.conflicts) ? (v.conflicts as unknown[]).length : undefined };
-  }
-  if (method === 'loadEdges') {
-    const edges = v.edges;
-    return { edge_count: Array.isArray(edges) ? edges.length : undefined };
-  }
-  if (method === 'listDebateSessionsMeta') {
-    // Log returned debate IDs so a 404 dump can distinguish an orphaned index
-    // from user navigation: was the missing ID actually in the list? (t/2365)
-    if (!Array.isArray(v)) return undefined;
-    const ids = (v as Array<{ id?: unknown }>)
-      .map((s) => s?.id)
-      .filter((id): id is string => typeof id === 'string');
-    return { count: v.length, ids: ids.slice(0, 20) };
-  }
-  if (method === 'listOpEdSets') {
-    // Record the RESULT SHAPE, not just the count, so a summary-vs-full regression is
-    // visible in the dump alone (t/2606). The t/2605 crash was listOpEdSets returning a
-    // full OpEdSet[] where the caller expected OpEdSetSummary[] (no `opeds`); result_type
-    // makes a repeat diagnosable without re-reading source. Empty list → 'summary' (the
-    // expected default). `has_opeds` is the same signal at the per-row level.
-    if (!Array.isArray(v)) return undefined;
-    const first = (v as unknown[])[0] as Record<string, unknown> | undefined;
-    const has_opeds = !!first && 'opeds' in first;
-    return { count: (v as unknown[]).length, result_type: has_opeds ? 'full' : 'summary', has_opeds };
-  }
-  if (method === 'loadOpEdSet') {
-    // Record grounding presence on the loaded set so a "grounding No data" report is
-    // diagnosable from the dump alone — distinguishes "grounding absent in the payload"
-    // from "present but not rendering" (which previously needed the on-disk JSON). t/2621.
-    const opeds = Array.isArray(v.opeds) ? (v.opeds as Array<{ grounding?: unknown[] }>) : [];
-    const grounded_member_count = opeds.filter(m => (m.grounding?.length ?? 0) > 0).length;
-    return { member_count: opeds.length, has_grounding: grounded_member_count > 0, grounded_member_count };
-  }
-  if (method === 'generateText' || method === 'generateTextWithSearch') {
-    const text = v.text;
-    const meta: Record<string, unknown> = {};
-    if (typeof text === 'string') {
-      meta.response_chars = text.length;
-      meta.response_preview = text.slice(0, 300) + (text.length > 300 ? '…' : '');
-    }
-    // t/3544: prompt length reveals whether the context window (not the response cap) is the
-    // binding constraint — the maxTokens half of this picture already rides aiCallMeta (t/3524).
-    if (typeof args[0] === 'string') {
-      meta.prompt_chars = args[0].length;
-    }
-    const usage = v.tokenUsage as Record<string, unknown> | undefined;
-    if (usage) {
-      meta.input_tokens = usage.inputTokens;
-      meta.output_tokens = usage.outputTokens;
-    }
-    // t/3568 item 2: provider diagnostics (requestBytes/httpStatus/headersMs/bodyReadMs/
-    // responseBytes, +ttftMs/e2eMs on xAI) threaded across IPC by t/3569. Only rides the
-    // SUCCESS path — see the doc comment on AppAPI['generateText'] (bridge/types.ts) for why
-    // there is nothing to attach here on a rejected call yet.
-    const diagnostics = v.diagnostics;
-    if (diagnostics && typeof diagnostics === 'object') {
-      meta.diagnostics = diagnostics;
-    }
-    return Object.keys(meta).length > 0 ? meta : undefined;
-  }
-  return undefined;
+  const fn = method.startsWith('loadTaxonomyFile') ? taxonomyFileMeta : RESULT_META.get(method);
+  return fn?.(value as Record<string, unknown>, args);
 }
 
 /** Methods that should NOT be wrapped. */
@@ -281,17 +291,125 @@ function rateLimitFieldsFromError(err: unknown, httpStatus: number | undefined):
   return out;
 }
 
+const startsWithAny = (m: string, prefixes: string[]): boolean => prefixes.some((p) => m.startsWith(p));
+const includesAny = (m: string, parts: string[]): boolean => parts.some((p) => m.includes(p));
+
+/** First matching rule wins (order matters: `listKeys` is data, not config). */
+const CATEGORY_RULES: ReadonlyArray<readonly [string, (m: string) => boolean]> = [
+  ['ai', (m) => startsWithAny(m, ['generate', 'startChat', 'compute', 'updateNode']) || m === 'nliClassify'],
+  ['data', (m) => startsWithAny(m, ['load', 'save', 'list', 'delete', 'create'])],
+  ['harvest', (m) => m.startsWith('harvest')],
+  ['terminal', (m) => m.startsWith('terminal')],
+  ['config', (m) => includesAny(m, ['Key', 'Model'])],
+  ['window', (m) => includesAny(m, ['Window', 'grow', 'shrink'])],
+];
+
 /** Categorize bridge methods for the recorder. */
 function inferCategory(method: string): string {
-  if (method.startsWith('generate') || method.startsWith('startChat') || method === 'nliClassify') return 'ai';
-  if (method.startsWith('compute') || method.startsWith('updateNode')) return 'ai';
-  if (method.startsWith('load') || method.startsWith('save') || method.startsWith('list')) return 'data';
-  if (method.startsWith('delete') || method.startsWith('create')) return 'data';
-  if (method.startsWith('harvest')) return 'harvest';
-  if (method.startsWith('terminal')) return 'terminal';
-  if (method.includes('Key') || method.includes('Model')) return 'config';
-  if (method.includes('Window') || method.includes('grow') || method.includes('shrink')) return 'window';
-  return 'bridge';
+  return CATEGORY_RULES.find(([, matches]) => matches(method))?.[0] ?? 'bridge';
+}
+
+/** The numeric `httpStatus` an error carries, if any. */
+function httpStatusOf(err: unknown): number | undefined {
+  const status = (err as { httpStatus?: unknown }).httpStatus;
+  return typeof status === 'number' ? status : undefined;
+}
+
+interface CallContext {
+  key: string;
+  category: string;
+  isAI: boolean;
+  aiMeta: ReturnType<typeof aiCallMeta>;
+  startTs: number;
+}
+
+type RecorderLike = NonNullable<ReturnType<typeof getGlobalRecorder>>;
+
+/** The ai.error / system.error event for a failed call; `sync` marks a throw (not a rejection). */
+function failureEvent(ctx: CallContext, err: unknown, componentId: string | number, sync: boolean): Parameters<RecorderLike['record']>[0] {
+  const { key, category, isAI, aiMeta } = ctx;
+  const duration_ms = Math.round(performance.now() - ctx.startTs);
+  const httpStatus = httpStatusOf(err);
+  const expected = !isAI && isExpectedStatus(key, httpStatus);
+  const retryAfterS = retryAfterSFromError(err, httpStatus);
+  const suffix = sync ? ' (sync)' : '';
+  return {
+    type: isAI ? 'ai.error' : 'system.error',
+    component: componentId,
+    level: expected ? 'debug' : 'error',
+    message: expected ? `bridge.${key} expected ${httpStatus}${suffix}` : `bridge.${key} failed${suffix}`,
+    duration_ms,
+    error: normalizeError(err),
+    data: { method: key, category, ...(httpStatus !== undefined && { http_status: httpStatus }), ...(retryAfterS !== undefined && { retry_after_s: retryAfterS }), ...rateLimitFieldsFromError(err, httpStatus), ...aiMeta },
+  };
+}
+
+/** Record completion of a successful call and feed AI calls to analytics. */
+function recordSuccess(ctx: CallContext, recorder: RecorderLike | null | undefined, args: unknown[], value: unknown): void {
+  const { key, category, isAI, aiMeta } = ctx;
+  const duration_ms = Math.round(performance.now() - ctx.startTs);
+  const resultMeta = extractResultMeta(key, args, value);
+  recorder?.record({
+    type: isAI ? 'ai.response' : 'lifecycle',
+    component: recorder.intern('component', 'bridge') as string | number,
+    level: 'info',
+    message: `bridge.${key} ok`,
+    duration_ms,
+    data: { method: key, category, ...resultMeta, ...aiMeta },
+  });
+  if (isAI) {
+    const model = typeof args[1] === 'string' ? args[1] : 'unknown';
+    trackAICall(model, duration_ms, resultMeta ? {
+      tokens_in: resultMeta.input_tokens as number | undefined,
+      tokens_out: resultMeta.output_tokens as number | undefined,
+    } : undefined);
+  }
+}
+
+/** One instrumented bridge method: record the call start, then completion or failure. */
+function instrumentMethod(raw: AppAPI, key: string, original: (...a: unknown[]) => unknown): (...args: unknown[]) => unknown {
+  return (...args: unknown[]) => {
+    const recorder = getGlobalRecorder();
+    const category = inferCategory(key);
+    const isAI = category === 'ai';
+    // Self-gating by method name (see aiCallMeta doc) — returns {} for any non-AI method, so no
+    // extra isAI branch is needed here (keeps this closure's complexity flat).
+    const aiMeta = aiCallMeta(key, args);
+    const ctx: CallContext = { key, category, isAI, aiMeta, startTs: performance.now() };
+
+    // Record call start (only if recorder is initialized)
+    recorder?.record({
+      type: isAI ? 'ai.request' : 'lifecycle',
+      component: recorder.intern('component', 'bridge') as string | number,
+      level: 'debug',
+      message: `bridge.${key}`,
+      data: { method: key, category, arg_count: args.length, args: summarizeArgs(args, key), ...embeddingBatchData(key, args), ...aiMeta },
+    });
+
+    let result: unknown;
+    try {
+      result = original.apply(raw, args);
+    } catch (err) {
+      // Sync throw (rare for bridge methods)
+      getGlobalRecorder()?.record(failureEvent(ctx, err, recorder?.intern('component', 'bridge') as string | number, true));
+      throw err;
+    }
+
+    // If not a Promise, return as-is (shouldn't happen for non-skipped methods)
+    if (!result || typeof (result as Promise<unknown>).then !== 'function') return result;
+
+    // Wrap the promise to record completion/failure
+    return (result as Promise<unknown>).then(
+      (value) => {
+        recordSuccess(ctx, recorder, args, value);
+        return value;
+      },
+      (err) => {
+        recorder?.record(failureEvent(ctx, err, recorder.intern('component', 'bridge') as string | number, false));
+        throw err;
+      },
+    );
+  };
 }
 
 /**
@@ -305,96 +423,7 @@ export function instrumentBridge(raw: AppAPI): AppAPI {
     if (SKIP.has(key)) continue;
     const original = raw[key];
     if (typeof original !== 'function') continue;
-
-    (wrapped as Record<string, unknown>)[key] = (...args: unknown[]) => {
-      const recorder = getGlobalRecorder();
-      const category = inferCategory(key);
-      const startTs = performance.now();
-
-      const isAI = category === 'ai';
-      // Self-gating by method name (see aiCallMeta doc) — returns {} for any non-AI method, so no
-      // extra isAI branch is needed here (keeps this closure's complexity flat).
-      const aiMeta = aiCallMeta(key, args);
-
-      // Record call start (only if recorder is initialized)
-      recorder?.record({
-        type: isAI ? 'ai.request' : 'lifecycle',
-        component: recorder.intern('component', 'bridge') as string | number,
-        level: 'debug',
-        message: `bridge.${key}`,
-        data: { method: key, category, arg_count: args.length, args: summarizeArgs(args, key), ...embeddingBatchData(key, args), ...aiMeta },
-      });
-
-      let result: unknown;
-      try {
-        result = (original as (...a: unknown[]) => unknown).apply(raw, args);
-      } catch (err) {
-        // Sync throw (rare for bridge methods)
-        const duration_ms = Math.round(performance.now() - startTs);
-        const httpStatus = typeof (err as { httpStatus?: unknown }).httpStatus === 'number'
-          ? (err as { httpStatus: number }).httpStatus
-          : undefined;
-        const expected = !isAI && isExpectedStatus(key, httpStatus);
-        const retryAfterS = retryAfterSFromError(err, httpStatus);
-        getGlobalRecorder()?.record({
-          type: isAI ? 'ai.error' : 'system.error',
-          component: recorder?.intern('component', 'bridge') as string | number,
-          level: expected ? 'debug' : 'error',
-          message: expected ? `bridge.${key} expected ${httpStatus} (sync)` : `bridge.${key} failed (sync)`,
-          duration_ms,
-          error: normalizeError(err),
-          data: { method: key, category, ...(httpStatus !== undefined && { http_status: httpStatus }), ...(retryAfterS !== undefined && { retry_after_s: retryAfterS }), ...rateLimitFieldsFromError(err, httpStatus), ...aiMeta },
-        });
-        throw err;
-      }
-
-      // If not a Promise, return as-is (shouldn't happen for non-skipped methods)
-      if (!result || typeof (result as Promise<unknown>).then !== 'function') {
-        return result;
-      }
-
-      // Wrap the promise to record completion/failure
-      return (result as Promise<unknown>).then(
-        (value) => {
-          const duration_ms = Math.round(performance.now() - startTs);
-          const resultMeta = extractResultMeta(key, args, value);
-          recorder?.record({
-            type: isAI ? 'ai.response' : 'lifecycle',
-            component: recorder.intern('component', 'bridge') as string | number,
-            level: 'info',
-            message: `bridge.${key} ok`,
-            duration_ms,
-            data: { method: key, category, ...resultMeta, ...aiMeta },
-          });
-          if (isAI) {
-            const model = typeof args[1] === 'string' ? args[1] : 'unknown';
-            trackAICall(model, duration_ms, resultMeta ? {
-              tokens_in: resultMeta.input_tokens as number | undefined,
-              tokens_out: resultMeta.output_tokens as number | undefined,
-            } : undefined);
-          }
-          return value;
-        },
-        (err) => {
-          const duration_ms = Math.round(performance.now() - startTs);
-          const httpStatus = typeof (err as { httpStatus?: unknown }).httpStatus === 'number'
-            ? (err as { httpStatus: number }).httpStatus
-            : undefined;
-          const expected = !isAI && isExpectedStatus(key, httpStatus);
-          const retryAfterS = retryAfterSFromError(err, httpStatus);
-          recorder?.record({
-            type: isAI ? 'ai.error' : 'system.error',
-            component: recorder.intern('component', 'bridge') as string | number,
-            level: expected ? 'debug' : 'error',
-            message: expected ? `bridge.${key} expected ${httpStatus}` : `bridge.${key} failed`,
-            duration_ms,
-            error: normalizeError(err),
-            data: { method: key, category, ...(httpStatus !== undefined && { http_status: httpStatus }), ...(retryAfterS !== undefined && { retry_after_s: retryAfterS }), ...rateLimitFieldsFromError(err, httpStatus), ...aiMeta },
-          });
-          throw err;
-        },
-      );
-    };
+    (wrapped as Record<string, unknown>)[key] = instrumentMethod(raw, key, original as (...a: unknown[]) => unknown);
   }
 
   return wrapped;
