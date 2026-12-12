@@ -89,6 +89,16 @@ function Invoke-GitBounded {
     param([string]$Dir, [string[]]$GitArgs, [string]$Stage)
     $left = [Math]::Floor($script:PreNodeBudgetSeconds - $script:PreNodeClock.Elapsed.TotalSeconds)
     $limit = [Math]::Min($script:GitStageTimeoutSeconds, $left)
+    # t/2120: a WRITING stage (it takes locks) is never started with less than 60 s of the pre-node budget left: a writer killed by the limit leaves AUTO_MERGE.lock / packed-refs.lock (12-12 12:03Z). It is SKIPPED with a WARN. Reads (fetch, status) keep their limits.
+    $verb = $null; $skipNext = $false
+    foreach ($g in $GitArgs) { if ($skipNext) { $skipNext = $false; continue }; if ($g -ceq '-c' -or $g -ceq '-C') { $skipNext = $true; continue }; if ($g -like '-*') { continue }; $verb = $g; break }
+    $writing = ($verb -in 'checkout', 'restore', 'reset', 'switch', 'merge', 'clean', 'stash', 'rebase', 'pull') -or ($verb -eq 'worktree' -and @($GitArgs | Where-Object { $_ -in 'add', 'remove', 'prune', 'move', 'repair' }).Count -gt 0)
+    $floor = 60
+    if ($limit -ge 1 -and $writing -and $left -lt $floor) {
+        Log ('WARN: stage {0}: NOT STARTED, a writing git stage needs at least {1} s of the pre-node budget and {2} s are left (a writer killed by the limit leaves lock files)' -f $Stage, $floor, $left)
+        $script:StageTimes.Add(('{0} not started ({1} s left)' -f $Stage, $left))
+        return [pscustomobject]@{ Out = @(('only {0} s of the pre-node budget are left' -f $left)); Code = 124; TimedOut = $true; NotStarted = $true; Why = ('only {0} s of the {1} s pre-node budget were left and a writing stage needs {2} s; a writer killed by the limit leaves lock files' -f $left, $script:PreNodeBudgetSeconds, $floor) }
+    }
     if ($limit -lt 1) {
         Log ('stage {0}: NOT STARTED, the {1} s pre-node budget is spent' -f $Stage, $script:PreNodeBudgetSeconds)
         $script:StageTimes.Add(('{0} not started' -f $Stage))
@@ -119,7 +129,7 @@ function Assert-NotTimedOut($R, [string]$What) {
     if ($R -and $R.TimedOut) {
         Log (Get-StallSnapshot)
         $stages = if ($script:StageTimes.Count) { $script:StageTimes -join '; ' } else { 'none' }
-        if ($R.NotStarted) { throw ('ERROR: {0} was not started: the {1} s pre-node budget was already used up by the earlier stages ({2}); the run stops here so the task limit does not end it silently' -f $What, $script:PreNodeBudgetSeconds, $stages) }
+        if ($R.NotStarted) { $why = if ($R.Why) { $R.Why } else { 'the {0} s pre-node budget was already used up by the earlier stages' -f $script:PreNodeBudgetSeconds }; throw ('ERROR: {0} was not started: {1} ({2}); the run stops here so the task limit does not end it silently' -f $What, $why, $stages) }
         throw ('ERROR: {0} timed out or hit the pre-node budget (exit {1}): {2}; stages so far: {3}; the run stops here so the task limit does not end it silently' -f $What, $R.Code, ((@($R.Out) | Select-Object -Last 2) -join ' | '), $stages)
     }
 }
