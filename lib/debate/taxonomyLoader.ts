@@ -80,7 +80,7 @@ export interface LoadedTaxonomy {
   resolveNode: (id: string) => PovNode | SituationNode | undefined;
 }
 
-/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. */
+/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. LEGACY SHAPE: this constant and the LoadedTaxonomy interface go when the last caller has moved to TopicTaxonomy, which must happen before phase 4 (PA, t/2063#7). */
 const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 type LegacyCampKey = typeof LEGACY_CAMP_KEYS[number];
 
@@ -445,7 +445,7 @@ export function legacyTaxonomy(taxonomy: TopicTaxonomy, ctx: TopicContext): Load
   };
 }
 
-/** @deprecated Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
+/** @deprecated [topic-wrapper] Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
 export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
   return legacyTaxonomy(loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot), BUILTIN_AI_CONTEXT);
 }

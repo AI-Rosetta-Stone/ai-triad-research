@@ -20,7 +20,7 @@ export type DebateCamp = 'acc' | 'saf' | 'skp';
 
 /**
  * The fixed display order of the built-in AI topic's camps, read from it (the declared order). The element TYPE stays the three ids (type-level, phase 3).
- * @deprecated A legacy export for current importers (t/1967 AC2); use ctx.camps.
+ * @deprecated [topic-wrapper] A legacy export for current importers (t/1967 AC2); use ctx.camps.
  */
 export const DEBATE_CAMP_ORDER: readonly DebateCamp[] = BUILTIN_AI_CONTEXT.camps.map(c => c.prefix) as DebateCamp[];
 
@@ -42,7 +42,7 @@ export function campsFromTranscriptIn(ctx: TopicContext, transcript: unknown): s
   return ctx.camps.map(c => c.prefix).filter(p => seen.has(p));
 }
 
-/** The camps that spoke, in the fixed order acc, saf, skp, without duplicates. @deprecated Reads the built-in AI context; use campsFromTranscriptIn(ctx, transcript). */
+/** The camps that spoke, in the fixed order acc, saf, skp, without duplicates. @deprecated [topic-wrapper] Reads the built-in AI context; use campsFromTranscriptIn(ctx, transcript). */
 export function campsFromTranscript(transcript: unknown): DebateCamp[] {
   return campsFromTranscriptIn(BUILTIN_AI_CONTEXT, transcript) as DebateCamp[];
 }
