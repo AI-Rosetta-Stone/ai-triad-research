@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildBaseline, EXCLUDED_PATHS, scanTree } from '../../../lib/eslint-rules/generate-camp-literal-baseline.mjs';
+import { buildBaseline, EXCLUDED_PATHS, scanTree, summarize } from '../../../lib/eslint-rules/generate-camp-literal-baseline.mjs';
 
 const LIT = "export const x = 'accelerationist';\n"; // exactly one camp-literal site
 
@@ -42,8 +42,8 @@ afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('scanTree on a fixture tree', () => {
   it('counts only platform source: skips the directories, tests, declarations and non-ts files, and the excluded paths', () => {
-    const base = buildBaseline(scanTree(['lib', 'taxonomy-editor'], root), ['lib', 'taxonomy-editor']);
-    const { __meta__: meta, ...files } = base as { __meta__: { total: number; files: number }; [k: string]: unknown };
+    const tree = scanTree(['lib', 'taxonomy-editor'], root);
+    const { __meta__: meta, ...files } = buildBaseline(tree, ['lib', 'taxonomy-editor']) as { __meta__: Record<string, unknown>; [k: string]: unknown };
     expect(files).toEqual({
       'lib/a.ts': 1,
       'lib/debate/promptParityX/near-miss.ts': 1,
@@ -51,7 +51,9 @@ describe('scanTree on a fixture tree', () => {
       'lib/topic/builtinAi.tsx.ts': 1,
       'taxonomy-editor/src/c.ts': 1,
     });
-    expect(meta).toMatchObject({ total: 5, files: 5 });
+    // No totals in the file (t/2087): they were rewritten by every regeneration and made unrelated PRs conflict. They are computed on demand.
+    expect(Object.keys(meta).sort()).toEqual(['excluded', 'mode', 'rule', 'scan']);
+    expect(summarize(tree)).toMatchObject({ total: 5, files: 5, byKind: expect.any(Object), byArea: { lib: { sites: 4, files: 4 }, 'taxonomy-editor': { sites: 1, files: 1 } } });
   });
   it('records the exclusions in the baseline so a reader sees what was left out', () => {
     expect(EXCLUDED_PATHS).toEqual(['lib/debate/promptParity', 'lib/topic/builtinAi.ts']);
