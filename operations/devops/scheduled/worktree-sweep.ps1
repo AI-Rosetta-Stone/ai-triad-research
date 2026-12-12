@@ -149,7 +149,7 @@ function Invoke-GitFetchTraced {
     if (-not $script:GitTraceFile) {
         try {
             if (-not $TraceDir -or -not (Test-Path -LiteralPath $TraceDir)) { throw ('the trace folder "{0}" does not exist' -f $TraceDir) }
-            $old = @(Get-ChildItem -LiteralPath $TraceDir -Filter ('git-trace-{0}-*.log' -f $Name) -File -ErrorAction Stop | Sort-Object Name -Descending)
+            $old = @(Get-ChildItem -LiteralPath $TraceDir -Filter ('git-trace-{0}-*.log' -f $Name) -File -ErrorAction Stop | Where-Object { $_.Name -match ('^git-trace-' + [regex]::Escape($Name) + '-\d{8}T\d{6}Z\.log$') } | Sort-Object Name -Descending)
             foreach ($f in @($old | Select-Object -Skip ($Keep - 1))) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop }
             $script:GitTraceFile = Join-Path $TraceDir ('git-trace-{0}-{1}.log' -f $Name, (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))
         } catch { Log ('WARN: the git trace is not used this run ({0}); the fetch runs without it' -f $_.Exception.Message.Split([char]10)[0]) }
@@ -168,11 +168,11 @@ function Invoke-GitFetchTraced {
             if (Test-Path -LiteralPath $script:GitTraceFile) {
                 Log ('fetch trace (last {0} lines of {1}):' -f $TailLines, (Split-Path -Leaf $script:GitTraceFile))
                 foreach ($l in @(Get-Content -LiteralPath $script:GitTraceFile -Tail $TailLines)) {
-                    $p = $l -replace '(?i)\b((?:proxy-)?authorization\s*:\s*)\S+(\s+\S+)?', '$1<redacted>'
+                    $p = $l -replace '(?i)\b((?:proxy-)?authorization\s*:\s*).*$', '$1<redacted>'
                     $p = $p -replace '(?i)\b((?:set-)?cookie\s*:\s*).*$', '$1<redacted>'
                     $p = $p -replace 'gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}', '<redacted-token>'
                     $p = $p -replace '(?i)(x-access-token:)[^\s@/]+', '$1<redacted>'
-                    $p = $p -replace '(?<=://)[^/\s@]+@', '<redacted>@'
+                    $p = $p -replace '(?<=://)[^/\s]+@', '<redacted>@'
                     Log ('  ' + $p)
                 }
             } else { Log 'fetch trace: git wrote no trace file, so it hung before it started tracing (the process start itself)' }
