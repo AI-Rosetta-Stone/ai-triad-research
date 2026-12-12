@@ -488,7 +488,7 @@ function Select-ValidTaxonomyProposal {
 function Get-ExistingTaxonomyProposal {
     param([string]$RepoRoot)
     $ExistingProposals = [System.Collections.Generic.List[object]]::new()
-    $ProposalsDir = Join-Path (Join-Path $RepoRoot 'taxonomy') 'proposals'
+    $ProposalsDir = Get-TaxonomyProposalsDir
     if (-not (Test-Path $ProposalsDir)) { return , $ExistingProposals }
     foreach ($ExFile in (Get-ChildItem -Path $ProposalsDir -Filter 'proposal-*.json' -File)) {
         try {
@@ -589,12 +589,32 @@ function Select-NonDuplicateTaxonomyProposal {
 
 # ── 9. Write proposal file ────────────────────────────────────────────────────
 
-# The proposal file's path: -OutputFile, or taxonomy/proposals/proposal-<timestamp>.json.
+# The folder proposals live in: <data root>/taxonomy/proposals (t/1978: proposals are data, not code).
+function Get-TaxonomyProposalsDir {
+    Join-Path (Join-Path (Get-DataRoot) 'taxonomy') 'proposals'
+}
+
+# True when $Path is $Root or below it (full-path, case-insensitive on Windows).
+function Test-ProposalPathInRoot {
+    param([string]$Path, [string]$Root)
+    if (-not $Path -or -not $Root) { return $false }
+    $P = [System.IO.Path]::GetFullPath($Path).TrimEnd([char]92, [char]47)
+    $R = [System.IO.Path]::GetFullPath($Root).TrimEnd([char]92, [char]47)
+    $Cmp = if ($IsLinux) { [StringComparison]::Ordinal } else { [StringComparison]::OrdinalIgnoreCase }
+    $P.Equals($R, $Cmp) -or $P.StartsWith($R + [System.IO.Path]::DirectorySeparatorChar, $Cmp) -or $P.StartsWith($R + [System.IO.Path]::AltDirectorySeparatorChar, $Cmp)
+}
+
+# The proposal file's path: -OutputFile, or <data root>/taxonomy/proposals/proposal-<timestamp>.json (t/1978).
+# An explicit path inside the code repository (and not inside the data root) gets a WARN: proposals are data.
 function Resolve-TaxonomyProposalOutputPath {
     param([string]$RepoRoot, [string]$OutputFile)
-    if ($OutputFile) { return $OutputFile }
-    $ProposalsDir = Join-Path (Join-Path $RepoRoot 'taxonomy') 'proposals'
-    Join-Path $ProposalsDir "proposal-$(Get-Date -Format 'yyyyMMdd-HHmmss').json"
+    if ($OutputFile) {
+        if ((Test-ProposalPathInRoot -Path $OutputFile -Root $RepoRoot) -and -not (Test-ProposalPathInRoot -Path $OutputFile -Root (Get-DataRoot))) {
+            Write-Warning "WARN: -OutputFile '$OutputFile' is inside the code repository ($RepoRoot). Taxonomy proposals are data and belong under the data root ($(Get-TaxonomyProposalsDir)); the file is written where you asked (t/1978)."
+        }
+        return $OutputFile
+    }
+    Join-Path (Get-TaxonomyProposalsDir) "proposal-$(Get-Date -Format 'yyyyMMdd-HHmmss').json"
 }
 
 # Writes the proposal file to $OutputFile (already resolved) and returns its path.
@@ -602,8 +622,8 @@ function Save-TaxonomyProposalFile {
     param([string]$RepoRoot, [string]$OutputFile, [string]$Model, [hashtable]$HealthData, $Proposals)
     Write-Step "Writing proposal file"
 
-    $ProposalsDir = Join-Path (Join-Path $RepoRoot 'taxonomy') 'proposals'
-    if (-not (Test-Path $ProposalsDir)) {
+    $ProposalsDir = Split-Path -Parent $OutputFile
+    if ($ProposalsDir -and -not (Test-Path $ProposalsDir)) {
         New-Item -ItemType Directory -Path $ProposalsDir -Force | Out-Null
     }
 

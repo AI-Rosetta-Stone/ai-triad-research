@@ -199,6 +199,17 @@ function Invoke-AphorismBatch {
         }
     }
 
+    # t/1993: -WhatIf must never spend: report what would be called and stop before any model call.
+    if ($WhatIfPreference) {
+        Write-Host "WhatIf: would call the model for $Total node(s); no call made, nothing saved."
+        return [PSCustomObject]@{
+            Generated     = 0
+            Skipped       = $SkippedExisting + $SkippedPillar + $SkippedDeprecated + $SkippedEmpty + $SkippedByIdFilter
+            Failed        = 0
+            WouldGenerate = $Total
+        }
+    }
+
     $Generated = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
     $Failed    = [System.Collections.Concurrent.ConcurrentBag[string]]::new()
     $Results   = [System.Collections.Concurrent.ConcurrentDictionary[string, System.Collections.Concurrent.ConcurrentDictionary[int, PSCustomObject]]]::new()
