@@ -22,6 +22,8 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
+    // t/1995: at most 4 workers on a developer machine (several agents share it); CI keeps vitest's default.
+    maxWorkers: process.env.CI ? undefined : 4,
     include: ['src/**/*.test.ts'],
     setupFiles: ['./src/test/setupDataRootGuard.ts'],
     globalSetup: ['../lib/test-support/dataRootGuardGlobalSetup.ts'],
