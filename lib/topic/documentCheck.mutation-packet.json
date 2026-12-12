@@ -1,0 +1,15 @@
+{
+  "id": "g1968-documentCheck",
+  "file": "lib/topic/documentCheck.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 29,
+  "endLine": 79,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1968",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. lib/topic/documentCheck.test.ts"
+}

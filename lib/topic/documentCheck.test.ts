@@ -217,3 +217,34 @@ describe('scripts/validate-schemas.mjs without the topic checks (gate-signal int
     expect(r.stdout).not.toContain('All files pass');
   });
 });
+
+describe('documentCheck: exact messages and malformed documents (mutation-gate pins)', () => {
+  const camps = 'accelerationist|safetyist|skeptic';
+  it('says exactly what is wrong, with the path', () => {
+    expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 'cc', nodes: [{ id: 'cc-beliefs-001' }] })).toEqual([
+      { path: '/pov', message: `"cc" is not a camp of this topic (${camps})` },
+      { path: '/nodes/0/id', message: `"cc-beliefs-001" is not a node id of this topic (${BUILTIN_AI_CONTEXT.nodeIdPattern.source})` },
+    ]);
+    expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, { nodes: [{ interpretations: { accelerationist: 'a', safetyist: 'b', cc: 'c' } }] })).toEqual([
+      { path: '/nodes/0/interpretations', message: 'has no interpretation for camp "skeptic"' },
+      { path: '/nodes/0/interpretations/cc', message: `"cc" is not a camp of this topic (${camps})` },
+    ]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: { nodes: [{ source_pov: 'cc' }] } } })).toEqual([
+      { path: '/qbaf/graph/nodes/0/source_pov', message: `"cc" is not a camp of this topic or 'situations' (${camps}|situations)` },
+    ]);
+  });
+  it('a document that is not an object has no problems from these checks (the schema reports it), and nothing throws', () => {
+    for (const doc of [null, undefined, 7, 'x', true, []]) {
+      expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, doc)).toEqual([]);
+      expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, doc)).toEqual([]);
+      expect(checkConflictDocument(BUILTIN_AI_CONTEXT, doc)).toEqual([]);
+    }
+  });
+  it('malformed nodes and interpretations are skipped without throwing', () => {
+    expect(checkSituationsDocument(BUILTIN_AI_CONTEXT, { nodes: [null, 3, 'x', [], {}, { interpretations: 'x' }, { interpretations: null }, { interpretations: [] }] })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: { nodes: [null, 3, 'x', [], {}, { source_pov: 5 }] } } })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: { graph: 'x' } })).toEqual([]);
+    expect(checkConflictDocument(BUILTIN_AI_CONTEXT, { qbaf: 'x' })).toEqual([]);
+    expect(checkPovTaxonomyDocument(BUILTIN_AI_CONTEXT, { pov: 5, nodes: [null, { id: 5 }] })).toEqual([]);
+  });
+});
