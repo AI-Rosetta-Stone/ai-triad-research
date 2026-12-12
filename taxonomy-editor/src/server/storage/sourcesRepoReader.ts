@@ -74,6 +74,8 @@ const SEGMENT_RE = /^[A-Za-z0-9._-]+$/;
 const REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
 const MINUTE_MS = 60_000;
 const REPO_OK_MS = 5 * MINUTE_MS;
+/** t/2098: how long misses are held when the quota is low and x-ratelimit-reset is unusable. */
+const FALLBACK_RETRY_MS = 60_000;
 
 function transient(reason: string, problem: string, extra: { retryAfterSeconds?: number } = {}): never {
   throw Object.assign(new ActionableError({
@@ -198,10 +200,18 @@ export function createSourcesRepoReader(opts: SourcesRepoReaderOptions): Sources
   }
 
   function readHeaders(res: Response): void {
-    const rem = Number(res.headers.get('x-ratelimit-remaining'));
-    if (res.headers.get('x-ratelimit-remaining') !== null && Number.isFinite(rem)) remaining = rem;
-    const reset = Number(res.headers.get('x-ratelimit-reset'));
-    if (res.headers.get('x-ratelimit-reset') !== null && Number.isFinite(reset)) resetAtMs = reset * 1000;
+    const remHeader = res.headers.get('x-ratelimit-remaining');
+    const rem = Number(remHeader);
+    if (remHeader !== null && remHeader.trim() !== '' && Number.isFinite(rem)) remaining = rem;
+    const resetHeader = res.headers.get('x-ratelimit-reset');
+    const reset = Number(resetHeader);
+    if (resetHeader !== null && resetHeader.trim() !== '' && Number.isFinite(reset) && reset > 0) { resetAtMs = reset * 1000; return; }
+    // t/2098: the quota is low but GitHub gave no usable reset time (absent, empty, non-numeric, zero). Never NaN, never
+    // "wait forever" and never "retry at once": hold misses for a FIXED interval from now, and say why (once a minute).
+    if (remaining !== null && remaining < minRemaining) {
+      resetAtMs = now() + FALLBACK_RETRY_MS;
+      warnOnce('reset_unusable', { remaining, resetHeader, fallbackSeconds: FALLBACK_RETRY_MS / 1000 }, 'sources rate-limit reset header is absent or not a number while the quota is low; holding misses for a fixed interval (t/2098)');
+    }
   }
 
   /** The body, bounded by maxBytes, and checked against Content-Length so a cut-off body is a failure, not short text. */
