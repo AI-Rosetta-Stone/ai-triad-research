@@ -57,6 +57,14 @@ describe('useAuthStatus: the /api/auth/me answer reaches the poll gate and the t
     expect(result.current).toEqual(answer);
   });
 
+  it('a null answer binds nothing, reports not anonymous and does not throw (t/2031)', async () => {
+    vi.mocked(bridgeGet).mockResolvedValue(null as never);
+    const { result } = renderHook(() => useAuthStatus());
+    await waitFor(() => expect(setViewerAnonymous).toHaveBeenCalledWith(false));
+    expect(bindToolMemoryOwner).not.toHaveBeenCalled();
+    expect(result.current).toBeNull();
+  });
+
   it('off the web target it asks nothing and binds nothing', async () => {
     import.meta.env.VITE_TARGET = 'desktop';
     const { result } = renderHook(() => useAuthStatus());

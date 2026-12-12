@@ -1,25 +1,14 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { setSessionAnonymous } from './bridge/sessionAnonymity';
 import { useEffect, useState, Suspense, type ReactNode } from 'react';
 import './App.css';
 import { HideOnHome } from './components/home/HideOnHome';
 import { api } from '@bridge';
 import { useAppZoom } from './hooks/useAppZoom';
-import { nodePovFromId } from '@lib/debate/nodeIdUtils';
 import ErrorBoundary from '../../../lib/electron-shared/components/ErrorBoundary';
-import { useTaxonomyStore, initAIModels } from './hooks/useTaxonomyStore';
-import { initDebateSessions, useDebateStore } from './hooks/useDebateStore';
-import { useChatStore } from './hooks/useChatStore';
-import { useOpEdStore } from './hooks/useOpEdStore';
-import { useInquiryStore } from './hooks/useInquiryStore';
-import { usePreferencesStore } from './store/preferencesStore';
+import { useTaxonomyStore } from './hooks/useTaxonomyStore';
 import { useAppRoute } from './routing/useAppRoute';
-import { installNavSubscriber } from './navigation/subscriber';
-import { restorePath } from './navigation/restore';
-import { installUnsavedEditsGuard } from './navigation/unloadGuard';
-import { navHistory } from './navigation';
 import { LocationBarHost } from './components/navigation/LocationBarHost';
 import { Toolbar } from './components/shared/Toolbar';
 import { TabBar } from './components/shared/TabBar';
@@ -27,20 +16,16 @@ import { SaveBar } from './components/sync/SaveBar';
 import { SaveConflictBanner } from './components/sync/SaveConflictBanner';
 import { PolicyRecountNotice } from './components/PolicyRecountNotice';
 import { PovTab } from './components/taxonomy/PovTab';
-import { FirstRunDialog } from './components/settings/FirstRunDialog';
 import { WhatsNewToast } from './components/settings/WhatsNewToast';
 import { HelpDialog } from './components/settings/HelpDialog';
 import { PerspectiveProfileHost } from './components/perspectiveProfile/PerspectiveProfileHost';
 import { RosettaStoneTab } from './components/RosettaStoneTab';
-import { DeploymentErrorScreen } from './components/shared/DeploymentErrorScreen';
 
-import { StartupProgressScreen } from './components/shared/StartupProgressScreen';
 
 import { initClientConfig } from './lib/clientConfig';
 import { initFlightRecorder } from './lib/flightRecorderInit';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { recordingLazy } from './utils/recordingLazy';
-import { initAnalyticsSession } from './lib/initAnalyticsSession';
 import { useBreakpoint } from './hooks/useBreakpoint';
 import { useIsTouchDevice } from './hooks/useIsTouchDevice';
 import { BottomNav } from './components/shared/BottomNav';
@@ -54,8 +39,6 @@ import { EmbeddingsStaleBanner } from './components/shared/EmbeddingsStaleBanner
 import { OrphanedTagsBanner } from './components/shared/OrphanedTagsBanner';
 import { RetiredModelBanner } from './components/shared/RetiredModelBanner';
 import { FreeTierDisclosure } from './components/shared/FreeTierDisclosure';
-import { skipForAnonymous } from './utils/anonRouteGate';
-import { pullDataTracked } from './utils/syncApi';
 import { useFeatureFlagStore, useFlag } from './hooks/useFeatureFlags';
 import { useTheoryLinkHotkey } from './hooks/useTheoryLinkHotkey';
 import { PrecacheToast } from './components/shared/PrecacheToast';
@@ -96,12 +79,6 @@ const UpdatePrompt = import.meta.env.VITE_TARGET === 'web'
   ? recordingLazy(() => import('./components/shared/UpdatePrompt').then(m => ({ default: m.UpdatePrompt })))
   : null;
 
-const THEME_COLORS: Record<string, string> = {
-  light: '#ffffff',
-  dark: '#111827',
-  bkc: '#1f1f1f',
-  harvard: '#A51C30',
-};
 
 // Build fingerprint — changes every build to verify deployment
 const BUILD_FINGERPRINT = `build-${Date.now()}`;
@@ -114,18 +91,13 @@ void initClientConfig();
 initFlightRecorder();
 
 import { initSwEventListener } from './lib/swEventListener';
-import { bindToolMemoryOwner } from './navigation/toolMemory';
+import { activePovOf, isMobileBreakpoint, showPovHeaderFor } from './app/appHelpers';
+import { useOpedsFlag, useReloadTaxonomyRequests, useFocusNodeRequests, useThemeEffect, usePaneSpacingAttr, useBreakpointAttr, useTouchAttr, useScreenshotHotkey } from './app/useAppEffects';
+import { useFirstRun } from './app/useFirstRun';
+import { useDataUpdates, type DataUpdates } from './app/useDataUpdates';
+import { FirstRunGate, LoadingScreen, BackgroundLoadingBanner, DataUpdateBanner } from './app/MainAppParts';
 initSwEventListener();
 
-interface DataUpdateInfo {
-  available: boolean;
-  behindCount: number;
-  aheadCount: number;
-  diverged: boolean;
-  currentCommit?: string;
-  remoteCommit?: string;
-  error?: string;
-}
 
 function FileViewerApp() {
   const [fileArg, setFileArg] = useState<{ type: string; path: string; data?: unknown; error?: string } | null>(null);
@@ -193,29 +165,6 @@ function renderFileViewerContent(fileArg: { type: string; path: string; data?: u
     No file data found.
     <pre className="app-viewer-pre">{JSON.stringify(fileArg, null, 2)}</pre>
   </div>;
-}
-
-/** t/4628: runs once `initAIModels()` has resolved (so the anonymous-default target reflects the
- *  LIVE ai-models.json defaults, not the bundled pre-load snapshot), applies the anonymous-session
- *  model/backend override if needed, then proceeds with the rest of app bootstrap. Shared by all
- *  four `initAIModels().then(...)` call sites so none of them can drift from the others. */
-async function bootstrapAfterModelsLoaded(loadAllFn: () => void | Promise<void>): Promise<void> {
-  const isAnonymous = await api.checkAnonymousSession();
-  setSessionAnonymous(isAnonymous); // t/1510: the free-pool refusal lines differ for a guest and a signed-in visitor
-  useTaxonomyStore.getState().applyAnonymousSessionDefaults(isAnonymous);
-  void loadAllFn();
-  initAnalyticsSession();
-  initDebateSessions();
-  // t/4640: install navigation subscriber to maintain history stack (buttons/shortcuts)
-  // The open item lives in each tool's own store, so the subscriber listens to all of them.
-  installNavSubscriber({
-    taxonomy: useTaxonomyStore,
-    debate: useDebateStore,
-    chat: useChatStore,
-    opEd: useOpEdStore,
-    inquiry: useInquiryStore,
-  }, navHistory, restorePath);
-  installUnsavedEditsGuard(useTaxonomyStore); // t/4640 AC6
 }
 
 // t/4722: Chat, Conflicts, Cruxes, Debate, Situations and the POV tabs mount their own
@@ -386,334 +335,58 @@ function AppRouter() {
 }
 
 /** Main taxonomy editor application */
-function MainApp() {
-  const { activeTab, loading, backgroundLoading, loadingProgress, loadAll, colorScheme, paneSpacing, zoomLevel, zoomIn, zoomOut, zoomReset, toolbarPanel } = useTaxonomyStore();
-  useAppRoute(); // t/3486: restore a deep-linked in-app view (e.g. /opeds/:setId) at boot + popstate.
-  useNavigationShortcuts(); // t/4640: Alt+←/→ (Cmd+[/] on macOS) and mouse buttons 4/5 for back/forward
-  const summariesFlag = useFlag('env-electron-summaries');
-  // OR both build flags — mirrors the navConfig Op-Eds gate (anyFlag: electron||web). Gates
-  // BOTH the tab render below and must stay in sync with the nav gate, else the button shows
-  // (via env-web-opeds) but the panel never mounts on web → blank content area (t/2646).
-  const opedsElectronFlag = useFlag('env-electron-opeds');
-  const opedsWebFlag = useFlag('env-web-opeds');
-  const opedsFlag = opedsElectronFlag || opedsWebFlag;
-  const breakpoint = useBreakpoint();
-  const isTouch = useIsTouchDevice();
-  const isMobile = breakpoint === 'phone' || breakpoint === 'phone-lg' || breakpoint === 'tablet';
-  const [hamburgerOpen, setHamburgerOpen] = useState(false);
-  const [dataUpdate, setDataUpdate] = useState<DataUpdateInfo | null>(null);
-  const [pulling, setPulling] = useState(false);
-  const [pullResult, setPullResult] = useState<string | null>(null);
-  const activePov = ['accelerationist', 'safetyist', 'skeptic'].includes(activeTab) ? activeTab : undefined;
-  const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePov);
-  const [changedFiles, setChangedFiles] = useState<{ path: string; status: string }[] | null>(null);
-  const [showFiles, setShowFiles] = useState(false);
-  const [loadingFiles, setLoadingFiles] = useState(false);
-  const [showFirstRun, setShowFirstRun] = useState(false);
-  const [dataRoot, setDataRoot] = useState('');
-  const [copyStatus, setCopyStatus] = useState<{ state: string; dir?: string; copied?: number; total?: number } | null>(null);
-  const [showChangelogHelp, setShowChangelogHelp] = useState(false);
-
-  useEffect(() => {
-    // Check if data is available before loading
-    void Promise.all([
-      api.isDataAvailable(),
-      // t/678: /api/data/root is denied to anonymous visitors; the path is only shown to signed-in users.
-      skipForAnonymous('/api/data/root', 'app').then(skip => (skip ? '' : api.getDataRoot())).catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'app', level: 'warn', message: 'getDataRoot failed (expected for non-admin users)', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-        return '';
-      }),
-      useFeatureFlagStore.getState().refresh(),
-    ]).then(([available, root]) => {
-      if (root) bindToolMemoryOwner('root', root); // t/1936: another data root starts the tool memory empty
-      setDataRoot(root);
-      if (!available) {
-        setShowFirstRun(true);
-      } else {
-        void initAIModels().then(() => bootstrapAfterModelsLoaded(() => useTaxonomyStore.getState().loadAll()));
-      }
-    });
-  }, []);
-
-  // t/4863: hydrate() was never called in production, so saved preferences (the rail's
-  // Simple/Advanced, node-detail's What/Why/How tab group) always reset to their defaults on
-  // every launch — only the write side (set-preferences) ever ran. Independent of the
-  // data-availability bootstrap above: preferences aren't data-root dependent. The store's own
-  // startup race guard (nodeDetailTabGroupTouched, t/4574#11) already covers a choice made
-  // before this resolves.
-  useEffect(() => {
-    void usePreferencesStore.getState().hydrate();
-  }, []);
-
-  // Poll copy status while showFirstRun is true in web mode
-  useEffect(() => {
-    const isWeb = import.meta.env.VITE_TARGET === 'web';
-    if (!showFirstRun || !isWeb || !dataRoot) return;
-
-    let cancelled = false;
-    const poll = () => {
-      void api.getCopyStatus().then(status => {
-        if (cancelled) return;
-        setCopyStatus(status);
-        if (status.state === 'complete') {
-          // Copy finished — re-check data availability
-          void api.isDataAvailable().then(available => {
-            if (cancelled) return;
-            if (available) {
-              setShowFirstRun(false);
-              setCopyStatus(null);
-              void initAIModels().then(() => bootstrapAfterModelsLoaded(() => useTaxonomyStore.getState().loadAll()));
-            }
-            // If still not available after copy complete, DeploymentErrorScreen will show
-          });
-        }
-      });
-    };
-    poll();
-    const interval = setInterval(poll, 2000);
-    return () => { cancelled = true; clearInterval(interval); };
-  }, [showFirstRun, dataRoot]);
-
-  // Check for data updates after initial load
-  useEffect(() => {
-    if (loading) return;
-    api.checkDataUpdates()
-      .then((status: unknown) => {
-        const s = status as DataUpdateInfo;
-        if (s.available) {
-          setDataUpdate(s);
-        }
-      })
-      .catch((err) => {
-        getGlobalRecorder()?.record({ type: 'system.error', component: 'app', level: 'warn', message: 'Data update check failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-      });
-  }, [loading]);
-
-  const handlePullUpdates = async () => {
-    setPulling(true);
-    setPullResult(null);
-    try {
-      const result = await pullDataTracked(
-        () => api.pullDataUpdates() as Promise<{ success: boolean; message: string }>,
-      );
-      if (result.success) {
-        setPullResult('Updated successfully. Reloading...');
-        setDataUpdate(null);
-        // Reload taxonomy data with new data
-        setTimeout(() => {
-          void useTaxonomyStore.getState().loadAll(true);
-          setPullResult(null);
-        }, 1000);
-      } else {
-        setPullResult(`Update failed: ${result.message}`);
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'app',
-        level: 'error',
-        message: 'data pull failed',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      setPullResult(`Error: ${String(err)}`);
-    } finally {
-      setPulling(false);
-    }
-  };
-
-  const handleShowFiles = async () => {
-    if (showFiles) { setShowFiles(false); return; }
-    setLoadingFiles(true);
-    try {
-      const files = await api.getChangedFiles();
-      setChangedFiles(files);
-      setShowFiles(true);
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'app', level: 'error',
-        message: 'failed to fetch changed files',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-    } finally {
-      setLoadingFiles(false);
-    }
-  };
-
-  const handleViewDiff = (filePath: string) => {
-    void api.openDiffWindow(filePath);
-  };
-
-  const dismissUpdate = () => { setDataUpdate(null); setShowFiles(false); setChangedFiles(null); };
-
-  // Listen for menu-triggered taxonomy reload
-  useEffect(() => {
-    const unsub = api.onReloadTaxonomy(() => {
-      void useTaxonomyStore.getState().loadAll(true);
-    });
-    return unsub;
-  }, []);
-
-  // Listen for external focus-node requests (e.g. from summary-viewer)
-  useEffect(() => {
-    const unsub = api.onFocusNode((nodeId: string) => {
-      const store = useTaxonomyStore.getState();
-      // Determine which tab to navigate to based on node ID prefix
-      let tab: Parameters<typeof store.navigateToNode>[0];
-      const pov = nodePovFromId(nodeId);
-      if (pov) {
-        tab = pov as typeof tab;
-      } else if (nodeId.startsWith('conflict-')) {
-        tab = 'conflicts';
-      } else if (nodeId.startsWith('pol-')) {
-        tab = 'situations';
-      } else {
-        return; // Unknown prefix
-      }
-      store.navigateToNode(tab, nodeId);
-    });
-    return unsub;
-  }, []);
-
-  // Apply theme on mount and listen for system preference changes
-  useEffect(() => {
-    const root = document.documentElement;
-    const apply = () => {
-      let resolved: string;
-      if (colorScheme === 'system') {
-        const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-        resolved = prefersDark ? 'dark' : 'light';
-      } else {
-        resolved = colorScheme;
-      }
-      root.setAttribute('data-theme', resolved);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute(
-        'content', THEME_COLORS[resolved] || '#ffffff',
-      );
-    };
-    apply();
-
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    const handler = () => { if (colorScheme === 'system') apply(); };
-    mq.addEventListener('change', handler);
-    return () => mq.removeEventListener('change', handler);
-  }, [colorScheme]);
-
-  useAppZoom(zoomLevel, zoomIn, zoomOut, zoomReset); // t/163: one zoom model
-
-  // Apply pane spacing
-  useEffect(() => {
-    document.documentElement.setAttribute('data-pane-spacing', paneSpacing);
-  }, [paneSpacing]);
-
-  // Close hamburger when leaving mobile breakpoints
-  useEffect(() => {
-    if (!isMobile) setHamburgerOpen(false);
-  }, [isMobile]);
-
-  // Apply responsive breakpoint and touch attributes
-  useEffect(() => {
-    document.documentElement.setAttribute('data-breakpoint', breakpoint);
-  }, [breakpoint]);
-  useEffect(() => {
-    document.documentElement.setAttribute('data-touch', String(isTouch));
-  }, [isTouch]);
-
-  // Screenshot capture: Ctrl+Shift+S — resizes to 960x600, captures, saves via dialog
-  useEffect(() => {
-    const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key === 'S') {
-        e.preventDefault();
-        void api.captureScreenshot({ width: 960, height: 600 });
-      }
-    };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, []);
-
-  const handleFirstRunComplete = () => {
-    setShowFirstRun(false);
-    void initAIModels().then(() => bootstrapAfterModelsLoaded(loadAll));
-  };
-
-  const handleFirstRunSkip = () => {
-    setShowFirstRun(false);
-    void initAIModels().then(() => bootstrapAfterModelsLoaded(loadAll));
-  };
-
-  if (showFirstRun) {
-    // Container mode with configured data root = deployment error, not first run
-    const isWeb = import.meta.env.VITE_TARGET === 'web';
-    if (isWeb && dataRoot) {
-      // Show progress screen while copy is running, error screen only after copy completes
-      if (copyStatus && copyStatus.state !== 'complete' && copyStatus.state !== 'unknown') {
-        return <StartupProgressScreen status={copyStatus} />;
-      }
-      return <DeploymentErrorScreen dataRoot={dataRoot} />;
-    }
-    return <FirstRunDialog dataRoot={dataRoot} onComplete={handleFirstRunComplete} onSkip={handleFirstRunSkip} />;
-  }
-
-  if (loading) {
-    const { completed, total } = loadingProgress;
-    const pct = total > 0 ? Math.round((completed.length / total) * 100) : 0;
-    return (
-      <div className="loading">
-        <div className="loading-title">Loading Accelerationist Perspective...</div>
-        {total > 0 && (
-          <>
-            <div className="loading-bar-track">
-              <div
-                className="loading-bar-fill"
-                // eslint-disable-next-line local/no-inline-style -- width reflects loading progress percentage
-                style={{ width: `${pct}%` }}
-              />
-            </div>
-            <div className="loading-detail">
-              {completed.length < 1 ? 'Loading...' : 'Initializing...'}
-            </div>
-          </>
-        )}
-      </div>
-    );
-  }
-
-  // POV/Taxonomy tab header (Accelerationist/Safetyist/Skeptic) renders inside the content
-  // column (t/2857) so the left nav rail spans full window height, matching Debate/Chat/Op-Eds.
-  // showPovHeader mirrors the original TabBar visibility condition exactly. Layout-only.
-  const showPovHeader = toolbarPanel === null &&
-    !['rosetta-stone', 'situations', 'conflicts', 'cruxes', 'debate', 'chat', 'opeds', 'summaries', 'validation', 'organizations', 'inquiry'].includes(activeTab);
-  const tabContent = (
+/** The perspective and Rosetta Stone tabs (eagerly loaded, one slot each so a switch between perspectives remounts). */
+function EagerTabs({ activeTab }: { activeTab: string }) {
+  return (
     <>
       {activeTab === 'rosetta-stone' && <RosettaStoneTab />}
       {activeTab === 'accelerationist' && <PovTab pov="accelerationist" />}
       {activeTab === 'safetyist' && <PovTab pov="safetyist" />}
       {activeTab === 'skeptic' && <PovTab pov="skeptic" />}
+    </>
+  );
+}
+
+function LazyTabsA({ activeTab }: { activeTab: string }) {
+  return (
+    <>
+      {activeTab === 'situations' && <SituationsTab />}
+      {activeTab === 'conflicts' && <ConflictsTab />}
+      {activeTab === 'cruxes' && <CruxesTab />}
+      {activeTab === 'debate' && <DebateTab />}
+      {activeTab === 'chat' && <ChatTab />}
+    </>
+  );
+}
+
+function LazyTabsB({ activeTab, opedsFlag, summariesFlag }: { activeTab: string; opedsFlag: boolean; summariesFlag: boolean }) {
+  return (
+    <>
+      {activeTab === 'opeds' && opedsFlag && <OpEdTab />}
+      {activeTab === 'summaries' && summariesFlag && <SummariesTab />}
+      {activeTab === 'validation' && <ValidationTab />}
+      {activeTab === 'organizations' && <OrganizationsTab />}
+      {activeTab === 'inquiry' && <InquiryTab />}
+    </>
+  );
+}
+
+function MainTabContent({ activeTab, opedsFlag, summariesFlag }: { activeTab: string; opedsFlag: boolean; summariesFlag: boolean }) {
+  return (
+    <>
+      <EagerTabs activeTab={activeTab} />
       <Suspense fallback={<div className="loading"><div className="loading-title">Loading...</div></div>}>
-        {activeTab === 'situations' && <SituationsTab />}
-        {activeTab === 'conflicts' && <ConflictsTab />}
-        {activeTab === 'cruxes' && <CruxesTab />}
-        {activeTab === 'debate' && <DebateTab />}
-        {activeTab === 'chat' && <ChatTab />}
-        {activeTab === 'opeds' && opedsFlag && <OpEdTab />}
-        {activeTab === 'summaries' && summariesFlag && <SummariesTab />}
-        {activeTab === 'validation' && <ValidationTab />}
-        {activeTab === 'organizations' && <OrganizationsTab />}
-        {activeTab === 'inquiry' && <InquiryTab />}
+        <LazyTabsA activeTab={activeTab} />
+        <LazyTabsB activeTab={activeTab} opedsFlag={opedsFlag} summariesFlag={summariesFlag} />
       </Suspense>
     </>
   );
+}
 
+/** The always-mounted layer above the content: banners, then the data-update banner. */
+function AppBanners({ updates }: { updates: DataUpdates }) {
   return (
-    <div className="app">
-      {/* Background loading indicator for remaining POVs */}
-      {backgroundLoading && (
-        <div className="background-loading-banner">
-          <div className="background-loading-bar" />
-          <span className="background-loading-text">
-            Loading remaining Perspectives... ({loadingProgress.completed.length} of {loadingProgress.total})
-          </span>
-        </div>
-      )}
+    <>
       <GitProgressBanner />
       <HideOnHome><AnonymousBanner /></HideOnHome>
       <ResilienceBanner />
@@ -722,96 +395,66 @@ function MainApp() {
       <OrphanedTagsBanner />
       <RetiredModelBanner />
       <HideOnHome><FreeTierDisclosure /></HideOnHome>
-      {/* Data update banner */}
-      {dataUpdate && (
-        <div
-          className="data-update-banner"
-          title="The taxonomy data is hosted in a public GitHub repository. This banner appears when new commits are available that your local copy doesn't have yet."
-        >
-          <span
-            className="data-update-text"
-            title={[
-              dataUpdate.diverged
-                ? `Data repo has diverged: ${dataUpdate.aheadCount} commit${dataUpdate.aheadCount !== 1 ? 's' : ''} ahead, ${dataUpdate.behindCount} commit${dataUpdate.behindCount !== 1 ? 's' : ''} behind.`
-                : `${dataUpdate.behindCount} new commit${dataUpdate.behindCount !== 1 ? 's' : ''} on the remote repository.`,
-              dataUpdate.currentCommit ? `Local:  ${dataUpdate.currentCommit.slice(0, 8)}` : '',
-              dataUpdate.remoteCommit ? `Remote: ${dataUpdate.remoteCommit.slice(0, 8)}` : '',
-            ].filter(Boolean).join('\n')}
-          >
-            {dataUpdate.diverged
-              ? `Data repo diverged — ${dataUpdate.aheadCount} ahead, ${dataUpdate.behindCount} behind`
-              : `${dataUpdate.behindCount} data update${dataUpdate.behindCount !== 1 ? 's' : ''} available`}
-          </span>
-          <button
-            className="btn btn-sm data-update-btn"
-            onClick={handleShowFiles}
-            disabled={loadingFiles}
-            title="Show which files have been changed in the available updates"
-          >
-            {loadingFiles ? 'Loading...' : showFiles ? 'Hide Files' : 'Show Files'}
-          </button>
-          <button
-            className="btn btn-sm data-update-btn"
-            onClick={handlePullUpdates}
-            disabled={pulling}
-            title={pulling
-              ? 'Downloading updates from GitHub — this may take a minute. The connection is kept alive with periodic heartbeats to prevent timeouts.'
-              : 'Download the latest taxonomy data from GitHub. The data repository is public — no GitHub account or credentials are required.'}
-          >
-            {pulling ? 'Updating...' : 'Download'}
-          </button>
-          <button
-            className="data-update-dismiss"
-            onClick={dismissUpdate}
-            title="Dismiss this notification. Updates will be checked again next time the app loads."
-          >
-            &times;
-          </button>
-          {pullResult && (
-            <span
-              className={`data-update-result ${pullResult.startsWith('Updated successfully') ? 'success' : 'error'}`}
-              title={pullResult.startsWith('Updated successfully')
-                ? 'Data updated to the latest version. The taxonomy is being reloaded with the new data.'
-                : `The update failed. This is typically caused by network issues or slow connections — not by missing credentials. The data repository is public.\n\nFull error: ${pullResult}`}
-            >
-              {pullResult}
-            </span>
-          )}
-          {showFiles && changedFiles && (
-            <div className="data-update-files">
-              <div className="app-files-count">
-                {changedFiles.length} file{changedFiles.length !== 1 ? 's' : ''} changed:
-              </div>
-              <div className="app-files-scroll">
-                {changedFiles.map(f => (
-                  <div key={f.path} className="data-update-file-row">
-                    <span className={`data-update-file-status data-update-file-status-${f.status}`}>
-                      {f.status === 'M' ? 'MOD' : f.status === 'A' ? 'ADD' : f.status === 'D' ? 'DEL' : f.status}
-                    </span>
-                    <span className="data-update-file-path">{f.path}</span>
-                    <button
-                      className="data-update-file-diff-btn"
-                      onClick={() => handleViewDiff(f.path)}
-                      title={`View changes in ${f.path}`}
-                    >
-                      View Diff
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+      <DataUpdateBanner updates={updates} />
+    </>
+  );
+}
 
-      <div className="mobile-header">
-        <button className="mobile-header-hamburger" onClick={() => setHamburgerOpen(true)} aria-label="Open menu">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
-          </svg>
-        </button>
-        <span className="mobile-header-title">AI Rosetta Stone</span>
-      </div>
+function MobileHeader({ onOpenMenu }: { onOpenMenu: () => void }) {
+  return (
+    <div className="mobile-header">
+      <button className="mobile-header-hamburger" onClick={onOpenMenu} aria-label="Open menu">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      </button>
+      <span className="mobile-header-title">AI Rosetta Stone</span>
+    </div>
+  );
+}
+
+function MainApp() {
+  const { activeTab, loading, backgroundLoading, loadingProgress, loadAll, colorScheme, paneSpacing, zoomLevel, zoomIn, zoomOut, zoomReset, toolbarPanel } = useTaxonomyStore();
+  useAppRoute(); // t/3486: restore a deep-linked in-app view (e.g. /opeds/:setId) at boot + popstate.
+  useNavigationShortcuts(); // t/4640: Alt+←/→ (Cmd+[/] on macOS) and mouse buttons 4/5 for back/forward
+  const summariesFlag = useFlag('env-electron-summaries');
+  const opedsFlag = useOpedsFlag();
+  const breakpoint = useBreakpoint();
+  const isTouch = useIsTouchDevice();
+  const isMobile = isMobileBreakpoint(breakpoint);
+  const [hamburgerOpen, setHamburgerOpen] = useState(false);
+  const { progress: precacheProgress, cancel: cancelPrecache, dismiss: dismissPrecache } = usePrecache(activePovOf(activeTab));
+  const [showChangelogHelp, setShowChangelogHelp] = useState(false);
+  const firstRun = useFirstRun(loadAll);
+  const updates = useDataUpdates(loading);
+  useReloadTaxonomyRequests();
+  useFocusNodeRequests();
+  useThemeEffect(colorScheme);
+  useAppZoom(zoomLevel, zoomIn, zoomOut, zoomReset); // t/163: one zoom model
+  usePaneSpacingAttr(paneSpacing);
+
+  // Close hamburger when leaving mobile breakpoints
+  useEffect(() => {
+    if (!isMobile) setHamburgerOpen(false);
+  }, [isMobile]);
+
+  useBreakpointAttr(breakpoint);
+  useTouchAttr(isTouch);
+  useScreenshotHotkey();
+
+  if (firstRun.showFirstRun) return <FirstRunGate firstRun={firstRun} />;
+  if (loading) return <LoadingScreen progress={loadingProgress} />;
+
+  // POV/Taxonomy tab header (Accelerationist/Safetyist/Skeptic) renders inside the content
+  // column (t/2857) so the left nav rail spans full window height, matching Debate/Chat/Op-Eds.
+  // showPovHeader mirrors the original TabBar visibility condition exactly. Layout-only.
+  const showPovHeader = showPovHeaderFor(activeTab, toolbarPanel);
+
+  return (
+    <div className="app">
+      {backgroundLoading && <BackgroundLoadingBanner progress={loadingProgress} />}
+      <AppBanners updates={updates} />
+      <MobileHeader onOpenMenu={() => setHamburgerOpen(true)} />
       <div className="app-body">
         <Toolbar />
         {/* t/4640: column wrapper puts the LocationBar above .tab-content (a row flexbox),
@@ -820,7 +463,7 @@ function MainApp() {
           <LocationBarHost />
           <div className="tab-content">
             <TabBody activeTab={activeTab} toolbarPanel={toolbarPanel} showPovHeader={showPovHeader}>
-              {tabContent}
+              <MainTabContent activeTab={activeTab} opedsFlag={opedsFlag} summariesFlag={summariesFlag} />
             </TabBody>
           </div>
         </div>

@@ -12,7 +12,7 @@
       "lib/topic/builtinAi.ts"
     ],
     "total": 2082,
-    "files": 298,
+    "files": 300,
     "byKind": {
       "name": 1590,
       "file": 33,
@@ -35,7 +35,7 @@
       },
       "taxonomy-editor": {
         "sites": 1410,
-        "files": 195,
+        "files": 197,
         "name": 1077,
         "file": 9,
         "prefix": 324
@@ -155,7 +155,9 @@
   "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts": 15,
   "taxonomy-editor/src/main/ipcSchemas.ts": 3,
   "taxonomy-editor/src/main/organizations.ts": 3,
-  "taxonomy-editor/src/renderer/App.tsx": 13,
+  "taxonomy-editor/src/renderer/App.tsx": 9,
+  "taxonomy-editor/src/renderer/app/appHelpers.ts": 3,
+  "taxonomy-editor/src/renderer/app/MainAppParts.tsx": 1,
   "taxonomy-editor/src/renderer/bridge/types.ts": 6,
   "taxonomy-editor/src/renderer/components/analysis/AttributeFilterPanel.tsx": 6,
   "taxonomy-editor/src/renderer/components/analysis/BdiGroundingPanel.tsx": 3,

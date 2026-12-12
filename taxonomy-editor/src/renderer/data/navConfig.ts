@@ -14,7 +14,7 @@ import {
 // presented in the approved t/4542 mockup (Rail.dc.html), picked because it's distinct from
 // every other rail icon and reads as "a key to decode by," the Rosetta Stone's own metaphor.
 export const RosetteIcon: LucideIcon = createLucideIcon('Rosette', [
-  ['path', { d: 'M12 2l2.5 5.5L20 9l-4.5 4L17 19l-5-3-5 3 1.5-6L4 9l5.5-1.5z' }],
+  ['path', { d: 'M12 2l2.5 5.5L20 9l-4.5 4L17 19l-5-3-5 3 1.5-6L4 9l5.5-1.5z', key: 'rosette' }],
 ]);
 
 export type NavAction =
