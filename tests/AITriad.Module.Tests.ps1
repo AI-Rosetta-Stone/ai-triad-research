@@ -68,7 +68,6 @@ Describe 'Module Loading' {
     It 'Should register global aliases' {
         # Aliases are set via Set-Alias -Scope Global in the psm1
         Get-Alias TaxonomyEditor -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
-        Get-Alias POViewer -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
         Get-Alias SummaryViewer -ErrorAction SilentlyContinue | Should -Not -BeNullOrEmpty
     }
 }

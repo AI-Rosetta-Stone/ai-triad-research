@@ -34,7 +34,6 @@ LONG DESCRIPTION
       scripts/DocConverters.psm1  Document format conversion
       scripts/PdfOptimizer.psm1   PDF text cleanup
       taxonomy-editor/         Electron + React + Vite — main desktop app
-      poviewer/                POV analysis viewer (standalone)
       summary-viewer/          Summary browser (standalone)
       lib/                     Shared TypeScript libraries
 

@@ -99,6 +99,13 @@ async function readAllPovFiles(): Promise<PolicyPovFiles> {
   };
 }
 
+/** t/2000: a missing core POV file is a 404 now, and its error carries the file path. error() would send "goal: problem" of an
+ *  ActionableError cause in production whatever message it is given, so for this code the cause is withheld too (as routes/taxonomy.ts does). */
+function recountErrorReply(err: unknown): { message: string; cause: unknown } {
+  if (codeForError(err)?.code === 'TAXONOMY_FILE_NOT_FOUND') return { message: 'Unknown taxonomy file', cause: undefined };
+  return { message: (err as Error).message, cause: err };
+}
+
 export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): void {
   const { post } = router;
 
@@ -177,7 +184,8 @@ export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): vo
         message: 'Failed to recount policy member counts',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, (err as Error).message, statusForError(err), err, codeForError(err));
+      const reply = recountErrorReply(err);
+      error(res, reply.message, statusForError(err), reply.cause, codeForError(err));
     } finally {
       if (onDisk) await fs.unlink(lockPath).catch(() => undefined);
     }

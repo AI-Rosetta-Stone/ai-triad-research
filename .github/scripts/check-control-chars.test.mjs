@@ -57,7 +57,7 @@ test('scanned extensions follow the ticket list', () => {
 })
 
 test('t/130: .mts/.cts/.jsx, Dockerfiles and .githooks scripts are scanned; look-alikes are not', () => {
-  for (const p of ['workflow-app/vitest.config.mts', 'a.cts', 'a.jsx', 'Dockerfile', 'taxonomy-editor/Dockerfile', 'deploy/azure/Dockerfile.base', '.githooks/pre-push', '.githooks/post-checkout']) assert.ok(isScanned(p), p)
+  for (const p of ['summary-viewer/vitest.config.mts', 'a.cts', 'a.jsx', 'Dockerfile', 'taxonomy-editor/Dockerfile', 'deploy/azure/Dockerfile.base', '.githooks/pre-push', '.githooks/post-checkout']) assert.ok(isScanned(p), p)
   for (const p of ['docs/Dockerfile-notes.png', 'Dockerfiles/readme.txt', 'scripts/pre-push', '.githooks/README.txt', 'a.png']) assert.ok(!isScanned(p), p)
 })
 

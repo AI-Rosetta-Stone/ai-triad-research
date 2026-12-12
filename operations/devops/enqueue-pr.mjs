@@ -295,6 +295,34 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * autoMergeRequest at all). Throws (never silently returns ok:false) if even the fallback
  * doesn't result in the PR being queued or armed.
  */
+/** t/2086: the text of the refusal, and the reason code the sweeps list as one only a person can clear. */
+export const CONFLICTING_TEXT = 'PR is CONFLICTING: reviews cannot re-trigger merge-approval; merge main and push';
+
+/**
+ * t/2086 PURE. GitHub starts no pull_request-family workflow on a PR that conflicts with its base, so a review posted on one never
+ * re-triggers merge-approval and the check stays at its last (failed) run; the window refusal that followed said the wrong thing.
+ * CONFLICTING refuses. MERGEABLE, UNKNOWN (GitHub has not computed it yet) and anything unreadable do not: the later checks decide.
+ */
+export function conflictVerdict(mergeable) {
+  return String(mergeable ?? '').toUpperCase() === 'CONFLICTING'
+    ? { allow: false, reason: 'pr_conflicting', detail: CONFLICTING_TEXT }
+    : { allow: true, reason: String(mergeable ?? '').toUpperCase() === 'MERGEABLE' ? 'mergeable' : 'unknown' };
+}
+
+/** t/2086: one read of the PR's mergeable state; UNKNOWN is read once more after `sleepMs`. A failed read WARNs and returns null (proceed as before). */
+export async function readMergeable(repo, prNumber, { gh: ghFn = gh, sleepMs = 5000, wait = sleep } = {}) {
+  const read = () => JSON.parse(ghFn(['pr', 'view', String(prNumber), '-R', repo, '--json', 'mergeable'])).mergeable ?? null;
+  try {
+    let m = read();
+    if (String(m ?? '').toUpperCase() === 'UNKNOWN') { await wait(sleepMs); m = read(); }
+    return m;
+  } catch (err) {
+    const why = String(err?.message ?? err).split(/\r?\n/)[0];
+    console.warn(`WARN: enqueue-pr could not read the mergeable state of #${prNumber} on ${repo} (${why}); the conflict check is skipped and the later checks decide (t/2086).`);
+    return null;
+  }
+}
+
 export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh, expectedHeadOid = null, gateChangeReviewId = null, by = null, overrideHold = false, currency = checkRunningCopy, vehicle = checkLandingVehicle, budgetExemptReviewId = null } = {}) {
   // t/556: BEFORE ANY OTHER CHECK, refuse unless this running copy (this file, gate-file-change.mjs
   // and every local module they import) is origin/main's. A stale copy can lack a refusal entirely
@@ -306,6 +334,18 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
     });
   }
   console.log(currencyOkLine(current));
+
+  // t/2086: a CONFLICTING PR is refused first, ahead of the vehicle and window rules, because no review can re-trigger merge-approval on it.
+  const conflict = conflictVerdict(await readMergeable(repo, prNumber, { gh: ghFn, sleepMs }));
+  if (!conflict.allow) {
+    throw Object.assign(new Error(
+      `enqueue-pr: refusing to arm/enqueue #${prNumber} on ${repo} (${conflict.reason}).\n` +
+      `  Goal:       land #${prNumber} via the merge queue.\n` +
+      `  Problem:    ${conflict.detail}.\n` +
+      '  Location:   operations/devops/enqueue-pr.mjs (conflictVerdict, t/2086).\n' +
+      '  Next steps: merge origin/main into the branch and push (a head move voids stamps: ask the reviewers to re-approve), then rerun.'),
+    { name: 'ActionableError', reason: conflict.reason });
+  }
 
   // t/656 (replaces t/564's daily count): the landing vehicle, before the gate-file check and any
   // other PR read. Fail closed: a check that throws or returns nothing refuses. `vehicle` is

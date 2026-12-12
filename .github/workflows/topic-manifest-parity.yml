@@ -1,0 +1,209 @@
+name: topic-manifest-parity
+
+# t/2056 (platform separation phase 2, TL t/1944#3 option C): a scheduled check that production's topic.json still passes the
+# platform's manifest parity checks. The platform's own parity test reads a FIXTURE copy, so once phase 2 wires a live read, a
+# valid but different topic.json on ai-triad-data main would change the AI topic with no signal here. This job is that signal.
+# It DETECTS; it does not prevent, and it gates nothing:
+#   - NOT a required context, NOT in ci-gate's needs. A red run blocks no pull request.
+#   - Fetches topic.json from AI-Rosetta-Stone/ai-triad-data at the head of main (one commit, git blob id verified), records the
+#     commit, blob id, sha256 and size in the job summary, and runs Shared Lib's entry point (t/2055,
+#     lib/topic/parity.test.ts with AI_TRIAD_TOPIC_PARITY_PATH) on it with the platform at main.
+#   - A difference, an invalid file or a missing file FAILS the run with the test's message in the summary. A fetch failure is
+#     reported as a FETCH FAILURE (kind=fetch_failed), distinct from a difference (kind=difference).
+# How a red scheduled run reaches a person (the route the other scheduled monitors use, e.g. doc-platform-drift.yml): the
+# `alert` job opens ONE idempotent GitHub issue (label topic-manifest-parity + alert-escalated), comments on it while the run stays
+# red, and closes it with a comment on the next green run. A pull_request or manual run raises no issue: its red run is its signal.
+# Least privilege: the `check` job has contents: read only and reads a PUBLIC repository with the run's own github.token (no secret
+# added, nothing from the data repository is checked out or executed). The `alert` job has issues: write and nothing else, checks
+# out nothing, and takes the check's message as DATA (an artifact file, length-capped, put in a code fence by github-script): never
+# interpolated into a script, because the message carries values read from topic.json.
+# `doctor_issue` (manual run only) is the proof input: it overwrites topic.issue in the fetched COPY inside the runner, so a red
+# run can be shown without touching the data repository. It reaches the step as an environment variable.
+# Gate-area file: .github/workflows/** (TL gate-change review, T1).
+
+on:
+  schedule:
+    - cron: '23 8 * * *'   # daily 08:23 UTC (03:23 EST), off the :00 and :30 marks
+  workflow_dispatch:
+    inputs:
+      doctor_issue:
+        description: 'Proof only: overwrite topic.issue in the fetched copy with this text (the data repository is not touched). Leave empty for the real check.'
+        required: false
+        default: ''
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/topic-manifest-parity.yml'
+      - 'operations/devops/topic-parity-*.mjs'
+      - 'operations/devops/topic-parity-*.test.mjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: topic-manifest-parity-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  TOPIC_LABEL: topic-manifest-parity
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115  # v6.1.1
+        with:
+          version: '11.20.0'
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+        with:
+          node-version: '26'
+          cache: 'pnpm'
+          cache-dependency-path: 'pnpm-lock.yaml'
+
+      - name: Fetch production topic.json (one pinned commit, blob id verified)
+        id: fetch
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node operations/devops/topic-parity-fetch.mjs "$RUNNER_TEMP/topic.json"
+
+      - name: Doctor the fetched COPY (manual proof run only)
+        if: steps.fetch.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.doctor_issue != ''
+        env:
+          DOCTOR_ISSUE: ${{ inputs.doctor_issue }}
+          TOPIC_FILE: ${{ runner.temp }}/topic.json
+        run: |
+          node -e "
+            const fs = require('fs');
+            const f = process.env.TOPIC_FILE;
+            const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+            j.topic.issue = process.env.DOCTOR_ISSUE;
+            fs.writeFileSync(f, JSON.stringify(j));
+            console.log('doctored the runner copy: topic.issue overwritten (the data repository is untouched)');
+          "
+          echo "DOCTORED=true" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        id: install
+        if: steps.fetch.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 8
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Run the manifest parity checks on the fetched file (t/2055 entry point)
+        id: parity
+        if: steps.fetch.outcome == 'success' && steps.install.outcome == 'success'
+        continue-on-error: true
+        working-directory: taxonomy-editor
+        env:
+          AI_TRIAD_TOPIC_PARITY_PATH: ${{ runner.temp }}/topic.json
+        run: |
+          set -o pipefail
+          pnpm exec vitest run --root .. lib/topic/parity.test.ts 2>&1 | tee "$RUNNER_TEMP/vitest.log"
+
+      - name: Report (job summary and report.json)
+        if: always()
+        env:
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          PARITY_OUTCOME: ${{ steps.parity.outcome }}
+          VITEST_LOG: ${{ runner.temp }}/vitest.log
+          TP_COMMIT: ${{ steps.fetch.outputs.commit }}
+          TP_BLOB: ${{ steps.fetch.outputs.blob }}
+          TP_SHA256: ${{ steps.fetch.outputs.sha256 }}
+          TP_BYTES: ${{ steps.fetch.outputs.bytes }}
+        run: node operations/devops/topic-parity-report.mjs "$RUNNER_TEMP/report.json"
+
+      - name: Upload the report for the alert job (data, capped)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: topic-parity-report
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Fail the run unless the check came back ok
+        if: always()
+        env:
+          FETCH_OUTCOME: ${{ steps.fetch.outcome }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          PARITY_OUTCOME: ${{ steps.parity.outcome }}
+        run: |
+          if [ "$FETCH_OUTCOME" != success ]; then echo "::error::topic-parity: FETCH FAILURE (see the fetch step); not a manifest difference"; exit 1; fi
+          if [ "$INSTALL_OUTCOME" != success ] || [ "$PARITY_OUTCOME" = skipped ]; then echo "::error::topic-parity: the check could not run (install or runner failure); not a manifest difference"; exit 1; fi
+          if [ "$PARITY_OUTCOME" != success ]; then echo "::error::topic-parity: production's topic.json differs from the platform's manifest (see the summary)"; exit 1; fi
+          echo "topic-parity: production's topic.json matches"
+
+  # Schedule only. issues: write and nothing else. Checks out nothing and runs nothing from the data repository; the report is
+  # DATA read from an artifact file, never spliced into a script.
+  alert:
+    needs: [check]
+    if: always() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+      actions: read
+    steps:
+      - name: Download the check's report
+        id: dl
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8
+        with:
+          name: topic-parity-report
+          path: report
+
+      - name: Open, update or close the alert issue
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9
+        env:
+          CHECK_RESULT: ${{ needs.check.result }}
+        with:
+          script: |
+            const fs = require('fs');
+            const owner = context.repo.owner, repo = context.repo.repo;
+            const label = process.env.TOPIC_LABEL;
+            const runUrl = `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
+            const ts = new Date().toISOString();
+            let report = null;
+            try { report = JSON.parse(fs.readFileSync('report/report.json', 'utf8')); } catch { report = null; }
+            const ok = process.env.CHECK_RESULT === 'success' && report && report.kind === 'ok';
+            // Untrusted text: plain characters only, capped, and fenced with a fence longer than any backtick run inside it.
+            const plain = (v, cap) => String(v ?? '').split('').map((c) => ((c.charCodeAt(0) >= 32 && c.charCodeAt(0) <= 126) || c.charCodeAt(0) === 10 ? c : '?')).join('').slice(0, cap);
+            const fence = (t) => { const longest = Math.max(2, ...(t.match(/`+/g) || []).map((m) => m.length)); const f = '`'.repeat(longest + 1); return `${f}text\n${t}\n${f}`; };
+            const kind = report ? plain(report.kind, 20) : 'no_report';
+            const message = report ? plain(report.message, 3000) : 'The check job produced no report (it did not finish). See the run.';
+            const detail = [
+              `- **Result:** ${kind}`,
+              `- **Run:** ${runUrl}`,
+              `- **Time:** ${ts}`,
+              `- **Data repo commit:** ${plain(report && report.commit, 80) || 'not read'}`,
+              `- **topic.json blob id:** ${plain(report && report.blob, 80) || 'not read'}`,
+              `- **sha256:** ${plain(report && report.sha256, 80) || 'not read'}`,
+              '',
+              fence(message),
+            ].join('\n');
+            const existing = await github.rest.issues.listForRepo({ owner, repo, state: 'open', labels: label, per_page: 10 });
+            if (!ok) {
+              const title = kind === 'fetch_failed' ? 'topic.json parity check: FETCH FAILURE (scheduled)' : 'topic.json parity check: production differs from the platform manifest (scheduled)';
+              const body = `## ${title}\n\nt/2056: the daily check of production's \`topic.json\` (ai-triad-data main) against the platform's manifest parity checks did not pass. It detects and reports; it blocks nothing. A **difference** means a valid-or-invalid file on the data repository changes or breaks what the AI topic does; a **fetch failure** means the file could not be read (not a difference).\n\n${detail}`;
+              if (existing.data.length > 0) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: existing.data[0].number, body: `Still red at ${ts}.\n\n${detail}` });
+              } else {
+                await github.rest.issues.create({ owner, repo, title, body, labels: [label, 'alert-escalated'] });
+              }
+            } else {
+              for (const issue of existing.data) {
+                await github.rest.issues.createComment({ owner, repo, issue_number: issue.number, body: `Resolved: green check at ${ts}. ${runUrl}` });
+                await github.rest.issues.update({ owner, repo, issue_number: issue.number, state: 'closed' });
+              }
+            }

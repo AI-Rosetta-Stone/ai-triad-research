@@ -5,20 +5,18 @@
     "scan": [
       "lib",
       "taxonomy-editor",
-      "summary-viewer",
-      "poviewer",
-      "workflow-app"
+      "summary-viewer"
     ],
     "excluded": [
       "lib/debate/promptParity",
       "lib/topic/builtinAi.ts"
     ],
-    "total": 2234,
-    "files": 315,
+    "total": 2082,
+    "files": 300,
     "byKind": {
-      "name": 1725,
-      "file": 30,
-      "prefix": 479
+      "name": 1590,
+      "file": 33,
+      "prefix": 459
     },
     "byArea": {
       "lib": {
@@ -28,33 +26,19 @@
         "file": 18,
         "prefix": 115
       },
-      "poviewer": {
-        "sites": 163,
-        "files": 17,
-        "name": 132,
-        "file": 3,
-        "prefix": 28
-      },
       "summary-viewer": {
-        "sites": 94,
-        "files": 10,
-        "name": 82,
-        "file": 0,
-        "prefix": 12
+        "sites": 120,
+        "files": 11,
+        "name": 94,
+        "file": 6,
+        "prefix": 20
       },
       "taxonomy-editor": {
-        "sites": 1416,
-        "files": 194,
-        "name": 1083,
+        "sites": 1410,
+        "files": 197,
+        "name": 1077,
         "file": 9,
         "prefix": 324
-      },
-      "workflow-app": {
-        "sites": 9,
-        "files": 2,
-        "name": 9,
-        "file": 0,
-        "prefix": 0
       }
     }
   },
@@ -150,24 +134,8 @@
   "lib/schema/povTags.ts": 9,
   "lib/sourceIndex/evidenceUnion.ts": 9,
   "lib/topic/schema.ts": 1,
-  "poviewer/src/main/aiEngine.ts": 1,
-  "poviewer/src/main/fileIO.ts": 6,
-  "poviewer/src/main/promptTemplates.ts": 1,
-  "poviewer/src/renderer/components/FilterBar.tsx": 6,
-  "poviewer/src/renderer/components/GapsView.tsx": 3,
-  "poviewer/src/renderer/components/HighlightedText.tsx": 3,
-  "poviewer/src/renderer/components/MappingBlock.tsx": 6,
-  "poviewer/src/renderer/components/PdfViewer.tsx": 9,
-  "poviewer/src/renderer/components/PointBadge.tsx": 3,
-  "poviewer/src/renderer/components/ProposeNodeDialog.tsx": 4,
-  "poviewer/src/renderer/components/SummaryStats.tsx": 3,
-  "poviewer/src/renderer/components/TaxonomyManager.tsx": 3,
-  "poviewer/src/renderer/data/hardcodedData.ts": 79,
-  "poviewer/src/renderer/store/useAnalysisStore.ts": 3,
-  "poviewer/src/renderer/store/useAppStore.ts": 18,
-  "poviewer/src/renderer/types/types.ts": 12,
-  "poviewer/src/renderer/utils/pipelineAdapter.ts": 3,
-  "summary-viewer/src/main/fileIO.ts": 6,
+  "summary-viewer/src/main/fileIO.ts": 29,
+  "summary-viewer/src/main/ipcHandlers.ts": 3,
   "summary-viewer/src/main/preload.ts": 3,
   "summary-viewer/src/renderer/components/KeyPointsPane.tsx": 43,
   "summary-viewer/src/renderer/components/PdfViewer.tsx": 1,
@@ -187,7 +155,9 @@
   "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts": 15,
   "taxonomy-editor/src/main/ipcSchemas.ts": 3,
   "taxonomy-editor/src/main/organizations.ts": 3,
-  "taxonomy-editor/src/renderer/App.tsx": 13,
+  "taxonomy-editor/src/renderer/App.tsx": 9,
+  "taxonomy-editor/src/renderer/app/appHelpers.ts": 3,
+  "taxonomy-editor/src/renderer/app/MainAppParts.tsx": 1,
   "taxonomy-editor/src/renderer/bridge/types.ts": 6,
   "taxonomy-editor/src/renderer/components/analysis/AttributeFilterPanel.tsx": 6,
   "taxonomy-editor/src/renderer/components/analysis/BdiGroundingPanel.tsx": 3,
@@ -316,10 +286,11 @@
   "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 39,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": 3,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 21,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 15,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": 3,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": 6,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 2,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisHelpers.ts": 1,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/synthesisSlice.ts": 1,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/topicCritiqueSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/usePrecache.ts": 9,
   "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": 21,
@@ -370,7 +341,5 @@
   "taxonomy-editor/src/server/routes/taxonomy.ts": 7,
   "taxonomy-editor/src/server/server.ts": 3,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3,
-  "workflow-app/src/main/pipeline.ts": 3,
-  "workflow-app/src/renderer/components/ImportConfig.tsx": 6
+  "taxonomy-editor/src/server/storage/fileIO.ts": 3
 }
