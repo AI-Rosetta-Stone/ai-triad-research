@@ -868,12 +868,48 @@ def selftest():
     msense = {f"m{k}": {"embedding": [1.0, 0, 0, 0]} for k in range(6)}
     mc = resolve({"id": "one", "label": "", "description": "x"}, many, [], {"one": np.array([1.0, 0, 0, 0])}, msense)[0]
     assert len(mc) == MAX_PROPOSALS, f"FAIL: MAX_PROPOSALS, got {len(mc)} proposals"
+    # PINS (Quality p/167#20): literals, not the module constants, so a changed constant fails here.
+    assert (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS) == (0.05, 200, 3), "FAIL: matcher constants changed (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS): re-derive the pins below on purpose"
+    # (p1) proposals keep the THREE HIGHEST cosines, in descending order, out of five distinct ones
+    cosv = [0.99, 0.60, 0.95, 0.80, 0.90]
+    ft = [{"cf": f"c{int(c * 100)}", "phrases": [], "file": None} for c in cosv]
+    fs = {f"c{int(c * 100)}": {"embedding": [c, (1 - c * c) ** 0.5, 0, 0]} for c in cosv}
+    pc = resolve({"id": "ord", "label": "", "description": "x"}, ft, [], {"ord": np.array([1.0, 0, 0, 0])}, fs)[0]
+    assert [c["ref"] for c in pc] == ["term:c99", "term:c95", "term:c90"], f"FAIL: proposals must be the top three by cosine, got {[c['ref'] for c in pc]}"
+    # (p2) hub dampening against literals: a term above CON_TAU on 6% of 300 nodes keeps at most 5% (15); a 100-node corpus is left alone
+    def hub_corpus(total, n_hot):
+        nvx = {}
+        for i in range(total):
+            if i < n_hot: c = 0.95 - 0.002 * i; vv = np.array([c, (1 - c * c) ** 0.5, 0, 0])
+            else: vv = np.array([0.0, 1.0, 0, 0])
+            nvx[f"h{i}"] = vv
+        return nvx
+    ht = [{"cf": "hubx", "phrases": [], "file": None}]; hs = {"hubx": {"embedding": [1.0, 0, 0, 0]}}
+    def hub_hits(total, n_hot):
+        nvx = hub_corpus(total, n_hot); _TAU_CACHE.clear()
+        return sum(1 for k in nvx if any(c["ref"] == "term:hubx" for c in resolve({"id": k, "label": "", "description": "x"}, ht, [], nvx, hs)[0]))
+    h300 = hub_hits(300, 18)
+    assert 10 <= h300 <= 15, f"FAIL: a term on 6% of 300 nodes must be dampened to at most 5% (15 nodes), got {h300}"
+    h100 = hub_hits(100, 100)
+    assert h100 == 100, f"FAIL: a 100-node corpus is below the dampening minimum and must be left alone, got {h100} of 100"
+    _TAU_CACHE.clear()
+    # (p3) the Excludes blanking keeps every offset: same length, and a surface AFTER the clause sits at the same index in both texts
+    xn2 = {"id": "o-1", "label": "o-1", "description": "Excludes: static deployment boards. Encompasses: strict liability for gaps."}
+    assert len(match_text(xn2)) == len(node_text(xn2)), "FAIL: match_text changed the text length (offsets would shift)"
+    assert match_text(xn2).lower().find("strict liability") == node_text(xn2).lower().find("strict liability") >= 0, "FAIL: an offset after an Excludes clause moved"
+    assert "deployment" not in match_text(xn2), "FAIL: the Excludes clause was not blanked"
+    # (p4) the mixed-case rule needs TWO capitals: one capital stays case-insensitive, two do not
+    for surf, text, want in [("Score", "a composite score of four indices", True), ("Alignment", "the alignment problem", True),
+                             ("SCoRe", "a composite score of four indices", False)]:
+        assert (entity_span(surf, text, text.lower()) is not None) == want, f"FAIL: mixed-case rule, entity_span({surf!r}, {text!r}), want {want}"
     # PROPOSE-ONLY (t/1915#9): with AUTO_LINK off, a full sweep and a scoped run change NO node, mention or sidecar
     # and queue the differences as 'proposed'.
     global AUTO_LINK
     terms, ents, pov, ms, nv, sense, sit = _fixtures()
     snap = json.dumps([pov, ms], sort_keys=True); sc = {}; QUEUE.clear()
-    AUTO_LINK = False
+    # the DEFAULT must be propose-only: this selftest is started without --auto-link, so the module-level default is read here, not set
+    assert "--auto-link" not in sys.argv, "FAIL: run the selftest without --auto-link (it pins the propose-only default)"
+    assert AUTO_LINK is False, "FAIL: AUTO_LINK must default to False (propose-only, TL t/1915#9)"
     st, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert json.dumps([pov, ms], sort_keys=True) == snap and sc == {}, "FAIL: propose-only wrote to a node, mention or sidecar"
     q = [e for v in QUEUE.values() for e in v]
