@@ -1,0 +1,85 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+/**
+ * t/1969 S1b (design t/1969#6, confirmed t/1969#9): the ONE place the server obtains the topic context. It is an OBJECT created at boot
+ * and carried on ServerCtx (`ctx.topic`), with its state on the object (ADR-0004 rule 6: no module-level topic state, no hidden
+ * property on a shared object), and it is the only server code that reads `topic.json`.
+ *
+ * Lifetime of what it returns:
+ *  - the data root is read on EVERY call (`getDataRoot()`), never captured at boot, because POST /api/data/set-root rewrites it under a
+ *    running process (local only; refused on hosted);
+ *  - there is one lib/topic loader per root, so a root change never serves the old root's camps; the loader of a root that is no longer
+ *    active stays (one entry per root used in this process) so switching back is instant;
+ *  - within one root a loaded context is served for the loader's ttl (60 s by default) under t/2054's rule: a manifest that goes bad on
+ *    the main ref keeps serving the last good one, and a cold start with an absent, unreachable or invalid manifest serves the FALLBACK
+ *    (ERROR when invalid; `stats()[ref].degraded` says so);
+ *  - a CALLER holds the context for ONE unit of work. A handler calls `current()` once per request and passes the context down as a
+ *    required argument; it never calls it twice for one request, since a refresh at the ttl between two calls could hand one request two
+ *    different contexts. Work that outlives its request (a debate run, a stream) keeps the context it started with.
+ *
+ * The fallback manifest is an ARGUMENT: server.ts supplies the built-in at the edge, so this file imports nothing of the AI pack.
+ *
+ * KNOWN GAP, closed by S6 (one resolution gives the root and the context together): fileIO re-reads `getDataRoot()` on every call, so a job
+ * that spans a set-root reads the new root's files with the old root's context. `ctx.packRoot` names the root a context was resolved for.
+ */
+
+import type { TopicContext } from '../../../lib/topic/context.js';
+import { createTopicLoader, type TopicLoader, type TopicLoaderStats, type TopicWarnLevel } from '../../../lib/topic/loader.js';
+import type { TopicReader } from '../../../lib/topic/reader.js';
+import type { TopicManifest } from '../../../lib/topic/schema.js';
+
+export interface TopicContextResolverOptions {
+  /** The active data root, read on every call. */
+  getDataRoot: () => string;
+  /** Reads a file of the data store by FULL path and ref: the storage backend's readFile. Null = absent; a throw = unreachable. */
+  readFile: (fullPath: string, opts: { ref?: string }) => Promise<string | null>;
+  /** The manifest served for "never loaded" (the app edge passes the built-in). */
+  fallback: TopicManifest;
+  /** The ref a handler's read is pinned to: the shared base data, never a user's session overlay (BASE_BRANCH_REF). */
+  mainRef: string;
+  warn: (level: TopicWarnLevel, message: string) => void;
+  /** Loader options, for tests. */
+  now?: () => number;
+  ttlMs?: number;
+}
+
+export interface TopicContextResolver {
+  /** The context for the active data root. Call once per unit of work and pass the result down. */
+  current(): Promise<TopicContext>;
+  /** Loader stats per data root then per ref, for the readiness detail (S7). */
+  stats(): Record<string, Record<string, TopicLoaderStats>>;
+}
+
+/** A TopicReader over the storage backend for one data root: the pack path is joined under the root. The loader only ever asks for the constant topic.json, so there is no caller-chosen path to check. */
+function readerForRoot(root: string, readFile: TopicContextResolverOptions['readFile']): TopicReader {
+  const base = root.replace(/[\\/]+$/, '');
+  return {
+    readText(packPath, opts) {
+      return readFile(`${base}/${packPath}`, opts?.ref === undefined ? {} : { ref: opts.ref });
+    },
+  };
+}
+
+export function createTopicContextResolver(opts: TopicContextResolverOptions): TopicContextResolver {
+  const loaders = new Map<string, TopicLoader>();
+  const loaderFor = (root: string): TopicLoader => {
+    let loader = loaders.get(root);
+    if (!loader) {
+      loader = createTopicLoader(readerForRoot(root, opts.readFile), {
+        packRoot: root,
+        fallback: opts.fallback,
+        mainRef: opts.mainRef,
+        warn: opts.warn,
+        ...(opts.now ? { now: opts.now } : {}),
+        ...(opts.ttlMs !== undefined ? { ttlMs: opts.ttlMs } : {}),
+      });
+      loaders.set(root, loader);
+    }
+    return loader;
+  };
+  return {
+    current: () => loaderFor(opts.getDataRoot()).load(),
+    stats: () => Object.fromEntries([...loaders].map(([root, loader]) => [root, loader.stats()])),
+  };
+}
