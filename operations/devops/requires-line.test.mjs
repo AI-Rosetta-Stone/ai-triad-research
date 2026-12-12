@@ -180,3 +180,51 @@ test('Quality #212 equivalents pinned together: the stamp/approval suffix is str
   for (const line of ['Requires: Quality stamp, Security approval', 'Requires: Quality stamps and Security approvals', 'Requires: Quality stamp, Security approval at this head.']) assert.deepEqual(requiredRolesOfBody(tl(line)).roles, line.includes('Security') ? ['Quality', 'Security'] : ['Quality'], line);
   assert.deepEqual(requiredRolesOfBody(tl('Requires: Quality stamp, Security approval')).unknown, []);
 });
+
+// ---- t/2103 (TL p/143#301): a Design exemption is a COMMENTED reviewer-App review (it is not an approval) and must satisfy `Requires: Design` ----
+// #6755 at fe815e96f: rule D passed on the exemption, rule B refused 'no reviewer-App approval ... from: Design'. The earlier tests posted the exemption as APPROVED, which hid it.
+const needDesign = () => rv(tl('Requires: Design'));
+const designOk = (extra) => requiresVerdict({ reviews: [needDesign(), ...extra], headSha: HEAD, reviewerAppLogin: APP });
+
+test('t/2103: every FORM that satisfies Requires: Design at the head does (the COMMENTED exemption as it is really posted, an APPROVED exemption, a comma after the role, Approved (Design))', () => {
+  for (const r of [
+    rv('Design-exempt (Design): behaviour-preserving, no user-facing change', { state: 'COMMENTED' }),
+    rv('Design-exempt (Design): not user facing', { state: 'APPROVED' }),
+    rv('Design-exempt (Design), comma then reason', { state: 'COMMENTED' }),
+    rv('Approved (Design): looks right', { state: 'APPROVED' }),
+  ]) { const v = designOk([r]); assert.equal(v.ok, true, JSON.stringify(r)); assert.deepEqual(v.missing, []); }
+});
+
+test('t/2103: every form that must NOT satisfy it does not: empty reason, another head, another login, another role, a blocked or dismissed review, an Approved (Design) that is only COMMENTED', () => {
+  for (const r of [
+    rv('Design-exempt (Design):', { state: 'COMMENTED' }),
+    rv('Design-exempt (Design):    ', { state: 'COMMENTED' }),
+    rv('Design-exempt (Design)', { state: 'COMMENTED' }),
+    rv('Design-exempt (Design): x', { state: 'COMMENTED', commitId: OLD }),
+    rv('Design-exempt (Design): x', { state: 'COMMENTED', login: 'jpsnover' }),
+    rv('Design-exempt (Quality): x', { state: 'COMMENTED' }),
+    rv('Design-exempt (Design): x', { state: 'CHANGES_REQUESTED' }),
+    rv('Design-exempt (Design): x', { state: 'DISMISSED' }),
+    rv('Design-exempt (Design): x', { state: 'PENDING' }),
+    rv('Approved (Design): looks right', { state: 'COMMENTED' }),
+    rv('Approved (Quality): ok', { state: 'APPROVED' }),
+  ]) { const v = designOk([r]); assert.deepEqual(v.missing, ['Design'], JSON.stringify(r)); assert.equal(v.ok, false); }
+});
+
+test('t/2103: the COMMENTED Design exemption satisfies Design ONLY: it never stands in for Quality or Security, and an exemption for those roles satisfies nothing', () => {
+  const ex = rv('Design-exempt (Design): x', { state: 'COMMENTED' });
+  for (const role of ['Quality', 'Security']) assert.deepEqual(requiresVerdict({ reviews: [rv(tl(`Requires: ${role}`)), ex], headSha: HEAD, reviewerAppLogin: APP }).missing, [role], role);
+  const exQ = rv('Design-exempt (Quality): x', { state: 'COMMENTED' });
+  assert.deepEqual(requiresVerdict({ reviews: [rv(tl('Requires: Quality')), exQ], headSha: HEAD, reviewerAppLogin: APP }).missing, ['Quality']);
+  assert.deepEqual(requiresVerdict({ reviews: [rv(tl('Requires: Quality, Design')), ex], headSha: HEAD, reviewerAppLogin: APP }).missing, ['Quality'], 'Design is met, Quality is still owed');
+});
+
+test('t/2103: a COMMENTED review never CARRIES a requirement (only an APPROVED TL review does), and the same shape works through rule B and approvalFromApiVerdict (#6755)', () => {
+  assert.equal(requiresVerdict({ reviews: [rv(tl('Requires: Design'), { state: 'COMMENTED' })], headSha: HEAD, reviewerAppLogin: APP }).ok, true);
+  const ex = restReview('Design-exempt (Design): behaviour-preserving, no user-facing change', { id: 3, state: 'COMMENTED' });
+  assert.equal(ruleT1Approval(prIn([restReview(tl('Requires: Design')), ex])).ok, true, 'rule B');
+  assert.equal(ruleT1Approval(prIn([restReview(tl('Requires: Design'))])).ok, false);
+  assert.equal(verdict([restReview(tl('Requires: Design')), ex]).reason, 'approved_at_head', 'enqueue-pr / sweeps');
+  assert.equal(verdict([restReview(tl('Requires: Design')), { ...ex, commit_id: OLD }]).reason, 'requires_missing');
+  assert.equal(verdict([restReview(tl('Requires: Design')), { ...ex, body: 'Design-exempt (Design):' }]).reason, 'requires_missing');
+});
