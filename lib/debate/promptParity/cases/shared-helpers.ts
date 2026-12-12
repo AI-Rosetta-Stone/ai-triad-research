@@ -9,7 +9,7 @@ import {
   getModeratorBias, getPolicymakerFraming, getReadingLevel, getStyleReinforcement, gradeTargetPreamble, otherDebaters,
 } from '../../prompts/shared-helpers.js';
 import { setPromptCompact } from '../../prompts/state.js';
-import { CAMPS, LABELS, TAXONOMY_CONTEXT, opponentSoulsOf, soulOf } from '../scenario.js';
+import { CAMPS, LABELS, TAXONOMY_CONTEXT, opponentSoulsOf, packSoulsOf, soulOf } from '../scenario.js';
 import { SCOPE, withScope } from './state.js';
 
 const AUDIENCES: DebateAudience[] = ['policymakers', 'technical_researchers', 'industry_leaders', 'academic_community', 'general_public'];
@@ -41,6 +41,7 @@ export const cases: CaseMap = {
   'shared-helpers.formatVocabularyExclusion@empty': () => formatVocabularyExclusion([]),
   ...perCamp('otherDebaters', c => otherDebaters(LABELS[c])),
   ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], opponentSoulsOf(c)), '-with-souls'),
+  ...perCamp('otherDebaters', c => otherDebaters(LABELS[c], packSoulsOf(c) as never), '-pack-souls'), // t/2026: the opponents' persona text comes from the souls passed in
   ...perCamp('formatDoctrinalBoundaries', c => formatDoctrinalBoundaries(c, soulOf(c))),
   ...perAudience('gradeTargetPreamble', a => gradeTargetPreamble(a)),
   ...perAudience('getReadingLevel', a => getReadingLevel(a)),

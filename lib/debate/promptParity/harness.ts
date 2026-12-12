@@ -38,11 +38,11 @@ export function serialise(value: unknown): string {
   return JSON.stringify(value, null, 2) ?? String(value);
 }
 
-export function snapshotPath(key: string): string {
+export function snapshotPath(key: string, dir: string = SNAPSHOT_DIR): string {
   const at = key.indexOf('.');
   const mod = key.slice(0, at);
   const rest = key.slice(at + 1);
-  return path.join(SNAPSHOT_DIR, mod, `${rest}.txt`);
+  return path.join(dir, mod, `${rest}.txt`);
 }
 
 export interface FirstDiff { index: number; line: number; column: number; expected: string; actual: string }
@@ -65,8 +65,9 @@ export type CompareResult = { ok: true } | { ok: false; message: string };
 /** Line endings are never part of a prompt's meaning and differ by checkout; the snapshot is compared with LF. */
 const lf = (s: string): string => s.replace(/\r\n/g, '\n');
 
-export function compareToSnapshot(key: string, rendered: string): CompareResult {
-  const file = snapshotPath(key);
+/** `dir` is the snapshot folder: the committed one, or a temporary one in the harness's own tests. */
+export function compareToSnapshot(key: string, rendered: string, dir: string = SNAPSHOT_DIR): CompareResult {
+  const file = snapshotPath(key, dir);
   if (process.env.UPDATE_PROMPT_PARITY === '1') {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, rendered, 'utf8');
@@ -85,11 +86,11 @@ export function compareToSnapshot(key: string, rendered: string): CompareResult 
 }
 
 /** Snapshot files on disk, as case keys, so a stale snapshot (its case was deleted) can be reported. */
-export function snapshotKeysOnDisk(): string[] {
-  if (!fs.existsSync(SNAPSHOT_DIR)) return [];
+export function snapshotKeysOnDisk(root: string = SNAPSHOT_DIR): string[] {
+  if (!fs.existsSync(root)) return [];
   const keys: string[] = [];
-  for (const mod of fs.readdirSync(SNAPSHOT_DIR)) {
-    const dir = path.join(SNAPSHOT_DIR, mod);
+  for (const mod of fs.readdirSync(root)) {
+    const dir = path.join(root, mod);
     if (!fs.statSync(dir).isDirectory()) continue;
     for (const f of fs.readdirSync(dir)) if (f.endsWith('.txt')) keys.push(`${mod}.${f.slice(0, -4)}`);
   }

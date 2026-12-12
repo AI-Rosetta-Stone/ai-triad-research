@@ -14,13 +14,19 @@
  * "that dispute". A field is never blank: when every sentence is meta-text the original is kept. Every change is reported through `warn`.
  */
 
+import { getGlobalRecorder } from '../flight-recorder/index.js';
 import { POVER_INFO } from './types.js'; // not synthesisView: that module applies this cleaner at read time (t/1922), so importing it back would be a cycle
 const campLabel = (id: string): string => (POVER_INFO as Record<string, { label?: string } | undefined>)[id]?.label ?? id;
 
 /** A claim or disagreement id as the synthesis phases write them: C9, D3 (and the lower-case disagreement id d3). */
+// A claim id may carry a letter for a sub-claim (C12b); a disagreement id does not.
 // "dispute D2" is the displayed label this cleaner writes (t/1907): it is not an id, so a second pass leaves it alone.
-const ID_TOKEN = /(?<!dispute )\b(?:[CD]|d)\d{1,4}\b/;
-const ID_TOKEN_GLOBAL = /(?<!dispute )\b(?:[CD]|d)\d{1,4}\b/g;
+const ID_TOKEN = /(?<!dispute )\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/;
+const ID_TOKEN_GLOBAL = /(?<!dispute )\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/g;
+/** A reference that is only ids in parentheses, "(C9)" or "(C9, C3)": a citation, dropped with its space (the sentence reads the same without it). */
+const ID_ONLY_PARENTHETICAL = /\s*\(\s*C\d{1,4}[a-z]?(?:\s*(?:,|;|&|and)\s*C\d{1,4}[a-z]?)*\s*\)/g;
+/** Text that ends in a camp's possessive ("the skeptic's "): an id right after it is the claim itself, so it reads "claim", not "the Skeptic's claim". */
+const ENDS_IN_CAMP_POSSESSIVE = /(?:accelerationist|safetyist|skeptic)'s\s$/i;
 
 /** Phrases that tell the reader how the pipeline built the entry. */
 const META_PHRASES: readonly RegExp[] = [
@@ -69,29 +75,46 @@ function reasonsOf(sentence: string): string[] {
 /** The camp wording for a claim id (C9), or the displayed label (D2) of a disagreement id (D3, d3); undefined when the id is not known. */
 export type CampOf = (claimId: string) => string | undefined;
 
+/** The camp and the ordinal of a claim within its camp in this sentence (1 = the first claim of the camp, 2 = another, 3 = a further), or null for an unknown claim. */
+type ClaimWording = { camp: string; n: number } | null;
+
+/** A sub-claim (C12b) the map does not list takes the camp of its parent (C12). */
+function campOfClaim(token: string, campOf?: CampOf): string | undefined {
+  return campOf?.(token) ?? campOf?.(token.replace(/[a-z]$/, ''));
+}
+
+/** The text for one claim id given what stands around it: after a camp possessive, after "the" (no second article), before 's (no possessive on a possessive). */
+function claimPhrase(w: ClaimWording, before: string, after: string): string {
+  if (ENDS_IN_CAMP_POSSESSIVE.test(before)) return 'claim';
+  if (!w) return 'that claim';
+  const possessiveNext = after.startsWith("'s");
+  if (/\bthe\s$/i.test(before)) return w.n === 1 && !possessiveNext ? `${w.camp}'s claim` : `${w.camp} claim`;
+  if (w.n === 1) return possessiveNext ? `the ${w.camp} claim` : `the ${w.camp}'s claim`;
+  return w.n === 2 ? `another ${w.camp} claim` : `a further ${w.camp} claim`;
+}
+
 /**
  * Replaces each claim id in one sentence with camp wording (TL ruling, t/1895): "C9 attacks C3." becomes "The Safetyist's claim attacks the
  * Skeptic's claim." A second claim of the same camp in the sentence reads "another Safetyist claim", a third "a further Safetyist claim"; an id the
  * argument map does not know reads "that claim"; a disagreement id (D3, d3) reads "that dispute". The same id keeps the same wording.
  */
 function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {
-  const phrases = new Map<string, string>();
+  const wording = new Map<string, ClaimWording>();
   const perCamp = new Map<string, number>();
-  let replaced = false;
-  const text = sentence.replace(ID_TOKEN_GLOBAL, (token) => {
+  const dropped = sentence.replace(ID_ONLY_PARENTHETICAL, '');
+  // a sentence that is nothing but a citation keeps it, reworded below, rather than becoming blank
+  const noCitations = dropped.trim() === '' ? sentence : dropped;
+  let replaced = noCitations !== sentence;
+  const text = noCitations.replace(ID_TOKEN_GLOBAL, (token, offset: number, whole: string) => {
     replaced = true;
     if (token[0] !== 'C') { const label = campOf?.(token); return label ? `dispute ${label}` : 'that dispute'; }
-    const known = phrases.get(token);
-    if (known) return known;
-    const camp = campOf?.(token);
-    let phrase = 'that claim';
-    if (camp) {
-      const n = (perCamp.get(camp) ?? 0) + 1;
-      perCamp.set(camp, n);
-      phrase = n === 1 ? `the ${camp}'s claim` : n === 2 ? `another ${camp} claim` : `a further ${camp} claim`;
+    if (!wording.has(token)) {
+      const camp = campOfClaim(token, campOf);
+      const n = camp ? (perCamp.get(camp) ?? 0) + 1 : 0;
+      if (camp) perCamp.set(camp, n);
+      wording.set(token, camp ? { camp, n } : null);
     }
-    phrases.set(token, phrase);
-    return phrase;
+    return claimPhrase(wording.get(token) ?? null, whole.slice(Math.max(0, offset - 24), offset), whole.slice(offset + token.length, offset + token.length + 2));
   });
   return { text: replaced ? capitalise(text, sentence) : text, replaced };
 }
@@ -171,4 +194,32 @@ export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?
   asRecords(data.areas_of_agreement).forEach((a, i) => { for (const k of ['point', 'original_disagreement']) n += cleanField(a, k, `areas_of_agreement[${i}]`, campOf, warn, onChange) ? 1 : 0; });
   asRecords(data.areas_of_disagreement).forEach((d, i) => { n += cleanField(d, 'point', `areas_of_disagreement[${i}]`, campOf, warn, onChange) ? 1 : 0; });
   return n;
+}
+
+/** The older flat synthesis shape the file exports still read (summary, plain lists, unresolved questions). */
+export interface LegacySynthesis {
+  areas_of_agreement?: unknown[];
+  areas_of_disagreement?: unknown[];
+  unresolved_questions?: string[];
+  summary?: string;
+}
+
+/**
+ * A cleaned COPY of a legacy-shape synthesis for the file exports (t/1926): the same reader-text rules as the read-time view (claim ids become
+ * wording, pipeline meta-text is dropped), applied to the summary, the list strings, the unresolved questions and the `point` of list objects.
+ * The stored object is never changed. There is no argument map in this shape, so a claim id reads "that claim". One WARN when it changed anything.
+ */
+export function cleanLegacySynthesis<T extends LegacySynthesis>(synthesis: T): T {
+  const copy = structuredClone(synthesis);
+  const clean = (v: unknown): unknown => (typeof v === 'string' ? cleanReaderText(v).text : v);
+  if (typeof copy.summary === 'string') copy.summary = cleanReaderText(copy.summary).text;
+  for (const key of ['areas_of_agreement', 'areas_of_disagreement', 'unresolved_questions'] as const) {
+    const list = copy[key];
+    if (Array.isArray(list)) (copy as Record<string, unknown>)[key] = list.map(clean);
+  }
+  sanitizeSynthesisReaderText(copy as Record<string, unknown>);
+  if (JSON.stringify(copy) !== JSON.stringify(synthesis)) {
+    getGlobalRecorder()?.record({ type: 'system.error', component: 'debate-engine', level: 'warn', message: 'Synthesis export: cleaned claim ids or pipeline meta-text from the stored synthesis at export time; the stored synthesis is unchanged' });
+  }
+  return copy;
 }

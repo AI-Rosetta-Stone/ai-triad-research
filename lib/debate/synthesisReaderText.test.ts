@@ -187,11 +187,12 @@ describe('a cut-off Phase 1 fails the synthesis, and Phase 3 never runs on the t
 describe('survivors named by Quality on #6747 (p/132#297)', () => {
   const camp = (id: string) => ({ C1: 'Safetyist', C9: 'Skeptic', C1234: 'Skeptic' } as Record<string, string>)[id];
 
-  it('ids: lowercase d3 is a disagreement id; C1234 is an id (4 digits); C12345, xC9 and C9x are not ids', () => {
+  it('ids: lowercase d3 is a disagreement id; C1234 is an id (4 digits); C12345 and xC9 are not ids; C9x is a sub-claim of C9 (t/1895 lettered ids)', () => {
     expect(cleanReaderText('See d3 for it.', camp).text).toBe('See that dispute for it.');
     expect(cleanReaderText('See D3 for it.', camp).text).toBe('See that dispute for it.');
     expect(cleanReaderText('Then C1234 wins.', camp).text).toBe("Then the Skeptic's claim wins.");
-    for (const t of ['The C12345 label stays.', 'The xC9 label stays.', 'The C9x label stays.']) expect(cleanReaderText(t, camp)).toEqual({ text: t, changed: false, reasons: [] });
+    for (const t of ['The C12345 label stays.', 'The xC9 label stays.']) expect(cleanReaderText(t, camp)).toEqual({ text: t, changed: false, reasons: [] });
+    expect(cleanReaderText('Then C9x wins.', camp).text).toBe("Then the Skeptic's claim wins.");
   });
 
   it('meta phrases: "as an AI" and "this entry comes from ..." are dropped as sentences', () => {

@@ -78,6 +78,7 @@
   "lib/debate/soulDocSchema.ts": 3,
   "lib/debate/steelman.ts": 6,
   "lib/debate/strategicHints.ts": 5,
+  "lib/debate/synthesisReaderText.ts": 1,
   "lib/debate/synthesisView.ts": 3,
   "lib/debate/taxonomyGapAnalysis.ts": 21,
   "lib/debate/taxonomyLoader.ts": 15,
