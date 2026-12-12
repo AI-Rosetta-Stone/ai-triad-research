@@ -173,3 +173,85 @@ Describe 'the six wrappers and the installer (t/2118)' {
         $t | Should -Match "'Clear-StaleGitLocks'"
     }
 }
+
+# ---- Quality's must-pins on #6903 (p/119#341, via the Lead p/233#1271): test file only ----
+Describe 'Clear-StaleGitLocks: the real process listing and the edges (t/2118, Quality p/119#341)' {
+    AfterEach { if ($script:F) { Remove-Item -LiteralPath $script:F.Base -Recurse -Force -ErrorAction SilentlyContinue; $script:F = $null } }
+
+    It 'THE REAL LISTING (Windows): Get-GitProcessStarts sees a live git child: a non-null list, an entry whose command line names it, Start is UTC and within a minute of now (a wrong filter would list no git and a live git''s lock would be removed)' -Skip:(-not $IsWindows) {
+        $script:F = New-Fixture; $f = $script:F
+        $gitExe = (Get-Command git -CommandType Application | Select-Object -First 1).Source
+        $psi = [System.Diagnostics.ProcessStartInfo]::new($gitExe)
+        $psi.WorkingDirectory = $f.Main
+        foreach ($a in @('cat-file', '--batch')) { $psi.ArgumentList.Add($a) }
+        $psi.RedirectStandardInput = $true; $psi.RedirectStandardOutput = $true; $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+        $child = [System.Diagnostics.Process]::Start($psi)
+        try {
+            Start-Sleep -Milliseconds 600
+            $list = Get-GitProcessStarts
+            $list | Should -Not -BeNullOrEmpty
+            $mine = @($list | Where-Object { $_.Line -match 'cat-file' -and $_.Line -match '--batch' })
+            $mine.Count | Should -BeGreaterOrEqual 1 -Because 'the listing must include the git we started'
+            $mine[0].Start.Kind | Should -Be ([DateTimeKind]::Utc)
+            [Math]::Abs(([datetime]::UtcNow - $mine[0].Start).TotalSeconds) | Should -BeLessThan 60
+            # and it works end to end through the REAL listing (no -GitProcesses): a lock written AFTER this live git started may be its own: KEPT; one written well BEFORE it started cannot be: removed
+            $log = { param($m) $f.Logged.Add($m) }.GetNewClosure()
+            $later = [datetime]::UtcNow.AddMinutes(30)   # -Now pushed forward so that both locks are older than the 10-minute line
+            $kept = Join-Path $f.Common 'packed-refs.lock'; New-Lock $kept 0
+            (Get-Item -LiteralPath $kept -Force).LastWriteTimeUtc = $mine[0].Start.AddMinutes(1)
+            @(Clear-StaleGitLocks -Dir $f.Wt -Now $later -Log $log).Count | Should -Be 0
+            Test-Path -LiteralPath $kept | Should -BeTrue
+            @($f.Logged | Where-Object { $_ -match 'left .*packed-refs\.lock alone: [1-9]\d* git process\(es\) started before it was last written' }).Count | Should -Be 1
+            $gone = Join-Path $f.GitDir 'AUTO_MERGE.lock'; New-Lock $gone 0
+            (Get-Item -LiteralPath $gone -Force).LastWriteTimeUtc = $mine[0].Start.AddMinutes(-30)
+            (Get-Item -LiteralPath $kept -Force).LastWriteTimeUtc = $mine[0].Start.AddMinutes(1)
+            $removed = @(Clear-StaleGitLocks -Dir $f.Wt -Now $later -Log $log)
+            $removed.Count | Should -Be 1
+            Test-Path -LiteralPath $gone | Should -BeFalse
+            Test-Path -LiteralPath $kept | Should -BeTrue
+        } finally {
+            try { $child.Kill() } catch { }
+            $child.Dispose()
+        }
+    }
+
+    It 'an EMPTY commondir file: a WARN and nothing swept, no throw' {
+        $script:F = New-Fixture; $f = $script:F
+        $fake = Join-Path $f.Base 'fake-wt'; $fakeGit = Join-Path $f.Base 'fake-gitdir'
+        New-Item -ItemType Directory -Path $fake, $fakeGit | Out-Null
+        [IO.File]::WriteAllText((Join-Path $fake '.git'), "gitdir: $fakeGit`n")
+        [IO.File]::WriteAllText((Join-Path $fakeGit 'commondir'), '')
+        New-Lock (Join-Path $fakeGit 'index.lock') 60
+        $log = { param($m) $f.Logged.Add($m) }.GetNewClosure()
+        { Clear-StaleGitLocks -Dir $fake -Now $script:Now -GitProcesses $script:NoGit -Log $log } | Should -Not -Throw
+        @(Clear-StaleGitLocks -Dir $fake -Now $script:Now -GitProcesses $script:NoGit -Log $log).Count | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $fakeGit 'index.lock') | Should -BeTrue
+        @($f.Logged | Where-Object { $_ -match '^WARN: not sweeping stale git locks: .* is not a linked worktree' }).Count | Should -BeGreaterOrEqual 1
+        Get-StaleLockGitDirs $fake | Should -BeNullOrEmpty
+    }
+
+    It 'a git started at EXACTLY the second the lock was last written is treated as a possible owner (the comparison is -le): the lock is KEPT; one tick later it is removed' {
+        $script:F = New-Fixture; $f = $script:F
+        $p = Join-Path $f.Common 'packed-refs.lock'; New-Lock $p 20
+        $mt = (Get-Item -LiteralPath $p -Force).LastWriteTimeUtc
+        $exact = { ,@([pscustomobject]@{ Start = $mt; Line = 'git fetch' }) }.GetNewClosure()
+        @(Sweep $f $exact).Count | Should -Be 0
+        Test-Path -LiteralPath $p | Should -BeTrue
+        $later = { ,@([pscustomobject]@{ Start = $mt.AddTicks(1); Line = 'git fetch' }) }.GetNewClosure()
+        @(Sweep $f $later).Count | Should -Be 1
+        Test-Path -LiteralPath $p | Should -BeFalse
+    }
+
+    It '-Now given as a LOCAL datetime is handled as the same instant: a 9-minute-old lock is kept and an 11-minute-old one is removed whatever the time zone of the caller' {
+        $script:F = New-Fixture; $f = $script:F
+        $young = Join-Path $f.GitDir 'MERGE_HEAD.lock'; $old = Join-Path $f.GitDir 'index.lock'
+        New-Lock $young 9; New-Lock $old 11
+        $localNow = $script:Now.ToLocalTime()
+        $localNow.Kind | Should -Be ([DateTimeKind]::Local)
+        $log = { param($m) $f.Logged.Add($m) }.GetNewClosure()
+        $removed = @(Clear-StaleGitLocks -Dir $f.Wt -Now $localNow -GitProcesses $script:NoGit -Log $log)
+        $removed.Count | Should -Be 1
+        Test-Path -LiteralPath $young | Should -BeTrue
+        Test-Path -LiteralPath $old | Should -BeFalse
+    }
+}
