@@ -1,0 +1,29 @@
+# Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+# Licensed under the MIT License. See LICENSE file in the project root.
+
+<#
+.SYNOPSIS
+    RosettaStone: the platform module (t/2075, design t/1948#4).
+.DESCRIPTION
+    Topic-neutral commands that act on a TOPIC CONTEXT. Rules (TL t/1948#5, #8; PA t/1948#7, #10):
+      - Every command and library function takes -TopicContext (never -Topic). Only Resolve-RSTopicContext may resolve a missing one,
+        once, at the top of a command: explicit -TopicContext, then the session default set by Use-RSTopic, else an ActionableError.
+        It never falls back to the AI pack.
+      - This module reads no environment variable and no config file by walking up, and never imports or calls AITriad.
+        The AITriad wrapper builds the AI pack's context (Get-AITriadTopicContext) and passes it in; AITriad never sets the session default.
+      - Every exported name has the RS noun prefix; none matches 'Triad' or 'AIT'.
+      - The context is immutable after construction; its validity is a property of the context (IsValid), asserted by commands that write.
+#>
+
+Set-StrictMode -Version Latest
+
+# The session default topic context: one pointer, in one place. Read ONLY by Resolve-RSTopicContext, written ONLY by Use-RSTopic.
+$script:ActiveTopicContext = $null
+
+foreach ($_dir in 'Private', 'Public') {
+    foreach ($_file in @(Get-ChildItem -Path (Join-Path $PSScriptRoot $_dir) -Filter *.ps1 -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+        . $_file.FullName
+    }
+}
+
+Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Use-RSTopic'
