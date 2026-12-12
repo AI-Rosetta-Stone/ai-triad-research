@@ -534,3 +534,14 @@ test('t/2119 CLI run without --command: a wrapped command with newlines and a ve
     assert.ok(text.startsWith(`${process.execPath} -e const o = JSON.parse(`), text);
   } finally { rm(base); }
 });
+
+// Quality's optional pins on #6909 (p/119): the two ENDS of the control ranges, and the characters just outside them.
+test('t/2119 defaultCommandText: U+001F and U+009F (the last control of each range) are replaced; U+0020, U+007E and U+00A0 (just outside) are kept', () => {
+  assert.equal(defaultCommandText(['a\u001fb']), 'a b', 'U+001F is the last C0 control');
+  assert.equal(defaultCommandText(['a\u009fb']), 'a b', 'U+009F is the last C1 control');
+  assert.equal(defaultCommandText(['a\u007fb']), 'a b', 'U+007F (DEL) is the first of the DEL..C1 run');
+  assert.equal(defaultCommandText(['a\u0080b']), 'a b', 'U+0080 is the first C1 control');
+  assert.equal(defaultCommandText(['a~b']), 'a~b', 'U+007E (~) is a printable character');
+  assert.equal(defaultCommandText(['a b']), 'a b', 'U+00A0 (no-break space) is not a control character');
+  assert.equal(defaultCommandText(['a b']), 'a b', 'U+0020 is kept');
+});
