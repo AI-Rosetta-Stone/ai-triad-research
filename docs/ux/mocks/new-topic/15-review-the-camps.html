@@ -1,0 +1,58 @@
+<!doctype html><meta charset="utf-8"><title>15-review-the-camps</title><style>
+:root{--bg:#fff;--bg2:#f8fafc;--bg3:#edf1f6;--bd:#d6dde6;--tx:#1d2433;--tx2:#4b5567;--mut:#5f6e84;--acc:#1a56db;--accbg:#e8f0fe;--ring:#2563eb;
+--acc1:#b84e13;--acc1bg:#faf3ee;--saf:#2b5fad;--safbg:#f0f4f9;--skp:#7b4fa6;--skpbg:#f6f3f9;--ok:#1a7f45;--okbg:#e8f6ee;--warn:#8a5a00;--warnbg:#fff4d6;--err:#b42318;--errbg:#fdeceb}
+[data-theme=dark]{--bg:#111827;--bg2:#1f2937;--bg3:#2b3544;--bd:#3a4556;--tx:#e6eaf2;--tx2:#b8c0cf;--mut:#a0a7b3;--acc:#93c5fd;--accbg:#1c2a44;--ring:#60a5fa;
+--acc1:#e89450;--acc1bg:#332c2e;--saf:#7da3d6;--safbg:#222e43;--skp:#b69bd1;--skpbg:#292a41;--ok:#5fd08a;--okbg:#17302a;--warn:#f0c060;--warnbg:#3a3017;--err:#ff8f86;--errbg:#3b1f22}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 Inter,"Segoe UI",system-ui,sans-serif}
+.app{display:flex;height:800px;width:1280px;overflow:hidden;position:relative}
+.rail{width:64px;background:var(--bg2);border-right:1px solid var(--bd);display:flex;flex-direction:column;align-items:center;padding:8px 0;gap:2px;flex:none}
+.rail div{width:56px;padding:6px 0;text-align:center;font-size:11px;color:var(--tx2);border-radius:6px;line-height:1.2}
+.rail div.on{background:var(--accbg);color:var(--acc);font-weight:600}.rail i{display:block;font-style:normal;font-size:18px;margin-bottom:2px}
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+.bar{height:40px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bg2);flex:none}
+.bar .crumb{color:var(--tx2)}.bar .cur{font-weight:600}.sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:999px;padding:2px 10px;background:var(--bg);font-size:13px;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip b{font-weight:600}
+.pane{flex:1;overflow:hidden;padding:20px 28px;position:relative}
+.col{max-width:880px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:20px 0 6px}h3{font-size:14px;margin:0 0 4px}
+.muted{color:var(--tx2)}.small{font-size:12px}.xs{font-size:11px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:6px;padding:6px 14px;font:inherit;min-height:32px}
+.btn.pri{background:var(--acc);color:#fff;border-color:var(--acc)}[data-theme=dark] .btn.pri{color:#0b1220}
+.btn.dis{opacity:.5}.btn.link{border:0;background:none;color:var(--acc);padding:6px 4px;text-decoration:underline}
+.card{border:1px solid var(--bd);border-radius:8px;background:var(--bg);padding:14px 16px}
+.card.soft{background:var(--bg2)}.row{display:flex;gap:12px;align-items:flex-start}.grow{flex:1;min-width:0}
+.field{margin:10px 0}.field label{display:block;font-weight:600;margin-bottom:3px}
+.input{border:1px solid var(--bd);border-radius:6px;padding:7px 10px;background:var(--bg);width:100%;min-height:34px}
+.input.ta{min-height:64px}.hint{font-size:12px;color:var(--tx2);margin-top:3px}.count{float:right;font-weight:400;color:var(--mut);font-size:12px}
+.tag{display:inline-block;border:1px solid var(--bd);border-radius:4px;padding:0 6px;font-size:11px;background:var(--bg2);color:var(--tx2)}
+.tag.ok{background:var(--okbg);color:var(--ok);border-color:transparent}.tag.warn{background:var(--warnbg);color:var(--warn);border-color:transparent}.tag.err{background:var(--errbg);color:var(--err);border-color:transparent}
+.steps{width:230px;flex:none;border-right:1px solid var(--bd);padding:4px 16px 0 0}
+.step{display:flex;gap:10px;padding:8px 0;color:var(--tx2)}.step .n{width:24px;height:24px;border-radius:50%;border:1.5px solid var(--bd);display:flex;align-items:center;justify-content:center;font-size:12px;flex:none;background:var(--bg)}
+.step.done .n{background:var(--ok);color:#fff;border-color:var(--ok)}.step.cur{color:var(--tx);font-weight:600}.step.cur .n{border-color:var(--acc);color:var(--acc)}
+.step small{display:block;font-weight:400;color:var(--mut);font-size:12px}
+.foot{position:absolute;left:0;right:0;bottom:0;border-top:1px solid var(--bd);background:var(--bg);padding:10px 28px;display:flex;align-items:center;gap:10px}
+.cost{border:1px dashed var(--bd);border-radius:8px;padding:10px 14px;background:var(--bg2);display:flex;gap:12px;align-items:center}
+.glyph{display:inline-block;width:11px;height:11px;border:1.5px dashed var(--mut);border-radius:50%;vertical-align:-1px}
+.glyph.cited{position:relative}.glyph.cited::after{content:'';position:absolute;left:3.5px;top:3.5px;width:4px;height:4px;border-radius:50%;background:var(--mut)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%}
+.pop{position:absolute;background:var(--bg);border:1px solid var(--bd);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:5}
+.scrim{position:absolute;inset:0;background:rgba(15,23,42,.45);z-index:4}
+.dlg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:540px;background:var(--bg);border:1px solid var(--bd);border-radius:10px;box-shadow:0 12px 40px rgba(0,0,0,.3);z-index:6;padding:20px 22px}
+.tag-label{position:fixed;left:6px;bottom:4px;background:#fff8c5;border:1px solid #d4c26a;color:#222;font:11px monospace;padding:2px 6px;z-index:9}
+table.t{border-collapse:collapse;width:100%}table.t th,table.t td{border:1px solid var(--bd);padding:6px 8px;text-align:left;font-size:13px}table.t th{background:var(--bg2);font-weight:600}
+.bar-prog{height:8px;border-radius:4px;background:var(--bg3);overflow:hidden}.bar-prog i{display:block;height:100%;background:var(--acc)}
+.grid{display:grid;gap:8px}.cell{border:1px solid var(--bd);border-radius:6px;padding:6px 8px;font-size:12px;min-height:46px}
+.sel{outline:2px solid var(--ring);outline-offset:1px}
+</style><body data-theme="light"><div class="app"><div class="rail"><div class="on"><i>☆</i>Rosetta Stone</div><div class=""><i>▭</i>Debate</div><div class=""><i>○</i>Chat</div><div class=""><i>▤</i>Op-Ed Studies</div><div class=""><i>▦</i>Taxonomy</div></div><div class="main"><div class="bar"><span>←</span> <span class="crumb">Home</span> <span class="crumb">›</span> <span class="cur">Review the camps</span><span class="sp"></span><span class="chip" title="Open topic">▣ <b>Energy policy</b> ▾</span><span>⧉</span></div><div class="pane"><div class="col" style="max-width:1100px"><h1>Review the camps</h1>
+<div class="muted">Energy policy · stage 7. You decide whether the camps still fit the documents and nodes. The tool makes no suggestion to split, merge or add a camp, and nothing is saved unless you change one.</div>
+<div class="row" style="margin:12px 0"><span class="btn">Add a camp</span><span class="small muted">Adding or editing opens the camp screen of step 3.</span></div>
+<table class="t"><tr><th>Camp</th><th>Documents</th><th>Nodes</th><th style="width:40%">Description</th><th></th></tr>
+<tr><td><b style="color:var(--acc1)">◆ Accelerationist</b></td><td>96</td><td>235</td><td class="small">Faster build-out is the way to decarbonise.</td><td><span class="btn small">Edit description</span></td></tr>
+<tr><td><b style="color:var(--saf)">▲ Safetyist</b></td><td>190</td><td>416</td><td class="small">Caution first: safety and reliability gate deployment.</td><td><span class="btn small">Edit description</span></td></tr>
+<tr><td><b style="color:var(--skp)">● Skeptic</b></td><td>137</td><td>410</td><td class="small">Doubts the cost and timing claims of both.</td><td><span class="btn small">Edit description</span></td></tr></table>
+<h2>Documents per camp and sub-topic</h2><div class="small muted">The same grid as step 6. A pale cell is thin.</div>
+<div class="grid" style="grid-template-columns:110px repeat(5,1fr)"><div></div><div class="xs muted">Capability</div><div class="xs muted">Alignment</div><div class="xs muted">Governance</div><div class="xs muted">Open weights</div><div class="xs muted">Evaluation</div><div class="small" style="color:var(--acc1);font-weight:600;align-self:center">Accelerationist</div><div class="cell" style="background:#cfe0fb"><b>40</b> docs<div class="xs muted">22 evidenced nodes</div></div><div class="cell" style="background:var(--accbg)"><b>18</b> docs<div class="xs muted">9 evidenced nodes</div></div><div class="cell" style="background:#cfe0fb"><b>30</b> docs<div class="xs muted">14 evidenced nodes</div></div><div class="cell" style="background:#cfe0fb"><b>28</b> docs<div class="xs muted">15 evidenced nodes</div></div><div class="cell" style="background:var(--accbg)"><b>12</b> docs<div class="xs muted">5 evidenced nodes</div></div><div class="small" style="color:var(--saf);font-weight:600;align-self:center">Safetyist</div><div class="cell" style="background:var(--accbg)"><b>30</b> docs<div class="xs muted">12 evidenced nodes</div></div><div class="cell" style="background:#cfe0fb"><b>70</b> docs<div class="xs muted">40 evidenced nodes</div></div><div class="cell" style="background:#cfe0fb"><b>66</b> docs<div class="xs muted">31 evidenced nodes</div></div><div class="cell" style="background:var(--accbg)"><b>20</b> docs<div class="xs muted">9 evidenced nodes</div></div><div class="cell" style="background:#cfe0fb"><b>50</b> docs<div class="xs muted">24 evidenced nodes</div></div><div class="small" style="color:var(--skp);font-weight:600;align-self:center">Skeptic</div><div class="cell" style="background:var(--accbg)"><b>22</b> docs<div class="xs muted">8 evidenced nodes</div></div><div class="cell" style="background:var(--accbg)"><b>30</b> docs<div class="xs muted">11 evidenced nodes</div></div><div class="cell" style="background:#cfe0fb"><b>60</b> docs<div class="xs muted">27 evidenced nodes</div></div><div class="cell" style="background:var(--accbg)"><b>24</b> docs<div class="xs muted">10 evidenced nodes</div></div><div class="cell" style="background:var(--bg2)"><b>3</b> docs<div class="xs muted">1 evidenced nodes</div></div></div>
+<h2>Concepts that fit no node</h2>
+<div class="card soft"><div class="row"><div class="grow"><b>23</b> concepts from summaries match no node in any camp. They may point to a camp that is missing.</div><span class="btn link">See the 23 concepts</span></div></div>
+<div class="xs muted" style="margin-top:8px">Nothing here costs a model call.</div></div></div></div></div><div class="tag-label">MOCK (static): stage 7: the person reviews the camps (D-156), 1280 light</div>

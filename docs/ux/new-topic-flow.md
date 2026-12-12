@@ -1,12 +1,12 @@
 # New Topic flow, Topic Home, topic switcher and the unsourced mark
 
-Status: UX spec, draft 3 (t/1990, phase 5 of t/1947). Author: Design. Input: `docs/design/FS-new-topic-flow.md` (draft 5). Direction approved by the PI (D-142). D-143 and D-148 (b): the mark is on everywhere for the AI topic at build time. D-147 (a): the mark has two levels, `No source` and `Cited, not yet evidenced` (section 8). Nothing here is built until phases 1 to 4 land.
+Status: UX spec, draft 4 (t/1990, phase 5 of t/1947). Author: Design. Input: `docs/design/FS-new-topic-flow.md` (draft 7). Direction approved by the PI (D-142). D-143 and D-148 (b): the mark is on everywhere for the AI topic at build time. D-147 (a): the mark has two levels, `No source` and `Cited, not yet evidenced` (section 8). Nothing here is built until phases 1 to 4 land.
 
-Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the two-level mark in a list and detail (light and dark), 09 the 175 nodes in two levels, 13 the hosted reader's view of the mark, 14 the page `What this mark means`, 10 the palette, 11 states, 12 phone.
+Mockups (static HTML in `docs/ux/mocks/new-topic/`, PNGs on t/1990): 01 switcher, 02 New topic dialog, 03 step 1, 04 step 3 with the teaching view, 05 step 4 review, 06 Topic Home of a new topic, 07 Topic Home of the AI topic (light and dark), 08 the two-level mark in a list and detail (light and dark), 09 the 175 nodes in two levels, 13 the hosted reader's view of the mark, 14 the page `What this mark means`, 15 the stage 7 camp review, 10 the palette, 11 states, 12 phone.
 
 ## 1. What this covers and the words used
 
-Stages 1 to 6 of the functional spec, Topic Home, the switcher, the unsourced mark and a camp palette. Stages 7 to 9 appear as placeholders (section 9). Words on screen (agreed with the Platform Architect): **perspective** (camp), **sub-topic**, **starting point** (seed node), **belief, desire, intention** (with a one-line explanation the first time, in a "Why beliefs?" disclosure), **voice** (persona), **topic** (pack). Code and file names keep their own terms.
+Stages 1 to 7 of the functional spec, Topic Home, the switcher, the unsourced mark and a camp palette. Stage 7 is the person's review of the camps (D-156, section 9); stages 8 and 9 appear as placeholders. Words on screen (agreed with the Platform Architect): **perspective** (camp), **sub-topic**, **starting point** (seed node), **belief, desire, intention** (with a one-line explanation the first time, in a "Why beliefs?" disclosure), **voice** (persona), **topic** (pack). Code and file names keep their own terms.
 
 The flow is for one researcher on their own machine. Clarity and density beat flair: plain sentences, one thing to decide per screen.
 
@@ -96,7 +96,7 @@ Order, top to bottom:
 4. **Sourced share block** (section 8.4): the share, its date, the three classes and the link to the list.
 5. **Coverage grid** (only for a topic with sub-topics): perspectives down the side, sub-topics across the top; each cell shows distinct documents as the main number with a pale-to-strong tint in three steps (none, thin, fair), and the sourced-node count as the second line. A cell is a button that opens the documents for that perspective and sub-topic. An `Unassigned` column at the right; when it is large, one sentence under the grid says "Many documents do not fit a sub-topic. A sub-topic may be missing." Colours in the grid never carry meaning alone: the tint step is also written in the cell's accessible name ("thin, 4 documents").
 6. **Balance, Documents, Debates** as a compact table of counts per perspective and category, with the warning on the smallest.
-7. **Coming later** (new topics only): the placeholders for stages 7 to 9, each tagged `Not yet available` (section 9).
+7. **Later stages** (new topics only): the row `Review the camps` with its button (stage 7, section 9) and, below it, the placeholders for stages 8 and 9, each tagged `Not yet available`.
 8. **About this tool:** today's Home content, below, unchanged.
 
 **The AI topic** (mock 07): no setup progress, no coverage grid (it declares no sub-topics), no Coming later. The Sourced block and the 175-node list are the new content. The next step card works the same.
@@ -162,9 +162,21 @@ The setting has three values: off, on in the desktop app only, on everywhere. **
 
 The glyph and every muted line use `--text-muted`, which is 4.5:1 or better on each theme's surfaces. The notice panel uses the warning tokens with text in `--text-primary`. In forced-colours the glyph keeps its dashed outline in `CanvasText`.
 
-## 9. Stages 7 to 9 as placeholders (criterion 7)
+## 9. Stage 7, the camp review, and stages 8 to 9 as placeholders (criterion 7, D-156)
 
-On a new topic's Home, a section `Coming later` lists three rows, each with the tag `Not yet available`: **Check the perspectives** (shows `{n} documents so far` and nothing else; the number that is enough comes from the study, t/1976), **Debate to improve the starting points**, **Share or host**. They are text rows, not buttons. Each has a one-line description in the functional spec's plain words. They are not in the stepper. When a stage becomes available its row gains a button and its tag becomes `Ready`.
+### 9.1 Review the camps (stage 7, mock 15)
+
+The flow does not discover or check camps by itself (D-156). Stage 7 is a page the person reads and decides on. **The tool makes no suggestion to split, merge or add a camp, makes no model call and writes no report;** there is no `Not yet available` state and no document-count gate. The page is reached from the row `Review the camps` on Topic Home (a button `Open the review`, available as soon as the camps are approved at step 3; the muted `{n} documents so far` beside it is information, not a condition) and is not in the stepper.
+
+The page, top to bottom: the title `Review the camps` and one sentence: "You decide whether the camps still fit the documents and nodes. The tool makes no suggestion to split, merge or add a camp, and nothing is saved unless you change one."; the button `Add a camp`; a table of camps (camp name with its colour and symbol, documents, nodes, description, and `Edit description` per row); the step 6 coverage grid unchanged (`Documents per camp and sub-topic`); and `Concepts that fit no node`: the count, one sentence ("They may point to a camp that is missing"), and a link `See the {n} concepts`. A line states that nothing here costs a model call.
+
+There is no `Keep` button and nothing is recorded when the person decides the camps are fine. `Add a camp` and `Edit description` open the camp screen of step 3; a change there raises `campsVersion` and returns to this page. Splitting or merging is not offered (it moves nodes between id prefixes). Phone: the table becomes a list of cards, one per camp, with `Edit description` under the description.
+
+Needs from the tool (to confirm with the Platform Architect): documents and nodes per camp (the Balance figures), the coverage grid (step 6), and a list view of the unmapped-concept records behind `See the {n} concepts` (a plain list of the concept text and the document it came from).
+
+### 9.2 Stages 8 and 9 as placeholders
+
+On a new topic's Home, under the stage 7 row, two text rows each carry the tag `Not yet available`: **Debate to improve the starting points** and **Share or host**. They are not buttons, each has a one-line description in the functional spec's plain words, and they are not in the stepper. When a stage becomes available its row gains a button and its tag becomes `Ready`.
 
 ## 10. The camp palette and symbols (criterion 5, mock 10)
 
