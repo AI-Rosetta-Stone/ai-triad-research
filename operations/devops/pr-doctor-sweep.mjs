@@ -100,6 +100,18 @@ export function infraSignatureOf(runId, ghRead) {
 }
 
 /**
+ * PURE (t/2104, Security p/131#354). The run a required-check-failed item is blocked on: the facts' run whose id is the blocker's own `detail.runId`, and only when it is a
+ * ci.yml run (the main-red comparison is against main's ci.yml jobs). A PR with a second failing check in another workflow can no longer be folded in through that other
+ * workflow's jobs. No blocker run, a run not in the facts, or a run of another workflow: null (the PR is pinged on its own, failing open to noise).
+ */
+export function blockerCiRunOf(item) {
+  const id = item?.blocker?.detail?.runId;
+  if (id == null) return null;
+  const run = (item.facts?.runs ?? []).find((r) => r.id === id);
+  return run && /(^|\/)ci\.yml$/.test(String(run.path ?? '')) ? run : null;
+}
+
+/**
  * t/1927 rule 1: the failed jobs of one run, by name (`gh api .../actions/runs/<id>/jobs`). Throws on a failed read (the caller treats that as 'unknown').
  * @returns {string[]}
  */
@@ -244,7 +256,7 @@ export async function run(o, deps = {}) {
     if (main.ok === false) append(`WARN: could not read main's newest ci.yml run (${main.reason}); required-check failures are pinged per PR as before (t/1927).`);
     else if (main.conclusion === 'failure') {
       for (const it of failing) {
-        const run1 = (it.facts.runs ?? []).find((r) => r.status === 'completed' && r.conclusion === 'failure');
+        const run1 = blockerCiRunOf(it);   // t/2104: the blocker's OWN run, and only when it is ci.yml (main's run is ci.yml); anything else is [] and the PR is pinged on its own
         try { it.failedJobs = run1 ? (deps.failedJobsOf ? await deps.failedJobsOf(run1.id) : failedJobsOf(o.repo, run1.id, ghRead)) : []; }
         catch (e) { it.failedJobs = []; append(`WARN: #${it.number} could not read the failed jobs of run ${run1?.id} (${String(e.message).split('\n')[0].slice(0, 120)}); pinged per PR as before (t/1927).`); }
       }

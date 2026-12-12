@@ -203,3 +203,31 @@ test('summaryLine: cap is printed when given and omitted otherwise (old callers 
   assert.equal(parseArgs(['--max-actions-per-day=60']).o.maxPerDay, 60);
   assert.ok(parseArgs(['--max-actions-per-day=0']).bad.length === 1, 'an invalid cap is refused');
 });
+
+// ---- t/2104 (Security p/131#354): the PR's failed jobs come from the blocker's OWN ci.yml run, never from a first failed run of any workflow ----
+import { blockerCiRunOf } from './pr-doctor-sweep.mjs';
+
+test('t/2104 blockerCiRunOf: the blocker\'s own ci.yml run; null for no runId, an unlisted run, or another workflow', () => {
+  const ci = { id: 901, path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'failure' };
+  const other = { id: 777, path: '.github/workflows/codeql.yml', status: 'completed', conclusion: 'failure' };
+  const mk = (runId, runs) => ({ blocker: { detail: { runId } }, facts: { runs } });
+  assert.equal(blockerCiRunOf(mk(901, [other, ci])), ci, 'the first failed run in the list is NOT taken: the blocker\'s id is');
+  assert.equal(blockerCiRunOf(mk(777, [other, ci])), null, 'a blocker run of another workflow is not compared with main\'s ci.yml jobs');
+  assert.equal(blockerCiRunOf(mk(555, [ci])), null, 'a run not in the facts');
+  assert.equal(blockerCiRunOf(mk(undefined, [ci])), null);
+  assert.equal(blockerCiRunOf({ facts: { runs: [ci] } }), null);
+  assert.equal(blockerCiRunOf(mk(901, [{ ...ci, path: '.github/workflows/not-ci.yml' }])), null, 'ends with /ci.yml exactly');
+});
+
+test('t/2104 runner: a PR whose FIRST failed run is another workflow but whose blocker is ci.yml reads the ci.yml jobs; a PR blocked on another workflow is pinged on its own and its jobs are never read', async () => {
+  const t = tmpEnv(); const s = spy(); const reads = [];
+  try {
+    const a = item(1); a.facts.runs = [{ id: 777, path: '.github/workflows/codeql.yml', status: 'completed', conclusion: 'failure' }, ...a.facts.runs];   // first failed run is CodeQL
+    const b = item(2); b.facts.runs = [{ id: 888, path: '.github/workflows/codeql.yml', status: 'completed', conclusion: 'failure' }]; b.blocker.detail.runId = 888;   // blocked on CodeQL
+    const r = await run(baseOpts(t), rdeps(s, [a, b], { mainRun: async () => MAIN(), failedJobsOf: async (id) => { reads.push(id); return ['test-electron-vitest (3)']; } }));
+    assert.equal(r, 0);
+    assert.deepEqual(reads, [901], 'only the blocker\'s ci.yml run was read: not 777 (CodeQL, first failed) and not 888');
+    assert.deepEqual(s.pings.map((p) => p.to).sort(), [COLLABORATORS['DevOps Lead'], 'owner-2'].sort(), 'PR 1 folded into the main-red ping; PR 2 pinged on its own');
+    assert.ok(/#1/.test(s.pings.find((p) => p.to === COLLABORATORS['DevOps Lead']).body) && !/#2/.test(s.pings.find((p) => p.to === COLLABORATORS['DevOps Lead']).body));
+  } finally { t.done(); }
+});
