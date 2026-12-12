@@ -14,6 +14,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 vi.mock('../config.js', () => ({ STORAGE_MODE: 'blob', CACHE_DIR: '/tmp/test-cache' }));
 vi.mock('../../../../lib/flight-recorder/index.js', () => ({ getGlobalRecorder: () => ({ record: vi.fn() }) }));
 
+const warnCalls: unknown[][] = [];
+vi.mock('../logger.js', () => {
+  const rec = (...a: unknown[]) => { warnCalls.push(a); };
+  const l = { warn: rec, error: rec, info: () => {}, debug: () => {} };
+  return { log: { auth: l, server: l, api: l }, getRequestContext: () => undefined };
+});
+
 const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
@@ -40,6 +47,7 @@ beforeEach(() => {
   process.env.GITHUB_REPO = 'owner/repo';
   process.env.GITHUB_TOKEN = PAT;
   mockFetch.mockReset();
+  warnCalls.length = 0;
   __resetAppMintersForTest();
 });
 afterEach(() => {
@@ -97,5 +105,47 @@ describe('data App: both ids are required to mint', () => {
     mockFetch.mockResolvedValueOnce(mintOk());
     await getCredentials();
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('data App: a half-configured App is announced once per process (never both-unset)', () => {
+  const halfWarns = () => warnCalls.filter((c) => (c[0] as { app?: string })?.app === 'data-app');
+
+  it('app id only: one WARN naming GITHUB_APP_INSTALLATION_ID; a second call stays quiet', async () => {
+    process.env.GITHUB_APP_ID = 'app-123';
+    await getCredentials();
+    await getCredentials();
+    expect(halfWarns()).toHaveLength(1);
+    expect((halfWarns()[0][0] as { missing: string }).missing).toBe('GITHUB_APP_INSTALLATION_ID');
+  });
+
+  it('installation id only: one WARN naming GITHUB_APP_ID', async () => {
+    process.env.GITHUB_APP_INSTALLATION_ID = 'inst-456';
+    await getCredentials();
+    expect(halfWarns()).toHaveLength(1);
+    expect((halfWarns()[0][0] as { missing: string }).missing).toBe('GITHUB_APP_ID');
+  });
+
+  it('both unset: silent', async () => {
+    await getCredentials();
+    expect(halfWarns()).toHaveLength(0);
+  });
+
+  it('both set: silent', async () => {
+    process.env.GITHUB_APP_ID = 'app-123';
+    process.env.GITHUB_APP_INSTALLATION_ID = 'inst-456';
+    process.env.GITHUB_APP_PRIVATE_KEY = PEM;
+    mockFetch.mockResolvedValueOnce(mintOk());
+    await getCredentials();
+    expect(halfWarns()).toHaveLength(0);
+  });
+
+  it('the WARN carries no id value, key or token', async () => {
+    process.env.GITHUB_APP_ID = 'app-SECRETID-123';
+    process.env.GITHUB_APP_PRIVATE_KEY = PEM;
+    await getCredentials();
+    const text = JSON.stringify(warnCalls);
+    expect(text).not.toContain('SECRETID');
+    expect(text).not.toContain('PRIVATE KEY');
   });
 });
