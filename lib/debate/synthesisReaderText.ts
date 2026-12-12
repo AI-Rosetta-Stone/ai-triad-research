@@ -88,8 +88,9 @@ function claimPhrase(w: ClaimWording, before: string, after: string): string {
   if (ENDS_IN_CAMP_POSSESSIVE.test(before)) return 'claim';
   if (!w) return 'that claim';
   const possessiveNext = after.startsWith("'s");
-  if (/\bthe\s$/i.test(before)) return w.n === 1 && !possessiveNext ? `${w.camp}'s claim` : `${w.camp} claim`;
-  if (w.n === 1) return possessiveNext ? `the ${w.camp} claim` : `the ${w.camp}'s claim`;
+  // an id used as a possessive determiner ("C21's stronger move") reads as the camp's own ("The Accelerationist's stronger move"): a claim is its camp's
+  if (/\bthe\s$/i.test(before)) return w.n === 1 ? (possessiveNext ? w.camp : `${w.camp}'s claim`) : `${w.camp} claim`;
+  if (w.n === 1) return possessiveNext ? `the ${w.camp}` : `the ${w.camp}'s claim`;
   return w.n === 2 ? `another ${w.camp} claim` : `a further ${w.camp} claim`;
 }
 
@@ -98,10 +99,20 @@ function claimPhrase(w: ClaimWording, before: string, after: string): string {
  * Skeptic's claim." A second claim of the same camp in the sentence reads "another Safetyist claim", a third "a further Safetyist claim"; an id the
  * argument map does not know reads "that claim"; a disagreement id (D3, d3) reads "that dispute". The same id keeps the same wording.
  */
+/**
+ * After a camp possessive the id is only an attachment to the next word ("the accelerationist's C9 body-count point"): drop it when that word is a NOUN, so the
+ * phrase reads "the accelerationist's body-count point". When the next word is a verb ("the skeptic's C25 attacks C3") the id is the claim itself and the later
+ * step writes "the skeptic's claim attacks ...". A word counts as a verb when it is an auxiliary or ends in "s" (cites, reframes, identifies, names, establishes).
+ */
+const VERBISH = /^(?:is|are|was|were|has|have|had|does|do|did|would|could|can|will|may|might|must|should|\w+s)$/i;
+function dropIdBeforeNoun(sentence: string): string {
+  return sentence.replace(/\b((?:accelerationist|safetyist|skeptic)'s)\s+C\d{1,4}[a-z]?(\s+)([A-Za-z][A-Za-z-]*)/gi, (whole, poss: string, gap: string, next: string) => (VERBISH.test(next) ? whole : poss + gap + next));
+}
+
 function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {
   const wording = new Map<string, ClaimWording>();
   const perCamp = new Map<string, number>();
-  const dropped = sentence.replace(ID_ONLY_PARENTHETICAL, '');
+  const dropped = dropIdBeforeNoun(sentence.replace(ID_ONLY_PARENTHETICAL, ''));
   // a sentence that is nothing but a citation keeps it, reworded below, rather than becoming blank
   const noCitations = dropped.trim() === '' ? sentence : dropped;
   let replaced = noCitations !== sentence;
