@@ -10,7 +10,7 @@ function Invoke-TaxonomyProposal {
         coverage imbalances) to an AI model which returns structured NEW/SPLIT/MERGE/RELABEL
         proposals in JSON format.
 
-        Proposals are written to taxonomy/proposals/proposal-{timestamp}.json.
+        Proposals are written to <data root>/taxonomy/proposals/proposal-{timestamp}.json.
     .PARAMETER Model
         AI model to use. Defaults to env default or 'gemini-3.5-flash-lite'.
     .PARAMETER ApiKey
@@ -22,7 +22,7 @@ function Invoke-TaxonomyProposal {
     .PARAMETER DryRun
         Build and display the prompt preview, but do NOT call the API or write files.
     .PARAMETER OutputFile
-        Path for the proposal JSON. Defaults to taxonomy/proposals/proposal-{timestamp}.json.
+        Path for the proposal JSON. Defaults to <data root>/taxonomy/proposals/proposal-{timestamp}.json (t/1978; a path inside the code repo gets a WARN).
     .PARAMETER HealthData
         Pre-computed health data hashtable from Get-TaxonomyHealth -PassThru.
         If omitted, health data is computed fresh.
@@ -75,7 +75,7 @@ function Invoke-TaxonomyProposal {
         throw "Repo root not found: $RepoRoot"
     }
 
-    if (-not $DryRun) {
+    if (-not $DryRun -and -not $WhatIfPreference) {
         $ApiKey = Resolve-TaxonomyProposalApiKey -Model $Model -ApiKey $ApiKey
     }
 
@@ -138,6 +138,16 @@ function Invoke-TaxonomyProposal {
         return
     }
 
+    # ── 6b. ShouldProcess gate BEFORE the model call (t/1993) ──────────────────
+    # The gate covers the whole spending-and-writing step: under -WhatIf nothing is called, no
+    # directory is created and nothing reports a write or a call that did not happen. (It used to sit
+    # after the call, so -WhatIf still spent money.) -Confirm declined behaves the same way.
+    $OutputFile = Resolve-TaxonomyProposalOutputPath -RepoRoot $RepoRoot -OutputFile $OutputFile
+    if (-not $PSCmdlet.ShouldProcess($OutputFile, "Call $Model (about $EstTokens prompt tokens) and write taxonomy proposal file")) {
+        Write-Info "Not called (WhatIf/Confirm): no model call made, no proposal file written; it would write to $OutputFile"
+        return
+    }
+
     # ── 7–8. Call the AI, then parse and validate the response ────────────────
     $AiResult       = Invoke-TaxonomyProposalAI -FullPrompt $FullPrompt -Model $Model -ApiKey $ApiKey -Temperature $Temperature
     $ProposalObject = ConvertFrom-TaxonomyProposalResponse -AiResult $AiResult -RepoRoot $RepoRoot
@@ -150,14 +160,7 @@ function Invoke-TaxonomyProposal {
     $ProposalCount = $ValidatedProposals.Count
     Write-OK "$ProposalCount proposal(s) after validation"
 
-    # ── 9–10. Write the proposal file and print the summary ───────────────────
-    # One ShouldProcess gate over the write step (t/4076 item 6): under -WhatIf nothing is written,
-    # no directory is created, and nothing reports a write that didn't happen.
-    $OutputFile = Resolve-TaxonomyProposalOutputPath -RepoRoot $RepoRoot -OutputFile $OutputFile
-    if (-not $PSCmdlet.ShouldProcess($OutputFile, 'Write taxonomy proposal file')) {
-        Write-Info "Proposal file not written (WhatIf): $ProposalCount proposal(s) would go to $OutputFile"
-        return
-    }
+    # ── 9–10. Write the proposal file and print the summary (the gate above already passed) ──
     $OutputFile = Save-TaxonomyProposalFile -RepoRoot $RepoRoot -OutputFile $OutputFile -Model $Model -HealthData $HealthData -Proposals $ProposalObject.proposals
     Show-TaxonomyProposalSummary -Proposals $ProposalObject.proposals -Model $Model -HealthData $HealthData -ProposalCount $ProposalCount -OutputFile $OutputFile
 }
