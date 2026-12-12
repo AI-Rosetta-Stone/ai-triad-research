@@ -58,7 +58,14 @@ function New-RSTopicContext {
     $problem = [string]$ValidityProblem
     # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty when the context has no PackRoot or the manifest names none.
     $taxRel = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
-    $taxonomyDir = if ([string]::IsNullOrEmpty($taxRel)) { '' } elseif ([System.IO.Path]::IsPathRooted($taxRel)) { $taxRel } elseif ([string]::IsNullOrEmpty($PackRoot)) { '' } else { [System.IO.Path]::Combine($PackRoot, $taxRel) }  # not Join-Path: it resolves a 'C:/...' string as a PSDrive on Linux
+    # Containment (PA t/2075#12): the directory must match the schema's pattern (lib/topic PACK_DIR): relative, '/' separators, no '..', no drive letter, no backslash. It never resolves outside the pack root.
+    if (-not [string]::IsNullOrEmpty($taxRel) -and $taxRel -cnotmatch '^([A-Za-z0-9_-]{1,60}/){0,5}[A-Za-z0-9_-]{1,60}\z') {
+        throw (New-RSActionableError -Goal 'Build a topic context' `
+            -Problem "topic.taxonomyDir '$taxRel' is not a relative directory inside the pack (it must match the topic schema's pattern: up to six segments of letters, digits, '_' or '-', separated by '/', with no '..', no drive letter and no backslash)." `
+            -Location 'New-RSTopicContext (topic.taxonomyDir)' `
+            -NextSteps @('Name the taxonomy directory relative to the pack root, for example taxonomy/Origin', 'Validate the manifest against taxonomy/schemas/topic.schema.json'))
+    }
+    $taxonomyDir = if ([string]::IsNullOrEmpty($taxRel) -or [string]::IsNullOrEmpty($PackRoot)) { '' } else { [System.IO.Path]::Combine($PackRoot, $taxRel) }
     $values = [ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; TaxonomyDir = $taxonomyDir; IsValid = $isValid; ValidityProblem = $problem }
 
     $ctx = [pscustomobject]@{}

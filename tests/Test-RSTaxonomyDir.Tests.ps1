@@ -17,13 +17,10 @@ BeforeAll {
 }
 
 Describe 'TaxonomyDir is a context fact' -Tag 'unit' {
-    It 'is PackRoot plus the manifest topic.taxonomyDir; absolute stays; empty without a PackRoot' {
+    It 'is PackRoot plus the manifest topic.taxonomyDir; empty without a PackRoot' {
         $m = script:Get-Pack
         $m['topic']['taxonomyDir'] = 'pack/tax'
         (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'pack/tax'))
-        $abs = Join-Path ([System.IO.Path]::GetTempPath()) 'abs-tax'
-        $m['topic']['taxonomyDir'] = $abs
-        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'x').TaxonomyDir | Should -Be $abs
         $m['topic']['taxonomyDir'] = 'pack/tax'
         (New-RSTopicContext -Manifest $m -DataRoot 'd').TaxonomyDir | Should -Be ''
         { (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'x').TaxonomyDir = 'z' } | Should -Throw
@@ -173,13 +170,20 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
         $ra.Ok | Should -BeTrue -Because 'stray-bad.json sits in the PackRoot, not in the taxonomy directory'
     }
 
-    It 'an absolute taxonomyDir is the TaxonomyDir as it is (not joined under the PackRoot)' {
-        $abs = script:New-Dir
-        [System.IO.File]::WriteAllText((Join-Path $abs 'z.json'), '{"nodes":[{"id":"z-1"}]}')
-        $m = script:Get-Pack; $m['topic']['taxonomyDir'] = $abs
-        $ctx = New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot (Join-Path ([System.IO.Path]::GetTempPath()) 'other-pack')
-        $ctx.TaxonomyDir | Should -Be $abs
-        (Test-RSTaxonomyDir -TopicContext $ctx -PassThru 6>$null).Directory | Should -Be $abs
+    It 'a taxonomyDir outside the pack is REFUSED, naming the value, with or without a PackRoot (PA t/2075#12)' -ForEach @(
+        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:\tax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a\b' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' }
+    ) {
+        $m = script:Get-Pack; $m['topic']['taxonomyDir'] = $V
+        foreach ($pr in @('C:/p', $null)) {
+            $e = try { if ($pr) { $null = New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot $pr } else { $null = New-RSTopicContext -Manifest $m -DataRoot 'd' }; $null } catch { $_ }
+            $e | Should -Not -BeNullOrEmpty -Because "'$V' escapes or breaks the pack"
+            $e.Exception.Message | Should -BeLike "*topic.taxonomyDir '$V'*"
+        }
+    }
+
+    It 'a taxonomyDir the schema accepts is kept (nested, hyphen, underscore)' {
+        $m = script:Get-Pack; $m['topic']['taxonomyDir'] = 'a_b/c-d/e'
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'a_b/c-d/e'))
     }
 
     It 'the skip list and the embeddings- prefix are case-insensitive, as the old function was' {
