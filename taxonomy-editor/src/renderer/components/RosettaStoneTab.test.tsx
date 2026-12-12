@@ -7,7 +7,9 @@
 // (never error) when their data is missing.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { renderWithTopic } from '../topic/testing';
 
 const h = vi.hoisted(() => ({
   setActiveTab: vi.fn(), openSettings: vi.fn(), requestNewDebate: vi.fn(), requestNewChat: vi.fn(), goToPath: vi.fn(),
@@ -44,14 +46,14 @@ beforeEach(() => {
 
 describe('Home hero (t/1491)', () => {
   it('shows the spec copy and no Ask a Question', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(screen.getByRole('heading', { level: 1, name: HOME_HERO_TITLE })).toBeInTheDocument();
     expect(screen.getByLabelText(HOME_HERO_LABEL)).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Ask a Question/i);
   });
 
   it("'Start the debate' hands the typed topic to the debate store and opens Debate", () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.change(screen.getByLabelText(HOME_HERO_LABEL), { target: { value: '  Should labs slow down?  ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Start the debate' }));
     expect(h.requestNewDebate).toHaveBeenCalledWith({ topic: 'Should labs slow down?' });
@@ -59,7 +61,7 @@ describe('Home hero (t/1491)', () => {
   });
 
   it('with nothing typed it does not open the dialog: an inline message and focus on the textarea', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getByRole('button', { name: 'Start the debate' }));
     expect(h.requestNewDebate).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Type a question or attach a document');
@@ -67,14 +69,14 @@ describe('Home hero (t/1491)', () => {
   });
 
   it('a starter chip fills the textarea and focuses it', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getByRole('button', { name: HOME_STARTER_CHIPS[1] }));
     expect(screen.getByLabelText(HOME_HERO_LABEL)).toHaveValue(HOME_STARTER_CHIPS[1]);
     expect(screen.getByLabelText(HOME_HERO_LABEL)).toHaveFocus();
   });
 
   it('Attach a document and Use a URL open the source adder, keeping any typed topic', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getByRole('button', { name: 'Attach a document' }));
     expect(h.requestNewDebate).toHaveBeenLastCalledWith({ topic: undefined, sourceType: 'document' });
     fireEvent.change(screen.getByLabelText(HOME_HERO_LABEL), { target: { value: 'Q' } });
@@ -83,7 +85,7 @@ describe('Home hero (t/1491)', () => {
   });
 
   it('the free-tier line shows only when the shared free key serves the visitor, and its link opens API Keys', () => {
-    const { rerender } = render(<RosettaStoneTab />);
+    const { rerender } = renderWithTopic(<RosettaStoneTab />);
     expect(screen.queryByText(/free Gemini tier/)).toBeNull();
     h.served.value = true;
     rerender(<RosettaStoneTab />);
@@ -95,27 +97,27 @@ describe('Home hero (t/1491)', () => {
 
 describe('Meet the perspectives, personas, more ways (t/1491)', () => {
   it('shows the question and the closing line (the two sentences) as the constants give them', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(screen.getByText(new RegExp(INTRO_QUESTION.replace('?', '\\?')))).toBeInTheDocument();
     const coda = INTRO_CODA.map(s => s.text).join('') + ' ' + HOME_CODA_BDI;
     expect(screen.getByText((_, el) => !!el && el.matches('.home-coda') && el.textContent === coda)).toBeInTheDocument();
   });
 
   it("'Chat with this camp' sets the chat signal for that camp and goes to /chat", () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getAllByRole('link', { name: 'Chat with this camp' })[1]);
     expect(h.requestNewChat).toHaveBeenCalledWith({ camp: 'safetyist' });
-    expect(h.goToPath).toHaveBeenCalledWith('/chat');
+    expect(h.goToPath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/chat');
   });
 
   it("'What it believes' goes to that camp's taxonomy", () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getAllByRole('link', { name: 'What it believes' })[2]);
-    expect(h.goToPath).toHaveBeenCalledWith('/taxonomy/skp');
+    expect(h.goToPath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/taxonomy/skp');
   });
 
   it('persona toggles are aria-pressed buttons; the first is the default; selecting shows its sentence and CTA', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     const group = screen.getByRole('group', { name: 'What would I use it for?' });
     const buttons = within(group).getAllByRole('button');
     expect(buttons).toHaveLength(HOME_PERSONAS.length);
@@ -128,7 +130,7 @@ describe('Meet the perspectives, personas, more ways (t/1491)', () => {
   });
 
   it('More ways shows the three cards as real links', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     for (const w of HOME_MORE_WAYS) expect(screen.getByRole('link', { name: new RegExp(w.title) })).toHaveAttribute('href');
   });
 });
@@ -137,7 +139,7 @@ describe('Home status strip (t/1491)', () => {
   it('a guest on web sees the chip and the sign-in menu with the three providers and the retry link', () => {
     vi.stubEnv('VITE_TARGET', 'web');
     h.auth.value = { user: 'anon', anonymous: true, idp: 'anonymous' };
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(screen.getByText('Guest · nothing is saved')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Sign in to keep your work' }));
     expect(screen.getByRole('menuitem', { name: 'GitHub' })).toHaveAttribute('href', '/api/auth/fresh-login/github');
@@ -150,14 +152,14 @@ describe('Home status strip (t/1491)', () => {
   it('a signed-in user sees neither the chip nor the button', () => {
     vi.stubEnv('VITE_TARGET', 'web');
     h.auth.value = { user: 'a@b', anonymous: false, idp: 'github' };
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(screen.queryByText('Guest · nothing is saved')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sign in to keep your work' })).toBeNull();
     vi.unstubAllEnvs();
   });
 
   it('the update chip slot exists, and Chat, Op-Eds and Taxonomy are real links', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(document.getElementById('home-update-slot')).not.toBeNull();
     expect(screen.getByRole('link', { name: 'Chat' })).toHaveAttribute('href', '/chat');
     expect(screen.getByRole('link', { name: 'Op-Eds' })).toHaveAttribute('href', '/opeds');
@@ -171,14 +173,14 @@ describe('Home synthesis and featured debates (t/1491)', () => {
   };
 
   it('with no configured id, the synthesis section is absent and nothing errors', async () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     await waitFor(() => expect(h.listDebates).toHaveBeenCalled());
     expect(screen.queryByText('What a debate gives you')).toBeNull();
   });
 
   it('a configured id that is not found hides the section and logs a WARN', async () => {
     h.home.value = { synthesisDebateId: 'missing', featuredDebateIds: [] };
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     await waitFor(() => expect(h.record).toHaveBeenCalledWith(expect.objectContaining({ level: 'warn', component: 'home' })));
     expect(screen.queryByText('What a debate gives you')).toBeNull();
   });
@@ -186,7 +188,7 @@ describe('Home synthesis and featured debates (t/1491)', () => {
   it('a configured debate renders from its stored synthesis, without a scoreboard', async () => {
     h.home.value = { synthesisDebateId: 'deb-1', featuredDebateIds: [] };
     h.loadSession.mockResolvedValue(SESSION);
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(await screen.findByText('What a debate gives you')).toBeInTheDocument();
     expect(screen.getByText('Should AI companies be liable?')).toBeInTheDocument();
     expect(screen.getByText(/Both want safe products\./)).toBeInTheDocument();
@@ -198,7 +200,7 @@ describe('Home synthesis and featured debates (t/1491)', () => {
   it('featured debates: configured ids that are in the community list become cards; others are skipped', async () => {
     h.home.value = { synthesisDebateId: '', featuredDebateIds: ['a', 'zzz'] };
     h.listDebates.mockResolvedValue([GOOD('a', 'Debate A'), GOOD('b', 'Debate B')]);
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(await screen.findByRole('link', { name: /Debate A/ })).toHaveAttribute('href', '/debate/a?community=1&from=home');
     expect(screen.queryByRole('link', { name: /Debate B/ })).toBeNull();
     expect(screen.getByText(/3 camps · 12 turns · Dec 1, 2026/)).toBeInTheDocument();
@@ -206,12 +208,12 @@ describe('Home synthesis and featured debates (t/1491)', () => {
 
   it('featured debates with an empty pool draw from the homeReplay candidates; none available hides the section', async () => {
     h.listDebates.mockResolvedValue([GOOD('a', 'Debate A'), { ...GOOD('short', 'Too short'), turn_count: 3 }]);
-    const { unmount } = render(<RosettaStoneTab />);
+    const { unmount } = renderWithTopic(<RosettaStoneTab />);
     expect(await screen.findByRole('link', { name: /Debate A/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Too short/ })).toBeNull();
     unmount();
     h.listDebates.mockResolvedValue([{ ...GOOD('short', 'Too short'), turn_count: 3 }]);
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     await waitFor(() => expect(h.listDebates).toHaveBeenCalledTimes(2));
     expect(screen.queryByText('Featured debates')).toBeNull();
   });
@@ -219,7 +221,7 @@ describe('Home synthesis and featured debates (t/1491)', () => {
 
 describe('Home hero error and debate-box focus (t/1504, Quality survivors)', () => {
   it('typing clears the inline error and its aria wiring', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getByRole('button', { name: 'Start the debate' }));
     const box = screen.getByLabelText(HOME_HERO_LABEL);
     expect(box).toHaveAttribute('aria-invalid', 'true');
@@ -230,7 +232,7 @@ describe('Home hero error and debate-box focus (t/1504, Quality survivors)', () 
     expect(box).not.toHaveAttribute('aria-describedby');
   });
   it('a starter chip clears the inline error too', () => {
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     fireEvent.click(screen.getByRole('button', { name: 'Start the debate' }));
     fireEvent.click(screen.getByRole('button', { name: HOME_STARTER_CHIPS[0] }));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -238,7 +240,7 @@ describe('Home hero error and debate-box focus (t/1504, Quality survivors)', () 
   it("the strip's Debate link scrolls the debate box to the centre and focuses it", () => {
     const scroll = vi.fn();
     Element.prototype.scrollIntoView = scroll;
-    render(<RosettaStoneTab />);
+    renderWithTopic(<RosettaStoneTab />);
     expect(screen.getByLabelText(HOME_HERO_LABEL)).not.toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Debate' }));
     expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'center' });

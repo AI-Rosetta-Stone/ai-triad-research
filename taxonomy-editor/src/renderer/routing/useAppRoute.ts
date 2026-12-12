@@ -10,10 +10,12 @@
 import { useEffect } from 'react';
 import { isElectronMode } from '@bridge';
 import { restorePath } from '../navigation/restore';
+import { useTopic } from '../topic/TopicProvider';
 import { recordNav } from '../navigation/navRecord';
 import { findRoute } from './appRoutes';
 
 export function useAppRoute(): void {
+  const topic = useTopic();
   useEffect(() => {
     if (isElectronMode()) return;
     // `/` is the landing page the app boots to anyway; restoring it would override the
@@ -24,6 +26,6 @@ export function useAppRoute(): void {
     if (pathname === '/') { recordNav('nav.boot', { path, decision: 'skipped-root' }); return; }
     if (!findRoute(pathname)) { recordNav('nav.boot', { path, decision: 'skipped-no-route' }); return; }
     recordNav('nav.boot', { path, decision: 'matched' });
-    restorePath(path);
-  }, []);
+    restorePath(topic, path);
+  }, []); // once at mount: the topic of the app root does not change for the life of the page
 }

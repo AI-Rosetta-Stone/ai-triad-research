@@ -5,7 +5,8 @@
 // the rail, the bottom nav and the More menu so the three surfaces behave the same. The navigation itself is activateTool.
 
 import { useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
-import { activateTool, isToolActive, isOnCollection } from '../../navigation/activateTool';
+import { activateTool, createActivateDeps, isToolActive, isOnCollection } from '../../navigation/activateTool';
+import { useTopic } from '../../topic/TopicProvider';
 import { getToolState, subscribeToolMemory, toolMemoryVersion, TOOL_NAMES, isCollectionKey, type ToolId, type ToolState } from '../../navigation/toolMemory';
 import { ToolContextMenu } from './ToolContextMenu';
 
@@ -53,6 +54,7 @@ export interface ToolActivationOptions {
 }
 
 export function useToolActivation(tool: ToolId, opts: ToolActivationOptions = {}): ToolActivation {
+  const topic = useTopic();
   const state = useToolState(tool);
   const descId = useId();
   const lastKeyClick = useRef(0);
@@ -75,7 +77,7 @@ export function useToolActivation(tool: ToolId, opts: ToolActivationOptions = {}
 
   const run = (mode: 'last' | 'collection') => {
     opts.before?.();
-    activateTool(tool, mode);
+    activateTool(tool, mode, createActivateDeps(topic));
     opts.after?.();
   };
   const goToList = () => run('collection');

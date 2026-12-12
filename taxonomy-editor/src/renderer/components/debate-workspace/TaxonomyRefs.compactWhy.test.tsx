@@ -7,7 +7,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
 vi.mock('../../navigation/restore', () => ({ goToPath: mockGoToPath }));
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { renderWithTopic } from '../../topic/testing';
 
 // t/4651: TaxNodeDetail (rendered unmocked here) now calls scrollIntoView on open — jsdom
 // doesn't implement it.
@@ -78,7 +80,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   beforeEach(() => { vi.clearAllMocks(); lookupPinnedData.mockImplementation(DEFAULT_LOOKUP); });
 
   it('drops the Desires, Intentions and Beliefs headings but keeps Situations, in D-I-B order', () => {
-    const { container } = render(<BdiGroundingView refs={REFS} />);
+    const { container } = renderWithTopic(<BdiGroundingView refs={REFS} />);
     expect(screen.queryByText(/^Desires/)).toBeNull();
     expect(screen.queryByText(/^Intentions/)).toBeNull();
     expect(screen.queryByText(/^Beliefs/)).toBeNull();
@@ -88,7 +90,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   });
 
   it('the id and the label are ONE button; the relevance sentence is outside it and always visible', () => {
-    const { container } = render(<BdiGroundingView refs={REFS} />);
+    const { container } = renderWithTopic(<BdiGroundingView refs={REFS} />);
     const btn = container.querySelector('.debate-why-row-trigger') as HTMLElement;
     expect(btn.querySelector('.debate-reasoning-node')?.textContent).toBe('acc-desires-042');
     expect(btn.querySelector('.debate-why-row-label')?.textContent).toBe('Label for acc-desires-042');
@@ -101,14 +103,14 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   });
 
   it('has no caret and no Expand all / Collapse all control', () => {
-    const { container } = render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
+    const { container } = renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
     expect(container.querySelector('.debate-reasoning-caret')).toBeNull();
     expect(screen.queryByRole('button', { name: /Expand all|Collapse all/ })).toBeNull();
     expect(container.textContent).not.toMatch(/[▸▾]/);
   });
 
   it('pressing the row opens the node popup with aria-expanded; pressing it again closes it', () => {
-    render(<BdiGroundingView refs={REFS} />);
+    renderWithTopic(<BdiGroundingView refs={REFS} />);
     const btn = rowButton('acc-desires-042');
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(btn);
@@ -122,7 +124,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   });
 
   it('one popup at a time: opening another row replaces it', () => {
-    render(<BdiGroundingView refs={REFS} />);
+    renderWithTopic(<BdiGroundingView refs={REFS} />);
     fireEvent.click(rowButton('acc-desires-042'));
     fireEvent.click(rowButton('acc-beliefs-007'));
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
@@ -131,7 +133,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
 
   it('the popup holds id, title, camp tag, category, description and Open in Taxonomy', () => {
     lookupPinnedData.mockReturnValue({ type: 'pov', pov: 'accelerationist', node: { id: 'acc-desires-042', label: 'Speed matters', category: 'Desires', description: 'Move fast.' } } as never);
-    render(<BdiGroundingView refs={[REFS[1]]} />);
+    renderWithTopic(<BdiGroundingView refs={[REFS[1]]} />);
     fireEvent.click(rowButton('acc-desires-042'));
     const dlg = screen.getByRole('dialog');
     expect(dlg.textContent).toContain('acc-desires-042');
@@ -140,12 +142,12 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
     expect(dlg.textContent).toContain('Move fast.');
     expect(dlg.querySelector('.oped-camptag-acc')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open in Taxonomy' }));
-    expect(mockGoToPath).toHaveBeenCalledWith('/taxonomy/acc?node=acc-desires-042');
+    expect(mockGoToPath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/taxonomy/acc?node=acc-desires-042');
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('Esc closes the popup and focus goes back to the row; focus moves into the card on open', () => {
-    render(<BdiGroundingView refs={REFS} />);
+    renderWithTopic(<BdiGroundingView refs={REFS} />);
     const btn = rowButton('acc-desires-042');
     btn.focus();
     fireEvent.click(btn);
@@ -156,7 +158,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   });
 
   it('a press outside the popup closes it; the Close button closes it too', () => {
-    render(<BdiGroundingView refs={REFS} />);
+    renderWithTopic(<BdiGroundingView refs={REFS} />);
     fireEvent.click(rowButton('acc-desires-042'));
     fireEvent.mouseDown(document.body);
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -167,7 +169,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
 
   it('a policy action opens a card with its text and no Open in Taxonomy link', () => {
     lookupPinnedData.mockReturnValue({ type: 'policy', policy: { id: 'pol-001', action: 'Fund research', description: 'Public money.', source_povs: [], member_count: 1 }, referencingNodes: [] } as never);
-    render(<BdiGroundingView refs={[]} policyRefs={['pol-001']} />);
+    renderWithTopic(<BdiGroundingView refs={[]} policyRefs={['pol-001']} />);
     fireEvent.click(rowButton('pol-001'));
     const dlg = screen.getByRole('dialog', { name: 'Fund research' });
     expect(dlg.textContent).toContain('Public money.');
@@ -175,7 +177,7 @@ describe('BdiGroundingView (t/778, t/1308)', () => {
   });
 
   it('the first heading has no control beside it', () => {
-    const { container } = render(<BdiGroundingView refs={REFS} />);
+    const { container } = renderWithTopic(<BdiGroundingView refs={REFS} />);
     const head = container.querySelector('.debate-why-head') as HTMLElement;
     expect(head.querySelector('.taxrefs-bdi-group-label')?.textContent).toBe('BDI (3)'); // t/1369, Design p/53#80: the plain heading carries its count like the others
     expect(head.querySelector('button')).toBeNull();

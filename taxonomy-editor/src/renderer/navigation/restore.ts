@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
+import type { TopicContext } from '@lib/topic/browser';
 import { findRoute, ROOT_ROUTE } from '../routing/appRoutes';
 import { expectReplace, setRestoringFlag } from './subscriber';
 import { recordNav } from './navRecord';
@@ -17,7 +18,7 @@ import { recordNav } from './navRecord';
  *
  * An unknown path restores the landing page, with a WARN — never a blank page.
  */
-export function restorePath(path: string): void {
+export function restorePath(topic: TopicContext, path: string): void {
   const [pathname, queryString] = path.split('?');
   const query = new URLSearchParams(queryString ?? '');
   let match = findRoute(pathname);
@@ -31,7 +32,7 @@ export function restorePath(path: string): void {
   }
   setRestoringFlag(true);
   try {
-    match.route.restore(match.params, query);
+    match.route.restore(match.params, query, topic);
   } finally {
     setRestoringFlag(false);
   }
@@ -46,7 +47,7 @@ export function restorePath(path: string): void {
  * records the arrival as a push and Back returns to where the user was. Up targets are
  * collections and camps, which open synchronously, so there's no async arrival to expect.
  */
-export function goToPath(path: string): void {
+export function goToPath(topic: TopicContext, path: string): void {
   const [pathname, queryString] = path.split('?');
   const match = findRoute(pathname);
   if (!match) {
@@ -56,5 +57,5 @@ export function goToPath(path: string): void {
     });
     return;
   }
-  match.route.restore(match.params, new URLSearchParams(queryString ?? ''));
+  match.route.restore(match.params, new URLSearchParams(queryString ?? ''), topic);
 }

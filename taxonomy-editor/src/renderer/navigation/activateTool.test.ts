@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { MemoryHistory } from './navHistory';
 import {
   activateTool, collectionPathOf, isToolActive, isOnCollection, DOUBLE_CLICK_WINDOW_MS, __resetActivationForTest, type ActivateDeps,
@@ -62,6 +63,7 @@ function harness(start: string): Harness {
   arrive(start);
   const tabPath: Record<string, string> = { debate: '/debate/d1', chat: '/chat/c1', 'rosetta-stone': '/', opeds: '/opeds', inquiry: '/inquiry', accelerationist: '/taxonomy/acc', skeptic: '/taxonomy/skp' };
   const deps: ActivateDeps = {
+    topic: BUILTIN_AI_CONTEXT,
     history,
     // An item route clears the tool's open item first, so the interim place is the tool's collection; the item arrives with land().
     goTo: (path) => {
@@ -216,13 +218,13 @@ describe('activateTool: the collection (double-click, Shift+Enter, menu, tap on 
   });
 
   it('collectionPathOf covers every tool', () => {
-    expect(collectionPathOf('debate')).toBe('/debate');
-    expect(collectionPathOf('chat')).toBe('/chat');
-    expect(collectionPathOf('opeds')).toBe('/opeds');
-    expect(collectionPathOf('inquiry')).toBe('/inquiry');
-    expect(collectionPathOf('rosetta-stone')).toBe('/');
-    expect(collectionPathOf('taxonomy', '/taxonomy/saf?node=x')).toBe('/taxonomy/saf');
-    expect(collectionPathOf('taxonomy')).toBe('/taxonomy/acc');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'debate')).toBe('/debate');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'chat')).toBe('/chat');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'opeds')).toBe('/opeds');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'inquiry')).toBe('/inquiry');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'rosetta-stone')).toBe('/');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'taxonomy', '/taxonomy/saf?node=x')).toBe('/taxonomy/saf');
+    expect(collectionPathOf(BUILTIN_AI_CONTEXT, 'taxonomy')).toBe('/taxonomy/acc');
   });
 });
 

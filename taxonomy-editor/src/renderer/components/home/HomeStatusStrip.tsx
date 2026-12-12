@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { INTRO_TITLE } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
+import { useTopic } from '../../topic/TopicProvider';
 import { useAuthStatus } from '../../hooks/useAuthStatus';
 import { HOME_PERSPECTIVES_ID, HOME_UPDATE_SLOT_ID } from './homeSlots';
 import './HomeStatusStrip.css';
@@ -65,6 +66,7 @@ function SignInMenu() {
 }
 
 export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
+  const topic = useTopic();
   const auth = useAuthStatus();
   const guest = isWeb() && auth?.anonymous === true; // no principal: a guest. Desktop has no anonymous mode.
   return (
@@ -77,7 +79,7 @@ export function HomeStatusStrip({ onDebate }: { onDebate: () => void }) {
           <a key={n.label} className="home-strip-link" href={n.path} onClick={(e) => {
             if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
             e.preventDefault();
-            goToPath(n.path);
+            goToPath(topic, n.path);
           }}>{n.label}</a>
         ))}
       </nav>

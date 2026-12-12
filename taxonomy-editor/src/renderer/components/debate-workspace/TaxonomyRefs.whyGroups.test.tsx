@@ -11,7 +11,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const { mockGoToPath } = vi.hoisted(() => ({ mockGoToPath: vi.fn() }));
 vi.mock('../../navigation/restore', () => ({ goToPath: mockGoToPath }));
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 // t/4651: TaxNodeDetail (rendered unmocked here) now calls scrollIntoView on open — jsdom
 // doesn't implement it.
@@ -80,7 +81,7 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
   it('headings are plain text with the count: no button, no caret, no preview line', () => {
-    const { container } = render(<BdiGroundingView refs={REFS} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
+    const { container } = renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
     expect(screen.getByText('BDI (2)')).toBeInTheDocument();
     expect(screen.getByText('Situations (1)')).toBeInTheDocument();
     expect(screen.getByText('Policy actions (2)')).toBeInTheDocument();
@@ -89,7 +90,7 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it('every title line is shown at once; every explanation starts closed and hidden from the accessibility tree', () => {
-    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
     expect(rowButton('acc-beliefs-007')).not.toBeNull();
     expect(rowButton('sit-003')).not.toBeNull();
     for (const id of ['acc-beliefs-007', 'acc-desires-042', 'sit-003']) {
@@ -102,7 +103,7 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it('the caret opens and closes its own explanation only; the other rows stay as they were', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(caret('acc-beliefs-007'));
     expect(caret('acc-beliefs-007').getAttribute('aria-expanded')).toBe('true');
     expect(caret('acc-beliefs-007').getAttribute('aria-label')).toBe('Hide explanation: Label for acc-beliefs-007');
@@ -117,7 +118,7 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it('the caret is a real button before the id/label button in the tab order, and a different target', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     const c = caret('sit-003');
     const r = rowButton('sit-003')!;
     expect(c.tagName).toBe('BUTTON');
@@ -127,14 +128,14 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it('the id and label still open the node popup, whether or not the explanation is open', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(rowButton('sit-003')!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     expect(caret('sit-003').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('closing a row\'s explanation closes a node popup opened from that row; closing another row leaves it', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(caret('sit-003'));
     fireEvent.click(caret('acc-beliefs-007'));
     fireEvent.click(rowButton('sit-003')!);
@@ -146,7 +147,7 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it("expanding a row's explanation leaves that row's node popup open (only closing it closes the popup)", () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(rowButton('sit-003')!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.click(caret('sit-003')); // closed -> open
@@ -155,7 +156,7 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it('a policy action row is a disclosure too: closed by default, its caret opens its own explanation', () => {
-    render(<BdiGroundingView refs={[]} policyRefs={[{ policy_id: 'pol-001', relevance: 'policy reason' }, 'pol-002'] as never} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={[]} policyRefs={[{ policy_id: 'pol-001', relevance: 'policy reason' }, 'pol-002'] as never} collapsibleGroups />);
     const carets = screen.getAllByRole('button', { name: /^Show explanation: Some policy action$/ });
     expect(carets).toHaveLength(2);
     expect(screen.getByText('policy reason')).not.toBeVisible();
@@ -166,21 +167,21 @@ describe('Why rows are disclosures, group headings are plain (t/1443)', () => {
   });
 
   it('a row with no explanation text has no caret', () => {
-    render(<BdiGroundingView refs={[{ node_id: 'acc-beliefs-001', relevance: '' }]} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={[{ node_id: 'acc-beliefs-001', relevance: '' }]} collapsibleGroups />);
     expect(rowButton('acc-beliefs-001')).not.toBeNull();
     expect(screen.queryByRole('button', { name: /explanation/ })).toBeNull();
   });
 
   it('is not remembered: a fresh mount starts closed again', () => {
-    const { unmount } = render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    const { unmount } = renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(caret('acc-beliefs-007'));
     unmount();
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     expect(caret('acc-beliefs-007').getAttribute('aria-expanded')).toBe('false');
   });
 
   it('without collapsibleGroups (Chat\'s own replies) the t/1308 layout is unchanged: rows with the sentence always shown, no caret', () => {
-    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
+    renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} />);
     expect(screen.queryByRole('button', { name: /explanation/ })).toBeNull();
     expect(screen.getByText('BDI (2)')).toBeInTheDocument();
     expect(rowButton('acc-beliefs-007')).not.toBeNull();
@@ -209,7 +210,7 @@ describe('Expand all / Collapse all (t/1615)', () => {
   const ALL = ['acc-beliefs-007', 'acc-desires-042', 'sit-003'];
 
   it('one control, on the first group heading line, reading Expand all while any row is closed', () => {
-    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
     expect(screen.getAllByRole('button', { name: /^(Expand|Collapse) all$/ })).toHaveLength(1);
     const c = control()!;
     expect(c.textContent).toBe('Expand all');
@@ -218,7 +219,7 @@ describe('Expand all / Collapse all (t/1615)', () => {
   });
 
   it('Expand all opens every row in every group, and the label becomes Collapse all', () => {
-    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
     fireEvent.click(control()!);
     expect(ALL.every(open)).toBe(true);
     expect(screen.getAllByRole('button', { name: /^Hide explanation: Some policy action$/ })).toHaveLength(2);
@@ -226,7 +227,7 @@ describe('Expand all / Collapse all (t/1615)', () => {
   });
 
   it('Collapse all closes every row and the label returns to Expand all', () => {
-    render(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} policyRefs={['pol-001']} collapsibleGroups />);
     fireEvent.click(control()!);
     fireEvent.click(control()!);
     expect(ALL.some(open)).toBe(false);
@@ -234,7 +235,7 @@ describe('Expand all / Collapse all (t/1615)', () => {
   });
 
   it('a mixed state reads Expand all; closing one row of an all-open panel flips Collapse all back to Expand all; opening the last flips it forward', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(caret('acc-beliefs-007'));
     expect(control()!.textContent).toBe('Expand all');
     fireEvent.click(caret('acc-desires-042'));
@@ -245,14 +246,14 @@ describe('Expand all / Collapse all (t/1615)', () => {
   });
 
   it('from a mixed state Expand all opens the closed rows and keeps the open ones open', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(caret('sit-003'));
     fireEvent.click(control()!);
     expect(ALL.every(open)).toBe(true);
   });
 
   it('Collapse all closes a node popup opened from an expanded row, as that row\'s own toggle does', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     fireEvent.click(control()!);
     fireEvent.click(rowButton('sit-003')!);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -261,7 +262,7 @@ describe('Expand all / Collapse all (t/1615)', () => {
   });
 
   it('focus stays on the control after a click, and it comes before the rows in the tab order', () => {
-    render(<BdiGroundingView refs={REFS} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={REFS} collapsibleGroups />);
     const c = control()!;
     c.focus();
     fireEvent.click(c);
@@ -270,18 +271,18 @@ describe('Expand all / Collapse all (t/1615)', () => {
   });
 
   it('shows nothing with fewer than two rows, and nothing where the groups are not collapsible', () => {
-    const { unmount } = render(<BdiGroundingView refs={[REFS[0]]} collapsibleGroups />);
+    const { unmount } = renderWithTopic(<BdiGroundingView refs={[REFS[0]]} collapsibleGroups />);
     expect(control()).toBeNull();
     unmount();
-    render(<BdiGroundingView refs={REFS} />);
+    renderWithTopic(<BdiGroundingView refs={REFS} />);
     expect(control()).toBeNull();
   });
 
   it('sits on the Situations heading when there is no BDI group, and on Policy actions when it is the only group', () => {
-    const { unmount } = render(<BdiGroundingView refs={[REFS[2], { node_id: 'sit-004', relevance: 'another', relevance_score: 0.4 }]} collapsibleGroups />);
+    const { unmount } = renderWithTopic(<BdiGroundingView refs={[REFS[2], { node_id: 'sit-004', relevance: 'another', relevance_score: 0.4 }]} collapsibleGroups />);
     expect(control()!.closest('.debate-why-head')?.textContent).toContain('Situations (2)');
     unmount();
-    render(<BdiGroundingView refs={[]} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
+    renderWithTopic(<BdiGroundingView refs={[]} policyRefs={['pol-001', 'pol-002']} collapsibleGroups />);
     expect(control()!.closest('.debate-why-head')?.textContent).toContain('Policy actions (2)');
   });
 });
