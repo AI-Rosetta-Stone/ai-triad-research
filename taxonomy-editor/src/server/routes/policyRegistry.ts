@@ -99,6 +99,11 @@ async function readAllPovFiles(): Promise<PolicyPovFiles> {
   };
 }
 
+/** t/2000: a missing core POV file is a 404 now; its message carries the file path, which the caller must not see. */
+function recountErrorMessage(err: unknown): string {
+  return codeForError(err)?.code === 'TAXONOMY_FILE_NOT_FOUND' ? 'Unknown taxonomy file' : (err as Error).message;
+}
+
 export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): void {
   const { post } = router;
 
@@ -177,7 +182,7 @@ export function registerPolicyRegistryRoutes(router: Router, ctx: ServerCtx): vo
         message: 'Failed to recount policy member counts',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      error(res, (err as Error).message, statusForError(err), err, codeForError(err));
+      error(res, recountErrorMessage(err), statusForError(err), err, codeForError(err));
     } finally {
       if (onDisk) await fs.unlink(lockPath).catch(() => undefined);
     }

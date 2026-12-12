@@ -329,4 +329,20 @@ describe('POST /api/policy-registry/recount (t/4039)', () => {
     expect(status).toBe(409);
     expect((body as { code?: string } | undefined)?.code).toBe('WRITE_CONFLICT');
   });
+
+  it('a missing core POV file is 404 with a fixed message that does not carry the file path (t/2000)', async () => {
+    readFileWithVersionMock.mockResolvedValue({ content: REGISTRY_RAW, version: 'v1' });
+    readTaxonomyFileMock.mockRejectedValue(new ActionableError({
+      goal: 'Read taxonomy file', problem: 'Taxonomy file not found: /data/taxonomy/Origin/skeptic.json', location: 'l', nextSteps: [],
+      httpStatus: 404, code: 'TAXONOMY_FILE_NOT_FOUND',
+    }));
+    writeFileMock.mockResolvedValue(undefined);
+
+    const { status, body } = await invoke({ body: { ids: ['pol-001'] } });
+
+    expect(status).toBe(404);
+    expect(body).toMatchObject({ error: 'Unknown taxonomy file', code: 'TAXONOMY_FILE_NOT_FOUND' });
+    expect(JSON.stringify(body)).not.toMatch(/skeptic\.json|Origin/);
+    expect(writeFileMock).not.toHaveBeenCalled();
+  });
 });
