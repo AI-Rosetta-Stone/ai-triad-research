@@ -88,6 +88,22 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
             $r.Code | Should -Be 128; $script:Calls | Should -Be 1; $script:Slept.Count | Should -Be 0; $script:Logged.Count | Should -Be 0
         }
     }
+    It "t/2127: 'Operation too slow' (the abort of a stalled transfer, http.lowSpeedTime) is retryable: one retry after 5 s with a WARN naming it" {
+        New-Plan @((Out 'error: RPC failed; curl 28 Operation too slow. Less than 1000 bytes/sec transferred the last 20 seconds' 128), (Out '' 0))
+        $r = Invoke-GitFetchRetry -Dir 'x' -Runner $script:Runner -Sleep $script:Sleeper
+        $r.Code | Should -Be 0; $script:Calls | Should -Be 2; @($script:Slept) | Should -Be @(5)
+        ($script:Logged -join "`n") | Should -Match 'retryable error \(try 1 of 4\).*Operation too slow'
+    }
+
+    It 't/2127: the DEFAULT runner puts http.lowSpeedLimit=1000 and http.lowSpeedTime=20 on the git command line BEFORE the verb (a stalled transfer aborts in 20 s, not at the 120 s kill)' {
+        $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+        $script:SeenArgs = $null
+        Mock Invoke-BoundedProcess { $script:SeenArgs = @($ArgumentList); [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+        New-Plan @((Out '' 0))
+        (Invoke-GitFetchRetry -Dir 'the-wt' -Sleep $script:Sleeper).Code | Should -Be 0
+        ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin'
+    }
+
     It 'the DEFAULT runner runs real git: a folder that is not a repo fails at once with a non-zero code and git''s own message' {
         $d = Join-Path ([IO.Path]::GetTempPath()) ('t1657-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $d | Out-Null
         try {
