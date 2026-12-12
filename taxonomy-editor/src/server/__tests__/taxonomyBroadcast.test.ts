@@ -36,6 +36,36 @@ describe('broadcastTaxonomyUpdate (t/1969 S2)', () => {
     expect(r.events).toEqual([['taxonomy-updated', { user: 'alice', nodeCount: 1, povs: ['skeptic'] }]]);
   });
 
+  // The changed-node count is the number the client toast shows (Quality p/17#258): it is the SUM over every written POV file, and it counts added,
+  // modified and deleted nodes.
+  it('two POV files written in one commit: the count is the SUM (1 added in one, 2 added in the other = 3)', async () => {
+    const r = rig(BUILTIN_AI_CONTEXT, { 'taxonomy/Origin/skeptic.json': nodes('a'), 'taxonomy/Origin/safetyist.json': nodes('x') });
+    await broadcastTaxonomyUpdate(r.backend, { writes: [
+      { path: 'taxonomy/Origin/skeptic.json', content: nodes('a', 'b') },
+      { path: 'taxonomy/Origin/safetyist.json', content: nodes('x', 'y', 'z') },
+    ], deletes: [] }, 'alice', r.deps);
+    expect(r.events).toEqual([['taxonomy-updated', { user: 'alice', nodeCount: 3, povs: ['skeptic', 'safetyist'] }]]);
+  });
+
+  it('a write that REMOVES a node counts it', async () => {
+    const r = rig(BUILTIN_AI_CONTEXT, { 'taxonomy/Origin/skeptic.json': nodes('a', 'b') });
+    await broadcastTaxonomyUpdate(r.backend, { writes: [{ path: 'taxonomy/Origin/skeptic.json', content: nodes('a') }], deletes: [] }, 'alice', r.deps);
+    expect((r.events[0][1] as { nodeCount: number }).nodeCount).toBe(1);
+  });
+
+  it('a write that CHANGES a node counts it, and added + modified + removed in one file add up', async () => {
+    const changed = JSON.stringify({ nodes: [{ id: 'a', label: 'a', description: 'CHANGED' }, node('c')] });
+    const r = rig(BUILTIN_AI_CONTEXT, { 'taxonomy/Origin/skeptic.json': nodes('a', 'b') });
+    await broadcastTaxonomyUpdate(r.backend, { writes: [{ path: 'taxonomy/Origin/skeptic.json', content: changed }], deletes: [] }, 'alice', r.deps);
+    expect((r.events[0][1] as { nodeCount: number }).nodeCount).toBe(3); // a modified, b removed, c added
+  });
+
+  it('a cached base that starts with a BOM still parses (PowerShell writes a BOM): the count is not silently lost', async () => {
+    const r = rig(BUILTIN_AI_CONTEXT, { 'taxonomy/Origin/skeptic.json': '﻿' + nodes('a') });
+    await broadcastTaxonomyUpdate(r.backend, { writes: [{ path: 'taxonomy/Origin/skeptic.json', content: nodes('a', 'b') }], deletes: [] }, 'alice', r.deps);
+    expect((r.events[0][1] as { nodeCount: number }).nodeCount).toBe(1);
+  });
+
   it('a deleted taxonomy file counts as a changed POV with no node count', async () => {
     const r = rig();
     await broadcastTaxonomyUpdate(r.backend, { writes: [], deletes: ['taxonomy/Origin/safetyist.json'] }, 'alice', r.deps);
