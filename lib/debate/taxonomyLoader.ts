@@ -422,7 +422,14 @@ export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): LoadedTaxon
 export function campTaxonomies(loaded: LoadedTaxonomy, ctx: TopicContext): Record<string, { nodes: PovNode[] }> {
   if (loaded.byCamp) return Object.fromEntries(ctx.camps.filter(c => c.key in loaded.byCamp!).map(c => [c.key, loaded.byCamp![c.key]]));
   const named = loaded as unknown as Record<string, { nodes: PovNode[] } | undefined>;
-  return Object.fromEntries(ctx.camps.filter(c => named[c.key]?.nodes).map(c => [c.key, named[c.key]!]));
+  const found = ctx.camps.filter(c => named[c.key]?.nodes);
+  // The fallback is taken whenever the object lost its hidden per-camp view (a spread, a clone, a test double): say so, because a topic whose camps are not
+  // among the three named fields silently loses them here.
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'taxonomy-loader', level: 'warn',
+    message: `campTaxonomies: this taxonomy has no per-camp view (it was not built by loadTaxonomyIn, or a copy or spread dropped it), so only the camps named by its three fields are returned: ${found.map(c => c.key).join(', ') || 'none'} of the ${ctx.camps.length} camp(s) of topic ${ctx.id}`,
+  });
+  return Object.fromEntries(found.map(c => [c.key, named[c.key]!]));
 }
 
 /** @deprecated Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
