@@ -24,7 +24,10 @@ function Import-AITriadPlatformModule {
             -Location 'Import-AITriadPlatformModule' `
             -NextSteps @('In a repo checkout it is scripts/RosettaStone/', 'In a package it is the RosettaStone folder next to AITriad.psm1 (rebuild with Build-Module.ps1)'))
     }
-    try { Import-Module $path -Force -ErrorAction Stop }
+    # -Global and NO -Force: the commands become visible in the caller's session (no re-export from AITriad), and an instance the caller already
+    # loaded (with the session default it holds) is kept, in either import order, instead of being unloaded by AITriad's own -Force re-import
+    # (PA t/1948#14). A dev edit to RosettaStone is therefore picked up by an explicit Import-Module RosettaStone -Force.
+    try { Import-Module $path -Global -ErrorAction Stop }
     catch {
         throw (New-ActionableError -AsErrorRecord -Goal 'Load the RosettaStone platform module' `
             -Problem "Importing $path failed: $($_.Exception.Message)" `

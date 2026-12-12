@@ -23,10 +23,6 @@ function Resolve-RSTopicContext {
             -Problem 'No topic was given and no session topic is set.' -Location 'Resolve-RSTopicContext' `
             -NextSteps @('Pass -TopicContext <context>', 'Or set a session default: Use-RSTopic -TopicContext <context>'))
     }
-    if ('RosettaStone.TopicContext' -notin @($ctx.PSObject.TypeNames)) {
-        throw (New-RSActionableError -Goal 'Resolve the topic context' `
-            -Problem 'The value given is not a RosettaStone.TopicContext.' -Location 'Resolve-RSTopicContext' `
-            -NextSteps @('Build one with New-RSTopicContext'))
-    }
+    $null = Get-RSTopicContextFact -TopicContext $ctx -Command 'Resolve-RSTopicContext'
     $ctx
 }

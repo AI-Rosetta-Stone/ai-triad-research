@@ -28,6 +28,7 @@ function Get-AITriadTopicContext {
             if (-not $Problem) { $Problem = "topic.json at '$Path' is invalid" }
         }
     }
-    $Sources = try { Get-SourcesDir } catch { '' }
-    RosettaStone\New-RSTopicContext -Manifest $Manifest -DataRoot $DataRoot -SourcesRoot ([string]$Sources) -PackRoot (Join-Path $script:ModuleRoot 'Prompts') -ValidityProblem $Problem
+    $Sources = try { Get-SourcesDir } catch { Write-Warning "Get-AITriadTopicContext: the sources root could not be resolved ($($_.Exception.Message)); the context has no SourcesRoot."; '' }
+    # PackRoot is the directory topic.json lives in (the lib/topic meaning); the prompts folder is the separate PromptRoot fallback.
+    RosettaStone\New-RSTopicContext -Manifest $Manifest -DataRoot $DataRoot -SourcesRoot ([string]$Sources) -PackRoot $DataRoot -PromptRoot (Join-Path $script:ModuleRoot 'Prompts') -ValidityProblem $Problem
 }

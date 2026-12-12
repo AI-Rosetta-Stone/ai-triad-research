@@ -6,9 +6,11 @@ function New-RSTopicContext {
     .SYNOPSIS
         Builds the immutable topic context that every RosettaStone command works on.
     .DESCRIPTION
-        The context is { TopicId, Manifest, DataRoot, SourcesRoot, PackRoot, IsValid, ValidityProblem } with the type name
+        The context is { TopicId, Manifest, DataRoot, SourcesRoot, PackRoot, PromptRoot, IsValid, ValidityProblem } with the type name
         'RosettaStone.TopicContext'. Every property is read-only (a ScriptProperty with a getter and no setter) and Manifest returns a
-        fresh deep copy on each read, so a caller that edits what it got cannot change the context. Validity is a property of the
+        fresh deep copy on each read, so a caller that edits what it got cannot change the context. The properties are VIEWS: a command reads validity and the manifest
+        from the facts this function records (private Get-RSTopicContextFact), so an object that was not built here, or whose properties were
+        overwritten with Add-Member -Force, is refused by Resolve-RSTopicContext, Use-RSTopic and the write assertion. Validity is a property of the
         context, not a switch at construction: a context is built once, before anyone knows whether a read or a write follows. A command
         that writes calls the private Assert-RSTopicContextValid. This module reads no environment variable and no config file: the caller
         (AITriad's Get-AITriadTopicContext for the AI pack) supplies every value.
@@ -19,7 +21,9 @@ function New-RSTopicContext {
     .PARAMETER SourcesRoot
         The topic's sources root (default: none).
     .PARAMETER PackRoot
-        The folder that holds the pack's own files such as prompts (default: none).
+        The directory topic.json lives in (the same meaning as packRoot in lib/topic; default: none).
+    .PARAMETER PromptRoot
+        The folder that holds the pack's prompt files, the fallback a prompt lookup uses (default: none).
     .PARAMETER ValidityProblem
         When set, the context is INVALID and carries this text (the first problem found in the topic's manifest); reads may use it, writes refuse it.
     .OUTPUTS
@@ -32,6 +36,7 @@ function New-RSTopicContext {
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DataRoot,
         [string]$SourcesRoot,
         [string]$PackRoot,
+        [string]$PromptRoot,
         [string]$ValidityProblem
     )
     Set-StrictMode -Version Latest
@@ -45,11 +50,13 @@ function New-RSTopicContext {
             -NextSteps @('Pass a manifest read from topic.json (or the built-in pack manifest)', 'Check that topic.id and camps are present'))
     }
 
-    # The manifest is held as JSON text so no caller ever holds a reference into the context.
-    $manifestJson = ConvertTo-Json -InputObject $Manifest -Depth 50 -Compress
+    # The manifest is held as a private deep copy (no JSON round trip, so date-like values keep their type); no caller holds a reference into it.
+    $held = Copy-RSValue $Manifest
+    # A closure cannot see this module's private functions, so it carries the function's scriptblock (bound to this module's session state).
+    $copier = ${function:Copy-RSValue}
     $isValid = [string]::IsNullOrEmpty($ValidityProblem)
     $problem = [string]$ValidityProblem
-    $values = [ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; PackRoot = [string]$PackRoot; IsValid = $isValid; ValidityProblem = $problem }
+    $values = [ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; IsValid = $isValid; ValidityProblem = $problem }
 
     $ctx = [pscustomobject]@{}
     $ctx.PSObject.TypeNames.Insert(0, 'RosettaStone.TopicContext')
@@ -57,6 +64,7 @@ function New-RSTopicContext {
         $v = $values[$name]
         Add-Member -InputObject $ctx -MemberType ScriptProperty -Name $name -Value ({ $v }.GetNewClosure())
     }
-    Add-Member -InputObject $ctx -MemberType ScriptProperty -Name Manifest -Value ({ ConvertFrom-Json -InputObject $manifestJson -AsHashtable -NoEnumerate -Depth 50 }.GetNewClosure())
+    Add-Member -InputObject $ctx -MemberType ScriptProperty -Name Manifest -Value ({ & $copier $held }.GetNewClosure())
+    Register-RSTopicContextFact -TopicContext $ctx -Fact ([ordered]@{ TopicId = $topicId; IsValid = $isValid; ValidityProblem = $problem; Manifest = $held })
     $ctx
 }

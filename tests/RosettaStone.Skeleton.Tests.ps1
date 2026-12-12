@@ -23,14 +23,15 @@ BeforeAll {
 
 Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
     It 'builds a typed context whose properties are read-only and whose manifest is a fresh copy each read' {
-        $c = New-RSTopicContext -Manifest (script:Get-Manifest 'zoo') -DataRoot 'C:/data/zoo' -SourcesRoot 'C:/src/zoo' -PackRoot 'C:/pack/zoo'
+        $c = New-RSTopicContext -Manifest (script:Get-Manifest 'zoo') -DataRoot 'C:/data/zoo' -SourcesRoot 'C:/src/zoo' -PackRoot 'C:/pack/zoo' -PromptRoot 'C:/pack/zoo/prompts'
         'RosettaStone.TopicContext' | Should -BeIn $c.PSObject.TypeNames
         $c.TopicId | Should -Be 'zoo'
         $c.DataRoot | Should -Be 'C:/data/zoo'
         $c.SourcesRoot | Should -Be 'C:/src/zoo'
         $c.PackRoot | Should -Be 'C:/pack/zoo'
+        $c.PromptRoot | Should -Be 'C:/pack/zoo/prompts'
         $c.IsValid | Should -BeTrue
-        foreach ($name in 'TopicId', 'DataRoot', 'SourcesRoot', 'PackRoot', 'IsValid', 'ValidityProblem', 'Manifest') {
+        foreach ($name in 'TopicId', 'DataRoot', 'SourcesRoot', 'PackRoot', 'PromptRoot', 'IsValid', 'ValidityProblem', 'Manifest') {
             { $c.$name = 'changed' } | Should -Throw -Because "$name is read-only"
         }
         $m1 = $c.Manifest
@@ -39,6 +40,17 @@ Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
         $c.Manifest['camps'][0]['taxonomyFile'] | Should -Not -Be 'tampered.json'
         $c.Manifest['topic']['id'] | Should -Be 'zoo'
         $c.TopicId | Should -Be 'zoo'
+    }
+
+    It 'the manifest copy keeps a date-like value as it was (no JSON round trip)' {
+        $m = script:Get-Manifest
+        $stamp = [datetime]::new(2026, 12, 12, 10, 0, 0, [System.DateTimeKind]::Utc)
+        $m['reviewedAt'] = $stamp
+        $m['notes'] = @('2026-12-12', 'plain')
+        $c = New-RSTopicContext -Manifest $m -DataRoot 'x'
+        $c.Manifest['reviewedAt'] | Should -BeOfType [datetime]
+        $c.Manifest['reviewedAt'] | Should -Be $stamp
+        $c.Manifest['notes'][0] | Should -BeOfType [string]
     }
 
     It 'refuses a manifest with no topic id or no camps' {
@@ -89,9 +101,16 @@ Describe 'RosettaStone: the session default and the one resolver (PA t/1948#7 po
         @((Resolve-RSTopicContext).Manifest['camps'] | ForEach-Object { $_['id'] }) | Should -Be @('red')
     }
 
-    It 'refuses a value that is not a topic context' {
-        { Use-RSTopic -TopicContext ([pscustomobject]@{ TopicId = 'fake' }) } | Should -Throw '*not a RosettaStone.TopicContext*'
-        { Resolve-RSTopicContext -TopicContext ([pscustomobject]@{ TopicId = 'fake' }) } | Should -Throw '*not a RosettaStone.TopicContext*'
+    It 'refuses anything New-RSTopicContext did not build: a look-alike with the type name, and an Add-Member -Force over IsValid' {
+        $fake = [pscustomobject]@{ PSTypeName = 'RosettaStone.TopicContext'; TopicId = 'fake'; IsValid = $true }
+        { Use-RSTopic -TopicContext $fake } | Should -Throw '*not a topic context that New-RSTopicContext built*'
+        { Resolve-RSTopicContext -TopicContext $fake } | Should -Throw '*not a topic context that New-RSTopicContext built*'
+        { & (Get-Module RosettaStone) { param($C) Assert-RSTopicContextValid -TopicContext $C -Command 'Set-RSThing' } $fake } | Should -Throw '*not a topic context*'
+        $bad = New-RSTopicContext -Manifest (script:Get-Manifest) -DataRoot 'x' -ValidityProblem 'a camp has no id'
+        Add-Member -InputObject $bad -MemberType NoteProperty -Name IsValid -Value $true -Force
+        $bad.IsValid | Should -BeTrue -Because 'the view was overwritten'
+        { & (Get-Module RosettaStone) { param($C) Assert-RSTopicContextValid -TopicContext $C -Command 'Set-RSThing' } $bad } | Should -Throw '*a write is refused: a camp has no id*'
+        { Use-RSTopic -TopicContext ([pscustomobject]@{ TopicId = 'fake' }) } | Should -Throw
     }
 
     It 'the session pointer is referenced only by Use-RSTopic and Resolve-RSTopicContext (and the module''s own initialisation)' {
@@ -154,12 +173,53 @@ Describe 'AITriad binds the AI pack to RosettaStone (t/2075 step 1b)' -Tag 'unit
     }
 
     It 'loading AITriad does NOT set the RosettaStone session default, and exports no RS name' {
-        # AITriad imports RosettaStone into ITS OWN scope, so look from there (the global instance is the one the other tests use).
-        $inner = & (Get-Module AITriad) { $rs = Get-Module RosettaStone; @{ Loaded = [bool]$rs; Default = (& $rs { $script:ActiveTopicContext }) } }
-        $inner.Loaded | Should -BeTrue
-        $inner.Default | Should -BeNullOrEmpty
+        (& (Get-Module RosettaStone) { $script:ActiveTopicContext }) | Should -BeNullOrEmpty
         @((Get-Module AITriad).ExportedFunctions.Keys | Where-Object { $_ -match '-RS' }) | Should -BeNullOrEmpty
         @((Get-Module AITriad).ExportedFunctions.Keys).Count | Should -Be 246
+    }
+
+    It 'BOTH import orders with the REAL modules keep the RS commands callable, one instance, and the session default intact (PA t/1948#14)' {
+        $aitriad = Join-Path $script:Repo 'scripts' 'AITriad' 'AITriad.psm1'
+        $body = @'
+$ErrorActionPreference = 'Stop'
+$m = Get-Content -Raw $env:RS_TEST_BUILTIN | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50
+function Probe($Label) {
+    $rs = @(Get-Module RosettaStone)
+    [pscustomobject]@{ Label = $Label; Instances = $rs.Count; Commands = [bool](Get-Command Use-RSTopic -ErrorAction SilentlyContinue) -and [bool](Get-Command Resolve-RSTopicContext -ErrorAction SilentlyContinue)
+        Default = $(try { (Resolve-RSTopicContext).TopicId } catch { '' }) }
+}
+$out = @()
+if ($env:RS_TEST_ORDER -eq 'rs-first') {
+    Import-Module $env:RS_TEST_PSD1 -Force
+    Use-RSTopic -TopicContext (New-RSTopicContext -Manifest $m -DataRoot 'C:/x')
+    $out += Probe 'before-aitriad'
+    Import-Module $env:RS_TEST_AITRIAD -Force -WarningAction SilentlyContinue
+    $out += Probe 'after-aitriad'
+    Import-Module $env:RS_TEST_AITRIAD -Force -WarningAction SilentlyContinue
+    $out += Probe 'after-aitriad-again'
+} else {
+    Import-Module $env:RS_TEST_AITRIAD -Force -WarningAction SilentlyContinue
+    $out += Probe 'aitriad-alone'
+    Use-RSTopic -TopicContext (New-RSTopicContext -Manifest $m -DataRoot 'C:/x')
+    Import-Module $env:RS_TEST_AITRIAD -Force -WarningAction SilentlyContinue
+    $out += Probe 'after-reimport'
+}
+$out | ConvertTo-Json -Compress
+'@
+        $env:RS_TEST_PSD1 = $script:RsPsd1; $env:RS_TEST_BUILTIN = $script:Builtin; $env:RS_TEST_AITRIAD = $aitriad
+        try {
+            foreach ($order in 'rs-first', 'aitriad-first') {
+                $env:RS_TEST_ORDER = $order
+                $raw = & pwsh -NoProfile -NonInteractive -Command $body 2>&1
+                $rows = @(($raw | Select-Object -Last 1) | ConvertFrom-Json)
+                $rows.Count | Should -BeGreaterThan 0
+                foreach ($r in $rows) {
+                    $r.Instances | Should -Be 1 -Because "$order/$($r.Label): one RosettaStone instance"
+                    $r.Commands | Should -BeTrue -Because "$order/$($r.Label): the RS commands are callable in the user's session"
+                    if ($r.Label -ne 'aitriad-alone') { $r.Default | Should -Be 'ai-policy' -Because "$order/$($r.Label): the session default survives" }
+                }
+            }
+        } finally { Remove-Item Env:RS_TEST_PSD1, Env:RS_TEST_BUILTIN, Env:RS_TEST_AITRIAD, Env:RS_TEST_ORDER -ErrorAction SilentlyContinue }
     }
 
     It 'Get-AITriadTopicContext builds the AI pack context from the data root: absent topic.json is the built-in pack and valid' {
@@ -168,6 +228,8 @@ Describe 'AITriad binds the AI pack to RosettaStone (t/2075 step 1b)' -Tag 'unit
         'RosettaStone.TopicContext' | Should -BeIn $c.PSObject.TypeNames
         $c.TopicId | Should -Be 'ai-policy'
         $c.DataRoot | Should -Be $root
+        $c.PackRoot | Should -Be $root -Because 'PackRoot is the directory topic.json lives in'
+        $c.PromptRoot | Should -BeLike '*Prompts'
         $c.IsValid | Should -BeTrue
         @($c.Manifest['camps'] | ForEach-Object { $_['id'] }).Count | Should -BeGreaterThan 0
     }

@@ -9,9 +9,10 @@ function Assert-RSTopicContextValid {
     [CmdletBinding()]
     param([Parameter(Mandatory)][psobject]$TopicContext, [Parameter(Mandatory)][string]$Command)
     Set-StrictMode -Version Latest
-    if (-not $TopicContext.IsValid) {
+    $fact = Get-RSTopicContextFact -TopicContext $TopicContext -Command $Command
+    if (-not $fact.IsValid) {
         throw (New-RSActionableError -Goal "Write topic data with $Command" `
-            -Problem "The topic '$($TopicContext.TopicId)' has an invalid manifest, so a write is refused: $($TopicContext.ValidityProblem)" `
+            -Problem "The topic '$($fact.TopicId)' has an invalid manifest, so a write is refused: $($fact.ValidityProblem)" `
             -Location $Command `
             -NextSteps @('Fix topic.json in the data root', 'Run the command again'))
     }

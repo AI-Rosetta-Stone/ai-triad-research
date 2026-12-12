@@ -27,11 +27,7 @@ function Use-RSTopic {
         if ($PSCmdlet.ShouldProcess('the session topic', 'clear')) { $script:ActiveTopicContext = $null }
         return
     }
-    if ('RosettaStone.TopicContext' -notin @($TopicContext.PSObject.TypeNames)) {
-        throw (New-RSActionableError -Goal 'Set the session topic' `
-            -Problem 'The value is not a RosettaStone.TopicContext.' -Location 'Use-RSTopic' `
-            -NextSteps @('Build one with New-RSTopicContext (or the AITriad wrapper''s Get-AITriadTopicContext)'))
-    }
+    $null = Get-RSTopicContextFact -TopicContext $TopicContext -Command 'Use-RSTopic'
     if ($PSCmdlet.ShouldProcess("topic $($TopicContext.TopicId)", 'use as the session default')) { $script:ActiveTopicContext = $TopicContext }
     if ($PassThru) { $TopicContext }
 }
