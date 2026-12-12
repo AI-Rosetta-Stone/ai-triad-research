@@ -307,9 +307,9 @@
   "taxonomy-editor/src/server/routes/entity.ts": 6,
   "taxonomy-editor/src/server/routes/policyRegistry.ts": 6,
   "taxonomy-editor/src/server/routes/relevantNodes.ts": 4,
-  "taxonomy-editor/src/server/routes/sync.ts": 5,
+  "taxonomy-editor/src/server/routes/sync.ts": 2,
   "taxonomy-editor/src/server/routes/taxonomy.ts": 7,
-  "taxonomy-editor/src/server/server.ts": 3,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3
+  "taxonomy-editor/src/server/storage/fileIO.ts": 3,
+  "taxonomy-editor/src/server/taxonomyPovKey.ts": 3
 }

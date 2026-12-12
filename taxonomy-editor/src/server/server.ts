@@ -116,6 +116,7 @@ import { calibrationReviewHandler } from './community/admin/calibrationHandler.j
 import { communityReviewHandler } from './community/admin/communityReviewHandler.js';
 import { serveStatic } from './staticServe.js';
 import { normalizePrincipalNameHeader, getIdentityMapKey, getRequestStableId } from './principalName.js';
+import { povKeyForPath } from './taxonomyPovKey.js';
 
 // Register review domain handlers at startup so the unified admin endpoints
 // (queue/stats/action/detail) can delegate to them (t/646, t/647, t/650).
@@ -859,16 +860,7 @@ function emitToUser(userId: string, type: string, data: unknown): void {
   userEventClients.get(userId)?.forEach(ws => { if (ws.readyState === WebSocket.OPEN) ws.send(msg); });
 }
 
-// POV/taxonomy file keys the client toast knows how to label (Phase 5F / t/652).
-const TAXONOMY_POV_FILES = new Set(['accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations']);
-
-/** Map a committed file path to its POV key, or null if it isn't a taxonomy POV file. */
-function povKeyForPath(p: string): string | null {
-  const base = p.split('/').pop() ?? p;
-  if (!base.endsWith('.json')) return null;
-  const key = base.slice(0, -'.json'.length);
-  return TAXONOMY_POV_FILES.has(key) ? key : null;
-}
+// povKeyForPath (committed path to POV key, for the client toast labels of Phase 5F / t/652) lives in ./taxonomyPovKey.ts since t/1969 S1.
 
 /**
  * Best-effort Phase 5F broadcast (t/652): after a session save commits, tell other
