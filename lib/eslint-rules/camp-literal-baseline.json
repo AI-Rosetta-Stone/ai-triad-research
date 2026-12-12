@@ -92,7 +92,6 @@
   "lib/dictionary/types.ts": 3,
   "lib/electron-shared/introCopy.ts": 8,
   "lib/electron-shared/perspectiveProfiles/index.ts": 7,
-  "lib/electron-shared/povMeta.ts": 9,
   "lib/entities/scanRefs.ts": 1,
   "lib/entities/types.ts": 1,
   "lib/inquiry/inquiryExport.ts": 9,
