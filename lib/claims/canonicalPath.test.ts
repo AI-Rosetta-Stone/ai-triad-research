@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { canonicalDataPath, canonicalSourcesPath, readCanonicalFile, readCanonicalText, resetCanonicalFallbackWarnings } from './canonicalPath.js';
-import { loadCanonical } from '../debate/claimMapping/evidence.js';
+import { createHash } from 'node:crypto';
+import { createEvidenceReader, loadCanonical } from '../debate/claimMapping/evidence.js';
 
 const cases = JSON.parse(fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '__fixtures__', 'canonical-path-cases.json'), 'utf8')) as {
   valid: { docId: string; runId: string; sourcesPath: string; dataPath: string }[];
@@ -19,6 +20,10 @@ describe('canonical path contract (shared with PowerShell t/2039)', () => {
   it.each(cases.valid)('$docId / $runId', (c) => {
     expect(canonicalSourcesPath(c.docId, c.runId)).toBe(c.sourcesPath);
     expect(canonicalDataPath(c.docId, c.runId)).toBe(c.dataPath);
+  });
+  it('refuses a backslash in either id (a path separator on Windows)', () => {
+    expect(() => canonicalSourcesPath('a\\b', 'r1')).toThrow();
+    expect(() => canonicalSourcesPath('doc', 'r\\1')).toThrow();
   });
   it.each(cases.invalid)('refuses docId=$docId runId=$runId', (c) => {
     expect(() => canonicalSourcesPath(c.docId, c.runId)).toThrow();
@@ -59,6 +64,23 @@ describe('readCanonicalText', () => {
     await expect(readCanonicalText({ docId: c.docId, runId: c.runId, readSources: boom, readData })).rejects.toThrow('sources unavailable');
     expect(dataReads).toBe(0);
   });
+  it('warns once per RUN, not once per document: two runs of one document each warn, one run twice warns once', async () => {
+    const warns: string[] = [];
+    const readData = files({ 'claims/v2/doc-a/runs/run-1/canonical.txt': 'one', 'claims/v2/doc-a/runs/run-2/canonical.txt': 'two' });
+    const call = (runId: string) => readCanonicalText({ docId: 'doc-a', runId, readSources: files({}), readData, warn: (l) => warns.push(l) });
+    await call('run-1'); await call('run-2');
+    expect(warns).toHaveLength(2);
+    await call('run-1'); await call('run-2');
+    expect(warns).toHaveLength(2);
+    expect(warns[0]).toContain('run-1');
+    expect(warns[1]).toContain('run-2');
+  });
+  it('a sources file that exists but is EMPTY wins over the data copy (presence decides, not truthiness)', async () => {
+    const warns: string[] = [];
+    const r = await readCanonicalText({ docId: c.docId, runId: c.runId, readSources: files({ [c.sourcesPath]: '' }), readData: files({ [c.dataPath]: 'OLD' }), warn: (l) => warns.push(l) });
+    expect(r).toEqual({ text: '', origin: 'sources' });
+    expect(warns).toEqual([]);
+  });
   it('returns null, with no WARN, when neither place has it', async () => {
     const warns: string[] = [];
     expect(await readCanonicalText({ docId: c.docId, runId: c.runId, readSources: files({}), readData: files({}), warn: (l) => warns.push(l) })).toBeNull();
@@ -94,6 +116,19 @@ describe('readCanonicalFile and loadCanonical on disk', () => {
     expect(warns).toHaveLength(1);
     put(sourcesRoot, c.sourcesPath, 'NEW');
     expect(readCanonicalFile(opts)).toEqual({ text: 'NEW', origin: 'sources' });
+  });
+  it('an EMPTY sources file wins over the data file on disk too', () => {
+    put(dataRoot, c.dataPath, 'OLD');
+    put(sourcesRoot, c.sourcesPath, '');
+    expect(readCanonicalFile({ docId: c.docId, runId: c.runId, sourcesRoot, dataRoot })).toEqual({ text: '', origin: 'sources' });
+  });
+  it('createEvidenceReader passes the sources root on: a claim whose canonical text exists only under the sources root resolves', async () => {
+    const text = 'Alpha beta gamma.';
+    put(sourcesRoot, c.sourcesPath, text);
+    const ref = { segmentId: 's1', start: 0, end: 5, textSha256: createHash('sha256').update('Alpha').digest('hex') };
+    const claim = { claimId: 'c1', docId: c.docId, evidence: [ref] };
+    expect(await createEvidenceReader(dataRoot, sourcesRoot)(claim)).toEqual([{ id: 's1', text: 'Alpha' }]);
+    await expect(createEvidenceReader(dataRoot)(claim)).rejects.toThrow(/No canonical.txt/); // without the root it is not found
   });
   it('loadCanonical (claimMapping/evidence.ts) uses it: old path without a sources root, new path with one, CRLF normalised', () => {
     put(dataRoot, c.dataPath, 'a\r\nb');

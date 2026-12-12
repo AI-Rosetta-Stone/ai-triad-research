@@ -149,6 +149,30 @@ describe('getDocumentEvidence: a v2 document (t/1424)', () => {
   });
 });
 
+describe('getDocumentEvidence: canonical.txt from the sources layout (t/2037)', () => {
+  it('reads canonical.txt through the sources reader when one is given, with no WARN, and does not touch the data copy', async () => {
+    const files = v2Files('doc-a');
+    const dataCanon = 'claims/v2/doc-a/runs/run-1/canonical.txt';
+    delete files[dataCanon]; // present only in the sources layout
+    const data = memReader(files);
+    const sources = memReader({ 'doc-a/derived/run-1/canonical.txt': CANON });
+    const warn = vi.fn();
+    const r = await getDocumentEvidence('doc-a', data, { warn, sourcesReader: sources });
+    expect(r.format).toBe('claims');
+    expect(r.items[0].spans[0].text).toBe('Alpha beta gamma.');
+    expect(sources.reads).toEqual(['doc-a/derived/run-1/canonical.txt']);
+    expect(data.reads).not.toContain(dataCanon);
+    expect(warn).not.toHaveBeenCalled();
+  });
+  it('without the sources file the data copy is used, with a WARN naming both paths', async () => {
+    const warn = vi.fn();
+    const r = await getDocumentEvidence('doc-a', memReader(v2Files('doc-a')), { warn, sourcesReader: memReader({}) });
+    expect(r.format).toBe('claims');
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain('doc-a/derived/run-1/canonical.txt');
+  });
+});
+
 describe('getDocumentEvidence: a legacy document', () => {
   it('maps key points and factual claims, with stable ids, passages and node links', async () => {
     const r = await getDocumentEvidence('doc-b', memReader({ 'summaries/doc-b.json': JSON.stringify(legacySummary) }), { warn: vi.fn() });
