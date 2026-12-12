@@ -69,7 +69,7 @@ Describe 'taxonomy file list from the topic manifest (t/1973 slice 1)' -Tag 'uni
         }
         $r.Files | Should -Be @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
         @($r.Warns).Count | Should -Be 1
-        $r.Warns[0] | Should -BeLike "ERROR: topic.json at '*topic.json' is invalid [[]schema_invalid[]]; this read uses the built-in AI topic manifest*"
+        $r.Warns[0] | Should -BeLike "ERROR: topic.json at '$([WildcardPattern]::Escape($root))*topic.json' is invalid [[]schema_invalid[]]; this read uses the built-in AI topic manifest. *Error: *topic.json is not valid JSON: *"
     }
 
     It 'a WRITE path is not softened: Get-AITriadTopicManifest still throws on the same invalid file' {
@@ -91,6 +91,42 @@ Describe 'taxonomy file list from the topic manifest (t/1973 slice 1)' -Tag 'uni
         }
         $files[0] | Should -Be 'renamed-first.json'
         $files.Count | Should -Be 4
+    }
+
+    It 'a rewrite is re-read: read, rewrite with another first file name, read again returns the new name' {
+        $root = script:New-Dir
+        $valid = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50)
+        $p = Join-Path $root 'topic.json'
+        $valid['camps'][0]['taxonomyFile'] = 'first-a.json'
+        [System.IO.File]::WriteAllText($p, ($valid | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+        $r = InModuleScope AITriad -Parameters @{ R = $root; M = $valid; P = $p } {
+            param($R, $M, $P)
+            $script:TopicManifestReadCache = @{}
+            Mock Get-DataRoot { $R }
+            $one = @(Get-TopicTaxonomyFileList)
+            $M['camps'][0]['taxonomyFile'] = 'second-bb.json'
+            [System.IO.File]::WriteAllText($P, ($M | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+            $two = @(Get-TopicTaxonomyFileList)
+            @{ One = $one[0]; Two = $two[0] }
+        }
+        $r.One | Should -Be 'first-a.json'
+        $r.Two | Should -Be 'second-bb.json'
+    }
+
+    It 'FALLBACK, an unexpected failure with no TopicCode is reported as [unreadable] and still serves the built-in list' {
+        $root = script:New-Dir
+        [System.IO.File]::WriteAllText((Join-Path $root 'topic.json'), '{}', [System.Text.UTF8Encoding]::new($false))
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            Mock Get-DataRoot { $R }
+            Mock Get-AITriadTopicManifest { throw 'disk on fire' }
+            $out = @(Get-AITriadTopicManifestForRead 3>&1)
+            @{ Warns = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message }); Files = @(Get-TopicTaxonomyFileList) }
+        }
+        @($r.Warns).Count | Should -Be 1
+        $r.Warns[0] | Should -BeLike "ERROR: topic.json at '*topic.json' is invalid [[]unreadable[]]; this read uses the built-in AI topic manifest."
+        $r.Files | Should -Be @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
     }
 
     It 'returns a copy: a caller that edits the manifest it got does not change the next read' {
