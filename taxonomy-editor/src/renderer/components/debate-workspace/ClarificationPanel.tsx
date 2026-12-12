@@ -308,7 +308,6 @@ function DebateOptionsPopover({
 }
 
 function SetupActionButtons({
-  collapsedCount,
   overflowOpen,
   setOverflowOpen,
   overflowTriggerRef,
@@ -319,7 +318,6 @@ function SetupActionButtons({
   onRefine,
   onBeginDebate,
 }: {
-  collapsedCount: number;
   overflowOpen: boolean;
   setOverflowOpen: (v: boolean) => void;
   overflowTriggerRef: RefObject<HTMLButtonElement | null>;
@@ -330,68 +328,61 @@ function SetupActionButtons({
   onRefine: () => void | Promise<void>;
   onBeginDebate: () => void | Promise<void>;
 }) {
+  // t/2112: which of the two layouts shows is the footer's own width, decided in ClarificationPanel.css (a container query at
+  // 560 px): wide shows Explore First and Refine Topic inline and hides the trigger; narrow hides them and shows the trigger.
+  // Both are always rendered, so no measurement is needed and every action stays reachable.
   return (
     <div className="debate-setup-actions">
-      {collapsedCount > 0 && (
-        <div className="debate-overflow-anchor">
-          <button
-            ref={overflowTriggerRef}
-            className="btn btn-ghost debate-overflow-trigger"
-            onClick={() => {
-              const opening = !overflowOpen;
-              setOverflowOpen(opening);
-              if (opening) setTimeout(() => overflowMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus(), 0);
-            }}
-            aria-haspopup="true"
-            aria-expanded={overflowOpen}
-            aria-label="More actions"
-            title="More actions"
-          >
-            ⋯
-          </button>
-          {overflowOpen && (
-            <div className="debate-overflow-menu" ref={overflowMenuRef} role="menu">
-              {collapsedCount >= 1 && (
-                <button
-                  className="debate-overflow-item"
-                  role="menuitem"
-                  onClick={() => { setOverflowOpen(false); void onExploreFirst(); }}
-                  disabled={isGenerating || submitting}
-                >
-                  Explore First
-                </button>
-              )}
-              {collapsedCount >= 2 && (
-                <button
-                  className="debate-overflow-item"
-                  role="menuitem"
-                  onClick={() => { setOverflowOpen(false); void onRefine(); }}
-                >
-                  Refine Topic
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-      )}
-      {collapsedCount < 1 && (
+      <div className="debate-overflow-anchor">
         <button
-          className="btn btn-ghost debate-setup-action-btn"
-          onClick={() => void onExploreFirst()}
-          disabled={isGenerating || submitting}
-          title="Run a quick exploration debate with a cheap model, then review findings before starting a full debate"
+          ref={overflowTriggerRef}
+          className="btn btn-ghost debate-overflow-trigger"
+          onClick={() => {
+            const opening = !overflowOpen;
+            setOverflowOpen(opening);
+            if (opening) setTimeout(() => overflowMenuRef.current?.querySelector<HTMLButtonElement>('button')?.focus(), 0);
+          }}
+          aria-haspopup="menu"
+          aria-expanded={overflowOpen}
+          aria-label="More actions"
+          title="More actions"
         >
-          Explore First
+          ⋯
         </button>
-      )}
-      {collapsedCount < 2 && (
-        <button
-          className="btn debate-setup-action-btn"
-          onClick={() => void onRefine()}
-        >
-          Refine Topic
-        </button>
-      )}
+        {overflowOpen && (
+          <div className="debate-overflow-menu" ref={overflowMenuRef} role="menu">
+            <button
+              className="debate-overflow-item"
+              role="menuitem"
+              onClick={() => { setOverflowOpen(false); void onExploreFirst(); }}
+              disabled={isGenerating || submitting}
+            >
+              Explore First
+            </button>
+            <button
+              className="debate-overflow-item"
+              role="menuitem"
+              onClick={() => { setOverflowOpen(false); void onRefine(); }}
+            >
+              Refine Topic
+            </button>
+          </div>
+        )}
+      </div>
+      <button
+        className="btn btn-ghost debate-setup-action-btn debate-setup-collapsible"
+        onClick={() => void onExploreFirst()}
+        disabled={isGenerating || submitting}
+        title="Run a quick exploration debate with a cheap model, then review findings before starting a full debate"
+      >
+        Explore First
+      </button>
+      <button
+        className="btn debate-setup-action-btn debate-setup-collapsible"
+        onClick={() => void onRefine()}
+      >
+        Refine Topic
+      </button>
       <button
         className="btn btn-primary debate-setup-action-btn"
         onClick={onBeginDebate}
@@ -529,47 +520,10 @@ function DebateSetupFooter() {
     setOpeningOrder(next);
   };
 
-  // Overflow menu for narrow widths — collapses lower-priority buttons into ⋯
-  const footerRef = useRef<HTMLDivElement>(null);
-  const [collapsedCount, setCollapsedCount] = useState(0);
-  const naturalWidthsRef = useRef<number[] | null>(null);
+  // Overflow menu for narrow footers (t/2112: shown by CSS from the footer's own width, no measurement).
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowTriggerRef = useRef<HTMLButtonElement>(null);
   const overflowMenuRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (naturalWidthsRef.current) return;
-    const footer = footerRef.current;
-    if (!footer) return;
-    const buttons = footer.querySelectorAll<HTMLElement>('.debate-setup-action-btn');
-    if (buttons.length === 0) return;
-    naturalWidthsRef.current = Array.from(buttons).map(b => b.offsetWidth);
-  }, []);
-
-  useEffect(() => {
-    const footer = footerRef.current;
-    if (!footer) return;
-    let debounceTimer: ReturnType<typeof setTimeout>;
-    const GAP = 8;
-    const OVERFLOW_BTN_W = 36;
-    const OPTIONS_MIN_W = 180;
-
-    const observer = new ResizeObserver(() => {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        const widths = naturalWidthsRef.current;
-        if (!widths || widths.length < 3) return;
-        const available = footer.clientWidth - OPTIONS_MIN_W - GAP;
-        const total = widths.reduce((s, w) => s + w, 0) + (widths.length - 1) * GAP;
-        if (available >= total) { setCollapsedCount(0); return; }
-        const without1 = total - widths[0] - GAP + OVERFLOW_BTN_W + GAP;
-        if (available >= without1) { setCollapsedCount(1); return; }
-        setCollapsedCount(2);
-      }, 50);
-    });
-    observer.observe(footer);
-    return () => { observer.disconnect(); clearTimeout(debounceTimer); };
-  }, []);
 
   useEffect(() => {
     if (!overflowOpen) return;
@@ -601,7 +555,7 @@ function DebateSetupFooter() {
       )}
       {/* t/968: full width, above the button row: in the narrow status zone the notice clipped and overlapped the buttons at 390. */}
       {exploreRefusal && <div className="debate-setup-refusal"><AnonStartRefusal refusal={exploreRefusal} /></div>}
-      <div className="debate-setup-footer" ref={footerRef}>
+      <div className="debate-setup-footer">
         <div className="debate-options-anchor" ref={optionsRef}>
           <button
             className="debate-options-trigger"
@@ -639,7 +593,6 @@ function DebateSetupFooter() {
           )}
         </div>
         <SetupActionButtons
-          collapsedCount={collapsedCount}
           overflowOpen={overflowOpen}
           setOverflowOpen={setOverflowOpen}
           overflowTriggerRef={overflowTriggerRef}
