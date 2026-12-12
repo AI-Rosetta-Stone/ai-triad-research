@@ -172,7 +172,7 @@ The page, top to bottom: the title `Review the camps` and one sentence: "You dec
 
 There is no `Keep` button and nothing is recorded when the person decides the camps are fine. `Add a camp` and `Edit description` open the camp screen of step 3; a change there raises `campsVersion` and returns to this page. Splitting or merging is not offered (it moves nodes between id prefixes). Phone: the table becomes a list of cards, one per camp, with `Edit description` under the description.
 
-Needs from the tool (to confirm with the Platform Architect): documents and nodes per camp (the Balance figures), the coverage grid (step 6), and a list view of the unmapped-concept records behind `See the {n} concepts` (a plain list of the concept text and the document it came from).
+Needs from the tool (to confirm with the Platform Architect): documents and nodes per camp (the Balance figures), the coverage grid (step 6), and the pack-wide list of unmapped-concept records behind `See the {n} concepts`. The records exist (the Summary viewer shows them per selected document, `Get-TaxonomyHealth` counts them pack-wide); a pack-wide list on a page reached from Topic Home is **a new view over existing records**, no new data and no model call. It is a plain table: concept text, suggested label, document title, and `Open` or `Resolved` (resolved once it has become a node), sorted by how many documents raised the concept, with the same `Export as a table` as the node list.
 
 ### 9.2 Stages 8 and 9 as placeholders
 
@@ -206,7 +206,7 @@ Computed: as text, every swatch is 4.5:1 or better on each theme's two surfaces 
 
 ## 13. What needs `Approved (Design):` at build time
 
-User-facing PRs on these, each with packed captures at 1280 and 390, light and dark: the topic chip and switcher (with the restart check and the folder check states); the New topic dialog; each of the five step screens and the stepper, including the states of section 3.5; Topic Home for a new topic and for the AI topic; the unsourced glyph, the node detail notice and the 175-node list; the palette picker and the swatches in all four themes; the Coming later rows. Documents, command-line changes and engine prompts need none.
+User-facing PRs on these, each with packed captures at 1280 and 390, light and dark: the topic chip and switcher (with the restart check and the folder check states); the New topic dialog; each of the five step screens and the stepper, including the states of section 3.5; Topic Home for a new topic and for the AI topic; the unsourced glyph, the node detail notice and the 175-node list; the palette picker and the swatches in all four themes; the stage 7 page `Review the camps` and the unmapped-concept list behind it; the later-stage rows. Documents, command-line changes and engine prompts need none.
 
 ## 14. Resolved with the Platform Architect (t/1990#7)
 
