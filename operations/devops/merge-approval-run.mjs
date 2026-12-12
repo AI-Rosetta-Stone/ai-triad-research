@@ -281,6 +281,7 @@ export async function fetchPullRequestInput(github, context, prNumber, { retry =
       scriptsGatePaths: scriptsGatePathsList,
       reviews,
       carried: carry.carried,   // t/2058: the records, shown in the check summary (a record, never an input)
+      carryRefused: carry.refused,   // t/2106: why an earlier approval was NOT carried, shown only when the verdict fails (a record, never an input)
       comments,
       dependabot: { authorLogin: pr.user?.login ?? null, headRepo: pr.head?.repo?.full_name ?? null, baseRepo: pr.base?.repo?.full_name ?? null, commits, commitsTotal: pr.commits, files: files.map((f) => ({ filename: f.filename, previous_filename: f.previous_filename, status: f.status, patch: f.patch })), filesTotal: pr.changed_files },
       headPushedAtMs: earliestCheckRunStartMs(checkRuns),

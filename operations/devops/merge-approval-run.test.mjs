@@ -512,7 +512,9 @@ test('t/2058 run: without the carry (a non-test file, a gate file, a diverged he
   for (const [name, pr] of cases) {
     const { r, w } = await runCarry({ 3: pr });
     assert.deepEqual(r.posted.map((x) => x.conclusion), ['failure'], name);
-    assert.doesNotMatch(w.posts[0].output.summary, /Approval carry-over/, name);
+    assert.doesNotMatch(w.posts[0].output.summary, /counts at/, `${name}: no carry record`);
+    // t/2106: the refusal and its reason are no longer thrown away: the failing summary says WHY the earlier approval did not carry.
+    assert.match(w.posts[0].output.summary, /Approval carry-over: Quality review \S+ at \S+ NOT carried to \S+: \S/, `${name}: the reason is in the summary`);
   }
 });
 
