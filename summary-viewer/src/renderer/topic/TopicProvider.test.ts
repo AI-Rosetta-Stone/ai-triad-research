@@ -5,6 +5,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { ActionableError } from '@lib/debate/errors';
 import { BUILTIN_AI_CONTEXT, type TopicContext } from '@lib/topic/browser';
 import { TopicProvider, useTopic } from './TopicProvider';
 
@@ -26,7 +27,18 @@ describe('TopicProvider / useTopic', () => {
     expect(html).toBe(`<div><span>x,y</span><span>${BUILTIN_AI_CONTEXT.campKeys.join(',')}</span></div>`);
   });
 
-  it('outside a provider it throws an ActionableError, never a default', () => {
-    expect(() => renderToStaticMarkup(createElement(Camps))).toThrow(/outside a TopicProvider/);
+  it('outside a provider it throws an ActionableError with the exact wording, never a default', () => {
+    let caught: unknown;
+    try { renderToStaticMarkup(createElement(Camps)); } catch (e) { caught = e; }
+    expect(caught).toBeInstanceOf(ActionableError);
+    const err = caught as ActionableError;
+    expect(err.code).toBe('topic_provider_missing');
+    expect(err.goal).toBe('Read the topic context (camps, prefixes, taxonomy files) in a renderer component');
+    expect(err.problem).toBe('useTopic() was called outside a TopicProvider, so there is no topic to read');
+    expect(err.location).toBe('src/renderer/topic/TopicProvider.tsx useTopic');
+    expect(err.nextSteps).toEqual([
+      'Wrap the app root in <TopicProvider topic={BUILTIN_AI_CONTEXT}> (index.tsx does this for the app).',
+      'In a component test, wrap the component in <TopicProvider topic={BUILTIN_AI_CONTEXT}>.',
+    ]);
   });
 });
