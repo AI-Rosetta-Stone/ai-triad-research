@@ -193,6 +193,10 @@ jobs:
     env:
       # One definition for the pre-revision gate and the env sync (t/77 Option B, SO t/404#10 condition 1).
       SYNC_GITHUB_APP_ID_STAGING: ${{ vars.SYNC_GITHUB_APP_ID_STAGING }}
+      # t/2036 (D-146): staging's read-only sources App; Get-BicepBaseEnv.ps1 -ForStaging reads these for its expectation.
+      SYNC_SOURCES_APP_ID_STAGING: ${{ vars.SYNC_SOURCES_APP_ID_STAGING }}
+      SYNC_SOURCES_APP_INSTALLATION_ID_STAGING: ${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID_STAGING }}
+      SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING: ${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING }}
     timeout-minutes: 30  # SO C2 (t/4194, p/682#16): same rationale as deploy-azure.yml's job —
                          # staging's own runtime is normally shorter, so a tighter cap.
     steps:

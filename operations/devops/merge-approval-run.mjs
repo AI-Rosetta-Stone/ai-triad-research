@@ -31,7 +31,8 @@
 import { failureVerdict, evaluateGroup, CHECK_NAME } from './merge-approval-verdict.mjs';
 import { parseTier } from './t1-approval-guard-predicate.mjs';
 import { earliestCheckRunStartMs } from './design-gate.mjs';
-import { immediateManifestPaths, packageJsonTargets, scriptsGatePaths } from './gate-file-change.mjs';
+import { REVIEWER_APP_REST_LOGIN, immediateManifestPaths, packageJsonTargets, scriptsGatePaths } from './gate-file-change.mjs';
+import { COMPARE_PAGE_SIZE, carryApprovalsAsync, commitListOf, compareShape } from './approval-carry-over.mjs';
 
 export const EXPECTED_INSTALLATION_REPOS = Object.freeze(['AI-Rosetta-Stone/ai-triad-research']);
 export const GROUP_RELAY_WORKFLOW = 'merge-approval-group-relay';
@@ -245,7 +246,16 @@ export async function fetchPullRequestInput(github, context, prNumber, { retry =
   // t/559: a changed package.json whose `scripts` changed, or that cannot be read or parsed at the merge base or the head, is a
   // gate change: read both sides through the API and let the shared helper decide (same helper as enqueue-pr.mjs).
   const scriptsGatePathsList = await readScriptsGatePaths({ github, retry, owner, repo, pr, files });
-  const reviews = await retry('pulls.listReviews', () => github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 }));
+  const rawReviews = await retry('pulls.listReviews', () => github.paginate(github.rest.pulls.listReviews, { owner, repo, pull_number: prNumber, per_page: 100 }));
+  // t/2058 (TL p/9#1692): an approval at an earlier head counts at this head when the gate PROVES the delta is test-only (approval-carry-over.mjs: computed here from the PR's own commit list and the compare API,
+  // never from anything the PR author or a commenter wrote). No request is made unless a review is a real candidate. The carried review is returned with its commit id set to the head; every rule below then
+  // reads it as an approval at the head, unchanged. Anything unreadable carries nothing.
+  const carry = await carryApprovalsAsync({
+    reviews: rawReviews, headSha: pr.head?.sha, reviewerLogin: REVIEWER_APP_REST_LOGIN,
+    readCommits: async () => commitListOf(await retry('pulls.listCommits', () => github.paginate(github.rest.pulls.listCommits, { owner, repo, pull_number: prNumber, per_page: 100 }))),
+    readCompare: async (base, head) => compareShape((await retry('repos.compareCommitsWithBasehead', () => github.rest.repos.compareCommitsWithBasehead({ owner, repo, basehead: `${base}...${head}`, per_page: COMPARE_PAGE_SIZE }))).data),
+  });
+  const reviews = carry.reviews;
   const comments = await retry('issues.listComments', () => github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: prNumber, per_page: 100 }));
   // t/751: the Dependabot exemption reads every commit, so list them only for a PR with no Tier line
   // (the only case that needs them). A list that cannot be read throws: the run fails closed.
@@ -270,6 +280,7 @@ export async function fetchPullRequestInput(github, context, prNumber, { retry =
       filesTruncated: files.length >= PR_FILES_API_CAP || files.length !== pr.changed_files,
       scriptsGatePaths: scriptsGatePathsList,
       reviews,
+      carried: carry.carried,   // t/2058: the records, shown in the check summary (a record, never an input)
       comments,
       dependabot: { authorLogin: pr.user?.login ?? null, headRepo: pr.head?.repo?.full_name ?? null, baseRepo: pr.base?.repo?.full_name ?? null, commits, commitsTotal: pr.commits, files: files.map((f) => ({ filename: f.filename, previous_filename: f.previous_filename, status: f.status, patch: f.patch })), filesTotal: pr.changed_files },
       headPushedAtMs: earliestCheckRunStartMs(checkRuns),

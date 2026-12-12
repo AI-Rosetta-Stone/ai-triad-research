@@ -873,3 +873,20 @@ test('t/1139 sweep: out of window the train is logged as a skip and enqueue-pr i
     else assert.match(text, /skip #1: area train train\/devops-20261204 lands only in the 60 minutes before a close/);
   }
 });
+
+// ---- t/2058: a CARRIED approval (a proven test-only delta since the review's head) is head-bound in the sweep ----
+test('t/2058 sweep: when fetchApprovalInputs carried the approval to this head, the REST reviews with the carried commit id make it head-bound; without the carry the old-head approval still skips', () => {
+  const OLD = 'a'.repeat(40);
+  const p = pr({ reviews: [approvalAt(OLD)] });
+  assert.match(skipReason(p), /./, 'an approval at the old head does not enqueue by itself');
+  const carried = pr({ reviews: [approvalAt(OLD)] });
+  carried.approvalInputs = { ...apiFrom(carried), reviews: apiFrom(carried).reviews.map((r) => ({ ...r, commit_id: HEAD, carried_from: OLD })), carried: [{ id: 1, role: 'Quality', from: OLD, to: HEAD, paths: ['lib/a.test.ts'] }] };
+  assert.equal(headBoundApprover(carried), 'Quality');
+  const { enqueue } = only(carried);
+  assert.deepEqual(enqueue.map((e) => e.number), [1]);
+  // a `carried` list with NO rewritten review still skips (the list alone approves nothing)
+  const forged = pr({ reviews: [approvalAt(OLD)] });
+  forged.approvalInputs = { ...apiFrom(forged), carried: [{ id: 1, role: 'Quality', from: OLD, to: HEAD, paths: ['x.test.ts'] }] };
+  assert.equal(headBoundApprover(forged), null);
+  assert.deepEqual(only(forged).enqueue, []);
+});

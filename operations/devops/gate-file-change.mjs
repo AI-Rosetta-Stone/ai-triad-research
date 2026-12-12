@@ -70,6 +70,7 @@ export const GATE_SCRIPTS = [
 // A PR that edits one of these changes what its own required check runs. Kept current by
 // gate-file-change.test.mjs, which walks those workflows and fails on a script missing here.
 export const WORKFLOW_RUN_SCRIPTS = [
+  'operations/devops/approval-carry-over.mjs',   // t/2058: stamp carry-over (merge-approval.yml loads it; enqueue-pr and the sweeps import it): it decides which approvals count at the head
   'operations/devops/AgentAppToken.psm1',
   'operations/devops/DataRepoHooksVerdict.ps1',
   'operations/devops/FlakeVerdict.ps1',

@@ -18,8 +18,9 @@ import { POVER_INFO } from './types.js'; // not synthesisView: that module appli
 const campLabel = (id: string): string => (POVER_INFO as Record<string, { label?: string } | undefined>)[id]?.label ?? id;
 
 /** A claim or disagreement id as the synthesis phases write them: C9, D3 (and the lower-case disagreement id d3). */
-const ID_TOKEN = /\b(?:[CD]|d)\d{1,4}\b/;
-const ID_TOKEN_GLOBAL = /\b(?:[CD]|d)\d{1,4}\b/g;
+// "dispute D2" is the displayed label this cleaner writes (t/1907): it is not an id, so a second pass leaves it alone.
+const ID_TOKEN = /(?<!dispute )\b(?:[CD]|d)\d{1,4}\b/;
+const ID_TOKEN_GLOBAL = /(?<!dispute )\b(?:[CD]|d)\d{1,4}\b/g;
 
 /** Phrases that tell the reader how the pipeline built the entry. */
 const META_PHRASES: readonly RegExp[] = [
@@ -65,7 +66,7 @@ function reasonsOf(sentence: string): string[] {
   return reasons;
 }
 
-/** The camp wording for a claim id, or undefined when the id is not in the argument map. */
+/** The camp wording for a claim id (C9), or the displayed label (D2) of a disagreement id (D3, d3); undefined when the id is not known. */
 export type CampOf = (claimId: string) => string | undefined;
 
 /**
@@ -79,7 +80,7 @@ function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced
   let replaced = false;
   const text = sentence.replace(ID_TOKEN_GLOBAL, (token) => {
     replaced = true;
-    if (token[0] !== 'C') return 'that dispute';
+    if (token[0] !== 'C') { const label = campOf?.(token); return label ? `dispute ${label}` : 'that dispute'; }
     const known = phrases.get(token);
     if (known) return known;
     const camp = campOf?.(token);
@@ -141,10 +142,16 @@ function cleanField(obj: Record<string, unknown>, key: string, where: string, ca
 const asRecords = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object') : []);
 
 /** Claim id → camp label from the argument map (claimant), for the wording that replaces an id. */
-function campLookup(argumentMap: unknown): CampOf {
+function campLookup(argumentMap: unknown, areasOfDisagreement?: unknown): CampOf {
   const byId = new Map<string, string>();
   for (const c of asRecords(argumentMap)) if (typeof c.claim_id === 'string' && typeof c.claimant === 'string') byId.set(c.claim_id, campLabel(c.claimant));
-  return id => byId.get(id);
+  // t/1907: a disagreement id reads as the label the tiles show (D{n}, the 1-based position among the disagreements that have a point, as
+  // synthesisView.buildDisputes numbers them), so "dispute D2" names the row the reader sees; an id that matches no row reads "that dispute".
+  const disputeLabels = new Map<string, string>();
+  asRecords(areasOfDisagreement).filter(d => typeof d.point === 'string' && d.point.trim() !== '').forEach((d, i) => {
+    if (typeof d.id === 'string' && d.id.trim() !== '') disputeLabels.set(d.id.toLowerCase(), `D${i + 1}`);
+  });
+  return id => (id[0] === 'C' ? byId.get(id) : disputeLabels.get(id.toLowerCase()));
 }
 
 /**
@@ -153,7 +160,7 @@ function campLookup(argumentMap: unknown): CampOf {
  */
 export function sanitizeSynthesisReaderText(data: Record<string, unknown>, warn?: ReaderTextWarn, onChange?: ReaderTextChange): number {
   let n = 0;
-  const campOf = campLookup(data.argument_map);
+  const campOf = campLookup(data.argument_map, data.areas_of_disagreement);
   const tr = data.topic_resolution;
   if (tr && typeof tr === 'object') for (const k of ['restated_question', 'where_it_landed', 'what_would_resolve_it']) n += cleanField(tr as Record<string, unknown>, k, 'topic_resolution', campOf, warn, onChange) ? 1 : 0;
   asRecords(data.preferences).forEach((p, i) => { for (const k of ['conflict', 'rationale', 'what_would_change_this']) n += cleanField(p, k, `preferences[${i}]`, campOf, warn, onChange) ? 1 : 0; });

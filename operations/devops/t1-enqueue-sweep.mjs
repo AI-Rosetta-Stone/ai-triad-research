@@ -127,8 +127,13 @@ export function declaresT1(body) {
  * (review commit === head) and is not the branch owner's own role, or null.
  */
 export function headBoundApprover(pr) {
+  // t/2058: when an earlier approval was CARRIED to this head (approval-carry-over.mjs, proven test-only delta, read by fetchApprovalInputs), the REST reviews with the carried commit ids are the ones that are head-bound (REST names the App with a [bot] suffix, GraphQL without).
+  const carried = pr.approvalInputs?.carried?.length > 0 && Array.isArray(pr.approvalInputs.reviews);
+  const reviews = carried
+    ? pr.approvalInputs.reviews.map((r) => ({ body: r.body, login: r.user?.login ? r.user.login.replace(/\[bot\]$/, '') : null, commitId: r.commit_id ?? null, submittedAt: r.submitted_at, state: r.state }))
+    : pr.reviews;
   const verdicts = latestRoleVerdicts({
-    reviews: pr.reviews, comments: [], reviewerAppLogin: REVIEWER_APP_LOGIN, headSha: pr.headRefOid, lastPushAt: null,
+    reviews, comments: [], reviewerAppLogin: REVIEWER_APP_LOGIN, headSha: pr.headRefOid, lastPushAt: null,
   });
   const ownerSlug = ownerSlugFromBranch(pr.headRefName);
   for (const [role, v] of verdicts) {
