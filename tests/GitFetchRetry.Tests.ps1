@@ -191,6 +191,33 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
         } finally { Remove-Item $tmp -Recurse -Force }
     }
 
+    # Quality p/119#372: the redaction of the appended tail, one pin per rule. All values are made up and obviously fake (FAKE...), none is a credential.
+    # Note (checked by hand): dropping '(?:proxy-)?' or '(?:set-)?' from the first two rules gives the SAME output, because \b matches after the hyphen and the rule then redacts from 'Authorization' / 'Cookie'; these two pins assert the behaviour, not a code path.
+    It 't/2128 redaction pins: Proxy-Authorization, Set-Cookie, a fine-grained github_pat_, REALISTIC 36-character ghp_/gho_/ghs_ tokens, and a bare x-access-token on a non-URL line are all redacted in the appended tail' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2128b-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            $fake36 = 'FAKE' * 9
+            $script:Pins = @(
+                @{ Line = '=> Send header: Proxy-Authorization: Basic RkFLRS1QUk9YWS1WQUxVRQ=='; Keep = 'Proxy-Authorization: <redacted>'; Leak = 'RkFLRS1QUk9YWS1WQUxVRQ' }
+                @{ Line = '<= Recv header: Set-Cookie: sid=FAKESESSION123; Path=/'; Keep = 'Set-Cookie: <redacted>'; Leak = 'FAKESESSION123' }
+                @{ Line = ('note github_pat_' + ('FAKE' * 6) + '_' + ('FAKE' * 10) + ' end'); Keep = 'note <redacted-token> end'; Leak = 'github_pat_FAKE' }
+                @{ Line = ('classic ghp_' + $fake36 + ' end'); Keep = 'classic <redacted-token> end'; Leak = ('ghp_' + $fake36) }
+                @{ Line = ('oauth gho_' + $fake36 + ' end'); Keep = 'oauth <redacted-token> end'; Leak = ('gho_' + $fake36) }
+                @{ Line = ('server ghs_' + $fake36 + ' end'); Keep = 'server <redacted-token> end'; Leak = ('ghs_' + $fake36) }
+                @{ Line = 'config user x-access-token:FAKEABC123 set'; Keep = 'x-access-token:<redacted> set'; Leak = 'FAKEABC123' }
+            )
+            Mock Invoke-BoundedProcess { Set-Content -LiteralPath ($script:GitTraceFile) -Value @($script:Pins | ForEach-Object { $_.Line }); [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true } }
+            New-Plan @((Out '' 0)); $script:GitTraceFile = $null
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            $tail = $script:Logged -join "`n"
+            foreach ($p in $script:Pins) {
+                $tail | Should -Match ([regex]::Escape($p.Keep)) -Because ('the redacted form of: ' + $p.Keep)
+                $tail.Contains($p.Leak) | Should -BeFalse -Because ('the value must not reach the wrapper log: ' + $p.Keep)
+            }
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
     It 't/2128: when the trace cannot be set up (no folder) it is a WARN and the SAME fetch runs untraced; nothing in the environment is set' {
         $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
         $script:SeenArgs = $null; $script:SeenTrace = 'unset'
