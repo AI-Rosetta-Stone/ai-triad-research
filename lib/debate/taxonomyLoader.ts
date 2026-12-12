@@ -43,12 +43,6 @@ export interface LoadedTaxonomy {
   skeptic: { nodes: PovNode[] };
   /** Selectable situation nodes only (no superseded_by) (t/4872). */
   situations: { nodes: SituationNode[] };
-  /**
-   * Selectable nodes of EVERY camp of the topic the taxonomy was loaded for, by camp key (phase 2, t/2063). Set by loadTaxonomyIn as a NON-ENUMERABLE property:
-   * it is not part of the serialised shape (JSON, structured clone and Object.keys do not see it), so the three named fields above stay the only camps a consumer
-   * that serialises this object receives. Absent on an object that was not built by loadTaxonomyIn.
-   */
-  readonly byCamp?: Readonly<Record<string, { nodes: PovNode[] }>>;
   /** Selectable edge set — both source and target are non-superseded. Default for all consumers. */
   edges: EdgesFile | null;
   /** Full edge set including edges to/from superseded nodes. Use for history, display and QBAF readers. */
@@ -85,6 +79,16 @@ export interface LoadedTaxonomy {
    */
   resolveNode: (id: string) => PovNode | SituationNode | undefined;
 }
+
+/**
+ * A taxonomy loaded for ANY topic (phase 2, t/2063; PA ruling t/2063#5): the same content as LoadedTaxonomy, but the camps are one ordinary enumerable map by camp key, in the
+ * topic's declared order, instead of the three named fields. Serialises, spreads and clones like any plain object. loadTaxonomyIn returns it; the legacy shape comes
+ * from it only through legacyTaxonomy, and only for a topic whose camps are the three the legacy shape holds.
+ */
+export type TopicTaxonomy = Omit<LoadedTaxonomy, 'accelerationist' | 'safetyist' | 'skeptic'> & {
+  /** Selectable nodes (no superseded_by) of each camp, by camp key. */
+  camps: Record<string, { nodes: PovNode[] }>;
+};
 
 export interface ConflictFile {
   claim_id: string;
@@ -322,7 +326,7 @@ function normalizeLineageMapping(
   return out;
 }
 
-export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): LoadedTaxonomy {
+export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): TopicTaxonomy {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
   const taxonomyDir = path.join(dataRoot, config.taxonomy_dir);
@@ -395,12 +399,8 @@ export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): LoadedTaxon
     : null;
 
   const selectable = (key: string): { nodes: PovNode[] } => ({ nodes: (campFiles[key]?.nodes ?? []).filter(n => !n.superseded_by) });
-  const byCamp = Object.fromEntries(ctx.camps.map(c => [c.key, selectable(c.key)]));
-  const loaded: LoadedTaxonomy = {
-    // the three named fields of the public shape (phase 8 removes them): filled by camp key, empty for a topic without that camp
-    accelerationist: selectable('accelerationist'),
-    safetyist: selectable('safetyist'),
-    skeptic: selectable('skeptic'),
+  return {
+    camps: Object.fromEntries(ctx.camps.map(c => [c.key, selectable(c.key)])),
     situations: { nodes: (sit.nodes ?? []).filter(n => !n.superseded_by) },
     edges,
     allEdges,
@@ -411,30 +411,44 @@ export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): LoadedTaxon
     allNodesById,
     resolveNode,
   };
-  Object.defineProperty(loaded, 'byCamp', { value: byCamp, enumerable: false });
-  return loaded;
 }
 
+/** The camp keys the legacy LoadedTaxonomy shape holds as named fields. */
+const LEGACY_CAMP_KEYS = ['accelerationist', 'safetyist', 'skeptic'] as const;
+
 /**
- * The selectable nodes of each camp of `ctx`, by camp key, from a loaded taxonomy (phase 2, t/2063). A taxonomy built by loadTaxonomyIn carries them; any
- * other object (a test double, an older value) gets them from the three named fields, so only the camps those fields name appear.
+ * The legacy LoadedTaxonomy of a TopicTaxonomy: the three named fields filled from `camps`, everything else the same objects. The ONE converter between the two shapes (PA ruling,
+ * t/2063#5): it throws when the topic's camp keys are not exactly the three the legacy shape holds, so a legacy caller never receives a taxonomy with camps silently missing.
  */
-export function campTaxonomies(loaded: LoadedTaxonomy, ctx: TopicContext): Record<string, { nodes: PovNode[] }> {
-  if (loaded.byCamp) return Object.fromEntries(ctx.camps.filter(c => c.key in loaded.byCamp!).map(c => [c.key, loaded.byCamp![c.key]]));
-  const named = loaded as unknown as Record<string, { nodes: PovNode[] } | undefined>;
-  const found = ctx.camps.filter(c => named[c.key]?.nodes);
-  // The fallback is taken whenever the object lost its hidden per-camp view (a spread, a clone, a test double): say so, because a topic whose camps are not
-  // among the three named fields silently loses them here.
-  getGlobalRecorder()?.record({
-    type: 'system.error', component: 'taxonomy-loader', level: 'warn',
-    message: `campTaxonomies: this taxonomy has no per-camp view (it was not built by loadTaxonomyIn, or a copy or spread dropped it), so only the camps named by its three fields are returned: ${found.map(c => c.key).join(', ') || 'none'} of the ${ctx.camps.length} camp(s) of topic ${ctx.id}`,
-  });
-  return Object.fromEntries(found.map(c => [c.key, named[c.key]!]));
+export function legacyTaxonomy(taxonomy: TopicTaxonomy, ctx: TopicContext): LoadedTaxonomy {
+  const keys = ctx.camps.map(c => c.key);
+  if (keys.length !== LEGACY_CAMP_KEYS.length || !LEGACY_CAMP_KEYS.every(k => keys.includes(k))) {
+    throw new ActionableError({
+      goal: 'Convert a topic taxonomy to the legacy three-camp shape',
+      problem: `topic ${ctx.id} has the camps [${keys.join(', ')}], but the legacy shape holds exactly [${LEGACY_CAMP_KEYS.join(', ')}]`,
+      location: 'taxonomyLoader.legacyTaxonomy',
+      nextSteps: ['Use the TopicTaxonomy from loadTaxonomyIn(ctx, repoRoot) and read its camps map', 'Only the built-in AI topic can use the deprecated loadTaxonomy(repoRoot)'],
+    });
+  }
+  return {
+    accelerationist: taxonomy.camps.accelerationist,
+    safetyist: taxonomy.camps.safetyist,
+    skeptic: taxonomy.camps.skeptic,
+    situations: taxonomy.situations,
+    edges: taxonomy.edges,
+    allEdges: taxonomy.allEdges,
+    embeddings: taxonomy.embeddings,
+    syntheticStatements: taxonomy.syntheticStatements,
+    policyRegistry: taxonomy.policyRegistry,
+    lineageCategories: taxonomy.lineageCategories,
+    allNodesById: taxonomy.allNodesById,
+    resolveNode: taxonomy.resolveNode,
+  };
 }
 
 /** @deprecated Loads the built-in AI topic; use loadTaxonomyIn(ctx, repoRoot). */
 export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
-  return loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot);
+  return legacyTaxonomy(loadTaxonomyIn(BUILTIN_AI_CONTEXT, repoRoot), BUILTIN_AI_CONTEXT);
 }
 
 // ── Conflict loading ─────────────────────────────────────
