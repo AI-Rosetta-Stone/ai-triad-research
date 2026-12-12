@@ -139,6 +139,7 @@
         },
         "plain_description": { "type": "string", "description": "Plain-language rewrite of the description. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
         "plain_description_version": { "type": "string", "description": "Version tag of the plain_description rewrite. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
+        "plain_description_provenance": { "type": ["string", "null"], "enum": ["agent-corrected", "human-edited", "ai-generated", null], "description": "Who last wrote plain_description when it was fixed by hand or overwritten (t/1897): agent-corrected and human-edited mark a hand-fixed text, ai-generated a machine rewrite. The writers are in the code (lib/debate/taxonomyTypes.ts, #6744); data #186 to #188 set agent-corrected on 52 nodes. Added by t/2133." },
         "evidence_provenance": { "type": "object", "description": "Evidence behind the situation, keyed by POV node id. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
         "parent_id": { "type": "string", "description": "Id of the parent situation. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
         "parent_relationship": { "type": "string", "description": "How this situation relates to its parent. Listed by t/2133 from the committed data and lib/schema/taxonomy-schema.json; the inner shape is deliberately not pinned." },
@@ -158,7 +159,7 @@
             "node_scope": {
               "type": "string",
               "enum": ["claim", "scheme", "bridging", "narrow_technical", "domain_specific", "cross_domain", "systemic"],
-              "description": "AIF-aligned classification of the node's role in argumentation."
+              "description": "One field holding TWO vocabularies, as lib/schema/taxonomy-schema.json lists them. claim, scheme, bridging say the node's ROLE in argumentation (AIF: claim is a specific assertion, scheme an argumentative strategy, bridging a connector across camps); narrow_technical, domain_specific, cross_domain, systemic say its ABSTRACTION BREADTH. A node carries one value from either. lib/debate's Zod NodeScopeSchema accepts only the first three (t/2138)."
             },
             "epistemic_type": {
               "type": "string",
