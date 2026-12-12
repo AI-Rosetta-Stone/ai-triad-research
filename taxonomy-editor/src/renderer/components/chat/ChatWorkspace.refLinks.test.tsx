@@ -8,7 +8,8 @@
 // mocked to assert the EntityRef the surface drives into it.
 
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import type { EntityRef } from '@lib/entities/types';
 
 vi.mock('../shared/DetailPane', () => ({
@@ -94,14 +95,14 @@ beforeEach(() => { mockChatStoreState = {}; });
 describe('ChatWorkspace — inline ID-ref links (t/1777)', () => {
   it('renders an ID token in message text as a selectable ref-link button (AC#1)', () => {
     mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('See acc-beliefs-001 for context.')] }) };
-    render(<ChatWorkspace />);
+    renderWithTopic(<ChatWorkspace />);
     const link = screen.getByRole('button', { name: 'acc-beliefs-001' });
     expect(link).toHaveClass('ref-link');
   });
 
   it('clicking an inline ref link opens the shared DetailPane with the parsed EntityRef (AC#1)', () => {
     mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('See acc-beliefs-001 now.')] }) };
-    render(<ChatWorkspace />);
+    renderWithTopic(<ChatWorkspace />);
     expect(screen.queryByTestId('chat-detail-pane')).toBeNull(); // pane closed until a ref is selected
     fireEvent.click(screen.getByRole('button', { name: 'acc-beliefs-001' }));
     expect(screen.getByTestId('chat-detail-pane')).toHaveTextContent('node:acc-beliefs-001');
@@ -109,7 +110,7 @@ describe('ChatWorkspace — inline ID-ref links (t/1777)', () => {
 
   it('does not linkify non-ref tokens', () => {
     mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('Just some ordinary prose here.')] }) };
-    render(<ChatWorkspace />);
+    renderWithTopic(<ChatWorkspace />);
     expect(screen.queryByRole('button', { name: /beliefs/ })).toBeNull();
   });
 
@@ -119,7 +120,7 @@ describe('ChatWorkspace — inline ID-ref links (t/1777)', () => {
   // in TaxonomyRefsSection.test.tsx; this just confirms the pill no longer drives the shared pane.
   it('a taxonomy-ref pill opens inline detail, not the shared DetailPane (t/4627)', () => {
     mockChatStoreState = { activeChat: makeChat({ transcript: [messageWith('Hello', [{ node_id: 'sit-5', relevance: 'r' }])] }) };
-    render(<ChatWorkspace />);
+    renderWithTopic(<ChatWorkspace />);
     const pill = screen.getAllByText('sit-5')[0]; // first match is the pill; the detail (opened by it) also shows the id
     fireEvent.click(pill);
     expect(screen.queryByTestId('chat-detail-pane')).toBeNull();
