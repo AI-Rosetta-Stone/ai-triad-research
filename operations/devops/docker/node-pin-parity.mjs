@@ -36,8 +36,6 @@ export function parseNodePins(dockerfileText) {
   return pins;
 }
 
-const short = (d) => d.slice(0, 'sha256:'.length + 8);
-
 /**
  * PURE. @param {{ label: string, text: string|null }[]} files the Dockerfiles, in report order; text null = could not be read (the label says why in `error`).
  * @returns the gate verdict object.
@@ -52,15 +50,21 @@ export function evaluateNodeParity(files) {
     if (pins.length === 0) return makeGateVerdict({ gate: GATE, verdict: VERDICTS.UNREADABLE, reason: `${f.label} has no \`FROM node:<tag>@sha256:<digest>\` line to compare` });
     for (const p of pins) all.push({ ...p, label: f.label });
   }
+  // Keyed on the FULL digest (lower-cased: hex case is not a difference): two digests that merely share a prefix are two pins (gate-signal-integrity rule 1, TL p/233#1300).
   const distinct = new Map();
   for (const p of all) {
-    const key = `node:${p.tag}@${short(p.digest)}`;
+    const key = `node:${p.tag}@${p.digest.toLowerCase()}`;
     if (!distinct.has(key)) distinct.set(key, []);
     distinct.get(key).push(`${p.label} (${p.stage})`);
   }
-  if (distinct.size === 1) return makeGateVerdict({ gate: GATE, verdict: VERDICTS.PASS, details: [`${all.length} node pins, all ${[...distinct.keys()][0]}`] });
-  const where = [...distinct].map(([pin, at]) => `${pin} in ${at.join(', ')}`).join('; ');
-  return makeGateVerdict({ gate: GATE, verdict: VERDICTS.FAIL, reason: `the node image is pinned to ${distinct.size} different tag/digest pairs: ${where}`, details: [...distinct].map(([pin, at]) => `${pin}: ${at.join(', ')}`) });
+  // The 8-digit prefix is only for reading; when two distinct pins would print the same text, every pin is printed in full so the reason still tells them apart.
+  const shown = (key) => {
+    const s = key.replace(/@(sha256:[0-9a-f]{8})[0-9a-f]*$/, '@$1');
+    return [...distinct.keys()].filter((k) => k.replace(/@(sha256:[0-9a-f]{8})[0-9a-f]*$/, '@$1') === s).length > 1 ? key : s;
+  };
+  if (distinct.size === 1) return makeGateVerdict({ gate: GATE, verdict: VERDICTS.PASS, details: [`${all.length} node pins, all ${shown([...distinct.keys()][0])}`] });
+  const where = [...distinct].map(([pin, at]) => `${shown(pin)} in ${at.join(', ')}`).join('; ');
+  return makeGateVerdict({ gate: GATE, verdict: VERDICTS.FAIL, reason: `the node image is pinned to ${distinct.size} different tag/digest pairs: ${where}`, details: [...distinct].map(([pin, at]) => `${shown(pin)}: ${at.join(', ')}`) });
 }
 
 function readFile(label, path) {

@@ -96,3 +96,25 @@ test('CLI: PASS exits 0 and writes verdict= to $GITHUB_OUTPUT; a one-sided bump 
     assert.equal(go('nope').code, 2);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+// TL p/233#1300 (gate-signal-integrity rule 1): the pin is the FULL digest. Two different digests that share their first 8 hex digits are two pins, never one.
+test('two different digests that share the first 8 hex digits FAIL (not a false pass), and the reason prints them in full so it still tells them apart', () => {
+  const D1 = `sha256:${'abcd1234'}${'0'.repeat(56)}`;
+  const D2 = `sha256:${'abcd1234'}${'f'.repeat(56)}`;
+  const v = run(EDITOR('26.13.1-trixie-slim', D1), BASE('26.13.1-trixie-slim', D2));
+  assert.equal(v.verdict, 'FAIL');
+  assert.match(v.reason, /2 different tag\/digest pairs/);
+  assert.ok(v.reason.includes(D1) && v.reason.includes(D2), v.reason);
+  // inside one file, too
+  const editor = [node('26.13.1-trixie-slim', D1, 'builder'), node('26.13.1-trixie-slim', D2, 'prod-deps')].join('\n');
+  assert.equal(run(editor, BASE('26.13.1-trixie-slim', D1)).verdict, 'FAIL');
+});
+
+test('the same digest in upper and lower case hex is the same pin (PASS); distinct pins with distinct prefixes still print the short form', () => {
+  const lower = `sha256:${'ab'.repeat(32)}`;
+  const upper = `sha256:${'AB'.repeat(32)}`;
+  assert.equal(run(EDITOR('26.13.1-trixie-slim', lower), BASE('26.13.1-trixie-slim', upper)).verdict, 'PASS');
+  const v = run(EDITOR('26.13.1-trixie-slim', A), BASE('26.13.1-trixie-slim', B));
+  assert.match(v.reason, /sha256:aaaaaaaa in /);
+  assert.ok(!v.reason.includes(A), 'the full digest is not printed when the short form is enough');
+});
