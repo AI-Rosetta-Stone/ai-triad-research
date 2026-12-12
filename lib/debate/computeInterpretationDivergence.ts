@@ -20,7 +20,7 @@ import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import { resolveRepoRoot, resolveDataRoot } from './taxonomyLoader.js';
-import { cosineSimilarity } from './taxonomyRelevance.js';
+import { computeDivergence, missingPovs, POVS } from './interpretationDivergence.js';
 import { isBdiInterpretation } from './taxonomyTypes.js';
 import type { SituationNode, RawInterpretation } from './taxonomyTypes.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
@@ -79,21 +79,6 @@ function interpretationToEmbedText(interp: RawInterpretation): string {
   return typeof interp === 'string' ? interp : '';
 }
 
-/**
- * Compute mean pairwise cosine distance across three POV embeddings.
- * Returns a value in [0, 1] where 0 = identical and 1 = orthogonal.
- */
-function computeDivergence(
-  accEmbed: number[],
-  safEmbed: number[],
-  skpEmbed: number[],
-): number {
-  const dAccSaf = 1 - cosineSimilarity(accEmbed, safEmbed);
-  const dAccSkp = 1 - cosineSimilarity(accEmbed, skpEmbed);
-  const dSafSkp = 1 - cosineSimilarity(safEmbed, skpEmbed);
-  return (dAccSaf + dAccSkp + dSafSkp) / 3;
-}
-
 // ── Embedding cache ─────────────────────────────────────
 
 interface InterpretationEmbeddingsFile {
@@ -108,8 +93,6 @@ interface InterpretationEmbeddingsFile {
 }
 
 // ── Main ────────────────────────────────────────────────
-
-const POVS = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 async function main(): Promise<void> {
   const dryRun = process.argv.includes('--dry-run');
@@ -210,9 +193,9 @@ async function main(): Promise<void> {
     // Guard: a partially-populated cache entry (e.g. from an interrupted run or a partial
     // batch-encode result) would pass the !embs check but crash cosineSimilarity with
     // undefined input.  Skip and warn instead of throwing.
-    const missingPovs = (['accelerationist', 'safetyist', 'skeptic'] as const).filter(p => !embs[p]?.length);
-    if (missingPovs.length > 0) {
-      console.warn(`  [${sit.id}] Partial embeddings (missing: ${missingPovs.join(', ')}) — skipping divergence computation`);
+    const missingPovs_ = missingPovs(embs);
+    if (missingPovs_.length > 0) {
+      console.warn(`  [${sit.id}] Partial embeddings (missing: ${missingPovs_.join(', ')}) — skipping divergence computation`);
       continue;
     }
 
