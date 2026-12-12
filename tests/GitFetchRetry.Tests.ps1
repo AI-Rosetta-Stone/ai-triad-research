@@ -218,6 +218,56 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
         } finally { Remove-Item $tmp -Recurse -Force }
     }
 
+    # t/2129 (Security p/131#396): three residuals of the t/2128 redaction. All values are made up.
+    It 't/2129: an Authorization value of many words (Digest) is redacted to the END of the line; a URL password holding an unescaped @ is redacted up to the LAST @ before the host, and a / still ends the userinfo' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2129-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            $script:Pins = @(
+                @{ Line = '=> Send header: Authorization: Digest username="FAKEUSER", realm="FAKEREALM", nonce="FAKENONCE", uri="/x", response="FAKERESPONSE"'; Keep = 'Authorization: <redacted>'; Leak = @('FAKEUSER', 'FAKENONCE', 'FAKERESPONSE', 'uri=') }
+                @{ Line = '=> Send header: Proxy-Authorization: NTLM FAKE TOKEN WITH MANY WORDS'; Keep = 'Proxy-Authorization: <redacted>'; Leak = @('NTLM', 'MANY WORDS') }
+                @{ Line = 'remote https://fakeuser:fake@pass@word@github.com/o/r.git ok'; Keep = 'remote https://<redacted>@github.com/o/r.git ok'; Leak = @('fakeuser', 'pass', 'word@') }
+                @{ Line = 'path https://github.com/o/r@v1 and https://h/x@y stay'; Keep = 'path https://github.com/o/r@v1 and https://h/x@y stay'; Leak = @() }
+            )
+            Mock Invoke-BoundedProcess { Set-Content -LiteralPath ($script:GitTraceFile) -Value @($script:Pins | ForEach-Object { $_.Line }); [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true } }
+            New-Plan @((Out '' 0)); $script:GitTraceFile = $null
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            $tail = $script:Logged -join "`n"
+            foreach ($p in $script:Pins) {
+                $tail | Should -Match ([regex]::Escape($p.Keep)) -Because ('the redacted form of: ' + $p.Keep)
+                foreach ($l in $p.Leak) { $tail.Contains($l) | Should -BeFalse -Because ($l + ' must not reach the wrapper log') }
+            }
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
+    It 't/2129: a wrapper whose name is a PREFIX of another''s prunes only its own files (wrap keeps wrap-extra''s traces); a stray name that is not NAME-UTCSTAMP.log is left alone' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2129-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+            1..6 | ForEach-Object { Set-Content -LiteralPath (Join-Path $tmp ('git-trace-wrap-2026010{0}T000000Z.log' -f $_)) -Value 'own' }
+            1..6 | ForEach-Object { Set-Content -LiteralPath (Join-Path $tmp ('git-trace-wrap-extra-2026010{0}T000000Z.log' -f $_)) -Value 'longer name' }
+            Set-Content -LiteralPath (Join-Path $tmp 'git-trace-wrap-notes.log') -Value 'stray'
+            $script:GitTraceFile = $null
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            @(Get-ChildItem $tmp -Filter 'git-trace-wrap-2026*.log').Count | Should -Be 4 -Because 'wrap itself keeps its newest 4 (the new run is the fifth)'
+            @(Get-ChildItem $tmp -Filter 'git-trace-wrap-extra-*.log').Count | Should -Be 6 -Because 'a wrapper named wrap-extra loses nothing to wrap'
+            Test-Path (Join-Path $tmp 'git-trace-wrap-notes.log') | Should -BeTrue
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
+    It 't/2129: the name is matched literally, not as a pattern (a name holding regex characters still finds and prunes its own files)' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2129-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+            1..6 | ForEach-Object { Set-Content -LiteralPath (Join-Path $tmp ('git-trace-w+p-2026010{0}T000000Z.log' -f $_)) -Value 'own' }
+            $script:GitTraceFile = $null
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'w+p' -TraceDir $tmp
+            @(Get-ChildItem $tmp -Filter 'git-trace-w+p-*.log').Count | Should -Be 4 -Because 'the 2 oldest of its own 6 are pruned: with an unescaped + the pattern matches none of them'
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
     It 't/2128: when the trace cannot be set up (no folder) it is a WARN and the SAME fetch runs untraced; nothing in the environment is set' {
         $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
         $script:SeenArgs = $null; $script:SeenTrace = 'unset'
