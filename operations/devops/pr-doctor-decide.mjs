@@ -72,6 +72,7 @@ export const TEMPLATES = Object.freeze({
   'ping-reviewer': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is waiting for your review (${a.need}).`,
   'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
   'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}`,
+  'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
 });
@@ -212,10 +213,40 @@ export function waitingSince(item) {
   return times.at(-1) ?? null;
 }
 
+/** t/1927: the ledger key of the one 'main is red' ping, per head sha of main's newest red run. It has no PR number. */
+export const mainRedKeyOf = (headSha) => `main-red@${String(headSha).slice(0, 9)}`;
+
+/** PURE. A job or run name as it may appear in a ping: the repo's own workflow names only, so letters, digits and `._()/ -`, at most 60 characters. */
+const safeName = (s) => String(s ?? '').replace(/[^A-Za-z0-9._()/ -]/g, '?').slice(0, 60);
+
+/**
+ * PURE (t/1927 rule 1, TL p/9#1610, Security t/1927#2 (3)). Does this PR's required-check failure belong to main? Only when main's newest completed ci.yml run
+ * (`main`: { ok, conclusion, failedJobs: [name], url, headSha, firstRed: { url, headSha } }) concluded failure AND the PR's failed jobs are a NON-EMPTY subset of main's
+ * failed jobs. Every other case (main green, no completed run, an unreadable run, no job names for the PR, a PR job main did not fail) is false: the PR is pinged as
+ * before, so a doubt fails open to noise, never to silence.
+ */
+export function failureBelongsToMain(main, prFailedJobs) {
+  if (!main || main.ok !== true || main.conclusion !== 'failure') return false;
+  const mainJobs = new Set((main.failedJobs ?? []).map(String));
+  const jobs = (prFailedJobs ?? []).map(String);
+  return mainJobs.size > 0 && jobs.length > 0 && jobs.every((j) => mainJobs.has(j));
+}
+
+/**
+ * PURE. The words of the one 'main is red' ping: the failing run and its jobs, the FIRST red run of this streak (Security (3): name the first red run), and the open
+ * PRs whose required-check failure is the same. Built from run URLs, 7-char shas, sanitised job names and PR numbers only.
+ */
+export function mainRedNeed(main, prs) {
+  const jobs = (main.failedJobs ?? []).map(safeName).join(', ') || 'unknown jobs';
+  const first = main.firstRed && main.firstRed.url && main.firstRed.url !== main.url ? ` First red run of this streak: ${main.firstRed.url} (head ${shortSha(main.firstRed.headSha)}).` : '';
+  const list = [...prs].sort((a, b) => a - b).map((n) => `#${n}`).join(' ');
+  return `${main.url} (head ${shortSha(main.headSha)}), failing: ${jobs}.${first} ${prs.length} open PR(s) fail the same job(s) and are NOT pinged one by one: ${list}. Per-PR pings resume when main is green or a PR's failing job differs.`;
+}
+
 /**
  * PURE. What to do about every classified PR. `items`: [{ number, ok, blocker, healFinding, facts, meta, owner: { to, why }, infra: { [runId]: boolean },
  * gateFile: boolean, dequeueReason?: string }]. `ledger`: { keys: { [key]: { at, count } }, episodes: { [key]: iso } }.
- * `config`: { actClasses: Set<'rerun'>, dryRun: boolean }.
+ * `config`: { actClasses: Set<'rerun'>, dryRun: boolean, main?: the t/1927 main-run facts for failureBelongsToMain }.
  * Returns { actions, skipped }. An action is { pr, head, class, action: 'rerun'|'ping', key, reason, acting, mode: 'act'|'would-act'|'ping', to?, template, runIds?, need? }.
  */
 export function decideActions(items, ledger, nowMs, config = {}) {
@@ -225,6 +256,7 @@ export function decideActions(items, ledger, nowMs, config = {}) {
   const actions = [];
   const skipped = [];
   const notes = [];
+  const mainRedPrs = [];   // t/1927: PRs whose required-check failure is main's; one ping to the Lead stands for all of them
 
   for (const item of items) {
     if (!item.ok) { skipped.push({ pr: item.number, reason: `facts-failed: ${item.reason ?? ''}`.trim() }); continue; }
@@ -292,6 +324,9 @@ export function decideActions(items, ledger, nowMs, config = {}) {
     }
 
     if (cls === 'required-check-failed') {
+      // t/1927 rule 1: the same failing job(s) as main's newest completed ci.yml run is main's problem, told once to the Lead, not once per PR.
+      if (failureBelongsToMain(config.main, item.failedJobs)) { mainRedPrs.push(pr); skipped.push({ pr, reason: `required check failure is main's (same failing job(s) as ${config.main.url}); the DevOps Lead gets one 'main is red' ping` }); continue; }
+      if (config.main && config.main.ok === false) notes.push({ pr, note: `could not read main's newest ci.yml run (${String(config.main.reason ?? 'unknown').slice(0, 120)}); pinged per PR as before` });
       const run = (facts.runs ?? []).find((r) => r.path === REQUIRED_CONTEXT_PATHS[item.blocker.detail?.context]);
       if (run && RERUN_ALLOWED_PATHS.includes(run.path) && item.infra?.[run.id]) {
         const rerunKey = keyOf(pr, head, cls, 'rerun');
@@ -328,6 +363,12 @@ export function decideActions(items, ledger, nowMs, config = {}) {
       continue;
     }
     skipped.push({ pr, reason: `class ${cls} has no doctor action` });
+  }
+
+  // t/1927 rule 1: ONE ping to the DevOps Lead per main head sha (ledger key main-red@<sha>), when at least one PR was held back for it.
+  if (mainRedPrs.length && config.main?.ok === true) {
+    const key = mainRedKeyOf(config.main.headSha);
+    if (!keys[key]) actions.push({ pr: null, head: config.main.headSha, class: 'main-red', action: 'ping', key, reason: `main's newest ci.yml run is red; ${mainRedPrs.length} PR(s) fail the same job(s)`, acting: false, mode: 'ping', to: COLLABORATORS['DevOps Lead'], template: 'ping-main-red', need: mainRedNeed(config.main, mainRedPrs), sha7: shortSha(config.main.headSha) });
   }
 
   // (f) escalation: any unresolved ping class past the classifier's TL SLA goes to the Tech Lead once.
@@ -409,7 +450,7 @@ export function ledgerProblem(ledger) {
   if (ledger.version !== 1) return `unknown version ${JSON.stringify(ledger.version)}`;
   if (!ledger.keys || typeof ledger.keys !== 'object' || Array.isArray(ledger.keys)) return 'keys is not an object';
   for (const [k, v] of Object.entries(ledger.keys)) {
-    if (!/^#\d+@[0-9a-f]{1,9}:[a-z-]+:[A-Za-z0-9._:@-]+$/.test(k)) return `a key has an unexpected shape`;
+    if (!/^(?:#\d+@[0-9a-f]{1,9}:[a-z-]+:[A-Za-z0-9._:@-]+|main-red@[0-9a-f]{1,9})$/.test(k)) return `a key has an unexpected shape`;
     if (!v || typeof v !== 'object' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return 'an entry has no valid time';
   }
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
