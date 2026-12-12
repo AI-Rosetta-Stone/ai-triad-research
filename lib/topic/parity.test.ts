@@ -37,6 +37,18 @@ function fileMapOf(rel: string): Record<string, string> {
   return map;
 }
 
+/**
+ * How a source file gets its taxonomy file names (t/1972 and every later slice that removes a hard-coded map):
+ *  - 'map': it still declares `const POV_FILE_MAP = { ... }`, compared with the manifest below;
+ *  - 'context': the map is gone and the file reads `taxonomyFile` from a TopicContext (it imports the type and names the field),
+ *    so parity holds by construction; summary-viewer/src/main/topicSwap.test.ts and the owner's tests pin the reading;
+ *  - 'neither': the map is gone and nothing reads the context either: a real gap, reported as a failure, never a pass.
+ */
+export function fileMapKind(src: string): 'map' | 'context' | 'neither' {
+  if (/const POV_FILE_MAP[^=]*=\s*\{/.test(src)) return 'map';
+  return /\bTopicContext\b/.test(src) && /\btaxonomyFile\b/.test(src) ? 'context' : 'neither';
+}
+
 const AI_PACK_MANIFEST = parseTopicManifest(JSON.parse(read('lib/topic/__fixtures__/ai-pack-topic.json')), 'ai-pack-topic.json');
 const MANIFESTS: [string, Readonly<TopicManifest>][] = [
   ['BUILTIN_AI_MANIFEST (the loader fallback)', BUILTIN_AI_MANIFEST],
@@ -133,6 +145,9 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
   });
 
   it.each(['taxonomy-editor/src/main/fileIO.ts', 'summary-viewer/src/main/fileIO.ts'])('POV_FILE_MAP in %s vs camps[].taxonomyFile and situations.file', (rel) => {
+    const kind = fileMapKind(read(rel));
+    expect(kind, `${rel} declares no POV_FILE_MAP and does not read taxonomyFile from a TopicContext either`).not.toBe('neither');
+    if (kind === 'context') return;
     const map = fileMapOf(rel);
     same(`POV_FILE_MAP (${rel})`, 'camps[].taxonomyFile and situations.file', map,
       { ...Object.fromEntries(ctx.camps.map((c) => [c.key, c.taxonomyFile])), situations: manifest.situations.file });
@@ -159,6 +174,15 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
 });
 
 describe('the parity test itself bites', () => {
+  it('fileMapKind tells a declared map, a context read and neither apart', () => {
+    const lines = (...l: string[]): string => l.join('\n');
+    expect(fileMapKind(lines("const POV_FILE_MAP: Record<string, string> = {", "  skeptic: 'a.json',", '};'))).toBe('map');
+    expect(fileMapKind(lines("import type { TopicContext } from '../topic/index.js';", 'const f = (t: TopicContext, k: string) => t.campByKey(k)?.taxonomyFile;'))).toBe('context');
+    expect(fileMapKind('const x = 1; // no map, no context')).toBe('neither');
+    expect(fileMapKind("const taxonomyFile = 'a.json';")).toBe('neither'); // the field name alone, without a context type
+    expect(fileMapKind("import type { TopicContext } from 'x';")).toBe('neither'); // the type alone, without the field
+    expect(fileMapKind(lines("import type { TopicContext } from 'x';", "const POV_FILE_MAP = { a: 'b' };", 't.taxonomyFile'))).toBe('map'); // a declared map is always compared
+  });
   it('the built-in comparison reports a changed role, a flipped module switch and another topic.id by path and both values', () => {
     const bent = structuredClone(parsedBuiltin) as TopicManifest;
     bent.camps[0].role = `${bent.camps[0].role} (edited)`;
