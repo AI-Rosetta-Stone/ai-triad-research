@@ -152,9 +152,20 @@ export function queueRemovalHold(queueEvents, pushedMs) {
   const reason = String(last.reason ?? '').toLowerCase();
   if (reason === 'merged') return null;
   const removedMs = Date.parse(last.createdAt ?? '');
-  if (Number.isNaN(removedMs)) return null;
-  if (pushedMs != null && pushedMs > removedMs) return null;
+  // An unparsable removal time cannot be compared with a push, so it holds (fails closed, as the doc says); it is not "no removal".
+  if (!Number.isNaN(removedMs) && pushedMs != null && pushedMs > removedMs) return null;
   return { kind: reason === 'manual' ? 'dequeued' : 'ejected', removedAt: last.createdAt, actor: last.actor ?? 'unknown', reason: last.reason ?? 'unknown' };
+}
+
+/**
+ * PURE (t/2096). One search node's merge-queue timeline as queueEvents, oldest first. A timeline that did not come back (no
+ * `timelineItems.nodes` array) is null, which the sweeps skip with a WARN; it is NEVER [] (an empty list reads as 'clear', the
+ * #6822 failure mode). A real, empty timeline is [].
+ */
+export function queueEventsOf(node) {
+  const nodes = node?.timelineItems?.nodes;
+  if (!Array.isArray(nodes)) return null;
+  return nodes.map((e) => ({ type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null }));
 }
 
 /**
@@ -399,10 +410,7 @@ export function listOpenPRs(repo) {
         comments: (n.comments?.nodes ?? []).map((c) => ({
           body: c.body, login: c.author?.login ?? null, createdAt: c.createdAt, updatedAt: c.lastEditedAt ?? null,
         })),
-        // t/2096: a timeline that did not come back is null (a skip with a WARN), not [] (which would read as 'clear').
-        queueEvents: Array.isArray(n.timelineItems?.nodes) ? n.timelineItems.nodes.map((e) => ({
-          type: e.__typename, createdAt: e.createdAt, reason: e.reason ?? null, actor: e.actor?.login ?? null,
-        })) : null,
+        queueEvents: queueEventsOf(n),
         contexts: allContextsFor(repo, n.number, n.commits.nodes[0]?.commit.statusCheckRollup?.contexts, CONTEXT_FIELDS),
       });
     }

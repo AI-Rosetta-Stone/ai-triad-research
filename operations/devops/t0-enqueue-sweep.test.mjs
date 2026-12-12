@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { declaresAnyTier, needsTierNudge, postTierNudge, tierNudgeMarker, pageCapWarning, isTransientGatewayError, withGatewayRetry, SEARCH_PAGE_SIZE, SEARCH_MAX_PAGES, declaresT0, headPushedAt, manualDequeueHold, queueRemovalHold, queueVerdict, selectT0Candidates, planNextWake, IDLE_MINUTES, hasReviewDataError, repinTierCheck, isRepinBranch, REPIN_DOCKERFILE } from './t0-enqueue-sweep.mjs';
+import { declaresAnyTier, needsTierNudge, postTierNudge, tierNudgeMarker, pageCapWarning, isTransientGatewayError, withGatewayRetry, SEARCH_PAGE_SIZE, SEARCH_MAX_PAGES, declaresT0, headPushedAt, manualDequeueHold, queueRemovalHold, queueVerdict, queueEventsOf, selectT0Candidates, planNextWake, IDLE_MINUTES, hasReviewDataError, repinTierCheck, isRepinBranch, REPIN_DOCKERFILE } from './t0-enqueue-sweep.mjs';
 
 const NOW = Date.parse('2026-11-02T12:00:00Z');
 const minsAgo = (m) => new Date(NOW - m * 60000).toISOString();
@@ -159,6 +159,37 @@ test('t/2096: an unreadable timeline (queueEvents null) is a skip with a WARN, n
   assert.equal(queueVerdict(pr({ queueEvents: null })).verdict, 'unknown');
   assert.notEqual(queueRemovalHold([removed(16, 'failed_checks', 'github-merge-queue')], null), null, 'push time unknown fails closed (held)');
   assert.equal(manualDequeueHold([removed(16, 'failed_checks', 'github-merge-queue')], NOW - 20 * 60000), null, 'manualDequeueHold itself still means a person');
+});
+
+test('t/2096 pin (Quality p/262#226): queueEventsOf, the producer of the null — unread timeline is null (never []), an empty one is [], a real node maps its fields; listOpenPRs uses it', () => {
+  assert.equal(queueEventsOf({ number: 1 }), null);
+  assert.equal(queueEventsOf({ timelineItems: null }), null);
+  assert.equal(queueEventsOf({ timelineItems: {} }), null);
+  assert.equal(queueEventsOf({ timelineItems: { nodes: 'x' } }), null);
+  assert.equal(queueEventsOf(undefined), null);
+  assert.deepEqual(queueEventsOf({ timelineItems: { nodes: [] } }), []);
+  assert.deepEqual(
+    queueEventsOf({ timelineItems: { nodes: [
+      { __typename: 'AddedToMergeQueueEvent', createdAt: 'T1', actor: { login: 'a' } },
+      { __typename: 'RemovedFromMergeQueueEvent', createdAt: 'T2', reason: 'failed_checks', actor: { login: 'github-merge-queue' } },
+      { __typename: 'RemovedFromMergeQueueEvent', createdAt: 'T3' },
+    ] } }),
+    [
+      { type: 'AddedToMergeQueueEvent', createdAt: 'T1', reason: null, actor: 'a' },
+      { type: 'RemovedFromMergeQueueEvent', createdAt: 'T2', reason: 'failed_checks', actor: 'github-merge-queue' },
+      { type: 'RemovedFromMergeQueueEvent', createdAt: 'T3', reason: null, actor: null },
+    ],
+  );
+  const src = readFileSync(new URL('./t0-enqueue-sweep.mjs', import.meta.url), 'utf8');
+  assert.ok(src.includes('queueEvents: queueEventsOf(n),'), 'listOpenPRs takes its queueEvents from queueEventsOf');
+});
+
+test('t/2096 (Quality p/262#226): a removal with an unparsable time holds (fails closed), unlike a removal with a parsable time before the push', () => {
+  const bad = [{ type: 'RemovedFromMergeQueueEvent', createdAt: 'not-a-date', reason: 'failed_checks', actor: 'github-merge-queue' }];
+  assert.equal(queueRemovalHold(bad, NOW)?.kind, 'ejected');
+  assert.equal(queueRemovalHold(bad, null)?.kind, 'ejected');
+  assert.equal(queueRemovalHold([{ ...bad[0], reason: 'manual' }], NOW)?.kind, 'dequeued');
+  assert.equal(queueRemovalHold([removed(16, 'failed_checks', 'github-merge-queue')], NOW - 5 * 60000), null, 'a parsable time before the push still releases');
 });
 
 test('t/2096: every candidate logs a verdict line (enqueue: queue-history and ejected-batch, before the enqueue; skip: the reason names the verdict) naming the timeline event', () => {
