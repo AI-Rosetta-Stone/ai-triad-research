@@ -26,6 +26,7 @@ import * as fileIO from '../storage/fileIO.js';
 import { registerTaxonomyRoutes, __resetTaxonomyGetCacheForTest } from '../routes/taxonomy.js';
 import { loadPublishedTaxonomyIds } from '../community/publishedTaxonomyIds.js';
 import type { ServerCtx } from '../routes/context.js';
+import { log } from '../logger.js';
 
 class MemoryBackend implements StorageBackend {
   readonly backendName = 'memory';
@@ -122,10 +123,30 @@ describe('t/1954: GET /api/taxonomy/:pov answers per camp', () => {
     mem.files.set(f('cross-cutting.json'), nodes('cc-1'));
     expect(JSON.parse((await ask('situations')).text)).toEqual({ nodes: [{ id: 'cc-1', label: 'cc-1' }] });
   });
-  it('a safe name with no file answers 500 "Taxonomy file not found" (not a 404, not a camp refusal)', async () => {
-    const r = await ask('centrist');
-    expect(r.status).toBe(500);
-    expect(r.text).toMatch(/Taxonomy file not found/);
+  // t/2000: baseline changed on purpose (was 500 "Taxonomy file not found"): a client-chosen safe name with no
+  // file is a 404 with a generic body (no file path), logged at WARN with the route pattern only.
+  it.each(['centrist', 'cross-cutting', 'cc'])('a safe name with no file (%s) answers 404 "Unknown taxonomy file", WARN, no path or name logged', async (name) => {
+    const warn = vi.spyOn(log.api, 'warn').mockImplementation(() => undefined);
+    const errLog = vi.spyOn(log.server, 'error').mockImplementation(() => undefined);
+    try {
+      const r = await ask(name);
+      expect(r.status).toBe(404);
+      expect(JSON.parse(r.text)).toMatchObject({ error: 'Unknown taxonomy file', code: 'TAXONOMY_FILE_NOT_FOUND' });
+      expect(r.text).not.toMatch(/\.json|Taxonomy file not found/);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls[0])).toContain('/api/taxonomy/:pov');
+      expect(JSON.stringify(warn.mock.calls[0])).not.toContain(name === 'cc' ? 'cc"' : name);
+      expect(errLog).not.toHaveBeenCalled();
+    } finally { warn.mockRestore(); errLog.mockRestore(); }
+  });
+  it('the 404 body carries no file path in production either (error() prints an ActionableError cause in production; the route withholds it)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const r = await ask('centrist');
+      expect(r.status).toBe(404);
+      expect(r.text).toMatch(/Unknown taxonomy file/);
+      expect(r.text).not.toMatch(/\.json|Taxonomy file not found/);
+    } finally { vi.unstubAllEnvs(); }
   });
   it('an unsafe name answers 500 "Invalid POV name"', async () => {
     const r = await ask('Skeptic');
