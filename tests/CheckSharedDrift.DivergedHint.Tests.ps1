@@ -76,10 +76,28 @@ Describe 'check-shared-drift — diverged vs behind-only remediation hint' -Tag 
                 $r.AheadCount  | Should -Be 0
                 $r.BehindCount | Should -BeGreaterThan 0
                 $r.RemediationHint | Should -Match 'ff-sync is SAFE'
+                # t/1905: the sync is the tool, never a bare pull or merge (refused in the shared checkout after #6751)
+                $r.RemediationHint | Should -Match 'node operations/devops/shared-checkout-ff\.mjs --repo <shared checkout> --sender <id> --lead <id>'
+                $r.RemediationHint | Should -Not -Match 'git pull --ff-only|git merge --ff-only|git fetch && git merge' -Because 'a bare pull or merge is refused in the shared checkout'
                 $r.RemediationHint | Should -Not -Match 'reset --hard' -Because 'reset is strictly more destructive than ff for a 0-ahead tree'
             } finally {
                 Remove-Item -LiteralPath $t.Root -Recurse -Force -ErrorAction SilentlyContinue
             }
         }
+    }
+}
+
+Describe 'check-shared-drift — t/1905: no hint tells anyone to run a bare pull or merge in the shared checkout' -Tag 'devops' {
+    BeforeAll { $script:Src = Get-Content -Raw -LiteralPath "$PSScriptRoot/../operations/devops/check-shared-drift.ps1" }
+    It 'every hint string that mentions a sync names shared-checkout-ff.mjs, and none says git pull or merge --ff-only' {
+        # the HINT strings are the ones that start with a quote and reach $hints += ; comments may still describe history
+        $hintLines = @($script:Src -split "`n" | Where-Object { $_ -match '^\s*("|\$hints \+= ")' -or $_ -match '\$hints \+= ' })
+        $hintLines.Count | Should -BeGreaterThan 5
+        ($hintLines -join "`n") | Should -Not -Match 'git pull --ff-only'
+        ($hintLines -join "`n") | Should -Not -Match 'git fetch && git merge --ff-only origin/main'
+        $script:Src | Should -Match '\$ffSync = ''node operations/devops/shared-checkout-ff\.mjs --repo <shared checkout> --sender <id> --lead <id>'''
+    }
+    It 'the two dirty-tracked hints say the restore is a human or DevOps step (the t/647 guard blocks an agent) and then name the sync tool' {
+        ([regex]::Matches($script:Src, 'restore of <files> is a human or DevOps step \(the t/647 guard blocks an agent''s git restore here\), THEN the sync is \$ffSync')).Count | Should -Be 2
     }
 }
