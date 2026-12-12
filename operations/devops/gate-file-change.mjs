@@ -31,6 +31,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/pr-budget.mjs',
   'operations/devops/pr-budget-notify.mjs',
   'operations/devops/landing-vehicle.mjs', // t/656: the vehicle check enqueue-pr runs
+  'operations/devops/enqueue-audit.mjs', // t/1916: the audit line enqueue-pr's CLI appends (never changes its result)
   'operations/devops/train-window.mjs', // t/1139, t/1149: the pre-close window both enqueue sweeps apply to area trains
   'operations/devops/check-pr-vehicle.mjs', // t/1126: the PR-open vehicle check (ci.yml landing-vehicle-check) runs it
   'operations/devops/my-prs.mjs',
