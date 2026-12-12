@@ -1041,8 +1041,8 @@ async function beginSynthesis(get: () => DebateStore, set: (partial: any) => voi
   return { isStillValid, finalCruxTracker, model, policyRegistry };
 }
 
-/** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. */
-function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string): SynthesisInput {
+/** The synthesis input: transcript, crux tracker finalised at debate end (t/3226), and policy lines. Exported for its pin test (t/2084). */
+export function buildSynthesisInput(activeDebate: DebateSession, finalCruxTracker: DebateSession['crux_tracker'], policyRegistry: PolicyRegistry, model: string): SynthesisInput {
   const fullTranscript = formatRecentTranscript(activeDebate.transcript, 50);
   const hasSourceDoc = activeDebate.source_type === 'document' || activeDebate.source_type === 'url';
 

@@ -233,23 +233,59 @@ describe('sourcesRepoReader (t/2042)', () => {
     }
   });
 
-  it('an absent or non-numeric x-ratelimit-reset is ignored: a low remaining count does not refuse misses without a usable reset time', async () => {
-    for (const reset of [undefined, 'soon', '']) {
-      const { reader, fetchImpl } = setup({ missesPerMinute: 1000 });
+  it('t/2098: low quota with an absent, empty, non-numeric or zero x-ratelimit-reset holds misses for a FIXED 60 s (quota_low, Retry-After 60), WARNs once, never NaN', async () => {
+    for (const reset of [undefined, 'soon', '', '0', 'NaN']) {
+      const { reader, fetchImpl, advance } = setup({ missesPerMinute: 1000 });
       const headers: Record<string, string> = { 'x-ratelimit-remaining': '10' };
       if (reset !== undefined) headers['x-ratelimit-reset'] = reset;
       fetchImpl.mockResolvedValueOnce(ok('first', headers)).mockResolvedValueOnce(ok('second'));
+      warn.mockClear();
       await reader.readCanonical('d1', 'r');
       expect(reader.stats().rateLimitRemaining).toBe(10);
-      await expect(reader.readCanonical('d2', 'r')).resolves.toBe('second'); // not quota_low: no reset time to hold until
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls[0])).toMatch(/not a number|absent/);
+      const err = await reader.readCanonical('d2', 'r').catch(e => e);
+      expect(err).toMatchObject({ kind: 'transient', reason: 'quota_low' });
+      expect(err.retryAfterSeconds).toBe(60);
+      expect(Number.isFinite(err.retryAfterSeconds)).toBe(true);
+      expect(fetchImpl).toHaveBeenCalledTimes(1); // refused before any request
+      advance(30_000);
+      expect((await reader.readCanonical('d2', 'r').catch(e => e)).retryAfterSeconds).toBe(30); // counts down, never restarts
+      advance(30_001);
+      await expect(reader.readCanonical('d2', 'r')).resolves.toBe('second'); // released after the fixed interval, not held forever
     }
   });
 
-  it('a non-numeric x-ratelimit-remaining is ignored too', async () => {
-    const { reader, fetchImpl } = setup();
-    fetchImpl.mockResolvedValue(ok('t', { 'x-ratelimit-remaining': 'lots' }));
-    await reader.readCanonical('d', 'r');
-    expect(reader.stats().rateLimitRemaining).toBeNull();
+  it('t/2098: a usable reset still wins over the fallback; a healthy quota with an unusable reset is not held and does not WARN', async () => {
+    const a = setup();
+    a.fetchImpl.mockResolvedValueOnce(ok('first', { 'x-ratelimit-remaining': '10', 'x-ratelimit-reset': String(Math.floor((1_000_000 + 120_000) / 1000)) }));
+    await a.reader.readCanonical('d1', 'r');
+    const err = await a.reader.readCanonical('d2', 'r').catch(e => e);
+    expect(err.retryAfterSeconds).toBeGreaterThan(60); // the real reset (about 120 s), not the 60 s fallback
+    const b = setup({ missesPerMinute: 1000 });
+    b.fetchImpl.mockResolvedValueOnce(ok('first', { 'x-ratelimit-remaining': '4000', 'x-ratelimit-reset': 'garbage' })).mockResolvedValueOnce(ok('second'));
+    warn.mockClear();
+    await b.reader.readCanonical('d1', 'r');
+    await expect(b.reader.readCanonical('d2', 'r')).resolves.toBe('second');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('t/2098: the fallback WARN is limited to once a minute', async () => {
+    const { reader, fetchImpl } = setup({ missesPerMinute: 1000 });
+    fetchImpl.mockImplementation(async () => ok('t', { 'x-ratelimit-remaining': '1', 'x-ratelimit-reset': 'x' }));
+    warn.mockClear();
+    await reader.readCanonical('d1', 'r');
+    await reader.readCanonical('d1', 'r'); // cached: no new response
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('a non-numeric or empty x-ratelimit-remaining is ignored too (an empty header is not "0 left")', async () => {
+    for (const v of ['lots', '', '  ']) {
+      const { reader, fetchImpl } = setup();
+      fetchImpl.mockResolvedValue(ok('t', { 'x-ratelimit-remaining': v }));
+      await reader.readCanonical('d', 'r');
+      expect(reader.stats().rateLimitRemaining).toBeNull();
+    }
   });
 
   it('LRU: bounded by entry count (oldest first) and by bytes', async () => {

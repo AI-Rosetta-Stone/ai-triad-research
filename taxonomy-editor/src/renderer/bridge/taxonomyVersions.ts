@@ -55,6 +55,8 @@ export interface TaxonomyVersions {
   loadManyForEdit(povs: readonly string[]): Promise<unknown[]>;
   /** Save with If-Match from the cell; the response's ETag replaces it. Serialized per POV. */
   save(pov: string, data: unknown): Promise<void>;
+  /** Drop every shared read-cache entry (version cells and queued saves are untouched). For tests that must not see an earlier test's loads (t/2097). */
+  clearReadCache(): void;
 }
 
 /** The codes a save surfaces for the UI to branch on, alongside httpStatus. */
@@ -200,6 +202,7 @@ export function createTaxonomyVersions(fetchFn: BridgeFetch, options: TaxonomyVe
   }
 
   return {
+    clearReadCache: () => reads.clear(),
     load: (pov, opts) => loadShared(pov, opts),
     loadForEdit: (pov) => { forget(pov); return read(pov, true); }, // the editor mutates what it loads: never shared, and the cached copy is no longer the latest
     loadManyForEdit: (povs) => { povs.forEach(forget); return readMany(povs); },

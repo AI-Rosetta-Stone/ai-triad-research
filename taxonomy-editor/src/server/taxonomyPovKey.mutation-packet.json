@@ -1,0 +1,15 @@
+{
+  "id": "g1969-s1-povKey",
+  "file": "taxonomy-editor/src/server/taxonomyPovKey.ts",
+  "function": "povKeyForPath",
+  "qname": "povKeyForPath",
+  "startLine": 9,
+  "endLine": 17,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1969",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run taxonomyPovKey"
+}

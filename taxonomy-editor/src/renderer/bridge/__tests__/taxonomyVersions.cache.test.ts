@@ -12,10 +12,10 @@ const { createTaxonomyVersions, deepFreeze, READ_CACHE_TTL_MS } = await import('
 
 const POVS = ['accelerationist', 'safetyist', 'skeptic', 'situations'];
 
-interface Fake { gets: string[]; puts: number; body: Record<string, unknown>; failNext: number; gate?: Promise<void>; putGate?: Promise<void>; fetchFn: (path: string, init: RequestInit) => Promise<Response> }
+interface Fake { gets: string[]; puts: number; ifMatch: (string | null)[]; body: Record<string, unknown>; failNext: number; gate?: Promise<void>; putGate?: Promise<void>; fetchFn: (path: string, init: RequestInit) => Promise<Response> }
 function fake(): Fake {
   const f: Fake = {
-    gets: [], puts: 0, failNext: 0, body: { nodes: [{ id: 'n1', label: 'one' }] },
+    gets: [], puts: 0, ifMatch: [], failNext: 0, body: { nodes: [{ id: 'n1', label: 'one' }] },
     fetchFn: async (path, init) => {
       if ((init.method ?? 'GET') === 'GET') {
         f.gets.push(path);
@@ -24,6 +24,7 @@ function fake(): Fake {
         return new Response(JSON.stringify(f.body), { status: 200, headers: { 'content-type': 'application/json', ETag: `"v${f.gets.length}"` } });
       }
       f.puts += 1;
+      f.ifMatch.push(new Headers(init.headers).get('If-Match'));
       if (f.putGate) await f.putGate;
       return new Response('{}', { status: 200, headers: { 'content-type': 'application/json', ETag: '"vput"' } });
     },
@@ -213,6 +214,37 @@ describe('the shared object is frozen outside production (Quality, p/418#20)', (
   });
 });
 
+describe('a failure only evicts its OWN entry (Quality, p/418#25)', () => {
+  it('an OLD load that fails after a fresh load replaced its entry does not evict the newer entry', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    let failOld!: () => void; const oldGate = new Promise<void>(r => { failOld = r; });
+    let first = true;
+    const wrapped = async (path: string, init: RequestInit) => {
+      if ((init.method ?? 'GET') === 'GET' && first) { first = false; f.gets.push(path); await oldGate; return new Response('boom', { status: 500 }); }
+      return f.fetchFn(path, init);
+    };
+    const w = createTaxonomyVersions(wrapped);
+    const oldLoad = w.load('safetyist').catch((e: unknown) => e);   // A: pending, will fail
+    await w.load('safetyist', { fresh: true });                      // B: replaces A's entry and succeeds
+    failOld(); await oldLoad;                                         // A fails now
+    const gets = f.gets.length;
+    await w.load('safetyist');                                        // B must still be cached
+    expect(f.gets.length).toBe(gets);
+    void v;
+  });
+
+  it('a pending entry is shared by a second caller even long after the TTL clock has passed (pending is not "done")', async () => {
+    const f = fake(); const c = clock(); let release!: () => void; f.gate = new Promise<void>(r => { release = r; });
+    const v = createTaxonomyVersions(f.fetchFn, { now: c.now });
+    const first = v.load('skeptic');
+    c.advance(READ_CACHE_TTL_MS + 1);                                // past the TTL measured from when the request STARTED
+    const second = v.load('skeptic');
+    release(); const [a, b] = await Promise.all([first, second]);
+    expect(f.gets).toHaveLength(1);
+    expect(b).toBe(a);
+  });
+});
+
 describe('failures are never cached', () => {
   it('a failed load rejects every concurrent caller, and the next load asks again', async () => {
     const f = fake(); f.failNext = 1; const v = createTaxonomyVersions(f.fetchFn);
@@ -231,5 +263,25 @@ describe('failures are never cached', () => {
     await expect(v.load('safetyist')).rejects.toBeTruthy();
     expect(html).toHaveBeenCalledTimes(2);
     void f;
+  });
+});
+
+describe('clearReadCache (t/2097)', () => {
+  it('drops every shared entry, so the next load goes to the network again', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    await Promise.all(POVS.map(p => v.load(p)));
+    expect(f.gets).toHaveLength(4);
+    v.clearReadCache();
+    await Promise.all(POVS.map(p => v.load(p)));
+    expect(f.gets).toHaveLength(8);
+  });
+
+  it('does not touch the version cell an editor load set', async () => {
+    const f = fake(); const v = createTaxonomyVersions(f.fetchFn);
+    await v.loadForEdit('safetyist');
+    v.clearReadCache();
+    await v.save('safetyist', {});
+    expect(f.puts).toBe(1);
+    expect(f.ifMatch).toEqual(['"v1"']); // the editor load's ETag still rides the save
   });
 });
