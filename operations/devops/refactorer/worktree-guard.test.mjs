@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2078: the linked-worktree guard refuses the main checkout, a linked worktree outside .worktrees/ and C:/rs/ (attached or detached), and a
+// t/2078: the linked-worktree guard refuses the main checkout, a linked worktree outside .worktrees/ (attached or detached; C:/rs/ too since t/2089), and a
 // directory that is not a checkout; it lets through a linked worktree under .worktrees/, and a GitHub Actions runner with a WARN.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -28,11 +28,11 @@ test('refuses the MAIN working tree (git-dir == git-common-dir), naming the inci
   assert.throws(() => assertLinkedWorktree(repo, { env: NO_CI }), (e) => e.actionable === true && /MAIN working tree/.test(e.message) && /t\/2078/.test(e.message));
 });
 
-test('refuses a linked worktree outside .worktrees/ and C:/rs/', () => {
+test('refuses a linked worktree outside .worktrees/, and no longer offers C:/rs/', () => {
   const { root, repo } = scratch();
   const wt = path.join(root, 'elsewhere');
   git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
-  assert.throws(() => assertLinkedWorktree(wt, { env: NO_CI }), (e) => e.actionable === true && /not under a \.worktrees\/ directory or C:\/rs\//.test(e.message));
+  assert.throws(() => assertLinkedWorktree(wt, { env: NO_CI }), (e) => e.actionable === true && /is a linked worktree, but not under a \.worktrees\/ directory, so it may be someone else's/.test(e.message) && !/C:\/rs/.test(e.message));
 });
 
 test('refuses a DETACHED linked worktree outside .worktrees/', () => {
@@ -87,10 +87,11 @@ test('verify.mjs --mutation refuses a main working tree before it writes any mut
   assert.equal(fs.readFileSync(path.join(repo, 'a.ts'), 'utf8'), src, 'the file must be untouched');
 });
 
-test('isAllowedWorktreePath: .worktrees/<name> and C:/rs/<name> only', () => {
+test('isAllowedWorktreePath: .worktrees/<name> only; C:/rs/ is refused since t/2089', () => {
   assert.equal(isAllowedWorktreePath('C:/Users/x/repo/.worktrees/a'), true);
-  assert.equal(isAllowedWorktreePath('C:\\rs\\t1234'), true);
-  assert.equal(isAllowedWorktreePath('c:/rs/t1234/sub'), true);
+  assert.equal(isAllowedWorktreePath('C:\\rs\\t1234'), false);
+  assert.equal(isAllowedWorktreePath('c:/rs/t1234/sub'), false);
+  assert.equal(isAllowedWorktreePath('C:/rs/repo/.worktrees/a'), true);
   assert.equal(isAllowedWorktreePath('C:/Users/x/repo'), false);
   assert.equal(isAllowedWorktreePath('C:/Users/x/repo/.worktrees'), false);
   assert.equal(isAllowedWorktreePath('C:/rsx/t1'), false);
