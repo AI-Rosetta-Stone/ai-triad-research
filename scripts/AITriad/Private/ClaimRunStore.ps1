@@ -246,7 +246,9 @@ function Write-ClaimRun {
         # D-40: 0.10 or 1.0, recorded top level. Audit { n, accepted, wilson_lower, passed } (B8.4); forced to $null when judge_rate is 1.0.
         [Parameter(Mandatory)][double]$JudgeRate,
         [hashtable]$Audit,
-        [bool]$StanceShipped = $false
+        [bool]$StanceShipped = $false,
+        # t/2039: $null skips the sources-layout copy; unbound = the configured sources checkout when StoreRoot is in the live data root.
+        [AllowNull()][AllowEmptyString()][string]$SourcesRoot
     )
     Set-StrictMode -Version Latest
     Assert-ClaimDocIdV2 -DocId $DocId
@@ -278,7 +280,13 @@ function Write-ClaimRun {
     $passed = ($rate -ge $script:ClaimRunTraceableMin) -and ($faults.Count -eq 0)
 
     New-Item -ItemType Directory -Force -Path $runDir | Out-Null
-    Write-Utf8NoBom -Path (Join-Path $runDir 'canonical.txt') -Value $CanonicalText -NoNewline
+    # t/2039 (D-146 D): canonical.txt also goes to the sources layout (<sources>/<doc>/derived/<run>/) when the live store has a sources
+    # checkout holding the document. The run-dir copy stays until the data move (t/2019 plan E); then drop it via ClaimCanonicalKeepRunDirCopy.
+    $srcRoot = if ($PSBoundParameters.ContainsKey('SourcesRoot')) { $SourcesRoot } else { Get-ClaimCanonicalSourcesRoot -ForPath $StoreRoot }
+    if ($srcRoot) { $null = Write-ClaimCanonicalToSources -DocId $DocId -RunId $RunId -Text $CanonicalText -SourcesRoot $srcRoot }
+    if ($script:ClaimCanonicalKeepRunDirCopy -or -not $srcRoot) {
+        Write-Utf8NoBom -Path (Join-Path $runDir 'canonical.txt') -Value $CanonicalText -NoNewline
+    }
     Write-Utf8NoBom -Path (Join-Path $runDir 'claims.jsonl') -Value (ConvertTo-ClaimJsonl $Claims) -NoNewline
     Write-Utf8NoBom -Path (Join-Path $runDir 'dropped.jsonl') -Value (ConvertTo-ClaimJsonl $Dropped) -NoNewline
     Write-Utf8NoBom -Path (Join-Path $runDir 'calls.jsonl') -Value (ConvertTo-ClaimJsonl $Calls) -NoNewline

@@ -135,7 +135,7 @@ function Invoke-ClaimEvidenceProfilePass {
     $pr = Get-ClaimEnrichPrompt -Name 'claim-evidence-profile-v2a' -PromptFile $PromptFile
     $schema = $script:ClaimEvidenceSchema | ConvertFrom-Json -AsHashtable
     $cfg = Get-ClaimSha256Hex -Text (@('evidence_profile', $pr.Sha256, $Model, $script:ClaimEvidenceSchema) -join '|')
-    $canonical = [System.IO.File]::ReadAllText((Join-Path $Run.RunDir 'canonical.txt'))
+    $canonical = Read-ClaimCanonicalText -Run $Run
     $units = foreach ($c in @($Run.Claims)) {
         $ev = Get-ClaimSpanText -Claim $c -Canonical $canonical
         [pscustomobject]@{ Key = [string]$c.claim_id; User = $(if ($null -eq $ev) { $null } else { "Claim: $($c.proposition)`nEvidence: $ev" }); SkipWarn = 'no_evidence_text'; Meta = @{ claim_id = [string]$c.claim_id; evidence = $ev; cfg = $cfg } }
