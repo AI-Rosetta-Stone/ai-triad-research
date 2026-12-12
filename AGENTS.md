@@ -21,6 +21,7 @@ Orca config lives in the overlay repo `.orca-git/`, so it stays private while th
 - **Skills change by editing the source** (t/1098): `manage_skill` is an Orca tool that Interweave sessions don't have. Edit `.orca/skills/<name>/SKILL.md`, commit it to the overlay with `ogit add -f` and a pathspec, then run `node .interweave/tools/sync-skills.mjs` (`--check` lists drift).
 - **There is no feedback-rule system under Interweave** (TL ruling t/1098#3; `create_feedback_rule` and `list_feedback_rules` were Orca tools). A standing instruction is a line in the relevant `AGENTS.md`. A rule that must be enforced mechanically is a Claude Code hook (the claude app's `settings-set`, written by the PI or AI Rosetta Stone) or a script under `.githooks/`. Only an observed block or injection proves a hook works. Ref §1.
 - **Secrets:** never print a secret's value (don't `cat` a key file or echo an env var that holds one), and check an edit to a code or config file for a pasted secret before you save it, and never write a secret to `C:\tmp` or any scratch dir: it is world-modifiable on this machine (t/1595).
+- **No executables from scratch dirs:** never execute a script or binary from `C:\tmp` or any world-modifiable scratch dir; keep executables in the repo, a worktree or your own folder (t/1595). Anyone on the machine can rewrite a file there between runs.
 
 ## Shared Checkout and Git Hygiene
 
