@@ -15,10 +15,10 @@ BeforeAll {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
         $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-GitFetchRetry' }, $true)
         if (-not $f) { throw "$Name.ps1 has no Invoke-GitFetchRetry" }
-        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Invoke-StaleLockSweep') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
+        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Invoke-StaleLockSweep', 'Invoke-GitFetchTraced') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
     }
     # A scripted runner: each call returns the next { Out, Code } of the plan; the last one repeats.
-    function script:New-Plan { param([object[]]$Steps) $script:Plan = $Steps; $script:Calls = 0; $script:Slept = [System.Collections.Generic.List[int]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
+    function script:New-Plan { param([object[]]$Steps) $script:GitTraceFile = $null; $script:Plan = $Steps; $script:Calls = 0; $script:Slept = [System.Collections.Generic.List[int]]::new(); $script:Logged = [System.Collections.Generic.List[string]]::new() }
     function script:Log([string]$m) { $script:Logged.Add($m) }
     $script:Runner = { param($d) if ($script:Calls -ge 10) { throw 'the retry loop did not stop after 10 fetches' }; $i = [Math]::Min($script:Calls, $script:Plan.Count - 1); $script:Calls++; $script:Plan[$i] }
     $script:Sleeper = { param($s) $script:Slept.Add([int]$s) }
@@ -102,6 +102,131 @@ Describe 'Invoke-GitFetchRetry (the function as shipped in <_>.ps1)' -ForEach $s
         New-Plan @((Out '' 0))
         (Invoke-GitFetchRetry -Dir 'the-wt' -Sleep $script:Sleeper).Code | Should -Be 0
         ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin'
+    }
+
+    # ---- t/2128: the fetch writes git's trace to one per-run file, and a KILLED fetch appends the (redacted) last 40 lines to the wrapper log ----
+    It 't/2128: the fetch runs with GIT_TRACE / GIT_TRACE_CURL pointing at ONE per-run file (forward slashes, git-trace-NAME-UTCSTART.log), no bodies, redaction forced on, only for the fetch; the caller''s own values are restored' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2128-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            $script:SeenEnv = @(); $script:SeenArgs = $null
+            Mock Invoke-BoundedProcess { $script:SeenArgs = @($ArgumentList); $script:SeenEnv += , @($env:GIT_TRACE, $env:GIT_TRACE_CURL, $env:GIT_TRACE_CURL_NO_DATA, $env:GIT_TRACE_REDACT); [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+            $env:GIT_TRACE_REDACT = '0'; $env:GIT_TRACE = 'callers-own-value'
+            $script:GitTraceFile = $null
+            (Invoke-GitFetchTraced -Dir 'the-wt' -Name 'wrap' -TraceDir $tmp).Code | Should -Be 0
+            $e = $script:SeenEnv[0]
+            $e[0] | Should -Match ('^' + [regex]::Escape(($tmp -replace '\\', '/')) + '/git-trace-wrap-\d{8}T\d{6}Z\.log$')
+            $e[1] | Should -Be $e[0]; $e[2] | Should -Be '1'; $e[3] | Should -Be '1'
+            ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin'
+            $env:GIT_TRACE | Should -Be 'callers-own-value'; $env:GIT_TRACE_REDACT | Should -Be '0'
+            $env:GIT_TRACE_CURL | Should -BeNullOrEmpty; $env:GIT_TRACE_CURL_NO_DATA | Should -BeNullOrEmpty
+            $first = $e[0]
+            Start-Sleep -Milliseconds 1100   # a new file would carry a different UTC second in its name
+            (Invoke-GitFetchTraced -Dir 'the-wt' -Name 'wrap' -TraceDir $tmp).Code | Should -Be 0
+            $script:SeenEnv[1][0] | Should -Be $first -Because 'a retry in the same run appends to the same file'
+        } finally { Remove-Item Env:GIT_TRACE, Env:GIT_TRACE_REDACT -ErrorAction SilentlyContinue; Remove-Item $tmp -Recurse -Force }
+    }
+
+    It 't/2128: only the last 5 traces of THIS wrapper are kept (the new one makes the fifth); another wrapper''s files are never touched' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2128-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+            1..7 | ForEach-Object { Set-Content -LiteralPath (Join-Path $tmp ('git-trace-wrap-2026010{0}T000000Z.log' -f $_)) -Value 'old' }
+            1..3 | ForEach-Object { Set-Content -LiteralPath (Join-Path $tmp ('git-trace-other-2026010{0}T000000Z.log' -f $_)) -Value 'other' }
+            Set-Content -LiteralPath (Join-Path $tmp 'unrelated.log') -Value 'x'
+            $script:GitTraceFile = $null
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            @(Get-ChildItem $tmp -Filter 'git-trace-wrap-*.log' | Sort-Object Name | ForEach-Object Name) | Should -Be @('git-trace-wrap-20260104T000000Z.log', 'git-trace-wrap-20260105T000000Z.log', 'git-trace-wrap-20260106T000000Z.log', 'git-trace-wrap-20260107T000000Z.log')
+            @(Get-ChildItem $tmp -Filter 'git-trace-other-*.log').Count | Should -Be 3
+            Test-Path (Join-Path $tmp 'unrelated.log') | Should -BeTrue
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
+    It 't/2128: a fetch KILLED at its budget appends the last 40 lines of the trace to the wrapper log, redacted (Authorization, cookies, token shapes, x-access-token, userinfo in a URL); a fetch that ends on its own appends nothing' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2128-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            $secret = 'ghp_' + ('A1b2C3d4' * 5)
+            Mock Invoke-BoundedProcess {
+                $lines = 1..60 | ForEach-Object { 'line {0:00} connecting' -f $_ }
+                $lines += '=> Send header: Authorization: Basic c2VjcmV0LXZhbHVl'
+                $lines += '=> Send header: Proxy-Authorization: Bearer s3cr3t-proxy'
+                $lines += '<= Recv header: Set-Cookie: _gh_sess=abcdef123456; path=/'
+                $lines += ('url https://x-access-token:' + $script:Secret + '@github.com/o/r.git and https://user:pw@host/r')
+                $lines += ('bare token ' + $script:Secret)
+                Set-Content -LiteralPath ($script:GitTraceFile) -Value $lines
+                [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true }
+            }
+            $script:Secret = $secret; $script:GitTraceFile = $null
+            New-Plan @((Out '' 0)); $script:GitTraceFile = $null
+            $r = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            $r.TimedOut | Should -BeTrue
+            $log = $script:Logged -join "`n"
+            $log | Should -Match 'fetch trace \(last 40 lines of git-trace-wrap-\d{8}T\d{6}Z\.log\)'
+            $log | Should -Match 'line 60 connecting'; $log | Should -Match 'line 26 connecting'; $log | Should -Not -Match 'line 25 connecting' -Because 'only the LAST 40 lines (65 written, 5 of them the credential lines)'
+            ($script:Logged | Where-Object { $_ -match '^  ' }).Count | Should -Be 40
+            $log | Should -Match 'Authorization: <redacted>'; $log | Should -Match 'Proxy-Authorization: <redacted>'; $log | Should -Match 'Set-Cookie: <redacted>'
+            $log | Should -Match 'url https://<redacted>@github\.com/o/r\.git and https://<redacted>@host/r' -Because 'the whole userinfo of a URL goes, the x-access-token one included'
+            foreach ($leak in 'c2VjcmV0LXZhbHVl', 's3cr3t-proxy', 'abcdef123456', $secret, 'user:pw') { $log | Should -Not -Match ([regex]::Escape($leak)) -Because "$leak must not reach the wrapper log" }
+            $log | Should -Match 'bare token <redacted-token>'
+            # a fetch that ends on its own: no tail
+            $script:Logged.Clear(); $script:GitTraceFile = $null
+            Mock Invoke-BoundedProcess { Set-Content -LiteralPath ($script:GitTraceFile) -Value 'x'; [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            ($script:Logged -join "`n") | Should -Not -Match 'fetch trace'
+            # killed before git wrote anything: the log says so (the earlier steps ran within the same second, so clear their files first)
+            Remove-Item (Join-Path $tmp 'git-trace-*') -Force
+            $script:Logged.Clear(); $script:GitTraceFile = $null
+            Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true } }
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            ($script:Logged -join "`n") | Should -Match 'git wrote no trace file'
+            # a stage that was never started (budget spent) has no trace to show
+            $script:Logged.Clear(); $script:GitTraceFile = $null
+            Mock Invoke-BoundedProcess { throw 'must not run' }
+            $script:PreNodeBudgetSeconds = 0
+            $n = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            $n.NotStarted | Should -BeTrue
+            ($script:Logged -join "`n") | Should -Not -Match 'fetch trace'
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
+    # Quality p/119#372: the redaction of the appended tail, one pin per rule. All values are made up and obviously fake (FAKE...), none is a credential.
+    # Note (checked by hand): dropping '(?:proxy-)?' or '(?:set-)?' from the first two rules gives the SAME output, because \b matches after the hyphen and the rule then redacts from 'Authorization' / 'Cookie'; these two pins assert the behaviour, not a code path.
+    It 't/2128 redaction pins: Proxy-Authorization, Set-Cookie, a fine-grained github_pat_, REALISTIC 36-character ghp_/gho_/ghs_ tokens, and a bare x-access-token on a non-URL line are all redacted in the appended tail' {
+        $tmp = Join-Path ([IO.Path]::GetTempPath()) ('t2128b-' + [guid]::NewGuid().ToString('N').Substring(0, 8)); New-Item -ItemType Directory $tmp | Out-Null
+        try {
+            $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+            $fake36 = 'FAKE' * 9
+            $script:Pins = @(
+                @{ Line = '=> Send header: Proxy-Authorization: Basic RkFLRS1QUk9YWS1WQUxVRQ=='; Keep = 'Proxy-Authorization: <redacted>'; Leak = 'RkFLRS1QUk9YWS1WQUxVRQ' }
+                @{ Line = '<= Recv header: Set-Cookie: sid=FAKESESSION123; Path=/'; Keep = 'Set-Cookie: <redacted>'; Leak = 'FAKESESSION123' }
+                @{ Line = ('note github_pat_' + ('FAKE' * 6) + '_' + ('FAKE' * 10) + ' end'); Keep = 'note <redacted-token> end'; Leak = 'github_pat_FAKE' }
+                @{ Line = ('classic ghp_' + $fake36 + ' end'); Keep = 'classic <redacted-token> end'; Leak = ('ghp_' + $fake36) }
+                @{ Line = ('oauth gho_' + $fake36 + ' end'); Keep = 'oauth <redacted-token> end'; Leak = ('gho_' + $fake36) }
+                @{ Line = ('server ghs_' + $fake36 + ' end'); Keep = 'server <redacted-token> end'; Leak = ('ghs_' + $fake36) }
+                @{ Line = 'config user x-access-token:FAKEABC123 set'; Keep = 'x-access-token:<redacted> set'; Leak = 'FAKEABC123' }
+            )
+            Mock Invoke-BoundedProcess { Set-Content -LiteralPath ($script:GitTraceFile) -Value @($script:Pins | ForEach-Object { $_.Line }); [pscustomobject]@{ Out = @(); Code = 124; TimedOut = $true } }
+            New-Plan @((Out '' 0)); $script:GitTraceFile = $null
+            $null = Invoke-GitFetchTraced -Dir 'x' -Name 'wrap' -TraceDir $tmp
+            $tail = $script:Logged -join "`n"
+            foreach ($p in $script:Pins) {
+                $tail | Should -Match ([regex]::Escape($p.Keep)) -Because ('the redacted form of: ' + $p.Keep)
+                $tail.Contains($p.Leak) | Should -BeFalse -Because ('the value must not reach the wrapper log: ' + $p.Keep)
+            }
+        } finally { Remove-Item $tmp -Recurse -Force }
+    }
+
+    It 't/2128: when the trace cannot be set up (no folder) it is a WARN and the SAME fetch runs untraced; nothing in the environment is set' {
+        $script:PreNodeBudgetSeconds = 180; $script:GitStageTimeoutSeconds = 120; $script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); $script:StageTimes = [System.Collections.Generic.List[string]]::new()
+        $script:SeenArgs = $null; $script:SeenTrace = 'unset'
+        Mock Invoke-BoundedProcess { $script:SeenArgs = @($ArgumentList); $script:SeenTrace = $env:GIT_TRACE; [pscustomobject]@{ Out = @(); Code = 0; TimedOut = $false } }
+        New-Plan @((Out '' 0))
+        (Invoke-GitFetchTraced -Dir 'the-wt' -Name 'wrap' -TraceDir (Join-Path ([IO.Path]::GetTempPath()) 'no-such-folder-t2128')).Code | Should -Be 0
+        ($script:Logged -join "`n") | Should -Match 'WARN: the git trace is not used this run \(the trace folder .* does not exist\); the fetch runs without it'
+        ($script:SeenArgs -join ' ') | Should -Be '-C the-wt -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=20 fetch -q origin'
+        $script:SeenTrace | Should -BeNullOrEmpty
     }
 
     It 'the DEFAULT runner runs real git: a folder that is not a repo fails at once with a non-zero code and git''s own message' {
