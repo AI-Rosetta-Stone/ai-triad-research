@@ -43,7 +43,7 @@ function Find-OrganizationByPOV {
     [OutputType('Organization[]')]
     param(
         [Parameter(Mandatory)]
-        [ValidateSet('accelerationist','safetyist','skeptic')]
+        [ValidateSet([AITriadCampValues])]
         [string]$Pov,
 
         [double]$MinScore = -1.0,

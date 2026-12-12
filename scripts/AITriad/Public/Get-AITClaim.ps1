@@ -73,7 +73,7 @@ function Get-AITClaim {
         [ValidateSet('FactualClaim', 'KeyPoint')]
         [string]$Type,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic')]
+        [ValidateSet([AITriadCampValues])]
         [string]$Pov,
 
         [string]$TaxonomyNode,

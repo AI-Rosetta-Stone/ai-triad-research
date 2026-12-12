@@ -53,7 +53,7 @@ function Get-Summary {
         [Parameter(Position = 0)]
         [string]$DocId,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic')]
+        [ValidateSet([AITriadCampValues])]
         [string]$Pov,
 
         [string]$Stance,

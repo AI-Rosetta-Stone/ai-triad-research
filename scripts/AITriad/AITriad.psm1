@@ -36,6 +36,45 @@ class ClaimsByPov {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
+# ValidateSet generators for the camp parameters (t/1973 slice 4, PA t/1973#22).
+# A compiled .NET type, because each Public file is parsed on its own and a PowerShell class defined here is not visible when
+# [ValidateSet([Type])] is resolved. The generator keeps NO static state: it asks the runspace that is binding (RunspaceMode.CurrentRunspace)
+# for the module's cached manifest read, so a parallel runspace ending never leaves it pointing at a dead runspace. A bad or absent
+# topic.json serves the built-in AI camps through the ForRead function, so completion and validation never throw.
+# ─────────────────────────────────────────────────────────────────────────────
+if (-not ('AITriadCampValues' -as [type])) {
+    Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Management.Automation;
+using System.Management.Automation.Runspaces;
+
+public class AITriadCampValues : IValidateSetValuesGenerator
+{
+    protected virtual string[] Extra() { return new string[0]; }
+
+    public string[] GetValidValues()
+    {
+        var values = new List<string>();
+        using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
+        {
+            ps.AddScript("& (Get-Module AITriad) { (Get-TopicNodePrefixMap).CampKeys }");
+            foreach (var o in ps.Invoke()) { if (o != null) { values.Add(o.ToString()); } }
+        }
+        values.AddRange(Extra());
+        return values.ToArray();
+    }
+}
+
+// The camp keys plus the empty string (Get-Situation -Camp '' means no camp filter).
+public class AITriadCampOrEmptyValues : AITriadCampValues
+{
+    protected override string[] Extra() { return new string[] { "" }; }
+}
+'@
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
 # AITModelInfo — model and extraction parameters used to generate a summary
 # ─────────────────────────────────────────────────────────────────────────────
 class AITModelInfo {

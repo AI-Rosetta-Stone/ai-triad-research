@@ -74,7 +74,7 @@ function Get-Situation {
 
         [string]$LinkedNode,
 
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic', '')]
+        [ValidateSet([AITriadCampOrEmptyValues])]
         [string]$Camp,
 
         [switch]$WithLinks,

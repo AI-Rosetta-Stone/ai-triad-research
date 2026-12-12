@@ -42,7 +42,7 @@ function Repair-PovDescriptions {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic')]
+        [ValidateSet([AITriadCampValues])]
         [string]$POV,
 
         [ValidateSet('Beliefs', 'Desires', 'Intentions')]
