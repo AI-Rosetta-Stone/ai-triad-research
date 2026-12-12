@@ -16,7 +16,7 @@
     AI model to use. Default: gemini-3.5-flash-lite.
 .PARAMETER Version
     Version tag written to plain_description_version for staleness detection.
-    Default: flash-lite:v1.
+    Default: flash-lite:v2 (v2 = the rule-10 prompt, t/1919).
 .PARAMETER Concurrency
     Number of parallel AI calls. Default: 10.
 .PARAMETER CheckpointEvery
@@ -52,7 +52,7 @@ function Invoke-VernacularBatch {
     param(
         [Parameter()][string]$TaxonomyPath,
         [Parameter()][string]$Model = (Get-AITierModel -Tier basic),
-        [Parameter()][string]$Version = 'flash-lite:v1',
+        [Parameter()][string]$Version = 'flash-lite:v2',
         [Parameter()][ValidateRange(1, 50)][int]$Concurrency = 10,
         [Parameter()][ValidateRange(1, [int]::MaxValue)][int]$CheckpointEvery = 100,
         [switch]$Force,
