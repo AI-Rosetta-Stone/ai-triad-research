@@ -149,12 +149,66 @@ function Invoke-GitFetchRetry {
         $attempt++
     }
 }
+# t/2043 (Lead p/233#1106; 12-11 19:12Z): a git checkout killed at its time bound leaves a zero-byte index.lock in the worktree's git directory and a half-applied tree, so every later tick fails too.
+# After a bounded git call in the task's OWN worktree is killed, Repair-KilledWorktree (a) removes <gitdir>/index.lock when it is not newer than the kill and NO git process names this worktree on its command line,
+# then (b) forces the checkout of origin/main in that worktree, logging how many tracked files it reset. Only a LINKED worktree (a .git FILE naming its git directory) is ever touched: a directory .git, as the shared
+# checkout has, is refused. If the git processes cannot be listed, or one names the worktree, nothing is removed or forced. The killed stage still ends the run as ERROR (the caller throws); the NEXT tick starts clean.
+# LIMIT: a git started with this worktree as its working directory but without the path on its command line cannot be seen (the command line is all Windows gives without a handle on the process).
+function Get-WorktreeGitDir {
+    param([string]$Dir)
+    $dotGit = [IO.Path]::Combine($Dir, '.git')
+    if (-not (Test-Path -LiteralPath $dotGit -PathType Leaf)) { return $null }
+    $first = Get-Content -LiteralPath $dotGit -TotalCount 1 -ErrorAction SilentlyContinue
+    if ($first -notmatch '^gitdir:\s*(.+?)\s*$') { return $null }
+    $p = $Matches[1]
+    $full = if ([IO.Path]::IsPathRooted($p)) { $p } else { [IO.Path]::Combine($Dir, $p) }
+    [IO.Path]::GetFullPath($full).TrimEnd('\', '/')
+}
+function Get-GitCommandLines {
+    try {
+        if ($IsWindows) { return ,@(Get-CimInstance -ClassName Win32_Process -Filter "Name LIKE 'git%'" -ErrorAction Stop | ForEach-Object { [string]$_.CommandLine } | Where-Object { $_ }) }
+        return ,@(& ps -axo 'args=' 2>$null | Where-Object { $_ -match '(^|/)git( |$)' })
+    } catch { return $null }
+}
+function Repair-KilledWorktree {
+    param(
+        [string]$Dir,
+        [datetime]$KillTime = [datetime]::UtcNow,
+        [scriptblock]$GitProcesses = { Get-GitCommandLines },
+        [scriptblock]$HealRunner = { param($d, $a) Invoke-BoundedProcess -File 'git' -ArgumentList (@('-C', $d) + $a) -TimeoutSeconds 60 -Stage ('heal git ' + $a[0]) }
+    )
+    $gitDir = Get-WorktreeGitDir $Dir
+    if (-not $gitDir -or -not (Test-Path -LiteralPath $gitDir -PathType Container)) {
+        Log ('WARN: not healing after the killed git: {0} is not a linked worktree (no .git file naming a git directory); the shared checkout and any main working tree are never forced' -f $Dir)
+        return 'refused'
+    }
+    $cmds = & $GitProcesses
+    if ($null -eq $cmds) { Log ('WARN: not healing after the killed git in {0}: the running git processes could not be listed, so a live git cannot be ruled out; the lock and the tree are left as they are' -f $Dir); return 'unknown' }
+    $norm = { param([string]$s) $s.Replace('\', '/').ToLowerInvariant() }
+    $me = & $norm $Dir
+    $live = @(@($cmds) | Where-Object { (& $norm ([string]$_)).Contains($me) })
+    if ($live.Count) { Log ('WARN: not healing after the killed git in {0}: {1} git process(es) still name this worktree on their command line (first: {2}); the lock and the tree are left as they are' -f $Dir, $live.Count, ([string]$live[0]).Substring(0, [Math]::Min(120, ([string]$live[0]).Length))); return 'live-git' }
+    $lock = Join-Path $gitDir 'index.lock'
+    if (Test-Path -LiteralPath $lock) {
+        $mt = (Get-Item -LiteralPath $lock -Force).LastWriteTimeUtc
+        if ($mt -gt $KillTime.ToUniversalTime()) { Log ('WARN: not healing after the killed git in {0}: {1} is newer than the kill ({2:o} > {3:o}), so it is not the killed git''s; left as it is' -f $Dir, $lock, $mt, $KillTime.ToUniversalTime()); return 'lock-newer' }
+        Remove-Item -LiteralPath $lock -Force
+        Log ('WARN: removed the stale {0} left by the killed git (last written {1:o}; no git process names {2})' -f $lock, $mt, $Dir)
+    }
+    $st = & $HealRunner $Dir @('status', '--porcelain', '--untracked-files=no')
+    $n = if ($st -and $st.Code -eq 0) { @(@($st.Out) | Where-Object { $_ }).Count } else { -1 }
+    $f = & $HealRunner $Dir @('checkout', '-f', '--detach', 'origin/main')
+    @($f.Out) | ForEach-Object { Log "heal checkout -f: $_" }
+    if ($f.Code -ne 0) { Log ('WARN: the forced checkout of origin/main in {0} after the killed git failed (exit {1}); the next tick will report it' -f $Dir, $f.Code); return 'heal-failed' }
+    Log ('WARN: forced the checkout of origin/main in {0} after the killed git; {1} tracked file(s) were reset ({2})' -f $Dir, $(if ($n -ge 0) { $n } else { 'count unknown' }), $(if ($n -ge 0) { 'status read before the force' } else { 'status could not be read' }))
+    return 'healed'
+}
 # t/1670: the task's own worktree must reach origin/main or the run STOPS (the old code ran for hours after a failed checkout and logged 'clean': the CRLF phantom, 2026-12-08).
 # A tracked modification that differs from HEAD only in line endings or whitespace (a content-clean phantom) is healed with a forced checkout, with a WARN naming the files;
 # any real change, and any other checkout failure, throws. Runner is injectable for the Pester test. Only ever called on the task's own worktree.
 function Invoke-WorktreeCheckout {
-    param([string]$Dir, [scriptblock]$Runner = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('git ' + ((@($a) | Where-Object { $_ -notmatch '^-' -and $_ -ne 'core.quotepath=false' } | Select-Object -First 1))) }, [scriptblock]$Exists = { param($p) Test-Path -LiteralPath $p })
-    $inner = $Runner; $Runner = { param($d, $a) $x = & $inner $d $a; Assert-NotTimedOut $x ('git ' + ($a -join ' ')); $x }   # t/1753: any timed-out git call stops the run (a plain scriptblock: it must see the script-scope functions)
+    param([string]$Dir, [scriptblock]$Runner = { param($d, $a) Invoke-GitBounded -Dir $d -GitArgs $a -Stage ('git ' + ((@($a) | Where-Object { $_ -notmatch '^-' -and $_ -ne 'core.quotepath=false' } | Select-Object -First 1))) }, [scriptblock]$Exists = { param($p) Test-Path -LiteralPath $p }, [scriptblock]$Heal = { param($d) Repair-KilledWorktree -Dir $d })
+    $inner = $Runner; $Runner = { param($d, $a) $x = & $inner $d $a; if ($x -and $x.TimedOut -and -not $x.NotStarted) { try { $null = & $Heal $d } catch { Log ('WARN: healing the worktree after the killed git failed: ' + $_.Exception.Message) } }; Assert-NotTimedOut $x ('git ' + ($a -join ' ')); $x }   # t/1753: any timed-out git call stops the run (a plain scriptblock: it must see the script-scope functions)
     $r = & $Runner $Dir @('checkout', '-q', '--detach', 'origin/main')
     @($r.Out) | ForEach-Object { Log "checkout: $_" }
     if ($r.Code -eq 0) { return }
