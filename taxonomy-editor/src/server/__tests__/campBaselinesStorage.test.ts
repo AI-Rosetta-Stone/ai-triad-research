@@ -139,6 +139,15 @@ describe('t/1954: GET /api/taxonomy/:pov answers per camp', () => {
       expect(errLog).not.toHaveBeenCalled();
     } finally { warn.mockRestore(); errLog.mockRestore(); }
   });
+  it('the 404 body carries no file path in production either (error() prints an ActionableError cause in production; the route withholds it)', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    try {
+      const r = await ask('centrist');
+      expect(r.status).toBe(404);
+      expect(r.text).toMatch(/Unknown taxonomy file/);
+      expect(r.text).not.toMatch(/\.json|Taxonomy file not found/);
+    } finally { vi.unstubAllEnvs(); }
+  });
   it('an unsafe name answers 500 "Invalid POV name"', async () => {
     const r = await ask('Skeptic');
     expect(r.status).toBe(500);

@@ -338,11 +338,17 @@ describe('POST /api/policy-registry/recount (t/4039)', () => {
     }));
     writeFileMock.mockResolvedValue(undefined);
 
-    const { status, body } = await invoke({ body: { ids: ['pol-001'] } });
-
-    expect(status).toBe(404);
-    expect(body).toMatchObject({ error: 'Unknown taxonomy file', code: 'TAXONOMY_FILE_NOT_FOUND' });
-    expect(JSON.stringify(body)).not.toMatch(/skeptic\.json|Origin/);
+    // error() sends the ActionableError cause's "goal: problem" in production whatever message it is given (Security p/93#393),
+    // so the path check runs in production mode as well as the default test mode.
+    for (const env of ['test', 'production']) {
+      vi.stubEnv('NODE_ENV', env);
+      try {
+        const { status, body } = await invoke({ body: { ids: ['pol-001'] } });
+        expect(status).toBe(404);
+        expect(body).toMatchObject({ error: 'Unknown taxonomy file', code: 'TAXONOMY_FILE_NOT_FOUND' });
+        expect(JSON.stringify(body)).not.toMatch(/skeptic\.json|Origin/);
+      } finally { vi.unstubAllEnvs(); }
+    }
     expect(writeFileMock).not.toHaveBeenCalled();
   });
 });
