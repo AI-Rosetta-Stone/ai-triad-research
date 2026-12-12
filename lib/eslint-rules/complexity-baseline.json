@@ -35,10 +35,6 @@
     "max": 16,
     "countOver": 1
   },
-  "src/renderer/components/debate/BriefExportDialog.tsx": {
-    "max": 40,
-    "countOver": 2
-  },
   "src/renderer/components/debate/DebateTab.tsx": {
     "max": 20,
     "countOver": 3
@@ -91,10 +87,6 @@
     "max": 17,
     "countOver": 1
   },
-  "src/renderer/components/shared/HarvestDialog.tsx": {
-    "max": 39,
-    "countOver": 2
-  },
   "src/renderer/components/shared/LineageDetailView.tsx": {
     "max": 16,
     "countOver": 1
@@ -127,10 +119,6 @@
     "max": 16,
     "countOver": 1
   },
-  "src/renderer/components/taxonomy/GraphAttributesPanel.tsx": {
-    "max": 30,
-    "countOver": 1
-  },
   "src/renderer/components/taxonomy/NodeDescriptionSection.tsx": {
     "max": 21,
     "countOver": 1
@@ -143,10 +131,6 @@
     "max": 17,
     "countOver": 1
   },
-  "src/renderer/hooks/useDebateStore/shared/argumentNetwork.ts": {
-    "max": 41,
-    "countOver": 2
-  },
   "src/renderer/hooks/useDebateStore/shared/diagnostics.ts": {
     "max": 16,
     "countOver": 1
@@ -157,10 +141,6 @@
   },
   "src/renderer/hooks/useDebateStore/shared/neutralCheckpoint.ts": {
     "max": 17,
-    "countOver": 1
-  },
-  "src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": {
-    "max": 30,
     "countOver": 1
   },
   "src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {

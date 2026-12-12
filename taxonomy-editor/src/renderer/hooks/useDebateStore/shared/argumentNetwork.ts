@@ -20,23 +20,13 @@ import {
   extractClaimsPrompt,
   classifyClaimsPrompt,
   processExtractedClaims,
-  updateUnansweredLedger,
 } from '../../../prompts/argumentNetwork';
 import { trace, newCallId, TraceEventName } from '../../../lib/trace';
-import { updateConvergenceTracker } from '../../../utils/convergenceScoring';
-import { computeQbafStrengths } from '@lib/debate/qbaf';
-import type { QbafNode, QbafEdge } from '@lib/debate/qbaf';
 import { factCheckToBaseStrength } from '@lib/debate/argumentNetwork';
 import { normalizeSteelmanTarget, steelmanVerdict } from '@lib/debate/steelman';
 import { validateFactCheckResult } from '@lib/debate/factCheckValidator';
-import { needsGc, pruneArgumentNetwork, GC_TRIGGER, GC_TARGET } from '@lib/debate/networkGc';
-import { computeConvergenceSignals } from '@lib/debate/convergenceSignals';
-import { computeProcessReward } from '@lib/debate/processReward';
-import type { ProcessRewardEntry, DebatePhase } from '@lib/debate/types';
-import { updateCruxTracker } from '@lib/debate/cruxResolution';
 import { evaluateLookaheadPerClaim, buildClaimAnalysis } from '@lib/debate/lookaheadGate';
 import type { LookaheadDiagnostics, LookaheadGateResult, ClaimAnalysis, PerClaimResult } from '@lib/debate/lookaheadGate';
-import type { MoveAnnotation } from '@lib/debate/helpers';
 import { triggerManualDump } from '../../../lib/flightRecorderInit';
 import { api } from '@bridge';
 import type { GroundingCitation, SearchGrounding } from '../../../bridge/types';
@@ -44,12 +34,10 @@ import { pushWarning, recordDiagnostic } from './diagnostics';
 import { getConfiguredModel } from './modelConfig';
 import { buildFactCheckPrompt } from './prompts';
 import { phaseGuardedSet } from './generation';
-import { recomputeAnStrengths, refreshAnStrengths } from './anStrengths';
+import { refreshAnStrengths } from './anStrengths';
 import { debateGenerateText, debateGenerateTextWithSearch } from './rateLimitRetry'; // t/916: short-429 retry
 import { skipForAnonymous } from '../../../utils/anonRouteGate';
-
-/** Maximum number of turn embeddings to retain (enough for recycling detection). */
-const TURN_EMBEDDING_WINDOW = 30;
+import { runPostExtractionAnalytics } from './postExtractionAnalytics';
 
 // ── updateExtractionSummary helpers ──────────────────────────────────────────
 
@@ -85,6 +73,30 @@ function sumAttributionCounts(traces: ClaimExtractionTrace[]): { attrTotal: numb
   return { attrTotal, attrUnattributed };
 }
 
+function sumTraceTotals(traces: ClaimExtractionTrace[]): {
+  totalProposed: number;
+  totalAccepted: number;
+  totalRejected: number;
+  rejectionTotals: Record<string, number>;
+  growth: { round: number; cumulative_count: number }[];
+} {
+  let totalProposed = 0;
+  let totalAccepted = 0;
+  let totalRejected = 0;
+  const rejectionTotals: Record<string, number> = {};
+  const growth: { round: number; cumulative_count: number }[] = [];
+  for (const t of traces) {
+    totalProposed += t.candidates_proposed;
+    totalAccepted += t.candidates_accepted;
+    totalRejected += t.candidates_rejected;
+    for (const [k, v] of Object.entries(t.rejection_reasons)) {
+      rejectionTotals[k] = (rejectionTotals[k] ?? 0) + v;
+    }
+    growth.push({ round: t.round, cumulative_count: t.an_node_count_after });
+  }
+  return { totalProposed, totalAccepted, totalRejected, rejectionTotals, growth };
+}
+
 /** Incrementally refresh debate.extraction_summary given a new trace. */
 function updateExtractionSummary(
   get: () => any,
@@ -100,20 +112,7 @@ function updateExtractionSummary(
   }
   traces.sort((a, b) => a.round - b.round);
 
-  let totalProposed = 0;
-  let totalAccepted = 0;
-  let totalRejected = 0;
-  const rejectionTotals: Record<string, number> = {};
-  const growth: { round: number; cumulative_count: number }[] = [];
-  for (const t of traces) {
-    totalProposed += t.candidates_proposed;
-    totalAccepted += t.candidates_accepted;
-    totalRejected += t.candidates_rejected;
-    for (const [k, v] of Object.entries(t.rejection_reasons)) {
-      rejectionTotals[k] = (rejectionTotals[k] ?? 0) + v;
-    }
-    growth.push({ round: t.round, cumulative_count: t.an_node_count_after });
-  }
+  const { totalProposed, totalAccepted, totalRejected, rejectionTotals, growth } = sumTraceTotals(traces);
 
   const { plateauDetected, plateauStartedAt, plateauLastAnId } = detectPlateau(traces);
   const { attrTotal, attrUnattributed } = sumAttributionCounts(traces);
@@ -305,18 +304,23 @@ type NewAnEdge = _ProcessedClaims['newEdges'][number];
 type PriorClaimList = Parameters<typeof extractClaimsPrompt>[2];
 type ClaimExtractionResult = { claims?: { text: string; bdi_category?: string; base_strength?: number; bdi_sub_scores?: Record<string, number>; specificity?: string; steelman_of?: string | null; responds_to?: { prior_claim_id: string; relationship: string; attack_type?: string; weight?: number; scheme?: string; argumentation_scheme?: string; warrant?: string }[] }[] };
 
+/** One embedding call; a failure is a WARN with `failMessage` and leaves the vector unset. */
+async function embedTextOrWarn(text: string, debateId: string, failMessage: string): Promise<number[] | undefined> {
+  try {
+    const { vector } = await api.computeQueryEmbedding(text.slice(0, 300));
+    if (vector && vector.length > 0) return vector;
+  } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: debateId, component: 'debate-store', level: 'warn', message: failMessage, error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
+  return undefined;
+}
+
 async function embedNewAnNodes(newNodes: NewAnNode[], debate: DebateSession): Promise<void> {
     // Embed new AN nodes for AN-based taxonomy relevance scoring (non-blocking)
     for (const node of newNodes) {
-      try {
-        const { vector } = await api.computeQueryEmbedding(node.text.slice(0, 300));
-        if (vector && vector.length > 0) node.embedding = vector;
-      } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: 'AN node embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
+      const vector = await embedTextOrWarn(node.text, debate.id, 'AN node embedding failed');
+      if (vector) node.embedding = vector;
       if (node.attribution_text_genus) {
-        try {
-          const { vector } = await api.computeQueryEmbedding(node.attribution_text_genus.slice(0, 300));
-          if (vector && vector.length > 0) node.attribution_embedding = vector;
-        } catch (e) { getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn', message: 'AN node genus embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } }); }
+        const genusVector = await embedTextOrWarn(node.attribution_text_genus, debate.id, 'AN node genus embedding failed');
+        if (genusVector) node.attribution_embedding = genusVector;
       }
     }
 }
@@ -362,6 +366,28 @@ interface SingleRegenAttemptResult {
   retryAnalysis: ClaimAnalysis;
 }
 
+function hasRegenClaims(parsed: ClaimExtractionResult | null | undefined): parsed is ClaimExtractionResult & { claims: NonNullable<ClaimExtractionResult['claims']> } {
+  return !!parsed?.claims && Array.isArray(parsed.claims) && parsed.claims.length > 0;
+}
+
+function evaluateRegenClaims(
+  regenClaims: _ProcessedClaims,
+  an: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] },
+  speaker: SpeakerId,
+  debate: DebateSession,
+): SingleRegenAttemptResult {
+  const { batchResult: retryResult, perClaim: retryPerClaim } = evaluateLookaheadPerClaim({
+    speaker,
+    existingNodes: an.nodes,
+    existingEdges: an.edges,
+    tentativeClaims: regenClaims.newNodes.map(n => ({ text: n.text, base_strength: n.base_strength ?? 0.5 })),
+    tentativeEdges: regenClaims.newEdges,
+    cruxes: debate.crux_tracker,
+  });
+  const retryAnalysis = buildClaimAnalysis(retryPerClaim);
+  return { regenClaims, retryResult, retryPerClaim, retryAnalysis };
+}
+
 async function processOneRegenAttempt(
   regenResult: { statement: string; debaterClaims?: { claim: string; targets: string[] }[] },
   speakerLabel: string,
@@ -375,15 +401,14 @@ async function processOneRegenAttempt(
   model: string,
   parsed: ClaimExtractionResult,
 ): Promise<SingleRegenAttemptResult | null> {
-  const regenPrompt = regenResult.debaterClaims && regenResult.debaterClaims.length > 0
+  const isClassifyPath = !!(regenResult.debaterClaims && regenResult.debaterClaims.length > 0);
+  const regenPrompt = regenResult.debaterClaims && isClassifyPath
     ? classifyClaimsPrompt(regenResult.statement, speakerLabel, regenResult.debaterClaims, priorClaims)
     : extractClaimsPrompt(regenResult.statement, speakerLabel, priorClaims);
   try {
     const { text: regenText } = await debateGenerateText('claim extraction (regenerate)', regenPrompt, model);
     const regenParsed = parseAIJson<{ claims?: typeof parsed.claims }>(regenText);
-    if (!regenParsed?.claims || !Array.isArray(regenParsed.claims) || regenParsed.claims.length === 0) {
-      return null;
-    }
+    if (!hasRegenClaims(regenParsed)) return null;
     const taxEdgesRetry = useTaxonomyStore.getState().edgesFile?.edges;
     const regenClaims = await processExtractedClaims(
       {
@@ -398,20 +423,11 @@ async function processOneRegenAttempt(
         startNodeId: an.nodes.length + 1,
         taxonomyEdges: taxEdgesRetry,
       },
-      { groundingOverlapThreshold: 0.3, isClassifyPath: !!(regenResult.debaterClaims && regenResult.debaterClaims.length > 0) },
+      { groundingOverlapThreshold: 0.3, isClassifyPath },
     );
     if (regenClaims.newNodes.length === 0) return null;
     await embedNewAnNodes(regenClaims.newNodes, debate);
-    const { batchResult: retryResult, perClaim: retryPerClaim } = evaluateLookaheadPerClaim({
-      speaker,
-      existingNodes: an.nodes,
-      existingEdges: an.edges,
-      tentativeClaims: regenClaims.newNodes.map(n => ({ text: n.text, base_strength: n.base_strength ?? 0.5 })),
-      tentativeEdges: regenClaims.newEdges,
-      cruxes: debate.crux_tracker,
-    });
-    const retryAnalysis = buildClaimAnalysis(retryPerClaim);
-    return { regenClaims, retryResult, retryPerClaim, retryAnalysis };
+    return evaluateRegenClaims(regenClaims, an, speaker, debate);
   } catch (regenErr) {
     getGlobalRecorder()?.record({
       type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'warn',
@@ -506,6 +522,27 @@ async function executeRegenAttempts(
   return { bestResult, bestPerClaim, bestNodes, bestEdges, bestStatement, regenAttempts, perClaimAnalysisLog };
 }
 
+function adoptRegenResult(
+  regenLoopResult: RegenLoopResult,
+  newNodes: NewAnNode[],
+  newEdges: NewAnEdge[],
+  extractionTrace: ClaimExtractionTrace,
+  entryId: string,
+  get: () => any,
+  set: (partial: any) => void,
+): void {
+  newNodes.length = 0; newNodes.push(...regenLoopResult.bestNodes);
+  newEdges.length = 0; newEdges.push(...regenLoopResult.bestEdges);
+  extractionTrace.candidates_accepted = newNodes.length;
+  if (!regenLoopResult.bestStatement) return;
+  const currDebate = get().activeDebate as DebateSession | null;
+  if (!currDebate) return;
+  const updatedTranscript = currDebate.transcript.map(e =>
+    e.id === entryId ? { ...e, content: regenLoopResult.bestStatement!, metadata: { ...(e.metadata as Record<string, unknown>), lookahead_regenerated: true, lookahead_regen_attempts: regenLoopResult.regenAttempts.length } } : e,
+  );
+  phaseGuardedSet(get, set, { transcript: updatedTranscript });
+}
+
 async function runLookaheadGate(speaker: SpeakerId, an: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] }, newNodes: NewAnNode[], newEdges: NewAnEdge[], debate: DebateSession, regenCallback: LookaheadRegenCallback | undefined, entryId: string, speakerLabel: string, priorClaims: PriorClaimList, taxonomyRefs: string[], turnNumber: number, model: string, get: () => any, set: (partial: any) => void, extractionTrace: ClaimExtractionTrace, parsed: ClaimExtractionResult): Promise<{ lookaheadDiag: LookaheadDiagnostics | undefined; bestPerClaim: PerClaimResult[] | undefined }> {
   let lookaheadDiag: LookaheadDiagnostics | undefined;
   let bestPerClaim: PerClaimResult[] | undefined;
@@ -524,20 +561,7 @@ async function runLookaheadGate(speaker: SpeakerId, an: { nodes: ArgumentNetwork
 
     if (!firstResult.pass && regenCallback) {
       const regenLoopResult = await executeRegenAttempts(firstResult, firstPerClaim, newNodes, newEdges, regenCallback, an, speaker, debate, entryId, speakerLabel, priorClaims, taxonomyRefs, turnNumber, model, parsed);
-      if (regenLoopResult.bestResult !== firstResult) {
-        newNodes.length = 0; newNodes.push(...regenLoopResult.bestNodes);
-        newEdges.length = 0; newEdges.push(...regenLoopResult.bestEdges);
-        extractionTrace.candidates_accepted = newNodes.length;
-        if (regenLoopResult.bestStatement) {
-          const currDebate = get().activeDebate as DebateSession | null;
-          if (currDebate) {
-            const updatedTranscript = currDebate.transcript.map(e =>
-              e.id === entryId ? { ...e, content: regenLoopResult.bestStatement!, metadata: { ...(e.metadata as Record<string, unknown>), lookahead_regenerated: true, lookahead_regen_attempts: regenLoopResult.regenAttempts.length } } : e,
-            );
-            phaseGuardedSet(get, set, { transcript: updatedTranscript });
-          }
-        }
-      }
+      if (regenLoopResult.bestResult !== firstResult) adoptRegenResult(regenLoopResult, newNodes, newEdges, extractionTrace, entryId, get, set);
       bestPerClaim = regenLoopResult.bestPerClaim;
       lookaheadDiag = {
         stage: 'lookahead',
@@ -594,195 +618,6 @@ function filterWeakClaims(lookaheadDiag: LookaheadDiagnostics | undefined, bestP
           level: 'info',
           message: `Filtered ${weakIndices.size} WEAK claim(s) from passing lookahead batch`,
           data: { filtered_count: weakIndices.size, remaining_count: newNodes.length },
-        });
-      }
-    }
-}
-
-// ── Post-extraction analytics helpers ────────────────────────────────────────
-
-async function computeConvergenceAndReward(
-  baseDebate: any,
-  entryId: string,
-  speaker: SpeakerId,
-  patches: Record<string, any>,
-  currentNodes: ArgumentNetworkNode[],
-  currentEdges: ArgumentNetworkEdge[],
-  qbafResult: ReturnType<typeof computeQbafStrengths>,
-  get: () => any,
-  set: (partial: any) => void,
-): Promise<void> {
-  try {
-    let turnEmbeddings: Map<string, number[]> | undefined;
-    const cachedEmbeddings = { ...(baseDebate.turn_embeddings ?? {}) };
-    try {
-      const currentEntry = baseDebate.transcript.find((e: { id: string }) => e.id === entryId);
-      if (currentEntry) {
-        const { vector } = await api.computeQueryEmbedding(currentEntry.content.slice(0, 1000));
-        cachedEmbeddings[entryId] = vector;
-      }
-      turnEmbeddings = new Map(Object.entries(cachedEmbeddings));
-    } catch (e) {
-      getGlobalRecorder()?.record({ type: 'system.error', debate_id: baseDebate.id, component: 'debate-store', level: 'warn', message: 'Convergence turn embedding failed', error: { name: (e as Error).name ?? 'Error', message: String(e), stack: (e as Error).stack } });
-      if (Object.keys(cachedEmbeddings).length > 0) {
-        turnEmbeddings = new Map(Object.entries(cachedEmbeddings));
-      }
-    }
-    // Prune stale turn embeddings — keep only the most recent N entries
-    const recentEntryIds = new Set(
-      baseDebate.transcript.slice(-TURN_EMBEDDING_WINDOW).map((e: { id: string }) => e.id),
-    );
-    for (const key of Object.keys(cachedEmbeddings)) {
-      if (!recentEntryIds.has(key)) delete cachedEmbeddings[key];
-    }
-    patches.turn_embeddings = cachedEmbeddings;
-
-    const sig = computeConvergenceSignals(
-      entryId,
-      speaker,
-      baseDebate.transcript,
-      currentNodes,
-      currentEdges,
-      baseDebate.convergence_signals ?? [],
-      turnEmbeddings,
-      qbafResult.strengths,
-      baseDebate.topic?.embedding,
-      baseDebate.topic?.clause_embeddings,
-    );
-    patches.convergence_signals = [...(get().activeDebate?.convergence_signals ?? []), sig];
-    getGlobalRecorder()?.record({ type: 'debate.signal', component: 'convergence-signals', level: 'info', debate_id: baseDebate.id, turn_id: entryId, speaker, message: 'Convergence signals computed', data: { round: sig.round, move_polarity: sig.move_polarity?.ratio, dialectical_engagement: sig.dialectical_engagement?.ratio, argument_redundancy: sig.argument_redundancy?.avg_self_overlap, crux_engagement_rate: sig.crux_engagement_rate?.cumulative_count } });
-
-    // 4b. Process reward — continuous turn quality score (PRM-adjacent signal)
-    const turnTrail = get().activeDebate?.turn_validations?.[entryId];
-    const turnValidation = turnTrail?.final;
-    if (turnValidation) {
-      const currentEntry = baseDebate.transcript.find((e: { id: string }) => e.id === entryId);
-      const entryMeta = currentEntry?.metadata as Record<string, unknown> | undefined;
-      const moveTypes = (entryMeta?.move_types as (string | MoveAnnotation)[]) ?? [];
-      const phase = ((entryMeta?.debate_phase as string) ?? 'argumentation') as DebatePhase;
-
-      // Count prior turn's distinct moves for diversity comparison
-      const priorSpeakerEntry = baseDebate.transcript
-        .filter((e: { speaker: string; type: string }) => e.speaker === speaker && e.type === 'statement')
-        .slice(-2)[0]; // second-to-last statement by this speaker
-      const priorMeta = priorSpeakerEntry?.metadata as Record<string, unknown> | undefined;
-      const priorMoves = (priorMeta?.move_types as (string | MoveAnnotation)[]) ?? [];
-
-      const pr = computeProcessReward({
-        convergenceSignals: sig,
-        turnValidation,
-        phase,
-        moveCount: moveTypes.length,
-        priorMoveCount: priorMoves.length > 0 ? priorMoves.length : undefined,
-        taxonomyRefCount: currentEntry?.taxonomy_refs?.length ?? 0,
-      });
-
-      const prEntry: ProcessRewardEntry = {
-        entry_id: entryId,
-        round: sig.round,
-        speaker,
-        phase,
-        score: pr.score,
-        components: pr.components,
-      };
-      patches.process_rewards = [...(get().activeDebate?.process_rewards ?? []), prEntry];
-      getGlobalRecorder()?.record({ type: 'debate.signal', component: 'process-reward', level: 'info', debate_id: baseDebate.id, turn_id: entryId, speaker, message: `Process reward: ${pr.score.toFixed(3)}`, data: { score: pr.score, ...pr.components } });
-    }
-  } catch (convErr) {
-    getGlobalRecorder()?.record({
-      type: 'system.error',
-      debate_id: baseDebate.id,
-      component: 'debate-store',
-      level: 'warn',
-      message: 'Convergence signal computation failed',
-      error: { name: (convErr as Error).name ?? 'Error', message: String(convErr), stack: (convErr as Error).stack },
-    });
-    console.warn('[Convergence] Signal computation failed (non-blocking):', convErr);
-    pushWarning(get, set, 'Convergence analysis skipped this turn');
-  }
-}
-
-async function runPostExtractionAnalytics(get: () => any, set: (partial: any) => void, entryId: string, speaker: SpeakerId): Promise<void> {
-    // ── Post-extraction analytics (batched into a single set() to avoid re-render storm) ──
-    const baseDebate = get().activeDebate;
-    if (baseDebate?.argument_network) {
-      const an = baseDebate.argument_network;
-      const patches: Partial<typeof baseDebate> = {};
-
-      // 1. QBAF strength propagation — computed ONCE, reused by convergence signals and GC
-      const { nodes: recomputedNodes, qbaf: qbafResult } = recomputeAnStrengths(baseDebate)!;
-      getGlobalRecorder()?.record({ type: 'an.qbaf', component: 'qbaf', level: 'info', debate_id: baseDebate.id, turn_id: entryId, message: `QBAF propagation: ${qbafResult.iterations} iterations`, data: { iterations: qbafResult.iterations, converged: qbafResult.converged, node_count: recomputedNodes.length } });
-      let currentNodes = recomputedNodes;
-      let currentEdges = an.edges;
-
-      // 2. Convergence tracker
-      const getLabelForId = useTaxonomyStore.getState().getLabelForId;
-      const turnNumber = an.nodes.length;
-      patches.convergence_tracker = updateConvergenceTracker(
-        baseDebate.convergence_tracker,
-        { ...an, nodes: currentNodes },
-        baseDebate.commitments || {},
-        turnNumber,
-        getLabelForId,
-      );
-
-      // 3. Unanswered claims ledger
-      patches.unanswered_claims_ledger = updateUnansweredLedger(
-        baseDebate.unanswered_claims_ledger ?? [],
-        currentNodes,
-        currentEdges,
-        baseDebate.transcript.length,
-      );
-
-      // 4. Convergence signals + process reward
-      if (entryId) {
-        await computeConvergenceAndReward(baseDebate, entryId, speaker, patches, currentNodes, currentEdges, qbafResult, get, set);
-      }
-
-      // 5. Network GC (uses QBAF-updated computed_strength already on nodes)
-      if (needsGc(currentNodes.length, GC_TRIGGER)) {
-        const gcResult = pruneArgumentNetwork(currentNodes, currentEdges, GC_TARGET);
-        if (gcResult.prunedNodes.length > 0) {
-          currentNodes = gcResult.nodes;
-          currentEdges = gcResult.edges;
-          console.info(`[AN-GC] Pruned ${gcResult.before} → ${gcResult.after} nodes`);
-          getGlobalRecorder()?.record({ type: 'an.gc', component: 'argument-network-extraction', level: 'info', debate_id: baseDebate.id, message: `Network GC: ${gcResult.before} → ${gcResult.after} nodes`, data: { nodes_before: gcResult.before, nodes_after: gcResult.after, edges_removed: gcResult.prunedNodes.length } });
-        }
-      }
-
-      // 6. Crux resolution tracking
-      try {
-        patches.crux_tracker = updateCruxTracker(
-          baseDebate.crux_tracker,
-          currentNodes,
-          currentEdges,
-          baseDebate.commitments ?? {},
-          turnNumber,
-        );
-      } catch (cruxErr) {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          debate_id: baseDebate.id,
-          component: 'debate-store',
-          level: 'warn',
-          message: 'Crux resolution tracker update failed',
-          error: { name: (cruxErr as Error).name ?? 'Error', message: String(cruxErr), stack: (cruxErr as Error).stack },
-        });
-        console.warn('[CruxResolution] Tracker update failed (non-blocking):', cruxErr);
-        pushWarning(get, set, 'Crux resolution tracking skipped');
-      }
-
-      // Single batched state update — re-read fresh state to avoid clobbering
-      // concurrent writes (turn_validations, position_drift, adaptive_staging)
-      // from the main crossRespond flow which runs in parallel.
-      const freshForBatch = get().activeDebate;
-      if (freshForBatch) {
-        set({
-          activeDebate: {
-            ...freshForBatch,
-            ...patches,
-            argument_network: { ...an, nodes: currentNodes, edges: currentEdges },
-          },
         });
       }
     }
@@ -920,6 +755,17 @@ function buildFactCheckAnPair(
   commitAnNodes(get, set, `factcheck(inline,pNode=${pNode.id})`, [fcNode], [fcEdge]);
 }
 
+// t/766: the card's finding; absent when it failed validation (the card falls back to the explanation).
+function factCheckFindingFields(finding?: { finding?: string; finding_points?: string[]; limit?: string }): Record<string, unknown> {
+  return finding?.finding
+    ? {
+        finding: finding.finding,
+        finding_points: finding.finding_points,
+        ...(finding.limit ? { limit: finding.limit } : {}),
+      }
+    : {};
+}
+
 function recordFactCheckTranscriptEntry(
   verdict: string,
   explanation: string,
@@ -945,14 +791,7 @@ function recordFactCheckTranscriptEntry(
         fact_check: {
           verdict,
           explanation,
-          // t/766: the card's finding; absent when it failed validation (the card falls back to the explanation).
-          ...(finding?.finding
-            ? {
-                finding: finding.finding,
-                finding_points: finding.finding_points,
-                ...(finding.limit ? { limit: finding.limit } : {}),
-              }
-            : {}),
+          ...factCheckFindingFields(finding),
           checked_text: pNode.text,
           web_search_used: hasWeb,
           web_search_queries: webQueries.length ? webQueries : undefined,
@@ -1238,41 +1077,33 @@ function handleExtractionFailure(
   });
 }
 
-export async function extractClaimsAndUpdateAN(
-  statement: string,
-  speaker: SpeakerId,
-  entryId: string,
-  taxonomyRefs: string[],
-  get: () => any,
-  set: (partial: any) => void,
-  debaterClaims?: { claim: string; targets: string[] }[],
-  regenCallback?: LookaheadRegenCallback,
-): Promise<void> {
-  const debate = get().activeDebate as DebateSession | null;
-  if (!debate) return;
+/** The per-call state every extraction sub-step shares (t/1582: one object instead of a dozen parameters). */
+interface ExtractionRun {
+  get: () => any;
+  set: (partial: any) => void;
+  debate: DebateSession;
+  entryId: string;
+  speaker: SpeakerId;
+  model: string;
+  an: { nodes: ArgumentNetworkNode[]; edges: ArgumentNetworkEdge[] };
+  priorClaims: PriorClaimList;
+  speakerLabel: string;
+  sketchCount: number;
+  extractStartedAt: number;
+  extractionTrace: ClaimExtractionTrace;
+  commitTrace: () => void;
+}
 
-  const model = getConfiguredModel();
-  const an = debate.argument_network || { nodes: [], edges: [] };
-  const priorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
-  const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+type DebaterClaims = { claim: string; targets: string[] }[];
 
-  const sketchCount = debaterClaims?.length ?? 0;
+function hasDebaterClaims(debaterClaims: DebaterClaims | undefined): debaterClaims is DebaterClaims {
+  return !!(debaterClaims && debaterClaims.length > 0);
+}
 
-  const extractStartedAt = Date.now();
-  const anCountBefore = an.nodes.length;
-  const turnRound = (debate.transcript?.length ?? 0) + 1;
+function seedExtractionTrace(entryId: string, turnRound: number, speaker: SpeakerId, model: string, anCountBefore: number): ClaimExtractionTrace {
   const EXTRACTION_PROMPT_VERSION = 'v1.4';
-  recordDiagnostic(get, set, entryId, { extraction_status: 'pending' as const });
-  trace(TraceEventName.AN_EXTRACT_START, {
-    debate_id: debate.id,
-    turn_id: entryId,
-    speaker,
-    prior_claim_count: priorClaims.length,
-    has_debater_claims: !!(debaterClaims && debaterClaims.length > 0),
-  });
-
   // Seed trace — progressively filled in as the extraction lifecycle proceeds.
-  const extractionTrace: ClaimExtractionTrace = {
+  return {
     entry_id: entryId,
     round: turnRound,
     speaker,
@@ -1296,44 +1127,290 @@ export async function extractClaimsAndUpdateAN(
     prompt_hash: '',
     extraction_prompt_version: EXTRACTION_PROMPT_VERSION,
   };
+}
+
+/** Reads the debate, opens the diagnostics/trace lifecycle and returns the shared run state; null when there is no active debate. */
+function beginExtraction(
+  entryId: string,
+  speaker: SpeakerId,
+  debaterClaims: DebaterClaims | undefined,
+  get: () => any,
+  set: (partial: any) => void,
+): ExtractionRun | null {
+  const debate = get().activeDebate as DebateSession | null;
+  if (!debate) return null;
+
+  const model = getConfiguredModel();
+  const an = debate.argument_network || { nodes: [], edges: [] };
+  const priorClaims = an.nodes.map(n => ({ id: n.id, text: n.text, speaker: POVER_INFO[n.speaker as Exclude<SpeakerId, 'user'>]?.label || n.speaker }));
+  const speakerLabel = POVER_INFO[speaker as Exclude<SpeakerId, 'user'>]?.label || speaker;
+
+  const sketchCount = debaterClaims?.length ?? 0;
+
+  const extractStartedAt = Date.now();
+  const anCountBefore = an.nodes.length;
+  const turnRound = (debate.transcript?.length ?? 0) + 1;
+  recordDiagnostic(get, set, entryId, { extraction_status: 'pending' as const });
+  trace(TraceEventName.AN_EXTRACT_START, {
+    debate_id: debate.id,
+    turn_id: entryId,
+    speaker,
+    prior_claim_count: priorClaims.length,
+    has_debater_claims: hasDebaterClaims(debaterClaims),
+  });
+
+  const extractionTrace = seedExtractionTrace(entryId, turnRound, speaker, model, anCountBefore);
 
   const commitTrace = () => {
     recordDiagnostic(get, set, entryId, { extraction_trace: { ...extractionTrace } });
     updateExtractionSummary(get, set);
   };
 
+  return { get, set, debate, entryId, speaker, model, an, priorClaims, speakerLabel, sketchCount, extractStartedAt, extractionTrace, commitTrace };
+}
+
+function finishNoClaimsArray(run: ExtractionRun): void {
+  const { get, set, debate, entryId, speaker, sketchCount, extractStartedAt, extractionTrace, commitTrace } = run;
+  extractionTrace.status = 'empty_response';
+  commitTrace();
+  recordDiagnostic(get, set, entryId, { extraction_status: 'complete' as const });
+  detectZeroClaims(get, set, debate.id, entryId, speaker, sketchCount, 0, 'no_claims_array');
+  trace(TraceEventName.AN_EXTRACT_COMPLETE, {
+    debate_id: debate.id,
+    turn_id: entryId,
+    speaker,
+    accepted: 0,
+    rejected: 0,
+    edges_added: 0,
+    duration_ms: Date.now() - extractStartedAt,
+    reason: 'no_claims_array',
+  });
+}
+
+function finishNoNewNodes(run: ExtractionRun, rejectedCount: number, anCountBefore: number): void {
+  const { get, set, debate, entryId, speaker, sketchCount, extractStartedAt, extractionTrace, commitTrace } = run;
+  extractionTrace.status = 'no_new_nodes';
+  extractionTrace.an_node_count_after = anCountBefore;
+  commitTrace();
+  recordDiagnostic(get, set, entryId, { extraction_status: 'complete' as const });
+  detectZeroClaims(get, set, debate.id, entryId, speaker, sketchCount, 0, 'all_claims_rejected', extractionTrace.rejection_reasons);
+  trace(TraceEventName.AN_EXTRACT_COMPLETE, {
+    debate_id: debate.id,
+    turn_id: entryId,
+    speaker,
+    accepted: 0,
+    rejected: rejectedCount,
+    edges_added: 0,
+    duration_ms: Date.now() - extractStartedAt,
+    reason: 'all_claims_rejected_or_empty',
+  });
+}
+
+/** Builds the extraction prompt (hybrid: debater sketches use the lighter classify prompt) and records its size/hash on the trace. */
+function buildExtractionPrompt(statement: string, run: ExtractionRun, debaterClaims: DebaterClaims | undefined): string {
+  // Hybrid approach: if debater supplied claims, use classifyClaimsPrompt (lighter).
+  // Otherwise fall back to full extractClaimsPrompt (backward compat with older models).
+  const prompt = hasDebaterClaims(debaterClaims)
+    ? classifyClaimsPrompt(statement, run.speakerLabel, debaterClaims, run.priorClaims)
+    : extractClaimsPrompt(statement, run.speakerLabel, run.priorClaims);
+  run.extractionTrace.prompt_chars = prompt.length;
+  run.extractionTrace.prompt_token_estimate = Math.round(prompt.length / 4);
+  run.extractionTrace.prompt_hash = hashString(prompt);
+  return prompt;
+}
+
+async function processCandidateClaims(
+  statement: string,
+  parsed: ClaimExtractionResult,
+  taxonomyRefs: string[],
+  run: ExtractionRun,
+  turnNumber: number,
+  debaterClaims: DebaterClaims | undefined,
+): Promise<_ProcessedClaims> {
+  const { an, speaker, entryId } = run;
+  const taxEdges = useTaxonomyStore.getState().edgesFile?.edges;
+  return processExtractedClaims(
+    {
+      claims: parsed.claims!,
+      statement,
+      speaker,
+      entryId,
+      taxonomyRefIds: taxonomyRefs,
+      turnNumber,
+      existingNodes: an.nodes,
+      existingEdgeCount: an.edges.length,
+      startNodeId: an.nodes.length + 1,
+      taxonomyEdges: taxEdges,
+    },
+    {
+      groundingOverlapThreshold: 0.3,
+      isClassifyPath: hasDebaterClaims(debaterClaims),
+    },
+  );
+}
+
+function recordClaimsResult(extractionTrace: ClaimExtractionTrace, claimsResult: _ProcessedClaims): void {
+  extractionTrace.candidates_accepted = claimsResult.newNodes.length;
+  extractionTrace.candidates_rejected = claimsResult.rejected.length;
+  Object.assign(extractionTrace.rejection_reasons, claimsResult.rejectionReasons);
+  extractionTrace.rejected_overlap_pcts.push(...claimsResult.rejectedOverlapPcts);
+  extractionTrace.max_overlap_vs_existing = claimsResult.maxOverlapVsExisting;
+}
+
+/** Atomically commits the batch, remaps diagnostic ids and stamps the trace; returns the commit result. */
+function commitExtractedNodes(
+  run: ExtractionRun,
+  newNodes: NewAnNode[],
+  newEdges: NewAnEdge[],
+  commitments: Record<string, CommitmentStore>,
+  speakerCommits: CommitmentStore,
+  diagAccepted: { id: string }[],
+): ReturnType<typeof commitAnNodes> {
+  const { get, set, speaker, entryId, extractionTrace } = run;
+  extractionTrace.status = 'ok';
+
+  const commitResult = commitAnNodes(
+    get, set,
+    `extract[speaker=${speaker},entry=${entryId.slice(-6)}]`,
+    newNodes, newEdges,
+    (fresh) => ({
+      ...fresh,
+      commitments: {
+        ...(fresh?.commitments ?? commitments),
+        [speaker]: speakerCommits,
+      },
+    }),
+  );
+
+  remapDiagnosticIds(diagAccepted, commitResult.idMap);
+  extractionTrace.an_node_count_after = commitResult.idBase + newNodes.length;
+  extractionTrace.an_nodes_added_ids = commitResult.assignedNodeIds;
+  return commitResult;
+}
+
+function recordExtractionCommitted(
+  run: ExtractionRun,
+  newNodes: NewAnNode[],
+  newEdges: NewAnEdge[],
+  commitResult: ReturnType<typeof commitAnNodes>,
+  claimsResult: _ProcessedClaims,
+): void {
+  const { debate, entryId, speaker, speakerLabel, extractStartedAt } = run;
+  const diagRejected = claimsResult.rejected;
+  console.log(`[AN] Extracted ${newNodes.length} claims, ${newEdges.length} edges from ${speakerLabel}'s turn`);
+  getGlobalRecorder()?.record({ type: 'an.commit', component: 'argument-network-extraction', level: 'info', debate_id: debate.id, turn_id: entryId, speaker, message: `Committed ${newNodes.length} nodes, ${newEdges.length} edges`, data: {
+    new_nodes: newNodes.length, new_edges: newEdges.length, node_ids: commitResult.assignedNodeIds, an_nodes_after: commitResult.idBase + newNodes.length, rejected: diagRejected.length, rejection_reasons: claimsResult.rejectionReasons,
+    // t/3763: per-node summary so a dump answers "what did node AN-30 claim, and who was
+    // it steelmanning?" in one event read instead of cross-referencing the turn embedding
+    // event for the source text. assignedNodeIds is index-parallel to newNodes (both are
+    // the batch committed by this turn, in extraction order).
+    nodes: newNodes.map((n, i) => ({
+      id: commitResult.assignedNodeIds[i], claim_preview: n.text.slice(0, 80), steelman_of: n.steelman_of ?? null,
+      pov: n.steelman_of ?? speaker, // FR records effective pov (steelmanned camp), not speaker pov
+    })),
+  } });
+  trace(TraceEventName.AN_EXTRACT_COMPLETE, {
+    debate_id: debate.id,
+    turn_id: entryId,
+    speaker,
+    accepted: newNodes.length,
+    rejected: diagRejected.length,
+    edges_added: newEdges.length,
+    duration_ms: Date.now() - extractStartedAt,
+  });
+}
+
+async function persistPostAnalytics(run: ExtractionRun): Promise<void> {
+  const { get, set, debate } = run;
+  try { await get().saveDebate('extractClaimsAndUpdateAN:postAnalytics'); } catch (saveErr) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      debate_id: debate.id,
+      component: 'debate-store',
+      level: 'warn',
+      message: 'Failed to persist post-extraction analytics',
+      error: { name: (saveErr as Error).name ?? 'Error', message: String(saveErr), stack: (saveErr as Error).stack },
+    });
+    console.warn('[Extract] Failed to persist post-extraction analytics:', saveErr);
+    pushWarning(get, set, 'Post-extraction data could not be saved');
+  }
+}
+
+/** Everything after the claims were processed and accepted: embed, attribute, gate, commit, analytics, verify, persist. */
+async function commitAcceptedClaims(
+  run: ExtractionRun,
+  claimsResult: _ProcessedClaims,
+  taxonomyRefs: string[],
+  turnNumber: number,
+  parsed: ClaimExtractionResult,
+  regenCallback: LookaheadRegenCallback | undefined,
+  commitments: Record<string, CommitmentStore>,
+  speakerCommits: CommitmentStore,
+): Promise<void> {
+  const { get, set, debate, entryId, speaker, speakerLabel, priorClaims, model, an, extractionTrace, commitTrace } = run;
+  const { newNodes, newEdges } = claimsResult;
+  const diagAccepted = claimsResult.accepted;
+  const diagRejected = claimsResult.rejected;
+
+  await embedNewAnNodes(newNodes, debate);
+
+  await computeTaxonomyAttribution(newNodes, speaker, extractionTrace, debate);
+
+  const { lookaheadDiag, bestPerClaim } = await runLookaheadGate(speaker, an, newNodes, newEdges, debate, regenCallback, entryId, speakerLabel, priorClaims, taxonomyRefs, turnNumber, model, get, set, extractionTrace, parsed);
+  filterWeakClaims(lookaheadDiag, bestPerClaim, newNodes, newEdges, extractionTrace, debate);
+
+  if (lookaheadDiag) recordDiagnostic(get, set, entryId, { lookahead: lookaheadDiag });
+
+  const commitResult = commitExtractedNodes(run, newNodes, newEdges, commitments, speakerCommits, diagAccepted);
+  const expectedMinAnCount = commitResult.idBase + newNodes.length;
+
+  await get().saveDebate('extractClaimsAndUpdateAN');
+  checkAnInvariants(`post-save(extract,${entryId.slice(-6)})`, get, expectedMinAnCount);
+
+  recordExtractionCommitted(run, newNodes, newEdges, commitResult, claimsResult);
+
+  await runPostExtractionAnalytics(get, set, entryId, speaker);
+
+  await runSteelmanValidation(newNodes, get, set, speaker, debate);
+
+  await runInlineFactCheck(newNodes, get, set, entryId, debate);
+  await persistPostAnalytics(run);
+
+  // Record claim extraction diagnostics
+  recordDiagnostic(get, set, entryId, {
+    extracted_claims: { accepted: diagAccepted, rejected: diagRejected },
+    extraction_status: 'complete' as const,
+  });
+  commitTrace();
+
+  // Broadcast updated state to popout
+  broadcastDiagnosticsState(get);
+}
+
+export async function extractClaimsAndUpdateAN(
+  statement: string,
+  speaker: SpeakerId,
+  entryId: string,
+  taxonomyRefs: string[],
+  get: () => any,
+  set: (partial: any) => void,
+  debaterClaims?: { claim: string; targets: string[] }[],
+  regenCallback?: LookaheadRegenCallback,
+): Promise<void> {
+  const run = beginExtraction(entryId, speaker, debaterClaims, get, set);
+  if (!run) return;
+  const { debate, extractionTrace, commitTrace, sketchCount } = run;
+
   try {
-    // Hybrid approach: if debater supplied claims, use classifyClaimsPrompt (lighter).
-    // Otherwise fall back to full extractClaimsPrompt (backward compat with older models).
-    const prompt = debaterClaims && debaterClaims.length > 0
-      ? classifyClaimsPrompt(statement, speakerLabel, debaterClaims, priorClaims)
-      : extractClaimsPrompt(statement, speakerLabel, priorClaims);
-    extractionTrace.prompt_chars = prompt.length;
-    extractionTrace.prompt_token_estimate = Math.round(prompt.length / 4);
-    extractionTrace.prompt_hash = hashString(prompt);
+    const prompt = buildExtractionPrompt(statement, run, debaterClaims);
 
     const callId = newCallId();
-    const text = await performExtractionCall(prompt, model, callId, entryId, speaker, debate, extractionTrace);
+    const text = await performExtractionCall(prompt, run.model, callId, entryId, speaker, debate, extractionTrace);
 
-    let parsed = parseAIJson<ClaimExtractionResult>(text);
-    if (!parsed) {
-      parsed = handleExtractionParseFailure(text, extractionTrace, debate, debaterClaims, sketchCount, commitTrace);
-    }
+    const parsed = parseAIJson<ClaimExtractionResult>(text)
+      || handleExtractionParseFailure(text, extractionTrace, debate, debaterClaims, sketchCount, commitTrace);
     if (!Array.isArray(parsed.claims)) {
-      extractionTrace.status = 'empty_response';
-      commitTrace();
-      recordDiagnostic(get, set, entryId, { extraction_status: 'complete' as const });
-      detectZeroClaims(get, set, debate.id, entryId, speaker, sketchCount, 0, 'no_claims_array');
-      trace(TraceEventName.AN_EXTRACT_COMPLETE, {
-        debate_id: debate.id,
-        turn_id: entryId,
-        speaker,
-        accepted: 0,
-        rejected: 0,
-        edges_added: 0,
-        duration_ms: Date.now() - extractStartedAt,
-        reason: 'no_claims_array',
-      });
+      finishNoClaimsArray(run);
       return;
     }
     extractionTrace.candidates_proposed = parsed.claims.length;
@@ -1342,140 +1419,19 @@ export async function extractClaimsAndUpdateAN(
     const commitments = debate.commitments || {};
     const speakerCommits: CommitmentStore = commitments[speaker] || { asserted: [], conceded: [], challenged: [] };
 
-    const taxEdges = useTaxonomyStore.getState().edgesFile?.edges;
-    const claimsResult = await processExtractedClaims(
-      {
-        claims: parsed.claims,
-        statement,
-        speaker,
-        entryId,
-        taxonomyRefIds: taxonomyRefs,
-        turnNumber,
-        existingNodes: an.nodes,
-        existingEdgeCount: an.edges.length,
-        startNodeId: an.nodes.length + 1,
-        taxonomyEdges: taxEdges,
-      },
-      {
-        groundingOverlapThreshold: 0.3,
-        isClassifyPath: !!(debaterClaims && debaterClaims.length > 0),
-      },
-    );
-
-    const { newNodes, newEdges } = claimsResult;
-    const diagAccepted = claimsResult.accepted;
-    const diagRejected = claimsResult.rejected;
+    const claimsResult = await processCandidateClaims(statement, parsed, taxonomyRefs, run, turnNumber, debaterClaims);
 
     mergeCommitmentsFromExtraction(speakerCommits, claimsResult.commitments);
+    recordClaimsResult(extractionTrace, claimsResult);
 
-    extractionTrace.candidates_accepted = newNodes.length;
-    extractionTrace.candidates_rejected = diagRejected.length;
-    Object.assign(extractionTrace.rejection_reasons, claimsResult.rejectionReasons);
-    extractionTrace.rejected_overlap_pcts.push(...claimsResult.rejectedOverlapPcts);
-    extractionTrace.max_overlap_vs_existing = claimsResult.maxOverlapVsExisting;
-
-    if (newNodes.length === 0) {
-      extractionTrace.status = 'no_new_nodes';
-      extractionTrace.an_node_count_after = anCountBefore;
-      commitTrace();
-      recordDiagnostic(get, set, entryId, { extraction_status: 'complete' as const });
-      detectZeroClaims(get, set, debate.id, entryId, speaker, sketchCount, 0, 'all_claims_rejected', extractionTrace.rejection_reasons);
-      trace(TraceEventName.AN_EXTRACT_COMPLETE, {
-        debate_id: debate.id,
-        turn_id: entryId,
-        speaker,
-        accepted: 0,
-        rejected: diagRejected.length,
-        edges_added: 0,
-        duration_ms: Date.now() - extractStartedAt,
-        reason: 'all_claims_rejected_or_empty',
-      });
+    if (claimsResult.newNodes.length === 0) {
+      finishNoNewNodes(run, claimsResult.rejected.length, extractionTrace.an_node_count_before);
       return;
     }
 
-    await embedNewAnNodes(newNodes, debate);
-
-    await computeTaxonomyAttribution(newNodes, speaker, extractionTrace, debate);
-
-    const { lookaheadDiag, bestPerClaim } = await runLookaheadGate(speaker, an, newNodes, newEdges, debate, regenCallback, entryId, speakerLabel, priorClaims, taxonomyRefs, turnNumber, model, get, set, extractionTrace, parsed);
-    filterWeakClaims(lookaheadDiag, bestPerClaim, newNodes, newEdges, extractionTrace, debate);
-
-    if (lookaheadDiag) recordDiagnostic(get, set, entryId, { lookahead: lookaheadDiag });
-
-    extractionTrace.status = 'ok';
-
-    const commitResult = commitAnNodes(
-      get, set,
-      `extract[speaker=${speaker},entry=${entryId.slice(-6)}]`,
-      newNodes, newEdges,
-      (fresh) => ({
-        ...fresh,
-        commitments: {
-          ...(fresh?.commitments ?? commitments),
-          [speaker]: speakerCommits,
-        },
-      }),
-    );
-
-    remapDiagnosticIds(diagAccepted, commitResult.idMap);
-    extractionTrace.an_node_count_after = commitResult.idBase + newNodes.length;
-    extractionTrace.an_nodes_added_ids = commitResult.assignedNodeIds;
-    const expectedMinAnCount = commitResult.idBase + newNodes.length;
-
-    await get().saveDebate('extractClaimsAndUpdateAN');
-    checkAnInvariants(`post-save(extract,${entryId.slice(-6)})`, get, expectedMinAnCount);
-
-    console.log(`[AN] Extracted ${newNodes.length} claims, ${newEdges.length} edges from ${speakerLabel}'s turn`);
-    getGlobalRecorder()?.record({ type: 'an.commit', component: 'argument-network-extraction', level: 'info', debate_id: debate.id, turn_id: entryId, speaker, message: `Committed ${newNodes.length} nodes, ${newEdges.length} edges`, data: {
-      new_nodes: newNodes.length, new_edges: newEdges.length, node_ids: commitResult.assignedNodeIds, an_nodes_after: commitResult.idBase + newNodes.length, rejected: diagRejected.length, rejection_reasons: claimsResult.rejectionReasons,
-      // t/3763: per-node summary so a dump answers "what did node AN-30 claim, and who was
-      // it steelmanning?" in one event read instead of cross-referencing the turn embedding
-      // event for the source text. assignedNodeIds is index-parallel to newNodes (both are
-      // the batch committed by this turn, in extraction order).
-      nodes: newNodes.map((n, i) => ({
-        id: commitResult.assignedNodeIds[i], claim_preview: n.text.slice(0, 80), steelman_of: n.steelman_of ?? null,
-        pov: n.steelman_of ?? speaker, // FR records effective pov (steelmanned camp), not speaker pov
-      })),
-    } });
-    trace(TraceEventName.AN_EXTRACT_COMPLETE, {
-      debate_id: debate.id,
-      turn_id: entryId,
-      speaker,
-      accepted: newNodes.length,
-      rejected: diagRejected.length,
-      edges_added: newEdges.length,
-      duration_ms: Date.now() - extractStartedAt,
-    });
-
-    await runPostExtractionAnalytics(get, set, entryId, speaker);
-
-    await runSteelmanValidation(newNodes, get, set, speaker, debate);
-
-    await runInlineFactCheck(newNodes, get, set, entryId, debate);
-    try { await get().saveDebate('extractClaimsAndUpdateAN:postAnalytics'); } catch (saveErr) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        debate_id: debate.id,
-        component: 'debate-store',
-        level: 'warn',
-        message: 'Failed to persist post-extraction analytics',
-        error: { name: (saveErr as Error).name ?? 'Error', message: String(saveErr), stack: (saveErr as Error).stack },
-      });
-      console.warn('[Extract] Failed to persist post-extraction analytics:', saveErr);
-      pushWarning(get, set, 'Post-extraction data could not be saved');
-    }
-
-    // Record claim extraction diagnostics
-    recordDiagnostic(get, set, entryId, {
-      extracted_claims: { accepted: diagAccepted, rejected: diagRejected },
-      extraction_status: 'complete' as const,
-    });
-    commitTrace();
-
-    // Broadcast updated state to popout
-    broadcastDiagnosticsState(get);
+    await commitAcceptedClaims(run, claimsResult, taxonomyRefs, turnNumber, parsed, regenCallback, commitments, speakerCommits);
   } catch (err) {
     getGlobalRecorder()?.record({ type: 'system.error', debate_id: debate.id, component: 'debate-store', level: 'error', message: 'Claim extraction failed', error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack } });
-    handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, extractStartedAt, get, set);
+    handleExtractionFailure(err, extractionTrace, commitTrace, debate, entryId, speaker, sketchCount, run.extractStartedAt, get, set);
   }
 }

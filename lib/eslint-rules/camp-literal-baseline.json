@@ -253,7 +253,7 @@
   "taxonomy-editor/src/renderer/data/promptCatalog.ts": 3,
   "taxonomy-editor/src/renderer/data/rhetoricalStrategyInfo.ts": 13,
   "taxonomy-editor/src/renderer/hooks/useChatStore.ts": 21,
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 39,
+  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/taxonomyContext.ts": 36,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/clarificationSlice.ts": 6,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.ts": 3,
   "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debateReflectionSlice.ts": 15,
