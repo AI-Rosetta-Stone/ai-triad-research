@@ -108,6 +108,22 @@ Describe 'taxonomy file list from the topic manifest (t/1973 slice 1)' -Tag 'uni
         $r.Files | Should -Be @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
     }
 
+    It 'returns a copy on a cache HIT too: editing the second read does not change the third' {
+        $root = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:TopicManifestReadCache = @{}
+            Mock Get-DataRoot { $R }
+            $null = Get-AITriadTopicManifestForRead
+            $hit = Get-AITriadTopicManifestForRead
+            $hit['camps'][0]['taxonomyFile'] = 'tampered.json'
+            $hit['camps'] = @()
+            $third = Get-AITriadTopicManifestForRead
+            @{ Files = @(Get-TopicTaxonomyFileList -Manifest $third) }
+        }
+        $r.Files | Should -Be @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
+    }
+
     It 'keeps one cache entry per topic.json path across rewrites' {
         $root = script:New-Dir
         $valid = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50)
