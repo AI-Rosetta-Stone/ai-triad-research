@@ -99,3 +99,16 @@ describe('an id after "the" does not bring a second article', () => {
     expect(clean('See other C9 now.')).toBe("See other the Safetyist's claim now.");
   });
 });
+
+describe('a possessive of any word, and contractions (t/2070: the cleaner names no camp)', () => {
+  it("an id after another word's possessive reads 'claim' too: \"the model's C9 is stronger\"", () => {
+    expect(clean("the model's C9 is stronger.")).toBe("the model's claim is stronger.");
+  });
+  it("an id after a possessive and before a noun is dropped: \"the model's C9 body-count point\"", () => {
+    expect(clean("the model's C9 body-count point holds.")).toBe("the model's body-count point holds.");
+  });
+  it("a contraction is not a possessive: \"it's C9\" keeps the camp wording", () => {
+    expect(clean("It's C9 that fails.")).toBe("It's the Safetyist's claim that fails.");
+    expect(clean("that's C9 again.")).toBe("that's the Safetyist's claim again.");
+  });
+});

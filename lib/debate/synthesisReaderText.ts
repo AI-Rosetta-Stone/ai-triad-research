@@ -25,8 +25,8 @@ const ID_TOKEN = /(?<!dispute )\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/;
 const ID_TOKEN_GLOBAL = /(?<!dispute )\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/g;
 /** A reference that is only ids in parentheses, "(C9)" or "(C9, C3)": a citation, dropped with its space (the sentence reads the same without it). */
 const ID_ONLY_PARENTHETICAL = /\s*\(\s*C\d{1,4}[a-z]?(?:\s*(?:,|;|&|and)\s*C\d{1,4}[a-z]?)*\s*\)/g;
-/** Text that ends in a camp's possessive ("the skeptic's "): an id right after it is the claim itself, so it reads "claim", not "the Skeptic's claim". */
-const ENDS_IN_CAMP_POSSESSIVE = /(?:accelerationist|safetyist|skeptic)'s\s$/i;
+/** Text that ends in a possessive ("the skeptic's "): an id right after it is the claim itself, so it reads "claim", not "the Skeptic's claim". Any possessive word counts: the camp names are not spelled out here (t/2070, camp-literal baseline). */
+const ENDS_IN_POSSESSIVE = /\b(?!(?:it|that|what|who|he|she|there|here|let)'s)\w+'s\s$/i;
 
 /** Phrases that tell the reader how the pipeline built the entry. */
 const META_PHRASES: readonly RegExp[] = [
@@ -85,7 +85,7 @@ function campOfClaim(token: string, campOf?: CampOf): string | undefined {
 
 /** The text for one claim id given what stands around it: after a camp possessive, after "the" (no second article), before 's (no possessive on a possessive). */
 function claimPhrase(w: ClaimWording, before: string, after: string): string {
-  if (ENDS_IN_CAMP_POSSESSIVE.test(before)) return 'claim';
+  if (ENDS_IN_POSSESSIVE.test(before)) return 'claim';
   if (!w) return 'that claim';
   const possessiveNext = after.startsWith("'s");
   // an id used as a possessive determiner ("C21's stronger move") reads as the camp's own ("The Accelerationist's stronger move"): a claim is its camp's
@@ -106,7 +106,7 @@ function claimPhrase(w: ClaimWording, before: string, after: string): string {
  */
 const VERBISH = /^(?:is|are|was|were|has|have|had|does|do|did|would|could|can|will|may|might|must|should|\w+s)$/i;
 function dropIdBeforeNoun(sentence: string): string {
-  return sentence.replace(/\b((?:accelerationist|safetyist|skeptic)'s)\s+C\d{1,4}[a-z]?(\s+)([A-Za-z][A-Za-z-]*)/gi, (whole, poss: string, gap: string, next: string) => (VERBISH.test(next) ? whole : poss + gap + next));
+  return sentence.replace(/\b((?!(?:it|that|what|who|he|she|there|here|let)'s)\w+'s)\s+C\d{1,4}[a-z]?(\s+)([A-Za-z][A-Za-z-]*)/gi, (whole, poss: string, gap: string, next: string) => (VERBISH.test(next) ? whole : poss + gap + next));
 }
 
 function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {
