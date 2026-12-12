@@ -155,6 +155,9 @@ describe.each(MANIFESTS)('parity: %s', (_label, manifest) => {
 
   it('lib/debate/taxonomyLoader.ts reads each camp file by the manifest file name', () => {
     const src = read('lib/debate/taxonomyLoader.ts');
+    // Once the loader reads camps[].taxonomyFile from a TopicContext the literals are gone on purpose (t/2063, t/1967 B3);
+    // lib/debate/taxonomyLoaderContext.test.ts pins the reading with a two-camp topic. Anything else must still name each file.
+    if (fileMapKind(src) === 'context') return;
     for (const c of ctx.camps) expect(src, `taxonomyLoader.ts does not read ${c.taxonomyFile} (manifest camps[${c.key}].taxonomyFile)`).toContain(`'${c.taxonomyFile}'`);
   });
 

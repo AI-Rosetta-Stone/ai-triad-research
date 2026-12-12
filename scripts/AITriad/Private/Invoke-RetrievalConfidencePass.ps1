@@ -64,9 +64,8 @@ function Measure-CachedCosine {
 }
 
 # t/4478: shared with Invoke-Mechanism5RetrievalPass -- the valid BDI category names, and the
-# node-id prefix each POV camp uses (Test-PovNodeId / AGENTS.md: {pov}-{category}-{NNN}).
+# node-id prefix each POV camp uses ({pov}-{category}-{NNN}) comes from Get-TopicNodePrefixMap (the topic manifest).
 $script:BdiValidCategories = @('Beliefs', 'Desires', 'Intentions')
-$script:BdiPovPrefixMap = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' }
 
 function Get-BdiCategoryMap {
     # node-id -> category ('Beliefs'/'Desires'/'Intentions'/other), from TaxonomyData.
@@ -107,7 +106,8 @@ function Get-BdiScopedNodeIds {
         [hashtable]$CategoryMap,
         [string]$Context
     )
-    $PovPrefix = if ($script:BdiPovPrefixMap.ContainsKey($Pov)) { $script:BdiPovPrefixMap[$Pov] } else { $null }
+    $PrefixByPov = (Get-TopicNodePrefixMap).PrefixByPov
+    $PovPrefix = if ($PrefixByPov.ContainsKey($Pov)) { $PrefixByPov[$Pov] } else { $null }
     $PovScoped = if ($PovPrefix) { @($AllNodeIds | Where-Object { $_.StartsWith($PovPrefix) }) } else { $AllNodeIds }
 
     if ([string]::IsNullOrWhiteSpace($Category) -or $Category -notin $script:BdiValidCategories) {

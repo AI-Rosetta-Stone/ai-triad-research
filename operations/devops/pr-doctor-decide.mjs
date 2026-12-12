@@ -21,6 +21,7 @@
 // Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
+import { monitorsProblem } from './pr-doctor-monitor.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
 export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
@@ -73,6 +74,7 @@ export const TEMPLATES = Object.freeze({
   'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
   'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}`,
   'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
+  'ping-monitor-red': (a) => `PR doctor (automated, t/2136): ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
 });
@@ -453,6 +455,8 @@ export function ledgerProblem(ledger) {
     if (!/^(?:#\d+@[0-9a-f]{1,9}:[a-z-]+:[A-Za-z0-9._:@-]+|main-red@[0-9a-f]{1,9})$/.test(k)) return `a key has an unexpected shape`;
     if (!v || typeof v !== 'object' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return 'an entry has no valid time';
   }
+  const mp = monitorsProblem(ledger.monitors);   // t/2136: the monitored workflows' per-job streaks
+  if (mp) return mp;
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
     if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
     for (const [k, v] of Object.entries(ledger.valve)) {
@@ -464,8 +468,11 @@ export function ledgerProblem(ledger) {
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [] }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
+  // t/2136: the monitored workflows' per-job state (`monitors`: { [file]: state }) replaces the old one for the files given; files not given keep theirs.
+  const keptMonitors = { ...(ledger?.monitors ?? {}), ...(monitors ?? {}) };
+  if (Object.keys(keptMonitors).length) next.monitors = keptMonitors;
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
   // t/1723: the valve pings sent this run ('daily-cap' / 'per-run-cap'), kept for 8 UTC days so the file stays small.
@@ -474,6 +481,7 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   for (const cause of valve) marks[`${day}:${cause}`] = at;
   if (Object.keys(marks).length) next.valve = marks;
   for (const a of done) {
+    if (a.monitor) { next.days[day] = (next.days[day] ?? 0) + 1; continue; }   // t/2136: counted in the daily valve, its state is in `monitors`, not in `keys`
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
     next.days[day] = (next.days[day] ?? 0) + 1;

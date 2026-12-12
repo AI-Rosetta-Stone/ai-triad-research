@@ -68,6 +68,16 @@ function Invoke-GitBounded {
     param([string]$Dir, [string[]]$GitArgs, [string]$Stage)
     $left = [Math]::Floor($script:PreNodeBudgetSeconds - $script:PreNodeClock.Elapsed.TotalSeconds)
     $limit = [Math]::Min($script:GitStageTimeoutSeconds, $left)
+    # t/2120: a WRITING stage (it takes locks) is never started with less than 60 s of the pre-node budget left: a writer killed by the limit leaves AUTO_MERGE.lock / packed-refs.lock (12-12 12:03Z). It is SKIPPED with a WARN. Reads (fetch, status) keep their limits.
+    $verb = $null; $skipNext = $false
+    foreach ($g in $GitArgs) { if ($skipNext) { $skipNext = $false; continue }; if ($g -ceq '-c' -or $g -ceq '-C') { $skipNext = $true; continue }; if ($g -like '-*') { continue }; $verb = $g; break }
+    $writing = ($verb -in 'checkout', 'restore', 'reset', 'switch', 'merge', 'clean', 'stash', 'rebase', 'pull') -or ($verb -eq 'worktree' -and @($GitArgs | Where-Object { $_ -in 'add', 'remove', 'prune', 'move', 'repair' }).Count -gt 0)
+    $floor = 60
+    if ($limit -ge 1 -and $writing -and $left -lt $floor) {
+        Log ('WARN: stage {0}: NOT STARTED, a writing git stage needs at least {1} s of the pre-node budget and {2} s are left (a writer killed by the limit leaves lock files)' -f $Stage, $floor, $left)
+        $script:StageTimes.Add(('{0} not started ({1} s left)' -f $Stage, $left))
+        return [pscustomobject]@{ Out = @(('only {0} s of the pre-node budget are left' -f $left)); Code = 124; TimedOut = $true; NotStarted = $true; Why = ('only {0} s of the {1} s pre-node budget were left and a writing stage needs {2} s; a writer killed by the limit leaves lock files' -f $left, $script:PreNodeBudgetSeconds, $floor) }
+    }
     if ($limit -lt 1) {
         Log ('stage {0}: NOT STARTED, the {1} s pre-node budget is spent' -f $Stage, $script:PreNodeBudgetSeconds)
         $script:StageTimes.Add(('{0} not started' -f $Stage))
@@ -98,7 +108,7 @@ function Assert-NotTimedOut($R, [string]$What) {
     if ($R -and $R.TimedOut) {
         Log (Get-StallSnapshot)
         $stages = if ($script:StageTimes.Count) { $script:StageTimes -join '; ' } else { 'none' }
-        if ($R.NotStarted) { throw ('ERROR: {0} was not started: the {1} s pre-node budget was already used up by the earlier stages ({2}); the run stops here so the task limit does not end it silently' -f $What, $script:PreNodeBudgetSeconds, $stages) }
+        if ($R.NotStarted) { $why = if ($R.Why) { $R.Why } else { 'the {0} s pre-node budget was already used up by the earlier stages' -f $script:PreNodeBudgetSeconds }; throw ('ERROR: {0} was not started: {1} ({2}); the run stops here so the task limit does not end it silently' -f $What, $why, $stages) }
         throw ('ERROR: {0} timed out or hit the pre-node budget (exit {1}): {2}; stages so far: {3}; the run stops here so the task limit does not end it silently' -f $What, $R.Code, ((@($R.Out) | Select-Object -Last 2) -join ' | '), $stages)
     }
 }
@@ -120,15 +130,68 @@ function Get-WorktreeDirtyText {
 }
 # t/1657: a fetch that fails on a benign wake-up race ('cannot lock ref': two tasks fetching at the same instant) or a DNS blip right after a wake
 # ('Could not resolve host') is retried, with a WARN per retry; anything else is returned at once. Returns { Out (lines), Code }. Runner and Sleep are injectable for the Pester test.
+# t/2118 (Lead p/233#1257): a killed git leaves lock files other than index.lock (AUTO_MERGE.lock, packed-refs.lock, a ref lock). Clear-StaleGitLocks.ps1 (installed next to this script) removes only zero-byte *.lock files
+# older than 10 min that no git process older than the file can own, and logs each; a missing or failing sweep never stops the run. Identical in all six wrappers.
+function Invoke-StaleLockSweep {
+    param([string]$Dir)
+    if (-not $PSScriptRoot) { return }
+    $sweep = Join-Path $PSScriptRoot 'Clear-StaleGitLocks.ps1'
+    if (-not (Test-Path -LiteralPath $sweep)) { Log ('WARN: {0} is not next to this script; stale git locks are not swept (run Install-ScheduledTaskScripts.ps1)' -f $sweep); return }
+    try { . $sweep; $null = Clear-StaleGitLocks -Dir $Dir -Log { param($m) Log $m } } catch { Log ('WARN: sweeping stale git locks failed: ' + (($_.Exception.Message -split "`n")[0])) }
+}
+# t/2128 (Lead p/233#1312): the 12-12 18:40Z fetch hung 120 s with no 'Operation too slow', so it hung BEFORE any data flowed, and the log only said 'killed'. The fetch now writes git's own trace (GIT_TRACE and GIT_TRACE_CURL, no
+# bodies) to ONE file per run, %LOCALAPPDATA%\aitriad\git-trace-<wrapper>-<start>.log (the last 5 per wrapper kept), and when the fetch is KILLED at its budget the last 40 lines of that file go into the wrapper log, so the next timeout
+# names its phase (resolving, connecting, TLS, sending, waiting for the answer). Git writes the Authorization header as <redacted> by itself (GIT_TRACE_REDACT is forced to 1 here, and was checked on a real header on 12-12); the
+# appended tail is redacted again (credentials, token shapes, cookies, userinfo in URLs). The trace never changes the fetch, its arguments, its limit or its retry. Every failure to set it up is a WARN and the fetch runs untraced.
+function Invoke-GitFetchTraced {
+    param([string]$Dir, [string]$Name = $(try { [IO.Path]::GetFileNameWithoutExtension($PSCommandPath) } catch { 'wrapper' }), [string]$TraceDir = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'aitriad' } else { '' }), [int]$Keep = 5, [int]$TailLines = 40)
+    $fetchArgs = @('-c', 'http.lowSpeedLimit=1000', '-c', 'http.lowSpeedTime=20', 'fetch', '-q', 'origin')
+    if (-not $script:GitTraceFile) {
+        try {
+            if (-not $TraceDir -or -not (Test-Path -LiteralPath $TraceDir)) { throw ('the trace folder "{0}" does not exist' -f $TraceDir) }
+            $old = @(Get-ChildItem -LiteralPath $TraceDir -Filter ('git-trace-{0}-*.log' -f $Name) -File -ErrorAction Stop | Where-Object { $_.Name -match ('^git-trace-' + [regex]::Escape($Name) + '-\d{8}T\d{6}Z\.log$') } | Sort-Object Name -Descending)
+            foreach ($f in @($old | Select-Object -Skip ($Keep - 1))) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction Stop }
+            $script:GitTraceFile = Join-Path $TraceDir ('git-trace-{0}-{1}.log' -f $Name, (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ'))
+        } catch { Log ('WARN: the git trace is not used this run ({0}); the fetch runs without it' -f $_.Exception.Message.Split([char]10)[0]) }
+    }
+    if (-not $script:GitTraceFile) { return Invoke-GitBounded -Dir $Dir -GitArgs $fetchArgs -Stage 'git fetch' }
+    $vars = 'GIT_TRACE', 'GIT_TRACE_CURL', 'GIT_TRACE_CURL_NO_DATA', 'GIT_TRACE_REDACT'
+    $saved = @{}; foreach ($v in $vars) { $saved[$v] = [Environment]::GetEnvironmentVariable($v) }
+    $gitPath = $script:GitTraceFile.Replace('\', '/')   # git on Windows ignores a trace path written with backslashes
+    try {
+        [Environment]::SetEnvironmentVariable('GIT_TRACE', $gitPath); [Environment]::SetEnvironmentVariable('GIT_TRACE_CURL', $gitPath)
+        [Environment]::SetEnvironmentVariable('GIT_TRACE_CURL_NO_DATA', '1'); [Environment]::SetEnvironmentVariable('GIT_TRACE_REDACT', '1')
+        $r = Invoke-GitBounded -Dir $Dir -GitArgs $fetchArgs -Stage 'git fetch'
+    } finally { foreach ($v in $vars) { [Environment]::SetEnvironmentVariable($v, $saved[$v]) } }
+    if ($r.TimedOut -and -not $r.NotStarted) {
+        try {
+            if (Test-Path -LiteralPath $script:GitTraceFile) {
+                Log ('fetch trace (last {0} lines of {1}):' -f $TailLines, (Split-Path -Leaf $script:GitTraceFile))
+                foreach ($l in @(Get-Content -LiteralPath $script:GitTraceFile -Tail $TailLines)) {
+                    $p = $l -replace '(?i)\b((?:proxy-)?authorization\s*:\s*).*$', '$1<redacted>'
+                    $p = $p -replace '(?i)\b((?:set-)?cookie\s*:\s*).*$', '$1<redacted>'
+                    $p = $p -replace 'gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]{10,}', '<redacted-token>'
+                    $p = $p -replace '(?i)(x-access-token:)[^\s@/]+', '$1<redacted>'
+                    $p = $p -replace '(?<=://)[^/\s]+@', '<redacted>@'
+                    Log ('  ' + $p)
+                }
+            } else { Log 'fetch trace: git wrote no trace file, so it hung before it started tracing (the process start itself)' }
+        } catch { Log ('WARN: the fetch trace could not be read: ' + $_.Exception.Message.Split([char]10)[0]) }
+    }
+    return $r
+}
+# t/2127 (TL p/143#332): a stalled fetch used to sit at the 120 s kill (a killed git leaves lock files, t/2118). With http.lowSpeedLimit=1000 / http.lowSpeedTime=20 on the command line a transfer under 1000 bytes/s for 20 s aborts with
+# 'Operation too slow', which is retryable, so the retry below runs instead. Measured on a local server that accepts and never answers: aborted at 20.4 s; without the options still stalled at 45 s.
 function Invoke-GitFetchRetry {
-    param([string]$Dir, [scriptblock]$Runner = { param($d) Invoke-GitBounded -Dir $d -GitArgs @('fetch', '-q', 'origin') -Stage 'git fetch' }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
+    param([string]$Dir, [scriptblock]$Runner = { param($d) Invoke-GitFetchTraced -Dir $d }, [scriptblock]$Sleep = { param($s) Start-Sleep -Seconds $s }, [int[]]$DelaysSeconds = @(5, 30, 120))
     $attempt = 0
     while ($true) {
         $r = & $Runner $Dir
         Assert-NotTimedOut $r 'git fetch'
         if ($r.Code -eq 0) { return $r }
         $text = (@($r.Out) -join ' ')
-        $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution'
+        $retryable = $text -match 'cannot lock ref|Could not resolve host|Temporary failure in name resolution|Unable to create ''[^'']+\.lock'': File exists|Operation too slow'
+        if ($retryable -and $text -match '\.lock''?: File exists') { Invoke-StaleLockSweep -Dir $Dir }
         if (-not $retryable -or $attempt -ge $DelaysSeconds.Count) { return $r }
         Log ('WARN: git fetch failed with a retryable error (try {0} of {1}): {2}; retrying in {3} s' -f ($attempt + 1), ($DelaysSeconds.Count + 1), $text.Substring(0, [Math]::Min(160, $text.Length)), $DelaysSeconds[$attempt])
         & $Sleep $DelaysSeconds[$attempt]
@@ -181,6 +244,7 @@ function Repair-KilledWorktree {
         Remove-Item -LiteralPath $lock -Force
         Log ('WARN: removed the stale {0} left by the killed git (last written {1:o}; no git process names {2})' -f $lock, $mt, $Dir)
     }
+    Invoke-StaleLockSweep -Dir $Dir
     $st = & $HealRunner $Dir @('status', '--porcelain', '--untracked-files=no')
     $n = if ($st -and $st.Code -eq 0) { @(@($st.Out) | Where-Object { $_ }).Count } else { -1 }
     $f = & $HealRunner $Dir @('checkout', '-f', '--detach', 'origin/main')

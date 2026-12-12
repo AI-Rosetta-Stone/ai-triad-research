@@ -396,7 +396,11 @@
       "minTimeoutMs": 0,
       "apiModelId": "openai/gpt-oss-20b",
       "label": "Openai/Gpt Oss 20b",
-      "backend": "groq"
+      "backend": "groq",
+      "picker": {
+        "label": "GPT-OSS 20B",
+        "order": 10
+      }
     },
     {
       "id": "groq-openai-gpt-oss-120b",
@@ -616,7 +620,11 @@
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4.1",
       "label": "Gpt 4.1",
-      "backend": "openai"
+      "backend": "openai",
+      "picker": {
+        "label": "GPT-4.1",
+        "order": 40
+      }
     },
     {
       "id": "openai-gpt-4.1-mini-2025-04-14",
@@ -629,7 +637,11 @@
       "minTimeoutMs": 0,
       "apiModelId": "gpt-4.1-mini",
       "label": "Gpt 4.1 Mini",
-      "backend": "openai"
+      "backend": "openai",
+      "picker": {
+        "label": "GPT-4.1 Mini",
+        "order": 30
+      }
     },
     {
       "id": "openai-gpt-4.1-nano-2025-04-14",

@@ -99,3 +99,15 @@ test('merge-approval-run hands carry.refused to the verdict input as carryRefuse
   const src = readFileSync(new URL('./merge-approval-run.mjs', import.meta.url), 'utf8');
   assert.ok(src.includes('carryRefused: carry.refused,'), 'the PR input carries the refusals');
 });
+
+// ---- t/2108: Quality's four optional pins on #6879 (survivors; no verdict changes) ----
+test('t/2108 pins: REFUSED_LINES_MAX is 6; nothing refused returns [] even when the PR body has the opt-in line; the reason\'s whitespace is folded exactly; the request-word hint appears when ANY refused entry has one', () => {
+  assert.equal(REFUSED_LINES_MAX, 6);
+  assert.deepEqual(carryRefusedLines([], C2, { prBody: 'Carry-over: allowed\n' }), [], 'no PR-body note when there is nothing to explain');
+  const folded = carryRefusedLines([{ id: 1, role: 'Tech Lead', from: C1, why: 'a   b\n  c\td' }], C2);
+  assert.equal(folded[0], 'Approval carry-over: Tech Lead review 1 at 111111111 NOT carried to 222222222: a b c d');
+  const mixed = [{ id: 1, role: 'Quality', from: C1, why: 'the delta touches a gate file' }, { id: 2, role: 'Tech Lead', from: C1, why: 'a sentence contains a request word and is not a stamp-only sentence: "x"' }];
+  assert.ok(carryRefusedLines(mixed, C2).some((l) => /the REVIEW body needs a line/.test(l)), 'one entry with a request word is enough');
+  assert.ok(carryRefusedLines([...mixed].reverse(), C2).some((l) => /the REVIEW body needs a line/.test(l)), 'in either order');
+  assert.ok(!carryRefusedLines([mixed[0]], C2).some((l) => /the REVIEW body needs a line/.test(l)), 'no entry with a request word: no hint');
+});

@@ -12,3 +12,4 @@ export {
 export { BUILTIN_AI_MANIFEST } from './builtinAi.js';
 export { BUILTIN_AI_CONTEXT, BUILTIN_PACK_ROOT } from './builtinContext.js';
 export { generateTopicJsonSchema } from './jsonSchema.js';
+export { checkConflictDocument, checkPovTaxonomyDocument, checkSituationsDocument, type CampSource, type TopicDocProblem } from './documentCheck.js';

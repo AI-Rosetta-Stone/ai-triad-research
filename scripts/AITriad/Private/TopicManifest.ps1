@@ -141,6 +141,14 @@ function Test-TopicManifest {
     }
     # Older majors would be migrated here; none exist yet (TopicPackFormat is 1, the lowest valid value).
 
+    # A missing schema is an INSTALL defect, never the pack's: refuse it as one (t/2124), with a code that Get-AITriadTopicManifestForRead does not turn into "topic.json is invalid".
+    if (-not (Test-Path -LiteralPath $SchemaPath -PathType Leaf)) {
+        $Rec = New-ActionableError -AsErrorRecord -Goal 'Validate the topic manifest' `
+            -Problem "The topic schema file is missing from this installation: $SchemaPath. This is not a problem with topic.json." -Location 'Test-TopicManifest' `
+            -NextSteps @('Reinstall AITriad, or rebuild the package with scripts/Build-Module.ps1 (it bundles taxonomy/schemas/topic.schema.json)')
+        $Rec.Exception.Data['TopicCode'] = 'install_file_missing'
+        throw $Rec
+    }
     $Json = ConvertTo-Json -InputObject $Table -Depth 50 -Compress
     $SchemaError = $null
     $Ok = Test-Json -Json $Json -SchemaFile $SchemaPath -ErrorAction SilentlyContinue -ErrorVariable SchemaError
@@ -205,7 +213,8 @@ function Get-AITriadDefaultTopicManifest {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Load the built-in AI topic manifest' `
             -Problem "lib/topic/builtin-ai-manifest.json not found at $Path" -Location 'Get-AITriadDefaultTopicManifest' `
-            -NextSteps @('Run from a full code checkout (the file ships in lib/topic)', 'Or write topic.json into the data root so no fallback is needed'))
+            -NextSteps @('Run from a full code checkout (the file ships in lib/topic), or rebuild the package with scripts/Build-Module.ps1 (it bundles lib/topic/builtin-ai-manifest.json)', 'Or write topic.json into the data root so no fallback is needed') `
+            -ErrorType 'install_file_missing')
     }
     ConvertFrom-Json -InputObject (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) -AsHashtable -NoEnumerate -Depth 50
 }
@@ -222,4 +231,149 @@ function Get-AITriadTopicManifest {
     if (Test-Path -LiteralPath $Path -PathType Leaf) { return (Read-TopicManifest -Path $Path) }
     Write-Warning "topic.json not found at '$Path'; using the built-in AI Triad topic manifest (fallback; no pack manifest has been written to the data root yet)."
     return (Get-AITriadDefaultTopicManifest)
+}
+
+$script:TopicManifestReadCache = @{}
+$script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+
+function ConvertTo-TopicManifestCopy {
+    # A deep copy (JSON round trip) so a caller that edits what it got cannot change what a later read returns.
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([Parameter(Mandatory)][hashtable]$Manifest)
+    ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $Manifest -Depth 50) -AsHashtable -NoEnumerate -Depth 50
+}
+
+function Get-TopicPovFileMap {
+    <#
+    .SYNOPSIS
+        For a command that WRITES taxonomy data: the active topic's POV buckets and their taxonomy files, from a STRICTLY read manifest (t/1973 slice 3).
+    .DESCRIPTION
+        Returns an ordered map: each camp's key -> its taxonomyFile, in manifest order, then 'situations' -> the situations file.
+        Unlike Get-AITriadTopicManifestForRead it THROWS (ActionableError naming the file and the first problem) when topic.json is present but
+        invalid, because a write must not proceed on the built-in manifest in place of a broken one (TL t/1973#3); an absent topic.json is
+        the built-in AI pack with one WARN per process and data root. No write command may call the ForRead function (a test pins it).
+    .PARAMETER DataRoot
+        The data root (default: Get-DataRoot).
+    #>
+    [CmdletBinding()]
+    [OutputType([System.Collections.Specialized.OrderedDictionary])]
+    param([string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Warn = $null
+    $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
+    $Path = Join-Path $DataRoot 'topic.json'
+    foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Path|write|$w")) { Write-Warning ([string]$w) } }
+    $Map = [ordered]@{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if ($Camp['key'] -and $Camp['taxonomyFile']) { $Map[[string]$Camp['key']] = [string]$Camp['taxonomyFile'] }
+    }
+    $Sit = $Manifest['situations']
+    if ($Sit -and $Sit['file']) { $Map['situations'] = [string]$Sit['file'] }
+    $Map
+}
+
+function Get-TopicManifestFileStamp {
+    # The cache stamp of a topic.json path: size and write time, or 'absent'.
+    [CmdletBinding()]
+    [OutputType([string])]
+    param([Parameter(Mandatory)][string]$Path)
+    if (Test-Path -LiteralPath $Path -PathType Leaf) { $i = Get-Item -LiteralPath $Path; return "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" }
+    'absent'
+}
+
+$script:TopicNodePrefixCache = @{}
+
+function Get-TopicNodePrefixMap {
+    <#
+    .SYNOPSIS
+        The id-prefix maps of the active topic, from its manifest (t/1973 slice 2): the camps in manifest order, then the situations.
+    .DESCRIPTION
+        Returns @{ PovByGlob; PrefixByPov }. PovByGlob is an ordered map '<prefix>-*' -> bucket name (a camp's key, or 'situations'
+        for the situations prefix), the form Get-ClaimNodePov and Get-POVSummaryNodePov match with -like. PrefixByPov maps a camp key
+        to '<prefix>-' (camps only; the situations bucket is not a POV scope), case-insensitive like the literal hashtable it replaces.
+        Built from Get-AITriadTopicManifestForRead (so an absent or invalid topic.json is the built-in AI pack) and cached per
+        topic.json path and file state, because the callers run once per node id. The result is shared: callers must not edit it.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Path = Join-Path $DataRoot 'topic.json'
+    $Stamp = Get-TopicManifestFileStamp -Path $Path
+    $Hit = $script:TopicNodePrefixCache[$Path]
+    if ($Hit -and $Hit.Stamp -eq $Stamp) { return $Hit.Maps }
+    $Manifest = Get-AITriadTopicManifestForRead -DataRoot $DataRoot
+    $PovByGlob = [ordered]@{}
+    $PrefixByPov = @{}
+    foreach ($Camp in @($Manifest['camps'])) {
+        if (-not $Camp['prefix'] -or -not $Camp['key']) { continue }
+        $PovByGlob["$($Camp['prefix'])-*"] = [string]$Camp['key']
+        $PrefixByPov[[string]$Camp['key']] = "$($Camp['prefix'])-"
+    }
+    $Sit = $Manifest['situations']
+    if ($Sit -and $Sit['prefix']) { $PovByGlob["$($Sit['prefix'])-*"] = 'situations' }
+    $Maps = @{ PovByGlob = $PovByGlob; PrefixByPov = $PrefixByPov }
+    $script:TopicNodePrefixCache[$Path] = @{ Stamp = $Stamp; Maps = $Maps }
+    $Maps
+}
+
+function Get-AITriadTopicManifestForRead {
+    <#
+    .SYNOPSIS
+        The topic manifest for a READ command: never throws on a bad manifest (TL ruling t/1973#3).
+    .DESCRIPTION
+        Absent topic.json: the built-in AI pack, with ONE WARN per process and data root (it names the topic.json path under the data root and says the built-in manifest was used; t/2100 ended the verbose-only exception of t/1973 slice 1). Present but invalid: the built-in
+        AI pack with an ERROR line that names the file and the first problem, so a read keeps working but never silently.
+        A command that WRITES pack data must not use this: it calls Get-AITriadTopicManifest and lets the ActionableError stop it.
+        The result is cached per topic.json (path, size, write time) so a per-id caller does not re-read the file, and each
+        warning is given once per process and file state.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    # -DataRoot (and -Manifest on Get-TopicTaxonomyFileList) are an INTERIM, optional form: they become a required -TopicContext in phase 7 step 1 (PA t/1973#10).
+    param([string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Path = Join-Path $DataRoot 'topic.json'
+    $Stamp = Get-TopicManifestFileStamp -Path $Path
+    $Key = "$Path|$Stamp"
+    # One cache entry per path (a rewrite of topic.json replaces its entry, so entries do not accumulate). The stamp is size and write
+    # time: a same-size rewrite within one filesystem tick is not seen, which is accepted for reads (PA t/1973#10); no write command may use this.
+    $Hit = $script:TopicManifestReadCache[$Path]
+    if ($Hit -and $Hit.Stamp -eq $Stamp) { return ConvertTo-TopicManifestCopy $Hit.Manifest }
+    $Manifest = $null
+    try {
+        $Warn = $null
+        $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
+        # An ABSENT manifest falls back to the built-in AI pack: log it as a WARN, once per process and path (every fallback is logged, docs/error-handling.md).
+        foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Key|$w")) { Write-Warning ([string]$w) } }
+    }
+    catch {
+        $Msg = $_.Exception.Message
+        $Code = if ($_.Exception.Data.Contains('TopicCode')) { [string]$_.Exception.Data['TopicCode'] } else { 'unreadable' }
+        # A file this INSTALLATION should carry is missing (the topic schema, the built-in manifest): that is not the pack's fault, so it is not softened into "topic.json is invalid" (t/2124).
+        if ($Code -eq 'install_file_missing' -or ($_.TargetObject -is [System.Collections.IDictionary] -and "$($_.TargetObject['ErrorType'])" -eq 'install_file_missing')) { throw }
+        if ($script:TopicManifestReadWarned.Add("$Key|invalid")) {
+            Write-Warning "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
+        }
+        $Manifest = Get-AITriadDefaultTopicManifest
+    }
+    $script:TopicManifestReadCache[$Path] = @{ Stamp = $Stamp; Manifest = $Manifest }
+    return (ConvertTo-TopicManifestCopy $Manifest)
+}
+
+function Get-TopicTaxonomyFileList {
+    <#
+    .SYNOPSIS
+        The taxonomy file names of the active topic, in manifest order: each camp's taxonomyFile, then the situations file.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([hashtable]$Manifest)
+    if (-not $Manifest) { $Manifest = Get-AITriadTopicManifestForRead }
+    $files = [System.Collections.Generic.List[string]]::new()
+    foreach ($c in @($Manifest['camps'])) { if ($c['taxonomyFile']) { $files.Add([string]$c['taxonomyFile']) } }
+    $sit = $Manifest['situations']
+    if ($sit -and $sit['file']) { $files.Add([string]$sit['file']) }
+    $files.ToArray()
 }

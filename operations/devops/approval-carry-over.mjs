@@ -25,7 +25,7 @@
 //    "an approval at the head" sees it through its own unchanged rules. Rule B of merge-approval still demands each role's own stamp at the head: an approval that is
 //    only conditional on another reviewer's stamp carries, the other reviewer's stamp does not come with it.
 
-import { canonicalRole } from './role-review-verdicts.mjs';
+import { REQUIRES_LEFT_TO_OTHER_GATES, REQUIRES_ROLES, canonicalRole } from './role-review-verdicts.mjs';
 import { CODE_UNDER_TEST, isGateFile } from './gate-file-change.mjs';
 
 export const CARRY_ROLES = Object.freeze(['Tech Lead', 'Security', 'Quality', 'Design']);
@@ -52,6 +52,9 @@ const GOLDEN_SEGMENT = /(?:^|\/)(?:baselines?|snapshots?|__snapshots__|goldens?|
 const GOLDEN_FILE = /\.(?:snap|golden|baseline)(?:\.[a-z0-9]+)?$|(?:^|[/.-])(?:baseline|golden|snapshot|threshold|ratchet)s?\.(?:json|ya?ml|txt|csv|md)$/i;
 
 /** PURE. A conservative allowlist of repo-relative paths that are tests or their fixtures. Not config, not package.json, not a snapshot outside those directories, nothing under .github/. */
+/** PURE (t/2108, Security p/131#360). A PR-author file path as it appears in a refusal reason: in backticks, with any backtick stripped, so markdown in the path (a link) cannot render. */
+export const codePath = (p) => `\`${String(p ?? '').replace(/`/g, '')}\``;
+
 export function isTestPath(path) {
   if (typeof path !== 'string' || !path || path.length > 500) return false;
   if (path.includes('\\') || path.includes('\0') || path.startsWith('/') || path.split('/').some((s) => s === '..' || s === '.' || s === '')) return false;
@@ -73,9 +76,14 @@ export function isGateTest(path) {
 }
 
 // ---- the closed grammar for an approval body -----------------------------------------------------------------------------------------------------------------------
-const ROLES_IN_SENTENCE = '(?:Quality|Security|Tech Lead|Second Opinion)';
+// t/2108: the role words are the SAME list the Requires line parser enforces (role-review-verdicts.mjs REQUIRES_ROLES plus the roles it leaves to other gates), not a second copy; a LIST of them
+// ('A', 'A, B', 'A and B', 'A, B and C', 'A; B', 'A & B', an optional stamp(s)/approval(s) and 'at this/the head', any case, a final period) is ONE stamp-only sentence: a multi-role approval can carry.
+// An unknown role, or any other word, makes it an ordinary sentence again (and 'requires' is then a strong request word).
+const ROLE_WORDS = [...REQUIRES_ROLES, ...REQUIRES_LEFT_TO_OTHER_GATES].map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+const ROLES_IN_SENTENCE = `(?:${ROLE_WORDS})`;
+const ROLE_LIST = `${ROLES_IN_SENTENCE}(?:(?:\\s*[,;&]\\s*(?:and\\s+)?|\\s+and\\s+)${ROLES_IN_SENTENCE})*`;
 const STAMP_ONLY = [
-  new RegExp(`^Requires: ${ROLES_IN_SENTENCE}(?: (?:stamp|approval))?(?: at (?:this|the) head)?\\.?$`, 'i'),
+  new RegExp(`^Requires: ${ROLE_LIST}(?: (?:stamps?|approvals?))?(?: at (?:this|the) head)?\\.?$`, 'i'),
   new RegExp(`^${ROLES_IN_SENTENCE}'s (?:stamp|approval) is still (?:required|outstanding)\\.?$`, 'i'),
 ];
 // ANY other sentence containing one of these fails closed (it may be a request). Broad on purpose: a plain approval says what was read, not what must happen.
@@ -140,10 +148,10 @@ export function classifyDelta({ compare, base, head, prCommits, mergeShas }) {
   for (const f of files) {
     const p = f?.filename;
     if (typeof p !== 'string' || !p) return no('a compare entry has no filename');
-    if (f.status !== 'added' && f.status !== 'modified') return no(`${p} is ${JSON.stringify(f.status ?? null)}, only added or modified test files carry`);
-    if (f.previous_filename) return no(`${p} has a previous filename (a rename)`);
-    if (isGateFile(p) || isGateTest(p) || p.startsWith('.github/')) return no(`${p} is a gate, a test of a gate, a workflow or a .github file`);
-    if (!isTestPath(p)) return no(`${p} is not a test file`);
+    if (f.status !== 'added' && f.status !== 'modified') return no(`${codePath(p)} is ${JSON.stringify(f.status ?? null)}, only added or modified test files carry`);
+    if (f.previous_filename) return no(`${codePath(p)} has a previous filename (a rename)`);
+    if (isGateFile(p) || isGateTest(p) || p.startsWith('.github/')) return no(`${codePath(p)} is a gate, a test of a gate, a workflow or a .github file`);
+    if (!isTestPath(p)) return no(`${codePath(p)} is not a test file`);
     paths.push(p);
   }
   return { ok: true, reason: null, paths: paths.sort() };

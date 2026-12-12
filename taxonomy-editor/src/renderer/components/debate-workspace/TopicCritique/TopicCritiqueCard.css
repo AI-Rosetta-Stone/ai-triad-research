@@ -9,14 +9,19 @@
   background: var(--bg-primary);
 }
 
+/* t/2113: the header wraps instead of clipping. At a phone width with the nav rail the card is 278 px: title, two scores, the delta
+   and Show Details do not fit one row, and a nowrap row pushed the button off the right edge (cut to 'Sho / Deta'). Wrapping puts the
+   delta and the button on a second row; a card wide enough for one row is unchanged. */
 .critique-card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  gap: 8px 10px;
   margin-bottom: 8px;
 }
 
 .critique-card-title {
+  white-space: nowrap;
   font-size: 0.85rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -51,8 +56,16 @@
 
 .critique-card-toggle-btn {
   margin-left: auto;
+  white-space: nowrap;
   font-size: 0.75rem;
   padding: 2px 8px;
+}
+
+/* a 44 px touch target on a phone (the app's 639 px breakpoint) */
+@media (max-width: 639px) {
+  .critique-card-toggle-btn {
+    min-height: 44px;
+  }
 }
 
 .critique-card-details {

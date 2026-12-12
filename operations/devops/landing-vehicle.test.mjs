@@ -230,13 +230,13 @@ const routeErr = (reason = 'not_a_vehicle') => Object.assign(new Error(`enqueue-
 
 test('runCli: a wrong-vehicle refusal pings once, with the --by sender, and exits 1; another error does not ping', async () => {
   const pings = [];
-  const code = await runCli('o/r', 42, { by: 'devops-worker' }, { enqueue: async () => { throw routeErr(); }, ping: async (a) => { pings.push(a); return { sent: true }; }, log: () => {}, error: () => {} });
+  const code = await runCli('o/r', 42, { by: 'devops-worker' }, { audit: () => {}, enqueue: async () => { throw routeErr(); }, ping: async (a) => { pings.push(a); return { sent: true }; }, log: () => {}, error: () => {} });
   assert.equal(code, 1); assert.equal(pings.length, 1);
   assert.equal(pings[0].by, 'devops-worker'); assert.equal(pings[0].pr.number, 42); assert.equal(pings[0].reason, 'not_a_vehicle');
   const none = [];
-  assert.equal(await runCli('o/r', 42, {}, { enqueue: async () => { throw new Error('other'); }, ping: async (a) => none.push(a), log: () => {}, error: () => {} }), 1);
+  assert.equal(await runCli('o/r', 42, {}, { audit: () => {}, enqueue: async () => { throw new Error('other'); }, ping: async (a) => none.push(a), log: () => {}, error: () => {} }), 1);
   assert.equal(none.length, 0);
-  assert.equal(await runCli('o/r', 42, {}, { enqueue: async () => ({ ok: true }), ping: async (a) => none.push(a), log: () => {}, error: () => {} }), 0);
+  assert.equal(await runCli('o/r', 42, {}, { audit: () => {}, enqueue: async () => ({ ok: true }), ping: async (a) => none.push(a), log: () => {}, error: () => {} }), 0);
 });
 
 test('pingVehicleRefusal: ONE chat to the resolved owner, naming the train route; other reasons, no sender or no owner send nothing', async () => {

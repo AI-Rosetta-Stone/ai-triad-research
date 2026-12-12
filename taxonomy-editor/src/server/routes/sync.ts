@@ -401,10 +401,11 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
       const baseSha = yourCmp.merge_base_sha;
       const behindBy = yourCmp.behind_by;
 
-      const POV_RE = /\/(accelerationist|safetyist|skeptic|situations|cross-cutting)\.json$/;
+      // The taxonomy files of the topic (t/1969 S2): the context is resolved ONCE for this request and passed down; a repo-relative path only (never a bare root name).
+      const topic = await ctx.topic.current();
       const candidateFiles = new Set<string>();
       for (const f of [...yourCmp.files, ...theirCmp.files]) {
-        if (f.filename.endsWith('.json') && POV_RE.test(f.filename)) candidateFiles.add(f.filename);
+        if (f.filename.includes('/') && povKeyForPath(f.filename, topic) !== null) candidateFiles.add(f.filename);
       }
 
       const parseNodes = (raw: string | null): TaxNode[] =>
@@ -421,7 +422,7 @@ export function registerSyncRoutes(r: Router, ctx: ServerCtx): void {
           parseNodes(baseRaw),
           parseNodes(mainRaw),
           parseNodes(branchRaw),
-          povKeyForPath(filename) ?? '',
+          povKeyForPath(filename, topic) ?? '',
         ));
       }
 

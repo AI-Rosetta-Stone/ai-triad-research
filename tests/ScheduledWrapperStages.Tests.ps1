@@ -13,7 +13,7 @@ BeforeDiscovery {
 BeforeAll {
     $script:Names = 'shared-checkout-drift', 'stuck-pr-ping', 'worktree-sweep', 'pr-budget-report', 'installation-snapshot', 'pr-doctor'
     $script:Dir = (Resolve-Path (Join-Path $PSScriptRoot '../operations/devops/scheduled')).Path
-    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout'
+    $script:Fns = 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Assert-WorktreeIsOwnTopLevel', 'Invoke-GitFetchRetry', 'Invoke-WorktreeCheckout', 'Invoke-GitFetchTraced'
     function script:Get-Functions {
         param([string]$Name)
         $t = $null; $e = $null
@@ -122,6 +122,73 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
         $r.Code | Should -Be 124
         ($script:Logged -join "`n") | Should -Match 'stage git version: NOT STARTED, the 0 s pre-node budget is spent'
         ($script:Logged -join "`n") | Should -Not -Match 'exit 0'
+    }
+
+    # t/2120: a WRITING stage is never started with less than 60 s of the pre-node budget left (a killed writer leaves AUTO_MERGE.lock / packed-refs.lock); reads keep their limits
+    It 'Invoke-GitBounded t/2120: a writing stage with 59 s left is NOT started (WARN naming the stage and the seconds, NotStarted), with 60 s left it starts; the fixed list of writing verbs' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        $script:PreNodeBudgetSeconds = 60
+        $r = Invoke-GitBounded -Dir '.' -GitArgs @('checkout', '-q', '--detach', 'origin/main') -Stage 'git checkout'
+        $r.NotStarted | Should -BeTrue
+        $r.TimedOut | Should -BeTrue
+        $r.Code | Should -Be 124
+        ($script:Logged -join "`n") | Should -Match 'WARN: stage git checkout: NOT STARTED, a writing git stage needs at least 60 s .* and 59 s are left'
+        ($script:StageTimes -join ';') | Should -Match 'git checkout not started \(59 s left\)'
+        Should -Invoke Invoke-BoundedProcess -Times 0 -Exactly
+        { Assert-NotTimedOut $r 'git checkout' } | Should -Throw '*git checkout was not started: only 59 s of the 60 s pre-node budget were left and a writing stage needs 60 s*'
+        Reset-Stage; $script:PreNodeBudgetSeconds = 61   # exactly 60 s left (the clock has run < 1 s): the boundary starts
+        $ok = Invoke-GitBounded -Dir '.' -GitArgs @('checkout', '-q', '--detach', 'origin/main') -Stage 'git checkout'
+        $ok.NotStarted | Should -BeFalse
+        Should -Invoke Invoke-BoundedProcess -Times 1 -Exactly
+        foreach ($verb in 'checkout', 'restore', 'reset', 'switch', 'merge', 'clean', 'stash', 'rebase', 'pull') {
+            Reset-Stage; $script:PreNodeBudgetSeconds = 60
+            (Invoke-GitBounded -Dir '.' -GitArgs @('-c', 'core.quotepath=false', $verb, '-q') -Stage "git $verb").NotStarted | Should -BeTrue -Because $verb
+        }
+        Reset-Stage; $script:PreNodeBudgetSeconds = 60
+        (Invoke-GitBounded -Dir '.' -GitArgs @('worktree', 'add', '-q', '--detach', 'x', 'origin/main') -Stage 'worktree add').NotStarted | Should -BeTrue
+        (Invoke-GitBounded -Dir '.' -GitArgs @('-C', 'x', 'checkout', 'main') -Stage 'git checkout').NotStarted | Should -BeTrue -Because 'the value of -C is not the verb'
+    }
+
+    # t/2120 (Quality p/119#354): the pins that were missing
+    It 'Invoke-GitBounded t/2120: every worktree sub-command that writes (add, remove, prune, move, repair) is held at 59 s left; worktree list is not' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        foreach ($sub in 'add', 'remove', 'prune', 'move', 'repair') {
+            Reset-Stage; $script:PreNodeBudgetSeconds = 60
+            (Invoke-GitBounded -Dir '.' -GitArgs @('worktree', $sub, 'x') -Stage "worktree $sub").NotStarted | Should -BeTrue -Because "worktree $sub"
+        }
+        Should -Invoke Invoke-BoundedProcess -Times 0 -Exactly
+        Reset-Stage; $script:PreNodeBudgetSeconds = 60
+        (Invoke-GitBounded -Dir '.' -GitArgs @('worktree', 'list') -Stage 'worktree list').NotStarted | Should -BeFalse
+    }
+
+    It 'Invoke-GitBounded t/2120: a flag before the verb that is not -c/-C (--no-pager) is skipped, so checkout is still read as the verb' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        $script:PreNodeBudgetSeconds = 60
+        (Invoke-GitBounded -Dir '.' -GitArgs @('--no-pager', 'checkout', '-q') -Stage 'git checkout').NotStarted | Should -BeTrue
+        Reset-Stage; $script:PreNodeBudgetSeconds = 60
+        (Invoke-GitBounded -Dir '.' -GitArgs @('--no-pager', 'status') -Stage 'git status').NotStarted | Should -BeFalse
+    }
+
+    It 'Invoke-GitBounded t/2120: with the pre-node budget at 0 a WRITING stage reports the spent-budget text, not the 60 s one' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        $script:PreNodeBudgetSeconds = 0
+        $r = Invoke-GitBounded -Dir '.' -GitArgs @('checkout', '-q', '--detach', 'origin/main') -Stage 'git checkout'
+        $r.NotStarted | Should -BeTrue
+        $log = $script:Logged -join "`n"
+        $log | Should -Match 'stage git checkout: NOT STARTED, the 0 s pre-node budget is spent'
+        $log | Should -Not -Match 'writing git stage'
+        $r.PSObject.Properties.Name | Should -Not -Contain 'Why'
+        { Assert-NotTimedOut $r 'git checkout' } | Should -Throw '*the 0 s pre-node budget was already used up by the earlier stages*'
+        Should -Invoke Invoke-BoundedProcess -Times 0 -Exactly
+    }
+
+    It 'Invoke-GitBounded t/2120: reads keep their limits: a fetch, a status, a worktree list and a rev-parse with 9 s left still start' {
+        Mock Invoke-BoundedProcess { [pscustomobject]@{ Out = @('ran'); Code = 0; TimedOut = $false } }
+        $script:PreNodeBudgetSeconds = 10
+        foreach ($g in @('fetch', '-q', 'origin'), @('-c', 'core.quotepath=false', 'status', '--porcelain'), @('worktree', 'list'), @('rev-parse', '--show-toplevel')) {
+            (Invoke-GitBounded -Dir '.' -GitArgs $g -Stage ('git ' + $g[0])).NotStarted | Should -BeFalse -Because ($g -join ' ')
+        }
+        Should -Invoke Invoke-BoundedProcess -Times 4 -Exactly
     }
 
     It 'Assert-NotTimedOut throws for a timed-out result (naming what and the exit code) and passes anything else, including a mock result with no TimedOut at all' {
@@ -405,7 +472,7 @@ Describe 'the stage limits (the functions as shipped in <_>.ps1)' -ForEach $scri
 
 Describe 'the six copies' {
     It 'carry byte-identical stage functions, so a fix to one is a fix to all' {
-        $hashes = foreach ($fn in 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut') {
+        $hashes = foreach ($fn in 'Get-ValidSeconds', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Assert-NotTimedOut', 'Invoke-GitFetchTraced') {
             $set = $script:Names | ForEach-Object { $t = (Get-Functions $_)[$fn]; [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes(($t -replace "`r`n", "`n")))) } | Sort-Object -Unique
             @($set).Count | Should -Be 1 -Because "$fn differs between copies"
         }

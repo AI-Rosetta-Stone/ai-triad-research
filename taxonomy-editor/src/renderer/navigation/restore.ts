@@ -57,5 +57,11 @@ export function goToPath(topic: TopicContext, path: string): void {
     });
     return;
   }
-  match.route.restore(match.params, new URLSearchParams(queryString ?? ''), topic);
+  const query = new URLSearchParams(queryString ?? '');
+  match.route.restore(match.params, query, topic);
+  // t/2137: an item route's tool switch records the tool's library as an interim entry (a push, the user left the previous place) and the
+  // item loads later. The item's arrival replaces that interim entry, so one click is one Back step (as activateTool does, t/2046).
+  // Collections ('<tool>:none') arrive synchronously: nothing to wait for.
+  const expectedPlaceKey = match.route.placeKey(match.params, query);
+  if (!expectedPlaceKey.endsWith(':none')) expectReplace(expectedPlaceKey, { sameToolOnly: true });
 }

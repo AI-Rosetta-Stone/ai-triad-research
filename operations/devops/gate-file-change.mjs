@@ -31,6 +31,7 @@ export const GATE_SCRIPTS = [
   'operations/devops/pr-budget.mjs',
   'operations/devops/pr-budget-notify.mjs',
   'operations/devops/landing-vehicle.mjs', // t/656: the vehicle check enqueue-pr runs
+  'operations/devops/enqueue-audit.mjs', // t/1916: the audit line enqueue-pr's CLI appends (never changes its result)
   'operations/devops/train-window.mjs', // t/1139, t/1149: the pre-close window both enqueue sweeps apply to area trains
   'operations/devops/check-pr-vehicle.mjs', // t/1126: the PR-open vehicle check (ci.yml landing-vehicle-check) runs it
   'operations/devops/my-prs.mjs',
@@ -74,6 +75,7 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/AgentAppToken.psm1',
   'operations/devops/DataRepoHooksVerdict.ps1',
   'operations/devops/FlakeVerdict.ps1',
+  'operations/devops/topic-wrapper-row.mjs',   // t/2069: the topic-wrapper row, loaded by camp-literal-report.mjs (listed because the t/543 test requires every file a protected script loads; it decides no verdict)
   'operations/devops/camp-literal-baseline-total.mjs',   // t/2085: the TypeScript baseline's total, loaded by camp-literal-report.mjs (listed for the same reason: the t/543 test requires every file a protected script loads)
   'operations/devops/camp-literal-report.mjs',   // t/1956: ci.yml's camp-literal-report job (counting mode, never fails, not a required context); listed because the test requires every operations/devops script ci.yml runs, not because it decides a verdict
   'operations/devops/fold-checks-verdict.mjs',   // t/704: the last step of ci.yml's fast-checks and advisory-checks (the per-check table and verdict)
@@ -344,6 +346,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/role-review-verdicts.test.mjs', // test of role-review-verdicts.mjs
   'operations/devops/scheduled-workflow-health.test.mjs', // test of scheduled-workflow-health.mjs
   'operations/devops/staging-keyvault-whatif-guard.test.mjs', // test of staging-keyvault-whatif-guard (t/92)
+  'operations/devops/azure/staging-role-drift.test.mjs', // test of staging-role-drift.mjs, run in PR CI since t/2135
 
   'operations/devops/staging-data-account-whatif-guard.test.mjs', // test of staging-data-account-whatif-guard (t/627)
   'operations/devops/sweep-landed-worktrees.test.mjs', // test of sweep-landed-worktrees.sh (t/9)

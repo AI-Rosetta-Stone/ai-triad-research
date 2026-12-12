@@ -311,10 +311,19 @@ test('the repository Bicep without --param: every storage grant is unresolved, n
 // identity held one grant Bicep did not declare: 237665b7, made by hand on staging-brief-exports
 // (t/92#18). The Bicep of that day is modelled by dropping any staging-brief-exports declaration
 // from the real templates, so the test holds before and after that grant is adopted in main.bicep.
+// t/2134: 'the Bicep of that day' is frozen BY SCOPE, not by 'everything the templates declare now': on 2026-12-12 the templates had gained
+// StagingPollCoordination (11-30) and StagingOverlayState (12-01), the 'that day' set became 6 instead of 4 and three tests went red for 8 days.
 const RECORDED = new URL('./staging-role-drift.recorded-20261125.json', import.meta.url);
 const HAND_MADE = '237665b7-8bde-42b5-b8d7-7eaa9959f88d';
 const BRIEF_EXPORTS = `${REAL_ACCOUNT}/blobservices/default/containers/staging-brief-exports`;
-const declaredThatDay = () => realSources().flatMap((s) => s.declared).filter((d) => d.scopePath !== BRIEF_EXPORTS);
+// The four scopes the Bicep declared on 2026-11-25: three staging containers and the staging vault. Role ids and path resolution still come from the real templates.
+const DECLARED_THAT_DAY = [
+  `${REAL_ACCOUNT}/blobservices/default/containers/staging-user-content`,
+  `${REAL_ACCOUNT}/blobservices/default/containers/staging-community`,
+  `${REAL_ACCOUNT}/blobservices/default/containers/staging-analytics`,
+  '/providers/microsoft.keyvault/vaults/kv-ait-stg-kvwl3nywge4iw',
+];
+const declaredThatDay = () => realSources().flatMap((s) => s.declared).filter((d) => DECLARED_THAT_DAY.includes(d.scopePath));
 
 test('recorded read of 2026-11-25: the hand-made staging-brief-exports grant is the one undeclared assignment', () => {
   const recorded = JSON.parse(readFileSync(RECORDED, 'utf8'));
@@ -352,6 +361,33 @@ test('recorded read with staging-community moved to another storage account: und
   assert.equal(v.ok, false);
   assert.deepEqual(v.undeclared.map((u) => u.name), ['moved']);
   assert.equal(v.missing.length, 1, 'the declared staging-community grant is then reported as not live');
+});
+
+// t/2134: the predicate against the CURRENT templates, whatever number of staging grants they declare (this must not depend on the grants of one day).
+const liveFor = (d, i) => live(d.roleId, `${SUB}/resourcegroups/ai-triad${d.scopePath}`, `current-${i}`);
+test('t/2134 against the CURRENT templates: every declared grant live is clean; ONE extra live grant is undeclared and named; a declared grant missing from the read is reported as missing', () => {
+  const sources = realSources();
+  const declared = sources.flatMap((s) => s.declared);
+  const unresolved = sources.flatMap((s) => s.unresolved);
+  assert.deepEqual(unresolved, []);
+  assert.ok(declared.length >= DECLARED_THAT_DAY.length, 'the templates declare at least the four staging grants of 2026-11-25');
+  const all = declared.map(liveFor);
+  const clean = roleDriftVerdict({ declared, unresolved, live: all });
+  assert.equal(clean.ok, true, clean.summary);
+  assert.deepEqual(clean.missing, []);
+  const handMade = live(BLOB, `${SUB}/resourcegroups/ai-triad${REAL_ACCOUNT}/blobservices/default/containers/hand-made-t2134`, 'hand-made');
+  const drift = roleDriftVerdict({ declared, unresolved, live: [...all, handMade] });
+  assert.equal(drift.ok, false, 'a real undeclared grant must fail the check');
+  assert.deepEqual(drift.undeclared.map((u) => u.name), ['hand-made']);
+  assert.deepEqual(drift.missing, []);
+  const short = roleDriftVerdict({ declared, unresolved, live: all.slice(1) });
+  assert.equal(short.missing.length, 1, 'a declared grant that is not live is reported as missing');
+});
+
+test('t/2134 the frozen 2026-11-25 set is exactly the four scopes, each declared once by the real templates', () => {
+  const all = realSources().flatMap((s) => s.declared);
+  for (const scope of DECLARED_THAT_DAY) assert.equal(all.filter((d) => d.scopePath === scope).length, 1, scope);
+  assert.equal(declaredThatDay().length, 4);
 });
 
 // The scheduled job acts on the exit code, so prove that too.

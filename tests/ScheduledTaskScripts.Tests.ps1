@@ -87,7 +87,7 @@ Describe 'the other scheduled scripts carry the same worktree guard (t/1383)' {
 }
 
 Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
-    It 'copies the nine scripts to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
+    It 'copies the ten scripts (the nine tasks and Clear-StaleGitLocks) to a destination, reports unchanged on the second run, and -WhatIf copies nothing' {
         $d = Join-Path ([IO.Path]::GetTempPath()) ('t1383-inst-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
         New-Item -ItemType Directory -Path $d | Out-Null
         try {
@@ -95,7 +95,7 @@ Describe 'Install-ScheduledTaskScripts.ps1 (t/1383)' {
             (& pwsh -NoProfile -File $i -Destination $d -WhatIf | Out-String) | Should -Match 'would copy'
             @(Get-ChildItem $d).Count | Should -Be 0
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Match 'copied'
-            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be 9
+            @(Get-ChildItem $d -Filter *.ps1).Count | Should -Be 10
             (& pwsh -NoProfile -File $i -Destination $d | Out-String) | Should -Not -Match 'copied'
         } finally { Remove-Item -LiteralPath $d -Recurse -Force -ErrorAction SilentlyContinue }
     }

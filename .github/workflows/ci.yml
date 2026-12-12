@@ -2429,6 +2429,13 @@ jobs:
           GITHUB_TOKEN: ''
         run: node --test operations/devops/refactorer/packets.test.mjs operations/devops/refactorer/verify.test.mjs operations/devops/refactorer/mutation.test.mjs
 
+      # t/2135: the staging role-drift predicate test read deploy/azure/main.bicep and staging-keyvault.bicep but only
+      # health-monitor.yml ran it, so a main.bicep PR that broke it was green and health-monitor stayed red 8 days. It
+      # runs on every PR (no path filter: it is a sub-second node test, and a filter on the bicep paths is the kind of
+      # list that went stale here). The glob above does not reach operations/devops/azure/.
+      - name: staging role-drift predicate suite (t/2135)
+        run: node --test operations/devops/azure/staging-role-drift.test.mjs
+
       # t/420: brace balance in every tracked .css file (nothing else in the gate parses CSS).
       # BLOCKING since t/420's T2 flip, after clean runs on main (CI 45519299663 and later: PASS,
       # 260 files; gate-signal-integrity §3). --strict exits 1 on FAIL and 2 on GATE-UNREADABLE, so
@@ -2647,8 +2654,9 @@ jobs:
           done
 
       - name: Validate schemas
+        # t/1968: tsx so the script can import the TypeScript topic checks (#7003)
         continue-on-error: true
-        run: node scripts/validate-schemas.mjs
+        run: pnpm exec tsx scripts/validate-schemas.mjs
 
   # ── schema-drift: warn-only schema-of-record drift gate (t/3469, t/3447 Phase-1) ──
   # Diffs lib/schema/taxonomy-schema.json against live consumer surfaces (Zod validators,

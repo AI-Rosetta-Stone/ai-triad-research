@@ -9,6 +9,7 @@
 // The counts (each owner's script and baseline are the source of truth; this only reports):
 //   TypeScript   node lib/eslint-rules/generate-camp-literal-baseline.mjs --check   vs lib/eslint-rules/camp-literal-baseline.json (the sum of its file entries, t/2085)
 //   PowerShell   pwsh scripts/Measure-CampLiteral.ps1 -OutputPath <tmp>             vs tests/baselines/camp-literals.json (totals.total)
+//   Topic wrappers (t/2069) node lib/eslint-rules/count-topic-wrappers.mjs: shown with no baseline and no verdict (it rises legitimately)
 //   Python       python research/comp-linguist/scripts/count_camp_literals.py       vs research/comp-linguist/docs/camp-literal-baseline.json (total_code)
 // Output: one ::notice:: line per count, a table in the job summary ($GITHUB_STEP_SUMMARY) and on stdout.
 import { spawnSync } from 'node:child_process';
@@ -16,6 +17,7 @@ import { appendFileSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { typescriptBaselineTotal } from './camp-literal-baseline-total.mjs';
+import { topicWrapperRow } from './topic-wrapper-row.mjs';
 
 const TIMEOUT_MS = 240_000;
 
@@ -76,6 +78,16 @@ for (const c of counts) {
   }
 }
 
+// t/2069: the topic-wrapper row. A different kind of number (no baseline, no verdict), so it is not one of `counts` above.
+let wrapperRow = null;
+try {
+  wrapperRow = topicWrapperRow(JSON.parse(run('node', ['lib/eslint-rules/count-topic-wrappers.mjs'])));
+  console.log(wrapperRow.notice);
+} catch (err) {
+  wrapperRow = { error: String(err.message || err) };
+  console.log(`::warning::t/2069 topic-wrapper count could not run (counting mode: the build is not failed): ${wrapperRow.error}`);
+}
+
 const lines = [
   '### Camp-literal counts (counting mode, never fails a build; t/1956)',
   '',
@@ -84,6 +96,9 @@ const lines = [
   ...rows.map((r) => (r.error
     ? `| ${r.name} | | | | could not run: ${r.error.replace(/\|/g, '/')} |`
     : `| ${r.name} | ${r.now} | ${r.base} | ${r.delta >= 0 ? '+' : ''}${r.delta} | ${r.verdict} |`)),
+  wrapperRow.error
+    ? `| Topic wrappers (references) | | | | could not run: ${wrapperRow.error.replace(/\|/g, '/')} |`
+    : `| ${wrapperRow.cells.name} | ${wrapperRow.cells.now} | no baseline | n/a | ${wrapperRow.cells.note.replace(/\|/g, '/')} |`,
   '',
 ];
 console.log(lines.join('\n'));

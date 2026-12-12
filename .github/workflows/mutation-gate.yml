@@ -219,7 +219,10 @@ jobs:
         run: |
           set -euo pipefail
           name="mutation-gate"
-          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$PACKET" ]; then name="mutation-gate / $(basename "$PACKET")"; fi
+          # the SAME name rule as mutation-gate-report.mjs checkNameFor: the basename, only [A-Za-z0-9._-], at most 100 characters; a name that strips to nothing falls back to the stable name
+          p=$(printf '%s' "$PACKET" | tr '\\' '/')   # backslashes are separators, as in checkNameFor
+          case "$p" in */) base="" ;; *) base=$(basename -- "$p" | tr -cd 'A-Za-z0-9._-' | cut -c1-100) ;; esac   # a trailing slash names nothing: the stable name
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] && [ -n "$base" ]; then name="mutation-gate / $base"; fi
           jq -n --arg name "$name" --arg sha "$HEAD_START" '{name: $name, head_sha: $sha, status: "completed", conclusion: "neutral", output: {title: "mutation-gate: branch predates the gate", summary: "The default branch has no mutation-gate helper to judge this run, so nothing was decided. Not a pass and not a failure."}}' \
             | gh api -X POST "repos/$REPO/check-runs" --input -
 

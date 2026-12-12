@@ -518,3 +518,44 @@ Describe 'the never-delete search, two more pins (t/1819)' {
         @($found | ForEach-Object { $_.Path }) | Should -Be @($outer)
     }
 }
+
+Describe 'the four pins Quality asked for after the t/1819 mutant pass (p/262#112)' {
+    BeforeEach { $script:S = New-Scratch }
+    AfterEach { Remove-Item -LiteralPath $script:S.Base -Recurse -Force -ErrorAction SilentlyContinue }
+
+    It 'a protected ROLE folder is counted in Kept (once), and a normal idle ticket beside it is not: the count is what the summary line says' {
+        New-Ticket $script:S -Role 'scratch' -Ticket 't300' -DaysOld 20 | Out-Null
+        $r = Invoke-Expiry $script:S
+        $r.Kept | Should -Be 1
+        (& $script:LogText $script:S) | Should -Match 'done: 0 would be deleted, 1 kept,'
+        New-Ticket $script:S -Role 'role-a' -Ticket 't301' -DaysOld 20 | Out-Null
+        $r2 = Invoke-Expiry $script:S
+        $r2.Kept | Should -Be 1 -Because 'the idle ticket in an ordinary role is a would-delete, not a kept'
+        @($r2.WouldDelete).Count | Should -Be 1
+    }
+
+    It 'the WARN for a protected folder carries its SIZE (Format-Gb of the bytes found), not just its path' {
+        $big = Join-Path $script:S.Root 'a\scratch'; New-Item -ItemType Directory -Path $big -Force | Out-Null
+        $fs = [IO.File]::Open((Join-Path $big 'big.bin'), 'Create'); try { $fs.SetLength(1.25GB) } finally { $fs.Dispose() }
+        Invoke-Expiry $script:S | Out-Null
+        (& $script:LogText $script:S) | Should -Match ([regex]::Escape("permanently excluded folder $big (1.25 GB):"))
+    }
+
+    It 'a search that THROWS is a WARN and the run goes on: it is not fatal, the per-folder guard still protects a ticket folder named like a protected one, and an ordinary idle ticket is still deleted' {
+        Mock Find-NeverDeleteFolders { throw 'search blew up' }
+        $guarded = New-Ticket $script:S -Role 'role-a' -Ticket 'scratch' -DaysOld 20
+        $plain = New-Ticket $script:S -Role 'role-b' -Ticket 't400' -DaysOld 20
+        $r = Invoke-Expiry $script:S -Remove
+        (& $script:LogText $script:S) | Should -Match 'WARN: the search for permanently excluded folders failed \(search blew up\); the per-folder guard below still applies'
+        Test-Path $guarded | Should -BeTrue
+        Test-Path $plain | Should -BeFalse
+        @($r.Deleted).Count | Should -Be 1
+    }
+
+    It 'the default time budgets are 30 seconds (the per-run search parameter and the function default), not unlimited and not zero' {
+        $p = (Get-Command Invoke-ScratchExpiry).ScriptBlock.Ast.Body.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'NeverDeleteSearchSeconds' }
+        $p.DefaultValue.Value | Should -Be 30
+        $q = (Get-Command Find-NeverDeleteFolders).ScriptBlock.Ast.Body.ParamBlock.Parameters | Where-Object { $_.Name.VariablePath.UserPath -eq 'BudgetSeconds' }
+        $q.DefaultValue.Value | Should -Be 30
+    }
+}

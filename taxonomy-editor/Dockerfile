@@ -252,6 +252,10 @@ COPY --chown=aitriad:aitriad scripts/ ./scripts/
 # The op-ed create route resolves promptsDir = getProjectRoot()/lib/oped/prompts
 # (= /app/lib/oped/prompts here); tsc emits no .prompt assets, so copy the source.
 COPY --chown=aitriad:aitriad lib/oped/prompts/ ./lib/oped/prompts/
+# t/2124: the PowerShell module's topic-manifest fallback (Get-AITriadDefaultTopicManifest) reads
+# <repo root>/lib/topic/builtin-ai-manifest.json (= /app/lib/topic/ here) when the data root has no topic.json.
+# Without it the fallback throws in the container (AJ gate, t/2124).
+COPY --chown=aitriad:aitriad lib/topic/builtin-ai-manifest.json ./lib/topic/
 # Soul-doc JSON at the repo-root path, for op-ed voice generation (t/2689), which locates
 # soul-docs from getProjectRoot() (= /app/lib/debate/soul-docs/). The compiled loader reads
 # its own copy under dist/server (layer 3 below, t/4245).

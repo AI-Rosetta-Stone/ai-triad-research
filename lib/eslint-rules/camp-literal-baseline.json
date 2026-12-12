@@ -99,7 +99,6 @@
   "lib/inquiry/schema.ts": 3,
   "lib/linkTargets/addEntry.ts": 4,
   "lib/organizations/types.ts": 6,
-  "lib/policy/registryRecount.ts": 3,
   "lib/schema/extractors.ts": 3,
   "lib/schema/povTags.ts": 9,
   "lib/sourceIndex/evidenceUnion.ts": 9,
@@ -302,9 +301,8 @@
   "taxonomy-editor/src/server/routes/entity.ts": 6,
   "taxonomy-editor/src/server/routes/policyRegistry.ts": 6,
   "taxonomy-editor/src/server/routes/relevantNodes.ts": 4,
-  "taxonomy-editor/src/server/routes/sync.ts": 2,
+  "taxonomy-editor/src/server/routes/sync.ts": 1,
   "taxonomy-editor/src/server/routes/taxonomy.ts": 7,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3,
-  "taxonomy-editor/src/server/taxonomyPovKey.ts": 3
+  "taxonomy-editor/src/server/storage/fileIO.ts": 3
 }

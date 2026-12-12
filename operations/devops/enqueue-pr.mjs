@@ -79,6 +79,7 @@ import { carryApprovals, carryRecordLines, compareViaGh, readPrCommitsViaGh } fr
 import { checkRunningCopy, currencyOkLine, currencyRefusalMessage } from './running-copy-current.mjs';
 import { checkLandingVehicle, vehicleOkLine, vehicleRefusalMessage } from './landing-vehicle.mjs';
 import { pingVehicleRefusal } from './pr-budget-notify.mjs';
+import { recordEnqueueRun } from './enqueue-audit.mjs';
 import { designGateVerdict, shownPaths } from './design-gate.mjs';
 import { fetchDesignGateInputs } from './design-gate-fetch.mjs';
 import {
@@ -536,11 +537,11 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
       ? `enqueue-pr: #${prNumber} on ${repo} merged directly as ${sha} (no merge queue or auto-merge on this repo).`
       : `enqueue-pr: #${prNumber} on ${repo} was already merged (${sha} at ${after.mergedAt}) before this run; nothing to do.`);
     attribute(afterOutcome.state);
-    return { ok: true, usedFallback: false, state: afterOutcome.state, mergeCommit: sha };
+    return { ok: true, usedFallback: false, state: afterOutcome.state, mergeCommit: sha, headSha };
   }
   if (afterOutcome.state === 'queued') {
     attribute('queued');
-    return { ok: true, usedFallback: false, state: 'queued' };
+    return { ok: true, usedFallback: false, state: 'queued', headSha };
   }
   if (afterOutcome.state === 'armed_waiting') {
     console.log(
@@ -548,7 +549,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
       'will enter the queue once required checks pass.',
     );
     attribute('armed_waiting');
-    return { ok: true, usedFallback: false, state: 'armed_waiting' };
+    return { ok: true, usedFallback: false, state: 'armed_waiting', headSha };
   }
 
   console.warn(formatSilentMissWarning({ repo, prNumber, cliOutput, priorAutoMergeRequest: before.autoMergeRequest }));
@@ -570,7 +571,7 @@ export async function enqueuePR(repo, prNumber, { sleepMs = 5000, gh: ghFn = gh,
   }
 
   attribute(fallbackOutcome.state);
-  return { ok: true, usedFallback: true, state: fallbackOutcome.state };
+  return { ok: true, usedFallback: true, state: fallbackOutcome.state, headSha };
 }
 
 const isCliEntry = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
@@ -592,13 +593,18 @@ if (isCliEntry) {
  * such as the sweeps never ping). Returns the exit code. `deps` ({ enqueue, ping, log, error }) is for tests.
  */
 export async function runCli(repo, prNumber, opts, deps = {}) {
-  const { enqueue = enqueuePR, ping = pingVehicleRefusal, log = console.log, error = console.error } = deps;
+  const { enqueue = enqueuePR, ping = pingVehicleRefusal, log = console.log, error = console.error, audit: auditRun = recordEnqueueRun } = deps;
+  const audit = (rec) => { try { auditRun(rec); } catch (e) { error(`WARN: enqueue-pr's audit step threw (${String(e?.message ?? e).split(/\r?\n/)[0]}); the enqueue's own result stands (t/1916).`); } };
+  // t/1916: one audit line per run (who ran it, at which head, with what result); a failed write only WARNs and never changes the exit code.
   try {
-    log(JSON.stringify(await enqueue(repo, prNumber, opts)));
+    const result = await enqueue(repo, prNumber, opts);
+    log(JSON.stringify(result));
+    audit({ repo, prNumber, result, err: null, opts, warn: error });
     return 0;
   } catch (err) {
     error(err?.message ?? err);
     if (err?.vehicle) await ping({ repo, pr: err.vehicle.pr, reason: err.reason, message: err.message, by: opts.by });
+    audit({ repo, prNumber, result: null, err, opts, warn: error });
     return 1;
   }
 }

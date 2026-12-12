@@ -43,7 +43,7 @@ const rules = {
   // t/2050 (TL p/9#1681): the report job runs the DEFAULT BRANCH's current tip (never the PR head, never the PR's recorded base), logs the resolved sha, and posts a NEUTRAL check when the helper is missing.
   reportRunsTheBase: (wf) => { const j = jobText(wf, 'report'); const co = j.split('actions/checkout')[1] ?? ''; return /ref: \$\{\{ github\.event\.repository\.default_branch \}\}/.test(co.split('\n      - ')[0]) && !/base\.sha|head_sha/.test(co.split('\n      - ')[0]) && /node operations\/devops\/mutation-gate-report\.mjs/.test(j); },
   reportLogsShaAndGuardsHelper: (wf) => { const j = jobText(wf, 'report'); return /id: helper/.test(j) && /git rev-parse HEAD/.test(j) && /\[ -f operations\/devops\/mutation-gate-report\.mjs \] && \[ -f operations\/devops\/mutation-gate-verdict\.mjs \]/.test(j) && /if: steps\.helper\.outputs\.present == 'false'/.test(j) && /if: steps\.helper\.outputs\.present == 'true'/.test(j) && /conclusion: "neutral"/.test(j) && /branch predates the gate/.test(j); },
-  reportNamesPerPacket: (wf) => { const j = jobText(wf, 'report'); return (j.match(/EVENT_NAME: \$\{\{ github\.event_name \}\}/g) ?? []).length === 2 && (j.match(/PACKET: \$\{\{ needs\.resolve\.outputs\.packet \}\}/g) ?? []).length === 2 && /mutation-gate \/ \$\(basename "\$PACKET"\)/.test(j); },
+  reportNamesPerPacket: (wf) => { const j = jobText(wf, 'report'); return (j.match(/EVENT_NAME: \$\{\{ github\.event_name \}\}/g) ?? []).length === 2 && (j.match(/PACKET: \$\{\{ needs\.resolve\.outputs\.packet \}\}/g) ?? []).length === 2 && /basename -- "\$p" \| tr -cd 'A-Za-z0-9\._-' \| cut -c1-100(?!\d)[\s\S]*\[ -n "\$base" \][\s\S]*mutation-gate \/ \$base/.test(j); },
   headerSaysTheCheckIsTheVerdict: (wf) => /THE CHECK, NOT THE RUN STATUS, IS THE VERDICT/.test(wf) && /exits 1 on a `failure` verdict, AFTER posting the check/.test(wf) && /`mutation-gate \/ <packet basename>`/.test(wf),
   mutateChecksOutTheHeadSha: (wf) => /ref: \$\{\{ needs\.resolve\.outputs\.head_sha \}\}/.test(jobText(wf, 'mutate').split('uses: pnpm')[0]),
   stableNames: (wf) => /^name: mutation-gate$/m.test(wf) && /^    name: report$/m.test(jobText(wf, 'report') ? wf : '') && !/^    name: mutation-gate$/m.test(wf),
@@ -63,6 +63,10 @@ test('the real workflow satisfies every gate condition (TL t/1928#3 + the Lead\'
 });
 
 const mut = (a, b) => { assert.ok(WF.includes(a), `mutant anchor missing: ${a.slice(0, 50)}`); return WF.replace(a, b); };
+// t/2121: a mutant anchor given as a PATTERN: a Dependabot bump moves the SHA after '@' (actions/setup-node@<40-hex>), so the anchor matches by shape, not by one SHA. It still fails when no
+// such line exists (the file has two today: the mutate and the report job; the first is doctored).
+const SETUP_NODE_PIN = /actions\/setup-node@[0-9a-f]{40}  # v6/;
+const mutRe = (wf, re, b) => { assert.ok(re.test(wf), `mutant anchor missing: ${re}`); return wf.replace(re, b); };
 test('FAILING ARMS: each rule rejects a doctored copy', () => {
   const arms = [
     ['triggersOnly', mut('  pull_request:\n    types: [labeled, synchronize]', '  pull_request_target:\n    types: [labeled, synchronize]')],
@@ -91,7 +95,12 @@ test('FAILING ARMS: each rule rejects a doctored copy', () => {
     ['reportLogsShaAndGuardsHelper', mut(' && [ -f operations/devops/mutation-gate-verdict.mjs ]', '')],
     ['reportLogsShaAndGuardsHelper', mut("if: steps.helper.outputs.present == 'true'", '')],
     ['reportNamesPerPacket', mut('          PACKET: ${{ needs.resolve.outputs.packet }}\n          TOOLING_CHANGED', '          TOOLING_CHANGED')],
-    ['reportNamesPerPacket', mut('mutation-gate / $(basename "$PACKET")', 'mutation-gate')],
+    ['reportNamesPerPacket', mut('name="mutation-gate / $base"', 'name="mutation-gate"')],
+    ['reportNamesPerPacket', mut("tr -cd 'A-Za-z0-9._-'", "tr -d ' '")],
+    ['reportNamesPerPacket', mut('cut -c1-100', 'cut -c1-1000')],
+    ['reportNamesPerPacket', mut('[ -n "$base" ]', '[ -n "$PACKET" ]')],
+    ['reportNamesPerPacket', mut('basename -- "$p" | tr -cd', 'echo "$p" | tr -cd')],
+    ['reportNamesPerPacket', mut('basename -- "$p"', 'basename "$p"')],
     ['headerSaysTheCheckIsTheVerdict', mut('THE CHECK, NOT THE RUN STATUS, IS THE VERDICT', 'THE RUN IS THE VERDICT')],
     ['mutateChecksOutTheHeadSha', mut('ref: ${{ needs.resolve.outputs.head_sha }}\n          persist-credentials: false\n\n      - uses: pnpm', 'ref: ${{ github.sha }}\n          persist-credentials: false\n\n      - uses: pnpm')],
     ['stableNames', mut('    name: report', '    name: mutation-gate')],
@@ -108,7 +117,7 @@ test('FAILING ARMS: each rule rejects a doctored copy', () => {
     ['dispatchGuards', mut('if [ "$head_repo" != "$REPO" ]; then', 'if false; then')],
     ['dispatchGuards', mut('if [ "$state" != "open" ]; then', 'if false; then')],
     ['dispatchGuards', mut('repo: .head.repo.full_name', 'repo: .base.repo.full_name')],
-    ['actionsPinnedToShas', mut('actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6', 'actions/setup-node@v6')],
+    ['actionsPinnedToShas', mutRe(WF, SETUP_NODE_PIN, 'actions/setup-node@v6')],
   ];
   for (const [rule, doctored] of arms) assert.equal(rules[rule](doctored), false, `rule ${rule} did not reject its doctored copy`);
 });
@@ -169,4 +178,48 @@ test('t/2048: the same packet on different PRs does not share a group; an empty 
 test('t/2048: the header explains the groups and the ~15-packet batch limit (the 20-job account limit)', () => {
   assert.match(WF, /CONCURRENCY \(t\/2048\)/); assert.match(WF, /mutation-<PR>-label/); assert.match(WF, /mutation-<PR>-<packet_path>/);
   assert.match(WF, /BATCH LIMIT[\s\S]*about 20 concurrent jobs[\s\S]*at most ~15 packets/);
+});
+
+// ---- Quality p/262#211, #212: the neutral step's name logic is EXECUTED, not just matched as text, and must give the same name as checkNameFor ----
+import { spawnSync } from 'node:child_process';
+import { checkNameFor } from './mutation-gate-report.mjs';
+
+function stepNameSnippet() {
+  const j = jobText(WF, 'report');
+  const a = j.indexOf('name="mutation-gate"\n'); const b = j.indexOf('jq -n --arg name');
+  assert.ok(a >= 0 && b > a, 'the neutral step snippet is found');
+  return j.slice(a, b);
+}
+const bashAvailable = spawnSync('bash', ['-c', 'echo ok'], { encoding: 'utf8' }).status === 0;
+
+test('the neutral step computes the SAME check name as checkNameFor for every kind of packet path (the step is run in bash, not only read)', { skip: bashAvailable ? false : 'bash is not available here' }, () => {
+  const snippet = stepNameSnippet();
+  const run = (event, packet) => {
+    const r = spawnSync('bash', ['-c', `set -euo pipefail; EVENT_NAME="$1"; PACKET="$2"; ${snippet}\nprintf '%s' "$name"`, 'x', event, packet], { encoding: 'utf8' });
+    assert.equal(r.status, 0, `${JSON.stringify(packet)}: ${r.stderr}`); return r.stdout;
+  };
+  const BS = String.fromCharCode(92);
+  const packets = ['ops/a.mutation-packet.json', 'a.json', 'ops/sub/b.json', 'a' + BS + 'b.md', 'ops' + BS + 'x' + BS + 'c.json', 'operations/devops/x.md', 'ops/', 'ops//', '/', '', 'a b;$(touch x).json', 'ops/a b.json', 'x'.repeat(300) + '.json', '..', 'ops/..', '.hidden', 'ops/a$b.json', "ops/it's.json", 'ops/-rf.json', '--version', '-x.json'];
+  for (const p of packets) for (const ev of ['workflow_dispatch', 'pull_request']) assert.equal(run(ev, p), checkNameFor(ev, p), `${ev} ${JSON.stringify(p).slice(0, 60)}`);
+});
+
+test('the neutral step never executes or expands a packet path (a command-substitution lookalike is only a name)', { skip: bashAvailable ? false : 'bash is not available here' }, () => {
+  const snippet = stepNameSnippet();
+  const r = spawnSync('bash', ['-c', `set -euo pipefail; EVENT_NAME=workflow_dispatch; PACKET='ops/$(echo PWNED > /tmp/pwned-t2045).json'; ${snippet}\nprintf '%s' "$name"`], { encoding: 'utf8' });
+  assert.equal(r.stdout, 'mutation-gate / opsechoPWNEDtmppwned-t2045.json'.slice(0, 0) + checkNameFor('workflow_dispatch', 'ops/$(echo PWNED > /tmp/pwned-t2045).json'));
+  assert.equal(fs.existsSync('/tmp/pwned-t2045'), false);
+});
+
+// t/2121: the pin mutant does not hardcode a SHA, so a bump of actions/setup-node cannot break this test; and it still fails when there is nothing to doctor.
+test('t/2121 the setup-node mutant anchor matches by pattern: any 40-hex pin is found, a missing pin or a non-SHA pin is refused', () => {
+  const sha = (c) => c.repeat(40);
+  assert.ok(SETUP_NODE_PIN.test('- uses: actions/setup-node@' + sha('a') + '  # v6'));
+  assert.ok(SETUP_NODE_PIN.test('- uses: actions/setup-node@' + sha('0') + '  # v6'));
+  const bumped = 'x\n- uses: actions/setup-node@' + sha('b') + '  # v6\ny\n';
+  assert.equal(mutRe(bumped, SETUP_NODE_PIN, 'actions/setup-node@v6'), 'x\n- uses: actions/setup-node@v6\ny\n');
+  assert.throws(() => mutRe('nothing here\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/);
+  assert.throws(() => mutRe('- uses: actions/setup-node@v6  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, 'an unpinned line is not a pin to doctor');
+  assert.throws(() => mutRe('- uses: actions/setup-node@' + sha('a').slice(1) + '  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, '39 hex digits is not a SHA');
+  assert.throws(() => mutRe('- uses: actions/setup-node@' + sha('G') + '  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, 'non-hex is not a SHA');
+  assert.ok(SETUP_NODE_PIN.test(WF), 'the real workflow has a setup-node pin to doctor');
 });

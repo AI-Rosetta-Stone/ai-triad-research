@@ -6,7 +6,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
-import { recountPolicyMembers, serializePolicyRegistry, POLICY_POV_FILES, type PolicyRegistry, type PolicyPovFileData, type PolicyPovFiles } from './registryRecount.js';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../topic/browser.js';
+import { policyPovFiles, recountPolicyMembers, recountTopicPolicyMembers, serializePolicyRegistry, POLICY_POV_FILES, type PolicyRegistry, type PolicyPovFileData, type PolicyPovFiles } from './registryRecount.js';
 
 const node = (id: string, ...policyIds: (string | null | undefined)[]) => ({
   id,
@@ -194,5 +195,34 @@ describe('a partial corpus is refused, never recounted (t/4034, #3048 review)', 
 
   it('a complete corpus with no references to the target is fine: zero is a real answer when every file loaded', () => {
     expect(byId(recountPolicyMembers(registry(), povs(), ['pol-001']).registry, 'pol-001').member_count).toBe(0);
+  });
+});
+
+// The context-swap tests (gate t/1944#7): the files a recount needs and scans follow the topic it is given.
+describe('recountTopicPolicyMembers follows the topic context (t/1968)', () => {
+  const swapped = (() => {
+    const m = structuredClone(BUILTIN_AI_MANIFEST) as TopicManifest;
+    m.camps = [m.camps[2], m.camps[0]]; // two camps only: skeptic, accelerationist
+    return createTopicContext(m, { packRoot: '/p' });
+  })();
+  const two = (given: Record<string, PolicyPovFileData> = {}): Record<string, PolicyPovFileData> => ({
+    skeptic: file(node('skp-x')), accelerationist: file(node('acc-x')), situations: file(node('sit-x')), ...given,
+  });
+
+  it('the files scanned are the topic camps in declared order, then situations', () => {
+    expect(policyPovFiles(swapped)).toEqual(['skeptic', 'accelerationist', 'situations']);
+    expect(policyPovFiles(BUILTIN_AI_CONTEXT)).toEqual([...POLICY_POV_FILES]);
+  });
+  it('counts across the topic files only, and ignores a file the topic does not name', () => {
+    const { registry: r } = recountTopicPolicyMembers(swapped, registry(), two({ safetyist: file(node('saf-1', 'pol-002')), skeptic: file(node('skp-1', 'pol-002')) }), ['pol-002']);
+    expect(byId(r, 'pol-002')).toMatchObject({ member_count: 1, source_povs: ['skeptic'] }); // the safetyist file is not this topic's
+  });
+  it('a file the topic needs but the corpus lacks is refused by name, and one the built-in needs is not required', () => {
+    const { skeptic: _s, ...withoutSkeptic } = two();
+    expect(() => recountTopicPolicyMembers(swapped, registry(), withoutSkeptic, ['pol-001'])).toThrow(/skeptic/);
+    expect(() => recountTopicPolicyMembers(swapped, registry(), two(), ['pol-001'])).not.toThrow(); // no safetyist file given, none required
+  });
+  it('the legacy name is the built-in topic: it still requires all four files', () => {
+    expect(() => recountPolicyMembers(registry(), two() as unknown as PolicyPovFiles, ['pol-001'])).toThrow(ActionableError);
   });
 });
