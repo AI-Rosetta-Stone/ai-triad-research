@@ -197,6 +197,35 @@ export function carryRecordLines(carried) {
   return carried.map((c) => `Approval carry-over: ${c.role} review ${c.id ?? 'id unknown'} at ${String(c.from).slice(0, 9)} counts at ${String(c.to).slice(0, 9)}: delta ${String(c.from).slice(0, 9)}...${String(c.to).slice(0, 9)} touches only test files: ${c.paths.join(', ')}`);
 }
 
+/** PURE. Does the PR BODY (the author's text) carry a physical line that is exactly the opt-in? That line means nothing there: the opt-in is read only from the REVIEW body (t/2106). */
+export function prBodyHasOptIn(body) {
+  return String(body ?? '').split('\n').some((l) => l.trim() === OPT_IN_LINE);
+}
+
+/** How many refusal records the summary shows (the newest per role, then this many in all): a long PR has many old approvals, and the summary is read by people. */
+export const REFUSED_LINES_MAX = 6;
+
+/**
+ * PURE (t/2106, TL p/143#303). The records saying WHY an earlier approval did NOT carry to `headSha`: one line per role (the newest refused approval of that role, in the order the reviews were
+ * listed), at most REFUSED_LINES_MAX, each with the reason carryApprovals computed. When the reason is a request word, one hint says where the opt-in goes and which words no opt-in relaxes; when the
+ * PR body (not the review) carries the opt-in line, one note says it is not read there. A RECORD for the check summary: nothing reads it back and it decides nothing.
+ */
+export function carryRefusedLines(refused, headSha, { prBody = '' } = {}) {
+  const list = Array.isArray(refused) ? refused.filter((r) => r && typeof r === 'object') : [];
+  if (list.length === 0) return [];
+  const newestPerRole = new Map();
+  for (const r of list) newestPerRole.set(String(r.role ?? 'unknown role'), r);
+  const entries = [...newestPerRole.values()];
+  const head9 = String(headSha ?? '').slice(0, 9);
+  const lines = entries.slice(0, REFUSED_LINES_MAX).map((r) => `Approval carry-over: ${r.role ?? 'unknown role'} review ${r.id ?? 'id unknown'} at ${String(r.from ?? '').slice(0, 9)} NOT carried to ${head9}: ${String(r.why ?? 'no reason recorded').replace(/\s+/g, ' ').slice(0, 220)}`);
+  if (entries.length > REFUSED_LINES_MAX) lines.push(`Approval carry-over: ${entries.length - REFUSED_LINES_MAX} more role(s) not carried`);
+  if (entries.some((r) => /request word/.test(String(r.why ?? '')))) {
+    lines.push(`Approval carry-over: to carry, the REVIEW body needs a line that is exactly "${OPT_IN_LINE}" and no strong word (please, must, need, until, unless, should, require, pending...); without the line, no request word at all`);
+  }
+  if (prBodyHasOptIn(prBody)) lines.push(`Approval carry-over: the PR body has a line "${OPT_IN_LINE}"; it is read only from a REVIEW body, never from the PR body`);
+  return lines;
+}
+
 // ---- readers (gh shim, and the REST-client shim the merge-approval workflow uses) ----------------------------------------------------------------------------------
 /** PURE. { shas, mergeShas } from the PR's commit OBJECTS (the commits API: each has `sha` and `parents`), or null when a sha or the parents are missing. */
 export function commitListOf(commits) {

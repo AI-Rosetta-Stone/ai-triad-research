@@ -43,7 +43,7 @@
 // failure that names the field.
 
 import { REVIEWER_APP_REST_LOGIN, gateFileChangeVerdict, isGateFile } from './gate-file-change.mjs';
-import { carryRecordLines } from './approval-carry-over.mjs';
+import { carryRecordLines, carryRefusedLines } from './approval-carry-over.mjs';
 import { requiresRefusalText, requiresVerdict } from './role-review-verdicts.mjs';
 import {
   T1_REVIEWER_ROLES, canonicalRole, evaluateT1ApprovalGuard, latestRoleVerdicts, normalizeRole, ownerSlugFromBranch, parseTier,
@@ -266,7 +266,9 @@ export function evaluatePullRequest(pr, { tierConfig, reviewerLogin = REVIEWER_A
     ok,
     failed: rules.filter(([, r]) => !r.ok).map(([n]) => n.split(' ')[0]),
     // t/2058: carried approvals (a test-only delta since the review's head), as records in the summary. A record, never an input: nothing reads these lines back.
-    lines: [`${label}: ${ok ? 'PASS' : 'FAIL'}`, ...rules.map(([n, r]) => `  ${n}: ${r.ok ? 'PASS' : 'FAIL'}, ${r.detail}`), ...(Array.isArray(pr.carried) ? carryRecordLines(pr.carried).map((l) => `  ${l}`) : [])],
+    lines: [`${label}: ${ok ? 'PASS' : 'FAIL'}`, ...rules.map(([n, r]) => `  ${n}: ${r.ok ? 'PASS' : 'FAIL'}, ${r.detail}`), ...(Array.isArray(pr.carried) ? carryRecordLines(pr.carried).map((l) => `  ${l}`) : []),
+      // t/2106: on a FAILING verdict, why an earlier approval did not carry (the reason was computed and thrown away; #6874). A record, never an input.
+      ...(!ok && Array.isArray(pr.carryRefused) ? carryRefusedLines(pr.carryRefused, pr.headSha, { prBody: pr.body }).map((l) => `  ${l}`) : [])],
   };
 }
 
