@@ -141,6 +141,14 @@ function Test-TopicManifest {
     }
     # Older majors would be migrated here; none exist yet (TopicPackFormat is 1, the lowest valid value).
 
+    # A missing schema is an INSTALL defect, never the pack's: refuse it as one (t/2124), with a code that Get-AITriadTopicManifestForRead does not turn into "topic.json is invalid".
+    if (-not (Test-Path -LiteralPath $SchemaPath -PathType Leaf)) {
+        $Rec = New-ActionableError -AsErrorRecord -Goal 'Validate the topic manifest' `
+            -Problem "The topic schema file is missing from this installation: $SchemaPath. This is not a problem with topic.json." -Location 'Test-TopicManifest' `
+            -NextSteps @('Reinstall AITriad, or rebuild the package with scripts/Build-Module.ps1 (it bundles taxonomy/schemas/topic.schema.json)')
+        $Rec.Exception.Data['TopicCode'] = 'install_file_missing'
+        throw $Rec
+    }
     $Json = ConvertTo-Json -InputObject $Table -Depth 50 -Compress
     $SchemaError = $null
     $Ok = Test-Json -Json $Json -SchemaFile $SchemaPath -ErrorAction SilentlyContinue -ErrorVariable SchemaError
@@ -205,7 +213,8 @@ function Get-AITriadDefaultTopicManifest {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
         throw (New-ActionableError -AsErrorRecord -Goal 'Load the built-in AI topic manifest' `
             -Problem "lib/topic/builtin-ai-manifest.json not found at $Path" -Location 'Get-AITriadDefaultTopicManifest' `
-            -NextSteps @('Run from a full code checkout (the file ships in lib/topic)', 'Or write topic.json into the data root so no fallback is needed'))
+            -NextSteps @('Run from a full code checkout (the file ships in lib/topic), or rebuild the package with scripts/Build-Module.ps1 (it bundles lib/topic/builtin-ai-manifest.json)', 'Or write topic.json into the data root so no fallback is needed') `
+            -ErrorType 'install_file_missing')
     }
     ConvertFrom-Json -InputObject (Get-Content -LiteralPath $Path -Raw -Encoding UTF8) -AsHashtable -NoEnumerate -Depth 50
 }
@@ -268,6 +277,8 @@ function Get-AITriadTopicManifestForRead {
     catch {
         $Msg = $_.Exception.Message
         $Code = if ($_.Exception.Data.Contains('TopicCode')) { [string]$_.Exception.Data['TopicCode'] } else { 'unreadable' }
+        # A file this INSTALLATION should carry is missing (the topic schema, the built-in manifest): that is not the pack's fault, so it is not softened into "topic.json is invalid" (t/2124).
+        if ($Code -eq 'install_file_missing' -or ($_.TargetObject -is [System.Collections.IDictionary] -and "$($_.TargetObject['ErrorType'])" -eq 'install_file_missing')) { throw }
         if ($script:TopicManifestReadWarned.Add("$Key|invalid")) {
             Write-Warning "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
         }
