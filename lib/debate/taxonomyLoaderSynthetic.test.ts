@@ -3,14 +3,13 @@
 
 // t/2063 (RefactorerComplex's gate, p/396#14): the synthetic-corpus loaders (embeddings_<prefix>.npy + index_<prefix>.json, corpus_<prefix>.json) were not
 // exercised with files present. This loads a taxonomy WITH them and pins the merged vectors, the statements, what is skipped, and that the prefixes come
-// from the topic context. It also pins the campTaxonomies fallback WARN.
+// from the topic context.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../topic/browser.js';
-import { setGlobalRecorder, clearGlobalRecorder } from '../flight-recorder/index.js';
-import { loadTaxonomy, loadTaxonomyIn, campTaxonomies } from './taxonomyLoader.js';
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../topic/browser.js';
+import { loadTaxonomy, loadTaxonomyIn } from './taxonomyLoader.js';
 
 let root: string;
 let taxDir: string;
@@ -47,7 +46,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
-  clearGlobalRecorder();
   fs.rmSync(root, { recursive: true, force: true });
   if (savedEnv === undefined) delete process.env.AI_TRIAD_DATA_ROOT; else process.env.AI_TRIAD_DATA_ROOT = savedEnv;
 });
@@ -111,35 +109,5 @@ describe('the synthetic prefixes come from the context', () => {
     expect(t.embeddings['pr-beliefs-001']).toEqual({ pov: 'pr', vector: [1, 1], vectors: [[1, 1]] });
     expect(t.embeddings['acc-beliefs-001']).toEqual({ pov: 'acc', vector: [9, 9] }); // untouched base entry: the acc synthetic file was not merged
     expect(t.syntheticStatements).toEqual({ 'pr-beliefs-001': ['pro statement'] });
-  });
-});
-
-describe('campTaxonomies takes its fallback with a WARN', () => {
-  const warns = () => { const record = vi.fn(); setGlobalRecorder({ record } as never); return record; };
-  it('no WARN when the taxonomy carries its per-camp view; the view is returned as built', () => {
-    fs.writeFileSync(path.join(taxDir, 'safetyist.json'), JSON.stringify({ nodes: [] })); fs.writeFileSync(path.join(taxDir, 'skeptic.json'), JSON.stringify({ nodes: [] }));
-    const t = loadTaxonomy(root);
-    const record = warns();
-    expect(Object.keys(campTaxonomies(t, BUILTIN_AI_CONTEXT))).toEqual(['accelerationist', 'safetyist', 'skeptic']);
-    expect(record).not.toHaveBeenCalled();
-  });
-  it('a spread of the taxonomy drops the per-camp view: the three named fields are returned and the WARN names what was found', () => {
-    fs.writeFileSync(path.join(taxDir, 'safetyist.json'), JSON.stringify({ nodes: [] })); fs.writeFileSync(path.join(taxDir, 'skeptic.json'), JSON.stringify({ nodes: [] }));
-    const copy = { ...loadTaxonomy(root) };
-    const record = warns();
-    expect(Object.keys(campTaxonomies(copy, BUILTIN_AI_CONTEXT))).toEqual(['accelerationist', 'safetyist', 'skeptic']);
-    expect(record).toHaveBeenCalledTimes(1);
-    expect(record.mock.calls[0][0]).toMatchObject({
-      type: 'system.error', component: 'taxonomy-loader', level: 'warn',
-      message: `campTaxonomies: this taxonomy has no per-camp view (it was not built by loadTaxonomyIn, or a copy or spread dropped it), so only the camps named by its three fields are returned: accelerationist, safetyist, skeptic of the 3 camp(s) of topic ${BUILTIN_AI_CONTEXT.id}`,
-    });
-  });
-  it('for a topic whose camps are not the named ones the WARN says none were found', () => {
-    const m = structuredClone(BUILTIN_AI_MANIFEST) as unknown as TopicManifest;
-    m.camps = [{ ...m.camps[0], key: 'pro', prefix: 'pr', label: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json' }] as unknown as TopicManifest['camps'];
-    const other = createTopicContext(m, { packRoot: '<warn-test>' });
-    const record = warns();
-    expect(campTaxonomies({ ...loadTaxonomy(root) }, other)).toEqual({});
-    expect(record.mock.calls[0][0].message).toMatch(/returned: none of the 1 camp\(s\) of topic/);
   });
 });

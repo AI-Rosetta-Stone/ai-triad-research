@@ -9,7 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../topic/browser.js';
-import { loadTaxonomy, loadTaxonomyIn, campTaxonomies } from './taxonomyLoader.js';
+import { ActionableError } from './errors.js';
+import { loadTaxonomy, loadTaxonomyIn, legacyTaxonomy } from './taxonomyLoader.js';
 
 let root: string;
 let taxDir: string;
@@ -54,7 +55,7 @@ describe('loadTaxonomyIn follows the context it is given', () => {
     fs.writeFileSync(path.join(taxDir, 'synthetic', 'corpus_pro.json'), JSON.stringify({ entries: [{ node_id: 'pro-beliefs-001', statement: 'p1' }] }));
     fs.writeFileSync(path.join(taxDir, 'synthetic', 'corpus_acc.json'), JSON.stringify({ entries: [{ node_id: 'acc-beliefs-001', statement: 'built-in prefix is not read' }] }));
     const t = loadTaxonomyIn(otherTopic(), root);
-    expect(campTaxonomies(t, otherTopic())).toEqual({
+    expect(t.camps).toEqual({
       pro: { nodes: [expect.objectContaining({ id: 'pro-beliefs-001' })] },
       con: { nodes: [expect.objectContaining({ id: 'con-beliefs-001' })] },
     });
@@ -70,28 +71,59 @@ describe('loadTaxonomyIn follows the context it is given', () => {
     expect(names).not.toContain('accelerationist.json');
   });
 
-  it('the three named fields are the AI camps only: a topic without them leaves them empty', () => {
+  it('the result has the camps as one plain map in the topic declared order and NO named camp fields', () => {
     put('pro-camp.json', { nodes: [node('pro-beliefs-001')] });
     const t = loadTaxonomyIn(otherTopic(), root);
-    expect([t.accelerationist.nodes, t.safetyist.nodes, t.skeptic.nodes]).toEqual([[], [], []]);
+    expect(Object.keys(t.camps)).toEqual(['pro', 'con']);
+    for (const k of ['accelerationist', 'safetyist', 'skeptic']) expect(k in t).toBe(false);
   });
 });
 
-describe('the result keeps its public shape', () => {
-  it('byCamp is not enumerable: Object.keys, JSON and spread do not see it', () => {
+describe('the two shapes (PA ruling t/2063#5: no hidden property, no fallback)', () => {
+  it('the TopicTaxonomy camps map is an ordinary enumerable field: Object.keys, spread and JSON see it', () => {
+    put('pro-camp.json', { nodes: [node('pro-beliefs-001')] }); put('con-camp.json', { nodes: [] });
+    const t = loadTaxonomyIn(otherTopic(), root);
+    expect(Object.keys(t)[0]).toBe('camps');
+    expect(Object.keys({ ...t })).toContain('camps');
+    expect(JSON.parse(JSON.stringify({ camps: t.camps })).camps.pro.nodes).toHaveLength(1);
+  });
+  it('the legacy loadTaxonomy result has EXACTLY the keys it has today and no camps map or extra property', () => {
     put('accelerationist.json', { nodes: [node('acc-beliefs-001')] }); put('safetyist.json', { nodes: [] }); put('skeptic.json', { nodes: [] });
     const t = loadTaxonomy(root);
     expect(Object.keys(t)).toEqual(['accelerationist', 'safetyist', 'skeptic', 'situations', 'edges', 'allEdges', 'embeddings', 'syntheticStatements', 'policyRegistry', 'lineageCategories', 'allNodesById', 'resolveNode']);
-    expect('byCamp' in t).toBe(true);
-    expect(Object.keys({ ...t })).not.toContain('byCamp');
-    expect(JSON.stringify(Object.assign({}, t, { allNodesById: undefined, resolveNode: undefined }))).not.toContain('byCamp');
-    expect(t.byCamp?.accelerationist).toEqual(t.accelerationist);
-    expect(Object.keys(t.byCamp ?? {})).toEqual(['accelerationist', 'safetyist', 'skeptic']);
+    expect(Object.getOwnPropertyNames(t)).toEqual(Object.keys(t));
+    expect('camps' in t).toBe(false);
+    expect('byCamp' in t).toBe(false);
   });
-  it('campTaxonomies falls back to the named fields for an object that has no byCamp', () => {
-    const fake = { accelerationist: { nodes: [node('acc-beliefs-001')] }, safetyist: { nodes: [] }, skeptic: { nodes: [] } } as never;
-    expect(Object.keys(campTaxonomies(fake, BUILTIN_AI_CONTEXT))).toEqual(['accelerationist', 'safetyist', 'skeptic']);
-    expect(Object.keys(campTaxonomies(fake, otherTopic()))).toEqual([]);
+  it('legacyTaxonomy fills the three fields from the camps map and reuses everything else', () => {
+    put('accelerationist.json', { nodes: [node('acc-beliefs-001')] }); put('safetyist.json', { nodes: [node('saf-beliefs-001')] }); put('skeptic.json', { nodes: [] });
+    const t = loadTaxonomyIn(BUILTIN_AI_CONTEXT, root);
+    const l = legacyTaxonomy(t, BUILTIN_AI_CONTEXT);
+    expect(l.accelerationist).toBe(t.camps.accelerationist);
+    expect(l.safetyist).toBe(t.camps.safetyist);
+    expect(l.skeptic).toBe(t.camps.skeptic);
+    expect(l.allNodesById).toBe(t.allNodesById);
+    expect(l.resolveNode).toBe(t.resolveNode);
+  });
+  it('legacyTaxonomy THROWS for a topic whose camps are not exactly the three, with the camps named', () => {
+    const t = loadTaxonomyIn(otherTopic(), root);
+    let err: unknown;
+    try { legacyTaxonomy(t, otherTopic()); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(ActionableError);
+    expect((err as ActionableError).message).toContain('topic ' + otherTopic().id + ' has the camps [pro, con], but the legacy shape holds exactly [accelerationist, safetyist, skeptic]');
+  });
+  it('legacyTaxonomy throws for THREE camps whose keys are not the legacy three (the count alone is not enough)', () => {
+    const base = structuredClone(BUILTIN_AI_MANIFEST) as unknown as TopicManifest;
+    const camps = base.camps.map((c, i) => ({ ...c, key: 'k' + i, prefix: 'k' + 'abc'[i], label: 'K' + i, taxonomyFile: 'k' + i + '.json', persona: 'personas/k' + i + '.soul.json' }));
+    const three = createTopicContext({ ...base, camps } as unknown as TopicManifest, { packRoot: '<t>' });
+    expect(() => legacyTaxonomy(loadTaxonomyIn(three, root), three)).toThrow(ActionableError);
+  });
+  it('legacyTaxonomy throws for two of the three camps and for the three plus another', () => {
+    const base = structuredClone(BUILTIN_AI_MANIFEST) as unknown as TopicManifest;
+    const two = createTopicContext({ ...base, camps: base.camps.slice(0, 2) } as TopicManifest, { packRoot: '<t>' });
+    const four = createTopicContext({ ...base, camps: [...base.camps, { ...base.camps[0], key: 'extra', prefix: 'ex', label: 'Extra', taxonomyFile: 'extra.json', persona: 'personas/extra.soul.json' }] } as unknown as TopicManifest, { packRoot: '<t>' });
+    expect(() => legacyTaxonomy(loadTaxonomyIn(two, root), two)).toThrow(ActionableError);
+    expect(() => legacyTaxonomy(loadTaxonomyIn(four, root), four)).toThrow(ActionableError);
   });
 });
 
@@ -99,8 +131,8 @@ describe('the deprecated loadTaxonomy is the built-in AI topic', () => {
   it('returns what loadTaxonomyIn(BUILTIN_AI_CONTEXT) returns', () => {
     put('accelerationist.json', { nodes: [node('acc-beliefs-001'), node('acc-beliefs-002', { superseded_by: 'acc-beliefs-001' })] }); put('safetyist.json', { nodes: [node('saf-beliefs-001')] }); put('skeptic.json', { nodes: [] });
     const a = loadTaxonomy(root); const b = loadTaxonomyIn(BUILTIN_AI_CONTEXT, root);
-    expect(a.accelerationist).toEqual(b.accelerationist);
-    expect(a.safetyist).toEqual(b.safetyist);
+    expect(a.accelerationist).toEqual(b.camps.accelerationist);
+    expect(a.safetyist).toEqual(b.camps.safetyist);
     expect([...a.allNodesById.keys()]).toEqual([...b.allNodesById.keys()]);
   });
 });
