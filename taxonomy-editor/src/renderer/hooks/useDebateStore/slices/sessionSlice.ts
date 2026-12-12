@@ -10,8 +10,9 @@ import { latchUnobservedHistory } from '../shared/failoverTracking';
 import { migrateLoadedSession, isLoadStale, loadedSessionState, recordPersonalLoad, recoverInterruptedTurn } from '../shared/loadDebateSteps';
 import { buildConflictSource } from '../shared/conflictSource';
 import { clearActiveIfDeleted, recordDebateDeleted } from '../shared/deleteDebateSteps';
+import { describeLinkedNodes, summarizeConflicts, situationSourceContent, synthesizeSituationTopic, situationCreateArgs } from '../shared/situationSteps';
 import { recordSaved, fullPutAndSeed, saveByDelta } from '../shared/saveSteps';
-import { isPublishedCommunityCopy } from '../shared/compressionTrigger';
+import { saveIsRefused, stampPromptConfig, clearBreakerDegradation } from '../shared/saveGuards';
 import type { DebateStore } from '../types';
 import type {
   DebateSession,
@@ -32,21 +33,17 @@ import { isCircuitOpenError, getCircuitCooldownMs } from '../../../bridge/resili
 import { buildDebateDelta } from './buildDebateDelta';
 import { getDocTitles } from '../shared/docTitles';
 import { enterClarificationOrBegin } from '../shared/clarificationGuard';
-import { getRemoteRunLeaseHolder, notifyDebateSaved } from '../shared/debateRunLease';
+import { notifyDebateSaved } from '../shared/debateRunLease';
 import type { DocMetaMap } from '@lib/debate/evidenceFromSummaries';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { trackDebateAbandon } from '../../../lib/analyticsEmitter';
 import { useTaxonomyStore } from '../../useTaxonomyStore';
-import { resolveNode } from '../../useTaxonomyStore/superseded'; // t/4355
 import { usePromptConfigStore } from '../../usePromptConfigStore';
 import { mapErrorToUserMessage } from '../../../utils/errorMessages';
-import { formatSituationDebateContext, situationTopicSynthesisPrompt } from '../../../prompts/debate';
-import type { SituationTopicSynthesisResult } from '../../../prompts/debate';
 import { normalizeBdiLayer } from '@lib/debate';
-import { interpretationText } from '@lib/debate/taxonomyTypes';
 import { generateId, nowISO } from '@lib/debate/helpers';
 import type { MoveAnnotation } from '@lib/debate/helpers';
-import { getMoveName, parseAIJson } from '@lib/debate/helpers';
+import { getMoveName } from '@lib/debate/helpers';
 import { disambiguateTerms } from '@lib/debate/vocabularyDisambiguation';
 import type { DisambiguationResult } from '@lib/debate/vocabularyDisambiguation';
 import type { CampOrigin, StandardizedTerm, ColloquialTerm } from '@lib/dictionary/types';
@@ -54,19 +51,6 @@ import { resetDoctrinalAnchoringCache } from '../shared/taxonomyContext';
 import { resetNeutralMapping } from '../shared/neutralCheckpoint';
 import { resetSignalHistory, resetGapInjectionCount, setGapInjectionCount } from '../shared/diagnostics';
 import { isStateAhead } from '../shared/phaseOrder';
-import { debateGenerateText } from '../shared/rateLimitRetry'; // t/916: short-429 retry
-
-/** Viewer-save skips already logged, one per (debate, holder run), so auto-save ticks don't flood the recorder. */
-const _viewerSaveSkipLogged = new Set<string>();
-/** Automatic saves a viewer skips quietly (t/3917): timers, coalescing/retry, background
- *  compression, load recovery, and run-internal saves. Any OTHER caller is a user edit, and the
- *  user is told it wasn't saved; the next refresh from the holder would otherwise silently undo
- *  it. The live run caught compressOldTranscript missing from an earlier version of this list,
- *  which would have shown a false "your change wasn't saved" notice. */
-const BACKGROUND_SAVE_CALLERS = new Set(['auto-save', 'DebateWorkspace:autoSave', 'coalesced-followup', 'breaker-cooldown-retry', 'compressOldTranscript', 'loadDebate:interrupted_turn_recovery', 'news-report-save-retry', 'synthesis-complete', 'updatePhase']);
-const BACKGROUND_SAVE_PREFIXES = ['crossRespond:', 'runOpeningStatements:', 'extractClaimsAndUpdateAN', 'extractTopicScope'];
-const isBackgroundSave = (caller: string): boolean =>
-  BACKGROUND_SAVE_CALLERS.has(caller) || BACKGROUND_SAVE_PREFIXES.some(p => caller.startsWith(p));
 
 /** t/1491: what Home asks New Debate to open with. sourceType opens the dialog's source adder (Attach a document / Use a URL). */
 export interface HomeDebateRequest { topic?: string; sourceType?: 'document' | 'url' }
@@ -330,6 +314,18 @@ async function persistDebateToServer(activeDebate: DebateSession, saveDiag: Save
     // Web, 2nd+ save with an established baseline → incremental delta.
     await saveByDelta(set, activeDebate, saveDiag, buildDebateDelta(_lastSyncedSnapshot, activeDebate, _lastSyncedVersion), _lastSyncedVersion);
   }
+}
+
+/** Server 409 save_in_progress: another save of this debate is running; a coalesced follow-up covers this one. */
+function isSaveInProgress(err: unknown): boolean {
+  return (err as Error & { errorCode?: string }).errorCode === 'save_in_progress';
+}
+
+/** What a failed save means for the user and the recorder (t/1639, t/3073): the error state, and the state.error event to record when the save was not breaker-blocked. */
+async function saveFailureOf(err: unknown, activeDebate: DebateSession, caller: string) {
+  const { isDurableSaveLoss, isBreakerBlocked, atRiskTurns, debateError } = computeSaveErrorState(err, activeDebate, await isAnonymousVisitor());
+  const event = { type: 'state.error' as const, component: 'debate-store', level: 'error' as const, debate_id: activeDebate.id, message: isDurableSaveLoss ? 'Durable debate save failed — recovery copy preserved' : 'Failed to save debate', error: { name: isDurableSaveLoss ? 'DurableSaveError' : 'SaveError', message: String(err), stack: (err as Error).stack }, data: { caller, payload_bytes: JSON.stringify(activeDebate).length, turn_count: activeDebate.transcript.length, save_degraded: isDurableSaveLoss, at_risk_turns: atRiskTurns } };
+  return { isBreakerBlocked, atRiskTurns, debateError, event };
 }
 
 /**
@@ -617,88 +613,18 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     const ccNode = taxState.situations?.nodes.find(n => n.id === ccNodeId);
     if (!ccNode) throw new Error(`Situation node ${ccNodeId} not found`);
 
-    const linkedNodeDescriptions: string[] = [];
-    // New debate context: a superseded link is given to the model as its survivor (t/4355), once.
-    const seenLinked = new Set<string>();
-    for (const linkedId of ccNode.linked_nodes) {
-      const node = resolveNode(taxState, linkedId);
-      if (node && !seenLinked.has(node.id)) {
-        seenLinked.add(node.id);
-        linkedNodeDescriptions.push(`[${node.id}] ${node.label}: ${node.description}`);
-      }
-    }
-
-    const conflictSummaries: string[] = [];
-    for (const conflictId of ccNode.conflict_ids) {
-      const conflict = taxState.conflicts.find(c => c.claim_id === conflictId);
-      if (conflict) {
-        const stances = conflict.instances.map(i => `${i.doc_id}: ${i.stance}`).join('; ');
-        conflictSummaries.push(`[${conflict.claim_id}] ${conflict.claim_label} — ${conflict.description} (${stances})`);
-      }
-    }
-
-    const attrs = ccNode.graph_attributes as Record<string, unknown> | undefined;
-    const sourceContent = formatSituationDebateContext({
-      id: ccNode.id,
-      label: ccNode.label,
-      description: ccNode.description,
-      interpretations: {
-        accelerationist: interpretationText(ccNode.interpretations.accelerationist),
-        safetyist: interpretationText(ccNode.interpretations.safetyist),
-        skeptic: interpretationText(ccNode.interpretations.skeptic),
-      },
-      assumes: attrs?.assumes as string[] | undefined,
-      steelmanVulnerability: attrs?.steelman_vulnerability as string | undefined,
-      possibleFallacies: attrs?.possible_fallacies as { fallacy: string; confidence: string; explanation: string }[] | undefined,
-      linkedNodeDescriptions,
-      conflictSummaries,
-    });
-
-    // Best-effort: synthesize a contestable proposition as the topic. Any failure — thrown
-    // error, unparseable response, or an empty/missing proposition — falls back to the
-    // situation label with a WARN (Fallback-Path Logging, root AGENTS.md); synthesis never
-    // blocks debate creation.
-    let proposition: string | undefined;
-    try {
-      const prompt = situationTopicSynthesisPrompt({
-        label: ccNode.label,
-        description: ccNode.description,
-        interpretations: ccNode.interpretations,
-        disagreementType: ccNode.disagreement_type,
-        assumes: attrs?.assumes as string[] | undefined,
-        conflictSummaries,
-      }, get().audience);
-      const model = useTaxonomyStore.getState().geminiModel;
-      const { text } = await debateGenerateText('situation topic synthesis', prompt, model);
-      const parsed = parseAIJson<SituationTopicSynthesisResult>(text);
-      if (parsed?.proposition && parsed.proposition.trim().length > 0) {
-        proposition = parsed.proposition.trim();
-      } else {
-        getGlobalRecorder()?.record({
-          type: 'system.error',
-          component: 'debate-store',
-          level: 'warn',
-          message: 'Situation topic synthesis failed — falling back to situation label',
-          error: { name: 'SituationTopicSynthesisFallback', message: 'empty or malformed synthesis response', stack: undefined },
-        });
-      }
-    } catch (err) {
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'debate-store',
-        level: 'warn',
-        message: 'Situation topic synthesis failed — falling back to situation label',
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-    }
+    // t/1590 step 5: the context text, the topic synthesis and the create options are shared/situationSteps.ts.
+    const conflictSummaries = summarizeConflicts(ccNode, taxState.conflicts);
+    const sourceContent = situationSourceContent(ccNode, describeLinkedNodes(ccNode, taxState), conflictSummaries);
+    const proposition = await synthesizeSituationTopic(ccNode, conflictSummaries, get().audience, taxState.geminiModel);
 
     const topic = proposition ?? ccNode.label;
     const allPovers = [...AI_POVERS] as SpeakerId[];
+    const args = situationCreateArgs(ccNode, config);
 
     const id = await get().createDebate(
       topic, allPovers, false, 'situations', ccNodeId, sourceContent,
-      config?.effectiveModel, config?.protocolId, config?.temperature, config?.audience,
-      { title: ccNode.label, useAdaptiveStaging: config?.useAdaptiveStaging, pacing: config?.pacing, phaseBoundsOverride: config?.phaseBoundsOverride },
+      args.effectiveModel, args.protocolId, args.temperature, args.audience, args.options,
     );
     await get().loadDebate(id);
     await enterClarificationOrBegin(get);
@@ -1093,51 +1019,12 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
   saveDebate: async (caller: string) => {
     const { activeDebate, _saveInFlight, communityReadOnly } = get();
     if (!activeDebate) return;
-    // t/2401: authoritative read-only guard for ALL callers. A read-only community debate
-    // must never PUT to the personal endpoint. The store.ts auto-save subscriber has its own
-    // guard, but component-level callers (the DebateWorkspace auto-save timer, ClarificationPanel)
-    // bypass the subscriber — so the single source of truth lives here in the action.
-    if (communityReadOnly) return;
-    // t/925: and a published community copy must never be written to the personal store whatever
-    // `communityReadOnly` says. A copy saved here turns up in the visitor's own list, and from then on
-    // opens as a personal session with the flag off. (`copied_from_community` marks a user's own copy.)
-    if (isPublishedCommunityCopy(activeDebate)) {
-      getGlobalRecorder()?.record({
-        type: 'system.error', component: 'debate-store', level: 'warn', debate_id: activeDebate.id,
-        message: `WARN: refused to save a published community debate to the personal store (caller ${caller}; fallback: no write)`,
-      });
-      return;
-    }
-
-    // t/3917: one writer per running debate. While another window holds this debate's run
-    // lease, this window is a viewer whose copy trails the holder's, so its (auto-)save
-    // would roll the file back. In the 09-30 dump a pop-out auto-save wrote phase=opening /
-    // transcript 3 over the main window's debate / 6. The viewer refreshes from the holder's
-    // saves instead.
-    const runHolder = getRemoteRunLeaseHolder(activeDebate.id);
-    if (runHolder) {
-      const userEdit = !isBackgroundSave(caller);
-      const key = `${activeDebate.id}:${runHolder.windowId}:${runHolder.startedAt}`;
-      if (userEdit || !_viewerSaveSkipLogged.has(key)) {
-        _viewerSaveSkipLogged.add(key);
-        getGlobalRecorder()?.record({ type: 'state.save', component: 'debate-store', level: 'warn', debate_id: activeDebate.id, message: 'Save skipped — another window holds this debate\'s run lease (viewer)', data: { caller, user_edit: userEdit, holder: { window: runHolder.windowId, caller: runHolder.caller } } });
-      }
-      if (userEdit) set({ debateError: 'This debate is running in another window, so this change wasn\'t saved. Make it in that window, or after the run finishes.' });
-      return;
-    }
-
-    if (_saveInFlight) {
-      set({ _saveDirty: true });
-      getGlobalRecorder()?.record({ type: 'state.save-coalesced', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: `Save coalesced (in-flight), caller: ${caller}` });
-      return;
-    }
+    // t/1590 step 5: the read-only, published-copy, viewer-window and in-flight checks are shared/saveGuards.ts.
+    if (saveIsRefused(activeDebate, { _saveInFlight, communityReadOnly }, caller, set)) return;
 
     set({ _saveInFlight: true });
     try {
-      const promptConfig = usePromptConfigStore.getState().exportSessionConfig();
-      if (Object.keys(promptConfig).length > 0) {
-        (activeDebate as unknown as Record<string, unknown>).prompt_config = promptConfig;
-      }
+      stampPromptConfig(activeDebate);
 
       // Stamp doc_meta (t/1779), rebuild the diagnostics overview, and assemble
       // save diagnostics — see the phase helpers above. stampDocMeta only yields a
@@ -1151,29 +1038,23 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
       await persistDebateToServer(activeDebate, saveDiag, get, set);
       // Viewers of this run refresh from it; also a heartbeat (t/3917). No-op unless we hold the lease.
       notifyDebateSaved(activeDebate.id);
-      // Save reached the server: clear any breaker-retry degradation left by prior
-      // blocked attempts (t/3073). Only touch debateError when we were actually retrying,
-      // so a successful save never clobbers an unrelated error.
-      if (get()._breakerRetryCount > 0) {
-        set({ _breakerRetryCount: 0, debateError: null });
-      }
+      clearBreakerDegradation(get, set);
     } catch (err) {
-      const errorCode = (err as Error & { errorCode?: string }).errorCode;
-      if (errorCode === 'save_in_progress') {
+      if (isSaveInProgress(err)) {
         set({ _saveDirty: true });
         getGlobalRecorder()?.record({ type: 'state.save-coalesced', component: 'debate-store', level: 'info', debate_id: activeDebate.id, message: 'Server 409 save_in_progress — will retry via coalesced follow-up' });
       } else {
         // Distinguish durable-save loss, breaker-blocked (recoverable), and ordinary errors
         // (t/1639, t/3073) so the user is told their debate is at risk — see
-        // computeSaveErrorState. record() stays inline here per ADR-003.
-        const { isDurableSaveLoss, isBreakerBlocked, atRiskTurns, debateError } = computeSaveErrorState(err, activeDebate, await isAnonymousVisitor());
-        if (isBreakerBlocked) {
+        // saveFailureOf. record() stays inline here per ADR-003.
+        const failure = await saveFailureOf(err, activeDebate, caller);
+        if (failure.isBreakerBlocked) {
           // Save never reached the server (save circuit OPEN). Flag degraded + queue a
           // cooldown retry — never a silent drop (t/3073).
-          handleBreakerBlockedSave(activeDebate, caller, atRiskTurns, debateError, get, set);
+          handleBreakerBlockedSave(activeDebate, caller, failure.atRiskTurns, failure.debateError, get, set);
         } else {
-          getGlobalRecorder()?.record({ type: 'state.error', component: 'debate-store', level: 'error', debate_id: activeDebate.id, message: isDurableSaveLoss ? 'Durable debate save failed — recovery copy preserved' : 'Failed to save debate', error: { name: isDurableSaveLoss ? 'DurableSaveError' : 'SaveError', message: String(err), stack: (err as Error).stack }, data: { caller, payload_bytes: JSON.stringify(activeDebate).length, turn_count: activeDebate.transcript.length, save_degraded: isDurableSaveLoss, at_risk_turns: atRiskTurns } });
-          set({ debateError });
+          getGlobalRecorder()?.record(failure.event);
+          set({ debateError: failure.debateError });
         }
       }
     } finally {
