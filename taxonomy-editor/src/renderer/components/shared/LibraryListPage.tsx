@@ -745,8 +745,8 @@ function BodyRow<TMy extends { id: string }, TCommunity extends { id: string }>(
 
 /** What an empty list is missing, completing 'No ... yet.': My takes it from its search placeholder; Community uses
  *  the page's own wording when it gives one (t/719), else the lower-cased title. */
-function emptyLabelFor(listView: string, config: { searchPlaceholderMy: string; communityEmptyLabel?: string; title: string }): string {
-  if (listView === 'my') return config.searchPlaceholderMy.replace(/^Search /, '').replace(/…$/, '');
+function emptyLabelFor(listView: string, config: { searchPlaceholderMy: string; myEmptyLabel?: string; communityEmptyLabel?: string; title: string }): string {
+  if (listView === 'my') return config.myEmptyLabel ?? config.searchPlaceholderMy.replace(/^Search /, '').replace(/…$/, '');
   return config.communityEmptyLabel ?? config.title.toLowerCase();
 }
 
