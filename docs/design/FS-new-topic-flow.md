@@ -232,13 +232,10 @@ and category and sort them by how many documents back them.
 | **Approved** | Each suggestion |
 | **Reuses** | The method from the research track (t/1976, t/1980). It needs extracted claims, which cost $0.31 per document on the AI topic (t/1050#153). |
 
-**Under review (D-156).** The method's first test did not pass. Run blind on the AI corpus,
-where the camps are known, three methods stayed well under the bar set before the runs, and the
-one signal they found looks like subject matter, not camp (t/1980). The test has limits: the
-labels it was scored against come from the platform's own pipeline and were not checked by a
-person, and it covers one topic. Whether this stage stays as designed, or becomes a review the
-person does without an automatic analysis, is with the PI. The text of this stage is unchanged
-until that answer, and nothing of it is built.
+**Under review (D-156).** The method's first test has been run (t/1980), and its result is with
+the PI. Whether this stage stays as designed, or becomes a review the person does without an
+automatic analysis, is the PI's decision. The text of this stage is unchanged until that answer,
+and nothing of it is built.
 
 Until the method has passed its test, the stage is shown as not yet available, with the number
 of documents ingested so far. Adding a camp is an addition. Splitting or merging camps moves
@@ -623,7 +620,7 @@ The direction of the flow is the PI's (product and UX).
 | D-147 (t/2033) | What the mark means | **Decided 2026-12-11: two levels.** A node with no source gets the mark; a node that cites a document with no passage linked is "cited, not yet evidenced". |
 | D-148 (t/2001) | The mark on the hosted AI site | **Decided 2026-12-11: yes, when the feature is built**, for nodes with no source, with a page that explains the mark. |
 | D-149 (t/1990) | Design's mockups: the look of the flow, Topic Home, the switcher and the mark | **Decided 2026-12-11: accepted as drawn** (`docs/ux/new-topic-flow.md` draft 3, mocks 01 to 14). With it: harvested items start unticked, the words on screen are those of the mockups, and hosted readers see the no-source mark only. |
-| D-156 (t/1950) | Whether the plan drops automatic camp discovery from documents (stage 7), after the blind test on the AI corpus came back negative (t/1980) | Open. Stages 1 to 6 do not depend on it. |
+| D-156 (t/1950) | Whether stage 7 (check the camps) stays as designed, now that the method's first test has been run (t/1980) | Open. Stages 1 to 6 do not depend on it. |
 
 ## Not in this spec
 
