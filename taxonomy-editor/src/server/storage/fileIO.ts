@@ -270,15 +270,16 @@ export async function resolveTaxonomyFilePath(pov: string): Promise<string> {
   return path.join(taxDir, `${pov}.json`);
 }
 
+/** t/2060: a missing taxonomy file is a 404 with a stable code, so a route answers "not found", not a 500. */
+function taxonomyFileNotFound(filePath: string, location: string): ActionableError {
+  return new ActionableError({ goal: 'Read taxonomy file', problem: `Taxonomy file not found: ${filePath}`, location, httpStatus: 404, code: 'TAXONOMY_FILE_NOT_FOUND',
+    nextSteps: ['Verify the POV file exists in the active taxonomy directory'] });
+}
+
 export async function readTaxonomyFile(pov: string, opts?: { ref?: string }): Promise<unknown> {
   const filePath = await resolveTaxonomyFilePath(pov);
   const raw = await backend.readFile(filePath, opts);
-  if (raw === null) throw new ActionableError({
-    goal: 'Read taxonomy file',
-    problem: `Taxonomy file not found: ${filePath}`,
-    location: 'server/fileIO.ts → readTaxonomyFile',
-    nextSteps: ['Verify the POV file exists in the active taxonomy directory'],
-  });
+  if (raw === null) throw taxonomyFileNotFound(filePath, 'server/fileIO.ts → readTaxonomyFile');
   // Strip UTF-8 BOM if present — PowerShell's Set-Content writes BOM by default
   return JSON.parse(raw.replace(/^\uFEFF/, ''));
 }
@@ -329,7 +330,7 @@ export async function readFilesBatchOrEmpty(
 export async function readTaxonomyFileRawWithVersion(pov: string, opts?: { ref?: string }): Promise<{ content: string; version: string }> {
   const filePath = await resolveTaxonomyFilePath(pov);
   const result = await readFileWithVersionOrFallback(filePath, opts);
-  if (result === null) throw new ActionableError({ goal: 'Read taxonomy file', problem: `Taxonomy file not found: ${filePath}`, location: 'server/fileIO.ts -> readTaxonomyFileRawWithVersion', nextSteps: ['Verify the POV file exists in the active taxonomy directory'] });
+  if (result === null) throw taxonomyFileNotFound(filePath, 'server/fileIO.ts -> readTaxonomyFileRawWithVersion');
   return { content: result.content.replace(/^\uFEFF/, ''), version: result.version };
 }
 

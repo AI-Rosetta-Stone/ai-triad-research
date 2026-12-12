@@ -29,6 +29,17 @@ const debate = (...ids: string[]) => ({
 describe('GroundingPanel through the web bridge (t/1999)', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
+  // Order matters (t/2020): the web bridge now keeps a shared read cache for the life of the module, so a test that
+  // loads labels successfully would leave them cached for the failing-load test. The failing load runs first; a failed
+  // load is never cached, so the success test below still starts empty.
+  it('shows raw ids, without throwing, when every taxonomy request fails', async () => {
+    vi.stubGlobal('fetch', async () => new Response('no', { status: 403 }));
+    render(<GroundingPanel debate={debate('saf-desires-001')} />);
+    expect(screen.getAllByText('saf-desires-001').length).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByText("Humanity's Survival Above All Else")).toBeNull();
+  });
+
   it('labels ids from all four taxonomy files', async () => {
     vi.stubGlobal('fetch', async (url: string) => {
       const pov = String(url).match(/\/api\/taxonomy\/([a-z]+)/)?.[1] ?? '';
@@ -41,13 +52,5 @@ describe('GroundingPanel through the web bridge (t/1999)', () => {
     for (const label of ['Acc belief', "Humanity's Survival Above All Else", 'Allocation of Legal Liability in Multi-Tiered AI Lifecycles']) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-  });
-
-  it('shows raw ids, without throwing, when every taxonomy request fails', async () => {
-    vi.stubGlobal('fetch', async () => new Response('no', { status: 403 }));
-    render(<GroundingPanel debate={debate('saf-desires-001')} />);
-    expect(screen.getAllByText('saf-desires-001').length).toBeGreaterThan(0);
-    await new Promise((r) => setTimeout(r, 300));
-    expect(screen.queryByText("Humanity's Survival Above All Else")).toBeNull();
   });
 });

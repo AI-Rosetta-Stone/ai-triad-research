@@ -9,7 +9,6 @@
 
 const USER_FACING_DIR_RE = [
   /^taxonomy-editor\/src\/renderer\//,
-  /^poviewer\/src\//,
   /^summary-viewer\/src\//,
 ].map((re) => re); // kept as an array of RegExp, not combined, so each is independently testable
 

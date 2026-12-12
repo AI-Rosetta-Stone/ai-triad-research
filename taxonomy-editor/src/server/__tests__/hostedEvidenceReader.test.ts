@@ -15,6 +15,11 @@ import path from 'path';
 import type { StorageBackend } from '../storage/storageBackend.js';
 import { createHostedEvidenceReader } from '../storage/hostedEvidenceReader.js';
 import { createPointerCache } from '../storage/pointerCache.js';
+import { configureSourcesReader, getSourcesReader } from '../storage/hostedEvidenceReader.js';
+import { log } from '../logger.js';
+import type { SourcesRepoReader } from '../storage/sourcesRepoReader.js';
+import { createHash } from 'crypto';
+import { getDocumentEvidence } from '../../../../lib/claims/documentEvidence.js';
 
 vi.mock('../logger.js', async (orig) => {
   const real = await orig<typeof import('../logger.js')>();
@@ -140,5 +145,93 @@ describe('hostedEvidenceReader pointer cache (t/1774)', () => {
     const r2 = createHostedEvidenceReader(() => b, { pointerCache: createPointerCache() });
     await expect(r2.readText(PTR)).rejects.toMatchObject({ kind: 'transient' });
     expect(await r2.readText(PTR)).toBe('{"run_id":"r2"}');
+  });
+});
+
+describe('hostedEvidenceReader canonical.txt from the sources repo (t/2042)', () => {
+  const CANON = 'claims/v2/doc-1/runs/run-1/canonical.txt';
+  let dataRoot: string;
+  beforeEach(() => { dataRoot = fs.mkdtempSync(path.join(os.tmpdir(), 't2042-')); process.env.AI_TRIAD_DATA_ROOT = dataRoot; });
+  afterEach(() => { fs.rmSync(dataRoot, { recursive: true, force: true }); delete process.env.AI_TRIAD_DATA_ROOT; });
+
+  const fakeSources = (readCanonical: (d: string, r: string) => Promise<string | null>): SourcesRepoReader & { fallbacks: string[] } => {
+    const fallbacks: string[] = [];
+    return {
+      readCanonical: vi.fn(readCanonical), recordFallback: (d: string) => { fallbacks.push(d); }, fallbacks,
+      stats: () => ({ configured: true, reads: 0, cacheHits: 0, fallbacksToLegacy: fallbacks.length, failures: 0, circuitOpen: false, rateLimitRemaining: null }),
+    };
+  };
+  const mk = (b: StorageBackend, sources: SourcesRepoReader | null) => createHostedEvidenceReader(() => b, { pointerCache: createPointerCache(), sources });
+
+  it('boot: configureSourcesReader(null) WARNs that SOURCES_* is unset and keeps the legacy-only path; a reader does not WARN', () => {
+    const warn = log.server.warn as unknown as ReturnType<typeof vi.fn>;
+    warn.mockClear();
+    configureSourcesReader(null);
+    expect(getSourcesReader()).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][1])).toContain('SOURCES_* is not configured');
+    warn.mockClear();
+    const s = fakeSources(async () => 'x');
+    configureSourcesReader(s);
+    expect(getSourcesReader()).toBe(s);
+    expect(warn).not.toHaveBeenCalled();
+    configureSourcesReader(null); // leave the module as the other tests expect it
+  });
+
+  it('serves canonical.txt from sources when it is there, without touching the data backend for it', async () => {
+    const b = fakeBackend({ [CANON]: 'LEGACY' }, { strict: true });
+    const s = fakeSources(async () => 'FROM SOURCES');
+    expect(await mk(b, s).readText(CANON)).toBe('FROM SOURCES');
+    expect(s.readCanonical).toHaveBeenCalledWith('doc-1', 'run-1');
+    expect(b.readFile).not.toHaveBeenCalled();
+  });
+
+  it('falls back to the legacy data path only on a real null (404), and records the fallback', async () => {
+    const b = fakeBackend({ [CANON]: 'LEGACY' }, { strict: true });
+    const s = fakeSources(async () => null);
+    expect(await mk(b, s).readText(CANON)).toBe('LEGACY');
+    expect(s.fallbacks).toEqual(['doc-1']);
+  });
+
+  it('an outage in the sources arm is thrown as transient and never becomes a legacy read', async () => {
+    const b = fakeBackend({ [CANON]: 'LEGACY' }, { strict: true });
+    const s = fakeSources(async () => { throw Object.assign(new Error('403'), { kind: 'transient' }); });
+    await expect(mk(b, s).readText(CANON)).rejects.toMatchObject({ kind: 'transient' });
+    expect(b.readFile).not.toHaveBeenCalled();
+  });
+
+  it('with no sources reader (SOURCES_* unset) the path is exactly the legacy read', async () => {
+    const b = fakeBackend({ [CANON]: 'LEGACY' }, { strict: true });
+    expect(await mk(b, null).readText(CANON)).toBe('LEGACY');
+  });
+
+  it('only canonical.txt goes to sources: manifest, claims and the pointer stay on the data repo', async () => {
+    const b = fakeBackend({ 'claims/v2/doc-1/runs/run-1/manifest.json': '{}', 'claims/v2/doc-1/runs/run-1/claims.jsonl': 'c', 'claims/v2/doc-1/current.json': '{"run_id":"run-1"}' }, { strict: true });
+    const s = fakeSources(async () => 'X');
+    const r = mk(b, s);
+    await r.readText('claims/v2/doc-1/runs/run-1/manifest.json');
+    await r.readText('claims/v2/doc-1/runs/run-1/claims.jsonl');
+    await r.readText('claims/v2/doc-1/current.json');
+    expect(s.readCanonical).not.toHaveBeenCalled();
+  });
+
+  it('a path that only looks like canonical.txt (extra segments, other name) is not routed to sources', async () => {
+    const b = fakeBackend({ 'claims/v2/doc-1/runs/run-1/enrich/canonical.txt': 'e', 'claims/v2/doc-1/runs/run-1/canonical.txt.bak': 'b' }, { strict: true });
+    const s = fakeSources(async () => 'X');
+    const r = mk(b, s);
+    expect(await r.readText('claims/v2/doc-1/runs/run-1/enrich/canonical.txt')).toBe('e');
+    expect(await r.readText('claims/v2/doc-1/runs/run-1/canonical.txt.bak')).toBe('b');
+    expect(s.readCanonical).not.toHaveBeenCalled();
+  });
+
+  it('a tampered text from sources still fails documentEvidence\'s sha256 check (canonical_mismatch)', async () => {
+    const good = 'the real canonical text';
+    const manifest = JSON.stringify({ run_id: 'run-1', finished_at: '2026-12-11T00:00:00Z', checks: { passed: true }, canonical_sha256: createHash('sha256').update(good).digest('hex') });
+    const b = fakeBackend({ 'claims/v2/doc-1/current.json': '{"run_id":"run-1"}', 'claims/v2/doc-1/runs/run-1/manifest.json': manifest, 'claims/v2/doc-1/runs/run-1/claims.jsonl': '' }, { strict: true });
+    const tampered = fakeSources(async () => 'a swapped text');
+    const bad = await getDocumentEvidence('doc-1', mk(b, tampered), {});
+    expect(JSON.stringify(bad)).toContain('canonical_mismatch');
+    const genuine = fakeSources(async () => good);
+    expect(JSON.stringify(await getDocumentEvidence('doc-1', mk(b, genuine), {}))).not.toContain('canonical_mismatch');
   });
 });

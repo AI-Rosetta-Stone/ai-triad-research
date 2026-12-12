@@ -81,3 +81,20 @@ Describe 'Add-SnapshotHeader HTML comment injection' -Tag 'ingestion' {
         }
     }
 }
+
+Describe 'Add-SnapshotHeader provenance text (t/2018)' -Tag 'ingestion' {
+    It 'says what the file is for and names no retired app' {
+        InModuleScope AITriad {
+            $Result = (Add-SnapshotHeader -Markdown 'body' -Title 'T' -CapturedAt '2026-01-02') -replace "`r`n", "`n"   # the source file's line endings vary by checkout
+            $Result | Should -Match ([regex]::Escape('  This file is a Markdown shadow copy for AI summarisation.' + "`n"))
+            $Result | Should -Not -Match 'POViewer'
+        }
+    }
+    It 'keeps the opening marker and the closing rule the content hash strips between (docs/specs/source-identity.md 1.2)' {
+        InModuleScope AITriad {
+            $Result = (Add-SnapshotHeader -Markdown 'body' -Title 'T' -CapturedAt '2026-01-02') -replace "`r`n", "`n"   # the source file's line endings vary by checkout
+            $Result | Should -BeLike "<!--*  AI Triad Research Project*-->*---*body"
+            $Result.StartsWith("<!--`n  AI Triad Research Project") | Should -BeTrue
+        }
+    }
+}

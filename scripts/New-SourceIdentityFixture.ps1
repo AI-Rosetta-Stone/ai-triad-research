@@ -17,7 +17,7 @@ Set-StrictMode -Version Latest
 $wt = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 . "$wt\scripts\AITriad\Private\SourceIdentity.ps1"
 
-$hdr = "<!--`r`n  AI Triad Research Project — Document Snapshot`r`n  Title      : Eight ways AI will shape geopolitics in 2026`r`n  Source     : `r`n  Type       : pdf`r`n  Captured   : {0}`r`n  This file is a Markdown shadow copy for AI summarisation and POViewer display.`r`n  The original file lives in raw/ for fidelity (charts, tables, exact layout).`r`n-->`r`n`r`n# Eight ways AI will shape geopolitics in 2026`r`n`r`n> **Snapshot captured:** {0}`r`n> **Source:** `r`n> **Type:** pdf`r`n`r`n---`r`n`r`n"
+$hdr = "<!--`r`n  AI Triad Research Project — Document Snapshot`r`n  Title      : Eight ways AI will shape geopolitics in 2026`r`n  Source     : `r`n  Type       : pdf`r`n  Captured   : {0}`r`n  This file is a Markdown shadow copy for AI summarisation.`r`n  The original file lives in raw/ for fidelity (charts, tables, exact layout).`r`n-->`r`n`r`n# Eight ways AI will shape geopolitics in 2026`r`n`r`n> **Snapshot captured:** {0}`r`n> **Source:** `r`n> **Type:** pdf`r`n`r`n---`r`n`r`n"
 # Spec 1.3 (v4): a body under 100 words gets no hash. The normalization cases therefore carry a
 # 100-word filler paragraph in the MIDDLE, so their first/last-line and edge-line behaviour is
 # still what each case tests.

@@ -544,38 +544,6 @@
       "generation"
     ]
   },
-  "po.analysis-segmentation": {
-    "description": "POViewer stage-1: segment source text into key points",
-    "model": "gemini-3.5-flash-lite",
-    "temperature": 0.1,
-    "timeoutMs": 60000,
-    "jsonMode": true,
-    "messageTemplate": "{{prompt}}",
-    "tags": [
-      "poviewer",
-      "analysis"
-    ]
-  },
-  "po.analysis-mapping": {
-    "description": "POViewer stage-2: map segmented points to taxonomy nodes",
-    "_extends": "po.analysis-segmentation",
-    "tags": [
-      "poviewer",
-      "analysis"
-    ]
-  },
-  "po.excerpt-mapping": {
-    "description": "POViewer quick excerpt analysis against taxonomy",
-    "model": "gemini-3.6-flash",
-    "temperature": 0.1,
-    "timeoutMs": 60000,
-    "jsonMode": true,
-    "messageTemplate": "{{prompt}}",
-    "tags": [
-      "poviewer",
-      "analysis"
-    ]
-  },
   "enrichment.qbaf-pair-confirm": {
     "description": "Confirm whether an embedding-similar claim pair is a real attack/support relation (t/1403)",
     "model": "gemini-3.5-flash-lite",

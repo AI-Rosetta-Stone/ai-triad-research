@@ -3,7 +3,7 @@
 
 @{
     RootModule        = 'AITriad.psm1'
-    ModuleVersion     = '0.8.6'
+    ModuleVersion     = '0.9.0'
     GUID              = 'a7c3e1f0-4b2d-4e8a-9f6c-1d3b5e7a9c0f'
     Author            = 'Jeffrey Snover'
     CompanyName       = 'Snover International Consulting LLC'
@@ -25,7 +25,6 @@
         'Invoke-PIIAudit'
         'Update-Snapshot'
         'Show-TaxonomyEditor'
-        'Show-POViewer'
         'Show-SummaryViewer'
         'Show-AITriadHelp'
         'Get-TaxonomyHealth'
@@ -85,7 +84,6 @@
         'Get-RelevantTaxonomyNodes'
         'Invoke-QbafConflictAnalysis'
         'Test-ExtractionQuality'
-        'Show-WorkflowRunner'
         'Test-EdgeDirection'
         'Test-AITJudgeModel'
         'Repair-AITSummaryMappings'
@@ -124,11 +122,9 @@
         'Import-Document'
         'Install-AITdependencies'
         'TaxonomyEditor'
-        'POViewer'
         'SummaryViewer'
         'Redo-Snapshots'
         'Show-MD'
-        'Workflow'
     )
 
     # Cmdlets exported (none — pure script module)

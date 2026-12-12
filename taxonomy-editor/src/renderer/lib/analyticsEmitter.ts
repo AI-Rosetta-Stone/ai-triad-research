@@ -11,7 +11,7 @@
 
 import { getClientConfig } from './clientConfig';
 import { withClientBuild } from '../bridge/clientBuild';
-import { gatedInterval, setViewerAnonymous } from './pollGate';
+import { gatedInterval, noteAuthMeAnswer } from './pollGate';
 
 interface AnalyticsEvent {
   user: string;
@@ -102,7 +102,7 @@ export async function resolveAnalyticsUser(): Promise<string> {
     const prof = profRes.ok ? (await profRes.json()) as { userId?: string; isAnonymous?: boolean } : null;
     if (prof && prof.isAnonymous === false && prof.userId) return prof.userId;
     const me = meRes.ok ? (await meRes.json()) as { user?: string; anonymous?: boolean } : null;
-    if (me) setViewerAnonymous(me.anonymous === true); // t/1982: a successful answer only, so a failed load never marks anyone anonymous
+    noteAuthMeAnswer(me); // t/1982: only an answer with a real boolean counts, so a failed or empty load never marks anyone anonymous
     return me?.user || '_anonymous';
   } catch { /* telemetry — silent by design */ return '_anonymous'; }
 }

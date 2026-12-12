@@ -358,7 +358,7 @@ function ConvertFrom-TaxonomyProposalResponse {
             }
         }
         if ($null -eq $ProposalObject) {
-            Save-TaxonomyProposalDebugFile -RepoRoot $RepoRoot -RawText $RawText -ParseError $ParseError
+            Save-TaxonomyProposalDebugFile -RawText $RawText -ParseError $ParseError
         }
     }
     Resolve-TaxonomyProposalObject -ProposalObject $ProposalObject
@@ -385,9 +385,10 @@ function Resolve-TaxonomyProposalObject {
 }
 
 function Save-TaxonomyProposalDebugFile {
-    param([string]$RepoRoot, [string]$RawText, [string]$ParseError)
-    $DebugPath = Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'proposals') "proposal-debug-$(Get-Date -Format 'yyyyMMdd-HHmmss').txt"
-    $ProposalsDir = Join-Path (Join-Path $RepoRoot 'taxonomy') 'proposals'
+    param([string]$RawText, [string]$ParseError)
+    # t/1978: the raw reply goes beside the proposals, under the DATA root, not into the code repository.
+    $ProposalsDir = Get-TaxonomyProposalsDir
+    $DebugPath = Join-Path $ProposalsDir "proposal-debug-$(Get-Date -Format 'yyyyMMdd-HHmmss').txt"
     if (-not (Test-Path $ProposalsDir)) { New-Item -ItemType Directory -Path $ProposalsDir -Force | Out-Null }
     Write-Utf8NoBom -Path $DebugPath -Value $RawText
     Write-Fail "AI returned invalid JSON. Raw response saved: $DebugPath"

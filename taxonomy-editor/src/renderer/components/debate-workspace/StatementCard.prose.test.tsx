@@ -141,14 +141,7 @@ describe('StatementCard paragraphs and initial (t/1889)', () => {
     expect(container.textContent).toContain(SENTENCE);
   });
 
-  it('marks an open camp statement with a long first paragraph for the initial letter', () => {
-    const { container } = render(<StatementCard entry={makeEntry({ content: longText(24) })} />);
-    expect(container.querySelector('.debate-statement-content')?.getAttribute('data-initial')).toBe('true');
-  });
-
-  it('no initial for a short statement or one that starts with a quote', () => {
-    expect(render(<StatementCard entry={makeEntry({ content: SENTENCE })} />).container.querySelector('.debate-statement-content')?.hasAttribute('data-initial')).toBe(false);
-    document.body.innerHTML = '';
-    expect(render(<StatementCard entry={makeEntry({ content: `"${longText(24)}` })} />).container.querySelector('.debate-statement-content')?.hasAttribute('data-initial')).toBe(false);
+  it('t/2051: no statement carries an initial letter (a floated ::first-letter copies as "Iconcede")', () => {
+    expect(render(<StatementCard entry={makeEntry({ content: longText(24) })} />).container.querySelector('.debate-statement-content')?.hasAttribute('data-initial')).toBe(false);
   });
 });

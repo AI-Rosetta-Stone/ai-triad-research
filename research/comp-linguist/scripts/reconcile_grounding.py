@@ -80,7 +80,7 @@ CON_TAU = 0.55
 HUB_FRAC = 0.05       # a term may be proposed on at most this share of nodes (hub dampening)
 HUB_MIN_NODES = 200   # dampening only runs on a real corpus; tiny hermetic fixtures are left alone
 MAX_PROPOSALS = 3     # at most this many embedding-proposed terms per node (highest cosine first)
-MATCHER_VERSION = "t1915-v3"  # folded into _vocab_sha so a matcher change re-resolves every node
+MATCHER_VERSION = "t1915-v4"  # folded into _vocab_sha so a matcher change re-resolves every node
 
 # PROPOSE-ONLY (TL ruling t/1915#9): the matcher failed three blind resamples (59%, 37%, 40% of added links wrong;
 # bar 10%, Wilson upper < 20%). So by default NEITHER the full sweep NOR the inline per-node hook writes a link
@@ -88,6 +88,9 @@ MATCHER_VERSION = "t1915-v3"  # folded into _vocab_sha so a matcher change re-re
 # fresh resolution goes to a review queue (grounding_review_queue.json) as a PROPOSED entry. --auto-link restores
 # the old writing behaviour and is for the selftest and a future run after a resample passes the bar.
 AUTO_LINK = "--auto-link" in sys.argv
+# t/1915 (TL p/140#693): embedding-path proposals are OFF by default (a blind sample read 7 of 14 wrong). With them off, a stored
+# embedding-proposed ref is neither re-proposed nor queued for removal: it is left alone. --embed-proposals turns them back on.
+EMBED_PROPOSALS = "--embed-proposals" in sys.argv
 QUEUE = {}   # node id -> [queue entries] produced by this run
 APPLY = "--apply" in sys.argv
 SELFTEST = "--selftest" in sys.argv
@@ -118,6 +121,12 @@ def word_span(surface, text_lower):
     m = re.search(r"\b" + re.escape(surface.lower()) + r"\b", text_lower)
     return m.start() if m else None
 
+def _entity_word_span(surface, text_lower):
+    """word_span for entity surfaces, but a surface directly preceded by a hyphen or a word character is not a hit:
+    'Scale AI' must not link on 'Infrastructure-Scale AI' (t/1915 blind sample A25)."""
+    m = re.search(r"(?<![\w-])" + re.escape(surface.lower()) + r"\b", text_lower)
+    return m.start() if m else None
+
 def entity_span(surface, text, low):
     """Entity surface match with an acronym case-sensitivity guard (t/3222). An all-caps alpha
     acronym surface (AIMS, GDPR, RLHF) matches CASE-SENSITIVELY against the original text: the
@@ -133,7 +142,7 @@ def entity_span(surface, text, low):
     if " " not in surface and sum(1 for c in surface if c.isupper()) >= 2:
         m = re.search(r"\b" + re.escape(surface) + r"\b", text)
         return m.start() if m else None
-    return word_span(surface, low)
+    return _entity_word_span(surface, low)
 
 _EXCL = re.compile(r"Excludes:.*?(?=Encompasses:|\Z)", re.S)
 
@@ -559,7 +568,7 @@ def resolve(n, terms, ents, nv, sense):
             surfaced.add(t["cf"])
     # embedding-proposed concepts (not already surface-linked)
     vec = nv.get(n["id"])
-    if vec is not None and sense:
+    if vec is not None and sense and EMBED_PROPOSALS:
         taus = term_taus(terms, nv, sense)
         props = []
         for t in terms:
@@ -588,6 +597,18 @@ def resolve(n, terms, ents, nv, sense):
             mentions.append({"entity_ref": eid, "quote": txt[off:off + len(s)], "offset": off, "discovered_by": meth})
     return crefs, erefs, mentions
 
+def _removal_reason(n, r):
+    """Why a stored link is queued for removal: 'excludes_only' = its surface occurs in the node text only inside an Excludes clause
+    (the old matcher read Excludes text); 'surface_absent' = the surface is not in the node text at all; 'other' = the surface is in
+    the body, so the removal is the ambiguity rule or a changed dictionary (per-item review only). Only linked surface/alias/exact
+    refs get a reason that can be bulk-reviewed; the rest are 'other'."""
+    surf = (r.get("surface") or "").strip()
+    if not surf or r.get("method") not in ("surface", "alias", "exact"): return "other"
+    full = node_text(n).lower(); body = match_text(n).lower()
+    if word_span(surf, full) is None: return "surface_absent"
+    if word_span(surf, body) is None: return "excludes_only"
+    return "other"
+
 def _queue_node(n, crefs, erefs, now):
     """Propose-only: diff the fresh resolution (crefs, erefs) against what the node stores and queue every
     difference. Nothing is written to the node. Replaces this node's earlier queue entries (idempotent)."""
@@ -602,9 +623,11 @@ def _queue_node(n, crefs, erefs, now):
             entries.append({"node": n["id"], "action": "add", "kind": kind, "ref": ref, "status": "proposed", "method": r.get("method"),
                             "surface": surf, "link_confidence": r.get("link_confidence"), "span": span})
         for ref, r in so.items():
-            if ref not in fo:
-                entries.append({"node": n["id"], "action": "remove", "kind": kind, "ref": ref, "status": r.get("status"), "method": r.get("method"),
-                                "surface": r.get("surface") or "", "link_confidence": r.get("link_confidence"), "span": ""})
+            if ref in fo: continue
+            if r.get("method") == "embedding" and not EMBED_PROPOSALS: continue   # left alone while embedding proposals are off
+            entries.append({"node": n["id"], "action": "remove", "kind": kind, "ref": ref, "status": r.get("status"), "method": r.get("method"),
+                            "surface": r.get("surface") or "", "link_confidence": r.get("link_confidence"), "span": "",
+                            "reason": _removal_reason(n, r)})
     QUEUE[n["id"]] = entries
     return len(entries)
 
@@ -772,36 +795,18 @@ def reconcile_scoped(pov_data, mentions_store, sidecar, dirty_ids, terms, ents, 
 
 # ---------- selftest ----------
 def _fixtures():
-    """Synthetic in-memory inputs for a HERMETIC selftest — zero data-repo reads (t/3189), so the
-    contract gate runs on any host / CI runner without an ai-triad-data checkout. Fresh objects each
-    call (selftest mutates them). Exercises: surface links, an embedding-proposed ref, an entity ref,
-    a node:* mention, a situation mention, and preserved sei:*/summary:* containers."""
-    terms = [
-        {"cf": "adaptive_governance", "phrases": ["adaptive governance"], "file": None},
-        {"cf": "strict_liability", "phrases": ["strict liability"], "file": None},
-        {"cf": "human_oversight", "phrases": ["human oversight"], "file": None},
-    ]
-    ents = [("ent-001", [("exact", "Manhattan Project"), ("alias", "Manhattan")])]
-    mk = lambda nid, desc: {"id": nid, "label": nid, "description": desc}
-    pov = {
-        "accelerationist": {"nodes": [mk("acc-1", "adaptive governance is the priority"),
-                                      mk("acc-2", "markets favor rapid deployment")]},
-        "safetyist": {"nodes": [mk("saf-1", "human oversight, unlike the Manhattan Project, is essential"),
-                                mk("saf-2", "precaution over speed")]},
-        "skeptic": {"nodes": [mk("skp-1", "the hype exceeds reality")]},
-    }
-    ms = {"containers": {
-        "sei:doc-1#e1": {"text_sha256": "x", "extracted_at": "t", "mentions": []},
-        "summary:doc-1#acc-kp-1": {"text_sha256": "y", "extracted_at": "t", "mentions": []},
-    }}
-    # one embedding-proposed case: acc-1's (already unit-norm) vector aligns with the human_oversight sense vector
-    v = [1.0, 0.0, 0.0, 0.0]
-    nv = {"acc-1": np.array(v, dtype=np.float64)}
-    sense = {"human_oversight": {"embedding": v}}
-    sit = [("sit-001", "a debate invoking the Manhattan Project as precedent")]
-    return terms, ents, pov, ms, nv, sense, sit
+    """Synthetic in-memory inputs for a HERMETIC selftest (t/3189): zero data-repo reads. The data lives in
+    fixtures/reconcile_grounding_fixtures.py (t/2071). Fresh objects each call (selftest mutates them)."""
+    import importlib.util
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "reconcile_grounding_fixtures.py")
+    spec = importlib.util.spec_from_file_location("reconcile_grounding_fixtures", path)
+    mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod)
+    return mod.make_fixtures(np)
 
 def selftest():
+    global EMBED_PROPOSALS
+    assert EMBED_PROPOSALS is False and "--embed-proposals" not in sys.argv, "FAIL: embedding proposals must be OFF by default (TL p/140#693)"
+    EMBED_PROPOSALS = True   # the embedding tests below need them on; the off-state is tested in the t/1915 pins block
     # CANONICAL BYTES (t/1913, #172): an integral float is written as an int, a fractional one is kept, bool
     # is untouched, and the file has LF only, so it equals what JSON.stringify(o, null, 2) + "\n" writes.
     import tempfile, subprocess, shutil
@@ -868,6 +873,44 @@ def selftest():
     msense = {f"m{k}": {"embedding": [1.0, 0, 0, 0]} for k in range(6)}
     mc = resolve({"id": "one", "label": "", "description": "x"}, many, [], {"one": np.array([1.0, 0, 0, 0])}, msense)[0]
     assert len(mc) == MAX_PROPOSALS, f"FAIL: MAX_PROPOSALS, got {len(mc)} proposals"
+    # t/1915 (TL p/140#693) pins: embedding proposals off by default and left alone; a hyphen before an entity alias is not a hit; removal reasons.
+    EMBED_PROPOSALS = False
+    off_t = [{"cf": "off_a", "phrases": [], "file": None}]; off_s = {"off_a": {"embedding": [1.0, 0, 0, 0]}}
+    assert resolve({"id": "o", "label": "", "description": "x"}, off_t, [], {"o": np.array([1.0, 0, 0, 0])}, off_s)[0] == [], "FAIL: embedding proposals appeared while off"
+    EMBED_PROPOSALS = True   # the embedding tests below need them on
+    sf = lambda a, t: _entity_word_span(a, t.lower())
+    assert sf("Scale AI", "Infrastructure-Scale AI grids") is None and sf("Scale AI", "Scale AI raised funds") == 0 and sf("Scale AI", "the Scale AI team") == 4, "FAIL: entity alias boundary"
+    rn = {"id": "r", "label": "r", "description": "Body about alpha topics. Excludes: beta policy. Encompasses: gamma."}
+    mk_r = lambda sfc: {"ref": "term:x", "surface": sfc, "method": "surface", "status": "linked"}
+    assert (_removal_reason(rn, mk_r("beta policy")), _removal_reason(rn, mk_r("delta thing")), _removal_reason(rn, mk_r("alpha"))) == ("excludes_only", "surface_absent", "other"), "FAIL: removal reasons"
+    EMBED_PROPOSALS = False
+    q_n = {"id": "q", "label": "q", "description": "plain", "concept_refs": [{"ref": "term:old", "status": "proposed", "method": "embedding", "surface": "", "link_confidence": 0.6}]}
+    _queue_node(q_n, [], [], "now"); assert QUEUE["q"] == [], "FAIL: a stored embedding ref was queued for removal while embedding is off"
+    QUEUE.clear(); EMBED_PROPOSALS = True
+    _queue_node(q_n, [], [], "now"); assert [e["action"] for e in QUEUE["q"]] == ["remove"], "FAIL: embedding removal not queued when on"
+    QUEUE.clear()
+    # Quality p/167#30 pins: a kept ref is not queued; entity_span/resolve use the hyphen boundary; the lookbehind covers word characters;
+    # the queued entry carries the reason; a non-surface method is 'other'; the matcher version is pinned.
+    assert MATCHER_VERSION == "t1915-v4", "FAIL: matcher version must be bumped with a matcher change"
+    kept_n = {"id": "k", "label": "k", "description": "plain", "concept_refs": [{"ref": "term:keep", "status": "linked", "method": "surface", "surface": "plain"}]}
+    _queue_node(kept_n, [{"ref": "term:keep", "surface": "plain", "method": "surface", "status": "linked"}], [], "now")
+    assert QUEUE["k"] == [], "FAIL: a stored ref the matcher still finds was queued"
+    QUEUE.clear()
+    _OWN_CACHE.clear(); ent_l = [("ent-x", [("alias", "Scale AI")])]
+    def ent_hits(desc):
+        _OWN_CACHE.clear()
+        return [r["ref"] for r in resolve({"id": "e", "label": "e", "description": desc}, [], ent_l, {}, {})[1]]
+    assert ent_hits("Infrastructure-Scale AI grids") == [] and ent_hits("the Scale AI team") == ["ent-x"], "FAIL: resolve must apply the hyphen boundary to entity aliases"
+    assert ent_hits("xScale AI") == [] and ent_hits("9Scale AI") == [] and ent_hits("_Scale AI") == [], "FAIL: a word character before an entity alias is not a hit"
+    _OWN_CACHE.clear()
+    rq = {"id": "r2", "label": "r2", "description": "Body about alpha. Excludes: beta policy.",
+          "concept_refs": [{"ref": "term:a", "status": "linked", "method": "surface", "surface": "beta policy"},
+                           {"ref": "term:b", "status": "linked", "method": "surface", "surface": "delta thing"},
+                           {"ref": "term:c", "status": "linked", "method": "surface", "surface": "alpha"}]}
+    _queue_node(rq, [], [], "now")
+    assert {e["ref"]: e["reason"] for e in QUEUE["r2"]} == {"term:a": "excludes_only", "term:b": "surface_absent", "term:c": "other"}, "FAIL: queued removals must carry their reason"
+    QUEUE.clear()
+    assert _removal_reason(rq, {"ref": "term:z", "surface": "beta policy", "method": "embedding", "status": "proposed"}) == "other", "FAIL: a non-surface method gets reason other"
     # PINS (Quality p/167#20): literals, not the module constants, so a changed constant fails here.
     assert (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS) == (0.05, 200, 3), "FAIL: matcher constants changed (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS): re-derive the pins below on purpose"
     # (p1) proposals keep the THREE HIGHEST cosines, in descending order, out of five distinct ones
@@ -943,12 +986,13 @@ def selftest():
     s2, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert s2["changed"] == 0, f"FAIL: not idempotent, {s2['changed']} changed on warm run"
     # CHANGE-DETECTION: edit one node -> only it re-resolves
-    tgt = pov["accelerationist"]["nodes"][0]; tgt["description"] = (tgt.get("description") or "") + " strict liability regime."
+    pk = list(pov)   # the fixture's group keys, by position (no camp names in this file)
+    tgt = pov[pk[0]]["nodes"][0]; tgt["description"] = (tgt.get("description") or "") + " strict liability regime."
     s3, _ = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert s3["changed"] == 1, f"FAIL: change-detection re-resolved {s3['changed']} nodes, expected 1"
     # REMOVAL-PURGE: drop a node -> purged from mentions + sidecar
-    victim = pov["safetyist"]["nodes"][0]["id"]
-    pov["safetyist"]["nodes"] = pov["safetyist"]["nodes"][1:]
+    victim = pov[pk[1]]["nodes"][0]["id"]
+    pov[pk[1]]["nodes"] = pov[pk[1]]["nodes"][1:]
     s4, ubn4 = reconcile(pov, ms, sc, terms, ents, nv, sense, sit)
     assert victim not in sc, "FAIL: removed node still in sidecar"
     assert ("node:" + victim) not in ms["containers"], "FAIL: removed node still has node:* mention"
@@ -972,7 +1016,8 @@ def selftest():
     _t2, _e2, pov2, ms2, _nv2, _s2, _sit2 = _fixtures()  # fresh synthetic tree (hermetic, t/3189)
     sc2 = {}
     reconcile(pov2, ms2, sc2, terms, ents, nv, sense, sit)  # cold baseline: full refs + sidecar
-    a, b = pov2["accelerationist"]["nodes"][0], pov2["accelerationist"]["nodes"][1]
+    pk2 = list(pov2)
+    a, b = pov2[pk2[0]]["nodes"][0], pov2[pk2[0]]["nodes"][1]
     bump = " adaptive governance oversight, strict liability regime."
     a["description"] = (a.get("description") or "") + bump
     b["description"] = (b.get("description") or "") + bump  # b edited too but NOT in the scoped set
@@ -980,7 +1025,7 @@ def selftest():
     ssc, sub, touched = reconcile_scoped(pov2, ms2, sc2, [a["id"]], terms, ents, nv, sense, sit)
     assert ssc["changed"] == 1, f"FAIL: scoped re-resolved {ssc['changed']} nodes, expected 1"
     assert b.get("concept_refs") == b_refs_before, "FAIL: scoped run mutated a non-dirty node's refs"
-    assert touched == {"accelerationist"}, f"FAIL: scoped touched_povs {touched}, expected {{accelerationist}}"
+    assert touched == {pk2[0]}, f"FAIL: scoped touched_povs {touched}, expected {{{pk2[0]}}}"
     fwd2 = {}
     for data in pov2.values():
         for n in data["nodes"]:

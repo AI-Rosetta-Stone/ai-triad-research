@@ -62,11 +62,7 @@ function Show-TaxonomyEditor {
     .LINK
         Show-AITriadHelp
     .LINK
-        Show-POViewer
-    .LINK
         Show-SummaryViewer
-    .LINK
-        Show-WorkflowRunner
     .LINK
         Show-AITriadHelp
     #>

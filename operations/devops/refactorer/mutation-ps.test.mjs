@@ -226,3 +226,19 @@ function withParserText(source, sites) {
     return new Map(JSON.parse(r.stdout.trim().split(/\r?\n/).pop()).map((s) => [`${s.start}:${s.end}`, s.text]));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
+
+// t/2078 (Quality p/375#104 (5)): runMutation passes a .ps1 packet's mutation field to finishSites, like the TS path.
+test('t/2078 runMutation (PS): mutation: "all" on a range over the bound runs every site and says so; without it the sample applies', needPwsh, async () => {
+  const f = fixture();
+  try {
+    const opts = { repoRoot: f.r, run: runShell, timeoutMs: 120000, exhaustiveMax: 0 };
+    const all = await runMutation({ ...f.packet, mutation: 'all' }, opts);
+    const tail = all.detail[all.detail.length - 1];
+    assert.match(tail, /exhaustive: mutation: all/);
+    const [, run, sites] = /mutants: (\d+) run of (\d+) sites/.exec(tail);
+    assert.equal(run, sites, 'every site ran');
+    const sampled = await runMutation(f.packet, opts);
+    const t2 = sampled.detail[sampled.detail.length - 1];
+    assert.match(t2, /sample, cap 20/);
+  } finally { f.done(); }
+});

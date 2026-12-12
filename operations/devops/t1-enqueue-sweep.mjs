@@ -75,7 +75,7 @@ export const GUARD_NUDGE_MARKER = '<!-- t1-sweep-guard-rerun:';
 // The sweep treats them as a per-PR skip: one ::notice::, one marker comment per head and latest
 // review id, exit 0, and no enqueue-pr call on later runs until the head or the latest review changes.
 // Every other refusal and failure still fails the run.
-export const HUMAN_REFUSAL_REASONS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue']);
+export const HUMAN_REFUSAL_REASONS = Object.freeze(['gate_files_no_override', 'no_auto_enqueue', 'pr_conflicting']);
 export const NEEDS_HUMAN_MARKER = '<!-- t1-sweep-needs-human:';
 
 /** PURE. The highest review id in the API's review list (0 when none or unreadable). */
@@ -163,7 +163,7 @@ export function selectT1Candidates(prs, nowMs = Date.now()) {
       if (v.reason === 'approval_lookup_error') {
         reason = `WARN: could not read the approval at the head (${v.detail}) -- failing closed (the next sweep retries)`;
       } else if (!v.allow || v.reason !== 'approved_at_head') {
-        reason = `approval at head is ${v.reason}`;
+        reason = v.reason === 'requires_missing' ? `approval at head is requires_missing: ${v.detail}` : `approval at head is ${v.reason}`;   // t/2079: the skip names the missing role
       } else if (!headBoundApprover(pr)) {
         reason = 'no reviewer-App approval review bound to the current head SHA (stale or comment-only approval)';
       }
@@ -209,6 +209,7 @@ export function postGuardNudge(repo, number, { headRefOid }, { ghFn = gh, nowMs 
 
 const NEEDS_HUMAN_NEXT = {
   gate_files_no_override: 'It changes workflow or gate files, so a Tech Lead or Security reviewer-App approval at this head is needed, then enqueue it by hand: `node operations/devops/enqueue-pr.mjs <owner>/<repo> <N> --gate-change-review <review id> --by <collaborator id>`.',
+  pr_conflicting: 'It is CONFLICTING with main, so reviews cannot re-trigger merge-approval: its author merges main and pushes (reviewers then re-approve the new head).',
   no_auto_enqueue: 'It carries `no-auto-enqueue`; its author removes the label when the head is final.',
 };
 
