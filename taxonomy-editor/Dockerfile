@@ -295,6 +295,8 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     apt-get update && apt-get install -y --no-install-recommends python3-numpy
 COPY --chown=aitriad:aitriad research/comp-linguist/scripts/reconcile_grounding.py ./research/comp-linguist/scripts/reconcile_grounding.py
+# The selftest loads its synthetic test data from fixtures/ (t/2071; 1.5 KB, no data-repo reads), so the contract step needs it in the image.
+COPY --chown=aitriad:aitriad research/comp-linguist/scripts/fixtures/reconcile_grounding_fixtures.py ./research/comp-linguist/scripts/fixtures/reconcile_grounding_fixtures.py
 
 # 6. Fallback taxonomy snapshot — baked last-known-good data for GitHub outages.
 #    CI fetches from ai-triad-data HEAD; changes on every build — LAST layer.
