@@ -889,6 +889,28 @@ def selftest():
     QUEUE.clear(); EMBED_PROPOSALS = True
     _queue_node(q_n, [], [], "now"); assert [e["action"] for e in QUEUE["q"]] == ["remove"], "FAIL: embedding removal not queued when on"
     QUEUE.clear()
+    # Quality p/167#30 pins: a kept ref is not queued; entity_span/resolve use the hyphen boundary; the lookbehind covers word characters;
+    # the queued entry carries the reason; a non-surface method is 'other'; the matcher version is pinned.
+    assert MATCHER_VERSION == "t1915-v4", "FAIL: matcher version must be bumped with a matcher change"
+    kept_n = {"id": "k", "label": "k", "description": "plain", "concept_refs": [{"ref": "term:keep", "status": "linked", "method": "surface", "surface": "plain"}]}
+    _queue_node(kept_n, [{"ref": "term:keep", "surface": "plain", "method": "surface", "status": "linked"}], [], "now")
+    assert QUEUE["k"] == [], "FAIL: a stored ref the matcher still finds was queued"
+    QUEUE.clear()
+    _OWN_CACHE.clear(); ent_l = [("ent-x", [("alias", "Scale AI")])]
+    def ent_hits(desc):
+        _OWN_CACHE.clear()
+        return [r["ref"] for r in resolve({"id": "e", "label": "e", "description": desc}, [], ent_l, {}, {})[1]]
+    assert ent_hits("Infrastructure-Scale AI grids") == [] and ent_hits("the Scale AI team") == ["ent-x"], "FAIL: resolve must apply the hyphen boundary to entity aliases"
+    assert ent_hits("xScale AI") == [] and ent_hits("9Scale AI") == [] and ent_hits("_Scale AI") == [], "FAIL: a word character before an entity alias is not a hit"
+    _OWN_CACHE.clear()
+    rq = {"id": "r2", "label": "r2", "description": "Body about alpha. Excludes: beta policy.",
+          "concept_refs": [{"ref": "term:a", "status": "linked", "method": "surface", "surface": "beta policy"},
+                           {"ref": "term:b", "status": "linked", "method": "surface", "surface": "delta thing"},
+                           {"ref": "term:c", "status": "linked", "method": "surface", "surface": "alpha"}]}
+    _queue_node(rq, [], [], "now")
+    assert {e["ref"]: e["reason"] for e in QUEUE["r2"]} == {"term:a": "excludes_only", "term:b": "surface_absent", "term:c": "other"}, "FAIL: queued removals must carry their reason"
+    QUEUE.clear()
+    assert _removal_reason(rq, {"ref": "term:z", "surface": "beta policy", "method": "embedding", "status": "proposed"}) == "other", "FAIL: a non-surface method gets reason other"
     # PINS (Quality p/167#20): literals, not the module constants, so a changed constant fails here.
     assert (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS) == (0.05, 200, 3), "FAIL: matcher constants changed (HUB_FRAC, HUB_MIN_NODES, MAX_PROPOSALS): re-derive the pins below on purpose"
     # (p1) proposals keep the THREE HIGHEST cosines, in descending order, out of five distinct ones
