@@ -112,3 +112,17 @@ describe('the deprecated legacy exports are the built-in AI context, unchanged f
     expect(sanitizeNodeIds(['sit-acc-beliefs-001', 'q'], known)).toEqual(sanitizeNodeIdsIn(BUILTIN_AI_CONTEXT, ['sit-acc-beliefs-001', 'q'], known));
   });
 });
+
+describe('the hallucinated-prefix patterns are anchored at the start of the id (RefactorerComplex survivors, t/2061)', () => {
+  // two ids share the numeric suffix, so the suffix fallback cannot guess; only the prefix rewrite could correct the id
+  const known = new Set(['xacc-beliefs-001', 'other-001']);
+  it('"xsit-acc-beliefs-001" and "xpov-acc-beliefs-001" are not rewritten (the pattern must start at the first character)', () => {
+    expect(fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, 'xsit-acc-beliefs-001', known)).toBeNull();
+    expect(fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, 'xpov-acc-beliefs-001', known)).toBeNull();
+  });
+  it('the same ids at the start ARE rewritten', () => {
+    const k = new Set(['acc-beliefs-001', 'other-001']);
+    expect(fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, 'sit-acc-beliefs-001', k)).toBe('acc-beliefs-001');
+    expect(fuzzyCorrectNodeIdIn(BUILTIN_AI_CONTEXT, 'pov-acc-beliefs-001', k)).toBe('acc-beliefs-001');
+  });
+});
