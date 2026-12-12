@@ -21,7 +21,7 @@ import {
 import type { TabId } from '../../types/taxonomy';
 import { useToolActivation } from './useToolActivation';
 import { useTopic } from '../../topic/TopicProvider';
-import { isCampTab, firstCampTab } from '../../navigation/campTabs';
+import { isCampTab } from '../../navigation/campTabs';
 import { TOOL_NAMES, clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import './HamburgerMenu.css';
 
@@ -259,11 +259,8 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
     } else if (action.type === 'togglePanel') {
       toggle(action.target as ToolbarPanel);
     } else if (action.type === 'custom') {
-      if (action.id === 'taxonomy') {
-        clearCurrentPanel();
-        setToolbarPanel(null);
-        if (['situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) setActiveTab(firstCampTab(topic));
-      } else if (action.id === 'feedback') {
+      // 'taxonomy' is a tool id: renderNavItem routes it to MoreToolRow (activateTool), so dispatchNav never sees it (t/1970 S1).
+      if (action.id === 'feedback') {
         setShowFeedback(true);
       } else if (action.id === 'help') {
         setShowHelp(true);
