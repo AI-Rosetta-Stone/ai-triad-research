@@ -4,7 +4,8 @@
 // The Why view's node popup shows the node's aphorism, quoted, between the camp/category line and the description.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const { data } = vi.hoisted(() => ({ data: { aphorism: undefined as string | undefined } }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
@@ -19,7 +20,7 @@ import { WhyNodePopover } from './WhyNodePopover';
 function open() {
   const anchor = document.createElement('button');
   document.body.appendChild(anchor);
-  return render(<WhyNodePopover nodeId="saf-beliefs-001" anchor={anchor} onClose={vi.fn()} />);
+  return renderWithTopic(<WhyNodePopover nodeId="saf-beliefs-001" anchor={anchor} onClose={vi.fn()} />);
 }
 
 describe('WhyNodePopover aphorism', () => {

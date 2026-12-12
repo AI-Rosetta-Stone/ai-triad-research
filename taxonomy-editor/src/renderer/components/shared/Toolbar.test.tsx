@@ -3,10 +3,11 @@
 
 // Regression tests for t/2142: Zustand inline-object selector caused infinite
 // render loop ("Maximum update depth exceeded"). Scalar selectors fix it;
-// a successful render() call here proves the fix holds.
+// a successful renderWithTopic() call here proves the fix holds.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, act, within, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 // ── Store mocks ──────────────────────────────────────────────────────────────
@@ -99,16 +100,16 @@ describe('Toolbar — Zustand scalar selector regression (t/2142)', () => {
   it('renders without infinite loop in simple mode', () => {
     // Pre-fix (db9a67ba): inline object selector created new ref every render
     // → Zustand re-subscribed → re-render → "Maximum update depth exceeded"
-    expect(() => render(<Toolbar />)).not.toThrow();
+    expect(() => renderWithTopic(<Toolbar />)).not.toThrow();
   });
 
   it('renders without infinite loop in advanced mode', () => {
     mockPrefsState.viewMode = 'advanced';
-    expect(() => render(<Toolbar />)).not.toThrow();
+    expect(() => renderWithTopic(<Toolbar />)).not.toThrow();
   });
 
   it('shows view-mode toggle button in simple mode', () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(
       screen.getByRole('button', { name: /switch to advanced view/i }),
     ).toBeInTheDocument();
@@ -116,14 +117,14 @@ describe('Toolbar — Zustand scalar selector regression (t/2142)', () => {
 
   it('shows view-mode toggle button in advanced mode', () => {
     mockPrefsState.viewMode = 'advanced';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(
       screen.getByRole('button', { name: /switch to simple view/i }),
     ).toBeInTheDocument();
   });
 
   it('calls setViewMode with advanced when toggled from simple', async () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     await userEvent.click(
       screen.getByRole('button', { name: /switch to advanced view/i }),
     );
@@ -132,7 +133,7 @@ describe('Toolbar — Zustand scalar selector regression (t/2142)', () => {
 
   it('calls setViewMode with simple when toggled from advanced', async () => {
     mockPrefsState.viewMode = 'advanced';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     await userEvent.click(
       screen.getByRole('button', { name: /switch to simple view/i }),
     );
@@ -144,7 +145,7 @@ describe('Toolbar — primary Op-Eds button honors both build flags (t/2641)', (
   beforeEach(() => { mockFlags.value = {}; mockPrefsState.viewMode = 'simple'; });
 
   it('hides the Op-Eds button when neither build flag is set', () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.queryByRole('button', { name: 'Op-Ed Studies' })).toBeNull();
   });
 
@@ -153,13 +154,13 @@ describe('Toolbar — primary Op-Eds button honors both build flags (t/2641)', (
   // what renders on desktop-width web).
   it('shows the Op-Eds button when only env-web-opeds is on (web reveal)', () => {
     mockFlags.value = { 'env-web-opeds': true };
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Op-Ed Studies' })).toBeInTheDocument();
   });
 
   it('shows the Op-Eds button when only env-electron-opeds is on (desktop, unchanged)', () => {
     mockFlags.value = { 'env-electron-opeds': true };
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Op-Ed Studies' })).toBeInTheDocument();
   });
 });
@@ -171,11 +172,11 @@ describe('Toolbar — primary Ask a Question button (t/3583, t/3616, t/1283)', (
   beforeEach(() => { mockFlags.value = {}; mockPrefsState.viewMode = 'simple'; });
 
   it('t/1283: shows the Ask a Question button in Advanced view only', () => {
-    const { unmount } = render(<Toolbar />);
+    const { unmount } = renderWithTopic(<Toolbar />);
     expect(screen.queryByRole('button', { name: 'Ask a Question' })).toBeNull();
     unmount();
     mockPrefsState.viewMode = 'advanced';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Ask a Question' })).toBeInTheDocument();
   });
 });
@@ -184,7 +185,7 @@ describe('Toolbar — primary nav order (t/1186, Design t/1186#3; supersedes t/4
   beforeEach(() => { mockFlags.value = { 'env-electron-opeds': true }; mockPrefsState.viewMode = 'advanced'; });
 
   it('renders Rosetta Stone, Debate, Ask a Question, Chat, Op-Ed Studies, Taxonomy in that DOM order in Advanced (no Search button on this rail, t/2813)', () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Chat', 'Op-Ed Studies', 'Taxonomy'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     // Document order === tab order for plain (no explicit tabIndex) buttons, so this also
@@ -196,7 +197,7 @@ describe('Toolbar — primary nav order (t/1186, Design t/1186#3; supersedes t/4
 
   it('keeps the same order when Op-Eds is gated off (order among what IS shown)', () => {
     mockFlags.value = {};
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const labels = ['Rosetta Stone', 'Debate', 'Ask a Question', 'Chat', 'Taxonomy'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     expect(screen.queryByRole('button', { name: 'Op-Ed Studies' })).toBeNull(); // still gated (AC)
@@ -214,19 +215,19 @@ describe('Toolbar — Rosetta Stone topmost rail button (t/4543, PI decision t/4
   });
 
   it('shows the Rosetta Stone button unconditionally (no gate)', () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Rosetta Stone' })).toBeInTheDocument();
   });
 
   it('marks it active when activeTab is rosetta-stone', () => {
     mockTaxonomyStore.activeTab = 'rosetta-stone';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Rosetta Stone' })).toHaveClass('toolbar-nav-active');
   });
 
   it('calls setActiveTab with rosetta-stone when clicked', async () => {
     mockTaxonomyStore.activeTab = 'chat';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     await userEvent.click(screen.getByRole('button', { name: 'Rosetta Stone' }));
     expect(mockTaxonomyStore.setActiveTab).toHaveBeenCalledWith('rosetta-stone');
   });
@@ -244,7 +245,7 @@ describe('Toolbar — running-indicator dot (t/4772)', () => {
   });
 
   it('shows no dot and the plain aria-label when nothing is running', () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const chatBtn = screen.getByRole('button', { name: 'Chat' });
     expect(chatBtn.querySelector('.toolbar-nav-running-dot')).toBeNull();
   });
@@ -252,7 +253,7 @@ describe('Toolbar — running-indicator dot (t/4772)', () => {
   it('shows the dot and a counted aria-label on Chat while a chat run is registered elsewhere', async () => {
     const { registerRun } = await import('../../navigation/runningSignal');
     registerRun('chat', 'chat-1', 'My chat');
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Chat, 1 running' })).toBeInTheDocument();
   });
 
@@ -260,14 +261,14 @@ describe('Toolbar — running-indicator dot (t/4772)', () => {
     const { registerRun } = await import('../../navigation/runningSignal');
     registerRun('chat', 'chat-1', 'My chat');
     registerRun('chat', 'chat-2', 'Other chat');
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Chat, 2 running' })).toBeInTheDocument();
   });
 
   it('shows the dot on Debate independently of Chat', async () => {
     const { registerRun } = await import('../../navigation/runningSignal');
     registerRun('debate', 'debate-1', 'My debate');
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Debate, 1 running' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Chat' })).toBeInTheDocument(); // unaffected
   });
@@ -275,7 +276,7 @@ describe('Toolbar — running-indicator dot (t/4772)', () => {
   it('clears the dot once the run finishes', async () => {
     const { registerRun } = await import('../../navigation/runningSignal');
     const finish = registerRun('chat', 'chat-1', 'My chat');
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Chat, 1 running' })).toBeInTheDocument();
 
     act(() => { finish('done'); });
@@ -297,14 +298,14 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
 
   it('every primary entry carries its purpose as aria-description', () => {
     mockPrefsState.viewMode = 'advanced'; // Ask a Question is Advanced only (t/1283)
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     for (const [name, hint] of Object.entries(HINTS)) {
       expect(screen.getByRole('button', { name }).getAttribute('aria-description')).toBe(hint);
     }
   });
 
   it('t/1283: the Simple rail is Rosetta Stone, Debate, Chat, Op-Ed Studies, Taxonomy, in that order', () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const labels = ['Rosetta Stone', 'Debate', 'Chat', 'Op-Ed Studies', 'Taxonomy'];
     const buttons = labels.map(name => screen.getByRole('button', { name }));
     for (let i = 1; i < buttons.length; i++) {
@@ -314,7 +315,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the hint card shows on hover, leaves with the pointer, and is drawn outside the scrolling rail (a portal on document.body)', async () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     expect(document.querySelector('.toolbar-hint')).toBeNull();
     await userEvent.hover(debate);
@@ -327,7 +328,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the hint card shows on keyboard focus and Escape dismisses it', async () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     await userEvent.tab(); // first rail button: Rosetta Stone
     expect(document.querySelector('.toolbar-hint')?.textContent).toBe(HINTS['Rosetta Stone']);
     await userEvent.keyboard('{Escape}');
@@ -335,7 +336,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the Taxonomy button (a separate code path) shows its hint on hover too', async () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const taxonomy = screen.getByRole('button', { name: 'Taxonomy' });
     await userEvent.hover(taxonomy);
     expect(document.querySelector('.toolbar-hint')?.textContent).toBe(HINTS.Taxonomy);
@@ -344,7 +345,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the card sits to the right of its button (left = rect.right + 8), centred on it vertically', async () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     vi.spyOn(debate, 'getBoundingClientRect').mockReturnValue({ left: 2, top: 100, right: 62, bottom: 152, width: 60, height: 52, x: 2, y: 100, toJSON: () => ({}) } as DOMRect);
     await userEvent.hover(debate);
@@ -354,7 +355,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the card hides when the rail itself scrolls (scroll does not bubble: the listener must capture)', async () => {
-    const { container } = render(<Toolbar />);
+    const { container } = renderWithTopic(<Toolbar />);
     await userEvent.hover(screen.getByRole('button', { name: 'Chat' }));
     expect(document.querySelector('.toolbar-hint')).not.toBeNull();
     const rail = container.querySelector('.toolbar-top') as HTMLElement;
@@ -364,7 +365,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
 
   it('removes its scroll listener when the card goes away or the rail unmounts', async () => {
     const remove = vi.spyOn(window, 'removeEventListener');
-    const { unmount } = render(<Toolbar />);
+    const { unmount } = renderWithTopic(<Toolbar />);
     const chat = screen.getByRole('button', { name: 'Chat' });
     await userEvent.hover(chat);
     await userEvent.unhover(chat);
@@ -375,7 +376,7 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the card hides when anything scrolls', async () => {
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     await userEvent.hover(screen.getByRole('button', { name: 'Chat' }));
     expect(document.querySelector('.toolbar-hint')).not.toBeNull();
     act(() => { window.dispatchEvent(new Event('scroll')); });
@@ -383,17 +384,17 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   });
 
   it('the Advanced switch shows the word, and says Simple once in Advanced view', () => {
-    const { unmount } = render(<Toolbar />);
+    const { unmount } = renderWithTopic(<Toolbar />);
     expect(within(screen.getByRole('button', { name: 'Switch to Advanced view' })).getByText('Advanced')).toBeTruthy();
     unmount();
     mockPrefsState.viewMode = 'advanced';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(within(screen.getByRole('button', { name: 'Switch to Simple view' })).getByText('Simple')).toBeTruthy();
   });
 
   it.each([['simple'], ['advanced']] as const)('Help is on the rail with its visible label in %s view', (mode) => {
     mockPrefsState.viewMode = mode;
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const help = screen.getByRole('button', { name: 'Help' });
     expect(within(help).getByText('Help')).toBeTruthy();
     expect((help as HTMLButtonElement).disabled).toBe(false);
@@ -403,12 +404,12 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   it('the reload icon is not rendered in Simple view and stays in Advanced (admin)', () => {
     mockFlags.value = { 'permission-admin-features': true };
     mockPrefsState.viewMode = 'simple';
-    const { unmount } = render(<Toolbar />);
+    const { unmount } = renderWithTopic(<Toolbar />);
     expect(screen.queryByRole('button', { name: 'Reload taxonomy data' })).toBeNull();
     for (const name of ['Feedback', 'Settings', 'Help', 'Switch to Advanced view']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     unmount();
     mockPrefsState.viewMode = 'advanced';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.getByRole('button', { name: 'Reload taxonomy data' })).toBeInTheDocument();
   });
 
@@ -416,13 +417,13 @@ describe('Toolbar — purpose hints, labelled Advanced switch and Help on the ra
   it.each(['simple', 'advanced'] as const)('a non-admin never gets the reload icon (%s view)', (mode) => {
     mockFlags.value = {};
     mockPrefsState.viewMode = mode;
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     expect(screen.queryByRole('button', { name: 'Reload taxonomy data' })).toBeNull();
   });
 
   it.each([[{}], [{ 'env-electron-opeds': true }], [{ 'permission-admin-features': true }]] as const)('Help stays present and enabled with flags %j', (flags) => {
     mockFlags.value = flags as Record<string, boolean>;
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const help = screen.getByRole('button', { name: 'Help' });
     expect((help as HTMLButtonElement).disabled).toBe(false);
   });

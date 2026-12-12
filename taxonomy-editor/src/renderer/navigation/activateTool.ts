@@ -15,7 +15,9 @@ import { useDebateStore } from '../hooks/useDebateStore';
 import { useChatStore } from '../hooks/useChatStore';
 import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useInquiryStore } from '../hooks/useInquiryStore';
+import type { TopicContext } from '@lib/topic/browser';
 import type { TabId } from '../types/taxonomy';
+import { defaultCampPrefix, tabOfPrefixOrDefault } from './campTabs';
 import {
   type ToolId, getToolState, keepScroll, toolOfPlaceKey, isCollectionKey, collectionKeyOf, markMemoryReturn, clearMemoryReturn, markCollectionArrival, announceToolActivation, TOOL_NAMES,
 } from './toolMemory';
@@ -29,10 +31,9 @@ export const DOUBLE_CLICK_WINDOW_MS = 600;
 const COLLECTION_PATH: Record<Exclude<ToolId, 'taxonomy'>, string> = {
   'rosetta-stone': '/', debate: '/debate', chat: '/chat', opeds: '/opeds', inquiry: '/inquiry',
 };
-const CAMP_TAB: Record<string, TabId> = { acc: 'accelerationist', saf: 'safetyist', skp: 'skeptic', sit: 'situations' };
-const DEFAULT_CAMP = 'acc';
-
 export interface ActivateDeps {
+  /** The topic the app runs (the camp list the Taxonomy tool is made of): required, never defaulted (t/1970 S1). */
+  topic: TopicContext;
   history: Pick<NavHistory, 'current'>;
   goTo: (path: string) => void;
   /** Make `tab` the active tab (one history entry through the nav subscriber). */
@@ -57,9 +58,11 @@ function readState(): AppState {
   };
 }
 
-const defaultDeps = (): ActivateDeps => ({
+/** The production deps: the app's real stores, history and scroll, for the topic the caller read with useTopic(). */
+export const createActivateDeps = (topic: TopicContext): ActivateDeps => ({
+  topic,
   history: appHistory,
-  goTo: goToPath,
+  goTo: (path) => goToPath(topic, path),
   setTab: (tab) => useTaxonomyStore.getState().setActiveTab(tab),
   placeKeyIfActive: (tab) => placeOf({ ...readState(), activeTab: tab }).placeKey,
   expect: expectReplace,
@@ -69,21 +72,21 @@ const defaultDeps = (): ActivateDeps => ({
 });
 
 /** The camp of a taxonomy path: '/taxonomy/skp?node=x' -> 'skp'. */
-function campOf(path: string | undefined): string {
+function campOf(topic: TopicContext, path: string | undefined): string {
   const m = path?.match(/^\/taxonomy\/(acc|saf|skp|sit)/);
-  return m ? m[1] : DEFAULT_CAMP;
+  return m ? m[1] : defaultCampPrefix(topic);
 }
 
 /** The path of a tool's collection: for Taxonomy, the camp the user is in (or was last in) with nothing selected. */
-export function collectionPathOf(tool: ToolId, currentPath?: string): string {
+export function collectionPathOf(topic: TopicContext, tool: ToolId, currentPath?: string): string {
   if (tool !== 'taxonomy') return COLLECTION_PATH[tool];
-  const camp = currentPath?.startsWith('/taxonomy/') ? campOf(currentPath) : campOf(getToolState('taxonomy')?.path);
+  const camp = currentPath?.startsWith('/taxonomy/') ? campOf(topic, currentPath) : campOf(topic, getToolState('taxonomy')?.path);
   return `/taxonomy/${camp}`;
 }
 
 /** The tab a tool opens on when its remembered place is shown by switching tabs. */
-function tabOf(tool: ToolId, path: string): TabId {
-  if (tool === 'taxonomy') return CAMP_TAB[campOf(path)];
+function tabOf(topic: TopicContext, tool: ToolId, path: string): TabId {
+  if (tool === 'taxonomy') return tabOfPrefixOrDefault(topic, campOf(topic, path));
   return tool as TabId;
 }
 
@@ -128,12 +131,12 @@ function activateLast(tool: ToolId, here: Situation, deps: ActivateDeps): void {
   const memory = getToolState(tool);
   if (!memory || isCollectionKey(memory.placeKey)) {
     announceToolActivation(`${TOOL_NAMES[tool]} list`);
-    deps.goTo(collectionPathOf(tool, memory?.path));
+    deps.goTo(collectionPathOf(deps.topic, tool, memory?.path));
     lastActivation = { tool, placeKey: collectionKeyOf(tool), at: here.now };
     return;
   }
   // The tool's own store may still hold the instance (a running debate, an open chat): then switching tabs shows it as it is.
-  const tab = tabOf(tool, memory.path);
+  const tab = tabOf(deps.topic, tool, memory.path);
   markMemoryReturn(tool, here.now);
   announceToolActivation(null);
   if (deps.placeKeyIfActive(tab) === memory.placeKey) {
@@ -168,11 +171,11 @@ function activateCollection(tool: ToolId, here: Situation, deps: ActivateDeps): 
   // the hook runs on a camp change only, so with Taxonomy already open nothing would consume the mark and a later real navigation within its 3 s
   // window (another camp tab) would wrongly skip its own auto-select.
   if (tool === 'taxonomy' && !here.active) markCollectionArrival(here.now);
-  deps.goTo(collectionPathOf(tool, here.active ? here.cur?.path : undefined));
+  deps.goTo(collectionPathOf(deps.topic, tool, here.active ? here.cur?.path : undefined));
   lastActivation = { tool, placeKey: collectionKey, at: here.now };
 }
 
-export function activateTool(tool: ToolId, mode: ActivateMode, deps: ActivateDeps = defaultDeps()): void {
+export function activateTool(tool: ToolId, mode: ActivateMode, deps: ActivateDeps): void {
   const here = situation(deps, tool);
   if (mode === 'last') activateLast(tool, here, deps);
   else activateCollection(tool, here, deps);

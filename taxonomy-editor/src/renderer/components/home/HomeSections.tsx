@@ -8,6 +8,7 @@ import {
   INTRO_QUESTION, INTRO_VOICES, INTRO_CODA, HOME_CODA_BDI, HOME_MORE_WAYS, HOME_PERSONAS,
 } from '@lib/electron-shared/introCopy';
 import { goToPath } from '../../navigation/restore';
+import { useTopic } from '../../topic/TopicProvider';
 import { useChatStore } from '../../hooks/useChatStore';
 import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { loadHomeDebate, type HomeDebate } from './homeDebateData';
@@ -29,12 +30,13 @@ type CampKey = keyof typeof CAMP_SHORT;
 
 /** A real link that navigates in the app on a plain click and still opens in a new tab on ctrl/cmd-click. */
 function AppLink({ path, className = 'home-link', children, onGo }: { path: string; className?: string; children: React.ReactNode; onGo?: () => void }) {
+  const topic = useTopic();
   return (
     <a className={className} href={path} onClick={(e) => {
       if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
       e.preventDefault();
       onGo?.();
-      goToPath(path);
+      goToPath(topic, path);
     }}>{children}</a>
   );
 }

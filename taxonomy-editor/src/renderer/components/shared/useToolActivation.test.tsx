@@ -5,11 +5,14 @@
 // activateTool and the active/collection reads are controlled here: the hook decides WHICH mode to ask for, activateTool does the navigation.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { renderWithTopic } from '../../topic/testing';
 
 const nav = vi.hoisted(() => ({ activate: vi.fn(), active: false, onCollection: false }));
 vi.mock('../../navigation/activateTool', () => ({
   activateTool: nav.activate,
+  createActivateDeps: (topic: unknown) => ({ topic }),
   isToolActive: () => nav.active,
   isOnCollection: () => nav.onCollection,
 }));
@@ -43,42 +46,42 @@ afterEach(() => { vi.useRealTimers(); });
 describe('a pointer click', () => {
   it('on an inactive tool goes to the last state, even where an active click goes to the list', () => {
     nav.active = false; nav.onCollection = false;
-    render(<Control opts={{ activeClickGoesToList: true }} />);
+    renderWithTopic(<Control opts={{ activeClickGoesToList: true }} />);
     fireEvent.click(button(), { detail: 1 });
-    expect(nav.activate).toHaveBeenCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenCalledWith('debate', 'last', expect.objectContaining({ topic: BUILTIN_AI_CONTEXT }));
   });
 
   it('on the active instance goes to the list only where an active click goes to the list', () => {
     nav.active = true; nav.onCollection = false;
-    const { unmount } = render(<Control />);
+    const { unmount } = renderWithTopic(<Control />);
     fireEvent.click(button(), { detail: 1 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last', expect.anything());
     unmount();
-    render(<Control opts={{ activeClickGoesToList: true }} />);
+    renderWithTopic(<Control opts={{ activeClickGoesToList: true }} />);
     fireEvent.click(button(), { detail: 1 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection', expect.anything());
   });
 
   it('on the active instance goes to the list for a coarse (touch) pointer', () => {
     window.matchMedia = media(true);
     nav.active = true; nav.onCollection = false;
-    render(<Control />);
+    renderWithTopic(<Control />);
     fireEvent.click(button(), { detail: 1 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection', expect.anything());
   });
 
   it('on the active tool already on its list stays a plain activation', () => {
     nav.active = true; nav.onCollection = true;
-    render(<Control opts={{ activeClickGoesToList: true }} />);
+    renderWithTopic(<Control opts={{ activeClickGoesToList: true }} />);
     fireEvent.click(button(), { detail: 1 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last', expect.anything());
   });
 
   it('a keyboard click (detail 0) on the active instance is not the touch shortcut', () => {
     nav.active = true; nav.onCollection = false;
-    render(<Control opts={{ activeClickGoesToList: true }} />);
+    renderWithTopic(<Control opts={{ activeClickGoesToList: true }} />);
     fireEvent.click(button(), { detail: 0 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last', expect.anything());
   });
 });
 
@@ -86,42 +89,42 @@ describe('Enter or Space twice quickly is a double-activation', () => {
   it('the second keyboard click inside 600 ms goes to the list; at 600 ms it is a fresh single', () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);
-    render(<Control />);
+    renderWithTopic(<Control />);
     fireEvent.click(button(), { detail: 0 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last', expect.anything());
     vi.setSystemTime(10_599);
     fireEvent.click(button(), { detail: 0 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection', expect.anything());
 
     nav.activate.mockClear();
     vi.setSystemTime(20_000);
     fireEvent.click(button(), { detail: 0 });
     vi.setSystemTime(20_600);
     fireEvent.click(button(), { detail: 0 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last', expect.anything());
   });
 
   it('the double spends the first press: a third press right after is a single again', () => {
     vi.useFakeTimers();
     vi.setSystemTime(10_000);
-    render(<Control />);
+    renderWithTopic(<Control />);
     fireEvent.click(button(), { detail: 0 });
     vi.setSystemTime(10_100);
     fireEvent.click(button(), { detail: 0 });
     vi.setSystemTime(10_200);
     fireEvent.click(button(), { detail: 0 });
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'last', expect.anything());
   });
 });
 
 describe('Shift+Enter and Shift+Space go to the list', () => {
   it('keydown: Shift+Enter and Shift+Space go to the list and are default-prevented; other keys are left alone', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     expect(fireEvent.keyDown(button(), { key: 'Enter', shiftKey: true })).toBe(false);
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection', expect.anything());
     nav.activate.mockClear();
     expect(fireEvent.keyDown(button(), { key: ' ', shiftKey: true })).toBe(false);
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection', expect.anything());
     nav.activate.mockClear();
     expect(fireEvent.keyDown(button(), { key: 'Enter' })).toBe(true);
     expect(fireEvent.keyDown(button(), { key: ' ' })).toBe(true);
@@ -130,7 +133,7 @@ describe('Shift+Enter and Shift+Space go to the list', () => {
   });
 
   it('keyup: only Shift+Space is default-prevented (Space clicks on key-up)', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     expect(fireEvent.keyUp(button(), { key: ' ', shiftKey: true })).toBe(false);
     expect(fireEvent.keyUp(button(), { key: ' ' })).toBe(true);
     expect(fireEvent.keyUp(button(), { key: 'Enter', shiftKey: true })).toBe(true);
@@ -143,7 +146,7 @@ describe('the context menu', () => {
   const rect = { left: 100, right: 180, top: 40, bottom: 80, width: 80, height: 40, x: 100, y: 40, toJSON: () => ({}) } as DOMRect;
 
   it('opens at the pointer for a mouse right-click', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     button().getBoundingClientRect = () => rect;
     fireEvent.contextMenu(button(), { clientX: 33, clientY: 77 });
     expect(menu().style.left).toBe('33px');
@@ -151,7 +154,7 @@ describe('the context menu', () => {
   });
 
   it('opens at the corner of the control when the pointer is at 0,0 (the Menu key or Shift+F10)', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     button().getBoundingClientRect = () => rect;
     fireEvent.contextMenu(button(), { clientX: 0, clientY: 0 });
     expect(menu().style.left).toBe('180px');
@@ -159,7 +162,7 @@ describe('the context menu', () => {
   });
 
   it('a pointer on one axis (x 0, y 9, or x 9, y 0) is still a pointer position', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     button().getBoundingClientRect = () => rect;
     fireEvent.contextMenu(button(), { clientX: 0, clientY: 9 });
     expect(menu().style.left).toBe('0px');
@@ -170,7 +173,7 @@ describe('the context menu', () => {
   });
 
   it('closes on a press outside, stays open on a press inside, closes on Escape', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     fireEvent.contextMenu(button(), { clientX: 5, clientY: 5 });
     fireEvent.mouseDown(screen.getByRole('menuitem'));
     expect(screen.queryByRole('menu')).not.toBeNull();
@@ -184,10 +187,10 @@ describe('the context menu', () => {
   });
 
   it('its item goes to the list and closes', () => {
-    render(<Control />);
+    renderWithTopic(<Control />);
     fireEvent.contextMenu(button(), { clientX: 5, clientY: 5 });
     fireEvent.click(screen.getByRole('menuitem'));
-    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection');
+    expect(nav.activate).toHaveBeenLastCalledWith('debate', 'collection', expect.anything());
     expect(screen.queryByRole('menu')).toBeNull();
   });
 });

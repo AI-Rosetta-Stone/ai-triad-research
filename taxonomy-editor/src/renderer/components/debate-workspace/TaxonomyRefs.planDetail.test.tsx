@@ -7,7 +7,8 @@
 // the right node id, click again → toggle off, close button → dismiss.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 // t/4651: TaxNodeDetail (rendered unmocked here) now calls scrollIntoView on open — jsdom
 // doesn't implement it.
@@ -77,7 +78,7 @@ function renderPlan() {
       },
     },
   ];
-  return render(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />);
+  return renderWithTopic(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />);
 }
 
 describe('TaxonomyRefsSection — PLAN anchor → node popup (t/1724, t/1327)', () => {
@@ -140,7 +141,7 @@ describe('AnticipatedBox — legacy object-shape items (t/3418, React #31 regres
       },
     ];
     expect(() =>
-      render(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />)
+      renderWithTopic(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />)
     ).not.toThrow();
     expect(screen.getByText('economic: They will cite cost.')).toBeInTheDocument();
     expect(screen.getByText('Point to long-run savings.')).toBeInTheDocument();
@@ -157,7 +158,7 @@ describe('AnticipatedBox — legacy object-shape items (t/3418, React #31 regres
         },
       },
     ];
-    render(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />);
+    renderWithTopic(<TaxonomyRefsSection refs={[]} stageDiagnostics={stageDiagnostics} forceExpanded />);
     expect(screen.getByText('economic: They will cite cost.')).toBeInTheDocument();
   });
 });
@@ -170,7 +171,7 @@ describe('TheoryLink help icons — mounts f + g (t/2347)', () => {
     ];
     const entry = { id: 'e1', timestamp: 't', type: 'statement', speaker: 'accelerationist', content: 'x', taxonomy_refs: [], caveats: ['c1'] } as unknown as Parameters<typeof TaxonomyRefsSection>[0]['entry'];
 
-    render(<TaxonomyRefsSection refs={[]} entry={entry} stageDiagnostics={stageDiagnostics} forceExpanded />);
+    renderWithTopic(<TaxonomyRefsSection refs={[]} entry={entry} stageDiagnostics={stageDiagnostics} forceExpanded />);
 
     // (f) artifact-guide help renders on both the BRIEF and PLAN artifact cards
     expect(screen.getAllByLabelText('Help: artifact guide')).toHaveLength(2);

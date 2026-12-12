@@ -20,6 +20,8 @@ import {
 } from '../../data/navConfig';
 import type { TabId } from '../../types/taxonomy';
 import { useToolActivation } from './useToolActivation';
+import { useTopic } from '../../topic/TopicProvider';
+import { isCampTab } from '../../navigation/campTabs';
 import { TOOL_NAMES, clearToolMemory, type ToolId } from '../../navigation/toolMemory';
 import './HamburgerMenu.css';
 
@@ -130,6 +132,7 @@ type ToolbarPanel = 'search' | 'related' | 'attrFilter' | 'attrInfo' | 'lineage'
 const GROUP_LABELS: Record<NavGroup, string> = { browse: 'Browse', analysis: 'Analysis', tools: 'Tools' };
 
 export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
+  const topic = useTopic();
   const {
     toolbarPanel, setToolbarPanel,
     activeTab, setActiveTab,
@@ -221,7 +224,7 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
     if (delta < -80) onClose();
   };
 
-  const isPovTab = ['accelerationist', 'safetyist', 'skeptic'].includes(activeTab);
+  const isPovTab = isCampTab(topic, activeTab);
   const isPhone = breakpoint === 'phone' || breakpoint === 'phone-lg';
   const isDebateContext = activeTab === 'debate' || activeTab === 'chat';
 
@@ -256,11 +259,8 @@ export function HamburgerMenu({ isOpen, onClose }: HamburgerMenuProps) {
     } else if (action.type === 'togglePanel') {
       toggle(action.target as ToolbarPanel);
     } else if (action.type === 'custom') {
-      if (action.id === 'taxonomy') {
-        clearCurrentPanel();
-        setToolbarPanel(null);
-        if (['situations', 'conflicts', 'debate', 'chat', 'opeds', 'summaries', 'validation'].includes(activeTab)) setActiveTab('accelerationist');
-      } else if (action.id === 'feedback') {
+      // 'taxonomy' is a tool id: renderNavItem routes it to MoreToolRow (activateTool), so dispatchNav never sees it (t/1970 S1).
+      if (action.id === 'feedback') {
         setShowFeedback(true);
       } else if (action.id === 'help') {
         setShowHelp(true);

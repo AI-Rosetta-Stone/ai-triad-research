@@ -9,13 +9,15 @@
 // @vitest-environment jsdom
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { topicWrapper } from '../topic/testing';
 import { renderHook } from '@testing-library/react';
 
 const mockIsElectronMode = vi.fn(() => false);
 vi.mock('@bridge', () => ({ isElectronMode: () => mockIsElectronMode() }));
 
 const mockRestorePath = vi.fn();
-vi.mock('../navigation/restore', () => ({ restorePath: (p: string) => mockRestorePath(p) }));
+vi.mock('../navigation/restore', () => ({ restorePath: (topic: unknown, p: string) => mockRestorePath(topic, p) }));
 
 const mockRecordNav = vi.fn();
 vi.mock('../navigation/navRecord', () => ({ recordNav: (...a: unknown[]) => mockRecordNav(...a) }));
@@ -39,26 +41,26 @@ describe('useAppRoute', () => {
 
   it('restores a routed URL once at mount, with its query', () => {
     goTo('/chat/c-1', '?x=1');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     expect(mockRestorePath).toHaveBeenCalledTimes(1);
-    expect(mockRestorePath).toHaveBeenCalledWith('/chat/c-1?x=1');
+    expect(mockRestorePath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/chat/c-1?x=1');
   });
 
   it('does nothing at mount on / or a path no route owns', () => {
     goTo('/');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     goTo('/share/pov/1');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     expect(mockRestorePath).not.toHaveBeenCalled();
   });
 
   it('records its boot decision for each case (t/4769)', () => {
     goTo('/chat/c-1', '?x=1');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     goTo('/');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     goTo('/share/pov/1');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     expect(mockRecordNav.mock.calls).toEqual([
       ['nav.boot', { path: '/chat/c-1?x=1', decision: 'matched' }],
       ['nav.boot', { path: '/', decision: 'skipped-root' }],
@@ -68,7 +70,7 @@ describe('useAppRoute', () => {
 
   it('does not handle popstate — the nav subscriber owns history moves', () => {
     goTo('/');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     goTo('/chat/c-1');
     window.dispatchEvent(new PopStateEvent('popstate'));
     expect(mockRestorePath).not.toHaveBeenCalled();
@@ -77,7 +79,7 @@ describe('useAppRoute', () => {
   it('no-ops entirely in Electron — no address bar for a restore to react to', () => {
     mockIsElectronMode.mockReturnValue(true);
     goTo('/chat/c-1');
-    renderHook(() => useAppRoute());
+    renderHook(() => useAppRoute(), { wrapper: topicWrapper() });
     expect(mockRestorePath).not.toHaveBeenCalled();
   });
 });

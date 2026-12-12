@@ -4,7 +4,8 @@
 // t/1308: the 700 px breakpoint between the anchored card and the bottom sheet, and Esc closing without reaching other handlers.
 
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { screen, fireEvent, act } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: (sel: (s: Record<string, unknown>) => unknown) => sel({
@@ -20,7 +21,7 @@ function openWith(width: number, onClose = vi.fn()) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
   const anchor = document.createElement('button');
   document.body.appendChild(anchor);
-  render(<WhyNodePopover nodeId="saf-beliefs-001" anchor={anchor} onClose={onClose} />);
+  renderWithTopic(<WhyNodePopover nodeId="saf-beliefs-001" anchor={anchor} onClose={onClose} />);
   return { anchor, onClose };
 }
 
@@ -61,7 +62,7 @@ describe('WhyNodePopover', () => {
 
 describe('the card closes with the shared × (t/1826)', () => {
   it('the Close button is the CloseX icon button, named Close, with no text', () => {
-    render(<PopoverCard anchor={document.body} onClose={() => {}} title="T">body</PopoverCard>);
+    renderWithTopic(<PopoverCard anchor={document.body} onClose={() => {}} title="T">body</PopoverCard>);
     const close = screen.getByRole('button', { name: 'Close' });
     expect(close.classList.contains('close-x')).toBe(true);
     expect(close.textContent).toBe('');
