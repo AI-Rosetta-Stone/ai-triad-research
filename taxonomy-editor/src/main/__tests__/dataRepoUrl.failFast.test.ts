@@ -56,13 +56,42 @@ describe('a clone that wants a login fails fast with the clone env (t/1971)', ()
   }, 30_000);
 });
 
-describe('cloneFailure (t/1971)', () => {
-  it('a non-login failure keeps the reason as it was and suggests a retry', () => {
-    const err = cloneFailure("fatal: unable to access 'https://x/': Could not resolve host: x", 'Command failed');
-    expect(err.problem).toBe("fatal: unable to access 'https://x/': Could not resolve host: x");
-    expect(err.nextSteps[0]).toMatch(/network connection/);
+describe('cloneFailure pins every field (t/1971, RefactorerComplex)', () => {
+  const GOAL = 'Clone the data repository';
+  const LOCATION = 'ipc/dataRepoHandlers.ts → clone-data-repo';
+  const PROMPT_STEPS = [
+    'Check the address (data_repo_url in .aitriad.json, or the default) and that the repository is public',
+    'For a private repository, clone it yourself with git and pick the folder as the data root',
+  ];
+
+  it.each([
+    "fatal: could not read Username for 'https://x': terminal prompts disabled",
+    "fatal: could not read Password for 'https://u@x': terminal prompts disabled",
+    ["remote: Invalid username or password.", "fatal: Authentication failed for 'https://x/'"].join(String.fromCharCode(10)),
+  ])('a refused login: exact goal, location, problem and both next steps (%#)', (stderr) => {
+    const err = cloneFailure(`  ${stderr}${String.fromCharCode(10)}`, 'ignored cause');
+    expect(err).toBeInstanceOf(ActionableError);
+    expect(err.goal).toBe(GOAL);
+    expect(err.location).toBe(LOCATION);
+    expect(err.problem).toBe(`the repository asked for a login, which the app cannot answer: ${stderr}`);
+    expect(err.nextSteps).toEqual(PROMPT_STEPS);
   });
-  it('falls back to the cause when git printed nothing', () => {
+
+  it('a plain failure: the reason as git printed it (trimmed), the one retry step, same goal and location', () => {
+    const NL = String.fromCharCode(10);
+    const err = cloneFailure(`${NL}fatal: unable to access 'https://x/': Could not resolve host: x${NL}`, 'Command failed');
+    expect(err.goal).toBe(GOAL);
+    expect(err.location).toBe(LOCATION);
+    expect(err.problem).toBe("fatal: unable to access 'https://x/': Could not resolve host: x");
+    expect(err.nextSteps).toEqual(['Check the network connection and the target folder, then retry']);
+  });
+
+  it('with no stderr the cause is the reason, and it can still be a refused login', () => {
     expect(cloneFailure('', 'spawn git ENOENT').problem).toBe('spawn git ENOENT');
+    expect(cloneFailure('', 'terminal prompts disabled').problem).toBe('the repository asked for a login, which the app cannot answer: terminal prompts disabled');
+  });
+
+  it('a message without the login phrasing is a plain failure', () => {
+    expect(cloneFailure('fatal: repository not found', 'x').nextSteps).toHaveLength(1);
   });
 });

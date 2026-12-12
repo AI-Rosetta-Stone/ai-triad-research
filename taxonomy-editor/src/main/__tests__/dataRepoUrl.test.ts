@@ -112,8 +112,24 @@ describe('clone-data-repo clones from the setting (t/1971)', () => {
     const handler = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0] === 'clone-data-repo')![1];
     const r = await handler({}, path.join(os.homedir(), 'topicclone-test')) as { success: boolean; message: string };
     expect(r.success).toBe(false);
-    expect(r.message).toContain('asked for a login');
-    expect(r.message).toContain('terminal prompts disabled');
+    expect(r.message).toBe([
+      'the repository asked for a login, which the app cannot answer: fatal: could not read Username for https://x: terminal prompts disabled.',
+      'Check the address (data_repo_url in .aitriad.json, or the default) and that the repository is public',
+      'For a private repository, clone it yourself with git and pick the folder as the data root',
+    ].join(' '));
+  });
+  it('a failed clone of another kind joins the problem and the retry step with ". "', async () => {
+    h.execFile.mockImplementation((_c: string, _a: string[], _o: unknown, cb: (e: Error, out: string, err: string) => void) => cb(new Error('Command failed'), '', 'fatal: no route'));
+    registerDataRepoHandlers();
+    const handler = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0] === 'clone-data-repo')![1];
+    const r = await handler({}, path.join(os.homedir(), 'topicclone-test')) as { success: boolean; message: string };
+    expect(r).toEqual({ success: false, message: 'fatal: no route. Check the network connection and the target folder, then retry' });
+  });
+  it.each([['', 'Cloned successfully'], ['Cloning into x...', 'Cloning into x...']])('a successful clone with stdout %j answers %j', async (stdout, message) => {
+    h.execFile.mockImplementation((_c: string, _a: string[], _o: unknown, cb: (e: null, out: string, err: string) => void) => cb(null, stdout, ''));
+    registerDataRepoHandlers();
+    const handler = (ipcMain.handle as ReturnType<typeof vi.fn>).mock.calls.find((c) => c[0] === 'clone-data-repo')![1];
+    expect(await handler({}, path.join(os.homedir(), 'topicclone-test'))).toEqual({ success: true, message });
   });
   it('falls back to the default for an address that is not https', async () => {
     h.configured = 'ext::sh -c evil';
