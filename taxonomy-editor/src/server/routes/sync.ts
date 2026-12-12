@@ -29,19 +29,11 @@ import { getOverlayCommitStatusShared } from '../storage/overlayCommitScheduler.
 import { isSessionBranchRef, stripSessionBranchPrefix } from '../storage/sessionBranchManager.js';
 import type { GitHubAPIBackend, CompareResult } from '../storage/githubAPIBackend.js';
 import { BASE_BRANCH_REF } from '../storage/baseBranchRef.js';
+import { povKeyForPath } from '../taxonomyPovKey.js';
 
 type RawBodyReq = IncomingMessage & { __rawBody?: string };
 
-// Pure path→POV-key helper used by node-conflicts. server.ts keeps its own copy
-// (broadcastTaxonomyUpdate depends on it); trivially duplicated here rather than
-// threaded through ctx or touching the broadcast path. Dedup candidate. (t/1295)
-const TAXONOMY_POV_FILES = new Set(['accelerationist', 'safetyist', 'skeptic', 'cross-cutting', 'situations']);
-function povKeyForPath(p: string): string | null {
-  const base = p.split('/').pop() ?? p;
-  if (!base.endsWith('.json')) return null;
-  const key = base.slice(0, -'.json'.length);
-  return TAXONOMY_POV_FILES.has(key) ? key : null;
-}
+// povKeyForPath (path to POV key) lives in ../taxonomyPovKey.ts since t/1969 S1; it was a private copy here (t/1295).
 
 /** Verify the GitHub webhook HMAC (X-Hub-Signature-256) against the shared secret.
  *  Constant-time compare; unequal buffer lengths fail fast (timingSafeEqual requires
