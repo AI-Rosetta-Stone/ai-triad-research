@@ -86,6 +86,7 @@ $PesterGates = @(
     (Join-Path $RepoRoot 'tests/OutletsKeySetGate.Tests.ps1')
     (Join-Path $RepoRoot 'tests/OutletKeySetVerdict.Tests.ps1')
     (Join-Path $RepoRoot 'tests/AIBackendProfiles.Completeness.Tests.ps1')   # t/4135: profile rows <-> registry backends
+    (Join-Path $RepoRoot 'tests/AIModelsTierPicker.Tests.ps1')   # t/2105: every debateTiers model has a picker entry
 )
 
 # gate name -> $true (pass) / $false (fail); preserves declaration order for the summary
