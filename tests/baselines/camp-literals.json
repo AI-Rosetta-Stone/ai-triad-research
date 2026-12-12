@@ -3,11 +3,11 @@
   "totals": {
     "files": 148,
     "ValidateSetCamp": 29,
-    "TaxonomyFileName": 44,
+    "TaxonomyFileName": 45,
     "IdPrefixMap": 73,
     "CampNameLiteral": 231,
-    "total": 377,
-    "filesNamingTaxonomyJson": 21
+    "total": 378,
+    "filesNamingTaxonomyJson": 22
   },
   "files": [
     {
@@ -533,10 +533,10 @@
     {
       "file": "scripts/AITriad/Private/Test-TaxonomyNodeId.ps1",
       "ValidateSetCamp": 0,
-      "TaxonomyFileName": 0,
+      "TaxonomyFileName": 1,
       "IdPrefixMap": 1,
       "CampNameLiteral": 0,
-      "total": 1
+      "total": 2
     },
     {
       "file": "scripts/AITriad/Private/VerbatimGrounding.ps1",
