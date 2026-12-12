@@ -6,6 +6,7 @@
 // The old schemas (taxonomy/schemas, at the commit before the schema edit) are the oracle: for each probe document, every camp-related
 // error ajv reports must also be a problem the manifest check reports at the same path, for the AI pack.
 
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -199,5 +200,20 @@ describe('the edited schemas plus the manifest checks keep what the old schemas 
     expect(campPaths(load(SCHEMAS, 'pov-taxonomy.schema.json'), { pov: 'pro', nodes: [{ id: 'pro-beliefs-001' }] })).toEqual([]);
     expect(campPaths(load(SCHEMAS, 'situations-taxonomy.schema.json'), { nodes: [{ interpretations: { pro: 'x', con: 'y' } }] })).toEqual([]);
     expect(campPaths(load(SCHEMAS, 'conflict.schema.json'), { qbaf: { graph: { nodes: [{ source_pov: 'con' }] } } })).toEqual([]);
+  });
+});
+
+describe('scripts/validate-schemas.mjs without the topic checks (gate-signal integrity, t/1968)', () => {
+  it('under plain node it reports "could not run" and exits 2, never a quieter pass', () => {
+    const root = path.join(HERE, '..', '..');
+    const r = spawnSync(process.execPath, [path.join(root, 'scripts', 'validate-schemas.mjs')], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 60_000,
+      env: { ...process.env, NODE_PATH: path.join(root, 'taxonomy-editor', 'node_modules') },
+    });
+    expect(r.stderr).toContain('could not run');
+    expect(r.status).toBe(2);
+    expect(r.stdout).not.toContain('All files pass');
   });
 });

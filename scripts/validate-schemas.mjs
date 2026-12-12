@@ -6,7 +6,8 @@
 // Camp-dependent facts (which camps exist, the node id prefixes, the interpretations keys, source_pov) are NOT in the schemas any more
 // (t/1968): they are checked here against the topic, by lib/topic/documentCheck.ts, and the camp file list comes from the topic.
 // The checks are TypeScript, so run this through tsx (`pnpm exec tsx scripts/validate-schemas.mjs`). Under plain node the import
-// fails, a WARN says so, and only the schema (ajv) half runs.
+// fails and the script reports "could not run" and exits 2: without the checks it would validate LESS than before the enums moved,
+// and a quieter pass is never reported as a pass (gate-signal integrity, TL on t/1968). Exit 0 otherwise, whatever the violations.
 
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, join, basename } from 'node:path';
@@ -25,32 +26,31 @@ const schemasDir = join(ROOT, 'taxonomy', 'schemas');
 
 const ajv = new Ajv({ allErrors: true, strict: false });
 
-/** The topic and its document checks, or null (with a WARN) when the TypeScript cannot be imported (plain node). */
+/** The topic and its document checks. When the TypeScript cannot be imported (plain node), say so and exit 2: "could not run", not a pass. */
 async function loadTopic() {
   try {
     return await import('../lib/topic/browser.js');
   } catch (err) {
-    const why = (err instanceof Error ? err.message : String(err)).slice(0, 120);
-    console.warn(`WARN validate-schemas: the topic checks could not be loaded (${why}); only the schema half runs and the camp list falls back to the AI Triad file names. Run through tsx: pnpm exec tsx scripts/validate-schemas.mjs`);
-    return null;
+    const why = (err instanceof Error ? err.message : String(err)).slice(0, 160);
+    console.error(`ERROR validate-schemas: could not run. The topic checks (lib/topic/documentCheck.ts) could not be loaded (${why}). The schemas no longer hold the camp enums, so running without the checks would validate less than before. Run through tsx: pnpm exec tsx scripts/validate-schemas.mjs`);
+    process.exit(2);
   }
 }
 const topic = await loadTopic();
-const ctx = topic?.BUILTIN_AI_CONTEXT ?? null;
-const FALLBACK_CAMP_FILES = ['accelerationist.json', 'safetyist.json', 'skeptic.json'];
+const ctx = topic.BUILTIN_AI_CONTEXT;
 
 const VALIDATIONS = [
   {
     name: 'POV taxonomy',
     schema: 'pov-taxonomy.schema.json',
-    files: () => (ctx ? ctx.camps.map(c => c.taxonomyFile) : FALLBACK_CAMP_FILES).map(f => join(taxonomyDir, f)),
-    topicCheck: topic?.checkPovTaxonomyDocument,
+    files: () => ctx.camps.map(c => join(taxonomyDir, c.taxonomyFile)),
+    topicCheck: topic.checkPovTaxonomyDocument,
   },
   {
     name: 'Situations',
     schema: 'situations-taxonomy.schema.json',
-    files: () => [join(taxonomyDir, ctx ? ctx.manifest.situations.file : 'situations.json')],
-    topicCheck: topic?.checkSituationsDocument,
+    files: () => [join(taxonomyDir, ctx.manifest.situations.file)],
+    topicCheck: topic.checkSituationsDocument,
   },
   {
     name: 'Conflicts',
@@ -61,7 +61,7 @@ const VALIDATIONS = [
         .filter(f => f.startsWith('conflict-') && f.endsWith('.json'))
         .map(f => join(conflictsDir, f));
     },
-    topicCheck: topic?.checkConflictDocument,
+    topicCheck: topic.checkConflictDocument,
   },
   {
     name: 'Edges',
