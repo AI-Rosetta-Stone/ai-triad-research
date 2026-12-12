@@ -184,7 +184,8 @@ test('verify.mjs --mutation: the CLI mode prints the line and the detail and exi
     const run = async (testCommand) => {
       fs.writeFileSync(path.join(f.r, 'p.json'), JSON.stringify({ ...PACKET, testCommand }));
       const out = [];
-      const code = await main([path.join(f.r, 'p.json'), '--repo', f.r, '--mutation'], { log: (l) => out.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT } });
+      // t/2078: the fixture is a scratch repo, not a .worktrees/ worktree; the guard itself is tested in worktree-guard.test.mjs.
+      const code = await main([path.join(f.r, 'p.json'), '--repo', f.r, '--mutation'], { log: (l) => out.push(l), env: { ...process.env, REFACTOR_TOOLS_ROOT: TOOLS_ROOT }, assertTree: () => {} });
       return { code, out };
     };
     const strong = await run('node strong.mjs');

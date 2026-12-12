@@ -1,0 +1,87 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// t/2078: the linked-worktree guard refuses the main checkout, a linked worktree outside .worktrees/ and C:/rs/ (attached or detached), and a
+// directory that is not a checkout; it lets through a linked worktree under .worktrees/, and a GitHub Actions runner with a WARN.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { assertLinkedWorktree, isAllowedWorktreePath } from './worktree-guard.mjs';
+
+const NO_CI = { GITHUB_ACTIONS: '' };
+const git = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+
+function scratch() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 't2078-'));
+  const repo = path.join(root, 'repo');
+  fs.mkdirSync(repo);
+  git(repo, 'init', '-q', '-b', 'main');
+  git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'init');
+  return { root, repo };
+}
+
+test('refuses the MAIN working tree (git-dir == git-common-dir), naming the incident', () => {
+  const { repo } = scratch();
+  assert.throws(() => assertLinkedWorktree(repo, { env: NO_CI }), (e) => e.actionable === true && /MAIN working tree/.test(e.message) && /t\/2078/.test(e.message));
+});
+
+test('refuses a linked worktree outside .worktrees/ and C:/rs/', () => {
+  const { root, repo } = scratch();
+  const wt = path.join(root, 'elsewhere');
+  git(repo, 'worktree', 'add', '-q', '-b', 'side', wt);
+  assert.throws(() => assertLinkedWorktree(wt, { env: NO_CI }), (e) => e.actionable === true && /not under a \.worktrees\/ directory or C:\/rs\//.test(e.message));
+});
+
+test('refuses a DETACHED linked worktree outside .worktrees/', () => {
+  const { root, repo } = scratch();
+  const wt = path.join(root, 'detached-elsewhere');
+  git(repo, 'worktree', 'add', '-q', '--detach', wt);
+  assert.throws(() => assertLinkedWorktree(wt, { env: NO_CI }), (e) => e.actionable === true && /not under a \.worktrees\//.test(e.message));
+});
+
+test('refuses a directory that is not a checkout', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 't2078-nogit-'));
+  assert.throws(() => assertLinkedWorktree(dir, { env: NO_CI, run: () => ({ status: 128, stdout: '', stderr: 'not a git repository' }) }), (e) => e.actionable === true && /not inside a git checkout/.test(e.message));
+});
+
+test('allows a linked worktree under .worktrees/ (attached and detached) and returns its top level', () => {
+  const { repo } = scratch();
+  const wt = path.join(repo, '.worktrees', 'mine');
+  git(repo, 'worktree', 'add', '-q', '-b', 'mine', wt);
+  assert.match(assertLinkedWorktree(wt, { env: NO_CI }).replace(/\\/g, '/'), /\/\.worktrees\/mine$/);
+  const det = path.join(repo, '.worktrees', 'det');
+  git(repo, 'worktree', 'add', '-q', '--detach', det);
+  assert.match(assertLinkedWorktree(det, { env: NO_CI }).replace(/\\/g, '/'), /\/\.worktrees\/det$/);
+});
+
+test('a GitHub Actions runner is allowed with a WARN, even on its main checkout', () => {
+  const { repo } = scratch();
+  const logs = [];
+  assertLinkedWorktree(repo, { env: { GITHUB_ACTIONS: 'true' }, log: (m) => logs.push(m) });
+  assert.equal(logs.length, 1);
+  assert.match(logs[0], /^WARN: worktree-guard: GitHub Actions runner/);
+});
+
+test('verify.mjs --mutation refuses a main working tree before it writes any mutant', async () => {
+  const { main } = await import('./verify.mjs');
+  const { repo } = scratch();
+  const src = 'export function f(a) {\n  return a > 1 ? 1 : 0;\n}\n';
+  fs.writeFileSync(path.join(repo, 'a.ts'), src);
+  const packet = path.join(repo, 'p.json');
+  fs.writeFileSync(packet, JSON.stringify({ id: 'p', file: 'a.ts', function: 'f', qname: 'f', startLine: 1, endLine: 3, cc: 2, targetCc: 10, characterizationTest: null, ticket: 't/2078', issue: 1, fileBaseline: [], testCommand: 'node -e "process.exit(0)"' }));
+  await assert.rejects(() => main([packet, '--repo', repo, '--mutation'], { log: () => {}, env: { ...process.env, ...NO_CI } }), (e) => e.actionable === true && /MAIN working tree/.test(e.message));
+  assert.equal(fs.readFileSync(path.join(repo, 'a.ts'), 'utf8'), src, 'the file must be untouched');
+});
+
+test('isAllowedWorktreePath: .worktrees/<name> and C:/rs/<name> only', () => {
+  assert.equal(isAllowedWorktreePath('C:/Users/x/repo/.worktrees/a'), true);
+  assert.equal(isAllowedWorktreePath('C:\\rs\\t1234'), true);
+  assert.equal(isAllowedWorktreePath('c:/rs/t1234/sub'), true);
+  assert.equal(isAllowedWorktreePath('C:/Users/x/repo'), false);
+  assert.equal(isAllowedWorktreePath('C:/Users/x/repo/.worktrees'), false);
+  assert.equal(isAllowedWorktreePath('C:/rsx/t1'), false);
+  assert.equal(isAllowedWorktreePath('/tmp/elsewhere'), false);
+});
