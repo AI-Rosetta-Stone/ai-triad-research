@@ -27,7 +27,8 @@ function Get-TaxonomyNodeIdSet {
         return $null
     }
 
-    $TaxFiles = @("accelerationist.json", "safetyist.json", "skeptic.json", "situations.json")
+    # t/1973: the topic's taxonomy files come from the manifest (camps in manifest order, then situations).
+    $TaxFiles = @(Get-TopicTaxonomyFileList)
     $LatestMtime = [datetime]::MinValue
     foreach ($f in $TaxFiles) {
         $p = Join-Path $TaxDir $f
