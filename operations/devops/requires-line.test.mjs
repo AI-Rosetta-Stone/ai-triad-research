@@ -125,3 +125,58 @@ test('t/2079 pins: Design-exempt never satisfies another role; the requirement i
   assert.deepEqual(requiresVerdict({ reviews: [rv(tl()), rv(tl('Requires: Quality'))], headSha: HEAD, reviewerAppLogin: APP }).missing, ['Quality'], 'the second TL approval carries the line');
   assert.deepEqual(requiresVerdict({ reviews: [rv(tl('Requires: Quality')), rv(tl())], headSha: HEAD, reviewerAppLogin: APP }).missing, ['Quality']);
 });
+
+// ---- Quality p/262#212: six must-pins on #6824 ----
+test('Quality #212 (1): the union is over EVERY Tech Lead approval at the head: A requires Quality, B requires Security, only Quality is present => refused naming Security', () => {
+  const v = requiresVerdict({ reviews: [rv(tl('Requires: Quality'), { id: 1 }), rv(tl('Requires: Security'), { id: 2 }), rv('Approved (Quality): ok')], headSha: HEAD, reviewerAppLogin: APP });
+  assert.deepEqual([v.ok, v.required, v.missing], [false, ['Quality', 'Security'], ['Security']]);
+  assert.match(requiresRefusalText(v, HEAD), /Requires: Quality, Security; no reviewer-App approval at aaaaaaaaa from: Security/);
+  const rev = requiresVerdict({ reviews: [rv(tl('Requires: Security')), rv(tl('Requires: Quality')), rv('Approved (Security): ok')], headSha: HEAD, reviewerAppLogin: APP });
+  assert.deepEqual(rev.missing, ['Quality'], 'the order of the two TL approvals does not matter');
+  assert.equal(requiresVerdict({ reviews: [rv(tl('Requires: Quality')), rv(tl('Requires: Security')), rv('Approved (Quality): ok'), rv('Approved (Security): ok')], headSha: HEAD, reviewerAppLogin: APP }).ok, true);
+});
+
+test('Quality #212 (2): a role stamp counts only when the body STARTS with Approved (<role>): a review that merely quotes it mid-text does not satisfy', () => {
+  for (const quoting of ['see Approved (Security): #1 earlier', 'Approved (Quality): ok, and Approved (Security): quoted', 'Quality: fine. Approved (Security): x', 'x' + NL + 'Approved (Security): on its own line']) {
+    const v = requiresVerdict({ reviews: [rv(tl('Requires: Security')), rv(quoting)], headSha: HEAD, reviewerAppLogin: APP });
+    assert.deepEqual(v.missing, ['Security'], quoting);
+  }
+  assert.equal(requiresVerdict({ reviews: [rv(tl('Requires: Security')), rv('  Approved (Security): ok')], headSha: HEAD, reviewerAppLogin: APP }).ok, true, 'leading blanks are fine');
+});
+
+test('Quality #212 (3): a Requires: in the middle of a sentence is prose, not a line: no requirement and no unknown role', () => {
+  for (const prose of ['this change Requires: Security attention', 'The rebase Requires: Quality at this head to be re-read.', 'note: Requires: Design']) {
+    const x = requiredRolesOfBody(tl(prose));
+    assert.deepEqual([x.roles, x.unknown], [[], []], prose);
+    assert.equal(requiresVerdict({ reviews: [rv(tl(prose))], headSha: HEAD, reviewerAppLogin: APP }).ok, true, prose);
+  }
+});
+
+test('Quality #212 (4): only a body that STARTS with the Tech Lead head is a TL approval: a Quality body that quotes Approved (Tech Lead): ... Requires: Design imposes nothing', () => {
+  const quoting = 'Approved (Quality): ok. For the record the TL wrote:' + NL + 'Approved (Tech Lead): fine' + NL + 'Requires: Design';
+  assert.equal(requiredRolesOfBody(quoting).isTechLead, false); assert.deepEqual(requiredRolesOfBody(quoting).roles, []);
+  assert.equal(requiresVerdict({ reviews: [rv(quoting)], headSha: HEAD, reviewerAppLogin: APP }).ok, true);
+  assert.deepEqual(requiredRolesOfBody('See Approved (Tech Lead): x' + NL + 'Requires: Design').roles, []);
+  assert.equal(requiresVerdict({ reviews: [rv('Approved (Security): ok' + NL + 'Approved (Tech Lead): x' + NL + 'Requires: Design')], headSha: HEAD, reviewerAppLogin: APP }).required.length, 0);
+});
+
+test('Quality #212 (5): a final period is natural prose: "Requires: Security." names Security (not an unknown role "Security."), also with a list, a stamp suffix and at-the-head', () => {
+  for (const [line, roles] of [['Requires: Security.', ['Security']], ['Requires: Quality, Security.', ['Quality', 'Security']], ['Requires: Quality stamp.', ['Quality']], ['Requires: Quality at this head.', ['Quality']], ['Requires: Quality and Security approval.', ['Quality', 'Security']], ['Requires: Design.', ['Design']]]) {
+    const x = requiredRolesOfBody(tl(line)); assert.deepEqual([x.roles, x.unknown], [roles, []], line);
+  }
+  assert.equal(requiresVerdict({ reviews: [rv(tl('Requires: Security.')), rv('Approved (Security): ok')], headSha: HEAD, reviewerAppLogin: APP }).ok, true);
+  const two = requiredRolesOfBody(tl('Requires: Security..')); assert.deepEqual([two.roles, two.unknown.length], [[], 1], 'two periods are not a role');
+});
+
+test('Quality #212 (6): Tech Lead is an enforceable role: a TL approval naming Tech Lead is satisfied by a Tech Lead approval at the head, and is not an unknown-role refusal', () => {
+  const x = requiredRolesOfBody(tl('Requires: Tech Lead')); assert.deepEqual([x.roles, x.unknown], [['Tech Lead'], []]);
+  const v = requiresVerdict({ reviews: [rv(tl('Requires: Tech Lead'))], headSha: HEAD, reviewerAppLogin: APP });
+  assert.deepEqual([v.ok, v.required, v.unknown, v.missing], [true, ['Tech Lead'], [], []]);
+  assert.deepEqual(requiresVerdict({ reviews: [rv(tl('Requires: Tech Lead'), { commitId: OLD })], headSha: HEAD, reviewerAppLogin: APP }).required, [], 'a TL line at an old head requires nothing');
+  assert.equal(requiresVerdict({ reviews: [rv(tl('Requires: Quality, Tech Lead')), rv('Approved (Quality): ok')], headSha: HEAD, reviewerAppLogin: APP }).ok, true);
+});
+
+test('Quality #212 equivalents pinned together: the stamp/approval suffix is stripped after the list AND on each item (so a mutant dropping both fails)', () => {
+  for (const line of ['Requires: Quality stamp, Security approval', 'Requires: Quality stamps and Security approvals', 'Requires: Quality stamp, Security approval at this head.']) assert.deepEqual(requiredRolesOfBody(tl(line)).roles, line.includes('Security') ? ['Quality', 'Security'] : ['Quality'], line);
+  assert.deepEqual(requiredRolesOfBody(tl('Requires: Quality stamp, Security approval')).unknown, []);
+});
