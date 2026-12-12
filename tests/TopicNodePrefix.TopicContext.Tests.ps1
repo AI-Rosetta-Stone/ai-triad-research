@@ -103,4 +103,41 @@ Describe 'id-prefix maps from the topic manifest (t/1973 slice 2)' -Tag 'unit' {
         }
         $same | Should -BeTrue
     }
+
+    It 'PINS (Quality p/43#667): a camp with no key or no prefix is skipped, a FOURTH camp maps, an explicit -DataRoot reaches the manifest read' {
+        $root = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
+            $script:Seen = $null
+            Mock Get-DataRoot { 'Z:\not-this-root' }
+            Mock Get-AITriadTopicManifestForRead {
+                $script:Seen = $DataRoot
+                @{ camps = @(
+                    @{ key = 'one'; prefix = 'o1' }, @{ key = 'nokey' }, @{ prefix = 'np' }, @{ key = 'noprefix' },
+                    @{ key = 'two'; prefix = 't2' }, @{ key = 'three'; prefix = 't3' }, @{ key = 'four'; prefix = 'f4' }
+                ); situations = @{ prefix = 'sit' } }
+            }
+            $m = Get-TopicNodePrefixMap -DataRoot $R
+            @{ Globs = @($m.PovByGlob.Keys); Vals = @($m.PovByGlob.Values); Pfx = @($m.PrefixByPov.Keys | Sort-Object); Seen = $script:Seen
+               F4 = $m.PrefixByPov['four'] }
+        }
+        $r.Globs | Should -Be @('o1-*', 't2-*', 't3-*', 'f4-*', 'sit-*')
+        $r.Vals | Should -Be @('one', 'two', 'three', 'four', 'situations')
+        $r.Pfx | Should -Be @('four', 'one', 'three', 'two')
+        $r.F4 | Should -Be 'f4-'
+        $r.Seen | Should -Be $root -Because 'the explicit data root, not Get-DataRoot, is what the manifest read gets'
+    }
+
+    It 'PINS (Quality p/43#667): a node id is scoped to a POV by its PREFIX, not by containing it' {
+        $root = script:New-Dir
+        script:Write-Topic $root (script:Get-RenamedPack)
+        $ids = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
+            Mock Get-DataRoot { $R }
+            @(Get-BdiScopedNodeIds -AllNodeIds @('rd-beliefs-001', 'x-rd-001', 'sit-rd-001') -Pov 'red' -Category $null -CategoryMap @{} -Context 'ctx')
+        }
+        $ids | Should -Be @('rd-beliefs-001')
+    }
 }
