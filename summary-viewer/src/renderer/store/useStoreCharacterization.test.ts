@@ -452,6 +452,18 @@ describe('runEnrichmentPipeline: step 3 (edge discovery)', () => {
       expect(ids.filter(i => i.startsWith('acc-')).length).toBe(3);
     });
 
+    it('tops up the camps of the context it is given: a topic without safetyist gets no safetyist candidates (t/1972 swap test)', async () => {
+      seed();
+      replies['edge-discovery-single'] = '{"edges":[]}';
+      const noSaf = { ...topic, campKeys: ['accelerationist', 'skeptic'] } as unknown as typeof topic;
+      store().runEnrichmentPipelineIn(noSaf, NODE, 'accelerationist', 'Beliefs', undefined, 'L', 'D');
+      await settled();
+      const ids = candidateIds();
+      expect(ids.filter(i => i.startsWith('saf-'))).toEqual([]);
+      expect(ids.filter(i => i.startsWith('skp-')).length).toBe(2);
+      expect(ids).toContain('sit-001');
+    });
+
     it('embeds "label: description" for the query', async () => {
       seed();
       replies['edge-discovery-single'] = '{"edges":[]}';
