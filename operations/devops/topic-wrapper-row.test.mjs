@@ -48,3 +48,19 @@ test('errors, never 0: not an object, bad total, no wrappers list, no byArea, ba
   assert.throws(() => topicWrapperSummary({ ...OK, total: 90 }), /sum to 89 but the total is 90/);
   assert.throws(() => topicWrapperSummary({ total: 0, wrappers: [], byArea: {}, skipped: ['lib'] }), /no area was counted \(skipped: lib\)/);
 });
+
+// ---- Quality's pins on #6904 (p/119#346, via the Lead p/233#1274): test only ----
+test('pin: a FRACTION is not a count: total 1.5 and a byArea value of 1.5 (with a matching total of 1.5) each throw (the integer test in isCount)', () => {
+  assert.throws(() => topicWrapperSummary({ tag: 'x', total: 1.5, wrappers: [], byArea: { lib: 2 }, skipped: [] }), /total is 1\.5, not a non-negative whole number/);
+  assert.throws(() => topicWrapperSummary({ tag: 'x', total: 1.5, wrappers: [], byArea: { lib: 1.5 }, skipped: [] }), /total is 1\.5, not a non-negative whole number/);
+  // the total here is a whole number, so ONLY the per-area check can refuse the fraction
+  assert.throws(() => topicWrapperSummary({ tag: 'x', total: 2, wrappers: [], byArea: { lib: 1.5, other: 0.5 }, skipped: [] }), /area "lib" is 1\.5, not a non-negative whole number/);
+  assert.throws(() => topicWrapperSummary({ ...OK, byArea: { lib: 1.5, 'taxonomy-editor': 87.5 }, total: 89 }), /area "lib" is 1\.5/);
+});
+
+test('pin: byArea must be an OBJECT: [] and [3] (even with a total of 3) throw, they are not areas', () => {
+  assert.throws(() => topicWrapperSummary({ ...OK, byArea: [] }), /no "byArea" object/);
+  assert.throws(() => topicWrapperSummary({ tag: 'x', total: 3, wrappers: [], byArea: [3], skipped: [] }), /no "byArea" object/);
+  assert.throws(() => topicWrapperSummary({ ...OK, byArea: null }), /no "byArea" object/);
+  assert.throws(() => topicWrapperSummary({ ...OK, byArea: 'lib' }), /no "byArea" object/);
+});

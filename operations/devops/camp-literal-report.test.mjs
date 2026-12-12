@@ -152,3 +152,26 @@ test('wrapper row: a failing counter, unreadable output or areas that do not sum
     assert.match(notice(r.out, 'TypeScript'), /unchanged/);
   }
 });
+
+// ── Quality's pins on #6904 (p/119#346): a `|` in the wrapper row's text must not add a table cell ──────────────────────
+// Both .replace(/\|/g, '/') calls on the wrapper row are pinned: dropping either puts an extra `|` in the row and breaks the table.
+const pipes = (line) => (line.match(/\|/g) ?? []).length;
+test('wrapper row: a `|` in a not-counted area name does not add a cell (the note is cleaned: a|b becomes a/b); the row keeps the five cells', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { tag: 'x', total: 7, wrappers: ['A'], byArea: { lib: 7 }, skipped: ['a|b'], perFile: {} } });
+  assert.equal(r.status, 0);
+  const wrapper = row(r.summary, 'Topic wrappers (references)');
+  assert.ok(wrapper, r.summary);
+  assert.equal(pipes(wrapper), pipes(row(r.summary, 'TypeScript')), 'the same number of table separators as an ordinary row');
+  assert.ok(wrapper.includes('not counted: a/b'), wrapper);
+  assert.ok(!wrapper.includes('a|b'), wrapper);
+});
+
+test('wrapper row: a `|` in the counter\'s ERROR text does not add a cell either (the "could not run" row is cleaned the same way)', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { total: 'a|b', wrappers: [], byArea: { lib: 0 } } });
+  assert.equal(r.status, 0);
+  const wrapper = row(r.summary, 'Topic wrappers (references)');
+  assert.ok(wrapper, r.summary);
+  assert.match(wrapper, /could not run: .*a\/b/);
+  assert.ok(!wrapper.includes('a|b'), wrapper);
+  assert.equal(pipes(wrapper), pipes(row(r.summary, 'TypeScript')), 'the same number of table separators as an ordinary row');
+});
