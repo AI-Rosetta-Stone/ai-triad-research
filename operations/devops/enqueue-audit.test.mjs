@@ -122,3 +122,57 @@ test('runCli: an audit that THROWS or WARNs does not change the exit code or the
     assert.equal(line.cwd, process.cwd()); assert.ok(Number.isInteger(line.ppid));
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+// ---- Quality's must-pins on #6873 (p/262#233) ----
+// A BARE token must be masked by the token SHAPE rule alone: the lines below have no token/secret/key/password word before the value, so the key/value rule cannot do the work.
+test('must-pin: every bare token shape is masked by itself (ghp_, gho_, ghu_, ghs_, ghr_, github_pat_) and a 19-character lookalike is NOT', () => {
+  for (const prefix of ['ghp', 'gho', 'ghu', 'ghs', 'ghr']) {
+    const tok = `${prefix}_${'A1'.repeat(18)}`;
+    assert.equal(maskSecrets(`node x.mjs ${tok} o/r`), 'node x.mjs *** o/r', prefix);
+    assert.equal(maskSecrets(`node x.mjs ${prefix}_${'A'.repeat(20)} o/r`), 'node x.mjs *** o/r', `${prefix} at the 20-character minimum`);
+    assert.equal(maskSecrets(`node x.mjs ${prefix}_${'A'.repeat(19)} o/r`), `node x.mjs ${prefix}_${'A'.repeat(19)} o/r`, `${prefix} lookalike of 19 characters stays`);
+  }
+  const pat = `github_pat_${'B2'.repeat(20)}`;
+  assert.equal(maskSecrets(`node x.mjs ${pat} o/r`), 'node x.mjs *** o/r');
+  assert.equal(maskSecrets(`node x.mjs github_pat_${'B'.repeat(20)} o/r`), 'node x.mjs *** o/r', 'github_pat_ at its 20-character minimum');
+  assert.equal(maskSecrets(`node x.mjs github_pat_${'B'.repeat(19)} o/r`), `node x.mjs github_pat_${'B'.repeat(19)} o/r`);
+  assert.equal(maskSecrets('x ' + `ghp_${'A1'.repeat(18)}` + ' y ' + `gho_${'C3'.repeat(18)}`), 'x *** y ***', 'several in one line');
+});
+
+test('must-pin: the mask runs BEFORE the 200-character cut (a token that starts at character 190 is masked whole, never cut to a short unmasked prefix)', () => {
+  const tok = `ghp_${'D4'.repeat(18)}`;
+  const raw = `${'a'.repeat(189)} ${tok}`;
+  assert.equal(raw.indexOf(tok), 190);
+  const out = parentText(raw);
+  assert.ok(!out.includes('ghp_'), `no partial token survives: ${out.slice(180)}`);
+  assert.ok(out.endsWith(' ***'), out.slice(180));
+  assert.ok(out.length <= PARENT_MAX);
+});
+
+test('must-pin: the RECORD\'s parent is the masked one (auditRecordOf masks, not only parentText)', () => {
+  const secret = `ghp_${'E5'.repeat(18)}`;
+  const r = auditRecordOf({ repo: 'o/r', prNumber: 1, result: { state: 'queued' }, opts: {}, env: {}, parent: `x --token ${secret}`, now: NOW });
+  assert.ok(!JSON.stringify(r).includes(secret), 'the secret is nowhere in the record');
+  assert.equal(r.parent, 'x --token ***');
+  const bare = auditRecordOf({ repo: 'o/r', prNumber: 1, result: { state: 'queued' }, opts: {}, env: {}, parent: `node y.mjs ${secret}`, now: NOW });
+  assert.equal(bare.parent, 'node y.mjs ***');
+});
+
+test('must-pin: a name ending in key is a credential name: --private-key, ssh_key, api-key, API_KEY (values masked, the name kept)', () => {
+  assert.equal(maskSecrets('ssh --private-key abc123 host'), 'ssh --private-key *** host');
+  assert.equal(maskSecrets('run ssh_key=abc123 now'), 'run ssh_key=*** now');
+  assert.equal(maskSecrets('run api-key: abc123'), 'run api-key: ***');
+  assert.equal(maskSecrets('API_KEY=abc123 node x'), 'API_KEY=*** node x');
+  assert.equal(maskSecrets('run keyboard layout'), 'run keyboard layout', 'a word that merely CONTAINS key but does not end in it is not a credential name');
+});
+
+test('must-pin: recordEnqueueRun hands the ppid to the parent reader and the reader\'s answer lands (masked) in the record', () => {
+  const seen = []; const written = [];
+  const r = recordEnqueueRun({
+    repo: 'o/r', prNumber: 3, result: { state: 'queued', headSha: HEAD }, opts: {}, env: {}, cwd: 'c', ppid: 4242,
+    parentOf: (p) => { seen.push(p); return 'node parent.mjs --token abc123'; }, append: (x) => { written.push(x); return { ok: true }; }, warn: () => {}, now: NOW,
+  });
+  assert.deepEqual(seen, [4242], 'parentOf is called once, with the ppid');
+  assert.equal(r.ppid, 4242);
+  assert.equal(written[0].parent, 'node parent.mjs --token ***');
+});

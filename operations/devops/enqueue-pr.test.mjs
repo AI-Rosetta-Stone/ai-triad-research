@@ -1099,6 +1099,7 @@ function overrideFake({ arm = 'queued', labelDelete = 'ok', comment = 'ok', view
         reads += 1;
         const second = reads > 1;
         if (arm === 'armed_waiting') return pr(second ? { autoMergeRequest: { mergeMethod: 'SQUASH' } } : {});
+        if (arm === 'fallback') return pr(reads >= 3 ? { autoMergeRequest: { mergeMethod: 'SQUASH' } } : {});   // t/1916: the CLI arm misses (reads 1 and 2), the GraphQL mutation arms it (read 3)
         if (arm === 'merged') return pr(second ? { state: 'MERGED', mergedAt: '2026-12-01T00:00:00Z', mergeCommit: { oid: 'abc123' } } : {});
         return pr({}); // 'none': never armed, never queued
       }
@@ -1131,6 +1132,7 @@ test('t/944: --override-hold + a successful arm (queued) removes the label AFTER
   const { result, warns } = await runOverride(fakeGh);
   assert.equal(result.ok, true);
   assert.equal(result.state, 'queued');
+  assert.equal(result.headSha, 'cafebabe', 't/1916: the queued return names the head that was armed');
   assert.ok(warns.some((w) => /WARN: .*no-auto-enqueue.*--override-hold.*#42 on o\/r, head cafebabe/.test(w)), 'the t/132 WARN is still printed');
   assert.deepEqual(fakeGh.calls.filter(isLabelDelete), [['api', '-X', 'DELETE', LABEL_PATH]], 'exactly one label removal, by REST DELETE');
   const deleteAt = fakeGh.calls.findIndex(isLabelDelete);
@@ -1147,6 +1149,7 @@ test('t/944: the same for an arm that is waiting for checks (armed_waiting)', as
   const fakeGh = overrideFake({ arm: 'armed_waiting' });
   const { result } = await runOverride(fakeGh);
   assert.equal(result.state, 'armed_waiting');
+  assert.equal(result.headSha, 'cafebabe', 't/1916: the armed_waiting return names the head that was armed');
   assert.equal(fakeGh.calls.filter(isLabelDelete).length, 1);
   assert.match(fakeGh.calls.filter(isHoldComment)[0].at(-1), /The arm succeeded \(armed_waiting\), so `no-auto-enqueue` was removed/);
 });
@@ -1218,10 +1221,23 @@ test('t/944: without --by the override still releases the hold, says so on the P
   assert.ok(warns.some((w) => /--override-hold was used on #42 on o\/r without --by/.test(w)), warns.join('\n'));
 });
 
+test('t/1916: the GraphQL FALLBACK success (the CLI arm missed, the mutation armed it) returns usedFallback true, the state and the head that was armed', async () => {
+  const fakeGh = overrideFake({ arm: 'fallback' });
+  const warn = mock.method(console, 'warn', () => {});
+  let result;
+  try { result = await enqueuePR('o/r', 42, { sleepMs: 0, currency: CURRENT, vehicle: VEHICLE_OK, gh: fakeGh, overrideHold: true, by: 'ad4e628f-1111' }); } finally { warn.mock.restore(); }
+  assert.equal(result.ok, true);
+  assert.equal(result.usedFallback, true);
+  assert.equal(result.state, 'armed_waiting');
+  assert.equal(result.headSha, 'cafebabe');
+  assert.ok(fakeGh.calls.some((a) => a.join(' ').includes('enablePullRequest' + 'AutoMerge')), 'the fallback mutation really ran');
+});
+
 test('t/944: a PR the CLI merged directly has nothing left to release: the label is not touched', async () => {
   const fakeGh = overrideFake({ arm: 'merged' });
   const { result } = await runOverride(fakeGh);
   assert.equal(result.state, 'merged');
+  assert.equal(result.headSha, 'cafebabe', 't/1916: the merged return names the head');
   assert.deepEqual(fakeGh.calls.filter(isLabelDelete), []);
   assert.deepEqual(fakeGh.calls.filter(isHoldComment), []);
 });
