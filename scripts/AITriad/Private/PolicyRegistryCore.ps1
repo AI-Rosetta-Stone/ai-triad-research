@@ -8,7 +8,7 @@
 # collide and member_count drifts. Callers: Update-PolicyRegistry (corpus -Fix and node-scoped -NodeId),
 # and through it Invoke-AttributeExtraction and Find-PolicyAction.
 
-$script:PolicyPovFiles = @('accelerationist', 'safetyist', 'skeptic', 'situations')
+# The POV buckets and files come from the topic manifest (Get-TopicPovFileMap, strict: every caller of the scan writes; t/1973 slice 3).
 
 function Get-NodePolicyActions {
     # A node's policy_actions array, or @() when the node has none.
@@ -87,8 +87,9 @@ function Get-PolicyReferenceScan {
 
     $Referenced   = @{}
     $Unregistered = [System.Collections.Generic.List[object]]::new()
-    foreach ($PovKey in $script:PolicyPovFiles) {
-        $FileData = Read-PolicyPovFile -TaxDir $TaxDir -PovKey $PovKey
+    $PovFiles = Get-TopicPovFileMap
+    foreach ($PovKey in $PovFiles.Keys) {
+        $FileData = Read-PolicyPovFile -TaxDir $TaxDir -PovKey $PovKey -FileName $PovFiles[$PovKey]
         foreach ($Node in $FileData.nodes) {
             foreach ($PA in (Get-NodePolicyActions -Node $Node)) {
                 Add-PolicyReference -Referenced $Referenced -Unregistered $Unregistered -NodeId $Node.id -PovKey $PovKey -PolicyAction $PA
@@ -105,23 +106,24 @@ function Read-PolicyPovFile {
     # null, no nodes array and an empty nodes array all refuse. The four refusals match the TS lib's
     # recountPolicyMembers guard (#3050, SO e/274#2), so the two recount paths agree on what a
     # complete corpus is. No real POV file is legitimately empty.
-    param([Parameter(Mandatory)][string]$TaxDir, [Parameter(Mandatory)][string]$PovKey)
-    $FilePath = Join-Path $TaxDir "$PovKey.json"
+    param([Parameter(Mandatory)][string]$TaxDir, [Parameter(Mandatory)][string]$PovKey, [string]$FileName)
+    if (-not $FileName) { $FileName = "$PovKey.json" }
+    $FilePath = Join-Path $TaxDir $FileName
     $Problem = $null
     $FileData = $null
     if (-not (Test-Path -LiteralPath $FilePath -PathType Leaf)) {
-        $Problem = "$PovKey.json does not exist"
+        $Problem = "$FileName does not exist"
     }
     else {
         try {
             $FileData = Get-Content -Raw -LiteralPath $FilePath -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
         } catch {
-            $Problem = "$PovKey.json could not be read or parsed: $($_.Exception.Message)"
+            $Problem = "$FileName could not be read or parsed: $($_.Exception.Message)"
         }
         if (-not $Problem) {
-            if ($null -eq $FileData) { $Problem = "$PovKey.json is empty or null" }
-            elseif (-not $FileData.PSObject.Properties['nodes'] -or $FileData.nodes -isnot [array]) { $Problem = "$PovKey.json has no nodes array" }
-            elseif (@($FileData.nodes).Count -eq 0) { $Problem = "$PovKey.json has an empty nodes array" }
+            if ($null -eq $FileData) { $Problem = "$FileName is empty or null" }
+            elseif (-not $FileData.PSObject.Properties['nodes'] -or $FileData.nodes -isnot [array]) { $Problem = "$FileName has no nodes array" }
+            elseif (@($FileData.nodes).Count -eq 0) { $Problem = "$FileName has an empty nodes array" }
         }
     }
     if ($Problem) {
