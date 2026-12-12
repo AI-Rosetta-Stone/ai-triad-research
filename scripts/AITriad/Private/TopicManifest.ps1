@@ -223,3 +223,61 @@ function Get-AITriadTopicManifest {
     Write-Warning "topic.json not found at '$Path'; using the built-in AI Triad topic manifest (fallback; no pack manifest has been written to the data root yet)."
     return (Get-AITriadDefaultTopicManifest)
 }
+
+$script:TopicManifestReadCache = @{}
+$script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+
+function Get-AITriadTopicManifestForRead {
+    <#
+    .SYNOPSIS
+        The topic manifest for a READ command: never throws on a bad manifest (TL ruling t/1973#3).
+    .DESCRIPTION
+        Absent topic.json: the built-in AI pack, noted once on the verbose stream (a WARN here would change the transcript of every read command run against a data root without topic.json). Present but invalid: the built-in
+        AI pack with an ERROR line that names the file and the first problem, so a read keeps working but never silently.
+        A command that WRITES pack data must not use this: it calls Get-AITriadTopicManifest and lets the ActionableError stop it.
+        The result is cached per topic.json (path, size, write time) so a per-id caller does not re-read the file, and each
+        warning is given once per process and file state.
+    #>
+    [CmdletBinding()]
+    [OutputType([hashtable])]
+    param([string]$DataRoot)
+    if (-not $DataRoot) { $DataRoot = Get-DataRoot }
+    $Path = Join-Path $DataRoot 'topic.json'
+    $Stamp = if (Test-Path -LiteralPath $Path -PathType Leaf) { $i = Get-Item -LiteralPath $Path; "$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" } else { 'absent' }
+    $Key = "$Path|$Stamp"
+    if ($script:TopicManifestReadCache.ContainsKey($Key)) { return $script:TopicManifestReadCache[$Key] }
+    $Manifest = $null
+    try {
+        $Warn = $null
+        $Manifest = Get-AITriadTopicManifest -DataRoot $DataRoot -WarningVariable Warn -WarningAction SilentlyContinue
+        # An ABSENT manifest is the normal state of a data root that has not been given topic.json yet (and of every fixture), so a read
+        # notes the fallback on the verbose stream, once; Get-AITriadTopicManifest keeps its WARN for callers that ask for the manifest itself.
+        foreach ($w in @($Warn)) { if ($script:TopicManifestReadWarned.Add("$Key|$w")) { Write-Verbose ([string]$w) } }
+    }
+    catch {
+        $Msg = $_.Exception.Message
+        $Code = if ($_.Exception.Data.Contains('TopicCode')) { [string]$_.Exception.Data['TopicCode'] } else { 'unreadable' }
+        if ($script:TopicManifestReadWarned.Add("$Key|invalid")) {
+            Write-Warning "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
+        }
+        $Manifest = Get-AITriadDefaultTopicManifest
+    }
+    $script:TopicManifestReadCache[$Key] = $Manifest
+    return $Manifest
+}
+
+function Get-TopicTaxonomyFileList {
+    <#
+    .SYNOPSIS
+        The taxonomy file names of the active topic, in manifest order: each camp's taxonomyFile, then the situations file.
+    #>
+    [CmdletBinding()]
+    [OutputType([string[]])]
+    param([hashtable]$Manifest)
+    if (-not $Manifest) { $Manifest = Get-AITriadTopicManifestForRead }
+    $files = [System.Collections.Generic.List[string]]::new()
+    foreach ($c in @($Manifest['camps'])) { if ($c['taxonomyFile']) { $files.Add([string]$c['taxonomyFile']) } }
+    $sit = $Manifest['situations']
+    if ($sit -and $sit['file']) { $files.Add([string]$sit['file']) }
+    $files.ToArray()
+}
