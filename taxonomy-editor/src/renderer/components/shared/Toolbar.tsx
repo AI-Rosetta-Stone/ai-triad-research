@@ -38,6 +38,101 @@ function useToolRunningElsewhere(tool: 'chat' | 'debate'): number {
 
 type ToolbarPanel = 'search' | 'related' | 'attrFilter' | 'attrInfo' | 'lineage' | 'prompts' | 'console' | 'fallacy' | 'edges' | 'policyAlignment' | 'policyDashboard' | 'vocabulary' | 'calibration';
 
+/** Render content for anonymous users in the auth popover */
+function renderAnonymousAuthContent(tier: NonNullable<ReturnType<typeof useTierInfo>['tier']>, usage?: NonNullable<ReturnType<typeof useTierInfo>['usage']>) {
+  return (
+    <>
+      <div className="toolbar-auth-anon-banner">Anonymous mode — data is temporary. Sign in to save.</div>
+      {tier?.level === 'free' && (
+        <div className="toolbar-auth-quota toolbar-auth-quota-col">
+          <span className="toolbar-auth-tier-label">Free Tier</span>
+          <span>{tier.pinnedModel} &middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day</span>
+          {usage && (
+            <span className="toolbar-auth-usage-note">
+              Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
+            </span>
+          )}
+        </div>
+      )}
+      <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/github"
+        onClick={() => setShowPopover(false)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
+        <span>Sign in with GitHub</span>
+      </a>
+      <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/google"
+        onClick={() => setShowPopover(false)}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
+        <span>Sign in with Google</span>
+      </a>
+    </>
+  );
+}
+
+/** Render content for authenticated users in the auth popover */
+function renderAuthenticatedAuthContent(
+  initial: string,
+  profile: NonNullable<ReturnType<typeof useUserProfile>>,
+  tier: NonNullable<ReturnType<typeof useTierInfo>['tier']>,
+  adminFeatures: boolean,
+  reviewCount: number,
+  usage?: NonNullable<ReturnType<typeof useTierInfo>['usage']>
+) {
+  return (
+    <>
+      <div className="toolbar-auth-identity">
+        <span className="toolbar-auth-avatar-lg">{initial}</span>
+        <div className="toolbar-auth-details">
+          <span className="toolbar-auth-name">{profile.user}</span>
+          <span className="toolbar-auth-meta">
+            {profile.idp ? `via ${profile.idp}` : ''}
+            {adminFeatures && <span className="toolbar-auth-admin-badge">Admin</span>}
+          </span>
+        </div>
+      </div>
+      {profile.quotas && (
+        <div className="toolbar-auth-quota">
+          Chats: {profile.quotas.maxChats} max &middot; Debates: {profile.quotas.maxDebates} max
+        </div>
+      )}
+      {tier && (
+        <div className="toolbar-auth-quota">
+          <span className="toolbar-auth-tier-name">{tier.level} Tier</span>
+          {' '}&middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day
+          {usage && (
+            <div className="toolbar-auth-usage-note toolbar-auth-usage-note-mt">
+              Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
+            </div>
+          )}
+        </div>
+      )}
+      <div className="toolbar-auth-divider" />
+      <a className="toolbar-more-item toolbar-more-link" href="#community"
+        onClick={() => setShowPopover(false)}>
+        <Users size="1.25em" />
+        <span>Community Library</span>
+      </a>
+      {adminFeatures && (
+        <a className="toolbar-more-item toolbar-more-link" href="#admin"
+          onClick={() => setShowPopover(false)}>
+          <Shield size="1.25em" />
+          <span>Admin Review</span>
+          {reviewCount > 0 && (
+            <span className="toolbar-auth-admin-badge toolbar-auth-badge-ml">
+              {reviewCount}
+            </span>
+          )}
+        </a>
+      )}
+      <div className="toolbar-auth-divider" />
+      <a className="toolbar-more-item toolbar-more-link" href="/api/auth/logout"
+        onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
+        <LogOut size="1.25em" />
+        <span>Sign out</span>
+      </a>
+    </>
+  );
+}
+
 function ToolbarAuthButton() {
   const auth = useAuthStatus();
   const profile = useUserProfile();
@@ -79,83 +174,9 @@ function ToolbarAuthButton() {
       {showPopover && (
         <div className="toolbar-auth-popover" role="menu">
           {auth.anonymous ? (
-            <>
-              <div className="toolbar-auth-anon-banner">Anonymous mode — data is temporary. Sign in to save.</div>
-              {tier?.level === 'free' && (
-                <div className="toolbar-auth-quota toolbar-auth-quota-col">
-                  <span className="toolbar-auth-tier-label">Free Tier</span>
-                  <span>{tier.pinnedModel} &middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day</span>
-                  {usage && (
-                    <span className="toolbar-auth-usage-note">
-                      Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
-                    </span>
-                  )}
-                </div>
-              )}
-              <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/github"
-                onClick={() => setShowPopover(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-                <span>Sign in with GitHub</span>
-              </a>
-              <a className="toolbar-more-item toolbar-more-link" href="/api/auth/fresh-login/google"
-                onClick={() => setShowPopover(false)}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 8v8" /><path d="M8 12h8" /></svg>
-                <span>Sign in with Google</span>
-              </a>
-            </>
+            renderAnonymousAuthContent(tier, usage)
           ) : (
-            <>
-              <div className="toolbar-auth-identity">
-                <span className="toolbar-auth-avatar-lg">{initial}</span>
-                <div className="toolbar-auth-details">
-                  <span className="toolbar-auth-name">{auth.user}</span>
-                  <span className="toolbar-auth-meta">
-                    {auth.idp ? `via ${auth.idp}` : ''}
-                    {adminFeatures && <span className="toolbar-auth-admin-badge">Admin</span>}
-                  </span>
-                </div>
-              </div>
-              {profile?.quotas && (
-                <div className="toolbar-auth-quota">
-                  Chats: {profile.quotas.maxChats} max &middot; Debates: {profile.quotas.maxDebates} max
-                </div>
-              )}
-              {tier && (
-                <div className="toolbar-auth-quota">
-                  <span className="toolbar-auth-tier-name">{tier.level} Tier</span>
-                  {' '}&middot; {tier.limits.requestsPerMinute} req/min &middot; {Math.round(tier.limits.tokensPerDay / 1000)}K tokens/day
-                  {usage && (
-                    <div className="toolbar-auth-usage-note toolbar-auth-usage-note-mt">
-                      Used: {usage.usage.requestsInWindow} req &middot; {Math.round(usage.usage.tokensToday / 1000)}K tokens today
-                    </div>
-                  )}
-                </div>
-              )}
-              <div className="toolbar-auth-divider" />
-              <a className="toolbar-more-item toolbar-more-link" href="#community"
-                onClick={() => setShowPopover(false)}>
-                <Users size="1.25em" />
-                <span>Community Library</span>
-              </a>
-              {adminFeatures && (
-                <a className="toolbar-more-item toolbar-more-link" href="#admin"
-                  onClick={() => setShowPopover(false)}>
-                  <Shield size="1.25em" />
-                  <span>Admin Review</span>
-                  {reviewCount > 0 && (
-                    <span className="toolbar-auth-admin-badge toolbar-auth-badge-ml">
-                      {reviewCount}
-                    </span>
-                  )}
-                </a>
-              )}
-              <div className="toolbar-auth-divider" />
-              <a className="toolbar-more-item toolbar-more-link" href="/api/auth/logout"
-                onClick={() => { clearToolMemory(); getGlobalRecorder()?.record({ type: 'auth.logout_initiated', component: 'auth', level: 'info', message: 'User initiated logout', data: { target: '/api/auth/logout', source: 'toolbar' } }); setShowPopover(false); }}>
-                <LogOut size="1.25em" />
-                <span>Sign out</span>
-              </a>
-            </>
+            renderAuthenticatedAuthContent(initial, profile!, tier, adminFeatures, reviewCount, usage)
           )}
         </div>
       )}
@@ -279,21 +300,21 @@ export function Toolbar() {
   const chatRunning = useToolRunningElsewhere('chat');
   const debateRunning = useToolRunningElsewhere('debate');
 
-  const clearCurrentPanel = () => {
+  const clearCurrentPanel = useCallback(() => {
     if (toolbarPanel === 'search') clearSimilarSearch();
     else if (toolbarPanel === 'related') showRelatedEdges(null);
     else if (toolbarPanel === 'attrFilter') clearAttributeFilter();
     else if (toolbarPanel === 'attrInfo') clearAttributeInfo();
-  };
+  }, [toolbarPanel, clearSimilarSearch, showRelatedEdges, clearAttributeFilter, clearAttributeInfo]);
 
-  const switchTab = (tab: 'rosetta-stone' | 'situations' | 'conflicts' | 'cruxes' | 'debate' | 'chat' | 'opeds' | 'summaries' | 'validation' | 'inquiry') => {
+  const switchTab = useCallback((tab: 'rosetta-stone' | 'situations' | 'conflicts' | 'cruxes' | 'debate' | 'chat' | 'opeds' | 'summaries' | 'validation' | 'inquiry') => {
     clearCurrentPanel();
     useTaxonomyStore.setState({ relatedNodeId: null, selectedEdge: null });
     setToolbarPanel(null);
     setActiveTab(tab);
-  };
+  }, [clearCurrentPanel, setToolbarPanel, setActiveTab]);
 
-  const toggle = (panel: ToolbarPanel) => {
+  const toggle = useCallback((panel: ToolbarPanel) => {
     if (toolbarPanel === panel) {
       clearCurrentPanel();
       setToolbarPanel(null);
@@ -308,19 +329,18 @@ export function Toolbar() {
         setToolbarPanel(panel);
       }
     }
-  };
+  }, [toolbarPanel, selectedNodeId, attributeFilter, attributeInfo, clearCurrentPanel, setToolbarPanel, showRelatedEdges, runAttributeFilter, showAttributeInfo]);
 
-  const dispatchNav = (action: NavAction) => {
+  const dispatchNav = useCallback((action: NavAction) => {
     if (action.type === 'switchTab') switchTab(action.target as Parameters<typeof switchTab>[0]);
     else if (action.type === 'togglePanel') toggle(action.target as ToolbarPanel);
-  };
+  }, [switchTab, toggle]);
 
-  // t/1936: a primary tool is activated through activateTool; what ran before the tab switch (close the open panel, clear the related selection) runs first.
-  const beforeTool = () => {
+  const beforeTool = useCallback(() => {
     clearCurrentPanel();
     useTaxonomyStore.setState({ relatedNodeId: null, selectedEdge: null });
     setToolbarPanel(null);
-  };
+  }, [clearCurrentPanel, setToolbarPanel]);
 
   return (
     <nav className="toolbar" aria-label="Primary">

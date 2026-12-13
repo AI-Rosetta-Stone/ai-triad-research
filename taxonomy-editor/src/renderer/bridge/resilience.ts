@@ -67,23 +67,34 @@ export function getCircuitCooldownMs(): number { return cfg().circuitCooldownMs;
 
 // ── Endpoint categorization ──
 
-export function categorizeEndpoint(path: string, method: string): EndpointCategory {
-  if (path === '/api/admin/telemetry' || path === '/api/admin/errors') return 'telemetry';
+/** Map paths to endpoint categories using lookup tables */
+const ADMIN_TELEMETRY_PATHS = new Set(['/api/admin/telemetry', '/api/admin/errors']);
+
+function getCategorizationCategory(path: string, method: string): EndpointCategory {
+  // Priority 1: specific admin telemetry paths
+  if (ADMIN_TELEMETRY_PATHS.has(path)) return 'telemetry';
+  
+  // Priority 2: AI paths
   if (path.startsWith('/api/ai/')) return 'ai';
-  // Embedding compute is a read-like AI compute (returns vectors, mutates no user data).
-  // It must NOT share a breaker with data-saving writes — a compute outage tripping the
-  // save breaker escalates a recoverable failure into user data loss (t/3073). The 'ai'
-  // breaker is its natural home.
   if (path.startsWith('/api/embeddings/')) return 'ai';
+  
+  // Priority 3: admin paths
   if (path.startsWith('/api/admin/')) return 'admin';
+  
+  // Priority 4: GET requests are reads
   if (method === 'GET') return 'read';
-  // Debate-session writes get a DEDICATED breaker so no unrelated mutation's failures can
-  // open the save path — saves are the highest-integrity op (t/3073). Full save =
-  // PUT /api/debates; delta save = PATCH /api/debates/:id. Deeper debate paths
-  // (comments/exports/news-report) and POST/DELETE stay on the general 'mutation' breaker.
+  
+  // Priority 5: save operations (debate session writes)
   if (method === 'PUT' && path === '/api/debates') return 'save';
   if (method === 'PATCH' && /^\/api\/debates\/[^/]+$/.test(path)) return 'save';
+  
+  // Default: mutation
   return 'mutation';
+}
+
+/** Categorize an endpoint for circuit breaker/throttle configuration. */
+export function categorizeEndpoint(path: string, method: string): EndpointCategory {
+  return getCategorizationCategory(path, method);
 }
 
 // ── Circuit breaker ──
@@ -341,6 +352,79 @@ async function isBackpressure(res: Response): Promise<boolean> {
 
 // ── Main entry point ──
 
+/** Process a successful response - check for backpressure and handle accordingly */
+async function handleSuccessfulResponse(
+  res: Response,
+  category: EndpointCategory,
+  path: string,
+  method: string | undefined
+): Promise<'backpressure' | 'success' | 'failure'> {
+  const backpressure = await isBackpressure(res);
+  if (backpressure) {
+    onCircuitSuccess(category);
+    return 'backpressure';
+  }
+  onCircuitFailure(category, `HTTP ${res.status}`, path, method);
+  return 'failure';
+}
+
+/** Handle retry logic with backpressure awareness */
+async function handleRetryLogic(
+  res: Response,
+  backpressure: boolean,
+  attempt: number,
+  maxRetries: number,
+  path: string,
+  method: string | undefined,
+  category: EndpointCategory
+): Promise<boolean> {
+  if (attempt >= maxRetries) return false;
+
+  const retryAfterMs = backpressure ? parseRetryAfter(res) : null;
+  if (retryAfterMs !== null && retryAfterMs > cfg().maxRetryAfterMs) {
+    return false; // Don't retry if Retry-After is too long
+  }
+
+  const backoff = retryAfterMs ?? computeBackoff(attempt);
+  recordEvent('network.retry', 'warn',
+    `Retry ${method ?? 'GET'} ${path} (${attempt + 2}/${maxRetries + 1}, HTTP ${res.status}, wait ${Math.round(backoff)}ms)`);
+  res.body?.cancel().catch(() => { /* telemetry — silent by design */ });
+  await new Promise<void>(r => setTimeout(r, backoff));
+  checkCircuit(category, path);
+  return true; // Should retry
+}
+
+/** Handle fetch errors and determine if retry is needed */
+function handleFetchError(
+  err: unknown,
+  opts: ResilientFetchOptions,
+  category: EndpointCategory,
+  path: string,
+  method: string | undefined,
+  attempt: number,
+  maxRetries: number
+): {
+  shouldRetry: boolean;
+  backoff?: number;
+  shouldThrow: boolean;
+} {
+  // Deliberate caller cancel - re-throw without tripping circuit
+  if (opts.signal?.aborted) {
+    return { shouldRetry: false, shouldThrow: true };
+  }
+
+  onCircuitFailure(category, (err as Error).name === 'AbortError' ? 'timeout' : (err as Error).name, path, method);
+
+  if (attempt < maxRetries && isRetryableError(err)) {
+    const backoff = computeBackoff(attempt);
+    recordEvent('network.retry', 'warn',
+      `Retry ${method ?? 'GET'} ${path} (${attempt + 2}/${maxRetries + 1}, ${(err as Error).name}, wait ${Math.round(backoff)}ms)`);
+    return { shouldRetry: true, backoff };
+  }
+
+  return { shouldRetry: false, shouldThrow: true };
+}
+
 export async function resilientFetch(
   path: string,
   init: RequestInit,
@@ -357,10 +441,7 @@ export async function resilientFetch(
     const start = performance.now();
 
     try {
-      // Compose the caller's abort signal (if any) with the per-attempt timeout (t/2508).
-      // Without this, `signal: controller.signal` would overwrite init.signal and a
-      // deliberate cancel could never reach the socket.
-      const res = await fetch(path, { ...withClientBuild(init), signal: anySignal(opts.signal, controller.signal) }); // t/678: build id for the would-deny baseline
+      const res = await fetch(path, { ...withClientBuild(init), signal: anySignal(opts.signal, controller.signal) });
       clearTimeout(timer);
       recordLatency(category, performance.now() - start);
 
@@ -369,28 +450,9 @@ export async function resilientFetch(
         return res;
       }
 
-      // Retryable HTTP status. Typed backpressure (429, or a retryable:true body — the
-      // load-shed 503) means the server is healthy but shedding: honor Retry-After and
-      // re-offer, and treat it as a success for the breaker. Anything else is a real
-      // failure that trips the breaker (t/2922).
-      const backpressure = await isBackpressure(res);
-      if (backpressure) {
-        onCircuitSuccess(category);
-      } else {
-        onCircuitFailure(category, `HTTP ${res.status}`, path, init.method);
-      }
+      const backpressureStatus = await handleSuccessfulResponse(res, category, path, init.method);
 
-      if (attempt < maxRetries) {
-        const retryAfterMs = backpressure ? parseRetryAfter(res) : null;
-        if (retryAfterMs !== null && retryAfterMs > cfg().maxRetryAfterMs) {
-          return res;
-        }
-        const backoff = retryAfterMs ?? computeBackoff(attempt);
-        recordEvent('network.retry', 'warn',
-          `Retry ${init.method ?? 'GET'} ${path} (${attempt + 2}/${maxRetries + 1}, HTTP ${res.status}, wait ${Math.round(backoff)}ms)`);
-        res.body?.cancel().catch(() => { /* telemetry — silent by design: discarding intermediate response body */ });
-        await new Promise<void>(r => setTimeout(r, backoff));
-        checkCircuit(category, path);
+      if (await handleRetryLogic(res, backpressureStatus === 'backpressure', attempt, maxRetries, path, init.method, category)) {
         continue;
       }
 
@@ -398,28 +460,24 @@ export async function resilientFetch(
     } catch (err) {
       clearTimeout(timer);
       recordLatency(category, performance.now() - start);
-      // Deliberate caller cancel (t/2508): not a server failure — don't trip the circuit,
-      // don't retry, don't log an error. Re-throw so the bridge can tag it as a cancellation.
-      if (opts.signal?.aborted) throw err;
-      onCircuitFailure(category, (err as Error).name === 'AbortError' ? 'timeout' : (err as Error).name, path, init.method);
+      const errorResult = handleFetchError(err, opts, category, path, init.method, attempt, maxRetries);
 
-      if (attempt < maxRetries && isRetryableError(err)) {
-        const backoff = computeBackoff(attempt);
-        recordEvent('network.retry', 'warn',
-          `Retry ${init.method ?? 'GET'} ${path} (${attempt + 2}/${maxRetries + 1}, ${(err as Error).name}, wait ${Math.round(backoff)}ms)`);
-        await new Promise<void>(r => setTimeout(r, backoff));
+      if (errorResult.shouldThrow) {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'web-bridge',
+          level: 'error',
+          message: `${init.method ?? 'GET'} ${path} failed after ${attempt + 1} attempt(s)`,
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+        throw err;
+      }
+
+      if (errorResult.shouldRetry && errorResult.backoff !== undefined) {
+        await new Promise<void>(r => setTimeout(r, errorResult.backoff));
         checkCircuit(category, path);
         continue;
       }
-
-      getGlobalRecorder()?.record({
-        type: 'system.error',
-        component: 'web-bridge',
-        level: 'error',
-        message: `${init.method ?? 'GET'} ${path} failed after ${attempt + 1} attempt(s)`,
-        error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-      });
-      throw err;
     }
   }
 

@@ -23,10 +23,6 @@
     "max": 19,
     "countOver": 1
   },
-  "src/renderer/bridge/resilience.ts": {
-    "max": 22,
-    "countOver": 1
-  },
   "src/renderer/components/analysis/EngagementDashboard.tsx": {
     "max": 18,
     "countOver": 1
@@ -96,8 +92,8 @@
     "countOver": 1
   },
   "src/renderer/components/shared/Toolbar.tsx": {
-    "max": 23,
-    "countOver": 2
+    "max": 19,
+    "countOver": 1
   },
   "src/renderer/components/shared/ToolbarPaneRenderer.tsx": {
     "max": 18,
@@ -123,10 +119,6 @@
     "max": 21,
     "countOver": 1
   },
-  "src/renderer/components/taxonomy/PovTab.tsx": {
-    "max": 25,
-    "countOver": 1
-  },
   "src/renderer/components/taxonomy/QbafOverlay.tsx": {
     "max": 17,
     "countOver": 1
@@ -147,10 +139,6 @@
     "max": 21,
     "countOver": 1
   },
-  "src/renderer/hooks/useDebateStore/slices/sessionSlice.ts": {
-    "max": 43,
-    "countOver": 5
-  },
   "src/renderer/hooks/useTaxonomyStore/slices/searchSlice.ts": {
     "max": 19,
     "countOver": 1
@@ -158,10 +146,6 @@
   "src/renderer/utils/clustering.ts": {
     "max": 18,
     "countOver": 1
-  },
-  "src/renderer/utils/convergenceScoring.ts": {
-    "max": 23,
-    "countOver": 2
   },
   "src/renderer/utils/localEmbedding.ts": {
     "max": 16,
@@ -181,10 +165,6 @@
   },
   "src/server/community/analytics.ts": {
     "max": 28,
-    "countOver": 2
-  },
-  "src/server/routes/chat.ts": {
-    "max": 25,
     "countOver": 2
   },
   "src/server/routes/diagnostics.ts": {

@@ -443,8 +443,8 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
       temperature,
       apiKey: clientKey,
       urlContext = false,
-      chatSessionId,   // t/2494: observability linkage (optional; older clients omit)
-      linkedDebateId,  // t/2494
+      chatSessionId,
+      linkedDebateId,
     } = body as {
       systemInstruction?: string;
       messages?: ChatMessage[];
@@ -456,131 +456,155 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
       linkedDebateId?: string;
     };
 
-    // t/4485: a no-op tracker until resolveExplicitAiKey resolves a real reservationId below.
     let freePoolBudget = trackFreePoolReservation(null);
-    // t/494: the Gemini stream's usage for this turn, when the provider reported it.
     let geminiUsage: TurnUsage | undefined;
-    // t/494: set once the turn is about to reach the provider; settled in `finally`.
     let providerTurn: ProviderTurn | null = null;
-    // t/746: the durable daily token hold; settled in `finally` (the provider's usage when reported, zeros otherwise).
     let dailyHold: TokenHold | null = null;
     try {
-      const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
-
-      // Enforce backend allowlist and rate limits (RPM + daily token budget).
-      // t/922 (SO p/252#124): a byok caller with no key falls back to the shared pool here too (resolveExplicitAiKey
-      // below), so the per-minute limit is the pool-fallback figure, not the 120 meant for the user's own key.
-      if (enforceChatAccess(res, await tierForRateLimit(tier, backend, clientKey), backend, isFree, limitKey)) return;
-
-      // t/811: the pool reservation holds this turn's worst case (prompt bytes / ratio + output cap), not a flat 2,000.
-      const chatPromptBytes = Buffer.byteLength(JSON.stringify(messages) + String(systemInstruction ?? ''), 'utf8');
-      const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, linkedDebateId, estimateCallTokens(chatPromptBytes));
-      if (!keyResult.ok) return;
-      const explicitKey = keyResult.key;
-      freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
-
-      // Validate key is usable (t/896 pattern).
-      const apiKey = await validateChatKeyAvailable(res, backend, tier, explicitKey);
-      if (!apiKey) return;
-
-      const requestModel = effectiveModel || DEFAULT_MODEL;
-      const t0 = Date.now();
-      getGlobalRecorder()?.record({
-        type: 'ai.request', component: 'ai-chat-stream', level: 'info',
-        message: `chat-stream ${backend}/${requestModel}`,
-        data: {
-          model: requestModel, backend, tier: tier.level, urlContext, messageCount: messages.length,
-          // t/2494 (Gap 2): chat/debate linkage + caller class so a flight-recorder
-          // dump explains the anon-chat-403 class without cross-referencing context.
-          auth_user_type: authUserType(),
-          chatSessionId: boundedId(chatSessionId),
-          linkedDebateId: boundedId(linkedDebateId),
-        },
-      });
-
-      // t/746: reserve the turn's worst case against the caller's durable daily allowance BEFORE the SSE head is
-      // written, so a refusal is still a JSON status (429 daily limit, 413 per-call ceiling, 503 store down).
-      const reservedDaily = await reserveDailyTokens(limitKey, tier.limits.tokensPerDay, {
-        promptBytes: chatPromptBytes,
-        outputCapTokens: assumedOutputCapTokens(),
-        poolFunded: isFree || tier.level === 'platform',
-      });
-      if (!reservedDaily.ok) { refuseDailyReserve(res, reservedDaily); return; }
-      dailyHold = reservedDaily.hold;
-
-      // Commit SSE headers — no JSON error responses after this point.
-      res.writeHead(200, {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache',
-        'Connection': 'keep-alive',
-        'X-Accel-Buffering': 'no',
-      });
-
-      const effectiveTemperature = temperature ?? 0.7;
-
-      providerTurn = { limitKey, dailyTokenLimit: tier.limits.tokensPerDay, promptChars: promptCharsOf(messages as ChatMessage[], systemInstruction as string) };
-      if (backend === 'gemini') {
-        geminiUsage = await streamGeminiChat(res, {
-          messages: messages as ChatMessage[],
-          systemInstruction: systemInstruction as string,
-          apiModelId: ai.getResolvedApiModelId(requestModel),
-          apiKey,
-          temperature: effectiveTemperature,
-          urlContext: urlContext as boolean,
-        });
-      } else {
-        await streamNonGeminiChat(res, {
-          messages: messages as ChatMessage[],
-          systemInstruction: systemInstruction as string,
-          effectiveModel,
-          temperature: effectiveTemperature,
-          explicitKey,
-          tierLevel: tier.level,
-          urlContext: urlContext as boolean,
-        });
-      }
-
-      getGlobalRecorder()?.record({
-        type: 'ai.response', component: 'ai-chat-stream', level: 'info',
-        duration_ms: Date.now() - t0,
-        message: `chat-stream success ${backend}/${requestModel}`,
-        data: { model: requestModel, backend, urlContext },
-      });
-
+      await processChatRequest(
+        req, res, body, systemInstruction, messages, model, temperature,
+        clientKey, urlContext, chatSessionId, linkedDebateId,
+        freePoolBudget, geminiUsage, providerTurn, dailyHold,
+      );
     } catch (err) {
-      log.server.error({ component: 'ai-chat-stream', err }, 'chat-stream failed');
-      const chatErrMsg = err instanceof ActionableError
-        ? `chat-stream failed — goal: ${err.goal} | problem: ${err.problem}`
-        : `chat-stream failed: ${String(err)}`;
       getGlobalRecorder()?.record({
-        type: 'system.error', component: 'ai-chat-stream', level: 'error',
-        message: chatErrMsg,
+        type: 'system.error',
+        component: 'ai-chat-stream',
+        level: 'error',
+        message: 'chat-stream failed',
         error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
       });
-      if (res.headersSent) {
-        writeSse(res, {
-          type: 'error',
-          ...(err instanceof ActionableError ? { goal: err.goal, problem: clientSafeMessage(err.problem, err) } : {}),
-          message: clientSafeMessage(String(err), err),
-          code: 'SERVER_ERROR',
-        });
-      } else {
-        error(res, String(err), 500, err);
-      }
+      handleChatStreamError(err, res);
     } finally {
-      if (!res.writableEnded) res.end();
-      // t/494 (Security p/93#27): every turn that reached the provider books its tokens, on success
-      // AND on failure — the provider has the prompt either way. Real usage when reported, otherwise
-      // the prompt-size estimate. Only a turn that never reached the provider returns its reservation.
-      if (providerTurn) await settleProviderTurn(freePoolBudget, providerTurn, geminiUsage);
-      else await freePoolBudget.releaseIfUnsettled();
-      // t/746: settle the durable hold on every exit. Same policy as the in-process bucket above (TL p/16#260):
-      // only a turn the provider reported usage for is charged; a failed or unreported turn settles with zeros.
-      await settleDailyTokens(dailyHold, chargesVisitorDailyBucket(geminiUsage) && geminiUsage
-        ? { inputTokens: chatTurnTokens(geminiUsage, 0).inputTokens, outputTokens: chatTurnTokens(geminiUsage, 0).outputTokens }
-        : null);
+      cleanupChatStream(res, freePoolBudget, providerTurn, geminiUsage, dailyHold);
     }
   });
+}
+
+async function processChatRequest(
+  req: any, res: any, body: any, systemInstruction: string, messages: any[], model: string | undefined,
+  temperature: number | undefined, clientKey: string | undefined, urlContext: boolean,
+  chatSessionId: string | undefined, linkedDebateId: string | undefined,
+  freePoolBudget: any, geminiUsage: TurnUsage | undefined, providerTurn: ProviderTurn | null,
+  dailyHold: TokenHold | null,
+): Promise<void> {
+  const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
+
+  if (enforceChatAccess(res, await tierForRateLimit(tier, backend, clientKey), backend, isFree, limitKey)) return;
+
+  const chatPromptBytes = Buffer.byteLength(JSON.stringify(messages) + String(systemInstruction ?? ''), 'utf8');
+  const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, linkedDebateId, estimateCallTokens(chatPromptBytes));
+  if (!keyResult.ok) return;
+  const explicitKey = keyResult.key;
+  freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
+
+  const apiKey = await validateChatKeyAvailable(res, backend, tier, explicitKey);
+  if (!apiKey) return;
+
+  const requestModel = effectiveModel || DEFAULT_MODEL;
+  const t0 = Date.now();
+  recordChatRequest(req, res, backend, requestModel, tier, urlContext, messages, chatSessionId, linkedDebateId);
+
+  const reservedDaily = await reserveDailyTokens(limitKey, tier.limits.tokensPerDay, {
+    promptBytes: chatPromptBytes,
+    outputCapTokens: assumedOutputCapTokens(),
+    poolFunded: isFree || tier.level === 'platform',
+  });
+  if (!reservedDaily.ok) { refuseDailyReserve(res, reservedDaily); return; }
+  dailyHold = reservedDaily.hold;
+
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+    'X-Accel-Buffering': 'no',
+  });
+
+  const effectiveTemperature = temperature ?? 0.7;
+
+  providerTurn = { limitKey, dailyTokenLimit: tier.limits.tokensPerDay, promptChars: promptCharsOf(messages as ChatMessage[], systemInstruction as string) };
+  if (backend === 'gemini') {
+    geminiUsage = await streamGeminiChat(res, {
+      messages: messages as ChatMessage[],
+      systemInstruction: systemInstruction as string,
+      apiModelId: ai.getResolvedApiModelId(requestModel),
+      apiKey,
+      temperature: effectiveTemperature,
+      urlContext: urlContext as boolean,
+    });
+  } else {
+    await streamNonGeminiChat(res, {
+      messages: messages as ChatMessage[],
+      systemInstruction: systemInstruction as string,
+      effectiveModel,
+      temperature: effectiveTemperature,
+      explicitKey,
+      tierLevel: tier.level,
+      urlContext: urlContext as boolean,
+    });
+  }
+
+  recordChatResponse(t0, backend, requestModel, urlContext);
+}
+
+function recordChatRequest(req: any, res: any, backend: string, requestModel: string, tier: any, urlContext: boolean, messages: any[], chatSessionId: string | undefined, linkedDebateId: string | undefined): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.request', component: 'ai-chat-stream', level: 'info',
+    message: `chat-stream ${backend}/${requestModel}`,
+    data: {
+      model: requestModel, backend, tier: tier.level, urlContext, messageCount: messages.length,
+      auth_user_type: authUserType(),
+      chatSessionId: boundedId(chatSessionId),
+      linkedDebateId: boundedId(linkedDebateId),
+    },
+  });
+}
+
+function recordChatResponse(t0: number, backend: string, requestModel: string, urlContext: boolean): void {
+  getGlobalRecorder()?.record({
+    type: 'ai.response', component: 'ai-chat-stream', level: 'info',
+    duration_ms: Date.now() - t0,
+    message: `chat-stream success ${backend}/${requestModel}`,
+    data: { model: requestModel, backend, urlContext },
+  });
+}
+
+function handleChatStreamError(err: unknown, res: any): void {
+  log.server.error({ component: 'ai-chat-stream', err }, 'chat-stream failed');
+  const errorInstance = err as Error;
+  const chatErrMsg = err instanceof ActionableError
+    ? `chat-stream failed — goal: ${err.goal} | problem: ${err.problem}`
+    : `chat-stream failed: ${String(err)}`;
+  getGlobalRecorder()?.record({
+    type: 'system.error', component: 'ai-chat-stream', level: 'error',
+    message: chatErrMsg,
+    error: { name: errorInstance.name ?? 'Error', message: String(errorInstance), stack: errorInstance.stack },
+  });
+  if (res.headersSent) {
+    const errInstance = err as ActionableError;
+    writeSse(res, {
+      type: 'error',
+      ...(err instanceof ActionableError ? { goal: errInstance.goal, problem: clientSafeMessage(errInstance.problem, errInstance) } : {}),
+      message: clientSafeMessage(String(err), err),
+      code: 'SERVER_ERROR',
+    });
+  } else {
+    error(res, String(err), 500, err);
+  }
+}
+
+function cleanupChatStream(res: any, freePoolBudget: any, providerTurn: ProviderTurn | null, geminiUsage: TurnUsage | undefined, dailyHold: TokenHold | null): void {
+  if (!res.writableEnded) res.end();
+  if (providerTurn) {
+    void settleProviderTurn(freePoolBudget, providerTurn, geminiUsage);
+  } else {
+    void freePoolBudget.releaseIfUnsettled();
+  }
+  const chargesVisitor = chargesVisitorDailyBucket(geminiUsage) && geminiUsage;
+  const dailyTokens = chargesVisitor
+    ? { inputTokens: chatTurnTokens(geminiUsage, 0).inputTokens, outputTokens: chatTurnTokens(geminiUsage, 0).outputTokens }
+    : null;
+  void settleDailyTokens(dailyHold, dailyTokens);
 }
 
 /** Multi-turn Gemini SSE streaming with optional url_context grounding (t/2457).

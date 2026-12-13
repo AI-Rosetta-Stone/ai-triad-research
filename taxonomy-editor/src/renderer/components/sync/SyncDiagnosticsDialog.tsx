@@ -136,7 +136,7 @@ export function SyncDiagnosticsDialog({ open, onClose }: SyncDiagnosticsDialogPr
     }
   }, [open, refresh]);
 
-  const runAction = async (label: string, fn: () => Promise<unknown>) => {
+  const runAction = useCallback(async (label: string, fn: () => Promise<unknown>) => {
     setAction({ running: true, label, error: null, success: null });
     try {
       await fn();
@@ -152,7 +152,7 @@ export function SyncDiagnosticsDialog({ open, onClose }: SyncDiagnosticsDialogPr
       });
       setAction({ running: false, label: '', error: `${label} failed: ${err instanceof Error ? err.message : String(err)}`, success: null });
     }
-  };
+  }, [refresh]);
 
   if (!open) return null;
 

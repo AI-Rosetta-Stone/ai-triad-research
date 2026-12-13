@@ -179,13 +179,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
     }
   }, [validateAndAddFiles, addAttachmentError]);
 
-  const handleSubmit = useCallback(async () => {
-    if (!canSubmit) return;
-
-    setFormState('submitting');
-    setErrorMsg('');
-
-    let caseId: string;
+  const tryCreateCase = useCallback(async (): Promise<string | null> => {
     try {
       const result = await api.createSupportCase({
         subject: subjectTrimmed,
@@ -193,7 +187,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
         priority,
         systemInfo: getSystemInfo(),
       });
-      caseId = result.id;
+      return result.id;
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -204,34 +198,50 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
       });
       setFormState('error');
       setErrorMsg(`Failed to create case: ${(err as Error).message || String(err)}`);
-      return;
+      return null;
     }
+  }, [subjectTrimmed, descTrimmed, priority]);
+
+  const tryUploadAttachments = useCallback(async (caseId: string): Promise<boolean> => {
+    for (let i = 0; i < attachments.length; i++) {
+      setUploadProgress(`Uploading ${i + 1}/${attachments.length}...`);
+      try {
+        await api.uploadCaseAttachment(caseId, attachments[i].file);
+      } catch (err) {
+        getGlobalRecorder()?.record({
+          type: 'system.error',
+          component: 'support-case-form',
+          level: 'error',
+          message: `Failed to upload attachment ${attachments[i].file.name}`,
+          error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
+        });
+        setFormState('error');
+        setErrorMsg(`Case created (${caseId}) but attachment upload failed: ${attachments[i].file.name}. You can retry from My Cases.`);
+        return false;
+      }
+    }
+    return true;
+  }, [attachments]);
+
+  const handleSubmit = useCallback(async () => {
+    if (!canSubmit) return;
+
+    setFormState('submitting');
+    setErrorMsg('');
+
+    const caseId = await tryCreateCase();
+    if (!caseId) return;
 
     if (attachments.length > 0) {
       setFormState('uploading');
-      for (let i = 0; i < attachments.length; i++) {
-        setUploadProgress(`Uploading ${i + 1}/${attachments.length}...`);
-        try {
-          await api.uploadCaseAttachment(caseId, attachments[i].file);
-        } catch (err) {
-          getGlobalRecorder()?.record({
-            type: 'system.error',
-            component: 'support-case-form',
-            level: 'error',
-            message: `Failed to upload attachment ${attachments[i].file.name}`,
-            error: { name: (err as Error).name ?? 'Error', message: String(err), stack: (err as Error).stack },
-          });
-          setFormState('error');
-          setErrorMsg(`Case created (${caseId}) but attachment upload failed: ${attachments[i].file.name}. You can retry from My Cases.`);
-          return;
-        }
-      }
+      const success = await tryUploadAttachments(caseId);
+      if (!success) return;
     }
 
     setFormState('success');
     onSubmitted?.(caseId);
     setTimeout(() => onClose(), 2000);
-  }, [canSubmit, subjectTrimmed, descTrimmed, priority, attachments, onSubmitted, onClose]);
+  }, [canSubmit, attachments, onSubmitted, onClose]);
 
   const systemInfo = getSystemInfo();
   const hasDiagnosticsAttached = attachments.some(a => a.file.name === 'flight-recorder-dump.jsonl');
