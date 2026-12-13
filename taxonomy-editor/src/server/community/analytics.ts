@@ -611,76 +611,58 @@ function getOrMake(m: Map<string, EngAccum>, key: string): EngAccum {
 /** Place one view.dwell event into all accumulators (tree + daily + userSummaries). Malformed ids go to tabs['other']. billableMs is the pre-winsorized, pre-ceiling-clipped engaged_ms for this event (t/3421 + t/3423). */
 function placeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
   const d = evt.detail;
-  const subjectType = extractSubjectType(d);
+  const subjectType = typeof d.subject_type === 'string' ? d.subject_type : '';
   if (subjectType !== 'node' && subjectType !== 'tab' && subjectType !== 'panel') return;
 
   addToAccum(state.tool, evt, billableMs);
-  placeDaily(state, evt, billableMs);
-  placeUserSummary(state, evt, billableMs);
 
-  if (subjectType === 'node') {
-    placeNodeEvent(state, evt, billableMs, d);
-  } else {
-    placeTabEvent(state, evt, billableMs, d);
-  }
-
-  if (state.sessionEntries !== null) {
-    placeSessionEvent(state, evt, billableMs, d);
-  }
-}
-
-function extractSubjectType(d: Record<string, unknown>): string {
-  return typeof d.subject_type === 'string' ? d.subject_type : '';
-}
-
-function placeDaily(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
+  // Daily roll-up
   const date = evt.timestamp.slice(0, 10);
   let day = state.daily.get(date);
   if (!day) { day = { visits: 0, engagedVisits: 0, engagedMs: 0 }; state.daily.set(date, day); }
   day.visits++;
-  if (evt.detail.engaged === true) day.engagedVisits++;
+  if (d.engaged === true) day.engagedVisits++;
   day.engagedMs += billableMs;
-}
 
-function placeUserSummary(state: EngState, evt: AnalyticsEvent, billableMs: number): void {
+  // Per-user summary roll-up
   let u = state.userSummaries.get(evt.user);
   if (!u) { u = { visits: 0, engagedVisits: 0, engagedMs: 0, lastActive: evt.timestamp, campCounts: new Map() }; state.userSummaries.set(evt.user, u); }
   u.visits++;
-  if (evt.detail.engaged === true) u.engagedVisits++;
+  if (d.engaged === true) u.engagedVisits++;
   u.engagedMs += billableMs;
   if (evt.timestamp > u.lastActive) u.lastActive = evt.timestamp;
-}
 
-function placeNodeEvent(state: EngState, evt: AnalyticsEvent, billableMs: number, d: Record<string, unknown>): void {
-  const pov = typeof d.pov === 'string' ? d.pov : '';
-  const cat = typeof d.cat === 'string' ? d.cat : '';
-  const subjectId = typeof d.subject_id === 'string' ? d.subject_id.slice(0, 100) : '';
-  if (pov && KNOWN_CAMPS.has(pov)) {
-    addToAccum(getOrMake(state.camps, pov), evt, billableMs);
-    const u = state.userSummaries.get(evt.user);
-    if (u) u.campCounts.set(pov, (u.campCounts.get(pov) ?? 0) + 1);
-    if (cat) {
-      addToAccum(getOrMake(state.categories, `${pov}-${cat}`), evt, billableMs);
-      if (subjectId) addToAccum(getOrMake(state.nodes, subjectId), evt, billableMs);
+  // Tree placement
+  if (subjectType === 'node') {
+    const pov = typeof d.pov === 'string' ? d.pov : '';
+    const cat = typeof d.cat === 'string' ? d.cat : '';
+    const subjectId = typeof d.subject_id === 'string' ? d.subject_id.slice(0, 100) : '';
+    if (pov && KNOWN_CAMPS.has(pov)) {
+      addToAccum(getOrMake(state.camps, pov), evt, billableMs);
+      if (u) u.campCounts.set(pov, (u.campCounts.get(pov) ?? 0) + 1);
+      if (cat) {
+        addToAccum(getOrMake(state.categories, `${pov}-${cat}`), evt, billableMs);
+        if (subjectId) addToAccum(getOrMake(state.nodes, subjectId), evt, billableMs);
+      }
+    } else {
+      addToAccum(getOrMake(state.tabs, 'other'), evt, billableMs);
     }
   } else {
-    addToAccum(getOrMake(state.tabs, 'other'), evt, billableMs);
+    const tabKey = (typeof d.subject_id === 'string' && d.subject_id) ? d.subject_id.slice(0, 100) : 'unknown';
+    addToAccum(getOrMake(state.tabs, tabKey), evt, billableMs);
   }
-}
 
-function placeTabEvent(state: EngState, evt: AnalyticsEvent, billableMs: number, d: Record<string, unknown>): void {
-  const tabKey = (typeof d.subject_id === 'string' && d.subject_id) ? d.subject_id.slice(0, 100) : 'unknown';
-  addToAccum(getOrMake(state.tabs, tabKey), evt, billableMs);
-}
-
-function placeSessionEvent(state: EngState, evt: AnalyticsEvent, billableMs: number, d: Record<string, unknown>): void {
-  const sessId = evt.session_id;
-  let se = state.sessionEntries.get(sessId);
-  if (!se) { se = { startTime: evt.timestamp, engagedMs: 0, nodes: new Set(), user: evt.user }; state.sessionEntries.set(sessId, se); }
-  if (evt.timestamp < se.startTime) se.startTime = evt.timestamp;
-  se.engagedMs += billableMs;
-  const subId = typeof d.subject_id === 'string' && d.subject_id ? d.subject_id.slice(0, 100) : '';
-  if (subId) se.nodes.add(subId);
+  // Session entry tracking — gated on sessionEntries != null (only allocated when includeSessions)
+  if (state.sessionEntries !== null) {
+    const sessId = evt.session_id;
+    let se = state.sessionEntries.get(sessId);
+    if (!se) { se = { startTime: evt.timestamp, engagedMs: 0, nodes: new Set(), user: evt.user }; state.sessionEntries.set(sessId, se); }
+    if (evt.timestamp < se.startTime) se.startTime = evt.timestamp;
+    se.engagedMs += billableMs;
+    // nodeCount: cap subject_id at 100 chars to match the node accumulator bound above
+    const subId = typeof d.subject_id === 'string' && d.subject_id ? d.subject_id.slice(0, 100) : '';
+    if (subId) se.nodes.add(subId);
+  }
 }
 
 function buildTree(state: EngState, withUsers: boolean): EngagementTree {
@@ -719,86 +701,46 @@ export async function queryEngagement(
   const events = await readEvents(from, to, opts);
   const dwellEvents = events.filter(e => e.event_type === 'view.dwell');
   const billable = computeBillableEngagedMs(dwellEvents);
-  const states = createEngagementStates(opts);
+  const aggState = mkState(!!opts?.includeSessions);
+  const userState = opts?.user ? mkState(false) : null;
+  const sessionState = opts?.session ? mkState(false) : null;
 
   for (const evt of dwellEvents) {
     const billableMs = billable.get(evt) ?? 0;
-    placeEvent(states.agg, evt, billableMs);
-    if (states.user && evt.user === opts!.user) placeEvent(states.user, evt, billableMs);
-    if (states.session && evt.session_id === opts!.session) placeEvent(states.session, evt, billableMs);
+    placeEvent(aggState, evt, billableMs);
+    if (userState && evt.user === opts!.user) placeEvent(userState, evt, billableMs);
+    if (sessionState && evt.session_id === opts!.session) placeEvent(sessionState, evt, billableMs);
   }
 
-  return buildEngagementResult(states, opts);
-}
+  const sourceState = sessionState ?? aggState;
 
-function createEngagementStates(opts?: { user?: string; session?: string; includeSessions?: boolean } & AnalyticsExclusionOptions): {
-  agg: EngState;
-  user: EngState | null;
-  session: EngState | null;
-} {
-  const agg = mkState(!!opts?.includeSessions);
-  const user = opts?.user ? mkState(false) : null;
-  const session = opts?.session ? mkState(false) : null;
-  return { agg, user, session };
-}
+  const daily: EngagementDailyEntry[] = Array.from(sourceState.daily.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, d]) => ({ date, visits: d.visits, engagedVisits: d.engagedVisits, engagedMs: d.engagedMs }));
 
-function buildEngagementResult(
-  states: { agg: EngState; user: EngState | null; session: EngState | null },
-  opts?: { user?: string; session?: string; includeSessions?: boolean } & AnalyticsExclusionOptions,
-): EngagementQueryResult {
-  const sourceState = states.session ?? states.agg;
+  const users: EngagementUserEntry[] = Array.from(aggState.userSummaries.entries())
+    .map(([userId, u]) => {
+      const topCamp = [...u.campCounts.entries()].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '';
+      return { user: userId, visits: u.visits, engagedVisits: u.engagedVisits, engagedMs: u.engagedMs, topCamp, lastActive: u.lastActive };
+    })
+    .sort((a, b) => b.lastActive.localeCompare(a.lastActive));
 
-  const daily = buildDailyArray(sourceState);
-  const users = buildUsersArray(states.agg);
-  let sessions = buildSessionsArray(states.agg, opts);
+  let sessions: EngagementSessionEntry[] | undefined;
+  if (opts?.includeSessions && aggState.sessionEntries) {
+    const filterUser = opts.user;
+    sessions = Array.from(aggState.sessionEntries.entries())
+      .filter(([, se]) => !filterUser || se.user === filterUser)
+      .map(([session, se]) => ({ session, startTime: se.startTime, engagedMs: se.engagedMs, nodeCount: se.nodes.size }))
+      .sort((a, b) => a.startTime.localeCompare(b.startTime));
+  }
 
   return {
     aggregate: buildTree(sourceState, true),
     daily,
     users,
-    ...(states.user ? { user: buildTree(states.user, false) } : {}),
+    ...(userState ? { user: buildTree(userState, false) } : {}),
     ...(sessions !== undefined ? { sessions } : {}),
   };
-}
-
-function buildDailyArray(sourceState: EngState): EngagementDailyEntry[] {
-  return Array.from(sourceState.daily.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, d]) => ({ date, visits: d.visits, engagedVisits: d.engagedVisits, engagedMs: d.engagedMs }));
-}
-
-function buildUsersArray(aggState: EngState): EngagementUserEntry[] {
-  return Array.from(aggState.userSummaries.entries())
-    .map(([userId, u]) => ({
-      user: userId,
-      visits: u.visits,
-      engagedVisits: u.engagedVisits,
-      engagedMs: u.engagedMs,
-      topCamp: getTopCamp(u.campCounts),
-      lastActive: u.lastActive,
-    }))
-    .sort((a, b) => b.lastActive.localeCompare(a.lastActive));
-}
-
-function getTopCamp(campCounts: Map<string, number>): string {
-  return [...campCounts.entries()].sort(([, a], [, b]) => b - a)[0]?.[0] ?? '';
-}
-
-function buildSessionsArray(
-  aggState: EngState,
-  opts?: { user?: string; session?: string; includeSessions?: boolean } & AnalyticsExclusionOptions,
-): EngagementSessionEntry[] | undefined {
-  if (!opts?.includeSessions || !aggState.sessionEntries) return undefined;
-  const filterUser = opts.user;
-  return Array.from(aggState.sessionEntries.entries())
-    .filter(([, se]) => !filterUser || se.user === filterUser)
-    .map(([session, se]) => ({
-      session,
-      startTime: se.startTime,
-      engagedMs: se.engagedMs,
-      nodeCount: se.nodes.size,
-    }))
-    .sort((a, b) => a.startTime.localeCompare(b.startTime));
 }
 
 /** Subject-scoped WHO breakdown for the leaf panel (spec §7.3).
