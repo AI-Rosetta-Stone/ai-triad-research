@@ -22,6 +22,7 @@ AfterAll { Remove-Item -LiteralPath $script:Out -Recurse -Force -ErrorAction Sil
 
 Describe 'Build-Module package (t/2124)' -Tag 'unit' {
     It 'bundles RosettaStone and the topic reader''s two files' {
+        (Join-Path $script:Pkg 'Private' 'AITriadCampValues.cs') | Should -Exist -Because 'the camp ValidateSet generator is compiled from this file at import (t/1973 slice 4)'
         foreach ($rel in 'RosettaStone/RosettaStone.psd1', 'RosettaStone/RosettaStone.psm1', 'RosettaStone/Public/New-RSTopicContext.ps1', 'lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json', 'AITriad.psd1') {
             Test-Path -LiteralPath (Join-Path $script:Pkg $rel) | Should -BeTrue -Because $rel
         }
@@ -37,7 +38,9 @@ $env:AI_TRIAD_DATA_ROOT = $env:PKG_TEST_DATA
 Import-Module (Join-Path $env:PKG_TEST_PKG 'AITriad.psd1') -Force -WarningAction SilentlyContinue
 $r = Test-TaxonomyDir -PassThru 3>$null 6>$null
 $t = & (Get-Module AITriad) { (Get-AITriadTopicContext 3>$null).TopicId }
-[pscustomobject]@{ Ok = $r.Ok; Ingest = $r.IngestCount; Topic = $t; RS = [bool](Get-Module RosettaStone) } | ConvertTo-Json -Compress
+$camps = (@((Get-Command Get-Summary).Parameters['Pov'].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })[0].ValidValues) -join ','
+$bound = & { param([ValidateSet([AITriadCampValues])][string]$X) $X } 'skeptic'
+[pscustomobject]@{ Ok = $r.Ok; Ingest = $r.IngestCount; Topic = $t; RS = [bool](Get-Module RosettaStone); Camps = $camps; Bound = $bound } | ConvertTo-Json -Compress
 '@
         $env:PKG_TEST_PKG = $script:Pkg; $env:PKG_TEST_DATA = $data
         try { $out = & pwsh -NoProfile -NonInteractive -Command $body 2>&1 } finally { Remove-Item Env:PKG_TEST_PKG, Env:PKG_TEST_DATA -ErrorAction SilentlyContinue }
@@ -46,6 +49,8 @@ $t = & (Get-Module AITriad) { (Get-AITriadTopicContext 3>$null).TopicId }
         $r.Ingest | Should -Be 1
         $r.Topic | Should -Be 'ai-policy'
         $r.RS | Should -BeTrue
+        $r.Camps | Should -Be 'accelerationist,safetyist,skeptic' -Because 'the built package carries the compiled camp generator and a camp parameter binds (t/1973 slice 4, PA t/1973#22)'
+        $r.Bound | Should -Be 'skeptic'
     }
 }
 
