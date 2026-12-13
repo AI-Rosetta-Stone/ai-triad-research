@@ -1,67 +1,739 @@
 {
   "__meta__": {
-    "threshold": 15,
+    "threshold": 10,
     "scan": "src"
+  },
+  "src/main/aiCallLog.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/main/chatSyntheticStatements.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/main/communityReviewIO.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/main/dataRepoUrl.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/main/dataUpdateChecker.ts": {
+    "max": 13,
+    "countOver": 2
   },
   "src/main/debateIO.ts": {
     "max": 16,
     "countOver": 2
   },
+  "src/main/documentFileReader.ts": {
+    "max": 15,
+    "countOver": 1
+  },
   "src/main/embeddings.ts": {
     "max": 18,
+    "countOver": 6
+  },
+  "src/main/embeddingsFormat.ts": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/main/fileIO.ts": {
+    "max": 15,
+    "countOver": 7
+  },
+  "src/main/glossaryDraft.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/main/glossaryRegistryAdd.ts": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/main/glossarySave.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/main/glossarySimilarEntities.ts": {
+    "max": 12,
     "countOver": 1
   },
   "src/main/ipc/aiHandlers.ts": {
     "max": 18,
-    "countOver": 1
+    "countOver": 3
   },
   "src/main/ipc/briefExportHandlers.ts": {
     "max": 19,
     "countOver": 1
   },
+  "src/main/ipc/chatHandlers.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/main/ipc/chatWindowHandlers.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/main/ipc/communityHandlers.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/main/ipc/debateHandlers.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/main/ipc/entityHandlers.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/main/ipc/inquiryHandlers.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/main/ipc/opedValidation.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/main/ipc/sourceHandlers.ts": {
+    "max": 13,
+    "countOver": 1
+  },
   "src/main/ipc/taxonomyHandlers.ts": {
     "max": 19,
+    "countOver": 5
+  },
+  "src/main/linkTargetSearch.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/main/main.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/main/nodeDeleteLog.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/main/organizations.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/main/terminal.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/bridge/aiPacer.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/bridge/anonLimit.ts": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/bridge/chatStream.ts": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/renderer/bridge/coerceSituationDivergence.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/bridge/communityAskSubmit.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/bridge/electron-bridge.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/bridge/healthProbe.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/bridge/httpErrorSteps.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/bridge/linkTargets.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/bridge/opedFreePool.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/bridge/opedStream.ts": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/bridge/resilience.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/bridge/web-bridge.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/bridge/webDocumentUpload.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/AnalysisPanel.tsx": {
+    "max": 15,
+    "countOver": 4
+  },
+  "src/renderer/components/analysis/AnalyticsDashboard.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/analysis/AttributeFilterPanel.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/AttributeInfoPanel.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/BdiGroundingPanel.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/ConvergenceSignalsPanel.tsx": {
+    "max": 15,
+    "countOver": 5
+  },
+  "src/renderer/components/analysis/DebateHealthCard.tsx": {
+    "max": 14,
     "countOver": 1
   },
   "src/renderer/components/analysis/EngagementDashboard.tsx": {
     "max": 18,
     "countOver": 1
   },
+  "src/renderer/components/analysis/ExtractionTimelinePanel.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/factSourceCardModel.ts": {
+    "max": 13,
+    "countOver": 1
+  },
   "src/renderer/components/analysis/GroundingPanel.tsx": {
     "max": 16,
+    "countOver": 4
+  },
+  "src/renderer/components/analysis/kindRegistry.ts": {
+    "max": 15,
     "countOver": 1
+  },
+  "src/renderer/components/analysis/NeutralEvaluationPanel.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/PolicyAlignmentSection.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/SummariesTab.tsx": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/renderer/components/analysis/SystemOverviewRow.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/analysis/TaxonomyGapPanel.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/ChatTab.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/ChatTagPicker.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/ChatWorkspace.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/CommentHighlights.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/CommentSidebar.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/NewChatDialog.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/PromptDiffPane.tsx": {
+    "max": 15,
+    "countOver": 7
+  },
+  "src/renderer/components/chat/PromptDiffTree.tsx": {
+    "max": 13,
+    "countOver": 5
+  },
+  "src/renderer/components/chat/PromptDiffWindow.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/chat/PromptInspector.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/community/AnonymousBanner.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/community/CommunityLibrary.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/components/communityDraft/CommunityDraftView.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/conflict/ConflictDetail.tsx": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/renderer/components/conflict/ConflictInstanceForm.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/conflict/ConflictsTab.tsx": {
+    "max": 11,
+    "countOver": 2
+  },
+  "src/renderer/components/conflict/stanceSummary.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate/CruxesTab.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/components/debate/DebatePopoutWindow.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate/DebateSourceViewer.tsx": {
+    "max": 15,
+    "countOver": 2
   },
   "src/renderer/components/debate/DebateTab.tsx": {
     "max": 20,
-    "countOver": 3
+    "countOver": 5
   },
   "src/renderer/components/debate/NewDebateDialog.tsx": {
     "max": 25,
+    "countOver": 4
+  },
+  "src/renderer/components/debate/newDebateOptions.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate/SeatTagPicker.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate/SituationDebatePanel.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate/SituationDetail.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/debate/SituationListItem.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate/SituationsTab.tsx": {
+    "max": 12,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx": {
+    "max": 14,
+    "countOver": 10
+  },
+  "src/renderer/components/debate-diagnostics/panel/DocumentCoverageSection.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/panel/EntryView.tsx": {
+    "max": 14,
+    "countOver": 7
+  },
+  "src/renderer/components/debate-diagnostics/panel/OverviewView.tsx": {
+    "max": 14,
+    "countOver": 8
+  },
+  "src/renderer/components/debate-diagnostics/panel/WhatIfSection.tsx": {
+    "max": 13,
     "countOver": 2
+  },
+  "src/renderer/components/debate-diagnostics/window/DiagnosticsWindow.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/BriefTab.tsx": {
+    "max": 13,
+    "countOver": 4
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/CiteTab.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/ClaimsTab.tsx": {
+    "max": 15,
+    "countOver": 8
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.tsx": {
+    "max": 13,
+    "countOver": 8
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/DraftTab.tsx": {
+    "max": 14,
+    "countOver": 10
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/EvidenceTab.tsx": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/LookaheadTab.tsx": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/PlanTab.tsx": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/TaxRefsTab.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-diagnostics/window/entryDerivations.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/EntryDetailRouter.model.ts": {
+    "max": 14,
+    "countOver": 6
   },
   "src/renderer/components/debate-diagnostics/window/EntryDetailRouter.parts.tsx": {
     "max": 17,
+    "countOver": 5
+  },
+  "src/renderer/components/debate-diagnostics/window/helpers.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/loadTaxNodes.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/AdaptiveStagingTab.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/ArgStrengthTab.tsx": {
+    "max": 13,
     "countOver": 1
   },
   "src/renderer/components/debate-diagnostics/window/overview-tabs/ArgumentNetworkTab.tsx": {
     "max": 17,
-    "countOver": 1
+    "countOver": 2
+  },
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/EmotionalRegisterTab.tsx": {
+    "max": 14,
+    "countOver": 2
   },
   "src/renderer/components/debate-diagnostics/window/overview-tabs/ReflectionsTab.tsx": {
     "max": 17,
     "countOver": 1
   },
+  "src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx": {
+    "max": 15,
+    "countOver": 9
+  },
+  "src/renderer/components/debate-diagnostics/window/shared/INodeRow.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-diagnostics/window/shared/ModeratorTab.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/shared/ScoreBreakdown.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/shared/TensionsListDetail.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-diagnostics/window/shared/TurnValidation.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-diagnostics/window/useDiagnosticsState.ts": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/renderer/components/debate-workspace/campText.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/ClaimsView.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-workspace/ClarificationPanel.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-workspace/DebateActionBar.tsx": {
+    "max": 14,
+    "countOver": 7
+  },
+  "src/renderer/components/debate-workspace/DebateFindBar.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/debateHeading.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/debateMoreItems.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/DebatePhaseIndicators.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
   "src/renderer/components/debate-workspace/DebateWorkspace.tsx": {
     "max": 20,
-    "countOver": 3
+    "countOver": 4
+  },
+  "src/renderer/components/debate-workspace/ExplainPanel.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/ExplorationSummaryCard.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/AlsoAddPanel.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/DebateTermsSection.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/DefineTermDialog.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/editorLogic.ts": {
+    "max": 15,
+    "countOver": 5
+  },
+  "src/renderer/components/debate-workspace/glossary/GlossaryContext.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-workspace/glossary/GlossaryHost.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/GlossaryTermView.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/LinkPicker.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/termsSection.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/useLinkEditor.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/glossary/useTermEditor.ts": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-workspace/OpeningPanel.tsx": {
+    "max": 15,
+    "countOver": 1
   },
   "src/renderer/components/debate-workspace/StatementCard.tsx": {
     "max": 17,
+    "countOver": 5
+  },
+  "src/renderer/components/debate-workspace/StatementHowClaims.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/StatementHowLayout.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/statementParagraphs.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/synthesisFind.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/SynthesisPanel.tsx": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-workspace/SynthesisSourcesDrawer.tsx": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-workspace/SynthesisStaleNotice.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/SynthesisTop.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/TaxonomyRefs.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/debate-workspace/TopicCritique/CritiqueColumn.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/TopicCritique/RadarChart.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/TopicCritique/TopicCritiqueCard.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/TranscriptOutline.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/debate-workspace/useDebateFind.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/useDebateViewModel.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/useHowModel.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/whyGrounding.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/whyNodeCard.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/debate-workspace/WhyTab.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/edge-browser/EdgeBrowser.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/edge-browser/EdgeDetailPanel.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/edge-browser/RelatedEdgesPanel.tsx": {
+    "max": 11,
+    "countOver": 3
+  },
+  "src/renderer/components/edge-browser/SearchPanel.tsx": {
+    "max": 13,
+    "countOver": 4
+  },
+  "src/renderer/components/edge-browser/SimilarSearchPanel.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/home/homeDebateData.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/inquiry/GroundingSection.tsx": {
+    "max": 12,
     "countOver": 1
   },
   "src/renderer/components/inquiry/InquiryAnswerPanel.tsx": {
     "max": 20,
     "countOver": 1
+  },
+  "src/renderer/components/inquiry/InquiryAskPanel.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/inquiry/InquiryRunningPanel.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/inquiry/InquiryTagPicker.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/navigation/breadcrumbFit.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/renderer/components/navigation/LocationBar.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/navigation/LocationBarHost.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/navigation/LocationBarShareButton.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/opeds/NewOpEdDialog.tsx": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/renderer/components/opeds/NewOpEdSource.tsx": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/renderer/components/opeds/OpEdReader.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/components/opeds/OpEdTab.tsx": {
+    "max": 15,
+    "countOver": 2
   },
   "src/renderer/components/organizations/OrganizationDetail.tsx": {
     "max": 23,
@@ -71,9 +743,81 @@
     "max": 18,
     "countOver": 1
   },
+  "src/renderer/components/policy/SourceCard.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/policy/SourcesPanel.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
   "src/renderer/components/PovProgression/PovProgressionView.tsx": {
     "max": 19,
     "countOver": 3
+  },
+  "src/renderer/components/PovProgression/PovProgressionWindow.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/AdminErrorsTab.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/components/settings/AdminPanel.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/AdminReviewPanel.tsx": {
+    "max": 13,
+    "countOver": 3
+  },
+  "src/renderer/components/settings/CommunityReviewViewer.tsx": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/renderer/components/settings/FeatureFlagsPanel.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/GeminiOnboardingModal.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/HelpDialog.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/OllamaServerRow.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/RuntimeConfigPanel.tsx": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/renderer/components/settings/SettingsDialog.tsx": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/renderer/components/settings/SupportAdminPanel.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/settings/UsageBrowserTab.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/CopyLinkButton.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/DebateTerm.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/shared/DetailPane.tsx": {
+    "max": 12,
+    "countOver": 1
   },
   "src/renderer/components/shared/DetailPrimitives.tsx": {
     "max": 18,
@@ -83,44 +827,160 @@
     "max": 17,
     "countOver": 1
   },
+  "src/renderer/components/shared/EntityBrowserPanel.tsx": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/renderer/components/shared/ExternalEmbed.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/HamburgerMenu.tsx": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/HighlightedField.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/shared/LibraryCommunityBulkDelete.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/LibraryListPage.tsx": {
+    "max": 15,
+    "countOver": 4
+  },
   "src/renderer/components/shared/LineageDetailView.tsx": {
     "max": 16,
+    "countOver": 3
+  },
+  "src/renderer/components/shared/LinkedNodePreview.tsx": {
+    "max": 11,
     "countOver": 1
+  },
+  "src/renderer/components/shared/LoadingProgress.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/ModelPicker.tsx": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/ProposalReviewDialog.tsx": {
+    "max": 13,
+    "countOver": 2
   },
   "src/renderer/components/shared/ReflectionsPanel.tsx": {
     "max": 17,
+    "countOver": 7
+  },
+  "src/renderer/components/shared/Steelman.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/TheoryLink.tsx": {
+    "max": 13,
     "countOver": 1
   },
   "src/renderer/components/shared/Toolbar.tsx": {
     "max": 19,
-    "countOver": 1
+    "countOver": 2
   },
   "src/renderer/components/shared/ToolbarPaneRenderer.tsx": {
     "max": 18,
     "countOver": 1
   },
+  "src/renderer/components/shared/useDialog.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/shared/useToolActivation.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
   "src/renderer/components/shared/VocabularyPanel.tsx": {
     "max": 19,
-    "countOver": 1
+    "countOver": 3
   },
   "src/renderer/components/support/SupportCaseForm.tsx": {
     "max": 22,
+    "countOver": 2
+  },
+  "src/renderer/components/sync/GitProgressBanner.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/sync/RebaseConflictModal.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/sync/SaveBar.tsx": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/components/sync/SaveConflictBanner.tsx": {
+    "max": 11,
     "countOver": 1
   },
   "src/renderer/components/sync/SyncDiagnosticsDialog.tsx": {
     "max": 22,
     "countOver": 2
   },
+  "src/renderer/components/sync/TaxonomyDiffPanel.tsx": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/renderer/components/sync/UnsyncedChangesDrawer.tsx": {
+    "max": 13,
+    "countOver": 3
+  },
   "src/renderer/components/taxonomy/ArgumentGraph.tsx": {
     "max": 16,
-    "countOver": 1
+    "countOver": 2
   },
   "src/renderer/components/taxonomy/NodeDescriptionSection.tsx": {
     "max": 21,
+    "countOver": 2
+  },
+  "src/renderer/components/taxonomy/NodeDetail.tsx": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/renderer/components/taxonomy/NodeDetailRelatedTab.tsx": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/components/taxonomy/NodeTree.tsx": {
+    "max": 12,
+    "countOver": 3
+  },
+  "src/renderer/components/taxonomy/PovTagProposalQueue.tsx": {
+    "max": 15,
     "countOver": 1
   },
   "src/renderer/components/taxonomy/QbafOverlay.tsx": {
     "max": 17,
+    "countOver": 2
+  },
+  "src/renderer/components/taxonomy/SoulDocDialog.tsx": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/components/taxonomy/ValidationTab.tsx": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/hooks/useChatStore.ts": {
+    "max": 15,
+    "countOver": 4
+  },
+  "src/renderer/hooks/useDebateStore/shared/debateRunLease.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/shared/debateTitleRun.ts": {
+    "max": 12,
     "countOver": 1
   },
   "src/renderer/hooks/useDebateStore/shared/diagnostics.ts": {
@@ -129,26 +989,142 @@
   },
   "src/renderer/hooks/useDebateStore/shared/generation.ts": {
     "max": 19,
+    "countOver": 2
+  },
+  "src/renderer/hooks/useDebateStore/shared/glossaryRun.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/shared/guards.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/shared/narrativeVoicing.ts": {
+    "max": 15,
     "countOver": 1
   },
   "src/renderer/hooks/useDebateStore/shared/neutralCheckpoint.ts": {
     "max": 17,
     "countOver": 1
   },
+  "src/renderer/hooks/useDebateStore/shared/sessionFingerprint.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/slices/argumentNetworkSlice.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.helpers.ts": {
+    "max": 12,
+    "countOver": 1
+  },
   "src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {
     "max": 21,
     "countOver": 1
   },
+  "src/renderer/hooks/useDebateStore/slices/reflectionTagGate.ts": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/renderer/hooks/useDebateStore/slices/runLeaseSlice.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useDebateStore/store.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/renderer/hooks/useKeyboardNav.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useNavigationShortcuts.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/hooks/usePrecache.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useResilienceStatus.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": {
+    "max": 14,
+    "countOver": 1
+  },
   "src/renderer/hooks/useTaxonomyStore/slices/searchSlice.ts": {
     "max": 19,
+    "countOver": 3
+  },
+  "src/renderer/hooks/useTaxonomyStore/slices/settingsSlice.ts": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/renderer/hooks/useValidationStore.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/lib/dwellTracker.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/lib/flightRecorderInit.ts": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/renderer/lib/reloadScroll.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/lib/trace.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/navigation/activateTool.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/navigation/debatePublisher.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/renderer/navigation/subscriber.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/renderer/store/preferencesStore.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/renderer/utils/chatTaxonomyTurn.ts": {
+    "max": 11,
     "countOver": 1
   },
   "src/renderer/utils/clustering.ts": {
     "max": 18,
     "countOver": 1
   },
+  "src/renderer/utils/danglingReferences.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/utils/lineageMatcher.ts": {
+    "max": 12,
+    "countOver": 1
+  },
   "src/renderer/utils/localEmbedding.ts": {
     "max": 16,
+    "countOver": 1
+  },
+  "src/renderer/utils/policyRecount.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/renderer/utils/povTagProposalOrder.ts": {
+    "max": 11,
     "countOver": 1
   },
   "src/renderer/utils/promptPreview.ts": {
@@ -159,20 +1135,268 @@
     "max": 21,
     "countOver": 1
   },
+  "src/renderer/utils/recordingLazy.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/utils/retryClassifier.ts": {
+    "max": 13,
+    "countOver": 1
+  },
   "src/server/ai/aiBackends.ts": {
     "max": 19,
+    "countOver": 7
+  },
+  "src/server/ai/aiCallLog.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/server/ai/freePoolBudgetGate.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/ai/glossaryDraftBudget.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/ai/glossaryDraftPrice.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/ai/keyRotator.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/ai/providerBinding.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/server/ai/proxyTiers.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/server/ai/refreshModels.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/briefExportJobs.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/server/chatShareStore.ts": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/server/community/admin/calibrationHandler.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/community/admin/communityReviewHandler.ts": {
+    "max": 12,
     "countOver": 1
   },
   "src/server/community/analytics.ts": {
     "max": 28,
+    "countOver": 3
+  },
+  "src/server/community/argumentNetworkProjection.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/community/community.ts": {
+    "max": 14,
+    "countOver": 8
+  },
+  "src/server/community/communityCleanup.ts": {
+    "max": 13,
+    "countOver": 3
+  },
+  "src/server/community/communityCleanupCli.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/community/communityGlossaryWrite.ts": {
+    "max": 13,
     "countOver": 2
+  },
+  "src/server/community/communityPublicAdditionsApply.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/community/communityPublicAdditionsApplyCli.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/community/debatePublicAdditions.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/server/community/draftStore.ts": {
+    "max": 15,
+    "countOver": 4
+  },
+  "src/server/community/duplicateSubmission.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/community/inquiryProjection.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/config.ts": {
+    "max": 11,
+    "countOver": 2
+  },
+  "src/server/debateShareStore.ts": {
+    "max": 13,
+    "countOver": 3
+  },
+  "src/server/embedQueueDepthMonitor.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/errorAggregation.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/featureFlags.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/server/flightRecorderDumps.ts": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/server/groundingReconcileHook.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/groundingSweepScheduler.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/httpKit.ts": {
+    "max": 11,
+    "countOver": 2
+  },
+  "src/server/lifecycleDumps.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/organizations.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/returnPath.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/rollbackStatus.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/routes/admin.ts": {
+    "max": 15,
+    "countOver": 7
+  },
+  "src/server/routes/anonDebateLimits.ts": {
+    "max": 13,
+    "countOver": 3
+  },
+  "src/server/routes/attribution.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/routes/briefExports.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/routes/chatReplyParseCheck.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/server/routes/chatShare.ts": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/server/routes/community.ts": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/server/routes/communityDraft.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/routes/communityGlossary.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/routes/conflicts.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/routes/data.ts": {
+    "max": 11,
+    "countOver": 2
+  },
+  "src/server/routes/debates.ts": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/server/routes/debateShare.ts": {
+    "max": 13,
+    "countOver": 1
   },
   "src/server/routes/diagnostics.ts": {
     "max": 16,
+    "countOver": 4
+  },
+  "src/server/routes/documentEvidence.ts": {
+    "max": 13,
     "countOver": 1
+  },
+  "src/server/routes/documents.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/routes/edges.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/routes/glossary.ts": {
+    "max": 13,
+    "countOver": 4
   },
   "src/server/routes/inquiry.ts": {
     "max": 20,
+    "countOver": 2
+  },
+  "src/server/routes/meta.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/server/routes/nodeDeleteLog.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/routes/oped.ts": {
+    "max": 15,
+    "countOver": 4
+  },
+  "src/server/routes/opedShare.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/routes/policyRegistry.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/server/routes/povTagProposals.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/server/routes/publicProjectionHeader.ts": {
+    "max": 12,
     "countOver": 1
   },
   "src/server/routes/publicShare.ts": {
@@ -183,12 +1407,180 @@
     "max": 17,
     "countOver": 1
   },
+  "src/server/routes/session.ts": {
+    "max": 15,
+    "countOver": 4
+  },
+  "src/server/routes/sessionScopedDump.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/routes/sources.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/server/routes/sync.ts": {
+    "max": 15,
+    "countOver": 9
+  },
+  "src/server/routes/taxonomy.ts": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/server/scripts/migrateUserContentToBlob.ts": {
+    "max": 12,
+    "countOver": 1
+  },
   "src/server/security/accessControl.ts": {
     "max": 19,
-    "countOver": 1
+    "countOver": 3
+  },
+  "src/server/security/anonSessionSecret.ts": {
+    "max": 12,
+    "countOver": 2
   },
   "src/server/security/githubAppAuth.ts": {
     "max": 21,
+    "countOver": 4
+  },
+  "src/server/security/keyStore.ts": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/server/security/quotas.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/security/rateLimiter.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/server.ts": {
+    "max": 13,
+    "countOver": 3
+  },
+  "src/server/shutdownOverlayFlush.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/sourceDocumentCount.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/server/sourcesBoot.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/staticServe.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/storage/anonDebateCounter.ts": {
+    "max": 12,
+    "countOver": 3
+  },
+  "src/server/storage/anonymousSessionStore.ts": {
+    "max": 14,
+    "countOver": 2
+  },
+  "src/server/storage/blobLease.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/storage/calibrationStore.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/storage/dataRootValidator.ts": {
+    "max": 13,
+    "countOver": 2
+  },
+  "src/server/storage/debateStore.ts": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/server/storage/editMeta.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/storage/feedbackStore.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/server/storage/filesystemBackend.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/storage/freePoolBudget.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/server/storage/githubAPIBackend.ts": {
+    "max": 15,
+    "countOver": 32
+  },
+  "src/server/storage/githubRestClient.ts": {
+    "max": 15,
+    "countOver": 3
+  },
+  "src/server/storage/harvestStore.ts": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/server/storage/inquiryJobStore.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/storage/jobSlots.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/storage/jsonDocStore.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/storage/nodeDeleteLog.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/storage/nodeSourceIndex.ts": {
+    "max": 14,
+    "countOver": 4
+  },
+  "src/server/storage/opedShareStore.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/storage/opedStore.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/storage/overlayCommitScheduler.ts": {
+    "max": 13,
+    "countOver": 1
+  },
+  "src/server/storage/sessionBranchManager.ts": {
+    "max": 15,
+    "countOver": 1
+  },
+  "src/server/storage/sharedOverlayStore.ts": {
+    "max": 12,
+    "countOver": 1
+  },
+  "src/server/storage/sourcesIndexReader.ts": {
+    "max": 12,
+    "countOver": 2
+  },
+  "src/server/storage/sourcesRepoReader.ts": {
+    "max": 14,
+    "countOver": 3
+  },
+  "src/server/storage/urlFetch.ts": {
+    "max": 11,
+    "countOver": 1
+  },
+  "src/server/taxonomyBroadcast.ts": {
+    "max": 14,
     "countOver": 1
   }
 }

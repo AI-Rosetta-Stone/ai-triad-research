@@ -1,22 +1,42 @@
 {
   "__meta__": {
-    "threshold": 15,
+    "threshold": 10,
     "scan": "src"
   },
   "src/main/fileIO.ts": {
     "max": 32,
-    "countOver": 3
+    "countOver": 4
   },
   "src/renderer/components/DocumentPane.tsx": {
     "max": 30,
-    "countOver": 2
+    "countOver": 4
   },
   "src/renderer/components/KeyPointsPane.tsx": {
     "max": 24,
-    "countOver": 5
+    "countOver": 10
+  },
+  "src/renderer/components/PdfViewer.tsx": {
+    "max": 14,
+    "countOver": 2
   },
   "src/renderer/components/PotentialEdgesPane.tsx": {
     "max": 18,
+    "countOver": 1
+  },
+  "src/renderer/components/SettingsModelRow.tsx": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/components/SimilarResultsPane.tsx": {
+    "max": 15,
+    "countOver": 2
+  },
+  "src/renderer/store/aiModels.ts": {
+    "max": 14,
+    "countOver": 1
+  },
+  "src/renderer/store/ollamaPicker.ts": {
+    "max": 12,
     "countOver": 1
   }
 }

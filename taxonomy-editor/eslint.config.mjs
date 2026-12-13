@@ -111,7 +111,7 @@ export default tseslint.config(
       // Errors when any file regresses its baseline max or countOver.
       // Baseline is write-only-downward: auto-shrinks on decomposition, never grows on regression.
       // Built-in `complexity` above stays at 'warn' — both rules coexist without conflict.
-      'local/complexity-budget': ['error', { baseline: '../lib/eslint-rules/complexity-baseline.json', threshold: 15 }],
+      'local/complexity-budget': ['error', { baseline: '../lib/eslint-rules/complexity-baseline.json', threshold: 10 }],
       // ADR-003 enforcement (t/1323, repo-review B-401): every catch records to the
       // flight recorder. Flipped warn→error once the tree was clean (0 violations).
       'local/require-flight-recorder-in-catch': 'error',
