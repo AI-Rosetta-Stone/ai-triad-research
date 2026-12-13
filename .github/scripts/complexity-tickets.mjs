@@ -374,7 +374,7 @@ export function report({ repoRoot, top, dryRun, run }) {
   const reportPaths = new Set(rows.map(r => r.path))
   const stillOpen = refactorIssues.filter(i => reportPaths.has(pathFromTitle(i.title)))
 
-  const body = reportBody(rows, { top, refactorIssues: stillOpen, date: new Date().toISOString().slice(0, 10), powerShellExcluded: true })
+  const body = reportBody(rows, { top, refactorIssues: stillOpen, date: new Date().toISOString().slice(0, 10), powerShellExcluded: false })
   const [existing] = gh.list(REPORT_LABEL, true)
   // t/892: skip the PATCH when nothing but the date line changed
   if (existing && sameReport(existing.body, body)) console.log(`Report: #${existing.number} already current; not rewriting`)
