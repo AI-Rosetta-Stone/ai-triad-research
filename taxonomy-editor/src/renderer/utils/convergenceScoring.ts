@@ -40,10 +40,20 @@ export function extractIssuesFromAN(
 
   for (const node of an.nodes) {
     if (node.taxonomy_refs.length === 0) {
-      groups.set('_general', groups.get('_general') ?? new Set()).add(node.id);
+      const existing = groups.get('_general');
+      if (existing) {
+        existing.add(node.id);
+      } else {
+        groups.set('_general', new Set([node.id]));
+      }
     } else {
       for (const ref of node.taxonomy_refs) {
-        groups.set(ref, groups.get(ref) ?? new Set()).add(node.id);
+        const existing = groups.get(ref);
+        if (existing) {
+          existing.add(node.id);
+        } else {
+          groups.set(ref, new Set([node.id]));
+        }
       }
     }
   }
