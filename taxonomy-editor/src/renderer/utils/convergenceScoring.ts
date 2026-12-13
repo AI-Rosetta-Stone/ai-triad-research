@@ -39,23 +39,7 @@ export function extractIssuesFromAN(
   const groups = new Map<string, Set<string>>();
 
   for (const node of an.nodes) {
-    if (node.taxonomy_refs.length === 0) {
-      const existing = groups.get('_general');
-      if (existing) {
-        existing.add(node.id);
-      } else {
-        groups.set('_general', new Set([node.id]));
-      }
-    } else {
-      for (const ref of node.taxonomy_refs) {
-        const existing = groups.get(ref);
-        if (existing) {
-          existing.add(node.id);
-        } else {
-          groups.set(ref, new Set([node.id]));
-        }
-      }
-    }
+    addNodeToGroups(groups, node);
   }
 
   // Expand each cluster to include cross-speaker claims connected by
@@ -77,6 +61,27 @@ export function extractIssuesFromAN(
   }
 
   return buildIssueCandidates(groups, getLabelForId);
+}
+
+/** Add a node's taxonomy refs to the groups map. */
+function addNodeToGroups(groups: Map<string, Set<string>>, node: ArgumentNetworkNode): void {
+  if (node.taxonomy_refs.length === 0) {
+    addNodeToGroup(groups, '_general', node.id);
+  } else {
+    for (const ref of node.taxonomy_refs) {
+      addNodeToGroup(groups, ref, node.id);
+    }
+  }
+}
+
+/** Helper to add a node id to a group (creating the group if needed). */
+function addNodeToGroup(groups: Map<string, Set<string>>, ref: string, nodeId: string): void {
+  const existing = groups.get(ref);
+  if (existing) {
+    existing.add(nodeId);
+  } else {
+    groups.set(ref, new Set([nodeId]));
+  }
 }
 
 function addEdge(adjacency: Map<string, string[]>, source: string, target: string): void {
