@@ -101,7 +101,6 @@
   "lib/organizations/types.ts": 6,
   "lib/schema/extractors.ts": 3,
   "lib/schema/povTags.ts": 9,
-  "lib/sourceIndex/evidenceUnion.ts": 9,
   "lib/topic/schema.ts": 1,
   "summary-viewer/src/main/fileIO.ts": 6,
   "summary-viewer/src/main/preload.ts": 3,

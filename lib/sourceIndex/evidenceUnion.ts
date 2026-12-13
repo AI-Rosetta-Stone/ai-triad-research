@@ -5,6 +5,7 @@ import { ActionableError } from '../debate/errors.js';
 import { getGlobalRecorder } from '../flight-recorder/index.js';
 import type { Verbatim } from './types.js';
 import { comparisonText } from './verbatim.js';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../topic/browser.js';
 
 /**
  * Evidence union across a duplicate group: `docs/specs/source-identity.md`
@@ -437,8 +438,6 @@ export function mergeGroupEvidence<T extends EvidenceLinkLike>(
 // (scripts/AITriad/Private/EntityMentionIndexSteps.ps1, PR #3688). No TS reader parses
 // `summary:` keys today — this is fixture parity only (t/4419), not wired into any consumer.
 
-const POV_CODE: Record<string, string> = { accelerationist: 'acc', safetyist: 'saf', skeptic: 'skp' };
-const POV_ORDER = ['accelerationist', 'safetyist', 'skeptic'] as const;
 
 interface MentionContainerItem {
   /** The suffix after `summary:<doc>#` — e.g. `saf-kp-0`, `fc-1`. */
@@ -451,15 +450,15 @@ interface MentionContainerItem {
  *  only — never `verbatim`, unlike the citation quote (spec 7.1). The per-POV
  *  index advances on every key_point, including one with no text: an empty or
  *  absent `point` consumes its index but emits no item. */
-function mentionContainerItems(summary: SummaryLike): MentionContainerItem[] {
+function mentionContainerItems(topic: TopicContext, summary: SummaryLike): MentionContainerItem[] {
   const items: MentionContainerItem[] = [];
   const povSummaries = (summary.pov_summaries ?? {}) as Record<string, { key_points?: unknown[] } | null | undefined>;
-  for (const pov of POV_ORDER) {
+  for (const { key: pov, prefix } of topic.camps) {
     const keyPoints = povSummaries[pov]?.key_points ?? [];
     let index = 0;
     for (const kp of keyPoints) {
       const point = kp !== null && typeof kp === 'object' ? (kp as Record<string, unknown>).point : undefined;
-      if (typeof point === 'string' && point !== '') items.push({ suffix: `${POV_CODE[pov]}-kp-${index}`, text: point });
+      if (typeof point === 'string' && point !== '') items.push({ suffix: `${prefix}-kp-${index}`, text: point });
       index++;
     }
   }
@@ -487,16 +486,16 @@ export function isDerivedMentionContainerKey(key: string): boolean {
  * canonical's own containers (built by the per-doc indexer, not here) never change.
  * Returns only the new `via-` containers, keyed by their full container id.
  */
-export function deriveEntityMentionContainers(
-  canonicalId: string, summaries: ReadonlyArray<{ id: string; summary: SummaryLike }>,
+export function deriveEntityMentionContainersForTopic(
+  topic: TopicContext, canonicalId: string, summaries: ReadonlyArray<{ id: string; summary: SummaryLike }>,
 ): Record<string, string> {
   const canonicalEntry = summaries.find(s => s.id === canonicalId);
-  const groupKeys: string[] = canonicalEntry ? mentionContainerItems(canonicalEntry.summary).map(i => evidenceKey(i.text)) : [];
+  const groupKeys: string[] = canonicalEntry ? mentionContainerItems(topic, canonicalEntry.summary).map(i => evidenceKey(i.text)) : [];
 
   const copies = [...summaries.filter(s => s.id !== canonicalId)].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const containers: Record<string, string> = {};
   for (const copy of copies) {
-    for (const item of mentionContainerItems(copy.summary)) {
+    for (const item of mentionContainerItems(topic, copy.summary)) {
       const key = evidenceKey(item.text);
       if (groupKeys.some(k => evidenceNearEqual(key, k))) continue;
       groupKeys.push(key);
@@ -504,4 +503,11 @@ export function deriveEntityMentionContainers(
     }
   }
   return containers;
+}
+
+/** @deprecated [topic-wrapper] Derives the containers for the AI topic's camps. Use deriveEntityMentionContainersForTopic(ctx, ...) with the context your app owns (t/1968). */
+export function deriveEntityMentionContainers(
+  canonicalId: string, summaries: ReadonlyArray<{ id: string; summary: SummaryLike }>,
+): Record<string, string> {
+  return deriveEntityMentionContainersForTopic(BUILTIN_AI_CONTEXT, canonicalId, summaries);
 }

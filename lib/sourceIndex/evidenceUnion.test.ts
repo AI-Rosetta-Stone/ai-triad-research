@@ -15,10 +15,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   evidenceKey, evidenceNearEqual, extractSummaryEvidenceLinks, mergeGroupEvidence,
-  deriveEntityMentionContainers, isDerivedMentionContainerKey,
+  deriveEntityMentionContainers, deriveEntityMentionContainersForTopic, isDerivedMentionContainerKey,
   resolveDocId, groupMembers, loadLegacyChunkManifest,
   type EvidenceLink, type EvidenceUnionMember, type EvidenceDoc,
 } from './evidenceUnion.js';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, parseTopicManifest } from '../topic/browser.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fixturePath = path.resolve(here, '../../tests/fixtures/evidence-union-cases.json');
@@ -161,5 +162,52 @@ describe('legacy-chunk manifest (t/572)', () => {
 
   it('refuses a file that is not a chunks map', () => {
     expect(() => loadLegacyChunkManifest({ chunks: ['x'] })).toThrow();
+  });
+});
+
+describe('deriveEntityMentionContainersForTopic reads the camps from the topic (t/1968)', () => {
+  const [acc, saf] = BUILTIN_AI_MANIFEST.camps;
+  const twoCamp = createTopicContext(parseTopicManifest({
+    ...BUILTIN_AI_MANIFEST,
+    camps: [
+      { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
+      { ...saf, key: 'con', prefix: 'con', label: 'Con', shortLabel: 'Con', taxonomyFile: 'con.json', persona: 'personas/con.soul.json', variants: undefined },
+    ],
+  }), { packRoot: '<test>' });
+  const kp = (point: string) => ({ key_points: [{ point }] });
+  const canon = { id: 'a', summary: { pov_summaries: { pro: kp('Same shared point') } } };
+  const copy = { id: 'b', summary: { pov_summaries: { pro: kp('A new pro point'), con: kp('A new con point'), skeptic: kp('Ignored: not a camp here') } } };
+
+  it('uses the topic camps, their order and their prefixes', () => {
+    expect(deriveEntityMentionContainersForTopic(twoCamp, 'a', [canon, copy])).toEqual({
+      'summary:a#via-b-pro-kp-0': 'A new pro point',
+      'summary:a#via-b-con-kp-0': 'A new con point',
+    });
+  });
+  it('the wrapper stays on the built-in camps', () => {
+    const builtin = { id: 'b', summary: { pov_summaries: { skeptic: kp('A skeptic point'), pro: kp('Not an AI camp') } } };
+    expect(deriveEntityMentionContainers('a', [canon, builtin])).toEqual({ 'summary:a#via-b-skp-kp-0': 'A skeptic point' });
+    expect(deriveEntityMentionContainersForTopic(BUILTIN_AI_CONTEXT, 'a', [canon, builtin])).toEqual(deriveEntityMentionContainers('a', [canon, builtin]));
+  });
+});
+
+describe('deriveEntityMentionContainers: malformed entries and copy order (mutation-gate pins, t/1968)', () => {
+  const pov = (...kps: unknown[]) => ({ pov_summaries: { skeptic: { key_points: kps } } });
+  it('a key point or factual claim that is not an object, or has no text, takes its index but makes no container', () => {
+    const canon = { id: 'c', summary: {} };
+    const copy = { id: 'x', summary: { ...pov(null, 3, 'str', { point: '' }, { point: 7 }, { point: 'the real point' }), factual_claims: [null, 'str', { claim: '' }, { claim: 9 }, { claim: 'the real claim' }] } };
+    expect(deriveEntityMentionContainers('c', [canon, copy])).toEqual({
+      'summary:c#via-x-skp-kp-5': 'the real point',
+      'summary:c#via-x-fc-4': 'the real claim',
+    });
+  });
+  it('copies are taken in id order whatever order they arrive in: the earlier id keeps a shared new item', () => {
+    const same = (text: string) => ({ summary: pov({ point: text }) });
+    const arrivals = [
+      [{ id: 'c', summary: {} }, { id: 'b', ...same('shared new point') }, { id: 'a', ...same('shared new point') }, { id: 'd', ...same('shared new point') }],
+      [{ id: 'c', summary: {} }, { id: 'd', ...same('shared new point') }, { id: 'a', ...same('shared new point') }, { id: 'b', ...same('shared new point') }],
+      [{ id: 'c', summary: {} }, { id: 'a', ...same('shared new point') }, { id: 'b', ...same('shared new point') }, { id: 'd', ...same('shared new point') }],
+    ];
+    for (const summaries of arrivals) expect(deriveEntityMentionContainers('c', summaries)).toEqual({ 'summary:c#via-a-skp-kp-0': 'shared new point' });
   });
 });
