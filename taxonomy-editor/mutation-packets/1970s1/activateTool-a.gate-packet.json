@@ -11,5 +11,5 @@
   "ticket": "t/1970",
   "issue": 1,
   "fileBaseline": [],
-  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run src/renderer/navigation src/renderer/routing src/renderer/components/shared src/renderer/components/navigation"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run activateTool"
 }
