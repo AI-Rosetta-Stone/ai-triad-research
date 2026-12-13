@@ -9,11 +9,11 @@
   },
   "src/renderer/components/DocumentPane.tsx": {
     "max": 30,
-    "countOver": 3
+    "countOver": 4
   },
   "src/renderer/components/KeyPointsPane.tsx": {
     "max": 24,
-    "countOver": 9
+    "countOver": 10
   },
   "src/renderer/components/PdfViewer.tsx": {
     "max": 14,

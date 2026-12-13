@@ -1128,8 +1128,8 @@
     "countOver": 1
   },
   "src/renderer/utils/promptPreview.ts": {
-    "max": 28,
-    "countOver": 1
+    "max": 14,
+    "countOver": 2
   },
   "src/renderer/utils/qbafExplain.ts": {
     "max": 21,
@@ -1196,8 +1196,8 @@
     "countOver": 1
   },
   "src/server/community/analytics.ts": {
-    "max": 28,
-    "countOver": 3
+    "max": 13,
+    "countOver": 1
   },
   "src/server/community/argumentNetworkProjection.ts": {
     "max": 13,

@@ -92,116 +92,16 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
   const lineageFrame = session.topic?.critique?.lineage_frame;
   const lineageCtx = lineageFrame && lineageFrame.length > 0 ? formatLineageContext(lineageFrame) : undefined;
 
-  let text = '';
-
   try {
-    switch (promptId) {
-      case 'debate-clarification': {
-        text = clarificationPrompt(topic);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-situation-clarification': {
-        const sitNode = ctx.situationNodes[0];
-        const sitContext = sitNode
-          ? `[${sitNode.id}] ${sitNode.label}: ${sitNode.description}\nInterpretations:\n  Acc: ${interpretationText(sitNode.interpretations.accelerationist)}\n  Saf: ${interpretationText(sitNode.interpretations.safetyist)}\n  Skp: ${interpretationText(sitNode.interpretations.skeptic)}`
-          : '(no situation node available)';
-        text = situationClarificationPrompt(topic, sitContext);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-synthesis-topic': {
-        text = concludingPrompt(topic, '(clarification Q&A would appear here)');
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-opening': {
-        text = openingStatementPrompt(
-          poverInfo.label,
-          pov,
-          poverInfo.personality,
-          topic,
-          taxonomyBlock,
-          session.source_content ?? '',
-          true,
-          undefined, undefined, undefined, undefined, undefined,
-          lineageCtx,
-          previewSouls.soul, previewSouls.opponentSouls,
-        );
-        sections.push(section('Instructions', text.slice(0, text.indexOf(taxonomyBlock))));
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        break;
-      }
-      case 'debate-response': {
-        text = debateResponsePrompt(
-          poverInfo.label,
-          pov,
-          poverInfo.personality,
-          topic,
-          taxonomyBlock,
-          transcript,
-          '(question would appear here)',
-          'all',
-          undefined, undefined, undefined, undefined,
-          lineageCtx,
-          previewSouls.soul, previewSouls.opponentSouls,
-        );
-        sections.push(section('Instructions', text.length.toString()));
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      case 'debate-cross-selection': {
-        const povers = session.active_povers?.filter(p => p !== 'user') ?? [];
-        text = crossRespondSelectionPrompt(transcript, povers);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-cross-respond': {
-        text = crossRespondPrompt(
-          poverInfo.label,
-          pov,
-          poverInfo.personality,
-          topic,
-          taxonomyBlock,
-          transcript,
-          '(focus point)',
-          'all',
-          undefined, undefined, undefined, undefined, undefined, undefined,
-          undefined, undefined, undefined, undefined, undefined,
-          // t/4007: lib requires the resolved soul (no POVER_INFO fallback).
-          previewSouls.soul, previewSouls.opponentSouls,
-        );
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      case 'debate-full-synthesis': {
-        text = debateSynthesisPrompt(topic, transcript);
-        sections.push(section('Instructions', text.slice(0, 500)));
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      case 'debate-probing': {
-        text = probingQuestionsPrompt(topic, transcript, []);
-        sections.push(section('Prompt', text));
-        break;
-      }
-      case 'debate-fact-check': {
-        text = factCheckPrompt('(selected text)', '(context)', taxonomyBlock, '');
-        sections.push(section('Taxonomy Context', taxonomyBlock));
-        break;
-      }
-      case 'debate-compression': {
-        text = contextCompressionPrompt(transcript);
-        sections.push(section('Transcript', transcript));
-        break;
-      }
-      default: {
-        // For prompts we can't assemble (PS backend, chat, etc.), show template
-        return null;
-      }
-    }
+    const text = assemblePromptText(promptId, topic, poverInfo, pov, ctx, taxonomyBlock, transcript, lineageCtx, previewSouls);
+    if (!text) return null;
+
+    sections.push(section('Prompt', text));
+    return {
+      text,
+      tokenEstimate: estimateTokens(text),
+      sections,
+    };
   } catch (err) {
     getGlobalRecorder()?.record({
       type: 'system.error',
@@ -212,10 +112,84 @@ export function generatePromptPreview(promptId: string): PromptPreviewResult | n
     });
     return null;
   }
+}
 
-  return {
-    text,
-    tokenEstimate: estimateTokens(text),
-    sections,
-  };
+function assemblePromptText(
+  promptId: string,
+  topic: string,
+  poverInfo: { label: string; pov: string; personality: string },
+  pov: string,
+  ctx: { povNodes: any[]; situationNodes: any[]; policyRegistry: any[] },
+  taxonomyBlock: string,
+  transcript: string,
+  lineageCtx: string | undefined,
+  previewSouls: { soul: any; opponentSouls: any[] },
+): string | null {
+  switch (promptId) {
+    case 'debate-clarification':
+      return clarificationPrompt(topic);
+    case 'debate-situation-clarification':
+      return buildSituationClarification(ctx.situationNodes[0]);
+    case 'debate-synthesis-topic':
+      return concludingPrompt(topic, '(clarification Q&A would appear here)');
+    case 'debate-opening':
+      return openingStatementPrompt(
+        poverInfo.label,
+        pov,
+        poverInfo.personality,
+        topic,
+        taxonomyBlock,
+        previewSouls.soul.opponentSouls,
+      );
+    case 'debate-response':
+      return debateResponsePrompt(
+        poverInfo.label,
+        pov,
+        poverInfo.personality,
+        topic,
+        taxonomyBlock,
+        transcript,
+        '(question would appear here)',
+        'all',
+        undefined, undefined, undefined, undefined,
+        lineageCtx,
+        previewSouls.soul, previewSouls.opponentSouls,
+      );
+    case 'debate-cross-selection':
+      return crossRespondSelectionPrompt(transcript, session.active_povers?.filter(p => p !== 'user') ?? []);
+    case 'debate-cross-respond':
+      return crossRespondPrompt(
+        poverInfo.label,
+        pov,
+        poverInfo.personality,
+        topic,
+        taxonomyBlock,
+        transcript,
+        '(focus point)',
+        'all',
+        undefined, undefined, undefined, undefined, undefined, undefined,
+        undefined, undefined, undefined, undefined, undefined,
+        previewSouls.soul, previewSouls.opponentSouls,
+      );
+    case 'debate-full-synthesis':
+      return debateSynthesisPrompt(topic, transcript);
+    case 'debate-probing':
+      return probingQuestionsPrompt(topic, transcript, []);
+    case 'debate-fact-check':
+      return factCheckPrompt('(selected text)', '(context)', taxonomyBlock, '');
+    case 'debate-compression':
+      return contextCompressionPrompt(transcript);
+    default:
+      return null;
+  }
+}
+
+function buildSituationClarification(sitNode: any): string {
+  if (!sitNode) return '(no situation node available)';
+  return `[${sitNode.id}] ${sitNode.label}: ${sitNode.description}\nInterpretations:\n  Acc: ${interpretationText(sitNode.interpretations.accelerationist)}\n  Saf: ${interpretationText(sitNode.interpretations.safetyist)}\n  Skp: ${interpretationText(sitNode.interpretations.skeptic)}`;
+}
+
+function getDebateSession(): Pick<DebateSession, 'seat_tags' | 'active_povers'> | undefined {
+  const { activeDebate } = getDebateState();
+  return activeDebate;
 }

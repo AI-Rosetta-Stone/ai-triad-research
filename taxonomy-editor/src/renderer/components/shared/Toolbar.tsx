@@ -318,16 +318,17 @@ export function Toolbar() {
     if (toolbarPanel === panel) {
       clearCurrentPanel();
       setToolbarPanel(null);
+      return;
+    }
+    
+    if (panel === 'related' && selectedNodeId) {
+      showRelatedEdges(selectedNodeId);
+    } else if (panel === 'attrFilter' && !attributeFilter) {
+      runAttributeFilter('epistemic_type', 'empirical_claim');
+    } else if (panel === 'attrInfo' && !attributeInfo) {
+      showAttributeInfo('epistemic_type', 'empirical_claim');
     } else {
-      if (panel === 'related' && selectedNodeId) {
-        showRelatedEdges(selectedNodeId);
-      } else if (panel === 'attrFilter' && !attributeFilter) {
-        runAttributeFilter('epistemic_type', 'empirical_claim');
-      } else if (panel === 'attrInfo' && !attributeInfo) {
-        showAttributeInfo('epistemic_type', 'empirical_claim');
-      } else {
-        setToolbarPanel(panel);
-      }
+      setToolbarPanel(panel);
     }
   }, [toolbarPanel, selectedNodeId, attributeFilter, attributeInfo, clearCurrentPanel, setToolbarPanel, showRelatedEdges, runAttributeFilter, showAttributeInfo]);
 
