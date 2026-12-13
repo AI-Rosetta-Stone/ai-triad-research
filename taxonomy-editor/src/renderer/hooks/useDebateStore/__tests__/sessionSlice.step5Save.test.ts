@@ -178,6 +178,18 @@ describe('saveDebate: the success bookkeeping (t/1590 step 5)', () => {
     expect(without as unknown as Record<string, unknown>).not.toHaveProperty('prompt_config');
   });
 
+  it('rebuilds the overview diagnostics BEFORE the write: the copy that reaches the save has fresh aggregates, not the stale ones (Quality p/57#888)', async () => {
+    const debate = makeDebate('d-ov', { diagnostics: { overview: { move_type_counts: { stale: 9 }, disagreement_type_counts: { stale: 9 }, claims_accepted: 7, claims_rejected: 8 }, entries: undefined } });
+    (debate as unknown as { transcript: unknown[] }).transcript = [{ id: 's1', type: 'statement', metadata: { move_types: ['CONCEDE'], disagreement_type: 'values' } }];
+    seed(store, debate);
+    let overviewAtWrite: unknown = null;
+    mockSaveDebateSession.mockImplementation(async (session: unknown) => { overviewAtWrite = JSON.parse(JSON.stringify((session as { diagnostics: { overview: unknown } }).diagnostics.overview)); });
+
+    await store.getState().saveDebate('x');
+
+    expect(overviewAtWrite).toMatchObject({ move_type_counts: { CONCEDE: 1 }, disagreement_type_counts: { values: 1 }, claims_accepted: 0, claims_rejected: 0 });
+  });
+
   it('notifies the run lease of the saved debate id, after the write, and releases the in-flight flag', async () => {
     seed(store, makeDebate('d-n'));
     mockSaveDebateSession.mockImplementation(async () => { expect(mockNotifySaved).not.toHaveBeenCalled(); });
