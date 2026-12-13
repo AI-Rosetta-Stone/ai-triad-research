@@ -419,7 +419,7 @@ function handleFetchError(
     const backoff = computeBackoff(attempt);
     recordEvent('network.retry', 'warn',
       `Retry ${method ?? 'GET'} ${path} (${attempt + 2}/${maxRetries + 1}, ${(err as Error).name}, wait ${Math.round(backoff)}ms)`);
-    return { shouldRetry: true, backoff };
+    return { shouldRetry: true, backoff, shouldThrow: false };
   }
 
   return { shouldRetry: false, shouldThrow: true };
