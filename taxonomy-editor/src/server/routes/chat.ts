@@ -89,9 +89,11 @@ async function gatherUrlContent(
 ): Promise<{ injectedBlock: string; urlMeta: UrlContextEntry[]; allFetchesFailed: boolean }> {
   const lastUser = [...messages].reverse().find(m => m.role === 'user');
   const urls = lastUser ? extractHttpUrls(lastUser.content, URL_FETCH_MAX_URLS) : [];
+  
   const urlMeta: UrlContextEntry[] = [];
   let injectedBlock = '';
   let budget = URL_FETCH_TOTAL_CHAR_BUDGET;
+  
   for (const url of urls) {
     const result = await fetchFn(url, {
       timeoutMs: URL_FETCH_TIMEOUT_MS,
@@ -99,27 +101,41 @@ async function gatherUrlContent(
       maxRedirects: URL_FETCH_MAX_REDIRECTS,
       tokenBudget: budget,
     });
+    
     if (result.ok) {
-      injectedBlock += `\n\nContent of ${result.finalUrl} fetched at ${new Date().toISOString()}:\n${result.text}`;
+      injectedBlock += buildUrlContentBlock(result);
       budget -= result.text.length;
       // t/2502: per-entry source + truncated (Option C, TL t/2485#4) so the payload is
       // self-describing; renderer reads source per entry, absent ⇒ 'provider'.
       urlMeta.push({ retrievedUrl: result.finalUrl, urlRetrievalStatus: 'SUCCESS', source: 'app-fetch', truncated: result.truncated });
-      if (budget <= 0) break;
     } else {
       urlMeta.push({ retrievedUrl: url, urlRetrievalStatus: 'FAILED', source: 'app-fetch', truncated: false });
     }
+    
+    if (budget <= 0) break;
   }
+  
+  logUrlFetchResults(urls.length, urlMeta);
+  
+  const fetched = urlMeta.filter(e => e.urlRetrievalStatus === 'SUCCESS').length;
+  return { injectedBlock, urlMeta, allFetchesFailed: urls.length > 0 && fetched === 0 };
+}
+
+/** Helper to build the URL content block string */
+function buildUrlContentBlock(result: UrlFetchResult): string {
+  return `\n\nContent of ${result.finalUrl} fetched at ${new Date().toISOString()}:\n${result.text}`;
+}
+
+/** Helper to log URL fetch results to flight recorder */
+function logUrlFetchResults(requested: number, urlMeta: UrlContextEntry[]): void {
   const fetched = urlMeta.filter(e => e.urlRetrievalStatus === 'SUCCESS').length;
   if (urlMeta.length) {
     getGlobalRecorder()?.record({
       type: 'ai.request', component: 'ai-chat-stream', level: 'info',
       message: 'chat-stream url fetch-and-inject',
-      data: { requested: urls.length, fetched, failed: urlMeta.length - fetched },
+      data: { requested, fetched, failed: urlMeta.length - fetched },
     });
   }
-  // URLs were present but every one failed → the server owns the honest-fail line.
-  return { injectedBlock, urlMeta, allFetchesFailed: urls.length > 0 && fetched === 0 };
 }
 
 export async function buildUrlInjectedPrompt(
@@ -202,12 +218,22 @@ async function admitFreePoolCall(req: http.IncomingMessage, res: http.ServerResp
 /** Guard branch: enforce backend allowed and rate limits.
  *  Returns false if the handler should proceed; true if access was denied (response written). */
 export function enforceChatAccess(res: http.ServerResponse, tier: ReturnType<typeof proxyTiers.resolveTier>, backend: AIBackend, isFree: boolean, limitKey: string): boolean {
+  if (deniedDueToBackendNotAllowed(res, tier, backend)) return true;
+  if (deniedDueToRateLimit(res, tier, isFree, limitKey)) return true;
+  if (deniedDueToTokenLimit(res, tier, limitKey)) return true;
+  return false;
+}
+
+function deniedDueToBackendNotAllowed(res: http.ServerResponse, tier: ReturnType<typeof proxyTiers.resolveTier>, backend: AIBackend): boolean {
   if (!proxyTiers.isBackendAllowed(tier, backend)) {
     res.writeHead(403, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: `Backend '${backend}' not available on your tier`, tier_level: tier.level }));
     return true;
   }
+  return false;
+}
 
+function deniedDueToRateLimit(res: http.ServerResponse, tier: ReturnType<typeof proxyTiers.resolveTier>, isFree: boolean, limitKey: string): boolean {
   const rpmCheck = isFree
     ? rateLimiter.checkRate(limitKey, tier.limits.requestsPerMinute, 60_000)
     : rateLimiter.checkRequestRate(limitKey, tier.limits.requestsPerMinute);
@@ -216,14 +242,16 @@ export function enforceChatAccess(res: http.ServerResponse, tier: ReturnType<typ
     res.end(JSON.stringify({ error: 'Rate limit exceeded', limitType: 'requests_per_minute', retryAfterMs: rpmCheck.retryAfterMs }));
     return true;
   }
+  return false;
+}
 
+function deniedDueToTokenLimit(res: http.ServerResponse, tier: ReturnType<typeof proxyTiers.resolveTier>, limitKey: string): boolean {
   const tokenCheck = rateLimiter.checkTokenLimit(limitKey, tier.limits.tokensPerDay);
   if (!tokenCheck.allowed) {
     res.writeHead(429, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Daily token limit exceeded', limitType: 'tokens_per_day' }));
     return true;
   }
-
   return false;
 }
 
@@ -236,23 +264,21 @@ async function resolveExplicitAiKey(
 ): Promise<{ ok: true; key: string | string[] | undefined; reservationId: string | null; debateReservationId: string | null } | { ok: false }> {
   const budgetKey = debateId ?? 'chat-stream';
   if (tier.serverProvidedKey) {
-    const poolResult = await getFreePoolKeys(req, res);
-    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
-    const freeKeys = poolResult.keys;
+    if (await getFreePoolKeys(req, res).then(r => !r.ok)) return { ok: false }; // 403 free_pool_region already written
+    const freeKeys = (await getFreePoolKeys(req, res)).keys;
     if (freeKeys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
-    const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens); // t/4485: 429/503 already written on refusal
-    if (!budgetResult.ok) return { ok: false };
-    return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };
+    if (await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens).then(r => !r.ok)) return { ok: false }; // t/4485: 429/503 already written on refusal
+    return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: (await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens)).reservationId, debateReservationId: (await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens)).debateReservationId };
   }
   let explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
   if (!explicitKey && proxyTiers.byokGeminiFallbackApplies(tier.level, backend, explicitKey)) {
     // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
     const stored = await getStoredUserKeysBeforeFreePool(backend);
     if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
-    const poolResult = await getFreePoolKeys(req, res);
-    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
-    if (poolResult.keys.length > 0) {
-      explicitKey = poolResult.keys.length === 1 ? poolResult.keys[0] : poolResult.keys;
+    if (await getFreePoolKeys(req, res).then(r => !r.ok)) return { ok: false }; // 403 free_pool_region already written
+    const poolKeys = (await getFreePoolKeys(req, res)).keys;
+    if (poolKeys.length > 0) {
+      explicitKey = poolKeys.length === 1 ? poolKeys[0] : poolKeys;
       const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens);
       if (!budgetResult.ok) return { ok: false };
       return { ok: true, key: explicitKey, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };

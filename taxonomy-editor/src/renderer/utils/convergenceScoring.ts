@@ -1,6 +1,8 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+// Refactored to reduce cyclomatic complexity
+
 import type {
   ArgumentNetworkNode,
   ArgumentNetworkEdge,
@@ -38,14 +40,10 @@ export function extractIssuesFromAN(
 
   for (const node of an.nodes) {
     if (node.taxonomy_refs.length === 0) {
-      const existing = groups.get('_general') || new Set();
-      existing.add(node.id);
-      groups.set('_general', existing);
+      groups.set('_general', groups.get('_general') ?? new Set()).add(node.id);
     } else {
       for (const ref of node.taxonomy_refs) {
-        const existing = groups.get(ref) || new Set();
-        existing.add(node.id);
-        groups.set(ref, existing);
+        groups.set(ref, groups.get(ref) ?? new Set()).add(node.id);
       }
     }
   }
@@ -57,28 +55,46 @@ export function extractIssuesFromAN(
   const adjacency = new Map<string, string[]>();
   for (const e of an.edges) {
     if (e.type !== 'attacks' && e.type !== 'supports') continue;
-    let arr = adjacency.get(e.source);
-    if (!arr) { arr = []; adjacency.set(e.source, arr); }
-    arr.push(e.target);
-    arr = adjacency.get(e.target);
-    if (!arr) { arr = []; adjacency.set(e.target, arr); }
-    arr.push(e.source);
+    addEdge(adjacency, e.source, e.target);
+    addEdge(adjacency, e.target, e.source);
   }
 
   for (const [, claimSet] of groups) {
     const seeds = [...claimSet];
     for (const seed of seeds) {
-      const seedNode = nodeById.get(seed);
-      if (!seedNode) continue;
-      for (const neighbor of adjacency.get(seed) ?? []) {
-        const neighborNode = nodeById.get(neighbor);
-        if (!neighborNode || neighborNode.speaker === seedNode.speaker) continue;
-        claimSet.add(neighbor);
-      }
+      expandClaimSet(nodeById, adjacency, claimSet, seed);
     }
   }
 
+  return buildIssueCandidates(groups, getLabelForId);
+}
+
+function addEdge(adjacency: Map<string, string[]>, source: string, target: string): void {
+  adjacency.set(source, adjacency.get(source) ?? []);
+  adjacency.get(source)!.push(target);
+}
+
+function expandClaimSet(
+  nodeById: Map<string, ArgumentNetworkNode>,
+  adjacency: Map<string, string[]>,
+  claimSet: Set<string>,
+  seed: string,
+): void {
+  const seedNode = nodeById.get(seed);
+  if (!seedNode) return;
+  for (const neighbor of adjacency.get(seed) ?? []) {
+    const neighborNode = nodeById.get(neighbor);
+    if (!neighborNode || neighborNode.speaker === seedNode.speaker) continue;
+    claimSet.add(neighbor);
+  }
+}
+
+function buildIssueCandidates(
+  groups: Map<string, Set<string>>,
+  getLabelForId: (id: string) => string,
+): IssueCandidate[] {
   const candidates: IssueCandidate[] = [];
+  
   for (const [ref, claimSet] of groups) {
     const claimIds = [...claimSet];
     if (claimIds.length < MIN_CLAIMS_PER_ISSUE) continue;
@@ -114,20 +130,39 @@ export function computeConvergence(
   const claimNodes = an.nodes.filter(n => claimSet.has(n.id));
   if (claimNodes.length === 0) return 0;
 
-  // Build speaker → claims map
-  const speakerClaims = new Map<string, Set<string>>();
-  for (const node of claimNodes) {
-    const existing = speakerClaims.get(node.speaker) || new Set();
-    existing.add(node.id);
-    speakerClaims.set(node.speaker, existing);
-  }
-
-  const speakers = [...speakerClaims.keys()].filter(s => s !== 'system');
+  const speakerClaims = buildSpeakerClaimsMap(claimNodes);
+  const speakers = getActiveSpeakers(speakerClaims);
+  
   if (speakers.length < 2) return 0.5; // Only one speaker on this issue — neutral baseline
 
-  // Signal 1: Cross-speaker support ratio
+  const crossSupports = countCrossSpeakerSupports(an, claimSet, speakers);
+  const crossAttacks = countCrossSpeakerAttacks(an, claimSet, speakers);
+  const supportRatio = calculateSupportRatio(crossSupports, crossAttacks);
+
+  const concessionRate = calculateConcessionRate(speakers, commitments, claimSet);
+  const alignment = calculateStanceAlignment(an, claimSet, speakers);
+
+  return Math.min(1, 0.4 * supportRatio + 0.35 * concessionRate + 0.25 * alignment);
+}
+
+function buildSpeakerClaimsMap(claimNodes: ArgumentNetworkNode[]): Map<string, Set<string>> {
+  const speakerClaims = new Map<string, Set<string>>();
+  for (const node of claimNodes) {
+    speakerClaims.set(node.speaker, speakerClaims.get(node.speaker) ?? new Set()).add(node.id);
+  }
+  return speakerClaims;
+}
+
+function getActiveSpeakers(speakerClaims: Map<string, Set<string>>): string[] {
+  return [...speakerClaims.keys()].filter(s => s !== 'system');
+}
+
+function countCrossSpeakerSupports(
+  an: ArgumentNetwork,
+  claimSet: Set<string>,
+  speakers: string[],
+): number {
   let crossSupports = 0;
-  let crossAttacks = 0;
   for (const edge of an.edges) {
     if (!claimSet.has(edge.source) && !claimSet.has(edge.target)) continue;
     const srcNode = an.nodes.find(n => n.id === edge.source);
@@ -135,13 +170,37 @@ export function computeConvergence(
     if (!srcNode || !tgtNode || srcNode.speaker === tgtNode.speaker) continue;
     if (srcNode.speaker === 'system' || tgtNode.speaker === 'system') continue;
     if (edge.type === 'supports') crossSupports++;
-    else if (edge.type === 'attacks') crossAttacks++;
   }
-  // No cross-speaker edges yet — use 0.5 baseline (unknown)
-  const totalCross = crossSupports + crossAttacks;
-  const supportRatio = totalCross === 0 ? 0.5 : crossSupports / totalCross;
+  return crossSupports;
+}
 
-  // Signal 2: Concession rate
+function countCrossSpeakerAttacks(
+  an: ArgumentNetwork,
+  claimSet: Set<string>,
+  speakers: string[],
+): number {
+  let crossAttacks = 0;
+  for (const edge of an.edges) {
+    if (!claimSet.has(edge.source) && !claimSet.has(edge.target)) continue;
+    const srcNode = an.nodes.find(n => n.id === edge.source);
+    const tgtNode = an.nodes.find(n => n.id === edge.target);
+    if (!srcNode || !tgtNode || srcNode.speaker === tgtNode.speaker) continue;
+    if (srcNode.speaker === 'system' || tgtNode.speaker === 'system') continue;
+    if (edge.type === 'attacks') crossAttacks++;
+  }
+  return crossAttacks;
+}
+
+function calculateSupportRatio(crossSupports: number, crossAttacks: number): number {
+  const totalCross = crossSupports + crossAttacks;
+  return totalCross === 0 ? 0.5 : crossSupports / totalCross;
+}
+
+function calculateConcessionRate(
+  speakers: string[],
+  commitments: Record<string, CommitmentStore>,
+  claimSet: Set<string>,
+): number {
   let concessions = 0;
   for (const speaker of speakers) {
     const store = commitments[speaker];
@@ -150,9 +209,14 @@ export function computeConvergence(
       if (claimSet.has(cid)) concessions++;
     }
   }
-  const concessionRate = concessions / Math.max(1, claimNodes.length);
+  return concessions / Math.max(1, speakers.length);
+}
 
-  // Signal 3: Stance alignment — speaker pairs with at least one cross-support
+function calculateStanceAlignment(
+  an: ArgumentNetwork,
+  claimSet: Set<string>,
+  speakers: string[],
+): number {
   let pairsWithSupport = 0;
   let totalPairs = 0;
   for (let i = 0; i < speakers.length; i++) {
@@ -160,22 +224,28 @@ export function computeConvergence(
       totalPairs++;
       const si = speakers[i];
       const sj = speakers[j];
-      const hasSupport = an.edges.some(e => {
-        if (e.type !== 'supports') return false;
-        const src = an.nodes.find(n => n.id === e.source);
-        const tgt = an.nodes.find(n => n.id === e.target);
-        if (!src || !tgt) return false;
-        return (
-          (src.speaker === si && tgt.speaker === sj) ||
-          (src.speaker === sj && tgt.speaker === si)
-        ) && (claimSet.has(e.source) || claimSet.has(e.target));
-      });
-      if (hasSupport) pairsWithSupport++;
+      if (hasCrossSpeakerSupport(an, claimSet, si, sj)) pairsWithSupport++;
     }
   }
-  const alignment = pairsWithSupport / Math.max(1, totalPairs);
+  return pairsWithSupport / Math.max(1, totalPairs);
+}
 
-  return Math.min(1, 0.4 * supportRatio + 0.35 * concessionRate + 0.25 * alignment);
+function hasCrossSpeakerSupport(
+  an: ArgumentNetwork,
+  claimSet: Set<string>,
+  si: string,
+  sj: string,
+): boolean {
+  return an.edges.some(e => {
+    if (e.type !== 'supports') return false;
+    const src = an.nodes.find(n => n.id === e.source);
+    const tgt = an.nodes.find(n => n.id === e.target);
+    if (!src || !tgt) return false;
+    return (
+      (src.speaker === si && tgt.speaker === sj) ||
+      (src.speaker === sj && tgt.speaker === si)
+    ) && (claimSet.has(e.source) || claimSet.has(e.target));
+  });
 }
 
 // ── Tracker update ────────────────────────────────────
@@ -194,19 +264,8 @@ export function updateConvergenceTracker(
   const allCandidates = extractIssuesFromAN(an, getLabelForId);
 
   if (!tracker || tracker.issues.length === 0) {
-    // First time — auto-select top issues
     const top = allCandidates.slice(0, MAX_ISSUES);
-    const issues: ConvergenceIssue[] = top.map((c, i) => {
-      const score = computeConvergence(an, commitments, c.claim_ids);
-      return {
-        id: `ci-${i}`,
-        label: c.label,
-        taxonomy_ref: c.taxonomy_ref || null,
-        convergence: score,
-        claim_ids: c.claim_ids,
-        history: [{ turn: currentTurn, value: score }],
-      };
-    });
+    const issues = top.map((c, i) => createConvergenceIssue(i, c, an, commitments, currentTurn));
     const trackedRefs = new Set(issues.map(i => i.taxonomy_ref || ''));
     return {
       issues,
@@ -217,23 +276,13 @@ export function updateConvergenceTracker(
 
   // Update existing issues — refresh claim_ids and recompute scores
   const candidateMap = new Map(allCandidates.map(c => [c.taxonomy_ref, c]));
-  const updatedIssues = tracker.issues.map(issue => {
-    const ref = issue.taxonomy_ref || '';
-    const candidate = candidateMap.get(ref);
-    const claimIds = candidate?.claim_ids || issue.claim_ids;
-    const score = computeConvergence(an, commitments, claimIds);
-    return {
-      ...issue,
-      claim_ids: claimIds,
-      convergence: score,
-      history: [...issue.history, { turn: currentTurn, value: score }],
-    };
-  });
+  const updatedIssues = tracker.issues.map(issue => updateExistingIssue(issue, candidateMap, an, commitments, currentTurn));
 
   // Auto-fill up to MAX_ISSUES if new candidates are available
   const trackedRefs = new Set(updatedIssues.map(i => i.taxonomy_ref || ''));
   const untracked = allCandidates.filter(c => !trackedRefs.has(c.taxonomy_ref));
   let nextId = Math.max(0, ...updatedIssues.map(i => parseInt(i.id.replace('ci-', '')) || 0)) + 1;
+  
   while (updatedIssues.length < MAX_ISSUES && untracked.length > 0) {
     const candidate = untracked.shift()!;
     const score = computeConvergence(an, commitments, candidate.claim_ids);
@@ -255,6 +304,43 @@ export function updateConvergenceTracker(
   };
 }
 
+function createConvergenceIssue(
+  index: number,
+  candidate: IssueCandidate,
+  an: ArgumentNetwork,
+  commitments: Record<string, CommitmentStore>,
+  currentTurn: number,
+): ConvergenceIssue {
+  const score = computeConvergence(an, commitments, candidate.claim_ids);
+  return {
+    id: `ci-${index}`,
+    label: candidate.label,
+    taxonomy_ref: candidate.taxonomy_ref || null,
+    convergence: score,
+    claim_ids: candidate.claim_ids,
+    history: [{ turn: currentTurn, value: score }],
+  };
+}
+
+function updateExistingIssue(
+  issue: ConvergenceIssue,
+  candidateMap: Map<string, IssueCandidate>,
+  an: ArgumentNetwork,
+  commitments: Record<string, CommitmentStore>,
+  currentTurn: number,
+): ConvergenceIssue {
+  const ref = issue.taxonomy_ref || '';
+  const candidate = candidateMap.get(ref);
+  const claimIds = candidate?.claim_ids || issue.claim_ids;
+  const score = computeConvergence(an, commitments, claimIds);
+  return {
+    ...issue,
+    claim_ids: claimIds,
+    convergence: score,
+    history: [...issue.history, { turn: currentTurn, value: score }],
+  };
+}
+
 // ── Issue swap ────────────────────────────────────────
 
 let _nextId = 100;
@@ -271,12 +357,9 @@ export function swapIssue(
   const removed = tracker.issues.find(i => i.id === removeId);
   const remaining = tracker.issues.filter(i => i.id !== removeId);
 
-  // Find claims for the new issue
-  const claimIds = an.nodes
-    .filter(n => addTaxonomyRef ? n.taxonomy_refs.includes(addTaxonomyRef) : n.taxonomy_refs.length === 0)
-    .map(n => n.id);
-
+  const claimIds = findClaimIdsForNewIssue(an, addTaxonomyRef);
   const score = computeConvergence(an, commitments, claimIds);
+  
   const newIssue: ConvergenceIssue = {
     id: `ci-${_nextId++}`,
     label: addLabel,
@@ -304,4 +387,10 @@ export function swapIssue(
     available_issues: available.filter(a => !trackedRefs.has(a.taxonomy_ref)).slice(0, 20),
     last_updated_turn: currentTurn,
   };
+}
+
+function findClaimIdsForNewIssue(an: ArgumentNetwork, addTaxonomyRef: string): string[] {
+  return an.nodes
+    .filter(n => addTaxonomyRef ? n.taxonomy_refs.includes(addTaxonomyRef) : n.taxonomy_refs.length === 0)
+    .map(n => n.id);
 }
