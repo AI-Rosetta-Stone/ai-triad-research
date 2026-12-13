@@ -287,6 +287,7 @@ export const CODE_UNDER_TEST = [
   'lib/debate/schemas.ts', // product Zod schemas; the subject of the schema-drift check
   'lib/debate/cli.ts', // product debate CLI, run for the golden evals
   'lib/schema/pov-tags-cli.ts', // Lead decision (t/543#7): unprotected; product CLI run in --scan-data mode as the pov-tags check; the product code path, not a separate gate
+  'lib/topic/browser.ts', // t/1968, Shared Lib p/312#24: product code, the topic checks scripts/validate-schemas.mjs (a gate file) imports via lib/topic/documentCheck.ts; unprotected, the gates judge a change to it. BORDERLINE: documentCheck.ts decides that script's violation counts, so the Lead may protect it instead
   'evals/run.mjs', // structural evals of product output (continue-on-error)
   'taxonomy-editor/src/server/briefExportJobs.ts', // product server code; powershell filter
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', // product code; debate filter
