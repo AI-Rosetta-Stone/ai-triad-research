@@ -27,7 +27,6 @@ import { useSettingsDialog } from '../../hooks/useSettingsDialog';
 import { useSelectedModelMissing } from '../../hooks/useAvailableModels';
 import { GeminiOnboardingModal } from '../settings/GeminiOnboardingModal';
 import { buildDebateOptions } from './newDebateOptions';
-import { PresetCards } from './PresetCards';
 import { SettingsToggleRow } from './SettingsToggleRow';
 import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, isAnonLockedPreset, ANON_PRESET_LOCKED_TIME } from './NewDebateAnon';
 import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
@@ -205,6 +204,67 @@ function AutoGrowTextarea({
   return <textarea ref={ref} value={value} {...props} />;
 }
 
+
+function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset }: {
+  basePreset: BuiltInPresetId; isCustom: boolean; isAnonymous: boolean; onSelect: (id: BuiltInPresetId) => void;
+}) {
+  const activeId: PresetId = isCustom ? 'custom' : basePreset;
+  // t/725: an anonymous visitor can't pick Deep dive or Socratic; the cards stay visible, aria-disabled and focusable.
+  const onSelect = (id: BuiltInPresetId) => { if (!isAnonLockedPreset(isAnonymous, id)) selectPreset(id); };
+  const handleKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      onSelect(SCREEN_A_PRESETS[(idx + 1) % SCREEN_A_PRESETS.length].id);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      onSelect(SCREEN_A_PRESETS[(idx - 1 + SCREEN_A_PRESETS.length) % SCREEN_A_PRESETS.length].id);
+    }
+  };
+  return (
+    <div className="ndd-preset-group" role="radiogroup" aria-label="Debate preset">
+      {SCREEN_A_PRESETS.map((p, idx) => {
+        const isSelected = activeId === p.id;
+        return (
+          <div
+            key={p.id}
+            className={`ndd-preset-card${isSelected && !isCustom ? ' ndd-preset-card--selected' : ''}${isAnonLockedPreset(isAnonymous, p.id) ? ' ndd-preset-card--locked' : ''}`}
+            role="radio"
+            aria-disabled={isAnonLockedPreset(isAnonymous, p.id) || undefined}
+            aria-checked={isSelected && !isCustom}
+            tabIndex={isSelected && !isCustom ? 0 : -1}
+            onClick={() => onSelect(p.id)}
+            onKeyDown={(e) => handleKeyDown(e, idx)}
+          >
+            <div className="ndd-preset-card-header">
+              {isSelected && !isCustom && <span className="ndd-preset-check" aria-hidden="true">✓</span>}
+              <span className="ndd-preset-label">{p.label}</span>
+            </div>
+            <span className="ndd-preset-summary">{p.summary}</span>
+            {isAnonLockedPreset(isAnonymous, p.id)
+              ? <span className="ndd-preset-time">{ANON_PRESET_LOCKED_TIME}</span>
+              : p.estimatedMinutes !== undefined && <span className="ndd-preset-time">~{p.estimatedMinutes} min</span>}
+          </div>
+        );
+      })}
+      {isCustom && (
+        <div
+          className="ndd-preset-card ndd-preset-card--selected ndd-preset-card--custom"
+          role="radio"
+          aria-checked={true}
+          tabIndex={0}
+        >
+          <div className="ndd-preset-card-header">
+            <span className="ndd-preset-check" aria-hidden="true">✓</span>
+            <span className="ndd-preset-label">Custom</span>
+          </div>
+          <span className="ndd-preset-summary">
+            Based on {SCREEN_A_PRESETS.find(p => p.id === basePreset)?.label ?? 'Quick take'}
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
 
 async function generateDebateTitle(topic: string): Promise<string> {
   const { text } = await debateGenerateText('debate title', generateDebateTitlePrompt(topic));

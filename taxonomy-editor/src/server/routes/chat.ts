@@ -122,7 +122,7 @@ async function gatherUrlContent(
 }
 
 /** Helper to build the URL content block string */
-function buildUrlContentBlock(result: UrlFetchResult): string {
+function buildUrlContentBlock(result: Extract<UrlFetchResult, { ok: true }>): string {
   return `\n\nContent of ${result.finalUrl} fetched at ${new Date().toISOString()}:\n${result.text}`;
 }
 
@@ -264,21 +264,22 @@ async function resolveExplicitAiKey(
 ): Promise<{ ok: true; key: string | string[] | undefined; reservationId: string | null; debateReservationId: string | null } | { ok: false }> {
   const budgetKey = debateId ?? 'chat-stream';
   if (tier.serverProvidedKey) {
-    if (await getFreePoolKeys(req, res).then(r => !r.ok)) return { ok: false }; // 403 free_pool_region already written
-    const freeKeys = (await getFreePoolKeys(req, res)).keys;
-    if (freeKeys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
-    if (await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens).then(r => !r.ok)) return { ok: false }; // t/4485: 429/503 already written on refusal
-    return { ok: true, key: freeKeys.length === 1 ? freeKeys[0] : freeKeys, reservationId: (await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens)).reservationId, debateReservationId: (await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens)).debateReservationId };
+    const freePoolResult = await getFreePoolKeys(req, res);
+    if (!freePoolResult.ok) return { ok: false }; // 403 free_pool_region already written
+    if (freePoolResult.keys.length === 0) { res.writeHead(503); res.end(JSON.stringify({ error: 'Free tier is not available' })); return { ok: false }; }
+    const admitResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens);
+    if (!admitResult.ok) return { ok: false }; // t/4485: 429/503 already written on refusal
+    return { ok: true, key: freePoolResult.keys.length === 1 ? freePoolResult.keys[0] : freePoolResult.keys, reservationId: admitResult.reservationId, debateReservationId: admitResult.debateReservationId };
   }
   let explicitKey: string | string[] | undefined = tier.level === 'platform' ? undefined : (clientKey || undefined);
   if (!explicitKey && proxyTiers.byokGeminiFallbackApplies(tier.level, backend, explicitKey)) {
     // t/204: the user's own stored Settings key comes before the free pool (and its geo gate).
     const stored = await getStoredUserKeysBeforeFreePool(backend);
     if (stored.length > 0) return { ok: true, key: stored.length === 1 ? stored[0] : stored, reservationId: null, debateReservationId: null };
-    if (await getFreePoolKeys(req, res).then(r => !r.ok)) return { ok: false }; // 403 free_pool_region already written
-    const poolKeys = (await getFreePoolKeys(req, res)).keys;
-    if (poolKeys.length > 0) {
-      explicitKey = poolKeys.length === 1 ? poolKeys[0] : poolKeys;
+    const poolResult = await getFreePoolKeys(req, res);
+    if (!poolResult.ok) return { ok: false }; // 403 free_pool_region already written
+    if (poolResult.keys.length > 0) {
+      explicitKey = poolResult.keys.length === 1 ? poolResult.keys[0] : poolResult.keys;
       const budgetResult = await admitFreePoolCall(req, res, budgetKey, debateId, estimateTokens);
       if (!budgetResult.ok) return { ok: false };
       return { ok: true, key: explicitKey, reservationId: budgetResult.reservationId, debateReservationId: budgetResult.debateReservationId };

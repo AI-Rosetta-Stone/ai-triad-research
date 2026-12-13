@@ -158,7 +158,12 @@ export function computeConvergence(
 function buildSpeakerClaimsMap(claimNodes: ArgumentNetworkNode[]): Map<string, Set<string>> {
   const speakerClaims = new Map<string, Set<string>>();
   for (const node of claimNodes) {
-    speakerClaims.set(node.speaker, speakerClaims.get(node.speaker) ?? new Set()).add(node.id);
+    const existing = speakerClaims.get(node.speaker);
+    if (existing) {
+      existing.add(node.id);
+    } else {
+      speakerClaims.set(node.speaker, new Set([node.id]));
+    }
   }
   return speakerClaims;
 }
