@@ -116,15 +116,15 @@ describe('the checks follow the topic, not the AI camps', () => {
     ...BUILTIN_AI_MANIFEST,
     camps: [
       { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
-      { ...saf, key: 'con', prefix: 'con', label: 'Con', shortLabel: 'Con', taxonomyFile: 'con.json', persona: 'personas/con.soul.json', variants: undefined },
+      { ...saf, key: 'opp', prefix: 'opp', label: 'Opp', shortLabel: 'Opp', taxonomyFile: 'opp.json', persona: 'personas/opp.soul.json', variants: undefined },
     ],
   }), { packRoot: '<test>' });
   it('a two-camp topic accepts its own camps and rejects the AI ones', () => {
-    expect(checkPovTaxonomyDocument(twoCamp, { pov: 'pro', nodes: [{ id: 'con-beliefs-004' }] })).toEqual([]);
+    expect(checkPovTaxonomyDocument(twoCamp, { pov: 'pro', nodes: [{ id: 'opp-beliefs-004' }] })).toEqual([]);
     expect(paths(checkPovTaxonomyDocument(twoCamp, { pov: 'skeptic', nodes: [{ id: 'skp-beliefs-004' }] }))).toEqual(['/pov', '/nodes/0/id']);
-    expect(checkSituationsDocument(twoCamp, { nodes: [{ interpretations: { pro: 'x', con: 'y' } }] })).toEqual([]);
+    expect(checkSituationsDocument(twoCamp, { nodes: [{ interpretations: { pro: 'x', opp: 'y' } }] })).toEqual([]);
     expect(paths(checkSituationsDocument(twoCamp, { nodes: [{ interpretations: { pro: 'x', skeptic: 'y' } }] })).sort()).toEqual(['/nodes/0/interpretations', '/nodes/0/interpretations/skeptic']);
-    expect(checkConflictDocument(twoCamp, { qbaf: { graph: { nodes: [{ source_pov: 'con' }, { source_pov: 'situations' }] } } })).toEqual([]);
+    expect(checkConflictDocument(twoCamp, { qbaf: { graph: { nodes: [{ source_pov: 'opp' }, { source_pov: 'situations' }] } } })).toEqual([]);
     expect(paths(checkConflictDocument(twoCamp, { qbaf: { graph: { nodes: [{ source_pov: 'skeptic' }] } } }))).toEqual(['/qbaf/graph/nodes/0/source_pov']);
   });
 });

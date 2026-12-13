@@ -12,19 +12,19 @@
       "properties": {
         "id": {
           "type": "string",
-          "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9]$"
+          "pattern": "^[a-z][a-z0-9-]{1,38}[a-z0-9](?![\\s\\S])"
         },
         "name": {
           "type": "string",
           "minLength": 1,
           "maxLength": 80,
-          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
         },
         "issue": {
           "type": "string",
           "minLength": 1,
           "maxLength": 300,
-          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+          "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
         },
         "framing": {
           "type": "object",
@@ -33,11 +33,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 60,
-              "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+              "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
             },
             "examples": {
               "type": "string",
-              "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+              "pattern": "^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
             }
           },
           "required": [
@@ -53,13 +53,13 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 80,
-            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
           }
         },
         "taxonomyDir": {
           "default": "taxonomy",
           "type": "string",
-          "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}$"
+          "pattern": "^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}(?![\\s\\S])"
         }
       },
       "required": [
@@ -84,23 +84,23 @@
         "properties": {
           "key": {
             "type": "string",
-            "pattern": "^[a-z][a-z0-9_]{1,29}$"
+            "pattern": "^[a-z][a-z0-9_]{1,29}(?![\\s\\S])"
           },
           "prefix": {
             "type": "string",
-            "pattern": "^[a-z]{2,6}$"
+            "pattern": "^[a-z]{2,6}(?![\\s\\S])"
           },
           "label": {
             "type": "string",
             "minLength": 1,
             "maxLength": 40,
-            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
           },
           "shortLabel": {
             "type": "string",
             "minLength": 1,
             "maxLength": 8,
-            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
           },
           "role": {
             "type": "string",
@@ -115,11 +115,11 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 600,
-            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+            "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
           },
           "color": {
             "type": "string",
-            "pattern": "^#[0-9a-fA-F]{6}$"
+            "pattern": "^#[0-9a-fA-F]{6}(?![\\s\\S])"
           },
           "glyph": {
             "anyOf": [
@@ -145,7 +145,7 @@
                     "type": "array",
                     "items": {
                       "type": "string",
-                      "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$"
+                      "pattern": "^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}(?![\\s\\S])"
                     }
                   }
                 },
@@ -158,11 +158,11 @@
           },
           "taxonomyFile": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
           },
           "persona": {
             "type": "string",
-            "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+            "pattern": "^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
           },
           "variants": {
             "default": [],
@@ -173,23 +173,23 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]{1,29}$"
+                  "pattern": "^[a-z][a-z0-9_]{1,29}(?![\\s\\S])"
                 },
                 "label": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 40,
-                  "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+                  "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
                 },
                 "description": {
                   "type": "string",
                   "minLength": 1,
                   "maxLength": 600,
-                  "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+                  "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
                 },
                 "persona": {
                   "type": "string",
-                  "pattern": "^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+                  "pattern": "^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
                 }
               },
               "required": [
@@ -225,11 +225,11 @@
         },
         "file": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
         },
         "fallbackFile": {
           "type": "string",
-          "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+          "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
         }
       },
       "required": [
@@ -280,7 +280,7 @@
                 },
                 "file": {
                   "type": "string",
-                  "pattern": "^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$"
+                  "pattern": "^[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}(?![\\s\\S])"
                 }
               },
               "required": [
@@ -314,7 +314,7 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 200,
-      "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+$"
+      "pattern": "^[^<>\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]+(?![\\s\\S])"
     }
   },
   "required": [

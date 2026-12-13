@@ -171,17 +171,17 @@ describe('deriveEntityMentionContainersForTopic reads the camps from the topic (
     ...BUILTIN_AI_MANIFEST,
     camps: [
       { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
-      { ...saf, key: 'con', prefix: 'con', label: 'Con', shortLabel: 'Con', taxonomyFile: 'con.json', persona: 'personas/con.soul.json', variants: undefined },
+      { ...saf, key: 'opp', prefix: 'opp', label: 'Opp', shortLabel: 'Opp', taxonomyFile: 'opp.json', persona: 'personas/opp.soul.json', variants: undefined },
     ],
   }), { packRoot: '<test>' });
   const kp = (point: string) => ({ key_points: [{ point }] });
   const canon = { id: 'a', summary: { pov_summaries: { pro: kp('Same shared point') } } };
-  const copy = { id: 'b', summary: { pov_summaries: { pro: kp('A new pro point'), con: kp('A new con point'), skeptic: kp('Ignored: not a camp here') } } };
+  const copy = { id: 'b', summary: { pov_summaries: { pro: kp('A new pro point'), opp: kp('A new opp point'), skeptic: kp('Ignored: not a camp here') } } };
 
   it('uses the topic camps, their order and their prefixes', () => {
     expect(deriveEntityMentionContainersForTopic(twoCamp, 'a', [canon, copy])).toEqual({
       'summary:a#via-b-pro-kp-0': 'A new pro point',
-      'summary:a#via-b-con-kp-0': 'A new con point',
+      'summary:a#via-b-opp-kp-0': 'A new opp point',
     });
   });
   it('the wrapper stays on the built-in camps', () => {

@@ -44,6 +44,18 @@ export function createFsTopicReader(packRoot: string): TopicReader {
           code: 'pack_path_escapes',
         });
       }
+      // A link that stays inside a pack root which is a repository checkout can still reach the repository's own control files
+      // (taxonomy/skeptic.json -> ../.git/config would put remote URLs into a prompt): refuse any resolved '.git' segment (t/2144).
+      const below = real === rootReal ? [] : real.slice(rootReal.length + 1).split(path.sep);
+      if (below.some((segment) => segment.toLowerCase() === '.git')) {
+        throw new ActionableError({
+          goal: 'Read a file of a topic pack',
+          problem: `"${packPath}" resolves into a .git directory (a symbolic link or junction)`,
+          location: 'lib/topic/reader.ts',
+          nextSteps: ['Remove the link from the pack, or copy the file into the pack.'],
+          code: 'pack_path_forbidden',
+        });
+      }
       return fs.readFile(real, 'utf-8');
     },
   };
