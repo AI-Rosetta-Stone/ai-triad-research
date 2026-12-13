@@ -1,9 +1,9 @@
 {
-  "id": "g1590s5-saveDebate-b",
+  "id": "g1590s5-saveDebate-b2",
   "file": "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/sessionSlice.ts",
   "function": "range",
   "qname": "range",
-  "startLine": 1042,
+  "startLine": 1055,
   "endLine": 1067,
   "cc": 10,
   "targetCc": 10,
@@ -11,5 +11,5 @@
   "ticket": "t/1590",
   "issue": 1,
   "fileBaseline": [],
-  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run sessionSlice.step5Save sessionSlice.step4Save saveDebateCoalescing"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run sessionSlice.step5Save"
 }
