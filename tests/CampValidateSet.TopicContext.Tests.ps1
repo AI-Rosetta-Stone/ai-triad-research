@@ -36,7 +36,7 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
             $script:TopicManifestReadCache = @{}; $script:TopicNodePrefixCache = @{}
             Mock Get-DataRoot { $R }
             $vals = @{}
-            foreach ($c in @(@('Get-Summary', 'Pov'), @('Get-AITClaim', 'Pov'), @('Repair-PovAttributes', 'POV'), @('Get-Situation', 'Camp'))) {
+            foreach ($c in @(@('Find-OrganizationByPOV', 'Pov'), @('Get-AITClaim', 'Pov'), @('Invoke-BDIWeightAssignment', 'POV'), @('Repair-PovAttributes', 'POV'), @('Repair-PovDescriptions', 'POV'), @('Get-Summary', 'Pov'), @('Get-Situation', 'Camp'))) {
                 $a = @((Get-Command $c[0]).Parameters[$c[1]].Attributes | Where-Object { $_ -is [System.Management.Automation.ValidateSetAttribute] })[0]
                 $vals[$c[0]] = @($a.ValidValues)
             }
@@ -45,9 +45,9 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
             $new = & $probe 'BLUE'
             @{ Vals = $vals; Old = $old; New = $new }
         }
-        $r.Vals['Get-Summary'] | Should -Be @('red', 'blue', 'green')
-        $r.Vals['Get-AITClaim'] | Should -Be @('red', 'blue', 'green')
-        $r.Vals['Repair-PovAttributes'] | Should -Be @('red', 'blue', 'green')
+        foreach ($c in 'Find-OrganizationByPOV', 'Get-AITClaim', 'Invoke-BDIWeightAssignment', 'Repair-PovAttributes', 'Repair-PovDescriptions', 'Get-Summary') {
+            $r.Vals[$c] | Should -Be @('red', 'blue', 'green') -Because "$c's camp parameter follows the manifest"
+        }
         $r.Vals['Get-Situation'] | Should -Be @('red', 'blue', 'green', '')
         $r.Old | Should -BeLike "*does not belong to the set*red,blue,green*"
         $r.New | Should -Be 'BLUE' -Because 'the set is case-insensitive like the literal one'
@@ -98,6 +98,16 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
         @((script:Get-CampParam 'Get-Summary' 'Pov').ValidValues) | Should -Be @('accelerationist', 'safetyist', 'skeptic')
     }
 
+    It 'a camp with no prefix is not offered as a value (the same camps the id-prefix maps know)' {
+        $r = InModuleScope AITriad -Parameters @{ R = (script:New-Dir) } {
+            param($R)
+            $script:TopicNodePrefixCache = @{}
+            Mock Get-AITriadTopicManifestForRead { @{ camps = @(@{ key = 'one'; prefix = 'o1' }, @{ key = 'noprefix' }, @{ prefix = 'np' }, @{ key = 'two'; prefix = 't2' }); situations = @{ prefix = 'sit' } } }
+            try { @((Get-TopicNodePrefixMap -DataRoot $R).CampKeys) } finally { $script:TopicNodePrefixCache = @{} }
+        }
+        $r | Should -Be @('one', 'two')
+    }
+
     It 'a manifest read that errors, or a manifest with no camps, THROWS a clear error (never an empty set that refuses everything)' {
         $root = script:New-Dir
         $r = InModuleScope AITriad -Parameters @{ R = $root } {
@@ -117,7 +127,7 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
             } finally { $script:TopicNodePrefixCache = @{}; $env:AI_TRIAD_DATA_ROOT = $savedRoot }
             $out
         }
-        $r.Err | Should -BeLike "*could not read the active topic's camps*"
+        $r.Err | Should -BeLike "*could not read the active topic's camps*NoSuchDrive*"
         $r.Zero | Should -BeLike "*found no camps in the active topic's manifest*"
     }
 }
