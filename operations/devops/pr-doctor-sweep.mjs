@@ -31,7 +31,7 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
 import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
@@ -283,7 +283,8 @@ export async function run(o, deps = {}) {
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
-  const { run: toRun, dropped, hit, cause } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
+  const { run: toRun, dropped, hit, cause, overCap } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
+  if (overCap > 0) append(`valve: ${overCap} red-monitor ping(s) stand over the daily cap of ${o.maxPerDay ?? MAX_ACTIONS_PER_DAY} (hard ceiling cap + ${MONITOR_OVER_CAP}); only red-monitor pings may pass it (t/2143)`);
   const done = [];
   const attempted = [];
   for (const a of toRun) {
@@ -309,8 +310,8 @@ export async function run(o, deps = {}) {
     // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap' and 'per-run-cap' are two causes), recorded in the ledger only when BOTH sends were confirmed.
     if (valveAlreadySent(ledger, nowMs, cause)) append(`valve: already pinged today for ${cause}; not again`);
     else {
-      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: hit });
-      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need: hit });
+      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: valveNeedText(hit, overCap, o.maxPerDay ?? MAX_ACTIONS_PER_DAY) });
+      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need: valveNeedText(hit, overCap, o.maxPerDay ?? MAX_ACTIONS_PER_DAY) });
       if (a.sent && b.sent) valveMarks.push(cause);
     }
   }
