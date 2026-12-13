@@ -5,8 +5,8 @@
   "qname": "Update-RSTaxEmbeddings",
   "startLine": 4,
   "endLine": 133,
-  "cc": 13,
-  "targetCc": 13,
+  "cc": 15,
+  "targetCc": 15,
   "characterizationTest": null,
   "ticket": "t/2075",
   "issue": 1,
@@ -14,7 +14,7 @@
     {
       "function": "Update-RSTaxEmbeddings",
       "startLine": 4,
-      "cc": 13
+      "cc": 15
     }
   ],
   "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Update-TaxEmbeddings.TopicContext.Tests.ps1,tests/Update-TaxEmbeddings.AutoCommit.Tests.ps1,tests/Update-TaxEmbeddings.StderrSurface.Tests.ps1 -Output Minimal -CI\""
