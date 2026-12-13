@@ -1,45 +1,45 @@
 {
   "__meta__": {
     "threshold": 10,
-    "scan": "summary-viewer/src",
+    "scan": null,
     "ext": [
       ".ts",
       ".tsx"
     ]
   },
-  "summary-viewer/src/main/fileIO.ts": {
+  "src/main/fileIO.ts": {
     "max": 14,
     "countOver": 3
   },
-  "summary-viewer/src/renderer/components/DocumentPane.tsx": {
+  "src/renderer/components/DocumentPane.tsx": {
     "max": 30,
     "countOver": 4
   },
-  "summary-viewer/src/renderer/components/KeyPointsPane.tsx": {
+  "src/renderer/components/KeyPointsPane.tsx": {
     "max": 24,
     "countOver": 10
   },
-  "summary-viewer/src/renderer/components/PdfViewer.tsx": {
+  "src/renderer/components/PdfViewer.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "summary-viewer/src/renderer/components/PotentialEdgesPane.tsx": {
+  "src/renderer/components/PotentialEdgesPane.tsx": {
     "max": 18,
     "countOver": 1
   },
-  "summary-viewer/src/renderer/components/SettingsModelRow.tsx": {
+  "src/renderer/components/SettingsModelRow.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "summary-viewer/src/renderer/components/SimilarResultsPane.tsx": {
+  "src/renderer/components/SimilarResultsPane.tsx": {
     "max": 15,
     "countOver": 2
   },
-  "summary-viewer/src/renderer/store/aiModels.ts": {
+  "src/renderer/store/aiModels.ts": {
     "max": 14,
     "countOver": 1
   },
-  "summary-viewer/src/renderer/store/ollamaPicker.ts": {
+  "src/renderer/store/ollamaPicker.ts": {
     "max": 12,
     "countOver": 1
   }

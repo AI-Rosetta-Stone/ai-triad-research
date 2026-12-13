@@ -1,1589 +1,1593 @@
 {
   "__meta__": {
     "threshold": 10,
-    "scan": "taxonomy-editor/src",
+    "scan": null,
     "ext": [
       ".ts",
       ".tsx"
     ]
   },
-  "taxonomy-editor/src/main/aiCallLog.ts": {
+  "scripts/topic-refinement-experiment.ts": {
+    "max": 16,
+    "countOver": 1
+  },
+  "src/main/aiCallLog.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/chatSyntheticStatements.ts": {
+  "src/main/chatSyntheticStatements.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/communityReviewIO.ts": {
+  "src/main/communityReviewIO.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/dataRepoUrl.ts": {
+  "src/main/dataRepoUrl.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/dataUpdateChecker.ts": {
+  "src/main/dataUpdateChecker.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/debateIO.ts": {
+  "src/main/debateIO.ts": {
     "max": 16,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/documentFileReader.ts": {
+  "src/main/documentFileReader.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/embeddings.ts": {
+  "src/main/embeddings.ts": {
     "max": 18,
     "countOver": 6
   },
-  "taxonomy-editor/src/main/embeddingsFormat.ts": {
+  "src/main/embeddingsFormat.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/fileIO.ts": {
+  "src/main/fileIO.ts": {
     "max": 15,
     "countOver": 7
   },
-  "taxonomy-editor/src/main/glossaryDraft.ts": {
+  "src/main/glossaryDraft.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/glossaryRegistryAdd.ts": {
+  "src/main/glossaryRegistryAdd.ts": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/glossarySave.ts": {
+  "src/main/glossarySave.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/glossarySimilarEntities.ts": {
+  "src/main/glossarySimilarEntities.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/aiHandlers.ts": {
+  "src/main/ipc/aiHandlers.ts": {
     "max": 18,
     "countOver": 3
   },
-  "taxonomy-editor/src/main/ipc/briefExportHandlers.ts": {
+  "src/main/ipc/briefExportHandlers.ts": {
     "max": 19,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/chatHandlers.ts": {
+  "src/main/ipc/chatHandlers.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/chatWindowHandlers.ts": {
+  "src/main/ipc/chatWindowHandlers.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/communityHandlers.ts": {
+  "src/main/ipc/communityHandlers.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/debateHandlers.ts": {
+  "src/main/ipc/debateHandlers.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/ipc/entityHandlers.ts": {
+  "src/main/ipc/entityHandlers.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/inquiryHandlers.ts": {
+  "src/main/ipc/inquiryHandlers.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/opedValidation.ts": {
+  "src/main/ipc/opedValidation.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/sourceHandlers.ts": {
+  "src/main/ipc/sourceHandlers.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts": {
+  "src/main/ipc/taxonomyHandlers.ts": {
     "max": 19,
     "countOver": 5
   },
-  "taxonomy-editor/src/main/linkTargetSearch.ts": {
+  "src/main/linkTargetSearch.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/main.ts": {
+  "src/main/main.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/nodeDeleteLog.ts": {
+  "src/main/nodeDeleteLog.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/main/organizations.ts": {
+  "src/main/organizations.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/main/terminal.ts": {
+  "src/main/terminal.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/aiPacer.ts": {
+  "src/renderer/bridge/aiPacer.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/anonLimit.ts": {
+  "src/renderer/bridge/anonLimit.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/bridge/chatStream.ts": {
+  "src/renderer/bridge/chatStream.ts": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/bridge/coerceSituationDivergence.ts": {
+  "src/renderer/bridge/coerceSituationDivergence.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/communityAskSubmit.ts": {
+  "src/renderer/bridge/communityAskSubmit.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/electron-bridge.ts": {
+  "src/renderer/bridge/electron-bridge.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/healthProbe.ts": {
+  "src/renderer/bridge/healthProbe.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/httpErrorSteps.ts": {
+  "src/renderer/bridge/httpErrorSteps.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/linkTargets.ts": {
+  "src/renderer/bridge/linkTargets.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/opedFreePool.ts": {
+  "src/renderer/bridge/opedFreePool.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/opedStream.ts": {
+  "src/renderer/bridge/opedStream.ts": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/bridge/resilience.ts": {
+  "src/renderer/bridge/resilience.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/web-bridge.ts": {
+  "src/renderer/bridge/web-bridge.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/bridge/webDocumentUpload.ts": {
+  "src/renderer/bridge/webDocumentUpload.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/AnalysisPanel.tsx": {
+  "src/renderer/components/analysis/AnalysisPanel.tsx": {
     "max": 15,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/analysis/AnalyticsDashboard.tsx": {
+  "src/renderer/components/analysis/AnalyticsDashboard.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/analysis/AttributeFilterPanel.tsx": {
+  "src/renderer/components/analysis/AttributeFilterPanel.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/AttributeInfoPanel.tsx": {
+  "src/renderer/components/analysis/AttributeInfoPanel.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/BdiGroundingPanel.tsx": {
+  "src/renderer/components/analysis/BdiGroundingPanel.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/ConvergenceSignalsPanel.tsx": {
+  "src/renderer/components/analysis/ConvergenceSignalsPanel.tsx": {
     "max": 15,
     "countOver": 5
   },
-  "taxonomy-editor/src/renderer/components/analysis/DebateHealthCard.tsx": {
+  "src/renderer/components/analysis/DebateHealthCard.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/EngagementDashboard.tsx": {
+  "src/renderer/components/analysis/EngagementDashboard.tsx": {
     "max": 18,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/ExtractionTimelinePanel.tsx": {
+  "src/renderer/components/analysis/ExtractionTimelinePanel.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/factSourceCardModel.ts": {
+  "src/renderer/components/analysis/factSourceCardModel.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/GroundingPanel.tsx": {
+  "src/renderer/components/analysis/GroundingPanel.tsx": {
     "max": 16,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/analysis/kindRegistry.ts": {
+  "src/renderer/components/analysis/kindRegistry.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/NeutralEvaluationPanel.tsx": {
+  "src/renderer/components/analysis/NeutralEvaluationPanel.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/PolicyAlignmentSection.tsx": {
+  "src/renderer/components/analysis/PolicyAlignmentSection.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/SummariesTab.tsx": {
+  "src/renderer/components/analysis/SummariesTab.tsx": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/analysis/SystemOverviewRow.tsx": {
+  "src/renderer/components/analysis/SystemOverviewRow.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/analysis/TaxonomyGapPanel.tsx": {
+  "src/renderer/components/analysis/TaxonomyGapPanel.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/ChatTab.tsx": {
+  "src/renderer/components/chat/ChatTab.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/ChatTagPicker.tsx": {
+  "src/renderer/components/chat/ChatTagPicker.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/ChatWorkspace.tsx": {
+  "src/renderer/components/chat/ChatWorkspace.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/CommentHighlights.tsx": {
+  "src/renderer/components/chat/CommentHighlights.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/CommentSidebar.tsx": {
+  "src/renderer/components/chat/CommentSidebar.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/NewChatDialog.tsx": {
+  "src/renderer/components/chat/NewChatDialog.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/PromptDiffPane.tsx": {
+  "src/renderer/components/chat/PromptDiffPane.tsx": {
     "max": 15,
     "countOver": 7
   },
-  "taxonomy-editor/src/renderer/components/chat/PromptDiffTree.tsx": {
+  "src/renderer/components/chat/PromptDiffTree.tsx": {
     "max": 13,
     "countOver": 5
   },
-  "taxonomy-editor/src/renderer/components/chat/PromptDiffWindow.tsx": {
+  "src/renderer/components/chat/PromptDiffWindow.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/chat/PromptInspector.tsx": {
+  "src/renderer/components/chat/PromptInspector.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/community/AnonymousBanner.tsx": {
+  "src/renderer/components/community/AnonymousBanner.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/community/CommunityLibrary.tsx": {
+  "src/renderer/components/community/CommunityLibrary.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/communityDraft/CommunityDraftView.tsx": {
+  "src/renderer/components/communityDraft/CommunityDraftView.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/conflict/ConflictDetail.tsx": {
+  "src/renderer/components/conflict/ConflictDetail.tsx": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/conflict/ConflictInstanceForm.tsx": {
+  "src/renderer/components/conflict/ConflictInstanceForm.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/conflict/ConflictsTab.tsx": {
+  "src/renderer/components/conflict/ConflictsTab.tsx": {
     "max": 11,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/conflict/stanceSummary.ts": {
+  "src/renderer/components/conflict/stanceSummary.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate/CruxesTab.tsx": {
+  "src/renderer/components/debate/CruxesTab.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate/DebatePopoutWindow.tsx": {
+  "src/renderer/components/debate/DebatePopoutWindow.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate/DebateSourceViewer.tsx": {
+  "src/renderer/components/debate/DebateSourceViewer.tsx": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate/DebateTab.tsx": {
+  "src/renderer/components/debate/DebateTab.tsx": {
     "max": 20,
     "countOver": 5
   },
-  "taxonomy-editor/src/renderer/components/debate/NewDebateDialog.tsx": {
+  "src/renderer/components/debate/NewDebateDialog.tsx": {
     "max": 25,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/debate/newDebateOptions.ts": {
+  "src/renderer/components/debate/newDebateOptions.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate/SeatTagPicker.tsx": {
+  "src/renderer/components/debate/SeatTagPicker.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate/SituationDebatePanel.tsx": {
+  "src/renderer/components/debate/SituationDebatePanel.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate/SituationDetail.tsx": {
+  "src/renderer/components/debate/SituationDetail.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate/SituationListItem.tsx": {
+  "src/renderer/components/debate/SituationListItem.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate/SituationsTab.tsx": {
+  "src/renderer/components/debate/SituationsTab.tsx": {
     "max": 12,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx": {
+  "src/renderer/components/debate-diagnostics/chat/DiagnosticsChatSidebar.tsx": {
     "max": 14,
     "countOver": 10
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/DocumentCoverageSection.tsx": {
+  "src/renderer/components/debate-diagnostics/panel/DocumentCoverageSection.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/EntryView.tsx": {
+  "src/renderer/components/debate-diagnostics/panel/EntryView.tsx": {
     "max": 14,
     "countOver": 7
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/OverviewView.tsx": {
+  "src/renderer/components/debate-diagnostics/panel/OverviewView.tsx": {
     "max": 14,
     "countOver": 8
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/panel/WhatIfSection.tsx": {
+  "src/renderer/components/debate-diagnostics/panel/WhatIfSection.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/DiagnosticsWindow.tsx": {
+  "src/renderer/components/debate-diagnostics/window/DiagnosticsWindow.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/BriefTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/BriefTab.tsx": {
     "max": 13,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/CiteTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/CiteTab.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/ClaimsTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/ClaimsTab.tsx": {
     "max": 15,
     "countOver": 8
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/DetailsTab.tsx": {
     "max": 13,
     "countOver": 8
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/DraftTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/DraftTab.tsx": {
     "max": 14,
     "countOver": 10
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/EvidenceTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/EvidenceTab.tsx": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/LookaheadTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/LookaheadTab.tsx": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/PlanTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/PlanTab.tsx": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entry-tabs/TaxRefsTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/entry-tabs/TaxRefsTab.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/entryDerivations.ts": {
+  "src/renderer/components/debate-diagnostics/window/entryDerivations.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/EntryDetailRouter.model.ts": {
+  "src/renderer/components/debate-diagnostics/window/EntryDetailRouter.model.ts": {
     "max": 14,
     "countOver": 6
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/EntryDetailRouter.parts.tsx": {
+  "src/renderer/components/debate-diagnostics/window/EntryDetailRouter.parts.tsx": {
     "max": 17,
     "countOver": 5
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/helpers.tsx": {
+  "src/renderer/components/debate-diagnostics/window/helpers.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/loadTaxNodes.ts": {
+  "src/renderer/components/debate-diagnostics/window/loadTaxNodes.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/AdaptiveStagingTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/AdaptiveStagingTab.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/ArgStrengthTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/ArgStrengthTab.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/ArgumentNetworkTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/ArgumentNetworkTab.tsx": {
     "max": 17,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/EmotionalRegisterTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/EmotionalRegisterTab.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/overview-tabs/ReflectionsTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/overview-tabs/ReflectionsTab.tsx": {
     "max": 17,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx": {
+  "src/renderer/components/debate-diagnostics/window/OverviewTabRouter.tsx": {
     "max": 15,
     "countOver": 9
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/INodeRow.tsx": {
+  "src/renderer/components/debate-diagnostics/window/shared/INodeRow.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/ModeratorTab.tsx": {
+  "src/renderer/components/debate-diagnostics/window/shared/ModeratorTab.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/ScoreBreakdown.tsx": {
+  "src/renderer/components/debate-diagnostics/window/shared/ScoreBreakdown.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/TensionsListDetail.tsx": {
+  "src/renderer/components/debate-diagnostics/window/shared/TensionsListDetail.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/shared/TurnValidation.tsx": {
+  "src/renderer/components/debate-diagnostics/window/shared/TurnValidation.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-diagnostics/window/useDiagnosticsState.ts": {
+  "src/renderer/components/debate-diagnostics/window/useDiagnosticsState.ts": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/campText.tsx": {
+  "src/renderer/components/debate-workspace/campText.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/ClaimsView.tsx": {
+  "src/renderer/components/debate-workspace/ClaimsView.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/ClarificationPanel.tsx": {
+  "src/renderer/components/debate-workspace/ClarificationPanel.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/DebateActionBar.tsx": {
+  "src/renderer/components/debate-workspace/DebateActionBar.tsx": {
     "max": 14,
     "countOver": 7
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/DebateFindBar.tsx": {
+  "src/renderer/components/debate-workspace/DebateFindBar.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/debateHeading.ts": {
+  "src/renderer/components/debate-workspace/debateHeading.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/debateMoreItems.ts": {
+  "src/renderer/components/debate-workspace/debateMoreItems.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/DebatePhaseIndicators.tsx": {
+  "src/renderer/components/debate-workspace/DebatePhaseIndicators.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/DebateWorkspace.tsx": {
+  "src/renderer/components/debate-workspace/DebateWorkspace.tsx": {
     "max": 20,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/ExplainPanel.tsx": {
+  "src/renderer/components/debate-workspace/ExplainPanel.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/ExplorationSummaryCard.tsx": {
+  "src/renderer/components/debate-workspace/ExplorationSummaryCard.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/AlsoAddPanel.tsx": {
+  "src/renderer/components/debate-workspace/glossary/AlsoAddPanel.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/DebateTermsSection.tsx": {
+  "src/renderer/components/debate-workspace/glossary/DebateTermsSection.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/DefineTermDialog.tsx": {
+  "src/renderer/components/debate-workspace/glossary/DefineTermDialog.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/editorLogic.ts": {
+  "src/renderer/components/debate-workspace/glossary/editorLogic.ts": {
     "max": 15,
     "countOver": 5
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/GlossaryContext.tsx": {
+  "src/renderer/components/debate-workspace/glossary/GlossaryContext.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/GlossaryHost.tsx": {
+  "src/renderer/components/debate-workspace/glossary/GlossaryHost.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/GlossaryTermView.tsx": {
+  "src/renderer/components/debate-workspace/glossary/GlossaryTermView.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/LinkPicker.tsx": {
+  "src/renderer/components/debate-workspace/glossary/LinkPicker.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/termsSection.ts": {
+  "src/renderer/components/debate-workspace/glossary/termsSection.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/useLinkEditor.ts": {
+  "src/renderer/components/debate-workspace/glossary/useLinkEditor.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/glossary/useTermEditor.ts": {
+  "src/renderer/components/debate-workspace/glossary/useTermEditor.ts": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/OpeningPanel.tsx": {
+  "src/renderer/components/debate-workspace/OpeningPanel.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/StatementCard.tsx": {
+  "src/renderer/components/debate-workspace/StatementCard.tsx": {
     "max": 17,
     "countOver": 5
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/StatementHowClaims.tsx": {
+  "src/renderer/components/debate-workspace/StatementHowClaims.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/StatementHowLayout.tsx": {
+  "src/renderer/components/debate-workspace/StatementHowLayout.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/statementParagraphs.ts": {
+  "src/renderer/components/debate-workspace/statementParagraphs.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/synthesisFind.ts": {
+  "src/renderer/components/debate-workspace/synthesisFind.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.tsx": {
+  "src/renderer/components/debate-workspace/SynthesisPanel.tsx": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisSourcesDrawer.tsx": {
+  "src/renderer/components/debate-workspace/SynthesisSourcesDrawer.tsx": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisStaleNotice.tsx": {
+  "src/renderer/components/debate-workspace/SynthesisStaleNotice.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisTop.tsx": {
+  "src/renderer/components/debate-workspace/SynthesisTop.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/TaxonomyRefs.tsx": {
+  "src/renderer/components/debate-workspace/TaxonomyRefs.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/TopicCritique/CritiqueColumn.tsx": {
+  "src/renderer/components/debate-workspace/TopicCritique/CritiqueColumn.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/TopicCritique/RadarChart.tsx": {
+  "src/renderer/components/debate-workspace/TopicCritique/RadarChart.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/TopicCritique/TopicCritiqueCard.tsx": {
+  "src/renderer/components/debate-workspace/TopicCritique/TopicCritiqueCard.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/TranscriptOutline.tsx": {
+  "src/renderer/components/debate-workspace/TranscriptOutline.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/useDebateFind.ts": {
+  "src/renderer/components/debate-workspace/useDebateFind.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/useDebateViewModel.ts": {
+  "src/renderer/components/debate-workspace/useDebateViewModel.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/useHowModel.ts": {
+  "src/renderer/components/debate-workspace/useHowModel.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/whyGrounding.ts": {
+  "src/renderer/components/debate-workspace/whyGrounding.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/whyNodeCard.ts": {
+  "src/renderer/components/debate-workspace/whyNodeCard.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/debate-workspace/WhyTab.tsx": {
+  "src/renderer/components/debate-workspace/WhyTab.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/edge-browser/EdgeBrowser.tsx": {
+  "src/renderer/components/edge-browser/EdgeBrowser.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/edge-browser/EdgeDetailPanel.tsx": {
+  "src/renderer/components/edge-browser/EdgeDetailPanel.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/edge-browser/RelatedEdgesPanel.tsx": {
+  "src/renderer/components/edge-browser/RelatedEdgesPanel.tsx": {
     "max": 11,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/edge-browser/SearchPanel.tsx": {
+  "src/renderer/components/edge-browser/SearchPanel.tsx": {
     "max": 13,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/edge-browser/SimilarSearchPanel.tsx": {
+  "src/renderer/components/edge-browser/SimilarSearchPanel.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/home/homeDebateData.ts": {
+  "src/renderer/components/home/homeDebateData.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/inquiry/GroundingSection.tsx": {
+  "src/renderer/components/inquiry/GroundingSection.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/inquiry/InquiryAnswerPanel.tsx": {
+  "src/renderer/components/inquiry/InquiryAnswerPanel.tsx": {
     "max": 20,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/inquiry/InquiryAskPanel.tsx": {
+  "src/renderer/components/inquiry/InquiryAskPanel.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/inquiry/InquiryRunningPanel.tsx": {
+  "src/renderer/components/inquiry/InquiryRunningPanel.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/inquiry/InquiryTagPicker.tsx": {
+  "src/renderer/components/inquiry/InquiryTagPicker.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/navigation/breadcrumbFit.ts": {
+  "src/renderer/components/navigation/breadcrumbFit.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/navigation/LocationBar.tsx": {
+  "src/renderer/components/navigation/LocationBar.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/navigation/LocationBarHost.tsx": {
+  "src/renderer/components/navigation/LocationBarHost.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/navigation/LocationBarShareButton.tsx": {
+  "src/renderer/components/navigation/LocationBarShareButton.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/opeds/NewOpEdDialog.tsx": {
+  "src/renderer/components/opeds/NewOpEdDialog.tsx": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/opeds/NewOpEdSource.tsx": {
+  "src/renderer/components/opeds/NewOpEdSource.tsx": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/opeds/OpEdReader.tsx": {
+  "src/renderer/components/opeds/OpEdReader.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/opeds/OpEdTab.tsx": {
+  "src/renderer/components/opeds/OpEdTab.tsx": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/organizations/OrganizationDetail.tsx": {
+  "src/renderer/components/organizations/OrganizationDetail.tsx": {
     "max": 23,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/organizations/OrganizationsTab.tsx": {
+  "src/renderer/components/organizations/OrganizationsTab.tsx": {
     "max": 18,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/policy/SourceCard.tsx": {
+  "src/renderer/components/policy/SourceCard.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/policy/SourcesPanel.tsx": {
+  "src/renderer/components/policy/SourcesPanel.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/PovProgression/PovProgressionView.tsx": {
+  "src/renderer/components/PovProgression/PovProgressionView.tsx": {
     "max": 19,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/PovProgression/PovProgressionWindow.tsx": {
+  "src/renderer/components/PovProgression/PovProgressionWindow.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/AdminErrorsTab.tsx": {
+  "src/renderer/components/settings/AdminErrorsTab.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/settings/AdminPanel.tsx": {
+  "src/renderer/components/settings/AdminPanel.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/AdminReviewPanel.tsx": {
+  "src/renderer/components/settings/AdminReviewPanel.tsx": {
     "max": 13,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/settings/CommunityReviewViewer.tsx": {
+  "src/renderer/components/settings/CommunityReviewViewer.tsx": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/settings/FeatureFlagsPanel.tsx": {
+  "src/renderer/components/settings/FeatureFlagsPanel.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/GeminiOnboardingModal.tsx": {
+  "src/renderer/components/settings/GeminiOnboardingModal.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/HelpDialog.tsx": {
+  "src/renderer/components/settings/HelpDialog.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/OllamaServerRow.tsx": {
+  "src/renderer/components/settings/OllamaServerRow.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/RuntimeConfigPanel.tsx": {
+  "src/renderer/components/settings/RuntimeConfigPanel.tsx": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/settings/SettingsDialog.tsx": {
+  "src/renderer/components/settings/SettingsDialog.tsx": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/settings/SupportAdminPanel.tsx": {
+  "src/renderer/components/settings/SupportAdminPanel.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/settings/UsageBrowserTab.tsx": {
+  "src/renderer/components/settings/UsageBrowserTab.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/CopyLinkButton.tsx": {
+  "src/renderer/components/shared/CopyLinkButton.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/DebateTerm.tsx": {
+  "src/renderer/components/shared/DebateTerm.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/shared/DetailPane.tsx": {
+  "src/renderer/components/shared/DetailPane.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/DetailPrimitives.tsx": {
+  "src/renderer/components/shared/DetailPrimitives.tsx": {
     "max": 18,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/DiffWindow.tsx": {
+  "src/renderer/components/shared/DiffWindow.tsx": {
     "max": 17,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/EntityBrowserPanel.tsx": {
+  "src/renderer/components/shared/EntityBrowserPanel.tsx": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/shared/ExternalEmbed.tsx": {
+  "src/renderer/components/shared/ExternalEmbed.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/HamburgerMenu.tsx": {
+  "src/renderer/components/shared/HamburgerMenu.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/HighlightedField.tsx": {
+  "src/renderer/components/shared/HighlightedField.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/shared/LibraryCommunityBulkDelete.tsx": {
+  "src/renderer/components/shared/LibraryCommunityBulkDelete.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/LibraryListPage.tsx": {
+  "src/renderer/components/shared/LibraryListPage.tsx": {
     "max": 15,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/components/shared/LineageDetailView.tsx": {
+  "src/renderer/components/shared/LineageDetailView.tsx": {
     "max": 16,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/shared/LinkedNodePreview.tsx": {
+  "src/renderer/components/shared/LinkedNodePreview.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/LoadingProgress.tsx": {
+  "src/renderer/components/shared/LoadingProgress.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/ModelPicker.tsx": {
+  "src/renderer/components/shared/ModelPicker.tsx": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/ProposalReviewDialog.tsx": {
+  "src/renderer/components/shared/ProposalReviewDialog.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/shared/ReflectionsPanel.tsx": {
+  "src/renderer/components/shared/ReflectionsPanel.tsx": {
     "max": 17,
     "countOver": 7
   },
-  "taxonomy-editor/src/renderer/components/shared/Steelman.tsx": {
+  "src/renderer/components/shared/Steelman.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/TheoryLink.tsx": {
+  "src/renderer/components/shared/TheoryLink.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/Toolbar.tsx": {
+  "src/renderer/components/shared/Toolbar.tsx": {
     "max": 23,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/shared/ToolbarPaneRenderer.tsx": {
+  "src/renderer/components/shared/ToolbarPaneRenderer.tsx": {
     "max": 18,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/useDialog.ts": {
+  "src/renderer/components/shared/useDialog.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/useToolActivation.tsx": {
+  "src/renderer/components/shared/useToolActivation.tsx": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/shared/VocabularyPanel.tsx": {
+  "src/renderer/components/shared/VocabularyPanel.tsx": {
     "max": 19,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/support/SupportCaseForm.tsx": {
+  "src/renderer/components/support/SupportCaseForm.tsx": {
     "max": 22,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/sync/GitProgressBanner.tsx": {
+  "src/renderer/components/sync/GitProgressBanner.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/sync/RebaseConflictModal.tsx": {
+  "src/renderer/components/sync/RebaseConflictModal.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/sync/SaveBar.tsx": {
+  "src/renderer/components/sync/SaveBar.tsx": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/sync/SaveConflictBanner.tsx": {
+  "src/renderer/components/sync/SaveConflictBanner.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/sync/SyncDiagnosticsDialog.tsx": {
+  "src/renderer/components/sync/SyncDiagnosticsDialog.tsx": {
     "max": 22,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/sync/TaxonomyDiffPanel.tsx": {
+  "src/renderer/components/sync/TaxonomyDiffPanel.tsx": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/sync/UnsyncedChangesDrawer.tsx": {
+  "src/renderer/components/sync/UnsyncedChangesDrawer.tsx": {
     "max": 13,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/ArgumentGraph.tsx": {
+  "src/renderer/components/taxonomy/ArgumentGraph.tsx": {
     "max": 16,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/NodeDescriptionSection.tsx": {
+  "src/renderer/components/taxonomy/NodeDescriptionSection.tsx": {
     "max": 21,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/NodeDetail.tsx": {
+  "src/renderer/components/taxonomy/NodeDetail.tsx": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/NodeDetailRelatedTab.tsx": {
+  "src/renderer/components/taxonomy/NodeDetailRelatedTab.tsx": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/NodeTree.tsx": {
+  "src/renderer/components/taxonomy/NodeTree.tsx": {
     "max": 12,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/PovTagProposalQueue.tsx": {
+  "src/renderer/components/taxonomy/PovTagProposalQueue.tsx": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/QbafOverlay.tsx": {
+  "src/renderer/components/taxonomy/QbafOverlay.tsx": {
     "max": 17,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/SoulDocDialog.tsx": {
+  "src/renderer/components/taxonomy/SoulDocDialog.tsx": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/components/taxonomy/ValidationTab.tsx": {
+  "src/renderer/components/taxonomy/ValidationTab.tsx": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/hooks/useChatStore.ts": {
+  "src/renderer/hooks/useChatStore.ts": {
     "max": 15,
     "countOver": 4
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/debateRunLease.ts": {
+  "src/renderer/hooks/useDebateStore/shared/debateRunLease.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/debateTitleRun.ts": {
+  "src/renderer/hooks/useDebateStore/shared/debateTitleRun.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/diagnostics.ts": {
+  "src/renderer/hooks/useDebateStore/shared/diagnostics.ts": {
     "max": 16,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/generation.ts": {
+  "src/renderer/hooks/useDebateStore/shared/generation.ts": {
     "max": 19,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/glossaryRun.ts": {
+  "src/renderer/hooks/useDebateStore/shared/glossaryRun.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/guards.ts": {
+  "src/renderer/hooks/useDebateStore/shared/guards.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/narrativeVoicing.ts": {
+  "src/renderer/hooks/useDebateStore/shared/narrativeVoicing.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/neutralCheckpoint.ts": {
+  "src/renderer/hooks/useDebateStore/shared/neutralCheckpoint.ts": {
     "max": 17,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/shared/sessionFingerprint.ts": {
+  "src/renderer/hooks/useDebateStore/shared/sessionFingerprint.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/argumentNetworkSlice.ts": {
+  "src/renderer/hooks/useDebateStore/slices/argumentNetworkSlice.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.helpers.ts": {
+  "src/renderer/hooks/useDebateStore/slices/debatePhaseSlice.helpers.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {
+  "src/renderer/hooks/useDebateStore/slices/explorationSlice.ts": {
     "max": 21,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/reflectionTagGate.ts": {
+  "src/renderer/hooks/useDebateStore/slices/reflectionTagGate.ts": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/slices/runLeaseSlice.ts": {
+  "src/renderer/hooks/useDebateStore/slices/runLeaseSlice.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useDebateStore/store.ts": {
+  "src/renderer/hooks/useDebateStore/store.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/hooks/useKeyboardNav.ts": {
+  "src/renderer/hooks/useKeyboardNav.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useNavigationShortcuts.ts": {
+  "src/renderer/hooks/useNavigationShortcuts.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/usePrecache.ts": {
+  "src/renderer/hooks/usePrecache.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useResilienceStatus.ts": {
+  "src/renderer/hooks/useResilienceStatus.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": {
+  "src/renderer/hooks/useTaxonomyStore/slices/reloadKeepingEdits.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/searchSlice.ts": {
+  "src/renderer/hooks/useTaxonomyStore/slices/searchSlice.ts": {
     "max": 19,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/hooks/useTaxonomyStore/slices/settingsSlice.ts": {
+  "src/renderer/hooks/useTaxonomyStore/slices/settingsSlice.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/renderer/hooks/useValidationStore.ts": {
+  "src/renderer/hooks/useValidationStore.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/lib/dwellTracker.ts": {
+  "src/renderer/lib/dwellTracker.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/lib/flightRecorderInit.ts": {
+  "src/renderer/lib/flightRecorderInit.ts": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/renderer/lib/reloadScroll.ts": {
+  "src/renderer/lib/reloadScroll.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/lib/trace.ts": {
+  "src/renderer/lib/trace.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/navigation/activateTool.ts": {
+  "src/renderer/navigation/activateTool.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/navigation/debatePublisher.ts": {
+  "src/renderer/navigation/debatePublisher.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/navigation/subscriber.ts": {
+  "src/renderer/navigation/subscriber.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/store/preferencesStore.ts": {
+  "src/renderer/store/preferencesStore.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/chatTaxonomyTurn.ts": {
+  "src/renderer/utils/chatTaxonomyTurn.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/clustering.ts": {
+  "src/renderer/utils/clustering.ts": {
     "max": 18,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/danglingReferences.ts": {
+  "src/renderer/utils/danglingReferences.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/lineageMatcher.ts": {
+  "src/renderer/utils/lineageMatcher.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/localEmbedding.ts": {
+  "src/renderer/utils/localEmbedding.ts": {
     "max": 16,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/policyRecount.ts": {
+  "src/renderer/utils/policyRecount.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/povTagProposalOrder.ts": {
+  "src/renderer/utils/povTagProposalOrder.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/promptPreview.ts": {
+  "src/renderer/utils/promptPreview.ts": {
     "max": 28,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/qbafExplain.ts": {
+  "src/renderer/utils/qbafExplain.ts": {
     "max": 21,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/recordingLazy.ts": {
+  "src/renderer/utils/recordingLazy.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/renderer/utils/retryClassifier.ts": {
+  "src/renderer/utils/retryClassifier.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/ai/aiBackends.ts": {
+  "src/server/ai/aiBackends.ts": {
     "max": 19,
     "countOver": 7
   },
-  "taxonomy-editor/src/server/ai/aiCallLog.ts": {
+  "src/server/ai/aiCallLog.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/ai/freePoolBudgetGate.ts": {
+  "src/server/ai/freePoolBudgetGate.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/ai/glossaryDraftBudget.ts": {
+  "src/server/ai/glossaryDraftBudget.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/ai/glossaryDraftPrice.ts": {
+  "src/server/ai/glossaryDraftPrice.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/ai/keyRotator.ts": {
+  "src/server/ai/keyRotator.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/ai/providerBinding.ts": {
+  "src/server/ai/providerBinding.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/ai/proxyTiers.ts": {
+  "src/server/ai/proxyTiers.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/ai/refreshModels.ts": {
+  "src/server/ai/refreshModels.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/briefExportJobs.ts": {
+  "src/server/briefExportJobs.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/chatShareStore.ts": {
+  "src/server/chatShareStore.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/community/admin/calibrationHandler.ts": {
+  "src/server/community/admin/calibrationHandler.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/admin/communityReviewHandler.ts": {
+  "src/server/community/admin/communityReviewHandler.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/analytics.ts": {
+  "src/server/community/analytics.ts": {
     "max": 28,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/community/argumentNetworkProjection.ts": {
+  "src/server/community/argumentNetworkProjection.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/community.ts": {
+  "src/server/community/community.ts": {
     "max": 14,
     "countOver": 8
   },
-  "taxonomy-editor/src/server/community/communityCleanup.ts": {
+  "src/server/community/communityCleanup.ts": {
     "max": 13,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/community/communityCleanupCli.ts": {
+  "src/server/community/communityCleanupCli.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/communityGlossaryWrite.ts": {
+  "src/server/community/communityGlossaryWrite.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/community/communityPublicAdditionsApply.ts": {
+  "src/server/community/communityPublicAdditionsApply.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/communityPublicAdditionsApplyCli.ts": {
+  "src/server/community/communityPublicAdditionsApplyCli.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/debatePublicAdditions.ts": {
+  "src/server/community/debatePublicAdditions.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/community/draftStore.ts": {
+  "src/server/community/draftStore.ts": {
     "max": 15,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/community/duplicateSubmission.ts": {
+  "src/server/community/duplicateSubmission.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/community/inquiryProjection.ts": {
+  "src/server/community/inquiryProjection.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/config.ts": {
+  "src/server/config.ts": {
     "max": 11,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/debateShareStore.ts": {
+  "src/server/debateShareStore.ts": {
     "max": 13,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/embedQueueDepthMonitor.ts": {
+  "src/server/embedQueueDepthMonitor.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/errorAggregation.ts": {
+  "src/server/errorAggregation.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/featureFlags.ts": {
+  "src/server/featureFlags.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/flightRecorderDumps.ts": {
+  "src/server/flightRecorderDumps.ts": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/groundingReconcileHook.ts": {
+  "src/server/groundingReconcileHook.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/groundingSweepScheduler.ts": {
+  "src/server/groundingSweepScheduler.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/httpKit.ts": {
+  "src/server/httpKit.ts": {
     "max": 11,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/lifecycleDumps.ts": {
+  "src/server/lifecycleDumps.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/organizations.ts": {
+  "src/server/organizations.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/returnPath.ts": {
+  "src/server/returnPath.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/rollbackStatus.ts": {
+  "src/server/rollbackStatus.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/admin.ts": {
+  "src/server/routes/admin.ts": {
     "max": 15,
     "countOver": 7
   },
-  "taxonomy-editor/src/server/routes/anonDebateLimits.ts": {
+  "src/server/routes/anonDebateLimits.ts": {
     "max": 13,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/routes/attribution.ts": {
+  "src/server/routes/attribution.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/briefExports.ts": {
+  "src/server/routes/briefExports.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/chatReplyParseCheck.ts": {
+  "src/server/routes/chatReplyParseCheck.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/chatShare.ts": {
+  "src/server/routes/chatShare.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/routes/community.ts": {
+  "src/server/routes/community.ts": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/routes/communityDraft.ts": {
+  "src/server/routes/communityDraft.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/communityGlossary.ts": {
+  "src/server/routes/communityGlossary.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/conflicts.ts": {
+  "src/server/routes/conflicts.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/data.ts": {
+  "src/server/routes/data.ts": {
     "max": 11,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/routes/debates.ts": {
+  "src/server/routes/debates.ts": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/routes/debateShare.ts": {
+  "src/server/routes/debateShare.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/diagnostics.ts": {
+  "src/server/routes/diagnostics.ts": {
     "max": 16,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/routes/documentEvidence.ts": {
+  "src/server/routes/documentEvidence.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/documents.ts": {
+  "src/server/routes/documents.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/edges.ts": {
+  "src/server/routes/edges.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/glossary.ts": {
+  "src/server/routes/glossary.ts": {
     "max": 13,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/routes/inquiry.ts": {
+  "src/server/routes/inquiry.ts": {
     "max": 20,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/routes/meta.ts": {
+  "src/server/routes/meta.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/routes/nodeDeleteLog.ts": {
+  "src/server/routes/nodeDeleteLog.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/oped.ts": {
+  "src/server/routes/oped.ts": {
     "max": 15,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/routes/opedShare.ts": {
+  "src/server/routes/opedShare.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/policyRegistry.ts": {
+  "src/server/routes/policyRegistry.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/routes/povTagProposals.ts": {
+  "src/server/routes/povTagProposals.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/publicProjectionHeader.ts": {
+  "src/server/routes/publicProjectionHeader.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/publicShare.ts": {
+  "src/server/routes/publicShare.ts": {
     "max": 16,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/relevantNodes.ts": {
+  "src/server/routes/relevantNodes.ts": {
     "max": 17,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/session.ts": {
+  "src/server/routes/session.ts": {
     "max": 15,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/routes/sessionScopedDump.ts": {
+  "src/server/routes/sessionScopedDump.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/routes/sources.ts": {
+  "src/server/routes/sources.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/routes/sync.ts": {
+  "src/server/routes/sync.ts": {
     "max": 15,
     "countOver": 9
   },
-  "taxonomy-editor/src/server/routes/taxonomy.ts": {
+  "src/server/routes/taxonomy.ts": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/scripts/migrateUserContentToBlob.ts": {
+  "src/server/scripts/migrateUserContentToBlob.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/security/accessControl.ts": {
+  "src/server/security/accessControl.ts": {
     "max": 19,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/security/anonSessionSecret.ts": {
+  "src/server/security/anonSessionSecret.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/security/githubAppAuth.ts": {
+  "src/server/security/githubAppAuth.ts": {
     "max": 21,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/security/keyStore.ts": {
+  "src/server/security/keyStore.ts": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/security/quotas.ts": {
+  "src/server/security/quotas.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/security/rateLimiter.ts": {
+  "src/server/security/rateLimiter.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/server.ts": {
+  "src/server/server.ts": {
     "max": 13,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/shutdownOverlayFlush.ts": {
+  "src/server/shutdownOverlayFlush.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/sourceDocumentCount.ts": {
+  "src/server/sourceDocumentCount.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/sourcesBoot.ts": {
+  "src/server/sourcesBoot.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/staticServe.ts": {
+  "src/server/staticServe.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/anonDebateCounter.ts": {
+  "src/server/storage/anonDebateCounter.ts": {
     "max": 12,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/storage/anonymousSessionStore.ts": {
+  "src/server/storage/anonymousSessionStore.ts": {
     "max": 14,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/storage/blobLease.ts": {
+  "src/server/storage/blobLease.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/calibrationStore.ts": {
+  "src/server/storage/calibrationStore.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/dataRootValidator.ts": {
+  "src/server/storage/dataRootValidator.ts": {
     "max": 13,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/storage/debateStore.ts": {
+  "src/server/storage/debateStore.ts": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/storage/editMeta.ts": {
+  "src/server/storage/editMeta.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/feedbackStore.ts": {
+  "src/server/storage/feedbackStore.ts": {
     "max": 14,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/filesystemBackend.ts": {
+  "src/server/storage/filesystemBackend.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/freePoolBudget.ts": {
+  "src/server/storage/freePoolBudget.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/storage/githubAPIBackend.ts": {
+  "src/server/storage/githubAPIBackend.ts": {
     "max": 15,
     "countOver": 32
   },
-  "taxonomy-editor/src/server/storage/githubRestClient.ts": {
+  "src/server/storage/githubRestClient.ts": {
     "max": 15,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/storage/harvestStore.ts": {
+  "src/server/storage/harvestStore.ts": {
     "max": 15,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/storage/inquiryJobStore.ts": {
+  "src/server/storage/inquiryJobStore.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/jobSlots.ts": {
+  "src/server/storage/jobSlots.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/jsonDocStore.ts": {
+  "src/server/storage/jsonDocStore.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/nodeDeleteLog.ts": {
+  "src/server/storage/nodeDeleteLog.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/nodeSourceIndex.ts": {
+  "src/server/storage/nodeSourceIndex.ts": {
     "max": 14,
     "countOver": 4
   },
-  "taxonomy-editor/src/server/storage/opedShareStore.ts": {
+  "src/server/storage/opedShareStore.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/opedStore.ts": {
+  "src/server/storage/opedStore.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/overlayCommitScheduler.ts": {
+  "src/server/storage/overlayCommitScheduler.ts": {
     "max": 13,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/sessionBranchManager.ts": {
+  "src/server/storage/sessionBranchManager.ts": {
     "max": 15,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/sharedOverlayStore.ts": {
+  "src/server/storage/sharedOverlayStore.ts": {
     "max": 12,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/storage/sourcesIndexReader.ts": {
+  "src/server/storage/sourcesIndexReader.ts": {
     "max": 12,
     "countOver": 2
   },
-  "taxonomy-editor/src/server/storage/sourcesRepoReader.ts": {
+  "src/server/storage/sourcesRepoReader.ts": {
     "max": 14,
     "countOver": 3
   },
-  "taxonomy-editor/src/server/storage/urlFetch.ts": {
+  "src/server/storage/urlFetch.ts": {
     "max": 11,
     "countOver": 1
   },
-  "taxonomy-editor/src/server/taxonomyBroadcast.ts": {
+  "src/server/taxonomyBroadcast.ts": {
     "max": 14,
     "countOver": 1
   }
