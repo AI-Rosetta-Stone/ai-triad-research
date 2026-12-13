@@ -3,7 +3,8 @@
 
 // t/1731 (docs/ux/debate-why-tab.md §2a): a group shows its top three nodes until asked for more, and each node opens its card from its own button.
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { screen, fireEvent, within, waitFor } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 
@@ -44,7 +45,7 @@ const mount = (find?: { query: string; current: number }) => {
     const why: WhyState = { status: 'ready', taxonomyLoaded: true, total: 7, camps: WHY_CAMPS.map(camp => ({ camp, nodes: groundingFor(transcript, lookup, { speakers: [camp.id] }).nodes })).filter(c => c.nodes.length > 0) };
     f = { ...find, offsets: synthesisFindOffsets(view, find.query, why).offsets };
   }
-  return render(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);
+  return renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={transcript} find={f} />);
 };
 const openWhy = async () => { await screen.findByRole('tablist', { name: 'Why by camp' }); };
 const beliefs = () => screen.getByRole('region', { name: 'Beliefs: Skeptic' });
@@ -105,7 +106,7 @@ describe('Why tab: top three per group', () => {
 describe('Why tab: group of exactly three and the Expand all label', () => {
   it('a group of exactly three nodes has no Show button and no top-3 note', async () => {
     const t3 = [entry('e0', [['skp-beliefs-001', 'a'], ['skp-beliefs-002', 'b'], ['skp-beliefs-003', 'c']])];
-    render(<SynthesisPanelView debateId="d1" view={view} transcript={t3} />);
+    renderWithTopic(<SynthesisPanelView debateId="d1" view={view} transcript={t3} />);
     await openWhy();
     expect(rowIds()).toHaveLength(3);
     expect(within(beliefs()).queryByRole('button', { name: /Show/ })).toBeNull();

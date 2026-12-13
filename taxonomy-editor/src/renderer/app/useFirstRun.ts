@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { initAIModels, useTaxonomyStore } from '../hooks/useTaxonomyStore';
+import { useTopic } from '../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 import { useFeatureFlagStore } from '../hooks/useFeatureFlags';
 import { usePreferencesStore } from '../store/preferencesStore';
 import { bindToolMemoryOwner } from '../navigation/toolMemory';
@@ -18,8 +20,8 @@ import { errorPayload } from './appHelpers';
 export interface CopyStatus { state: string; dir?: string; copied?: number; total?: number }
 
 /** Loads the AI model registry, then the taxonomy. */
-function startTaxonomyLoad(): void {
-  void initAIModels().then(() => bootstrapAfterModelsLoaded(() => useTaxonomyStore.getState().loadAll()));
+function startTaxonomyLoad(topic: TopicContext): void {
+  void initAIModels().then(() => bootstrapAfterModelsLoaded(topic, () => useTaxonomyStore.getState().loadAll()));
 }
 
 /** t/678: /api/data/root is denied to anonymous visitors; the path is only shown to signed-in users. */
@@ -31,7 +33,7 @@ function readDataRoot(): Promise<string> {
 }
 
 /** One poll of the web copy: the status, and (when the copy has finished and the data is there) the end of the first-run state. */
-function pollCopyOnce(isCancelled: () => boolean, setCopyStatus: (s: CopyStatus | null) => void, setShowFirstRun: (v: boolean) => void): void {
+function pollCopyOnce(topic: TopicContext, isCancelled: () => boolean, setCopyStatus: (s: CopyStatus | null) => void, setShowFirstRun: (v: boolean) => void): void {
   void api.getCopyStatus().then(status => {
     if (isCancelled()) return;
     setCopyStatus(status);
@@ -41,7 +43,7 @@ function pollCopyOnce(isCancelled: () => boolean, setCopyStatus: (s: CopyStatus 
       if (isCancelled() || !available) return; // still not available after copy complete: DeploymentErrorScreen will show
       setShowFirstRun(false);
       setCopyStatus(null);
-      startTaxonomyLoad();
+      startTaxonomyLoad(topic);
     });
   });
 }
@@ -55,6 +57,7 @@ export interface FirstRun {
 }
 
 export function useFirstRun(loadAll: () => Promise<void> | void): FirstRun {
+  const topic = useTopic();
   const [showFirstRun, setShowFirstRun] = useState(false);
   const [dataRoot, setDataRoot] = useState('');
   const [copyStatus, setCopyStatus] = useState<CopyStatus | null>(null);
@@ -69,7 +72,7 @@ export function useFirstRun(loadAll: () => Promise<void> | void): FirstRun {
       if (root) bindToolMemoryOwner('root', root); // t/1936: another data root starts the tool memory empty
       setDataRoot(root);
       if (!available) setShowFirstRun(true);
-      else startTaxonomyLoad();
+      else startTaxonomyLoad(topic);
     });
   }, []);
 
@@ -89,7 +92,7 @@ export function useFirstRun(loadAll: () => Promise<void> | void): FirstRun {
     if (!showFirstRun || !isWeb || !dataRoot) return;
 
     let cancelled = false;
-    const poll = () => pollCopyOnce(() => cancelled, setCopyStatus, setShowFirstRun);
+    const poll = () => pollCopyOnce(topic, () => cancelled, setCopyStatus, setShowFirstRun);
     poll();
     const interval = setInterval(poll, 2000);
     return () => { cancelled = true; clearInterval(interval); };
@@ -97,7 +100,7 @@ export function useFirstRun(loadAll: () => Promise<void> | void): FirstRun {
 
   const finishFirstRun = () => {
     setShowFirstRun(false);
-    void initAIModels().then(() => bootstrapAfterModelsLoaded(loadAll));
+    void initAIModels().then(() => bootstrapAfterModelsLoaded(topic, loadAll));
   };
 
   return { showFirstRun, dataRoot, copyStatus, handleFirstRunComplete: finishFirstRun, handleFirstRunSkip: finishFirstRun };

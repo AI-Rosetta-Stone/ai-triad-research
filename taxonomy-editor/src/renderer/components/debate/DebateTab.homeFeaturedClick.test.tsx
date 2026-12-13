@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-// t/2137: a click on a Featured debate card (Home) -> goToPath('/debate/:id?community=1&from=home'). With the REAL DebateTab, real
+// t/2137: a click on a Featured debate card (Home) -> goToPath(BUILTIN_AI_CONTEXT, '/debate/:id?community=1&from=home'). With the REAL DebateTab, real
 // stores, real route restore and the real nav subscriber, the history must end on the debate, not on the Debate library.
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
@@ -88,6 +88,7 @@ vi.mock('./ExportDropdown', () => ({ ExportDropdown: () => null }));
 import { DebateTab } from './DebateTab';
 import { MemoryHistory } from '../../navigation/navHistory';
 import { installNavSubscriber } from '../../navigation/subscriber';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { goToPath } from '../../navigation/restore';
 import { __resetToolMemoryForTest, recordPlace } from '../../navigation/toolMemory';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -114,7 +115,7 @@ beforeEach(() => {
   history = new MemoryHistory();
   history.subscribe(e => recordPlace(e));
   history.push({ path: '/', placeKey: 'rosetta-stone:none', label: 'Home' });
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, goToPath);
+  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 });
 afterEach(() => { stop(); cleanup(); });
 
@@ -124,7 +125,7 @@ describe('Featured card click with the real DebateTab (t/2137)', () => {
     let mounted = false;
     const mount = () => { if (!mounted && useTaxonomyStore.getState().activeTab === 'debate') { mounted = true; render(<DebateTab />); } };
     useTaxonomyStore.subscribe(mount);
-    await act(async () => { goToPath('/debate/c1?community=1&from=home'); });
+    await act(async () => { goToPath(BUILTIN_AI_CONTEXT, '/debate/c1?community=1&from=home'); });
     for (let i = 0; i < 8; i++) await act(async () => { await tick(); });
     expect(history.current()?.placeKey).toBe('debate:c1');
     expect(history.entries().map(e => e.placeKey)).toEqual(['rosetta-stone', 'debate:c1']);
@@ -135,7 +136,7 @@ describe('Featured card click with the real DebateTab (t/2137)', () => {
     let mounted = false;
     const mount = () => { if (!mounted && useTaxonomyStore.getState().activeTab === 'debate') { mounted = true; render(<DebateTab />); } };
     useTaxonomyStore.subscribe(mount);
-    await act(async () => { goToPath('/debate/c1?community=1&from=home'); });
+    await act(async () => { goToPath(BUILTIN_AI_CONTEXT, '/debate/c1?community=1&from=home'); });
     for (let i = 0; i < 8; i++) await act(async () => { await tick(); });
     expect(history.current()?.placeKey).toBe('debate:c1');
     expect(history.entries().map(e => e.placeKey)).toEqual(['rosetta-stone', 'debate:c1']);
@@ -146,7 +147,7 @@ describe('Featured card click with the real DebateTab (t/2137)', () => {
     let mounted = false;
     const mount = () => { if (!mounted && useTaxonomyStore.getState().activeTab === 'debate') { mounted = true; render(<DebateTab />); } };
     useTaxonomyStore.subscribe(mount);
-    await act(async () => { goToPath('/debate/c1?community=1&from=home'); });
+    await act(async () => { goToPath(BUILTIN_AI_CONTEXT, '/debate/c1?community=1&from=home'); });
     for (let i = 0; i < 8; i++) await act(async () => { await tick(); });
     expect(history.current()?.placeKey).toBe('debate:c1');
     expect(history.entries().map(e => e.placeKey)).toEqual(['rosetta-stone', 'debate:c1']);

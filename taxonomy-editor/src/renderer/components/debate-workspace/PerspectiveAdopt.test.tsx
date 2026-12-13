@@ -7,7 +7,8 @@
 
 import { useRef, useState } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { screen, fireEvent, within, act } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import { getPerspectiveProfile } from '@lib/electron-shared/perspectiveProfiles';
 
 vi.mock('../../hooks/useTaxonomyStore', () => ({
@@ -46,7 +47,7 @@ const debate = {
 
 describe('Debaters strip', () => {
   it('each name is a chip that opens the About this perspective card for its camp', () => {
-    render(<DebateHeader activeDebate={debate} actions={null} />);
+    renderWithTopic(<DebateHeader activeDebate={debate} actions={null} />);
     const chip = screen.getByRole('button', { name: /^Skeptic about this perspective$/ });
     expect(chip.getAttribute('aria-haspopup')).toBe('dialog');
     expect(chip.getAttribute('aria-expanded')).toBe('false');
@@ -73,7 +74,7 @@ function WhyRow() {
 
 describe('Why node popup camp tag (Design p/409#46, option A)', () => {
   it('is a button named "<Camp> perspective, read the profile" that contains its visible text', () => {
-    render(<WhyRow />);
+    renderWithTopic(<WhyRow />);
     fireEvent.click(screen.getByRole('button', { name: 'skp-beliefs-001' }));
     const tag = screen.getByRole('button', { name: `Skeptic ${CAMP_PROFILE_SUFFIX}` });
     expect(tag.firstChild?.nextSibling?.textContent).toBe('Skeptic');
@@ -81,7 +82,7 @@ describe('Why node popup camp tag (Design p/409#46, option A)', () => {
   });
 
   it('closes the popup and opens the profile dialog in one action; focus returns to the row when the dialog closes', () => {
-    render(<WhyRow />);
+    renderWithTopic(<WhyRow />);
     const row = screen.getByRole('button', { name: 'skp-beliefs-001' });
     fireEvent.click(row);
     expect(screen.getByTestId('why-node-card')).toBeTruthy();
@@ -96,7 +97,7 @@ describe('Why node popup camp tag (Design p/409#46, option A)', () => {
   });
 
   it("keeps the popup's own Escape: it closes the popup only, and opens no dialog", () => {
-    render(<WhyRow />);
+    renderWithTopic(<WhyRow />);
     fireEvent.click(screen.getByRole('button', { name: 'skp-beliefs-001' }));
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByTestId('why-node-card')).toBeNull();

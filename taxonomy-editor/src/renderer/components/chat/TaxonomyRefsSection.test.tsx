@@ -8,7 +8,8 @@
 // Mirrors the debate side's TaxonomyRefs.compactWhy.test.tsx, since both consume the same BdiGroundingView.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { screen, fireEvent, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import type { TaxonomyRef } from '../../types/debate';
 
@@ -59,7 +60,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   // t/1443 (amends t/1371): the headings are plain; each row's explanation is a disclosure, closed by default (caret button).
 
   it('the BDI heading is plain with its count; every row shows its title line, with its explanation closed behind a caret (t/1443)', () => {
-    render(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
     expect(screen.getByText('BDI (2)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^BDI \(/ })).toBeNull();
     expect(row('skp-beliefs-001')).toBeInTheDocument();
@@ -73,7 +74,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   });
 
   it('shows the ref list without an expand step; the row is a popup button (AC1, t/1308)', () => {
-    render(<TaxonomyRefsSection refs={[NODE_A]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
     expect(screen.queryByRole('button', { name: /reference/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Expand all' })).toBeNull();
     expect(row('skp-beliefs-001')).toHaveAccessibleName('skp-beliefs-001 Node A');
@@ -81,7 +82,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   });
 
   it('clicking a ref opens its popup; no popup before clicking (AC2)', () => {
-    render(<TaxonomyRefsSection refs={[NODE_A]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(row('skp-beliefs-001'));
     expect(lookupPinnedData).toHaveBeenCalledWith('skp-beliefs-001');
@@ -90,7 +91,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   });
 
   it('clicking the same ref again closes the popup (AC2, AC4 toggle-close)', () => {
-    render(<TaxonomyRefsSection refs={[NODE_A]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
     const pill = row('skp-beliefs-001');
     fireEvent.click(pill);
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -99,7 +100,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   });
 
   it('clicking a different ref in the same reply replaces the open popup (AC2, AC4 switch)', () => {
-    render(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[NODE_A, NODE_B]} />);
     fireEvent.click(row('skp-beliefs-001'));
     expect(screen.getByRole('dialog', { name: 'Label for skp-beliefs-001' })).toBeInTheDocument();
     fireEvent.click(row('skp-beliefs-002'));
@@ -109,7 +110,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
   it('opening a ref in another reply closes the first popup: one popup at a time (AC4, t/1308)', async () => {
     const user = userEvent.setup();
-    render(
+    renderWithTopic(
       <>
         <TaxonomyRefsSection refs={[NODE_A]} />
         <TaxonomyRefsSection refs={[NODE_B]} />
@@ -124,14 +125,14 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
   it('an unresolved ref id shows the not-found state in the popup, not a blank area (TL addition, t/4627#2)', () => {
     const unknownRef: TaxonomyRef = { node_id: 'unknown-node-999', relevance: 'r' };
-    render(<TaxonomyRefsSection refs={[unknownRef]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[unknownRef]} />);
     // an id with no recognisable camp falls in the Situations group
     fireEvent.click(row('unknown-node-999'));
     expect(within(screen.getByRole('dialog')).getByText(/No longer in the taxonomy/i)).toBeInTheDocument();
   });
 
   it('Esc, a press outside and Close each close the popup (t/1308)', () => {
-    render(<TaxonomyRefsSection refs={[NODE_A]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
     fireEvent.click(row('skp-beliefs-001'));
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -144,7 +145,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   });
 
   it('renders nothing when there are no refs', () => {
-    const { container } = render(<TaxonomyRefsSection refs={[]} />);
+    const { container } = renderWithTopic(<TaxonomyRefsSection refs={[]} />);
     expect(container).toBeEmptyDOMElement();
   });
 
@@ -156,7 +157,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
   // TaxNodeDetail, so the focus-restore assertions cover the actual fix, not a mock's approximation.
   describe('keyboard accessibility (t/4651)', () => {
     it('the ref pill is a real button with aria-expanded, not a span', () => {
-      render(<TaxonomyRefsSection refs={[NODE_A]} />);
+      renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
         const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
       expect(pill.tagName).toBe('BUTTON');
       expect(pill).toHaveAttribute('aria-expanded', 'false');
@@ -166,7 +167,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
     it('Tab + Enter opens the popup (keyboard-only activation); focus moves into it (t/1308)', async () => {
       const user = userEvent.setup();
-      render(<TaxonomyRefsSection refs={[NODE_A]} />);
+      renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
       await user.tab(); // t/1443: the first stop is the row's caret, then the id/label button
       expect(screen.getByRole('button', { name: 'Show explanation: Node A' })).toHaveFocus();
       await user.tab();
@@ -188,7 +189,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
     // app doesn't have — re-verified correct live, see t/4651#7.
     it.skip('closing via the detail\'s Close button returns focus to the pill that opened it (jsdom limitation, confirmed correct live — t/4651#7)', async () => {
       const user = userEvent.setup();
-      render(<TaxonomyRefsSection refs={[NODE_A]} />);
+      renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
       const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
       pill.focus();
       await user.click(pill);
@@ -198,7 +199,7 @@ describe('TaxonomyRefsSection — per-reply BDI grounding (t/4627)', () => {
 
     it('closing by re-clicking the pill leaves focus on the pill (never <body>)', async () => {
       const user = userEvent.setup();
-      render(<TaxonomyRefsSection refs={[NODE_A]} />);
+      renderWithTopic(<TaxonomyRefsSection refs={[NODE_A]} />);
         const pill = screen.getByRole('button', { name: /skp-beliefs-001/ });
       await user.click(pill);
       await user.click(pill);
@@ -214,19 +215,19 @@ describe('TaxonomyRefsSection — Why for answers vs user messages, and missing 
   const MISSING: TaxonomyRef = { node_id: 'skp-beliefs-999', relevance: 'gone node' };
 
   it('a user message with no refs renders no Why line at all', () => {
-    const { container } = render(<TaxonomyRefsSection refs={undefined} />);
+    const { container } = renderWithTopic(<TaxonomyRefsSection refs={undefined} />);
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByText('No BDI grounding for this statement.')).toBeNull();
   });
 
   it('an answer with no refs shows Chat\'s own empty line, not the debate default', () => {
-    render(<TaxonomyRefsSection refs={[]} emptyText={ANSWER_EMPTY} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[]} emptyText={ANSWER_EMPTY} />);
     expect(screen.getByText(ANSWER_EMPTY)).toBeInTheDocument();
     expect(screen.queryByText('No BDI grounding for this statement.')).toBeNull();
   });
 
   it('a ref whose node is gone from a loaded taxonomy shows "No longer in the taxonomy" once, not its id twice in the row', () => {
-    const { container } = render(<TaxonomyRefsSection refs={[MISSING]} emptyText={ANSWER_EMPTY} />);
+    const { container } = renderWithTopic(<TaxonomyRefsSection refs={[MISSING]} emptyText={ANSWER_EMPTY} />);
     expect(screen.getByText('No longer in the taxonomy')).toHaveClass('debate-reasoning-label--missing');
     // The row button is the only element that shows the id (t/472 removed the chip row above the
     // rows), so the label must not repeat it.
@@ -234,7 +235,7 @@ describe('TaxonomyRefsSection — Why for answers vs user messages, and missing 
   });
 
   it('a backfilled ref label (t/282 normalizer) shows in the row, not the missing text', () => {
-    render(<TaxonomyRefsSection refs={[{ node_id: 'skp-beliefs-999', label: 'Backfilled', relevance: 'r' }]} />);
+    renderWithTopic(<TaxonomyRefsSection refs={[{ node_id: 'skp-beliefs-999', label: 'Backfilled', relevance: 'r' }]} />);
     expect(screen.getByText('Backfilled')).toHaveClass('debate-why-row-label');
     expect(screen.queryByText('No longer in the taxonomy')).toBeNull();
   });

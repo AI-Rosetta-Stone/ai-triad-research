@@ -7,8 +7,10 @@
 // installNavSubscriber, not mocks. Kept separate from LocationBarHost.test.tsx, which mocks every
 // store/navigation module for its render-only unit tests.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, render, screen, within } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { LocationBarHost } from './LocationBarHost';
 import { navHistory } from '../../navigation';
@@ -44,7 +46,7 @@ describe('LocationBarHost integration — real MemoryHistory + routes + installN
         inquiry: useInquiryStore,
       },
       navHistory,
-      restorePath,
+      (path) => restorePath(BUILTIN_AI_CONTEXT, path),
     );
   });
 
@@ -53,7 +55,7 @@ describe('LocationBarHost integration — real MemoryHistory + routes + installN
   });
 
   it('the camp up-link pushes the camp place once, and Back returns to the node', async () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.getByText('Keep humans in the loop')).toBeInTheDocument();
     const entriesBefore = navHistory.entries().length;
 
@@ -81,7 +83,7 @@ describe('LocationBarHost integration — real MemoryHistory + routes + installN
   // useCallback closure in OpEdTab meant the item's title never reached the store. This drives
   // the REAL click (not a placeOf()-only assertion, which is how the regression got through).
   it('Op-Ed: a Community set gets a clickable up-crumb, and up goes to the library', async () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
 
     act(() => {
       useTaxonomyStore.getState().setActiveTab('opeds');
@@ -106,7 +108,7 @@ describe('LocationBarHost integration — real MemoryHistory + routes + installN
   // while the user browses the list), so placeOf.ts needed to check `viewingList` too, not just
   // `result`. Drives the real click and Back, asserting both the URL and the breadcrumb.
   it('Ask a Question: up goes to the list (URL and breadcrumb in sync), and Back reopens the answer', async () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
 
     act(() => {
       useTaxonomyStore.getState().setActiveTab('inquiry');

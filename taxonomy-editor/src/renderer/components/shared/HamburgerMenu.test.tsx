@@ -7,7 +7,8 @@
 // Review is unaffected by the HashNavButton extraction.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const mockTaxonomyStore = {
   activeTab: 'accelerationist',
@@ -59,30 +60,30 @@ describe('HamburgerMenu — Community Library + Admin Review hash-nav buttons (t
   beforeEach(() => { mockFlags.value = {}; window.location.hash = ''; });
 
   it('hides Community Library when env-web-community-library is off', () => {
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.queryByText('Community Library')).not.toBeInTheDocument();
   });
 
   it('shows Community Library when env-web-community-library is on', () => {
     mockFlags.value = { 'env-web-community-library': true };
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.getByText('Community Library')).toBeInTheDocument();
   });
 
   it('hides Admin Review for a non-admin, non-Electron session', () => {
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.queryByText('Admin Review')).not.toBeInTheDocument();
   });
 
   it('shows Admin Review when permission-admin-features is on — unaffected by the HashNavButton extraction', () => {
     mockFlags.value = { 'permission-admin-features': true };
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.getByText('Admin Review')).toBeInTheDocument();
   });
 
   it('shows both when both are enabled, in Community-then-Admin order', () => {
     mockFlags.value = { 'env-web-community-library': true, 'permission-admin-features': true };
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     const items = screen.getAllByText(/Community Library|Admin Review/);
     expect(items.map(el => el.textContent)).toEqual(['Community Library', 'Admin Review']);
   });
@@ -92,7 +93,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
   beforeEach(() => { mockFlags.value = {}; mockViewMode = 'simple'; mockSetViewMode.mockReset(); });
 
   it('Simple view shows the main entries with their hint as a second line, and none of the support tools', () => {
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.queryByText('Type your own question')).not.toBeInTheDocument(); // t/1283: Ask a Question is Advanced only
     expect(screen.getByText('Start here: what this is, with an example')).toBeInTheDocument(); // Debate and Taxonomy are in the bottom bar
     for (const tool of ['Situations', 'Cruxes', 'Conflicts', 'Edge Browser', 'Vocabulary']) {
@@ -102,7 +103,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
 
   it('Advanced view adds the support tools under their group headings', () => {
     mockViewMode = 'advanced';
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.getByText('Type your own question')).toBeInTheDocument();
     for (const tool of ['Situations', 'Cruxes', 'Conflicts', 'Edge Browser', 'Vocabulary']) {
       expect(screen.getByText(tool)).toBeInTheDocument();
@@ -110,7 +111,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
   });
 
   it('has an Advanced switch row with its one-line explanation, which switches view; and says Simple in Advanced view', () => {
-    const { unmount } = render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    const { unmount } = renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     const row = screen.getByRole('button', { name: 'Switch to Advanced view' });
     expect(row.textContent).toContain('Adds tools for researchers');
     expect(row.querySelector('span')?.textContent).toBe('Advanced'); // the visible word, not only the aria-label
@@ -118,7 +119,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
     expect(mockSetViewMode).toHaveBeenCalledWith('advanced');
     unmount();
     mockViewMode = 'advanced';
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     const back = screen.getByRole('button', { name: 'Switch to Simple view' });
     expect(back.querySelector('span')?.textContent).toBe('Simple');
     fireEvent.click(back);
@@ -126,7 +127,7 @@ describe('HamburgerMenu — the More sheet in Simple and Advanced view (t/1186, 
   });
 
   it('has no Help row: Help is in the header bar on a phone', () => {
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Help' })).not.toBeInTheDocument();
     expect(screen.getByText('Settings')).toBeInTheDocument(); // Feedback and Settings stay
   });

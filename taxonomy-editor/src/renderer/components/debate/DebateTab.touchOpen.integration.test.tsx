@@ -82,6 +82,7 @@ vi.mock('../../utils/loadDocument', () => ({ loadDocument }));
 
 import { DebateTab } from './DebateTab';
 import { WebHistory } from '../../navigation/navHistory';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { installNavSubscriber } from '../../navigation/subscriber';
 import { restorePath, goToPath } from '../../navigation/restore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -115,7 +116,7 @@ describe.each([
     unsubscribe = installNavSubscriber(
       { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore },
       new WebHistory(),
-      restorePath,
+      (path) => restorePath(BUILTIN_AI_CONTEXT, path),
     );
     popstates = [];
     window.addEventListener('popstate', onPop);
@@ -214,7 +215,7 @@ describe.each([
 
   // t/878 (Design #5694): the phone stack follows an open item, so every way back to the list must
   // also close the item, or the reader is pushed straight back in. The header ← is either Back
-  // (navHistory.back → popstate → DEBATE_ROUTE) or, with no history on phone, Up (goToPath('/debate')
+  // (navHistory.back → popstate → DEBATE_ROUTE) or, with no history on phone, Up (goToPath(BUILTIN_AI_CONTEXT, '/debate')
   // → DEBATE_ROUTE.restore). Both are exercised here, for a Community and a My debate.
   describe.runIf(bp === 'phone')('every way back to the list stays on the list (no push back in)', () => {
     const openCommunity = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -229,7 +230,7 @@ describe.each([
       expect(await screen.findByTestId('debate-workspace')).toHaveTextContent(MY_DEBATE.title);
     };
     const back = async () => { await act(async () => { window.history.back(); }); };
-    const up = async () => { await act(async () => { goToPath('/debate'); }); };
+    const up = async () => { await act(async () => { goToPath(BUILTIN_AI_CONTEXT, '/debate'); }); };
 
     it.each([
       { item: 'Community', open: openCommunity, how: 'Back', go: back },

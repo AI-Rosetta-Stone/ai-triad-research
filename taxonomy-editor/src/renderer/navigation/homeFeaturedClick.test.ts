@@ -14,6 +14,7 @@ vi.mock('@bridge', async (importOriginal) => ({
 
 import { MemoryHistory } from './navHistory';
 import { installNavSubscriber } from './subscriber';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { goToPath } from './restore';
 import { setRestoringFlag, expectReplace } from './subscriber';
 import { __resetToolMemoryForTest, recordPlace } from './toolMemory';
@@ -37,7 +38,7 @@ beforeEach(() => {
   history = new MemoryHistory();
   history.subscribe(e => recordPlace(e));
   history.push({ path: '/', placeKey: 'rosetta-stone:none', label: 'Home' });
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, goToPath);
+  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 });
 afterEach(() => { stop(); vi.restoreAllMocks(); });
 
@@ -50,7 +51,7 @@ describe('a click on a Featured debate card on Home (t/2137)', () => {
     useDebateStore.setState({
       requestOpenCommunity: (id: string) => { void tick().then(() => useDebateStore.setState({ activeCommunityDebate: { id, title: 'Legal personhood' } } as never)); },
     } as never);
-    goToPath('/debate/c1?community=1&from=home');
+    goToPath(BUILTIN_AI_CONTEXT, '/debate/c1?community=1&from=home');
     for (let i = 0; i < 5; i++) await tick();
     expect(history.current()?.placeKey).toBe('debate:c1');
     // One click is ONE Back step: the interim /debate entry the tab switch records is replaced by the debate's arrival.
@@ -61,7 +62,7 @@ describe('a click on a Featured debate card on Home (t/2137)', () => {
 
   it('a debate that is not in the community list falls back to the library: [Home, library], nothing stale left expected', async () => {
     useCommunityStore.setState({ fetchDebates: async () => { await tick(); useCommunityStore.setState({ debates: [] } as never); } } as never);
-    goToPath('/debate/gone?community=1&from=home');
+    goToPath(BUILTIN_AI_CONTEXT, '/debate/gone?community=1&from=home');
     for (let i = 0; i < 5; i++) await tick();
     expect(history.entries().map(e => e.placeKey)).toEqual(['rosetta-stone', 'debate:none']);
     // A later, unrelated arrival of the same tool is a push (the expectation was dropped), not a replace of the library entry.
@@ -76,13 +77,13 @@ describe('a click on a Featured debate card on Home (t/2137)', () => {
       requestOpenCommunity: (id: string) => { void tick().then(() => useDebateStore.setState({ activeCommunityDebate: { id, title: 'Legal personhood' } } as never)); },
     } as never);
     setRestoringFlag(true);
-    try { goToPath('/debate/c1?community=1'); } finally { setRestoringFlag(false); }
+    try { goToPath(BUILTIN_AI_CONTEXT, '/debate/c1?community=1'); } finally { setRestoringFlag(false); }
     for (let i = 0; i < 5; i++) await tick();
     expect(history.entries().map(e => e.placeKey)).toEqual(['rosetta-stone', 'debate:c1']);
   });
 
   it('a collection route leaves no expectation behind: a later arrival at the same collection is a push', async () => {
-    goToPath('/debate');
+    goToPath(BUILTIN_AI_CONTEXT, '/debate');
     useDebateStore.setState({ activeCommunityDebate: { id: 'c1', title: 'Legal personhood' } } as never); // the user opens a debate in the library
     useDebateStore.setState({ activeCommunityDebate: null } as never); // and goes back up to the library
     expect(history.entries().map(e => e.placeKey)).toEqual(['rosetta-stone', 'debate:none', 'debate:c1', 'debate:none']);
