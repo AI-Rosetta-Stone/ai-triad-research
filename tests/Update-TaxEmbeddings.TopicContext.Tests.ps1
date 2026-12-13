@@ -22,10 +22,11 @@ BeforeAll {
         $root = script:New-Dir
         $scripts = Join-Path $root 'scripts'; $data = Join-Path $root 'data'; $tax = Join-Path $data $TaxRel
         New-Item -ItemType Directory -Path $scripts, $tax -Force | Out-Null
-        $marker = ($tax -replace '\\', '/') + '/RAN.txt'
-        Set-Content -Path (Join-Path $scripts 'embed_taxonomy.py') -Value "open(r'$marker', 'w').write('ran')" -Encoding utf8
+        # The loader writes where ITS ARGUMENT says (--taxonomy-dir), and records every argument it was given.
+        $py = "import sys, os`na = sys.argv`nd = a[a.index('--taxonomy-dir') + 1]`nopen(os.path.join(d, 'RAN.txt'), 'w').write('\n'.join(a[1:]))`n"
+        Set-Content -Path (Join-Path $scripts 'embed_taxonomy.py') -Value $py -Encoding utf8
         Set-Content -Path (Join-Path $tax 'embeddings.json') -Value '{"nodes":{}}' -Encoding utf8
-        @{ Root = $root; Scripts = $scripts; Data = $data; Tax = $tax }
+        @{ Root = $root; Scripts = $scripts; Data = $data; Tax = $tax; TaxRel = $TaxRel }
     }
 }
 
@@ -40,6 +41,8 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
             $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
             $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
             Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
+            Mock Get-TaxonomyDir { Join-Path $S.Data $S.TaxRel }
             Mock git -ModuleName RosettaStone -MockWith { $global:LASTEXITCODE = 0; 'true' }
             try {
                 $err = try { Update-TaxEmbeddings 2>$null 3>$null 6>$null; $null } catch { $_.Exception.Message }
@@ -61,6 +64,8 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
             $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
             $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
             Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
+            Mock Get-TaxonomyDir { Join-Path $S.Data $S.TaxRel }
             $script:GitArgs = [System.Collections.Generic.List[string]]::new()
             Mock git -ModuleName RosettaStone -MockWith {
                 $global:LASTEXITCODE = 0
@@ -73,6 +78,10 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
             try { Update-TaxEmbeddings 6>$null 3>$null; @($script:GitArgs) } finally { & $RS { param($v) $script:ModuleParent = $v } $orig; Remove-Variable UteGit -Scope Global -ErrorAction SilentlyContinue }
         }
         Test-Path (Join-Path $s.Tax 'RAN.txt') | Should -BeTrue -Because 'the loader ran for the valid manifest'
+        $args = @((Get-Content -LiteralPath (Join-Path $s.Tax 'RAN.txt')) | Where-Object { $_ })
+        $given = @((Get-Content -LiteralPath (Join-Path $s.Tax 'RAN.txt')) | Where-Object { $_ })
+        $full = { param($x) if ($x -like '--*' -or $x -eq 'generate') { $x } else { [System.IO.Path]::GetFullPath($x) } }
+        @($given | ForEach-Object { & $full $_ }) | Should -Be @('--taxonomy-dir', [System.IO.Path]::GetFullPath($s.Tax), 'generate', '--conflicts-dir', [System.IO.Path]::GetFullPath((Join-Path $s.Data 'conflicts'))) -Because "the loader gets the context's directories, each after its option name, and nothing else"
         $joined = $r -join "`n"
         $joined | Should -BeLike '*my?tax?embeddings.json*' -Because 'the commit reads the manifest-named taxonomy directory'
         $joined | Should -BeLike "*-C $($s.Data)*"
@@ -86,6 +95,8 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
             $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
             $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
             Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
+            Mock Get-TaxonomyDir { Join-Path $S.Data $S.TaxRel }
             Mock git -ModuleName RosettaStone -MockWith { $global:LASTEXITCODE = 128; $null }
             try {
                 $wrapper = @(Update-TaxEmbeddings 6>$null 3>&1 | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
@@ -105,8 +116,80 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
             $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
             $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
             Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
+            Mock Get-TaxonomyDir { Join-Path $S.Data $S.TaxRel }
             try { try { Update-TaxEmbeddings 6>$null 3>$null; '' } catch { $_.Exception.Message } } finally { & $RS { param($v) $script:ModuleParent = $v } $orig }
         }
         $msg | Should -BeLike "embed_taxonomy.py not found at $($s.Scripts)*"
+    }
+
+    It 'a context with no TaxonomyDir or no ConflictsDir is refused before the loader runs' {
+        $scripts = script:New-Dir
+        Set-Content -Path (Join-Path $scripts 'embed_taxonomy.py') -Value "open(r'$((Join-Path $scripts 'RAN.txt').Replace([char]92, [char]47))', 'w').write('ran')" -Encoding utf8
+        $r = InModuleScope RosettaStone -Parameters @{ Scripts = $scripts; Pack = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) } {
+            param($Scripts, $Pack)
+            $orig = $script:ModuleParent; $script:ModuleParent = $Scripts
+            try {
+                $noTax = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -ConflictsDir 'c'
+                $noConf = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot (Join-Path ([System.IO.Path]::GetTempPath()) 'p')
+                @{ A = $(try { Update-RSTaxEmbeddings -TopicContext $noTax 6>$null; '' } catch { $_.Exception.Message }); B = $(try { Update-RSTaxEmbeddings -TopicContext $noConf 6>$null; '' } catch { $_.Exception.Message }) }
+            } finally { $script:ModuleParent = $orig }
+        }
+        $r.A | Should -BeLike '*no TaxonomyDir*'
+        $r.B | Should -BeLike '*no ConflictsDir*'
+        Test-Path (Join-Path $scripts 'RAN.txt') | Should -BeFalse -Because 'the loader must not run on a context that cannot tell it where to work'
+    }
+
+    It 'REFUSES when .aitriad.json names a different taxonomy directory than topic.json (the write would move), before the loader runs' {
+        if (-not (script:Get-Py)) { Set-ItResult -Skipped -Because 'python missing on PATH'; return }
+        $s = script:New-Setup 'taxonomy/Origin'
+        $r = InModuleScope AITriad -Parameters @{ S = $s; RS = (Get-Module RosettaStone) } {
+            param($S, $RS)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
+            Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
+            Mock Get-TaxonomyDir { Join-Path $S.Data 'somewhere/else' }
+            try { try { Update-TaxEmbeddings 6>$null 3>$null; '' } catch { $_.Exception.Message } } finally { & $RS { param($v) $script:ModuleParent = $v } $orig }
+        }
+        $r | Should -BeLike '*.aitriad.json*topic.json names*'
+        Test-Path (Join-Path $s.Tax 'RAN.txt') | Should -BeFalse
+    }
+
+    It 'a conflicts directory outside the data root is left out of the context with ONE warning, and the command refuses for want of it' {
+        if (-not (script:Get-Py)) { Set-ItResult -Skipped -Because 'python missing on PATH'; return }
+        $s = script:New-Setup 'taxonomy/Origin'
+        $outside = script:New-Dir
+        $r = InModuleScope AITriad -Parameters @{ S = $s; Out = $outside; RS = (Get-Module RosettaStone) } {
+            param($S, $Out, $RS)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new(); $script:TopicContextConflictsWarned = [System.Collections.Generic.HashSet[string]]::new()
+            $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
+            Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { $Out }
+            Mock Get-TaxonomyDir { Join-Path $S.Data $S.TaxRel }
+            try {
+                $script:TopicContextConflictsWarned = [System.Collections.Generic.HashSet[string]]::new()
+                $all = @(1..3 | ForEach-Object { Get-AITriadTopicContext 3>&1 } | Where-Object { $_ -is [System.Management.Automation.WarningRecord] -and "$_" -like '*conflicts directory*' })
+                $err = try { Update-TaxEmbeddings 6>$null 3>$null; '' } catch { $_.Exception.Message }
+                @{ Warnings = $all.Count; Err = $err; Ctx = (Get-AITriadTopicContext 3>$null).ConflictsDir }
+            } finally { & $RS { param($v) $script:ModuleParent = $v } $orig }
+        }
+        $r.Warnings | Should -Be 1
+        $r.Ctx | Should -BeNullOrEmpty
+        $r.Err | Should -BeLike '*no ConflictsDir*'
+        Test-Path (Join-Path $s.Tax 'RAN.txt') | Should -BeFalse
+    }
+
+    It 'New-RSTopicContext holds ConflictsDir as PackRoot + a pack-relative value, and refuses one that is not (the same check as topic.taxonomyDir)' {
+        $r = InModuleScope RosettaStone -Parameters @{ Pack = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) } {
+            param($Pack)
+            $ok = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir 'conf/x'
+            $errs = foreach ($v in '/etc/c', 'C:/c', '../c', 'a\b', 'a/../b') { try { $null = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir $v; '' } catch { $_.Exception.Message } }
+            @{ Dir = $ok.ConflictsDir; Errs = @($errs); None = (New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p').ConflictsDir }
+        }
+        $r.Dir | Should -Be ([System.IO.Path]::Combine('C:/p', 'conf/x'))
+        $r.None | Should -Be ''
+        foreach ($e in $r.Errs) { $e | Should -BeLike "*ConflictsDir '*' is not a relative directory inside the pack*" }
+        $r.Errs.Count | Should -Be 5
     }
 }

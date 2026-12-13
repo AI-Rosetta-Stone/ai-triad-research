@@ -44,7 +44,20 @@ function Update-TaxEmbeddings {
     # The work is RosettaStone's Update-RSTaxEmbeddings (t/2075; scripts/RosettaStone/WRAPPER-RULE.md). The platform command warns under its own
     # name; the warnings are merged into this pipeline and renamed IN PLACE, so this command's text is unchanged. Only the bound parameters are
     # forwarded (-AutoCommit is the platform's own default, the same $true). This command now refuses an INVALID topic.json before it writes.
-    RosettaStone\Update-RSTaxEmbeddings -TopicContext (Get-AITriadTopicContext) @PSBoundParameters 3>&1 | ForEach-Object {
+    $Context = Get-AITriadTopicContext
+    # Before this move the loader wrote where .aitriad.json said (Get-TaxonomyDir); now it writes where the manifest says (the context's TaxonomyDir).
+    # When the two differ a non-default taxonomy_dir would move the write silently, so refuse (PA t/2075#17).
+    $Configured = [System.IO.Path]::GetFullPath((Get-TaxonomyDir)).TrimEnd('\', '/')
+    $FromManifest = if ($Context.TaxonomyDir) { [System.IO.Path]::GetFullPath($Context.TaxonomyDir).TrimEnd('\', '/') } else { '' }
+    $Cmp = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    if (-not [string]::Equals($Configured, $FromManifest, $Cmp)) {
+        throw (New-ActionableError -AsErrorRecord `
+            -Goal 'Regenerate taxonomy/embeddings.json from the POV JSON files' `
+            -Problem "The taxonomy directory in .aitriad.json ($Configured) is not the one topic.json names ($(if ($FromManifest) { $FromManifest } else { '(none)' })). The embedding loader now writes where the manifest says, so the write would move." `
+            -Location 'Update-TaxEmbeddings' `
+            -NextSteps @('Make taxonomy_dir in .aitriad.json and topic.taxonomyDir in topic.json name the same directory', 'Run Update-TaxEmbeddings again'))
+    }
+    RosettaStone\Update-RSTaxEmbeddings -TopicContext $Context @PSBoundParameters 3>&1 | ForEach-Object {
         if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Update-RSTaxEmbeddings:', 'Update-TaxEmbeddings:') }
         else { $_ }
     }

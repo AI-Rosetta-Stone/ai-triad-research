@@ -35,6 +35,16 @@ function Update-RSTaxEmbeddings {
     Assert-RSTopicContextValid -TopicContext $TopicContext -Command 'Update-RSTaxEmbeddings'
     $Fact = Get-RSTopicContextFact -TopicContext $TopicContext -Command 'Update-RSTaxEmbeddings'
 
+    # The loader takes its directories from OUR context, never from its own environment or config file (PA t/2075#15): refuse a context that has none before it runs.
+    foreach ($Pair in @(@('TaxonomyDir', $Fact.TaxonomyDir), @('ConflictsDir', $Fact.ConflictsDir))) {
+        if ([string]::IsNullOrWhiteSpace($Pair[1])) {
+            throw (New-RSActionableError -Goal 'Regenerate taxonomy/embeddings.json from the POV JSON files' `
+                -Problem "The topic context has no $($Pair[0]), so the embedding loader would have to guess which directory to read and write." `
+                -Location 'Update-RSTaxEmbeddings' `
+                -NextSteps @("Build the context with a $($Pair[0]) (New-RSTopicContext -PackRoot / -ConflictsDir), or use the context your application's wrapper builds"))
+        }
+    }
+
     # Platform code: the loader script sits next to this module's folder in both layouts (dev: scripts/, package: the module root); no environment variable.
     $EmbedScript = Join-Path $script:ModuleParent 'embed_taxonomy.py'
     if (-not (Test-Path $EmbedScript)) {
@@ -56,7 +66,7 @@ function Update-RSTaxEmbeddings {
     # stdout still streams to the host so live progress remains visible.
     $StderrFile = [System.IO.Path]::GetTempFileName()
     try {
-        & $PythonCmd $EmbedScript generate 2> $StderrFile
+        & $PythonCmd $EmbedScript --taxonomy-dir $Fact.TaxonomyDir generate --conflicts-dir $Fact.ConflictsDir 2> $StderrFile
         $ExitCode = $LASTEXITCODE
         $StderrText = if (Test-Path $StderrFile) { Get-Content -Raw -Path $StderrFile } else { '' }
     }
