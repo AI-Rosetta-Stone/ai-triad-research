@@ -10,7 +10,7 @@ import path from 'node:path';
 import {
   planMonitor, applyMonitorPings, monitorRunOf, monitorsProblem, monitorOwnerOf, MONITOR_OWNER_IDS, MONITOR_WALK_CAP, MONITORED_WORKFLOWS, MONITOR_REPING_HOURS,
 } from './pr-doctor-monitor.mjs';
-import { TEMPLATES, ledgerProblem, recordResults, applyValve } from './pr-doctor-decide.mjs';
+import { TEMPLATES, ledgerProblem, recordResults, applyValve, valveNeedText, MONITOR_OVER_CAP, MAX_ACTIONS_PER_DAY } from './pr-doctor-decide.mjs';
 import { run } from './pr-doctor-sweep.mjs';
 
 const NOW = Date.parse('2026-12-12T22:00:00Z');
@@ -157,7 +157,7 @@ test('monitorsProblem and ledgerProblem: the monitors field is optional, and a m
   assert.ok(ledgerProblem({ ...base, monitors: 'x' }));
 });
 
-test('recordResults: monitor state is kept (other workflows too), a sent monitor ping counts in the DAILY valve but writes no key, and the result is a trusted ledger', () => {
+test('recordResults: monitor state is kept (other workflows too), a sent monitor ping counts in the DAILY total but writes no key, and the result is a trusted ledger', () => {
   const ledger = { version: 1, keys: {}, episodes: {}, days: {}, monitors: { 'other.yml': { j: RED('x') } } };
   const done = [{ monitor: true, file: FILE, jobs: ['staging-role-drift'], key: 'monitor-red@health-monitor:DeployAzure:first', action: 'ping', pr: null }];
   const next = recordResults(ledger, { done, monitors: { [FILE]: { 'staging-role-drift': RED('x', { pings: [iso(NOW)] }) } } }, NOW);
@@ -165,8 +165,11 @@ test('recordResults: monitor state is kept (other workflows too), a sent monitor
   assert.deepEqual(next.keys, {}, 'no ledger key of a new shape');
   assert.equal(next.days['2026-12-12'], 1);
   assert.equal(ledgerProblem(next), null);
+  // t/2143: counted in the day total (the ledger says 1 used), yet a red-monitor ping may still pass the cap of 1 (see the valve tests below)
+  assert.equal(next.days['2026-12-12'], 1);
   const v = applyValve([{ monitor: true, key: 'k', action: 'ping', pr: null }], next, NOW, { perDay: 1 });
-  assert.equal(v.run.length, 0, 'the one daily action is used up by the monitor ping: it shares the doctor valve');
+  assert.equal(v.run.length, 1);
+  assert.equal(v.overCap, 1);
 });
 
 // ---- the reader, with a fake gh ----
@@ -331,4 +334,102 @@ test('runner: a failed send is not recorded (the next sweep retries); a dry run 
 test('the monitored workflow list is exactly health-monitor.yml, and the owner ids are the DevOps Lead and DeployAzure', () => {
   assert.deepEqual([...MONITORED_WORKFLOWS], ['health-monitor.yml']);
   assert.deepEqual(MONITOR_OWNER_IDS, { 'DevOps Lead': 'cad2074a-520d-414b-a665-d505a9d24de5', DeployAzure: 'd5e8998c-084e-4e10-85d5-04e7fa7ee3af' });
+});
+
+// ---- t/2143 (Lead p/233#1350): the valve lets RED-MONITOR pings (and only those) pass the daily cap, up to a hard ceiling, counted ----
+const PR = (n) => ({ pr: n, action: 'ping', key: `pr${n}`, class: 'idle' });
+const MON = (n = 0) => ({ pr: null, action: 'ping', key: `mon${n}`, class: 'monitor-red', monitor: true });
+const CAP = 5;                                    // a small cap keeps the arithmetic readable; the code is the same for 60
+const day = (n) => ({ version: 1, keys: {}, episodes: {}, days: { '2026-12-12': n } });
+const valve = (actions, used) => applyValve(actions, day(used), NOW, { perRun: 5, perDay: CAP });
+
+test('valve t/2143: below the cap nothing changes: PR and monitor pings go, nothing is over the cap', () => {
+  const v = valve([PR(1), MON(), PR(2)], 1);
+  assert.equal(v.run.length, 3); assert.equal(v.dropped.length, 0); assert.equal(v.hit, null); assert.equal(v.overCap, 0);
+});
+
+test('valve t/2143: a PR ping AT the cap is DROPPED exactly as before (hit, daily-cap), and overCap is 0', () => {
+  const v = valve([PR(1)], CAP);
+  assert.deepEqual(v.run, []); assert.equal(v.dropped.length, 1);
+  assert.equal(v.cause, 'daily-cap'); assert.match(v.hit, /^5 actions per UTC day \(5 used\)$/); assert.equal(v.overCap, 0);
+});
+
+test('valve t/2143: a monitor ping AT the cap is SENT and COUNTED over the cap; a PR ping beside it is still dropped, and the hit names the count', () => {
+  const v = valve([PR(1), MON()], CAP);
+  assert.deepEqual(v.run.map((a) => a.key), ['mon0']);
+  assert.deepEqual(v.dropped.map((a) => a.key), ['pr1']);
+  assert.equal(v.overCap, 1);
+  assert.equal(v.cause, 'daily-cap');
+  assert.match(valveNeedText(v.hit, v.overCap, CAP), /^5 actions per UTC day \(5 used\); 1 red-monitor ping\(s\) have passed over the cap of 5 today \(hard ceiling 15\)$/);
+  const alone = valve([MON()], CAP);
+  assert.equal(alone.hit, null, 'a monitor ping that passes is not itself a valve hit'); assert.equal(alone.overCap, 1);
+  assert.equal(valveNeedText('x', 0, CAP), 'x');
+});
+
+test('valve t/2143: the HARD ceiling is cap + MONITOR_OVER_CAP: monitor pings stop there (dropped, hit names the ceiling); a PR ping can never use the allowance', () => {
+  assert.equal(MONITOR_OVER_CAP, 10);
+  const ceiling = CAP + MONITOR_OVER_CAP;
+  const atCeilingMinusOne = valve([MON(1), MON(2)], ceiling - 1);
+  assert.deepEqual(atCeilingMinusOne.run.map((a) => a.key), ['mon1']);
+  assert.deepEqual(atCeilingMinusOne.dropped.map((a) => a.key), ['mon2'], 'one slot left under the ceiling: the second is dropped');
+  assert.equal(atCeilingMinusOne.overCap, 10);
+  assert.match(atCeilingMinusOne.hit, /^15 actions per UTC day counting red-monitor pings, the hard ceiling of 5 \+ 10 \(14 used\)$/);
+  const atCeiling = valve([MON(1)], ceiling);
+  assert.deepEqual(atCeiling.run, []); assert.equal(atCeiling.dropped.length, 1); assert.equal(atCeiling.cause, 'daily-cap'); assert.equal(atCeiling.overCap, 10);
+  const prAboveCap = valve([PR(1)], CAP + 3);   // the day total is above the cap only because monitor pings passed it
+  assert.deepEqual(prAboveCap.run, [], 'a PR ping does not ride the monitor allowance'); assert.equal(prAboveCap.overCap, 3);
+});
+
+test('valve t/2143: PR pings and the per-run cap are untouched: a monitor ping never takes a PR ping\'s room, the per-run cap still limits PR pings, group pairs still go together or not at all', () => {
+  const six = [1, 2, 3, 4, 5, 6].map(PR);
+  const v = applyValve([...six, MON()], day(0), NOW, { perRun: 3, perDay: 40 });
+  assert.deepEqual(v.run.filter((a) => !a.monitor).map((a) => a.pr), [1, 2, 3], 'the per-run cap of 3 still applies to PR pings');
+  assert.equal(v.run.filter((a) => a.monitor).length, 1, 'and the monitor ping is not one of the 3');
+  assert.equal(v.cause, 'per-run-cap'); assert.match(v.hit, /^3 actions per run \(6 wanted\)$/, 'the wanted count is the PR pings');
+  const pair = applyValve([{ ...PR(7), group: 'g' }, { ...PR(8), group: 'g' }, MON()], day(39), NOW, { perRun: 5, perDay: 40 });
+  assert.deepEqual(pair.run.map((a) => a.key), ['mon0'], 'only one room is left, so the pair is dropped whole; the monitor still goes');
+});
+
+test('valve t/2143: the ceiling is one TOTAL for the day: PR pings that go in the same sweep use up some of it (5 PR + 11 monitor from an empty day = 15, one monitor dropped)', () => {
+  const v = valve([...[1, 2, 3, 4, 5].map(PR), ...Array.from({ length: 11 }, (_, i) => MON(i))], 0);
+  assert.equal(v.run.length, CAP + MONITOR_OVER_CAP, 'the total never exceeds cap + 10');
+  assert.equal(v.run.filter((a) => !a.monitor).length, 5);
+  assert.equal(v.run.filter((a) => a.monitor).length, 10);
+  assert.deepEqual(v.dropped.map((a) => a.key), ['mon10']);
+  assert.equal(v.overCap, 10);
+});
+
+test('valve t/2143: the default cap is the doctor\'s MAX_ACTIONS_PER_DAY and a refused cap still throws', () => {
+  assert.equal(applyValve([MON()], day(MAX_ACTIONS_PER_DAY), NOW).overCap, 1);
+  assert.throws(() => applyValve([MON()], day(0), NOW, { perDay: 0 }));
+});
+
+test('runner t/2143: at the daily cap a red-monitor ping IS SENT and counted (ledger days = cap + 1), the log says so, and no valve ping goes (nothing was dropped)', async () => {
+  const t = tmpEnv();
+  try {
+    fs.writeFileSync(t.ledger, JSON.stringify(day(40)));
+    const s = spy();
+    await run(baseOpts(t, { initLedger: false, maxPerDay: 40 }), rdeps(s, NOW, async () => RED_OBS()));
+    assert.deepEqual(s.pings.map((p) => p.to), [MONITOR_OWNER_IDS.DeployAzure], 'the monitor ping went');
+    assert.ok(s.lines.some((l) => /^valve: 1 red-monitor ping\(s\) stand over the daily cap of 40 \(hard ceiling cap \+ 10\); only red-monitor pings may pass it/.test(l)), s.lines.join('\n'));
+    assert.ok(!s.lines.some((l) => /valve HIT/.test(l)));
+    const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.equal(saved.days['2026-12-12'], 41, 'counted: the day total says 41');
+    assert.equal(ledgerProblem(saved), null);
+  } finally { t.done(); }
+});
+
+test('runner t/2143: at the HARD ceiling (cap + 10) the monitor ping is DROPPED and logged, the valve ping goes to the DevOps Lead and Security and names the ceiling, the state stays unpinged for the next day', async () => {
+  const t = tmpEnv();
+  try {
+    fs.writeFileSync(t.ledger, JSON.stringify(day(50)));
+    const s = spy();
+    await run(baseOpts(t, { initLedger: false, maxPerDay: 40 }), rdeps(s, NOW, async () => RED_OBS()));
+    assert.ok(s.lines.some((l) => /^valve: dropped ping main monitor-red$/.test(l)), s.lines.join('\n'));
+    assert.ok(s.lines.some((l) => /^valve HIT: 50 actions per UTC day counting red-monitor pings, the hard ceiling of 40 \+ 10 \(50 used\)$/.test(l)), s.lines.join('\n'));
+    assert.equal(s.pings.length, 2, 'the valve ping to two people, no monitor ping');
+    assert.ok(s.pings.every((p) => /the valve was hit \(50 actions per UTC day counting red-monitor pings, the hard ceiling of 40 \+ 10 \(50 used\); 10 red-monitor ping\(s\) have passed over the cap of 40 today \(hard ceiling 50\)\)/.test(p.body)), s.pings[0].body);
+    const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.deepEqual(saved.monitors[FILE]['staging-role-drift'].pings, [], 'unpinged: the next sweep retries');
+  } finally { t.done(); }
 });

@@ -27,6 +27,7 @@ export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight t
 export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
 export const REPING_HOURS = 8;              // a reviewer ping is repeated after this long (d)
 export const MAX_ACTIONS_PER_RUN = 5;
+export const MONITOR_OVER_CAP = 10;          // t/2143: red-monitor pings (and ONLY those) may pass the daily cap, up to cap + this per UTC day
 export const MAX_ACTIONS_PER_DAY = 40;       // t/1723: was 20 (hit with 19 used and a real ping dropped, 12-09); Security agreed 40, p/131#291
 export const DAILY_CAP_FLOOR = 1;           // a cap below this is no cap on pings at all
 export const DAILY_CAP_CEILING = 100;       // nor is a cap above this a brake (and 'unlimited' is refused outright)
@@ -417,7 +418,12 @@ export function valveAlreadySent(ledger, nowMs, cause) {
 
 /**
  * PURE. The valve: keep at most MAX_ACTIONS_PER_RUN this run and MAX_ACTIONS_PER_DAY per UTC day (counting what the ledger already holds
- * for today). Returns { run, dropped, hit }. `hit` is a reason string when anything was dropped.
+ * for today). Returns { run, dropped, hit, cause, overCap }. `hit` is a reason string when anything was dropped.
+ *
+ * t/2143 (Lead p/233#1350; the 12-12 cap hit dropped the first red-monitor ping for a UTC day): a RED-MONITOR ping (`monitor: true`, and only that class) is not held
+ * behind the PR pings: every PR-ping class stops at the cap exactly as before, a monitor ping is let through up to a HARD ceiling of perDay + MONITOR_OVER_CAP per UTC day and beyond that
+ * it is dropped and logged like any other. A monitor ping still COUNTS in the day total (recordResults), so every number stays truthful; `overCap` is how many actions today stand above
+ * perDay (only monitor pings can: PR pings never pass the cap).
  */
 export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RUN, perDay = MAX_ACTIONS_PER_DAY } = {}) {
   perDay = validateDailyCap(perDay);   // t/1723: a refused cap throws; the valve never runs on a free setting
@@ -429,21 +435,40 @@ export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RU
   const run = [];
   const dropped = [];
   const size = new Map();
-  for (const a of actions) if (a.group) size.set(a.group, (size.get(a.group) ?? 0) + 1);
+  const prActions = actions.filter((a) => !a.monitor);
+  for (const a of prActions) if (a.group) size.set(a.group, (size.get(a.group) ?? 0) + 1);
   const fits = new Map();   // a group is decided once, at its first member: both of a pair go this run, or neither (t/1673)
-  for (const a of actions) {
+  for (const a of prActions) {
     if (!a.group) { (run.length < room ? run : dropped).push(a); continue; }
     if (!fits.has(a.group)) fits.set(a.group, run.length + size.get(a.group) <= room);
     (fits.get(a.group) ? run : dropped).push(a);
   }
+  const prDropped = dropped.length;
+  // t/2143: the red-monitor class, bounded by the hard ceiling (what PR pings took this run is already in run.length)
+  const ceiling = perDay + MONITOR_OVER_CAP;
+  let monitorRoom = Math.max(0, ceiling - usedToday - run.length);
+  let monitorDropped = 0;
+  for (const a of actions) {
+    if (!a.monitor) continue;
+    if (monitorRoom > 0) { run.push(a); monitorRoom -= 1; } else { dropped.push(a); monitorDropped += 1; }
+  }
+  const overCap = Math.max(0, usedToday + run.length - perDay);
   let hit = null;
   let cause = null;
-  if (dropped.length) {
-    const daily = usedToday + actions.length > perDay && room < perRun;
+  if (prDropped) {
+    const daily = usedToday + prActions.length > perDay && room < perRun;
     cause = daily ? 'daily-cap' : 'per-run-cap';
-    hit = daily ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${actions.length} wanted)`;
+    hit = daily ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${prActions.length} wanted)`;
+  } else if (monitorDropped) {
+    cause = 'daily-cap';
+    hit = `${ceiling} actions per UTC day counting red-monitor pings, the hard ceiling of ${perDay} + ${MONITOR_OVER_CAP} (${usedToday} used)`;
   }
-  return { run, dropped, hit, cause };
+  return { run, dropped, hit, cause, overCap };
+}
+
+/** PURE. The words the valve-hit ping carries (t/2143 (4)): the reason, plus how many red-monitor pings stand over the daily cap today. */
+export function valveNeedText(hit, overCap, perDay) {
+  return overCap > 0 ? `${hit}; ${overCap} red-monitor ping(s) have passed over the cap of ${perDay} today (hard ceiling ${perDay + MONITOR_OVER_CAP})` : hit;
 }
 
 /** PURE. Is this parsed ledger usable? A ledger the sweep cannot trust makes it act on nothing (Security t/1495#5 (5)). */
