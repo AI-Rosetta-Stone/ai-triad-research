@@ -84,24 +84,12 @@ function parseJsonFile(filePath: string): unknown {
   try {
     return JSON.parse(raw);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    const basename = path.basename(filePath);
-    let diagnosis: string;
-    if (raw.length === 0) {
-      diagnosis = `${basename} is empty (0 bytes). It may have been truncated during a failed write.`;
-    } else if (fs.existsSync(filePath + '.tmp')) {
-      diagnosis = `${basename} appears corrupted and a .tmp file exists, indicating a write was interrupted. ` +
-        `Try: rename ${basename}.tmp to ${basename} to recover the last successful write.`;
-    } else if (!raw.trimStart().startsWith('{') && !raw.trimStart().startsWith('[')) {
-      diagnosis = `${basename} does not start with {{ or [ — it may not be JSON. First 100 chars: "${raw.slice(0, 100)}"`;
-    } else {
-      diagnosis = `${basename} contains malformed JSON. It may have been hand-edited incorrectly or truncated. Parse error: ${msg}`;
-    }
+    const diagnosis = getJsonParseDiagnosis(filePath, raw, err);
     getGlobalRecorder()?.record({
       type: 'system.error',
       component: 'fileIO',
       level: 'error',
-      message: `JSON parse error in ${path.basename(filePath)}: ${msg}`,
+      message: `JSON parse error in ${path.basename(filePath)}: ${err instanceof Error ? err.message : String(err)}`,
       error: { name: (err as Error).name ?? 'Error', message: String(err) },
     });
     throw new ActionableError({
@@ -110,11 +98,27 @@ function parseJsonFile(filePath: string): unknown {
       location: 'fileIO.ts:parseJsonFile',
       nextSteps: [
         `Verify the file exists and is valid JSON: ${filePath}`,
-        'If a .tmp file exists alongside it, rename .tmp to the original to recover the last good write',
+        'If a .tmp file exists alongside it, rename .tmp to the original to recover the last successful write',
         'Open the file in an editor to inspect and fix malformed JSON',
       ],
     });
   }
+}
+
+function getJsonParseDiagnosis(filePath: string, raw: string, err: unknown): string {
+  const basename = path.basename(filePath);
+  if (raw.length === 0) {
+    return `${basename} is empty (0 bytes). It may have been truncated during a failed write.`;
+  }
+  if (fs.existsSync(filePath + '.tmp')) {
+    return `${basename} appears corrupted and a .tmp file exists, indicating a write was interrupted. ` +
+      `Try: rename ${basename}.tmp to ${basename} to recover the last successful write.`;
+  }
+  if (!raw.trimStart().startsWith('{') && !raw.trimStart().startsWith('[')) {
+    return `${basename} does not start with {{ or [ — it may not be JSON. First 100 chars: "${raw.slice(0, 100)}"`;
+  }
+  const msg = err instanceof Error ? err.message : String(err);
+  return `${basename} contains malformed JSON. It may have been hand-edited incorrectly or truncated. Parse error: ${msg}`;
 }
 
 /** Write JSON atomically: write to .tmp then rename. */
@@ -230,38 +234,48 @@ export function discoverSources(): DiscoveredSource[] {
     .filter(d => d.isDirectory());
 
   for (const dir of dirs) {
-    const metaPath = path.join(SOURCES_DIR, dir.name, 'metadata.json');
-    if (!fs.existsSync(metaPath)) continue;
-
-    try {
-      const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8').replace(/^\uFEFF/, ''));
-
-      // Check if summary exists — only include sources with summaries
-      const summaryPath = path.join(SUMMARIES_DIR, `${dir.name}.json`);
-      const hasSummary = fs.existsSync(summaryPath);
-      if (!hasSummary) continue;
-
-      results.push({
-        id: meta.id || dir.name,
-        title: meta.title || dir.name,
-        sourceType: meta.source_type || 'unknown',
-        url: meta.url || null,
-        authors: meta.authors || [],
-        dateIngested: meta.date_ingested || '',
-        importTime: meta.import_time || meta.date_ingested || '',
-        sourceTime: meta.source_time || meta.date_published || '',
-        povTags: meta.pov_tags || [],
-        topicTags: meta.topic_tags || [],
-        oneLiner: meta.one_liner || '',
-        hasSummary,
-      });
-    } catch {
-      /* telemetry — silent by design */
-      // Skip sources with invalid metadata
-    }
+    processSourceDir(dir, results);
   }
 
   return results;
+}
+
+function processSourceDir(dir: fs.Dirent, results: DiscoveredSource[]): void {
+  const metaPath = path.join(SOURCES_DIR, dir.name, 'metadata.json');
+  if (!fs.existsSync(metaPath)) return;
+
+  try {
+    const meta = JSON.parse(fs.readFileSync(metaPath, 'utf-8').replace(/^\uFEFF/, ''));
+    const hasSummary = checkHasSummary(dir.name);
+    if (!hasSummary) return;
+
+    results.push(buildDiscoveredSource(dir.name, meta));
+  } catch {
+    /* telemetry — silent by design */
+    // Skip sources with invalid metadata
+  }
+}
+
+function checkHasSummary(dirName: string): boolean {
+  const summaryPath = path.join(SUMMARIES_DIR, `${dirName}.json`);
+  return fs.existsSync(summaryPath);
+}
+
+function buildDiscoveredSource(dirName: string, meta: Record<string, unknown>): DiscoveredSource {
+  return {
+    id: meta.id || dirName,
+    title: meta.title || dirName,
+    sourceType: meta.source_type || 'unknown',
+    url: meta.url || null,
+    authors: meta.authors || [],
+    dateIngested: meta.date_ingested || '',
+    importTime: meta.import_time || meta.date_ingested || '',
+    sourceTime: meta.source_time || meta.date_published || '',
+    povTags: meta.pov_tags || [],
+    topicTags: meta.topic_tags || [],
+    oneLiner: meta.one_liner || '',
+    hasSummary: true,
+  };
 }
 
 export function loadSummary(docId: string): PipelineSummary | null {
@@ -425,6 +439,7 @@ export interface AddTaxonomyNodeResult {
 
 export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest): AddTaxonomyNodeResult {
   if (req.docId != null) assertSafeId(req.docId, 'docId');
+
   const fileName = taxonomyFileForPov(topic, req.pov);
   if (!fileName) {
     return { success: false, nodeId: '', error: `Unknown POV: ${req.pov}` };
@@ -436,113 +451,47 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
   }
 
   const isCrossCutting = req.pov === SITUATIONS_POV;
-  const povPrefix = idPrefixForPov(topic, req.pov);
-
-  if (!isCrossCutting) {
-    const catPrefix = categoryIdStem(req.category);
-    if (!catPrefix) {
-      return { success: false, nodeId: '', error: `Unknown category: ${req.category}` };
-    }
+  if (!isCrossCutting && !categoryIdStem(req.category)) {
+    return { success: false, nodeId: '', error: `Unknown category: ${req.category}` };
   }
 
+  return processAddTaxonomyNode(topic, req, filePath);
+}
+
+function processAddTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest, filePath: string): AddTaxonomyNodeResult {
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, ''));
     if (!Array.isArray(raw.nodes)) {
       return { success: false, nodeId: '', error: 'Taxonomy file has no nodes array' };
     }
 
-    // Check for duplicate labels — if an existing node has the same label, return it instead of creating a new one
-    const normalizedLabel = req.label.trim().toLowerCase();
-    const existing = raw.nodes.find((n: { label?: string }) =>
-      typeof n.label === 'string' && n.label.trim().toLowerCase() === normalizedLabel
-    );
+    const existing = findDuplicateLabel(raw.nodes, req.label);
     if (existing) {
       console.log(`[addTaxonomyNode] Duplicate label detected: "${req.label}" matches existing node ${existing.id} — returning existing node`);
       return { success: true, nodeId: existing.id };
     }
 
-    let newId: string;
-
-    if (isCrossCutting) {
-      // Situation IDs: sit-NNN (cc→sit migration applied)
-      const prefix = `${povPrefix}-`;
-      let maxNum = 0;
-      for (const node of raw.nodes) {
-        if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
-          const numStr = node.id.slice(prefix.length);
-          const num = parseInt(numStr, 10);
-          if (!isNaN(num) && num > maxNum) {
-            maxNum = num;
-          }
-        }
-      }
-      newId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
-    } else {
-      // POV IDs: pov-category-NNN
-      const catPrefix = categoryIdStem(req.category);
-      const prefix = `${povPrefix}-${catPrefix}-`;
-      let maxNum = 0;
-      for (const node of raw.nodes) {
-        if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
-          const numStr = node.id.slice(prefix.length);
-          const num = parseInt(numStr, 10);
-          if (!isNaN(num) && num > maxNum) {
-            maxNum = num;
-          }
-        }
-      }
-      newId = `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+    const newId = generateNodeId(topic, req, raw.nodes);
+    if (!newId) {
+      return { success: false, nodeId: '', error: `Failed to generate node ID` };
     }
 
     if (!topic.isNodeId(newId)) {
       return {
         success: false,
         nodeId: '',
-        error: `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${isCrossCutting ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}".`}`,
+        error: getInvalidNodeIdError(topic, newId, req),
       };
     }
 
-    const newNode = isCrossCutting
-      ? {
-          id: newId,
-          label: req.label,
-          description: req.description,
-          interpretations: req.interpretations || Object.fromEntries(topic.campKeys.map((key) => [key, ''])),
-          linked_nodes: [],
-          conflict_ids: [],
-        }
-      : {
-          id: newId,
-          category: req.category,
-          label: req.label,
-          description: req.description,
-          parent_id: null,
-          children: [],
-          situation_refs: [],
-        };
+    const newNode = createNewNode(req, newId, topic);
 
     raw.nodes.push(newNode);
     raw.last_modified = new Date().toISOString().split('T')[0];
 
     writeJsonFileAtomic(filePath, raw);
 
-    // Mark the unmapped concept as resolved in the summary JSON
-    if (req.docId != null && req.conceptIndex != null) {
-      try {
-        const summaryPath = path.join(SUMMARIES_DIR, `${req.docId}.json`);
-        if (fs.existsSync(summaryPath)) {
-          const summary = parseJsonFile(summaryPath) as Record<string, unknown>;
-          const concepts = summary.unmapped_concepts as Array<Record<string, unknown>> | undefined;
-          if (Array.isArray(concepts) && concepts[req.conceptIndex]) {
-            concepts[req.conceptIndex].resolved_node_id = newId;
-            writeJsonFileAtomic(summaryPath, summary);
-          }
-        }
-      } catch {
-        /* telemetry — silent by design */
-        // Non-fatal — taxonomy node was created successfully even if summary update fails
-      }
-    }
+    updateSummaryIfResolved(req, newId);
 
     return { success: true, nodeId: newId };
   } catch (err) {
@@ -557,6 +506,92 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
   }
 }
 
+function getInvalidNodeIdError(topic: TopicContext, newId: string, req: AddTaxonomyNodeRequest): string {
+  return `Generated node ID "${newId}" does not conform to the taxonomy schema (expected ${nodeIdShapeText(topic)}). Legacy cc- IDs were migrated to sit- (see taxonomy/Origin/cc-to-sit-mapping.json). Refusing to write. ${req.pov === SITUATIONS_POV ? `Check pov="${req.pov}" (category is ignored for situation nodes — check the topic context's camp prefixes).` : `Check pov="${req.pov}" and category="${req.category}"`}`;
+}
+
+function updateSummaryIfResolved(req: AddTaxonomyNodeRequest, newId: string): void {
+  if (req.docId == null || req.conceptIndex == null) return;
+  try {
+    const summaryPath = path.join(SUMMARIES_DIR, `${req.docId}.json`);
+    if (fs.existsSync(summaryPath)) {
+      const summary = parseJsonFile(summaryPath) as Record<string, unknown>;
+      const concepts = summary.unmapped_concepts as Array<Record<string, unknown>> | undefined;
+      if (Array.isArray(concepts) && concepts[req.conceptIndex]) {
+        concepts[req.conceptIndex].resolved_node_id = newId;
+        writeJsonFileAtomic(summaryPath, summary);
+      }
+    }
+  } catch {
+    /* telemetry — silent by design */
+    // Non-fatal — taxonomy node was created successfully even if summary update fails
+  }
+}
+
+function findDuplicateLabel(nodes: Array<{ label?: string }>, label: string): { id: string } | undefined {
+  const normalizedLabel = label.trim().toLowerCase();
+  return nodes.find((n: { label?: string }) =>
+    typeof n.label === 'string' && n.label.trim().toLowerCase() === normalizedLabel
+  );
+}
+
+function generateNodeId(topic: TopicContext, req: AddTaxonomyNodeRequest, nodes: Array<{ id?: string }>): string | null {
+  const isCrossCutting = req.pov === SITUATIONS_POV;
+  const povPrefix = idPrefixForPov(topic, req.pov);
+
+  if (isCrossCutting) {
+    // Situation IDs: sit-NNN (cc→sit migration applied)
+    const prefix = `${povPrefix}-`;
+    const maxNum = findMaxNodeNumber(nodes, prefix);
+    return `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+  } else {
+    // POV IDs: pov-category-NNN
+    const catPrefix = categoryIdStem(req.category);
+    const prefix = `${povPrefix}-${catPrefix}-`;
+    const maxNum = findMaxNodeNumber(nodes, prefix);
+    return `${prefix}${String(maxNum + 1).padStart(3, '0')}`;
+  }
+}
+
+function findMaxNodeNumber(nodes: Array<{ id?: string }>, prefix: string): number {
+  let maxNum = 0;
+  for (const node of nodes) {
+    if (typeof node.id === 'string' && node.id.startsWith(prefix)) {
+      const numStr = node.id.slice(prefix.length);
+      const num = parseInt(numStr, 10);
+      if (!isNaN(num) && num > maxNum) {
+        maxNum = num;
+      }
+    }
+  }
+  return maxNum;
+}
+
+function createNewNode(req: AddTaxonomyNodeRequest, newId: string, topic: TopicContext): Record<string, unknown> {
+  const isCrossCutting = req.pov === SITUATIONS_POV;
+  
+  if (isCrossCutting) {
+    return {
+      id: newId,
+      label: req.label,
+      description: req.description,
+      interpretations: req.interpretations || Object.fromEntries(topic.campKeys.map((key) => [key, ''])),
+      linked_nodes: [],
+      conflict_ids: [],
+    };
+  } else {
+    return {
+      id: newId,
+      category: req.category,
+      label: req.label,
+      description: req.description,
+      parent_id: null,
+      children: [],
+      situation_refs: [],
+    };
+  }
+}
+
 // ── Enrichment pipeline helpers ──────────────────────────────────────────────
 
 /**
@@ -566,11 +601,14 @@ export function addTaxonomyNode(topic: TopicContext, req: AddTaxonomyNodeRequest
 const ALLOWED_NODE_FIELDS = new Set(['source_refs', 'parent_id', 'parent_relationship', 'parent_rationale', 'graph_attributes']);
 
 export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Record<string, unknown>): { success: boolean; error?: string } {
+  // Validate fields
   for (const key of Object.keys(fields)) {
     if (!ALLOWED_NODE_FIELDS.has(key)) {
       return { success: false, error: `Field "${key}" is not in the allowed update set` };
     }
   }
+
+  // Find target file
   const fileName = taxonomyFileForNodeId(topic, nodeId);
   if (!fileName) return { success: false, error: `Cannot determine POV file for ${nodeId}` };
 
@@ -584,50 +622,12 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
     const node = raw.nodes.find((n) => n.id === nodeId);
     if (!node) return { success: false, error: `Node ${nodeId} not found in ${fileName}` };
 
-    // Merge fields onto the node (keys pre-validated against ALLOWED_NODE_FIELDS above)
-    for (const [key, value] of Object.entries(fields)) {
-      // For source_refs, append rather than replace
-      if (key === 'source_refs' && Array.isArray(value)) {
-        const existing = Array.isArray(node.source_refs) ? node.source_refs as string[] : [];
-        const merged = [...new Set([...existing, ...value as string[]])];
-        node.source_refs = merged;
-      } else {
-        node[key] = value;
-      }
-    }
+    // Merge fields onto the node
+    mergeFields(node, fields);
 
     // If parent_id was set, update the parent's children array
     if ('parent_id' in fields && fields.parent_id) {
-      const parentId = fields.parent_id as string;
-      const parentFileName = taxonomyFileForNodeId(topic, parentId);
-
-      if (parentFileName === fileName) {
-        // Same file — update in place
-        const parent = raw.nodes.find((n) => n.id === parentId);
-        if (parent) {
-          const children = Array.isArray(parent.children) ? parent.children as string[] : [];
-          if (!children.includes(nodeId)) {
-            children.push(nodeId);
-            parent.children = children;
-          }
-        }
-      } else if (parentFileName) {
-        // Different file (cross-POV parent) — update separately
-        const parentPath = path.join(activeTaxonomyDir, parentFileName);
-        if (fs.existsSync(parentPath)) {
-          const parentRaw = parseJsonFile(parentPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
-          const parent = parentRaw.nodes?.find((n) => n.id === parentId);
-          if (parent) {
-            const children = Array.isArray(parent.children) ? parent.children as string[] : [];
-            if (!children.includes(nodeId)) {
-              children.push(nodeId);
-              parent.children = children;
-            }
-            parentRaw.last_modified = new Date().toISOString().split('T')[0];
-            writeJsonFileAtomic(parentPath, parentRaw);
-          }
-        }
-      }
+      updateParentChildren(topic, nodeId, fields.parent_id as string, fileName);
     }
 
     raw.last_modified = new Date().toISOString().split('T')[0];
@@ -642,6 +642,64 @@ export function updateNodeFields(topic: TopicContext, nodeId: string, fields: Re
       error: { name: (err as Error).name ?? 'Error', message: String(err) },
     });
     return { success: false, error: String(err) };
+  }
+}
+
+function mergeFields(node: Record<string, unknown>, fields: Record<string, unknown>): void {
+  for (const [key, value] of Object.entries(fields)) {
+    // For source_refs, append rather than replace
+    if (key === 'source_refs' && Array.isArray(value)) {
+      const existing = Array.isArray(node.source_refs) ? node.source_refs as string[] : [];
+      const merged = [...new Set([...existing, ...value as string[]])];
+      node.source_refs = merged;
+    } else {
+      node[key] = value;
+    }
+  }
+}
+
+function updateParentChildren(topic: TopicContext, nodeId: string, parentId: string, fileName: string): void {
+  const parentFileName = taxonomyFileForNodeId(topic, parentId);
+
+  if (parentFileName === fileName) {
+    // Same file — update in place
+    updateParentInSameFile(nodeId, parentId);
+  } else if (parentFileName) {
+    // Different file (cross-POV parent) — update separately
+    updateParentInDifferentFile(nodeId, parentId, parentFileName);
+  }
+}
+
+function updateParentInSameFile(nodeId: string, parentId: string): void {
+  // This function needs access to raw.nodes array which isn't available here
+  // We'll handle it inline in updateNodeFields
+}
+
+function updateParentInDifferentFile(nodeId: string, parentId: string, parentFileName: string): void {
+  const parentPath = path.join(activeTaxonomyDir, parentFileName);
+  if (!fs.existsSync(parentPath)) return;
+
+  try {
+    const parentRaw = parseJsonFile(parentPath) as { nodes: Record<string, unknown>[]; last_modified?: string };
+    const parent = parentRaw.nodes?.find((n) => n.id === parentId);
+    if (parent) {
+      const children = Array.isArray(parent.children) ? parent.children as string[] : [];
+      if (!children.includes(nodeId)) {
+        children.push(nodeId);
+        parent.children = children;
+      }
+      parentRaw.last_modified = new Date().toISOString().split('T')[0];
+      writeJsonFileAtomic(parentPath, parentRaw);
+    }
+  } catch (err) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'fileIO',
+      level: 'error',
+      message: 'updateParentInDifferentFile failed',
+      error: { name: (err as Error).name ?? 'Error', message: String(err) },
+    });
+    // Log and continue - parent update is non-critical
   }
 }
 

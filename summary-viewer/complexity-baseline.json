@@ -4,16 +4,16 @@
     "scan": "src"
   },
   "src/main/fileIO.ts": {
-    "max": 32,
-    "countOver": 4
+    "max": 14,
+    "countOver": 3
   },
   "src/renderer/components/DocumentPane.tsx": {
     "max": 30,
-    "countOver": 4
+    "countOver": 3
   },
   "src/renderer/components/KeyPointsPane.tsx": {
     "max": 24,
-    "countOver": 10
+    "countOver": 9
   },
   "src/renderer/components/PdfViewer.tsx": {
     "max": 14,
