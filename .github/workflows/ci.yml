@@ -2319,7 +2319,7 @@ jobs:
       # of taxonomy-editor/Dockerfile, so a PR that adds or drops a strip fails HERE, not at the next
       # drift run. Also the workflow-shape pins (only `repin` holds the author-app environment).
       - name: Base pin drift + CVE routing suites
-        run: node --test operations/devops/docker/base-pin-drift.test.mjs operations/devops/docker/base-pin-cves.test.mjs
+        run: node --test operations/devops/docker/base-pin-drift.test.mjs operations/devops/docker/base-pin-cves.test.mjs operations/devops/docker/node-pin-parity.test.mjs
 
       # t/244: the advisory shared-input coverage step's crash path never fails the job, even
       # when its own comment post is rate-limited too.
