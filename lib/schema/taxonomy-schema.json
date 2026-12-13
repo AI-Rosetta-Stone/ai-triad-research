@@ -1,6 +1,6 @@
 {
   "meta": {
-    "schema_version": "4.1.1",
+    "schema_version": "4.1.2",
     "corpus_snapshot": "2026-09-13",
     "provenance": "CL empirical inventory (t/3447#1) over 916 POV nodes + 33744 edges; CL+TL co-signed (t/3447#3/#4); SO-approved (e/151#2, t/3447#5).",
     "motivation": "One declarative source-of-truth for the taxonomy schema, replacing the implicit spread across Zod validators, TS types, PS validators, prompts, and JSON conventions. Existence justified by 4 defects the drafting inventory surfaced that scattering had hidden: t/3448 (rhetorical_strategy vocab drift), t/3449 (steelman_vulnerability type-drift), t/3450 (cross-field contamination), t/3451 (transient residue). That is the answer to the dual-maintenance objection.",
@@ -24,7 +24,7 @@
     "retired_id_spaces": [{ "space": "cc-NNN and cc-<category>-NNN", "migrated_to": "sit-*", "ref": "t/1308 (2026-07-04); resolver = cc-to-sit-mapping.json", "note": "common-ground camp retired; 0 live cc-* nodes remain. ~6.3k stale bare-cc-NNN refs persist in DERIVED artifacts (edge_discovery_log, similarity-cache, interpretation_embeddings, aggregated-cruxes, _archived_edges) — pre-migration, resolvable via the map; no live taxonomy node or situation linked_nodes uses cc-*." }]
   },
   "node_fields": {
-    "_doc": "Normative TOP-LEVEL node fields (added 4.1.0, t/3955). Lists only fields whose shape is governed here; other top-level keys (label, parent_id, ...) are not yet recorded, so the drift checker compares only the fields listed. applies_to: 'pov' = acc-/saf-/skp- nodes only and REJECTED on situation (sit-*) nodes.",
+    "_doc": "Normative TOP-LEVEL node fields (added 4.1.0, t/3955). Lists only fields whose shape is governed here; other top-level keys (label, parent_id, ...) are not yet recorded, so the drift checker compares only the fields listed. The data also carries top-level fields recorded in the JSON Schemas under taxonomy/schemas, listed there from the committed data (t/2133): plain_description, plain_description_version, description_history, label_history, _edit_history, logical_form, concept_refs, entity_refs, source_refs, superseded_by, proposal_provenance, evidence_provenance, parent_rationale, interpretation_divergence, children, _edit_meta and convergence_source on nodes; rationale_source, direction_flag, discovered_by, recovered_from, copied_from and llm_proposed on edges. They are deliberately not recorded here yet: recording them makes the drift checker compare them against the Zod node schemas, which do not declare them (t/2139, TL ruling p/35#515). applies_to: 'pov' = acc-/saf-/skp- nodes only and REJECTED on situation (sit-*) nodes.",
     "pov_tags": {
       "type": "array",
       "elem": "string",
