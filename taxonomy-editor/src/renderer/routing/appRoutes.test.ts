@@ -514,3 +514,35 @@ describe('opedRoutePath', () => {
     expect(opedRoutePath('a b')).toBe('/opeds/a%20b');
   });
 });
+
+// t/1970 S1 (CI mutation gate survivors): the taxonomy route's ids, the order of its camp-only restore, and the unknown-prefix warning.
+describe('the taxonomy and conflicts routes (t/1970 S1)', () => {
+  it('are named taxonomy and conflicts', async () => {
+    const { TAXONOMY_ROUTE, CONFLICTS_ROUTE } = await import('./appRoutes');
+    expect(TAXONOMY_ROUTE.id).toBe('taxonomy');
+    expect(CONFLICTS_ROUTE.id).toBe('conflicts');
+  });
+
+  it('a camp with no node clears the leftover selection BEFORE the tab switch', () => {
+    restore('/taxonomy/saf');
+    const clearedAt = taxonomyState.setSelectedNodeId.mock.invocationCallOrder[0];
+    const switchedAt = taxonomyState.setActiveTab.mock.invocationCallOrder[0];
+    expect(taxonomyState.setSelectedNodeId).toHaveBeenCalledWith(null);
+    expect(clearedAt).toBeLessThan(switchedAt);
+    expect(taxonomyState.setActiveTab).toHaveBeenCalledWith('safetyist');
+  });
+
+  it('a prefix the topic has no camp for records a warning and opens nothing (never a blank tab)', async () => {
+    const { setGlobalRecorder, clearGlobalRecorder } = await import('@lib/flight-recorder/index');
+    const records: Array<Record<string, unknown>> = [];
+    setGlobalRecorder({ record: (e: Record<string, unknown>) => { records.push(e); } } as never);
+    try {
+      const match = findRoute('/taxonomy/saf');
+      const noCamps = { ...BUILTIN_AI_CONTEXT, campByPrefix: () => undefined } as never;
+      match!.route.restore(match!.params, new URLSearchParams(), noCamps);
+    } finally { clearGlobalRecorder(); }
+    expect(records).toEqual([{ type: 'system.error', component: 'routing', level: 'warn', message: 'taxonomy route: the topic has no camp with prefix "saf"' }]);
+    expect(taxonomyState.setActiveTab).not.toHaveBeenCalled();
+    expect(taxonomyState.setSelectedNodeId).not.toHaveBeenCalled();
+  });
+});
