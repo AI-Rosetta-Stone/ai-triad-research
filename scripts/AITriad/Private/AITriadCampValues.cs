@@ -22,7 +22,18 @@ public class AITriadCampValues : IValidateSetValuesGenerator
         using (var ps = PowerShell.Create(RunspaceMode.CurrentRunspace))
         {
             ps.AddScript("& (Get-Module AITriad) { (Get-TopicNodePrefixMap).CampKeys }");
-            var output = ps.Invoke();
+            System.Collections.ObjectModel.Collection<PSObject> output;
+            try
+            {
+                output = ps.Invoke();
+            }
+            catch (RuntimeException e)
+            {
+                // The binding session runs with $ErrorActionPreference = 'Stop' (strict callers, Pester): the failed read arrives as an exception, not as HadErrors.
+                throw new InvalidOperationException(
+                    "AITriad could not read the active topic's camps for a camp parameter: " + e.Message
+                    + " Check topic.json (Get-AITriadTopicManifest) and that the AITriad module is loaded.", e);
+            }
             if (ps.HadErrors)
             {
                 throw new InvalidOperationException(

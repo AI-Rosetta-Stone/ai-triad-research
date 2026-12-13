@@ -118,6 +118,7 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
             try {
                 # A real fault: the data root names a drive that does not exist, so the manifest read errors.
                 $env:AI_TRIAD_DATA_ROOT = 'NoSuchDrive:/x'
+                $out.ErrStop = try { $ErrorActionPreference = 'Stop'; $null = (& $probe 'skeptic' 3>$null); '' } catch { $_.Exception.ToString() } finally { $ErrorActionPreference = 'Continue' }
                 $out.Err = try { $null = (& $probe 'skeptic' 3>$null 2>$null); '' } catch { $_.Exception.ToString() }
                 # A manifest read that returns no camps.
                 $env:AI_TRIAD_DATA_ROOT = $R
@@ -128,6 +129,7 @@ Describe 'camp ValidateSet generators (t/1973 slice 4)' -Tag 'unit' {
             $out
         }
         $r.Err | Should -BeLike "*could not read the active topic's camps*NoSuchDrive*"
+        $r.ErrStop | Should -BeLike "*could not read the active topic's camps*NoSuchDrive*" -Because 'a caller with ErrorActionPreference Stop gets the same clear error'
         $r.Zero | Should -BeLike "*found no camps in the active topic's manifest*"
     }
 }
