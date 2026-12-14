@@ -12,7 +12,7 @@
  */
 
 import type { DebateSourceType } from './types/session.js';
-import { documentTitlePrompt } from './prompts/debateTitle.js';
+import { documentTitlePrompt, topicTitlePrompt } from './prompts/debateTitle.js';
 import { parseJsonRobust } from './helpers.js';
 
 export const TITLE_MAX_CHARS = 60;
@@ -114,6 +114,22 @@ export function countSentences(text: string): number {
   return count;
 }
 
+/** The validated, cut title of a topic reply (`{"title"}` only), or the reason it is not accepted (t/2189). Same checks and cut as validateDraft. */
+export function validateTopicTitle(raw: unknown): { ok: true; title: string } | { ok: false; problem: string } {
+  const r = (raw ?? {}) as { title?: unknown };
+  if (typeof r.title !== 'string') return { ok: false, problem: 'the reply has no string "title"' };
+  const full = r.title.trim().replace(/\.$/, '').trim();
+  if (full.length < 1) return { ok: false, problem: 'the title is empty' };
+  if (/[\r\n]/.test(r.title.trim())) return { ok: false, problem: 'the title has a line break' };
+  if (URL_PATTERN.test(full)) return { ok: false, problem: 'the reply contains a web address' };
+  if (MARKUP_PATTERN.test(full)) return { ok: false, problem: 'the reply contains markup' };
+  const title = cutTitle(full);
+  if (full.length > TITLE_MAX_CHARS && title.length < TITLE_MIN_TRIMMED_CHARS) {
+    return { ok: false, problem: `the title is ${full.length} characters and a word-boundary cut at ${TITLE_MAX_CHARS} leaves ${title.length} (need ${TITLE_MIN_TRIMMED_CHARS})` };
+  }
+  return { ok: true, title };
+}
+
 /** The validated title and description, or the reason the reply is not accepted. */
 export function validateDraft(raw: unknown): { ok: true; title: string; description: string } | { ok: false; problem: string } {
   const r = (raw ?? {}) as { title?: unknown; description?: unknown };
@@ -136,10 +152,38 @@ export function validateDraft(raw: unknown): { ok: true; title: string; descript
 }
 
 /**
- * Draft the title and description. Returns null when nothing is to be drafted (no call is made): a topic, situations or other debate,
+ * The topic path (t/2189, PI D-159): `sourceType: 'topic'`, `sourceContent` = the typed topic (topic.final). A topic of 60 characters or
+ * fewer, after whitespace is collapsed, is already a good title: no call, null. A longer one is drafted from the topic text alone and
+ * cut like any title; on failure the fallback is the topic cut at 60 (never blank) with a WARN. No description: the topic is its own.
+ */
+async function draftTopicTitle(input: DebateTitleInput): Promise<DraftedTitle | null> {
+  if (input.existing?.title) return null;
+  const topic = input.sourceContent.replace(/\s+/g, ' ').trim();
+  if (topic.length <= TITLE_MAX_CHARS) return null;
+  const fall = (problem: unknown): DraftedTitle => {
+    const title = cutTitle(topic, true);
+    input.warn('Debate title', problem, `Using the topic cut to "${title}" instead of a drafted title`);
+    return { title, provenance: 'fallback' };
+  };
+  try {
+    const out = await input.generate(topicTitlePrompt(topic));
+    const { text, model } = typeof out === 'string' ? { text: out, model: undefined } : out;
+    let parsed: unknown;
+    try { parsed = parseJsonRobust(text); } catch { return fall(`the reply is not JSON (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`); }
+    const v = validateTopicTitle(parsed);
+    if (!v.ok) return fall(`${v.problem} (head: ${text.slice(0, 120).replace(/\s+/g, ' ')})`);
+    return { title: v.title, provenance: 'ai-drafted', model: model ?? input.model };
+  } catch (err) {
+    return fall(err);
+  }
+}
+
+/**
+ * Draft the title and description. Returns null when nothing is to be drafted (no call is made): a topic of 60 characters or fewer, situations or other debate,
  * an empty source, or a debate whose topic already has a title (a reload, a user's edit). Otherwise always returns a title.
  */
 export async function draftDebateTitle(input: DebateTitleInput): Promise<DraftedTitle | null> {
+  if (input.sourceType === 'topic') return draftTopicTitle(input);
   if (input.sourceType !== 'document' && input.sourceType !== 'url') return null;
   if (input.existing?.title) return null;
   if (input.sourceContent.trim() === '') return null;
