@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1165,6 +1165,15 @@ test('p/131#420 (3) acquireFfLock: a lock with a NEGATIVE age (its time is in th
     assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222);
     assert.equal(acquireFfLock(L.file, { pid: 333, isAlive: () => true, warn: (m) => warns.push(m) }).ok, false, 'a young live lock still refuses');
     assert.equal(warns.length, 1);
+    // a lock a FRACTION of a second 'in the future' is the same clock read a moment apart (file times are finer than Date.now()): still young
+    assert.equal(FF_CLOCK_SKEW_MS, 2000);
+    const soon = new Date(Date.now() + 500);
+    fs.utimesSync(L.file, soon, soon);
+    assert.equal(acquireFfLock(L.file, { pid: 444, isAlive: () => true, warn: (m) => warns.push(m) }).ok, false, '0.5 s ahead is still young');
+    assert.equal(warns.length, 1);
+    const edge = new Date(Date.now() + FF_CLOCK_SKEW_MS + 1500);
+    fs.utimesSync(L.file, edge, edge);
+    assert.deepEqual(acquireFfLock(L.file, { pid: 555, isAlive: () => true, warn: (m) => warns.push(m) }), { ok: true }, 'beyond the skew it is stale');
   } finally { L.done(); }
 });
 
@@ -1177,13 +1186,28 @@ test('p/131#420 (4) acquireFfLock takeover: the lock is re-read just before the 
     const fsApi = { ...fs, statSync: (p, ...rest) => { const s = fs.statSync(p, ...rest); if (!replaced) { replaced = true; fs.writeFileSync(L.file, JSON.stringify({ pid: 222, at: new Date().toISOString() })); } return s; } };
     const warns = [];
     const r = acquireFfLock(L.file, { fsApi, pid: 333, isAlive: (p) => p !== 111, warn: (m) => warns.push(m) });
-    assert.equal(r.ok, false); assert.equal(r.owner.pid, 222, 'the live run that replaced it is the owner');
+    assert.equal(r.ok, false); assert.equal(r.owner?.pid, 222, 'the live run that replaced it is the owner');
     assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222, 'its lock was NOT unlinked');
     assert.deepEqual(warns, [], 'no takeover was announced: none happened');
     // and when nothing replaces it, the same stale lock is taken over
     fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale' }));
     assert.deepEqual(acquireFfLock(L.file, { pid: 333, isAlive: (p) => p !== 111, warn: (m) => warns.push(m) }), { ok: true });
     assert.equal(warns.length, 1);
+  } finally { L.done(); }
+});
+
+test('p/131#420 (4)+(6) acquireFfLock: a lock replaced by ANOTHER stale one between the judgement and the unlink is re-judged and then taken over: the run ends holding ITS OWN lock (it needs a third pass to write it)', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale-1' }));
+    let replaced = false;
+    const fsApi = { ...fs, statSync: (p, ...rest) => { const s = fs.statSync(p, ...rest); if (!replaced) { replaced = true; fs.writeFileSync(L.file, JSON.stringify({ pid: 112, at: 'stale-2' })); } return s; } };
+    const warns = [];
+    const r = acquireFfLock(L.file, { fsApi, pid: 333, isAlive: (p) => p !== 111 && p !== 112, warn: (m) => warns.push(m) });
+    assert.deepEqual(r, { ok: true });
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 333, 'our lock is in place');
+    assert.equal(warns.length, 1); assert.match(warns[0], /owner pid 112 is not running/, 'the takeover names the lock actually removed');
   } finally { L.done(); }
 });
 

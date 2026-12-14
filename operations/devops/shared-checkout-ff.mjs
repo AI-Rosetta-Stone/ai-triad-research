@@ -220,6 +220,7 @@ export function findHolds(replies, recipients) {
  * Returns { ok: true } or { ok: false, owner, ageMs }. Any unexpected error is thrown: a lock that cannot be taken is no reason to run.
  */
 export const FF_LOCK_TTL_MS = 15 * 60 * 1000;
+export const FF_CLOCK_SKEW_MS = 2000;   // a lock time up to this far in the FUTURE is the same clock read a moment apart (a file's time has finer resolution than Date.now()), not a moved clock
 export const FF_MERGE_ALLOWANCE_MS = 5 * 60 * 1000;   // the re-check, quarantine, hooks-off merge and ticket post after the notice wait
 /**
  * Security p/131#420 (2): the lock lives in %LOCALAPPDATA%\aitriad ONLY. The os.tmpdir() fallback is refused: TMP can point at the shared, world-writable C:/tmp, where anyone could pre-create or replace the lock.
@@ -235,20 +236,20 @@ export function ffLockFile(env = process.env) {
 export function acquireFfLock(file, { fsApi = fs, now = Date.now, pid = process.pid, isAlive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e?.code === 'EPERM'; } }, ttlMs = FF_LOCK_TTL_MS, warn = (m) => console.warn(m) } = {}) {
   fsApi.mkdirSync(path.dirname(file), { recursive: true });
   const body = JSON.stringify({ pid, at: new Date(now()).toISOString() });
-  for (let attempt = 0; attempt < 2; attempt += 1) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {   // 3: a judged-then-replaced lock costs one pass, and a takeover needs one more pass to write our own
     try { fsApi.writeFileSync(file, body, { flag: 'wx' }); return { ok: true }; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
     let owner = null; let ageMs = Infinity; let raw = null;
     try { raw = fsApi.readFileSync(file, 'utf8'); owner = JSON.parse(raw); } catch { owner = null; }
     try { ageMs = now() - fsApi.statSync(file).mtimeMs; } catch { ageMs = Infinity; }
     const dead = Number.isInteger(owner?.pid) && !isAlive(owner.pid);
     // Security p/131#420 (3): a NEGATIVE age (a modification time in the future: the clock was set back) is stale, not 'very young'; a lock must not outlive a clock change forever.
-    if (!dead && ageMs >= 0 && ageMs < ttlMs) return { ok: false, owner, ageMs };
+    if (!dead && ageMs >= -FF_CLOCK_SKEW_MS && ageMs < ttlMs) return { ok: false, owner, ageMs };
     // Security p/131#420 (4): between the judgement above and the unlink another run may have replaced the lock with a LIVE one. Re-read it and unlink only if it is still exactly the stale body judged;
     // otherwise leave it and judge again (the next attempt refuses if it is live and young).
     let again = null;
     try { again = fsApi.readFileSync(file, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
     if (again !== raw) continue;
-    warn(`WARN: taking over a stale ff lock (${dead ? `owner pid ${owner.pid} is not running` : ageMs < 0 ? 'its time is in the future (the clock moved)' : `${Math.round(ageMs / 60000)} min old, ttl ${Math.round(ttlMs / 60000)} min`}): ${file}`);
+    warn(`WARN: taking over a stale ff lock (${dead ? `owner pid ${owner.pid} is not running` : ageMs < -FF_CLOCK_SKEW_MS ? 'its time is in the future (the clock moved)' : `${Math.round(ageMs / 60000)} min old, ttl ${Math.round(ttlMs / 60000)} min`}): ${file}`);
     try { fsApi.unlinkSync(file); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
   }
   return { ok: false, owner: null, ageMs: 0 };   // lost the race for the second time: somebody else holds it now
