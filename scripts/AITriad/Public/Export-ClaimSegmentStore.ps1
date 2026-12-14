@@ -40,7 +40,7 @@ function Export-ClaimSegmentStore {
             -Goal 'Export the claim segment store' `
             -Problem "-OutDir '$OutDir' is inside the data root '$dataRoot'. The export writes canonical.txt (the full source text), and the data repository is public." `
             -Location 'Export-ClaimSegmentStore' `
-            -NextSteps @('Pass an -OutDir outside the data root, for example a scratch folder such as C:/tmp/r5-segments', 'Or write to the sources layout (ai-triad-sources), which is private'))
+            -NextSteps @('Pass an -OutDir outside the data root, for example a folder under your user profile such as ~/r5-segments (not C:/tmp: it is world-writable)', 'Or write to the sources layout (ai-triad-sources), which is private'))
     }
     $store = Get-ClaimSegmentStoreForDoc -DocId $DocId -SourcesDir $SourcesDir
     $dir = Join-Path $OutDir $DocId
