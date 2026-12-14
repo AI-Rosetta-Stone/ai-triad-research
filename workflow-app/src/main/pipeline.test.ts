@@ -11,7 +11,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
-import { buildCommitMessage, campOptions, getPipelineSteps, PIPELINE_STEPS, planPush, povFiles, restoreEmbeddingsFile, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { buildCommitMessage, campOptions, getPipelineSteps, PIPELINE_STEPS, planPush, markEmbeddingsWrittenForTest, povFiles, restoreEmbeddingsFile, restoreEmbeddingsIfAbandoned, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -58,11 +58,13 @@ describe('the pipeline reads its taxonomy files from the topic context (t/2196)'
   it('another topic: its camps, its situations file and its taxonomy dir, and no AI camp name', () => {
     const m = structuredClone(BUILTIN_AI_CONTEXT.manifest);
     m.topic.taxonomyDir = 'taxonomy/Other';
-    m.camps = m.camps.slice(0, 2).map((c, i) => ({ ...c, key: `k${i}`, prefix: `p${i}`, taxonomyFile: `camp${i}.json` }));
+    // Four camps (the AI pack has three), the last one's file ending in the situations file's name: the situations filter must match the whole name.
+    m.camps = [0, 1, 2, 3].map(i => ({ ...m.camps[i % 3], key: `k${i}`, prefix: `p${i}`, taxonomyFile: i === 3 ? 'xsits.json' : `camp${i}.json` }));
     m.situations.file = 'sits.json';
     const other = createTopicContext(m, { packRoot: 'C:/x' });
-    expect(povFiles(other)).toEqual(['taxonomy/Other/camp0.json', 'taxonomy/Other/camp1.json', 'taxonomy/Other/sits.json']);
-    expect(getPipelineSteps(other).find(s => s.id === 'steelman')!.writes).toEqual(['taxonomy/Other/camp0.json', 'taxonomy/Other/camp1.json']);
+    const campFiles = ['camp0.json', 'camp1.json', 'camp2.json', 'xsits.json'].map(f => `taxonomy/Other/${f}`);
+    expect(povFiles(other)).toEqual([...campFiles, 'taxonomy/Other/sits.json']);
+    expect(getPipelineSteps(other).find(s => s.id === 'steelman')!.writes).toEqual(campFiles);
     expect(JSON.stringify(getPipelineSteps(other))).not.toContain('Origin');
   });
 });
@@ -75,7 +77,7 @@ describe('restoreEmbeddingsFile runs git without a shell (t/2196, TL p/7#833)', 
     sh('config', 'user.email', 'test@example.com');
     sh('config', 'user.name', 'Test');
     sh('config', 'commit.gpgsign', 'false');
-    const dir = 'tax & echo pwned; x';
+    const dir = '-tax & echo pwned; x'; // a leading dash would be an option without the `--`
     fs.mkdirSync(path.join(repo, dir), { recursive: true });
     fs.writeFileSync(path.join(repo, dir, 'embeddings.json'), 'old');
     sh('add', '-A');
@@ -87,6 +89,85 @@ describe('restoreEmbeddingsFile runs git without a shell (t/2196, TL p/7#833)', 
     expect(fs.readFileSync(path.join(repo, dir, 'embeddings.json'), 'utf8')).toBe('old');
     expect(fs.existsSync(path.join(repo, 'pwned'))).toBe(false);
     fs.rmSync(repo, { recursive: true, force: true });
+  });
+});
+
+// Quality p/56#94: the topic must reach the commit, push, record and abandon paths. Every test above uses the AI pack, so passing the wrong topic was invisible.
+describe('a non-AI topic reaches the record, commit, push and abandon paths (t/2196)', () => {
+  const other = (() => {
+    const m = structuredClone(BUILTIN_AI_CONTEXT.manifest);
+    m.topic.taxonomyDir = 'taxonomy/Other';
+    return createTopicContext(m, { packRoot: 'C:/x' });
+  })();
+  let base: string;
+  let repo: string;
+  let remote: string;
+  const sh = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true });
+  const write = (rel: string, text: string) => {
+    fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
+    fs.writeFileSync(path.join(repo, rel), text);
+  };
+
+  beforeEach(() => {
+    resetPipelineState();
+    base = fs.mkdtempSync(path.join(os.tmpdir(), 'wf-other-'));
+    remote = path.join(base, 'remote.git');
+    repo = path.join(base, 'data');
+    fs.mkdirSync(remote);
+    sh(remote, 'init', '-q', '--bare');
+    fs.mkdirSync(repo);
+    sh(repo, 'init', '-q', '-b', 'main');
+    sh(repo, 'config', 'user.email', 'test@example.com');
+    sh(repo, 'config', 'user.name', 'Test');
+    sh(repo, 'config', 'commit.gpgsign', 'false');
+    write('taxonomy/Other/embeddings.json', 'old');
+    sh(repo, 'add', '-A');
+    sh(repo, 'commit', '-q', '-m', 'init');
+    sh(repo, 'remote', 'add', 'origin', remote);
+    sh(repo, 'push', '-q', '-u', 'origin', 'main');
+  });
+
+  afterEach(() => {
+    resetPipelineState();
+    fs.rmSync(base, { recursive: true, force: true });
+  });
+
+  it("commit: the run's surfaces are the other topic's paths, so its embeddings.json commits (the AI topic would refuse it)", () => {
+    recordDataStep(other, 'embeddings', repo);
+    write('taxonomy/Other/embeddings.json', 'new');
+    let err = '';
+    const r = runGitCommit(other, repo, { runId: 'r', commitSummary: 's' }, () => {}, t => { err += t; });
+    expect(err).toBe('');
+    expect(r.exitCode).toBe(0);
+    const body = sh(repo, 'log', '-1', '--format=%B');
+    expect(body).toContain('Surfaces: taxonomy/Other/embeddings.json');
+    expect(body).not.toContain('taxonomy/Origin');
+  });
+
+  it('commit: the AI topic refuses the same change, because for it the file is outside the run surfaces', () => {
+    recordDataStep(BUILTIN_AI_CONTEXT, 'embeddings', repo);
+    write('taxonomy/Other/embeddings.json', 'new');
+    let err = '';
+    expect(runGitCommit(BUILTIN_AI_CONTEXT, repo, { runId: 'r', commitSummary: 's' }, () => {}, t => { err += t; }).exitCode).toBe(1);
+    expect(err).toMatch(/outside what its steps write.*taxonomy\/Other\/embeddings\.json/);
+  });
+
+  it("push: the plan's surfaces are the other topic's, so its commit is published (the AI topic's surfaces would refuse it)", () => {
+    recordDataStep(other, 'embeddings', repo);
+    write('taxonomy/Other/embeddings.json', 'new');
+    expect(runGitCommit(other, repo, { runId: 'r', commitSummary: 's' }, () => {}, () => {}).exitCode).toBe(0);
+    let err = '';
+    const r = runGitPush(other, repo, () => {}, t => { err += t; });
+    expect(err).toBe('');
+    expect(r.exitCode).toBe(0);
+    expect(sh(remote, 'ls-tree', '-r', '--name-only', 'main').split('\n')).toContain('taxonomy/Other/embeddings.json');
+  });
+
+  it('abandon: the other topic\'s embeddings.json is the file restored', () => {
+    write('taxonomy/Other/embeddings.json', 'changed');
+    markEmbeddingsWrittenForTest();
+    expect(restoreEmbeddingsIfAbandoned(other, repo)).toBe(true);
+    expect(fs.readFileSync(path.join(repo, 'taxonomy/Other/embeddings.json'), 'utf8')).toBe('old');
   });
 });
 

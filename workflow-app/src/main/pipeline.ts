@@ -504,6 +504,11 @@ export function runGitPush(
   }
 }
 
+/** Test seam: pretend the embeddings step completed, as runStep does on exit 0. */
+export function markEmbeddingsWrittenForTest(): void {
+  embeddingsWritten = true;
+}
+
 /** Test seam: forget the run record. */
 export function resetPipelineState(): void {
   embeddingsWritten = false;
@@ -525,10 +530,10 @@ export function restoreEmbeddingsFile(topic: TopicContext, dataRoot: string): vo
  * Does nothing if git-commit was attempted (user should retry commit, not lose data).
  * Never throws.
  */
-export function restoreEmbeddingsIfAbandoned(topic: TopicContext): boolean {
+export function restoreEmbeddingsIfAbandoned(topic: TopicContext, dataRoot: string = getDataRoot()): boolean {
   if (!embeddingsWritten || gitCommitAttempted) return false;
   try {
-    restoreEmbeddingsFile(topic, getDataRoot());
+    restoreEmbeddingsFile(topic, dataRoot);
     console.warn('[pipeline] restoreEmbeddingsIfAbandoned: restored embeddings.json to HEAD (embeddings ran, git-commit never attempted)');
     embeddingsWritten = false;
     return true;
