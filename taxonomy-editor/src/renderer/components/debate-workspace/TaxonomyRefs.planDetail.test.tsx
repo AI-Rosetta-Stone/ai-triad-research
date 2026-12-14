@@ -82,8 +82,7 @@ function renderPlan() {
 }
 
 describe('TaxonomyRefsSection — PLAN anchor → node popup (t/1724, t/1327)', () => {
-  // t/2867: TheoryLink now gates on viewMode; advanced view shows the help icons these tests assert.
-  beforeEach(() => { vi.clearAllMocks(); usePreferencesStore.setState({ viewMode: 'advanced' }); });
+  beforeEach(() => { vi.clearAllMocks(); });
 
   // t/1327: the chip is named "<Category> <id>: <title>, show details" and opens the shared popup card.
   const chip = () => screen.getByRole('button', { name: `Belief ${ANCHOR}: Test Node, show details` });
@@ -163,8 +162,9 @@ describe('AnticipatedBox — legacy object-shape items (t/3418, React #31 regres
   });
 });
 
-describe('TheoryLink help icons — mounts f + g (t/2347)', () => {
-  it('renders the artifact-guide icon on BRIEF + PLAN and the citation-diagnostics icon in the statement footer, with distinct aria-labels', () => {
+describe('TheoryLink doc links — mounts f + g (t/2347, text form t/2153)', () => {
+  it('puts the artifact-guide link in the BODY of BRIEF and PLAN (never in the summary) and the citation-diagnostics link in the statement footer, in Simple view', () => {
+    usePreferencesStore.setState({ viewMode: 'simple' });
     const stageDiagnostics = [
       { stage: 'brief', raw_response: '', work_product: { situation_assessment: 'sa' } },
       { stage: 'plan', raw_response: '', work_product: { strategic_goal: 'g', argument_structure: [] } },
@@ -173,9 +173,14 @@ describe('TheoryLink help icons — mounts f + g (t/2347)', () => {
 
     renderWithTopic(<TaxonomyRefsSection refs={[]} entry={entry} stageDiagnostics={stageDiagnostics} forceExpanded />);
 
-    // (f) artifact-guide help renders on both the BRIEF and PLAN artifact cards
-    expect(screen.getAllByLabelText('Help: artifact guide')).toHaveLength(2);
-    // (g) citation-diagnostics help renders in the statement footer
-    expect(screen.getByLabelText('Help: citation diagnostics design')).toBeInTheDocument();
+    // (f) the artifact-guide link is the first line of the body of both the BRIEF and PLAN sections, not inside the <summary> that toggles them
+    const guides = screen.getAllByRole('link', { name: /^Artifact guide, opens on GitHub in your browser/ });
+    expect(guides).toHaveLength(2);
+    for (const g of guides) {
+      expect(g.closest('summary')).toBeNull();
+      expect(g.closest('.debate-reasoning-section-body')).not.toBeNull();
+    }
+    // (g) the citation-diagnostics link sits in the statement footer; the label says it is technical (TL ruling, t/2153)
+    expect(screen.getByRole('link', { name: /^Citation diagnostics design \(technical\), opens on GitHub/ })).toBeInTheDocument();
   });
 });

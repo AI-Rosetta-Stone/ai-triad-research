@@ -50,8 +50,8 @@
 .debate-hdr-title-row .debate-hdr-title {
   min-width: 0;
 }
-.debate-hdr-theory-link {
-  flex: 0 0 auto;
+.debate-hdr-doclink {
+  margin-top: 2px;
 }
 /* t/4649: was clamped to 2 lines with overflow:hidden and no visible ellipsis, so a longer
    topic silently truncated — readable only via the hover title or the click-to-expand setup

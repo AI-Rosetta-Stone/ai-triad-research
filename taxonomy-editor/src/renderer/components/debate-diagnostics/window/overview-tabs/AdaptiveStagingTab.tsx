@@ -73,7 +73,7 @@ export function AdaptiveStagingTab({ debate }: AdaptiveStagingTabProps) {
       {diag && <>
       <div className="adst-diag-header">
         <span className="adst-title">Adaptive Staging Diagnostics</span>
-        <TheoryLink docPath="docs/adaptive-staging-signals.md" size={12} />
+        <TheoryLink docPath="docs/adaptive-staging-signals.md" text="Adaptive staging signals" compact />
         <button onClick={downloadSignals} className="adst-download-btn">
           Download Signals JSON
         </button>
@@ -128,7 +128,7 @@ export function AdaptiveStagingTab({ debate }: AdaptiveStagingTabProps) {
       {diag.signal_telemetry.length > 0 && (
         <div>
           <div className="adst-section-header">Signal Telemetry (per round)</div>
-          <TheoryLink docPath="docs/adaptive-staging-signals.md" anchor="signal-glossary" size={12} />
+          <TheoryLink docPath="docs/adaptive-staging-signals.md" anchor="signal-glossary" text="Signal glossary" compact />
           <div className="adst-telemetry-scroll">
             <table className="adst-telemetry-table">
               <thead>

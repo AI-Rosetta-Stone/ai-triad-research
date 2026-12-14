@@ -99,7 +99,7 @@ export function DiagnosticsPanel() {
             }} className="btn btn-sm diag-panel-action-btn" title="Show how each Perspective's taxonomy context and citations evolve across turns">
               Perspective Progression
             </button>
-            <TheoryLink docPath="docs/why-not-just-prompt-a-debate.md" size={12} />
+            <TheoryLink docPath="docs/why-not-just-prompt-a-debate.md" text="Why not just prompt a debate?" compact />
           </div>
         </div>
         <div className="diagnostics-panel-body">

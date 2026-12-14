@@ -305,7 +305,7 @@ export function CitationsTab({ diag, searchQuery }: CitationsTabProps) {
 
   return (
     <div className="ctn-root">
-      <TheoryLink docPath="docs/citation-resolution-design.md" size={12} />
+      <TheoryLink docPath="docs/citation-resolution-design.md" text="Citation resolution" compact />
       <SummaryCards citationResDiag={citationResDiag} />
       <MatchedCitations citationResDiag={citationResDiag} />
       <FabricatedCitations citationResDiag={citationResDiag} />

@@ -141,7 +141,10 @@ export function ArgumentNetworkTab({
         <span className="ant-header-summary">
           {an.nodes.length} I-nodes · {caCount} CA · {raCount} RA{modCount > 0 ? ` · ${modCount} moderator decisions` : ''}
         </span>
-        <TheoryLink docPath="docs/reading-the-argument-network.md" anchor="node-types" size={12} />
+        <TheoryLink docPath="docs/reading-the-argument-network.md" anchor="node-types" text="Node types" compact />
+        {/* t/2153 pattern C: these two were in every node row; once for the whole list. */}
+        <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" text="How claim strength is scored" compact />
+        <TheoryLink docPath="docs/bdi-sub-score-calibration.md" text="How BDI sub-scores are calibrated" compact />
         <button
           onClick={() => setAllExpanded(!allExpanded)}
           className="ant-expand-btn"
@@ -361,7 +364,7 @@ function ArgNetMinimap({ nodes, edges }: { nodes: ArgumentNetworkNode[]; edges: 
         <span className="ant-legend-item">
           <span className="ant-legend-support" /> support
         </span>
-        <TheoryLink docPath="docs/aif-debate-tool-analysis.md" size={12} />
+        <TheoryLink docPath="docs/aif-debate-tool-analysis.md" text="AIF tool analysis" compact />
       </div>
     </div>
   );

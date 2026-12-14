@@ -134,12 +134,6 @@ function ClaimGrid({ node, computed, base, delta, band, bandColor, bdiLabel, att
         {/* eslint-disable-next-line local/no-inline-style -- dynamic strength band color */}
         <span className="claims-dot" style={{ color: bandColor }}>●</span>{band.label} {computed.toFixed(2)}
         {Math.abs(delta) > 0.01 && <span className="claims-delta">{delta > 0 ? '+' : ''}{delta.toFixed(2)}</span>}
-        <TheoryLink
-          docPath="research/comp-linguist/docs/debate-claim-scoring.md"
-          size={12}
-          tooltip="How claim strength is scored"
-          className="claims-strength-doclink"
-        />
       </span>
       {/* Col 5: Edge count */}
       <span className="claims-edge-count" title={edgeColTitle(hasEdges, attacks, supports)}>
@@ -284,6 +278,8 @@ export function ClaimsView({ entryId, debate }: { entryId?: string; debate: { ar
     <div className="claims-view claims-view-root">
       <div className="claims-summary">
         <span>{entryNodes.length} claim{entryNodes.length !== 1 ? 's' : ''} · {caCount} attack{caCount !== 1 ? 's' : ''} · {raCount} support{raCount !== 1 ? 's' : ''}</span>
+        {/* t/2153 pattern C: one link above the rows, not one in every row */}
+        <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" text="How claim strength is scored" compact />
         {hasFormalText && (
           <button
             onClick={toggleStyle}
