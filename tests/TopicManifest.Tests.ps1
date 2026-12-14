@@ -59,6 +59,14 @@ Describe 'Read-TopicManifest and the AI fallback' -Tag 'unit' {
         ConvertTo-Json -InputObject $bad -Depth 50 | Set-Content -LiteralPath $P -Encoding utf8
         (Get-Code { InModuleScope AITriad -Parameters @{ P = $P } { param($P) Read-TopicManifest -Path $P } }) | Should -Be 'schema_invalid'
     }
+    It 'lists every schema problem and says some lines can come from schema alternatives (PA p/474#75)' {
+        $P = Join-Path $script:Dir 'two.json'
+        $t = [hashtable]($script:Valid | ConvertTo-Json -Depth 50 | ConvertFrom-Json -AsHashtable -Depth 50); $t['camps'] = @($t['camps'][0]); $t['topic']['taxonomyDir'] = '../elsewhere'
+        ConvertTo-Json -InputObject $t -Depth 50 | Set-Content -LiteralPath $P -Encoding utf8
+        $e = try { InModuleScope AITriad -Parameters @{ P = $P } { param($P) Read-TopicManifest -Path $P }; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike "*at '/camps'*at '/topic/taxonomyDir'*"
+        $e.Exception.Message | Should -BeLike '*some schema lines can come from alternatives of the schema*'
+    }
     It 'refuses a newer major' {
         $P = Join-Path $script:Dir 'newer.json'
         $n = [hashtable]($script:Valid | ConvertTo-Json -Depth 50 | ConvertFrom-Json -AsHashtable -Depth 50); $n['packFormat'] = 2

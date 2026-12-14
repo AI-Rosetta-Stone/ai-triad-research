@@ -266,6 +266,21 @@ Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b
         (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'a/b'))
         (New-RSTopicContext -Manifest $m -DataRoot 'd').TaxonomyDir | Should -Be ''
     }
+    It 'a ConflictsDir that escapes the pack is refused naming the parameter and the command' {
+        $e = try { $null = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir '../x'; $null } catch { $_ }
+        $e.Exception.Message | Should -BeLike "*ConflictsDir '../x'*"
+        $e.Exception.Message | Should -BeLike '*Location: New-RSTopicContext (ConflictsDir)*'
+    }
+    It 'defence in depth: a taxonomyDir the containment check refuses is named even if the manifest check were bypassed' {
+        $e = InModuleScope RosettaStone -Parameters @{ M = (script:Get-M) } {
+            param($M)
+            Mock Test-RSTopicManifest { [pscustomobject]@{ Ok = $true; Issues = @(); Manifest = $null } }
+            $M['topic']['taxonomyDir'] = '-bad'
+            try { $null = New-RSTopicContext -Manifest $M -DataRoot 'd' -PackRoot 'C:/p'; $null } catch { $_ }
+        }
+        $e.Exception.Message | Should -BeLike "*topic.taxonomyDir '-bad'*"
+        $e.Exception.Message | Should -BeLike '*Location: New-RSTopicContext (topic.taxonomyDir)*'
+    }
     It 'a schema-invalid manifest is refused too' {
         $m = script:Get-M; $m.Remove('license')
         { New-RSTopicContext -Manifest $m -DataRoot 'd' } | Should -Throw '*not a valid topic manifest*schema_invalid*'
