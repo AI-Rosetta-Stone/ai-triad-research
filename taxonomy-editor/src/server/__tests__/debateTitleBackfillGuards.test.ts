@@ -6,6 +6,7 @@ import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, TOTA
 
 describe('resolveCap (TL p/50#380 (1))', () => {
   it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
+  it('accepts exactly 3 and refuses 3.01', () => { expect(resolveCap('3', 'prod')).toBe(3); expect(resolveCap('3', 'desktop')).toBe(3); expect(() => resolveCap('3.01', 'desktop')).toThrow(/above/); });
   it('refuses a cap above 3', () => { expect(() => resolveCap('3.01', 'prod')).toThrow(/above the \$3 total/); });
   it('requires --cap for desktop', () => { expect(() => resolveCap(undefined, 'desktop')).toThrow(/required for --store desktop/); });
   it('accepts a desktop cap up to 3', () => { expect(resolveCap('2.4', 'desktop')).toBe(2.4); });
