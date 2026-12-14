@@ -1,0 +1,94 @@
+# ─── PowerShell 7.4 floor leg (t/2210) ───
+# What:  AITriad and RosettaStone declare PowerShellVersion 7.4 (t/2130), but ci.yml's test-powershell runs on the runner's default pwsh,
+#        so nothing exercised the declared floor. This job installs the latest 7.4.x LTS (pinned version + sha256) and runs the four suites
+#        that pin the module contracts: RosettaStone.TopicManifest, TopicManifest, RosettaStone.Skeleton, ModuleSurface.
+# NOT REQUIRED: a standalone workflow, not in ci-gate's needs and not a required context (a new required check is a branch-protection change,
+#        PI-only). It reports; it blocks nothing. Promoting it is a separate PI decision.
+# Bumping: change PWSH_VERSION and PWSH_SHA256 together (digest from the release's asset on GitHub).
+
+name: PowerShell 7.4 floor
+on:
+  pull_request:
+    paths:
+      - 'scripts/AITriad/**'
+      - 'scripts/RosettaStone/**'
+      - 'tests/RosettaStone.TopicManifest.Tests.ps1'
+      - 'tests/TopicManifest.Tests.ps1'
+      - 'tests/RosettaStone.Skeleton.Tests.ps1'
+      - 'tests/ModuleSurface.Tests.ps1'
+      - '.github/workflows/powershell-74.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: powershell-74-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PWSH_VERSION: '7.4.22'
+  PWSH_SHA256: '9de443bef974f219c98a33b0f4096aace7f30b42188f37a1b14c5da7e82c8a6a'
+  PESTER_VERSION: '5.7.1'
+
+jobs:
+  pester-74:
+    name: pester (PowerShell 7.4 floor)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+
+      - name: Checkout data repo (cached, t/4841)
+        uses: ./.github/actions/checkout-ai-triad-data
+
+      # The tarball is verified against the pinned sha256 BEFORE it is extracted or run; a mismatch fails the job.
+      - name: Install PowerShell ${{ env.PWSH_VERSION }} (pinned, sha256-verified)
+        run: |
+          set -euo pipefail
+          url="https://github.com/PowerShell/PowerShell/releases/download/v${PWSH_VERSION}/powershell-${PWSH_VERSION}-linux-x64.tar.gz"
+          curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/pwsh74.tar.gz" "$url"
+          echo "${PWSH_SHA256}  $RUNNER_TEMP/pwsh74.tar.gz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/pwsh74"
+          tar -xzf "$RUNNER_TEMP/pwsh74.tar.gz" -C "$RUNNER_TEMP/pwsh74"
+          chmod +x "$RUNNER_TEMP/pwsh74/pwsh"
+          echo "$RUNNER_TEMP/pwsh74" >> "$GITHUB_PATH"
+
+      - name: Prove the leg runs the floor version
+        run: |
+          v=$("$RUNNER_TEMP/pwsh74/pwsh" -NoProfile -Command '$PSVersionTable.PSVersion.ToString()')
+          echo "pwsh $v"
+          case "$v" in 7.4.*) ;; *) echo "::error::expected PowerShell 7.4.x, got $v"; exit 1;; esac
+
+      - name: Cache Pester module
+        id: pester-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: ~/.local/share/powershell/Modules/Pester
+          key: pester-${{ env.PESTER_VERSION }}-${{ runner.os }}
+
+      - name: Install Pester (pinned, retried on a cache miss)
+        if: steps.pester-cache.outputs.cache-hit != 'true'
+        run: |
+          for i in 1 2 3; do
+            "$RUNNER_TEMP/pwsh74/pwsh" -NoProfile -Command "Install-Module Pester -RequiredVersion $PESTER_VERSION -Force -Scope CurrentUser -ErrorAction Stop" && break
+            [ "$i" -lt 3 ] && { echo "::warning::Install-Module Pester attempt $i failed; retrying"; sleep $((i * 15)); } || { echo "::error::Install-Module Pester failed after $i attempts"; exit 1; }
+          done
+
+      - name: Run the four suites on PowerShell 7.4
+        timeout-minutes: 15
+        run: |
+          "$RUNNER_TEMP/pwsh74/pwsh" -NoProfile -Command '
+            $ErrorActionPreference = "Stop"
+            if ($PSVersionTable.PSVersion.Major -ne 7 -or $PSVersionTable.PSVersion.Minor -ne 4) { throw "not PowerShell 7.4: $($PSVersionTable.PSVersion)" }
+            Import-Module Pester -RequiredVersion $env:PESTER_VERSION -Force -ErrorAction Stop
+            $paths = @("RosettaStone.TopicManifest", "TopicManifest", "RosettaStone.Skeleton", "ModuleSurface") | ForEach-Object { "./tests/$_.Tests.ps1" }
+            foreach ($p in $paths) { if (-not (Test-Path -LiteralPath $p)) { throw "missing suite $p" } }
+            $c = New-PesterConfiguration
+            $c.Run.Path = $paths
+            $c.Run.PassThru = $true
+            $c.Output.Verbosity = "Normal"
+            $r = Invoke-Pester -Configuration $c
+            "pester on $($PSVersionTable.PSVersion): passed=$($r.PassedCount) failed=$($r.FailedCount) skipped=$($r.SkippedCount) notrun=$($r.NotRunCount)"
+            if ($r.FailedCount -gt 0 -or $r.TotalCount -eq 0) { exit 1 }
+          '
