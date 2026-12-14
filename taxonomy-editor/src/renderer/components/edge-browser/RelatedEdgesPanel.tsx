@@ -331,7 +331,7 @@ export function RelatedEdgesPanel({ width }: RelatedEdgesPanelProps) {
         <div className="related-edges-title">
           <h3>{wording.relatedTitle}</h3>
           <span className="related-edges-count">{totalEdges}</span>
-          <TheoryLink docPath="docs/pov-edges.md" size={12} label="Open POV Edges doc in GitHub" />
+          <TheoryLink docPath="docs/pov-edges.md" text="About POV edges" compact />
         </div>
         <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
           <button className="pane-collapse-btn" onClick={() => setCollapsed(true)} title="Collapse">&lsaquo;</button>

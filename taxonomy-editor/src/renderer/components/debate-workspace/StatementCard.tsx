@@ -1213,7 +1213,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
         <StatementLabel label={statementId} />
         <span className="debate-fact-check-header-label">Fact check</span>
         {pill}
-        <TheoryLink docPath="docs/fact-check-process.md" anchor="what-the-card-shows-you" size={12} />
+        <TheoryLink docPath="docs/fact-check-process.md" anchor="what-the-card-shows-you" text="How fact checks work" compact />
         <FactCheckTargetLink target={view.target} statementId={statementId} asLink />
       </div>
       <FactCheckChecked text={factCheck?.checked_text} />

@@ -91,11 +91,11 @@ export function OrganizationsTab() {
       >
         <div className="list-panel-header">
           <h2>Organizations</h2>
-          <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-organizations.md" label="Theory of success: Organizations" tooltip="Open the Organizations theory-of-success doc in GitHub" />
           <span className="orgs-tab-muted-075">
             {filtered.length}{filtered.length !== organizations.length ? ` / ${organizations.length}` : ''}
           </span>
         </div>
+        <div className="theory-link-row"><DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-organizations.md" text="About organizations" /></div>
 
         {/* Search */}
         <div className="orgs-tab-search-wrap">

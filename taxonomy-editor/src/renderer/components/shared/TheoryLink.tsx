@@ -2,27 +2,28 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 /**
- * TheoryLink (t/2343, unified in t/2410) — the app's general doc-link affordance:
- * a shared open-book glyph that opens a repo doc on GitHub in the system browser.
- * (Name kept for continuity; `DocLink` is exported as a readability alias.) Muted
- * glyph that brightens on hover (mirrors .field-help-btn), with a small ↗
- * external-jump badge + tooltip so the open-in-browser behavior is discoverable.
+ * TheoryLink (t/2343, unified in t/2410, text form in t/2153) — the app's one doc-link affordance: a TEXT link, a visible
+ * label with a small ↗ after it, that opens a repo doc on GitHub in the system browser. (Name kept for continuity;
+ * `DocLink` is exported as a readability alias.) Spec: docs/ux/doc-links.md (Design, t/2152).
  *
- * Accepts either a full `url` or a repo-relative `docPath` (+ optional `anchor`);
- * the latter is built from a single `REPO_BLOB_BASE` constant so callers never
- * hand-assemble URLs and the canonical org is swappable in one place (t/2410).
+ * Accepts either a full `url` or a repo-relative `docPath` (+ optional `anchor`); the latter is built from a single
+ * `REPO_BLOB_BASE` constant so callers never hand-assemble URLs and the canonical org is swappable in one place (t/2410).
  *
- * Activation routes through the bridge (`api.openExternal`) — never shell/window
- * directly — so it works in both the Electron (shell.openExternal) and web
- * (window.open, https-guarded) builds.
+ * Accessible name = the visible label, then visually hidden text saying where it goes and that it leaves the app
+ * ("Debate system overview, opens on GitHub in your browser"). It is built as label + hidden span, not as an `aria-label`
+ * that replaces the visible text, so voice control ("click Debate system overview") and Label-in-Name (WCAG 2.5.3) hold.
+ * A link without `text` logs and renders nothing: a blank link is worse than none.
  *
- * The `data-theory-link` attribute marks the button for the app-level F1
- * hotkey (see useTheoryLinkHotkey), which activates the nearest instance.
+ * Activation routes through the bridge (`api.openExternal`) — never shell/window directly — so it works in both the
+ * Electron (shell.openExternal) and web (window.open, https-guarded) builds.
+ *
+ * The `data-theory-link` attribute marks the link for the app-level F1 hotkey (see useTheoryLinkHotkey), which activates
+ * the nearest instance. Doc links show in Simple and Advanced view alike (t/2151 reverses the t/2867 gate): a link shows
+ * wherever the surface it sits on shows.
  */
 
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
-import { usePreferencesStore } from '../../store/preferencesStore';
 import './TheoryLink.css';
 
 /** Canonical GitHub repo for doc links — single source of truth (t/2410, TL-confirmed org). */
@@ -51,19 +52,12 @@ export function humanizeDocName(source: string): string {
 }
 
 interface TheoryLinkBaseProps {
-  /** Accessible label. Optional — defaults to the tooltip text. */
-  label?: string;
-  /** Hover tooltip. Optional — defaults to `"Open {Doc Name} in GitHub"`. */
-  tooltip?: string;
-  /** Glyph size in px, clamped to 12–16. Default 15. */
-  size?: number;
+  /** The visible label (required): name what the reader gets, sentence case, no "Help:" prefix (spec section 6). */
+  text: string;
+  /** `--text-xs` instead of `--text-sm`, for a dense table or diagnostics panel. */
+  compact?: boolean;
   /** Extra class(es) for inline positioning by consumers — appended to the base class. */
   className?: string;
-  /** Skips the app-wide "Simple view hides all doc links" gate (t/2867). For a caller that
-   *  already gates visibility on its own mode and isn't a consumer of the global `viewMode`
-   *  control — e.g. NodeDetail's panel-local Advanced (t/4574, Design t/4574#15 item 1), whose
-   *  icons disappeared because this gate reads the *global* viewMode, not the panel's own. */
-  force?: boolean;
 }
 
 /** Exactly one of `url` or `docPath` must be supplied (discriminated union). */
@@ -72,15 +66,7 @@ export type TheoryLinkProps =
   | (TheoryLinkBaseProps & { docPath: string; anchor?: string; url?: never });
 
 export function TheoryLink(props: TheoryLinkProps) {
-  const { label, tooltip, size = 15, className, force } = props;
-
-  // t/2867: Simple view hides ALL doc/help links app-wide — a single-point gate here
-  // (mirrors PinnedPanel, t/2826) instead of ~40 per-site conditionals, which removes the
-  // missed-surface risk. Store subscription ⇒ Simple↔Advanced toggles live with no reload.
-  // (Redundant-but-harmless on the diagnostics surfaces that are already Advanced-only.)
-  // `force` skips this for callers gated on a different (e.g. panel-local) mode — see prop doc.
-  const viewMode = usePreferencesStore((s) => s.viewMode);
-  if (!force && viewMode !== 'advanced') return null;
+  const { text, compact, className } = props;
 
   // Runtime guard (t/2410): exactly one of `url` / `docPath`. The discriminated union
   // catches static callers; this catches spread / `as any` / JS-caller bypasses — record a
@@ -96,15 +82,22 @@ export function TheoryLink(props: TheoryLinkProps) {
     });
     return null;
   }
-
-  const px = Math.min(16, Math.max(12, size));
+  // t/2153: a doc link without its visible label is a defect, not a blank link.
+  if (!text || !text.trim()) {
+    getGlobalRecorder()?.record({
+      type: 'system.error',
+      component: 'theory-link',
+      level: 'error',
+      message: 'TheoryLink requires a non-empty `text` label',
+      error: { name: 'InvalidTheoryLinkProps', message: `docPath=${props.docPath ?? ''} url=${props.url ?? ''}`, stack: new Error().stack },
+    });
+    return null;
+  }
 
   const targetUrl = props.url ?? buildDocUrl(props.docPath ?? '', props.anchor);
-  const docName = humanizeDocName(props.docPath ?? props.url ?? '');
-  const title = tooltip ?? `Open ${docName} in GitHub`;
-  const ariaLabel = label ?? title;
 
-  const handleOpen = () => {
+  const handleOpen = (e: { preventDefault: () => void }) => {
+    e.preventDefault(); // the bridge opens it (system browser in the desktop app, a new tab on the web), never the webview itself
     void api.openExternal(targetUrl).catch((err) => {
       getGlobalRecorder()?.record({
         type: 'system.error',
@@ -117,29 +110,19 @@ export function TheoryLink(props: TheoryLinkProps) {
   };
 
   return (
-    <button
-      type="button"
-      className={`theory-link ${className ?? ''}`}
+    <a
+      href={targetUrl}
+      className={`theory-link${compact ? ' theory-link-compact' : ''}${className ? ` ${className}` : ''}`}
       data-theory-link
-      aria-label={ariaLabel}
-      title={title}
+      title="Opens on GitHub in your browser"
+      rel="noopener noreferrer"
       onClick={handleOpen}
-      // eslint-disable-next-line local/no-inline-style -- dynamic glyph size drives the 1em SVG; em (px/16) scales with the root baseline + zoom (t/2416)
-      style={{ fontSize: `${px / 16}em` }}
+      onAuxClick={handleOpen}
     >
-      {/* Open-book glyph (currentColor so it can be tinted muted → hover-brighten) */}
-      <svg className="theory-link-book" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M2 4h6a3 3 0 0 1 3 3v13a2.5 2.5 0 0 0-2.5-2H2z" />
-        <path d="M22 4h-6a3 3 0 0 0-3 3v13a2.5 2.5 0 0 1 2.5-2H22z" />
-      </svg>
-      {/* External-jump badge (↗) — visual affordance paired with the tooltip text */}
-      <span className="theory-link-badge" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" focusable="false">
-          <line x1="6" y1="18" x2="18" y2="6" />
-          <polyline points="9 6 18 6 18 15" />
-        </svg>
-      </span>
-    </button>
+      {text}
+      <span className="theory-link-arrow" aria-hidden="true">{'\u2197'}</span>
+      <span className="theory-link-sr">, opens on GitHub in your browser</span>
+    </a>
   );
 }
 

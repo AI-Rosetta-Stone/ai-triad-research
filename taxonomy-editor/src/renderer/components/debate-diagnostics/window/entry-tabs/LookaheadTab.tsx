@@ -116,7 +116,7 @@ export function LookaheadTab(props: LookaheadTabProps) {
           color: lookaheadDiag.final_pass ? 'var(--success)' : 'var(--danger)',
         }}>{lookaheadDiag.final_pass ? '✓ PASS' : '✗ FAIL'}</span>
         <span>LOOKAHEAD</span>
-        <TheoryLink docPath="docs/utility-function-and-lookahead.md" anchor="how-the-lookahead-gate-works" size={12} />
+        <TheoryLink docPath="docs/utility-function-and-lookahead.md" anchor="how-the-lookahead-gate-works" text="How the lookahead gate works" compact />
         <span>{(lookaheadDiag.elapsed_ms / 1000).toFixed(1)}s</span>
         {lookaheadDiag.regen_triggered && <span className="look-regen-badge">REGEN TRIGGERED</span>}
       </div>

@@ -341,8 +341,8 @@ describe('NodeDetail — What/Why/How tab-group toggle (t/4826)', () => {
     mockPrefsState.viewMode = 'advanced';
     mockPrefsState.nodeDetailTabGroup = 'how';
     render(<NodeDetail pov="acc" node={mockNode} readOnly={false} onPin={vi.fn()} onSimilarSearch={vi.fn()} onRelated={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Help: taxonomy ontology guide' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Soul documents analysis' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Taxonomy ontology guide, opens on GitHub/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /^Soul documents analysis, opens on GitHub/ })).toBeInTheDocument();
   });
 
   it('switching to a group that still contains the active tab keeps it selected', () => {

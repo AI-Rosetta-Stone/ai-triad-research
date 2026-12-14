@@ -419,7 +419,6 @@ function ConflictListColumn({
     <div className="list-panel" style={{ width }}>
       <div className="list-panel-header">
         <h2>Conflicts</h2>
-        <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-conflicts.md" label="Theory of success: Conflicts" tooltip="Open the Conflicts theory-of-success doc in GitHub" />
         <div className="list-panel-header-actions">
           <button className="btn btn-sm" onClick={() => setShowNew(true)}>
             + New
@@ -427,6 +426,7 @@ function ConflictListColumn({
           <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
         </div>
       </div>
+      <div className="theory-link-row"><DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-conflicts.md" text="About conflicts" /></div>
       <div className="list-panel-items">
         {displayClusters.map((cluster) => {
           const isCollapsed = collapsedClusters.has(cluster.label);

@@ -1,26 +1,20 @@
-/* TheoryLink (t/2343) — mirrors .field-help-btn tokens: muted foreground, brightens on hover.
-   Co-located because styles.css is frozen (no new selectors). */
-/* graphical icon affordance — scored at the WCAG 1.4.11 3:1 non-text floor (t/2359) */
-/* contrast-nontext */
+/* TheoryLink text link (t/2153, spec docs/ux/doc-links.md section 4). Co-located because styles.css is frozen (no new selectors).
+   Label underlined, a small arrow after it, hover in the accent colour, a 2px focus ring that is never removed. */
 .theory-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
+  display: inline-block;
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
-  line-height: 1;
-  vertical-align: middle;
+  vertical-align: baseline;
   transition: color 0.15s;
 }
 
-.theory-link:hover,
-.theory-link:focus-visible {
-  color: var(--focus-ring);
-}
+.theory-link-compact { font-size: var(--text-xs); }
+
+.theory-link:hover { color: var(--accent-text); }
 
 .theory-link:focus-visible {
   outline: 2px solid var(--focus-ring);
@@ -28,24 +22,42 @@
   border-radius: 3px;
 }
 
-.theory-link-book {
-  width: 1em;
-  height: 1em;
-  display: block;
+/* the arrow: 11px, secondary colour, never underlined */
+.theory-link-arrow {
+  display: inline-block;
+  margin-left: 0.2em;
+  font-size: 0.6875rem; /* 11px at the 16px root; rem not px (t/932) */
+  color: var(--text-secondary);
+  text-decoration: none;
 }
 
-/* Small ↗ external-jump badge tucked into the top-right corner of the glyph. */
-.theory-link-badge {
+/* the part of the accessible name that says where it goes (visually hidden, still read) */
+.theory-link-sr {
   position: absolute;
-  top: -0.15em;
-  right: -0.32em;
-  width: 0.62em;
-  height: 0.62em;
-  display: block;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
-.theory-link-badge svg {
-  width: 100%;
-  height: 100%;
-  display: block;
+/* touch: a link standing on its own line is 44px tall at phone widths (WCAG 2.5.8 and the app's 44px rule) */
+@media (max-width: 639px) {
+  .theory-link-block { display: flex; align-items: center; min-height: 44px; }
+}
+
+@media (forced-colors: active) {
+  .theory-link-arrow { color: LinkText; }
+}
+
+/* pattern A (spec section 5): the link on its own line directly under a page or panel's title; 24px tall (WCAG 2.5.8), 44px at phone widths.
+   -flush: the host already pads its content column (the Debates page intro slot), so the link starts at the title's x. */
+.theory-link-row { padding: 2px 16px 6px; } /* 16px = the list-panel header padding, so the link starts at the title x */
+.theory-link-row-flush { padding: 0 0 6px; margin-top: 4px; }
+.theory-link-row .theory-link { display: inline-flex; align-items: center; min-height: 24px; }
+@media (max-width: 639px) {
+  .theory-link-row .theory-link { min-height: 44px; }
 }
