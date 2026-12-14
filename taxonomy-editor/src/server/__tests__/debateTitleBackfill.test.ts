@@ -108,6 +108,35 @@ describe('SpendMeter stops BEFORE the call that could pass the cap', () => {
   });
 });
 
+describe('SpendMeter pins (Quality p/17#268)', () => {
+  it('prices input and output separately: a swapped price gives a different cost', () => {
+    const m = new SpendMeter(3, { inputPer1M: 1, outputPer1M: 4 });
+    expect(m.worstCase(1000, 500)).toBeCloseTo((1000 * 1 + 500 * 4) / 1e6, 12); // 0.003
+    expect(m.record({ promptTokens: 200, completionTokens: 100 }, 1, 1)).toBeCloseTo((200 * 1 + 100 * 4) / 1e6, 12); // 0.0006
+    expect(m.spent).toBeCloseTo(0.0006, 12);
+  });
+  it('permits a call whose worst case lands exactly on the cap, refuses one cent over', () => {
+    const exact = new SpendMeter(2, { inputPer1M: 1e6, outputPer1M: 1e6 }); // $1 per token
+    exact.record({ promptTokens: 1, completionTokens: 0 }, 1, 0); // spent $1
+    expect(exact.permit(1, 0)).toBe(true); // 1 + 1 == cap 2: allowed
+    const over = new SpendMeter(2, { inputPer1M: 1e6, outputPer1M: 1e6 });
+    over.record({ promptTokens: 1, completionTokens: 0 }, 1, 0);
+    expect(over.permit(2, 0)).toBe(false); // 1 + 2 > cap 2
+    const cent = new SpendMeter(0.01, { inputPer1M: 1e4, outputPer1M: 1e4 }); // $0.01 per token
+    expect(cent.permit(1, 0)).toBe(true); // exactly the cap
+    const cent2 = new SpendMeter(0.01, { inputPer1M: 1e4, outputPer1M: 1e4 });
+    expect(cent2.permit(1, 1)).toBe(false); // $0.02
+  });
+});
+
+describe('planHash', () => {
+  it('does not depend on the order of the entries', () => {
+    const e = (k: string) => ({ keySha256: k, debateId: k, cls: 'long_topic' as const, sha256Before: `b${k}`, sha256After: `a${k}`, title: 't', provenance: 'ai-drafted' as const });
+    expect(planHash([e('1'), e('2'), e('3')])).toBe(planHash([e('3'), e('1'), e('2')]));
+    expect(planHash([e('1'), e('2')])).not.toBe(planHash([e('1'), e('3')]));
+  });
+});
+
 describe('dryRun', () => {
   const urlDoc = (id: string, over: Record<string, unknown> = {}) => raw(debate({ id, ...over }));
   const run = (items: Array<{ key: string; raw: string }>, draft: (t: Target) => Promise<DraftResult | null>, m = meter(), sourceTitles?: ReadonlyMap<string, KnownTitle>) =>
@@ -146,6 +175,19 @@ describe('dryRun', () => {
     ], async t => (t.debateId === 'a' ? { title: 'fallback title', provenance: 'fallback' } : t.debateId === 'b' ? null : ok('Fine')));
     expect(plan.entries.map(e => e.debateId)).toEqual(['c']);
     expect(plan.listed.map(l => [l.debateId, l.reason])).toEqual([['a', 'fallback_not_written'], ['b', 'no_draft']]);
+  });
+  it('an ai-drafted result with no model is listed, never written (Quality p/17#268)', async () => {
+    const plan = await run([{ key: 'k1', raw: urlDoc('a') }], async () => ({ title: 'No model recorded', provenance: 'ai-drafted' }));
+    expect(plan.entries).toEqual([]);
+    expect(plan.listed.map(l => [l.debateId, l.reason])).toEqual([['a', 'fallback_not_written']]);
+  });
+  it('once the meter has stopped the draft function is not called again (Quality p/17#268)', async () => {
+    const m = new SpendMeter(0.0001, { inputPer1M: 1, outputPer1M: 1 });
+    let calls = 0;
+    const draft = async () => { calls++; m.permit(1e9, 1e9); return null; }; // does not check permit itself: only the run loop can stop later calls
+    const plan = await run([{ key: 'k1', raw: urlDoc('a') }, { key: 'k2', raw: urlDoc('b') }, { key: 'k3', raw: urlDoc('c') }], draft, m);
+    expect(calls).toBe(1);
+    expect(plan.listed.map(l => [l.debateId, l.reason])).toEqual([['a', 'not_attempted_spend_cap'], ['b', 'not_attempted_spend_cap'], ['c', 'not_attempted_spend_cap']]);
   });
   it('a draft that throws is listed as no_draft and the run continues', async () => {
     const plan = await run([{ key: 'k1', raw: urlDoc('a') }, { key: 'k2', raw: urlDoc('b') }], async t => { if (t.debateId === 'a') throw new Error('boom'); return ok('Fine'); });
