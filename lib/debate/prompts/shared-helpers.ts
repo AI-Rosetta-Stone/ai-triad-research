@@ -186,8 +186,7 @@ ${softcoded.map(b => `- ${b}`).join('\n')}`);
 
 // ── Audience-specific directives ──────────────────────────────
 // Each audience has a readingLevel (tone/language) and detailInstruction
-// (structure/depth). The default ('policymakers') matches the original
-// hardcoded constants for backward compatibility.
+// (structure/depth). The default audience is DEFAULT_AUDIENCE ('general_public', t/2193; it was 'policymakers').
 
 const AUDIENCE_DIRECTIVES: Record<DebateAudience, { readingLevel: string; detailInstruction: string; moderatorBias: string }> = {
   policymakers: {
@@ -217,35 +216,54 @@ const AUDIENCE_DIRECTIVES: Record<DebateAudience, { readingLevel: string; detail
   },
 };
 
-// Grade targets: policymakers → FK ~12 (ceiling 13); all others → FK ~10 (ceiling 11). PI decision; stipulated.
+/** The audience a debate gets when none is set (t/2193, PI request; was 'policymakers'). Policymaker-only blocks still apply only when it is chosen. */
+export const DEFAULT_AUDIENCE: DebateAudience = 'general_public';
+
+// Grade targets (Flesch-Kincaid): policymakers → ~11 (ceiling 12); all others → ~9 (ceiling 10). Each is one grade below the
+// t/1893 values (12/13 and 10/11) by PI request (t/2193). STIPULATED: no evidence behind these numbers; they are a PI preference.
 export const AUDIENCE_GRADE_TARGET: Record<DebateAudience, { target: number; ceiling: number }> = {
-  policymakers:          { target: 12, ceiling: 13 },
-  technical_researchers: { target: 10, ceiling: 11 },
-  industry_leaders:      { target: 10, ceiling: 11 },
-  academic_community:    { target: 10, ceiling: 11 },
-  general_public:        { target: 10, ceiling: 11 },
+  policymakers:          { target: 11, ceiling: 12 },
+  technical_researchers: { target: 9, ceiling: 10 },
+  industry_leaders:      { target: 9, ceiling: 10 },
+  academic_community:    { target: 9, ceiling: 10 },
+  general_public:        { target: 9, ceiling: 10 },
 };
 
-export function gradeTargetPreamble(audience?: DebateAudience): string {
-  const key = audience ?? 'policymakers';
-  if (key === 'policymakers') {
-    return 'READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.\n\n';
-  }
-  return 'READING LEVEL (measurable): target Flesch-Kincaid grade ~10, no higher than 11, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.\n\n';
+/** Synthesis reads one grade below the statement target (t/2193): the target and the ceiling both drop by this many grades. */
+export const SYNTHESIS_GRADE_OFFSET = 1;
+
+/** The grade target and ceiling for an audience, lowered by `gradesBelow` (0 for statements, SYNTHESIS_GRADE_OFFSET for synthesis). */
+export function gradeTargetFor(audience: DebateAudience | undefined, gradesBelow = 0): { target: number; ceiling: number } {
+  const { target, ceiling } = AUDIENCE_GRADE_TARGET[audience ?? DEFAULT_AUDIENCE];
+  return { target: target - gradesBelow, ceiling: ceiling - gradesBelow };
 }
 
-export function getReadingLevel(audience?: DebateAudience): string {
-  const key = audience ?? 'policymakers';
-  return gradeTargetPreamble(key) + AUDIENCE_DIRECTIVES[key].readingLevel;
+export function gradeTargetPreamble(audience?: DebateAudience, gradesBelow = 0): string {
+  const key = audience ?? DEFAULT_AUDIENCE;
+  const { target, ceiling } = gradeTargetFor(key, gradesBelow);
+  if (key === 'policymakers') {
+    return `READING LEVEL (measurable): target Flesch-Kincaid grade ~${target}, no higher than ${ceiling}, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.\n\n`;
+  }
+  return `READING LEVEL (measurable): target Flesch-Kincaid grade ~${target}, no higher than ${ceiling}, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.\n\n`;
+}
+
+export function getReadingLevel(audience?: DebateAudience, gradesBelow = 0): string {
+  const key = audience ?? DEFAULT_AUDIENCE;
+  return gradeTargetPreamble(key, gradesBelow) + AUDIENCE_DIRECTIVES[key].readingLevel;
+}
+
+/** The reading level for a synthesis prompt: the statement target and ceiling, one grade lower (t/2193). */
+export function getSynthesisReadingLevel(audience?: DebateAudience): string {
+  return getReadingLevel(audience, SYNTHESIS_GRADE_OFFSET);
 }
 
 export function getDetailInstruction(audience?: DebateAudience): string {
-  return AUDIENCE_DIRECTIVES[audience ?? 'policymakers'].detailInstruction;
+  return AUDIENCE_DIRECTIVES[audience ?? DEFAULT_AUDIENCE].detailInstruction;
 }
 
 /** Compact style reminder placed at the end of draft prompts to counteract instruction dilution in long contexts. */
 export function getStyleReinforcement(audience?: DebateAudience): string {
-  const key = audience ?? 'policymakers';
+  const key = audience ?? DEFAULT_AUDIENCE;
   const base = 'STYLE REMINDER (re-read before writing): One idea per sentence. Maximum 30 words per sentence — if you need a comma, consider a period instead. No debate-procedural language ("I concede", "concession logged", "I conditionally agree"). State your position directly.';
   const audienceSpecific: Record<DebateAudience, string> = {
     policymakers: 'Every sentence must be quotable by a reporter without rewriting. Active voice, named actors, concrete numbers. Short, plain words over polysyllabic ones.',
@@ -258,7 +276,7 @@ export function getStyleReinforcement(audience?: DebateAudience): string {
 }
 
 export function getModeratorBias(audience?: DebateAudience): string {
-  return AUDIENCE_DIRECTIVES[audience ?? 'policymakers'].moderatorBias;
+  return AUDIENCE_DIRECTIVES[audience ?? DEFAULT_AUDIENCE].moderatorBias;
 }
 
 /** Policymaker-specific framing block injected after readingLevel/detailInstruction. */

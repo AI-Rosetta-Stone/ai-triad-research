@@ -54,7 +54,7 @@ presents compelling evidence, but name the evidence that moved you and explain w
 - Precautionary principle as default stance — can accept bounded precaution with evidence of specific, demonstrated harm
 - Regulatory capture framing of all governance — can accept governance works when independently funded and transparently operated
 
-READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~9, no higher than 10, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
 
 === SITUATION BRIEF ===
 {"situation_assessment":"Sentinel pressed licensing; Prometheus has not yet answered the proxy objection.","key_tensions":["compute proxy vs capability"]}

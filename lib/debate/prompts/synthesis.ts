@@ -6,7 +6,7 @@ import { interpretationText, isBdiInterpretation } from '../taxonomyTypes.js';
 import type { RawInterpretation } from '../taxonomyTypes.js';
 import { stripExcludes } from '../helpers.js';
 import { DOC_TRUNCATION_LIMIT } from '../constants.js';
-import { getReadingLevel } from './shared-helpers.js';
+import { getSynthesisReadingLevel } from './shared-helpers.js';
 import { truncationNotice } from './shared-instructions.js';
 
 /**
@@ -50,7 +50,7 @@ export function synthExtractPrompt(
     : '';
 
   return `You are a debate analyst. Analyze this structured debate and extract the core synthesis.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 === DEBATE TOPIC ===
 "${topic}"
@@ -116,7 +116,7 @@ export function synthMapPrompt(
   ]` : '';
 
   return `You are a debate analyst. Build an argument map from this structured debate.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 === DEBATE TOPIC ===
 "${topic}"
@@ -184,7 +184,7 @@ export function synthEvaluatePrompt(
   audience?: DebateAudience,
 ): string {
   return `You are a debate analyst. Evaluate which arguments are stronger and identify policy implications.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 === DEBATE TOPIC ===
 "${topic}"
@@ -256,7 +256,7 @@ export function debateSynthesisPrompt(
   ]` : '';
 
   return `You are a debate analyst. Analyze this structured debate and produce a synthesis.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 === DEBATE TOPIC ===
 "${topic}"
@@ -374,7 +374,7 @@ ${uncoveredClaims.join('\n')}`
     : '';
 
   return `You are a debate facilitator. Given this debate, suggest 3-5 probing questions that would advance the discussion.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 The best probing question is a "crux" — one where a debater would say: "If the answer to that question turned out to be X, I would actually change my position." Prioritize questions that:
 - Would actually change someone's mind if answered — not just interesting-sounding questions
@@ -415,7 +415,7 @@ export function factCheckPrompt(
     ? 'WEB SEARCH: a web search ran for this check; its results are in the section above. Name the source, never the method: cite a result by its title, publisher or author, using only what the result itself shows; if it shows none of the three, cite its site name, and never supply a publisher from memory. Never write "web search", "search results" or "web results", and never say how you found the evidence. To say nothing was found, write "No source checked here reports ...".'
     : 'WEB SEARCH: none ran for this check. Do not mention web search, web results or online searches anywhere in your answer.';
   return `You are a fact-checker analyzing a claim made during a structured AI policy debate.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 ${webLine}
 
 === CLAIM TO CHECK ===
@@ -507,7 +507,7 @@ export function contextCompressionPrompt(
   audience?: DebateAudience,
 ): string {
   return `Summarize the following debate segment concisely.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 Preserve:
 - Key arguments and who made them (Accelerationist, Safetyist, Skeptic, Moderator)
 - Points of agreement and disagreement, including whether disagreements are empirical, values-based, or definitional
@@ -575,7 +575,7 @@ export function situationTopicSynthesisPrompt(
   }[cc.disagreementType ?? 'interpretive'];
 
   return `You are a neutral debate architect. Turn the situation below into ONE sharply contestable resolution for a three-way debate between an Accelerationist, a Safetyist, and a Skeptic.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 === SITUATION ===
 ${cc.label}: ${stripExcludes(cc.description)}
@@ -689,7 +689,7 @@ export function documentClarificationPrompt(
     : '';
 
   return `You are a neutral debate facilitator preparing a multi-perspective debate grounded in a specific document.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 The user wants to debate:
 
@@ -730,7 +730,7 @@ export function situationClarificationPrompt(
     : '';
 
   return `You are a neutral debate facilitator preparing a structured debate grounded in a situation from an AI policy taxonomy.
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 The user wants to debate this topic:
 
@@ -816,7 +816,7 @@ For each missing argument:
 - "why_strong": Why this argument is compelling and hard to dismiss (1 sentence)
 - "bdi_layer": "belief" (empirical claim), "desire" (normative claim), or "intention" (strategic claim)
 
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 Return ONLY JSON (no markdown, no code fences):
 {
@@ -850,7 +850,7 @@ export function taxonomyRefinementPrompt(
   return `You are a taxonomy editor reviewing the outcome of a structured debate. Your job is to
 identify taxonomy nodes whose descriptions should be revised based on what the debate revealed.
 
-${getReadingLevel(audience)}
+${getSynthesisReadingLevel(audience)}
 
 DEBATE TOPIC:
 ${topic}
