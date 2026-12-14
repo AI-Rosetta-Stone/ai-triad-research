@@ -19,6 +19,8 @@ function Test-RSTopicManifest {
         The parsed manifest: a hashtable from ConvertFrom-Json -AsHashtable (or anything, to be refused).
     .PARAMETER SchemaPath
         Override the schema file (default: the schema in this module's own folder, then the code checkout's taxonomy/schemas).
+        For tests and installers only: NEVER derive it from a pack, a request or any user-writable path (a permissive schema passes every manifest).
+        The code 'schema_unloadable' (and the refusal that carries it) is PowerShell-only: the shared vectors in lib/topic/__fixtures__ do not list it.
     .OUTPUTS
         PSCustomObject { Ok: bool; Issues: object[]; Manifest: hashtable or $null }.
     #>

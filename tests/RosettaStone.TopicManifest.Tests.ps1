@@ -48,6 +48,58 @@ Describe 'Test-RSTopicManifest against the shared vectors (RosettaStone alone)' 
     }
 }
 
+Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exactly' -Tag 'unit' {
+    BeforeAll { $script:Good2 = Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 }
+
+    It 'a non-object is manifest_not_object with an empty path and its message' {
+        $i = (Test-RSTopicManifest -Manifest 'x').Issues
+        @($i).Count | Should -Be 1
+        $i[0].Code | Should -Be 'manifest_not_object'; $i[0].Path | Should -Be ''; $i[0].Message | Should -Be 'the manifest must be a JSON object'
+    }
+    It 'a manifest without packFormat is pack_format_missing' {
+        $i = (Test-RSTopicManifest -Manifest @{}).Issues
+        $i[0].Code | Should -Be 'pack_format_missing'; $i[0].Path | Should -Be ''; $i[0].Message | Should -Be 'packFormat is missing'
+    }
+    It 'packFormat <V> (<T>) is <Want>' -ForEach @(
+        @{ V = 0; T = 'int'; Want = 'pack_format_invalid' }
+        @{ V = 1.5; T = 'double'; Want = 'pack_format_invalid' }
+        @{ V = 'one'; T = 'string'; Want = 'pack_format_invalid' }
+        @{ V = 2; T = 'int'; Want = 'pack_format_newer' }
+        @{ V = [long]2; T = 'long'; Want = 'pack_format_newer' }
+        @{ V = 2.0; T = 'double'; Want = 'pack_format_newer' }
+        @{ V = [decimal]2; T = 'decimal'; Want = 'pack_format_newer' }
+        @{ V = [int16]2; T = 'int16'; Want = 'pack_format_newer' }
+        @{ V = [byte]2; T = 'byte'; Want = 'pack_format_newer' }
+    ) {
+        $m = @{ packFormat = $V }
+        $i = (Test-RSTopicManifest -Manifest $m).Issues
+        @($i).Count | Should -Be 1
+        $i[0].Code | Should -Be $Want; $i[0].Path | Should -Be ''
+        if ($Want -eq 'pack_format_newer') { $i[0].Message | Should -Be "packFormat $V is newer than this build reads (1)" }
+        else { $i[0].Message | Should -Be 'packFormat must be a positive integer' }
+    }
+    It 'packFormat 1 as a double or a long passes the format check (goes on to the schema)' {
+        foreach ($v in 1.0, [long]1, [decimal]1) {
+            $m = $script:Good2.Clone(); $m['packFormat'] = $v
+            (Test-RSTopicManifest -Manifest $m).Ok | Should -BeTrue -Because "$($v.GetType().Name)"
+        }
+    }
+    It 'a schema mismatch is schema_invalid with Test-Json''s own message and an empty path' {
+        $m = $script:Good2.Clone(); $m.Remove('license')
+        $r = Test-RSTopicManifest -Manifest $m
+        $r.Ok | Should -BeFalse
+        $r.Issues[0].Code | Should -Be 'schema_invalid'; $r.Issues[0].Path | Should -Be ''
+        $r.Issues[0].Message | Should -Not -Be 'the manifest does not match the topic schema'
+        $r.Issues[0].Message | Should -Not -BeNullOrEmpty
+    }
+    It 'a negative Test-Json result that raised no error is still schema_invalid, with the generic message' {
+        $r = InModuleScope RosettaStone { Mock Test-Json { $false }; Test-RSTopicManifest -Manifest @{ packFormat = 1 } }
+        $r.Ok | Should -BeFalse
+        $r.Issues[0].Code | Should -Be 'schema_invalid'
+        $r.Issues[0].Message | Should -Be 'the manifest does not match the topic schema'
+    }
+}
+
 Describe 'Test-RSTopicManifest fails closed on a schema it cannot use' -Tag 'unit' {
     BeforeAll {
         $script:Dir = Join-Path ([System.IO.Path]::GetTempPath()) "rs-schema-$([guid]::NewGuid().ToString('N'))"

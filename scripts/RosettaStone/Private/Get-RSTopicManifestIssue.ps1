@@ -8,7 +8,7 @@ function Stop-RSTopicSchemaCheck {
     [CmdletBinding()]
     param([string]$Code, [string]$Problem, [string]$SchemaPath)
     $Rec = New-RSActionableError -Goal 'Validate the topic manifest' -Problem $Problem -Location 'Test-RSTopicManifest' `
-        -NextSteps @("Check the topic schema file: $SchemaPath", 'Reinstall AITriad and RosettaStone, or rebuild the package with scripts/Build-Module.ps1 (it bundles the schema)')
+        -NextSteps @("Check the topic schema file: $SchemaPath", 'Reinstall or repair this RosettaStone installation: the schema ships in its schemas folder, or in taxonomy/schemas beside the module')
     $Rec.Exception.Data['TopicCode'] = $Code
     throw $Rec
 }

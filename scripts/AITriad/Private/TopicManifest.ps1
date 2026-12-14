@@ -238,7 +238,8 @@ function Get-AITriadTopicManifestForRead {
         $Msg = $_.Exception.Message
         $Code = if ($_.Exception.Data.Contains('TopicCode')) { [string]$_.Exception.Data['TopicCode'] } else { 'unreadable' }
         # A file this INSTALLATION should carry is missing (the topic schema, the built-in manifest): that is not the pack's fault, so it is not softened into "topic.json is invalid" (t/2124).
-        if ($Code -eq 'install_file_missing' -or ($_.TargetObject -is [System.Collections.IDictionary] -and "$($_.TargetObject['ErrorType'])" -eq 'install_file_missing')) { throw }
+        # An unusable SCHEMA is the same kind of defect (t/2130, PA p/474#69): never softened into "topic.json is invalid".
+        if ($Code -in @('install_file_missing', 'schema_unloadable') -or ($_.TargetObject -is [System.Collections.IDictionary] -and "$($_.TargetObject['ErrorType'])" -eq 'install_file_missing')) { throw }
         if ($script:TopicManifestReadWarned.Add("$Key|invalid")) {
             Write-Warning "ERROR: topic.json at '$Path' is invalid [$Code]; this read uses the built-in AI topic manifest. $(($Msg -split "`n" | Where-Object { $_ -match 'Error:|Problem' } | Select-Object -First 1))".TrimEnd()
         }
