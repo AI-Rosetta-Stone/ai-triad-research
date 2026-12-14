@@ -384,3 +384,21 @@ test('t/1981: the alert issue titles and bodies cover field-invalid in BOTH work
   assert.equal(evalIf(close.if, { 'steps.health.outputs.healthy': 'true' }), true);
   assert.match(close.if, /!cancelled\(\)/, 'a failed rate-limit step does not skip the auto-close of a recovered health alert');
 });
+
+// =============== Quality p/119#405 ===============
+test('Quality p/119#405 (extra-get-retries): the ratebody curl makes ONE attempt: no --retry, no --retry-all-errors, and a single curl line (curl\'s own retries are invisible to a call-counting stub)', () => {
+  const run = HEALTH_JOB.find((s) => s.id === 'ratebody').run;
+  const curlLines = run.split('\n').filter((l) => /\bcurl\b/.test(l) && !/^\s*#/.test(l));
+  assert.equal(curlLines.length, 1, curlLines.join('\n'));
+  assert.ok(!/--retry/.test(run), 'no --retry / --retry-all-errors / --retry-delay anywhere in the step');
+  assert.match(curlLines[0], /--max-time 30 /);
+});
+
+test('Quality p/119#405: the alert steps look the open issue up by the alert-escalated label (a changed label would file a duplicate issue per run)', () => {
+  const monitor = HEALTH_JOB.find((s) => /File or update rate-limit alert/.test(s.name));
+  const alertWf = stepsOf(jobText(ALERT, 'check-rate-limit', null)).find((s) => /File or update alert issue/.test(s.name));
+  for (const s of [monitor, alertWf]) {
+    const lookup = s.raw.slice(s.raw.indexOf('listForRepo'), s.raw.indexOf('const already'));
+    assert.match(lookup, /state: 'open'/); assert.match(lookup, /labels: 'alert-escalated',/);
+  }
+});
