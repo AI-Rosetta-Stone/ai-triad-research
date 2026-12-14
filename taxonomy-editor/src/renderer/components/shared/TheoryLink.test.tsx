@@ -95,6 +95,11 @@ describe('TheoryLink', () => {
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(`${BASE}/docs/scope-enforcement.md#draft-scope-check`);
   });
 
+  it('opens safely if the webview follows the href (middle or ctrl click on the web build): noopener noreferrer', () => {
+    render(<TheoryLink url={URL} text="Help" />);
+    expect(screen.getByRole('link', { name: /^Help/ })).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('the href is the doc URL, so the link can be copied or opened in a new tab on the web', () => {
     render(<TheoryLink docPath="docs/scope-enforcement.md" text="Scope" />);
     expect(screen.getByRole('link', { name: /^Scope/ })).toHaveAttribute('href', `${BASE}/docs/scope-enforcement.md`);
