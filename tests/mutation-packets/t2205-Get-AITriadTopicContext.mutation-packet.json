@@ -5,11 +5,22 @@
   "qname": "Get-AITriadTopicContext",
   "startLine": 24,
   "endLine": 77,
-  "cc": 1,
-  "targetCc": 1,
+  "cc": 16,
+  "targetCc": 16,
   "characterizationTest": null,
   "ticket": "t/2205",
   "issue": 1,
-  "fileBaseline": [],
+  "fileBaseline": [
+    {
+      "function": "Get-TopicJsonFingerprint",
+      "startLine": 13,
+      "cc": 2
+    },
+    {
+      "function": "Get-AITriadTopicContext",
+      "startLine": 24,
+      "cc": 16
+    }
+  ],
   "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Get-AITriadTopicContext.Cache.Tests.ps1,tests/Update-TaxEmbeddings.TopicContext.Tests.ps1 -Output Minimal -CI\""
 }
