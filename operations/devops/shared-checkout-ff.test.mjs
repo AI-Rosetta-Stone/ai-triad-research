@@ -1119,10 +1119,13 @@ test('t/2147 run: a SECOND overlapping run is refused with "another ff run is wa
     const w3 = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
     const held = await go(w3, fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [{ ref: 'p/9#600', sender: { id: TL }, body: 'hold' }] } }), { depsExtra: { lock } });
     assert.equal(held.out.action, 'held'); assert.equal(fs.existsSync(L.file), false);
-    // a dry run neither takes nor needs the lock
-    fs.mkdirSync(path.dirname(L.file), { recursive: true }); fs.writeFileSync(L.file, JSON.stringify({ pid: 999, at: new Date().toISOString() }));
-    const dry = await go(world(), fakeApp(), { depsExtra: { lock }, dryRun: true });
-    assert.equal(dry.out.action, 'dry-run');
-    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 999, 'the dry run left the other run\'s lock alone');
+    // a dry run neither takes nor needs the lock (a FRESH lock file: nothing about it is checked before it is written)
+    const L2 = lockDir();
+    try {
+      fs.mkdirSync(path.dirname(L2.file), { recursive: true }); fs.writeFileSync(L2.file, JSON.stringify({ pid: 999, at: new Date().toISOString() }));
+      const dry = await go(world(), fakeApp(), { depsExtra: { lock: { ...lock, file: L2.file } }, dryRun: true });
+      assert.equal(dry.out.action, 'dry-run');
+      assert.equal(JSON.parse(fs.readFileSync(L2.file, 'utf8')).pid, 999, 'the dry run left the other run\'s lock alone');
+    } finally { L2.done(); }
   } finally { L.done(); }
 });
