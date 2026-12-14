@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { TopicContext } from '@lib/topic/browser';
 import type { Crumb, PlaceInfo, PlaceTool } from './types';
 import { shortLabel, DEFAULT_SHORT_LABEL_MAX } from '../utils/shortLabel';
 import type { TaxonomyStore } from '../hooks/useTaxonomyStore';
@@ -58,12 +59,20 @@ function collectionPlace(tool: PlaceTool, toolName: string, collectionPath: stri
   return place(tool, `${collectionPath}/${encodeURIComponent(item.id)}${query}`, `${tool}:${item.id}`, crumbs);
 }
 
-const CAMPS: Record<string, { pov: string; name: string; camp?: Crumb['camp'] }> = {
-  accelerationist: { pov: 'acc', name: 'Accelerationist', camp: 'acc' },
-  safetyist: { pov: 'saf', name: 'Safetyist', camp: 'saf' },
-  skeptic: { pov: 'skp', name: 'Skeptic', camp: 'skp' },
-  situations: { pov: 'sit', name: 'Situations' },
-};
+/** What a taxonomy place needs to know about the tab it is on: the address prefix, the camp's name and, for a camp, its dot. */
+interface TaxonomyTab { pov: string; name: string; camp?: Crumb['camp'] }
+
+/** The situations layer: platform-owned (a reserved address prefix with no camp dot), so it is not read from the topic (t/1970 S1, campTabs.ts). */
+const SITUATIONS_TAB_ID = 'situations';
+const SITUATIONS: TaxonomyTab = { pov: 'sit', name: 'Situations' };
+
+/** The taxonomy tab a tab id names: one of the topic's camps (prefix, label and dot come from the camp), the situations layer, or undefined. */
+function taxonomyTabOf(topic: TopicContext, tab: string): TaxonomyTab | undefined {
+  if (tab === SITUATIONS_TAB_ID) return SITUATIONS;
+  const camp = topic.campByKey(tab);
+  // Crumb.camp is typed to the built-in topic's three dots; a camp outside that set has no dot class yet (phase 3 widens the type).
+  return camp ? { pov: camp.prefix, name: camp.label, camp: camp.prefix as Crumb['camp'] } : undefined;
+}
 
 const PLACE_RESOLVERS: Record<string, PlaceResolver> = {
   'rosetta-stone': () => place('rosetta-stone', '/', 'rosetta-stone', [{ text: 'Rosetta Stone' }]),
@@ -124,11 +133,6 @@ const PLACE_RESOLVERS: Record<string, PlaceResolver> = {
     return collectionPlace('debate', 'Debate', '/debate', debate ? { id: debate.id, title: debate.topic.final || debate.topic.original } : null);
   },
 
-  'accelerationist': (state) => resolveTaxonomy('accelerationist', state.taxonomyStore),
-  'safetyist': (state) => resolveTaxonomy('safetyist', state.taxonomyStore),
-  'skeptic': (state) => resolveTaxonomy('skeptic', state.taxonomyStore),
-  'situations': (state) => resolveTaxonomy('situations', state.taxonomyStore),
-
   'conflicts': (state) => {
     const claimId = state.taxonomyStore.selectedNodeId;
     if (!claimId) return place('conflicts', '/conflicts', 'conflicts:none', [{ text: 'Conflicts' }]);
@@ -148,8 +152,7 @@ const PLACE_RESOLVERS: Record<string, PlaceResolver> = {
  * `Taxonomy › ● Camp` and, with a node selected, `› node label`. "Taxonomy" is never a link (it
  * has no collection); the camp links up to the camp with no node selected.
  */
-function resolveTaxonomy(tab: string, store: TaxonomyStore): PlaceInfo {
-  const { pov, name, camp } = CAMPS[tab];
+function resolveTaxonomy(tab: string, { pov, name, camp }: TaxonomyTab, store: TaxonomyStore): PlaceInfo {
   const nodeId = store.selectedNodeId;
   const campPath = `/taxonomy/${pov}`;
   const campCrumb: Crumb = camp ? { text: name, camp } : { text: name };
@@ -172,8 +175,13 @@ function resolveTaxonomy(tab: string, store: TaxonomyStore): PlaceInfo {
  * Per-tool open items are keyed off each tool's store (debateStore.activeDebate,
  * chatStore.activeChat, opEdStore.selectedSetId, inquiryStore.result/jobId),
  * NOT off the taxonomy's selectedNodeId.
+ *
+ * `topic` (t/1970 S1b) is a required argument beside the state, never a field of it or of a store: it names the camps
+ * (a camp tab's prefix, name and dot are the topic's, not written out here).
  */
-export function placeOf(state: AppState): PlaceInfo {
+export function placeOf(topic: TopicContext, state: AppState): PlaceInfo {
   const resolver = PLACE_RESOLVERS[state.activeTab];
-  return resolver ? resolver(state) : PLACE_RESOLVERS['rosetta-stone'](state);
+  if (resolver) return resolver(state);
+  const taxonomyTab = taxonomyTabOf(topic, state.activeTab);
+  return taxonomyTab ? resolveTaxonomy(state.activeTab, taxonomyTab, state.taxonomyStore) : PLACE_RESOLVERS['rosetta-stone'](state);
 }

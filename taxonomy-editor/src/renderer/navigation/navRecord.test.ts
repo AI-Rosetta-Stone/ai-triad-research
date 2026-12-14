@@ -47,7 +47,7 @@ describe('navigation flight-recorder trace (t/4769)', () => {
   it('records the boot install and every push/replace with its reason', () => {
     const history = new MemoryHistory();
     const taxonomy = mockStore({ activeTab: 'rosetta-stone', selectedNodeId: null } as unknown as TaxonomyStore);
-    const stop = installNavSubscriber({ taxonomy }, history);
+    const stop = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy }, history);
 
     expect(named('nav.install')).toEqual([expect.objectContaining({ placeKey: 'rosetta-stone', path: '/' })]);
     expect(named('nav.replace')).toEqual([{ from: null, to: 'rosetta-stone', path: '/', reason: 'boot' }]);
@@ -67,7 +67,7 @@ describe('navigation flight-recorder trace (t/4769)', () => {
     const history = new MemoryHistory();
     const taxonomy = mockStore({ activeTab: 'rosetta-stone', selectedNodeId: null } as unknown as TaxonomyStore);
     const restore = vi.fn();
-    const stop = installNavSubscriber({ taxonomy }, history, restore);
+    const stop = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy }, history, restore);
     taxonomy.state = { ...taxonomy.state, activeTab: 'chat' } as unknown as TaxonomyStore;
     taxonomy.notify();
 

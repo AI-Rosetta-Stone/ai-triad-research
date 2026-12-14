@@ -64,7 +64,7 @@ export const createActivateDeps = (topic: TopicContext): ActivateDeps => ({
   history: appHistory,
   goTo: (path) => goToPath(topic, path),
   setTab: (tab) => useTaxonomyStore.getState().setActiveTab(tab),
-  placeKeyIfActive: (tab) => placeOf({ ...readState(), activeTab: tab }).placeKey,
+  placeKeyIfActive: (tab) => placeOf(topic, { ...readState(), activeTab: tab }).placeKey,
   expect: expectReplace,
   now: () => Date.now(),
   scrollTop: () => capturePaneScroll(),

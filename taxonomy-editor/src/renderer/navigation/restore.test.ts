@@ -36,7 +36,7 @@ beforeEach(() => {
   useTaxonomyStore.setState({ activeTab: 'rosetta-stone', selectedNodeId: null } as never);
   history = new MemoryHistory();
   history.push({ path: '/', placeKey: 'rosetta-stone:none', label: 'Home' });
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => restorePath(BUILTIN_AI_CONTEXT, path));
+  stop = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => restorePath(BUILTIN_AI_CONTEXT, path));
   records.length = 0;
 });
 afterEach(() => { stop(); clearGlobalRecorder(); });

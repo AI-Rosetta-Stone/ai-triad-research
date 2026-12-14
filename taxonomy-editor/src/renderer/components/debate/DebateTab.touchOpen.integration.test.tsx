@@ -114,6 +114,7 @@ describe.each([
     useDebateStore.setState({ activeDebateId: null, activeDebate: null, activeCommunityDebate: null, debateGenerating: false, communityReadOnly: false, sessions: [], sessionsLoading: false, loadSessions: vi.fn().mockResolvedValue(undefined) } as never);
     useCommunityStore.setState({ debates: [COMMUNITY_DEBATE, OTHER_DEBATE], loading: false, fetchDebates: vi.fn().mockResolvedValue(undefined) } as never);
     unsubscribe = installNavSubscriber(
+      BUILTIN_AI_CONTEXT,
       { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore },
       new WebHistory(),
       (path) => restorePath(BUILTIN_AI_CONTEXT, path),

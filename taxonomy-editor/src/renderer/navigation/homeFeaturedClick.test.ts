@@ -38,7 +38,7 @@ beforeEach(() => {
   history = new MemoryHistory();
   history.subscribe(e => recordPlace(e));
   history.push({ path: '/', placeKey: 'rosetta-stone:none', label: 'Home' });
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
+  stop = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 });
 afterEach(() => { stop(); vi.restoreAllMocks(); });
 

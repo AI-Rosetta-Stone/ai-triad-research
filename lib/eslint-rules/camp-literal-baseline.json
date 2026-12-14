@@ -262,7 +262,6 @@
   "taxonomy-editor/src/renderer/lib/dwellTracker.ts": 6,
   "taxonomy-editor/src/renderer/lib/flightRecorderInit.ts": 12,
   "taxonomy-editor/src/renderer/navigation/activateTool.ts": 1,
-  "taxonomy-editor/src/renderer/navigation/placeOf.ts": 18,
   "taxonomy-editor/src/renderer/navigation/povShareProvider.ts": 1,
   "taxonomy-editor/src/renderer/navigation/types.ts": 3,
   "taxonomy-editor/src/renderer/prompts/analysis.ts": 1,

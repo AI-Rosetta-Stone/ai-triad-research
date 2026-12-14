@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect } from 'vitest';
 import { placeOf } from '../placeOf';
 import type { TaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -20,7 +21,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'debate',
         debateStore: { activeDebate: null } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/debate');
       expect(place.placeKey).toBe('debate:none');
     });
@@ -32,7 +33,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'debate',
         debateStore: { activeDebate: mockDebate } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/debate/debate-123');
       expect(place.placeKey).toBe('debate:debate-123');
       expect(place.label).toBe('Debate: Should AI be regulated?');
@@ -47,7 +48,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'debate',
         debateStore: { activeDebate: null, activeCommunityDebate: mockCommunityDebate } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/debate/community-3?community=1');
       expect(place.placeKey).toBe('debate:community-3');
       expect(place.label).toBe('Debate: Should labs self-regulate?');
@@ -65,7 +66,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'debate',
         debateStore: { activeDebate: mockDebate, activeCommunityDebate: mockCommunityDebate } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/debate/community-3?community=1');
     });
 
@@ -84,8 +85,8 @@ describe('placeOf - per-tool open item resolvers', () => {
         debateStore: { activeDebate: debate2 } as any,
       };
 
-      const place1 = placeOf(state1 as any);
-      const place2 = placeOf(state2 as any);
+      const place1 = placeOf(BUILTIN_AI_CONTEXT, state1 as any);
+      const place2 = placeOf(BUILTIN_AI_CONTEXT, state2 as any);
 
       // Different debate IDs should have different placeKeys (triggers push)
       expect(place1.placeKey).toBe('debate:debate-1');
@@ -102,7 +103,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'chat',
         chatStore: { activeChat: mockChat, activeCommunityChat: null } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/chat/conv-42');
       expect(place.placeKey).toBe('chat:conv-42');
     });
@@ -116,7 +117,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'chat',
         chatStore: { activeChat: null, activeCommunityChat: mockCommunityChat } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/chat/community-7?community=1');
       expect(place.placeKey).toBe('chat:community-7');
       expect(place.label).toBe('Chat: A shared debate recap');
@@ -134,13 +135,13 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'chat',
         chatStore: { activeChat: mockChat, activeCommunityChat: mockCommunityChat } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/chat/community-7?community=1');
     });
   });
 
   describe('the title crumb is a short label (t/1804, spec rule 7)', () => {
-    const crumbText = (state: object) => (placeOf(state as any).crumbs[1]);
+    const crumbText = (state: object) => (placeOf(BUILTIN_AI_CONTEXT, state as any).crumbs[1]);
     it('a title that cleans down to nothing says Debate, Chat or Op-ed by tool; the full text is kept for those that have one', () => {
       expect(crumbText({ taxonomyStore: mockTaxonomyStore, activeTab: 'debate', debateStore: { activeDebate: { id: 'd1', topic: topic('""') } } }).text).toBe('Debate');
       expect(crumbText({ taxonomyStore: mockTaxonomyStore, activeTab: 'chat', chatStore: { activeChat: { id: 'c1', topic: '""' }, activeCommunityChat: null } }).text).toBe('Chat');
@@ -148,7 +149,7 @@ describe('placeOf - per-tool open item resolvers', () => {
     });
     it('a long title shows its short label and keeps the full title beside it, and the place label stays the full title', () => {
       const full = 'Senator Sanders ASI ban bill and what it means for open weights';
-      const place = placeOf({ taxonomyStore: mockTaxonomyStore, activeTab: 'chat', chatStore: { activeChat: { id: 'c1', topic: full }, activeCommunityChat: null } } as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, { taxonomyStore: mockTaxonomyStore, activeTab: 'chat', chatStore: { activeChat: { id: 'c1', topic: full }, activeCommunityChat: null } } as any);
       expect(place.crumbs[1]).toEqual({ text: 'Senator Sanders ASI…', title: full });
       expect(place.label).toBe(`Chat: ${full}`);
     });
@@ -165,7 +166,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'opeds',
         opEdStore: { selectedSetId: 'set-1', sets: mockSets, selectedSetTitle: null, selectedSetIsCommunity: false } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/opeds/set-1');
       expect(place.placeKey).toBe('opeds:set-1');
       expect(place.label).toBe('Op-Ed Studies: My Policy Analysis');
@@ -179,7 +180,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'opeds',
         opEdStore: { selectedSetId: 'c-9', sets: [], selectedSetTitle: 'A Shared Take on Export Controls', selectedSetIsCommunity: true } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/opeds/c-9?community=1');
       expect(place.placeKey).toBe('opeds:c-9');
       expect(place.label).toBe('Op-Ed Studies: A Shared Take on Export Controls');
@@ -193,7 +194,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'opeds',
         opEdStore: { selectedSetId: 'set-1', sets: mockSets, selectedSetTitle: 'stale community title', selectedSetIsCommunity: true } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/opeds/set-1');
     });
   });
@@ -205,7 +206,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'inquiry',
         inquiryStore: { jobId: 'job-99', result: null } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/inquiry');
       expect(place.placeKey).toBe('inquiry:none');
     });
@@ -226,7 +227,7 @@ describe('placeOf - per-tool open item resolvers', () => {
           result: { request: { question: 'How does transformer attention work?' } },
         } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/inquiry');
       expect(place.placeKey).toBe('inquiry:none');
     });
@@ -241,7 +242,7 @@ describe('placeOf - per-tool open item resolvers', () => {
           result: { request: { question: 'How does transformer attention work?' } },
         } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/inquiry/job-99');
       expect(place.placeKey).toBe('inquiry:job-99');
       expect(place.label).toBe('Ask a Question: How does transformer attention work?');
@@ -259,7 +260,7 @@ describe('placeOf - per-tool open item resolvers', () => {
           result: { request: { question: 'What counts as an AI harm?' } },
         } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/inquiry/community-77?community=1');
       expect(place.placeKey).toBe('inquiry:community-77');
       expect(place.label).toBe('Ask a Question: What counts as an AI harm?');
@@ -276,7 +277,7 @@ describe('placeOf - per-tool open item resolvers', () => {
           result: { request: { question: 'How does transformer attention work?' } },
         } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/inquiry/job-99');
     });
   });
@@ -289,7 +290,7 @@ describe('placeOf - per-tool open item resolvers', () => {
         activeTab: 'accelerationist',
         debateStore: { activeDebate: mockDebate } as any,
       };
-      const place = placeOf(state as any);
+      const place = placeOf(BUILTIN_AI_CONTEXT, state as any);
       expect(place.path).toBe('/taxonomy/acc?node=acc-001-042');
       expect(place.placeKey).toBe('taxonomy:acc-001-042');
       // Taxonomy place is independent of any open debate

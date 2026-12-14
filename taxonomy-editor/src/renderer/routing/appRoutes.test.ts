@@ -469,7 +469,7 @@ describe('placeOf() ↔ route round trip (t/4640#40 AC3)', () => {
   ];
 
   it.each(states)('%s: placeOf().path has a route whose placeKey is placeOf().placeKey', (_name, state) => {
-    const place = placeOf(state);
+    const place = placeOf(BUILTIN_AI_CONTEXT, state);
     const [pathname, qs] = place.path.split('?');
     const match = findRoute(pathname);
     expect(match, `no route for ${place.path}`).not.toBeNull();

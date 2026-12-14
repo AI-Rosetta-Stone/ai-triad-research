@@ -42,14 +42,14 @@ describe('installNavSubscriber blockers', () => {
   });
 
   it('blocker 3: boot creates exactly one entry via replace (no-trap rule)', () => {
-    installNavSubscriber({ taxonomy, chat }, history);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history);
     expect(history.current()?.placeKey).toBe('rosetta-stone');
     expect(history.canGoBack()).toBe(false);
     expect(history.canGoForward()).toBe(false);
   });
 
   it('blocker 2: handles async restore without re-growing stack', () => {
-    installNavSubscriber({ taxonomy, chat }, history);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history);
 
     // User navigates to Chat, then Op-Eds
     taxonomy.state.activeTab = 'chat' as TaxonomyStore['activeTab'];
@@ -79,7 +79,7 @@ describe('installNavSubscriber blockers', () => {
 
   it('a change in a tool store (not the taxonomy store) pushes a new place', () => {
     taxonomy.state.activeTab = 'chat' as TaxonomyStore['activeTab'];
-    installNavSubscriber({ taxonomy, chat }, history);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history);
     expect(history.current()?.placeKey).toBe('chat:none');
 
     chat.state = { ...chat.state, activeChat: { id: 'conv-9', topic: 'Opened' } } as unknown as ChatState;
@@ -92,7 +92,7 @@ describe('installNavSubscriber blockers', () => {
 
   it('AC2: a POV tab switch on the same selected node replaces, adding no new history entry', () => {
     taxonomy.state = { ...taxonomy.state, activeTab: 'accelerationist', selectedNodeId: 'node-1' } as unknown as TaxonomyStore;
-    installNavSubscriber({ taxonomy, chat }, history);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history);
     expect(history.entries()).toHaveLength(1);
     expect(history.current()?.placeKey).toBe('taxonomy:node-1');
 
@@ -107,7 +107,7 @@ describe('installNavSubscriber blockers', () => {
   });
 
   it('the returned function unsubscribes from every store', () => {
-    const unsubscribe = installNavSubscriber({ taxonomy, chat }, history);
+    const unsubscribe = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history);
     unsubscribe();
     taxonomy.state.activeTab = 'opeds' as TaxonomyStore['activeTab'];
     taxonomy.notify();
@@ -128,7 +128,7 @@ describe('installNavSubscriber real store integration (t/4640 AC7)', () => {
   it('setActiveTab pushes history entries through the real store', () => {
     useTaxonomyStore.getState().setActiveTab('rosetta-stone');
     const history = new MemoryHistory();
-    unsubscribe = installNavSubscriber({ taxonomy: useTaxonomyStore }, history);
+    unsubscribe = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore }, history);
 
     // Boot replaces, never pushes
     expect(history.canGoBack()).toBe(false);
@@ -150,7 +150,7 @@ describe('installNavSubscriber real store integration (t/4640 AC7)', () => {
   it('t/1852: a click on the current crumb own href (goToPath to the place we are on) adds no history entry', () => {
     useTaxonomyStore.getState().setActiveTab('rosetta-stone');
     const history = new MemoryHistory();
-    unsubscribe = installNavSubscriber({ taxonomy: useTaxonomyStore }, history);
+    unsubscribe = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore }, history);
 
     goToPath(BUILTIN_AI_CONTEXT, '/taxonomy/skp');
     expect(history.current()?.placeKey).toBe('taxonomy:none');
@@ -202,7 +202,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('Back restores the previous place; the subscriber\'s own pushes restore nothing', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     setTab('debate');
     expect(restored).toEqual([]);
@@ -216,7 +216,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('AC1: Back ×3 walks every place in order — the view follows the URL each step', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     setTab('debate');
     setTab('accelerationist');
@@ -231,7 +231,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('AC2: the Chat tab\'s auto-open replaces — one Back step for "open Chat", not two', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     expectReplace('chat:c-newest');
     openChat('c-newest');
@@ -240,7 +240,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('AC2: Taxonomy\'s auto-select replaces; a user\'s own node click still pushes', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('accelerationist');
     expectReplace('taxonomy:n-1');
     taxonomy.state = { ...taxonomy.state, selectedNodeId: 'n-1' } as unknown as TaxonomyStore;
@@ -253,7 +253,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('an expectation the user overtakes is dropped — it can\'t turn a later real open into a replace', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     expectReplace('chat:c-1');
     setTab('debate'); // user moves on before c-1 arrives
@@ -263,7 +263,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('a restored item\'s async arrival replaces the restored entry, and its title updates the label', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     openChat('c-1', 'First');
     setTab('debate');
@@ -279,7 +279,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('Electron AC4 walk: a store change while a restored chat loads neither pushes nor drops Forward', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     openChat('c-1', 'First');
     setTab('debate');
@@ -298,7 +298,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('a restore that lands synchronously leaves no expectation behind to swallow the next click', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     setTab('debate');
     history.back(); // to /chat — the library is reached inside the restore itself
@@ -308,7 +308,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('resyncToState: a restored item that failed to load becomes the library entry, no new step', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     openChat('c-gone');
     setTab('debate');
@@ -326,7 +326,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('a view query written by replaceView survives later changes in the same place', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     openChat('c-1');
     replaceView(history, '/chat/c-1?view=x', 'chat:c-1');
@@ -338,7 +338,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
   });
 
   it('a view query survives a store change in a community item whose place names ?community=1 (t/1767)', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     chat.state = { ...chat.state, activeCommunityChat: { id: 'c-1', title: 'A chat' } } as unknown as ChatState;
     chat.notify();
@@ -355,7 +355,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
 
   // Mutation pin (Quality, t/1936): in samePath a query key the place names with a DIFFERENT value than the entry's is not the same path.
   it('an entry whose query differs from the own query of the place is replaced with the place path (t/1767)', () => {
-    installNavSubscriber({ taxonomy, chat }, history, restorePath);
+    installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     setTab('chat');
     chat.state = { ...chat.state, activeCommunityChat: { id: 'c-1', title: 'A chat' } } as unknown as ChatState;
     chat.notify();
@@ -373,7 +373,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
     const boot = (url: string) => {
       openAt(url);
       history = new MemoryHistory();
-      installNavSubscriber({ taxonomy, chat }, history, restorePath);
+      installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
     };
     /** What the route's restore does for a deep link: the item arrives later, and its place is the expected one. */
     const arrive = (id: string, community: boolean) => {
@@ -428,7 +428,7 @@ describe('history → state and automatic places (t/4640#40 items 5 and 6)', () 
       openAt('/'); // the address bar says nothing
       history = new MemoryHistory();
       history.replace({ path: '/chat/c-1?view=transcript', placeKey: 'chat:c-1', label: 'Chat' });
-      installNavSubscriber({ taxonomy, chat }, history, restorePath);
+      installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy, chat }, history, restorePath);
       arrive('c-1', false);
       expect(history.current()?.path).toBe('/chat/c-1?view=transcript');
     });

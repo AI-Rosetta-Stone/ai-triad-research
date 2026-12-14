@@ -38,6 +38,7 @@ describe('LocationBarHost integration — real MemoryHistory + routes + installN
       safetyist: { nodes: [{ id: 'saf-desires-001', label: 'Keep humans in the loop' }] },
     } as never);
     unsubscribe = installNavSubscriber(
+      BUILTIN_AI_CONTEXT,
       {
         taxonomy: useTaxonomyStore,
         debate: useDebateStore,
