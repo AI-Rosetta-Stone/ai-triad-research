@@ -415,3 +415,13 @@ Describe 'relative paths are resolved against the PowerShell location (TL addend
         (Get-Content (Join-Path $script:T2 'rel-out' 'whatif.json') -Raw | ConvertFrom-Json).mode | Should -Be 'offline'
     }
 }
+
+Describe 't/2209: a control run can take its own parameters file' {
+    It 'declares -ControlParamsFile, and the control run uses it while the candidate keeps -ParamsFile' {
+        $cmd = Get-Command $script:Script
+        $cmd.Parameters.ContainsKey('ControlParamsFile') | Should -BeTrue
+        $text = Get-Content -LiteralPath $script:Script -Raw
+        $text | Should -Match "Invoke-OneWhatIf -Commit \`$ControlSha -Tag 'ctl' -Params \`$\(if \(\`$ControlParamsFile\) \{ \`$ControlParamsFile \} else \{ \`$ParamsFile \}\)"
+        $text | Should -Match "Invoke-OneWhatIf -Commit \`$Sha -Tag 'new' -Params \`$ParamsFile"
+    }
+}
