@@ -1295,10 +1295,14 @@ test('Quality (4): the busy line says another run is waiting, names the owner pi
     const busy = await go(world(), fakeApp(), { depsExtra: { lock } });
     assert.equal(busy.out.action, 'busy');
     assert.ok(busy.logs.some((l) => l === `another ff run is waiting (lock ${L.file}, owner pid 4242, 90 s old); this run sent no notice and moved nothing`), busy.logs.join('\n'));
-    fs.writeFileSync(L.file, '{}');
-    const m2 = fs.statSync(L.file).mtimeMs;
-    const unreadable = await go(world(), fakeApp(), { depsExtra: { lock: { ...lock, now: () => m2 + 5000 } } });
-    assert.equal(unreadable.out.action, 'busy'); assert.deepEqual(unreadable.out.owner, {}, 'the parsed body is reported as read');
-    assert.ok(unreadable.logs.some((l) => /owner pid \?, 5 s old/.test(l)), unreadable.logs.join('\n'));
+    const L2 = lockDir();   // a fresh lock path: nothing about it is checked before it is written (CodeQL js/file-system-race)
+    try {
+      fs.mkdirSync(path.dirname(L2.file), { recursive: true });
+      fs.writeFileSync(L2.file, '{}');
+      const m2 = fs.statSync(L2.file).mtimeMs;
+      const unreadable = await go(world(), fakeApp(), { depsExtra: { lock: { ...lock, file: L2.file, now: () => m2 + 5000 } } });
+      assert.equal(unreadable.out.action, 'busy'); assert.deepEqual(unreadable.out.owner, {}, 'the parsed body is reported as read');
+      assert.ok(unreadable.logs.some((l) => /owner pid \?, 5 s old/.test(l)), unreadable.logs.join('\n'));
+    } finally { L2.done(); }
   } finally { L.done(); }
 });
