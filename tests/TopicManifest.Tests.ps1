@@ -65,11 +65,9 @@ Describe 'Read-TopicManifest and the AI fallback' -Tag 'unit' {
         ConvertTo-Json -InputObject $t -Depth 50 | Set-Content -LiteralPath $P -Encoding utf8
         $e = try { InModuleScope AITriad -Parameters @{ P = $P } { param($P) Read-TopicManifest -Path $P }; $null } catch { $_ }
         # The order of Test-Json's records is not part of its contract (7.6 and 7.7 differ): assert that both are listed, in either order.
-        # Test-Json reports EVERY schema record from PowerShell 7.5 on; 7.4 stops at the first (DevOps Worker p/274#65). The module lists what Test-Json gives it, so
-        # the multi-record assertions run where Test-Json can give several, and 7.4 is held to "at least one issue, with its location".
-        $probe = '{"a":1,"b":2}'; $probeSchema = '{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}}}'
-        $null = Test-Json -Json $probe -Schema $probeSchema -ErrorAction SilentlyContinue -ErrorVariable probeErrors
-        $multi = (@($probeErrors).Count -gt 1)
+        # Test-Json lists every schema record from PowerShell 7.6; 7.4 stops at the first (DevOps Worker p/274#68: a probe on a simpler schema said 'several' on 7.4.22), so the
+        # multi-record assertions are keyed on the version, the same line the module's note uses. 7.4 and 7.5 are held to one issue with its location.
+        $multi = ($PSVersionTable.PSVersion -ge [version]'7.6')
         $e.Exception.Message | Should -BeLike "*at '/*"
         if ($multi) {
             $e.Exception.Message | Should -BeLike "*at '/camps'*"
