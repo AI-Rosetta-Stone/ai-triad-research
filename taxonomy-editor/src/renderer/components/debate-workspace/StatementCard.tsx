@@ -49,6 +49,7 @@ import { TaxonomyRefsSection, BdiGroundingView } from './TaxonomyRefs';
 import { StatementHowLayout } from './StatementHowLayout';
 import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
+import { CollapsedModeLine } from './CollapsedModeLine';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
 import { findingOf, pointsOf, limitOf, collapsedFindingOf } from './factCheckView';
@@ -420,6 +421,8 @@ function StatementCardHeader({
         <div className="debate-statement-collapsed-body">
           <div className="debate-statement-collapsed-line">{identity}</div>
           <span className={`debate-statement-collapsed-claim${camp && !isConcluding ? ' has-glyph' : ''}${collapsedClaim.split(/\s+/).length > 60 ? ' is-long' : ''}`}><HighlightedText text={collapsedClaim} query="" matchOffset={0} currentIndex={-1} glossary /></span>
+          {/* t/2157: Why and How add one muted line under the claim; the card stays collapsed. */}
+          <CollapsedModeLine entry={entry} debate={activeDebate} tier={activeTier} overridden={!!entry.display_tier} />
         </div>
       ) : (
         <>

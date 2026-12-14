@@ -648,6 +648,12 @@ function groupRefsByBdi(refs: TaxonomyRef[]): { key: string; label: string; refs
     .filter(g => g.refs.length > 0);
 }
 
+/** t/2157: a statement's taxonomy nodes in the order its own Why tab lists them (BDI groups, then Situations), for the collapsed card's one-line Why summary. */
+export function orderedNodeRefs(refs: TaxonomyRef[]): TaxonomyRef[] {
+  const groups = groupRefsByBdi(refs);
+  return [...groups.filter(g => g.key !== 'situations'), ...groups.filter(g => g.key === 'situations')].flatMap(g => g.refs);
+}
+
 // ── t/778: the debate's compact Why panel ────────────────────────────────
 
 /** A node's label: its own, else resolved from the taxonomy. A missing node reads "No longer in

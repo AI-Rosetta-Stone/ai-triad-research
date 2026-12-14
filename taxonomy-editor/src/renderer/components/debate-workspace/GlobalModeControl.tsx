@@ -13,6 +13,7 @@ import { TIER_LABELS, lengthTier, modeOfTier, shownTier, type DisplayMode } from
 import { useTurnCollapseControls } from './turnCollapse';
 import { VIEW_MODE_HINTS } from './viewModeHints';
 import { HintedSegment } from './HintedSegment';
+import { holdScrollAnchor } from './holdScrollAnchor';
 import './StatementBrief.css';
 import './DebateMoreMenu.css';
 
@@ -66,15 +67,20 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, tex
   const modeRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const labelId = useId();
 
+  // t/2157: one polite message per user switch ('Showing Why on all statements'); the cards change in the same frame and the one nearest the top keeps its place.
+  const [announcement, setAnnouncement] = useState('');
   const handleModeSelect = useCallback((mode: DisplayMode) => {
     if (mode === activeMode) return;
-    if (mode === 'text') setDefaultTier(textTier);
-    else if (mode === 'analysis') setDefaultTier(lastAnalysis);
-    else setDefaultTier('why');
+    holdScrollAnchor(() => {
+      if (mode === 'text') setDefaultTier(textTier);
+      else if (mode === 'analysis') setDefaultTier(lastAnalysis);
+      else setDefaultTier('why');
+    });
+    setAnnouncement(`Showing ${GLOBAL_MODE_IDS.find(m => m.id === mode)?.label ?? mode} on all statements`);
   }, [activeMode, textTier, lastAnalysis, setDefaultTier]);
 
   const handleSubSelect = useCallback((tier: string) => {
-    setDefaultTier(tier as GlobalAnalysisTier | 'why');
+    holdScrollAnchor(() => setDefaultTier(tier as GlobalAnalysisTier | 'why'));
     if (activeMode === 'analysis') setLastAnalysis(tier as GlobalAnalysisTier);
   }, [activeMode, setDefaultTier]);
 
@@ -110,6 +116,7 @@ export function GlobalModeControl({ defaultTier: storedTier, setDefaultTier, tex
           </HintedSegment>
         ))}
       </span>
+      <span className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</span>
       {activeMode !== 'text' && (
         // Value selector for Why and How: a native <select> dropdown (t/2274 §13). The global
         // control has no per-statement override, so no dot / match-global item here.
