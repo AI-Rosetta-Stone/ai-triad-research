@@ -53,6 +53,17 @@ describe('PopoverCard head CSS pins (t/2166): jsdom has no layout, so the wrappi
     expect(r).toContain('min-width: 0');
     expect(r).toContain('overflow-wrap: anywhere');
     expect(r).toContain('flex: 1 1 auto');
+    // Design (p/14#606): two lines, then an ellipsis in a third; never an ellipsis on one line (no nowrap, no text-overflow on a single line).
+    expect(r).toContain('-webkit-line-clamp: 3');
+    expect(r).not.toContain('nowrap');
+    expect(r).not.toContain('text-overflow');
     expect(rule('.why-node-card-head--titled')).toContain('align-items: flex-start');
+  });
+  it('the x keeps a 44 px target in the bottom sheet, and a head title carries its full text as a tooltip', () => {
+    const r = rule('.why-node-card--sheet .close-x');
+    expect(r).toContain('width: 44px');
+    expect(r).toContain('height: 44px');
+    render(<PopoverCard anchor={document.body} onClose={() => {}} title="A very long perspective title">x</PopoverCard>);
+    expect(screen.getByRole('heading', { name: 'A very long perspective title' }).getAttribute('title')).toBe('A very long perspective title');
   });
 });
