@@ -446,28 +446,33 @@ export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RU
   const prDropped = dropped.length;
   // t/2143: the red-monitor class, bounded by the hard ceiling (what PR pings took this run is already in run.length)
   const ceiling = perDay + MONITOR_OVER_CAP;
+  // t/2145 (Security p/131#416 (1)): monitor pings have their OWN per-run bound (perRun), so a second monitored file cannot lift it, and PR pings do not use it up.
   let monitorRoom = Math.max(0, ceiling - usedToday - run.length);
-  let monitorDropped = 0;
+  let monitorRunRoom = perRun;
+  let monitorDroppedCeiling = 0;
+  let monitorDroppedRun = 0;
   for (const a of actions) {
     if (!a.monitor) continue;
-    if (monitorRoom > 0) { run.push(a); monitorRoom -= 1; } else { dropped.push(a); monitorDropped += 1; }
+    if (monitorRoom <= 0) { dropped.push(a); monitorDroppedCeiling += 1; }
+    else if (monitorRunRoom <= 0) { dropped.push(a); monitorDroppedRun += 1; }
+    else { run.push(a); monitorRoom -= 1; monitorRunRoom -= 1; }
   }
   const overCap = Math.max(0, usedToday + run.length - perDay);
-  let hit = null;
-  let cause = null;
+  // t/2145 (Security (2), TL p/9#1810 (b)): every dropped class has its OWN cause, so the once-a-day valve ping of one cause never suppresses another's. hits: [{ cause, hit }]
+  const hits = [];
   if (prDropped) {
     const daily = usedToday + prActions.length > perDay && room < perRun;
-    cause = daily ? 'daily-cap' : 'per-run-cap';
-    hit = daily ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${prActions.length} wanted)`;
-  } else if (monitorDropped) {
-    cause = 'daily-cap';
-    hit = `${ceiling} actions per UTC day counting red-monitor pings, the hard ceiling of ${perDay} + ${MONITOR_OVER_CAP} (${usedToday} used)`;
+    hits.push(daily ? { cause: 'daily-cap', hit: `${perDay} actions per UTC day (${usedToday} used)` } : { cause: 'per-run-cap', hit: `${perRun} actions per run (${prActions.length} wanted)` });
   }
-  return { run, dropped, hit, cause, overCap };
+  if (monitorDroppedCeiling) hits.push({ cause: 'monitor-ceiling', hit: `${ceiling} actions per UTC day counting red-monitor pings, the hard ceiling of ${perDay} + ${MONITOR_OVER_CAP} (${usedToday} used)` });
+  if (monitorDroppedRun && !hits.some((h) => h.cause === 'per-run-cap')) hits.push({ cause: 'per-run-cap', hit: `${perRun} red-monitor pings per run (${monitorDroppedRun + perRun} wanted)` });
+  return { run, dropped, hit: hits[0]?.hit ?? null, cause: hits[0]?.cause ?? null, hits, overCap };
 }
 
 /** PURE. The words the valve-hit ping carries (t/2143 (4)): the reason, plus how many red-monitor pings stand over the daily cap today. */
-export function valveNeedText(hit, overCap, perDay) {
+export function valveNeedText(hit, overCap, perDay, hits = null) {
+  // t/2145: when BOTH PR pings and monitor pings were dropped, the text names both causes
+  if (hits && hits.length > 1) hit = hits.map((h) => `${h.cause}: ${h.hit}`).join('; and ');
   return overCap > 0 ? `${hit}; ${overCap} red-monitor ping(s) have passed over the cap of ${perDay} today (hard ceiling ${perDay + MONITOR_OVER_CAP})` : hit;
 }
 
@@ -485,7 +490,7 @@ export function ledgerProblem(ledger) {
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
     if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
     for (const [k, v] of Object.entries(ledger.valve)) {
-      if (!/^\d{4}-\d{2}-\d{2}:(daily-cap|per-run-cap)$/.test(k)) return 'a valve key has an unexpected shape';
+      if (!/^\d{4}-\d{2}-\d{2}:(daily-cap|per-run-cap|monitor-ceiling)$/.test(k)) return 'a valve key has an unexpected shape';
       if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return 'a valve entry has no valid time';
     }
   }

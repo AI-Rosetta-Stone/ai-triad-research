@@ -375,7 +375,7 @@ test('valve t/2143: the HARD ceiling is cap + MONITOR_OVER_CAP: monitor pings st
   assert.equal(atCeilingMinusOne.overCap, 10);
   assert.match(atCeilingMinusOne.hit, /^15 actions per UTC day counting red-monitor pings, the hard ceiling of 5 \+ 10 \(14 used\)$/);
   const atCeiling = valve([MON(1)], ceiling);
-  assert.deepEqual(atCeiling.run, []); assert.equal(atCeiling.dropped.length, 1); assert.equal(atCeiling.cause, 'daily-cap'); assert.equal(atCeiling.overCap, 10);
+  assert.deepEqual(atCeiling.run, []); assert.equal(atCeiling.dropped.length, 1); assert.equal(atCeiling.cause, 'monitor-ceiling', 't/2145: its OWN cause'); assert.equal(atCeiling.overCap, 10);
   const prAboveCap = valve([PR(1)], CAP + 3);   // the day total is above the cap only because monitor pings passed it
   assert.deepEqual(prAboveCap.run, [], 'a PR ping does not ride the monitor allowance'); assert.equal(prAboveCap.overCap, 3);
 });
@@ -390,13 +390,14 @@ test('valve t/2143: PR pings and the per-run cap are untouched: a monitor ping n
   assert.deepEqual(pair.run.map((a) => a.key), ['mon0'], 'only one room is left, so the pair is dropped whole; the monitor still goes');
 });
 
-test('valve t/2143: the ceiling is one TOTAL for the day: PR pings that go in the same sweep use up some of it (5 PR + 11 monitor from an empty day = 15, one monitor dropped)', () => {
-  const v = valve([...[1, 2, 3, 4, 5].map(PR), ...Array.from({ length: 11 }, (_, i) => MON(i))], 0);
-  assert.equal(v.run.length, CAP + MONITOR_OVER_CAP, 'the total never exceeds cap + 10');
-  assert.equal(v.run.filter((a) => !a.monitor).length, 5);
+test('valve t/2143: the ceiling is one TOTAL for the day: PR pings that go in the same sweep use up some of it (cap 20: 20 PR + 11 monitor from an empty day = 30, one monitor dropped)', () => {
+  const v = applyValve([...Array.from({ length: 20 }, (_, i) => PR(i + 1)), ...Array.from({ length: 11 }, (_, i) => MON(i))], day(0), NOW, { perRun: 20, perDay: 20 });
+  assert.equal(v.run.length, 20 + MONITOR_OVER_CAP, 'the total never exceeds cap + 10');
+  assert.equal(v.run.filter((a) => !a.monitor).length, 20);
   assert.equal(v.run.filter((a) => a.monitor).length, 10);
   assert.deepEqual(v.dropped.map((a) => a.key), ['mon10']);
   assert.equal(v.overCap, 10);
+  assert.deepEqual(v.hits.map((h) => h.cause), ['monitor-ceiling']);
 });
 
 test('valve t/2143: the default cap is the doctor\'s MAX_ACTIONS_PER_DAY and a refused cap still throws', () => {
@@ -431,5 +432,66 @@ test('runner t/2143: at the HARD ceiling (cap + 10) the monitor ping is DROPPED 
     assert.ok(s.pings.every((p) => /the valve was hit \(50 actions per UTC day counting red-monitor pings, the hard ceiling of 40 \+ 10 \(50 used\); 10 red-monitor ping\(s\) have passed over the cap of 40 today \(hard ceiling 50\)\)/.test(p.body)), s.pings[0].body);
     const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
     assert.deepEqual(saved.monitors[FILE]['staging-role-drift'].pings, [], 'unpinged: the next sweep retries');
+    assert.ok(saved.valve['2026-12-12:monitor-ceiling'], 't/2145: marked under its own cause, not daily-cap');
+    assert.equal(saved.valve['2026-12-12:daily-cap'], undefined);
+  } finally { t.done(); }
+});
+
+// ---- t/2145 (Security p/131#416, TL p/9#1810): a per-run bound for monitor pings, their OWN cause, both causes named ----
+const PRS = (n) => Array.from({ length: n }, (_, i) => PR(i + 1));
+const MONS = (n) => Array.from({ length: n }, (_, i) => MON(i));
+
+test('t/2145 (1): monitor pings have their OWN per-run bound (perRun): 8 wanted at the cap of 5 per run = 5 go, 3 dropped (a second monitored file cannot lift it), and PR pings do not use it up', () => {
+  const v = applyValve([...PRS(5), ...MONS(8)], day(0), NOW, { perRun: 5, perDay: 40 });
+  assert.equal(v.run.filter((a) => !a.monitor).length, 5, 'the PR pings still have their 5');
+  assert.equal(v.run.filter((a) => a.monitor).length, 5, 'and the monitors their own 5');
+  assert.equal(v.dropped.filter((a) => a.monitor).length, 3);
+  assert.deepEqual(v.hits.map((h) => h.cause), ['per-run-cap']);
+  assert.match(v.hits[0].hit, /^5 red-monitor pings per run \(8 wanted\)$/);
+  const one = applyValve([...MONS(5)], day(0), NOW, { perRun: 5, perDay: 40 });
+  assert.equal(one.run.length, 5); assert.equal(one.hits.length, 0, 'exactly the bound: nothing dropped, no hit');
+});
+
+test('t/2145 (2): the ceiling is its OWN cause "monitor-ceiling": hitting it pings even when the PR cap already pinged today, and each cause is marked and suppressed on its own', async () => {
+  const t = tmpEnv();
+  try {
+    // the PR cap (daily-cap) was already pinged today
+    const L = { ...day(50), valve: { '2026-12-12:daily-cap': iso(NOW - H) } };
+    fs.writeFileSync(t.ledger, JSON.stringify(L));
+    let s = spy();
+    await run(baseOpts(t, { initLedger: false, maxPerDay: 40 }), rdeps(s, NOW, async () => RED_OBS()));
+    assert.equal(s.pings.length, 2, 'the monitor-ceiling ping goes although daily-cap was pinged: a different cause');
+    let saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.ok(saved.valve['2026-12-12:monitor-ceiling']); assert.ok(saved.valve['2026-12-12:daily-cap']);
+    s = spy();
+    await run(baseOpts(t, { initLedger: false, maxPerDay: 40 }), rdeps(s, NOW + 60000, async () => RED_OBS()));
+    assert.deepEqual(s.pings, [], 'the second sweep of the day: monitor-ceiling already pinged');
+    assert.ok(s.lines.some((l) => /valve: already pinged today for monitor-ceiling; not again/.test(l)), s.lines.join('\n'));
+    assert.equal(ledgerProblem(saved), null, 'the ledger with a monitor-ceiling mark is trusted');
+  } finally { t.done(); }
+});
+
+test('t/2145 (TL b): when BOTH kinds are dropped (PR pings at the cap, monitors at the ceiling) the ONE valve ping names BOTH causes, in the log and in the text', async () => {
+  const hitsOf = applyValve([...PRS(2), ...MONS(1)], day(50), NOW, { perRun: 5, perDay: 40 });
+  assert.deepEqual(hitsOf.hits.map((h) => h.cause), ['daily-cap', 'monitor-ceiling']);
+  assert.equal(hitsOf.cause, 'daily-cap', 'the first cause stays in cause/hit for old callers');
+  const text = valveNeedText(hitsOf.hit, hitsOf.overCap, 40, hitsOf.hits);
+  assert.match(text, /^daily-cap: 40 actions per UTC day \(50 used\); and monitor-ceiling: 50 actions per UTC day counting red-monitor pings, the hard ceiling of 40 \+ 10 \(50 used\); 10 red-monitor ping\(s\) have passed over the cap of 40 today \(hard ceiling 50\)$/);
+  assert.equal(valveNeedText('x', 0, 40, [{ cause: 'a', hit: 'x' }]), 'x', 'one cause: the old text');
+});
+
+test('t/2145 (3): the ledger write is ATOMIC (tmp + rename): a failed write loses the sweep\'s records (day count, marks, monitor stamps) but never leaves a half file, and the sweep exits 1; the sends already made are re-sent next sweep (noise, not silence)', async () => {
+  const t = tmpEnv();
+  try {
+    const s = spy();
+    let calls = 0;
+    const fsx = { ...fs, renameSync: () => { calls += 1; throw new Error('EPERM: rename'); } };
+    const code = await run(baseOpts(t), { ...rdeps(s, NOW, async () => RED_OBS()), fsx });
+    assert.equal(code, 1); assert.equal(calls, 1);
+    assert.ok(s.lines.some((l) => /WARN: could not write the ledger \(EPERM: rename\); nothing is recorded, the next run retries/.test(l)), s.lines.join('\n'));
+    assert.equal(fs.existsSync(t.ledger), false, 'no half-written ledger');
+    const s2 = spy();
+    await run(baseOpts(t, { initLedger: true }), rdeps(s2, NOW + 60000, async () => RED_OBS()));
+    assert.equal(s2.pings.length, 1, 'the unrecorded monitor ping is sent again next sweep');
   } finally { t.done(); }
 });

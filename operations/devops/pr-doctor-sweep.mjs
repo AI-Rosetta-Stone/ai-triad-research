@@ -283,7 +283,7 @@ export async function run(o, deps = {}) {
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
-  const { run: toRun, dropped, hit, cause, overCap } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
+  const { run: toRun, dropped, hit, cause, hits, overCap } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
   if (overCap > 0) append(`valve: ${overCap} red-monitor ping(s) stand over the daily cap of ${o.maxPerDay ?? MAX_ACTIONS_PER_DAY} (hard ceiling cap + ${MONITOR_OVER_CAP}); only red-monitor pings may pass it (t/2143)`);
   const done = [];
   const attempted = [];
@@ -306,13 +306,17 @@ export async function run(o, deps = {}) {
   }
   for (const d of dropped) append(`valve: dropped ${d.action} ${d.pr == null ? "main" : `#${d.pr}`} ${d.class}`);
   if (hit) {
-    append(`valve HIT: ${hit}`);
-    // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap' and 'per-run-cap' are two causes), recorded in the ledger only when BOTH sends were confirmed.
-    if (valveAlreadySent(ledger, nowMs, cause)) append(`valve: already pinged today for ${cause}; not again`);
+    append(`valve HIT: ${(hits ?? []).length > 1 ? hits.map((h) => `${h.cause}: ${h.hit}`).join('; and ') : hit}`);   // one cause: the text as before; several: each named (t/2145)
+    // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap', 'per-run-cap' and, t/2145, 'monitor-ceiling' are three causes), recorded in the ledger only when BOTH sends were confirmed.
+    // t/2145: one ping per sweep names every cause hit this sweep; it goes when at least one of them has not been pinged today, and marks all of them.
+    const causes = (hits ?? [{ cause, hit }]).map((h) => h.cause);
+    const pending = causes.filter((c) => !valveAlreadySent(ledger, nowMs, c));
+    if (!pending.length) append(`valve: already pinged today for ${causes.join(', ')}; not again`);
     else {
-      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: valveNeedText(hit, overCap, o.maxPerDay ?? MAX_ACTIONS_PER_DAY) });
-      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need: valveNeedText(hit, overCap, o.maxPerDay ?? MAX_ACTIONS_PER_DAY) });
-      if (a.sent && b.sent) valveMarks.push(cause);
+      const need = valveNeedText(hit, overCap, o.maxPerDay ?? MAX_ACTIONS_PER_DAY, hits);
+      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need });
+      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need });
+      if (a.sent && b.sent) valveMarks.push(...causes);
     }
   }
 
