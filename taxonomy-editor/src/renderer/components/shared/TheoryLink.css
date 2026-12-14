@@ -53,8 +53,11 @@
   .theory-link-arrow { color: LinkText; }
 }
 
-/* pattern A (spec section 5): the link on its own line directly under a page or panel's title */
+/* pattern A (spec section 5): the link on its own line directly under a page or panel's title; 24px tall (WCAG 2.5.8), 44px at phone widths.
+   -flush: the host already pads its content column (the Debates page intro slot), so the link starts at the title's x. */
 .theory-link-row { padding: 2px 12px 6px; }
+.theory-link-row-flush { padding: 0 0 6px; margin-top: 4px; }
+.theory-link-row .theory-link { display: inline-flex; align-items: center; min-height: 24px; }
 @media (max-width: 639px) {
-  .theory-link-row .theory-link { display: inline-flex; align-items: center; min-height: 44px; }
+  .theory-link-row .theory-link { min-height: 44px; }
 }

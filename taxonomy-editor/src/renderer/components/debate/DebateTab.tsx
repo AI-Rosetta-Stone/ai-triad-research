@@ -828,7 +828,7 @@ function DebateLibraryPanel(props: DebateLibraryPanelProps) {
         communityLoading={communityLoading}
         onOpenMy={onOpenMy}
         onOpenCommunity={onOpenCommunity}
-        intro={<><div className="theory-link-row"><TheoryLink docPath="docs/debate-system-overview.md" text="Debate system overview" /></div>{intro}</>}
+        intro={<><div className="theory-link-row theory-link-row-flush"><TheoryLink docPath="docs/debate-system-overview.md" text="Debate system overview" /></div>{intro}</>}
         defaultCommunityOnWeb
         restoreKey="debate"
       />
