@@ -26,7 +26,7 @@
 .theory-link-arrow {
   display: inline-block;
   margin-left: 0.2em;
-  font-size: 11px;
+  font-size: 0.6875rem; /* 11px at the 16px root; rem not px (t/932) */
   color: var(--text-secondary);
   text-decoration: none;
 }
