@@ -190,6 +190,15 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
         $e.Exception.Message | Should -BeLike "*ConflictsDir '$V'*"
     }
 
+    It 'Resolve-RSPackRelativeDir''s refusal states its goal and its two next steps' {
+        $e = InModuleScope RosettaStone { try { $null = Resolve-RSPackRelativeDir -Value '../x' -PackRoot 'C:/p' -Label 'ConflictsDir' -Location 'Loc'; $null } catch { $_ } }
+        $e.FullyQualifiedErrorId | Should -Be 'ActionableError'
+        $e.Exception.Message | Should -BeLike '*Goal:     Build a topic context*'
+        $e.Exception.Message | Should -BeLike '*Location: Loc*'
+        $e.Exception.Message | Should -BeLike '*Name the directory relative to the pack root, for example taxonomy/Origin*'
+        $e.Exception.Message | Should -BeLike '*Validate the manifest against taxonomy/schemas/topic.schema.json*'
+    }
+
     It 'Resolve-RSPackRelativeDir accepts names the schema accepts, including a device-name prefix and a leading underscore' -ForEach @(
         @{ V = 'conflicts' }, @{ V = 'a_b/c-d/e' }, @{ V = '_x' }, @{ V = 'console/x' }, @{ V = 'com10' }, @{ V = 'a/b/c/d/e/f' }, @{ V = 'x-' }
     ) {
