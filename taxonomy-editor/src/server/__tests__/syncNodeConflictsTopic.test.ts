@@ -36,14 +36,14 @@ const FILES = ['taxonomy/Origin/skeptic.json', 'taxonomy/Origin/centrist.json', 
 
 let reads: string[];
 let currentCalls: number;
-function run(topic: TopicContext): Promise<unknown> {
+function run(topic: TopicContext, opts: { mergeBase?: string; content?: (file: string, ref: string) => string | null } = {}): Promise<unknown> {
   reads = []; currentCalls = 0;
   conflictsMock.mockClear();
   const handlers: Record<string, Handler> = {};
   const reg = (m: string) => (p: string, h: Handler) => { handlers[`${m} ${p}`] = h; };
   const backend = {
-    compareBranches: vi.fn(async () => ({ files: FILES.map((filename) => ({ filename })), merge_base_sha: 'base', behind_by: 0 })),
-    readFileAtRef: vi.fn(async (file: string, ref: string) => { reads.push(`${ref}:${file}`); return JSON.stringify({ nodes: [] }); }),
+    compareBranches: vi.fn(async () => ({ files: FILES.map((filename) => ({ filename })), merge_base_sha: opts.mergeBase ?? 'base', behind_by: 0 })),
+    readFileAtRef: vi.fn(async (file: string, ref: string) => { reads.push(`${ref}:${file}`); return opts.content ? opts.content(file, ref) : JSON.stringify({ nodes: [] }); }),
   };
   const ctx = {
     getGithubBackend: () => backend, getSessionManager: () => ({ getActiveBranch: () => 'api-session/alice' }),
@@ -70,6 +70,44 @@ describe('GET /api/sync/node-conflicts takes the taxonomy files from the topic c
     await run(otherTopic());
     expect(filesRead().sort()).toEqual(['taxonomy/Origin/centrist.json', 'taxonomy/Origin/skeptic.json']);
     expect(conflictsMock.mock.calls.map((c) => c[3]).sort()).toEqual(['centrist', 'skeptic']);
+  });
+
+  // The older lines of the handler the S2 gate run measured (t/1969): the three-way read and the node parsing, pinned through what the conflict computation receives.
+  const nodesOf = (ids: string[]) => JSON.stringify({ nodes: ids.map((id) => ({ id, label: id })) });
+  const SKEPTIC = 'taxonomy/Origin/skeptic.json';
+
+  it('passes the parsed nodes of the merge-base, main and branch copies, in that order, to the conflict computation', async () => {
+    await run(BUILTIN_AI_CONTEXT, { content: (file, ref) => (file !== SKEPTIC ? null : ref === 'base' ? nodesOf(['b1']) : ref === 'main' ? nodesOf(['m1', 'm2']) : nodesOf(['s1'])) });
+    const call = conflictsMock.mock.calls.find((c) => c[3] === 'skeptic') as unknown as [{ id: string }[], { id: string }[], { id: string }[], string];
+    expect(call[0].map((n) => n.id)).toEqual(['b1']);
+    expect(call[1].map((n) => n.id)).toEqual(['m1', 'm2']);
+    expect(call[2].map((n) => n.id)).toEqual(['s1']);
+  });
+
+  it('a copy that does not exist (null) is an empty node list, and a file without a nodes array is too', async () => {
+    await run(BUILTIN_AI_CONTEXT, { content: (file, ref) => (file !== SKEPTIC ? null : ref === 'base' ? null : ref === 'main' ? JSON.stringify({}) : nodesOf(['s1'])) });
+    const call = conflictsMock.mock.calls.find((c) => c[3] === 'skeptic') as unknown as [unknown[], unknown[], { id: string }[], string];
+    expect(call[0]).toEqual([]);
+    expect(call[1]).toEqual([]);
+    expect(call[2].map((n) => n.id)).toEqual(['s1']);
+  });
+
+  it('a copy that starts with a BOM (PowerShell writes one) still parses', async () => {
+    await run(BUILTIN_AI_CONTEXT, { content: (file, ref) => (file !== SKEPTIC ? null : ref === 'main' ? '﻿' + nodesOf(['m1']) : null) });
+    const call = conflictsMock.mock.calls.find((c) => c[3] === 'skeptic') as unknown as [unknown[], { id: string }[], unknown[], string];
+    expect(call[1].map((n) => n.id)).toEqual(['m1']);
+  });
+
+  it('with NO merge-base sha the base copy is not read at all and the base is an empty list', async () => {
+    await run(BUILTIN_AI_CONTEXT, { mergeBase: '', content: (file) => (file === SKEPTIC ? nodesOf(['x']) : null) });
+    expect(reads.filter((r) => r.startsWith('base:'))).toEqual([]);
+    const call = conflictsMock.mock.calls.find((c) => c[3] === 'skeptic') as unknown as [unknown[], unknown[], unknown[], string];
+    expect(call[0]).toEqual([]);
+  });
+
+  it('with a merge-base sha the base copy IS read at that sha', async () => {
+    await run(BUILTIN_AI_CONTEXT, { mergeBase: 'abc123', content: (file) => (file === SKEPTIC ? nodesOf(['x']) : null) });
+    expect(reads).toContain('abc123:' + SKEPTIC);
   });
 
   it('resolves the context ONCE per request however many files there are', async () => {

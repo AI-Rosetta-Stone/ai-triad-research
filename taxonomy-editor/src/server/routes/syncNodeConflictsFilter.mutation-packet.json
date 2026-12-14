@@ -1,0 +1,15 @@
+{
+  "id": "g1969-s2-syncFilter",
+  "file": "taxonomy-editor/src/server/routes/sync.ts",
+  "function": "registerSyncRoutes",
+  "qname": "registerSyncRoutes",
+  "startLine": 405,
+  "endLine": 430,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1969",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run syncNodeConflictsTopic"
+}
