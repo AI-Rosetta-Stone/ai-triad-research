@@ -10,7 +10,7 @@ import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { orderedNodeRefs } from './TaxonomyRefs';
 import { buildStatementHow, readDebateHow } from './statementHow';
-import { howLine, whyLine } from './collapsedSummary';
+import { howLine, overrideNoteOf, whyLine } from './collapsedSummary';
 import { getNodeLabel, modeOfTier } from './utils';
 import './CollapsedModeLine.css';
 
@@ -41,9 +41,9 @@ function HowLine({ entry, debate, generating }: { entry: TranscriptEntry; debate
   );
 }
 
-/** `tier` is the card's effective tier (its own override, else the global one). `overridden` marks a card that differs from the global view. */
-export function CollapsedModeLine({ entry, debate, tier, overridden }: {
-  entry: TranscriptEntry; debate: DebateForHow; tier: string; overridden: boolean;
+/** `tier` is the card's effective tier (its own override, else the global one). */
+export function CollapsedModeLine({ entry, debate, tier }: {
+  entry: TranscriptEntry; debate: DebateForHow; tier: string;
 }) {
   // The argument network arrives while the debate is still generating: until then How has nothing to show yet.
   const generating = !!useDebateStore(s => s.debateGenerating);
@@ -51,8 +51,13 @@ export function CollapsedModeLine({ entry, debate, tier, overridden }: {
   if (mode === 'text') return null;
   return (
     <span className="debate-collapsed-mode-row">
-      {overridden && <span className="debate-value-override-dot" title="This statement differs from the View setting" aria-hidden="true" />}
       {mode === 'why' ? <WhyLine entry={entry} /> : <HowLine entry={entry} debate={debate} generating={generating} />}
     </span>
   );
+}
+
+/** Design (p/14#606): the one rule for every overridden collapsed card, whatever its mode: a small named dot in the header row after the type label. */
+export function CollapsedOverrideDot({ entryTier, pageTier }: { entryTier: string | undefined; pageTier: string }) {
+  const note = overrideNoteOf(entryTier, pageTier);
+  return note ? <span className="debate-collapsed-override-dot" role="img" aria-label={note} title={note} /> : null;
 }

@@ -7,6 +7,7 @@
 
 import type { TaxonomyRef } from '@lib/debate/types';
 import type { StatementHowModel } from './statementHow';
+import { lengthTier, modeOfTier, shownTier, type DisplayMode } from './utils';
 
 export interface WhyLineParts {
   kind: 'why';
@@ -52,4 +53,15 @@ export function howLine(model: StatementHowModel | null, loading: boolean): HowL
   const focus = (model.focus ?? '').trim();
   if (counts.length === 0 && !focus) return { kind: 'how', lead: 'How: no plan recorded', focus: '' };
   return { kind: 'how', lead: counts.length > 0 ? `How: ${counts.join(', ')}.` : 'How:', focus };
+}
+
+const MODE_NAME: Record<DisplayMode, string> = { text: 'Statement', why: 'Why', analysis: 'How' };
+
+/** Design (p/14#606): the note on the dot a collapsed card carries when its own tier puts it in a different View mode than the page: `Shows Why; the page is set to How`.
+ *  Null when the card has no override of its own, or its override is the same mode as the page (nothing differs for the reader to see). */
+export function overrideNoteOf(entryTier: string | undefined, pageTier: string): string | null {
+  if (!entryTier) return null;
+  const own = modeOfTier(lengthTier(shownTier(entryTier)));
+  const page = modeOfTier(lengthTier(shownTier(pageTier)));
+  return own === page ? null : `Shows ${MODE_NAME[own]}; the page is set to ${MODE_NAME[page]}`;
 }

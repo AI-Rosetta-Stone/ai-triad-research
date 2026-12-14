@@ -5,4 +5,5 @@
 .debate-collapsed-mode-lead, .debate-collapsed-mode-more { flex: 0 0 auto; }
 .debate-collapsed-mode-lead { margin-right: 0.35em; }
 .debate-collapsed-mode-node { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.debate-collapsed-mode-row > .debate-value-override-dot { margin: 0 var(--sp-1) 0 0; align-self: center; }
+/* Design (p/14#606): a collapsed card whose own tier puts it in a different View mode than the page carries this dot in its header row, after the type label. */
+.debate-collapsed-override-dot { display: inline-block; flex: none; align-self: center; width: 6px; height: 6px; margin-left: var(--sp-1); border-radius: 50%; background: var(--text-secondary); }

@@ -4,7 +4,7 @@
 // t/2157 (Design t/2157#4): the one-line Why and How summaries on a collapsed turn card.
 import { describe, it, expect } from 'vitest';
 import type { TaxonomyRef } from '@lib/debate/types';
-import { whyLine, howLine } from './collapsedSummary';
+import { whyLine, howLine, overrideNoteOf } from './collapsedSummary';
 import type { StatementHowModel } from './statementHow';
 
 const ref = (node_id: string, label?: string): TaxonomyRef => ({ node_id, label, relevance: 'r' });
@@ -53,5 +53,19 @@ describe('howLine', () => {
   it('no argument network yet: loading while the debate generates, otherwise no plan recorded', () => {
     expect(howLine(null, true)).toEqual({ kind: 'how', lead: 'How: loading', focus: '' });
     expect(howLine(null, false)).toEqual({ kind: 'how', lead: 'How: no plan recorded', focus: '' });
+  });
+});
+
+describe('overrideNoteOf (Design p/14#606)', () => {
+  it('names the card mode and the page mode', () => {
+    expect(overrideNoteOf('why', 'reasoning')).toBe('Shows Why; the page is set to How');
+    expect(overrideNoteOf('reasoning', 'brief')).toBe('Shows How; the page is set to Statement');
+    expect(overrideNoteOf('detailed', 'why')).toBe('Shows Statement; the page is set to Why');
+  });
+  it('no note without an override, or when the override is the same mode as the page', () => {
+    expect(overrideNoteOf(undefined, 'why')).toBeNull();
+    expect(overrideNoteOf('terms', 'why')).toBeNull();       // another Why view
+    expect(overrideNoteOf('claims', 'reasoning')).toBeNull(); // another How view
+    expect(overrideNoteOf('detailed', 'brief')).toBeNull();   // another Statement length
   });
 });

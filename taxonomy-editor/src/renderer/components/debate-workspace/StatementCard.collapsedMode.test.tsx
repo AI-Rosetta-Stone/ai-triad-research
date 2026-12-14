@@ -189,10 +189,14 @@ describe('t/2157: the View switch changes what a COLLAPSED card shows (Brief vie
     debateState.defaultDisplayTier = 'reasoning';
     const { container } = show(transcript);
     expect(lineOf(container, 'e1')).toMatch(/^Why: 3 nodes,/);
-    expect(card(container, 'e1').querySelector('.debate-value-override-dot')).not.toBeNull();
+    // Design (p/14#606): one rule for every overridden collapsed card: a dot in the header row, named, whatever its mode.
+    const dot = (id: string) => card(container, id).querySelector('.debate-statement-collapsed-line .debate-collapsed-override-dot');
+    expect(dot('e1')?.getAttribute('aria-label')).toBe('Shows Why; the page is set to How');
+    expect(dot('e1')?.getAttribute('title')).toBe('Shows Why; the page is set to How');
     expect(lineOf(container, 'e2')).toBeNull();
+    expect(dot('e2')?.getAttribute('aria-label')).toBe('Shows Statement; the page is set to How');
     expect(lineOf(container, 'e3')).toMatch(/^How: /);
-    expect(card(container, 'e3').querySelector('.debate-value-override-dot')).toBeNull();
+    expect(dot('e3')).toBeNull();
   });
 
   it('pressing the row expands the card on the global mode, as today', async () => {
