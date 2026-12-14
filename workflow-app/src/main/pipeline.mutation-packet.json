@@ -11,5 +11,5 @@
   "ticket": "t/2196",
   "issue": 1,
   "fileBaseline": [],
-  "testCommand": "cd workflow-app && node node_modules/vitest/vitest.mjs run src/main/pipeline.test.ts"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. workflow-app/src/main/pipeline.test.ts"
 }
