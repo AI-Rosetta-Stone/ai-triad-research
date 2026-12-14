@@ -709,7 +709,6 @@ describe('phase routing', () => {
   beforeEach(() => {
     mockStore.debateLoading = false;
     mockStore.debateGenerating = null;
-    // t/2867: the header TheoryLink now gates on viewMode; advanced view renders it.
     usePreferencesStore.setState({ viewMode: 'advanced' });
   });
 
@@ -732,10 +731,11 @@ describe('phase routing', () => {
     expect(container.querySelector('.debate-audience-badge')).toBeNull();
   });
 
-  it('renders the debate-system-overview TheoryLink in the header (t/2347 mount e)', () => {
+  it.each(['advanced', 'simple'] as const)('renders the Debate system overview text link in the header in %s view (t/2347 mount e, t/2153)', (viewMode) => {
+    usePreferencesStore.setState({ viewMode });
     mockStore.activeDebate = makeDebate();
     render(<DebateWorkspace />);
-    expect(screen.getByLabelText('Help: debate system overview')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Debate system overview, opens on GitHub in your browser' })).toBeInTheDocument();
   });
 
   it('renders ClarificationActions in clarification phase when no substantive transcript entries', () => {

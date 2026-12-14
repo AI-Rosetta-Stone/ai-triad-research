@@ -6,6 +6,7 @@
 
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { goToPath } from '../../navigation/restore';
+import { useTopic } from '../../topic/TopicProvider';
 import { whyNodeCardModel, type WhyCamp } from './whyNodeCard';
 import { PopoverCard } from './PopoverCard';
 import { PerspectiveProfileButton, PROFILE_BUTTON_SUFFIX } from './PerspectiveCard';
@@ -39,9 +40,10 @@ function CampProfileButton({ camp, anchor, onClose }: { camp: WhyCamp; anchor: H
 }
 
 export function WhyNodePopover({ nodeId, anchor, onClose }: { nodeId: string; anchor: HTMLElement; onClose: () => void }) {
+  const topic = useTopic();
   const lookupPinnedData = useTaxonomyStore(s => s.lookupPinnedData);
   const model = whyNodeCardModel(nodeId, lookupPinnedData(nodeId));
-  const openInTaxonomy = () => { if (model.taxonomyPath) { onClose(); goToPath(model.taxonomyPath); } };
+  const openInTaxonomy = () => { if (model.taxonomyPath) { onClose(); goToPath(topic, model.taxonomyPath); } };
   return (
     <PopoverCard anchor={anchor} onClose={onClose} code={model.id} title={model.title}>
       {(model.camp || model.category) && (

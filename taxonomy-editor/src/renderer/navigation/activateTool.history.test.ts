@@ -14,6 +14,7 @@ vi.mock('@bridge', async (importOriginal) => ({
   api: new Proxy({}, { get: () => () => Promise.resolve(undefined) }),
 }));
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { MemoryHistory } from './navHistory';
 import { installNavSubscriber } from './subscriber';
 import { activateTool, __resetActivationForTest } from './activateTool';
@@ -38,7 +39,8 @@ function openDebate(): void {
 function depsFor(h: MemoryHistory) {
   return {
     history: h as Pick<NavHistory, 'current'>,
-    goTo: goToPath,
+    topic: BUILTIN_AI_CONTEXT,
+    goTo: (path: string) => goToPath(BUILTIN_AI_CONTEXT, path),
     setTab: (tab: Parameters<ReturnType<typeof useTaxonomyStore.getState>['setActiveTab']>[0]) => useTaxonomyStore.getState().setActiveTab(tab),
     placeKeyIfActive: () => '',
     expect: () => {},
@@ -63,7 +65,7 @@ beforeEach(() => {
   useDebateStore.setState({ activeDebateId: null, activeDebate: null });
   useChatStore.setState({ activeChatId: null, activeChat: null, activeCommunityChat: null });
   useTaxonomyStore.setState({ activeTab: 'chat', selectedNodeId: null } as never);
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, goToPath);
+  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 });
 afterEach(() => stop());
 

@@ -47,7 +47,8 @@ function draftInput(debate: any, model: string) {
     debateId,
     sourceType: debate.source_type,
     sourceRef: debate.source_ref,
-    sourceContent: debate.source_content,
+    // t/2190 (PI D-159): a typed-topic debate drafts from the topic text itself (a topic of 60 characters or fewer makes no call); the others from the source.
+    sourceContent: debate.source_type === 'topic' ? (debate.topic?.final ?? '') : debate.source_content,
     model,
     existing: { title: debate.topic?.title },
     generate: async (prompt: string) => {

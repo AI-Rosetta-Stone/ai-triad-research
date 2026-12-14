@@ -151,7 +151,7 @@ The primary user interface — an Electron + React application for editing taxon
 
 ### 5. Supporting Applications
 
-One additional Electron app: Summary Viewer (summary browser). A second one, a three-pane document viewer, was retired on 2026-12-11 (D-138).
+Two additional Electron apps: Summary Viewer (summary browser) and Workflow Runner (a visual pipeline for the document ingestion workflow). A third, a three-pane document viewer, was retired on 2026-12-11 (D-138); the PI kept the Workflow Runner on 2026-12-14 (t/2183).
 
 ### 6. Infrastructure & Deployment
 

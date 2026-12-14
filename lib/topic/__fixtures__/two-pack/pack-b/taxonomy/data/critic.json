@@ -1,0 +1,36 @@
+{
+  "_schema_version": "1.0.0",
+  "_doc": "Fixture taxonomy of the Critic camp (orchard-trade); invented, no real content.",
+  "pov": "critic",
+  "color_hex": "#475569",
+  "last_modified": "2026-01-01",
+  "nodes": [
+    {
+      "id": "crt-desires-001",
+      "category": "Desires",
+      "label": "Critic desires 1",
+      "description": "A desires statement of the Critic camp, fixture orchard-trade.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "crt-beliefs-002",
+      "category": "Beliefs",
+      "label": "Critic beliefs 2",
+      "description": "A beliefs statement of the Critic camp, fixture orchard-trade.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "crt-intentions-003",
+      "category": "Intentions",
+      "label": "Critic intentions 3",
+      "description": "A intentions statement of the Critic camp, fixture orchard-trade.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    }
+  ]
+}

@@ -130,6 +130,7 @@ The summarization pipeline is the most complex subsystem, involving 7 stages:
 | `Show-GraphOverview` | Structural overview of taxonomy graph |
 | `Show-Markdown` | Render Markdown for viewing |
 | `Show-DebateDiagnostics` | Analyze debate turn-by-turn |
+| `Show-WorkflowRunner` | Launch batch workflow GUI |
 
 ### Remaining Cmdlets
 

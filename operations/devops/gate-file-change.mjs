@@ -75,6 +75,7 @@ export const WORKFLOW_RUN_SCRIPTS = [
   'operations/devops/AgentAppToken.psm1',
   'operations/devops/DataRepoHooksVerdict.ps1',
   'operations/devops/FlakeVerdict.ps1',
+  'operations/devops/topic-wrapper-row.mjs',   // t/2069: the topic-wrapper row, loaded by camp-literal-report.mjs (listed because the t/543 test requires every file a protected script loads; it decides no verdict)
   'operations/devops/camp-literal-baseline-total.mjs',   // t/2085: the TypeScript baseline's total, loaded by camp-literal-report.mjs (listed for the same reason: the t/543 test requires every file a protected script loads)
   'operations/devops/camp-literal-report.mjs',   // t/1956: ci.yml's camp-literal-report job (counting mode, never fails, not a required context); listed because the test requires every operations/devops script ci.yml runs, not because it decides a verdict
   'operations/devops/fold-checks-verdict.mjs',   // t/704: the last step of ci.yml's fast-checks and advisory-checks (the per-check table and verdict)
@@ -216,6 +217,7 @@ export const VERDICT_SCRIPTS = [
   'lib/eslint-rules/complexity-baseline.json', // taxonomy-editor complexity-budget baseline
   'lib/eslint-rules/lib-complexity-baseline.json', // lib complexity-budget baseline
   'lib/eslint-rules/bare-throw-baseline.json', // no-bare-throw baseline (lib and taxonomy-editor)
+  'workflow-app/complexity-baseline.json', // workflow-app complexity-budget baseline
   'taxonomy-editor/eslint-rules/scroll-ancestors-baseline.json', // no-scroll-ancestors baseline
   'summary-viewer/complexity-baseline.json', // summary-viewer complexity-budget baseline
   'scripts/complexity-baseline.json', // PowerShell complexity budget baseline, scripts/ (warn-first)
@@ -229,8 +231,10 @@ export const VERDICT_SCRIPTS = [
   // name. No workflow names them, so neither walk can see them; listed by hand.
   'lib/eslint.config.mjs', // ci.yml lib-lint (pnpm run lint in lib/)
   'summary-viewer/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
+  'workflow-app/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'taxonomy-editor/eslint.config.mjs', // ci.yml lint matrix (matrix.app)
   'summary-viewer/vitest.config.ts', // test include/exclude for the summary-viewer vitest run
+  'workflow-app/vitest.config.mts', // test include/exclude for the workflow-app vitest run
 ];
 
 // t/543: repo files the required-check workflows name, or protected scripts load, that are product
@@ -286,6 +290,7 @@ export const CODE_UNDER_TEST = [
   'lib/debate/schemas.ts', // product Zod schemas; the subject of the schema-drift check
   'lib/debate/cli.ts', // product debate CLI, run for the golden evals
   'lib/schema/pov-tags-cli.ts', // Lead decision (t/543#7): unprotected; product CLI run in --scan-data mode as the pov-tags check; the product code path, not a separate gate
+  'lib/topic/browser.ts', // t/1968, Shared Lib p/312#24: product code, the topic checks scripts/validate-schemas.mjs (a gate file) imports via lib/topic/documentCheck.ts; unprotected, the gates judge a change to it. BORDERLINE: documentCheck.ts decides that script's violation counts, so the Lead may protect it instead
   'evals/run.mjs', // structural evals of product output (continue-on-error)
   'taxonomy-editor/src/server/briefExportJobs.ts', // product server code; powershell filter
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', // product code; debate filter
@@ -326,6 +331,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/dependabot-enqueue-sweep.test.mjs', // test of dependabot-enqueue-sweep.mjs
   'operations/devops/docker/base-pin-cves.test.mjs', // test of base-pin-cves.mjs, the drift issue-vs-PR routing (t/605)
   'operations/devops/docker/base-pin-drift.test.mjs', // test of base-pin-drift.mjs, the runtime pin drift check (t/255)
+  'operations/devops/docker/node-pin-parity.test.mjs', // test of node-pin-parity.mjs, the node builder-stage digest parity check (t/2122)
   'operations/devops/docker/docker-digest-only.test.mjs', // test of the Docker digest pinning rule
   'operations/devops/ejected-batch.test.mjs', // test of ejected-batch.mjs
   'operations/devops/enqueue-pr.test.mjs', // test of enqueue-pr.mjs
@@ -345,6 +351,7 @@ export const CODE_UNDER_TEST = [
   'operations/devops/role-review-verdicts.test.mjs', // test of role-review-verdicts.mjs
   'operations/devops/scheduled-workflow-health.test.mjs', // test of scheduled-workflow-health.mjs
   'operations/devops/staging-keyvault-whatif-guard.test.mjs', // test of staging-keyvault-whatif-guard (t/92)
+  'operations/devops/azure/staging-role-drift.test.mjs', // test of staging-role-drift.mjs, run in PR CI since t/2135
 
   'operations/devops/staging-data-account-whatif-guard.test.mjs', // test of staging-data-account-whatif-guard (t/627)
   'operations/devops/sweep-landed-worktrees.test.mjs', // test of sweep-landed-worktrees.sh (t/9)

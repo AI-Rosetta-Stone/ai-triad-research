@@ -61,13 +61,13 @@ export const PROMPT_CATALOG_EXCLUDED: PromptExclusion[] = [
   // ── CL INTERNAL (t/2859): trivial UI utility, not a user-inspected content prompt.
   //    vernacularPrompt + aphorismPrompt ruled EXPOSE (now catalogued); this is the one
   //    permanent INTERNAL exclusion replacing the provisional t/2859 block.
-  { name: 'generateDebateTitlePrompt', reason: 'Trivial UI utility — distils a debate topic into a <60-char title; no tunable substance, no data sources, no version. Utility micro-prompt class (CL ruling t/2859).' },
 
   // t/4828-C: backend-only PowerShell batch-classification prompt, not user-inspected.
   { name: 'issue-type-classification', reason: 'Backend-only batch issue-type classifier called by Invoke-IssueTypeClassification (t/4833/t/4828). Not exposed in taxonomy-editor UI.' },
   // t/1524, t/1527: post-synthesis glossary pass, a background pass.
   { name: 'glossaryPrompt', reason: 'Post-synthesis glossary pass (t/1524, t/1527): a background pass, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
   { name: 'documentTitlePrompt', reason: 'Debate title and description drafted once at creation of a document or URL debate (t/1855, t/1856): a background pass, not a user-editable prompt; catalog it if the prompt inspector should show it.' },
+  { name: 'topicTitlePrompt', reason: 'Title of a typed-topic debate whose topic is over 60 chars, drafted once at creation (t/2189, PI D-159): a background pass, not a user-editable prompt.' },
   // t/1587: HarvestDialog's three AI prompts, moved verbatim from the component into prompts/harvest.ts so the registry lint now discovers them.
   { name: 'buildConflictDescriptionPrompt', reason: 'Harvest dialog conflict-description draft (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },
   { name: 'buildSteelmanCondensationPrompt', reason: 'Harvest dialog steelman condensation (moved verbatim from HarvestDialog.tsx by t/1587): a per-item background draft, not a user-editable prompt; catalog it if the prompt inspector should show it (CL decides).' },

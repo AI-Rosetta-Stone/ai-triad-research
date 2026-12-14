@@ -8,8 +8,7 @@
 # inherited from Invoke-POVSummary's scope.
 
 
-# Node-id prefix -> POV bucket for the metadata reference counts.
-$script:POVSummaryNodePrefixes = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
+# Node-id prefix -> POV bucket for the metadata reference counts: Get-TopicNodePrefixMap (the topic manifest).
 
 $script:POVSummaryCampColors = @{ accelerationist = 'Green'; safetyist = 'Red'; skeptic = 'Yellow' }
 
@@ -393,8 +392,9 @@ function Get-POVSummaryNodeRefStat {
 function Get-POVSummaryNodePov {
     # The POV bucket for a node id by prefix, or $null for an unrecognised prefix.
     param($NodeId)
-    foreach ($Pattern in $script:POVSummaryNodePrefixes.Keys) {
-        if ($NodeId -like $Pattern) { return $script:POVSummaryNodePrefixes[$Pattern] }
+    $PovByGlob = (Get-TopicNodePrefixMap).PovByGlob
+    foreach ($Pattern in $PovByGlob.Keys) {
+        if ($NodeId -like $Pattern) { return $PovByGlob[$Pattern] }
     }
     $null
 }

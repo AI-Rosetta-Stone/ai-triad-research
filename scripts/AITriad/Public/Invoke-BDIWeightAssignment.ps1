@@ -61,7 +61,7 @@ function Invoke-BDIWeightAssignment {
     #>
     [CmdletBinding(SupportsShouldProcess)]
     param(
-        [ValidateSet('accelerationist', 'safetyist', 'skeptic')]
+        [ValidateSet([AITriadCampValues])]
         [string[]]$POV = @('accelerationist', 'safetyist', 'skeptic'),
 
         [switch]$DryRun,

@@ -38,6 +38,7 @@
     "taxonomy-editor/**",
     "summary-viewer/**",
     "lib/**",
+    "workflow-app/**",
     "ai-models.json",
     "scripts/AITriad/Prompts/**",
     "pnpm-lock.yaml"

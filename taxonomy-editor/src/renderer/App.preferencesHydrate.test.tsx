@@ -8,7 +8,8 @@
 // that MainApp's bootstrap calls hydrate() on mount covers both AC bullets.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, waitFor } from '@testing-library/react';
+import { waitFor } from '@testing-library/react';
+import { renderWithTopic } from './topic/testing';
 
 const { hydrateMock } = vi.hoisted(() => ({ hydrateMock: vi.fn() }));
 
@@ -73,7 +74,7 @@ describe('App preferences hydration (t/4863)', () => {
   });
 
   it('calls usePreferencesStore.hydrate() once at main-window startup', async () => {
-    render(<App />);
+    renderWithTopic(<App />);
     await waitFor(() => expect(hydrateMock).toHaveBeenCalledTimes(1));
   });
 });
@@ -89,7 +90,7 @@ describe('App bootstrap tells the bridge whether the session is anonymous (t/150
       addEventListener: vi.fn(), removeEventListener: vi.fn(), dispatchEvent: vi.fn(),
     });
     try {
-      render(<App />);
+      renderWithTopic(<App />);
       await waitFor(() => expect(isSessionAnonymous()).toBe(false));
     } finally { setSessionAnonymous(true); delete (window as Record<string, unknown>).electronAPI; }
   });

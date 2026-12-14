@@ -6,6 +6,8 @@ import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useBreakpoint } from '../../hooks/useBreakpoint';
 import { NAV_ITEMS } from '../../data/navConfig';
 import { useToolActivation } from './useToolActivation';
+import { useTopic } from '../../topic/TopicProvider';
+import { isCampTab, firstCampTab } from '../../navigation/campTabs';
 import type { ToolId } from '../../navigation/toolMemory';
 import './BottomNav.css';
 
@@ -35,6 +37,7 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ onOpenMore }: BottomNavProps) {
+  const topic = useTopic();
   const breakpoint = useBreakpoint();
   const {
     activeTab,
@@ -52,7 +55,7 @@ export function BottomNav({ onOpenMore }: BottomNavProps) {
   const tab = activeTab as string;
   const isDebateContext = tab === 'debate' || tab === 'chat';
   const isPhone = breakpoint === 'phone' || breakpoint === 'phone-lg';
-  const isPovTab = ['accelerationist', 'safetyist', 'skeptic'].includes(tab);
+  const isPovTab = isCampTab(topic, tab);
 
   const handleSearch = () => {
     if (toolbarPanel === 'search') {

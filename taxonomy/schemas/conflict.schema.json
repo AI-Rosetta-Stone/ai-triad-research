@@ -189,8 +189,8 @@
                   },
                   "source_pov": {
                     "type": "string",
-                    "enum": ["accelerationist", "safetyist", "skeptic", "situations"],
-                    "description": "Which POV originated this claim."
+                    "pattern": "^[a-z][a-z0-9_]{1,29}$",
+                    "description": "Which POV originated this claim: a camp key of the topic, or 'situations'. That it is one of those is checked against the topic manifest by lib/topic/documentCheck.ts (t/1968), not by this schema."
                   },
                   "base_strength": {
                     "type": "number",

@@ -14,6 +14,7 @@ import { buildDebateHash } from './debateWindowUtils.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 console.log('[main] Core imports OK');
+import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 import { registerIpcHandlers } from './ipcHandlers.js';
 import { configureTrustedPages } from './ipc/trustedHandle.js';
 console.log('[main] ipcHandlers import OK');
@@ -421,7 +422,7 @@ void app.whenReady().then(() => {
     indexFileUrl: pathToFileURL(path.join(PROJECT_ROOT, 'taxonomy-editor/dist/renderer/index.html')).href,
     devOrigin: app.isPackaged ? null : 'http://localhost:5173',
   });
-  registerIpcHandlers();
+  registerIpcHandlers(BUILTIN_AI_CONTEXT); // the one place the built-in AI topic is chosen for the main process (t/1971)
   console.log('[main] IPC handlers registered');
   registerTerminalHandlers(() => mainWindow);
   registerWindowHandlers();

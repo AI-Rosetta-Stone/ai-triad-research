@@ -1,0 +1,184 @@
+// Copyright (c) 2026 Jeffrey Snover. All rights reserved.
+// Licensed under the MIT License. See LICENSE file in the project root.
+
+// @vitest-environment node
+// t/1968 schema slice part 2 (Quality's pins on #7003): (A) scripts/validate-schemas.mjs end to end under tsx, on a temporary data root;
+// (B) what the three schemas still enforce on their own (ajv, no manifest) once the camp enums became patterns.
+
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Ajv2020 } from 'ajv/dist/2020.js';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.join(HERE, '..', '..');
+const SCRIPT = path.join(ROOT, 'scripts', 'validate-schemas.mjs');
+const SCHEMAS = path.join(ROOT, 'taxonomy', 'schemas');
+const CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, '.aitriad.json'), 'utf8')) as { taxonomy_dir: string; conflicts_dir: string };
+
+// ── minimal documents that pass the schemas ───────────────────────────────────────────────────────────────────────────────────────
+
+const povNode = (id: string) => ({ id, category: 'Desires', label: 'l', description: 'd', parent_id: null, children: [], situation_refs: [] });
+const povDoc = (pov: string, ids: string[]): Record<string, unknown> => ({
+  _schema_version: '1.0.0', _doc: 'x', pov, color_hex: '#112233', last_modified: '2026-01-01', nodes: ids.map(povNode),
+});
+const situationsDoc = (interpretations: Record<string, unknown>): Record<string, unknown> => ({
+  _schema_version: '1.0.0', _doc: 'x', last_modified: '2026-01-01',
+  nodes: [{ id: 'sit-001', label: 'l', description: 'd', interpretations, linked_nodes: [], conflict_ids: [] }],
+});
+const ALL_CAMPS = { accelerationist: 'a', safetyist: 'b', skeptic: 'c' };
+const conflictDoc = (...povs: string[]): Record<string, unknown> => ({
+  claim_id: 'conflict-x', claim_label: 'l', description: 'd', status: 'open', linked_taxonomy_nodes: [], instances: [], human_notes: [],
+  qbaf: {
+    computed_at: '2026-01-01T00:00:00Z', algorithm: 'df-quad',
+    graph: { nodes: povs.map((source_pov, i) => ({ id: `n${i}`, text: 't', source_pov, base_strength: 0.5, computed_strength: 0.5 })), edges: [] },
+  },
+});
+
+// ── (A) the script, end to end ────────────────────────────────────────────────────────────────────────────────────────────────
+
+const tmpRoots: string[] = [];
+afterEach(() => { while (tmpRoots.length > 0) fs.rmSync(tmpRoots.pop() as string, { recursive: true, force: true }); });
+
+/** A data root holding the given taxonomy files (and conflicts), then the report the script prints for it. */
+function runScript(files: { taxonomy?: Record<string, unknown>; conflicts?: Record<string, unknown> }): { status: number | null; out: string; lines: string[] } {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-'));
+  tmpRoots.push(root);
+  for (const [dir, docs] of [[CONFIG.taxonomy_dir, files.taxonomy ?? {}], [CONFIG.conflicts_dir, files.conflicts ?? {}]] as const) {
+    fs.mkdirSync(path.join(root, dir), { recursive: true });
+    for (const [name, doc] of Object.entries(docs)) fs.writeFileSync(path.join(root, dir, name), JSON.stringify(doc));
+  }
+  const r = spawnSync(process.execPath, ['--import', 'tsx', SCRIPT], {
+    cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000,
+    env: { ...process.env, AI_TRIAD_DATA_ROOT: root, NODE_PATH: path.join(ROOT, 'taxonomy-editor', 'node_modules') },
+  });
+  const out = `${r.stdout}${r.stderr}`.split('\n').filter((l) => !l.startsWith('unknown format')).join('\n');
+  return { status: r.status, out, lines: out.split('\n') };
+}
+
+const goodCamps = (): Record<string, unknown> => ({
+  'accelerationist.json': povDoc('accelerationist', ['acc-desires-001']),
+  'safetyist.json': povDoc('safetyist', ['saf-beliefs-001']),
+  'skeptic.json': povDoc('skeptic', ['skp-intentions-001']),
+  'situations.json': situationsDoc(ALL_CAMPS),
+});
+
+describe('scripts/validate-schemas.mjs under tsx, on a temporary data root', () => {
+  it('(a) valid files print a check mark each, no violation, and the data root is the override (not the repo config)', () => {
+    const r = runScript({ taxonomy: goodCamps() });
+    expect(r.status).toBe(0);
+    expect(r.out).toContain('Files checked: 4');
+    expect(r.out).toContain('Violations: 0');
+    for (const f of ['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json']) expect(r.lines).toContain(`✓ ${f}`);
+    expect(r.lines.filter((l) => l.startsWith('✗'))).toEqual([]);
+    expect(r.out).toContain('All files pass schema validation');
+  });
+
+  it('(b) a node id that is not the topic\'s prints the topic-check line and counts ONE violation', () => {
+    const r = runScript({ taxonomy: { ...goodCamps(), 'safetyist.json': povDoc('safetyist', ['saf-beliefs-001', 'cc-beliefs-002']) } });
+    expect(r.status).toBe(0);
+    expect(r.lines).toContain('✗ safetyist.json: 1 topic-check problem(s) (lib/topic/documentCheck.ts)');
+    expect(r.out).toMatch(/\/nodes\/1\/id — .*cc-beliefs-002/);
+    expect(r.out).toContain('Violations: 1');
+    expect(r.out).not.toContain('All files pass');
+    expect(r.lines.filter((l) => l.startsWith('✗'))).toHaveLength(1);
+  });
+
+  it('(b) a pov that is not a camp of the topic is a topic-check problem too', () => {
+    const r = runScript({ taxonomy: { ...goodCamps(), 'skeptic.json': povDoc('nosuchcamp', ['skp-intentions-001']) } });
+    expect(r.lines).toContain('✗ skeptic.json: 1 topic-check problem(s) (lib/topic/documentCheck.ts)');
+    expect(r.out).toMatch(/\/pov — .*nosuchcamp/);
+    expect(r.out).toContain('Violations: 1');
+  });
+
+  it('(c) more than 10 topic-check problems print exactly 10 and "... and N more"', () => {
+    const bad = Array.from({ length: 13 }, (_, i) => `cc-beliefs-${String(i).padStart(3, '0')}`);
+    const r = runScript({ taxonomy: { ...goodCamps(), 'accelerationist.json': povDoc('accelerationist', bad) } });
+    expect(r.lines).toContain('✗ accelerationist.json: 13 topic-check problem(s) (lib/topic/documentCheck.ts)');
+    expect(r.lines.filter((l) => /^ {4}\/nodes\/\d+\/id — /.test(l))).toHaveLength(10);
+    expect(r.lines).toContain('    ... and 3 more topic-check problems');
+    expect(r.out).toContain('Violations: 1');
+  });
+
+  it('(d) a schema-only violation is counted once, and a file with both kinds is still counted once', () => {
+    const noColour = (doc: Record<string, unknown>) => { const { color_hex: _omit, ...rest } = doc; return rest; };
+    const schemaOnly = runScript({ taxonomy: { ...goodCamps(), 'skeptic.json': noColour(povDoc('skeptic', ['skp-intentions-001'])) } });
+    expect(schemaOnly.lines.some((l) => /^✗ skeptic\.json: \d+ violation\(s\)$/.test(l))).toBe(true);
+    expect(schemaOnly.out).not.toContain('topic-check');
+    expect(schemaOnly.out).toContain('Violations: 1');
+
+    const both = runScript({ taxonomy: { ...goodCamps(), 'skeptic.json': noColour(povDoc('skeptic', ['cc-beliefs-001'])) } });
+    expect(both.lines).toContain('✗ skeptic.json: 1 topic-check problem(s) (lib/topic/documentCheck.ts)');
+    expect(both.lines.some((l) => /^✗ skeptic\.json: \d+ violation\(s\)$/.test(l))).toBe(true);
+    expect(both.out).toContain('Violations: 1');
+  });
+
+  it('(e) the files read are the topic\'s camp files and its situations file, and no others', () => {
+    const r = runScript({ taxonomy: { ...goodCamps(), 'cc.json': povDoc('skeptic', ['cc-beliefs-001']), 'edges.json': { not: 'read as a camp' } } });
+    expect(r.out).toContain('Files checked: 5'); // 4 from the topic plus edges.json; cc.json is not a camp file and is not read
+    expect(r.out).not.toContain('cc.json');
+  });
+
+  it('(f) the situations check and the conflicts check are wired, not only the POV one', () => {
+    const r = runScript({
+      taxonomy: { ...goodCamps(), 'situations.json': situationsDoc({ accelerationist: 'a', safetyist: 'b' }) },
+      conflicts: { 'conflict-a.json': conflictDoc('skeptic', 'cc') },
+    });
+    expect(r.lines).toContain('✗ situations.json: 1 topic-check problem(s) (lib/topic/documentCheck.ts)');
+    expect(r.out).toMatch(/\/nodes\/0\/interpretations — .*skeptic/);
+    expect(r.lines).toContain('✗ conflict-a.json: 1 topic-check problem(s) (lib/topic/documentCheck.ts)');
+    expect(r.out).toMatch(/\/qbaf\/graph\/nodes\/1\/source_pov — .*cc/);
+    expect(r.out).toContain('Violations: 2');
+    const ok = runScript({ taxonomy: goodCamps(), conflicts: { 'conflict-a.json': conflictDoc('skeptic', 'situations') } });
+    expect(ok.lines).toContain('✓ conflict-a.json');
+    expect(ok.out).toContain('Violations: 0');
+  });
+}, 120_000);
+
+// ── (B) what the schemas enforce alone ────────────────────────────────────────────────────────────────────────────────────────────
+
+const compile = (name: string) => new Ajv2020({ allErrors: true, strict: false }).compile(JSON.parse(fs.readFileSync(path.join(SCHEMAS, name), 'utf8')) as object);
+const errorsAt = (name: string, doc: unknown): string[] => {
+  const validate = compile(name);
+  validate(doc);
+  return (validate.errors ?? []).map((e) => e.instancePath);
+};
+
+describe('what the edited schemas still enforce on their own (no manifest)', () => {
+  it('the minimal documents are valid, so every rejection below is caused by its one change', () => {
+    expect(errorsAt('pov-taxonomy.schema.json', povDoc('accelerationist', ['acc-desires-001']))).toEqual([]);
+    expect(errorsAt('situations-taxonomy.schema.json', situationsDoc(ALL_CAMPS))).toEqual([]);
+    expect(errorsAt('conflict.schema.json', conflictDoc('skeptic', 'situations'))).toEqual([]);
+  });
+
+  it.each(['Acc', 'a', '1ab', '_ab', 'a'.repeat(31), 'two words', 'with-dash', ''])('pov: %j is not a camp key shape', (pov) => {
+    expect(errorsAt('pov-taxonomy.schema.json', povDoc(pov, []))).toContain('/pov');
+  });
+  it.each(['ab', 'a'.repeat(30), 'a1', 'under_score'])('pov: %j is a camp key shape', (pov) => {
+    expect(errorsAt('pov-taxonomy.schema.json', povDoc(pov, []))).not.toContain('/pov');
+  });
+
+  it.each(['A-beliefs-001', 'ACC-beliefs-001', 'a-beliefs-001', 'abcdefg-beliefs-001', 'acc-values-001', 'acc-beliefs-01', 'acc-beliefs-0001', 'acc1-beliefs-001'])('node id %j is rejected by the pattern', (id) => {
+    expect(errorsAt('pov-taxonomy.schema.json', povDoc('accelerationist', [id]))).toContain('/nodes/0/id');
+  });
+  it.each(['acc-desires-001', 'saf-beliefs-002', 'skp-intentions-003', 'ab-beliefs-001', 'abcdef-intentions-999'])('node id %j is accepted by the pattern', (id) => {
+    expect(errorsAt('pov-taxonomy.schema.json', povDoc('accelerationist', [id]))).not.toContain('/nodes/0/id');
+  });
+
+  it('interpretations: a key that is not a camp-key shape is rejected, a value that is not an Interpretation is rejected', () => {
+    expect(errorsAt('situations-taxonomy.schema.json', situationsDoc({ ...ALL_CAMPS, 'Bad Key': 'x' }))).toContain('/nodes/0/interpretations');
+    expect(errorsAt('situations-taxonomy.schema.json', situationsDoc({ ...ALL_CAMPS, '.*': 'x' }))).toContain('/nodes/0/interpretations');
+    expect(errorsAt('situations-taxonomy.schema.json', situationsDoc({ ...ALL_CAMPS, skeptic: 42 }))).toContain('/nodes/0/interpretations/skeptic');
+    expect(errorsAt('situations-taxonomy.schema.json', situationsDoc({ ...ALL_CAMPS, skeptic: { belief: 'b', desire: 'd', intention: 'i', summary: 's' } }))).toEqual([]);
+  });
+
+  it.each(['BAD KEY', 'Skeptic', 'a', '', '1ab'])('conflict: source_pov %j is rejected', (pov) => {
+    expect(errorsAt('conflict.schema.json', conflictDoc(pov))).toContain('/qbaf/graph/nodes/0/source_pov');
+  });
+  it.each(['skeptic', 'situations', 'pro', 'ab'])('conflict: source_pov %j is accepted', (pov) => {
+    expect(errorsAt('conflict.schema.json', conflictDoc(pov))).toEqual([]);
+  });
+});

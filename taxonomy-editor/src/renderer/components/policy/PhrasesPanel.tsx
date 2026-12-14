@@ -246,8 +246,8 @@ export function PhrasesPanel({ nodeId }: { nodeId: string }) {
         {grouped!.length} {grouped!.length === 1 ? 'archetype' : 'archetypes'}
         <TheoryLink
           docPath="research/comp-linguist/docs/synthetic-phrases-theory-of-success.md"
-          label="Help: synthetic phrases theory & usage"
-          size={12}
+          text="How synthetic phrases work"
+          compact
         />
       </div>
       <div className="phrases-archetype-list">

@@ -28,7 +28,7 @@ export const TOPIC_PACK_FORMAT = 1;
 export const TOPIC_ERROR_CODES = [
   'manifest_not_object', 'pack_format_missing', 'pack_format_invalid', 'pack_format_newer', 'schema_invalid',
   'camp_key_duplicate', 'camp_prefix_duplicate', 'camp_label_duplicate', 'camp_file_duplicate',
-  'camp_key_reserved', 'camp_prefix_reserved', 'path_duplicate', 'variant_id_duplicate',
+  'camp_key_reserved', 'camp_prefix_reserved', 'path_duplicate', 'variant_id_duplicate', 'path_reserved_name',
 ] as const;
 export type TopicErrorCode = (typeof TOPIC_ERROR_CODES)[number];
 
@@ -44,12 +44,18 @@ export const RESERVED_PREFIXES: readonly string[] = ['sit', 'pol', 'ent', 'org',
 export const RESERVED_CAMP_KEYS: readonly string[] = ['situations', 'user'];
 const COLOR = /^#[0-9a-fA-F]{6}$/;
 const SVG_PATH_D = /^[MmLlHhVvCcSsQqTtAaZz0-9eE.,+ -]{1,400}$/;
-/** A directory inside the pack (the taxonomy directory): 1 to 6 segments, no dot, no separator but '/'. */
-export const PACK_DIR = /^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}$/;
+/** A directory inside the pack (the taxonomy directory): 1 to 6 segments, no dot, no separator but '/', no segment starting with '-' (t/2144). */
+export const PACK_DIR = /^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}$/;
 /** A file inside the pack: a PACK_DIR-style path whose last segment may carry up to three extensions. */
-export const PACK_PATH = /^([A-Za-z0-9_-]{1,60}[/]){0,5}[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$/;
+export const PACK_PATH = /^([A-Za-z0-9_][A-Za-z0-9_-]{0,59}[/]){0,5}[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}$/;
 /** A file NAME inside the active taxonomy directory: one segment. */
-export const FILE_NAME = /^[A-Za-z0-9_-]{1,60}([.][a-z0-9]{1,16}){0,3}$/;
+export const FILE_NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,59}([.][a-z0-9]{1,16}){0,3}$/;
+/** A Windows device name as a segment stem (the part before the first '.', any case): opening `con.json` or `COM1` reaches the device, not a file (t/2144). */
+const DEVICE_STEM = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+/** True when any segment of a pack path (or file name) has a Windows device name as its stem. */
+export function hasReservedDeviceName(packPath: string): boolean {
+  return packPath.split('/').some((segment) => DEVICE_STEM.test(segment.split('.')[0]));
+}
 
 /** No markup and no control characters: the glossary plain-text rule. A regex (not a refine) so the generated JSON Schema carries it as a pattern. */
 export const PLAIN_TEXT = /^[^<>\u0000-\u001f\u007f-\u009f\u2028\u2029]+$/;
@@ -121,7 +127,7 @@ export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
   files.push({ name: m.situations.file, path: ['situations', 'file'] });
   if (m.situations.fallbackFile !== undefined) files.push({ name: m.situations.fallbackFile, path: ['situations', 'fallbackFile'] });
   if (m.modules.policyActions.enabled) files.push({ name: m.modules.policyActions.file, path: ['modules', 'policyActions', 'file'] });
-  for (const i of duplicates(files, (f) => f.name)) out.push({ code: 'camp_file_duplicate', path: files[i].path, message: `file name "${files[i].name}" is used twice in the taxonomy directory` });
+  for (const i of duplicates(files, (f) => f.name.toLowerCase())) out.push({ code: 'camp_file_duplicate', path: files[i].path, message: `file name "${files[i].name}" is used twice in the taxonomy directory` });
   // Pack paths (personas, variant personas, the examples file) must all differ.
   const paths: { p: string; path: (string | number)[] }[] = [];
   camps.forEach((c, i) => {
@@ -129,7 +135,11 @@ export function crossFieldIssues(m: TopicManifestInput): CrossIssue[] {
     c.variants.forEach((v, j) => paths.push({ p: v.persona, path: ['camps', i, 'variants', j, 'persona'] }));
   });
   if (m.topic.framing.examples !== undefined) paths.push({ p: m.topic.framing.examples, path: ['topic', 'framing', 'examples'] });
-  for (const i of duplicates(paths, (x) => x.p)) out.push({ code: 'path_duplicate', path: paths[i].path, message: `pack path "${paths[i].p}" is used twice` });
+  for (const i of duplicates(paths, (x) => x.p.toLowerCase())) out.push({ code: 'path_duplicate', path: paths[i].path, message: `pack path "${paths[i].p}" is used twice` });
+  // Windows device names (t/2144): a file system path whose segment stem is con, prn, aux, nul, com1-9 or lpt1-9 does not name a file.
+  const named: { p: string; path: (string | number)[] }[] = [...files.map((f) => ({ p: f.name, path: f.path })), ...paths];
+  if (m.topic.taxonomyDir !== undefined) named.push({ p: m.topic.taxonomyDir, path: ['topic', 'taxonomyDir'] });
+  for (const x of named) if (hasReservedDeviceName(x.p)) out.push({ code: 'path_reserved_name', path: x.path, message: `"${x.p}" has a Windows device name (con, prn, aux, nul, com1-9, lpt1-9) as a path segment` });
   camps.forEach((c, i) => {
     for (const j of duplicates(c.variants, (v) => v.id)) out.push({ code: 'variant_id_duplicate', path: ['camps', i, 'variants', j, 'id'], message: 'two variants of a camp share an id' });
   });

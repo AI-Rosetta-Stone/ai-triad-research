@@ -34,7 +34,7 @@ $ManifestPath = Join-Path $RepoRoot 'scripts/AITriad/AITriad.psd1'
 function ConvertTo-LfText([string]$Text) { if ($null -eq $Text) { return '' }; ($Text -replace "`r`n", "`n" -replace "`r", "`n").TrimEnd() }
 
 function Get-ParameterLine {
-    param($Meta)
+    param($Meta, [hashtable]$Defaults = @{})
     $sets = foreach ($setName in @($Meta.ParameterSets.Keys | Sort-Object)) {
         $s = $Meta.ParameterSets[$setName]
         "$setName(m=$($s.IsMandatory) p=$($s.Position) pipe=$($s.ValueFromPipeline)/$($s.ValueFromPipelineByPropertyName) rem=$($s.ValueFromRemainingArguments))"
@@ -54,7 +54,22 @@ function Get-ParameterLine {
         elseif ($a -is [System.Management.Automation.ArgumentCompleterAttribute]) { 'ArgumentCompleter' }
     }
     $type = $Meta.ParameterType.FullName
-    "$($Meta.Name):$type aliases=[$(@($Meta.Aliases | Sort-Object) -join ',')] sets=[$($sets -join ' ')] checks=[$(@($checks | Sort-Object) -join ' ')]"
+    "$($Meta.Name):$type aliases=[$(@($Meta.Aliases | Sort-Object) -join ',')] sets=[$($sets -join ' ')] checks=[$(@($checks | Sort-Object) -join ' ')]$(if ($Defaults.ContainsKey($Meta.Name)) { " default=<$($Defaults[$Meta.Name])>" })"
+}
+
+# Each parameter's default value AS WRITTEN (the AST text, whitespace folded): a wrapper that forwards @PSBoundParameters passes only what
+# the caller typed, so a defaulted parameter takes the platform command's default, and a change of default must show in the surface (PA t/1948#11).
+function Get-ParameterDefault {
+    param($Ast)
+    $map = @{}
+    $fn = $Ast
+    $params = if ($fn -is [System.Management.Automation.Language.FunctionDefinitionAst]) {
+        if ($fn.Parameters) { @($fn.Parameters) } elseif ($fn.Body.ParamBlock) { @($fn.Body.ParamBlock.Parameters) } else { @() }
+    } elseif ($fn.ParamBlock) { @($fn.ParamBlock.Parameters) } else { @() }
+    foreach ($pa in $params) {
+        if ($pa.DefaultValue) { $map[$pa.Name.VariablePath.UserPath] = (($pa.DefaultValue.Extent.Text -replace '\s+', ' ').Trim()) }
+    }
+    $map
 }
 
 function Get-HelpHash {
@@ -90,7 +105,8 @@ $common = @([System.Management.Automation.PSCmdlet]::CommonParameters) + @([Syst
 $commands = [ordered]@{}
 foreach ($name in @($module.ExportedFunctions.Keys | Sort-Object -CaseSensitive)) {
     $cmd = Get-Command -Name $name -Module AITriad -CommandType Function
-    $params = foreach ($pn in @($cmd.Parameters.Keys | Where-Object { $_ -notin $common } | Sort-Object -CaseSensitive)) { Get-ParameterLine $cmd.Parameters[$pn] }
+    $defaults = Get-ParameterDefault $cmd.ScriptBlock.Ast
+    $params = foreach ($pn in @($cmd.Parameters.Keys | Where-Object { $_ -notin $common } | Sort-Object -CaseSensitive)) { Get-ParameterLine $cmd.Parameters[$pn] $defaults }
     $syntax = @((Get-Command -Name $name -Module AITriad -Syntax) -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $binding = $cmd.ScriptBlock.Attributes | Where-Object { $_ -is [System.Management.Automation.CmdletBindingAttribute] } | Select-Object -First 1
     $ast = $cmd.ScriptBlock.Ast

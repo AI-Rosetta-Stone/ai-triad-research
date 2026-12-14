@@ -12,10 +12,14 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   povFileNodes: [] as unknown[],
+  reads: [] as { ctx: unknown; pov: string }[],
+  embeddingsCtx: [] as unknown[],
+  writes: [] as { ctx: unknown; pov: string; data: unknown }[],
   lastSelectArgs: undefined as { povNodes?: { id: string }[] } | undefined,
   lastAssembleArgs: undefined as { pov?: string; povNodes?: { id: string }[] } | undefined,
 }));
@@ -28,14 +32,14 @@ vi.mock('electron', () => ({
 vi.mock('../fileIO.js', () => {
   const stub = (): undefined => undefined;
   return {
-    readTaxonomyFile: (pov: string): unknown => (pov === 'situations' ? { nodes: [] } : { nodes: h.povFileNodes }),
-    writeTaxonomyFile: stub, readAllConflictFiles: stub, readConflictClusters: stub,
+    readTaxonomyFileFor: (ctx: unknown, pov: string): unknown => { h.reads.push({ ctx, pov }); return pov === 'situations' ? { nodes: [] } : { nodes: h.povFileNodes }; },
+    writeTaxonomyFileFor: (ctx: unknown, pov: string, data: unknown): void => { h.writes.push({ ctx, pov, data }); }, readAllConflictFiles: stub, readConflictClusters: stub,
     writeConflictFile: stub, createConflictFile: stub, deleteConflictFile: stub,
     readEdgesFile: stub, writeEdgesFile: stub, getTaxonomyDirs: stub,
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
-    buildPolicySourceIndex: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
+    buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
-    readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (): null => null,
+    readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (ctx: unknown): null => { h.embeddingsCtx.push(ctx); return null; },
     updateSyntheticEmbeddings: stub,
     getDataRootPath: (): string => '/tmp', loadDataConfig: (): { taxonomy_dir: string } => ({ taxonomy_dir: 'x' }),
   };
@@ -85,7 +89,10 @@ beforeEach(() => {
   h.povFileNodes = [SUPERSEDED, LIVE];
   h.lastSelectArgs = undefined;
   h.lastAssembleArgs = undefined;
-  registerTaxonomyHandlers();
+  h.reads = [];
+  h.embeddingsCtx = [];
+  h.writes = [];
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 describe('fetch-relevant-nodes: excludes superseded nodes from selection (t/4432)', () => {
@@ -117,5 +124,78 @@ describe('compute-attribution: excludes superseded nodes from candidate ids (t/4
   it('assembleNodeEmbeddings also excludes the superseded node', async () => {
     await computeAttribution({ pov: 'accelerationist', claims: [{ id: 'claim-1' }] });
     expect(h.lastAssembleArgs?.povNodes?.map(n => n.id)).toEqual(['acc-desires-100']);
+  });
+});
+
+describe('the taxonomy handlers use the topic context they were registered with (t/1971 slice 2)', () => {
+  const swapped = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], key: 'accel-renamed' }, BUILTIN_AI_MANIFEST.camps[1], BUILTIN_AI_MANIFEST.camps[2]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+  const call = (channel: string, ...args: unknown[]): unknown => {
+    const fn = h.handlers.get(channel);
+    if (!fn) throw new Error(`${channel} not registered`);
+    return fn({ sender: {} }, ...args);
+  };
+
+  it('load-taxonomy-file reads through the registered context', () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    h.reads = [];
+    call('load-taxonomy-file', 'accel-renamed');
+    expect(h.reads).toEqual([{ ctx: swapped, pov: 'accel-renamed' }]);
+  });
+
+  it('fetch-relevant-nodes reads the pov and the situations file through the registered context', async () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    h.reads = [];
+    // A renamed camp key reaches lib/debate's own per-camp tables later in the handler (not this slice), which may throw; the two
+    // context reads this test pins happen before that.
+    await Promise.resolve(call('fetch-relevant-nodes', { pov: 'accel-renamed', topic: 't', recentTranscript: 'r' })).catch(() => undefined);
+    expect(h.reads).toEqual([{ ctx: swapped, pov: 'accel-renamed' }, { ctx: swapped, pov: 'situations' }]);
+  });
+});
+
+describe('the pov guard of fetch-relevant-nodes and compute-attribution names the context camps (t/1971 slice 2, Quality pin)', () => {
+  const twoCamps = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [BUILTIN_AI_MANIFEST.camps[0], BUILTIN_AI_MANIFEST.camps[1]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+  const listed = twoCamps.campKeyList();
+
+  it.each([
+    ['fetch-relevant-nodes', { topic: 't', recentTranscript: 'r' }],
+    ['compute-attribution', { claims: [] }],
+  ])('%s throws for an invalid or missing pov, listing the camps of its context', async (channel, rest) => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(twoCamps);
+    const fn = h.handlers.get(channel);
+    if (!fn) throw new Error(`${channel} not registered`);
+    for (const pov of ['skeptic', undefined, 'constructor']) {
+      await expect(Promise.resolve().then(() => fn({ sender: {} }, { ...rest, pov }))).rejects.toThrow(`Invalid or missing pov (expected ${listed})`);
+    }
+    // the list is the two camps of this context, not the built-in three
+    expect(listed).not.toContain('skeptic');
+    expect(listed).toContain(BUILTIN_AI_MANIFEST.camps[0].key);
+  });
+});
+
+describe('fetch-relevant-nodes and compute-attribution load the synthetic embeddings of their own context (t/2192, Quality p/128#43)', () => {
+  // The camp KEYS stay the built-in ones (lib/debate's own tables need them); only a prefix differs, so the handlers run to the end.
+  const prefixed = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], prefix: 'xyz' }, BUILTIN_AI_MANIFEST.camps[1], BUILTIN_AI_MANIFEST.camps[2]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+
+  it.each([
+    ['fetch-relevant-nodes', { pov: 'accelerationist', topic: 't', recentTranscript: 'r' }],
+    ['compute-attribution', { pov: 'accelerationist', claims: [{ id: 'claim-1' }] }],
+  ])('%s passes the registered context to loadSyntheticEmbeddings', async (channel, payload) => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(prefixed);
+    h.embeddingsCtx = [];
+    const fn = h.handlers.get(channel);
+    if (!fn) throw new Error(`${channel} not registered`);
+    await fn({ sender: {} }, payload);
+    expect(h.embeddingsCtx.length).toBeGreaterThan(0);
+    for (const c of h.embeddingsCtx) expect(c).toBe(prefixed);
   });
 });

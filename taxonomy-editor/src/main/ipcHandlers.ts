@@ -29,11 +29,12 @@ import { registerOllamaHandlers } from './ipc/ollamaHandlers.js';
 import { registerOpEdHandlers } from './ipc/opedHandlers.js';
 import { registerBriefExportHandlers } from './ipc/briefExportHandlers.js';
 import { registerInquiryHandlers } from './ipc/inquiryHandlers.js';
+import type { TopicContext } from '../../../lib/topic/index.js';
 
-export function registerIpcHandlers(): void {
+export function registerIpcHandlers(ctx: TopicContext): void {
   registerPrefsHandlers();
   registerOllamaHandlers();
-  registerTaxonomyHandlers();
+  registerTaxonomyHandlers(ctx);
   registerSourceHandlers();
   registerAiHandlers();
   registerDebateHandlers();
@@ -41,12 +42,12 @@ export function registerIpcHandlers(): void {
   registerApiKeyHandlers();
   registerDataRepoHandlers();
   registerOrganizationHandlers();
-  registerEntityHandlers();
+  registerEntityHandlers(ctx);
   registerMentionHandlers();
   registerFlightRecorderHandlers();
   registerCommunityHandlers();
   registerSystemHandlers();
   registerOpEdHandlers();
   registerBriefExportHandlers();
-  registerInquiryHandlers();
+  registerInquiryHandlers(ctx);
 }

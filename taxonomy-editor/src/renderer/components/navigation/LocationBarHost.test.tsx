@@ -5,7 +5,9 @@
 // group (← →), destination tooltips, and the crumbs each place produces. The ▾ Recent menu is retired (t/1936).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 import { LocationBarHost } from './LocationBarHost';
 import { navHistory } from '../../navigation';
@@ -63,7 +65,7 @@ beforeEach(() => {
 
 describe('Back / Forward (§ Back / Forward)', () => {
   it('with no history: plain "Back"/"Forward", disabled and aria-disabled', () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     const back = screen.getByRole('button', { name: 'Back' });
     expect(back).toBeDisabled();
     expect(back).toHaveAttribute('aria-disabled', 'true');
@@ -72,7 +74,7 @@ describe('Back / Forward (§ Back / Forward)', () => {
 
   it('names the destination in aria-label and title, with the shortcut in the title only', () => {
     historyAt(STACK, 1);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     const back = screen.getByRole('button', { name: 'Back to Rosetta Stone' });
     expect(back).toBeEnabled();
     expect(back).toHaveAttribute('title', 'Back to Rosetta Stone (Alt+←)');
@@ -83,19 +85,19 @@ describe('Back / Forward (§ Back / Forward)', () => {
   it('truncates a long destination label at 60 characters', () => {
     const long = 'x'.repeat(80);
     historyAt([entry('/chat/c', 'chat:c', long), STACK[2]], 1);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.getByRole('button', { name: `Back to ${'x'.repeat(59)}…` })).toBeInTheDocument();
   });
 
   it('clicking Back calls navHistory.back()', async () => {
     historyAt(STACK, 2);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(screen.getByRole('button', { name: 'Back to Chat' }));
     expect(navHistory.back).toHaveBeenCalledTimes(1);
   });
 
   it('sits in a "History" group with Back (and Forward where it exists), and no Recent menu', () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     const group = screen.getByRole('group', { name: 'History' });
     expect(within(group).getByRole('button', { name: /^Back|^Up to/ })).toBeInTheDocument();
     expect(within(group).queryByRole('button', { name: 'Recent locations' })).toBeNull();
@@ -105,7 +107,7 @@ describe('Back / Forward (§ Back / Forward)', () => {
 describe('the Recent locations menu is gone (t/1936, docs/ux/navigation-tool-memory.md section 8)', () => {
   it('has no ▾ button, no menu and no "Recent locations" text anywhere in the bar', () => {
     historyAt(STACK, 1);
-    const { container } = render(<LocationBarHost />);
+    const { container } = renderWithTopic(<LocationBarHost />);
     expect(screen.queryByRole('button', { name: 'Recent locations' })).toBeNull();
     expect(screen.queryByRole('menu')).toBeNull();
     expect(container.textContent).not.toMatch(/Recent/);
@@ -114,7 +116,7 @@ describe('the Recent locations menu is gone (t/1936, docs/ux/navigation-tool-mem
 
   it('Back and Forward are kept: Back still goes back one entry', async () => {
     historyAt(STACK, 1);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(screen.getByRole('button', { name: 'Back to Rosetta Stone' }));
     expect(navHistory.back).toHaveBeenCalledTimes(1);
   });
@@ -125,13 +127,13 @@ describe('crumbs per place (§ Breadcrumb table)', () => {
     within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getAllByRole('listitem').map(li => li.textContent);
 
   it('the landing page is just "Rosetta Stone"', () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Rosetta Stone']);
   });
 
   it('a tool has no "Rosetta Stone" prefix', () => {
     stores({ activeTab: 'debate' });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Debate']);
   });
 
@@ -141,7 +143,7 @@ describe('crumbs per place (§ Breadcrumb table)', () => {
       selectedNodeId: 'acc-desires-010',
       accelerationist: { nodes: [{ id: 'acc-desires-010', label: 'Unlock abundance through compute' }] },
     });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Taxonomy', 'Accelerationist', 'Unlock abundance through compute']);
     expect(screen.queryByText(/acc-desires-010/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Accelerationist' })).toHaveAttribute('href', '/taxonomy/acc');
@@ -149,22 +151,22 @@ describe('crumbs per place (§ Breadcrumb table)', () => {
 
   it('while the node label is still loading, shows Taxonomy › Camp only — no id', () => {
     stores({ activeTab: 'accelerationist', selectedNodeId: 'acc-desires-010', accelerationist: null });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Taxonomy', 'Accelerationist']);
   });
 
   it('an op-ed set shows Op-Ed Studies › topic › ● Camp, the camp read from ?pov=', () => {
     stores({ activeTab: 'opeds' }, { opEd: { selectedSetId: 's1', sets: [{ set_id: 's1', topic: 'Compute caps' }] } });
     historyAt([entry('/opeds/s1?pov=saf', 'opeds:s1', 'Compute caps')], 0);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(crumbTexts()).toEqual(['Op-Ed Studies', 'Compute caps', 'Safetyist']);
   });
 
   it('clicking an up-link goes to its collection via goToPath (a push)', async () => {
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(screen.getByRole('link', { name: 'Chat' }));
-    expect(goToPath).toHaveBeenCalledWith('/chat');
+    expect(goToPath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/chat');
   });
 });
 
@@ -176,19 +178,19 @@ describe('⧉ Open in new window (§ "⧉ Open in new window")', () => {
   it('renders on an item place', () => {
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.getByRole('button', { name: 'Open in new window' })).toBeInTheDocument();
   });
 
   it('a library gets the icon too (t/1804): it opens the current address in a new tab', () => {
     stores({ activeTab: 'chat' }); // activeChat: null — the library
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.getByRole('button', { name: 'Open in new window' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('a non-item place gets the icon too, not folded into the crumbs', () => {
     stores({ activeTab: 'accelerationist' });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.getByRole('button', { name: 'Open in new window' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument();
   });
@@ -196,7 +198,7 @@ describe('⧉ Open in new window (§ "⧉ Open in new window")', () => {
   it('both icons sit after the crumbs, outside the crumb list, Share first (tab order: back, crumbs, Share, new window); the crumbs take what is left', () => {
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
-    const { container } = render(<LocationBarHost />);
+    const { container } = renderWithTopic(<LocationBarHost />);
     const nav = screen.getByRole('navigation', { name: 'Breadcrumb' });
     const trailing = container.querySelector('.nav-locbar-trailing') as HTMLElement;
     expect(nav.compareDocumentPosition(trailing) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -210,7 +212,7 @@ describe('⧉ Open in new window (§ "⧉ Open in new window")', () => {
     vi.mocked(useBreakpoint).mockReturnValue('phone');
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.queryByRole('button', { name: 'Open in new window' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Share' })).toBeInTheDocument(); // Share stays on a phone
     vi.mocked(useBreakpoint).mockReturnValue(undefined); // vi.clearAllMocks doesn't undo mockReturnValue
@@ -221,7 +223,7 @@ describe('⧉ Open in new window (§ "⧉ Open in new window")', () => {
     const windowOpenSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(screen.getByRole('button', { name: 'Open in new window' }));
     expect(windowOpenSpy).toHaveBeenCalledWith(`${location.origin}/chat/c1`, 'aitriad-chat-c1', 'noopener');
     expect(navHistory.push).not.toHaveBeenCalled();
@@ -237,21 +239,21 @@ describe('phone up (§ Phone "up")', () => {
   it('a deep-linked item at phone width: ← is enabled as "Up to Chat" and goes to the collection', async () => {
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
 
     const up = screen.getByRole('button', { name: 'Up to Chat' });
     expect(up).toBeEnabled();
     expect(up).toHaveAttribute('title', 'Up to Chat');
     expect(up).not.toHaveAttribute('aria-keyshortcuts');
     await userEvent.click(up);
-    expect(goToPath).toHaveBeenCalledWith('/chat');
+    expect(goToPath).toHaveBeenCalledWith(BUILTIN_AI_CONTEXT, '/chat');
     expect(navHistory.back).not.toHaveBeenCalled();
   });
 
   it('with history to go back to, ← stays plain Back even at phone width', async () => {
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([STACK[1], entry('/chat/c1', 'chat:c1', 'Compute caps')], 1);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
 
     await userEvent.click(screen.getByRole('button', { name: 'Back to Chat' }));
     expect(navHistory.back).toHaveBeenCalledTimes(1);
@@ -260,7 +262,7 @@ describe('phone up (§ Phone "up")', () => {
 
   it('on a collection (no linked ancestor) with no history, ← is a disabled plain Back', () => {
     stores({ activeTab: 'debate' });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.getByRole('button', { name: 'Back' })).toBeDisabled();
   });
 });
@@ -276,6 +278,7 @@ describe('web build (§ Contents by build)', () => {
     vi.resetModules();
     const { LocationBarHost: WebHost } = await import('./LocationBarHost');
     const { navHistory: webHistory } = await import('../../navigation');
+    const { renderWithTopic: renderWebWithTopic } = await import('../../topic/testing'); // the reset modules above give this test its own TopicProvider context
     // resetModules gave the host fresh (auto-mocked) store modules; give them state again.
     vi.mocked((await import('../../hooks/useTaxonomyStore')).useTaxonomyStore).mockReturnValue({ activeTab: 'rosetta-stone', selectedNodeId: null } as never);
     vi.mocked((await import('../../hooks/useDebateStore')).useDebateStore).mockReturnValue({ activeDebate: null } as never);
@@ -286,7 +289,7 @@ describe('web build (§ Contents by build)', () => {
     vi.mocked(webHistory).entries.mockReturnValue(STACK);
     vi.mocked(webHistory).index.mockReturnValue(1);
     vi.mocked(webHistory).canGoBack.mockReturnValue(true);
-    render(<WebHost />);
+    renderWebWithTopic(<WebHost />);
     expect(screen.getByRole('button', { name: 'Back to Rosetta Stone' })).toBeEnabled();
     expect(screen.queryByRole('button', { name: 'Recent locations' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Forward/ })).toBeNull();
@@ -297,7 +300,7 @@ describe('Help in the header bar where there is no left rail (t/1186, Design t/1
   it.each(['phone', 'phone-lg', 'tablet'] as const)('shows a 44 px Help button at %s width that opens the Help dialog', async (bp) => {
     vi.mocked(useBreakpoint).mockReturnValue(bp);
     stores({ activeTab: 'accelerationist' });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     const help = screen.getByRole('button', { name: 'Help' });
     expect(help.className).toContain('nav-locbar-help');
     await userEvent.click(help);
@@ -308,7 +311,7 @@ describe('Help in the header bar where there is no left rail (t/1186, Design t/1
   it.each(['tablet-lg', 'desktop'] as const)('has no Help button in the bar at %s width (the rail carries it)', (bp) => {
     vi.mocked(useBreakpoint).mockReturnValue(bp);
     stores({ activeTab: 'accelerationist' });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     expect(screen.queryByRole('button', { name: 'Help' })).toBeNull();
     vi.mocked(useBreakpoint).mockReturnValue(undefined);
   });
@@ -317,7 +320,7 @@ describe('Help in the header bar where there is no left rail (t/1186, Design t/1
     vi.mocked(useBreakpoint).mockReturnValue('phone-lg');
     stores({ activeTab: 'chat' }, { chat: { activeChat: { id: 'c1', topic: 'Compute caps' } } });
     historyAt([entry('/chat/c1', 'chat:c1', 'Compute caps')], 0);
-    const { container } = render(<LocationBarHost />);
+    const { container } = renderWithTopic(<LocationBarHost />);
     const help = screen.getByRole('button', { name: 'Help' });
     const actions = container.querySelectorAll('.nav-locbar-share-wrap, .nav-locbar-newwin');
     for (const a of Array.from(actions)) {
@@ -349,7 +352,7 @@ describe('crumbs with no destination scroll the pane to the top (t/1852)', () =>
   });
 
   it('a single-crumb collection place: the tool crumb is a button that scrolls the pane to the top and adds no history', async () => {
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     const crumb = within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Rosetta Stone' });
     await userEvent.click(crumb);
     expect(scrollTo).toHaveBeenCalledTimes(1);
@@ -364,7 +367,7 @@ describe('crumbs with no destination scroll the pane to the top (t/1852)', () =>
       selectedNodeId: 'acc-desires-010',
       accelerationist: { nodes: [{ id: 'acc-desires-010', label: 'Unlock abundance through compute' }] },
     });
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Taxonomy' }));
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
     expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
@@ -374,7 +377,7 @@ describe('crumbs with no destination scroll the pane to the top (t/1852)', () =>
   it('the op-ed camp crumb (read from ?pov=) scrolls the pane to the top and adds no history', async () => {
     stores({ activeTab: 'opeds' }, { opEd: { selectedSetId: 's1', sets: [{ set_id: 's1', topic: 'Compute caps' }] } });
     historyAt([entry('/opeds/s1?pov=saf', 'opeds:s1', 'Compute caps')], 0);
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Breadcrumb' })).getByRole('button', { name: 'Safetyist' }));
     expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
     expect(vi.mocked(navHistory).push).not.toHaveBeenCalled();
@@ -383,7 +386,7 @@ describe('crumbs with no destination scroll the pane to the top (t/1852)', () =>
 
   it('under prefers-reduced-motion the scroll is instant (behavior auto), otherwise smooth', async () => {
     window.matchMedia = ((q: string) => ({ matches: q.includes('reduce'), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as never;
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(screen.getByRole('button', { name: 'Rosetta Stone' }));
     expect(scrollTo).toHaveBeenLastCalledWith({ top: 0, behavior: 'auto' });
     window.matchMedia = ((q: string) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false })) as never;
@@ -393,7 +396,7 @@ describe('crumbs with no destination scroll the pane to the top (t/1852)', () =>
 
   it('a pane without scrollTo is reset through scrollTop', async () => {
     (pane as { scrollTo?: unknown }).scrollTo = undefined;
-    render(<LocationBarHost />);
+    renderWithTopic(<LocationBarHost />);
     await userEvent.click(screen.getByRole('button', { name: 'Rosetta Stone' }));
     expect(pane.scrollTop).toBe(0);
   });

@@ -35,6 +35,7 @@ export const BASELINES = [
   { baseline: 'lib/eslint-rules/complexity-baseline.json', root: 'taxonomy-editor', lang: 'TypeScript' },
   { baseline: 'summary-viewer/complexity-baseline.json', root: 'summary-viewer', lang: 'TypeScript' },
   { baseline: 'scripts/complexity-baseline.json', root: 'scripts', lang: 'PowerShell' },
+  { baseline: 'workflow-app/complexity-baseline.json', root: 'workflow-app', lang: 'TypeScript' },
   { baseline: 'operations/complexity-baseline.json', root: 'operations', lang: 'PowerShell' },
 ]
 

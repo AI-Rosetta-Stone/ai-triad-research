@@ -41,7 +41,7 @@ export function UtilityTab({ debate, perTurnUtilities, setSelectedEntry, setLoca
       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: 12 }}>
         Per-agent utility across {perTurnUtilities.length} turns. Composite = weighted sum of position strength, attack effectiveness, and crux engagement.
       </div>
-      <TheoryLink docPath="docs/utility-function-and-lookahead.md" size={12} />
+      <TheoryLink docPath="docs/utility-function-and-lookahead.md" text="Utility and lookahead" compact />
 
       {/* Per-speaker summary cards */}
       {speakers.map(speaker => {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
@@ -146,9 +146,25 @@ function HeaderSubtitle({ generated, topicFinal, sourceDisplay, sourceRef, slim 
     <>
       {generated?.description && <p className="debate-hdr-desc">{generated.description}</p>}
       {source && <SourceLink host={source.host} url={source.url} />}
+      {/* t/2153: the doc link is on the subtitle line after the source, not on the slim bar */}
+      {!slim && <div className="debate-hdr-doclink"><TheoryLink docPath="docs/debate-system-overview.md" text="Debate system overview" compact /></div>}
       {!generated && !slim && sourceDisplay && <span className="debate-hdr-source" title={sourceRef ?? undefined}>{sourceDisplay}</span>}
     </>
   );
+}
+
+/** t/2156: what a screen reader hears when a generated title ARRIVES after this header mounted for the same debate (the New Debate dialog closes before the
+ *  title is saved, so it cannot announce it). Nothing on first render, for an existing titled debate, when the debate changes, or for a 'fallback' title. */
+function useTitleArrivalAnnouncement(debateId: string, generatedTitle: string | null): string {
+  const prev = useRef({ id: debateId, title: generatedTitle });
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    const before = prev.current;
+    prev.current = { id: debateId, title: generatedTitle };
+    if (before.id !== debateId) setMessage('');
+    else if (before.title === null && generatedTitle) setMessage(`Debate titled: ${generatedTitle}`);
+  }, [debateId, generatedTitle]);
+  return message;
 }
 
 /** Redesigned debate window header (t/2293) — title+source with the action controls, and a per-POV DEBATERS strip
@@ -175,6 +191,7 @@ export function DebateHeader({
   const runningChip = notClosedChip(activeDebate.phase);
   // t/1857: a generated title replaces the raw address as the heading, with the description and a Source link under it; no title, or 'fallback', is today's heading.
   const generated = generatedHeading(activeDebate.topic as TopicTitleFields);
+  const titleAnnouncement = useTitleArrivalAnnouncement(activeDebate.id, generated?.title ?? null);
 
   return (
     <div className={`debate-hdr${slim ? ' debate-hdr--slim' : ''}`}>
@@ -184,11 +201,7 @@ export function DebateHeader({
           <div className={`debate-hdr-title-row${generated ? ' debate-hdr-title-row--generated' : ''}`}>
             <HeaderTitle generated={generated} displayTitle={displayTitle} topicFinal={activeDebate.topic.final} onShowSetup={onShowSetup} />
             {runningChip && <span className="debate-hdr-state-chip">{runningChip}</span>}
-            <TheoryLink
-              docPath="docs/debate-system-overview.md"
-              label="Help: debate system overview"
-              className="debate-hdr-theory-link"
-            />
+            <span className="debate-hdr-title-status" aria-live="polite" aria-atomic="true">{titleAnnouncement}</span>
           </div>
           <HeaderSubtitle generated={generated} topicFinal={activeDebate.topic.final} sourceDisplay={sourceDisplay} sourceRef={activeDebate.source_ref} slim={slim} />
           {!slim && <FromQuestionLink activeDebate={activeDebate} />}

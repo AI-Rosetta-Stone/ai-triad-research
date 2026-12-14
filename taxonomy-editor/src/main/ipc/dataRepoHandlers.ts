@@ -10,7 +10,8 @@ import { app } from 'electron';
 import fs from 'fs';
 import path from 'path';
 import { execFile } from 'child_process';
-import { isDataAvailable, getDataRootPath, setDataRootPath } from '../fileIO.js';
+import { isDataAvailable, getDataRootPath, loadDataConfig, setDataRootPath } from '../fileIO.js';
+import { cloneFailure, gitCloneArgs, gitCloneEnv, resolveDataRepoUrl } from '../dataRepoUrl.js';
 import { checkForDataUpdates, pullDataUpdates, getChangedFiles, getFileDiff } from '../dataUpdateChecker.js';
 import { SafePath } from '../ipcSchemas.js';
 import { trustedHandle } from './trustedHandle.js';
@@ -39,15 +40,17 @@ export function registerDataRepoHandlers(): void {
     if (!resolved.startsWith(home + path.sep) && resolved !== home) {
       return { success: false, message: `Target path must be within ${home}` };
     }
-    const repoUrl = 'https://github.com/AI-Rosetta-Stone/ai-triad-data.git';
+    const repoUrl = resolveDataRepoUrl(loadDataConfig().data_repo_url);
     return new Promise<{ success: boolean; message: string }>((resolve) => {
       const parentDir = path.dirname(resolved);
       if (!fs.existsSync(parentDir)) {
         fs.mkdirSync(parentDir, { recursive: true });
       }
-      execFile('git', ['clone', repoUrl, resolved], { timeout: 300000, windowsHide: true }, (err, stdout, stderr) => {
+      execFile('git', gitCloneArgs(repoUrl, resolved), { timeout: 300000, windowsHide: true, env: gitCloneEnv() }, (err, stdout, stderr) => {
         if (err) {
-          resolve({ success: false, message: stderr || err.message });
+          // The renderer's contract is {success, message}: the ActionableError's text is the message (a throw would lose it over IPC).
+          const failure = cloneFailure(stderr, err.message);
+          resolve({ success: false, message: `${failure.problem}. ${failure.nextSteps.join(' ')}` });
         } else {
           resolve({ success: true, message: stdout || 'Cloned successfully' });
         }

@@ -38,9 +38,9 @@ fi
 `;
 
 /** Build a sandbox and run the real script in it. counts/baselines: {ts, ps, py} (number, or 'fail' for the count). */
-function runReport({ now, base, tsBadOutput = false }) {
+function runReport({ now, base, tsBadOutput = false, wrapperJson, tsBaselineJson }) {
   const dir = mkdtempSync(path.join(tmpdir(), 'camp-report-test-'));
-  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify({ __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
+  write(path.join(dir, 'lib/eslint-rules/camp-literal-baseline.json'), JSON.stringify(tsBaselineJson ?? { __meta__: { total: base.ts }, 'lib/stub.ts': base.ts })); // t/2085: the report sums the file entries; __meta__.total is kept so the fixture reads the same before and after
   write(path.join(dir, 'tests/baselines/camp-literals.json'), JSON.stringify({ totals: { total: base.ps } }));
   write(path.join(dir, 'research/comp-linguist/docs/camp-literal-baseline.json'), JSON.stringify({ total_code: base.py }));
   write(
@@ -48,6 +48,12 @@ function runReport({ now, base, tsBadOutput = false }) {
     now.ts === 'fail'
       ? 'process.stderr.write("stub ts failed"); process.exit(2);\n'
       : tsBadOutput ? 'console.log("not json");\n' : `console.log(JSON.stringify({ total: ${now.ts} }));\n`,
+  );
+  // t/2069: the stub wrapper counter prints wrapperJson (default: a healthy count), or exits 2 when wrapperJson is 'fail'.
+  const wj = wrapperJson ?? { tag: '[topic-wrapper]', total: 7, wrappers: ['A', 'B'], byArea: { lib: 2, 'taxonomy-editor': 5 }, skipped: ['summary-viewer'], perFile: {} };
+  write(
+    path.join(dir, 'lib/eslint-rules/count-topic-wrappers.mjs'),
+    wj === 'fail' ? 'process.stderr.write("stub wrapper count failed"); process.exit(2);\n' : `console.log(${JSON.stringify(JSON.stringify(wj))});\n`,
   );
   const bin = path.join(dir, 'bin');
   for (const name of ['pwsh', 'python3']) {
@@ -120,4 +126,76 @@ test('every counter failing still exits 0 with three warnings and three rows', {
   assert.equal(r.status, 0);
   assert.equal((r.out.match(/::warning::t\/1956 camp-literal count/g) ?? []).length, 3);
   assert.equal((r.summary.match(/could not run:/g) ?? []).length, 3);
+});
+
+// ── t/2069: the topic-wrapper row ───────────────────────────────────────────────────────────────────────
+test('wrapper row: total, wrapper count, per-area numbers and the not-counted area; no baseline, no UP/down verdict; exit 0', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE });
+  assert.equal(r.status, 0);
+  const n = r.out.split('\n').find((l) => l.startsWith('::notice::t/2069 topic-wrapper references:'));
+  assert.match(n, /: 7 \(2 wrappers; lib 2, taxonomy-editor 5; not counted: summary-viewer; built-in context imports: not available;/);
+  assert.ok(!/\bUP\b|down \(good\)/.test(n), 'a rise here is legitimate, never labelled a regression');
+  assert.equal(row(r.summary, 'Topic wrappers (references)'), '| Topic wrappers (references) | 7 | no baseline | n/a | 2 wrappers; lib 2, taxonomy-editor 5; not counted: summary-viewer; built-in context imports: not available |');
+});
+
+test('wrapper row: a second number the script prints is shown; a rise in the count is still not a verdict', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { total: 9, wrappers: ['A'], byArea: { lib: 9 }, skipped: [], builtinContextImports: { total: 4, files: [], edges: ['e1', 'e2'], byArea: {}, perFile: {} } } });
+  assert.match(row(r.summary, 'Topic wrappers (references)'), /\| 9 \| no baseline \| n\/a \| 1 wrapper; lib 9; built-in context imports: 4 files import the built-in context \(2 named edges excluded\) \|$/);
+});
+
+test('wrapper row: a failing counter, unreadable output or areas that do not sum are a warning and a "could not run" row, never 0; the literal rows still report; exit 0', { skip }, () => {
+  for (const wrapperJson of ['fail', { total: 'x', wrappers: [], byArea: { lib: 0 } }, { total: 5, wrappers: [], byArea: { lib: 2 } }, { total: 0, wrappers: [], byArea: {}, skipped: ['lib', 'summary-viewer'] }]) {
+    const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson });
+    assert.equal(r.status, 0, JSON.stringify(wrapperJson));
+    assert.match(r.out, /::warning::t\/2069 topic-wrapper count could not run \(counting mode: the build is not failed\)/, JSON.stringify(wrapperJson));
+    assert.match(row(r.summary, 'Topic wrappers (references)'), /could not run:/);
+    assert.match(notice(r.out, 'TypeScript'), /unchanged/);
+  }
+});
+
+// ── Quality's pins on #6904 (p/119#346): a `|` in the wrapper row's text must not add a table cell ──────────────────────
+// Both .replace(/\|/g, '/') calls on the wrapper row are pinned: dropping either puts an extra `|` in the row and breaks the table.
+const pipes = (line) => (line.match(/\|/g) ?? []).length;
+test('wrapper row: a `|` in a not-counted area name does not add a cell (the note is cleaned: a|b becomes a/b); the row keeps the five cells', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { tag: 'x', total: 7, wrappers: ['A'], byArea: { lib: 7 }, skipped: ['a|b'], perFile: {} } });
+  assert.equal(r.status, 0);
+  const wrapper = row(r.summary, 'Topic wrappers (references)');
+  assert.ok(wrapper, r.summary);
+  assert.equal(pipes(wrapper), pipes(row(r.summary, 'TypeScript')), 'the same number of table separators as an ordinary row');
+  assert.ok(wrapper.includes('not counted: a/b'), wrapper);
+  assert.ok(!wrapper.includes('a|b'), wrapper);
+});
+
+test('wrapper row: a `|` in the counter\'s ERROR text does not add a cell either (the "could not run" row is cleaned the same way)', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, wrapperJson: { total: 'a|b', wrappers: [], byArea: { lib: 0 } } });
+  assert.equal(r.status, 0);
+  const wrapper = row(r.summary, 'Topic wrappers (references)');
+  assert.ok(wrapper, r.summary);
+  assert.match(wrapper, /could not run: .*a\/b/);
+  assert.ok(!wrapper.includes('a|b'), wrapper);
+  assert.equal(pipes(wrapper), pipes(row(r.summary, 'TypeScript')), 'the same number of table separators as an ordinary row');
+});
+
+// ── t/2091 (Quality p/262#218, survivor on #6835): the TypeScript baseline is the SUM of the file entries ─────────────────
+// The default fixture has __meta__.total equal to its one file entry, so reading __meta__.total (or 0) passed every test. These fixtures make the three readings differ.
+test('t/2091 the TypeScript baseline is the sum of the file entries, not __meta__.total (a decoy 999) and not 0', { skip }, () => {
+  const r = runReport({ now: { ts: 100, ps: 50, py: 10 }, base: BASE, tsBaselineJson: { __meta__: { total: 999 }, 'lib/a.ts': 60, 'lib/b.ts': 30, 'lib/c.ts': 10 } });
+  assert.equal(r.status, 0);
+  assert.equal(notice(r.out, 'TypeScript'), '::notice::t/1956 camp literals TypeScript: 100 (baseline 100, change +0, unchanged)');
+  assert.equal(row(r.summary, 'TypeScript'), '| TypeScript | 100 | 100 | +0 | unchanged |');
+});
+
+test('t/2091 a baseline with no __meta__.total at all (after t/2087) still gives the sum of its file entries', { skip }, () => {
+  const r = runReport({ now: { ts: 95, ps: 50, py: 10 }, base: BASE, tsBaselineJson: { __meta__: { rule: 'camp-literal' }, 'lib/a.ts': 70, 'lib/b.ts': 30 } });
+  assert.equal(r.status, 0);
+  assert.equal(notice(r.out, 'TypeScript'), '::notice::t/1956 camp literals TypeScript: 95 (baseline 100, change -5, down (good))');
+});
+
+test('t/2091 a TypeScript baseline with no file entries is "could not run", never a baseline of 0 (a count of 5 is not reported as UP +5)', { skip }, () => {
+  const r = runReport({ now: { ts: 5, ps: 50, py: 10 }, base: BASE, tsBaselineJson: { __meta__: { total: 0 } } });
+  assert.equal(r.status, 0);
+  assert.match(r.out, /::warning::t\/1956 camp-literal count TypeScript could not run/);
+  assert.match(row(r.summary, 'TypeScript'), /could not run:/);
+  assert.equal(notice(r.out, 'TypeScript'), undefined);
+  assert.match(notice(r.out, 'PowerShell'), /unchanged/, 'the other counts still report');
 });

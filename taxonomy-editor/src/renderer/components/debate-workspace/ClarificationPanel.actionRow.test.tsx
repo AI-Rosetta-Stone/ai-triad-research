@@ -105,6 +105,34 @@ describe('the action row in the DOM (no measurement: every action is reachable a
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  // t/2112 follow-up pins (Quality p/57#879): the menu's Explore First closes the menu, and is disabled while a start is
+  // in flight, like the inline one. `isGenerating` cannot be set in this tree (ClarificationBody renders the footer only when
+  // nothing is generating), so the reachable disabled state is `submitting`, set by Begin Debate.
+  it('the Explore First menu item closes the menu (and starts the exploration)', async () => {
+    render(<ClarificationActions />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Explore First' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('the Explore First menu item is enabled when idle and DISABLED while a start is in flight (submitting)', async () => {
+    let release: () => void = () => {};
+    h.beginDebate.mockImplementation(() => new Promise<void>((r) => { release = r; }));
+    render(<ClarificationActions />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect((screen.getByRole('menuitem', { name: 'Explore First' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: /^Begin Debate/ }));
+    // submitting is now true: the inline button reads Starting and the menu's Explore First is disabled too
+    expect(await screen.findByRole('button', { name: /^Starting/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    expect((screen.getByRole('menuitem', { name: 'Explore First' }) as HTMLButtonElement).disabled).toBe(true);
+    // Refine Topic stays enabled (it never had a disabled rule)
+    expect((screen.getByRole('menuitem', { name: 'Refine Topic' }) as HTMLButtonElement).disabled).toBe(false);
+    release();
+  });
+
   it('Begin Debate starts the debate from the inline button', () => {
     render(<ClarificationActions />);
     fireEvent.click(screen.getByRole('button', { name: /^Begin Debate/ }));

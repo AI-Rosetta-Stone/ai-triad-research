@@ -236,15 +236,39 @@ function jobsOf(yml) {
   return jobs;
 }
 
-test('workflow: four jobs; only `repin` holds the author-app environment and the App key', () => {
+test('workflow: five jobs (t/2122 added node-parity); only `repin` holds the author-app environment and the App key', () => {
   const jobs = jobsOf(fs.readFileSync(WORKFLOW, 'utf8'));
-  assert.deepEqual(Object.keys(jobs), ['check', 'cves', 'issue', 'repin']);
+  assert.deepEqual(Object.keys(jobs), ['check', 'node-parity', 'cves', 'issue', 'repin']);
   for (const [name, body] of Object.entries(jobs)) {
     const hasEnv = /^\s{4}environment:/m.test(body);
     const hasSecret = /\bsecrets\./.test(body.replace(/^\s*#.*$/gm, ''));
     assert.equal(hasEnv, name === 'repin', `${name}: environment`);
     assert.equal(hasSecret, name === 'repin', `${name}: secrets`);
   }
+});
+
+// t/2122: the node parity job is independent. If it had `needs` or were needed by the drift routing, a one-sided node bump (parity FAIL) would skip the re-pin routing, or the other way round.
+test('workflow: node-parity runs the unit tests and the check on both Dockerfiles, has no needs, and cves/issue/repin do not need it', () => {
+  const jobs = jobsOf(fs.readFileSync(WORKFLOW, 'utf8'));
+  const body = jobs['node-parity'];
+  assert.doesNotMatch(body.replace(/^\s*#.*$/gm, ''), /^\s{4}needs:/m, 'no needs: it must not wait for, or be skipped with, the drift job');
+  assert.match(body, /node --test operations\/devops\/docker\/node-pin-parity\.test\.mjs/);
+  assert.match(body, /node-pin-parity\.mjs check taxonomy-editor\/Dockerfile deploy\/azure\/Dockerfile\.base/);
+  assert.match(body, /permissions:\n\s+contents: read\n\s+issues: write\n/);
+  for (const other of ['cves', 'issue', 'repin']) assert.doesNotMatch(jobs[other], /node-parity/, `${other} must not depend on node-parity`);
+});
+
+// Quality p/119#363: each step of node-parity is found BY NAME and its own `if:` line is asserted: the issue is opened only on a failure and closed only on a success (an `always()` would close it on the failing run), and the checkout holds no credentials.
+const stepsOf = (jobBody) => jobBody.split(/\n {6}- /).slice(1).map((s) => ({ name: (/^name:\s*(.+)$/m.exec(s) ?? /^ {8}name:\s*(.+)$/m.exec(s) ?? [])[1]?.trim(), text: s }));
+test('workflow: node-parity steps, by name: the issue is opened on failure() only, closed on success() only, and the checkout has persist-credentials: false', () => {
+  const steps = stepsOf(jobsOf(fs.readFileSync(WORKFLOW, 'utf8'))['node-parity']);
+  const byName = (name) => { const hits = steps.filter((s) => s.name === name); assert.equal(hits.length, 1, `exactly one step named ${name}`); return hits[0].text; };
+  assert.match(byName('Open or update the parity issue'), /^ {8}if: failure\(\)$/m);
+  assert.match(byName('Close the parity issue once the pins match'), /^ {8}if: success\(\)$/m);
+  assert.doesNotMatch(byName('Open or update the parity issue') + byName('Close the parity issue once the pins match'), /always\(\)/);
+  const checkout = steps.find((s) => /uses: actions\/checkout@/.test(s.text));
+  assert.ok(checkout, 'the job checks out the repo');
+  assert.match(checkout.text, /persist-credentials: false/);
 });
 
 test('workflow: `cves` is read-only, installs Trivy through the pinned-tarball composite action (t/842), and runs the classifier', () => {

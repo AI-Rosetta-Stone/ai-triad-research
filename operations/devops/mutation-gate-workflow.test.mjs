@@ -63,6 +63,10 @@ test('the real workflow satisfies every gate condition (TL t/1928#3 + the Lead\'
 });
 
 const mut = (a, b) => { assert.ok(WF.includes(a), `mutant anchor missing: ${a.slice(0, 50)}`); return WF.replace(a, b); };
+// t/2121: a mutant anchor given as a PATTERN: a Dependabot bump moves the SHA after '@' (actions/setup-node@<40-hex>), so the anchor matches by shape, not by one SHA. It still fails when no
+// such line exists (the file has two today: the mutate and the report job; the first is doctored).
+const SETUP_NODE_PIN = /actions\/setup-node@[0-9a-f]{40}  # v6/;
+const mutRe = (wf, re, b) => { assert.ok(re.test(wf), `mutant anchor missing: ${re}`); return wf.replace(re, b); };
 test('FAILING ARMS: each rule rejects a doctored copy', () => {
   const arms = [
     ['triggersOnly', mut('  pull_request:\n    types: [labeled, synchronize]', '  pull_request_target:\n    types: [labeled, synchronize]')],
@@ -113,7 +117,7 @@ test('FAILING ARMS: each rule rejects a doctored copy', () => {
     ['dispatchGuards', mut('if [ "$head_repo" != "$REPO" ]; then', 'if false; then')],
     ['dispatchGuards', mut('if [ "$state" != "open" ]; then', 'if false; then')],
     ['dispatchGuards', mut('repo: .head.repo.full_name', 'repo: .base.repo.full_name')],
-    ['actionsPinnedToShas', mut('actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6', 'actions/setup-node@v6')],
+    ['actionsPinnedToShas', mutRe(WF, SETUP_NODE_PIN, 'actions/setup-node@v6')],
   ];
   for (const [rule, doctored] of arms) assert.equal(rules[rule](doctored), false, `rule ${rule} did not reject its doctored copy`);
 });
@@ -204,4 +208,18 @@ test('the neutral step never executes or expands a packet path (a command-substi
   const r = spawnSync('bash', ['-c', `set -euo pipefail; EVENT_NAME=workflow_dispatch; PACKET='ops/$(echo PWNED > /tmp/pwned-t2045).json'; ${snippet}\nprintf '%s' "$name"`], { encoding: 'utf8' });
   assert.equal(r.stdout, 'mutation-gate / opsechoPWNEDtmppwned-t2045.json'.slice(0, 0) + checkNameFor('workflow_dispatch', 'ops/$(echo PWNED > /tmp/pwned-t2045).json'));
   assert.equal(fs.existsSync('/tmp/pwned-t2045'), false);
+});
+
+// t/2121: the pin mutant does not hardcode a SHA, so a bump of actions/setup-node cannot break this test; and it still fails when there is nothing to doctor.
+test('t/2121 the setup-node mutant anchor matches by pattern: any 40-hex pin is found, a missing pin or a non-SHA pin is refused', () => {
+  const sha = (c) => c.repeat(40);
+  assert.ok(SETUP_NODE_PIN.test('- uses: actions/setup-node@' + sha('a') + '  # v6'));
+  assert.ok(SETUP_NODE_PIN.test('- uses: actions/setup-node@' + sha('0') + '  # v6'));
+  const bumped = 'x\n- uses: actions/setup-node@' + sha('b') + '  # v6\ny\n';
+  assert.equal(mutRe(bumped, SETUP_NODE_PIN, 'actions/setup-node@v6'), 'x\n- uses: actions/setup-node@v6\ny\n');
+  assert.throws(() => mutRe('nothing here\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/);
+  assert.throws(() => mutRe('- uses: actions/setup-node@v6  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, 'an unpinned line is not a pin to doctor');
+  assert.throws(() => mutRe('- uses: actions/setup-node@' + sha('a').slice(1) + '  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, '39 hex digits is not a SHA');
+  assert.throws(() => mutRe('- uses: actions/setup-node@' + sha('G') + '  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, 'non-hex is not a SHA');
+  assert.ok(SETUP_NODE_PIN.test(WF), 'the real workflow has a setup-node pin to doctor');
 });

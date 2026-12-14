@@ -36,6 +36,26 @@ class ClaimsByPov {
 }
 
 # ─────────────────────────────────────────────────────────────────────────────
+# ValidateSet generators for the camp parameters (t/1973 slice 4, PA t/1973#22, TL p/37#1295).
+# The C# lives in Private/AITriadCampValues.cs (packaged with the module) and is compiled here, before the Public files are parsed:
+# a .NET type is visible when each Public file is parsed on its own; a PowerShell class defined here is not.
+# ─────────────────────────────────────────────────────────────────────────────
+# A .NET type cannot be unloaded, so a second import in the same session (Import-Module -Force) REUSES the type compiled by the first;
+# its generator holds no state and finds this module by name, so the reused type serves the new instance.
+if (-not ('AITriadCampValues' -as [type])) {
+    . (Join-Path $PSScriptRoot 'Private' 'New-ActionableError.ps1')
+    $_campSource = Join-Path $PSScriptRoot 'Private' 'AITriadCampValues.cs'
+    if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+        throw (New-ActionableError -PassThru `            -Goal 'Import the AITriad module' `            -Problem "AITriad compiles a small .NET type for its camp parameters, and the session is in $($ExecutionContext.SessionState.LanguageMode) language mode, where Add-Type is blocked." `            -Location 'AITriad.psm1 (AITriadCampValues)' `            -NextSteps @('Import AITriad in a FullLanguage session', 'Or ask the machine owner to allow the module through the application-control policy (WDAC/AppLocker) so it runs in FullLanguage'))
+    }
+    try {
+        Add-Type -TypeDefinition (Get-Content -Raw -LiteralPath $_campSource -Encoding UTF8) -ErrorAction Stop
+    } catch {
+        throw (New-ActionableError -PassThru `            -Goal 'Import the AITriad module' `            -Problem "The camp-parameter generator could not be compiled from '$_campSource': $($_.Exception.Message)" `            -Location 'AITriad.psm1 (AITriadCampValues)' `            -NextSteps @('Check that Private/AITriadCampValues.cs is present in the module folder', 'Reinstall or rebuild the module (scripts/Build-Module.ps1)'))
+    }
+}
+
+# ─────────────────────────────────────────────────────────────────────────────
 # AITModelInfo — model and extraction parameters used to generate a summary
 # ─────────────────────────────────────────────────────────────────────────────
 class AITModelInfo {
@@ -743,6 +763,10 @@ foreach ($_name in @('DocConverters', 'AIEnrich')) {
     }
 }
 
+# t/2075: the RosettaStone platform module, loaded by path like the companions above but a FAILURE THROWS (the wrappers call it).
+# AITriad never sets RosettaStone's session default topic (Use-RSTopic): the AI pack's context is passed in as -TopicContext.
+Import-AITriadPlatformModule -SearchDir $_companionDirs
+
 # t/107 → t/150: AIEnrich registers its OWN default call logger at import (logging is a property of
 # Invoke-AIApi, whatever the import order — TL p/37#25), so AITriad no longer registers one; it only
 # checks. Invoke-AIByUsage still passes its own logger, which replaces the default for that call.
@@ -808,6 +832,7 @@ if (Test-Path $TaxonomyDir) {
 if ($script:TaxonomyData.Count -eq 0) {
     Write-Warning "Taxonomy: no valid JSON files loaded from $TaxonomyDir — most commands will not work."
 }
+Set-Alias -Name 'Workflow'             -Value 'Show-WorkflowRunner'    -Scope Global
 Update-TaxonomySupersessionCache  # POV .nodes become selectable; full set indexed (t/4356)
 
 # Load policy registry
@@ -914,6 +939,7 @@ Export-ModuleMember -Function @(
     # t/3969 — validatePovTags-enforcing pov_tags batch writer (the t/3962 writer)
     'Set-PovNodeTags'
     'Set-IssueTypeTags'
+    'Show-WorkflowRunner'
     'Invoke-HierarchyProposal'
     'Set-TaxonomyHierarchy'
     'Invoke-SchemaMigration'
@@ -1136,6 +1162,7 @@ Export-ModuleMember -Function @(
     'Test-DebateSession'
     # t/2545 — Pre-flight atomic write+rename probe for debate output dir
     'Test-DebatePersistence'
+    'Workflow'
     # Op-ed generation in a POV Soul-document voice
     'New-OpEd'
     # Fetch + convert + validate a source URL for op-ed generation (once per URL)

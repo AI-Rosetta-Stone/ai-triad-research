@@ -7,6 +7,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -22,7 +23,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../fileIO.js', () => ({
   PROJECT_ROOT: '/fake/root',
-  readTaxonomyFile: vi.fn(() => ({ nodes: [] })),
+  readTaxonomyFileFor: vi.fn(() => ({ nodes: [] })),
 }));
 vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []) }));
 vi.mock('../electronAIAdapter.js', () => ({
@@ -82,7 +83,7 @@ describe('inquiryHandlers — stageTimings through the real module (t/327)', () 
     fs.rmSync(TMP, { recursive: true, force: true });
     fs.mkdirSync(TMP, { recursive: true });
     now = vi.spyOn(Date, 'now');
-    registerInquiryHandlers();
+    registerInquiryHandlers(BUILTIN_AI_CONTEXT);
   });
 
   afterEach(() => {

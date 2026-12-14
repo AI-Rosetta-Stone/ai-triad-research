@@ -2,7 +2,9 @@
 // Pins the provider links, the retry link, keyboard open/close with focus return, outside-click close, the guest-only condition,
 // and the nav (Perspectives scrolls on the page; Chat/Op-Eds/Taxonomy are real links that go through goToPath).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { screen, fireEvent } from '@testing-library/react';
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 const h = vi.hoisted(() => ({ goToPath: vi.fn(), auth: { value: null as null | { user: string; anonymous: boolean; idp: string } } }));
@@ -20,7 +22,7 @@ afterEach(() => { vi.unstubAllEnvs(); document.getElementById(HOME_PERSPECTIVES_
 
 describe('sign-in menu (t/1491)', () => {
   it('the three providers go to the fresh-login routes, with no return parameter', async () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     await userEvent.click(screen.getByRole('button', SIGN_IN));
     expect(screen.getByRole('menuitem', { name: 'GitHub' })).toHaveAttribute('href', '/api/auth/fresh-login/github');
     expect(screen.getByRole('menuitem', { name: 'Google' })).toHaveAttribute('href', '/api/auth/fresh-login/google');
@@ -28,13 +30,13 @@ describe('sign-in menu (t/1491)', () => {
   });
 
   it("'Clear session and retry' is the logout route", async () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     await userEvent.click(screen.getByRole('button', SIGN_IN));
     expect(screen.getByRole('menuitem', { name: /Clear session and retry/ })).toHaveAttribute('href', '/api/auth/logout');
   });
 
   it('the button reports its state: closed, then open, with menu semantics', async () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     const btn = screen.getByRole('button', SIGN_IN);
     expect(btn).toHaveAttribute('aria-haspopup', 'menu');
     expect(btn).toHaveAttribute('aria-expanded', 'false');
@@ -46,7 +48,7 @@ describe('sign-in menu (t/1491)', () => {
 
   it('opens from the keyboard, and Escape closes it and returns focus to the button', async () => {
     const user = userEvent.setup();
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     await user.tab(); // Debate
     const btn = screen.getByRole('button', SIGN_IN);
     btn.focus();
@@ -61,7 +63,7 @@ describe('sign-in menu (t/1491)', () => {
 
   it('ArrowDown on the button opens the menu and moves into it; arrows cycle the items (t/1492)', async () => {
     const user = userEvent.setup();
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     screen.getByRole('button', SIGN_IN).focus();
     await user.keyboard('{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'GitHub' })).toHaveFocus();
@@ -72,7 +74,7 @@ describe('sign-in menu (t/1491)', () => {
   });
 
   it('a click outside closes it; a click inside does not', async () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     await userEvent.click(screen.getByRole('button', SIGN_IN));
     fireEvent.mouseDown(screen.getByRole('menu'));
     expect(screen.getByRole('menu')).toBeInTheDocument();
@@ -81,7 +83,7 @@ describe('sign-in menu (t/1491)', () => {
   });
 
   it('the guest chip and the button show for a guest on web', () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     expect(screen.getByText('Guest · nothing is saved')).toBeInTheDocument();
     expect(screen.getByRole('button', SIGN_IN)).toBeInTheDocument();
   });
@@ -92,7 +94,7 @@ describe('sign-in menu (t/1491)', () => {
     ['the desktop build (no anonymous mode)', () => { vi.stubEnv('VITE_TARGET', 'electron'); }],
   ])('neither the chip nor the button shows when %s', (_n, arrange) => {
     arrange();
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     expect(screen.queryByText('Guest · nothing is saved')).toBeNull();
     expect(screen.queryByRole('button', SIGN_IN)).toBeNull();
   });
@@ -101,7 +103,7 @@ describe('sign-in menu (t/1491)', () => {
 describe('strip nav (t/1491)', () => {
   it("'Debate' calls onDebate", async () => {
     const onDebate = vi.fn();
-    render(<HomeStatusStrip onDebate={onDebate} />);
+    renderWithTopic(<HomeStatusStrip onDebate={onDebate} />);
     await userEvent.click(screen.getByRole('button', { name: 'Debate' }));
     expect(onDebate).toHaveBeenCalledTimes(1);
   });
@@ -111,39 +113,39 @@ describe('strip nav (t/1491)', () => {
     section.id = HOME_PERSPECTIVES_ID;
     section.scrollIntoView = vi.fn();
     document.body.appendChild(section);
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     await userEvent.click(screen.getByRole('button', { name: 'Perspectives' }));
     expect(section.scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
     expect(h.goToPath).not.toHaveBeenCalled();
   });
 
   it('Chat, Op-Eds and Taxonomy are real links that go through goToPath on a plain click', async () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     const chat = screen.getByRole('link', { name: 'Chat' });
     expect(chat).toHaveAttribute('href', '/chat');
     await userEvent.click(chat);
-    expect(h.goToPath).toHaveBeenLastCalledWith('/chat');
+    expect(h.goToPath).toHaveBeenLastCalledWith(BUILTIN_AI_CONTEXT, '/chat');
     await userEvent.click(screen.getByRole('link', { name: 'Op-Eds' }));
-    expect(h.goToPath).toHaveBeenLastCalledWith('/opeds');
+    expect(h.goToPath).toHaveBeenLastCalledWith(BUILTIN_AI_CONTEXT, '/opeds');
     await userEvent.click(screen.getByRole('link', { name: 'Taxonomy' }));
-    expect(h.goToPath).toHaveBeenLastCalledWith('/taxonomy/acc');
+    expect(h.goToPath).toHaveBeenLastCalledWith(BUILTIN_AI_CONTEXT, '/taxonomy/acc');
   });
 
   it('a ctrl-click is left to the browser (new tab): no goToPath', () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     fireEvent.click(screen.getByRole('link', { name: 'Chat' }), { ctrlKey: true });
     expect(h.goToPath).not.toHaveBeenCalled();
   });
 
   it('the update chip slot is in the strip', () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     expect(document.getElementById('home-update-slot')).not.toBeNull();
   });
 });
 
 describe('sign-in menu details (t/1504, Quality survivors from #6217)', () => {
   it('ArrowDown on the closed button is default-prevented (the page does not scroll); ArrowUp on it is not', () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     const btn = screen.getByRole('button', SIGN_IN);
     expect(fireEvent.keyDown(btn, { key: 'ArrowUp' })).toBe(true);
     expect(screen.queryByRole('menu')).toBeNull();
@@ -151,7 +153,7 @@ describe('sign-in menu details (t/1504, Quality survivors from #6217)', () => {
   });
   it('ArrowUp inside the open menu is default-prevented and moves to the previous item', async () => {
     const user = userEvent.setup();
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     screen.getByRole('button', SIGN_IN).focus();
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Google' })).toHaveFocus();
@@ -159,7 +161,7 @@ describe('sign-in menu details (t/1504, Quality survivors from #6217)', () => {
     expect(screen.getByRole('menuitem', { name: 'GitHub' })).toHaveFocus();
   });
   it('the button carries both the long label and the short Sign in label (the short one is hidden from the accessibility tree)', () => {
-    render(<HomeStatusStrip onDebate={() => {}} />);
+    renderWithTopic(<HomeStatusStrip onDebate={() => {}} />);
     const btn = screen.getByRole('button', SIGN_IN);
     expect(btn.querySelector('.home-strip-signin-long')).toHaveTextContent('Sign in to keep your work');
     const short = btn.querySelector('.home-strip-signin-short');

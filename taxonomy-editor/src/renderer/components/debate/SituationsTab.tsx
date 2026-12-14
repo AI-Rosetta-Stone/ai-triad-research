@@ -128,7 +128,6 @@ function SituationsListPane({
       >
         <div className="list-panel-header">
           <h2><Term term="Situation">Situations</Term></h2> {/* t/1191 */}
-          <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-situations.md" label="Theory of success: Situations" tooltip="Open the Situations theory-of-success doc in GitHub" />
           <div className="list-panel-header-actions">
             <select
               className="sort-select"
@@ -151,6 +150,7 @@ function SituationsListPane({
             <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
           </div>
         </div>
+        <div className="theory-link-row"><DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-situations.md" text="About situations" /></div>
         <div className="list-panel-items">
           {hierarchyView ? (
             <>

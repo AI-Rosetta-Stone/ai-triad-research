@@ -13,6 +13,8 @@ import { navHistory } from '../../navigation';
 import { useShownSubCrumbs, useShownTitleSelect } from '../../navigation/subCrumbs';
 import { scrollPaneToTop, withTitleSelect, withTopActions } from '../../navigation/crumbActions';
 import { goToPath } from '../../navigation/restore';
+import { useTopic } from '../../topic/TopicProvider';
+import type { TopicContext } from '@lib/topic/browser';
 import type { Crumb } from '../../navigation/types';
 import { subscribeToolActivation } from '../../navigation/toolMemory';
 import { isElectronMode } from '@bridge';
@@ -30,11 +32,11 @@ import './LocationBarHost.css';
 const isElectron = import.meta.env.VITE_TARGET !== 'web';
 const isMac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
 
-const CAMP_CRUMBS: Record<string, Crumb> = {
-  acc: { text: 'Accelerationist', camp: 'acc' },
-  saf: { text: 'Safetyist', camp: 'saf' },
-  skp: { text: 'Skeptic', camp: 'skp' },
-};
+/** The op-ed camp crumb of each camp the topic declares, by prefix. */
+function campCrumbs(topic: TopicContext): Record<string, Crumb> {
+  // Crumb['camp'] is still the three-prefix union (type-level, t/1970 S1: it leaves with the types in phase 3), hence the cast.
+  return Object.fromEntries(topic.camps.map(c => [c.prefix, { text: c.label, camp: c.prefix as Crumb['camp'] }]));
+}
 
 /** t/1186: no left rail at these widths (the bottom bar and the More sheet stand in), so Help sits in the header bar. */
 function hasNoRail(breakpoint: string | undefined): boolean {
@@ -70,6 +72,7 @@ function BackButton({ action, onBack, onUp }: { action: BackAction; onBack: () =
  * MainApp, so a store change re-renders the bar and not the app shell.
  */
 export function LocationBarHost() {
+  const topic = useTopic();
   const [, setHistoryVersion] = useState(0);
   const [announcement, setAnnouncement] = useState('');
   const announceNext = useRef(false);
@@ -118,7 +121,8 @@ export function LocationBarHost() {
   const crumbs = withTitleSelect(withTopActions([...place.crumbs], place, () => scrollPaneToTop()), titleSelect);
   if (place.tool === 'opeds' && place.placeKey !== 'opeds:none') {
     const pov = new URLSearchParams(navHistory.current()?.path.split('?')[1] ?? '').get('pov');
-    if (pov && CAMP_CRUMBS[pov]) crumbs.push({ ...CAMP_CRUMBS[pov], onSelect: () => scrollPaneToTop() });
+    const campCrumb = pov ? campCrumbs(topic)[pov] : undefined;
+    if (campCrumb) crumbs.push({ ...campCrumb, onSelect: () => scrollPaneToTop() });
   }
 
   // t/1767: the pane's sub-crumbs follow the place's own crumbs; display only (`back` and `windowAction` are computed from `crumbs` / `place`).
@@ -141,7 +145,7 @@ export function LocationBarHost() {
         <BackButton
           action={back}
           onBack={() => navigate(() => navHistory.back())}
-          onUp={href => navigate(() => goToPath(href))}
+          onUp={href => navigate(() => goToPath(topic, href))}
         />
         {isElectron && (
           <button
@@ -159,7 +163,7 @@ export function LocationBarHost() {
         )}
       </div>
 
-      <LocationBar crumbs={shownCrumbs} subStart={crumbs.length} tool={place.tool} onUp={href => navigate(() => goToPath(href))} />
+      <LocationBar crumbs={shownCrumbs} subStart={crumbs.length} tool={place.tool} onUp={href => navigate(() => goToPath(topic, href))} />
 
       {helpInBar && <MobileHelpButton />}
       <span className="nav-locbar-trailing">

@@ -340,7 +340,23 @@ function normalizeLineageMapping(
 export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): TopicTaxonomy {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
-  const taxonomyDir = path.join(dataRoot, config.taxonomy_dir);
+  return loadTaxonomyFromDirIn(ctx, path.join(dataRoot, config.taxonomy_dir));
+}
+
+/** The taxonomy folder under a data root when the caller does not name one (the value `.aitriad.json` carries today). */
+export const DEFAULT_TAXONOMY_SUBDIR = 'taxonomy/Origin';
+
+/**
+ * Load a taxonomy from a data root the CALLER names (t/2171, PI D-158: one site hosts several topics, so the root is per call).
+ * Reads no environment variable and no `.aitriad.json`: the root is `dataRoot`, the taxonomy folder is `dataRoot/<taxonomySubdir>`.
+ * Loading is the same as `loadTaxonomy`; a missing folder gives the same empty result its files do. The CLIs keep `loadTaxonomy`.
+ */
+export function loadTaxonomyAt(dataRoot: string, taxonomySubdir: string = DEFAULT_TAXONOMY_SUBDIR): LoadedTaxonomy {
+  return legacyTaxonomy(loadTaxonomyFromDirIn(BUILTIN_AI_CONTEXT, path.join(path.resolve(dataRoot), taxonomySubdir)), BUILTIN_AI_CONTEXT);
+}
+
+/** The topic-generic loading body: every camp file, the situations file and the global files read from `taxonomyDir`. No env var, no config. */
+function loadTaxonomyFromDirIn(ctx: TopicContext, taxonomyDir: string): TopicTaxonomy {
 
   // One file per camp of the topic, by the file NAME the manifest gives it, joined with THIS loader's own data root (never the context's resolved paths).
   const campFiles: Record<string, { nodes: PovNode[] }> = {};

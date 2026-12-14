@@ -95,7 +95,6 @@ function SubScoreRow({ node, onUpdateSubScore }: { node: ArgumentNetworkNode; on
           </span>
         );
       })}
-      <TheoryLink docPath="docs/bdi-sub-score-calibration.md" size={12} />
     </div>
   );
 }
@@ -246,11 +245,6 @@ function StrengthBadgeCell({ node, computedStrength }: { node: ArgumentNetworkNo
         value={computed}
         label="strength"
         tooltip={`Strength: ${computed.toFixed(2)} (base: ${base.toFixed(2)}, delta: ${delta >= 0 ? '+' : ''}${delta.toFixed(2)})`}
-      />
-      <TheoryLink
-        docPath="research/comp-linguist/docs/debate-claim-scoring.md"
-        size={12}
-        tooltip="How claim strength is scored"
       />
     </span>
   );

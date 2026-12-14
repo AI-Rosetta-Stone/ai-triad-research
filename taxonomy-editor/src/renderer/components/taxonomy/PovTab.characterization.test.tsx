@@ -55,7 +55,7 @@ vi.mock('./NodeTree', () => ({
 }));
 vi.mock('./NodeDetail', () => ({ NodeDetail: (p: any) => { H.props.nodeDetail = p; return <div data-testid="node-detail">{p.node.id}{p.readOnly ? ' ro' : ''}</div>; } }));
 vi.mock('./SupersededBanner', () => ({ SupersededBanner: () => <i data-testid="sup-banner" /> }));
-vi.mock('../shared/TheoryLink', () => ({ TheoryLink: () => <i data-testid="theory" /> }));
+vi.mock('../shared/TheoryLink', () => ({ TheoryLink: ({ text }: { text: string }) => <a href="#doc" data-testid="theory">{text}</a> }));
 vi.mock('../debate/SituationDetail', () => ({ SituationDetail: () => null }));
 vi.mock('../shared/PinnedPanel', () => ({ PinnedPanel: () => <i data-testid="pinned" /> }));
 vi.mock('../edge-browser/SearchPreview', () => ({ SearchPreview: (p: any) => { H.props.searchPreview = p; return <i data-testid="search-preview">{String(p.searchPreviewId)}</i>; } }));
@@ -372,6 +372,30 @@ describe('the detail pane', () => {
     expect(screen.queryByText('Select a node to edit')).toBeNull();
     fireEvent.click(screen.getByTitle('Expand detail'));
     expect(screen.getByText('Select a node to edit')).toBeTruthy();
+  });
+
+  // t/2153 (Quality p/418#44): the Epistemic infrastructure framing link is a text link in a text row, never in an action control.
+  it('desktop: the doc link is in the collapse row, in its own text-row span, by its name', () => {
+    H.state.selectedNodeId = 'n2';
+    const { container } = show();
+    const link = screen.getByRole('link', { name: 'Epistemic infrastructure framing' });
+    expect(link.parentElement?.className).toBe('theory-link-row theory-link-row-flush');
+    expect(link.closest('.detail-panel-collapse-row')).not.toBeNull();
+    expect(link.closest('button')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="theory"]')).toHaveLength(1);
+  });
+
+  it('phone: the doc link is its own row right after the phone header, not in the action row or a button', () => {
+    H.state.selectedNodeId = 'n2';
+    H.state.bp = 'phone';
+    const { container } = show();
+    const link = screen.getByRole('link', { name: 'Epistemic infrastructure framing' });
+    const row = link.parentElement!;
+    expect(row.className).toBe('theory-link-row theory-link-row-flush');
+    expect(row.previousElementSibling?.className).toBe('phone-detail-header');
+    expect(link.closest('.phone-detail-header-actions')).toBeNull();
+    expect(link.closest('button')).toBeNull();
+    expect(container.querySelectorAll('[data-testid="theory"]')).toHaveLength(1);
   });
 
   it('a selected live node renders NodeDetail with the banner; the panel carries the category', () => {

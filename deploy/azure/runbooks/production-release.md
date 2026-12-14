@@ -196,7 +196,7 @@ All alerts route to the `ag-aitriad-restart-alert` action group, which emails `A
 
 ### External Availability Probe (GitHub Actions)
 
-`health-monitor.yml` runs every 15 minutes, checking `/health`, `/healthz`, and `/api/data/available`. 3/3 consecutive failures create a GitHub issue with label `health-alert`. Recovery auto-closes the issue. This catches connection timeouts (the 2026-07-05 outage signature — curl returns "000" on timeout).
+`health-monitor.yml` runs every 30 minutes (t/1981), checking `/health`, `/healthz`, and `/api/data/available`. 3/3 consecutive failures create a GitHub issue with label `health-alert`. Recovery auto-closes the issue. This catches connection timeouts (the 2026-07-05 outage signature — curl returns "000" on timeout).
 
 **Owner action:** watch the repository for issues with the `health-alert` label to receive email notifications.
 

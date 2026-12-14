@@ -21,7 +21,7 @@ BeforeAll {
         $ast = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $script:Dir "$Name.ps1"), [ref]$t, [ref]$e)
         $f = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Invoke-WorktreeCheckout' }, $true)
         if (-not $f) { throw "$Name.ps1 has no Invoke-WorktreeCheckout" }
-        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Get-WorktreeGitDir', 'Get-GitCommandLines') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
+        $f.Extent.Text + "`n" + ((@('Assert-NotTimedOut', 'Invoke-BoundedProcess', 'Invoke-GitBounded', 'Get-ValidSeconds', 'Get-StallSnapshot', 'Resolve-ProgramPath', 'Repair-KilledWorktree', 'Invoke-StaleLockSweep', 'Get-WorktreeGitDir', 'Get-GitCommandLines') | ForEach-Object { $nm = $_; $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }) -join "`n") + "`n`$script:GitStageTimeoutSeconds = 120; `$script:PreNodeBudgetSeconds = 180; `$script:PreNodeClock = [Diagnostics.Stopwatch]::StartNew(); `$script:StageTimes = [System.Collections.Generic.List[string]]::new()"
     }
     function script:Log([string]$m) { $script:Logged.Add($m) }
     # A scripted runner: each call is matched on its first git argument and returns the next canned { Out, Code } for it; every call is recorded.
@@ -242,6 +242,28 @@ Describe 'Repair-KilledWorktree and the heal hook in Invoke-WorktreeCheckout (as
             # and the NEXT tick's ordinary checkout now passes
             { Invoke-WorktreeCheckout -Dir $r.Wt } | Should -Not -Throw
         } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 't/2118: after the killed git Repair-KilledWorktree sweeps the OTHER lock files too (once, for this worktree), after index.lock and before the forced checkout' {
+        $r = New-Killed
+        try {
+            New-Plan @{}
+            $order = [System.Collections.Generic.List[string]]::new()
+            Mock Invoke-StaleLockSweep { $order.Add('sweep') }
+            $realGit = $script:RealGit
+            $heal = { param($d, $a) $order.Add('git ' + $a[0]); & $realGit $d $a }.GetNewClosure()
+            (Repair-KilledWorktree -Dir $r.Wt -GitProcesses $script:NoGit -HealRunner $heal) | Should -Be 'healed'
+            Should -Invoke Invoke-StaleLockSweep -Times 1 -Exactly -ParameterFilter { $Dir -eq $r.Wt }
+            ($order -join ',') | Should -Be 'sweep,git status,git checkout'
+        } finally { Remove-Item $r.Base -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+    It 't/2118: a live git that names the worktree sweeps NOTHING (the same rule as the index.lock removal)' {
+        $r2 = New-Killed
+        try {
+            Mock Invoke-StaleLockSweep {}
+            New-Plan @{}
+            (Repair-KilledWorktree -Dir $r2.Wt -GitProcesses ({ @("git -C $($r2.Wt) status") }.GetNewClosure()) -HealRunner $script:RealGit) | Should -Be 'live-git'
+            Should -Invoke Invoke-StaleLockSweep -Times 0 -Exactly
+        } finally { Remove-Item $r2.Base -Recurse -Force -ErrorAction SilentlyContinue }
     }
     It 'a live git that names the worktree keeps the lock and the tree as they are (no force), whichever slashes or case its command line uses' {
         $r = New-Killed

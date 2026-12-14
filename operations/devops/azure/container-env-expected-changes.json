@@ -14,6 +14,34 @@
       "ticket": "t/590",
       "reason": "t/590 flip: prod ANON_GET_ALLOWLIST_ENFORCE changes from report-only 0 to enforcing 1 (PI go on the exact SHA). Rollback is 0 through a PR.",
       "expires": "2026-12-24"
+    },
+    {
+      "name": "SOURCES_APP_ID",
+      "change": "added",
+      "ticket": "t/2036",
+      "reason": "the read-only sources GitHub App's id (#6788, PI D-146): added as an env entry on both apps with release AJ, EMPTY until the App is created, so the hosted sources reader stays dormant. Name only.",
+      "expires": "2026-12-19"
+    },
+    {
+      "name": "SOURCES_APP_INSTALLATION_ID",
+      "change": "added",
+      "ticket": "t/2036",
+      "reason": "the read-only sources GitHub App's installation id (#6788, PI D-146): added on both apps with release AJ, EMPTY until the App is installed. Name only.",
+      "expires": "2026-12-19"
+    },
+    {
+      "name": "SOURCES_APP_PRIVATE_KEY_SECRET_NAME",
+      "change": "added",
+      "ticket": "t/2036",
+      "reason": "the NAME of the Key Vault secret that will hold the sources App's private key (#6788): added on both apps with release AJ, EMPTY until the App exists. A secret NAME, not a secret; no value or hash here.",
+      "expires": "2026-12-19"
+    },
+    {
+      "name": "SOURCES_REPO",
+      "change": "added",
+      "ticket": "t/2036",
+      "reason": "the sources repository the hosted evidence reader reads (#6788): a plain constant added on both apps with release AJ. Name only, the value is in main.bicep.",
+      "expires": "2026-12-19"
     }
   ]
 }

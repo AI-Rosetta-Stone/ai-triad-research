@@ -2,20 +2,13 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const openExternal = vi.fn().mockResolvedValue(undefined);
 vi.mock('@bridge', () => ({ api: { openExternal: (url: string) => openExternal(url) } }));
 const { recorderRecord } = vi.hoisted(() => ({ recorderRecord: vi.fn() }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => ({ record: recorderRecord }) }));
-// t/2867: TheoryLink now gates on viewMode. Default 'advanced' keeps the existing render
-// assertions valid; the gate tests below flip it to 'simple'.
-const { viewModeRef } = vi.hoisted(() => ({ viewModeRef: { current: 'advanced' as 'simple' | 'advanced' } }));
-vi.mock('../../store/preferencesStore', () => ({
-  usePreferencesStore: (sel: (s: { viewMode: 'simple' | 'advanced' }) => unknown) => sel({ viewMode: viewModeRef.current }),
-}));
-
 import { TheoryLink, DocLink, buildDocUrl, humanizeDocName, type TheoryLinkProps } from './TheoryLink';
 
 const BASE = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main';
@@ -39,112 +32,134 @@ describe('humanizeDocName', () => {
 });
 
 describe('TheoryLink', () => {
-  beforeEach(() => { openExternal.mockClear(); recorderRecord.mockClear(); viewModeRef.current = 'advanced'; });
+  beforeEach(() => { openExternal.mockClear(); recorderRecord.mockClear(); });
 
   it('DocLink is an alias of TheoryLink', () => {
     expect(DocLink).toBe(TheoryLink);
   });
 
-  // ── url form (existing callers) ──
-  it('renders with an explicit label + dynamic tooltip from the url', () => {
-    render(<TheoryLink url={URL} label="Help: debate overview" />);
-    const btn = screen.getByRole('button', { name: 'Help: debate overview' });
-    expect(btn).toHaveAttribute('title', 'Open Debate System Overview in GitHub');
-    expect(btn).toHaveAttribute('data-theory-link');
+  // ── the accessible name (t/2153, spec section 4): visible label, then where it goes and that it leaves the app ──
+  it('is a link whose accessible name is the label plus where it goes (voice control and Label-in-Name both hold)', () => {
+    render(<TheoryLink url={URL} text="Debate system overview" />);
+    const link = screen.getByRole('link', { name: 'Debate system overview, opens on GitHub in your browser' });
+    expect(link).toHaveAttribute('data-theory-link');
+    expect(link).toHaveAttribute('title', 'Opens on GitHub in your browser');
+    expect(link.textContent).toContain('Debate system overview');          // the visible label is real text, not an aria-label
+    expect(link).not.toHaveAttribute('aria-label');
   });
 
-  it('opens the url externally on click (via bridge, not window/shell)', async () => {
+  it('the arrow is decorative: aria-hidden, so it is not read', () => {
+    render(<TheoryLink url={URL} text="Overview" />);
+    const arrow = screen.getByRole('link').querySelector('.theory-link-arrow');
+    expect(arrow).toHaveAttribute('aria-hidden', 'true');
+    expect(arrow?.textContent).toBe('\u2197');
+  });
+
+  it('two links to different docs have different names', () => {
+    render(<><TheoryLink docPath="docs/a.md" text="About conflicts" /><TheoryLink docPath="docs/b.md" text="About cruxes" /></>);
+    expect(screen.getByRole('link', { name: /^About conflicts/ })).toBeTruthy();
+    expect(screen.getByRole('link', { name: /^About cruxes/ })).toBeTruthy();
+  });
+
+  // ── behaviour: opens through the bridge ──
+  it('opens the url externally on click (via bridge) and does not let the webview follow the href', async () => {
     const user = userEvent.setup();
-    render(<TheoryLink url={URL} label="Help" />);
-    await user.click(screen.getByRole('button', { name: 'Help' }));
+    render(<TheoryLink url={URL} text="Help" />);
+    const link = screen.getByRole('link', { name: /^Help/ });
+    const notPrevented = fireEvent.click(link);
+    expect(notPrevented).toBe(false);                                   // preventDefault was called
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith(URL);
+    await user.click(link);
+    expect(openExternal).toHaveBeenCalledTimes(2);
+  });
+
+  it('activates on Enter (a native link)', async () => {
+    const user = userEvent.setup();
+    render(<TheoryLink url={URL} text="Help" />);
+    screen.getByRole('link', { name: /^Help/ }).focus();
+    await user.keyboard('{Enter}');
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(URL);
   });
 
-  it('activates on Enter and Space (native button keyboard)', async () => {
-    const user = userEvent.setup();
-    render(<TheoryLink url={URL} label="Help" />);
-    screen.getByRole('button', { name: 'Help' }).focus();
-    await user.keyboard('{Enter}');
-    await user.keyboard(' ');
-    expect(openExternal).toHaveBeenCalledTimes(2);
-    expect(openExternal).toHaveBeenCalledWith(URL);
+  it('a middle click goes through the bridge too, not the webview', () => {
+    render(<TheoryLink url={URL} text="Help" />);
+    fireEvent(screen.getByRole('link', { name: /^Help/ }), new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 }));
+    expect(openExternal).toHaveBeenCalledExactlyOnceWith(URL);
   });
 
-  // ── docPath form (diagnostics + migrated callers) ──
+  // ── docPath form ──
   it('builds the URL from docPath (+anchor) and opens it on click', async () => {
     const user = userEvent.setup();
-    render(<TheoryLink docPath="docs/scope-enforcement.md" anchor="draft-scope-check" label="H" />);
-    await user.click(screen.getByRole('button', { name: 'H' }));
+    render(<TheoryLink docPath="docs/scope-enforcement.md" anchor="draft-scope-check" text="Draft scope check" />);
+    await user.click(screen.getByRole('link', { name: /^Draft scope check/ }));
     expect(openExternal).toHaveBeenCalledExactlyOnceWith(`${BASE}/docs/scope-enforcement.md#draft-scope-check`);
   });
 
-  it('derives the dynamic tooltip from docPath', () => {
-    render(<TheoryLink docPath="docs/reading-the-argument-network.md" label="H" />);
-    expect(screen.getByRole('button', { name: 'H' })).toHaveAttribute('title', 'Open Reading The Argument Network in GitHub');
+  it('opens safely if the webview follows the href (middle or ctrl click on the web build): noopener noreferrer', () => {
+    render(<TheoryLink url={URL} text="Help" />);
+    expect(screen.getByRole('link', { name: /^Help/ })).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
-  // ── label / tooltip defaulting ──
-  it('defaults the aria-label to the tooltip when label is omitted', () => {
-    render(<TheoryLink docPath="docs/debate-system-overview.md" />);
-    const btn = screen.getByRole('button', { name: 'Open Debate System Overview in GitHub' });
-    expect(btn).toHaveAttribute('title', 'Open Debate System Overview in GitHub');
+  it('the href is the doc URL, so the link can be copied or opened in a new tab on the web', () => {
+    render(<TheoryLink docPath="docs/scope-enforcement.md" text="Scope" />);
+    expect(screen.getByRole('link', { name: /^Scope/ })).toHaveAttribute('href', `${BASE}/docs/scope-enforcement.md`);
   });
 
-  it('uses a custom tooltip when provided', () => {
-    render(<TheoryLink url={URL} label="Help" tooltip="Read the spec" />);
-    expect(screen.getByRole('button', { name: 'Help' })).toHaveAttribute('title', 'Read the spec');
+  it('logs a failed open as a system.error and does not throw', async () => {
+    openExternal.mockRejectedValueOnce(new Error('blocked'));
+    const user = userEvent.setup();
+    render(<TheoryLink url={URL} text="Help" />);
+    await user.click(screen.getByRole('link', { name: /^Help/ }));
+    await Promise.resolve();
+    expect(recorderRecord).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'theory-link', message: 'Failed to open doc link externally' }));
   });
 
-  // ── misc ──
+  // ── look ──
   it('appends className to the base class (never replaces it)', () => {
-    render(<TheoryLink url={URL} label="H" className="inline-heading" />);
-    const btn = screen.getByRole('button', { name: 'H' });
-    expect(btn.className).toContain('theory-link');
-    expect(btn.className).toContain('inline-heading');
+    render(<TheoryLink url={URL} text="H" className="inline-heading" />);
+    const link = screen.getByRole('link', { name: /^H/ });
+    expect(link.className).toContain('theory-link');
+    expect(link.className).toContain('inline-heading');
   });
 
-  it('clamps size to 12–16px, emitted as em (px/16) so it scales with zoom (t/2416)', () => {
-    const { rerender } = render(<TheoryLink url={URL} label="H" size={40} />);
-    expect(screen.getByRole('button').style.fontSize).toBe('1em');
-    rerender(<TheoryLink url={URL} label="H" size={2} />);
-    expect(screen.getByRole('button').style.fontSize).toBe('0.75em');
-    rerender(<TheoryLink url={URL} label="H" size={12} />);
-    expect(screen.getByRole('button').style.fontSize).toBe('0.75em');
+  it('compact adds the compact class; the default does not', () => {
+    const { rerender } = render(<TheoryLink url={URL} text="H" />);
+    expect(screen.getByRole('link').className).not.toContain('theory-link-compact');
+    rerender(<TheoryLink url={URL} text="H" compact />);
+    expect(screen.getByRole('link').className).toContain('theory-link-compact');
+  });
+
+  // ── the label is required (t/2153): a blank link is a defect ──
+  it.each(['', '   '])('logs a system.error and renders nothing when the label is %j', (text) => {
+    const { container } = render(<TheoryLink url={URL} text={text} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(recorderRecord).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'theory-link', message: 'TheoryLink requires a non-empty `text` label' }));
+  });
+
+  it('logs a system.error and renders nothing when the label is missing altogether (JS caller)', () => {
+    const { container } = render(<TheoryLink {...({ url: URL } as unknown as TheoryLinkProps)} />);
+    expect(container).toBeEmptyDOMElement();
+    expect(recorderRecord).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'theory-link' }));
   });
 
   // ── runtime guard (t/2410 blocker): exactly one of url/docPath ──
   it('records a system.error and renders nothing when NEITHER url nor docPath is given', () => {
-    const { container } = render(<TheoryLink {...({ label: 'X' } as unknown as TheoryLinkProps)} />);
+    const { container } = render(<TheoryLink {...({ text: 'X' } as unknown as TheoryLinkProps)} />);
     expect(container).toBeEmptyDOMElement();
     expect(recorderRecord).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'theory-link' }));
   });
 
   it('records a system.error and renders nothing when BOTH url and docPath are given', () => {
-    const { container } = render(<TheoryLink {...({ url: URL, docPath: 'docs/x.md' } as unknown as TheoryLinkProps)} />);
+    const { container } = render(<TheoryLink {...({ url: URL, docPath: 'docs/x.md', text: 'X' } as unknown as TheoryLinkProps)} />);
     expect(container).toBeEmptyDOMElement();
     expect(recorderRecord).toHaveBeenCalledWith(expect.objectContaining({ type: 'system.error', component: 'theory-link' }));
   });
 
-  // ── viewMode gate (t/2867): Simple view hides all doc/help links, single-point ──
-  it('renders nothing in Simple view', () => {
-    viewModeRef.current = 'simple';
-    const { container } = render(<TheoryLink url={URL} label="Help" />);
-    expect(container).toBeEmptyDOMElement();
-    expect(screen.queryByRole('button')).toBeNull();
-  });
-
-  it('renders the link in Advanced view', () => {
-    viewModeRef.current = 'advanced';
-    render(<TheoryLink url={URL} label="Help" />);
-    expect(screen.getByRole('button', { name: 'Help' })).toHaveAttribute('data-theory-link');
-  });
-
-  it('toggling Advanced→Simple hides it live (store subscription, no reload)', () => {
-    viewModeRef.current = 'advanced';
-    const { rerender, container } = render(<TheoryLink url={URL} label="Help" />);
-    expect(screen.getByRole('button', { name: 'Help' })).toBeTruthy();
-    viewModeRef.current = 'simple';
-    rerender(<TheoryLink url={URL} label="Help" />);
-    expect(container).toBeEmptyDOMElement();
+  // ── Simple view (t/2151 reverses the t/2867 gate): the link shows in both views, the component reads no view mode ──
+  it('shows in Simple view too: the component has no view-mode logic', async () => {
+    const src = (await import('./TheoryLink?raw')).default as string;
+    expect(src).not.toMatch(/viewMode|preferencesStore/);
+    render(<TheoryLink url={URL} text="Help" />);
+    expect(screen.getByRole('link', { name: /^Help/ })).toBeTruthy();
   });
 });

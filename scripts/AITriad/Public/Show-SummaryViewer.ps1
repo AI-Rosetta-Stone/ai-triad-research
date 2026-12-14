@@ -16,6 +16,8 @@ function Show-SummaryViewer {
         Show-TaxonomyEditor
     .LINK
         Show-AITriadHelp
+    .LINK
+        Show-WorkflowRunner
     #>
     [CmdletBinding()]
     param()

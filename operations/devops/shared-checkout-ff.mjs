@@ -198,10 +198,67 @@ export function recentWrites(root, { git, fsx }) {
 /**
  * PURE. Holds among the replies: a ping from one of `recipients` (ids) whose body says 'hold'.
  * `replies`: [{ sender: { id }, body }].
+ * t/2147: a NOTICE is not a reply. Our notice text itself contains the word 'hold' ('reply hold to stop'), so a notice sent by a recipient (the 12-13 ~21:00 EST case: the Worker announced
+ * its own ff while the Lead's 5-minute wait ran) read as a hold and stopped the run. Any ping whose body starts with the notice sentence is skipped, whoever sent it. A real reply says hold
+ * in its own words, and it is a LATER ping (the reader asks only for pings after our notice, `after: n.seq`).
  */
+export const NOTICE_START = /^\s*DevOps fast-forwarding the shared checkout\b/i;
+/**
+ * Security p/131#420: a ping that merely STARTS with the notice sentence is not always a notice: a real hold can open by pasting it ('<notice text> hold, I am mid-edit'). So a ping is a notice only when,
+ * after removing the notice's own phrase 'reply hold to stop', no whole word 'hold' is left in it. Anything else that says hold is a hold.
+ */
+export const isNotice = (body) => NOTICE_START.test(String(body ?? '')) && !/\bhold\b/i.test(String(body ?? '').replace(/reply hold to stop/gi, ''));
 export function findHolds(replies, recipients) {
   const ids = new Set(recipients);
-  return replies.filter((p) => ids.has(p?.sender?.id) && /\bhold\b/i.test(String(p?.body ?? '')));
+  return replies.filter((p) => ids.has(p?.sender?.id) && !isNotice(p?.body) && /\bhold\b/i.test(String(p?.body ?? '')));
+}
+
+/**
+ * t/2147: ONE ff run at a time per shared checkout. A lock file (owner pid, start time) is created exclusively ('wx'); a second run finds it and REFUSES with 'another ff run is waiting' instead of
+ * sending a second notice (two notices in one conversation read as holds of each other, and two runs would race on the merge). It is stale, and taken over with a WARN, when its owner pid is not
+ * running or it is older than ttlMs (15 min: the notice wait is 5). Lives in the aitriad folder, NOT under .git: a *.lock file in .git is itself one of the five safe-case conditions.
+ * Returns { ok: true } or { ok: false, owner, ageMs }. Any unexpected error is thrown: a lock that cannot be taken is no reason to run.
+ */
+export const FF_LOCK_TTL_MS = 15 * 60 * 1000;
+export const FF_CLOCK_SKEW_MS = 2000;   // a lock time up to this far in the FUTURE is the same clock read a moment apart (a file's time has finer resolution than Date.now()), not a moved clock
+export const FF_MERGE_ALLOWANCE_MS = 5 * 60 * 1000;   // the re-check, quarantine, hooks-off merge and ticket post after the notice wait
+/**
+ * Security p/131#420 (2): the lock lives in %LOCALAPPDATA%\aitriad ONLY. The os.tmpdir() fallback is refused: TMP can point at the shared, world-writable C:/tmp, where anyone could pre-create or replace the lock.
+ * Returns the path, or throws an error with Goal / Problem / Location / Next Steps (docs/error-handling.md).
+ */
+export function ffLockFile(env = process.env) {
+  const base = env.LOCALAPPDATA;
+  if (!base || !path.isAbsolute(base)) {
+    throw new Error(['Goal: take the one-ff-run-at-a-time lock (t/2147).', 'Problem: LOCALAPPDATA is not set (or is not an absolute path); the lock is never put in a temp directory, which may be the shared C:/tmp.', 'Location: ffLockFile (operations/devops/shared-checkout-ff.mjs).', 'Next Steps: run this as the user whose %LOCALAPPDATA% holds the aitriad folder (or set LOCALAPPDATA to it); nothing was sent or moved.'].join('\n'));
+  }
+  return path.join(base, 'aitriad', 'shared-checkout-ff.lock');
+}
+export function acquireFfLock(file, { fsApi = fs, now = Date.now, pid = process.pid, isAlive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e?.code === 'EPERM'; } }, ttlMs = FF_LOCK_TTL_MS, warn = (m) => console.warn(m) } = {}) {
+  fsApi.mkdirSync(path.dirname(file), { recursive: true });
+  const body = JSON.stringify({ pid, at: new Date(now()).toISOString() });
+  for (let attempt = 0; attempt < 3; attempt += 1) {   // 3: a judged-then-replaced lock costs one pass, and a takeover needs one more pass to write our own
+    try { fsApi.writeFileSync(file, body, { flag: 'wx' }); return { ok: true }; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
+    let owner = null; let ageMs = Infinity; let raw = null;
+    try { raw = fsApi.readFileSync(file, 'utf8'); owner = JSON.parse(raw); } catch { owner = null; }
+    try { ageMs = now() - fsApi.statSync(file).mtimeMs; } catch { ageMs = Infinity; }
+    const dead = Number.isInteger(owner?.pid) && !isAlive(owner.pid);
+    // Security p/131#420 (3): a NEGATIVE age (a modification time in the future: the clock was set back) is stale, not 'very young'; a lock must not outlive a clock change forever.
+    if (!dead && ageMs >= -FF_CLOCK_SKEW_MS && ageMs < ttlMs) return { ok: false, owner, ageMs };
+    // Security p/131#420 (4): between the judgement above and the unlink another run may have replaced the lock with a LIVE one. Re-read it and unlink only if it is still exactly the stale body judged;
+    // otherwise leave it and judge again (the next attempt refuses if it is live and young).
+    let again = null;
+    try { again = fsApi.readFileSync(file, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+    if (again !== raw) continue;
+    warn(`WARN: taking over a stale ff lock (${dead ? `owner pid ${owner.pid} is not running` : ageMs < -FF_CLOCK_SKEW_MS ? 'its time is in the future (the clock moved)' : `${Math.round(ageMs / 60000)} min old, ttl ${Math.round(ttlMs / 60000)} min`}): ${file}`);
+    try { fsApi.unlinkSync(file); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+  }
+  return { ok: false, owner: null, ageMs: 0 };   // lost the race for the second time: somebody else holds it now
+}
+export function releaseFfLock(file, { fsApi = fs, pid = process.pid } = {}) {
+  try {
+    const owner = JSON.parse(fsApi.readFileSync(file, 'utf8'));
+    if (owner?.pid === pid) fsApi.unlinkSync(file);   // only our own lock
+  } catch { /* gone or not ours: nothing to release */ }
 }
 
 /**
@@ -301,7 +358,27 @@ export function ffArgv(hooksDir, target) {
 /**
  * One run. `deps`: { git, fsx, app (appRun-shaped), sleep(ms), now() }. Returns { exit, action, ... }.
  */
-export async function run({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, deps }) {
+export async function run(opts) {
+  // t/2147: one run at a time. A dry run takes no lock (it sends and moves nothing). deps.lock = { file, pid?, isAlive?, ttlMs?, fsApi? }: when absent (old callers), no lock.
+  const { deps, dryRun } = opts;
+  if (dryRun || !deps.lock) return runUnlocked(opts);
+  // Security p/131#420 (5): the lock must outlive the whole run, or a second run could judge a LIVE one stale and take it over. REFUSED (not clamped: a clamp would silently shorten the notice the owners were promised):
+  // the notice wait plus FF_MERGE_ALLOWANCE_MS for the re-check, quarantine and merge must stay under the ttl.
+  const ttl = deps.lock.ttlMs ?? FF_LOCK_TTL_MS;
+  const noticeMs = (opts.noticeMinutes ?? NOTICE_MINUTES) * 60 * 1000;
+  if (!(noticeMs + FF_MERGE_ALLOWANCE_MS < ttl)) {
+    console.log(`REFUSED: a ${opts.noticeMinutes ?? NOTICE_MINUTES}-minute notice plus ${FF_MERGE_ALLOWANCE_MS / 60000} minutes for the merge is not under the lock's ${Math.round(ttl / 60000)}-minute expiry, so a second run could take over this one's live lock; use a notice of under ${Math.floor((ttl - FF_MERGE_ALLOWANCE_MS) / 60000)} minutes. Nothing was sent or moved.`);
+    return { exit: 2, action: 'refused', reasons: ['notice-longer-than-lock-ttl'] };
+  }
+  const got = acquireFfLock(deps.lock.file, { ...deps.lock, now: deps.lock.now ?? deps.now });   // the lock's age is about REAL file times: a test with a fake deps.now passes lock.now
+  if (!got.ok) {
+    console.log(`another ff run is waiting (lock ${deps.lock.file}, owner pid ${got.owner?.pid ?? '?'}, ${Math.round((got.ageMs === Infinity ? 0 : got.ageMs) / 1000)} s old); this run sent no notice and moved nothing`);
+    return { exit: 3, action: 'busy', owner: got.owner ?? null };
+  }
+  try { return await runUnlocked(opts); } finally { releaseFfLock(deps.lock.file, deps.lock); }
+}
+
+async function runUnlocked({ root, sender, lead, noticeMinutes = NOTICE_MINUTES, dryRun = false, deps }) {
   const { git, fsx, app, sleep, now, hooks } = deps;
   const log = (m) => console.log(m);
   // t/2022: the FULL moved list never goes into a message (a chat call with 147 long paths failed with spawn ENAMETOOLONG); it goes to a file next to the quarantine folder and the file's path is quoted.
@@ -440,6 +517,10 @@ if (isCliEntry) {
     console.error('usage: shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id> [--notice-minutes N] [--dry-run] [--quarantine-dir <dir>]');
     process.exit(1);
   }
+  let lockFile = null;
+  if (!args.includes('--dry-run')) {
+    try { lockFile = ffLockFile(); } catch (e) { console.log(JSON.stringify({ exit: 1, action: 'error', error: String(e.message) })); process.exit(1); }
+  }
   const deps = {
     git: makeGit(root),
     fsx: realFsx(),
@@ -452,6 +533,7 @@ if (isCliEntry) {
     saveList: (lines) => writeMovedList(opt('--quarantine-dir') ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
     // t/2047: the guard log lives in the common git dir of the shared checkout.
     lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
+    ...(lockFile ? { lock: { file: lockFile } } : {}),   // t/2147: one ff run at a time; no temp-dir fallback (Security p/131#420 (2))
     hooks: {
       make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),
       remove: (d) => fs.rmdirSync(d), // rmdir, not rm -r: it is empty, and stays a no-op if anything appeared in it

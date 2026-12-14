@@ -27,14 +27,37 @@
 import { z } from 'zod';
 import registryJson from '../debate/soul-docs/pov-tags.json' with { type: 'json' };
 
-/** Node-id prefix → registry POV key. Situation (`sit-*`) and retired `cc-*` nodes have no POV. */
+/**
+ * What this file needs of a topic: its camps. A TopicContext satisfies it. Declared here, not imported, because this file is in the
+ * data repo's pov-tags-check hook closure (pov-tags-cli.closure.test.ts), which follows even type-only imports (t/1968).
+ */
+export interface PovTopic {
+  readonly camps: readonly { readonly key: string; readonly prefix: string }[];
+  readonly campKeys: readonly string[];
+}
+
+/** Node-id prefix to camp key for the camps of `topic` (t/1968). Situation (`sit-*`) and retired `cc-*` nodes have no POV. */
+export function povByIdPrefix(topic: PovTopic): Readonly<Record<string, string>> {
+  return Object.fromEntries(topic.camps.map((c) => [c.prefix, c.key]));
+}
+
+/** @deprecated [topic-wrapper] The AI topic's prefix map. Use povByIdPrefix(ctx) with the context your app owns (t/1968). */
 export const POV_BY_ID_PREFIX: Readonly<Record<string, string>> = {
   acc: 'accelerationist',
   saf: 'safetyist',
   skp: 'skeptic',
 };
 
-/** The three registry POV keys. A tag belongs to exactly one of them. */
+/** The schema of a camp key of `topic`: one of its declared camp keys (t/1968). */
+export function createPovNameSchema(topic: PovTopic): z.ZodEnum<{ [k: string]: string }> {
+  return z.enum(topic.campKeys as [string, ...string[]]);
+}
+
+/**
+ * @deprecated [topic-wrapper] The AI topic's camp-key schema, with the literal union type its consumers rely on. Schemas built on it
+ * (the registry, TagSelection, AppliedTag) stay on the built-in topic until phase 3 (t/1968); build them from createPovNameSchema(ctx)
+ * then. The literals stay here, not read from BUILTIN_AI_CONTEXT, because this file is in the data hook's static closure.
+ */
 export const PovNameSchema = z.enum(['accelerationist', 'safetyist', 'skeptic']);
 export type PovName = z.infer<typeof PovNameSchema>;
 
@@ -144,24 +167,41 @@ export interface PovTagProblem {
 const structural = (message: string): PovTagProblem => ({ kind: 'structural', message });
 
 /**
- * Every problem with a node's `pov_tags`, with its kind, or `[]` if it is valid. Pure; never throws.
+ * Every problem with a node's `pov_tags` under the camps of `topic`, with its kind, or `[]` if it is valid. Pure; never throws.
  *  - absent (`undefined`/`null`) is valid for every node and means untagged;
  *  - a non-POV node (`sit-*`, `cc-*`, anything without an acc/saf/skp prefix) must not carry the field;
  *  - on a POV node the value must be an ARRAY of strings. A bare string is rejected: PowerShell unrolls a
  *    one-element array into a scalar (TL t/3955#4 cond 2), and accepting that would hide the corruption;
  *  - each id must be kebab-case, unique on the node, and registered under the node's own POV.
  */
-export function validatePovTagsDetailed(nodeId: string, tags: unknown, registry: PovTagRegistry = loadPovTagRegistry()): PovTagProblem[] {
+export function validatePovTagsForTopic(
+  topic: PovTopic,
+  nodeId: string,
+  tags: unknown,
+  registry: PovTagRegistry = loadPovTagRegistry(),
+): PovTagProblem[] {
   if (tags === undefined || tags === null) return [];
   const prefix = /^([a-z]+)-/.exec(nodeId)?.[1] ?? '';
-  const pov = POV_BY_ID_PREFIX[prefix];
-  if (!pov) return [structural(`${nodeId}: pov_tags is only allowed on POV nodes (acc-/saf-/skp-); this node must not carry it`)];
+  const povOf = povByIdPrefix(topic);
+  const pov = povOf[prefix];
+  if (!pov) return [structural(`${nodeId}: pov_tags is only allowed on POV nodes (${Object.keys(povOf).map((p) => `${p}-`).join('/')}); this node must not carry it`)];
   if (!Array.isArray(tags)) {
     return [structural(`${nodeId}: pov_tags must be an array of tag ids, got ${typeof tags}${typeof tags === 'string' ? ` "${tags}" (a one-element array unrolled to a scalar?)` : ''}`)];
   }
   const allowed = new Set((registry.povs[pov as keyof PovTagRegistry['povs']] ?? []).map((t) => t.id));
   const seen = new Set<string>();
   return tags.flatMap((t) => tagProblems(nodeId, pov, t, allowed, seen));
+}
+
+/** The built-in AI topic's camps as a PovTopic, derived from POV_BY_ID_PREFIX. */
+const BUILTIN_POV_TOPIC: PovTopic = {
+  camps: Object.entries(POV_BY_ID_PREFIX).map(([prefix, key]) => ({ prefix, key })),
+  campKeys: Object.values(POV_BY_ID_PREFIX),
+};
+
+/** @deprecated [topic-wrapper] Validates against the AI topic's camps. Use validatePovTagsForTopic(ctx, ...) with the context your app owns (t/1968). */
+export function validatePovTagsDetailed(nodeId: string, tags: unknown, registry: PovTagRegistry = loadPovTagRegistry()): PovTagProblem[] {
+  return validatePovTagsForTopic(BUILTIN_POV_TOPIC, nodeId, tags, registry);
 }
 
 /** Every problem with a node's `pov_tags` as plain messages, or `[]` if it is valid. See

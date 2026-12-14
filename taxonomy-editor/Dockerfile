@@ -82,8 +82,8 @@ ENV BUILD_SHA=$BUILD_SHA
 # The pnpm store is in the image layer (the installs above have no cache mount), so
 # `pnpm licenses list` always finds the package index files it reads from the store.
 # pnpm shim: in workspace mode, `pnpm licenses list --prod` (called by generate-license-file)
-# enumerates ALL workspace packages, including any whose dependencies are NOT installed
-# in this stage (a since-retired app surfaced this, D-138) → ERR_PNPM_MISSING_PACKAGE_INDEX_FILE.
+# enumerates ALL workspace packages including workflow-app's @google/genai, @modelcontextprotocol/sdk
+# etc. that are NOT installed in this stage → ERR_PNPM_MISSING_PACKAGE_INDEX_FILE.
 # Deleting pnpm-workspace.yaml triggers a different failure: workspace vs standalone lockfiles
 # resolve some packages to different versions (e.g. @azure-rest/core-client 2.8.0 vs 2.6.0)
 # so generate-license-file looks for a version that doesn't exist in the virtual store.
@@ -252,6 +252,10 @@ COPY --chown=aitriad:aitriad scripts/ ./scripts/
 # The op-ed create route resolves promptsDir = getProjectRoot()/lib/oped/prompts
 # (= /app/lib/oped/prompts here); tsc emits no .prompt assets, so copy the source.
 COPY --chown=aitriad:aitriad lib/oped/prompts/ ./lib/oped/prompts/
+# t/2124: the PowerShell module's topic-manifest fallback (Get-AITriadDefaultTopicManifest) reads
+# <repo root>/lib/topic/builtin-ai-manifest.json (= /app/lib/topic/ here) when the data root has no topic.json.
+# Without it the fallback throws in the container (AJ gate, t/2124).
+COPY --chown=aitriad:aitriad lib/topic/builtin-ai-manifest.json ./lib/topic/
 # Soul-doc JSON at the repo-root path, for op-ed voice generation (t/2689), which locates
 # soul-docs from getProjectRoot() (= /app/lib/debate/soul-docs/). The compiled loader reads
 # its own copy under dist/server (layer 3 below, t/4245).

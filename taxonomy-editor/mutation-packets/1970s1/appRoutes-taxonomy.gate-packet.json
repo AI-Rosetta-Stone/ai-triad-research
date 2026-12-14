@@ -1,0 +1,15 @@
+{
+  "id": "g1970s1-appRoutes-taxonomy",
+  "file": "taxonomy-editor/src/renderer/routing/appRoutes.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 244,
+  "endLine": 282,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1970",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run appRoutes taxonomyTabs"
+}

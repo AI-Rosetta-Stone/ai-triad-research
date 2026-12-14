@@ -1,0 +1,15 @@
+{
+  "id": "g1971s2-entity-b",
+  "file": "taxonomy-editor/src/main/ipc/entityHandlers.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 100,
+  "endLine": 192,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1971",
+  "issue": 2,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run entityHandlers"
+}

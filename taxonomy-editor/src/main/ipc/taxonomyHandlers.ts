@@ -10,9 +10,10 @@ import { BrowserWindow } from 'electron';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import type { TopicContext } from '../../../../lib/topic/index.js';
 import {
-  readTaxonomyFile,
-  writeTaxonomyFile,
+  readTaxonomyFileFor,
+  writeTaxonomyFileFor,
   readAllConflictFiles,
   readConflictClusters,
   writeConflictFile,
@@ -24,7 +25,7 @@ import {
   getActiveTaxonomyDirName,
   setActiveTaxonomyDir,
   buildNodeSourceIndex,
-  buildPolicySourceIndex,
+  buildPolicySourceIndexFor,
   getNodeSources,
   readPolicyRegistry,
   acquirePolicyRegistryLock,
@@ -62,7 +63,7 @@ import type { TagSelection } from '../../../../lib/debate/types/session.js';
 import type { SpeakerId } from '../../../../lib/debate/types/phase.js';
 import { computeEmbeddings, computeQueryEmbedding } from '../embeddings.js';
 import { assertPoolSize } from './poolSizing.js';
-import { chatSyntheticStatements, groupCorpusStatements, SYNTHETIC_POV_PREFIX, type ChatSyntheticPov } from '../chatSyntheticStatements.js';
+import { chatSyntheticStatements, groupCorpusStatements, type ChatSyntheticPov } from '../chatSyntheticStatements.js';
 import { computeClaimTaxonomyAttribution } from '../../../../lib/debate/argumentNetwork/attribution.js';
 import type { ArgumentNetworkNode, ClaimTaxonomyAttribution } from '../../../../lib/debate/types.js';
 import { writeNodeDeleteLogEntry } from '../nodeDeleteLog.js';
@@ -93,9 +94,9 @@ const onEdgeMergeWarn: EdgeMergeWarn = (e) =>
  * baseline should behave, because they have different risk profiles (losing edit-history
  * attribution is low-stakes; silently accepting a non-BDI situation write is not).
  */
-function readOldNodesForDiff(pov: string): { status: 'ok'; nodes: unknown[] } | { status: 'missing' } | { status: 'corrupt'; err: unknown } {
+function readOldNodesForDiff(ctx: TopicContext, pov: string): { status: 'ok'; nodes: unknown[] } | { status: 'missing' } | { status: 'corrupt'; err: unknown } {
   try {
-    const existing = readTaxonomyFile(pov);
+    const existing = readTaxonomyFileFor(ctx, pov);
     // Existing file may also be either shape — extract nodes from either.
     const nodes = Array.isArray(existing)
       ? existing
@@ -124,12 +125,12 @@ function readOldNodesForDiff(pov: string): { status: 'ok'; nodes: unknown[] } | 
  * (t/828) and recording the save.stamp observability event. Returns the stamped node list.
  * Extracted verbatim from the save-taxonomy-file handler (t/1914 complexity split).
  */
-function stampSaveNodes(pov: string, newNodes: unknown[]): unknown[] {
+function stampSaveNodes(ctx: TopicContext, pov: string, newNodes: unknown[]): unknown[] {
   // readOldNodesForDiff already records a WARN for a genuine read failure ('corrupt'); here we
   // just fall back to an empty baseline so the edit-history stamp is never what blocks the edit
   // (unlike the BDI gate below, losing authorship attribution is recoverable; the data itself
   // isn't at risk).
-  const diff = readOldNodesForDiff(pov);
+  const diff = readOldNodesForDiff(ctx, pov);
   const oldNodes: unknown[] = diff.status === 'ok' ? diff.nodes : [];
   const stamped = stampNodeAuthorship(
     oldNodes as Parameters<typeof stampNodeAuthorship>[0],
@@ -212,8 +213,8 @@ function failingBdiFields(interp: unknown): string[] {
  * UNREADABLE baseline (corrupt file, permission error, anything else) refuses the save outright
  * rather than silently treating "couldn't diff" as "nothing changed." Writes nothing on refusal.
  */
-function guardSituationsBdiSave(newNodes: unknown[]): void {
-  const diff = readOldNodesForDiff('situations');
+function guardSituationsBdiSave(ctx: TopicContext, newNodes: unknown[]): void {
+  const diff = readOldNodesForDiff(ctx, 'situations');
   if (diff.status === 'corrupt') {
     throw new ActionableError({
       goal: 'Save the situations taxonomy file',
@@ -274,7 +275,7 @@ function warnOnLabelDedup(injectionManifest: Record<string, unknown> | undefined
   });
 }
 
-export function registerTaxonomyHandlers(): void {
+export function registerTaxonomyHandlers(ctx: TopicContext): void {
   trustedHandle('get-taxonomy-dirs', () => {
     return getTaxonomyDirs();
   });
@@ -288,7 +289,7 @@ export function registerTaxonomyHandlers(): void {
   });
 
   trustedHandle('load-taxonomy-file', (_event, pov: string) => {
-    return readTaxonomyFile(pov);
+    return readTaxonomyFileFor(ctx, pov);
   });
 
   trustedHandle('save-taxonomy-file', (event, pov: string, data: unknown) => {
@@ -303,17 +304,17 @@ export function registerTaxonomyHandlers(): void {
       : Array.isArray(data) ? (data as unknown[]) : null;
     // t/3891: boundary guard for recurrence #5 (t/3888) — refuse a non-BDI situation
     // interpretation on a changed node before anything is written. Writes nothing on refusal.
-    if (parsed.data === 'situations' && newNodes) guardSituationsBdiSave(newNodes);
+    if (parsed.data === 'situations' && newNodes) guardSituationsBdiSave(ctx, newNodes);
     let toWrite: unknown = data;
     if (newNodes) {
-      const stamped = stampSaveNodes(parsed.data, newNodes);
+      const stamped = stampSaveNodes(ctx, parsed.data, newNodes);
       if (Array.isArray(incoming.nodes)) {
         incoming.nodes = stamped;       // object form: mutate nodes in place, write the wrapper
       } else {
         toWrite = stamped;              // bare-array form: write the stamped array directly
       }
     }
-    writeTaxonomyFile(parsed.data, toWrite);
+    writeTaxonomyFileFor(ctx, parsed.data, toWrite);
     // Notify all other windows to reload taxonomy data
     for (const win of BrowserWindow.getAllWindows()) {
       if (win.webContents !== event.sender) {
@@ -398,7 +399,7 @@ export function registerTaxonomyHandlers(): void {
         });
       }
       // All four files, read in order; the PolicyPovFiles type makes a missing key a compile error (t/4034, #3050).
-      const read = (pov: PolicyPovFile): PolicyPovFileData => readTaxonomyFile(pov) as PolicyPovFileData;
+      const read = (pov: PolicyPovFile): PolicyPovFileData => readTaxonomyFileFor(ctx, pov) as PolicyPovFileData;
       const povFiles: PolicyPovFiles = {
         accelerationist: read('accelerationist'),
         safetyist: read('safetyist'),
@@ -553,7 +554,7 @@ export function registerTaxonomyHandlers(): void {
   });
 
   trustedHandle('build-policy-source-index', () => {
-    return buildPolicySourceIndex();
+    return buildPolicySourceIndexFor(ctx);
   });
 
   // t/4342 — Electron leg of the per-node source-index transport trio (t/4335).
@@ -735,11 +736,11 @@ export function registerTaxonomyHandlers(): void {
   });
 
   trustedHandle('load-synthetic-corpus', (_event, pov: string) => {
-    return loadSyntheticCorpus(pov);
+    return loadSyntheticCorpus(ctx, pov);
   });
 
   trustedHandle('load-synthetic-embeddings', () => {
-    return loadSyntheticEmbeddings();
+    return loadSyntheticEmbeddings(ctx);
   });
 
   trustedHandle('update-synthetic-embeddings', (_event, nodeId: string, pov: string, vectors: number[][]) => {
@@ -751,7 +752,6 @@ export function registerTaxonomyHandlers(): void {
   // Logic is field-for-field identical to the server route (parity by construction — both invoke
   // the same shared-lib assembleNodeEmbeddings + selectRelevantTaxonomy with ONNX embed cbs).
   trustedHandle('fetch-relevant-nodes', async (_event, payload: unknown) => {
-    const POV_FILE_KEYS = new Set(['accelerationist', 'safetyist', 'skeptic']);
     const b = (payload ?? {}) as {
       pov: string;
       topic: string;
@@ -773,7 +773,7 @@ export function registerTaxonomyHandlers(): void {
     // t/424: a provided pool size must be a positive integer; absent keeps the lib defaults (3 / 35).
     assertPoolSize("minPerCategory", b.minPerCategory);
     assertPoolSize("maxTotal", b.maxTotal);
-    if (!POV_FILE_KEYS.has(pov)) throw new Error(`Invalid or missing pov (expected accelerationist|safetyist|skeptic), got: ${String(pov)}`);
+    if (!ctx.campByKey(pov)) throw new Error(`Invalid or missing pov (expected ${ctx.campKeyList()}), got: ${String(pov)}`);
     if (typeof topic !== 'string' || typeof recentTranscript !== 'string') throw new Error('Missing topic/recentTranscript');
 
     // Corpus embed cb — BATCH, mirrors the client's api.computeEmbeddings (t/3257#22).
@@ -783,13 +783,13 @@ export function registerTaxonomyHandlers(): void {
     const queryEmbed = (texts: string[]): Promise<number[][]> =>
       Promise.all(texts.map(t => computeQueryEmbedding(t)));
 
-    const povFile = readTaxonomyFile(pov) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] };
+    const povFile = readTaxonomyFileFor(ctx, pov) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] };
     // t/4432: exclude superseded nodes — these are offered to the model as new selection
     // candidates (SO C1, t/4355; same rule lib/debate/taxonomyLoader.ts's loadTaxonomy applies).
     // Kept local rather than a shared lib export (p/815#5) — a cross-role contract is T1, and
     // a 1-line filter duplicated in 2 files doesn't need its own abstraction.
     const povNodes = (povFile?.nodes ?? []).filter(n => !n.superseded_by);
-    const sitFile = readTaxonomyFile('situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
+    const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = (sitFile?.nodes ?? []).filter(n => !n.superseded_by);
     const policyRaw = readPolicyRegistry() as { policies?: { id: string; action: string; source_povs?: string[] }[] } | null;
     const policyRegistry = (policyRaw?.policies ?? []).map(p => ({ id: p.id, action: p.action, source_povs: p.source_povs }));
@@ -802,8 +802,8 @@ export function registerTaxonomyHandlers(): void {
     const { soul } = resolvePoverInfo(pov as Exclude<SpeakerId, 'user'>, b.tagSelection);
     const doctrinalBoundaries = getPovDoctrinalBoundaries(soul);
 
-    // Map loadSyntheticEmbeddings() ({pov,vectors}) → {nodeId: vectors[][]} for assembleNodeEmbeddings.
-    const synthRaw = loadSyntheticEmbeddings();
+    // Map loadSyntheticEmbeddings(ctx) ({pov,vectors}) → {nodeId: vectors[][]} for assembleNodeEmbeddings.
+    const synthRaw = loadSyntheticEmbeddings(ctx);
     const synth: Record<string, number[][]> | null = synthRaw
       ? Object.fromEntries(Object.entries(synthRaw).map(([id, e]) => [id, e.vectors]))
       : null;
@@ -832,8 +832,9 @@ export function registerTaxonomyHandlers(): void {
   // never vectors or corpus. Pure logic lives in ../chatSyntheticStatements.ts.
   trustedHandle('chat-synthetic-statements', async (_event, payload: unknown) => {
     const b = (payload ?? {}) as { pov: string; queryText: string; nodeIds: string[] };
-    if (!Object.prototype.hasOwnProperty.call(SYNTHETIC_POV_PREFIX, b.pov)) {
-      throw new Error(`Invalid or missing pov (expected accelerationist|safetyist|skeptic), got: ${String(b.pov)}`);
+    const camp = ctx.campByKey(b.pov);
+    if (!camp) {
+      throw new Error(`Invalid or missing pov (expected ${ctx.campKeyList()}), got: ${String(b.pov)}`);
     }
     if (typeof b.queryText !== 'string' || !Array.isArray(b.nodeIds) || !b.nodeIds.every(id => typeof id === 'string')) {
       throw new Error('Missing queryText/nodeIds (expected string and string[])');
@@ -843,8 +844,8 @@ export function registerTaxonomyHandlers(): void {
     let corpus: { entries?: { node_id: string; statement: string; pruned?: boolean }[] } | null;
     let nodeVectors: Record<string, { vectors?: number[][] }>;
     try {
-      corpus = loadSyntheticCorpus(SYNTHETIC_POV_PREFIX[pov]) as typeof corpus;
-      nodeVectors = loadSyntheticEmbeddings() ?? {};
+      corpus = loadSyntheticCorpus(ctx, camp.prefix) as typeof corpus;
+      nodeVectors = loadSyntheticEmbeddings(ctx) ?? {};
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'taxonomy-handlers', level: 'warn',
@@ -870,7 +871,6 @@ export function registerTaxonomyHandlers(): void {
   // Same pure fn (computeClaimTaxonomyAttribution), same ONNX embed cbs, local corpus
   // read (readTaxonomyFile) matching fetch-relevant-nodes — both desktop-local paths stay coherent.
   trustedHandle('compute-attribution', async (_event, payload: unknown) => {
-    const POV_FILE_KEYS = new Set(['accelerationist', 'safetyist', 'skeptic']);
     interface AttributionClaim {
       id: string;
       embedding?: number[];
@@ -879,21 +879,21 @@ export function registerTaxonomyHandlers(): void {
     }
     const b = (payload ?? {}) as { pov: string; claims: AttributionClaim[]; topN?: number };
     const { pov } = b;
-    if (!POV_FILE_KEYS.has(pov)) throw new Error(`Invalid or missing pov (expected accelerationist|safetyist|skeptic), got: ${String(pov)}`);
+    if (!ctx.campByKey(pov)) throw new Error(`Invalid or missing pov (expected ${ctx.campKeyList()}), got: ${String(pov)}`);
     if (!Array.isArray(b.claims)) throw new Error('Missing claims (expected array)');
 
     const corpusEmbed = (texts: string[], ids?: string[]): Promise<number[][]> =>
       computeEmbeddings(texts, ids);
 
-    const povFile = readTaxonomyFile(pov) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] };
+    const povFile = readTaxonomyFileFor(ctx, pov) as { nodes?: SelectRelevantTaxonomyInput['povNodes'] };
     // t/4432: exclude superseded nodes — a claim must attribute to a live node, not a
     // historical one (SO C1, t/4355; same rule lib/debate/taxonomyLoader.ts's loadTaxonomy
     // applies). Kept local rather than a shared lib export (p/815#5) — a cross-role contract
     // is T1, and a 1-line filter duplicated in 2 files doesn't need its own abstraction.
     const povNodes = (povFile?.nodes ?? []).filter(n => !n.superseded_by);
-    const sitFile = readTaxonomyFile('situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
+    const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = (sitFile?.nodes ?? []).filter(n => !n.superseded_by);
-    const synthRaw = loadSyntheticEmbeddings();
+    const synthRaw = loadSyntheticEmbeddings(ctx);
     const synth: Record<string, number[][]> | null = synthRaw
       ? Object.fromEntries(Object.entries(synthRaw).map(([id, e]) => [id, e.vectors]))
       : null;

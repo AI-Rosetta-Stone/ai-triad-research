@@ -1,0 +1,31 @@
+{
+  "id": "g1973s2-prefixmap",
+  "file": "scripts/AITriad/Private/TopicManifest.ps1",
+  "function": "Get-TopicNodePrefixMap",
+  "qname": "Get-TopicNodePrefixMap",
+  "startLine": 287,
+  "endLine": 319,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1973",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Test-TopicManifestCrossField",
+      "startLine": 36,
+      "cc": 22
+    },
+    {
+      "function": "Test-TopicManifest",
+      "startLine": 103,
+      "cc": 15
+    },
+    {
+      "function": "Get-AITriadTopicManifestForRead",
+      "startLine": 247,
+      "cc": 13
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/TopicNodePrefix.TopicContext.Tests.ps1,tests/TopicNodePrefix.Characterization.Tests.ps1 -Output Minimal -CI\""
+}

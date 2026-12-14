@@ -21,11 +21,13 @@
 // Valve: at most 5 actions per run and 40 per UTC day (applyValve; t/1723, Security p/131#291), a cap that is validated, never free; hitting it pings the DevOps Lead AND Security, once per UTC day per cause.
 
 import { escalationLevel, REQUIRED_CONTEXTS, REQUIRED_CONTEXT_PATHS } from './stuck-pr-classifier.mjs';
+import { monitorsProblem } from './pr-doctor-monitor.mjs';
 
 export const STUCK_RERUN_MINUTES = 90;      // a required run queued/in-flight this long is re-run once (t/1495#2 c)
 export const REVIEW_WAIT_HOURS = 2;         // awaiting a reviewer at the current head (d)
 export const REPING_HOURS = 8;              // a reviewer ping is repeated after this long (d)
 export const MAX_ACTIONS_PER_RUN = 5;
+export const MONITOR_OVER_CAP = 10;          // t/2143: red-monitor pings (and ONLY those) may pass the daily cap, up to cap + this per UTC day
 export const MAX_ACTIONS_PER_DAY = 40;       // t/1723: was 20 (hit with 19 used and a real ping dropped, 12-09); Security agreed 40, p/131#291
 export const DAILY_CAP_FLOOR = 1;           // a cap below this is no cap on pings at all
 export const DAILY_CAP_CEILING = 100;       // nor is a cap above this a brake (and 'unlimited' is refused outright)
@@ -73,6 +75,7 @@ export const TEMPLATES = Object.freeze({
   'ping-lead': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` is \`${a.class}\`: ${a.need}${whyLine(a)}`,
   'ping-tl': (a) => `PR doctor (automated, t/1495): #${a.pr} at head \`${a.sha7}\` has been \`${a.class}\` past the 6 h TL SLA: ${a.need}${whyLine(a)}`,
   'ping-main-red': (a) => `PR doctor (automated, t/1927): main is red: ${a.need}`,
+  'ping-monitor-red': (a) => `PR doctor (automated, t/2136): ${a.need}`,
   'ping-valve': (a) => `PR doctor (automated, t/1495): the valve was hit (${a.need}). The remaining actions were NOT taken this run.`,
   'ping-ledger': (a) => `PR doctor (automated, t/1495): the ledger could not be trusted (${a.need}). The sweep acted on nothing this run.`,
 });
@@ -415,7 +418,12 @@ export function valveAlreadySent(ledger, nowMs, cause) {
 
 /**
  * PURE. The valve: keep at most MAX_ACTIONS_PER_RUN this run and MAX_ACTIONS_PER_DAY per UTC day (counting what the ledger already holds
- * for today). Returns { run, dropped, hit }. `hit` is a reason string when anything was dropped.
+ * for today). Returns { run, dropped, hit, cause, overCap }. `hit` is a reason string when anything was dropped.
+ *
+ * t/2143 (Lead p/233#1350; the 12-12 cap hit dropped the first red-monitor ping for a UTC day): a RED-MONITOR ping (`monitor: true`, and only that class) is not held
+ * behind the PR pings: every PR-ping class stops at the cap exactly as before, a monitor ping is let through up to a HARD ceiling of perDay + MONITOR_OVER_CAP per UTC day and beyond that
+ * it is dropped and logged like any other. A monitor ping still COUNTS in the day total (recordResults), so every number stays truthful; `overCap` is how many actions today stand above
+ * perDay (only monitor pings can: PR pings never pass the cap).
  */
 export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RUN, perDay = MAX_ACTIONS_PER_DAY } = {}) {
   perDay = validateDailyCap(perDay);   // t/1723: a refused cap throws; the valve never runs on a free setting
@@ -427,21 +435,45 @@ export function applyValve(actions, ledger, nowMs, { perRun = MAX_ACTIONS_PER_RU
   const run = [];
   const dropped = [];
   const size = new Map();
-  for (const a of actions) if (a.group) size.set(a.group, (size.get(a.group) ?? 0) + 1);
+  const prActions = actions.filter((a) => !a.monitor);
+  for (const a of prActions) if (a.group) size.set(a.group, (size.get(a.group) ?? 0) + 1);
   const fits = new Map();   // a group is decided once, at its first member: both of a pair go this run, or neither (t/1673)
-  for (const a of actions) {
+  for (const a of prActions) {
     if (!a.group) { (run.length < room ? run : dropped).push(a); continue; }
     if (!fits.has(a.group)) fits.set(a.group, run.length + size.get(a.group) <= room);
     (fits.get(a.group) ? run : dropped).push(a);
   }
-  let hit = null;
-  let cause = null;
-  if (dropped.length) {
-    const daily = usedToday + actions.length > perDay && room < perRun;
-    cause = daily ? 'daily-cap' : 'per-run-cap';
-    hit = daily ? `${perDay} actions per UTC day (${usedToday} used)` : `${perRun} actions per run (${actions.length} wanted)`;
+  const prDropped = dropped.length;
+  // t/2143: the red-monitor class, bounded by the hard ceiling (what PR pings took this run is already in run.length)
+  const ceiling = perDay + MONITOR_OVER_CAP;
+  // t/2145 (Security p/131#416 (1)): monitor pings have their OWN per-run bound (perRun), so a second monitored file cannot lift it, and PR pings do not use it up.
+  let monitorRoom = Math.max(0, ceiling - usedToday - run.length);
+  let monitorRunRoom = perRun;
+  let monitorDroppedCeiling = 0;
+  let monitorDroppedRun = 0;
+  for (const a of actions) {
+    if (!a.monitor) continue;
+    if (monitorRoom <= 0) { dropped.push(a); monitorDroppedCeiling += 1; }
+    else if (monitorRunRoom <= 0) { dropped.push(a); monitorDroppedRun += 1; }
+    else { run.push(a); monitorRoom -= 1; monitorRunRoom -= 1; }
   }
-  return { run, dropped, hit, cause };
+  const overCap = Math.max(0, usedToday + run.length - perDay);
+  // t/2145 (Security (2), TL p/9#1810 (b)): every dropped class has its OWN cause, so the once-a-day valve ping of one cause never suppresses another's. hits: [{ cause, hit }]
+  const hits = [];
+  if (prDropped) {
+    const daily = usedToday + prActions.length > perDay && room < perRun;
+    hits.push(daily ? { cause: 'daily-cap', hit: `${perDay} actions per UTC day (${usedToday} used)` } : { cause: 'per-run-cap', hit: `${perRun} actions per run (${prActions.length} wanted)` });
+  }
+  if (monitorDroppedCeiling) hits.push({ cause: 'monitor-ceiling', hit: `${ceiling} actions per UTC day counting red-monitor pings, the hard ceiling of ${perDay} + ${MONITOR_OVER_CAP} (${usedToday} used)` });
+  if (monitorDroppedRun && !hits.some((h) => h.cause === 'per-run-cap')) hits.push({ cause: 'per-run-cap', hit: `${perRun} red-monitor pings per run (${monitorDroppedRun + perRun} wanted)` });
+  return { run, dropped, hit: hits[0]?.hit ?? null, cause: hits[0]?.cause ?? null, hits, overCap };
+}
+
+/** PURE. The words the valve-hit ping carries (t/2143 (4)): the reason, plus how many red-monitor pings stand over the daily cap today. */
+export function valveNeedText(hit, overCap, perDay, hits = null) {
+  // t/2145: when BOTH PR pings and monitor pings were dropped, the text names both causes
+  if (hits && hits.length > 1) hit = hits.map((h) => `${h.cause}: ${h.hit}`).join('; and ');
+  return overCap > 0 ? `${hit}; ${overCap} red-monitor ping(s) have passed over the cap of ${perDay} today (hard ceiling ${perDay + MONITOR_OVER_CAP})` : hit;
 }
 
 /** PURE. Is this parsed ledger usable? A ledger the sweep cannot trust makes it act on nothing (Security t/1495#5 (5)). */
@@ -453,10 +485,12 @@ export function ledgerProblem(ledger) {
     if (!/^(?:#\d+@[0-9a-f]{1,9}:[a-z-]+:[A-Za-z0-9._:@-]+|main-red@[0-9a-f]{1,9})$/.test(k)) return `a key has an unexpected shape`;
     if (!v || typeof v !== 'object' || typeof v.at !== 'string' || Number.isNaN(Date.parse(v.at))) return 'an entry has no valid time';
   }
+  const mp = monitorsProblem(ledger.monitors);   // t/2136: the monitored workflows' per-job streaks
+  if (mp) return mp;
   if (ledger.valve !== undefined) {   // t/1723: when the valve ping was last sent, per UTC day and cause
     if (!ledger.valve || typeof ledger.valve !== 'object' || Array.isArray(ledger.valve)) return 'valve is not an object';
     for (const [k, v] of Object.entries(ledger.valve)) {
-      if (!/^\d{4}-\d{2}-\d{2}:(daily-cap|per-run-cap)$/.test(k)) return 'a valve key has an unexpected shape';
+      if (!/^\d{4}-\d{2}-\d{2}:(daily-cap|per-run-cap|monitor-ceiling)$/.test(k)) return 'a valve key has an unexpected shape';
       if (typeof v !== 'string' || Number.isNaN(Date.parse(v))) return 'a valve entry has no valid time';
     }
   }
@@ -464,8 +498,11 @@ export function ledgerProblem(ledger) {
 }
 
 /** PURE. The ledger after recording `done` actions (those that actually succeeded) at nowMs, plus first-seen episodes. Returns a NEW object. */
-export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [] }, nowMs) {
+export function recordResults(ledger, { done = [], attempted = [], seen = [], valve = [], monitors = null }, nowMs) {
   const next = { version: 1, keys: { ...(ledger?.keys ?? {}) }, episodes: { ...(ledger?.episodes ?? {}) }, days: { ...(ledger?.days ?? {}) } };
+  // t/2136: the monitored workflows' per-job state (`monitors`: { [file]: state }) replaces the old one for the files given; files not given keep theirs.
+  const keptMonitors = { ...(ledger?.monitors ?? {}), ...(monitors ?? {}) };
+  if (Object.keys(keptMonitors).length) next.monitors = keptMonitors;
   const at = new Date(nowMs).toISOString();
   const day = at.slice(0, 10);
   // t/1723: the valve pings sent this run ('daily-cap' / 'per-run-cap'), kept for 8 UTC days so the file stays small.
@@ -474,6 +511,7 @@ export function recordResults(ledger, { done = [], attempted = [], seen = [], va
   for (const cause of valve) marks[`${day}:${cause}`] = at;
   if (Object.keys(marks).length) next.valve = marks;
   for (const a of done) {
+    if (a.monitor) { next.days[day] = (next.days[day] ?? 0) + 1; continue; }   // t/2136: counted in the daily valve, its state is in `monitors`, not in `keys`
     const prior = next.keys[a.key];
     next.keys[a.key] = { at, count: (prior?.count ?? 0) + 1, done: a.action === 'rerun' ? true : prior?.done };
     next.days[day] = (next.days[day] ?? 0) + 1;

@@ -23,11 +23,9 @@ import { json, error } from '../httpKit.js';
 import { getGlobalRecorder } from '../../../../lib/flight-recorder/index.js';
 import { log } from '../logger.js';
 import { getAssembledCorpus } from './corpusAssemblyCache.js';
+import { isCampKey } from '../topicCamps.js';
 import { computeClaimTaxonomyAttribution } from '../../../../lib/debate/argumentNetwork/attribution.js';
 import type { ArgumentNetworkNode, ClaimTaxonomyAttribution } from '../../../../lib/debate/types.js';
-
-// Same speaker-camp keys as relevant-nodes — the full POV file name.
-const POV_FILE_KEYS = new Set(['accelerationist', 'safetyist', 'skeptic']);
 
 /** The minimal claim shape the attribution fn reads (id + one of the two embeddings) plus the field
  *  it writes back. Cast to ArgumentNetworkNode for the pure fn — it touches only these members. */
@@ -44,14 +42,16 @@ interface AttributionBody {
   topN?: number;
 }
 
-export function registerAttributionRoutes(r: Router, _ctx: ServerCtx): void {
+export function registerAttributionRoutes(r: Router, ctx: ServerCtx): void {
   const { post } = r;
 
   post('/api/argument-network/attribution', async (_req, res, body) => {
     try {
       const b = (body ?? {}) as AttributionBody;
       const { pov } = b;
-      if (!POV_FILE_KEYS.has(pov)) { error(res, `Invalid or missing pov (expected accelerationist|safetyist|skeptic)`, 400); return; }
+      // The speaker camp is the full POV file name; the topic context says which names are camps (t/1969 S3), resolved once per request.
+      const topic = await ctx.topic.current();
+      if (!isCampKey(topic, pov)) { error(res, `Invalid or missing pov (expected ${topic.campKeyList('|')})`, 400); return; }
       if (!Array.isArray(b.claims)) { error(res, 'Missing claims (expected array)', 400); return; }
 
       // ── Corpus (main-pinned + process-memoized): shared with /api/taxonomy/relevant-nodes. ──

@@ -40,21 +40,22 @@ Describe 'taxonomy file list from the topic manifest (t/1973 slice 1)' -Tag 'uni
         $r.Ids | Should -Not -Contain 'acc-beliefs-001'
     }
 
-    It 'FALLBACK, no topic.json: the built-in AI file list; the fallback is noted once on the verbose stream and is NOT a warning' {
+    It 'FALLBACK, no topic.json: the built-in AI file list; the fallback logs ONE WARN naming the data root (t/2100)' {
         $root = script:New-Dir
         $r = InModuleScope AITriad -Parameters @{ R = $root } {
             param($R)
             Mock Get-DataRoot { $R }
             $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
-            $out = @(1..2 | ForEach-Object { Get-AITriadTopicManifestForRead -Verbose 3>&1 4>&1 })
+            $out = @(1..2 | ForEach-Object { Get-AITriadTopicManifestForRead 3>&1 4>&1 })
             @{ Warns = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] }).Count
-               Verbose = @($out | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] } | ForEach-Object { $_.Message })
+               Warn = @($out | Where-Object { $_ -is [System.Management.Automation.WarningRecord] } | ForEach-Object { $_.Message })
+               Verbose = @($out | Where-Object { $_ -is [System.Management.Automation.VerboseRecord] }).Count
                Files = @(Get-TopicTaxonomyFileList) }
         }
         $r.Files | Should -Be @('accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json')
-        $r.Warns | Should -Be 0
-        @($r.Verbose).Count | Should -Be 1
-        $r.Verbose[0] | Should -BeLike "topic.json not found at '*'; using the built-in AI Triad topic manifest*"
+        $r.Warns | Should -Be 1
+        $r.Verbose | Should -Be 0
+        $r.Warn[0] | Should -BeLike "topic.json not found at '$([WildcardPattern]::Escape($root))*'; using the built-in AI Triad topic manifest*"
     }
 
     It 'FALLBACK, invalid topic.json: a READ serves the built-in list with an ERROR warning that names the file' {

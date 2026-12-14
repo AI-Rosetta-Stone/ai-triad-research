@@ -6,7 +6,8 @@
 // history is the real navHistory, so what the surfaces read (active tool, remembered instance) is what the app would show.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, within, act } from '@testing-library/react';
+import { screen, fireEvent, within, act } from '@testing-library/react';
+import { renderWithTopic } from '../../topic/testing';
 
 const mockTaxonomyStore = {
   activeTab: 'debate' as string,
@@ -90,40 +91,40 @@ afterEach(() => { vi.restoreAllMocks(); });
 describe('the rail (Toolbar)', () => {
   it('a click goes to the tool last state', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     fireEvent.click(screen.getByRole('button', { name: 'Debate' }));
-    expect(activate).toHaveBeenCalledWith('debate', 'last');
+    expect(activate).toHaveBeenCalledWith('debate', 'last', expect.anything());
   });
 
   it('a double-click goes to the collection', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     fireEvent.doubleClick(screen.getByRole('button', { name: 'Debate' }));
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
   });
 
   it('Shift+Enter on a focused tool goes to the collection, and the key does not also click', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     const notPrevented = fireEvent.keyDown(debate, { key: 'Enter', shiftKey: true });
     expect(notPrevented).toBe(false); // preventDefault: the browser's Enter click is cancelled
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
-    expect(activate).not.toHaveBeenCalledWith('debate', 'last');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
+    expect(activate).not.toHaveBeenCalledWith('debate', 'last', expect.anything());
   });
 
   it('Shift+Space goes to the collection (and its key-up does not click)', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     expect(fireEvent.keyDown(debate, { key: ' ', shiftKey: true })).toBe(false);
     expect(fireEvent.keyUp(debate, { key: ' ', shiftKey: true })).toBe(false);
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
   });
 
   it('a plain Enter or Space is an ordinary click, not the list', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     expect(fireEvent.keyDown(debate, { key: 'Enter' })).toBe(true);
     expect(activate).not.toHaveBeenCalled();
@@ -131,18 +132,18 @@ describe('the rail (Toolbar)', () => {
 
   it('the context menu has one item, Go to {Tool} list, which goes to the collection', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Debate' }), { clientX: 40, clientY: 60 });
     const menu = screen.getByRole('menu', { name: 'Debate menu' });
     expect(within(menu).getAllByRole('menuitem')).toHaveLength(1);
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Go to Debate list' }));
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('the context menu item is disabled on a tool that is already on its list, and Escape closes the menu', () => {
     seedDebateRemembered(); // Chat is active on its collection
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     fireEvent.contextMenu(screen.getByRole('button', { name: 'Chat' }), { clientX: 10, clientY: 10 });
     const item = screen.getByRole('menuitem', { name: 'Go to Chat list' });
     expect(item).toHaveAttribute('aria-disabled', 'true');
@@ -154,7 +155,7 @@ describe('the rail (Toolbar)', () => {
 
   it('a tool with a remembered instance (not active) is described: where it returns to and Shift+Enter, with aria-keyshortcuts', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     expect(debate).toHaveAttribute('aria-keyshortcuts', 'Shift+Enter');
     expect(debate).toHaveAttribute('aria-description', 'Debate: back to Pause on frontier AI. Double-click for the list.');
@@ -165,7 +166,7 @@ describe('the rail (Toolbar)', () => {
   it('the active tool on an instance says Double-click for the list and Press Shift+Enter', () => {
     navHistory.push(DEBATE);
     mockTaxonomyStore.activeTab = 'debate';
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const debate = screen.getByRole('button', { name: 'Debate' });
     expect(debate).toHaveAttribute('aria-description', 'Debate. Double-click for the list.');
     expect(document.getElementById(debate.getAttribute('aria-describedby')!)?.textContent).toBe('Press Shift+Enter for the list.');
@@ -173,7 +174,7 @@ describe('the rail (Toolbar)', () => {
 
   it('a tool with nothing remembered has no description and no shortcut attribute', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const opeds = screen.getByRole('button', { name: 'Op-Ed Studies' });
     expect(opeds).not.toHaveAttribute('aria-describedby');
     expect(opeds).not.toHaveAttribute('aria-keyshortcuts');
@@ -183,7 +184,7 @@ describe('the rail (Toolbar)', () => {
     const long = 'x'.repeat(80);
     navHistory.push({ path: '/debate/d9', placeKey: 'debate:d9', label: `Debate: ${long}` });
     navHistory.push(CHAT_LIST);
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     const tip = screen.getByRole('button', { name: 'Debate' }).getAttribute('aria-description')!;
     expect(tip).toContain(`${'x'.repeat(59)}…`);
     expect(tip).not.toContain('x'.repeat(60));
@@ -191,9 +192,9 @@ describe('the rail (Toolbar)', () => {
 
   it('Taxonomy is a tool of the rail too', () => {
     seedDebateRemembered();
-    render(<Toolbar />);
+    renderWithTopic(<Toolbar />);
     fireEvent.click(screen.getByRole('button', { name: 'Taxonomy' }));
-    expect(activate).toHaveBeenCalledWith('taxonomy', 'last');
+    expect(activate).toHaveBeenCalledWith('taxonomy', 'last', expect.anything());
   });
 });
 
@@ -202,30 +203,30 @@ describe('the bottom nav', () => {
 
   it('a tap on an inactive tool goes to its last state', () => {
     seedDebateRemembered();
-    render(<BottomNav />);
+    renderWithTopic(<BottomNav />);
     fireEvent.click(screen.getByRole('button', { name: /Debate/ }));
-    expect(activate).toHaveBeenCalledWith('debate', 'last');
+    expect(activate).toHaveBeenCalledWith('debate', 'last', expect.anything());
   });
 
   it('a tap on the ACTIVE tool, on an instance, goes to its collection (the touch equivalent)', () => {
     navHistory.push(DEBATE);
     mockTaxonomyStore.activeTab = 'debate';
-    render(<BottomNav />);
+    renderWithTopic(<BottomNav />);
     fireEvent.click(screen.getByRole('button', { name: /Debate/ }), { detail: 1 }); // a pointer click (detail 0 is a keyboard click)
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
-    expect(activate).not.toHaveBeenCalledWith('debate', 'last');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
+    expect(activate).not.toHaveBeenCalledWith('debate', 'last', expect.anything());
   });
 
   it('a tap on the active tool on its collection does the ordinary click (a no-op in activateTool)', () => {
     navHistory.push(CHAT_LIST);
-    render(<BottomNav />);
+    renderWithTopic(<BottomNav />);
     fireEvent.click(screen.getByRole('button', { name: /Chat/ }));
-    expect(activate).toHaveBeenCalledWith('chat', 'last');
+    expect(activate).toHaveBeenCalledWith('chat', 'last', expect.anything());
   });
 
   it('carries the same tooltip as the rail for a remembered instance', () => {
     seedDebateRemembered();
-    render(<BottomNav />);
+    renderWithTopic(<BottomNav />);
     expect(screen.getByRole('button', { name: /Debate/ })).toHaveAttribute('title', 'Debate: back to Pause on frontier AI. Double-click for the list.');
   });
 });
@@ -237,46 +238,46 @@ describe('the More menu', () => {
   it('a tool row goes to the last state and the menu closes', () => {
     seedDebateRemembered();
     const onClose = vi.fn();
-    render(<HamburgerMenu isOpen onClose={onClose} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={onClose} />);
     fireEvent.click(screen.getAllByRole('button', { name: /^Debate/ })[0]);
-    expect(activate).toHaveBeenCalledWith('debate', 'last');
+    expect(activate).toHaveBeenCalledWith('debate', 'last', expect.anything());
     expect(onClose).toHaveBeenCalled();
   });
 
   it('a tool with a remembered instance shows its title as a second line and a List button that goes to the collection and closes the menu', () => {
     seedDebateRemembered();
     const onClose = vi.fn();
-    render(<HamburgerMenu isOpen onClose={onClose} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={onClose} />);
     expect(screen.getByText('Pause on frontier AI')).toHaveClass('hamburger-item-instance');
     fireEvent.click(screen.getByRole('button', { name: 'Debate list' }));
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
     expect(onClose).toHaveBeenCalled();
   });
 
   it('Shift+Enter and Shift+Space on a focused tool row go to the LIST and close the menu (double-click on a row is not supported: the sheet closes on the first click, the List button is the touch path)', () => {
     seedDebateRemembered();
     const onClose = vi.fn();
-    render(<HamburgerMenu isOpen onClose={onClose} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={onClose} />);
     const row = screen.getAllByRole('button', { name: /^Debate/ })[0];
     expect(fireEvent.keyDown(row, { key: 'Enter', shiftKey: true })).toBe(false);
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
-    expect(activate).not.toHaveBeenCalledWith('debate', 'last');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
+    expect(activate).not.toHaveBeenCalledWith('debate', 'last', expect.anything());
     expect(onClose).toHaveBeenCalled();
     activate.mockClear();
     expect(fireEvent.keyDown(row, { key: ' ', shiftKey: true })).toBe(false);
-    expect(activate).toHaveBeenCalledWith('debate', 'collection');
+    expect(activate).toHaveBeenCalledWith('debate', 'collection', expect.anything());
   });
 
   it('a tool without a remembered instance shows no second line and no List button', () => {
     seedDebateRemembered();
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Chat list' })).toBeNull(); // Chat is on its collection
     expect(screen.queryByRole('button', { name: 'Op-Ed Studies list' })).toBeNull();
   });
 
   it('after the user goes to the collection the second line and the List button are gone (the collection is the last state)', () => {
     seedDebateRemembered();
-    render(<HamburgerMenu isOpen onClose={vi.fn()} />);
+    renderWithTopic(<HamburgerMenu isOpen onClose={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Debate list' })).toBeInTheDocument();
     // the app reached Debate's collection
     act(() => { navHistory.push({ path: '/debate', placeKey: 'debate:none', label: 'Debate' }); });

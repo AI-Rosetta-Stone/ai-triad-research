@@ -31,9 +31,10 @@ import { isGateFile, gateFileChangeVerdict } from './gate-file-change.mjs';
 import { PLATFORM_RE } from './infra-rearm-sweep.mjs';
 import { resolveOwner, citedTickets, makeAppRun, SENDER, DEVOPS_LEAD } from './stuck-pr-ping.mjs';
 import {
-  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
+  decideActions, applyValve, validateDailyCap, valveAlreadySent, MAX_ACTIONS_PER_DAY, ledgerProblem, recordResults, episodesToSee, valveNeedText, MONITOR_OVER_CAP, TEMPLATES, ACTING_CLASSES, COLLABORATORS, keyOf,
 } from './pr-doctor-decide.mjs';
 import { createWriter } from './pr-doctor-gh-write.mjs';
+import { MONITORED_WORKFLOWS, monitorRunOf, planMonitor, applyMonitorPings } from './pr-doctor-monitor.mjs';
 import { ghLimitOptions, RUN_BUDGET_MIN } from './pr-doctor-limits.mjs';
 
 const appData = () => path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'aitriad');
@@ -265,10 +266,25 @@ export async function run(o, deps = {}) {
 
   // ---- decide, cap, carry out ----
   const { actions, skipped, notes = [] } = decideActions(items, ledger, nowMs, { actClasses: o.actClasses, dryRun: o.dryRun, main });
+  // ---- t/2136: monitored workflows (health-monitor.yml): a red JOB pings its owner, once per streak and once more after 24 h. Read every sweep, whether or not a PR is failing.
+  const monitorPlans = [];
+  for (const file of o.monitors ?? MONITORED_WORKFLOWS) {
+    let obs;
+    try { obs = deps.monitorRun ? await deps.monitorRun(file, ledger.monitors?.[file] ?? {}) : monitorRunOf(o.repo, ghRead, file, ledger.monitors?.[file] ?? {}); }
+    catch (e) { obs = { ok: false, reason: String(e?.message ?? e).split(/\r?\n/)[0] }; }
+    if (!obs.ok) { append(`WARN: could not read ${file}'s runs (${String(obs.reason).slice(0, 160)}); no monitor ping this run, its state is left as it was (an unreadable run is never read as green).`); continue; }
+    if (!obs.run) { append(`monitor ${file}: no completed run on main`); continue; }
+    const plan = planMonitor(file, obs, ledger.monitors?.[file] ?? {}, nowMs);
+    monitorPlans.push({ file, state: plan.state });
+    for (const a of plan.actions) actions.push(a);
+    const red = Object.keys(plan.state);
+    append(`monitor ${file}: newest run ${obs.run.id}, ${red.length ? `RED jobs: ${red.join(', ')}` : 'no red job'}${plan.actions.length ? `, ${plan.actions.length} ping(s) due` : ''}`);
+  }
   for (const s of skipped) append(`skip #${s.pr}: ${s.reason}`);
   for (const n of notes) append(`WARN: #${n.pr} ${n.note}`);
   const valveMarks = [];
-  const { run: toRun, dropped, hit, cause } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
+  const { run: toRun, dropped, hit, cause, hits, overCap } = applyValve(actions, ledger, nowMs, { perDay: o.maxPerDay ?? MAX_ACTIONS_PER_DAY });
+  if (overCap > 0) append(`valve: ${overCap} red-monitor ping(s) stand over the daily cap of ${o.maxPerDay ?? MAX_ACTIONS_PER_DAY} (hard ceiling cap + ${MONITOR_OVER_CAP}); only red-monitor pings may pass it (t/2143)`);
   const done = [];
   const attempted = [];
   for (const a of toRun) {
@@ -290,19 +306,24 @@ export async function run(o, deps = {}) {
   }
   for (const d of dropped) append(`valve: dropped ${d.action} ${d.pr == null ? "main" : `#${d.pr}`} ${d.class}`);
   if (hit) {
-    append(`valve HIT: ${hit}`);
-    // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap' and 'per-run-cap' are two causes), recorded in the ledger only when BOTH sends were confirmed.
-    if (valveAlreadySent(ledger, nowMs, cause)) append(`valve: already pinged today for ${cause}; not again`);
+    append(`valve HIT: ${(hits ?? []).length > 1 ? hits.map((h) => `${h.cause}: ${h.hit}`).join('; and ') : hit}`);   // one cause: the text as before; several: each named (t/2145)
+    // t/1723 (Security p/131#291): the valve ping goes out ONCE per UTC day per cause ('daily-cap', 'per-run-cap' and, t/2145, 'monitor-ceiling' are three causes), recorded in the ledger only when BOTH sends were confirmed.
+    // t/2145: one ping per sweep names every cause hit this sweep; it goes when at least one of them has not been pinged today, and marks all of them.
+    const causes = (hits ?? [{ cause, hit }]).map((h) => h.cause);
+    const pending = causes.filter((c) => !valveAlreadySent(ledger, nowMs, c));
+    if (!pending.length) append(`valve: already pinged today for ${causes.join(', ')}; not again`);
     else {
-      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need: hit });
-      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need: hit });
-      if (a.sent && b.sent) valveMarks.push(cause);
+      const need = valveNeedText(hit, overCap, o.maxPerDay ?? MAX_ACTIONS_PER_DAY, hits);
+      const a = await ping(COLLABORATORS['DevOps Lead'], 'ping-valve', { need });
+      const b = await ping(COLLABORATORS.Security, 'ping-valve', { need });
+      if (a.sent && b.sent) valveMarks.push(...causes);
     }
   }
 
   // ---- record only what happened; first-seen episodes always ----
   if (!o.dryRun) {
-    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks }, nowMs), fsx); }
+    const monitors = Object.fromEntries(monitorPlans.map((p) => [p.file, applyMonitorPings(p.state, done.filter((d) => d.monitor && d.file === p.file).flatMap((d) => d.jobs), nowMs)]));
+    try { saveLedger(o.ledger, recordResults(ledger, { done: done.filter((d) => d.mode !== 'would-act'), attempted, seen: episodesToSee(items), valve: valveMarks, monitors }, nowMs), fsx); }
     catch (e) { errors += 1; append(`WARN: could not write the ledger (${String(e.message).split('\n')[0]}); nothing is recorded, the next run retries.`); }
   }
   const classes = {};

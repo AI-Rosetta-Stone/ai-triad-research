@@ -47,6 +47,8 @@ export function canonicalDataPath(docId: string, runId: string): string {
   return `claims/v2/${docId}/runs/${runId}/canonical.txt`;
 }
 
+/** The most documents remembered as already warned (t/2111): a long-lived server never grows the set past this. */
+export const MAX_WARNED_FALLBACKS = 5000;
 const warnedFallback = new Set<string>();
 
 /** Test hook: forget which documents have already warned. */
@@ -57,6 +59,7 @@ export function resetCanonicalFallbackWarnings(): void {
 function warnFallback(docId: string, runId: string, warn: ((line: string) => void) | undefined): void {
   const key = `${docId}/${runId}`;
   if (warnedFallback.has(key)) return;
+  if (warnedFallback.size >= MAX_WARNED_FALLBACKS) warnedFallback.delete(warnedFallback.values().next().value as string); // drop the oldest: it may warn once more
   warnedFallback.add(key);
   (warn ?? ((l: string) => console.warn(l)))(
     `WARN canonicalPath: ${docId} run ${runId} has no canonical.txt in the sources layout (${canonicalSourcesPath(docId, runId)}); reading the old data path ${canonicalDataPath(docId, runId)} (transition fallback, t/2037)`,

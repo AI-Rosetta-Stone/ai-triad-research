@@ -11,7 +11,9 @@
 // Deliberately NOT a router library: the hard problem is URL<->Zustand-state sync
 // at boot, which a library doesn't solve for us.
 
+import type { TopicContext } from '@lib/topic/browser';
 import type { TabId } from '../types/taxonomy';
+import { tabOfPrefix } from '../navigation/campTabs';
 import { useTaxonomyStore } from '../hooks/useTaxonomyStore';
 import { useOpEdStore } from '../hooks/useOpEdStore';
 import { useDebateStore } from '../hooks/useDebateStore';
@@ -38,7 +40,7 @@ export interface AppRoute {
    */
   placeKey(params: Record<string, string>, query: URLSearchParams): string;
   /** Seed store state from matched params + query string. Called at boot and on every history move. */
-  restore(params: Record<string, string>, query: URLSearchParams): void;
+  restore(params: Record<string, string>, query: URLSearchParams, topic: TopicContext): void;
 }
 
 const taxonomy = () => useTaxonomyStore.getState();
@@ -238,12 +240,6 @@ export const INQUIRY_ITEM_ROUTE = itemRoute('inquiry-item', 'inquiry', 'jobId', 
 });
 
 // ── Taxonomy ──
-const POV_TABS: Record<string, TabId> = {
-  acc: 'accelerationist',
-  saf: 'safetyist',
-  skp: 'skeptic',
-  sit: 'situations',
-};
 const TAXONOMY_PATH_RE = /^\/taxonomy\/(acc|saf|skp|sit)\/?$/;
 
 /** `/taxonomy/:pov?node=<id>` — a camp, optionally with a node selected. */
@@ -254,8 +250,13 @@ export const TAXONOMY_ROUTE: AppRoute = {
     return m ? { pov: m[1] } : null;
   },
   placeKey: (_params, query) => `taxonomy:${query.get('node') ?? 'none'}`,
-  restore(params, query) {
-    const tab = POV_TABS[params.pov];
+  restore(params, query, topic) {
+    const tab = tabOfPrefix(topic, params.pov);
+    if (!tab) {
+      // The address pattern admits a prefix the topic has no camp for (the patterns change in phase 3): say so, never open a blank tab.
+      getGlobalRecorder()?.record({ type: 'system.error', component: 'routing', level: 'warn', message: `taxonomy route: the topic has no camp with prefix "${params.pov}"` });
+      return;
+    }
     const node = query.get('node');
     if (!node) {
       // t/1936: a camp with no node is the collection: clear a leftover selection (before the tab switch, so the bar never records the node as a place).

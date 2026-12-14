@@ -435,6 +435,12 @@ saturation makes progress claims hard to verify independently.
 
         Register-FrozenClock
         Register-HostCaptureMock
+        # t/1973 slice 2: the id-prefix maps are read from the topic manifest; this suite characterises the pipeline, not the data root's topic.json
+        # (an absent one would add a path-bearing WARN to the golden), so it serves the built-in AI maps (Get-TopicNodePrefixMap has its own tests).
+        Mock Get-TopicNodePrefixMap -ModuleName AITriad {
+            @{ PovByGlob = [ordered]@{ 'acc-*' = 'accelerationist'; 'saf-*' = 'safetyist'; 'skp-*' = 'skeptic'; 'sit-*' = 'situations' }
+               PrefixByPov = @{ accelerationist = 'acc-'; safetyist = 'saf-'; skeptic = 'skp-' } }
+        }
         Mock Get-TaxonomyNodeIdSet -ModuleName AITriad {
             $script:Calls.Add([ordered]@{ call = 'Get-TaxonomyNodeIdSet' })
             if ($script:S['NodeIds'] -eq 'none') { return $null }
@@ -760,7 +766,7 @@ Describe 'Finalize-Summary end to end via Invoke-DocumentSummary, Invoke-AIApi m
             # t/4572 write-freeze: e2e test uses mocked engine so freeze is irrelevant; bypass it.
             Mock Test-NliDirectionalGateFrozen -ModuleName AITriad { $false }
             # Fresh module state for the parts Invoke-DocumentSummary does not reset itself.
-            & $script:Mod { $script:CachedEmbeddings = $null; $script:TaxonomyNodeIdSet = $null }
+            & $script:Mod { $script:CachedEmbeddings = $null; $script:TaxonomyNodeIdSet = $null; $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new() }   # t/2100: the absent-topic.json WARN is once per process, so each run starts with it unseen
 
             $records = [System.Collections.Generic.List[object]]::new()
             & $script:Mod { param($D, $P) Invoke-DocumentSummary -Doc $D @P 2>&1 3>&1 6>&1 } $doc $script:E2EShared |

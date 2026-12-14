@@ -71,7 +71,7 @@ function ClaimExtractionGuardSection({ diag }: ExclusionGuardTabProps) {
 
   return (
     <Section title="Claim Extraction Guard" defaultOpen>
-      <TheoryLink docPath="docs/scope-enforcement.md" anchor="claim-extraction-guard" size={12} />
+      <TheoryLink docPath="docs/scope-enforcement.md" anchor="claim-extraction-guard" text="Claim extraction guard" compact />
       {exclusionGuard ? (
         <>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 6 }}>
@@ -106,7 +106,7 @@ function DraftScopeCheckSection({ diag }: ExclusionGuardTabProps) {
 
   return (
     <Section title="Draft Scope Check" defaultOpen>
-      <TheoryLink docPath="docs/scope-enforcement.md" anchor="draft-scope-check" size={12} />
+      <TheoryLink docPath="docs/scope-enforcement.md" anchor="draft-scope-check" text="Draft scope check" compact />
       {scopeDriftCheck ? (
         <>
           <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 6 }}>
@@ -143,7 +143,7 @@ function TaxonomyInjectionSection({ diag }: ExclusionGuardTabProps) {
   };
   return (
     <Section title={`Taxonomy Context Injection — ${tit.considered} considered, ${tit.demoted} demoted`} defaultOpen>
-      <TheoryLink docPath="docs/scope-enforcement.md" anchor="taxonomy-context-injection-demotion" size={12} />
+      <TheoryLink docPath="docs/scope-enforcement.md" anchor="taxonomy-context-injection-demotion" text="Taxonomy context injection" compact />
       {tit.demoted > 0 && tit.demoted_nodes ? (
         tit.demoted_nodes.map((n, i) => (
           <div key={i} style={{
@@ -171,7 +171,7 @@ function SituationInjectionSection({ diag }: ExclusionGuardTabProps) {
   };
   return (
     <Section title={`Situation Injection — ${sit.considered} considered, ${sit.excluded} excluded`} defaultOpen>
-      <TheoryLink docPath="docs/scope-enforcement.md" anchor="situation-injection-filtering" size={12} />
+      <TheoryLink docPath="docs/scope-enforcement.md" anchor="situation-injection-filtering" text="Situation injection filtering" compact />
       {sit.excluded > 0 && sit.excluded_situations ? (
         sit.excluded_situations.map((s, i) => (
           <div key={i} style={{

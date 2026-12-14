@@ -1,0 +1,65 @@
+{
+  "packFormat": 1,
+  "topic": {
+    "id": "tidal-power",
+    "name": "Tidal Power",
+    "issue": "How a coastal region should build and pay for tidal energy",
+    "framing": {
+      "domainPhrase": "tidal energy policy"
+    },
+    "subtopics": [],
+    "taxonomyDir": "taxonomy/data"
+  },
+  "campsVersion": 1,
+  "camps": [
+    {
+      "key": "builder",
+      "prefix": "bld",
+      "label": "Builder",
+      "shortLabel": "Bld",
+      "role": "for",
+      "description": "Wants turbines in the water soon, accepts learning by doing",
+      "color": "#0ea5e9",
+      "glyph": "circle",
+      "taxonomyFile": "builder.json",
+      "persona": "personas/builder.soul.json"
+    },
+    {
+      "key": "steward",
+      "prefix": "stw",
+      "label": "Steward",
+      "shortLabel": "Stw",
+      "role": "against",
+      "description": "Wants harbours and fisheries protected before anything is built",
+      "color": "#7c3aed",
+      "glyph": "square",
+      "taxonomyFile": "steward.json",
+      "persona": "personas/steward.soul.json"
+    },
+    {
+      "key": "witness",
+      "prefix": "wit",
+      "label": "Witness",
+      "shortLabel": "Wit",
+      "role": "skeptic",
+      "description": "Wants measured output and cost before anyone commits",
+      "color": "#78716c",
+      "glyph": "triangle",
+      "taxonomyFile": "witness.json",
+      "persona": "personas/witness.soul.json"
+    }
+  ],
+  "situations": {
+    "prefix": "sit",
+    "file": "situations.json"
+  },
+  "modules": {
+    "policyActions": {
+      "enabled": false
+    },
+    "empiricalFactCheck": {
+      "enabled": false
+    }
+  },
+  "license": "unlicensed"
+}

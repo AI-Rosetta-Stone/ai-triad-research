@@ -70,6 +70,17 @@ describe('createTopicContextResolver (t/1969 S1b)', () => {
     expect(r.reads.filter((x) => x.path === 'D:/data-a/topic.json')).toHaveLength(1); // switching back is served from root A's own loader
   });
 
+  it('stats() reports the loader of EVERY root used, not only the last (Quality p/17#254)', async () => {
+    const r = rig(); r.store.set('D:/data-a/topic.json', AI_PACK); r.store.set('D:/data-b/topic.json', twoCampManifest());
+    const resolver = r.make();
+    await resolver.current();
+    r.root.value = 'D:/data-b';
+    await resolver.current();
+    expect(Object.keys(resolver.stats()).sort()).toEqual(['D:/data-a', 'D:/data-b']);
+    expect(resolver.stats()['D:/data-a'].main.reads).toBe(1);
+    expect(resolver.stats()['D:/data-b'].main.reads).toBe(1);
+  });
+
   it('serves a loaded context for the ttl, then reads the manifest again', async () => {
     const r = rig(); r.store.set('D:/data-a/topic.json', AI_PACK);
     const resolver = r.make({ ttlMs: 60_000 });

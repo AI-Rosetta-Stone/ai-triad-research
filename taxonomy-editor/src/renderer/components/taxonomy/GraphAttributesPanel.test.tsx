@@ -21,12 +21,11 @@ vi.mock('../../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: () => mockTax
 const BDI_DOC_URL = 'https://github.com/AI-Rosetta-Stone/ai-triad-research/blob/main/docs/bdi-scales.md';
 
 describe('GraphAttributesPanel — BDI scale doc-links (t/2448)', () => {
-  // t/2867: TheoryLink now gates on viewMode; advanced view shows the doc-links these tests assert.
-  beforeEach(() => { openExternal.mockClear(); cleanup(); usePreferencesStore.setState({ viewMode: 'advanced' }); });
+  beforeEach(() => { openExternal.mockClear(); cleanup(); usePreferencesStore.setState({ viewMode: 'simple' }); }); // t/2153: doc links show in Simple view too
 
   it('renders the doc link beside a RankedSelectCell label and opens docs/bdi-scales.md', () => {
     render(<RankedSelectCell label="Priority" value={3} options={[{ value: 3, label: '3 — Important' }]} />);
-    const link = screen.getByRole('button', { name: /how the bdi scales work/i });
+    const link = screen.getByRole('link', { name: /how the bdi scales work/i });
     expect(link).toBeTruthy();
     fireEvent.click(link);
     expect(openExternal).toHaveBeenCalledWith(BDI_DOC_URL);
@@ -34,7 +33,7 @@ describe('GraphAttributesPanel — BDI scale doc-links (t/2448)', () => {
 
   it('renders the doc link beside the Confidence label and opens docs/bdi-scales.md', () => {
     render(<ConfidenceCell value={0.5} />);
-    const link = screen.getByRole('button', { name: /how the bdi scales work/i });
+    const link = screen.getByRole('link', { name: /how the bdi scales work/i });
     expect(link).toBeTruthy();
     fireEvent.click(link);
     expect(openExternal).toHaveBeenCalledWith(BDI_DOC_URL);
