@@ -223,3 +223,15 @@ test('t/2121 the setup-node mutant anchor matches by pattern: any 40-hex pin is 
   assert.throws(() => mutRe('- uses: actions/setup-node@' + sha('G') + '  # v6\n', SETUP_NODE_PIN, 'x'), /mutant anchor missing/, 'non-hex is not a SHA');
   assert.ok(SETUP_NODE_PIN.test(WF), 'the real workflow has a setup-node pin to doctor');
 });
+
+test('t/2090: the mutate step passes --mutation-cap-min 30 so an exhaustive run (up to 150 sites, ~25 min worst case) is not UNKNOWN at the 10-minute default; the cap fits under the shell timeout, the step timeout and the job timeout', () => {
+  const j = jobText(WF, 'mutate');
+  const m = /timeout (\d+)m node operations\/devops\/refactorer\/verify\.mjs "\$PACKET" --mutation --mutation-cap-min (\d+) > /.exec(j);
+  assert.ok(m, 'the verify line carries --mutation-cap-min');
+  const [shellMin, capMin] = [Number(m[1]), Number(m[2])];
+  const stepMin = Number(/- name: Run the mutation gate at the PR head\n(?:.*\n)*?        timeout-minutes: (\d+)/.exec(j)[1]);
+  const jobMin = Number(/\n    timeout-minutes: (\d+)\n/.exec(j)[1]);
+  assert.equal(capMin, 30);
+  assert.ok(capMin < shellMin && shellMin < stepMin && stepMin < jobMin, `cap ${capMin} < shell ${shellMin} < step ${stepMin} < job ${jobMin}`);
+  assert.ok(!/--mutation-cap-min/.test(jobText(WF, 'report')), 'only the mutate step carries it');
+});

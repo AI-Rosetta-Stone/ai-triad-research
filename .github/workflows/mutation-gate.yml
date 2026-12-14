@@ -144,7 +144,7 @@ jobs:
           if [ "$(cat "$raw/install.exit" 2>/dev/null || echo 1)" != "0" ]; then
             echo "ERROR: the dependency install failed (see install.log): the gate did not run" > "$raw/verify.out"; echo 2 > "$raw/verify.exit"
           elif [ "$found" = true ]; then
-            timeout 38m node operations/devops/refactorer/verify.mjs "$PACKET" --mutation > "$raw/verify.out" 2>&1
+            timeout 38m node operations/devops/refactorer/verify.mjs "$PACKET" --mutation --mutation-cap-min 30 > "$raw/verify.out" 2>&1
             echo $? > "$raw/verify.exit"
             # an equivalence-notes file the author committed next to the packet, copied verbatim (the job never classifies)
             notes="${PACKET%.json}.equivalence-notes.txt"
