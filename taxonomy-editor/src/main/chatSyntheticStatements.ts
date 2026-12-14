@@ -25,13 +25,6 @@ export interface ChatSyntheticStatementsDeps {
   warn: (message: string) => void;
 }
 
-/** Corpus file prefix per POV (corpus_<prefix>.json / embeddings_<prefix>.npy). */
-export const SYNTHETIC_POV_PREFIX: Record<ChatSyntheticPov, 'acc' | 'saf' | 'skp'> = {
-  accelerationist: 'acc',
-  safetyist: 'saf',
-  skeptic: 'skp',
-};
-
 /** Group corpus entries per node: non-pruned, file order (same grouping as taxonomyLoader.ts). */
 export function groupCorpusStatements(
   entries: { node_id: string; statement: string; pruned?: boolean }[],
