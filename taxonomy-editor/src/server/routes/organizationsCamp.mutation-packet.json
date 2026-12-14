@@ -1,10 +1,10 @@
 {
-  "id": "g1969-s3-organizations",
+  "id": "g1969-s3-organizations-list",
   "file": "taxonomy-editor/src/server/routes/organizations.ts",
   "function": "registerOrganizationsRoutes",
   "qname": "registerOrganizationsRoutes",
-  "startLine": 23,
-  "endLine": 52,
+  "startLine": 25,
+  "endLine": 28,
   "cc": 10,
   "targetCc": 10,
   "characterizationTest": null,
