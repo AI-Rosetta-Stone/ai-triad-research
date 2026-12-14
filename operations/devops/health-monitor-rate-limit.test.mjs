@@ -118,6 +118,11 @@ test('t/1981: both workflows file the SAME alert issues: the three titles and th
   assert.ok(m.label);
 });
 
+test('t/1981: health-monitor declares no limit_ceiling input, so its steps pass none and interpolate no ${{ }} expression into a shell string', () => {
+  assert.ok(!/limit_ceiling/.test(MONITOR), 'no limit_ceiling anywhere in health-monitor.yml');
+  for (const id of ['ratebody', 'ratelimit']) assert.ok(!/\$\{\{/.test(HEALTH_JOB.find((s) => s.id === id).run), id);
+});
+
 test('t/1981: permissions: the workflow already grants issues: write, and the rate-limit steps need nothing more', () => {
   assert.match(MONITOR, /^permissions:\n(?:.*\n)*? {2}issues: write/m);
   const steps = ['ratebody', 'ratelimit'].map((id) => HEALTH_JOB.find((s) => s.id === id));
@@ -176,7 +181,7 @@ function runWarmPath(sb, { fail = false, bodyText } = {}) {
   const env = { APP_URL: 'https://app.example', RUNNER_TEMP: toBashPath(sb.dir), GITHUB_OUTPUT: toBashPath(path.join(sb.dir, 'out.txt')), STUB_FAIL: fail ? '1' : '0' };
   fs.writeFileSync(path.join(sb.dir, 'out.txt'), '');
   const r1 = runBash(sb, body.run, env);
-  const checkRun = check.run.replace('"${{ github.event.inputs.limit_ceiling }}"', '""');
+  const checkRun = check.run;
   const r2 = runBash(sb, checkRun, env);
   const out = Object.fromEntries(fs.readFileSync(path.join(sb.dir, 'out.txt'), 'utf8').split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
   return { r1, r2, out };

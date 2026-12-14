@@ -174,7 +174,7 @@ jobs:
         if: steps.health.outputs.healthy == 'true' && steps.health.outputs.warm == 'true'
         run: |
           chmod +x operations/devops/check-github-rate-limit.sh
-          RESULT=$(operations/devops/check-github-rate-limit.sh --file "${RUNNER_TEMP}/health-body.json" "${{ github.event.inputs.limit_ceiling }}")
+          RESULT=$(operations/devops/check-github-rate-limit.sh --file "${RUNNER_TEMP}/health-body.json")
           echo "result=$RESULT" >> "$GITHUB_OUTPUT"
 
       - name: File or update rate-limit alert issue
