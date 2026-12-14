@@ -167,6 +167,82 @@ Describe 'Get-AITriadTopicContext cache (t/2205)' -Tag 'unit' {
         $r.W2 | Should -Be 0
     }
 
+    It 'an unresolvable sources root is a warning with the reason, and the context has no SourcesRoot' {
+        $root = script:New-Root (Get-Content -Raw -LiteralPath $script:Builtin)
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            Mock Get-SourcesDir { throw 'no sources here' }
+            $w = $null; $c = Get-AITriadTopicContext -DataRoot $R -WarningVariable w -WarningAction SilentlyContinue
+            @{ W = @($w | ForEach-Object { "$_" }); S = $c.SourcesRoot }
+        }
+        $r.S | Should -Be ''
+        $r.W | Should -Contain 'Get-AITriadTopicContext: the sources root could not be resolved (no sources here); the context has no SourcesRoot.'
+    }
+
+    It 'the validity problem of an invalid topic.json is its first Error/Problem line, without leading space; a bare failure names the file' {
+        $root = script:New-Root '{"packFormat":1}'
+        $r = InModuleScope AITriad -Parameters @{ R = $root } {
+            param($R)
+            $c1 = Get-AITriadTopicContext -DataRoot $R -WarningAction SilentlyContinue 3>$null
+            $script:TopicContextCache = @{}
+            Mock Get-AITriadTopicManifest { throw 'plain failure with no marker line' }
+            $c2 = Get-AITriadTopicContext -DataRoot $R -WarningAction SilentlyContinue 3>$null
+            @{ P1 = $c1.ValidityProblem; P2 = $c2.ValidityProblem }
+        }
+        $r.P1 | Should -BeLike 'Error:*'
+        $r.P1 | Should -Not -BeLike ' *'
+        $r.P2 | Should -Be "topic.json at '$(Join-Path $root 'topic.json')' is invalid"
+    }
+
+    It 'the conflicts directory: inside the data root it is kept (any case, either separator); outside or refused it is left out with ONE warning that says why' {
+        $root = script:New-Root (Get-Content -Raw -LiteralPath $script:Builtin)
+        $outside = script:New-Root $null
+        $r = InModuleScope AITriad -Parameters @{ R = $root; O = $outside } {
+            param($R, $O)
+            $script:CD = Join-Path $R 'conflicts'
+            Mock Get-ConflictsDir { $script:CD }
+            $script:TopicContextConflictsWarned = [System.Collections.Generic.HashSet[string]]::new()
+            $out = @{}
+            $w = $null; $out.In = (Get-AITriadTopicContext -DataRoot $R -WarningVariable w -WarningAction SilentlyContinue).ConflictsDir; $out.InW = @($w).Count
+            $script:TopicContextCache = @{}
+            $script:CD = ($R.ToUpperInvariant() + '/Conflicts'); $out.UpperIn = (Get-AITriadTopicContext -DataRoot $R 3>$null).ConflictsDir
+            $script:TopicContextCache = @{}; $script:CD = $O
+            $w = $null; $out.Out = (Get-AITriadTopicContext -DataRoot $R -WarningVariable w -WarningAction SilentlyContinue).ConflictsDir; $out.OutW = @($w | ForEach-Object { "$_" })
+            $script:TopicContextCache = @{}
+            $w = $null; $null = Get-AITriadTopicContext -DataRoot $R -WarningVariable w -WarningAction SilentlyContinue; $out.OutAgain = @($w).Count
+            $script:TopicContextCache = @{}; $script:CD = Join-Path $R 'con'
+            $w = $null; $out.Bad = (Get-AITriadTopicContext -DataRoot $R -WarningVariable w -WarningAction SilentlyContinue).ConflictsDir; $out.BadW = @($w | ForEach-Object { "$_" })
+            $out
+        }
+        $r.In | Should -Be ([System.IO.Path]::Combine($root, 'conflicts'))
+        $r.InW | Should -Be 0
+        if ($IsWindows) { $r.UpperIn | Should -Not -BeNullOrEmpty -Because 'the comparison is case-insensitive on Windows' }
+        $r.Out | Should -Be ''
+        @($r.OutW).Count | Should -Be 1
+        $r.OutW[0] | Should -BeLike "*the conflicts directory '$outside*' cannot be part of the topic context (it is outside the data root '$root')*Set conflicts_dir in .aitriad.json*"
+        $r.OutAgain | Should -Be 0 -Because 'one warning per process and directory'
+        $r.Bad | Should -Be ''
+        $r.BadW[0] | Should -BeLike "*cannot be part of the topic context (ConflictsDir 'con' is not a relative directory*"
+    }
+
+    It 'a context built with a conflicts directory inside the root is cached, and not when topic.json is unreadable' {
+        $root = script:New-Root (Get-Content -Raw -LiteralPath $script:Builtin)
+        $path = Join-Path $root 'topic.json'
+        $fs = [System.IO.File]::Open($path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        try {
+            $held = InModuleScope AITriad -Parameters @{ R = $root } {
+                param($R)
+                $script:CD = Join-Path $R 'conflicts'; Mock Get-ConflictsDir { $script:CD }
+                $null = Get-AITriadTopicContext -DataRoot $R -WarningAction SilentlyContinue 3>$null
+                $script:TopicContextCache.ContainsKey($R)
+            }
+        }
+        finally { $fs.Dispose() }
+        $held | Should -BeFalse
+        $free = InModuleScope AITriad -Parameters @{ R = $root } { param($R) $script:CD = Join-Path $R 'conflicts'; Mock Get-ConflictsDir { $script:CD }; $null = Get-AITriadTopicContext -DataRoot $R 3>$null; $script:TopicContextCache.ContainsKey($R) }
+        $free | Should -BeTrue
+    }
+
     It 'the worktree main root is kept once found, and an unresolvable one is asked again (PA t/2205 note)' {
         $r = InModuleScope AITriad {
             $script:WorktreeMainRootCache = @{}
