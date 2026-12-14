@@ -38,6 +38,22 @@ export function resolveClassFilter(raw: string | undefined): 'long_topic' | 'url
   return refuse(`--class must be long_topic or url_or_document, got "${raw}"`, ['Pass --class long_topic (D-163: the url/document group waits for the PI)']);
 }
 
+/** realpath of the deepest ancestor that exists, with the not-yet-created tail re-appended. */
+export function realpathOfDeepestExisting(p: string): string {
+  const tail: string[] = [];
+  let cur = p;
+  while (!fs.existsSync(cur)) {
+    const up = path.dirname(cur);
+    if (up === cur) return p;
+    tail.unshift(path.basename(cur));
+    cur = up;
+  }
+  return path.join(fs.realpathSync(cur), ...tail);
+}
+
+/** Owner-only (0700) on POSIX; Windows ignores the mode, so the folder inherits its parent's ACL (use a folder under the profile). */
+export const PRIVATE_DIR_MODE = 0o700;
+
 function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
@@ -50,7 +66,7 @@ function isInside(child: string, parent: string): boolean {
 export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] = []): string {
   // Platform-independent: a Windows-style C:\tmp path is refused on any OS (the CI runner is Linux).
   if (/^[a-z]:[\\/]tmp([\\/]|$)/i.test(outDir.trim())) refuse(`--out-dir ${outDir} is under C:\\tmp, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
-  const abs = path.resolve(outDir);
+  const abs = realpathOfDeepestExisting(path.resolve(outDir)); // a symlink or junction into scratch or a repo is followed before the checks
   const scratch = [path.resolve('C:\\tmp'), path.resolve('/tmp'), path.resolve(os.tmpdir()), ...extraScratchRoots.map(r => path.resolve(r))];
   const lower = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
   for (const root of scratch) {
