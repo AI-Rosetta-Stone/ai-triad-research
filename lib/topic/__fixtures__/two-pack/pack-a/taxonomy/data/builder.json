@@ -1,0 +1,36 @@
+{
+  "_schema_version": "1.0.0",
+  "_doc": "Fixture taxonomy of the Builder camp (tidal-power); invented, no real content.",
+  "pov": "builder",
+  "color_hex": "#0ea5e9",
+  "last_modified": "2026-01-01",
+  "nodes": [
+    {
+      "id": "bld-desires-001",
+      "category": "Desires",
+      "label": "Builder desires 1",
+      "description": "A desires statement of the Builder camp, fixture tidal-power.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "bld-beliefs-002",
+      "category": "Beliefs",
+      "label": "Builder beliefs 2",
+      "description": "A beliefs statement of the Builder camp, fixture tidal-power.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "bld-intentions-003",
+      "category": "Intentions",
+      "label": "Builder intentions 3",
+      "description": "A intentions statement of the Builder camp, fixture tidal-power.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    }
+  ]
+}
