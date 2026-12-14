@@ -10,19 +10,26 @@ import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type Topic
 const installNavSubscriber = vi.fn();
 const restorePath = vi.fn();
 const loadAll = vi.fn();
+const setSessionAnonymous = vi.fn();
+const applyAnonymousSessionDefaults = vi.fn();
+const initDebateSessions = vi.fn();
+const initAnalyticsSession = vi.fn();
+const installUnsavedEditsGuard = vi.fn();
+const checkAnonymousSession = vi.fn();
+const taxonomyStoreMock = { getState: () => ({ applyAnonymousSessionDefaults }) };
 
-vi.mock('@bridge', () => ({ api: { checkAnonymousSession: vi.fn().mockResolvedValue(false) } }));
-vi.mock('../bridge/sessionAnonymity', () => ({ setSessionAnonymous: vi.fn() }));
-vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: { getState: () => ({ applyAnonymousSessionDefaults: vi.fn() }) } }));
-vi.mock('../hooks/useDebateStore', () => ({ initDebateSessions: vi.fn(), useDebateStore: { name: 'debate-store' } }));
+vi.mock('@bridge', () => ({ api: { checkAnonymousSession: (...args: unknown[]) => checkAnonymousSession(...args) } }));
+vi.mock('../bridge/sessionAnonymity', () => ({ setSessionAnonymous: (...args: unknown[]) => setSessionAnonymous(...args) }));
+vi.mock('../hooks/useTaxonomyStore', () => ({ useTaxonomyStore: taxonomyStoreMock }));
+vi.mock('../hooks/useDebateStore', () => ({ initDebateSessions: (...args: unknown[]) => initDebateSessions(...args), useDebateStore: { name: 'debate-store' } }));
 vi.mock('../hooks/useChatStore', () => ({ useChatStore: { name: 'chat-store' } }));
 vi.mock('../hooks/useOpEdStore', () => ({ useOpEdStore: { name: 'oped-store' } }));
 vi.mock('../hooks/useInquiryStore', () => ({ useInquiryStore: { name: 'inquiry-store' } }));
 vi.mock('../navigation/subscriber', () => ({ installNavSubscriber: (...args: unknown[]) => installNavSubscriber(...args) }));
 vi.mock('../navigation/restore', () => ({ restorePath: (...args: unknown[]) => restorePath(...args) }));
-vi.mock('../navigation/unloadGuard', () => ({ installUnsavedEditsGuard: vi.fn() }));
+vi.mock('../navigation/unloadGuard', () => ({ installUnsavedEditsGuard: (...args: unknown[]) => installUnsavedEditsGuard(...args) }));
 vi.mock('../navigation', () => ({ navHistory: { name: 'nav-history' } }));
-vi.mock('../lib/initAnalyticsSession', () => ({ initAnalyticsSession: vi.fn() }));
+vi.mock('../lib/initAnalyticsSession', () => ({ initAnalyticsSession: (...args: unknown[]) => initAnalyticsSession(...args) }));
 
 const { bootstrapAfterModelsLoaded } = await import('./bootstrapAfterModelsLoaded');
 
@@ -33,7 +40,10 @@ function otherTopic() {
 }
 
 describe('bootstrapAfterModelsLoaded passes its topic down (t/1970 S1b)', () => {
-  beforeEach(() => { installNavSubscriber.mockClear(); restorePath.mockClear(); loadAll.mockClear(); });
+  beforeEach(() => {
+    for (const m of [installNavSubscriber, restorePath, loadAll, setSessionAnonymous, applyAnonymousSessionDefaults, initDebateSessions, initAnalyticsSession, installUnsavedEditsGuard, checkAnonymousSession]) m.mockClear();
+    checkAnonymousSession.mockResolvedValue(false);
+  });
 
   it.each([['the built-in context', BUILTIN_AI_CONTEXT], ['another context', otherTopic()]])('%s: the subscriber is installed with that topic and the stores, history and a restore bound to it', async (_name, topic) => {
     await bootstrapAfterModelsLoaded(topic, loadAll);
@@ -46,6 +56,18 @@ describe('bootstrapAfterModelsLoaded passes its topic down (t/1970 S1b)', () => 
 
     (restore as (path: string) => void)('/taxonomy/skp');
     expect(restorePath).toHaveBeenCalledWith(topic, '/taxonomy/skp');
+    expect(loadAll).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([true, false])('the rest of the bootstrap runs once, with the anonymity answer %s', async (isAnonymous) => {
+    checkAnonymousSession.mockResolvedValue(isAnonymous);
+    await bootstrapAfterModelsLoaded(BUILTIN_AI_CONTEXT, loadAll);
+
+    expect(setSessionAnonymous).toHaveBeenCalledExactlyOnceWith(isAnonymous);
+    expect(applyAnonymousSessionDefaults).toHaveBeenCalledExactlyOnceWith(isAnonymous);
+    expect(initDebateSessions).toHaveBeenCalledTimes(1);
+    expect(initAnalyticsSession).toHaveBeenCalledTimes(1);
+    expect(installUnsavedEditsGuard).toHaveBeenCalledExactlyOnceWith(taxonomyStoreMock);
     expect(loadAll).toHaveBeenCalledTimes(1);
   });
 });
