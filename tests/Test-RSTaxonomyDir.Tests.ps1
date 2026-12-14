@@ -171,7 +171,7 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
     }
 
     It 'a taxonomyDir outside the pack never becomes a context: the manifest check refuses it first (t/2130 slice b)' -ForEach @(
-        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:	ax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' }, @{ V = '-x' }, @{ V = 'a/-b' }, @{ V = 'con' }, @{ V = 'a/NUL.d' }, @{ V = 'a/com1' }
+        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:	ax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a\b' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' }, @{ V = '-x' }, @{ V = 'a/-b' }, @{ V = 'con' }, @{ V = 'a/NUL.d' }, @{ V = 'a/com1' }
     ) {
         $m = script:Get-Pack; $m['topic']['taxonomyDir'] = $V
         foreach ($pr in @('C:/p', $null)) {
@@ -182,7 +182,7 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
     }
 
     It 'Resolve-RSPackRelativeDir itself still refuses what the schema would (defence in depth, for the ConflictsDir parameter): naming the value and the label' -ForEach @(
-        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:	ax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' },
+        @{ V = '/etc/tax' }, @{ V = 'C:/tax' }, @{ V = 'C:	ax' }, @{ V = '../x' }, @{ V = 'a/../../x' }, @{ V = 'a\b' }, @{ V = '..' }, @{ V = './x' }, @{ V = 'a//b' }, @{ V = 'a/b/' }, @{ V = "a/b`n" }, @{ V = 'a/b/c/d/e/f/g' },
         @{ V = '-x' }, @{ V = 'a/-b' }, @{ V = '-' }, @{ V = 'con' }, @{ V = 'a/NUL.d' }, @{ V = 'a/com1' }, @{ V = 'lpt9/x' }, @{ V = 'AUX' }
     ) {
         $e = InModuleScope RosettaStone -Parameters @{ V = $V } { param($V) try { $null = Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'ConflictsDir' -Location 'T'; $null } catch { $_ } }
