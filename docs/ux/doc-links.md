@@ -9,7 +9,7 @@ Mockups (static HTML in `docs/ux/mocks/doc-links/`, PNGs on t/2152): 01 the Deba
 1. The open-book glyph is retired. Every doc link becomes a **text link**: a visible label and a small `↗` after it.
 2. The Debates page link reads **`Debate system overview ↗`** and sits on its own line **under the page title, above the intro card** (section 3).
 3. Every other doc link follows the same form, and each goes in one of three places (section 5): a line under a page or panel's intro, the first line of a collapsible section (never inside its summary), or once above a table of repeated rows.
-4. Doc links show in **Simple view**. The global "Simple view hides all doc links" gate (t/2867) is removed. Visibility follows the surface the link sits on (section 7).
+4. Doc links show in **Simple view**, all of them. The global "Simple view hides all doc links" gate (t/2867) is removed. Visibility follows the surface the link sits on (section 7).
 5. Every link's accessible name is its visible label, then where it goes, then that it leaves the app.
 
 ## 2. Why the glyph fails
@@ -39,7 +39,7 @@ Label text ↗
 - **Behaviour:** unchanged. It opens the doc through `api.openExternal` (system browser in the desktop app, a new tab on the web). The `data-theory-link` attribute stays on the element so the F1 hotkey still finds the nearest link.
 - **Colour and contrast:** text and underline at 4.5:1 or better on every theme surface it sits on (it uses `--text-primary`); the arrow at 3:1.
 
-Component API, for the builder: the link needs a required `text` (the visible label), the existing `docPath` and `anchor` (or `url`), an optional `compact`, and an optional `audience` (section 7). The old `label`, `tooltip`, `size` and `force` props go. A link without `text` must fail a test and log, not render a blank link.
+Component API, for the builder: the link needs a required `text` (the visible label), the existing `docPath` and `anchor` (or `url`), and an optional `compact`. The old `label`, `tooltip`, `size` and `force` props go. A link without `text` must fail a test and log, not render a blank link.
 
 ## 5. Where each link goes (mock 03, 04)
 
@@ -67,14 +67,7 @@ Proposed labels for every current link are in section 8; the builder checks each
 
 **Decision (PI, t/2151): doc links show in Simple view.** Remove the `viewMode` read and the `force` prop from the shared link component. After that, **a link shows wherever the surface it sits on shows**. No *surface* becomes Advanced-only because of this change: the diagnostics tabs, the node-detail Advanced tabs and the graph panels were already Advanced-only, and their links stay with them.
 
-**Recommendation (for the Tech Lead to confirm; default if unanswered is the PI's rule applied literally, so both links below show in Simple view):** keep two *links*, not surfaces, Advanced-only, because their target is an engineering document and their host surface shows in Simple view:
-
-| Link | Host | Target | Why |
-|---|---|---|---|
-| `Architecture overview` | the Save bar, beside the primary Save button | `docs/architecture-overview.md` | the Save bar is a user action bar; an engineering doc next to the main action competes with it and is not written for that reader |
-| `Citation diagnostics design` | beside the Caveats control in the debate's references | `docs/citation-diagnostics-design.md` | a design document for the diagnostics, in a reader's view of a debate |
-
-Implement this with the `audience` prop: `reader` (default) shows in both views, `engineering` shows only in Advanced view. It replaces the old global gate with an explicit, visible, per-link choice. If the Tech Lead or the PI prefers the literal rule, drop the prop and show both; nothing else in this spec changes.
+**Decided (Tech Lead, t/2152, after the PI's rule): no carve-out. Every link shows in Simple view, including the two engineering docs.** Those two carry a `(technical)` suffix on their label so a reader can tell before clicking: `Architecture overview (technical)` on the Save bar and `Citation diagnostics design (technical)` beside the Caveats control. There is no `audience` prop and no Advanced-only link; the shared component has no view-mode logic at all.
 
 ## 8. Inventory and proposed labels
 
@@ -94,7 +87,7 @@ Pattern letter from section 5. "Both" = shows in Simple and Advanced. "Adv host"
 | `ClaimStrengthLine` | debate-claim-scoring | `How claim strength is scored` | end of line | Both |
 | `StatementCard` fact-check card | fact-check-process #what-the-card-shows-you | `How fact checks work` | end of the card's explanation | Both |
 | `TaxonomyRefs` BRIEF, PLAN | artifact-guide | `Artifact guide` | B | Both |
-| `TaxonomyRefs` Caveats | citation-diagnostics-design | `Citation diagnostics design` | end of line | **Advanced** (`audience=engineering`) |
+| `TaxonomyRefs` Caveats | citation-diagnostics-design | `Citation diagnostics design (technical)` | end of line | Both |
 | `ReflectionsPanel` modal | debate-reflections | `How Post-Debate Reflections work` | A (under the modal title) | Both |
 | `NodeDetail` Advanced tab | taxonomy-ontology-guide | `Taxonomy ontology guide` | A | Adv host |
 | `NodeDetail` Advanced tab | soul-documents-analysis | `Soul documents analysis` | A | Adv host |
@@ -103,7 +96,7 @@ Pattern letter from section 5. "Both" = shows in Simple and Advanced. "Adv host"
 | `EdgeDetailPanel` label row | pov-edges #weight-and-confidence | `How weight and confidence work` | end of line | Adv host |
 | `RelatedEdgesPanel` | pov-edges | `About POV edges` | A | Adv host |
 | `PhrasesPanel` | synthetic-phrases-theory-of-success | `How synthetic phrases work` | end of the stats line | Adv host |
-| `SaveBar` | architecture-overview | `Architecture overview` | beside Save | **Advanced** (`audience=engineering`) |
+| `SaveBar` | architecture-overview | `Architecture overview (technical)` | beside Save | Both |
 | Diagnostics panel and window (Adv host): `DiagnosticsPanel`, `WhatIfSection`, `DiagnosticsWindow` | why-not-just-prompt-a-debate; mid-debate-gap-analysis-design; debate-diagnostics-field-guide | `Why not just prompt a debate?`; `Mid-debate gap analysis`; `Diagnostics field guide` | A | Adv host |
 | Diagnostics overview tabs (Adv host): `OverviewTabRouter` (two), `AdaptiveStagingTab` (two), `ArgumentNetworkTab` (two), `EmotionalRegisterTab`, `ReflectionsTab`, `UtilityTab` | topic-scope; topic-scope-theory-of-success; adaptive-staging-signals (+ #signal-glossary); reading-the-argument-network #node-types; aif-debate-tool-analysis; emotional-registers; debate-system-overview #reflections; utility-function-and-lookahead | `Topic scope`; `Topic scope: theory of success`; `Adaptive staging signals`; `Signal glossary`; `Node types`; `AIF tool analysis`; `Emotional registers`; `How reflections work`; `Utility and lookahead` | B for the `Topic Scope` heading, A elsewhere | Adv host |
 | Diagnostics entry tabs (Adv host): `CitationsTab`, `ExclusionGuardTab` (four), `LookaheadTab` | citation-resolution-design; scope-enforcement #claim-extraction-guard, #draft-scope-check, #taxonomy-context-injection-demotion, #situation-injection-filtering; utility-function-and-lookahead #how-the-lookahead-gate-works | `Citation resolution`; `Claim extraction guard`; `Draft scope check`; `Taxonomy context injection`; `Situation injection filtering`; `How the lookahead gate works` | B for the four steps, A elsewhere | Adv host |
@@ -126,10 +119,10 @@ User-facing; captures from the real app (not a harness) at 1280 and 390 with the
 
 1. The Debates page with the link under the title, the card expanded **and** collapsed, and the keyboard-focused link, with the measured rects (x aligned with the title, row height 24 px at 1280 and 44 px at 390, scrollWidth equal to the viewport).
 2. One surface for each pattern, in **Simple view**: A (Conflicts or Cruxes), B (a BRIEF section, link as the first line in the body, the toggle still works and the link does not toggle it), C (the claims table, one link above, none in the rows).
-3. A Simple to Advanced toggle on one surface, showing the link in both; and, if the `audience` prop is kept, the Save bar in Simple view without the architecture link and in Advanced view with it.
+3. A Simple to Advanced toggle on one surface, showing the link in both; and the Save bar in Simple view showing `Architecture overview (technical)`.
 4. The accessible name of three links, read from the accessibility tree.
 5. A search of the renderer showing no remaining `viewMode` read in the link component, no `force` prop and no icon-only doc link.
 
 ## 11. Not decided here
 
-Whether the PI wants the two engineering links hidden (section 7: the Tech Lead decides; default is show). Whether the doc pages themselves read well for a non-technical reader once they are one click from Simple view (the docs are the Documentation role's; I did not read them).
+Whether the doc pages themselves read well for a non-technical reader once they are one click from Simple view (the docs are the Documentation role's; I did not read them).
