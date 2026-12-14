@@ -235,12 +235,12 @@ function CruxListPane({
     >
       <div className="list-panel-header">
         <h2><Term term="Crux">Cruxes</Term></h2> {/* t/1191 */}
-        <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-cruxes.md" label="Theory of success: Cruxes" tooltip="Open the Cruxes theory-of-success doc in GitHub" />
         <div className="list-panel-header-actions">
           <span className="crux-count-label">{filteredCruxes.length} of {cruxes.length}</span>
           <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
         </div>
       </div>
+      <div className="theory-link-row"><DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-cruxes.md" text="About cruxes" /></div>
 
       {/* Filter bar */}
       <div className="crux-filter-bar">

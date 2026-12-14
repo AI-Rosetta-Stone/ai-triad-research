@@ -5,6 +5,6 @@
   font-size: var(--text-sm);
 }
 
-/* Last word and the icon never separate; the icon's hit target is 24px (Design t/1372). */
-.sh-claim-strength-tail { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--sp-1); }
-.sh-claim-strength-link { min-width: 24px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; }
+/* The last word never wraps alone; the doc link (a text link, t/2153) follows and may wrap. */
+.sh-claim-strength-tail { white-space: nowrap; }
+.sh-claim-strength-link { margin-left: var(--sp-1); }

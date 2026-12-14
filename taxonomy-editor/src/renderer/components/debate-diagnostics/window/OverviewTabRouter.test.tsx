@@ -142,8 +142,6 @@ function makeProps(overrides: Record<string, unknown> = {}) {
 describe('OverviewTabRouter', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    // TheoryLink gates on viewMode (t/2867); advanced view shows the doc-links these tests assert.
-    usePreferencesStore.setState({ viewMode: 'advanced' });
   });
 
   // t/1323 (Design p/86#14): one line at the top when the whole debate has no diagnostics.
@@ -293,7 +291,7 @@ describe('OverviewTabRouter', () => {
       />,
     );
 
-    const link = screen.getByRole('button', { name: /topic scope theory of success/i });
+    const link = screen.getByRole('link', { name: /topic scope: theory of success, opens on GitHub/i });
     expect(link).toBeInTheDocument();
     fireEvent.click(link);
     expect(api.openExternal).toHaveBeenCalledWith(

@@ -818,12 +818,8 @@ function DebateLibraryPanel(props: DebateLibraryPanelProps) {
   return (
     // eslint-disable-next-line local/no-inline-style -- dynamic: resizable panel width, omitted in fullWidth/table mode
     <div className="list-panel debate-session-list" hidden={hidden} style={fullWidth ? undefined : { width }}>
-      <div className="debate-lib-accessory-strip">
-        <TheoryLink docPath="docs/debate-system-overview.md" />
-        {!fullWidth && (
-          <button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button>
-        )}
-      </div>
+      {/* t/2153: the strip keeps only the chevron, and is not rendered in fullWidth (no empty bar above the title) */}
+      {!fullWidth && <div className="debate-lib-accessory-strip"><button className="pane-collapse-btn" onClick={() => setListCollapsed(true)} title="Collapse" aria-label="Collapse panel">&lsaquo;</button></div>}
       <LibraryListPage
         config={config}
         myRows={myRows}
@@ -832,7 +828,7 @@ function DebateLibraryPanel(props: DebateLibraryPanelProps) {
         communityLoading={communityLoading}
         onOpenMy={onOpenMy}
         onOpenCommunity={onOpenCommunity}
-        intro={intro}
+        intro={<><div className="theory-link-row theory-link-row-flush"><TheoryLink docPath="docs/debate-system-overview.md" text="Debate system overview" /></div>{intro}</>}
         defaultCommunityOnWeb
         restoreKey="debate"
       />

@@ -30,11 +30,9 @@ export function ClaimStrengthLine({ node }: { node: ArgumentNetworkNode }) {
   return (
     <p className="sh-claim-strength">
       {head}
-      {/* Last word + icon in one nowrap span so the icon never wraps alone at 390 (Design t/1372). */}
-      <span className="sh-claim-strength-tail">
-        {last}
-        <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" size={12} label="How claim strength is scored" tooltip="How claim strength is scored" className="sh-claim-strength-link" />
-      </span>
+      {/* The last word stays in one nowrap span; the doc link (t/2153: a text link now, so it may wrap on its own) follows it. */}
+      <span className="sh-claim-strength-tail">{last}</span>{' '}
+      <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" text="How claim strength is scored" compact className="sh-claim-strength-link" />
     </p>
   );
 }

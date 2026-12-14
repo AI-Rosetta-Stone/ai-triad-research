@@ -1,6 +1,6 @@
 # HLD: Separating the platform (Rosetta Stone) from the AI topic (AI Triad)
 
-**Status:** Accepted by the Tech Lead on 2026-12-11, with amendments A1 to A4 folded in (t/1940#3); corrected for D-135 to D-138 (t/2016) · **Author:** Platform Architect · **Date:** 2026-12-11
+**Status:** Accepted by the Tech Lead on 2026-12-11, with amendments A1 to A4 folded in (t/1940#3); corrected for D-135 to D-138 (t/2016); amended for D-158 (t/2155) · **Author:** Platform Architect · **Date:** 2026-12-11
 **Tickets:** t/1931 (feature), t/1941 (ticket DAG) · **ADRs:** `docs/adr/ADR-0003-repo-layout.md`, `docs/adr/ADR-0004-hosting-model.md`, `docs/adr/ADR-0005-camp-structure.md`
 
 ## Problem
@@ -21,7 +21,8 @@ The PI wants three things (t/1931).
 
 | Id | Decision | Decided by |
 |---|---|---|
-| D-124 | One deployment per topic from one image now. One shared service for many topics is the intended end state. | PI |
+| D-124 | Replaced by D-158 on 2026-12-14. It was one deployment per topic from one image, with a shared service as the later goal. | PI |
+| D-158 | One shared site hosts the topics the PI runs, starting with energy policy. A separate deployment is only for a partner who needs its data kept apart. | PI |
 | D-125 | Topics are created by the PI first, then by invited partner teams. The PI approves each hosted topic. The New Topic flow lives in the desktop app, backed by PowerShell commands. | PI |
 | D-126 | A topic declares two to five camps. BDI and the situations layer are fixed. Policy actions are optional. The tool helps identify camps. The default shape is a camp for the issue, a camp against it and a skeptic camp. | PI |
 | D-127 | The AI topic's ids and data file names are frozen for good. A platform module is added and `AITriad` stays as a thin wrapper. | PI |
@@ -74,7 +75,7 @@ The full survey with citations is on t/1931#2. The parts that shape the design f
 |---|---|---|
 | **Platform** (Rosetta Stone) | The engine, the apps, the PowerShell module, the schemas, the prompt templates, CI. It holds no content of any topic. | This repository |
 | **Topic pack** | Everything that differs between topics: a manifest, the taxonomy, personas, prompt wording, dictionary, entities, summaries, debates, and the source documents. | One data repository and one sources repository per topic, owned by whoever runs the topic |
-| **Deployment** | One hosted copy of the platform serving one pack. | Azure, one per hosted topic. A topic needs none to exist. |
+| **Site** | One hosted copy of the platform, serving the packs in its list. | Azure. Our site serves the PI's topics. A partner who needs isolation gets a site of its own. A topic needs none to exist. |
 
 The platform reads a pack through one door, the topic context. Nothing else in the platform
 knows a camp's name.
@@ -161,47 +162,49 @@ Gallery are the PI's decisions. Each becomes a decision item when its step is re
 
 ### Azure
 
-Each hosted topic is a stamp (hosting ADR). The template splits in two.
+Our hosted topics share one site, the present AI production deployment (hosting ADR). The
+template is not split now.
 
-| Layer | Contents | Shared or per topic |
+| What | Shared site | A partner's separate deployment (not built now) |
 |---|---|---|
-| Platform layer | Container Apps environment, Log Analytics, Application Insights, monitoring, the budget | Shared |
-| Stamp | Container app, managed identity, data and state file shares, blob containers, Key Vault for users' stored keys, sign-in configuration, settings (topic id, pack repository, anonymous reading on or off, key-pool caps) | One per topic |
+| Container app, identity, sign-in configuration, Key Vault for users' stored keys | One, as today | Its own |
+| Data and state file shares, blob containers | One of each, with a prefix per topic inside the existing containers. The AI topic keeps its present layout. | Its own storage account |
+| Fallback snapshot | On the state share, one per topic | On its own state share |
+| Settings | The list of topics and the default topic. Each entry holds the topic's id, its pack repository and whether it can be read without signing in. The key-pool caps stay site-wide. | One topic |
+| Container Apps environment, Log Analytics, Application Insights, monitoring, the budget | Shared | Shared with ours |
 
 **Cost.** The budget in the template is $30 a month (`monthlyBudgetUsd`,
-`deploy/azure/main.bicep:2036`). The actual bill is about five times that: $191, $169 and $143
+`deploy/azure/main.bicep:2075`). The actual bill is about five times that: $191, $169 and $143
 for September to November 2026 (DeployAzure, t/1975#2). Compute is 93% of it, because the
-production app is scaled to zero on paper and is kept running most of the day.
+production app is kept running most of the day. A topic added to the shared site costs its
+storage. The memory a second topic needs has not been measured, and DeployAzure estimates the
+replica size before energy policy is added. A separate deployment costs about $0.20 to $0.70 a
+month idle, $2 to $10 with light use, and $40 to $118 if a replica stays up all day. Each one is
+the PI's spend decision.
 
-DeployAzure's estimate for one more stamp, sharing the environment and monitoring, is about $0.20
-to $0.70 a month idle, $2 to $10 with light use, and $40 to $118 if a replica stays up all day as
-production does. Copying today's 25 alert rules to a stamp would add about $17 a month, so stamps
-share one rule set. The spend for each new stamp is the PI's decision, and phase 6 must show
-that a stamp scales to zero in practice.
+The choices below follow the TL's rulings (t/1940#3, t/1931#26, t/2155#3):
 
-The choices below were confirmed by the TL (t/1940#3):
+- **The server meets the six conditions of the hosting ADR** before a second topic is served in
+  production. Enforcement of per-topic admin rights is the one part that may wait.
+- **One staging deployment serves the platform.** It runs the AI staging pack and a fixture
+  pack, so two topics are served together on staging before they are in production.
+- **Rollout order is staging, then production.** Each has its own smoke test and automatic
+  rollback.
+- **The baked-in AI snapshot leaves the image.** The site keeps a last-known-good snapshot of
+  each pack on its state share, refreshed after each successful sync. The image carries only a
+  fixture pack for smoke tests. The share mount and refresh come first and are DeployAzure's.
+  The Dockerfile change follows and is Rosetta Stone's.
+- **A topic is named by a path prefix**, and addresses without one belong to the AI topic, so
+  no existing address changes. A prefix that names no topic of the site gets a 404. No sign-in
+  address is added for a topic.
+- **A partner's separate deployment keeps its own identity, storage account and Key Vault.** The
+  template is split, and AI production adopted with a what-if that reports no change, when the
+  PI approves the first one.
 
-- **A stamp has its own identity, storage account and Key Vault.** A shared vault would let one
-  topic's app read another topic's stored user keys. Separate resources also make a topic easy to
-  delete or hand over. This holds subject to DeployAzure's cost figure.
-- **The AI production deployment is adopted as the first stamp with its existing names.** The
-  proof is a what-if run that reports no change to any AI resource, judged by the existing
-  `deploy/azure/Invoke-WhatIfVerdict.ps1`.
-- **One staging deployment serves the platform.** It keeps running the AI staging pack. A topic
-  does not get its own staging, because every stamp runs the same image and a pack's changes are
-  checked by the pack's CI.
-- **Rollout order is staging, then AI production, then the other stamps.** Each has its own
-  smoke test and automatic rollback. The AI topic's path is unchanged.
-- **The baked-in AI snapshot leaves the image.** Each stamp keeps its last-known-good snapshot of
-  its own pack on its state share, refreshed after each successful sync. The image carries only a
-  fixture pack for smoke tests. The share mount and refresh come first and are DeployAzure's. The
-  Dockerfile change follows and is Rosetta Stone's.
-- **New stamps use the default Container Apps hostname.** A custom domain is a later spend
-  decision.
-
-Things only the PI can do for a new stamp, each a decision item when reached: approve the stamp
-and its cost, add the stamp's address to the sign-in providers, and install the GitHub App for
-the pack's repository.
+Things only the PI can do for a new topic on the shared site, each a decision item when
+reached: approve hosting it, install the GitHub App for the pack's repository, and decide what
+the site's root shows. A separate deployment adds its cost and its address at the sign-in
+providers.
 
 ### What stays the same for the AI topic
 
@@ -290,7 +293,7 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 | **3. Content leaves the code** | Prompt wording, personas, colours, glyphs and intro copy are read from the pack, with the in-code copy as fallback. After a soak period in production, remove the fallbacks and make the guard blocking. | Prompt parity, character for character; visual comparison of the apps | Before removal: switch back to the fallback. After removal: revert the removal change. |
 | **4. Platform stands alone** | Add the fixture packs. Platform CI runs on them. The AI checks become the separate "AI pack compatibility" job. Add the test that loads two packs in one process. | Both jobs green; the two-pack test passes | Revert the CI change |
 | **5. New Topic on the desktop** | Template repositories, the pack-creation command, the desktop app's pack switcher, and stages 1 to 6 of the flow. The PI creates the energy policy pack locally. | The pilot pack loads; the AI pack still passes compatibility | The feature is additive and can stay behind a flag |
-| **6. Stamps in Azure** | Split the template into platform layer and stamp. Adopt AI production as the first stamp. Add per-topic roles and the anonymous-reading setting. Then create the energy policy stamp. | What-if shows no change to AI resources; staging first; existing smoke and persona tests | Redeploy the previous template; a new stamp can be deleted without touching AI |
+| **6. Several topics on one site** | The server resolves the topic for each request. Stored data, caches and log lines are keyed by topic, and abuse limits stay site-wide. Each pack is synced from its own repository. Role records name their topic. The fallback snapshot moves to the state share. Staging serves two topics. Then energy policy is added to the production site's list. | With one topic configured, the AI baselines and the existing smoke and persona tests are unchanged. The two-topic server test passes. Staging serves two topics first. | Remove energy policy from the site's list, and the site serves the AI topic alone. Each server slice is reverted like any other. No stored AI data moves, so there is nothing to move back. |
 | **7. Module split** | Add the platform module. `AITriad` becomes the wrapper. | Command output snapshots unchanged | Revert; the wrapper is the same module as before |
 | **8. Variable camp count** | Schemas, debate seating and screens accept two to five camps. | Fixture packs with two and five camps; AI parity still holds; a debate-quality check on the AI topic | Revert; no pack depends on it until one declares a count other than three |
 | **9. Camp identification (parked)** | Parked by the PI's decision D-156 (2026-12-11): the flow does not discover camps automatically, and stage 7 is a review the person does. The study that was run is recorded on t/1980. | None; nothing is built | Reopened only by a new decision of the PI |
@@ -301,10 +304,15 @@ and 3.
 
 Phase 0 and the manifest interface of phase 1 start now, at normal priority behind current PI
 requests. No work on Azure starts before phase 5 has the pilot pack working on the desktop
-(TL, t/1940#3).
+(TL, t/1940#3). The server work of phase 6 may start once phase 4's two-pack test passes, because
+it changes no Azure resource and is proved with one topic configured. Energy policy is added to
+the production site only after phase 5 and after conditions 1 to 4 and 6 of the hosting ADR are
+met (TL, t/2155#3).
 
-The shared service of D-124 is not a phase here. The six rules in the hosting ADR apply to all
-the work above, and the two-pack test of phase 4 shows how close the engine is.
+Phase 6 is the shared site of D-158. The template split and a partner's separate deployment are
+not a phase. They are planned when the PI approves the first one. The Tech Lead sized phase 6 at
+about 30 changes over three to four weeks after phase 4's two-pack test, paced by the T2 review
+rounds (t/2155#7).
 
 ### Who decides each step
 
@@ -315,7 +323,9 @@ the work above, and the two-pack test of phase 4 shows how close the engine is.
 | Making the boundary guard blocking | T1 gate change, under the gate-signal-integrity rules. Branch protection does not change. | TL's gate review |
 | Removing the in-code fallbacks | T1 | Owners and the TL |
 | New repositories, repository settings, GitHub App installation | PI-only | PI |
-| Azure template split and the stamp for the pilot | Production deploy and new spend | The TL approves the deploy (D-92); the PI approves the spend |
+| The multi-topic server change | T2, with a Second Opinion round. Security reviews data isolation and per-topic roles. | TL |
+| Adding energy policy to the production site | Production configuration change | The TL approves the deploy (D-92). The PI approves hosting the topic (D-125). |
+| A partner's separate deployment, and the template split it needs | Production deploy and new spend | The TL approves the deploy. The PI approves the spend. |
 | Publishing a new module to the PowerShell Gallery | Accounts and credentials | PI |
 | AI spend for the pilot and for the debate-quality check | Spend | For the pilot, the PI's ceiling of $100 in two parts (D-136). For other experiments, the TL up to $10 each and the PI above that. |
 | The UX of the New Topic flow | Product and UX direction | PI, with Design |
@@ -329,13 +339,13 @@ Owners are from `resolve-owner` and `docs/ownership-exceptions.md`.
 |---|---|---|
 | `lib/topic/` (new), `lib/schema/`, `lib/electron-shared/`, `taxonomy/schemas/` | Shared Lib | Manifest schema, loader, topic context; camp metadata derived from it; camp enums in the JSON schemas become patterns |
 | `lib/debate/` (engine, prompts, soul documents) | Debate Engine | Engine takes a topic context; prompts take topic wording; personas load from the pack |
-| `taxonomy-editor/src/server/` | TaxonomyServer | One resolver for topic settings; camp validation from the manifest; per-topic roles |
+| `taxonomy-editor/src/server/` | TaxonomyServer, who leads phase 6's server work (TL, t/2155#3), with ServerStorage for the storage paths | The topic resolved for each request and passed to every handler; storage, caches and logs keyed by topic; abuse limits site-wide with the topic in their reporting; a sync per pack; failure and readiness per topic; role records that name their topic; camp validation from the manifest |
 | `taxonomy-editor/src/main/` | ElectronMain | Pack switcher; file map from the manifest; data repository URL from settings |
 | `taxonomy-editor/` renderer, `taxonomy-editor/Dockerfile` | Rosetta Stone (the role) | Colours and glyphs from the manifest; per-camp columns; New Topic flow and Topic Home; snapshot out of the image |
 | `summary-viewer/` | Summary Viewer | Camp maps from the manifest |
 | `docs/` | AI Rosetta Stone (documentation owner); the author lands design documents and ADRs | This HLD and ADR-0003 to ADR-0005 |
 | `scripts/AITriad/` | PowerShell | Manifest reader, dynamic completers, prompt placeholders, the `RosettaStone` module and the `AITriad` wrapper |
-| `deploy/azure/` | DeployAzure | Template split, stamp parameters, snapshot share mount and refresh, cost per stamp |
+| `deploy/azure/` | DeployAzure | Settings for the list of topics and the default topic; the snapshot share mount and refresh; the replica size for two topics; staging with two topics. The template split waits for a partner's separate deployment. |
 | `.github/workflows/` | DevOps & Release (Docker and Azure for their rows) | Fixture-pack CI, compatibility job, reusable pack workflows, pack as an input |
 | Data repository CI | DevOps Lead | Manifest check; move to reusable workflows |
 | Gate on behaviour-preserving slices in any folder | RefactorerComplex gates; the owner implements | Phase 2 in the main: characterisation tests first, mutation gate in CI (t/1928) |
@@ -394,7 +404,8 @@ What the table does not cover:
   line.
 - **Prices are the registry's** (`ai-models.json`, updated 2026-10-05), for the paid key. Work
   that fits in the free-tier pool costs nothing but is rate-limited.
-- **Azure is separate.** The hosted stamp's cost is DeployAzure's figure to give.
+- **Azure is separate.** A topic on the shared site costs its storage, and the replica size for
+  two topics is DeployAzure's figure to give (see "Azure").
 
 The PI set the ceiling at $100, released in two parts (D-136). The first $30 pays for the setup,
 the first 30 documents and 5 debates. The rest is released after the PI has seen a report of
@@ -405,8 +416,9 @@ what the first part cost.
 These are from my own knowledge of the tools. I did not look them up for this document, so treat
 the list as orientation.
 
-- **Deployment stamps** (Azure Architecture Center) is the pattern D-124 chose: identical copies
-  of a service, one per tenant or group, as a step toward or instead of a pooled service.
+- **Deployment stamps and pooled tenancy** (Azure Architecture Center) are the two ends of the
+  choice. D-124 chose stamps. D-158 chose a pooled site for the PI's own topics and keeps a stamp
+  for a partner who needs isolation.
 - **Engines with content packs** (game engines and their mods, static site generators and their
   content repositories, WordPress and its themes) keep a versioned manifest in the content, test
   the engine against a reference pack, and never let content reach into engine internals. The
@@ -417,7 +429,9 @@ the list as orientation.
 
 ## Non-goals
 
-- The shared multi-topic service. It is the stated end state and is not built here.
+- A partner's separate deployment and the Azure template split. They are designed (hosting ADR,
+  section 2) and built when the PI approves the first one.
+- A page that lists all topics. Whether the site gets one is the PI's decision.
 - Sharing entities, sources or vocabulary between topics, and links between topics (D-130).
 - Public self-service: sign-up, billing, moderation (D-125).
 - Changing BDI or the situations layer (D-126).
@@ -432,7 +446,9 @@ the list as orientation.
 | The refactor in phase 2 is wide (hundreds of files) and collides with other work | Each owner works in slices through its area train; RefactorerComplex gates each slice; the guard's count shows progress |
 | Personas move to the data repository and a desktop user has old data | The in-code fallback with a `WARN` stays until removal, and the app reports a pack that is too old |
 | Once phase 2 reads the AI pack's `topic.json` live, the file in the data repository is invalid, or differs from what the platform's tests pin | On the main ref, an invalid file at a cold start makes the loader serve the built-in AI manifest and report an ERROR (t/2054). A scheduled job compares the production file with the built-in field by field, and the licence is the only difference it allows (t/2055, t/2056). Until phase 3 removes the built-in, a change to the pack's manifest changes the built-in in the same release (TL, t/1944#3). Making the data repository's own manifest check a required one is the PI's decision and is raised with phase 3. |
-| The Azure template split recreates an AI resource | Adoption is gated on a what-if with no change; staging goes first |
+| A request for one topic reads or writes another topic's data | The topic is resolved once for each request and passed in. Storage paths are built from it through one containment check. The two-topic server test is a required check. Security reviews the change. |
+| The multi-topic change alters the AI topic's behaviour | Every slice is proved with one topic configured against the AI baselines. The AI topic keeps its addresses and its storage layout. |
+| One topic's fault takes the site down for the others | Failure and readiness are per topic. An invalid manifest gives that topic's error only. |
 | The manifest format is wrong and packs outside our organisation depend on it | `packFormat` versioning and one shared parser; no partner pack before the pilot has exercised the format |
 | Camp names creep back into platform code | The boundary guard, blocking once the count is zero |
 | Generated seed taxonomies are mistaken for research | Seed nodes are marked and counted apart; the sourced share is always shown |
@@ -446,11 +462,11 @@ the list as orientation.
 | Topic ids | `ai-policy` and `energy-policy`, lowercase slugs checked by the manifest schema, frozen once written |
 | Tiers | The manifest write, the schema loosening and the blocking guard are each T1, as set out under "Who decides each step" |
 | Paths no role claims | `taxonomy/schemas/` to Shared Lib. `docs/` to AI Rosetta Stone, with design documents and ADRs landed by their author. The two apps that no role claimed were to go to Rosetta Stone if still used. The PI retired them instead (D-138). |
-| Storage and Key Vault | One of each per stamp, subject to DeployAzure's cost figure |
-| Fallback snapshot | On each stamp's state share. DeployAzure does the share first, then Rosetta Stone changes the Dockerfile. |
+| Storage and Key Vault | One of each for a partner's separate deployment. The shared site keeps its present ones, with data kept apart per topic (t/1931#26). |
+| Fallback snapshot | On the site's state share, one per topic. DeployAzure does the share first, then Rosetta Stone changes the Dockerfile. |
 | Names | The module is `RosettaStone`. Publishing it to the Gallery is the PI's decision. This repository is not renamed now. |
 | The role named "Rosetta Stone" | Noted. The TL tells the PI, who renames roles if wanted. |
-| Sequencing | Phase 0 and the phase 1 interface start now. The Platform Architect coordinates and the owners build. Phases 2 and 3 go slice by slice through the area trains. No Azure work before phase 5 works on the desktop. |
+| Sequencing | Phase 0 and the phase 1 interface start now. The Platform Architect coordinates and the owners build. Phases 2 and 3 go slice by slice through the area trains. No Azure work before phase 5 works on the desktop. Phase 6's server work may start once phase 4's two-pack test passes (t/2155#3). |
 
 ## Tech Lead ruling on the research artefacts (t/1957#3)
 

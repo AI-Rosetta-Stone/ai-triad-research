@@ -919,23 +919,25 @@ export function PovTab({ pov }: PovTabProps) {
     return (
       <div className="detail-panel" ref={detailPanelRef} data-cat={selectedNode?.category}>
         {isPhone && selectedNode ? (
+          <>
           <div className="phone-detail-header">
             <button className="phone-detail-back" onClick={() => { const entry = nav.pop(); setSelectedNodeId(entry.view === 'detail' && entry.id ? entry.id : null); }} title="Back to list">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6" /></svg>
               Back
             </button>
             <div className="phone-detail-header-actions">
-              {/* doc-link book kept on phone too — collapse-row isn't rendered here (t/2412, Design t/2412#2) */}
-              <TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" label="Help: epistemic infrastructure framing" size={14} />
               <button className="phone-detail-list-toggle" onClick={() => setMobileListOpen(true)} title="Show node list">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6" /><line x1="3" y1="12" x2="21" y2="12" /><line x1="3" y1="18" x2="21" y2="18" /></svg>
               </button>
             </div>
           </div>
+          {/* t/2153 pattern A: on phone the doc link is its own 44px line under the header, not in the action row */}
+          <div className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></div>
+          </>
         ) : (
           <div className="detail-panel-collapse-row">
-            {/* doc-link book grouped left of the collapse chevron (t/2412, Design t/2412#2) */}
-            <TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" label="Help: epistemic infrastructure framing" size={14} />
+            {/* doc link grouped left of the collapse chevron (t/2412, Design t/2412#2) */}
+            <span className="theory-link-row theory-link-row-flush"><TheoryLink docPath="research/comp-linguist/analyses/epistemic-infrastructure-framing.md" text="Epistemic infrastructure framing" /></span>
             <button className="pane-collapse-btn" onClick={() => setDetailCollapsed(true)} title="Collapse">&lsaquo;</button>
           </div>
         )}

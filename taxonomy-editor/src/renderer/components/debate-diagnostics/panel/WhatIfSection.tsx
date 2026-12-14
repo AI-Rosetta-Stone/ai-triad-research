@@ -69,7 +69,7 @@ export function WhatIfSection({ nodes, edges }: { nodes: ArgumentNetworkNode[]; 
 
   return (
     <CollapsibleSection title={`What-If Mode — counterfactual strength propagation${active ? ' (active)' : ''}`} defaultOpen={active}>
-      <TheoryLink docPath="docs/mid-debate-gap-analysis-design.md" size={12} />
+      <TheoryLink docPath="docs/mid-debate-gap-analysis-design.md" text="Mid-debate gap analysis" compact />
       <div className="whatif-header">
         <button
           className={`btn btn-sm whatif-toggle ${active ? 'whatif-toggle-active' : ''}`}

@@ -302,7 +302,7 @@ function DiagnosticsHeader({
       >
         {showHelp ? 'Close Help' : 'Help'}
       </button>
-      <TheoryLink docPath="docs/debate-diagnostics-field-guide.md" size={12} />
+      <TheoryLink docPath="docs/debate-diagnostics-field-guide.md" text="Diagnostics field guide" compact />
     </div>
   );
 }

@@ -50,7 +50,7 @@ export function ReflectionsTab({ debate }: ReflectionsTabProps) {
       <div style={{ marginBottom: 8, color: 'var(--text-muted)', fontSize: '0.7rem' }}>
         {allResults.length} debater{allResults.length !== 1 ? 's' : ''} reflected, {totalEdits} edit{totalEdits !== 1 ? 's' : ''} proposed{approved > 0 ? `, ${approved} applied` : ''}
       </div>
-      <TheoryLink docPath="docs/debate-system-overview.md" anchor="reflections" size={12} />
+      <TheoryLink docPath="docs/debate-system-overview.md" anchor="reflections" text="How reflections work" compact />
       {allResults.map((r, ri) => {
         const poverInfo = Object.values(POVER_INFO).find(p => p.pov === r.pover);
         const color = poverInfo?.color || '#888';

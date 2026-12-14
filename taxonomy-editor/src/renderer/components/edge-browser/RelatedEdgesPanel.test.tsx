@@ -12,7 +12,7 @@ const { openExternal } = vi.hoisted(() => ({ openExternal: vi.fn() }));
 vi.mock('@bridge', () => ({ api: { openExternal } }));
 vi.mock('@lib/flight-recorder/index', () => ({ getGlobalRecorder: () => null }));
 vi.mock('../shared/TheoryLink', () => ({
-  TheoryLink: ({ label }: { label?: string }) => <button aria-label={label ?? 'theory-link'}>📖</button>,
+  TheoryLink: ({ text }: { text?: string }) => <a href="#doc">{text ?? 'theory-link'}</a>,
 }));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -77,8 +77,8 @@ describe('RelatedEdgesPanel (t/2446)', () => {
 
     render(<RelatedEdgesPanel />);
 
-    // The TheoryLink mock renders with the label prop we passed
-    expect(screen.getByRole('button', { name: 'Open POV Edges doc in GitHub' })).toBeDefined();
+    // The TheoryLink mock renders the text prop we passed (t/2153)
+    expect(screen.getByRole('link', { name: 'About POV edges' })).toBeDefined();
   });
 
   it('t/1189: the header says Related links in Simple view and Related Edges in Advanced view, collapsed label included', () => {

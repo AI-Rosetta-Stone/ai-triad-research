@@ -156,8 +156,9 @@ A partner's topic lives in the partner's organisation.
 The licence of the AI data repository, the last item that was open with the PI, is CC BY 4.0
 (D-135, section 8).
 
-Hosting (D-124) was decided after this draft was first written. Each topic gets one deployment
-from a shared image, and the deployment selects its pack from configuration. See
+Hosting was decided after this draft was first written, and changed on 2026-12-14 (D-158, which
+replaces D-124). One shared site hosts the topics the PI runs, and a partner who needs isolation
+gets a separate deployment of the same image. A site selects its packs from configuration. See
 `ADR-0004-hosting-model.md`.
 
 Camp structure (D-126) was decided the same day. The manifest declares two to five camps, each

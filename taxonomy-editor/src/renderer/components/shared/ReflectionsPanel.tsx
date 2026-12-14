@@ -1321,9 +1321,7 @@ export function ReflectionsPanel({ onClose }: { onClose: () => void }) {
           <h3 className="rp-modal-title">Post-Debate Reflections</h3>
           <TheoryLink
             docPath="docs/debate-reflections.md"
-            label="Post-Debate Reflections — how it works"
-            tooltip="Open the Reflections theory-of-operations doc"
-            size={15}
+            text="How Post-Debate Reflections work"
           />
           {reflections.length > 0 && totalPending > 0 && (
             <>
