@@ -9,6 +9,7 @@ import {
 } from './prompts/shared-helpers.js';
 import { contextCompressionPrompt } from './prompts/synthesis.js';
 import type { DebateAudience } from './types.js';
+import { runReadabilityEditPass } from './turnPipeline/readabilityEditPass.js';
 
 const AUDIENCES = Object.keys(AUDIENCE_GRADE_TARGET) as DebateAudience[];
 const line = (t: number, c: number) => `target Flesch-Kincaid grade ~${t}, no higher than ${c},`;
@@ -63,5 +64,24 @@ describe('synthesis reads one grade below the statement target', () => {
     expect(p).not.toContain(line(9, 10));
     expect(contextCompressionPrompt('A short transcript.')).toContain(line(8, 9));
     expect(contextCompressionPrompt('A short transcript.', 'policymakers')).toContain(line(10, 11));
+  });
+});
+
+// Quality #7273 (p/132#345): the readability edit pass with no audience uses the DEFAULT audience's target, not the old policymakers one.
+describe('the readability edit pass default audience', () => {
+  const LONG = 'This is a sentence that keeps going and going well past the thirty word limit because it never stops to take a breath and keeps adding more clauses until it is far too long for anyone to read comfortably.';
+  const promptFor = async (audience: DebateAudience | undefined) => {
+    let seen = '';
+    await runReadabilityEditPass(LONG, audience, async (p: string) => { seen = p; return '{}'; }, 'm', 'x');
+    return seen;
+  };
+  it('no audience reads the general_public target 9/10', async () => {
+    const p = await promptFor(undefined);
+    expect(p).toContain('grade ~9 (ceiling 10)');
+    expect(p).not.toContain('grade ~11 (ceiling 12)');
+    expect(p).toBe(await promptFor('general_public'));
+  });
+  it('policymakers still read 11/12', async () => {
+    expect(await promptFor('policymakers')).toContain('grade ~11 (ceiling 12)');
   });
 });
