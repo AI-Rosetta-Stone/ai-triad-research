@@ -11,7 +11,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
@@ -1304,5 +1304,51 @@ test('Quality (4): the busy line says another run is waiting, names the owner pi
       assert.equal(unreadable.out.action, 'busy'); assert.deepEqual(unreadable.out.owner, {}, 'the parsed body is reported as read');
       assert.ok(unreadable.logs.some((l) => /owner pid \?, 5 s old/.test(l)), unreadable.logs.join('\n'));
     } finally { L2.done(); }
+  } finally { L.done(); }
+});
+
+// ---- Quality p/119#401 on #7169: the REAL CLI wiring (main's lockFile = ffLockFile() and deps.lock), by spawning the script ----
+const FF_SCRIPT = fileURLToPath(new URL('./shared-checkout-ff.mjs', import.meta.url));
+function spawnFf(args, env) {
+  const r = spawnSync(process.execPath, [FF_SCRIPT, ...args], { encoding: 'utf8', env, timeout: 60000 });
+  return { status: r.status, out: String(r.stdout ?? '') + String(r.stderr ?? '') };
+}
+const cleanEnv = () => { const e = { ...process.env }; delete e.LOCALAPPDATA; return e; };
+
+test('Quality p/119#401 (1): the CLI SPAWNED with LOCALAPPDATA holding a YOUNG lock says another run is waiting and exits 3, before any git or chat call (the repo path does not even exist)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 't2147-cli-'));
+  try {
+    const lockFile = path.join(base, 'aitriad', 'shared-checkout-ff.lock');
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+    const r = spawnFf(['--repo', path.join(base, 'no-such-repo'), '--sender', 'S', '--lead', 'L', '--notice-minutes', '1'], { ...process.env, LOCALAPPDATA: base });
+    assert.equal(r.status, 3, r.out);
+    assert.match(r.out, /another ff run is waiting \(lock .*shared-checkout-ff\.lock, owner pid \d+, \d+ s old\); this run sent no notice and moved nothing/);
+    assert.match(r.out, /"action":"busy"/);
+    assert.doesNotMatch(r.out, /could not ping|ERROR|not-safe|"action":"error"/i, 'no git or chat step was reached');
+    assert.equal(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid, process.pid, 'the other run\'s lock is untouched');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('Quality p/119#401 (2): the CLI SPAWNED with LOCALAPPDATA unset: a real run exits 1 naming LOCALAPPDATA; a --dry-run needs no lock and never mentions it', () => {
+  const real = spawnFf(['--repo', path.join(os.tmpdir(), 't2147-no-such-repo'), '--sender', 'S', '--lead', 'L'], cleanEnv());
+  assert.equal(real.status, 1, real.out);
+  assert.match(real.out, /"action":"error"/); assert.match(real.out, /LOCALAPPDATA/);
+  const dry = spawnFf(['--repo', path.join(os.tmpdir(), 't2147-no-such-repo'), '--sender', 'S', '--lead', 'L', '--dry-run'], cleanEnv());
+  assert.doesNotMatch(dry.out, /LOCALAPPDATA/, dry.out);
+  assert.doesNotMatch(dry.out, /another ff run is waiting/);
+});
+
+test('Quality p/119#401 (3): the clock-skew edge: a lock dated exactly FF_CLOCK_SKEW_MS in the future is still young (busy); one millisecond further is stale', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    const m = fs.statSync(L.file).mtimeMs;
+    const edge = acquireFfLock(L.file, { pid: 222, isAlive: () => true, now: () => m - FF_CLOCK_SKEW_MS, warn: () => {} });
+    assert.equal(edge.ok, false, 'age == -skew: young');
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => true, now: () => m - FF_CLOCK_SKEW_MS - 1, warn: (w) => warns.push(w) }), { ok: true }, 'age == -skew - 1: stale');
+    assert.match(warns[0], /its time is in the future/);
   } finally { L.done(); }
 });
