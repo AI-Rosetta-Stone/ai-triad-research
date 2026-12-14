@@ -35,6 +35,8 @@ import {
   type Plan, type Target, type DraftResult, type KnownTitle,
 } from './debateTitleBackfill.js';
 
+import { userContentContainer } from './userContentContainer.js';
+import { communityContainer } from './communityContainer.js';
 import { resolveCap, assertPrivateOutDir } from './debateTitleBackfillGuards.js';
 
 const TICKET = 't/2150';
@@ -217,8 +219,12 @@ function buildAreas(argv: string[], store: string): Area[] {
     return [{ area: 'desktop', store: fsStore(path.resolve(root, 'debates')) }];
   }
   const svc = new BlobServiceClient(ACCOUNT_URL, new AzureCliCredential());
-  const areas: Area[] = [{ area: 'user-content', store: blobStore(svc.getContainerClient('user-content'), 'users/', /^users\/[^/]+\/debates\//) }];
-  if (flag('include-community', argv)) areas.push({ area: 'community', store: blobStore(svc.getContainerClient('community'), 'community/debates/', /^community\/debates\//) });
+  const userContent = userContentContainer();
+  const areas: Area[] = [{ area: userContent, store: blobStore(svc.getContainerClient(userContent), 'users/', /^users\/[^/]+\/debates\//) }];
+  if (flag('include-community', argv)) {
+    const community = communityContainer();
+    areas.push({ area: community, store: blobStore(svc.getContainerClient(community), 'community/debates/', /^community\/debates\//) });
+  }
   return areas;
 }
 
