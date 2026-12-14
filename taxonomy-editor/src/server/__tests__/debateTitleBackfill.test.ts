@@ -155,14 +155,23 @@ describe('dryRun', () => {
   it('a community copy reuses its source debate\'s title with NO call; a gone source is titled on its own; original_id never reaches the plan', async () => {
     const community = (id: string, originalId: string) => raw(debate({ id, source_type: 'topic', community_metadata: { original_id: originalId, owner_storage_id: 'owner-1' } }, { final: TOPIC_61 }));
     let calls = 0;
-    const sourceTitles = new Map<string, KnownTitle>([['src-1', { title: 'Source title', provenance: 'ai-drafted', model: 'gemini-2.5-flash-lite' }]]);
+    const sourceTitles = new Map<string, KnownTitle>([['src-1', { title: 'Source title', provenance: 'ai-drafted', model: 'gemini-2.5-flash-lite', topicFinalSha256: sha256(TOPIC_61) }]]);
     const plan = await run([{ key: 'c1', raw: community('c1', 'src-1') }, { key: 'c2', raw: community('c2', 'gone-id') }], async () => { calls++; return ok('Own title'); }, meter(), sourceTitles);
     expect(calls).toBe(1);
     expect(plan.entries.map(e => [e.debateId, e.title, e.reusedFromSource === true])).toEqual([['c1', 'Source title', true], ['c2', 'Own title', false]]);
     expect(JSON.stringify(plan)).not.toMatch(/src-1|gone-id|owner-1/);
   });
+  it('a community copy whose topic.final differs from its source\'s (an admin edit) is titled on its own, not from the source (p/79#9)', async () => {
+    const community = raw(debate({ id: 'c', source_type: 'topic', community_metadata: { original_id: 'src-1' } }, { final: TOPIC_61 }));
+    const sourceTitles = new Map<string, KnownTitle>([['src-1', { title: 'Source title', provenance: 'ai-drafted', model: 'm', topicFinalSha256: sha256('the source had other words') }]]);
+    let calls = 0;
+    const plan = await run([{ key: 'c', raw: community }], async () => { calls++; return ok('Own title'); }, meter(), sourceTitles);
+    expect(calls).toBe(1);
+    expect(plan.entries[0]).toMatchObject({ title: 'Own title' });
+    expect(plan.entries[0].reusedFromSource).toBeUndefined();
+  });
   it('the user-area pass hands the community pass its titles: drafted ones and ones already there', async () => {
-    const userPlan = await run([{ key: 'u1', raw: urlDoc('src-a') }, { key: 'u2', raw: raw(debate({ id: 'src-b' }, { title: 'Admin title' })) }], async () => ok('Drafted'));
+    const userPlan = await run([{ key: 'u1', raw: urlDoc('src-a') }, { key: 'u2', raw: raw(debate({ id: 'src-b' }, { title: 'Admin title', final: TOPIC_61 })) }], async () => ok('Drafted'));
     expect(userPlan.titleIndex['src-a']).toMatchObject({ title: 'Drafted', provenance: 'ai-drafted' });
     expect(userPlan.titleIndex['src-b']).toMatchObject({ title: 'Admin title', provenance: 'human-edited' });
     const comm = raw(debate({ id: 'c', source_type: 'topic', community_metadata: { original_id: 'src-b' } }, { final: TOPIC_61 }));

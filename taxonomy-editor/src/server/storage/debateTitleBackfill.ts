@@ -69,6 +69,8 @@ export interface Target {
   /** A community debate's source debate id (community_metadata.original_id; private, used only to look the source's
    *  title up in memory and never written to a plan, a log or a file). Absent for a debate that is not a community copy. */
   originalId?: string;
+  /** sha256 of this debate's topic.final: a community copy reuses its source's title only when the two finals are identical. */
+  topicFinalSha256: string;
 }
 
 export type Classification = { kind: 'target'; target: Target } | { kind: 'skip'; reason: SkipReason };
@@ -82,13 +84,17 @@ function skipOfUnparsed(raw: string): Classification {
   return { kind: 'skip', reason: any !== null && typeof any === 'object' && !Array.isArray(any) ? 'not_roundtrip' : 'not_a_debate' };
 }
 
+function finalHash(topic: Record<string, unknown>): string {
+  return sha256(typeof topic.final === 'string' ? topic.final : '');
+}
+
 function originalIdOf(d: Record<string, unknown>): string | undefined {
   const cm = d.community_metadata;
   const id = cm !== null && typeof cm === 'object' ? (cm as Record<string, unknown>).original_id : undefined;
   return typeof id === 'string' && id !== '' ? id : undefined;
 }
 
-type TargetBase = Pick<Target, 'debateId' | 'sourceRef' | 'originalId'>;
+type TargetBase = Pick<Target, 'debateId' | 'sourceRef' | 'originalId' | 'topicFinalSha256'>;
 
 function urlOrDocumentTarget(d: Record<string, unknown>, base: TargetBase, sourceType: 'url' | 'document'): Classification {
   const content = typeof d.source_content === 'string' ? d.source_content : '';
@@ -110,7 +116,7 @@ export function classify(raw: string): Classification {
   if (!topic || typeof d.id !== 'string' || d.id === '') return { kind: 'skip', reason: 'not_a_debate' };
   if (typeof topic.title === 'string' && topic.title.trim() !== '') return { kind: 'skip', reason: 'has_title' };
   const originalId = originalIdOf(d);
-  const base = { debateId: d.id, sourceRef: typeof d.source_ref === 'string' ? d.source_ref : '', ...(originalId ? { originalId } : {}) };
+  const base = { debateId: d.id, sourceRef: typeof d.source_ref === 'string' ? d.source_ref : '', topicFinalSha256: finalHash(topic), ...(originalId ? { originalId } : {}) };
   if (d.source_type === 'url' || d.source_type === 'document') return urlOrDocumentTarget(d, base, d.source_type);
   if (d.source_type === 'topic') return topicTarget(topic, base);
   return { kind: 'skip', reason: 'other_source_type' };
@@ -209,7 +215,7 @@ export interface PlanEntry {
 }
 
 /** A debate's title as the user-area pass saw it, by debate id: the input to the community pass (D-162, TL p/50#372). */
-export interface KnownTitle { title: string; provenance: 'ai-drafted' | 'human-edited'; model?: string }
+export interface KnownTitle { title: string; provenance: 'ai-drafted' | 'human-edited'; model?: string; topicFinalSha256: string }
 
 export interface SkippedEntry { keySha256: string; debateId: string; reason: string }
 
@@ -260,7 +266,7 @@ function existingTitleOf(raw: string): { id: string; known: KnownTitle } | null 
   const topic = parsed ? topicOf(parsed.data) : null;
   if (!parsed || !topic || typeof parsed.data.id !== 'string' || typeof topic.title !== 'string' || topic.title.trim() === '') return null;
   const prov = topic.title_provenance === 'ai-drafted' ? 'ai-drafted' : 'human-edited';
-  return { id: parsed.data.id, known: { title: topic.title, provenance: prov, ...(typeof topic.title_model === 'string' ? { model: topic.title_model } : {}) } };
+  return { id: parsed.data.id, known: { title: topic.title, provenance: prov, topicFinalSha256: finalHash(topic), ...(typeof topic.title_model === 'string' ? { model: topic.title_model } : {}) } };
 }
 
 type Outcome =
@@ -275,7 +281,9 @@ async function titleOne(deps: DryRunDeps, f: { key: string; raw: string }, t: Ta
   const base = { keySha256, debateId: t.debateId, cls: t.cls, sha256Before: sha256(f.raw) };
   // A community copy takes its source's title when the source is known and titled (no call, no spend). A source that is
   // gone (no entry) means the community debate is titled on its own.
-  const src = t.originalId ? deps.sourceTitles?.get(t.originalId) : undefined;
+  // Community (p/79#9): only when the copy's topic.final is identical to the source's; an edited copy is titled on its own.
+  const candidate = t.originalId ? deps.sourceTitles?.get(t.originalId) : undefined;
+  const src = candidate && candidate.topicFinalSha256 === t.topicFinalSha256 ? candidate : undefined;
   if (src) {
     const after = applyTitle(f.raw, { title: src.title, provenance: src.provenance, ...isoModel(src.model) });
     return { kind: 'entry', known: src, entry: { ...base, sha256After: sha256(after), title: src.title, provenance: src.provenance, ...isoModel(src.model), reusedFromSource: true } };
@@ -287,7 +295,7 @@ async function titleOne(deps: DryRunDeps, f: { key: string; raw: string }, t: Ta
   // TL p/50#371 (3): a failed or fallback draft is skipped and listed; no fallback title is ever written.
   if (!drafted || drafted.provenance !== 'ai-drafted' || !drafted.model) return { kind: 'listed', reason: drafted ? 'fallback_not_written' : 'no_draft' };
   const after = applyTitle(f.raw, { title: drafted.title, provenance: 'ai-drafted', model: drafted.model });
-  const known: KnownTitle = { title: drafted.title, provenance: 'ai-drafted', model: drafted.model };
+  const known: KnownTitle = { title: drafted.title, provenance: 'ai-drafted', model: drafted.model, topicFinalSha256: t.topicFinalSha256 };
   return { kind: 'entry', known, entry: { ...base, sha256After: sha256(after), title: drafted.title, provenance: 'ai-drafted', model: drafted.model } };
 }
 
