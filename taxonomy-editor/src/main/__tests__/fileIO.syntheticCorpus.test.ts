@@ -27,7 +27,7 @@ vi.mock('../../../../lib/npy.js', () => ({
 }));
 
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
-import { getActiveTaxonomyDirPath, loadSyntheticCorpus, loadSyntheticEmbeddings } from '../fileIO.js';
+import { getActiveTaxonomyDirPath, loadSyntheticCorpus, setActiveTaxonomyDir, loadSyntheticEmbeddings } from '../fileIO.js';
 
 let synth: string;
 const put = (name: string, body: string): void => { fs.mkdirSync(synth, { recursive: true }); fs.writeFileSync(path.join(synth, name), body); };
@@ -111,5 +111,42 @@ describe('loadSyntheticEmbeddings caches per data dir and prefix set (t/2192, CI
     fs.rmSync(synth, { recursive: true, force: true });
     expect(loadSyntheticEmbeddings(other)).toBe(first);
     expect(H.extracted).toEqual([]);
+  });
+});
+
+describe('loadSyntheticEmbeddings: more camps than the built-in three, and a different data dir (t/2192, Quality p/128#43)', () => {
+  const fourCamps = createTopicContext({
+    ...BUILTIN_AI_MANIFEST,
+    camps: [...BUILTIN_AI_MANIFEST.camps, { ...BUILTIN_AI_MANIFEST.camps[0], key: 'fourth', prefix: 'ddd', taxonomyFile: 'fourth.json', persona: 'personas/fourth.soul.json', color: '#123456' }],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+
+  it('every camp of the context contributes, not just the first three', () => {
+    for (const p of ['acc', 'saf', 'skp', 'ddd']) { put(`embeddings_${p}.npy`, 'x'); put(`index_${p}.json`, '{}'); }
+    expect(Object.keys(loadSyntheticEmbeddings(fourCamps) ?? {})).toEqual(['acc-node', 'saf-node', 'skp-node', 'ddd-node']);
+    expect(H.extracted).toEqual(['acc', 'saf', 'skp', 'ddd']);
+    expect(loadSyntheticCorpus(fourCamps, 'ddd')).toBeNull();
+    put('corpus_ddd.json', JSON.stringify({ marker: 'ddd' }));
+    expect(loadSyntheticCorpus(fourCamps, 'ddd')).toEqual({ marker: 'ddd' });
+  });
+
+  it('the same context on another taxonomy directory does not hit the cache of the first', () => {
+    const first = getActiveTaxonomyDirPath();
+    const otherName = 'other-taxonomy-dir';
+    const other = path.join(path.dirname(first), otherName);
+    try {
+      for (const p of ['acc', 'saf']) { put(`embeddings_${p}.npy`, 'x'); put(`index_${p}.json`, '{}'); }
+      const a = loadSyntheticEmbeddings(BUILTIN_AI_CONTEXT);
+      expect(Object.keys(a ?? {})).toEqual(['acc-node', 'saf-node']);
+      fs.mkdirSync(path.join(other, 'synthetic'), { recursive: true });
+      for (const p of ['skp']) { fs.writeFileSync(path.join(other, 'synthetic', `embeddings_${p}.npy`), 'x'); fs.writeFileSync(path.join(other, 'synthetic', `index_${p}.json`), '{}'); }
+      setActiveTaxonomyDir(otherName);
+      H.extracted = [];
+      const b = loadSyntheticEmbeddings(BUILTIN_AI_CONTEXT);
+      expect(Object.keys(b ?? {})).toEqual(['skp-node']);
+      expect(H.extracted).toEqual(['skp']);
+    } finally {
+      setActiveTaxonomyDir(path.basename(first));
+      fs.rmSync(other, { recursive: true, force: true });
+    }
   });
 });
