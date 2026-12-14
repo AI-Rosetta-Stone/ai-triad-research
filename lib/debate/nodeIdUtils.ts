@@ -110,8 +110,8 @@ export function fuzzyCorrectNodeIdIn(ctx: TopicContext, badId: string, knownIds:
   // Direct match — not actually bad
   if (knownIds.has(badId)) return badId;
 
-  // The camp prefixes of the topic ('acc|saf|skp' for the AI topic); a prefix is 2 to 6 lower-case letters by the manifest schema, so it is regex-safe
-  const camps = ['cc', ...ctx.camps.map(c => c.prefix)].join('|');
+  // The camp prefixes of the topic ('acc|saf|skp' for the AI topic), escaped: safety does not depend on every context having passed the manifest parser's prefix rule.
+  const camps = ['cc', ...ctx.camps.map(c => c.prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))].join('|');
   // Strip common hallucinated prefix combinations
   const prefixStripped = badId
     .replace(new RegExp(`^sit-(${camps})-`), '$1-')   // sit-cc-040 → cc-040

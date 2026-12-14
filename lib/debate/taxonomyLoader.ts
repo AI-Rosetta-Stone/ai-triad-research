@@ -330,6 +330,13 @@ function normalizeLineageMapping(
   return out;
 }
 
+/**
+ * Load the taxonomy of ANY topic from its context (phase 2, t/2063). NOT topic-complete yet: the camp and situations FILE NAMES, the camp keys and the prefixes come from the
+ * context, but the taxonomy FOLDER still comes from `config.taxonomy_dir` and the data root from the environment or the repo root (`resolveDataRoot`), and the edges, embeddings,
+ * lineage and policy registry files are still read from that one global folder. So two topics in one process load only if they share a data root and a folder.
+ * B5 (t/2203, t/2202) replaces this with a loader that takes only the TopicContext and reads `ctx.packRoot` and `ctx.taxonomyDir`; until then do not read this as a
+ * per-topic root.
+ */
 export function loadTaxonomyIn(ctx: TopicContext, repoRoot: string): TopicTaxonomy {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);

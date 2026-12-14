@@ -112,3 +112,35 @@ describe('a possessive of any word, and contractions (t/2070: the cleaner names 
     expect(clean("that's C9 again.")).toBe("that's the Safetyist's claim again.");
   });
 });
+
+// t/2070 review (TL, #6894): the possessive heuristics on a plural noun after the id, and on the "where's"/"how's" contractions.
+describe('possessive heuristics: plural noun and wh-contractions (t/2070 review)', () => {
+  it("a plural noun after the id is read as a verb, a known limit of the 's' rule: \"the skeptic's C9 concerns\" reads \"the skeptic's claim concerns\"", () => {
+    expect(clean("the skeptic's C9 concerns")).toBe("the skeptic's claim concerns");
+    expect(clean("Then the skeptic's C9 concerns the data.")).toBe("Then the skeptic's claim concerns the data.");
+  });
+  it("a singular noun after the id drops the id (the contrast case)", () => {
+    expect(clean("the skeptic's C9 body-count point")).toBe("the skeptic's body-count point");
+  });
+  it("where's, how's, why's and when's are contractions, not possessives: the id is the claim itself and keeps a camp or 'that claim' reading", () => {
+    for (const w of ["where's", "how's", "why's", "when's"]) {
+      const out = clean(`${w} C9 now`);
+      expect(out).not.toMatch(NO_ID);
+      expect(out).not.toBe(`${w} now`); // the id is not dropped as if it were an attachment to a possessive
+      expect(out.startsWith(w)).toBe(true);
+    }
+  });
+  it("a real possessive of a similar word still counts: \"the nation's C9 body-count point\" drops the id", () => {
+    expect(clean("the nation's C9 body-count point")).toBe("the nation's body-count point");
+  });
+});
+
+// RefactorerComplex gate on t/2070 (p/396#32): every contraction in BOTH exclusion lists (ENDS_IN_POSSESSIVE and dropIdBeforeNoun) is pinned on its own.
+describe.each(['it', 'that', 'what', 'who', 'he', 'she', 'there', 'here', 'let', 'where', 'how', 'why', 'when'])("the contraction %s's is not a possessive", w => {
+  it("an id right after it names its camp (ENDS_IN_POSSESSIVE would read 'claim')", () => {
+    expect(clean(`${w}'s C9 again.`)).toBe(`${w}'s the Safetyist's claim again.`);
+  });
+  it("an id before a noun is kept as the claim, not dropped as an attachment (dropIdBeforeNoun)", () => {
+    expect(clean(`${w}'s C9 body-count point`)).toBe(`${w}'s the Safetyist's claim body-count point`);
+  });
+});

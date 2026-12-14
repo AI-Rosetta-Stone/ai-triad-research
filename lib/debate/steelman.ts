@@ -42,7 +42,7 @@ export function normalizeSteelmanTargetIn(ctx: TopicContext, raw: unknown, speak
   const s = String(raw).trim().toLowerCase().replace(/^the\s+/, '').replace(/['’]s$/, '');
   if (!s || s === 'null' || s === 'none') return { target: null };
   // a camp key of the topic, or a persona name (the legacy character names the debaters use in prose) that migrates to one of the topic's camps
-  const persona = LEGACY_SPEAKER_MAP[s];
+  const persona = Object.hasOwn(LEGACY_SPEAKER_MAP, s) ? LEGACY_SPEAKER_MAP[s] : undefined; // s is model-supplied text: own keys only
   const camp = (ctx.campByKey(s) ? s : (persona && ctx.campByKey(persona) ? persona : undefined)) as CampId | undefined;
   if (!camp) return { target: null, rejected: 'not_a_camp' };
   if (camp === speaker) return { target: null, rejected: 'self_steelman' };

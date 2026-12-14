@@ -26,7 +26,7 @@ const ID_TOKEN_GLOBAL = /(?<!dispute )\b(?:C\d{1,4}[a-z]?|[Dd]\d{1,4})\b/g;
 /** A reference that is only ids in parentheses, "(C9)" or "(C9, C3)": a citation, dropped with its space (the sentence reads the same without it). */
 const ID_ONLY_PARENTHETICAL = /\s*\(\s*C\d{1,4}[a-z]?(?:\s*(?:,|;|&|and)\s*C\d{1,4}[a-z]?)*\s*\)/g;
 /** Text that ends in a possessive ("the skeptic's "): an id right after it is the claim itself, so it reads "claim", not "the Skeptic's claim". Any possessive word counts: the camp names are not spelled out here (t/2070, camp-literal baseline). */
-const ENDS_IN_POSSESSIVE = /\b(?!(?:it|that|what|who|he|she|there|here|let)'s)\w+'s\s$/i;
+const ENDS_IN_POSSESSIVE = /\b(?!(?:it|that|what|who|he|she|there|here|let|where|how|why|when)'s)\w+'s\s$/i;
 
 /** Phrases that tell the reader how the pipeline built the entry. */
 const META_PHRASES: readonly RegExp[] = [
@@ -106,7 +106,7 @@ function claimPhrase(w: ClaimWording, before: string, after: string): string {
  */
 const VERBISH = /^(?:is|are|was|were|has|have|had|does|do|did|would|could|can|will|may|might|must|should|\w+s)$/i;
 function dropIdBeforeNoun(sentence: string): string {
-  return sentence.replace(/\b((?!(?:it|that|what|who|he|she|there|here|let)'s)\w+'s)\s+C\d{1,4}[a-z]?(\s+)([A-Za-z][A-Za-z-]*)/gi, (whole, poss: string, gap: string, next: string) => (VERBISH.test(next) ? whole : poss + gap + next));
+  return sentence.replace(/\b((?!(?:it|that|what|who|he|she|there|here|let|where|how|why|when)'s)\w+'s)\s+C\d{1,4}[a-z]?(\s+)([A-Za-z][A-Za-z-]*)/gi, (whole, poss: string, gap: string, next: string) => (VERBISH.test(next) ? whole : poss + gap + next));
 }
 
 function replaceIds(sentence: string, campOf?: CampOf): { text: string; replaced: boolean } {

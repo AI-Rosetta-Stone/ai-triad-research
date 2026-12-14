@@ -341,9 +341,10 @@ function repairJsonBacktrack(text: string): string | null {
 /** Parse @-mentions from user input. Returns { targets, cleanedInput } */
 export function parseAtMentionIn(ctx: TopicContext, input: string): { targets: SpeakerId[]; cleanedInput: string } {
   // A mention names a camp of the topic by its key, or by a legacy character name (prometheus, sentinel, cassandra) that migrates to one.
-  const mentionMap: Record<string, SpeakerId> = {};
-  for (const camp of ctx.camps) mentionMap[camp.key] = camp.key as SpeakerId;
-  for (const [legacy, key] of Object.entries(LEGACY_SPEAKER_MAP)) if (ctx.campByKey(key)) mentionMap[legacy] = key as SpeakerId;
+  // A Map, not a plain object: the lookup key is user-typed text, so '@constructor' or '@__proto__' must find nothing.
+  const mentionMap = new Map<string, SpeakerId>();
+  for (const camp of ctx.camps) mentionMap.set(camp.key, camp.key as SpeakerId);
+  for (const [legacy, key] of Object.entries(LEGACY_SPEAKER_MAP)) if (ctx.campByKey(key)) mentionMap.set(legacy, key as SpeakerId);
 
   const targets: SpeakerId[] = [];
   let remaining = input;
@@ -353,7 +354,7 @@ export function parseAtMentionIn(ctx: TopicContext, input: string): { targets: S
     const match = remaining.match(/^@(\w+)[,:]?\s*/i);
     if (!match) break;
     const name = match[1].toLowerCase();
-    const target = mentionMap[name];
+    const target = mentionMap.get(name);
     if (target && !targets.includes(target)) {
       targets.push(target);
       remaining = remaining.slice(match[0].length);
