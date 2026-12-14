@@ -5,7 +5,8 @@
     "scan": [
       "lib",
       "taxonomy-editor",
-      "summary-viewer"
+      "summary-viewer",
+      "workflow-app"
     ],
     "excluded": [
       "lib/debate/promptParity",
@@ -301,5 +302,7 @@
   "taxonomy-editor/src/server/routes/sync.ts": 1,
   "taxonomy-editor/src/server/routes/taxonomy.ts": 7,
   "taxonomy-editor/src/server/storage/dataRepoWriteAllowlist.ts": 3,
-  "taxonomy-editor/src/server/storage/fileIO.ts": 3
+  "taxonomy-editor/src/server/storage/fileIO.ts": 3,
+  "workflow-app/src/main/pipeline.ts": 3,
+  "workflow-app/src/renderer/components/ImportConfig.tsx": 6
 }

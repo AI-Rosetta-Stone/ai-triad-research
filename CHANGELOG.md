@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `Show-WorkflowRunner` and its alias `Workflow` are back, with the `workflow-app` Electron app (PI, 2026-12-14, t/2183: retiring the app under D-138 was a mistake). `Show-POViewer`, the alias `POViewer` and `poviewer` stay retired. The "Removed" entry below was true for 0.9.0 and is superseded for these two names.
 - In-app support ticket filing with file attachments, clipboard paste for screenshots, and one-click flight recorder dump
 - Support case bridge methods (CRUD, attachment upload/download, admin management)
 - Gemini API key onboarding modal with live validation and adaptive headline

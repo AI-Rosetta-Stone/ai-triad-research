@@ -27,6 +27,7 @@ ai-triad-research/              CODE REPO
 ├── lib/                        Shared TypeScript (debate engine, ai-client, flight recorder)
 ├── taxonomy-editor/            Electron + React desktop app / hosted web app
 ├── summary-viewer/             Summary browser (Electron)
+├── workflow-app/               Workflow Runner: the document ingestion pipeline as an app (Electron)
 ├── taxonomy/schemas/           JSON validation schemas
 ├── deploy/azure/               Bicep IaC for the hosted web app
 ├── ai-models.json              AI model configuration
@@ -265,6 +266,7 @@ Install-GraphDatabase
 # Install Electron app dependencies
 cd taxonomy-editor && npm install && cd ..
 cd summary-viewer && npm install && cd ..
+cd workflow-app && npm install && cd ..
 ```
 
 ### Desktop Apps
@@ -272,6 +274,7 @@ cd summary-viewer && npm install && cd ..
 ```powershell
 Show-TaxonomyEditor    # or: TaxonomyEditor
 Show-SummaryViewer     # or: SummaryViewer
+Show-WorkflowRunner    # or: Workflow
 ```
 
 The Taxonomy Editor includes an integrated Edge Browser (toolbar panel) — the standalone Edge Viewer has been retired.
