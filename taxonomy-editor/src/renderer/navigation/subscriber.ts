@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Jeffrey Snover. All rights reserved.
 // Licensed under the MIT License. See LICENSE file in the project root.
 
+import type { TopicContext } from '@lib/topic/browser';
 import type { NavHistory, HistoryEntry, PlaceInfo } from './types';
 import type { TaxonomyStore } from '../hooks/useTaxonomyStore';
 import { placeOf, type AppState } from './placeOf';
@@ -155,9 +156,11 @@ function openedAt(navHistory: NavHistory): string {
  *   the app there (t/4640#40 item 5: before this, the URL moved and the view stuck).
  *
  * Boot: replaces (never pushes) the first entry — the AC6 no-trap rule.
+ * `topic` (t/1970 S1b) is taken once, here, from the edge that has it, and names the camps a place is built from.
  * Returns a function that unsubscribes from every store and the history.
  */
 export function installNavSubscriber(
+  topic: TopicContext,
   stores: NavStores,
   navHistory: NavHistory,
   restorePath: (path: string) => void = () => {},
@@ -178,10 +181,10 @@ export function installNavSubscriber(
 
   /** A restore that landed synchronously has nothing left to wait for — drop the expectation. */
   const clearExpectedIfReached = () => {
-    if (expectedPlaceKey === placeOf(readAppState(stores)).placeKey) expectedPlaceKey = null;
+    if (expectedPlaceKey === placeOf(topic, readAppState(stores)).placeKey) expectedPlaceKey = null;
   };
 
-  const initialPlace = placeOf(readAppState(stores));
+  const initialPlace = placeOf(topic, readAppState(stores));
   // The deep link the page was opened at: its ?view= is carried onto the first write that names its place, then forgotten.
   let deepLink: string | null = openedAt(navHistory) || null;
   recordNav('nav.install', { placeKey: initialPlace.placeKey, path: initialPlace.path, expectedPlaceKey });
@@ -190,7 +193,7 @@ export function installNavSubscriber(
 
   resyncHook = () => {
     expectedPlaceKey = null;
-    const place = placeOf(readAppState(stores));
+    const place = placeOf(topic, readAppState(stores));
     const currentEntry = navHistory.current();
     if (currentEntry && currentEntry.placeKey !== place.placeKey) {
       write('replace', { path: place.path, placeKey: place.placeKey, label: place.label }, 'resync');
@@ -199,7 +202,7 @@ export function installNavSubscriber(
 
   const onStoreChange = () => {
     if (isRestoring) return;
-    const newPlace = placeOf(readAppState(stores));
+    const newPlace = placeOf(topic, readAppState(stores));
     const entry = { path: newPlace.path, placeKey: newPlace.placeKey, label: newPlace.label };
     const currentEntry = navHistory.current();
     if (!currentEntry) {
@@ -238,7 +241,7 @@ export function installNavSubscriber(
 
   const onHistoryMove = (moved: HistoryEntry) => {
     if (writing) return;
-    const here = placeOf(readAppState(stores)).placeKey;
+    const here = placeOf(topic, readAppState(stores)).placeKey;
     const restored = moved.placeKey !== here;
     recordNav('nav.move', { from: here, to: moved.placeKey, path: moved.path, restored });
     if (!restored) {

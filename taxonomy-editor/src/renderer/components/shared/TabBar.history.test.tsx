@@ -7,6 +7,7 @@
 // nav subscriber and a real MemoryHistory — the earlier AC2 test only switched camps on the same
 // node, which the UI can't do.
 
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -45,7 +46,7 @@ describe('camp-tab switch and its auto-select replace the entry (t/4640 AC2)', (
     } as never);
     history = new MemoryHistory();
     history.push({ path: '/', placeKey: 'rosetta-stone', label: 'Rosetta Stone' });
-    uninstall = installNavSubscriber({ taxonomy: useTaxonomyStore }, history, () => {});
+    uninstall = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore }, history, () => {});
   });
 
   afterEach(() => uninstall());

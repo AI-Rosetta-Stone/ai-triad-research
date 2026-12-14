@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 // t/1338: pushAnchor adds an in-place Back step; Back/Forward onto it reach the registered handler.
+import { BUILTIN_AI_CONTEXT } from '@lib/topic/browser';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { MemoryHistory } from '../navHistory';
 import { installNavSubscriber, onNavAnchor } from '../subscriber';
@@ -65,7 +66,7 @@ describe('subscriber anchor handler (t/1338)', () => {
     const restore = vi.fn();
     // placeOf of this fake state is the library; the first entry is the boot replace.
     const stores = { taxonomy: debateStore() } as never;
-    const un = installNavSubscriber(stores, h, restore);
+    const un = installNavSubscriber(BUILTIN_AI_CONTEXT, stores, h, restore);
     const here = h.current()!;
     h.pushAnchor({ placeKey: here.placeKey, anchor: 'claim-7' });
     const handler = vi.fn();
@@ -142,7 +143,7 @@ describe('pushAnchor survivors (t/1345)', () => {
     const offSecond = onNavAnchor(second);
     offFirst();
     const h = new MemoryHistory();
-    const un = installNavSubscriber({ taxonomy: debateStore() } as never, h, vi.fn());
+    const un = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: debateStore() } as never, h, vi.fn());
     const here = h.current()!;
     h.pushAnchor({ placeKey: here.placeKey, anchor: 'x' });
     h.back();

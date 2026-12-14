@@ -10,7 +10,7 @@ import { placeOf, type AppState } from '../placeOf';
 import type { TaxonomyStore } from '../../hooks/useTaxonomyStore';
 
 /** The one call site of the unit under test, so the topic argument is added in one place. */
-const resolve = (state: AppState) => placeOf(state);
+const resolve = (state: AppState) => placeOf(BUILTIN_AI_CONTEXT, state);
 
 const store = (extra: Record<string, unknown> = {}): TaxonomyStore => ({ activeTab: 'rosetta-stone', selectedNodeId: null, ...extra }) as unknown as TaxonomyStore;
 const at = (tab: string, taxonomyStore: TaxonomyStore): AppState => ({ taxonomyStore, activeTab: tab });

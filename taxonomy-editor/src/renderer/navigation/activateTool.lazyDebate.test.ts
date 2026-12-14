@@ -46,7 +46,7 @@ const realDeps = () => ({
   topic: BUILTIN_AI_CONTEXT,
   goTo: (path: string) => goToPath(BUILTIN_AI_CONTEXT, path),
   setTab: (tab: Parameters<ReturnType<typeof useTaxonomyStore.getState>['setActiveTab']>[0]) => useTaxonomyStore.getState().setActiveTab(tab),
-  placeKeyIfActive: (tab: never) => placeOf({ ...readAppStateForTest(), activeTab: tab }).placeKey,
+  placeKeyIfActive: (tab: never) => placeOf(BUILTIN_AI_CONTEXT, { ...readAppStateForTest(), activeTab: tab }).placeKey,
   expect: expectReplace,
   now: () => Date.now(),
   scrollTop: () => 0,
@@ -61,7 +61,7 @@ function userOnTaxonomyRememberingDebate(id: string, path: string): void {
   history = new MemoryHistory();
   history.subscribe(e => recordPlace(e));
   history.push({ path: '/taxonomy/acc', placeKey: 'taxonomy:none', label: 'Taxonomy' });
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
+  stop = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 }
 
 beforeEach(() => {

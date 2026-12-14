@@ -28,7 +28,7 @@ export async function bootstrapAfterModelsLoaded(topic: TopicContext, loadAllFn:
   initDebateSessions();
   // t/4640: install navigation subscriber to maintain history stack (buttons/shortcuts)
   // The open item lives in each tool's own store, so the subscriber listens to all of them.
-  installNavSubscriber({
+  installNavSubscriber(topic, {
     taxonomy: useTaxonomyStore,
     debate: useDebateStore,
     chat: useChatStore,

@@ -83,7 +83,7 @@ export function LocationBarHost() {
   const chatState = useChatStore();
   const opEdState = useOpEdStore();
   const inquiryState = useInquiryStore();
-  const place = placeOf({
+  const place = placeOf(topic, {
     taxonomyStore: taxonomyState,
     debateStore: debateState,
     chatStore: chatState,

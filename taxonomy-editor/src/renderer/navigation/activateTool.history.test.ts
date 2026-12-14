@@ -65,7 +65,7 @@ beforeEach(() => {
   useDebateStore.setState({ activeDebateId: null, activeDebate: null });
   useChatStore.setState({ activeChatId: null, activeChat: null, activeCommunityChat: null });
   useTaxonomyStore.setState({ activeTab: 'chat', selectedNodeId: null } as never);
-  stop = installNavSubscriber({ taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
+  stop = installNavSubscriber(BUILTIN_AI_CONTEXT, { taxonomy: useTaxonomyStore, debate: useDebateStore, chat: useChatStore, opEd: useOpEdStore, inquiry: useInquiryStore }, history, (path) => goToPath(BUILTIN_AI_CONTEXT, path));
 });
 afterEach(() => stop());
 
@@ -154,7 +154,7 @@ describe('the collection gesture on Taxonomy skips the camp auto-select once (t/
 });
 
 describe('Taxonomy remembered on a node, user went to Chat: a DOUBLE-CLICK is one entry and Back returns to Chat (t/1936, capture p/25#1078 #10)', () => {
-  const realDeps = () => ({ ...depsFor(history), placeKeyIfActive: (tab: never) => placeOf({ ...readAppStateForTest(), activeTab: tab }).placeKey, expect: expectReplace });
+  const realDeps = () => ({ ...depsFor(history), placeKeyIfActive: (tab: never) => placeOf(BUILTIN_AI_CONTEXT, { ...readAppStateForTest(), activeTab: tab }).placeKey, expect: expectReplace });
 
   function openNodeThenChat(): void {
     useTaxonomyStore.setState({ activeTab: 'accelerationist', selectedNodeId: null } as never);
