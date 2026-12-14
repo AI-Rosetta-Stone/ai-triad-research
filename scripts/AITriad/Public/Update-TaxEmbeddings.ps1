@@ -41,90 +41,33 @@ function Update-TaxEmbeddings {
     Set-StrictMode -Version Latest
     $ErrorActionPreference = 'Stop'
 
-    $EmbedScript = Join-Path (Join-Path $script:RepoRoot 'scripts') 'embed_taxonomy.py'
-    if (-not (Test-Path $EmbedScript)) { $EmbedScript = Join-Path $script:ModuleRoot 'embed_taxonomy.py' }
-    if (-not (Test-Path $EmbedScript)) {
-        Write-Error "embed_taxonomy.py not found at $EmbedScript"
-        return
-    }
-
-    Write-Host "Generating taxonomy embeddings..." -ForegroundColor Cyan
-    if (Get-Command python -ErrorAction SilentlyContinue) { $PythonCmd = 'python' } else { $PythonCmd = 'python3' }
-
-    # Let a non-zero exit be handled by our own check below rather than a
-    # terminating NativeCommandError (PS 7.4+ default under -ErrorActionPreference Stop),
-    # so the real stderr can be captured and surfaced (t/1653).
-    $PSNativeCommandUseErrorActionPreference = $false
-
-    # Capture the Python subprocess stderr verbatim. A bare exit-code message
-    # masked the real traceback (e.g. an AttributeError at embed_taxonomy.py:204
-    # was misdiagnosed as a missing sentence-transformers install — t/1653).
-    # stdout still streams to the host so live progress remains visible.
-    $StderrFile = [System.IO.Path]::GetTempFileName()
-    try {
-        & $PythonCmd $EmbedScript generate 2> $StderrFile
-        $ExitCode = $LASTEXITCODE
-        $StderrText = if (Test-Path $StderrFile) { Get-Content -Raw -Path $StderrFile } else { '' }
-    }
-    finally {
-        Remove-Item -Path $StderrFile -Force -ErrorAction SilentlyContinue
-    }
-
-    if ($ExitCode -ne 0) {
-        if ([string]::IsNullOrWhiteSpace($StderrText)) {
-            $Problem = "embed_taxonomy.py generate exited with code $ExitCode (no stderr was captured from the Python subprocess)."
+    # The work is RosettaStone's Update-RSTaxEmbeddings (t/2075; scripts/RosettaStone/WRAPPER-RULE.md). The platform command warns under its own
+    # name; the warnings are merged into this pipeline and renamed IN PLACE, so this command's text is unchanged. Only the bound parameters are
+    # forwarded (-AutoCommit is the platform's own default, the same $true). This command now refuses an INVALID topic.json before it writes.
+    $Context = Get-AITriadTopicContext
+    # Before this move the loader wrote where .aitriad.json said (Get-TaxonomyDir); now it writes where the manifest says (the context's TaxonomyDir).
+    # When the two differ a non-default taxonomy_dir would move the write silently, so refuse (PA t/2075#17).
+    $Configured = [System.IO.Path]::GetFullPath((Get-TaxonomyDir)).TrimEnd('\', '/')
+    $FromManifest = if ($Context.TaxonomyDir) { [System.IO.Path]::GetFullPath($Context.TaxonomyDir).TrimEnd('\', '/') } else { '' }
+    $Cmp = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
+    if (-not [string]::Equals($Configured, $FromManifest, $Cmp)) {
+        $HasManifest = Test-Path -LiteralPath (Join-Path $Context.DataRoot 'topic.json') -PathType Leaf
+        $Shown = if ($FromManifest) { $FromManifest } else { '(none)' }
+        if ($HasManifest) {
+            $Problem = "The taxonomy directory in .aitriad.json ($Configured) is not the one topic.json names ($Shown). The embedding loader now writes where the manifest says, so the write would move."
+            $Steps = @('Align them: make taxonomy_dir in .aitriad.json and topic.taxonomyDir in topic.json name the same directory', 'Run Update-TaxEmbeddings again')
         } else {
-            $Problem = "embed_taxonomy.py generate exited with code $ExitCode. Python stderr (verbatim):`n$($StderrText.TrimEnd())"
+            $Problem = "The taxonomy directory in .aitriad.json ($Configured) is not the built-in AI manifest's ($Shown), and there is no topic.json in the data root. The embedding loader now writes where the manifest says, so the write would move."
+            $Steps = @("Add a topic.json to the data root whose topic.taxonomyDir names the configured directory ($Configured, relative to the data root)", 'Run Update-TaxEmbeddings again')
         }
-        New-ActionableError `
+        throw (New-ActionableError -AsErrorRecord `
             -Goal 'Regenerate taxonomy/embeddings.json from the POV JSON files' `
             -Problem $Problem `
-            -Location "Update-TaxEmbeddings -> $EmbedScript generate" `
-            -NextSteps @(
-                'Read the Python traceback above — it names the failing file, line, and exception.',
-                'If it is a ModuleNotFoundError/ImportError, install the dependency: pip install sentence-transformers==4.1.0',
-                "To see full unbuffered output, run the script directly: $PythonCmd `"$EmbedScript`" generate"
-            )
-        return
+            -Location 'Update-TaxEmbeddings' `
+            -NextSteps $Steps)
     }
-    Write-Host "Embeddings updated successfully." -ForegroundColor Green
-
-    # ── Auto-commit to the DATA repo (t/2753) ────────────────────────────────
-    # Prevent shared-data-checkout drift: a regen must never leave unattributed
-    # embeddings.json churn in the shared data tree (the t/2750 incident). Commit it
-    # here with machine attribution unless the pipeline owns the broader commit
-    # (-AutoCommit:$false). Narrow staging (embeddings.json only), no-change guard,
-    # and graceful degradation (warn, never throw — the embeddings are already written).
-    if ($AutoCommit) {
-        $DataRoot = Get-DataRoot
-        $EmbFile  = Join-Path (Get-TaxonomyDir) 'embeddings.json'
-        $GitCmd   = Get-Command git -ErrorAction SilentlyContinue
-
-        if (-not $GitCmd) {
-            Write-Warning "Update-TaxEmbeddings: -AutoCommit skipped — git not found on PATH. Commit embeddings.json manually to avoid shared-checkout drift (t/2753)."
-        }
-        elseif (-not $DataRoot -or ((& git -C $DataRoot rev-parse --is-inside-work-tree 2>$null) -ne 'true')) {
-            Write-Warning "Update-TaxEmbeddings: -AutoCommit skipped — data root '$DataRoot' is not a git work tree. Commit embeddings.json manually (t/2753)."
-        }
-        elseif (-not (Test-Path $EmbFile)) {
-            Write-Warning "Update-TaxEmbeddings: -AutoCommit skipped — embeddings.json not found at '$EmbFile'."
-        }
-        else {
-            $Status = (& git -C $DataRoot status --porcelain -- $EmbFile 2>$null) -join "`n"
-            if ([string]::IsNullOrWhiteSpace($Status)) {
-                Write-Host "AutoCommit: embeddings.json unchanged — nothing to commit." -ForegroundColor DarkGray
-            }
-            else {
-                & git -C $DataRoot add -- $EmbFile 2>&1 | Out-Null
-                $CommitMsg = "chore(embed): auto-commit embeddings [Update-TaxEmbeddings]`n`nCo-Authored-By: PowerShell (Orca) <main.scripts@ai-triad-research.orca.local>"
-                & git -C $DataRoot commit -m $CommitMsg 2>&1 | Out-Null
-                if ($LASTEXITCODE -eq 0) {
-                    Write-Host "AutoCommit: committed embeddings.json to '$DataRoot'." -ForegroundColor Green
-                }
-                else {
-                    Write-Warning "Update-TaxEmbeddings: -AutoCommit commit failed (git exit $LASTEXITCODE) — embeddings.json is staged but uncommitted. Finish manually: git -C `"$DataRoot`" commit (t/2753)."
-                }
-            }
-        }
+    RosettaStone\Update-RSTaxEmbeddings -TopicContext $Context @PSBoundParameters 3>&1 | ForEach-Object {
+        if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Update-RSTaxEmbeddings:', 'Update-TaxEmbeddings:') }
+        else { $_ }
     }
 }

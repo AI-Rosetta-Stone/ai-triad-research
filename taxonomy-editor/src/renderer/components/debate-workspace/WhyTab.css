@@ -22,7 +22,7 @@
 }
 .why-caret { color: var(--text-secondary); }
 .why-node-id { font-family: var(--font-mono, monospace); font-size: var(--text-xs); color: var(--text-secondary); }
-.why-node-label { flex: 1 1 16rem; min-width: 0; }
+.why-node-label { flex: 1 1 16rem; min-width: 0; font-size: var(--text-sm); line-height: 1.35; font-weight: 400; } /* t/2142: the toggle button is font: inherit, so the label took the body size */
 .why-node-count { margin-left: auto; font-size: var(--text-sm); color: var(--text-secondary); white-space: nowrap; }
 .why-tier { display: inline-block; padding: 1px 6px; border-radius: 999px; font-size: var(--text-2xs); font-weight: 600; white-space: nowrap; }
 .why-tier-contested { background: var(--error-bg); color: var(--error-text); border: 1px solid var(--error-border); }
