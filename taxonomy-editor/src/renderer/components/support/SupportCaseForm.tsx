@@ -49,6 +49,135 @@ function getSystemInfo(): SupportCaseCreatePayload['systemInfo'] {
   };
 }
 
+function getCanSubmit(formState: FormState, subjectTrimmed: string, descTrimmed: string): boolean {
+  return formState === 'idle'
+    && subjectTrimmed.length > 0
+    && subjectTrimmed.length <= MAX_SUBJECT
+    && descTrimmed.length >= MIN_DESCRIPTION
+    && descTrimmed.length <= MAX_DESCRIPTION;
+}
+
+function getDescriptionHint(descTrimmed: string): string {
+  return descTrimmed.length > 0 && descTrimmed.length < MIN_DESCRIPTION ? `, min ${MIN_DESCRIPTION}` : '';
+}
+
+function getSubmitLabel(formState: FormState, uploadProgress: string): string {
+  return formState === 'submitting' ? 'Submitting...'
+    : formState === 'uploading' ? uploadProgress
+    : formState === 'error' ? 'Retry'
+    : 'Submit Case';
+}
+
+function getClipboardImageFiles(items: DataTransferItemList): File[] {
+  const imageFiles: File[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i];
+    if (item.type.startsWith('image/')) {
+      const file = item.getAsFile();
+      if (file) {
+        const ext = item.type.split('/')[1] || 'png';
+        const named = new File([file], `screenshot-${Date.now()}.${ext}`, { type: file.type });
+        imageFiles.push(named);
+      }
+    }
+  }
+  return imageFiles;
+}
+
+interface AttachmentSectionProps {
+  attachments: AttachmentEntry[];
+  totalBytes: number;
+  formState: FormState;
+  hasDiagnosticsAttached: boolean;
+  attachError: string;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
+  onFileSelect: () => void;
+  onFileInputChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
+  onIncludeDiagnostics: () => void;
+  onRemoveAttachment: (id: string) => void;
+}
+
+function AttachmentSection({
+  attachments,
+  totalBytes,
+  formState,
+  hasDiagnosticsAttached,
+  attachError,
+  fileInputRef,
+  onFileSelect,
+  onFileInputChange,
+  onIncludeDiagnostics,
+  onRemoveAttachment,
+}: AttachmentSectionProps) {
+  return (
+    <div>
+      <label className="support-form-label">
+        Attachments <span className="support-form-label-hint">
+          ({attachments.length}/{MAX_ATTACHMENTS}, {formatBytes(totalBytes)})
+        </span>
+      </label>
+
+      {attachments.length > 0 && (
+        <div className="support-form-attachment-list">
+          {attachments.map((a) => (
+            <div key={a.id} className="support-form-attachment-item">
+              <span className="support-form-attachment-name">
+                {a.file.name}
+              </span>
+              <span className="support-form-attachment-size">{formatBytes(a.file.size)}</span>
+              <button
+                onClick={() => onRemoveAttachment(a.id)}
+                disabled={formState !== 'idle'}
+                className="support-form-attachment-remove-btn"
+                aria-label={`Remove ${a.file.name}`}
+                title="Remove"
+              >
+                &times;
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <div className="support-form-attach-actions">
+        <button
+          className="btn btn-sm btn-ghost"
+          onClick={onFileSelect}
+          disabled={formState !== 'idle' || attachments.length >= MAX_ATTACHMENTS}
+        >
+          Add File
+        </button>
+        <button
+          className="btn btn-sm btn-ghost"
+          onClick={onIncludeDiagnostics}
+          disabled={formState !== 'idle' || hasDiagnosticsAttached || attachments.length >= MAX_ATTACHMENTS}
+          title={hasDiagnosticsAttached ? 'Diagnostics already attached' : 'Attach flight recorder dump'}
+        >
+          {hasDiagnosticsAttached ? 'Diagnostics Attached' : 'Include Diagnostics'}
+        </button>
+      </div>
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,video/webm,application/json,text/plain"
+        multiple
+        onChange={onFileInputChange}
+        className="support-form-file-input-hidden"
+      />
+
+      <p className="support-form-hint-text">
+        Paste screenshots with Ctrl+V. Max 10 MB per file, 50 MB total.
+        Include Diagnostics attaches the redacted flight recorder dump. Files you add yourself are sent as they are.
+      </p>
+
+      {attachError && (
+        <p className="support-form-attach-error">{attachError}</p>
+      )}
+    </div>
+  );
+}
+
 export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) {
   const [subject, setSubject] = useState('');
   const [description, setDescription] = useState('');
@@ -72,11 +201,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
   const totalBytes = attachments.reduce((sum, a) => sum + a.file.size, 0);
   const subjectTrimmed = subject.trim();
   const descTrimmed = description.trim();
-  const canSubmit = formState === 'idle'
-    && subjectTrimmed.length > 0
-    && subjectTrimmed.length <= MAX_SUBJECT
-    && descTrimmed.length >= MIN_DESCRIPTION
-    && descTrimmed.length <= MAX_DESCRIPTION;
+  const canSubmit = getCanSubmit(formState, subjectTrimmed, descTrimmed);
 
   const addAttachmentError = useCallback((msg: string) => {
     setAttachError(msg);
@@ -118,18 +243,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
       if (!formRef.current?.contains(document.activeElement) && document.activeElement !== formRef.current) return;
       const items = e.clipboardData?.items;
       if (!items) return;
-      const imageFiles: File[] = [];
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (file) {
-            const ext = item.type.split('/')[1] || 'png';
-            const named = new File([file], `screenshot-${Date.now()}.${ext}`, { type: file.type });
-            imageFiles.push(named);
-          }
-        }
-      }
+      const imageFiles = getClipboardImageFiles(items);
       if (imageFiles.length > 0) {
         e.preventDefault();
         validateAndAddFiles(imageFiles);
@@ -241,7 +355,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
     setFormState('success');
     onSubmitted?.(caseId);
     setTimeout(() => onClose(), 2000);
-  }, [canSubmit, attachments, onSubmitted, onClose]);
+  }, [canSubmit, attachments, tryCreateCase, tryUploadAttachments, onSubmitted, onClose]);
 
   const systemInfo = getSystemInfo();
   const hasDiagnosticsAttached = attachments.some(a => a.file.name === 'flight-recorder-dump.jsonl');
@@ -285,7 +399,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
             <div>
               <label className="support-form-label">
                 Description <span className="support-form-label-hint">
-                  ({descTrimmed.length}/{MAX_DESCRIPTION}{descTrimmed.length > 0 && descTrimmed.length < MIN_DESCRIPTION ? `, min ${MIN_DESCRIPTION}` : ''})
+                  ({descTrimmed.length}/{MAX_DESCRIPTION}{getDescriptionHint(descTrimmed)})
                 </span>
               </label>
               <textarea
@@ -320,71 +434,18 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
             </div>
 
             {/* Attachments */}
-            <div>
-              <label className="support-form-label">
-                Attachments <span className="support-form-label-hint">
-                  ({attachments.length}/{MAX_ATTACHMENTS}, {formatBytes(totalBytes)})
-                </span>
-              </label>
-
-              {attachments.length > 0 && (
-                <div className="support-form-attachment-list">
-                  {attachments.map((a) => (
-                    <div key={a.id} className="support-form-attachment-item">
-                      <span className="support-form-attachment-name">
-                        {a.file.name}
-                      </span>
-                      <span className="support-form-attachment-size">{formatBytes(a.file.size)}</span>
-                      <button
-                        onClick={() => handleRemoveAttachment(a.id)}
-                        disabled={formState !== 'idle'}
-                        className="support-form-attachment-remove-btn"
-                        aria-label={`Remove ${a.file.name}`}
-                        title="Remove"
-                      >
-                        &times;
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="support-form-attach-actions">
-                <button
-                  className="btn btn-sm btn-ghost"
-                  onClick={handleFileSelect}
-                  disabled={formState !== 'idle' || attachments.length >= MAX_ATTACHMENTS}
-                >
-                  Add File
-                </button>
-                <button
-                  className="btn btn-sm btn-ghost"
-                  onClick={handleIncludeDiagnostics}
-                  disabled={formState !== 'idle' || hasDiagnosticsAttached || attachments.length >= MAX_ATTACHMENTS}
-                  title={hasDiagnosticsAttached ? 'Diagnostics already attached' : 'Attach flight recorder dump'}
-                >
-                  {hasDiagnosticsAttached ? 'Diagnostics Attached' : 'Include Diagnostics'}
-                </button>
-              </div>
-
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,video/webm,application/json,text/plain"
-                multiple
-                onChange={handleFileInputChange}
-                className="support-form-file-input-hidden"
-              />
-
-              <p className="support-form-hint-text">
-                Paste screenshots with Ctrl+V. Max 10 MB per file, 50 MB total.
-                Include Diagnostics attaches the redacted flight recorder dump. Files you add yourself are sent as they are.
-              </p>
-
-              {attachError && (
-                <p className="support-form-attach-error">{attachError}</p>
-              )}
-            </div>
+            <AttachmentSection
+              attachments={attachments}
+              totalBytes={totalBytes}
+              formState={formState}
+              hasDiagnosticsAttached={hasDiagnosticsAttached}
+              attachError={attachError}
+              fileInputRef={fileInputRef}
+              onFileSelect={handleFileSelect}
+              onFileInputChange={handleFileInputChange}
+              onIncludeDiagnostics={handleIncludeDiagnostics}
+              onRemoveAttachment={handleRemoveAttachment}
+            />
 
             {/* System Info */}
             <div>
@@ -425,10 +486,7 @@ export function SupportCaseForm({ onClose, onSubmitted }: SupportCaseFormProps) 
                 onClick={handleSubmit}
                 disabled={!canSubmit}
               >
-                {formState === 'submitting' ? 'Submitting...'
-                  : formState === 'uploading' ? uploadProgress
-                  : formState === 'error' ? 'Retry'
-                  : 'Submit Case'}
+                {getSubmitLabel(formState, uploadProgress)}
               </button>
             </>
           )}
