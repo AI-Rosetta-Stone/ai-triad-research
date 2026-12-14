@@ -59,15 +59,9 @@ function New-RSTopicContext {
         throw $rec
     }
 
-    $topic = if ($Manifest.Contains('topic')) { $Manifest['topic'] } else { $null }
-    $topicId = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('id')) { [string]$topic['id'] } else { '' }
-    if ([string]::IsNullOrWhiteSpace($topicId) -or -not $Manifest.Contains('camps') -or @($Manifest['camps']).Count -eq 0) {
-        throw (New-RSActionableError -Goal 'Build a topic context' `
-            -Problem 'The manifest has no topic.id or no camps, so it is not a topic manifest.' `
-            -Location 'New-RSTopicContext' `
-            -NextSteps @('Pass a manifest read from topic.json (or the built-in pack manifest)', 'Check that topic.id and camps are present'))
-    }
-
+    # A valid manifest always has a topic object with an id (and camps): the schema requires them, so no separate presence check is needed here.
+    $topic = $Manifest['topic']
+    $topicId = [string]$topic['id']
     # The manifest is held as a private deep copy (no JSON round trip, so date-like values keep their type); no caller holds a reference into it.
     $held = Copy-RSValue $Manifest
     # A closure cannot see this module's private functions, so it carries the function's scriptblock (bound to this module's session state).
@@ -75,7 +69,7 @@ function New-RSTopicContext {
     $isValid = [string]::IsNullOrEmpty($ValidityProblem)
     $problem = [string]$ValidityProblem
     # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty when the context has no PackRoot or the manifest names none.
-    $taxRel = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
+    $taxRel = if ($topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
     # Containment (PA t/2075#12, #17): one check for every pack-relative directory the context holds; it never resolves outside the pack root.
     $taxonomyDir = Resolve-RSPackRelativeDir -Value $taxRel -PackRoot $PackRoot -Label 'topic.taxonomyDir' -Location 'New-RSTopicContext (topic.taxonomyDir)'
     $conflictsAbs = Resolve-RSPackRelativeDir -Value $ConflictsDir -PackRoot $PackRoot -Label 'ConflictsDir' -Location 'New-RSTopicContext (ConflictsDir)'

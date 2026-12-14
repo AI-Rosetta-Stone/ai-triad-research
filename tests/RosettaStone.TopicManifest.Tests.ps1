@@ -248,6 +248,24 @@ Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b
         $e.Exception.Data['TopicCode'] | Should -Be 'camp_key_duplicate'
         $e.FullyQualifiedErrorId | Should -Be 'ActionableError'
     }
+    It 'the refusal states its goal, location, count, codes and both next steps' {
+        $m = script:Get-M; $m.Remove('license')
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $t = $e.Exception.Message
+        $t | Should -BeLike '*Goal:     Build a topic context*'
+        $t | Should -BeLike '*Location: New-RSTopicContext*'
+        $t.Contains('The manifest is not a valid topic manifest (') | Should -BeTrue
+        $t.Contains('problem(s) [schema_invalid]): ') | Should -BeTrue
+        $t | Should -BeLike '*Fix the manifest (see the topic schema, topic.schema.json)*'
+        $t | Should -BeLike '*Or pass a valid fallback manifest together with -ValidityProblem, so the context is marked invalid for writes*'
+    }
+    It 'a manifest without a taxonomyDir gives a context with an empty TaxonomyDir; with one, PackRoot plus it' {
+        $m = script:Get-M; $m['topic'].Remove('taxonomyDir')
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ''
+        $m['topic']['taxonomyDir'] = 'a/b'
+        (New-RSTopicContext -Manifest $m -DataRoot 'd' -PackRoot 'C:/p').TaxonomyDir | Should -Be ([System.IO.Path]::Combine('C:/p', 'a/b'))
+        (New-RSTopicContext -Manifest $m -DataRoot 'd').TaxonomyDir | Should -Be ''
+    }
     It 'a schema-invalid manifest is refused too' {
         $m = script:Get-M; $m.Remove('license')
         { New-RSTopicContext -Manifest $m -DataRoot 'd' } | Should -Throw '*not a valid topic manifest*schema_invalid*'
