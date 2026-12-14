@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **PowerShell module AITriad 0.9.0 -> 0.10.0** (additive): `Show-WorkflowRunner` and the alias `Workflow` return (t/2183, restored in #7179). **Minimum PowerShell is now 7.4** (was 7.0) for AITriad and RosettaStone, because the topic manifest validator reads the draft 2020-12 schema with `Test-Json`, which supports that draft from 7.4; the modules no longer import on PowerShell 7.0 to 7.3 (t/2130, #7270). A topic schema that cannot be loaded now stops the validator with an error instead of passing the manifest.
 - `Show-WorkflowRunner` and its alias `Workflow` are back, with the `workflow-app` Electron app (PI, 2026-12-14, t/2183: retiring the app under D-138 was a mistake). `Show-POViewer`, the alias `POViewer` and `poviewer` stay retired. The "Removed" entry below was true for 0.9.0 and is superseded for these two names.
 - In-app support ticket filing with file attachments, clipboard paste for screenshots, and one-click flight recorder dump
 - Support case bridge methods (CRUD, attachment upload/download, admin management)
