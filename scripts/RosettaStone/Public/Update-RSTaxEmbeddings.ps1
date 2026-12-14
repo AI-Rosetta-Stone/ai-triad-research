@@ -87,7 +87,7 @@ function Update-RSTaxEmbeddings {
             -NextSteps @(
                 'Read the Python traceback above — it names the failing file, line, and exception.',
                 'If it is a ModuleNotFoundError/ImportError, install the dependency: pip install sentence-transformers==4.1.0',
-                "To see full unbuffered output, run the script directly: $PythonCmd `"$EmbedScript`" generate"
+                "To see full unbuffered output, run the script directly: $PythonCmd `"$EmbedScript`" --taxonomy-dir `"$($Fact.TaxonomyDir)`" generate --conflicts-dir `"$($Fact.ConflictsDir)`""
             ))
     }
     Write-Host "Embeddings updated successfully." -ForegroundColor Green

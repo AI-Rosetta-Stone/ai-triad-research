@@ -51,11 +51,20 @@ function Update-TaxEmbeddings {
     $FromManifest = if ($Context.TaxonomyDir) { [System.IO.Path]::GetFullPath($Context.TaxonomyDir).TrimEnd('\', '/') } else { '' }
     $Cmp = if ($IsWindows) { [System.StringComparison]::OrdinalIgnoreCase } else { [System.StringComparison]::Ordinal }
     if (-not [string]::Equals($Configured, $FromManifest, $Cmp)) {
+        $HasManifest = Test-Path -LiteralPath (Join-Path $Context.DataRoot 'topic.json') -PathType Leaf
+        $Shown = if ($FromManifest) { $FromManifest } else { '(none)' }
+        if ($HasManifest) {
+            $Problem = "The taxonomy directory in .aitriad.json ($Configured) is not the one topic.json names ($Shown). The embedding loader now writes where the manifest says, so the write would move."
+            $Steps = @('Align them: make taxonomy_dir in .aitriad.json and topic.taxonomyDir in topic.json name the same directory', 'Run Update-TaxEmbeddings again')
+        } else {
+            $Problem = "The taxonomy directory in .aitriad.json ($Configured) is not the built-in AI manifest's ($Shown), and there is no topic.json in the data root. The embedding loader now writes where the manifest says, so the write would move."
+            $Steps = @("Add a topic.json to the data root whose topic.taxonomyDir names the configured directory ($Configured, relative to the data root)", 'Run Update-TaxEmbeddings again')
+        }
         throw (New-ActionableError -AsErrorRecord `
             -Goal 'Regenerate taxonomy/embeddings.json from the POV JSON files' `
-            -Problem "The taxonomy directory in .aitriad.json ($Configured) is not the one topic.json names ($(if ($FromManifest) { $FromManifest } else { '(none)' })). The embedding loader now writes where the manifest says, so the write would move." `
+            -Problem $Problem `
             -Location 'Update-TaxEmbeddings' `
-            -NextSteps @('Make taxonomy_dir in .aitriad.json and topic.taxonomyDir in topic.json name the same directory', 'Run Update-TaxEmbeddings again'))
+            -NextSteps $Steps)
     }
     RosettaStone\Update-RSTaxEmbeddings -TopicContext $Context @PSBoundParameters 3>&1 | ForEach-Object {
         if ($_ -is [System.Management.Automation.WarningRecord]) { Write-Warning ($_.Message -replace '^Update-RSTaxEmbeddings:', 'Update-TaxEmbeddings:') }

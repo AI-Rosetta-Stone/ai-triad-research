@@ -17,5 +17,5 @@
       "cc": 15
     }
   ],
-  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Update-TaxEmbeddings.TopicContext.Tests.ps1,tests/Update-TaxEmbeddings.AutoCommit.Tests.ps1,tests/Update-TaxEmbeddings.StderrSurface.Tests.ps1 -Output Minimal -CI\""
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/Update-TaxEmbeddings.TopicContext.Tests.ps1,tests/Update-RSTaxEmbeddings.Platform.Tests.ps1,tests/Update-TaxEmbeddings.AutoCommit.Tests.ps1,tests/Update-TaxEmbeddings.StderrSurface.Tests.ps1 -Output Minimal -CI\""
 }

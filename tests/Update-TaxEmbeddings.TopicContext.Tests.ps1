@@ -140,10 +140,10 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
         Test-Path (Join-Path $scripts 'RAN.txt') | Should -BeFalse -Because 'the loader must not run on a context that cannot tell it where to work'
     }
 
-    It 'REFUSES when .aitriad.json names a different taxonomy directory than topic.json (the write would move), before the loader runs' {
+    It 'REFUSES a taxonomy-directory mismatch before the loader runs; WITH a topic.json it says align, WITHOUT one it says add a topic.json (each pinned)' {
         if (-not (script:Get-Py)) { Set-ItResult -Skipped -Because 'python missing on PATH'; return }
         $s = script:New-Setup 'taxonomy/Origin'
-        $r = InModuleScope AITriad -Parameters @{ S = $s; RS = (Get-Module RosettaStone) } {
+        $run = @'
             param($S, $RS)
             $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
             $orig = & $RS { $script:ModuleParent }; & $RS { param($v) $script:ModuleParent = $v } $S.Scripts
@@ -151,9 +151,19 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
             Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
             Mock Get-TaxonomyDir { Join-Path $S.Data 'somewhere/else' }
             try { try { Update-TaxEmbeddings 6>$null 3>$null; '' } catch { $_.Exception.Message } } finally { & $RS { param($v) $script:ModuleParent = $v } $orig }
-        }
-        $r | Should -BeLike '*.aitriad.json*topic.json names*'
-        Test-Path (Join-Path $s.Tax 'RAN.txt') | Should -BeFalse
+'@
+        # No topic.json: the directory came from the built-in manifest.
+        $without = InModuleScope AITriad -Parameters @{ S = $s; RS = (Get-Module RosettaStone); Run = $run } { param($S, $RS, $Run) & ([scriptblock]::Create($Run)) $S $RS }
+        $without | Should -BeLike '*is not the built-in AI manifest*there is no topic.json in the data root*Add a topic.json to the data root whose topic.taxonomyDir names the configured directory*'
+        $without | Should -Not -BeLike '*Align them*'
+        $without | Should -Not -BeLike '*is not the one topic.json names*'
+        # With a topic.json that names another directory.
+        $m = script:Get-Pack
+        [System.IO.File]::WriteAllText((Join-Path $s.Data 'topic.json'), ($m | ConvertTo-Json -Depth 20), [System.Text.UTF8Encoding]::new($false))
+        $with = InModuleScope AITriad -Parameters @{ S = $s; RS = (Get-Module RosettaStone); Run = $run } { param($S, $RS, $Run) & ([scriptblock]::Create($Run)) $S $RS }
+        $with | Should -BeLike '*.aitriad.json*is not the one topic.json names*Align them: make taxonomy_dir in .aitriad.json and topic.taxonomyDir in topic.json name the same directory*'
+        $with | Should -Not -BeLike '*Add a topic.json*'
+        Test-Path (Join-Path $s.Tax 'RAN.txt') | Should -BeFalse -Because 'the loader must not run on either refusal'
     }
 
     It 'a conflicts directory outside the data root is left out of the context with ONE warning, and the command refuses for want of it' {
