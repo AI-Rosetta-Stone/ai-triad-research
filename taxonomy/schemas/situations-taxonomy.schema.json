@@ -83,10 +83,11 @@
         "label",
         "description",
         "interpretations",
-        "linked_nodes",
-        "conflict_ids"
+        "linked_nodes"
       ],
       "additionalProperties": false,
+      "if": { "properties": { "description": { "type": "string", "pattern": "^\"?\\[DEPRECATED\\]" } }, "required": ["description"] },
+      "else": { "properties": { "interpretations": { "additionalProperties": { "$ref": "#/$defs/Interpretation" } } } },
       "properties": {
         "id": {
           "type": "string",
@@ -110,7 +111,7 @@
           "type": "object",
           "description": "Per-POV interpretations — the DOLCE D&S mechanism. One Description of the Situation per camp: each camp explains how it understands this concept. Keys are camp keys. WHICH camps (all of the topic's camps, no others) is checked against the topic manifest by lib/topic/documentCheck.ts (t/1968), not by this schema. Each interpretation is either a plain string (legacy) or a BDI-decomposed object with belief, desire, intention, and summary fields.",
           "propertyNames": { "pattern": "^[a-z][a-z0-9_]{1,29}$" },
-          "additionalProperties": { "$ref": "#/$defs/Interpretation" }
+          "$comment": "Each camp's value must match #/$defs/Interpretation, except on a situation whose description starts [DEPRECATED] (the SituationNode if/else): a retired node may keep empty strings (t/2133, Comp-Linguist p/174#18)."
         },
         "linked_nodes": {
           "type": "array",

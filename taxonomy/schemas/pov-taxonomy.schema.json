@@ -172,10 +172,10 @@
           }
         },
         "confidence": {
-          "type": "number",
+          "type": ["number", "null"],
           "minimum": 0,
           "maximum": 1,
-          "description": "Belief confidence score (0.0-1.0) from multi-signal formula. Absent in pre-weighted nodes."
+          "description": "Belief confidence score (0.0-1.0) from multi-signal formula. Absent in pre-weighted nodes; null means unscored (Comp-Linguist p/174#18, t/2133)."
         },
         "doctrinally_anchored": {
           "type": "boolean",
@@ -267,8 +267,8 @@
           "description": "ISO 8601 date of the change."
         },
         "value": {
-          "type": "number",
-          "description": "New value after the change."
+          "type": ["number", "null"],
+          "description": "New value after the change. null when the weight went back to unscored (t/2133)."
         },
         "delta": {
           "type": "number",
