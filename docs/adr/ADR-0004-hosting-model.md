@@ -1,7 +1,7 @@
 # ADR-0004: Hosting model for topics
 
 **Status:** Accepted 2026-12-11 (TL review t/1940#3). Amended 2026-12-14 for the PI's decision D-158, which replaces D-124 (TL review t/2155).
-**Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144) and for the resources of a separate deployment (t/1940#3).
+**Deciders:** PI (D-158, t/1931#27, replacing D-124; also D-125, D-131, D-132). Tech Lead for the conditions on the shared site (t/1931#26, p/471#144, t/2155#3 and #7) and for the resources of a separate deployment (t/1940#3).
 **Context ticket:** t/1931 · **Design:** `docs/design/HLD-platform-topic-separation.md`
 
 ## Context
@@ -34,6 +34,11 @@ A site learns its topics from configuration, as a list in which each entry has a
 location of its pack (see the repository-layout ADR). A list with one entry is valid. The site
 serves the AI topic alone until a second entry is added, and energy policy is the second.
 
+A topic's own settings, such as whether it can be read without signing in, live in its entry.
+Some state belongs to the site or to a person and has no topic. That is the feature flags, the
+runtime configuration, the quota configuration, stored keys, the anonymous-session secret and
+the sign-in allowlist (TL, t/2155#7).
+
 ### 2. A separate deployment only for a partner who needs its data kept apart
 
 A separate deployment runs the same image at the same version, configured with one topic. It has
@@ -62,23 +67,42 @@ the Tech Lead set (t/1931#26).
    state or in an environment variable. Today's reads go through process-wide values
    (`taxonomy-editor/src/server/config.ts:100`, `lib/debate/taxonomyLoader.ts:128`,
    `taxonomy-editor/src/server/security/githubAppAuth.ts:319`), and one route rewrites the data
-   root for the whole process (`taxonomy-editor/src/server/routes/data.ts:69`).
+   root for the whole process (`taxonomy-editor/src/server/routes/data.ts:69`). Request-scoped
+   storage may carry the topic id, and only the topic resolver and the storage factory read it. A
+   request path that finds no topic there throws, and never assumes a default. Code outside a
+   request, such as start-up, pollers and command-line tools, passes the topic explicitly.
+   Handlers still receive a topic context and pass it down (TL, t/2155#7).
 2. **Each topic's data and credentials are kept apart.** A topic's blobs and state live under a
-   prefix or container of its own. The AI topic keeps its current layout (for example
-   `users/{id}/debates`), which the resolver treats as the AI topic's, so no stored AI data moves.
-   A topic's data repository and the credentials for it are named by that topic's entry, and every
-   path built from a topic's settings passes the same containment check. A test proves that one
-   topic cannot read or write another's data.
-3. **Everything keyed or counted names its topic.** Cache keys, rate limits, the free key pool's
-   caps, analytics events and log lines carry the topic id. So do records that leave the site,
-   such as shared links, exports, flight-recorder dumps and AI call logs. Node ids do not change.
-4. **A failure stays inside its topic.** An invalid manifest for one topic gives that topic's
-   error and never degrades another topic. `/readyz` reports each topic.
+   prefix of its own inside the existing containers. The AI topic keeps its current layout (for
+   example `users/{id}/debates`, and its sources and claims), which the resolver treats as the AI
+   topic's, so no stored AI data moves. A topic's data repository and the credentials for it are
+   named by that topic's entry, and a topic whose credentials are missing fails closed. Every
+   path built from a topic's settings passes the same containment check. Every blob prefix,
+   branch name and cache key that holds a topic id is built from the validated id through one
+   helper. Anonymous sessions are per topic. A restore writes into the same topic's prefix and
+   refuses a mismatch. A test proves that one topic cannot read or write another's data.
+3. **Everything keyed or recorded names its topic.** Cache keys, analytics events and log lines
+   carry the topic id. So do records that leave the site, such as shared links, exports,
+   flight-recorder dumps and AI call logs. The topic recorded is the resolved request's, never a
+   field the client sent. Node ids do not change. Limits that guard against abuse are the
+   exception, and stay site-wide. The per-user daily limit, the free key pool's caps and the
+   per-address limit count a person's use across every topic, and the topic appears in their
+   reporting only. A cap for each topic would let a person multiply a limit by switching prefix
+   (Security, t/2155#4).
+4. **A failure stays inside its topic.** An invalid or absent manifest for one topic gives that
+   topic's error and never degrades another topic. The built-in AI manifest is a fallback for the
+   AI topic only, and every other topic fails closed. Removing or renaming a topic makes its data
+   unreachable, and never the default topic's. The public `/readyz` answers one up or down for
+   the platform and the default topic, and the state of each topic is shown to signed-in admins
+   only. A topic other than the default that is down does not fail a deploy. It raises its own
+   alert, and a topic is checked on staging before it is added to production.
 5. **Roles are per topic.** An admin of one topic is not thereby an admin of another. Admin lists,
    read-only lists and user tiers are stored as a person, a topic and a role from the first day.
-   Enforcement of the distinction may wait while the PI's own team holds every admin role on every
-   topic of the site. It must be in force before any topic has an admin who is not an admin of
-   all of them (TL, p/471#144).
+   A record whose topic is missing, empty or unknown grants no role. Today's lists are converted
+   once, by a script with a test, and not by a default applied when they are read. Enforcement
+   of the distinction may wait while the PI's own team holds every admin role on every topic of
+   the site. It must be in force before any topic has an admin who is not an admin of all of
+   them (TL, p/471#144).
 6. **A single-topic deployment stays deployable.** The same image starts with one topic in its
    list and the per-deployment resources of section 2, so the isolated option is kept for a
    partner who needs it.
@@ -86,6 +110,11 @@ the Tech Lead set (t/1931#26).
 Conditions 1 to 4 and 6 are met before a second topic is served in production. Condition 2 cannot
 wait even though every topic on the site is the PI's. Its purpose there is integrity: a routing
 mistake could write energy policy data into the AI topic's store.
+
+**Topics on one site share an origin, and so share trust.** They have one cookie, one browser
+storage and one screen for stored keys. A script injected through one topic's text would run
+against every topic and against that screen. The content sanitizer is therefore a boundary
+between topics (Security, t/2155#4).
 
 The change to the server is T2. Security reviews conditions 2 and 5.
 
@@ -101,9 +130,13 @@ request that has no prefix, and the handler receives a topic either way.
 Three rules keep the default from hiding a mistake (TL, t/2155#3).
 
 1. **An unknown prefix is an error.** A prefix whose topic id is malformed, or is not in the
-   site's list, gets a 404 that names the id. It never falls through to the default topic.
+   site's list, gets a 404 and never falls through to the default topic. The 404 names the id
+   only when the id passes the pattern check. Otherwise it says "Unknown topic", and the log
+   records the id escaped or hashed (TL, t/2155#7).
 2. **The id is checked before it is used.** The topic id in a prefix passes the same pattern
-   check as the manifest's `topic.id` before any lookup.
+   check as the manifest's `topic.id` before any lookup. The prefix is then stripped once, so
+   that the sign-in gate, the public-path check, the rate limiter and the router all see the
+   same path.
 3. **The client builds every address through one helper.** The helper takes the topic and
    returns the page or API address, so a page under `/t/energy-policy/` cannot issue a call
    without its prefix. A test asserts that every request from a non-default topic's page carries
@@ -162,8 +195,9 @@ sign-in and its own vault, so its users and their keys are not reachable from ou
 - **The template split waits.** The risk of recreating an AI resource during the split, and the
   what-if gate against it, move to the first separate deployment.
 - **The free key pool is shared.** Its daily caps are set per deployment today
-  (`main.bicep:106-117`). On the shared site they are enforced per topic in code (condition 3).
-  The provider's rate limit is one limit however many topics use the key.
+  (`main.bicep:106-117`). On the shared site they stay site-wide, and each call records its
+  topic for reporting (condition 3). The provider's rate limit is one limit however many topics
+  use the key.
 - **Spend needs a meter that cannot be switched off.** The PowerShell call log is off unless an
   environment variable enables it (t/1951#2). The phase 6 design says what meters a hosted
   topic's spend.
@@ -182,7 +216,9 @@ the PI's own topics as the first milestone, and that the PI approves each hosted
   per-topic quota or moderation yet.
 - A partner's topic may join the shared site only when per-topic admin rights are enforced
   (condition 5). Whether a given partner's topic goes on the shared site or gets its own
-  deployment is decided when the PI approves hosting it.
+  deployment is decided when the PI approves hosting it. Topics on a site share an origin
+  (section 4), so admitting a partner's topic also extends trust to its content, and Security
+  reviews that before the PI decides.
 - A topic can exist with no hosting at all. The guided New Topic flow runs in the desktop app,
   backed by PowerShell commands, against a pack on the creator's machine.
 

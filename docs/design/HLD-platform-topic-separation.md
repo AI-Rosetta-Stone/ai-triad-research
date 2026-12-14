@@ -168,9 +168,9 @@ template is not split now.
 | What | Shared site | A partner's separate deployment (not built now) |
 |---|---|---|
 | Container app, identity, sign-in configuration, Key Vault for users' stored keys | One, as today | Its own |
-| Data and state file shares, blob containers | One of each, with a prefix or container per topic. The AI topic keeps its present layout. | Its own storage account |
+| Data and state file shares, blob containers | One of each, with a prefix per topic inside the existing containers. The AI topic keeps its present layout. | Its own storage account |
 | Fallback snapshot | On the state share, one per topic | On its own state share |
-| Settings | The list of topics (id and pack repository each), the default topic, and per topic: anonymous reading on or off, key-pool caps | One topic |
+| Settings | The list of topics and the default topic. Each entry holds the topic's id, its pack repository and whether it can be read without signing in. The key-pool caps stay site-wide. | One topic |
 | Container Apps environment, Log Analytics, Application Insights, monitoring, the budget | Shared | Shared with ours |
 
 **Cost.** The budget in the template is $30 a month (`monthlyBudgetUsd`,
@@ -293,7 +293,7 @@ The first deliverable of this workstream is a UX spec for Design and the PI, bef
 | **3. Content leaves the code** | Prompt wording, personas, colours, glyphs and intro copy are read from the pack, with the in-code copy as fallback. After a soak period in production, remove the fallbacks and make the guard blocking. | Prompt parity, character for character; visual comparison of the apps | Before removal: switch back to the fallback. After removal: revert the removal change. |
 | **4. Platform stands alone** | Add the fixture packs. Platform CI runs on them. The AI checks become the separate "AI pack compatibility" job. Add the test that loads two packs in one process. | Both jobs green; the two-pack test passes | Revert the CI change |
 | **5. New Topic on the desktop** | Template repositories, the pack-creation command, the desktop app's pack switcher, and stages 1 to 6 of the flow. The PI creates the energy policy pack locally. | The pilot pack loads; the AI pack still passes compatibility | The feature is additive and can stay behind a flag |
-| **6. Several topics on one site** | The server resolves the topic for each request. Stored data, caches, limits and log lines are keyed by topic. Each pack is synced from its own repository. Role records name their topic. The fallback snapshot moves to the state share. Staging serves two topics. Then energy policy is added to the production site's list. | With one topic configured, the AI baselines and the existing smoke and persona tests are unchanged. The two-topic server test passes. Staging serves two topics first. | Remove energy policy from the site's list, and the site serves the AI topic alone. Each server slice is reverted like any other. No stored AI data moves, so there is nothing to move back. |
+| **6. Several topics on one site** | The server resolves the topic for each request. Stored data, caches and log lines are keyed by topic, and abuse limits stay site-wide. Each pack is synced from its own repository. Role records name their topic. The fallback snapshot moves to the state share. Staging serves two topics. Then energy policy is added to the production site's list. | With one topic configured, the AI baselines and the existing smoke and persona tests are unchanged. The two-topic server test passes. Staging serves two topics first. | Remove energy policy from the site's list, and the site serves the AI topic alone. Each server slice is reverted like any other. No stored AI data moves, so there is nothing to move back. |
 | **7. Module split** | Add the platform module. `AITriad` becomes the wrapper. | Command output snapshots unchanged | Revert; the wrapper is the same module as before |
 | **8. Variable camp count** | Schemas, debate seating and screens accept two to five camps. | Fixture packs with two and five camps; AI parity still holds; a debate-quality check on the AI topic | Revert; no pack depends on it until one declares a count other than three |
 | **9. Camp identification (parked)** | Parked by the PI's decision D-156 (2026-12-11): the flow does not discover camps automatically, and stage 7 is a review the person does. The study that was run is recorded on t/1980. | None; nothing is built | Reopened only by a new decision of the PI |
@@ -310,7 +310,9 @@ the production site only after phase 5 and after conditions 1 to 4 and 6 of the 
 met (TL, t/2155#3).
 
 Phase 6 is the shared site of D-158. The template split and a partner's separate deployment are
-not a phase. They are planned when the PI approves the first one.
+not a phase. They are planned when the PI approves the first one. The Tech Lead sized phase 6 at
+about 30 changes over three to four weeks after phase 4's two-pack test, paced by the T2 review
+rounds (t/2155#7).
 
 ### Who decides each step
 
@@ -337,7 +339,7 @@ Owners are from `resolve-owner` and `docs/ownership-exceptions.md`.
 |---|---|---|
 | `lib/topic/` (new), `lib/schema/`, `lib/electron-shared/`, `taxonomy/schemas/` | Shared Lib | Manifest schema, loader, topic context; camp metadata derived from it; camp enums in the JSON schemas become patterns |
 | `lib/debate/` (engine, prompts, soul documents) | Debate Engine | Engine takes a topic context; prompts take topic wording; personas load from the pack |
-| `taxonomy-editor/src/server/` | TaxonomyServer, who leads phase 6's server work (TL, t/2155#3), with ServerStorage for the storage paths | The topic resolved for each request and passed to every handler; storage, caches, limits and logs keyed by topic; a sync per pack; failure and readiness per topic; role records that name their topic; camp validation from the manifest |
+| `taxonomy-editor/src/server/` | TaxonomyServer, who leads phase 6's server work (TL, t/2155#3), with ServerStorage for the storage paths | The topic resolved for each request and passed to every handler; storage, caches and logs keyed by topic; abuse limits site-wide with the topic in their reporting; a sync per pack; failure and readiness per topic; role records that name their topic; camp validation from the manifest |
 | `taxonomy-editor/src/main/` | ElectronMain | Pack switcher; file map from the manifest; data repository URL from settings |
 | `taxonomy-editor/` renderer, `taxonomy-editor/Dockerfile` | Rosetta Stone (the role) | Colours and glyphs from the manifest; per-camp columns; New Topic flow and Topic Home; snapshot out of the image |
 | `summary-viewer/` | Summary Viewer | Camp maps from the manifest |
