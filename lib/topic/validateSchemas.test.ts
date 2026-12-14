@@ -49,28 +49,44 @@ interface RunOptions {
   conflicts?: Record<string, unknown>;
   /** The ratchet baseline's per-file counts (default: far above anything, so a test about something else never trips it); 'missing' or 'broken' for those cases. */
   baseline?: Record<string, number> | 'missing' | 'broken';
+  /** The baseline file's exact text (overrides `baseline`): a document of the wrong shape. */
+  baselineRaw?: string;
+  /** Files written as exact text (a file that is not JSON). */
+  raw?: Record<string, string>;
+  /** Run under plain node (no tsx), where the topic checks cannot load. */
+  plain?: boolean;
+  /** Make the data root a git repository with one empty commit, and return its HEAD as `dataHead`. */
+  gitRoot?: boolean;
   args?: string[];
 }
-interface RunResult { status: number | null; out: string; lines: string[]; lastStdout: string; baselinePath: string }
+interface RunResult { status: number | null; out: string; lines: string[]; lastStdout: string; baselinePath: string; dataHead?: string }
 const HUGE = Object.fromEntries(['accelerationist.json', 'safetyist.json', 'skeptic.json', 'situations.json', 'conflict-a.json', 'edges.json'].map((f) => [f, 1_000_000]));
 
 function runScript(files: RunOptions): RunResult {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'vs-'));
   tmpRoots.push(root);
   const baselinePath = path.join(root, 'baseline.json');
-  if (files.baseline === 'broken') fs.writeFileSync(baselinePath, '{ not json');
+  if (files.baselineRaw !== undefined) fs.writeFileSync(baselinePath, files.baselineRaw);
+  else if (files.baseline === 'broken') fs.writeFileSync(baselinePath, '{ not json');
   else if (files.baseline !== 'missing') fs.writeFileSync(baselinePath, JSON.stringify({ dataRef: 'testref', violations: files.baseline ?? HUGE }));
   for (const [dir, docs] of [[CONFIG.taxonomy_dir, files.taxonomy ?? {}], [CONFIG.conflicts_dir, files.conflicts ?? {}]] as const) {
     fs.mkdirSync(path.join(root, dir), { recursive: true });
     for (const [name, doc] of Object.entries(docs)) fs.writeFileSync(path.join(root, dir, name), JSON.stringify(doc));
   }
-  const r = spawnSync(process.execPath, ['--import', 'tsx', SCRIPT, ...(files.args ?? [])], {
+  for (const [name, text] of Object.entries(files.raw ?? {})) fs.writeFileSync(path.join(root, CONFIG.taxonomy_dir, name), text);
+  let dataHead: string | undefined;
+  if (files.gitRoot) {
+    const git = (...a: string[]) => spawnSync('git', ['-C', root, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8', windowsHide: true });
+    git('init', '-q'); git('commit', '-q', '--allow-empty', '-m', 'x');
+    dataHead = git('rev-parse', 'HEAD').stdout.trim();
+  }
+  const r = spawnSync(process.execPath, [...(files.plain ? [] : ['--import', 'tsx']), SCRIPT, ...(files.args ?? [])], {
     cwd: ROOT, encoding: 'utf8', windowsHide: true, timeout: 120_000,
     env: { ...process.env, AI_TRIAD_DATA_ROOT: root, AI_TRIAD_VALIDATE_BASELINE: baselinePath, NODE_PATH: path.join(ROOT, 'taxonomy-editor', 'node_modules') },
   });
   const out = `${r.stdout}${r.stderr}`.split('\n').filter((l) => !l.startsWith('unknown format')).join('\n');
   const stdoutLines = r.stdout.split('\n').filter((l) => l.trim() !== '');
-  return { status: r.status, out, lines: out.split('\n'), lastStdout: stdoutLines[stdoutLines.length - 1] ?? '', baselinePath };
+  return { status: r.status, out, lines: out.split('\n'), lastStdout: stdoutLines[stdoutLines.length - 1] ?? '', baselinePath, dataHead };
 }
 
 const goodCamps = (): Record<string, unknown> => ({
@@ -210,6 +226,52 @@ describe('the per-file violation ratchet of scripts/validate-schemas.mjs (t/2132
       expect(r.out).toContain('could not run');
       expect(r.lastStdout).toBe('RATCHET: could not run (no readable baseline)');
     }
+  });
+
+  it('a data file that stops parsing counts 1: exit 1 when its baseline is 0, ok when the baseline lists it at 1 (Quality, #7170)', () => {
+    const raw = { 'skeptic.json': '{ not json' };
+    const taxonomy = { ...goodCamps() }; delete taxonomy['skeptic.json'];
+    const r = runScript({ taxonomy, raw, baseline: {} });
+    expect(r.status).toBe(1);
+    expect(r.lastStdout).toBe('RATCHET: 1 file(s) rose above the baseline: skeptic.json 0 -> 1');
+    const held = runScript({ taxonomy, raw, baseline: { 'skeptic.json': 1 } });
+    expect(held.status).toBe(0);
+    expect(held.lastStdout).toBe('RATCHET: ok, no count above its baseline');
+  });
+
+  it('a count is the number of ajv errors, not one per file: three errors against a baseline of 1 exit 1 as 1 -> 3', () => {
+    const { _doc: _a, last_modified: _b, color_hex: _c, ...threeMissing } = povDoc('skeptic', ['skp-intentions-001']);
+    const r = runScript({ taxonomy: { ...goodCamps(), 'skeptic.json': threeMissing }, baseline: { 'skeptic.json': 1 } });
+    expect(r.status).toBe(1);
+    expect(r.lastStdout).toBe('RATCHET: 1 file(s) rose above the baseline: skeptic.json 1 -> 3');
+  });
+
+  it('a baseline that is not an object holding "violations" is "could not run" (exit 2) with the ERROR line, not a TypeError', () => {
+    for (const baselineRaw of ['{}', '{"violations": 3}', 'null', '{"violations": null}']) {
+      const r = runScript({ taxonomy: goodCamps(), baselineRaw });
+      expect(r.status, baselineRaw).toBe(2);
+      expect(r.out, baselineRaw).toContain('ERROR validate-schemas: could not run');
+      expect(r.out, baselineRaw).toContain('no "violations" object');
+      expect(r.out, baselineRaw).not.toContain('TypeError');
+      expect(r.lastStdout, baselineRaw).toBe('RATCHET: could not run (no readable baseline)');
+    }
+  });
+
+  it('under plain node the topic checks cannot load: exit 2 and the last stdout line says so (the CI step reads it)', () => {
+    const r = runScript({ taxonomy: goodCamps(), plain: true });
+    expect(r.status).toBe(2);
+    expect(r.lastStdout).toBe('RATCHET: could not run (the topic checks could not be loaded)');
+  });
+
+  it('--update-baseline writes the files sorted by name and the data ref of the DATA repository, whatever the working directory', () => {
+    const badConflict = conflictDoc('not_a_camp');
+    const r = runScript({ taxonomy: skp(BAD3), conflicts: { 'conflict-a.json': badConflict }, baseline: {}, args: ['--update-baseline'], gitRoot: true });
+    expect(r.status).toBe(0);
+    const written = JSON.parse(fs.readFileSync(r.baselinePath, 'utf8')) as { dataRef: string; violations: Record<string, number> };
+    // the script visits the camp files, then the situations file, then the conflicts: a sort puts conflict-a.json first
+    expect(Object.keys(written.violations)).toEqual(['conflict-a.json', 'skeptic.json']);
+    expect(r.dataHead).toMatch(/^[0-9a-f]{40}$/);
+    expect(written.dataRef).toBe(r.dataHead);
   });
 
   it('--update-baseline writes the current counts and the data ref, prints each rise and fall, and exits 0', () => {
