@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { acquireFfLock, releaseFfLock, FF_LOCK_TTL_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1066,9 +1066,9 @@ function lockDir() { const d = fs.mkdtempSync(path.join(os.tmpdir(), 't2147-'));
 test('t/2147 acquireFfLock: the first run takes it (owner pid + time); a second refuses while the owner is alive and the lock is young; release removes only OUR lock', () => {
   const L = lockDir();
   try {
-    const t0 = Date.parse('2026-12-14T12:00:00Z');
+    const t0 = Date.now();
     assert.deepEqual(acquireFfLock(L.file, { now: () => t0, pid: 111, isAlive: () => true }), { ok: true });
-    assert.deepEqual(JSON.parse(fs.readFileSync(L.file, 'utf8')), { pid: 111, at: '2026-12-14T12:00:00.000Z' });
+    assert.deepEqual(JSON.parse(fs.readFileSync(L.file, 'utf8')), { pid: 111, at: new Date(t0).toISOString() });
     const second = acquireFfLock(L.file, { now: () => t0 + 60000, pid: 222, isAlive: () => true });
     assert.equal(second.ok, false); assert.equal(second.owner.pid, 111);
     releaseFfLock(L.file, { pid: 222 });
@@ -1102,7 +1102,7 @@ test('t/2147 acquireFfLock: a lock whose owner is not running, or that is older 
 test('t/2147 run: a SECOND overlapping run is refused with "another ff run is waiting": no notice, no merge, exit 3 busy; the first run finishes and frees the lock; a stop frees it too; a dry run takes none', async () => {
   const L = lockDir();
   try {
-    const lock = { file: L.file, pid: 111, isAlive: () => true };
+    const lock = { file: L.file, pid: 111, isAlive: () => true, now: () => Date.now() };
     let secondOut = null; let secondApp = null; let secondWorld = null;
     const w1 = world();
     const app1 = fakeApp();
@@ -1127,5 +1127,83 @@ test('t/2147 run: a SECOND overlapping run is refused with "another ff run is wa
       assert.equal(dry.out.action, 'dry-run');
       assert.equal(JSON.parse(fs.readFileSync(L2.file, 'utf8')).pid, 999, 'the dry run left the other run\'s lock alone');
     } finally { L2.done(); }
+  } finally { L.done(); }
+});
+
+// ---- Security p/131#420 on #7169: the five changes ----
+test('p/131#420 (1) findHolds: a REAL hold that opens by pasting the notice is a hold; the plain notice and its other wordings are not', () => {
+  const p = (body, ref = 'p/1#2') => ({ ref, sender: { id: TL }, body });
+  const notice = `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).`;
+  assert.equal(findHolds([p(notice + ' hold, I am mid-edit')], [TL]).length, 1, 'the notice text then a real hold in ONE body');
+  assert.equal(findHolds([p('HOLD. ' + notice)], [TL]).length, 1, 'a hold before the pasted notice');
+  assert.equal(findHolds([p(notice + ' Please hold off until 5.')], [TL]).length, 1, 'hold used in a sentence after the notice');
+  assert.equal(findHolds([p(notice)], [TL]).length, 0, 'the plain notice');
+  assert.equal(findHolds([p('DevOps fast-forwarding the shared checkout in 10 min (t/557); reply hold to stop. Shared checkout a1 → origin/main b2 (3 behind).')], [TL]).length, 0, 'the same notice with "in 10 min"');
+  assert.equal(findHolds([p('devops FAST-FORWARDING the shared checkout in 7 min; REPLY HOLD TO STOP.')], [TL]).length, 0, 'any case');
+  assert.equal(isNotice(notice), true); assert.equal(isNotice(notice + ' hold'), false); assert.equal(isNotice('hold'), false); assert.equal(isNotice(undefined), false);
+});
+
+test('p/131#420 (2) ffLockFile: the lock lives under %LOCALAPPDATA%\\aitriad ONLY; no temp-directory fallback: with LOCALAPPDATA unset or relative it throws Goal / Problem / Location / Next Steps', () => {
+  const base = path.resolve('/localapp');
+  assert.equal(ffLockFile({ LOCALAPPDATA: base }), path.join(base, 'aitriad', 'shared-checkout-ff.lock'));
+  for (const env of [{}, { LOCALAPPDATA: '' }, { LOCALAPPDATA: 'relative/dir' }, { TMP: '/tmp', TEMP: '/tmp' }]) {
+    assert.throws(() => ffLockFile(env), (e) => /^Goal:.*\nProblem: LOCALAPPDATA is not set/.test(e.message) && /\nLocation: ffLockFile/.test(e.message) && /\nNext Steps:/.test(e.message) && !/tmp/i.test(e.message.replace(/shared C:\/tmp|temp directory/g, '')), JSON.stringify(env));
+  }
+  assert.ok(!ffLockFile({ LOCALAPPDATA: base, TMP: '/tmp' }).startsWith(path.resolve('/tmp')));
+});
+
+test('p/131#420 (3) acquireFfLock: a lock with a NEGATIVE age (its time is in the future: the clock moved back) is STALE and taken over with a WARN, even when its owner is alive; a young live one still refuses', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    const future = new Date(Date.now() + 3 * 3600 * 1000);
+    fs.utimesSync(L.file, future, future);
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => true, warn: (m) => warns.push(m) }), { ok: true });
+    assert.match(warns[0], /its time is in the future \(the clock moved\)/);
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222);
+    assert.equal(acquireFfLock(L.file, { pid: 333, isAlive: () => true, warn: (m) => warns.push(m) }).ok, false, 'a young live lock still refuses');
+    assert.equal(warns.length, 1);
+  } finally { L.done(); }
+});
+
+test('p/131#420 (4) acquireFfLock takeover: the lock is re-read just before the unlink; one REPLACED by a live run between the judgement and the unlink is NOT removed, and the caller refuses', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale' }));
+    let replaced = false;
+    const fsApi = { ...fs, statSync: (p, ...rest) => { const s = fs.statSync(p, ...rest); if (!replaced) { replaced = true; fs.writeFileSync(L.file, JSON.stringify({ pid: 222, at: new Date().toISOString() })); } return s; } };
+    const warns = [];
+    const r = acquireFfLock(L.file, { fsApi, pid: 333, isAlive: (p) => p !== 111, warn: (m) => warns.push(m) });
+    assert.equal(r.ok, false); assert.equal(r.owner.pid, 222, 'the live run that replaced it is the owner');
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222, 'its lock was NOT unlinked');
+    assert.deepEqual(warns, [], 'no takeover was announced: none happened');
+    // and when nothing replaces it, the same stale lock is taken over
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale' }));
+    assert.deepEqual(acquireFfLock(L.file, { pid: 333, isAlive: (p) => p !== 111, warn: (m) => warns.push(m) }), { ok: true });
+    assert.equal(warns.length, 1);
+  } finally { L.done(); }
+});
+
+test('p/131#420 (5) run: a notice that would let a second run take over a LIVE lock (notice + merge allowance not under the ttl) is REFUSED, nothing sent; a shorter one runs', async () => {
+  assert.equal(FF_MERGE_ALLOWANCE_MS, 5 * 60 * 1000);
+  const L = lockDir();
+  try {
+    const lock = { file: L.file, pid: 111, isAlive: () => true, now: () => Date.now() };
+    const w = world(); const app = fakeApp();
+    const long = await go(w, app, { noticeMinutes: 10, depsExtra: { lock } });
+    assert.equal(long.out.exit, 2); assert.equal(long.out.action, 'refused'); assert.deepEqual(long.out.reasons, ['notice-longer-than-lock-ttl']);
+    assert.equal(sends(app).length, 0, 'nothing was sent'); assert.equal(merged(w), false); assert.equal(fs.existsSync(L.file), false, 'no lock was taken');
+    assert.match(long.logs.join('\n'), /REFUSED: a 10-minute notice plus 5 minutes .* under the lock's 15-minute expiry, so a second run could take over .* under 10 minutes./);
+    const ok = await go(world(), fakeApp(), { noticeMinutes: 9, depsExtra: { lock } });
+    assert.equal(ok.out.action, 'fast-forwarded'); assert.deepEqual(ok.sleeps, [9 * 60 * 1000]);
+    // a longer ttl allows a longer notice
+    const longer = await go(world(), fakeApp(), { noticeMinutes: 20, depsExtra: { lock: { ...lock, ttlMs: 30 * 60 * 1000 } } });
+    assert.equal(longer.out.action, 'fast-forwarded');
+    // a dry run takes no lock, so no ttl rule applies to it
+    const dry = await go(world(), fakeApp(), { noticeMinutes: 60, dryRun: true, depsExtra: { lock } });
+    assert.equal(dry.out.action, 'dry-run');
   } finally { L.done(); }
 });

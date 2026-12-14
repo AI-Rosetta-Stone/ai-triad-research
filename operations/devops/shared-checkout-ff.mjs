@@ -203,9 +203,14 @@ export function recentWrites(root, { git, fsx }) {
  * in its own words, and it is a LATER ping (the reader asks only for pings after our notice, `after: n.seq`).
  */
 export const NOTICE_START = /^\s*DevOps fast-forwarding the shared checkout\b/i;
+/**
+ * Security p/131#420: a ping that merely STARTS with the notice sentence is not always a notice: a real hold can open by pasting it ('<notice text> hold, I am mid-edit'). So a ping is a notice only when,
+ * after removing the notice's own phrase 'reply hold to stop', no whole word 'hold' is left in it. Anything else that says hold is a hold.
+ */
+export const isNotice = (body) => NOTICE_START.test(String(body ?? '')) && !/\bhold\b/i.test(String(body ?? '').replace(/reply hold to stop/gi, ''));
 export function findHolds(replies, recipients) {
   const ids = new Set(recipients);
-  return replies.filter((p) => ids.has(p?.sender?.id) && !NOTICE_START.test(String(p?.body ?? '')) && /\bhold\b/i.test(String(p?.body ?? '')));
+  return replies.filter((p) => ids.has(p?.sender?.id) && !isNotice(p?.body) && /\bhold\b/i.test(String(p?.body ?? '')));
 }
 
 /**
@@ -215,17 +220,35 @@ export function findHolds(replies, recipients) {
  * Returns { ok: true } or { ok: false, owner, ageMs }. Any unexpected error is thrown: a lock that cannot be taken is no reason to run.
  */
 export const FF_LOCK_TTL_MS = 15 * 60 * 1000;
+export const FF_MERGE_ALLOWANCE_MS = 5 * 60 * 1000;   // the re-check, quarantine, hooks-off merge and ticket post after the notice wait
+/**
+ * Security p/131#420 (2): the lock lives in %LOCALAPPDATA%\aitriad ONLY. The os.tmpdir() fallback is refused: TMP can point at the shared, world-writable C:/tmp, where anyone could pre-create or replace the lock.
+ * Returns the path, or throws an error with Goal / Problem / Location / Next Steps (docs/error-handling.md).
+ */
+export function ffLockFile(env = process.env) {
+  const base = env.LOCALAPPDATA;
+  if (!base || !path.isAbsolute(base)) {
+    throw new Error(['Goal: take the one-ff-run-at-a-time lock (t/2147).', 'Problem: LOCALAPPDATA is not set (or is not an absolute path); the lock is never put in a temp directory, which may be the shared C:/tmp.', 'Location: ffLockFile (operations/devops/shared-checkout-ff.mjs).', 'Next Steps: run this as the user whose %LOCALAPPDATA% holds the aitriad folder (or set LOCALAPPDATA to it); nothing was sent or moved.'].join('\n'));
+  }
+  return path.join(base, 'aitriad', 'shared-checkout-ff.lock');
+}
 export function acquireFfLock(file, { fsApi = fs, now = Date.now, pid = process.pid, isAlive = (p) => { try { process.kill(p, 0); return true; } catch (e) { return e?.code === 'EPERM'; } }, ttlMs = FF_LOCK_TTL_MS, warn = (m) => console.warn(m) } = {}) {
   fsApi.mkdirSync(path.dirname(file), { recursive: true });
   const body = JSON.stringify({ pid, at: new Date(now()).toISOString() });
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try { fsApi.writeFileSync(file, body, { flag: 'wx' }); return { ok: true }; } catch (e) { if (e?.code !== 'EEXIST') throw e; }
-    let owner = null; let ageMs = Infinity;
-    try { owner = JSON.parse(fsApi.readFileSync(file, 'utf8')); } catch { owner = null; }
+    let owner = null; let ageMs = Infinity; let raw = null;
+    try { raw = fsApi.readFileSync(file, 'utf8'); owner = JSON.parse(raw); } catch { owner = null; }
     try { ageMs = now() - fsApi.statSync(file).mtimeMs; } catch { ageMs = Infinity; }
     const dead = Number.isInteger(owner?.pid) && !isAlive(owner.pid);
-    if (!dead && ageMs < ttlMs) return { ok: false, owner, ageMs };
-    warn(`WARN: taking over a stale ff lock (${dead ? `owner pid ${owner.pid} is not running` : `${Math.round(ageMs / 60000)} min old, ttl ${Math.round(ttlMs / 60000)} min`}): ${file}`);
+    // Security p/131#420 (3): a NEGATIVE age (a modification time in the future: the clock was set back) is stale, not 'very young'; a lock must not outlive a clock change forever.
+    if (!dead && ageMs >= 0 && ageMs < ttlMs) return { ok: false, owner, ageMs };
+    // Security p/131#420 (4): between the judgement above and the unlink another run may have replaced the lock with a LIVE one. Re-read it and unlink only if it is still exactly the stale body judged;
+    // otherwise leave it and judge again (the next attempt refuses if it is live and young).
+    let again = null;
+    try { again = fsApi.readFileSync(file, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
+    if (again !== raw) continue;
+    warn(`WARN: taking over a stale ff lock (${dead ? `owner pid ${owner.pid} is not running` : ageMs < 0 ? 'its time is in the future (the clock moved)' : `${Math.round(ageMs / 60000)} min old, ttl ${Math.round(ttlMs / 60000)} min`}): ${file}`);
     try { fsApi.unlinkSync(file); } catch (e) { if (e?.code !== 'ENOENT') throw e; }
   }
   return { ok: false, owner: null, ageMs: 0 };   // lost the race for the second time: somebody else holds it now
@@ -338,7 +361,15 @@ export async function run(opts) {
   // t/2147: one run at a time. A dry run takes no lock (it sends and moves nothing). deps.lock = { file, pid?, isAlive?, ttlMs?, fsApi? }: when absent (old callers), no lock.
   const { deps, dryRun } = opts;
   if (dryRun || !deps.lock) return runUnlocked(opts);
-  const got = acquireFfLock(deps.lock.file, { ...deps.lock, now: deps.now });
+  // Security p/131#420 (5): the lock must outlive the whole run, or a second run could judge a LIVE one stale and take it over. REFUSED (not clamped: a clamp would silently shorten the notice the owners were promised):
+  // the notice wait plus FF_MERGE_ALLOWANCE_MS for the re-check, quarantine and merge must stay under the ttl.
+  const ttl = deps.lock.ttlMs ?? FF_LOCK_TTL_MS;
+  const noticeMs = (opts.noticeMinutes ?? NOTICE_MINUTES) * 60 * 1000;
+  if (!(noticeMs + FF_MERGE_ALLOWANCE_MS < ttl)) {
+    console.log(`REFUSED: a ${opts.noticeMinutes ?? NOTICE_MINUTES}-minute notice plus ${FF_MERGE_ALLOWANCE_MS / 60000} minutes for the merge is not under the lock's ${Math.round(ttl / 60000)}-minute expiry, so a second run could take over this one's live lock; use a notice of under ${Math.floor((ttl - FF_MERGE_ALLOWANCE_MS) / 60000)} minutes. Nothing was sent or moved.`);
+    return { exit: 2, action: 'refused', reasons: ['notice-longer-than-lock-ttl'] };
+  }
+  const got = acquireFfLock(deps.lock.file, { ...deps.lock, now: deps.lock.now ?? deps.now });   // the lock's age is about REAL file times: a test with a fake deps.now passes lock.now
   if (!got.ok) {
     console.log(`another ff run is waiting (lock ${deps.lock.file}, owner pid ${got.owner?.pid ?? '?'}, ${Math.round((got.ageMs === Infinity ? 0 : got.ageMs) / 1000)} s old); this run sent no notice and moved nothing`);
     return { exit: 3, action: 'busy', owner: got.owner ?? null };
@@ -485,6 +516,10 @@ if (isCliEntry) {
     console.error('usage: shared-checkout-ff.mjs --repo <shared checkout> --sender <id> --lead <id> [--notice-minutes N] [--dry-run] [--quarantine-dir <dir>]');
     process.exit(1);
   }
+  let lockFile = null;
+  if (!args.includes('--dry-run')) {
+    try { lockFile = ffLockFile(); } catch (e) { console.log(JSON.stringify({ exit: 1, action: 'error', error: String(e.message) })); process.exit(1); }
+  }
   const deps = {
     git: makeGit(root),
     fsx: realFsx(),
@@ -497,7 +532,7 @@ if (isCliEntry) {
     saveList: (lines) => writeMovedList(opt('--quarantine-dir') ?? (process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'aitriad', 'ff-quarantine') : null), lines, new Date().toISOString().replace(/[:.]/g, '-')),
     // t/2047: the guard log lives in the common git dir of the shared checkout.
     lastRefusal: (nowMs) => { try { return lastRefusalLine(fs.readFileSync(path.join(root, '.git', 'shared-checkout-guard.log'), 'utf8'), nowMs); } catch { return null; } },
-    lock: { file: path.join(process.env.LOCALAPPDATA ?? os.tmpdir(), 'aitriad', 'shared-checkout-ff.lock') },   // t/2147: one ff run at a time
+    ...(lockFile ? { lock: { file: lockFile } } : {}),   // t/2147: one ff run at a time; no temp-dir fallback (Security p/131#420 (2))
     hooks: {
       make: () => fs.mkdtempSync(path.join(os.tmpdir(), 'aitriad-nohooks-')),
       remove: (d) => fs.rmdirSync(d), // rmdir, not rm -r: it is empty, and stays a no-op if anything appeared in it
