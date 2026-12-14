@@ -12,6 +12,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
@@ -27,12 +28,12 @@ vi.mock('electron', () => ({
 vi.mock('../fileIO.js', () => {
   const stub = (): undefined => undefined;
   return {
-    readTaxonomyFile: (): unknown => ({ nodes: [] }),
-    writeTaxonomyFile: stub, readAllConflictFiles: stub, readConflictClusters: stub,
+    readTaxonomyFileFor: (): unknown => ({ nodes: [] }),
+    writeTaxonomyFileFor: stub, readAllConflictFiles: stub, readConflictClusters: stub,
     writeConflictFile: stub, createConflictFile: stub, deleteConflictFile: stub,
     readEdgesFile: stub, writeEdgesFile: stub, getTaxonomyDirs: stub,
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
-    buildPolicySourceIndex: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
+    buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
     readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (): null => null,
     updateSyntheticEmbeddings: stub,
@@ -66,7 +67,7 @@ beforeEach(() => {
   h.handlers.clear();
   h.recorded = [];
   h.selectResult = { injectionManifest: {} };
-  registerTaxonomyHandlers();
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 describe('fetch-relevant-nodes IPC: label_dedup WARN (t/4369 gap 3)', () => {

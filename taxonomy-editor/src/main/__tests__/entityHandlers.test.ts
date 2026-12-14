@@ -3,6 +3,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 
 /**
  * t/1809: the `entity-resolve` IPC handler is the desktop mirror of the web route
@@ -23,6 +24,7 @@ const h = vi.hoisted(() => ({
   taxonomy: {} as Record<string, unknown>,
   entities: [] as unknown[],
   duplicateOfLookup: {} as Record<string, { duplicate_of?: string | null }>,
+  reads: [] as { ctx: unknown; pov: string }[],
 }));
 
 vi.mock('electron', () => ({
@@ -30,7 +32,7 @@ vi.mock('electron', () => ({
 }));
 
 vi.mock('../fileIO.js', () => ({
-  readTaxonomyFile: (pov: string) => h.taxonomy[pov] ?? null,
+  readTaxonomyFileFor: (ctx: unknown, pov: string) => { h.reads.push({ ctx, pov }); return h.taxonomy[pov] ?? null; },
   readPolicyRegistry: () => h.policy,
   // Point the colloquial-dictionary dir at a nonexistent path so term lookups
   // resolve to [] deterministically (term resolution is covered by the server suite).
@@ -66,7 +68,35 @@ beforeEach(() => {
   h.taxonomy = {};
   h.entities = [];
   h.duplicateOfLookup = {};
-  registerEntityHandlers();
+  h.reads = [];
+  registerEntityHandlers(BUILTIN_AI_CONTEXT);
+});
+
+describe('entity-resolve follows the topic context it was registered with (t/1971 slice 2)', () => {
+  const swapped = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], key: 'accel-renamed' }, BUILTIN_AI_MANIFEST.camps[1], BUILTIN_AI_MANIFEST.camps[2]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+
+  it("a node id's prefix is looked up in the context: the camp key it names is the file read, with that context", () => {
+    h.handlers.clear();
+    registerEntityHandlers(swapped);
+    h.taxonomy['accel-renamed'] = { nodes: [{ id: 'acc-beliefs-001', label: 'x' }] };
+    expect(resolve('acc-beliefs-001')).toMatchObject({ kind: 'node', record: { id: 'acc-beliefs-001' } });
+    expect(h.reads).toEqual([{ ctx: swapped, pov: 'accel-renamed' }]);
+  });
+
+  it('the situations file is read with the registered context too', () => {
+    h.handlers.clear();
+    registerEntityHandlers(swapped);
+    h.taxonomy['situations'] = { nodes: [{ id: 'sit-001' }] };
+    resolve('sit-001');
+    expect(h.reads).toEqual([{ ctx: swapped, pov: 'situations' }]);
+  });
+
+  it('a prefix no camp declares is refused as a malformed ref and reads nothing', () => {
+    expect(() => resolve('zzz-beliefs-001')).toThrow(ActionableError);
+    expect(h.reads).toEqual([]);
+  });
 });
 
 describe('entity-resolve IPC handler (t/1809)', () => {

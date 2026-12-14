@@ -10,6 +10,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -26,7 +27,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../fileIO.js', () => ({
   PROJECT_ROOT: '/fake/root',
-  readTaxonomyFile: vi.fn(() => ({ nodes: [] })),
+  readTaxonomyFileFor: vi.fn(() => ({ nodes: [] })),
 }));
 vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []) }));
 vi.mock('../electronAIAdapter.js', () => ({
@@ -95,7 +96,7 @@ describe('inquiryHandlers — stageProgress/stageDetail wiring (t/4713)', () => 
     runInquiryPipeline.mockReset();
     fs.rmSync(TMP, { recursive: true, force: true });
     fs.mkdirSync(TMP, { recursive: true });
-    registerInquiryHandlers();
+    registerInquiryHandlers(BUILTIN_AI_CONTEXT);
   });
 
   it('sets progressPct via the shared stageProgress() mapping and stageDetail from onDebateProgress while debating', async () => {

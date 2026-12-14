@@ -12,10 +12,13 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
   povFileNodes: [] as unknown[],
+  reads: [] as { ctx: unknown; pov: string }[],
+  writes: [] as { ctx: unknown; pov: string; data: unknown }[],
   lastSelectArgs: undefined as { povNodes?: { id: string }[] } | undefined,
   lastAssembleArgs: undefined as { pov?: string; povNodes?: { id: string }[] } | undefined,
 }));
@@ -28,12 +31,12 @@ vi.mock('electron', () => ({
 vi.mock('../fileIO.js', () => {
   const stub = (): undefined => undefined;
   return {
-    readTaxonomyFile: (pov: string): unknown => (pov === 'situations' ? { nodes: [] } : { nodes: h.povFileNodes }),
-    writeTaxonomyFile: stub, readAllConflictFiles: stub, readConflictClusters: stub,
+    readTaxonomyFileFor: (ctx: unknown, pov: string): unknown => { h.reads.push({ ctx, pov }); return pov === 'situations' ? { nodes: [] } : { nodes: h.povFileNodes }; },
+    writeTaxonomyFileFor: (ctx: unknown, pov: string, data: unknown): void => { h.writes.push({ ctx, pov, data }); }, readAllConflictFiles: stub, readConflictClusters: stub,
     writeConflictFile: stub, createConflictFile: stub, deleteConflictFile: stub,
     readEdgesFile: stub, writeEdgesFile: stub, getTaxonomyDirs: stub,
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
-    buildPolicySourceIndex: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
+    buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
     readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (): null => null,
     updateSyntheticEmbeddings: stub,
@@ -85,7 +88,9 @@ beforeEach(() => {
   h.povFileNodes = [SUPERSEDED, LIVE];
   h.lastSelectArgs = undefined;
   h.lastAssembleArgs = undefined;
-  registerTaxonomyHandlers();
+  h.reads = [];
+  h.writes = [];
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 describe('fetch-relevant-nodes: excludes superseded nodes from selection (t/4432)', () => {
@@ -117,5 +122,34 @@ describe('compute-attribution: excludes superseded nodes from candidate ids (t/4
   it('assembleNodeEmbeddings also excludes the superseded node', async () => {
     await computeAttribution({ pov: 'accelerationist', claims: [{ id: 'claim-1' }] });
     expect(h.lastAssembleArgs?.povNodes?.map(n => n.id)).toEqual(['acc-desires-100']);
+  });
+});
+
+describe('the taxonomy handlers use the topic context they were registered with (t/1971 slice 2)', () => {
+  const swapped = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], key: 'accel-renamed' }, BUILTIN_AI_MANIFEST.camps[1], BUILTIN_AI_MANIFEST.camps[2]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+  const call = (channel: string, ...args: unknown[]): unknown => {
+    const fn = h.handlers.get(channel);
+    if (!fn) throw new Error(`${channel} not registered`);
+    return fn({ sender: {} }, ...args);
+  };
+
+  it('load-taxonomy-file reads through the registered context', () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    h.reads = [];
+    call('load-taxonomy-file', 'accel-renamed');
+    expect(h.reads).toEqual([{ ctx: swapped, pov: 'accel-renamed' }]);
+  });
+
+  it('fetch-relevant-nodes reads the pov and the situations file through the registered context', async () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    h.reads = [];
+    // A renamed camp key reaches lib/debate's own per-camp tables later in the handler (not this slice), which may throw; the two
+    // context reads this test pins happen before that.
+    await Promise.resolve(call('fetch-relevant-nodes', { pov: 'accel-renamed', topic: 't', recentTranscript: 'r' })).catch(() => undefined);
+    expect(h.reads).toEqual([{ ctx: swapped, pov: 'accel-renamed' }, { ctx: swapped, pov: 'situations' }]);
   });
 });

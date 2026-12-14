@@ -27,7 +27,8 @@ import { app, dialog, BrowserWindow } from 'electron';
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import { PROJECT_ROOT, readTaxonomyFile } from '../fileIO.js';
+import type { TopicContext } from '../../../../lib/topic/index.js';
+import { PROJECT_ROOT, readTaxonomyFileFor } from '../fileIO.js';
 import { computeEmbeddings } from '../embeddings.js';
 import { makeElectronAIAdapter } from '../electronAIAdapter.js';
 import { assembleNodeEmbeddings, type NodeEmbeddingMap } from '../../../../lib/debate/relevanceSelection.js';
@@ -336,23 +337,21 @@ function mapStage(stage: InquiryStage): InquiryJobStatus {
 // ── Grounding taxonomy (Electron-local corpus read) ──
 //
 // readTaxonomyFile only serves accelerationist/safetyist/skeptic (main process convention —
-// see ipc/taxonomyHandlers.ts's POV_FILE_KEYS); unlike the server's getAssembledCorpus, there
+// see the camp check in ipc/taxonomyHandlers.ts); unlike the server's getAssembledCorpus, there
 // is no separate 'cross-cutting' pov file to read here. The cc camp's GroundingEnvelope entry
 // stays empty from this build (nodesByCamp is a PARTIAL record by design, ADR-001) — the
 // situationNodes (read via readTaxonomyFile('situations'), which itself falls back to
 // cross-cutting.json) still populate the anchor-situation selection.
-const POV_FILES = ['accelerationist', 'safetyist', 'skeptic'] as const;
-
-async function buildGroundingTaxonomy(): Promise<GroundingTaxonomy> {
+async function buildGroundingTaxonomy(ctx: TopicContext): Promise<GroundingTaxonomy> {
   const povNodes: GroundingTaxonomy['povNodes'] = [];
   const nodeEmbeddings: NodeEmbeddingMap = {};
-  const sitFile = readTaxonomyFile('situations') as { nodes?: GroundingTaxonomy['situationNodes'] } | null;
+  const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: GroundingTaxonomy['situationNodes'] } | null;
   const situationNodes = sitFile?.nodes ?? [];
   const embed = (texts: string[], ids?: string[]): Promise<number[][]> => computeEmbeddings(texts, ids);
 
-  for (const pov of POV_FILES) {
+  for (const pov of ctx.campKeys) {
     try {
-      const file = readTaxonomyFile(pov) as { nodes?: GroundingTaxonomy['povNodes'] } | null;
+      const file = readTaxonomyFileFor(ctx, pov) as { nodes?: GroundingTaxonomy['povNodes'] } | null;
       // t/4432: exclude superseded nodes — grounding is new selection, not historical lookup
       // (SO C1, t/4355; same rule lib/debate/taxonomyLoader.ts's loadTaxonomy applies). Kept
       // local rather than a shared lib export (p/815#5) — a cross-role contract is T1, and a
@@ -384,7 +383,7 @@ function getLoadedTaxonomy(): LoadedTaxonomy {
 
 // ── Job creation + async runner ──
 
-function startJob(request: InquiryRequest): InquiryJob {
+function startJob(ctx: TopicContext, request: InquiryRequest): InquiryJob {
   sweepJobs();
   const now = Date.now();
   const job: InquiryJob = {
@@ -406,11 +405,11 @@ function startJob(request: InquiryRequest): InquiryJob {
     },
   };
   jobs.set(job.jobId, job);
-  void runJob(job, request);
+  void runJob(ctx, job, request);
   return job;
 }
 
-async function runJob(job: InquiryJob, request: InquiryRequest): Promise<void> {
+async function runJob(ctx: TopicContext, job: InquiryJob, request: InquiryRequest): Promise<void> {
   // t/4682: captured by the runDebate lambda below so it survives past runInquiryPipeline,
   // which only returns the derived InquiryResult — the full session is otherwise discarded,
   // leaving nothing for "View raw run" (debateIO) to load on desktop.
@@ -419,7 +418,7 @@ async function runJob(job: InquiryJob, request: InquiryRequest): Promise<void> {
     const adapter = makeElectronAIAdapter('Inquiry');
     const deps: InquiryPipelineDeps = {
       registry: loadModelRegistry(PROJECT_ROOT),
-      taxonomy: await buildGroundingTaxonomy(),
+      taxonomy: await buildGroundingTaxonomy(ctx),
       embed: (texts: string[]) => computeEmbeddings(texts),
       // t/4025/t/4050: deriveDebateConfig runs inside runInquiryPipeline without a soulResolver
       // (InquiryPipelineDeps has no passthrough for it), so the config this lambda receives
@@ -570,13 +569,13 @@ async function renderHtmlToPdf(html: string): Promise<Buffer> {
 
 // ── IPC registration ──
 
-export function registerInquiryHandlers(): void {
+export function registerInquiryHandlers(ctx: TopicContext): void {
   trustedHandle('start-inquiry', (_event, request: unknown): { jobId: string } => {
     const parsed = InquiryRequestSchema.safeParse(request);
     if (!parsed.success) {
       throw new Error('Invalid inquiry request: ' + parsed.error.message);
     }
-    const job = startJob(parsed.data);
+    const job = startJob(ctx, parsed.data);
     return { jobId: job.jobId };
   });
 
