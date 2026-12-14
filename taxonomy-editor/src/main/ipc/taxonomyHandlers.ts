@@ -63,7 +63,7 @@ import type { TagSelection } from '../../../../lib/debate/types/session.js';
 import type { SpeakerId } from '../../../../lib/debate/types/phase.js';
 import { computeEmbeddings, computeQueryEmbedding } from '../embeddings.js';
 import { assertPoolSize } from './poolSizing.js';
-import { chatSyntheticStatements, groupCorpusStatements, SYNTHETIC_POV_PREFIX, type ChatSyntheticPov } from '../chatSyntheticStatements.js';
+import { chatSyntheticStatements, groupCorpusStatements, type ChatSyntheticPov } from '../chatSyntheticStatements.js';
 import { computeClaimTaxonomyAttribution } from '../../../../lib/debate/argumentNetwork/attribution.js';
 import type { ArgumentNetworkNode, ClaimTaxonomyAttribution } from '../../../../lib/debate/types.js';
 import { writeNodeDeleteLogEntry } from '../nodeDeleteLog.js';
@@ -736,11 +736,11 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   });
 
   trustedHandle('load-synthetic-corpus', (_event, pov: string) => {
-    return loadSyntheticCorpus(pov);
+    return loadSyntheticCorpus(ctx, pov);
   });
 
   trustedHandle('load-synthetic-embeddings', () => {
-    return loadSyntheticEmbeddings();
+    return loadSyntheticEmbeddings(ctx);
   });
 
   trustedHandle('update-synthetic-embeddings', (_event, nodeId: string, pov: string, vectors: number[][]) => {
@@ -802,8 +802,8 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     const { soul } = resolvePoverInfo(pov as Exclude<SpeakerId, 'user'>, b.tagSelection);
     const doctrinalBoundaries = getPovDoctrinalBoundaries(soul);
 
-    // Map loadSyntheticEmbeddings() ({pov,vectors}) → {nodeId: vectors[][]} for assembleNodeEmbeddings.
-    const synthRaw = loadSyntheticEmbeddings();
+    // Map loadSyntheticEmbeddings(ctx) ({pov,vectors}) → {nodeId: vectors[][]} for assembleNodeEmbeddings.
+    const synthRaw = loadSyntheticEmbeddings(ctx);
     const synth: Record<string, number[][]> | null = synthRaw
       ? Object.fromEntries(Object.entries(synthRaw).map(([id, e]) => [id, e.vectors]))
       : null;
@@ -832,8 +832,9 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
   // never vectors or corpus. Pure logic lives in ../chatSyntheticStatements.ts.
   trustedHandle('chat-synthetic-statements', async (_event, payload: unknown) => {
     const b = (payload ?? {}) as { pov: string; queryText: string; nodeIds: string[] };
-    if (!Object.prototype.hasOwnProperty.call(SYNTHETIC_POV_PREFIX, b.pov)) {
-      throw new Error(`Invalid or missing pov (expected accelerationist|safetyist|skeptic), got: ${String(b.pov)}`);
+    const camp = ctx.campByKey(b.pov);
+    if (!camp) {
+      throw new Error(`Invalid or missing pov (expected ${ctx.campKeyList()}), got: ${String(b.pov)}`);
     }
     if (typeof b.queryText !== 'string' || !Array.isArray(b.nodeIds) || !b.nodeIds.every(id => typeof id === 'string')) {
       throw new Error('Missing queryText/nodeIds (expected string and string[])');
@@ -843,8 +844,8 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     let corpus: { entries?: { node_id: string; statement: string; pruned?: boolean }[] } | null;
     let nodeVectors: Record<string, { vectors?: number[][] }>;
     try {
-      corpus = loadSyntheticCorpus(SYNTHETIC_POV_PREFIX[pov]) as typeof corpus;
-      nodeVectors = loadSyntheticEmbeddings() ?? {};
+      corpus = loadSyntheticCorpus(ctx, camp.prefix) as typeof corpus;
+      nodeVectors = loadSyntheticEmbeddings(ctx) ?? {};
     } catch (err) {
       getGlobalRecorder()?.record({
         type: 'system.error', component: 'taxonomy-handlers', level: 'warn',
@@ -892,7 +893,7 @@ export function registerTaxonomyHandlers(ctx: TopicContext): void {
     const povNodes = (povFile?.nodes ?? []).filter(n => !n.superseded_by);
     const sitFile = readTaxonomyFileFor(ctx, 'situations') as { nodes?: SelectRelevantTaxonomyInput['situationNodes'] };
     const situationNodes = (sitFile?.nodes ?? []).filter(n => !n.superseded_by);
-    const synthRaw = loadSyntheticEmbeddings();
+    const synthRaw = loadSyntheticEmbeddings(ctx);
     const synth: Record<string, number[][]> | null = synthRaw
       ? Object.fromEntries(Object.entries(synthRaw).map(([id, e]) => [id, e.vectors]))
       : null;

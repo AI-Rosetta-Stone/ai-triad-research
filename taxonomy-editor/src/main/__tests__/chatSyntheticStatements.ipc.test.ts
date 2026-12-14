@@ -11,7 +11,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   vectors: null as Record<string, { pov: string; vectors: number[][] }> | null,
   embedCalls: [] as string[][],
   corpusCalls: [] as string[],
+  embeddingsCtx: [] as unknown[],
 }));
 
 vi.mock('electron', () => ({
@@ -39,12 +40,12 @@ vi.mock('../fileIO.js', () => {
     buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
     readLineageEnrichments: stub,
-    loadSyntheticCorpus: (pov: string): unknown => {
+    loadSyntheticCorpus: (_ctx: unknown, pov: string): unknown => {
       h.corpusCalls.push(pov);
       if (h.corpusThrows) throw new Error('corpus file unreadable');
       return h.corpus;
     },
-    loadSyntheticEmbeddings: (): unknown => h.vectors,
+    loadSyntheticEmbeddings: (ctx: unknown): unknown => { h.embeddingsCtx.push(ctx); return h.vectors; },
     updateSyntheticEmbeddings: stub,
     getDataRootPath: (): string => '/tmp', loadDataConfig: (): { taxonomy_dir: string } => ({ taxonomy_dir: 'x' }),
   };
@@ -85,6 +86,7 @@ beforeEach(() => {
   h.handlers.clear();
   h.recorded.length = 0;
   h.corpusCalls.length = 0;
+  h.embeddingsCtx.length = 0;
   h.embedCalls.length = 0;
   h.corpusThrows = false;
   // acc-alpha-001: two statements, row-aligned vectors; the [1, 0] row must win.
@@ -151,5 +153,29 @@ describe('chat-synthetic-statements IPC handler (t/416)', () => {
     for (const v of Object.values(out)) {
       expect(v === null || (typeof v === 'object' && typeof (v as { text: unknown }).text === 'string' && typeof (v as { index: unknown }).index === 'number')).toBe(true);
     }
+  });
+});
+
+describe('chat-synthetic-statements follows the topic context it was registered with (t/2192)', () => {
+  const swapped = createTopicContext({
+    ...BUILTIN_AI_MANIFEST, camps: [{ ...BUILTIN_AI_MANIFEST.camps[0], key: 'accel-renamed', prefix: 'xyz' }, BUILTIN_AI_MANIFEST.camps[1]],
+  } as unknown as TopicManifest, { packRoot: '<test>' });
+
+  it("a camp key maps to ITS context prefix, and the vectors are read with that context", async () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    await chatSynth({ pov: 'accel-renamed', queryText: 'q', nodeIds: [] });
+    await chatSynth({ pov: 'safetyist', queryText: 'q', nodeIds: [] });
+    expect(h.corpusCalls).toEqual(['xyz', 'saf']);
+    expect(h.embeddingsCtx).toEqual([swapped, swapped]);
+    expect(h.embeddingsCtx[0]).toBe(swapped);
+  });
+
+  it('a camp this context does not declare is refused, and the message lists the context camps', async () => {
+    h.handlers.clear();
+    registerTaxonomyHandlers(swapped);
+    await expect(chatSynth({ pov: 'skeptic', queryText: 'q', nodeIds: [] })).rejects.toThrow(`Invalid or missing pov (expected ${swapped.campKeyList()})`);
+    await expect(chatSynth({ pov: 'constructor', queryText: 'q', nodeIds: [] })).rejects.toThrow(/Invalid or missing pov/);
+    expect(h.corpusCalls).toEqual([]);
   });
 });
