@@ -293,6 +293,7 @@
 }
 .debate-hdr-debateid-action { text-decoration: underline; text-underline-offset: 2px; }
 .debate-hdr-debateid:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.debate-hdr-title-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* t/2156: the generated title's polite announcement, visually hidden */
 .debate-hdr-debateid-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 639px) {
   .debate-hdr-debateid { min-height: 44px; }
