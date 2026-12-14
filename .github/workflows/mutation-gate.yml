@@ -117,7 +117,7 @@ jobs:
 
       # NO `cache:` here (Security p/275#135): setup-node's pnpm cache SAVES at job end, and on a workflow_dispatch run the cache scope is the dispatched ref (e.g. main), so untrusted PR code
       # could write main's cache. The install is slower and clean.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
         with:
           node-version: '26'
 
@@ -197,7 +197,7 @@ jobs:
             echo "::warning::the default branch has no mutation-gate helper: a neutral 'branch predates the gate' check is posted instead"
           fi
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v6
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v6
         with:
           node-version: '26'
 
