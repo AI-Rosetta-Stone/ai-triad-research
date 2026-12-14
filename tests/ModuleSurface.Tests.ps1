@@ -40,7 +40,16 @@ Describe 'AITriad public surface (t/2075 step 0)' -Tag 'baseline' {
         $diff = foreach ($n in @($script:Old.commands.Keys | Sort-Object)) {
             $o = ($script:Old.commands[$n] | ConvertTo-Json -Depth 6 -Compress)
             $c = ($script:NowH.commands[$n] | ConvertTo-Json -Depth 6 -Compress)
-            if ($o -ne $c) { $n }
+            if ($o -ne $c) {
+                # Say WHICH field moved and from what to what, so a difference seen only on another PowerShell (the 7.4 floor leg, t/2210) can be read from the log.
+                $oc = $script:Old.commands[$n]; $nc = $script:NowH.commands[$n]
+                $keys = @($oc.Keys) + @($nc.Keys) | Sort-Object -Unique
+                $moved = foreach ($k in $keys) {
+                    $ov = ($oc[$k] | ConvertTo-Json -Depth 6 -Compress); $cv = ($nc[$k] | ConvertTo-Json -Depth 6 -Compress)
+                    if ($ov -ne $cv) { "$k was $(if ($ov.Length -gt 300) { $ov.Substring(0, 300) + '...' } else { $ov }) now $(if ($cv.Length -gt 300) { $cv.Substring(0, 300) + '...' } else { $cv })" }
+                }
+                "$n [$($PSVersionTable.PSVersion)]: $($moved -join ' | ')"
+            }
         }
         @($diff) | Should -BeNullOrEmpty -Because 'the surface changed for these commands; if deliberate, refresh with AITRIAD_UPDATE_SNAPSHOTS=1 and review the diff'
     }

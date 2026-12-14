@@ -116,9 +116,17 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
         $r = Test-RSTopicManifest -Manifest $m
         $r.Ok | Should -BeFalse
         @($r.Issues | Where-Object Code -eq 'schema_invalid').Count | Should -Be @($r.Issues).Count
-        @($r.Issues).Count | Should -BeGreaterOrEqual 2
-        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/camps'*"
-        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/topic/taxonomyDir'*"
+        # Test-Json reports EVERY schema record from PowerShell 7.5 on; 7.4 stops at the first (DevOps Worker p/274#65). The module lists what Test-Json gives it, so
+        # the multi-record assertions run where Test-Json can give several, and 7.4 is held to "at least one issue, with its location".
+        $probe = '{"a":1,"b":2}'; $probeSchema = '{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}}}'
+        $null = Test-Json -Json $probe -Schema $probeSchema -ErrorAction SilentlyContinue -ErrorVariable probeErrors
+        $multi = (@($probeErrors).Count -gt 1)
+        @($r.Issues).Count | Should -BeGreaterOrEqual $(if ($multi) { 2 } else { 1 })
+        ($r.Issues.Message -join "`n") | Should -BeLike "*at '/*"
+        if ($multi) {
+            ($r.Issues.Message -join "`n") | Should -BeLike "*at '/camps'*"
+            ($r.Issues.Message -join "`n") | Should -BeLike "*at '/topic/taxonomyDir'*"
+        }
     }
     It 'more than ten schema records are capped at ten issues plus one that counts the rest' {
         $r = InModuleScope RosettaStone {
@@ -142,8 +150,18 @@ Describe 'Test-RSTopicManifest: the pack-format and schema-mismatch issues, exac
     It 'the context refusal lists every schema problem, not only the first' {
         $m = $script:Good2.Clone(); $m['camps'] = @($m['camps'][0]); $m['topic'] = $m['topic'].Clone(); $m['topic']['taxonomyDir'] = '../elsewhere'
         $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
-        $e.Exception.Message | Should -BeLike "*at '/camps'*at '/topic/taxonomyDir'*"
+        # The order of Test-Json's records is not part of its contract (7.6 and 7.7 differ): assert that both are listed, in either order.
+        # Test-Json reports EVERY schema record from PowerShell 7.5 on; 7.4 stops at the first (DevOps Worker p/274#65). The module lists what Test-Json gives it, so
+        # the multi-record assertions run where Test-Json can give several, and 7.4 is held to "at least one issue, with its location".
+        $probe = '{"a":1,"b":2}'; $probeSchema = '{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"}}}'
+        $null = Test-Json -Json $probe -Schema $probeSchema -ErrorAction SilentlyContinue -ErrorVariable probeErrors
+        $multi = (@($probeErrors).Count -gt 1)
+        $e.Exception.Message | Should -BeLike "*at '/*"
         $e.Exception.Message | Should -BeLike '*alternatives of the schema*'
+        if ($multi) {
+            $e.Exception.Message | Should -BeLike "*at '/camps'*"
+            $e.Exception.Message | Should -BeLike "*at '/topic/taxonomyDir'*"
+        }
     }
     It 'a negative Test-Json result that raised no error is still schema_invalid, with the generic message' {
         $r = InModuleScope RosettaStone { Mock Test-Json { $false }; Test-RSTopicManifest -Manifest @{ packFormat = 1 } }
