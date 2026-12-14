@@ -46,6 +46,14 @@ describe('assertTopicId', () => {
     expect(RESERVED_TOPIC_IDS).toContain(name);
   });
 
+  it('echoes exactly the first 60 characters of a hostile id, no more', () => {
+    try { assertTopicId('X'.repeat(100)); expect.unreachable(); } catch (e) {
+      const problem = (e as ActionableError).problem;
+      expect(problem).toContain('X'.repeat(60));
+      expect(problem).not.toContain('X'.repeat(61));
+    }
+  });
+
   it('never echoes more than 60 characters of a hostile id', () => {
     try { assertTopicId(`${'x'.repeat(5000)}/`); expect.unreachable(); } catch (e) { expect((e as ActionableError).message.length).toBeLessThan(1500); }
   });

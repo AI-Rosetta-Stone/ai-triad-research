@@ -147,3 +147,61 @@ describe('siteTopicsById', () => {
     expect(m.size).toBe(2);
   });
 });
+
+describe('boundaries and refusals pinned for Quality (p/40#223)', () => {
+  const one = (extra: Record<string, unknown>) => ({ default: 'aa1', topics: [topic('aa1', extra)] });
+  const ok = (raw: unknown) => parseSiteTopicListResult(raw).ok;
+
+  it('an empty topic list is refused as a schema error (not as a missing default)', () => {
+    expect(codes({ default: 'aa1', topics: [] })).toEqual(['site_topics_invalid']);
+  });
+
+  it('50 topics are accepted and 51 refused', () => {
+    const many = (n: number) => ({ default: 'aa0', topics: Array.from({ length: n }, (_, i) => topic(`aa${i}`)) });
+    expect(ok(many(50))).toBe(true);
+    expect(codes(many(51))).toEqual(['site_topics_invalid']);
+  });
+
+  it('a root of 500 characters is accepted, 501 refused, and an empty root is refused, for both roots', () => {
+    for (const field of ['dataRoot', 'stateRoot']) {
+      expect(ok(one({ [field]: `/${'a'.repeat(499)}` })), field).toBe(true);
+      expect(codes(one({ [field]: `/${'a'.repeat(500)}` })), field).toEqual(['site_topics_invalid']);
+      expect(codes(one({ [field]: '' })).length, field).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(['owner/..', 'owner/.', '../x', './x', '.hidden/x', 'owner/', '/name', 'owner/na me', 'a/b/c', 'owner'])('the repo %s is refused', (repo) => {
+    expect(codes(one({ repo }))).toEqual(['site_topics_invalid']);
+  });
+
+  it('a repo owner of 100 characters and a name of 100 are accepted; 101 of either is refused', () => {
+    expect(ok(one({ repo: `${'o'.repeat(100)}/${'n'.repeat(100)}` }))).toBe(true);
+    expect(codes(one({ repo: `${'o'.repeat(101)}/name` }))).toEqual(['site_topics_invalid']);
+    expect(codes(one({ repo: `owner/${'n'.repeat(101)}` }))).toEqual(['site_topics_invalid']);
+    expect(ok(one({ repo: 'owner/name.with.dots_and-dash' }))).toBe(true);
+  });
+
+  it('a branch of 200 characters is accepted, 201 refused', () => {
+    expect(ok(one({ branch: 'b'.repeat(200) }))).toBe(true);
+    expect(codes(one({ branch: 'b'.repeat(201) }))).toEqual(['site_topics_invalid']);
+    expect(ok(one({ branch: 'release/v1.2-x_y' }))).toBe(true);
+  });
+
+  it('an installation id of 20 digits is accepted, 21 refused, and an empty one refused', () => {
+    expect(ok(one({ installationId: '1'.repeat(20) }))).toBe(true);
+    expect(codes(one({ installationId: '1'.repeat(21) }))).toEqual(['site_topics_invalid']);
+    expect(codes(one({ installationId: '' }))).toEqual(['site_topics_invalid']);
+  });
+
+  it('the thrown problem names at most 10 issues and ends with an ellipsis only when there are more', () => {
+    const bad = (n: number) => ({ default: 'aa0', topics: Array.from({ length: n }, (_, i) => topic(`aa${i}`, { branch: '..' })) });
+    const problem = (n: number): string => { try { parseSiteTopicList(bad(n)); } catch (e) { return (e as ActionableError).problem; } return ''; };
+    const p10 = problem(10); const p11 = problem(11);
+    expect(p10).toMatch(/^10 problem\(s\): /);
+    expect(p10.match(/topics\[/g)).toHaveLength(10);
+    expect(p10).not.toContain('…');
+    expect(p11).toMatch(/^11 problem\(s\): /);
+    expect(p11.match(/topics\[/g)).toHaveLength(10);
+    expect(p11.endsWith('; …')).toBe(true);
+  });
+});

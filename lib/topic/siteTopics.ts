@@ -36,8 +36,8 @@ const ABSOLUTE = /^(\/|[A-Za-z]:[\\/]|\\\\)/;
 const root = z.string().min(1).max(500).regex(PLAIN_TEXT, 'a path with no markup and no control characters')
   .refine((r) => ABSOLUTE.test(r), 'an absolute path')
   .refine((r) => !CLIMBING.test(r), "no '.' or '..' segment in a root");
-/** `owner/name`: GitHub login and repository characters; '.' and '..' are not owners or names. */
-const REPO = /^(?!\.{1,2}\/)[A-Za-z0-9][A-Za-z0-9-]{0,99}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
+/** `owner/name`: GitHub login and repository characters; an owner starts with a letter or digit, and '.' or '..' is not a name. */
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,99}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/;
 /** A branch name the site may create: letters, digits and `._-/`, no '..', no empty segment, no trailing '.', '/' or '.lock'. */
 const BRANCH = /^(?!.*\.\.)(?!.*\/\/)(?!.*(\.lock|[./])$)[A-Za-z0-9][A-Za-z0-9._/-]{0,199}$/;
 /** A GitHub App installation id: digits only. */
