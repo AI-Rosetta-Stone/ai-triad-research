@@ -429,6 +429,13 @@ async function validateChatKeyAvailable(res: http.ServerResponse, backend: AIBac
   return apiKey;
 }
 
+interface ChatRequestState {
+  freePoolBudget: ReturnType<typeof trackFreePoolReservation>;
+  geminiUsage: TurnUsage | undefined;
+  providerTurn: ProviderTurn | null;
+  dailyHold: TokenHold | null;
+}
+
 export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
   const { post } = r;
 
@@ -456,15 +463,16 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
       linkedDebateId?: string;
     };
 
-    let freePoolBudget = trackFreePoolReservation(null);
-    let geminiUsage: TurnUsage | undefined;
-    let providerTurn: ProviderTurn | null = null;
-    let dailyHold: TokenHold | null = null;
+    const state: ChatRequestState = {
+      freePoolBudget: trackFreePoolReservation(null),
+      geminiUsage: undefined,
+      providerTurn: null,
+      dailyHold: null,
+    };
     try {
       await processChatRequest(
         req, res, body, systemInstruction, messages, model, temperature,
-        clientKey, urlContext, chatSessionId, linkedDebateId,
-        freePoolBudget, geminiUsage, providerTurn, dailyHold,
+        clientKey, urlContext, chatSessionId, linkedDebateId, state,
       );
     } catch (err) {
       getGlobalRecorder()?.record({
@@ -476,7 +484,7 @@ export function registerChatRoutes(r: Router, _ctx: ServerCtx): void {
       });
       handleChatStreamError(err, res);
     } finally {
-      cleanupChatStream(res, freePoolBudget, providerTurn, geminiUsage, dailyHold);
+      await cleanupChatStream(res, state);
     }
   });
 }
@@ -485,8 +493,7 @@ async function processChatRequest(
   req: any, res: any, body: any, systemInstruction: string, messages: any[], model: string | undefined,
   temperature: number | undefined, clientKey: string | undefined, urlContext: boolean,
   chatSessionId: string | undefined, linkedDebateId: string | undefined,
-  freePoolBudget: any, geminiUsage: TurnUsage | undefined, providerTurn: ProviderTurn | null,
-  dailyHold: TokenHold | null,
+  state: ChatRequestState,
 ): Promise<void> {
   const { tier, isFree, limitKey, effectiveModel, backend } = resolveGenerationContext(req, model);
 
@@ -496,7 +503,7 @@ async function processChatRequest(
   const keyResult = await resolveExplicitAiKey(req, res, tier, clientKey, backend, linkedDebateId, estimateCallTokens(chatPromptBytes));
   if (!keyResult.ok) return;
   const explicitKey = keyResult.key;
-  freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
+  state.freePoolBudget = trackFreePoolReservation(keyResult.reservationId, keyResult.debateReservationId);
 
   const apiKey = await validateChatKeyAvailable(res, backend, tier, explicitKey);
   if (!apiKey) return;
@@ -511,7 +518,7 @@ async function processChatRequest(
     poolFunded: isFree || tier.level === 'platform',
   });
   if (!reservedDaily.ok) { refuseDailyReserve(res, reservedDaily); return; }
-  dailyHold = reservedDaily.hold;
+  state.dailyHold = reservedDaily.hold;
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream',
@@ -522,9 +529,9 @@ async function processChatRequest(
 
   const effectiveTemperature = temperature ?? 0.7;
 
-  providerTurn = { limitKey, dailyTokenLimit: tier.limits.tokensPerDay, promptChars: promptCharsOf(messages as ChatMessage[], systemInstruction as string) };
+  state.providerTurn = { limitKey, dailyTokenLimit: tier.limits.tokensPerDay, promptChars: promptCharsOf(messages as ChatMessage[], systemInstruction as string) };
   if (backend === 'gemini') {
-    geminiUsage = await streamGeminiChat(res, {
+    state.geminiUsage = await streamGeminiChat(res, {
       messages: messages as ChatMessage[],
       systemInstruction: systemInstruction as string,
       apiModelId: ai.getResolvedApiModelId(requestModel),
@@ -593,18 +600,18 @@ function handleChatStreamError(err: unknown, res: any): void {
   }
 }
 
-function cleanupChatStream(res: any, freePoolBudget: any, providerTurn: ProviderTurn | null, geminiUsage: TurnUsage | undefined, dailyHold: TokenHold | null): void {
+async function cleanupChatStream(res: any, state: ChatRequestState): Promise<void> {
   if (!res.writableEnded) res.end();
-  if (providerTurn) {
-    void settleProviderTurn(freePoolBudget, providerTurn, geminiUsage);
+  if (state.providerTurn) {
+    await settleProviderTurn(state.freePoolBudget, state.providerTurn, state.geminiUsage);
   } else {
-    void freePoolBudget.releaseIfUnsettled();
+    await state.freePoolBudget.releaseIfUnsettled();
   }
-  const chargesVisitor = chargesVisitorDailyBucket(geminiUsage) && geminiUsage;
+  const chargesVisitor = chargesVisitorDailyBucket(state.geminiUsage) && state.geminiUsage;
   const dailyTokens = chargesVisitor
-    ? { inputTokens: chatTurnTokens(geminiUsage, 0).inputTokens, outputTokens: chatTurnTokens(geminiUsage, 0).outputTokens }
+    ? { inputTokens: chatTurnTokens(state.geminiUsage, 0).inputTokens, outputTokens: chatTurnTokens(state.geminiUsage, 0).outputTokens }
     : null;
-  void settleDailyTokens(dailyHold, dailyTokens);
+  await settleDailyTokens(state.dailyHold, dailyTokens);
 }
 
 /** Multi-turn Gemini SSE streaming with optional url_context grounding (t/2457).
