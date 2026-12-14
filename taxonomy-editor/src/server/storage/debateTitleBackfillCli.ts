@@ -159,8 +159,18 @@ function summary(area: string, plan: Plan): void {
 
 interface Area { area: string; store: Store }
 
+/** Before any real call: does the shared function draft a title for a typed topic (t/2189)? A fake generate, no network, no spend. */
+async function requireTopicSupport(): Promise<void> {
+  const probe = await draftDebateTitle({
+    debateId: 'probe', sourceType: 'topic', sourceRef: '', sourceContent: 'A typed topic that is certainly longer than sixty characters, used only to probe the drafting function.',
+    model: MODEL, generate: async () => '{"title":"A valid probe title","description":"First sentence here. Second sentence here."}', warn: () => { /* probe only */ },
+  });
+  if (probe === null) stop('draftDebateTitle returns nothing for a typed topic: t/2189 (topic support) is not in this checkout, so the long-topic group cannot be titled', ['Rebase on main after t/2189 merges, or ask the Tech Lead to run the url/document group alone as a first step']);
+}
+
 async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<void> {
   const outDir = arg('out-dir', argv) ?? stop('--out-dir is required (outside every repo: the plan holds proposed titles)');
+  await requireTopicSupport();
   const meter = new SpendMeter(Number(arg('cap', argv) ?? 3), price());
   let firstServed: string | undefined; let calls = 0;
   const generate = makeGenerate(meter, served => {
