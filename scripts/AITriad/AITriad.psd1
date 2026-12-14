@@ -103,6 +103,7 @@
         'Invoke-QbafConflictAnalysis'
         'Test-ExtractionQuality'
         'Test-EdgeDirection'
+        'Show-WorkflowRunner'
         'Test-AITJudgeModel'
         'Repair-AITSummaryMappings'
         'Repair-ResolvedBackfill'
@@ -306,6 +307,7 @@
         'Install-AITdependencies'
         'TaxonomyEditor'
         'SummaryViewer'
+        'Workflow'
         'Redo-Snapshots'
         'Show-MD'
     )

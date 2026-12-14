@@ -832,6 +832,7 @@ if (Test-Path $TaxonomyDir) {
 if ($script:TaxonomyData.Count -eq 0) {
     Write-Warning "Taxonomy: no valid JSON files loaded from $TaxonomyDir — most commands will not work."
 }
+Set-Alias -Name 'Workflow'             -Value 'Show-WorkflowRunner'    -Scope Global
 Update-TaxonomySupersessionCache  # POV .nodes become selectable; full set indexed (t/4356)
 
 # Load policy registry
@@ -938,6 +939,7 @@ Export-ModuleMember -Function @(
     # t/3969 — validatePovTags-enforcing pov_tags batch writer (the t/3962 writer)
     'Set-PovNodeTags'
     'Set-IssueTypeTags'
+    'Show-WorkflowRunner'
     'Invoke-HierarchyProposal'
     'Set-TaxonomyHierarchy'
     'Invoke-SchemaMigration'
@@ -1160,6 +1162,7 @@ Export-ModuleMember -Function @(
     'Test-DebateSession'
     # t/2545 — Pre-flight atomic write+rename probe for debate output dir
     'Test-DebatePersistence'
+    'Workflow'
     # Op-ed generation in a POV Soul-document voice
     'New-OpEd'
     # Fetch + convert + validate a source URL for op-ed generation (once per URL)

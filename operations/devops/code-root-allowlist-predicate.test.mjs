@@ -8,7 +8,7 @@ import {
   evaluateVitestIncludeCoverage, extractIncludeGlobs, extractRootOption, resolveIncludeGlobs,
 } from './code-root-allowlist-predicate.mjs';
 
-const MAIN_ROOTS = ['taxonomy-editor', 'summary-viewer', 'lib', 'scripts', 'operations', 'tests', 'docs'];
+const MAIN_ROOTS = ['taxonomy-editor', 'summary-viewer', 'workflow-app', 'lib', 'scripts', 'operations', 'tests', 'docs'];
 
 // ── Arm 1: root allowlist ──
 

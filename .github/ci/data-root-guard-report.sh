@@ -170,7 +170,7 @@ self_test() {
 case "${1:-}" in
   shard) report_shard "${2:-}" "${3:-?}" ;;
   livefire) report_livefire "${2:-}" ;;
-  # t/161: the unsharded matrix apps (summary-viewer) in test-electron.
+  # t/161: the unsharded matrix apps (summary-viewer, workflow-app) in test-electron.
   app) report_shard "${2:-}" "${3:-?}" "${3:-?}" ;;
   app-livefire) report_livefire "${2:-}" "${3:-?}" ;;
   --self-test) self_test; exit $? ;;
