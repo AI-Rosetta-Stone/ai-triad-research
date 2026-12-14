@@ -33,6 +33,17 @@ function Get-TopicDuplicateIndex {
     }
 }
 
+function Test-TopicReservedDeviceName {
+    # True when any '/'-separated segment has a Windows device name as its stem (the part before the first '.', any case). Mirrors hasReservedDeviceName in lib/topic/schema.ts.
+    [CmdletBinding()]
+    [OutputType([bool])]
+    param([AllowEmptyString()][string]$PackPath)
+    foreach ($Segment in $PackPath.Split('/')) {
+        if (($Segment.Split('.')[0]) -match '^(con|prn|aux|nul|com[1-9]|lpt[1-9])\z') { return $true }
+    }
+    return $false
+}
+
 function Test-TopicManifestCrossField {
     <#
     .SYNOPSIS
@@ -74,7 +85,7 @@ function Test-TopicManifestCrossField {
     if ($Sit.ContainsKey('fallbackFile')) { $Files.Add(@{ Name = $Sit['fallbackFile']; Path = 'situations.fallbackFile' }) }
     $Pol = if ($Manifest.ContainsKey('modules') -and $Manifest['modules'].ContainsKey('policyActions')) { $Manifest['modules']['policyActions'] } else { $null }
     if ($Pol -and $Pol['enabled'] -eq $true) { $Files.Add(@{ Name = $Pol['file']; Path = 'modules.policyActions.file' }) }
-    foreach ($i in @(Get-TopicDuplicateIndex @($Files | ForEach-Object { $_.Name }))) {
+    foreach ($i in @(Get-TopicDuplicateIndex @($Files | ForEach-Object { ([string]$_.Name).ToLowerInvariant() }))) {
         $Out.Add((ConvertTo-TopicIssue 'camp_file_duplicate' $Files[$i].Path "file name '$($Files[$i].Name)' is used twice in the taxonomy directory"))
     }
 
@@ -87,8 +98,18 @@ function Test-TopicManifestCrossField {
     }
     $Framing = $Manifest['topic']['framing']
     if ($Framing.ContainsKey('examples')) { $Paths.Add(@{ P = $Framing['examples']; Path = 'topic.framing.examples' }) }
-    foreach ($i in @(Get-TopicDuplicateIndex @($Paths | ForEach-Object { $_.P }))) {
+    foreach ($i in @(Get-TopicDuplicateIndex @($Paths | ForEach-Object { ([string]$_.P).ToLowerInvariant() }))) {
         $Out.Add((ConvertTo-TopicIssue 'path_duplicate' $Paths[$i].Path "pack path '$($Paths[$i].P)' is used twice"))
+    }
+    # Windows device names (t/2144): a segment whose stem (before the first '.', any case) is con, prn, aux, nul, com1-9 or lpt1-9 does not name a file.
+    $Named = [System.Collections.Generic.List[object]]::new()
+    foreach ($F in $Files) { $Named.Add(@{ P = $F.Name; Path = $F.Path }) }
+    foreach ($X in $Paths) { $Named.Add(@{ P = $X.P; Path = $X.Path }) }
+    if ($Manifest['topic'].ContainsKey('taxonomyDir')) { $Named.Add(@{ P = $Manifest['topic']['taxonomyDir']; Path = 'topic.taxonomyDir' }) }
+    foreach ($X in $Named) {
+        if (Test-TopicReservedDeviceName ([string]$X.P)) {
+            $Out.Add((ConvertTo-TopicIssue 'path_reserved_name' $X.Path "'$($X.P)' has a Windows device name (con, prn, aux, nul, com1-9, lpt1-9) as a path segment"))
+        }
     }
     for ($i = 0; $i -lt $Camps.Count; $i++) {
         if (-not $Camps[$i].ContainsKey('variants')) { continue }
@@ -109,7 +130,7 @@ function Test-TopicManifest {
         one that is asserted against the shared vectors. Cross-field rules run only when the structure is valid.
         Codes: manifest_not_object, pack_format_missing, pack_format_invalid, pack_format_newer, schema_invalid,
         camp_key_duplicate, camp_prefix_duplicate, camp_label_duplicate, camp_file_duplicate, camp_key_reserved,
-        camp_prefix_reserved, path_duplicate, variant_id_duplicate.
+        camp_prefix_reserved, path_duplicate, path_reserved_name, variant_id_duplicate.
     .PARAMETER Manifest
         The parsed manifest: a hashtable from ConvertFrom-Json -AsHashtable (or anything, to be refused).
     .PARAMETER SchemaPath
