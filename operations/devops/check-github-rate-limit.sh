@@ -8,12 +8,25 @@
 # (overridable via the 2nd arg for testing against a different assumed ceiling).
 #
 # Usage: check-github-rate-limit.sh <health_url> [limit_ceiling]
-# Prints a JSON object: {"shouldAlert": bool, "remaining": n, "resetsAt": "...", "percent": n}
+#        check-github-rate-limit.sh --file <path|-> [limit_ceiling]   (t/1981: evaluate a /health body
+#                                                                      already fetched; makes NO request)
+# Prints a JSON object: {"shouldAlert": bool, "kind": "...", "remaining": n, "resetsAt": "...", "percent": n}
 # Exits 0 always (alerts, never fails closed/open).
 set -uo pipefail
 
-HEALTH_URL="$1"
-LIMIT_CEILING="${2:-5000}"
+FILE_MODE=0
+HEALTH_URL=""
+HEALTH_FILE=""
+if [ "${1:-}" = "--file" ]; then
+  FILE_MODE=1
+  HEALTH_FILE="${2:-}"
+  shift 2 2>/dev/null || shift $#
+else
+  HEALTH_URL="${1:-}"
+  shift 1 2>/dev/null || true
+fi
+# an empty ceiling (a workflow_dispatch input left blank) also means the default
+LIMIT_CEILING="${1:-5000}"
 
 # t/4970: prod runs minReplicas:0 (scale-to-zero). A cold start can take longer than a single
 # 15s attempt, which was misread as "unreachable" -- a false health-check-failed alarm on every
@@ -28,16 +41,31 @@ BACKOFF_SECONDS=5
 
 ATTEMPT=1
 BODY=""
-while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
-  if BODY=$(curl -fsS --max-time "$ATTEMPT_TIMEOUT_SECONDS" "$HEALTH_URL" 2>&1); then
-    break
+if [ "$FILE_MODE" = "1" ]; then
+  # t/1981: file mode makes NO request. The health-monitor job already fetched /health once (only
+  # when the app was warm and its probe passed) and hands that body in here. A file that is
+  # missing, unreadable or empty is the same fail-closed health-check-failed as an unreachable URL.
+  if [ "$HEALTH_FILE" = "-" ]; then
+    BODY=$(cat 2>/dev/null) || BODY=""
+  elif [ -r "$HEALTH_FILE" ]; then
+    BODY=$(cat "$HEALTH_FILE" 2>/dev/null) || BODY=""
   fi
-  if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
-    echo "WARN: health check attempt ${ATTEMPT}/${MAX_ATTEMPTS} failed (cold start?) -- retrying in ${BACKOFF_SECONDS}s" >&2
-    sleep "$BACKOFF_SECONDS"
+  if [ -z "$BODY" ]; then
+    echo "WARN: file mode: no /health body in '${HEALTH_FILE}' (missing, unreadable or empty)" >&2
+    ATTEMPT=$((MAX_ATTEMPTS + 1))
   fi
-  ATTEMPT=$((ATTEMPT + 1))
-done
+else
+  while [ "$ATTEMPT" -le "$MAX_ATTEMPTS" ]; do
+    if BODY=$(curl -fsS --max-time "$ATTEMPT_TIMEOUT_SECONDS" "$HEALTH_URL" 2>&1); then
+      break
+    fi
+    if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+      echo "WARN: health check attempt ${ATTEMPT}/${MAX_ATTEMPTS} failed (cold start?) -- retrying in ${BACKOFF_SECONDS}s" >&2
+      sleep "$BACKOFF_SECONDS"
+    fi
+    ATTEMPT=$((ATTEMPT + 1))
+  done
+fi
 
 if [ "$ATTEMPT" -gt "$MAX_ATTEMPTS" ]; then
   echo '{"shouldAlert": true, "kind": "health-check-failed", "remaining": null, "resetsAt": null, "percent": null}'
