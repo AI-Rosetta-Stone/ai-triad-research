@@ -258,6 +258,8 @@ export interface DryRunDeps {
   model: string;
   /** Titles of the source debates (from the user-area pass). A community debate whose original_id is here reuses that title, no call. */
   sourceTitles?: ReadonlyMap<string, KnownTitle>;
+  /** Only this class is titled (TL ruling t/2150, D-163): a target of the other class is counted as 'class_filtered', never drafted, never in the plan. */
+  onlyClass?: TargetClass;
 }
 
 /** A debate that already has a title: its id and title, for the community pass (provenance 'human-edited' when none is recorded). */
@@ -313,6 +315,7 @@ export async function dryRun(deps: DryRunDeps): Promise<Plan> {
       if (k) titleIndex[k.id] = k.known;
       continue;
     }
+    if (deps.onlyClass !== undefined && c.target.cls !== deps.onlyClass) { bump('class_filtered'); continue; }
     const out = await titleOne(deps, f, c.target);
     if (out.kind === 'entry') { entries.push(out.entry); titleIndex[c.target.debateId] = out.known; continue; }
     listed.push({ keySha256: sha256(f.key), debateId: c.target.debateId, reason: out.reason });

@@ -26,6 +26,18 @@ export function resolveCap(raw: string | undefined, store: string): number {
   return cap;
 }
 
+/** apply: the hash named in the TL's go must equal both the frozen record's sha256 and the plan's planSha256. */
+export function assertGoHash(expected: string, frozenSha256: string, planSha256: string): void {
+  if (expected !== frozenSha256 || expected !== planSha256) refuse('--expect-sha256 does not equal the frozen record and the plan hash: the go was bound to a different plan', ['Use the sha256 named in the hash-bound go; nothing was written']);
+}
+
+/** --class: only long_topic or url_or_document; absent means both. */
+export function resolveClassFilter(raw: string | undefined): 'long_topic' | 'url_or_document' | undefined {
+  if (raw === undefined) return undefined;
+  if (raw === 'long_topic' || raw === 'url_or_document') return raw;
+  return refuse(`--class must be long_topic or url_or_document, got "${raw}"`, ['Pass --class long_topic (D-163: the url/document group waits for the PI)']);
+}
+
 function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));

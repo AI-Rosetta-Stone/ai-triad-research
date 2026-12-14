@@ -127,6 +127,19 @@ describe('dryRun', () => {
     expect(plan.entries[0].sha256Before).toBe(sha256(urlDoc('a')));
     expect(plan.entries[0].sha256After).not.toBe(plan.entries[0].sha256Before);
   });
+  it('onlyClass long_topic titles only the long typed topics: no call, no plan entry, counted as class_filtered (D-163)', async () => {
+    let calls = 0;
+    const plan = await dryRun({
+      files: files([
+        { key: 'k1', raw: urlDoc('a') },
+        { key: 'k2', raw: raw(debate({ id: 'b', source_type: 'topic' }, { final: TOPIC_61 })) },
+      ]),
+      draft: async t => { calls++; return ok(`Title for ${t.debateId}`); }, meter: meter(), ticket: 't/2150', store: 'test', model: 'gemini-2.5-flash-lite', onlyClass: 'long_topic',
+    });
+    expect(calls).toBe(1);
+    expect(plan.entries.map(e => [e.debateId, e.cls])).toEqual([['b', 'long_topic']]);
+    expect(plan.skipCounts).toEqual({ class_filtered: 1 });
+  });
   it('a fallback or failed draft is skipped and listed, never written (TL p/50#371)', async () => {
     const plan = await run([
       { key: 'k1', raw: urlDoc('a') }, { key: 'k2', raw: urlDoc('b') }, { key: 'k3', raw: urlDoc('c') },

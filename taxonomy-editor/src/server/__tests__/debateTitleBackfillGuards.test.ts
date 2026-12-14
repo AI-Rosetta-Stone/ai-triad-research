@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveCap, assertPrivateOutDir, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter, TOTAL_CAP_USD } from '../storage/debateTitleBackfillGuards.js';
 
 describe('resolveCap (TL p/50#380 (1))', () => {
   it('defaults to the $3 total for prod', () => { expect(resolveCap(undefined, 'prod')).toBe(TOTAL_CAP_USD); });
@@ -37,4 +37,16 @@ describe('assertPrivateOutDir (TL p/50#380 (2))', () => {
     let ok = true; try { assertPrivateOutDir(home); } catch { ok = false; }
     if (process.platform === 'win32') expect(ok).toBe(true);
   });
+});
+
+describe('assertGoHash (TL t/2150 ruling: --expect-sha256)', () => {
+  it('passes when the expected hash equals the frozen record and the plan', () => { expect(() => assertGoHash('abc', 'abc', 'abc')).not.toThrow(); });
+  it('refuses a hash that differs from the frozen record', () => { expect(() => assertGoHash('abc', 'abd', 'abc')).toThrow(/different plan/); });
+  it('refuses a hash that differs from the plan', () => { expect(() => assertGoHash('abc', 'abc', 'abd')).toThrow(/different plan/); });
+});
+
+describe('resolveClassFilter (D-163)', () => {
+  it('absent means both classes', () => { expect(resolveClassFilter(undefined)).toBeUndefined(); });
+  it('accepts long_topic and url_or_document', () => { expect(resolveClassFilter('long_topic')).toBe('long_topic'); expect(resolveClassFilter('url_or_document')).toBe('url_or_document'); });
+  it('refuses anything else', () => { expect(() => resolveClassFilter('all')).toThrow(/must be long_topic/); });
 });

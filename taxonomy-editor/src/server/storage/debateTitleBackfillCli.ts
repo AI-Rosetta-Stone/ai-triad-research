@@ -37,7 +37,7 @@ import {
 
 import { userContentContainer } from './userContentContainer.js';
 import { communityContainer } from './communityContainer.js';
-import { resolveCap, assertPrivateOutDir } from './debateTitleBackfillGuards.js';
+import { resolveCap, assertPrivateOutDir, assertGoHash, resolveClassFilter } from './debateTitleBackfillGuards.js';
 
 const TICKET = 't/2150';
 const MODEL = 'gemini-2.5-flash-lite';
@@ -176,6 +176,7 @@ async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<
   const outDir = arg('out-dir', argv) ?? stop('--out-dir is required (outside every repo: the plan holds proposed titles)');
   const outDirAbs = assertPrivateOutDir(outDir);
   const cap = resolveCap(arg('cap', argv), store);
+  const onlyClass = resolveClassFilter(arg('class', argv));
   await requireTopicSupport();
   const meter = new SpendMeter(cap, price());
   let firstServed: string | undefined; let calls = 0;
@@ -188,7 +189,7 @@ async function runDryRun(argv: string[], store: string, areas: Area[]): Promise<
   const draft = makeDraft(generate);
   let sourceTitles: ReadonlyMap<string, KnownTitle> | undefined;
   for (const a of areas) {
-    const plan = await dryRun({ files: a.store.list(), draft, meter, ticket: TICKET, store, model: MODEL, ...(sourceTitles ? { sourceTitles } : {}) });
+    const plan = await dryRun({ files: a.store.list(), draft, meter, ticket: TICKET, store, model: MODEL, ...(sourceTitles ? { sourceTitles } : {}), ...(onlyClass ? { onlyClass } : {}) });
     writePlanFiles(outDirAbs, store, a.area, plan);
     summary(a.area, plan);
     sourceTitles = new Map(Object.entries(plan.titleIndex)); // the user-area titles feed the community pass
@@ -201,10 +202,12 @@ async function runApply(argv: string[], areas: Area[]): Promise<void> {
   const planFile = arg('plan', argv) ?? stop('--plan is required');
   const frozenFile = arg('frozen', argv) ?? stop('--frozen is required');
   const go = arg('go', argv) ?? stop('--go <ticket comment ref of the hash-bound go> is required');
+  const expectSha = arg('expect-sha256', argv) ?? stop('--expect-sha256 <the plan sha256 named in the hash-bound go> is required');
   const planText = fs.readFileSync(planFile, 'utf8');
   const frozen = JSON.parse(fs.readFileSync(frozenFile, 'utf8')) as { sha256: string; plan_file_sha256: string; area: string };
   const plan = JSON.parse(planText) as Plan;
   if (sha256(planText) !== frozen.plan_file_sha256 || planHash(plan.entries) !== frozen.sha256 || plan.planSha256 !== frozen.sha256) stop('the plan file does not match the frozen record (hash mismatch): refusing to write');
+  assertGoHash(expectSha, frozen.sha256, plan.planSha256);
   const target = areas.find(a => a.area === frozen.area) ?? stop(`the frozen record names area "${frozen.area}", which this --store/flags do not include`);
   console.log(`apply ${frozen.area}: plan ${frozen.sha256}, go ${go}`);
   const r = await apply({ plan, files: target.store.list(), write: (k, e, n) => target.store.write(k, e, n) });
