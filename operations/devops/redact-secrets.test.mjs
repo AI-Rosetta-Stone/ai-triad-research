@@ -1,0 +1,95 @@
+// t/2115 (Security p/275#195): the shared redactor, input -> exact output. The union of enqueue-audit.mjs's and the reference-transaction hook's cases.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { redactSecrets, REDACTED as R, REDACTION_FAILED } from './redact-secrets.mjs';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const read = (...p) => fs.readFileSync(path.join(here, ...p), 'utf8');
+
+const CASES = [
+  // [name, input, exact output]
+  ['unchanged text with no secret', 'node enqueue-pr.mjs o/r 42 --by=lead-1', 'node enqueue-pr.mjs o/r 42 --by=lead-1'],
+  ['empty string', '', ''],
+  ['ghp token bare', 'x ghp_BAREonlyfake1234567890 y', `x ${R} y`],
+  ['github_pat token bare', 'x github_pat_11BAREonly_fake99 y', `x ${R} y`],
+  ['sk-ant key', 'k sk-ant-api03-FAKEkey_123 z', `k ${R} z`],
+  ['AKIA key', 'k AKIAFAKEFAKEFAKE1234 z', `k ${R} z`],
+  ['URL userinfo user:pass, host kept', 'git clone https://someuser:UrlPassOnlyFake@host/x', `git clone https://${R}@host/x`],
+  ['URL userinfo token only, host kept', 'git clone https://ghp_abcdef1234567890abcdef@github.com/o/r', `git clone https://${R}@github.com/o/r`],
+  ['x-access-token in a URL', 'https://x-access-token:ghp_LONGLINEFAKE1234567890abcdef@github.com/o/r', `https://${R}@github.com/o/r`],
+  ['x-access-token oauth2-style, no scheme', 'x-access-token:XatOnlyFake123@host', `x-access-token:${R}@host`],
+  ['oauth2 user in a URL', 'https://oauth2:glpat-FAKEFAKEFAKE@gitlab.com/o/r', `https://${R}@gitlab.com/o/r`],
+  ['Authorization Bearer header', 'curl -H "Authorization: Bearer abc.def" u', `curl -H "Authorization: ${R}" u`],
+  ['Authorization Bearer, no colon spacing', 'Authorization:Bearer abc.def', `Authorization:${R}`],
+  ['Bearer on its own', 'Bearer BearerOnlyFakeValue next', `Bearer ${R} next`],
+  ['Basic on its own', 'Basic dXNlcjpwYXNz next', `Basic ${R} next`],
+  ['token <40 hex>', 'Authorization: token 0123456789abcdef0123456789abcdef01234567 end', `Authorization: ${R} end`],
+  ['--token VALUE', 'run --token abc123 now', `run --token ${R} now`],
+  ['--password=VALUE', 'x --password=PwOnlyFake123 y', `x --password=${R} y`],
+  ['--api-key VALUE', 'x --api-key keyfake7 y', `x --api-key ${R} y`],
+  ['-p / -u short flags', 'x -u userfake:pwfake4 -p pfake3 y', `x -u ${R} -p ${R} y`],
+  ['GH_TOKEN=VALUE', 'GH_TOKEN=abc123 node x', `GH_TOKEN=${R} node x`],
+  ['api_key: VALUE', 'cfg api_key: sekret-1 done', `cfg api_key: ${R} done`],
+  ['a token followed by a NEWLINE stops at it (the second field survives)', 'GH_TOKEN=abc123\nOTHER=visible', `GH_TOKEN=${R}\nOTHER=visible`],
+  ['a token followed by a DOUBLE QUOTE stops at it', 'x "--token abc123" y', `x "--token ${R}" y`],
+  ['a token followed by a SINGLE QUOTE stops at it', "env 'TOKEN=abc123' next", `env 'TOKEN=${R}' next`],
+  ['a query-style value stops at the ampersand', 'u?token=abc123&page=2', `u?token=${R}&page=2`],
+  ['the match is not cut short inside the secret', 'GH_TOKEN=abcDEF123_456-789.xyz end', `GH_TOKEN=${R} end`],
+  ['a value that REPEATS is redacted everywhere', 'a --token supersecret1 b supersecret1 c', `a --token ${R} b ${R} c`],
+  ['two different secrets in one line', 'GH_TOKEN=aaaa1111 --password bbbb2222', `GH_TOKEN=${R} --password ${R}`],
+  ['already redacted text is stable (idempotent)', `GH_TOKEN=${R} https://${R}@host`, `GH_TOKEN=${R} https://${R}@host`],
+];
+for (const [name, input, want] of CASES) test(`redactSecrets: ${name}`, () => assert.equal(redactSecrets(input), want));
+
+test('redactSecrets: no secret value survives in the union of the old callers\' fake secrets', () => {
+  const fakes = ['hunterfake2', 'pfake3', 'pwfake4', 'azfake5', '0123456789abcdef0123456789abcdef01234567', 'sk-ant-api03-FAKEkey_123', 'AKIAFAKEFAKEFAKE1234', 'tokfake6', 'keyfake7'];
+  const line = `--password ${fakes[0]} -p ${fakes[1]} -u userfake:${fakes[2]} -p ${fakes[3]} Authorization: token ${fakes[4]} ${fakes[5]} ${fakes[6]} --token ${fakes[7]} --api-key ${fakes[8]} ok-marker`;
+  const out = redactSecrets(line);
+  for (const f of fakes) assert.ok(!out.includes(f), `${f} survived: ${out}`);
+  assert.ok(out.includes('ok-marker'), 'the rest of the line stays');
+});
+
+test('redactSecrets FAILS CLOSED: input that is not a string returns the fixed placeholder, never the input', () => {
+  for (const v of [undefined, null, 42, {}, ['GH_TOKEN=abc'], Buffer.from('GH_TOKEN=abc')]) assert.equal(redactSecrets(v), REDACTION_FAILED);
+});
+
+test('redactSecrets FAILS CLOSED: a pattern that throws returns the placeholder, never the original text', () => {
+  const orig = String.prototype.replace;
+  try {
+    String.prototype.replace = function () { throw new Error('boom'); };   // eslint-disable-line no-extend-native
+    assert.equal(redactSecrets('GH_TOKEN=abc123'), REDACTION_FAILED);
+  } finally { String.prototype.replace = orig; }   // eslint-disable-line no-extend-native
+  assert.equal(redactSecrets('GH_TOKEN=abc123'), `GH_TOKEN=${R}`);
+});
+
+test('the module is pure: no I/O or environment access in the redaction function, and the patterns live only here', () => {
+  const src = read('redact-secrets.mjs');
+  const fn = src.slice(src.indexOf('export function redactSecrets'), src.indexOf('import { fileURLToPath }'));
+  assert.ok(!/\b(fs|process\.env|execFile|spawn|fetch)\b/.test(fn), 'no I/O in redactSecrets');
+});
+
+test('CLI: stdin in, redacted stdout out (what the shell hook calls)', () => {
+  const r = spawnSync(process.execPath, [path.join(here, 'redact-secrets.mjs')], { input: 'git push https://u:pw123456@h/x --token abc123\n', encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, `git push https://${R}@h/x --token ${R}\n`);
+});
+
+// ---- (3) the callers test: a third private masker cannot appear unnoticed ----
+test('both callers import the shared function and keep no patterns of their own', () => {
+  const audit = read('enqueue-audit.mjs');
+  assert.match(audit, /import \{ redactSecrets \} from '\.\/redact-secrets\.mjs'/);
+  assert.match(audit, /export const maskSecrets = redactSecrets|export function maskSecrets\(text\) \{\s*return redactSecrets\(/);
+  assert.ok(!/ghp\|gho|github_pat_|\(\?:token\|secret/.test(audit.replace(/\/\/.*$/gm, '')), 'enqueue-audit.mjs holds no pattern of its own');
+  const hook = fs.readFileSync(path.join(here, '..', '..', '.githooks', 'reference-transaction'), 'utf8');
+  assert.match(hook, /operations\/devops\/redact-secrets\.mjs/);
+  assert.ok(!/ghp\|gho\|ghs|github_pat_\[A-Za-z0-9_\]\+\/<redacted>/.test(hook), 'the hook holds no sed pattern list of its own');
+  // any other masker in the tree: a file that names github_pat_ or AKIA patterns must be this module, its test, a test fixture or the hook's caller list
+  // pr-facts.mjs keeps its OWN masker, named here on purpose: it redacts QUOTED values with spaces, JSON-style values and escaped quotes (t/1836, ~12 tests) which this module does not yet do; folding it in is a follow-up (t/2115#4). Adding any OTHER file to this list needs Security.
+  const SELF = new Set(['redact-secrets.mjs', 'redact-secrets.test.mjs', 'pr-facts.mjs']);
+  const strays = fs.readdirSync(here).filter((f) => /\.mjs$/.test(f) && !SELF.has(f) && !/\.test\.mjs$/.test(f)).filter((f) => /github_pat_\[|AKIA\[0-9A-Z\]/.test(fs.readFileSync(path.join(here, f), 'utf8')));
+  assert.deepEqual(strays, [], 'a private secret masker appeared in: ' + strays.join(', '));
+});
