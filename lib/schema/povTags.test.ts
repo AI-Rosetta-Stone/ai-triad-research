@@ -202,7 +202,7 @@ describe('topic context (t/1968)', () => {
     ...BUILTIN_AI_MANIFEST,
     camps: [
       { ...acc, key: 'pro', prefix: 'pro', label: 'Pro', shortLabel: 'Pro', taxonomyFile: 'pro.json', persona: 'personas/pro.soul.json', variants: undefined },
-      { ...saf, key: 'con', prefix: 'con', label: 'Con', shortLabel: 'Con', taxonomyFile: 'con.json', persona: 'personas/con.soul.json', variants: undefined },
+      { ...saf, key: 'opp', prefix: 'opp', label: 'Opp', shortLabel: 'Opp', taxonomyFile: 'opp.json', persona: 'personas/opp.soul.json', variants: undefined },
     ],
   }), { packRoot: '<test>' });
 
@@ -212,7 +212,7 @@ describe('topic context (t/1968)', () => {
   });
 
   it('povByIdPrefix and createPovNameSchema follow the context, not the built-in camps', () => {
-    expect(povByIdPrefix(twoCamp)).toEqual({ pro: 'pro', con: 'con' });
+    expect(povByIdPrefix(twoCamp)).toEqual({ pro: 'pro', opp: 'opp' });
     const schema = createPovNameSchema(twoCamp);
     expect(schema.safeParse('pro').success).toBe(true);
     expect(schema.safeParse('skeptic').success).toBe(false);
@@ -223,7 +223,7 @@ describe('topic context (t/1968)', () => {
     expect(validatePovTagsForTopic(twoCamp, 'pro-beliefs-001', [], reg)).toEqual([]);
     const onBuiltInNode = validatePovTagsForTopic(twoCamp, 'skp-beliefs-001', ['x'], reg);
     expect(onBuiltInNode[0]?.kind).toBe('structural');
-    expect(onBuiltInNode[0]?.message).toMatch(/only allowed on POV nodes \(pro-\/con-\)/);
+    expect(onBuiltInNode[0]?.message).toMatch(/only allowed on POV nodes \(pro-\/opp-\)/);
     // The wrapper stays on the built-in topic.
     expect(validatePovTagsDetailed('skp-beliefs-001', ['x'], reg)[0]?.kind).toBe('unregistered');
   });

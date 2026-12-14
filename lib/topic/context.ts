@@ -11,7 +11,7 @@
  */
 
 import { ActionableError } from '../debate/errors.js';
-import { PACK_DIR, PACK_PATH, type Camp, type CampVariant, type TopicId, type TopicManifest } from './schema.js';
+import { PACK_DIR, PACK_PATH, hasReservedDeviceName, type Camp, type CampVariant, type TopicId, type TopicManifest } from './schema.js';
 
 /** The fixed BDI categories (ADR-0005 s2): the platform's theory, not the topic's. */
 export const BDI_CATEGORIES = ['desires', 'beliefs', 'intentions'] as const;
@@ -83,12 +83,14 @@ function pathError(problem: string, value: string): ActionableError {
 /** The lexical containment check shared by every reader and by `resolve`: refuses absolute paths, backslashes, '.', '..', empty segments, drive letters and anything outside the fixed segment pattern. */
 export function assertPackPath(packPath: string): string {
   if (typeof packPath !== 'string' || !PACK_PATH.test(packPath)) throw pathError('not a relative file path inside the pack', String(packPath));
+  if (hasReservedDeviceName(packPath)) throw pathError('a path segment is a Windows device name', packPath);
   return packPath;
 }
 
 /** The same check for a directory. */
 export function assertPackDir(dir: string): string {
   if (typeof dir !== 'string' || !PACK_DIR.test(dir)) throw pathError('not a relative directory inside the pack', String(dir));
+  if (hasReservedDeviceName(dir)) throw pathError('a path segment is a Windows device name', dir);
   return dir;
 }
 

@@ -6,12 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Ajv2020 } from 'ajv/dist/2020.js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ActionableError } from '../debate/errors.js';
 import {
   BUILTIN_AI_MANIFEST, MIGRATIONS, TOPIC_ERROR_CODES, TOPIC_MANIFEST_UNAVAILABLE, assertPackDir, assertPackPath, createBackendTopicReader, createFsTopicReader,
   createTopicContext, createTopicLoader, generateTopicJsonSchema, parseTopicManifest, parseTopicManifestResult, type TopicManifest, type TopicReader,
 } from './index.js';
+import { NO_TRAILING_ANCHOR, anchorPatterns } from './jsonSchema.js';
+import { hasReservedDeviceName } from './schema.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 interface Vector { name: string; manifest: unknown; valid: boolean; errorCode?: string; errorPath?: string }
@@ -170,6 +172,24 @@ describe('createTopicContext', () => {
   it('assertPackPath: the lexical check', () => {
     for (const ok of ['topic.json', 'personas/a.soul.json', 'taxonomy/Origin/skeptic.json']) expect(assertPackPath(ok)).toBe(ok);
     for (const bad of ['', '/a', 'a/', 'a//b', './a', '../a', 'a/../b', 'a\\b', 'C:/a', 'a b', 'a/b.c.d.e.f', 'a/.hidden', 'x'.repeat(61)]) expect(() => assertPackPath(bad), bad).toThrow(ActionableError);
+    // t/2144: a leading dash, a trailing line feed and a Windows device name are refused by the lexical check too.
+    for (const bad of ['-a.json', 'a/-b.json', 'a.json\n', 'topic.json\n', 'con.json', 'a/NUL.soul.json', 'aux', 'com1/x.json', 'lpt9.txt']) expect(() => assertPackPath(bad), JSON.stringify(bad)).toThrow(ActionableError);
+    for (const ok of ['console.json', 'com10.json', 'nullable/x.json', 'a-b/c-d.json']) expect(assertPackPath(ok)).toBe(ok);
+    for (const bad of ['-a', 'a\n', 'taxonomy/con', 'COM3']) expect(() => assertPackDir(bad), JSON.stringify(bad)).toThrow(ActionableError);
+  });
+});
+
+describe('hasReservedDeviceName (Security p/232#62)', () => {
+  const names = ['con', 'prn', 'aux', 'nul', ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((n) => [`com${n}`, `lpt${n}`])];
+  it.each(names)('refuses %s as a stem, any case, in any segment, with an extension', (name) => {
+    expect(hasReservedDeviceName(name)).toBe(true);
+    expect(hasReservedDeviceName(name.toUpperCase())).toBe(true);
+    expect(hasReservedDeviceName(`${name}.json`)).toBe(true);
+    expect(hasReservedDeviceName(`dir/${name}/x.json`)).toBe(true);
+    expect(hasReservedDeviceName(`dir/x/${name}.json`)).toBe(true);
+  });
+  it('accepts near misses: com0, lpt0, com10, xcon.json, console, aux1, a/xnul/b', () => {
+    for (const p of ['com0', 'lpt0.json', 'com10', 'xcon.json', 'console/a.json', 'aux1', 'a/xnul/b', 'conx', 'a.con']) expect(hasReservedDeviceName(p)).toBe(false);
   });
 });
 
@@ -207,6 +227,58 @@ describe('readers', () => {
     fs.writeFileSync(path.join(outside, 'secret.json'), '{}');
     linkDir(outside, path.join(root, 'out'));
     await expect(createFsTopicReader(root).readText('out/secret.json')).rejects.toMatchObject({ code: 'pack_path_escapes' });
+  });
+
+  it('the fs reader refuses a link inside the pack that reaches a .git directory of the pack root (t/2144, Security)', async () => {
+    const root = tmp();
+    fs.mkdirSync(path.join(root, '.git'));
+    fs.writeFileSync(path.join(root, '.git', 'config'), '[remote]');
+    linkDir(path.join(root, '.git'), path.join(root, 'repo'));
+    await expect(createFsTopicReader(root).readText('repo/config')).rejects.toMatchObject({ code: 'pack_path_forbidden' });
+    fs.mkdirSync(path.join(root, 'ok'));
+    fs.writeFileSync(path.join(root, 'ok', 'a.json'), '{}');
+    expect(await createFsTopicReader(root).readText('ok/a.json')).toBe('{}');
+  });
+
+  it('a requested path naming the Windows 8.3 short form of .git (GIT~1) is refused lexically (the tilde is not a path character)', async () => {
+    const root = tmp();
+    for (const name of ['GIT~1', 'git~12']) {
+      fs.mkdirSync(path.join(root, name));
+      fs.writeFileSync(path.join(root, name, 'config'), '[remote]');
+      await expect(createFsTopicReader(root).readText(`${name}/config`)).rejects.toMatchObject({ code: 'pack_path_invalid' });
+    }
+    fs.mkdirSync(path.join(root, 'gitx'));
+    fs.writeFileSync(path.join(root, 'gitx', 'a.json'), '{}');
+    expect(await createFsTopicReader(root).readText('gitx/a.json')).toBe('{}');
+  });
+
+  it('the fs reader refuses a RESOLVED 8.3 short name of .git (GIT~1, GIT~12): realpath is injected to return it, since a short name cannot be made on demand', async () => {
+    const root = tmp();
+    fs.writeFileSync(path.join(root, 'a.json'), '{}');
+    const realRealpath = fs.promises.realpath.bind(fs.promises);
+    for (const name of ['GIT~1', 'GIT~12', 'git~3']) {
+      const spy = vi.spyOn(fs.promises, 'realpath').mockImplementation(async (p, o) => {
+        const real = await realRealpath(p as string, o as never);
+        return String(p).endsWith('a.json') ? path.join(String(real).slice(0, -'a.json'.length), name, 'config') : real;
+      });
+      try {
+        await expect(createFsTopicReader(root).readText('a.json')).rejects.toMatchObject({ code: 'pack_path_forbidden' });
+      } finally { spy.mockRestore(); }
+    }
+  });
+
+  it('the .git check is anchored per segment and applies only below the pack root: legit/, my.github, gitx and a root under a .git directory are read', async () => {
+    const holder = tmp();
+    const root = path.join(holder, '.git', 'worktrees', 'pack'); // a pack root whose own path has a .git segment
+    fs.mkdirSync(root, { recursive: true });
+    for (const dir of ['legit', 'my.github', 'git~x']) {
+      fs.mkdirSync(path.join(root, dir));
+      fs.writeFileSync(path.join(root, dir, 'a.json'), '{"d":1}');
+      linkDir(path.join(root, dir), path.join(root, `link-${dir.replace(/[^a-z]/g, '')}`));
+    }
+    const r = createFsTopicReader(root);
+    for (const link of ['link-legit', 'link-mygithub', 'link-gitx']) expect(await r.readText(`${link}/a.json`)).toBe('{"d":1}');
+    expect(await r.readText('legit/a.json')).toBe('{"d":1}');
   });
 
   it('the fs reader refuses a link to a sibling directory whose name starts with the pack root name', async () => {
@@ -456,6 +528,25 @@ describe('JSON Schema', () => {
 
   it('the committed taxonomy/schemas/topic.schema.json equals the generated one (drift test)', () => {
     expect(JSON.parse(fs.readFileSync(committed, 'utf-8'))).toEqual(generated);
+  });
+
+  it('every pattern ends in the no-trailing-newline anchor, none in a bare dollar (t/2144: the .NET dollar accepts a final LF)', () => {
+    const patterns: string[] = [];
+    const walk = (n: unknown): void => {
+      if (Array.isArray(n)) n.forEach(walk);
+      else if (n !== null && typeof n === 'object') for (const [k, v] of Object.entries(n)) { if (k === 'pattern' && typeof v === 'string') patterns.push(v); else walk(v); }
+    };
+    walk(generated);
+    expect(patterns.length).toBeGreaterThan(15);
+    expect(patterns.filter((x) => x.endsWith('$'))).toEqual([]);
+    expect(patterns.filter((x) => !x.endsWith(NO_TRAILING_ANCHOR))).toEqual([]);
+    expect(NO_TRAILING_ANCHOR).toBe(String.raw`(?![\s\S])`);
+  });
+
+  it('anchorPatterns rewrites a trailing dollar, in nested objects and arrays, and leaves an escaped one and other keys alone', () => {
+    const doc = { a: { pattern: '^x$' }, b: [{ pattern: '^y$' }, { pattern: String.raw`^z\$` }], c: { notpattern: '^w$' }, d: { pattern: '^v' } };
+    expect(anchorPatterns(doc)).toBe(2);
+    expect(doc).toEqual({ a: { pattern: '^x' + NO_TRAILING_ANCHOR }, b: [{ pattern: '^y' + NO_TRAILING_ANCHOR }, { pattern: String.raw`^z\$` }], c: { notpattern: '^w$' }, d: { pattern: '^v' } });
   });
 
   it('is draft 2020-12, inline, with no $ref and no external reference', () => {
