@@ -318,7 +318,22 @@ function normalizeLineageMapping(
 export function loadTaxonomy(repoRoot: string): LoadedTaxonomy {
   const dataRoot = resolveDataRoot(repoRoot);
   const config = loadConfig(repoRoot);
-  const taxonomyDir = path.join(dataRoot, config.taxonomy_dir);
+  return loadTaxonomyFromDir(path.join(dataRoot, config.taxonomy_dir));
+}
+
+/** The taxonomy folder under a data root when the caller does not name one (the value `.aitriad.json` carries today). */
+export const DEFAULT_TAXONOMY_SUBDIR = 'taxonomy/Origin';
+
+/**
+ * Load a taxonomy from a data root the CALLER names (t/2171, PI D-158: one site hosts several topics, so the root is per call).
+ * Reads no environment variable and no `.aitriad.json`: the root is `dataRoot`, the taxonomy folder is `dataRoot/<taxonomySubdir>`.
+ * Loading is the same as `loadTaxonomy`; a missing folder gives the same empty result its files do. The CLIs keep `loadTaxonomy`.
+ */
+export function loadTaxonomyAt(dataRoot: string, taxonomySubdir: string = DEFAULT_TAXONOMY_SUBDIR): LoadedTaxonomy {
+  return loadTaxonomyFromDir(path.join(path.resolve(dataRoot), taxonomySubdir));
+}
+
+function loadTaxonomyFromDir(taxonomyDir: string): LoadedTaxonomy {
 
   const acc = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'accelerationist.json'), { nodes: [] });
   const saf = loadJsonSafe<{ nodes: PovNode[] }>(path.join(taxonomyDir, 'safetyist.json'), { nodes: [] });
