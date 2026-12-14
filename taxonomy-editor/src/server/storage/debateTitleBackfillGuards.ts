@@ -36,6 +36,8 @@ function isInside(child: string, parent: string): boolean {
  * `extraScratchRoots` is for tests; the OS temp dir is always refused too.
  */
 export function assertPrivateOutDir(outDir: string, extraScratchRoots: string[] = []): string {
+  // Platform-independent: a Windows-style C:\tmp path is refused on any OS (the CI runner is Linux).
+  if (/^[a-z]:[\\/]tmp([\\/]|$)/i.test(outDir.trim())) refuse(`--out-dir ${outDir} is under C:\\tmp, a world-modifiable scratch directory; the plan holds private titles`, ['Use a private directory outside every repo and outside C:\\tmp, such as one under your own profile folder']);
   const abs = path.resolve(outDir);
   const scratch = [path.resolve('C:\\tmp'), path.resolve('/tmp'), path.resolve(os.tmpdir()), ...extraScratchRoots.map(r => path.resolve(r))];
   const lower = (p: string): string => (process.platform === 'win32' ? p.toLowerCase() : p);
