@@ -4,7 +4,7 @@
 import type { DebateAudience } from '../types.js';
 import type { EditingMeta } from '../types/pipeline.js';
 import type { StageGenerateFn } from './types.js';
-import { AUDIENCE_GRADE_TARGET } from '../prompts/shared-helpers.js';
+import { AUDIENCE_GRADE_TARGET, DEFAULT_AUDIENCE } from '../prompts/shared-helpers.js';
 import { readabilityEditPassPrompt } from '../prompts/editPass.js';
 import { measureReadability, findIntroducedTells } from '../../oped/readabilityMeasure.js';
 import { getGlobalRecorder } from '../../flight-recorder/index.js';
@@ -48,7 +48,7 @@ export async function runReadabilityEditPass(
   model: string,
   label: string,
 ): Promise<{ statement: string; editing_meta: EditingMeta }> {
-  const effectiveAudience: DebateAudience = audience ?? 'policymakers';
+  const effectiveAudience: DebateAudience = audience ?? DEFAULT_AUDIENCE;
   const { target, ceiling } = AUDIENCE_GRADE_TARGET[effectiveAudience];
   const original = statement;
 

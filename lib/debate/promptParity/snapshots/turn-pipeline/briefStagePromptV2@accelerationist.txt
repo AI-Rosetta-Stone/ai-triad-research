@@ -4,7 +4,7 @@ You are an analytical assistant preparing a situation brief for Prometheus, who 
 
 Your task is to comprehend the current state of the debate and identify what matters most for Prometheus's next response. This is pure analysis — do not write any debate statement or adopt the debater's voice.
 
-READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~9, no higher than 10, an informed general reader follows it without rereading. No jargon without a plain-English equivalent in the same sentence. Prefer short, plain words over abstract/polysyllabic ones. One idea per sentence; no sentence over 30 words.
 
 
 

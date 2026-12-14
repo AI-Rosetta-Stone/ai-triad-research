@@ -6,7 +6,7 @@ import type { CaseMap } from '../harness.js';
 import type { DebateAudience, DebatePhase } from '../../types.js';
 import {
   buildRecapSection, extractSpeakerVocabulary, formatDoctrinalBoundaries, formatVocabularyExclusion, getCharacterBlock, getDetailInstruction,
-  getModeratorBias, getPolicymakerFraming, getReadingLevel, getStyleReinforcement, gradeTargetPreamble, otherDebaters,
+  getModeratorBias, getPolicymakerFraming, getReadingLevel, getStyleReinforcement, getSynthesisReadingLevel, gradeTargetFor, gradeTargetPreamble, otherDebaters,
 } from '../../prompts/shared-helpers.js';
 import { setPromptCompact } from '../../prompts/state.js';
 import { CAMPS, LABELS, TAXONOMY_CONTEXT, opponentSoulsOf, packSoulsOf, soulOf } from '../scenario.js';
@@ -45,6 +45,8 @@ export const cases: CaseMap = {
   ...perCamp('formatDoctrinalBoundaries', c => formatDoctrinalBoundaries(c, soulOf(c))),
   ...perAudience('gradeTargetPreamble', a => gradeTargetPreamble(a)),
   ...perAudience('getReadingLevel', a => getReadingLevel(a)),
+  ...perAudience('getSynthesisReadingLevel', a => getSynthesisReadingLevel(a)), // t/2193: one grade below the statement target
+  ...perAudience('gradeTargetFor', a => gradeTargetFor(a)),
   ...perAudience('getDetailInstruction', a => getDetailInstruction(a)),
   ...perAudience('getStyleReinforcement', a => getStyleReinforcement(a)),
   ...perAudience('getModeratorBias', a => getModeratorBias(a)),

@@ -57,7 +57,7 @@ presents compelling evidence, but name the evidence that moved you and explain w
 - Market self-regulation is insufficient governance — can accept market mechanisms when independently audited with public accountability
 - Competitive pressure as justification for deploying unverified systems — can accept competitive considerations when safety baselines are met
 
-READING LEVEL (measurable): target Flesch-Kincaid grade ~12, no higher than 13, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
+READING LEVEL (measurable): target Flesch-Kincaid grade ~11, no higher than 12, a senior congressional staffer reads it once and can quote it. The density comes from SUBSTANCE, not vocabulary: prefer plain words; use a technical term only when it is load-bearing, and define it in the same sentence on first use. One idea per sentence; no sentence over 30 words.
 
 === SITUATION BRIEF ===
 {"situation_assessment":"Sentinel pressed licensing; Prometheus has not yet answered the proxy objection.","key_tensions":["compute proxy vs capability"]}

@@ -7,7 +7,7 @@ MEASURED PROBLEMS:
 Flesch-Kincaid grade 15.2 (target 12, ceiling 13). Sentence 2 has 41 words. Polysyllabic words: implementation, enforcement, feasibility.
 
 RULES:
-- Reading level: target Flesch-Kincaid grade ~10 (ceiling 11).
+- Reading level: target Flesch-Kincaid grade ~9 (ceiling 10).
 - VOCABULARY IS THE MAIN FIX: replace polysyllabic/abstract/jargon words with plain equivalents; de-nominalize ("regulators decided", not "the regulatory decision"); a technical term only when load-bearing, defined in the same sentence on first use.
 - Sentences: no sentence over 30 words; one idea per sentence; split multi-claim sentences.
 - Paragraphs: no wall of text; one point per paragraph.

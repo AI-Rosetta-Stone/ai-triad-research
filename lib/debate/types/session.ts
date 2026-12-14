@@ -194,6 +194,9 @@ export type DebateAudience =
   | 'academic_community'
   | 'general_public';
 
+/** The audience a debate gets when none is set (t/2193, PI request; was 'policymakers'). Lives here, not in the prompt files, so the renderer can import it without them. */
+export const DEFAULT_AUDIENCE: DebateAudience = 'general_public';
+
 export const DEBATE_AUDIENCES: { id: DebateAudience; label: string }[] = [
   { id: 'policymakers', label: 'Policymakers' },
   { id: 'technical_researchers', label: 'Technical Researchers' },
