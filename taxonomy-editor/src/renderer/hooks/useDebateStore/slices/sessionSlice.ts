@@ -603,8 +603,8 @@ export const createSessionSlice: StateCreator<DebateStore, [], [], SessionSlice>
     pushDebateTemperature(debateTemperature);
     await get().loadSessions();
     recordDebateCreated(session, { povers, protocolId, effectiveModel, sourceType, sourceRef });
-    // t/1856: a document or URL debate gets a readable title and description, drafted once now and never again; never awaited, never fails creation.
-    void runInteractiveTitleDraft(get, set, effectiveModel, title); // a topic, situations or other debate returns without a call
+    // t/1856: a document or URL debate gets a readable title and description (t/2190: a typed topic over 60 characters gets a title), drafted once now and never again; never awaited, never fails creation.
+    void runInteractiveTitleDraft(get, set, effectiveModel, title); // a typed topic of 60 characters or fewer, situations or other debate returns without a call (t/2190)
     return id;
   },
 

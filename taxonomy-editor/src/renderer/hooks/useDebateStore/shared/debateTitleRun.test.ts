@@ -56,9 +56,10 @@ describe('runInteractiveTitleDraft', () => {
     expect(generate).toHaveBeenCalledTimes(1);
   });
 
-  it('makes no call for a topic debate, a debate that already has a title, or a read-only community copy', async () => {
-    const t = store({}, { source_type: 'topic' });
+  it('makes no call for a short typed topic, a debate that already has a title, or a read-only community copy', async () => {
+    const t = store({}, { source_type: 'topic', topic: { original: 'Should AI be paused?', refined: null, final: 'Should AI be paused?' } });
     await runInteractiveTitleDraft(t.get, t.set, 'm', CREATION);
+    expect(t.state.activeDebate.topic.title).toBeUndefined();
     const h = store({}, { topic: { original: 'x', refined: null, final: 'x', title: 'Edited', title_provenance: 'human-edited' } });
     await runInteractiveTitleDraft(h.get, h.set, 'm', CREATION);
     const c = store({ communityReadOnly: true });
@@ -103,5 +104,55 @@ describe('runInteractiveTitleDraft', () => {
     generate.mockResolvedValue({ text: GOOD });
     const s = store({ saveDebate: vi.fn(async () => { throw new Error('disk'); }) });
     await expect(runInteractiveTitleDraft(s.get, s.set, 'm', CREATION)).resolves.toBeUndefined();
+  });
+});
+
+describe('a typed-topic debate (t/2190, PI D-159)', () => {
+  const LONG = 'Should frontier AI laboratories be legally required to submit their most capable models to independent third-party testing before release?';
+  const topicStore = (final = LONG, over: Record<string, unknown> = {}) => store({}, { source_type: 'topic', source_ref: '', source_content: '', title: final, topic: { original: final, refined: null, final }, ...over });
+
+  it('over 60 characters: drafts from the TOPIC text (not source_content), stores topic.title with no description, sets session.title and saves once', async () => {
+    generate.mockResolvedValue({ text: JSON.stringify({ title: 'Mandatory independent testing of frontier models' }), servedModel: 'served-2' });
+    const s = topicStore();
+    await runInteractiveTitleDraft(s.get, s.set, 'm', LONG);
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(String(generate.mock.calls[0][1])).toContain('independent third-party testing');
+    expect(s.state.activeDebate.topic).toMatchObject({ title: 'Mandatory independent testing of frontier models', title_provenance: 'ai-drafted', title_model: 'served-2', final: LONG });
+    expect(s.state.activeDebate.topic.description).toBeUndefined();
+    expect(s.state.activeDebate.title).toBe('Mandatory independent testing of frontier models');
+    expect(s.state.saveDebate).toHaveBeenCalledTimes(1);
+  });
+
+  it('exactly 60 characters: no call and nothing stored', async () => {
+    const sixty = 'x'.repeat(60);
+    const s = topicStore(sixty);
+    await runInteractiveTitleDraft(s.get, s.set, 'm', sixty);
+    expect(generate).not.toHaveBeenCalled();
+    expect(s.state.activeDebate.topic.title).toBeUndefined();
+    expect(s.state.saveDebate).not.toHaveBeenCalled();
+  });
+
+  it('61 characters: a call is made', async () => {
+    generate.mockResolvedValue({ text: JSON.stringify({ title: 'A drafted title' }) });
+    const s = topicStore('y'.repeat(61));
+    await runInteractiveTitleDraft(s.get, s.set, 'm', 'y'.repeat(61));
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused call falls back to the topic cut at 60 characters, provenance fallback, no throw', async () => {
+    generate.mockRejectedValue(new Error('429 anonymous daily limit reached'));
+    const s = topicStore();
+    await expect(runInteractiveTitleDraft(s.get, s.set, 'm', LONG)).resolves.toBeUndefined();
+    const title = s.state.activeDebate.topic.title as string;
+    expect(s.state.activeDebate.topic.title_provenance).toBe('fallback');
+    expect(title.length).toBeLessThanOrEqual(60);
+    expect(LONG.startsWith(title.replace(/…$/, '').trim())).toBe(true);
+  });
+
+  it('a topic that already has a title (a reload, a user edit) makes no call', async () => {
+    const s = topicStore(LONG, { topic: { original: LONG, refined: null, final: LONG, title: 'Mine', title_provenance: 'human-edited' } });
+    await runInteractiveTitleDraft(s.get, s.set, 'm', LONG);
+    expect(generate).not.toHaveBeenCalled();
+    expect(s.state.activeDebate.topic.title).toBe('Mine');
   });
 });
