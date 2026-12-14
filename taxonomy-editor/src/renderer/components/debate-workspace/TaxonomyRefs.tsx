@@ -22,15 +22,11 @@ import { registerExplainTarget } from './explainRequestBus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { useTopic } from '../../topic/TopicProvider';
+import { taxonomyLoadedFor } from './collapsedSummary';
 import { WhyNodePopover } from './WhyNodePopover';
 import { GlossaryText } from './glossary/glossarySlice';
 import './TaxonomyRefs.css';
-
-// Prevents a TheoryLink click inside a <summary> from toggling its parent <details>
-// (t/2347 mount f) — keeps the summary natively interactive, no stopPropagation wrapper.
-function suppressDetailsToggleForHelp(e: React.MouseEvent) {
-  if ((e.target as HTMLElement).closest('.theory-link')) e.preventDefault();
-}
 
 export function CoverageBadge({ coverageMap, strengthWeighted }: { coverageMap: CoverageMap; strengthWeighted?: StrengthWeightedCoverage | null }) {
   const { stats } = coverageMap;
@@ -126,12 +122,11 @@ function RefsHeader({ entry, explainOpen, onExplain, onToggleCaveats }: {
           >
             Caveats ({entry.caveats.length})
           </button>
-          {/* Doc-link icon — gated on has-caveats + placed beside the Caveats control, no longer right-parked (t/2418).
-              Uses the unified docPath form (t/2410, now on main). */}
+          {/* Doc link beside the Caveats control, gated on has-caveats (t/2418). An engineering doc, so the label says so (t/2153, TL ruling). */}
           <TheoryLink
             docPath="docs/citation-diagnostics-design.md"
-            label="Help: citation diagnostics design"
-            size={14}
+            text="Citation diagnostics design (technical)"
+            compact
             className="taxrefs-refs-help"
           />
         </>
@@ -143,16 +138,10 @@ function RefsHeader({ entry, explainOpen, onExplain, onToggleCaveats }: {
 function BriefSection({ briefStage }: { briefStage: { work_product: Record<string, unknown> } }) {
   return (
     <details open className="debate-reasoning-section">
-      <summary className="debate-reasoning-section-title taxrefs-section-brief" onClick={suppressDetailsToggleForHelp}>
-        BRIEF
-        <TheoryLink
-          docPath="docs/artifact-guide.md"
-          label="Help: artifact guide"
-          size={14}
-          className="taxrefs-section-help"
-        />
-      </summary>
+      <summary className="debate-reasoning-section-title taxrefs-section-brief">BRIEF</summary>
       <div className="debate-reasoning-section-body">
+        {/* t/2153 pattern B: the doc link is the first line of the body, never inside the summary (which would toggle it) */}
+        <div className="taxrefs-section-doc"><TheoryLink docPath="docs/artifact-guide.md" text="Artifact guide" compact /></div>
         {(briefStage.work_product as Record<string, unknown>).situation_assessment
           ? <p className="taxrefs-brief-text">{String((briefStage.work_product as Record<string, unknown>).situation_assessment)}</p>
           : <p className="taxrefs-brief-empty">No situation assessment captured.</p>}
@@ -599,16 +588,9 @@ function PlanSection({ planStage, entry }: {
 }) {
   return (
     <details open className="debate-reasoning-section">
-      <summary className="debate-reasoning-section-title taxrefs-section-plan" onClick={suppressDetailsToggleForHelp}>
-        PLAN
-        <TheoryLink
-          docPath="docs/artifact-guide.md"
-          label="Help: artifact guide"
-          size={14}
-          className="taxrefs-section-help"
-        />
-      </summary>
+      <summary className="debate-reasoning-section-title taxrefs-section-plan">PLAN</summary>
       <div className="debate-reasoning-section-body">
+        <div className="taxrefs-section-doc"><TheoryLink docPath="docs/artifact-guide.md" text="Artifact guide" compact /></div>
         <PlanBody planStage={planStage} entry={entry} />
       </div>
     </details>
@@ -648,6 +630,11 @@ function groupRefsByBdi(refs: TaxonomyRef[]): { key: string; label: string; refs
     .filter(g => g.refs.length > 0);
 }
 
+/** t/2157: a statement's taxonomy nodes in the order its own Why tab lists them (BDI groups, then Situations), for the collapsed card's one-line Why summary. */
+export function orderedNodeRefs(refs: TaxonomyRef[]): TaxonomyRef[] {
+  return groupRefsByBdi(refs).flatMap(g => g.refs); // BDI_GROUPS already lists Situations last, as the Why tab does
+}
+
 // ── t/778: the debate's compact Why panel ────────────────────────────────
 
 /** A node's label: its own, else resolved from the taxonomy. A missing node reads "No longer in
@@ -655,7 +642,9 @@ function groupRefsByBdi(refs: TaxonomyRef[]): { key: string; label: string; refs
 function useCompactLabel(taxRef: TaxonomyRef): { text: string; missing: boolean } {
   const resolved = getNodeLabel(taxRef.node_id);
   const isMissing = !taxRef.label && resolved === taxRef.node_id;
-  const taxonomyLoaded = useTaxonomyStore(s => s.accelerationist !== null && s.safetyist !== null && s.skeptic !== null && s.situations !== null);
+  // The topic's own camps decide when the taxonomy has loaded (t/2187), not a hard-coded list of the three AI camps.
+  const { campKeys } = useTopic();
+  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s as unknown as Record<string, unknown>, campKeys));
   if (!isMissing) return { text: taxRef.label || resolved, missing: false };
   return { text: taxonomyLoaded ? 'No longer in the taxonomy' : 'Why this node', missing: taxonomyLoaded };
 }

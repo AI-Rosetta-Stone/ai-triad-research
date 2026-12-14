@@ -70,6 +70,7 @@ vi.mock('../../lib/clientConfig', () => ({
 }));
 
 const { NewDebateDialog } = await import('./NewDebateDialog');
+const { api } = await import('@bridge');
 
 describe('NewDebateDialog — a new debate opens in the same page (t/1188)', () => {
   beforeEach(() => { vi.clearAllMocks(); h.createDebate.mockResolvedValue('deb-1'); h.loadDebate.mockResolvedValue(undefined); });
@@ -88,5 +89,17 @@ describe('NewDebateDialog — a new debate opens in the same page (t/1188)', () 
     expect(h.createDebate).toHaveBeenCalledTimes(1);
     expect(h.loadDebate).toHaveBeenCalledWith('deb-1'); // the active debate: the tab renders it in place
     expect(h.openDebateWindow).not.toHaveBeenCalled();
+  });
+
+  it('makes no title model call of its own (t/2149): the saved title is drafted from the source by createDebate, never from the Discuss: topic', async () => {
+    render(<NewDebateDialog onClose={vi.fn()} />);
+    const topic = await screen.findByPlaceholderText(/what should the ai debate/i);
+    fireEvent.change(topic, { target: { value: 'Should we pause frontier training?' } });
+    const startBtn = screen.getByRole('button', { name: /start debate/i });
+    await waitFor(() => expect(startBtn).not.toBeDisabled());
+    fireEvent.click(startBtn);
+    await waitFor(() => expect(h.createDebate).toHaveBeenCalled());
+    await new Promise(r => setTimeout(r, 0));
+    expect(api.generateText).not.toHaveBeenCalled();
   });
 });

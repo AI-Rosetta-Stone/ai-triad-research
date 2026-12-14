@@ -15,7 +15,6 @@ import { CampGlyph, povToCamp } from '../shared/CampGlyph';
 import { ProfileLink, howTheyArgueLine } from '../perspectiveProfile/ProfileLink';
 import { ModelPicker } from '../shared/ModelPicker';
 import './NewDebateDialog.css';
-import { generateDebateTitlePrompt } from '../../prompts/newDebateDialog';
 import { api } from '@bridge';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { loadProvisionalWeights } from '@lib/debate/phaseTransitions';
@@ -32,7 +31,6 @@ import { AnonPresetNote, AnonCustomiseNote, AnonStartRefusal, anonLockedProps, i
 import { anonRefusalOf, type AnonRefusal } from '../../bridge/anonLimit';
 import { useAnonDebatesOff } from '../../hooks/useAnonDebatesOff'; // t/961, t/968
 import { SeatTagPicker, seatTagLabel, seatTagRefusal, seatTagIssueMessage, registryOrNull } from './SeatTagPicker';
-import { debateGenerateText } from '../../hooks/useDebateStore/shared/rateLimitRetry'; // t/916: short-429 retry
 
 // t/4773: matches ModelPicker's own "Default 0.8." hint, so the slider's stated default is true.
 const DEFAULT_DEBATE_TEMPERATURE = 0.8;
@@ -263,11 +261,6 @@ function PresetCards({ basePreset, isCustom, isAnonymous, onSelect: selectPreset
       )}
     </div>
   );
-}
-
-async function generateDebateTitle(topic: string): Promise<string> {
-  const { text } = await debateGenerateText('debate title', generateDebateTitlePrompt(topic));
-  return text.trim().slice(0, 120);
 }
 
 // ── Screen B — DebateSettingsDialog (t/2201) ─────────────────────────────────
@@ -1036,7 +1029,6 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
   const [creating, setCreating] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [startRefusal, setStartRefusal] = useState<AnonRefusal | null>(null); // t/725
-  const [titleAnnouncement, setTitleAnnouncement] = useState('');
   const [showOverflow, setShowOverflow] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [settingsSection, setSettingsSection] = useState<SettingsSection>('voices');
@@ -1217,11 +1209,7 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
       // t/1188: the new debate opens in this page (loadDebate above made it the active debate). No second window:
       // the pop-out stays a choice, from the library row's pop-out button.
 
-      // Generate title via model call (Q5 resolved); announce for screen readers
-      try {
-        const generatedTitle = await generateDebateTitle(finalTopic);
-        setTitleAnnouncement(`Debate titled: ${generatedTitle}`);
-      } catch { /* telemetry — silent by design */ }
+      // t/2149: the title of a URL or document debate is drafted from the source and saved by createDebate (runInteractiveTitleDraft); the dialog makes no title call of its own.
 
       onClose();
     } catch (err) {
@@ -1365,8 +1353,6 @@ export function NewDebateDialog({ onClose, initialTopic, initialPovers, initialA
 
       <GeminiOnboardingModal {...geminiModalProps} />
 
-      {/* Announced for screen readers after title generation */}
-      <div aria-live="polite" className="sr-only">{titleAnnouncement}</div>
     </div>
   );
 }

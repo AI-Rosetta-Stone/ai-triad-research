@@ -729,6 +729,7 @@ jobs:
               sourcesAppIdStaging=${{ vars.SYNC_SOURCES_APP_ID_STAGING }} \
               sourcesAppInstallationIdStaging=${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID_STAGING }} \
               sourcesAppPrivateKeySecretNameStaging=${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING }} \
+              deployIdentityObjectId=${{ vars.DEPLOY_IDENTITY_OBJECT_ID }} \
               githubWebhookSecret=${{ secrets.SYNC_GITHUB_WEBHOOK_SECRET }} \
               freeTierGeminiKey=${{ secrets.FREE_TIER_GEMINI_KEY }} \
               freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }} \
@@ -811,6 +812,7 @@ jobs:
             sourcesAppIdStaging=${{ vars.SYNC_SOURCES_APP_ID_STAGING }}
             sourcesAppInstallationIdStaging=${{ vars.SYNC_SOURCES_APP_INSTALLATION_ID_STAGING }}
             sourcesAppPrivateKeySecretNameStaging=${{ vars.SYNC_SOURCES_APP_PRIVATE_KEY_SECRET_NAME_STAGING }}
+            deployIdentityObjectId=${{ vars.DEPLOY_IDENTITY_OBJECT_ID }}
             githubWebhookSecret=${{ secrets.SYNC_GITHUB_WEBHOOK_SECRET }}
             freeTierGeminiKey=${{ secrets.FREE_TIER_GEMINI_KEY }}
             freeTierGeminiKeyStaging=${{ secrets.FREE_TIER_GEMINI_KEY_STAGING }}

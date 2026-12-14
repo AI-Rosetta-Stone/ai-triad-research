@@ -49,6 +49,7 @@ import { TaxonomyRefsSection, BdiGroundingView } from './TaxonomyRefs';
 import { StatementHowLayout } from './StatementHowLayout';
 import { goToClaim } from './claimJump';
 import { StatementTierPills, type SetEntryDisplayTier } from './StatementTierPills';
+import { CollapsedModeLine, CollapsedOverrideDot } from './CollapsedModeLine';
 import { StructuredBrief, ReadMoreLink, HeaderTurnSymbols, structuredBriefOf, structuredBriefText, collapsedClaimOf } from './StatementBrief';
 import { useTurnCollapsed } from './turnCollapse';
 import { findingOf, pointsOf, limitOf, collapsedFindingOf } from './factCheckView';
@@ -353,7 +354,7 @@ function StatementCardHeader({
   showTierPills, activeTier, setEntryDisplayTier, vocabResolutions,
   qbafEnabled, netDelta, isPover, diagnose,
   entryIndex, totalEntries, deleteConfirm, setDeleteConfirm,
-  collapsible, collapsed, onToggleCollapse, collapsedClaim, turnSymbols, whySourceCount,
+  collapsible, collapsed, onToggleCollapse, collapsedClaim, pageTier, turnSymbols, whySourceCount,
 }: {
   entry: TranscriptEntry;
   statementId?: string;
@@ -377,6 +378,8 @@ function StatementCardHeader({
   collapsed: boolean;
   onToggleCollapse: () => void;
   collapsedClaim: string;
+  /** The page's tier (the View setting), for the override dot of a collapsed card. */
+  pageTier: string;
   turnSymbols: { symbol: string; tooltip: string }[] | undefined;
   whySourceCount: number;
 }) {
@@ -418,8 +421,14 @@ function StatementCardHeader({
       )}
       {collapsed ? (
         <div className="debate-statement-collapsed-body">
-          <div className="debate-statement-collapsed-line">{identity}</div>
+          <div className="debate-statement-collapsed-line">
+            {identity}
+            {/* Design (p/14#606): the one rule for every overridden collapsed card, whatever its mode. */}
+            <CollapsedOverrideDot entryTier={entry.display_tier} pageTier={pageTier} />
+          </div>
           <span className={`debate-statement-collapsed-claim${camp && !isConcluding ? ' has-glyph' : ''}${collapsedClaim.split(/\s+/).length > 60 ? ' is-long' : ''}`}><HighlightedText text={collapsedClaim} query="" matchOffset={0} currentIndex={-1} glossary /></span>
+          {/* t/2157: Why and How add one muted line under the claim; the card stays collapsed. */}
+          <CollapsedModeLine entry={entry} debate={activeDebate} tier={activeTier} />
         </div>
       ) : (
         <>
@@ -948,6 +957,7 @@ export function StatementCard({ entry, statementId, findQuery = '', matchOffset 
         collapsed={isCollapsed}
         onToggleCollapse={toggleCollapsed}
         collapsedClaim={collapsedClaim}
+        pageTier={defaultTier}
         turnSymbols={turnSymbols}
         whySourceCount={whySourceCount}
       />
@@ -1213,7 +1223,7 @@ function OpenFactCheck({ className, entry, factCheck, statementId, view, pill, f
         <StatementLabel label={statementId} />
         <span className="debate-fact-check-header-label">Fact check</span>
         {pill}
-        <TheoryLink docPath="docs/fact-check-process.md" anchor="what-the-card-shows-you" size={12} />
+        <TheoryLink docPath="docs/fact-check-process.md" anchor="what-the-card-shows-you" text="How fact checks work" compact />
         <FactCheckTargetLink target={view.target} statementId={statementId} asLink />
       </div>
       <FactCheckChecked text={factCheck?.checked_text} />

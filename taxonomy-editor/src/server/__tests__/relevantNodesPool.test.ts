@@ -26,9 +26,11 @@ vi.mock('../../../../lib/debate/relevanceSelection.js', async (orig) => ({
 
 import { createRouter, type Handler } from '../httpKit.js';
 import { registerRelevantNodesRoutes } from '../routes/relevantNodes.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
+import type { ServerCtx } from '../routes/context.js';
 
 const routes: Array<{ method: string; path: string; handler: Handler }> = [];
-registerRelevantNodesRoutes(createRouter(routes), {} as never);
+registerRelevantNodesRoutes(createRouter(routes), { topic: { current: async () => BUILTIN_AI_CONTEXT, stats: () => ({}) } } as unknown as ServerCtx);
 const handler = routes.find(r => r.method === 'POST' && r.path === '/api/taxonomy/relevant-nodes')!.handler;
 
 async function post(body: Record<string, unknown>): Promise<{ status: number }> {

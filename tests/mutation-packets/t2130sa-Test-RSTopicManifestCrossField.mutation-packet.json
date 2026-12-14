@@ -1,0 +1,31 @@
+{
+  "id": "g2130sa-test-rstopicmanifestcrossfield",
+  "file": "scripts/RosettaStone/Private/TopicManifestRules.ps1",
+  "function": "Test-RSTopicManifestCrossField",
+  "qname": "Test-RSTopicManifestCrossField",
+  "startLine": 37,
+  "endLine": 107,
+  "cc": 27,
+  "targetCc": 27,
+  "characterizationTest": null,
+  "ticket": "t/2130",
+  "issue": 1,
+  "fileBaseline": [
+    {
+      "function": "Get-RSTopicDuplicateIndex",
+      "startLine": 16,
+      "cc": 3
+    },
+    {
+      "function": "Test-RSTopicReservedDeviceName",
+      "startLine": 26,
+      "cc": 3
+    },
+    {
+      "function": "Test-RSTopicManifestCrossField",
+      "startLine": 37,
+      "cc": 27
+    }
+  ],
+  "testCommand": "pwsh -NoProfile -Command \"Import-Module Pester -RequiredVersion 5.7.1; Invoke-Pester -Path tests/RosettaStone.TopicManifest.Tests.ps1 -Output Minimal -CI\""
+}

@@ -34,6 +34,10 @@ cd taxonomy-editor && npx tsc --noEmit -p tsconfig.main.json  # type check
 
 # Summary Viewer (no test suite yet)
 cd summary-viewer && npm ci && npm run dev       # port 5175
+
+# Workflow Runner
+cd workflow-app && pnpm install && npm run dev   # port 5176 (or: Show-WorkflowRunner)
+cd workflow-app && pnpm exec vitest run          # its tests
 ```
 
 Agents quote the test summary line, not the run. Read CI with `gh run view --log-failed`, never `--log`.

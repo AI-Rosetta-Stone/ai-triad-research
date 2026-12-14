@@ -84,14 +84,13 @@ function TopicScopeSection({ debate, effectiveOverviewTab }: { debate: DebateSes
   return (
     <div className="ovr-topic-scope">
       <h4 className="ovr-h4">
-        Topic Scope <TheoryLink docPath="docs/topic-scope.md" size={12} />{' '}
-        <TheoryLink
-          docPath="docs/topic-scope-theory-of-success.md"
-          size={12}
-          label="Help: Topic Scope theory of success"
-          tooltip="Theory of Success & Operations"
-        />
+        Topic Scope
       </h4>
+      {/* t/2153 pattern B: the two links are the first line of the section body, not part of the heading. */}
+      <div className="ovr-mb-8">
+        <TheoryLink docPath="docs/topic-scope.md" text="Topic scope" compact />{' '}
+        <TheoryLink docPath="docs/topic-scope-theory-of-success.md" text="Topic scope: theory of success" compact />
+      </div>
       <div className="ovr-mb-8">
         <span className="ovr-scope-prop"><CampText text={scope.core_proposition} glossary /></span>
       </div>

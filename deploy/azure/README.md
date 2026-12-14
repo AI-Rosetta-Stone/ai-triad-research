@@ -100,6 +100,9 @@ See `deploy/azure/runbooks/` for procedures covering:
 - Token / Key Vault failure
 - Force push recovery
 - API-mode cutover checklist
+- Storage account key: who can read it, where it is used, how to rotate it (`runbooks/storage-account-key-rotation.md`)
+
+When a `main.bicep` change adds a **staging role assignment**, add it to the declared set in `operations/devops/azure/staging-role-drift.test.mjs` in the same commit, or the gate-self-health step fails (t/2134, t/2135).
 
 ## Files
 

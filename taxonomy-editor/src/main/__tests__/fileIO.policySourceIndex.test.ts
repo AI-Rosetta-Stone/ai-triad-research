@@ -19,7 +19,7 @@ const H = vi.hoisted(() => {
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
 import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
-import { buildPolicySourceIndex, buildPolicySourceIndexFor, getActiveTaxonomyDirPath } from '../fileIO.js';
+import { buildPolicySourceIndexFor, getActiveTaxonomyDirPath } from '../fileIO.js';
 
 let taxDir: string;
 const writeJson = (dir: string, name: string, body: unknown): void => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
@@ -115,15 +115,5 @@ describe('buildPolicySourceIndexFor follows the context (t/1971)', () => {
   it('without a policy registry the index is empty', () => {
     fs.rmSync(path.join(taxDir, 'policy_actions.json'));
     expect(buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT)).toEqual({});
-  });
-});
-
-describe('buildPolicySourceIndex is exactly the built-in call (t/1971, @deprecated [topic-wrapper])', () => {
-  it('returns what buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT) returns, and that is not empty', () => {
-    writeJson(taxDir, 'safetyist.json', { nodes: [node('saf-beliefs-001', 'pol-001')] });
-    const viaWrapper = buildPolicySourceIndex();
-    expect(viaWrapper).toEqual(buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT));
-    expect(viaWrapper['pol-001']).toHaveLength(1);
-    expect(viaWrapper['pol-001'][0]).toMatchObject({ docId: 'doc-1', nodeId: 'saf-beliefs-001' });
   });
 });

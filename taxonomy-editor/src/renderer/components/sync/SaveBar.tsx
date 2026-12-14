@@ -174,7 +174,7 @@ export function SaveBar() {
         <SaveBarAnalyticsButtons />
         <TheoryLink
           docPath="docs/architecture-overview.md"
-          label="Help: architecture overview"
+          text="Architecture overview (technical)"
         />
         <button
           className="btn btn-primary"

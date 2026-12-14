@@ -15,7 +15,7 @@ import './GraphAttributesPanel.css';
 // (Priority / Operationality / Confidence — one doc documents all three). Kept inside
 // the scale cell so the fixed attribute grid columns don't shift.
 function BdiScaleDocLink() {
-  return <TheoryLink docPath="docs/bdi-scales.md" size={12} tooltip="How the BDI scales work" />;
+  return <TheoryLink docPath="docs/bdi-scales.md" text="How the BDI scales work" compact />;
 }
 
 interface GraphAttributesPanelProps {

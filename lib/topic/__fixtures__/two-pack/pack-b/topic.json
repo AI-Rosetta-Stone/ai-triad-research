@@ -1,0 +1,65 @@
+{
+  "packFormat": 1,
+  "topic": {
+    "id": "orchard-trade",
+    "name": "Orchard Trade",
+    "issue": "How cross-border trade in orchard fruit should be priced and inspected",
+    "framing": {
+      "domainPhrase": "orchard trade policy"
+    },
+    "subtopics": [],
+    "taxonomyDir": "taxonomy/data"
+  },
+  "campsVersion": 1,
+  "camps": [
+    {
+      "key": "grower",
+      "prefix": "grw",
+      "label": "Grower",
+      "shortLabel": "Grw",
+      "role": "for",
+      "description": "Wants open markets and light inspection for fruit",
+      "color": "#15803d",
+      "glyph": "diamond",
+      "taxonomyFile": "grower.json",
+      "persona": "personas/grower.soul.json"
+    },
+    {
+      "key": "broker",
+      "prefix": "brk",
+      "label": "Broker",
+      "shortLabel": "Brk",
+      "role": "against",
+      "description": "Wants strict grading and traceability on every crate",
+      "color": "#b45309",
+      "glyph": "star",
+      "taxonomyFile": "broker.json",
+      "persona": "personas/broker.soul.json"
+    },
+    {
+      "key": "critic",
+      "prefix": "crt",
+      "label": "Critic",
+      "shortLabel": "Crt",
+      "role": "skeptic",
+      "description": "Wants the price evidence shown before any rule is argued",
+      "color": "#475569",
+      "glyph": "question",
+      "taxonomyFile": "critic.json",
+      "persona": "personas/critic.soul.json"
+    }
+  ],
+  "situations": {
+    "prefix": "sit",
+    "file": "situations.json"
+  },
+  "modules": {
+    "policyActions": {
+      "enabled": false
+    },
+    "empiricalFactCheck": {
+      "enabled": false
+    }
+  },
+  "license": "unlicensed"
+}

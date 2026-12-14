@@ -18,6 +18,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -53,7 +54,7 @@ beforeEach(() => {
   taxonomyDir = resolveDataPath(loadDataConfig().taxonomy_dir);
   fs.mkdirSync(taxonomyDir, { recursive: true });
   hoisted.handlers.clear();
-  registerTaxonomyHandlers();
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 afterEach(() => {

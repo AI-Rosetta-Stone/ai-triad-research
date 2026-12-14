@@ -11,9 +11,9 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs';
 import os from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, ffLockFile, isNotice, FF_LOCK_TTL_MS, FF_MERGE_ALLOWANCE_MS, FF_CLOCK_SKEW_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1035,4 +1035,320 @@ test('Quality #319 should-pin: a 121-character allowlisted value becomes ?, a 12
   assert.equal(lastRefusalLine(`2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`, now), `2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`);
   assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=git class=ref-update', now), null, 'no tab before the inner class=ref-update');
   assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=x\tclass=ref-updated', now), null, 'class=ref-updated is not class=ref-update');
+});
+
+// ---- t/2147: a notice is not a hold; one ff run at a time ----
+test('t/2147 findHolds: a NOTICE sent by a recipient (it contains "reply hold to stop") is not a hold, whoever sent it; a real later reply that says hold still is', () => {
+  const p = (id, body, ref = 'p/1#2') => ({ ref, sender: { id }, body });
+  const notice = `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).`;
+  assert.equal(findHolds([p(TL, notice)], [TL]).length, 0, 'a recipient announcing its own ff');
+  assert.equal(findHolds([p(TL, `  ${notice}`)], [TL]).length, 0, 'leading whitespace');
+  assert.equal(findHolds([p(TL, 'devops fast-forwarding the shared checkout in 10 min; reply hold to stop.')], [TL]).length, 0, 'another wording of the same notice, any case');
+  assert.equal(findHolds([p(TL, notice), p(TL, 'hold, I am mid-edit', 'p/1#9')], [TL]).map((x) => x.ref).join(), 'p/1#9', 'the real reply after the notice still holds');
+  assert.equal(findHolds([p(TL, 'Re: DevOps fast-forwarding the shared checkout: hold please')], [TL]).length, 1, 'a reply that merely quotes the notice mid-body is a reply: fail closed');
+  assert.equal(findHolds([p(TL, 'hold')], [TL]).length, 1);
+});
+
+test('t/2147 run: the 12-13 case: a recipient ALSO announced its own ff during our 5 minutes; that notice is not a hold and the ff goes ahead; a real hold beside it still stops it', async () => {
+  const w = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+  const ownNotice = { ref: 'p/233#1353', sender: { id: TL }, body: `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).` };
+  const app = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [ownNotice] } });
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(out.action, 'fast-forwarded'); assert.equal(merged(w), true);
+  const w2 = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+  const app2 = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [ownNotice, { ref: 'p/233#1400', sender: { id: TL }, body: 'hold' }] } });
+  const r2 = await go(w2, app2);
+  assert.equal(r2.out.action, 'held'); assert.deepEqual(r2.out.holds, ['p/233#1400']); assert.equal(merged(w2), false);
+});
+
+function lockDir() { const d = fs.mkdtempSync(path.join(os.tmpdir(), 't2147-')); return { d, file: path.join(d, 'sub', 'shared-checkout-ff.lock'), done: () => fs.rmSync(d, { recursive: true, force: true }) }; }
+
+test('t/2147 acquireFfLock: the first run takes it (owner pid + time); a second refuses while the owner is alive and the lock is young; release removes only OUR lock', () => {
+  const L = lockDir();
+  try {
+    const t0 = Date.now();
+    assert.deepEqual(acquireFfLock(L.file, { now: () => t0, pid: 111, isAlive: () => true }), { ok: true });
+    assert.deepEqual(JSON.parse(fs.readFileSync(L.file, 'utf8')), { pid: 111, at: new Date(t0).toISOString() });
+    const second = acquireFfLock(L.file, { now: () => t0 + 60000, pid: 222, isAlive: () => true });
+    assert.equal(second.ok, false); assert.equal(second.owner.pid, 111);
+    releaseFfLock(L.file, { pid: 222 });
+    assert.ok(fs.existsSync(L.file), 'a run that does not own it never removes it');
+    releaseFfLock(L.file, { pid: 111 });
+    assert.equal(fs.existsSync(L.file), false);
+    releaseFfLock(L.file, { pid: 111 });   // already gone: no error
+  } finally { L.done(); }
+});
+
+test('t/2147 acquireFfLock: a lock whose owner is not running, or that is older than 15 minutes, is stale: taken over with a WARN; a corrupt young lock still refuses', () => {
+  const L = lockDir();
+  try {
+    const warns = [];
+    const warn = (m) => warns.push(m);
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => false, warn }), { ok: true });
+    assert.match(warns[0], /stale ff lock \(owner pid 111 is not running\)/);
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222);
+    const old = Date.now() + FF_LOCK_TTL_MS + 1000;
+    assert.deepEqual(acquireFfLock(L.file, { now: () => old, pid: 333, isAlive: () => true, warn }), { ok: true });
+    assert.match(warns[1], /15 min old, ttl 15 min|\d+ min old, ttl 15 min/);
+    assert.equal(FF_LOCK_TTL_MS, 15 * 60 * 1000);
+    fs.writeFileSync(L.file, 'not json');
+    assert.equal(acquireFfLock(L.file, { pid: 444, isAlive: () => true, warn }).ok, false, 'a corrupt but young lock is not taken: fail closed');
+    assert.equal(warns.length, 2);
+  } finally { L.done(); }
+});
+
+test('t/2147 run: a SECOND overlapping run is refused with "another ff run is waiting": no notice, no merge, exit 3 busy; the first run finishes and frees the lock; a stop frees it too; a dry run takes none', async () => {
+  const L = lockDir();
+  try {
+    const lock = { file: L.file, pid: 111, isAlive: () => true, now: () => Date.now() };
+    let secondOut = null; let secondApp = null; let secondWorld = null;
+    const w1 = world();
+    const app1 = fakeApp();
+    const first = await go(w1, app1, { depsExtra: { lock }, duringWait: async () => {
+      secondWorld = world(); secondApp = fakeApp();
+      secondOut = (await go(secondWorld, secondApp, { depsExtra: { lock: { ...lock, pid: 222 } } })).out;
+    } });
+    assert.equal(first.out.action, 'fast-forwarded');
+    assert.equal(secondOut.exit, 3); assert.equal(secondOut.action, 'busy'); assert.equal(secondOut.owner.pid, 111);
+    assert.equal(sends(secondApp).length, 0, 'the second run sent no notice');
+    assert.equal(merged(secondWorld), false);
+    assert.equal(fs.existsSync(L.file), false, 'the first run freed the lock');
+    // a stopped run (here: a hold) frees it too
+    const w3 = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+    const held = await go(w3, fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [{ ref: 'p/9#600', sender: { id: TL }, body: 'hold' }] } }), { depsExtra: { lock } });
+    assert.equal(held.out.action, 'held'); assert.equal(fs.existsSync(L.file), false);
+    // a dry run neither takes nor needs the lock (a FRESH lock file: nothing about it is checked before it is written)
+    const L2 = lockDir();
+    try {
+      fs.mkdirSync(path.dirname(L2.file), { recursive: true }); fs.writeFileSync(L2.file, JSON.stringify({ pid: 999, at: new Date().toISOString() }));
+      const dry = await go(world(), fakeApp(), { depsExtra: { lock: { ...lock, file: L2.file } }, dryRun: true });
+      assert.equal(dry.out.action, 'dry-run');
+      assert.equal(JSON.parse(fs.readFileSync(L2.file, 'utf8')).pid, 999, 'the dry run left the other run\'s lock alone');
+    } finally { L2.done(); }
+  } finally { L.done(); }
+});
+
+// ---- Security p/131#420 on #7169: the five changes ----
+test('p/131#420 (1) findHolds: a REAL hold that opens by pasting the notice is a hold; the plain notice and its other wordings are not', () => {
+  const p = (body, ref = 'p/1#2') => ({ ref, sender: { id: TL }, body });
+  const notice = `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).`;
+  assert.equal(findHolds([p(notice + ' hold, I am mid-edit')], [TL]).length, 1, 'the notice text then a real hold in ONE body');
+  assert.equal(findHolds([p('HOLD. ' + notice)], [TL]).length, 1, 'a hold before the pasted notice');
+  assert.equal(findHolds([p(notice + ' Please hold off until 5.')], [TL]).length, 1, 'hold used in a sentence after the notice');
+  assert.equal(findHolds([p(notice)], [TL]).length, 0, 'the plain notice');
+  assert.equal(findHolds([p('DevOps fast-forwarding the shared checkout in 10 min (t/557); reply hold to stop. Shared checkout a1 → origin/main b2 (3 behind).')], [TL]).length, 0, 'the same notice with "in 10 min"');
+  assert.equal(findHolds([p('devops FAST-FORWARDING the shared checkout in 7 min; REPLY HOLD TO STOP.')], [TL]).length, 0, 'any case');
+  assert.equal(isNotice(notice), true); assert.equal(isNotice(notice + ' hold'), false); assert.equal(isNotice('hold'), false); assert.equal(isNotice(undefined), false);
+});
+
+test('p/131#420 (2) ffLockFile: the lock lives under %LOCALAPPDATA%\\aitriad ONLY; no temp-directory fallback: with LOCALAPPDATA unset or relative it throws Goal / Problem / Location / Next Steps', () => {
+  const base = path.resolve('/localapp');
+  assert.equal(ffLockFile({ LOCALAPPDATA: base }), path.join(base, 'aitriad', 'shared-checkout-ff.lock'));
+  for (const env of [{}, { LOCALAPPDATA: '' }, { LOCALAPPDATA: 'relative/dir' }, { TMP: '/tmp', TEMP: '/tmp' }]) {
+    assert.throws(() => ffLockFile(env), (e) => /^Goal:.*\nProblem: LOCALAPPDATA is not set/.test(e.message) && /\nLocation: ffLockFile/.test(e.message) && /\nNext Steps:/.test(e.message) && !/tmp/i.test(e.message.replace(/shared C:\/tmp|temp directory/g, '')), JSON.stringify(env));
+  }
+  assert.ok(!ffLockFile({ LOCALAPPDATA: base, TMP: '/tmp' }).startsWith(path.resolve('/tmp')));
+});
+
+test('p/131#420 (3) acquireFfLock: a lock with a NEGATIVE age (its time is in the future: the clock moved back) is STALE and taken over with a WARN, even when its owner is alive; a young live one still refuses', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    const future = new Date(Date.now() + 3 * 3600 * 1000);
+    fs.utimesSync(L.file, future, future);
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => true, warn: (m) => warns.push(m) }), { ok: true });
+    assert.match(warns[0], /its time is in the future \(the clock moved\)/);
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222);
+    assert.equal(acquireFfLock(L.file, { pid: 333, isAlive: () => true, warn: (m) => warns.push(m) }).ok, false, 'a young live lock still refuses');
+    assert.equal(warns.length, 1);
+    // a lock a FRACTION of a second 'in the future' is the same clock read a moment apart (file times are finer than Date.now()): still young
+    assert.equal(FF_CLOCK_SKEW_MS, 2000);
+    const soon = new Date(Date.now() + 500);
+    fs.utimesSync(L.file, soon, soon);
+    assert.equal(acquireFfLock(L.file, { pid: 444, isAlive: () => true, warn: (m) => warns.push(m) }).ok, false, '0.5 s ahead is still young');
+    assert.equal(warns.length, 1);
+    const edge = new Date(Date.now() + FF_CLOCK_SKEW_MS + 1500);
+    fs.utimesSync(L.file, edge, edge);
+    assert.deepEqual(acquireFfLock(L.file, { pid: 555, isAlive: () => true, warn: (m) => warns.push(m) }), { ok: true }, 'beyond the skew it is stale');
+  } finally { L.done(); }
+});
+
+test('p/131#420 (4) acquireFfLock takeover: the lock is re-read just before the unlink; one REPLACED by a live run between the judgement and the unlink is NOT removed, and the caller refuses', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale' }));
+    let replaced = false;
+    const fsApi = { ...fs, statSync: (p, ...rest) => { const s = fs.statSync(p, ...rest); if (!replaced) { replaced = true; fs.writeFileSync(L.file, JSON.stringify({ pid: 222, at: new Date().toISOString() })); } return s; } };
+    const warns = [];
+    const r = acquireFfLock(L.file, { fsApi, pid: 333, isAlive: (p) => p !== 111, warn: (m) => warns.push(m) });
+    assert.equal(r.ok, false); assert.equal(r.owner?.pid, 222, 'the live run that replaced it is the owner');
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222, 'its lock was NOT unlinked');
+    assert.deepEqual(warns, [], 'no takeover was announced: none happened');
+    // and when nothing replaces it, the same stale lock is taken over
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale' }));
+    assert.deepEqual(acquireFfLock(L.file, { pid: 333, isAlive: (p) => p !== 111, warn: (m) => warns.push(m) }), { ok: true });
+    assert.equal(warns.length, 1);
+  } finally { L.done(); }
+});
+
+test('p/131#420 (4)+(6) acquireFfLock: a lock replaced by ANOTHER stale one between the judgement and the unlink is re-judged and then taken over: the run ends holding ITS OWN lock (it needs a third pass to write it)', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'stale-1' }));
+    let replaced = false;
+    const fsApi = { ...fs, statSync: (p, ...rest) => { const s = fs.statSync(p, ...rest); if (!replaced) { replaced = true; fs.writeFileSync(L.file, JSON.stringify({ pid: 112, at: 'stale-2' })); } return s; } };
+    const warns = [];
+    const r = acquireFfLock(L.file, { fsApi, pid: 333, isAlive: (p) => p !== 111 && p !== 112, warn: (m) => warns.push(m) });
+    assert.deepEqual(r, { ok: true });
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 333, 'our lock is in place');
+    assert.equal(warns.length, 1); assert.match(warns[0], /owner pid 112 is not running/, 'the takeover names the lock actually removed');
+  } finally { L.done(); }
+});
+
+test('p/131#420 (5) run: a notice that would let a second run take over a LIVE lock (notice + merge allowance not under the ttl) is REFUSED, nothing sent; a shorter one runs', async () => {
+  assert.equal(FF_MERGE_ALLOWANCE_MS, 5 * 60 * 1000);
+  const L = lockDir();
+  try {
+    const lock = { file: L.file, pid: 111, isAlive: () => true, now: () => Date.now() };
+    const w = world(); const app = fakeApp();
+    const long = await go(w, app, { noticeMinutes: 10, depsExtra: { lock } });
+    assert.equal(long.out.exit, 2); assert.equal(long.out.action, 'refused'); assert.deepEqual(long.out.reasons, ['notice-longer-than-lock-ttl']);
+    assert.equal(sends(app).length, 0, 'nothing was sent'); assert.equal(merged(w), false); assert.equal(fs.existsSync(L.file), false, 'no lock was taken');
+    assert.match(long.logs.join('\n'), /REFUSED: a 10-minute notice plus 5 minutes .* under the lock's 15-minute expiry, so a second run could take over .* under 10 minutes./);
+    const ok = await go(world(), fakeApp(), { noticeMinutes: 9, depsExtra: { lock } });
+    assert.equal(ok.out.action, 'fast-forwarded'); assert.deepEqual(ok.sleeps, [9 * 60 * 1000]);
+    // a longer ttl allows a longer notice
+    const longer = await go(world(), fakeApp(), { noticeMinutes: 20, depsExtra: { lock: { ...lock, ttlMs: 30 * 60 * 1000 } } });
+    assert.equal(longer.out.action, 'fast-forwarded');
+    // a dry run takes no lock, so no ttl rule applies to it
+    const dry = await go(world(), fakeApp(), { noticeMinutes: 60, dryRun: true, depsExtra: { lock } });
+    assert.equal(dry.out.action, 'dry-run');
+  } finally { L.done(); }
+});
+
+// ---- Quality p/119#398 on #7169 ----
+test('Quality (1): a lock that cannot be WRITTEN for any reason but "it exists" (EACCES, ENOSPC, EROFS) THROWS: a lock that cannot be taken is no reason to run', () => {
+  const L = lockDir();
+  try {
+    for (const code of ['EACCES', 'ENOSPC', 'EROFS', 'EPERM']) {
+      const fsApi = { ...fs, writeFileSync: () => { const e = new Error(code + ': cannot write'); e.code = code; throw e; } };
+      assert.throws(() => acquireFfLock(L.file, { fsApi, pid: 1, isAlive: () => true }), (e) => e.code === code, code);
+    }
+    // and the run itself does not go ahead: no notice, no merge
+    const w = world(); const app = fakeApp();
+    const lock = { file: L.file, pid: 1, isAlive: () => true, now: () => Date.now(), fsApi: { ...fs, writeFileSync: () => { const e = new Error('EACCES: nope'); e.code = 'EACCES'; throw e; } } };
+    assert.throws(() => acquireFfLock(lock.file, lock), /EACCES/);
+  } finally { L.done(); }
+});
+
+test('Quality (2): a YOUNG lock whose owner cannot be read as a live-or-dead pid ({} with no pid, empty, half-written, a string pid) is BUSY, never "dead": nobody takes it over; once it is past the ttl or far in the future it is stale', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    for (const body of ['{}', '', '{"pid":', '{"pid":"12"}', '{"pid":null,"at":"x"}', '[]', 'null', 'garbage']) {
+      fs.writeFileSync(L.file, body);
+      const warns = [];
+      const r = acquireFfLock(L.file, { pid: 222, isAlive: () => false, warn: (m) => warns.push(m) });
+      assert.equal(r.ok, false, JSON.stringify(body) + ': young + unreadable owner = busy (isAlive is never even asked about a pid that is not there)');
+      assert.deepEqual(warns, [], JSON.stringify(body)); assert.equal(fs.readFileSync(L.file, 'utf8'), body, 'left untouched');
+    }
+    // the same bodies are stale when OLD (past the ttl) ...
+    fs.writeFileSync(L.file, '{}');
+    assert.deepEqual(acquireFfLock(L.file, { pid: 333, isAlive: () => true, now: () => Date.now() + FF_LOCK_TTL_MS + 1000, warn: () => {} }), { ok: true });
+    // ... and when dated far in the FUTURE (Security (3): the clock moved), young-looking or not
+    fs.unlinkSync(L.file); fs.writeFileSync(L.file, '');
+    const future = new Date(Date.now() + 3 * 3600 * 1000);
+    fs.utimesSync(L.file, future, future);
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 444, isAlive: () => true, warn: (m) => warns.push(m) }), { ok: true });
+    assert.match(warns[0], /its time is in the future/);
+  } finally { L.done(); }
+});
+
+test('Quality (3): a lock whose age is EXACTLY the ttl is stale (the boundary: age < ttl is young, age == ttl is not); one millisecond younger is busy', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    const mtime = fs.statSync(L.file).mtimeMs;
+    const young = acquireFfLock(L.file, { pid: 222, isAlive: () => true, ttlMs: 60000, now: () => mtime + 60000 - 1, warn: () => {} });
+    assert.equal(young.ok, false, 'ttl - 1 ms: busy');
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => true, ttlMs: 60000, now: () => mtime + 60000, warn: (m) => warns.push(m) }), { ok: true }, 'age == ttl: stale');
+    assert.match(warns[0], /1 min old, ttl 1 min/);
+  } finally { L.done(); }
+});
+
+test('Quality (4): the busy line says another run is waiting, names the owner pid (or ? when it cannot be read) and its age in SECONDS', async () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 4242, at: 'x' }));
+    const m = fs.statSync(L.file).mtimeMs;
+    const lock = { file: L.file, pid: 1, isAlive: () => true, now: () => m + 90 * 1000 };
+    const busy = await go(world(), fakeApp(), { depsExtra: { lock } });
+    assert.equal(busy.out.action, 'busy');
+    assert.ok(busy.logs.some((l) => l === `another ff run is waiting (lock ${L.file}, owner pid 4242, 90 s old); this run sent no notice and moved nothing`), busy.logs.join('\n'));
+    const L2 = lockDir();   // a fresh lock path: nothing about it is checked before it is written (CodeQL js/file-system-race)
+    try {
+      fs.mkdirSync(path.dirname(L2.file), { recursive: true });
+      fs.writeFileSync(L2.file, '{}');
+      const m2 = fs.statSync(L2.file).mtimeMs;
+      const unreadable = await go(world(), fakeApp(), { depsExtra: { lock: { ...lock, file: L2.file, now: () => m2 + 5000 } } });
+      assert.equal(unreadable.out.action, 'busy'); assert.deepEqual(unreadable.out.owner, {}, 'the parsed body is reported as read');
+      assert.ok(unreadable.logs.some((l) => /owner pid \?, 5 s old/.test(l)), unreadable.logs.join('\n'));
+    } finally { L2.done(); }
+  } finally { L.done(); }
+});
+
+// ---- Quality p/119#401 on #7169: the REAL CLI wiring (main's lockFile = ffLockFile() and deps.lock), by spawning the script ----
+const FF_SCRIPT = fileURLToPath(new URL('./shared-checkout-ff.mjs', import.meta.url));
+function spawnFf(args, env) {
+  const r = spawnSync(process.execPath, [FF_SCRIPT, ...args], { encoding: 'utf8', env, timeout: 60000 });
+  return { status: r.status, out: String(r.stdout ?? '') + String(r.stderr ?? '') };
+}
+const cleanEnv = () => { const e = { ...process.env }; delete e.LOCALAPPDATA; return e; };
+
+test('Quality p/119#401 (1): the CLI SPAWNED with LOCALAPPDATA holding a YOUNG lock says another run is waiting and exits 3, before any git or chat call (the repo path does not even exist)', () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 't2147-cli-'));
+  try {
+    const lockFile = path.join(base, 'aitriad', 'shared-checkout-ff.lock');
+    fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+    fs.writeFileSync(lockFile, JSON.stringify({ pid: process.pid, at: new Date().toISOString() }));
+    const r = spawnFf(['--repo', path.join(base, 'no-such-repo'), '--sender', 'S', '--lead', 'L', '--notice-minutes', '1'], { ...process.env, LOCALAPPDATA: base });
+    assert.equal(r.status, 3, r.out);
+    assert.match(r.out, /another ff run is waiting \(lock .*shared-checkout-ff\.lock, owner pid \d+, \d+ s old\); this run sent no notice and moved nothing/);
+    assert.match(r.out, /"action":"busy"/);
+    assert.doesNotMatch(r.out, /could not ping|ERROR|not-safe|"action":"error"/i, 'no git or chat step was reached');
+    assert.equal(JSON.parse(fs.readFileSync(lockFile, 'utf8')).pid, process.pid, 'the other run\'s lock is untouched');
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
+test('Quality p/119#401 (2): the CLI SPAWNED with LOCALAPPDATA unset: a real run exits 1 naming LOCALAPPDATA; a --dry-run needs no lock and never mentions it', () => {
+  const real = spawnFf(['--repo', path.join(os.tmpdir(), 't2147-no-such-repo'), '--sender', 'S', '--lead', 'L'], cleanEnv());
+  assert.equal(real.status, 1, real.out);
+  assert.match(real.out, /"action":"error"/); assert.match(real.out, /LOCALAPPDATA/);
+  const dry = spawnFf(['--repo', path.join(os.tmpdir(), 't2147-no-such-repo'), '--sender', 'S', '--lead', 'L', '--dry-run'], cleanEnv());
+  assert.doesNotMatch(dry.out, /LOCALAPPDATA/, dry.out);
+  assert.doesNotMatch(dry.out, /another ff run is waiting/);
+});
+
+test('Quality p/119#401 (3): the clock-skew edge: a lock dated exactly FF_CLOCK_SKEW_MS in the future is still young (busy); one millisecond further is stale', () => {
+  const L = lockDir();
+  try {
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    const m = fs.statSync(L.file).mtimeMs;
+    const edge = acquireFfLock(L.file, { pid: 222, isAlive: () => true, now: () => m - FF_CLOCK_SKEW_MS, warn: () => {} });
+    assert.equal(edge.ok, false, 'age == -skew: young');
+    const warns = [];
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => true, now: () => m - FF_CLOCK_SKEW_MS - 1, warn: (w) => warns.push(w) }), { ok: true }, 'age == -skew - 1: stale');
+    assert.match(warns[0], /its time is in the future/);
+  } finally { L.done(); }
 });

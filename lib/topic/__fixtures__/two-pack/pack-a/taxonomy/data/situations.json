@@ -1,0 +1,31 @@
+{
+  "_schema_version": "1.0.0",
+  "_doc": "Fixture situations of tidal-power.",
+  "last_modified": "2026-01-01",
+  "nodes": [
+    {
+      "id": "sit-001",
+      "label": "Tidal Power situation 1",
+      "description": "An invented contested concept 1 of tidal-power.",
+      "interpretations": {
+        "builder": "How the Builder camp reads this situation.",
+        "steward": "How the Steward camp reads this situation.",
+        "witness": "How the Witness camp reads this situation."
+      },
+      "linked_nodes": [],
+      "conflict_ids": []
+    },
+    {
+      "id": "sit-002",
+      "label": "Tidal Power situation 2",
+      "description": "An invented contested concept 2 of tidal-power.",
+      "interpretations": {
+        "builder": "How the Builder camp reads this situation.",
+        "steward": "How the Steward camp reads this situation.",
+        "witness": "How the Witness camp reads this situation."
+      },
+      "linked_nodes": [],
+      "conflict_ids": []
+    }
+  ]
+}

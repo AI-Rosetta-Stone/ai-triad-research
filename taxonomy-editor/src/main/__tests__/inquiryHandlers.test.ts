@@ -12,6 +12,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -34,7 +35,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../fileIO.js', () => ({
   PROJECT_ROOT: '/fake/root',
-  readTaxonomyFile: vi.fn(() => ({ nodes: [] })),
+  readTaxonomyFileFor: vi.fn(() => ({ nodes: [] })),
 }));
 vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []) }));
 vi.mock('../electronAIAdapter.js', () => ({
@@ -107,7 +108,7 @@ describe('inquiryHandlers — Electron parity (t/3579)', () => {
     (runHeadlessDebate as unknown as { mockReset: () => void }).mockReset();
     fs.rmSync(TMP, { recursive: true, force: true });
     fs.mkdirSync(TMP, { recursive: true });
-    registerInquiryHandlers();
+    registerInquiryHandlers(BUILTIN_AI_CONTEXT);
   });
   afterEach(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
 
@@ -175,7 +176,7 @@ describe('inquiryHandlers — persistence, history, export (t/3683)', () => {
     (runHeadlessDebate as unknown as { mockReset: () => void }).mockReset();
     fs.rmSync(TMP, { recursive: true, force: true });
     fs.mkdirSync(TMP, { recursive: true });
-    registerInquiryHandlers();
+    registerInquiryHandlers(BUILTIN_AI_CONTEXT);
   });
   afterEach(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
 
@@ -288,7 +289,7 @@ describe('inquiryHandlers — saves the debate session for My Debates (t/4682)',
     (runHeadlessDebate as unknown as { mockReset: () => void }).mockReset();
     fs.rmSync(TMP, { recursive: true, force: true });
     fs.mkdirSync(TMP, { recursive: true });
-    registerInquiryHandlers();
+    registerInquiryHandlers(BUILTIN_AI_CONTEXT);
   });
   afterEach(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
 
@@ -357,7 +358,7 @@ describe('inquiryHandlers — rename-inquiry / delete-inquiry (t/4895)', () => {
     (runHeadlessDebate as unknown as { mockReset: () => void }).mockReset();
     fs.rmSync(TMP, { recursive: true, force: true });
     fs.mkdirSync(TMP, { recursive: true });
-    registerInquiryHandlers();
+    registerInquiryHandlers(BUILTIN_AI_CONTEXT);
   });
   afterEach(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
 

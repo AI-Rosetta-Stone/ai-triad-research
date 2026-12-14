@@ -78,3 +78,41 @@ describe('DebateHeader: the generated title (t/1857)', () => {
     expect(document.querySelector('.debate-hdr-ai-chip')).not.toBeNull();
   });
 });
+
+describe('DebateHeader: announcing a title that arrives (t/2156)', () => {
+  const statusText = () => document.querySelector('.debate-hdr-title-status')?.textContent;
+  const rerenderWith = (r: ReturnType<typeof render>, topic: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    r.rerender(<DebateHeader activeDebate={debate(topic, extra)} actions={null} />);
+
+  it('says nothing on first render, even with a title', () => {
+    show({ title: 'Existing title', description: 'D', title_provenance: 'ai-drafted' });
+    expect(statusText()).toBe('');
+  });
+  it('announces "Debate titled: <title>" when a generated title goes from none to a title, politely', () => {
+    const r = show({});
+    expect(statusText()).toBe('');
+    rerenderWith(r, { title: 'AI safety cannot wait', description: 'D', title_provenance: 'ai-drafted' });
+    expect(statusText()).toBe('Debate titled: AI safety cannot wait');
+    const region = document.querySelector('.debate-hdr-title-status');
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.getAttribute('aria-atomic')).toBe('true');
+  });
+  it('says nothing when the title that arrives has provenance fallback', () => {
+    const r = show({});
+    rerenderWith(r, { title: 'T', description: 'D', title_provenance: 'fallback' });
+    expect(statusText()).toBe('');
+  });
+  it('says nothing when a different debate with a title is shown, and clears an earlier message', () => {
+    const r = show({});
+    rerenderWith(r, { title: 'First', description: 'D', title_provenance: 'ai-drafted' });
+    expect(statusText()).toBe('Debate titled: First');
+    rerenderWith(r, { title: 'Other debate', description: 'D', title_provenance: 'ai-drafted' }, { id: 'e' });
+    expect(statusText()).toBe('');
+  });
+  it('a title edited after it arrived is not announced again', () => {
+    const r = show({});
+    rerenderWith(r, { title: 'First', description: 'D', title_provenance: 'ai-drafted' });
+    rerenderWith(r, { title: 'First edited', description: 'D', title_provenance: 'human-edited' });
+    expect(statusText()).toBe('Debate titled: First');
+  });
+});

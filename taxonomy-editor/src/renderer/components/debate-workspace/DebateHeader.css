@@ -50,8 +50,13 @@
 .debate-hdr-title-row .debate-hdr-title {
   min-width: 0;
 }
-.debate-hdr-theory-link {
-  flex: 0 0 auto;
+.debate-hdr-doclink {
+  margin-top: 2px;
+}
+/* a link on its own line: 24px tall, 44px at phone widths (t/2153, spec section 3) */
+.debate-hdr-doclink .theory-link { display: inline-flex; align-items: center; min-height: 24px; }
+@media (max-width: 639px) {
+  .debate-hdr-doclink .theory-link { min-height: 44px; }
 }
 /* t/4649: was clamped to 2 lines with overflow:hidden and no visible ellipsis, so a longer
    topic silently truncated — readable only via the hover title or the click-to-expand setup
@@ -293,6 +298,7 @@
 }
 .debate-hdr-debateid-action { text-decoration: underline; text-underline-offset: 2px; }
 .debate-hdr-debateid:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.debate-hdr-title-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } /* t/2156: the generated title's polite announcement, visually hidden */
 .debate-hdr-debateid-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 639px) {
   .debate-hdr-debateid { min-height: 44px; }

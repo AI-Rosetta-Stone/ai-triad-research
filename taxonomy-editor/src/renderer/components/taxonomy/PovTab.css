@@ -277,8 +277,8 @@
 .detail-panel-collapse-row {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 8px; /* [book] [‹] group, right-aligned (t/2412) */
+  justify-content: space-between;
+  gap: 8px; /* [doc link] ... [‹] (t/2412, text link t/2153) */
   margin-bottom: 0;
   line-height: 1;
 }

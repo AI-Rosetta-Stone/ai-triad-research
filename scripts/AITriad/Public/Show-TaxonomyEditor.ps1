@@ -65,6 +65,8 @@ function Show-TaxonomyEditor {
         Show-SummaryViewer
     .LINK
         Show-AITriadHelp
+    .LINK
+        Show-WorkflowRunner
     #>
     [CmdletBinding(DefaultParameterSetName = 'Run')]
     param(

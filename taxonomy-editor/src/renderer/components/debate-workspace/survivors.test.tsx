@@ -27,7 +27,8 @@ describe('ClaimRow renders the strength line (wiring)', () => {
   it('Advanced view: the claim card shows "Strength:"; Simple view does not', () => {
     usePreferencesStore.setState({ viewMode: 'advanced' });
     const { unmount } = render(<StatementHowLayout entry={TRANSCRIPT[0]} debate={DEBATE} />);
-    expect(document.querySelector('#sh-claim-AN-1 .sh-claim-strength')?.textContent).toBe('Strength: Strong 0.96 (+0.02)');
+    const line = document.querySelector('#sh-claim-AN-1 .sh-claim-strength')!;
+    expect(line.firstChild?.textContent! + line.querySelector('.sh-claim-strength-tail')!.textContent).toBe('Strength: Strong 0.96 (+0.02)');
     unmount();
     usePreferencesStore.setState({ viewMode: 'simple' });
     render(<StatementHowLayout entry={TRANSCRIPT[0]} debate={DEBATE} />);

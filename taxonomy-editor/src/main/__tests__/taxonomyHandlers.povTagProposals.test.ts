@@ -15,6 +15,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
@@ -43,13 +44,13 @@ vi.mock('os', () => ({
 vi.mock('../fileIO.js', () => {
   const stub = (): undefined => undefined;
   return {
-    readTaxonomyFile: (): unknown => ({ nodes: [] }),
-    writeTaxonomyFile: h.writeTaxonomyFile,
+    readTaxonomyFileFor: (): unknown => ({ nodes: [] }),
+    writeTaxonomyFileFor: h.writeTaxonomyFile,
     readAllConflictFiles: stub, readConflictClusters: stub,
     writeConflictFile: h.writeConflictFile, createConflictFile: h.createConflictFile, deleteConflictFile: h.deleteConflictFile,
     readEdgesFile: stub, writeEdgesFile: h.writeEdgesFile, getTaxonomyDirs: stub,
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
-    buildPolicySourceIndex: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
+    buildPolicySourceIndexFor: stub, readPolicyRegistry: (): unknown => ({ policies: [] }),
     readAggregatedCruxes: stub, readLineageCategories: (): unknown => ({ mapping: {} }),
     readLineageEnrichments: stub, loadSyntheticCorpus: stub, loadSyntheticEmbeddings: (): null => null,
     updateSyntheticEmbeddings: stub,
@@ -95,7 +96,7 @@ beforeEach(() => {
   h.fileOnDisk = null;
   h.writeArg = undefined;
   for (const fn of nodeFileWriters) fn.mockClear();
-  registerTaxonomyHandlers();
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 describe('load-pov-tag-proposals (t/4054)', () => {

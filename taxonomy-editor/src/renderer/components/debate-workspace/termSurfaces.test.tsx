@@ -95,6 +95,8 @@ import { synthesisFindOffsets } from './synthesisFind';
 import { buildSynthesisView } from '@lib/debate/synthesisView';
 import type { WhyState } from './whyGrounding';
 import type { TranscriptEntry } from '@lib/debate/types';
+import { topicWrapper } from '../../topic/testing';
+const TopicWrapper = topicWrapper();
 
 // ── The glossary ─────────────────────────────────────────────
 
@@ -109,7 +111,7 @@ const TEXT = 'We keep the merged design because the merger holds.';
 const MARK_NAME = /merged design|the merger/i;
 
 function Wrap({ children }: { children: ReactNode }) {
-  return <GlossaryProvider debateId="d1" generated={[entry()]} community={false}>{children}</GlossaryProvider>;
+  return <TopicWrapper><GlossaryProvider debateId="d1" generated={[entry()]} community={false}>{children}</GlossaryProvider></TopicWrapper>;
 }
 
 /** The markdown span for a glossary match, as StatementCard's RefLinkSpan turns it into the term mark (RefLinkSpan is not exported). */
