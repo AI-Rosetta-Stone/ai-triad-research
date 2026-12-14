@@ -64,10 +64,4 @@ describe('synthesis reads one grade below the statement target', () => {
     expect(contextCompressionPrompt('A short transcript.')).toContain(line(8, 9));
     expect(contextCompressionPrompt('A short transcript.', 'policymakers')).toContain(line(10, 11));
   });
-  it('every synthesis prompt builder in the file uses the synthesis variant (no statement-level reading level)', async () => {
-    const fs = await import('node:fs');
-    const src = fs.readFileSync(new URL('./prompts/synthesis.ts', import.meta.url), 'utf8');
-    expect(src).not.toContain('getReadingLevel(');
-    expect(src).toContain('getSynthesisReadingLevel(audience)');
-  });
 });

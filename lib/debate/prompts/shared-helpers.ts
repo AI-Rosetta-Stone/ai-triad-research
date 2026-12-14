@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE file in the project root.
 
 import type { DebateAudience, DebatePhase, PovInfo, SpeakerId, VoiceSpec } from '../types.js';
-import { POVER_INFO } from '../types.js';
+import { POVER_INFO, DEFAULT_AUDIENCE } from '../types.js';
 import {
   getPromptCompact,
   getTopicScope,
@@ -216,8 +216,8 @@ const AUDIENCE_DIRECTIVES: Record<DebateAudience, { readingLevel: string; detail
   },
 };
 
-/** The audience a debate gets when none is set (t/2193, PI request; was 'policymakers'). Policymaker-only blocks still apply only when it is chosen. */
-export const DEFAULT_AUDIENCE: DebateAudience = 'general_public';
+/** Re-exported from types/session.ts (the renderer imports it from there). */
+export { DEFAULT_AUDIENCE };
 
 // Grade targets (Flesch-Kincaid): policymakers → ~11 (ceiling 12); all others → ~9 (ceiling 10). Each is one grade below the
 // t/1893 values (12/13 and 10/11) by PI request (t/2193). STIPULATED: no evidence behind these numbers; they are a PI preference.
