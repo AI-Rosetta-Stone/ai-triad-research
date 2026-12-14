@@ -13,7 +13,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
+import { acquireFfLock, releaseFfLock, FF_LOCK_TTL_MS, appRun, describeFetchFailure, collectFacts, ffArgv, findHolds, isIdenticalUntrackedFile, moveAside, realFsx, run, safeCaseVerdict, writersSince, NOTICE_TEXT, TICKET, FF_ENV, makeGit, capList, lastRefusalLine, writeMovedList } from './shared-checkout-ff.mjs';
 
 const ROOT = path.resolve('/repo');
 const SENDER = 'worker-id';
@@ -1035,4 +1035,94 @@ test('Quality #319 should-pin: a 121-character allowlisted value becomes ?, a 12
   assert.equal(lastRefusalLine(`2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`, now), `2026-12-11T20:20:00Z\tcollaborator=${'a'.repeat(120)}\tclass=ref-update`);
   assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=git class=ref-update', now), null, 'no tab before the inner class=ref-update');
   assert.equal(lastRefusalLine('2026-12-11T20:20:00Z\tclass=pull\tparent_cmd=x\tclass=ref-updated', now), null, 'class=ref-updated is not class=ref-update');
+});
+
+// ---- t/2147: a notice is not a hold; one ff run at a time ----
+test('t/2147 findHolds: a NOTICE sent by a recipient (it contains "reply hold to stop") is not a hold, whoever sent it; a real later reply that says hold still is', () => {
+  const p = (id, body, ref = 'p/1#2') => ({ ref, sender: { id }, body });
+  const notice = `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).`;
+  assert.equal(findHolds([p(TL, notice)], [TL]).length, 0, 'a recipient announcing its own ff');
+  assert.equal(findHolds([p(TL, `  ${notice}`)], [TL]).length, 0, 'leading whitespace');
+  assert.equal(findHolds([p(TL, 'devops fast-forwarding the shared checkout in 10 min; reply hold to stop.')], [TL]).length, 0, 'another wording of the same notice, any case');
+  assert.equal(findHolds([p(TL, notice), p(TL, 'hold, I am mid-edit', 'p/1#9')], [TL]).map((x) => x.ref).join(), 'p/1#9', 'the real reply after the notice still holds');
+  assert.equal(findHolds([p(TL, 'Re: DevOps fast-forwarding the shared checkout: hold please')], [TL]).length, 1, 'a reply that merely quotes the notice mid-body is a reply: fail closed');
+  assert.equal(findHolds([p(TL, 'hold')], [TL]).length, 1);
+});
+
+test('t/2147 run: the 12-13 case: a recipient ALSO announced its own ff during our 5 minutes; that notice is not a hold and the ff goes ahead; a real hold beside it still stops it', async () => {
+  const w = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+  const ownNotice = { ref: 'p/233#1353', sender: { id: TL }, body: `${NOTICE_TEXT} Shared checkout a4b0cfefa → origin/main 62f852fef (43 behind).` };
+  const app = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [ownNotice] } });
+  const { out } = await go(w, app);
+  assert.equal(out.exit, 0, JSON.stringify(out)); assert.equal(out.action, 'fast-forwarded'); assert.equal(merged(w), true);
+  const w2 = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+  const app2 = fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [ownNotice, { ref: 'p/233#1400', sender: { id: TL }, body: 'hold' }] } });
+  const r2 = await go(w2, app2);
+  assert.equal(r2.out.action, 'held'); assert.deepEqual(r2.out.holds, ['p/233#1400']); assert.equal(merged(w2), false);
+});
+
+function lockDir() { const d = fs.mkdtempSync(path.join(os.tmpdir(), 't2147-')); return { d, file: path.join(d, 'sub', 'shared-checkout-ff.lock'), done: () => fs.rmSync(d, { recursive: true, force: true }) }; }
+
+test('t/2147 acquireFfLock: the first run takes it (owner pid + time); a second refuses while the owner is alive and the lock is young; release removes only OUR lock', () => {
+  const L = lockDir();
+  try {
+    const t0 = Date.parse('2026-12-14T12:00:00Z');
+    assert.deepEqual(acquireFfLock(L.file, { now: () => t0, pid: 111, isAlive: () => true }), { ok: true });
+    assert.deepEqual(JSON.parse(fs.readFileSync(L.file, 'utf8')), { pid: 111, at: '2026-12-14T12:00:00.000Z' });
+    const second = acquireFfLock(L.file, { now: () => t0 + 60000, pid: 222, isAlive: () => true });
+    assert.equal(second.ok, false); assert.equal(second.owner.pid, 111);
+    releaseFfLock(L.file, { pid: 222 });
+    assert.ok(fs.existsSync(L.file), 'a run that does not own it never removes it');
+    releaseFfLock(L.file, { pid: 111 });
+    assert.equal(fs.existsSync(L.file), false);
+    releaseFfLock(L.file, { pid: 111 });   // already gone: no error
+  } finally { L.done(); }
+});
+
+test('t/2147 acquireFfLock: a lock whose owner is not running, or that is older than 15 minutes, is stale: taken over with a WARN; a corrupt young lock still refuses', () => {
+  const L = lockDir();
+  try {
+    const warns = [];
+    const warn = (m) => warns.push(m);
+    fs.mkdirSync(path.dirname(L.file), { recursive: true });
+    fs.writeFileSync(L.file, JSON.stringify({ pid: 111, at: 'x' }));
+    assert.deepEqual(acquireFfLock(L.file, { pid: 222, isAlive: () => false, warn }), { ok: true });
+    assert.match(warns[0], /stale ff lock \(owner pid 111 is not running\)/);
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 222);
+    const old = Date.now() + FF_LOCK_TTL_MS + 1000;
+    assert.deepEqual(acquireFfLock(L.file, { now: () => old, pid: 333, isAlive: () => true, warn }), { ok: true });
+    assert.match(warns[1], /15 min old, ttl 15 min|\d+ min old, ttl 15 min/);
+    assert.equal(FF_LOCK_TTL_MS, 15 * 60 * 1000);
+    fs.writeFileSync(L.file, 'not json');
+    assert.equal(acquireFfLock(L.file, { pid: 444, isAlive: () => true, warn }).ok, false, 'a corrupt but young lock is not taken: fail closed');
+    assert.equal(warns.length, 2);
+  } finally { L.done(); }
+});
+
+test('t/2147 run: a SECOND overlapping run is refused with "another ff run is waiting": no notice, no merge, exit 3 busy; the first run finishes and frees the lock; a stop frees it too; a dry run takes none', async () => {
+  const L = lockDir();
+  try {
+    const lock = { file: L.file, pid: 111, isAlive: () => true };
+    let secondOut = null; let secondApp = null; let secondWorld = null;
+    const w1 = world();
+    const app1 = fakeApp();
+    const first = await go(w1, app1, { depsExtra: { lock }, duringWait: async () => {
+      secondWorld = world(); secondApp = fakeApp();
+      secondOut = (await go(secondWorld, secondApp, { depsExtra: { lock: { ...lock, pid: 222 } } })).out;
+    } });
+    assert.equal(first.out.action, 'fast-forwarded');
+    assert.equal(secondOut.exit, 3); assert.equal(secondOut.action, 'busy'); assert.equal(secondOut.owner.pid, 111);
+    assert.equal(sends(secondApp).length, 0, 'the second run sent no notice');
+    assert.equal(merged(secondWorld), false);
+    assert.equal(fs.existsSync(L.file), false, 'the first run freed the lock');
+    // a stopped run (here: a hold) frees it too
+    const w3 = world({ others: ['engineering/tech-lead/decisions/d.md'], files: { 'engineering/tech-lead/decisions/d.md': { mtimeMs: NOW - 1000 } } });
+    const held = await go(w3, fakeApp({ owners: { 'engineering/tech-lead/decisions': TL }, replies: { [TL]: [{ ref: 'p/9#600', sender: { id: TL }, body: 'hold' }] } }), { depsExtra: { lock } });
+    assert.equal(held.out.action, 'held'); assert.equal(fs.existsSync(L.file), false);
+    // a dry run neither takes nor needs the lock
+    fs.mkdirSync(path.dirname(L.file), { recursive: true }); fs.writeFileSync(L.file, JSON.stringify({ pid: 999, at: new Date().toISOString() }));
+    const dry = await go(world(), fakeApp(), { depsExtra: { lock }, dryRun: true });
+    assert.equal(dry.out.action, 'dry-run');
+    assert.equal(JSON.parse(fs.readFileSync(L.file, 'utf8')).pid, 999, 'the dry run left the other run\'s lock alone');
+  } finally { L.done(); }
 });
