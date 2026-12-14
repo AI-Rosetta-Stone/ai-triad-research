@@ -53,6 +53,11 @@
 .debate-hdr-doclink {
   margin-top: 2px;
 }
+/* a link on its own line: 24px tall, 44px at phone widths (t/2153, spec section 3) */
+.debate-hdr-doclink .theory-link { display: inline-flex; align-items: center; min-height: 24px; }
+@media (max-width: 639px) {
+  .debate-hdr-doclink .theory-link { min-height: 44px; }
+}
 /* t/4649: was clamped to 2 lines with overflow:hidden and no visible ellipsis, so a longer
    topic silently truncated — readable only via the hover title or the click-to-expand setup
    popup. Wraps in full instead; the header grows to fit, which is the PI's requested fix. */
