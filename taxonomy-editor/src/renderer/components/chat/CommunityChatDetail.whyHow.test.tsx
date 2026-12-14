@@ -6,7 +6,7 @@
 // renders a chat that carries neither exactly as before. ChatWorkspace, BdiGroundingView and HowPanel are the real components.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, cleanup, fireEvent } from '@testing-library/react';
+import { screen, cleanup, fireEvent } from '@testing-library/react';
 
 const { mockApi } = vi.hoisted(() => ({
   mockApi: { loadCommunityChatSession: vi.fn() },
@@ -15,6 +15,7 @@ const { mockApi } = vi.hoisted(() => ({
 vi.mock('@bridge', () => ({ api: mockApi, isElectronMode: () => false, setActiveDebateId: () => undefined }));
 
 import { CommunityChatDetail } from './ChatTab';
+import { renderWithTopic } from '../../topic/testing'; // t/2187: the Why rows read useTopic()
 import type { CommunityChat } from '../../hooks/useCommunityStore';
 import type { ChatSession } from '../../types/chat';
 
@@ -33,7 +34,7 @@ function session(answer: Partial<ChatSession['transcript'][number]>): ChatSessio
 
 async function renderDetail(full: ChatSession) {
   mockApi.loadCommunityChatSession.mockResolvedValue(full);
-  const view = render(<CommunityChatDetail chat={ROW} />);
+  const view = renderWithTopic(<CommunityChatDetail chat={ROW} />);
   await screen.findByText('The answer text.');
   return view;
 }
