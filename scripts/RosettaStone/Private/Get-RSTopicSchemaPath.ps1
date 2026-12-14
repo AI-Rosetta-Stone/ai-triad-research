@@ -10,8 +10,8 @@ function Get-RSTopicSchemaPath {
     $Own = [System.IO.Path]::Combine($PSScriptRoot, '..', 'schemas', 'topic.schema.json')
     $Candidates = @(
         $Own
-        [System.IO.Path]::Combine($script:ModuleParent, 'taxonomy', 'schemas', 'topic.schema.json')
-        [System.IO.Path]::Combine($script:ModuleParent, '..', 'taxonomy', 'schemas', 'topic.schema.json')
+        [System.IO.Path]::Combine($script:SchemaSearchRoot, 'taxonomy', 'schemas', 'topic.schema.json')
+        [System.IO.Path]::Combine($script:SchemaSearchRoot, '..', 'taxonomy', 'schemas', 'topic.schema.json')
     )
     foreach ($Candidate in $Candidates) {
         if (Test-Path -LiteralPath $Candidate -PathType Leaf) { return [System.IO.Path]::GetFullPath($Candidate) }

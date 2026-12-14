@@ -196,3 +196,40 @@ Describe 'RosettaStone declares the minimum PowerShell the 2020-12 schema needs'
         [version]$Data.PowerShellVersion | Should -BeGreaterOrEqual ([version]'7.4')
     }
 }
+
+Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b, PA t/2130#6)' -Tag 'unit' {
+    BeforeAll { function script:Get-M { Get-Content -Raw -LiteralPath $script:Builtin | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50 } }
+
+    It 'a valid manifest gives a valid context' {
+        $c = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd'
+        $c.IsValid | Should -BeTrue
+        $c.ValidityProblem | Should -Be ''
+    }
+    It 'an invalid manifest is refused with every problem code in the message, the first code in Data[TopicCode], and no context' {
+        $m = script:Get-M; $m['camps'][1]['key'] = $m['camps'][0]['key']; $m['camps'][1]['prefix'] = $m['camps'][0]['prefix']
+        $e = try { $null = New-RSTopicContext -Manifest $m -DataRoot 'd'; $null } catch { $_ }
+        $e | Should -Not -BeNullOrEmpty
+        $e.Exception.Message.Contains('not a valid topic manifest (2 problem(s) [camp_key_duplicate, camp_prefix_duplicate])') | Should -BeTrue
+        $e.Exception.Message.Contains('camps[1].key: two camps share a key; camps[1].prefix: two camps share a prefix') | Should -BeTrue
+        $e.Exception.Data['TopicCode'] | Should -Be 'camp_key_duplicate'
+        $e.FullyQualifiedErrorId | Should -Be 'ActionableError'
+    }
+    It 'a schema-invalid manifest is refused too' {
+        $m = script:Get-M; $m.Remove('license')
+        { New-RSTopicContext -Manifest $m -DataRoot 'd' } | Should -Throw '*not a valid topic manifest*schema_invalid*'
+    }
+    It '-ValidityProblem with a VALID fallback manifest makes the context invalid (IsValid false, the text kept); that is the only way to an invalid context' {
+        $c = New-RSTopicContext -Manifest (script:Get-M) -DataRoot 'd' -ValidityProblem 'topic.json was unusable'
+        $c.IsValid | Should -BeFalse
+        $c.ValidityProblem | Should -Be 'topic.json was unusable'
+    }
+    It '-ValidityProblem does not excuse an invalid manifest: the fallback itself must be valid' {
+        $m = script:Get-M; $m.Remove('license')
+        { New-RSTopicContext -Manifest $m -DataRoot 'd' -ValidityProblem 'x' } | Should -Throw '*not a valid topic manifest*'
+    }
+    It 'an ordered manifest is validated (not refused for its type)' {
+        $o = [ordered]@{}; foreach ($k in (script:Get-M).Keys) { $o[$k] = (script:Get-M)[$k] }
+        (New-RSTopicContext -Manifest $o -DataRoot 'd').IsValid | Should -BeTrue
+    }
+}
+
