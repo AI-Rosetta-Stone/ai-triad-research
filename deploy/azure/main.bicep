@@ -1978,30 +1978,83 @@ resource blobRoleAssignmentProdBriefExports 'Microsoft.Authorization/roleAssignm
 param deployIdentityObjectId string = ''
 
 var blobDataReaderRoleId = '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1' // Storage Blob Data Reader (built-in)
-// The eight containers Invoke-BlobContainerGateCheck.ps1 checks. SYNC WITH that script's $Containers default.
-var deployGateContainerNames = [
-  'analytics'
-  'staging-analytics'
-  'user-content'
-  'staging-user-content'
-  'community'
-  'staging-community'
-  'brief-exports'
-  'staging-brief-exports'
-]
-resource deployGateContainers 'Microsoft.Storage/storageAccounts/blobServices/containers@2023-05-01' existing = [for c in deployGateContainerNames: {
-  parent: blobService
-  name: c
-}]
-resource blobRoleAssignmentDeployReader 'Microsoft.Authorization/roleAssignments@2022-04-01' = [for (c, i) in deployGateContainerNames: if (!empty(deployIdentityObjectId)) {
-  scope: deployGateContainers[i]
-  name: guid(deployGateContainers[i].id, deployIdentityObjectId, blobDataReaderRoleId)
+// The eight containers Invoke-BlobContainerGateCheck.ps1 checks (SYNC WITH that script's $Containers default and with
+// tests/BicepDeployGateRoles.Tests.ps1). Each assignment scopes to the container resource DECLARED above, never to an
+// `existing` copy of it: an `existing` loop over the same names makes ARM reject the template with 'defined multiple
+// times' at deploy time (release AK, t/2209), although what-if passes. The name guid(<container id>, principal, role)
+// is unchanged from the earlier loop, so the resource names do not move.
+resource blobRoleAssignmentDeployReaderAnalytics 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: analyticsContainer
+  name: guid(analyticsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
   properties: {
     principalId: deployIdentityObjectId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
   }
-}]
+}
+resource blobRoleAssignmentDeployReaderStagingAnalytics 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: stagingAnalyticsContainer
+  name: guid(stagingAnalyticsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderUserContent 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: userContentContainer
+  name: guid(userContentContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderStagingUserContent 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: stagingUserContentContainer
+  name: guid(stagingUserContentContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderCommunity 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: communityContainer
+  name: guid(communityContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderStagingCommunity 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: stagingCommunityContainer
+  name: guid(stagingCommunityContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: briefExportsContainer
+  name: guid(briefExportsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+resource blobRoleAssignmentDeployReaderStagingBriefExports 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(deployIdentityObjectId)) {
+  scope: stagingBriefExportsContainer
+  name: guid(stagingBriefExportsContainer.id, deployIdentityObjectId, blobDataReaderRoleId)
+  properties: {
+    principalId: deployIdentityObjectId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
 
 // ── Authentication (Easy Auth for Container Apps) ──
 // Enables /.auth/login/<provider> endpoints. On successful OAuth, Azure injects
