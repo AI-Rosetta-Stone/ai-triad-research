@@ -1,0 +1,15 @@
+{
+  "id": "g1969-s3-organizations",
+  "file": "taxonomy-editor/src/server/routes/organizations.ts",
+  "function": "registerOrganizationsRoutes",
+  "qname": "registerOrganizationsRoutes",
+  "startLine": 23,
+  "endLine": 52,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1969",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run campRoutesTopic campBaselinesRoutes organizations"
+}

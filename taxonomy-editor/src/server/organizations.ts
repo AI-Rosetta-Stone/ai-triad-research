@@ -17,10 +17,7 @@ const TIER_RANK: Record<PovAlignmentTier, number> = {
   opposes: -2, leans_against: -1, mixed_or_silent: 0, leans_toward: 1, champions: 2,
 };
 
-export const POV_CAMPS: readonly Pov[] = ['accelerationist', 'safetyist', 'skeptic'];
-export function isPov(v: string): v is Pov {
-  return (POV_CAMPS as readonly string[]).includes(v);
-}
+// The camp set (POV_CAMPS / isPov) lived here until t/1969 S3: whether a name is a camp now comes from the topic context, checked by the route (routes/organizations.ts).
 
 interface OrgIndexes {
   all: Organization[];
@@ -111,13 +108,13 @@ export function resetOrganizationsCache(): void { cache = null; }
 
 // ── Query helpers (1:1 with the REST routes) ──
 
-/** All orgs, optionally filtered by `type` and/or alignment with a `pov` (leans_toward or champions). */
+/** All orgs, optionally filtered by `type` and/or alignment with a `pov` (leans_toward or champions). The caller has already checked `pov` is a camp of the topic (the route does); a null or empty `pov` is no filter. */
 export async function listOrganizations(opts: { type?: string | null; pov?: string | null } = {}): Promise<Organization[]> {
   const { all } = await load();
   let out = all;
   if (opts.type) out = out.filter(o => o.type === opts.type);
-  if (opts.pov && isPov(opts.pov)) {
-    const pov = opts.pov;
+  if (opts.pov) {
+    const pov = opts.pov as Pov;
     out = out.filter(o => {
       const tier = o.pov_alignment?.[pov]?.tier;
       return tier === 'leans_toward' || tier === 'champions';

@@ -1,0 +1,15 @@
+{
+  "id": "g1969-s3-attribution",
+  "file": "taxonomy-editor/src/server/routes/attribution.ts",
+  "function": "registerAttributionRoutes",
+  "qname": "registerAttributionRoutes",
+  "startLine": 48,
+  "endLine": 108,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1969",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run campRoutesTopic campBaselinesRoutes attribution.test"
+}
