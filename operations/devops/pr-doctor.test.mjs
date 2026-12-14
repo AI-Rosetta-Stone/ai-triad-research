@@ -1012,6 +1012,42 @@ test('t/1723 (3): the sweep sends the valve ping ONCE per UTC day per cause: a s
   } finally { t2.done(); }
 });
 
+// t/2145 (Security p/131#416 (2), TL p/9#1810 (b)): PR pings at the daily cap AND a red-monitor ping at the hard ceiling in one sweep = TWO causes; one valve ping names both, each cause is marked.
+const RED_MONITOR = async () => ({ ok: true, run: { id: 500, url: 'https://github.com/o/r/actions/runs/500', at: '2026-12-07T05:00:00Z' }, jobs: [{ name: 'some-job', conclusion: 'failure', step: 'S' }], since: { 'some-job': { id: 480, url: 'https://github.com/o/r/actions/runs/480', at: '2026-12-04T05:00:00Z', atLeast: false } } });
+async function bothCauses(t, s, ledgerExtra = {}) {
+  const it = await itemOf('pr-6196-approved-green-dropped-from-queue', T6196);
+  const { owner, infra, gateFile, ...result } = it;
+  const facts = async () => ({ results: Array.from({ length: 3 }, (_, i) => { const c = structuredClone(result); c.number = 8100 + i; c.meta.headSha = String(i + 1).padStart(40, 'd'); c.facts.roleReview.headSha = c.meta.headSha; c.facts.roleReview.reviews = c.facts.roleReview.reviews.map((r) => ({ ...r, commitId: c.meta.headSha })); return c; }), calls: { total: 3 } });
+  fs.writeFileSync(t.ledger, JSON.stringify({ ...EMPTY(), days: { '2026-12-07': 12 }, ...ledgerExtra }));   // cap 2: 12 = the cap plus the 10 monitor allowance
+  await run(base(t, { sendPings: true, initLedger: false, maxPerDay: 2 }), deps(s, { facts, monitorRun: RED_MONITOR }));
+}
+
+test('t/2145: PR pings at the cap and a monitor ping at the ceiling in ONE sweep: ONE valve ping to the Lead and Security names BOTH causes, and both are marked in the ledger', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    await bothCauses(t, s);
+    const valve = s.pings.filter((p) => /the valve was hit/.test(p.body));
+    assert.equal(valve.length, 2, 'the Lead and Security, once');
+    assert.ok(valve.every((p) => /daily-cap: 2 actions per UTC day \(12 used\); and monitor-ceiling: 12 actions per UTC day counting red-monitor pings, the hard ceiling of 2 \+ 10 \(12 used\)/.test(p.body)), valve[0].body);
+    assert.ok(s.lines.some((l) => /^valve HIT: daily-cap: .*; and monitor-ceiling: /.test(l)), s.lines.join('\n'));
+    const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.ok(saved.valve['2026-12-07:daily-cap'] && saved.valve['2026-12-07:monitor-ceiling'], 'both causes marked');
+    const s2 = spy();
+    await run(base(t, { sendPings: true, initLedger: false, maxPerDay: 2 }), deps(s2, { facts: async () => ({ results: [], calls: { total: 1 } }), monitorRun: RED_MONITOR }));
+    assert.equal(s2.pings.filter((p) => /the valve was hit/.test(p.body)).length, 0, 'the same day, same causes: no second valve ping');
+  } finally { t.done(); }
+});
+
+test('t/2145: a cause already pinged today does not silence the OTHER: with daily-cap marked, a sweep that also hits monitor-ceiling still pings (and marks it)', async () => {
+  const t = tmpEnv(); const s = spy();
+  try {
+    await bothCauses(t, s, { valve: { '2026-12-07:daily-cap': '2026-12-07T05:00:00.000Z' } });
+    assert.equal(s.pings.filter((p) => /the valve was hit/.test(p.body)).length, 2, 'monitor-ceiling was not pinged yet');
+    const saved = JSON.parse(fs.readFileSync(t.ledger, 'utf8'));
+    assert.ok(saved.valve['2026-12-07:monitor-ceiling']);
+  } finally { t.done(); }
+});
+
 test('t/1723 (4): a fallback owner + Tech Lead pair (#6411) counts as TWO messages against the daily cap, the stricter reading; it is taken whole or not at all', () => {
   const t = Date.parse('2026-12-07T10:00:00Z');
   const pair = [{ pr: 9, action: 'ping', key: 'a', to: 'o', group: '9@x:ready' }, { pr: 9, action: 'ping', key: 'b', to: 'tl', group: '9@x:ready' }];
