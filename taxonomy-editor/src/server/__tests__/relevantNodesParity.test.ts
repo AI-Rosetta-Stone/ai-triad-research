@@ -59,6 +59,7 @@ vi.mock('../logger.js', () => ({
 import { registerRelevantNodesRoutes } from '../routes/relevantNodes.js';
 import { selectRelevantTaxonomy, assembleNodeEmbeddings } from '../../../../lib/debate/relevanceSelection.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 function makeRouter() {
@@ -87,7 +88,7 @@ describe('POST /api/taxonomy/relevant-nodes — server parity fixture (t/3257 T2
   let post: Handler;
   beforeEach(() => {
     const { router, handlers } = makeRouter();
-    registerRelevantNodesRoutes(router as never, {} as ServerCtx);
+    registerRelevantNodesRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT, stats: () => ({}) } } as unknown as ServerCtx);
     post = handlers['POST /api/taxonomy/relevant-nodes'];
   });
 

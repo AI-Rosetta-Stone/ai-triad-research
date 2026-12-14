@@ -52,6 +52,7 @@ import { assembleNodeEmbeddings } from '../../../../lib/debate/relevanceSelectio
 import { computeClaimTaxonomyAttribution } from '../../../../lib/debate/argumentNetwork/attribution.js';
 import type { ArgumentNetworkNode } from '../../../../lib/debate/types.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 type Handler = (req: IncomingMessage, res: ServerResponse, body?: unknown) => Promise<void> | void;
 function makeRouter() {
@@ -111,7 +112,7 @@ describe('POST /api/argument-network/attribution — server parity (t/3297)', ()
     __resetCorpusCacheForTest();
     readTaxonomyFile.mockClear();
     const { router, handlers } = makeRouter();
-    registerAttributionRoutes(router as never, {} as ServerCtx);
+    registerAttributionRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT, stats: () => ({}) } } as unknown as ServerCtx);
     post = handlers['POST /api/argument-network/attribution'];
   });
 

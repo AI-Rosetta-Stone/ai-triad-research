@@ -46,6 +46,7 @@ import { buildSupersessionIndex } from '../../../../lib/debate/supersession.js';
 import * as fileIO from '../storage/fileIO.js';
 import * as ai from '../ai/aiBackends.js';
 import type { ServerCtx } from '../routes/context.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/builtinContext.js';
 
 // ── Fixture selection: a real topic-source debate with a populated argument_network (real 384-dim
 // AN-claim embeddings → the PRIMARY scoring path). Guard on presence so CI (no data root) skips. ──
@@ -138,7 +139,7 @@ describe.skipIf(!HARNESS_READY)('POST /api/taxonomy/relevant-nodes — REAL-embe
 
     // ── A: the endpoint (real fileIO + real ai.* ONNX; NO mocks) ──
     const { router, handlers } = makeRouter();
-    registerRelevantNodesRoutes(router as never, {} as ServerCtx);
+    registerRelevantNodesRoutes(router as never, { topic: { current: async () => BUILTIN_AI_CONTEXT, stats: () => ({}) } } as unknown as ServerCtx);
     const post = handlers['POST /api/taxonomy/relevant-nodes'];
     const res = fakeRes();
     await post(fakeReq(), res, { pov: POV, topic, recentTranscript, threshold: THRESHOLD, session });
