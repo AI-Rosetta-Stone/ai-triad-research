@@ -11,6 +11,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 
 const h = vi.hoisted(() => ({
   handlers: new Map<string, (...a: unknown[]) => unknown>(),
@@ -41,7 +42,7 @@ vi.mock('os', () => ({
 vi.mock('../fileIO.js', () => {
   const stub = (): undefined => undefined;
   return {
-    readTaxonomyFile: (pov: string): unknown => {
+    readTaxonomyFileFor: (_ctx: unknown, pov: string): unknown => {
       if (h.povFileErrors.has(pov)) {
         // Simulates parseJsonFile's real failure mode (ENOENT / a parse error) — unguarded in
         // the handler, so it must propagate, never be swallowed into an empty-file default.
@@ -49,11 +50,11 @@ vi.mock('../fileIO.js', () => {
       }
       return h.povFiles[pov] ?? { nodes: [{ id: 'fixture-filler' }] };
     },
-    writeTaxonomyFile: stub, readAllConflictFiles: stub, readConflictClusters: stub,
+    writeTaxonomyFileFor: stub, readAllConflictFiles: stub, readConflictClusters: stub,
     writeConflictFile: stub, createConflictFile: stub, deleteConflictFile: stub,
     readEdgesFile: stub, writeEdgesFile: stub, getTaxonomyDirs: stub,
     getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub, buildNodeSourceIndex: stub,
-    buildPolicySourceIndex: stub,
+    buildPolicySourceIndexFor: stub,
     readPolicyRegistry: (): unknown => h.registry,
     acquirePolicyRegistryLock: async (): Promise<unknown | null> => { h.acquireCalls++; return h.lockHandle; },
     releasePolicyRegistryLock: (): void => { h.releaseCalls++; },
@@ -98,7 +99,7 @@ beforeEach(() => {
   h.acquireCalls = 0;
   h.releaseCalls = 0;
   h.writeArg = undefined;
-  registerTaxonomyHandlers();
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 describe('recount-policy-members (t/4034/t/4038)', () => {

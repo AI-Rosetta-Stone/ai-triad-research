@@ -19,7 +19,14 @@ const H = vi.hoisted(() => {
 
 vi.mock('electron', () => ({ app: { getAppPath: () => process.cwd(), isPackaged: false } }));
 
-import { getActiveTaxonomyDirPath, readTaxonomyFile, resolveSituationsFilePath, writeTaxonomyFile } from '../fileIO.js';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
+import { getActiveTaxonomyDirPath, readTaxonomyFileFor, resolveSituationsFilePathFor, writeTaxonomyFileFor } from '../fileIO.js';
+
+// The slice-1 characterisation called readTaxonomyFile(pov) and friends, which were thin wrappers over the built-in AI context.
+// The wrappers are gone (t/1971 slice 2); these local forms call the same code the wrappers did, so every assertion below is unchanged.
+const readTaxonomyFile = (pov: string): unknown => readTaxonomyFileFor(BUILTIN_AI_CONTEXT, pov);
+const writeTaxonomyFile = (pov: string, data: unknown): void => writeTaxonomyFileFor(BUILTIN_AI_CONTEXT, pov, data);
+const resolveSituationsFilePath = (): string => resolveSituationsFilePathFor(BUILTIN_AI_CONTEXT);
 
 let dir: string;
 const put = (name: string, body: unknown): void => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, name), JSON.stringify(body)); };
@@ -64,6 +71,17 @@ describe('readTaxonomyFile / writeTaxonomyFile: one file per camp key (t/1971 ch
   });
 });
 
+describe("an inherited Object property is not a camp key (t/2116, Security p/129#43)", () => {
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty'])('%s is refused as an unknown POV on read and on write', (key) => {
+    for (const fn of [() => readTaxonomyFile(key), () => writeTaxonomyFile(key, {})]) {
+      try { fn(); expect.unreachable(); } catch (e) {
+        expect((e as Error).name).toBe('ActionableError');
+        expect((e as { problem: string }).problem).toBe(`Unknown POV: "${key}"`);
+      }
+    }
+  });
+});
+
 describe('the situations file and its cross-cutting fallback (t/1971 characterisation)', () => {
   it('prefers situations.json when it exists', () => {
     put('situations.json', { which: 'situations' }); put('cross-cutting.json', { which: 'cross' });
@@ -88,8 +106,7 @@ describe('the situations file and its cross-cutting fallback (t/1971 characteris
 });
 
 // ── the context-swap proof (t/1971): the read is real, not the old literal ──
-import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
-import { readTaxonomyFileFor, resolveSituationsFilePathFor, writeTaxonomyFileFor } from '../fileIO.js';
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
 import { taxonomyFileMapOf } from '../taxonomyFileMap.js';
 
 const swapped = createTopicContext({

@@ -1,0 +1,15 @@
+{
+  "id": "g1971s2-ipcHandlers",
+  "file": "taxonomy-editor/src/main/ipcHandlers.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 28,
+  "endLine": 56,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1971",
+  "issue": 2,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run registerIpcHandlers"
+}

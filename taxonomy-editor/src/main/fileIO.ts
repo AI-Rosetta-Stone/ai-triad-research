@@ -24,7 +24,7 @@ import {
   type SourceIdentityDoc, type SourceIdentityMeta, type Verbatim,
 } from '../../../lib/sourceIndex/types.js';
 import { verbatimSpans } from '../../../lib/sourceIndex/verbatim.js';
-import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
+import type { TopicContext } from '../../../lib/topic/index.js';
 import { taxonomyFileMapOf, unknownPovError } from './taxonomyFileMap.js';
 import { followDuplicateOf } from './duplicateOfHop.js';
 import {
@@ -244,14 +244,6 @@ export function resolveSituationsFilePathFor(ctx: TopicContext): string {
   return path.join(activeTaxonomyDir, fallbackFile ?? file);
 }
 
-/**
- * @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT: the callers in main/ipc still pass no context (a later slice of
- * t/1971 moves them). Use resolveSituationsFilePathFor(ctx).
- */
-export function resolveSituationsFilePath(): string {
-  return resolveSituationsFilePathFor(BUILTIN_AI_CONTEXT);
-}
-
 export function getTaxonomyDirs(): string[] {
   if (!fs.existsSync(TAXONOMY_BASE)) return [];
   return fs.readdirSync(TAXONOMY_BASE, { withFileTypes: true })
@@ -381,14 +373,9 @@ export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
     return parseJsonFile(resolveSituationsFilePathFor(ctx));
   }
   const fileMap = taxonomyFileMapOf(ctx);
-  const filename = fileMap[pov];
+  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
   if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → readTaxonomyFile');
   return parseJsonFile(path.join(activeTaxonomyDir, filename));
-}
-
-/** @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT (callers in main/ipc move in a later slice of t/1971). Use readTaxonomyFileFor(ctx, pov). */
-export function readTaxonomyFile(pov: string): unknown {
-  return readTaxonomyFileFor(BUILTIN_AI_CONTEXT, pov);
 }
 
 const SYNTHETIC_POV_KEYS = new Set(['acc', 'saf', 'skp']);
@@ -492,14 +479,9 @@ export function writeTaxonomyFileFor(ctx: TopicContext, pov: string, data: unkno
     return;
   }
   const fileMap = taxonomyFileMapOf(ctx);
-  const filename = fileMap[pov];
+  const filename = Object.hasOwn(fileMap, pov) ? fileMap[pov] : undefined; // a renderer key like 'constructor' is not a camp
   if (!filename) throw unknownPovError(fileMap, pov, 'main/fileIO.ts → writeTaxonomyFile');
   writeJsonFileAtomic(path.join(activeTaxonomyDir, filename), data);
-}
-
-/** @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT (callers in main/ipc move in a later slice of t/1971). Use writeTaxonomyFileFor(ctx, pov, data). */
-export function writeTaxonomyFile(pov: string, data: unknown): void {
-  writeTaxonomyFileFor(BUILTIN_AI_CONTEXT, pov, data);
 }
 
 export function readPolicyRegistry(): unknown {
@@ -1489,7 +1471,3 @@ export function buildPolicySourceIndexFor(ctx: TopicContext): PolicySourceIndex 
   return result;
 }
 
-/** @deprecated [topic-wrapper] over BUILTIN_AI_CONTEXT (its caller in main/ipc moves in a later slice of t/1971). Use buildPolicySourceIndexFor(ctx). */
-export function buildPolicySourceIndex(): PolicySourceIndex {
-  return buildPolicySourceIndexFor(BUILTIN_AI_CONTEXT);
-}

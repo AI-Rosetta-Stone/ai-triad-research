@@ -12,6 +12,8 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT, BUILTIN_AI_MANIFEST, createTopicContext, type TopicManifest } from '../../../../lib/topic/index.js';
+import { readTaxonomyFileFor } from '../fileIO.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -31,7 +33,7 @@ vi.mock('electron', () => ({
 
 vi.mock('../fileIO.js', () => ({
   PROJECT_ROOT: '/fake/root',
-  readTaxonomyFile: vi.fn((pov: string) => (pov === 'situations' ? { nodes: [] } : { nodes: h.povFileNodes })),
+  readTaxonomyFileFor: vi.fn((_ctx: unknown, pov: string) => (pov === 'situations' ? { nodes: [] } : { nodes: h.povFileNodes })),
 }));
 vi.mock('../embeddings.js', () => ({ computeEmbeddings: vi.fn(async () => []) }));
 vi.mock('../electronAIAdapter.js', () => ({
@@ -71,7 +73,7 @@ beforeEach(() => {
   h.povFileNodes = [SUPERSEDED, LIVE];
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(TMP, { recursive: true });
-  registerInquiryHandlers();
+  registerInquiryHandlers(BUILTIN_AI_CONTEXT);
 });
 afterEach(() => { fs.rmSync(TMP, { recursive: true, force: true }); });
 
@@ -95,5 +97,25 @@ describe('buildGroundingTaxonomy: excludes superseded nodes from inquiry groundi
     const ids = capturedDeps?.taxonomy?.povNodes?.map(n => n.id) ?? [];
     expect(ids).toContain('acc-desires-100');
     expect(ids).not.toContain('acc-desires-099');
+  });
+});
+
+describe('buildGroundingTaxonomy reads the camps of the context it was registered with (t/1971 slice 2)', () => {
+  it("reads each of the context's camp keys, in its order, then situations, all with that context", async () => {
+    const reordered = createTopicContext({
+      ...BUILTIN_AI_MANIFEST, camps: [BUILTIN_AI_MANIFEST.camps[2], { ...BUILTIN_AI_MANIFEST.camps[0], key: 'accel-renamed' }, BUILTIN_AI_MANIFEST.camps[1]],
+    } as unknown as TopicManifest, { packRoot: '<test>' });
+    (ipcMain.handle as unknown as { mockReset: () => void }).mockReset();
+    registerInquiryHandlers(reordered);
+    runInquiryPipeline.mockResolvedValue({
+      schemaVersion: 1, request: VALID_REQUEST, campVerdicts: [], convergences: [], evidenceLayers: [], unresolvedGaps: [], calibration: [],
+      derivation: { fidelity: 'quick', models: {}, rounds: 4, callBudget: 20 }, grounding: { nodesByCamp: {} }, singleRunCaveat: 'x',
+    });
+    vi.mocked(readTaxonomyFileFor).mockClear();
+    await handlers()['start-inquiry'](null, VALID_REQUEST);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(vi.mocked(readTaxonomyFileFor).mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      [reordered, 'situations'], [reordered, 'skeptic'], [reordered, 'accel-renamed'], [reordered, 'safetyist'],
+    ]);
   });
 });

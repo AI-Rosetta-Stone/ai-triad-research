@@ -12,6 +12,7 @@
 
 vi.mock('../ipc/trustedHandle.js', () => import('./trustedPassThrough.js')); // t/995: handler-logic test; the real guard is tested centrally
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { BUILTIN_AI_CONTEXT } from '../../../../lib/topic/index.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -54,7 +55,7 @@ beforeEach(() => {
   // doesn't exist yet — seed an empty situations.json so writes land where this test reads.
   fs.writeFileSync(path.join(taxonomyDir, 'situations.json'), JSON.stringify({ nodes: [] }), 'utf-8');
   hoisted.handlers.clear();
-  registerTaxonomyHandlers();
+  registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
 afterEach(() => {

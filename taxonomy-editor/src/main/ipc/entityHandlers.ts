@@ -13,7 +13,8 @@
 
 import fs from 'fs';
 import path from 'path';
-import { readTaxonomyFile, readPolicyRegistry, getDataRootPath, readEntities, loadDuplicateOfLookup } from '../fileIO.js';
+import type { TopicContext } from '../../../../lib/topic/index.js';
+import { readTaxonomyFileFor, readPolicyRegistry, getDataRootPath, readEntities, loadDuplicateOfLookup } from '../fileIO.js';
 import { getOrganizationById } from '../organizations.js';
 import { parseEntityRef } from '../../../../lib/entities/types.js';
 import { resolveMergedInto, normalizeEntity } from '../../../../lib/entities/entityResolve.js';
@@ -28,13 +29,9 @@ import { trustedHandle } from './trustedHandle.js';
 
 // ── Helpers mirroring server/routes/entity.ts (keep in sync with that route) ──
 
-/** Map a POV-node id prefix (acc/saf/skp) to its taxonomy file key. null = unknown. */
-function povFileForNodeId(id: string): string | null {
-  const prefix = id.split('-')[0];
-  if (prefix === 'acc') return 'accelerationist';
-  if (prefix === 'saf') return 'safetyist';
-  if (prefix === 'skp') return 'skeptic';
-  return null;
+/** The camp key of a POV-node id's prefix (acc/saf/skp for the AI topic), from the topic context. null = not a camp's prefix. */
+function povFileForNodeId(ctx: TopicContext, id: string): string | null {
+  return ctx.campByPrefix(id.split('-')[0])?.key ?? null;
 }
 
 /** A resolve miss — the `not_found` member of the union (no `record` field). */
@@ -105,7 +102,7 @@ function foldEntitySourceRefsThroughDuplicateOf(record: Entity): void {
 
 /** Resolve a parsed EntityRef to its record, returning the EntityDetail union (a miss →
  *  not_found). Extracted verbatim from the entity-resolve handler's switch (t/1914). */
-function resolveEntityRef(ref: EntityRef): EntityDetail {
+function resolveEntityRef(ctx: TopicContext, ref: EntityRef): EntityDetail {
   switch (ref.kind) {
     case 'organization': {
       const org = getOrganizationById(ref.id);
@@ -119,16 +116,16 @@ function resolveEntityRef(ref: EntityRef): EntityDetail {
     }
 
     case 'node': {
-      const povFile = povFileForNodeId(ref.id);
+      const povFile = povFileForNodeId(ctx, ref.id);
       if (!povFile) return notFound(ref);
-      const found = nodesOf(readTaxonomyFile(povFile)).find(n => n.id === ref.id);
+      const found = nodesOf(readTaxonomyFileFor(ctx, povFile)).find(n => n.id === ref.id);
       return found ? { ref, kind: 'node', record: found as unknown as PovNode } : notFound(ref);
     }
 
     case 'situation': {
       // sit-* and cc-* both live in the situations file (readTaxonomyFile
       // resolves situations.json → cross-cutting.json, whichever exists).
-      const found = nodesOf(readTaxonomyFile('situations')).find(n => n.id === ref.id);
+      const found = nodesOf(readTaxonomyFileFor(ctx, 'situations')).find(n => n.id === ref.id);
       return found ? { ref, kind: 'situation', record: found as unknown as SituationNode } : notFound(ref);
     }
 
@@ -168,7 +165,7 @@ function resolveEntityRef(ref: EntityRef): EntityDetail {
   }
 }
 
-export function registerEntityHandlers(): void {
+export function registerEntityHandlers(ctx: TopicContext): void {
   // entity-resolve — desktop mirror of GET /api/entity/:ref. Resolves a raw ref
   // token to its record, returning the EntityDetail union (miss → not_found).
   trustedHandle('entity-resolve', (_event, raw: string): EntityDetail => {
@@ -188,7 +185,7 @@ export function registerEntityHandlers(): void {
     }
 
     try {
-      return resolveEntityRef(ref);
+      return resolveEntityRef(ctx, ref);
     } catch (err) {
       // 500-equivalent: a genuine resolution fault (corrupt data / unexpected). The
       // web route's 500 catch records here too; the malformed 400 above does not.

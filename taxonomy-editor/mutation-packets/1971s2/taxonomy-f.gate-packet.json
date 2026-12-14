@@ -1,0 +1,15 @@
+{
+  "id": "g1971s2-taxonomy-f",
+  "file": "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 553,
+  "endLine": 561,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/1971",
+  "issue": 2,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run taxonomyHandlers fetchRelevantNodes saveEdges saveTaxonomyFile recountPolicy povTagProposals chatSyntheticStatements"
+}
