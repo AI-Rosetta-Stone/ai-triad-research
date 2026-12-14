@@ -1,0 +1,15 @@
+{
+  "id": "g2192-chatSynthetic-handler",
+  "file": "taxonomy-editor/src/main/ipc/taxonomyHandlers.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 832,
+  "endLine": 862,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2192",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run fileIO.syntheticCorpus chatSyntheticStatements"
+}

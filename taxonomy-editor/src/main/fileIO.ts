@@ -378,27 +378,29 @@ export function readTaxonomyFileFor(ctx: TopicContext, pov: string): unknown {
   return parseJsonFile(path.join(activeTaxonomyDir, filename));
 }
 
-const SYNTHETIC_POV_KEYS = new Set(['acc', 'saf', 'skp']);
-
-export function loadSyntheticCorpus(pov: string): unknown | null {
-  if (!SYNTHETIC_POV_KEYS.has(pov)) return null;
-  const filePath = path.join(activeTaxonomyDir, 'synthetic', `corpus_${pov}.json`);
+/** The synthetic corpus files are named by the camp's node-id prefix (acc/saf/skp for the AI topic), from the topic context (t/2192). */
+export function loadSyntheticCorpus(ctx: TopicContext, prefix: string): unknown | null {
+  if (!ctx.campByPrefix(prefix)) return null;
+  const filePath = path.join(activeTaxonomyDir, 'synthetic', `corpus_${prefix}.json`);
   if (!fs.existsSync(filePath)) return null;
   return parseJsonFile(filePath);
 }
 
 let _syntheticEmbeddingsCache: Record<string, { pov: string; vectors: number[][] }> | null = null;
 let _syntheticEmbeddingsTaxDir: string | null = null;
+let _syntheticEmbeddingsPrefixes: string | null = null;
 
-export function loadSyntheticEmbeddings(): Record<string, { pov: string; vectors: number[][] }> | null {
-  if (_syntheticEmbeddingsCache && _syntheticEmbeddingsTaxDir === activeTaxonomyDir) {
+export function loadSyntheticEmbeddings(ctx: TopicContext): Record<string, { pov: string; vectors: number[][] }> | null {
+  const prefixes = ctx.camps.map((c) => c.prefix);
+  const cacheKey = prefixes.join('|');
+  if (_syntheticEmbeddingsCache && _syntheticEmbeddingsTaxDir === activeTaxonomyDir && _syntheticEmbeddingsPrefixes === cacheKey) {
     return _syntheticEmbeddingsCache;
   }
   const synDir = path.join(activeTaxonomyDir, 'synthetic');
   const result: Record<string, { pov: string; vectors: number[][] }> = {};
   let found = false;
 
-  for (const pov of SYNTHETIC_POV_KEYS) {
+  for (const pov of prefixes) {
     const npyPath = path.join(synDir, `embeddings_${pov}.npy`);
     const idxPath = path.join(synDir, `index_${pov}.json`);
     if (!fs.existsSync(npyPath) || !fs.existsSync(idxPath)) continue;
@@ -412,6 +414,7 @@ export function loadSyntheticEmbeddings(): Record<string, { pov: string; vectors
 
   _syntheticEmbeddingsCache = found ? result : null;
   _syntheticEmbeddingsTaxDir = activeTaxonomyDir;
+  _syntheticEmbeddingsPrefixes = cacheKey;
   return _syntheticEmbeddingsCache;
 }
 

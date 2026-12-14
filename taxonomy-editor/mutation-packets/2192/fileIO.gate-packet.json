@@ -1,0 +1,15 @@
+{
+  "id": "g2192-fileIO",
+  "file": "taxonomy-editor/src/main/fileIO.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 380,
+  "endLine": 420,
+  "cc": 10,
+  "targetCc": 10,
+  "characterizationTest": null,
+  "ticket": "t/2192",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run fileIO.syntheticCorpus chatSyntheticStatements"
+}
