@@ -288,7 +288,7 @@ export async function main(argv, { ghText: ghIn = null, nowMs = null, log = cons
   const md = renderReport({ repo, generatedAt, cutoff, summary, first, cohorts, queue, restamps, prCount: prs.length, stampCount: stamps.length, excluded });
   log(md);
   if (!argv.includes('--no-write')) {
-    const dir = arg('--out', reportDir(process.env));
+    const dir = arg('--out') ?? reportDir(process.env);   // lazy: reportDir throws without LOCALAPPDATA, so it is not evaluated when --out is given
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${generatedAt.slice(0, 10)}.json`);
     fs.writeFileSync(file, JSON.stringify({ repo, generatedAt, cutoff, since, summary, first, cohorts, excluded, queue, restamps, stamps }, null, 2));

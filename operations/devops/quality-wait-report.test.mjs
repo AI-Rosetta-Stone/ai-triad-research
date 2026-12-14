@@ -209,5 +209,8 @@ test('t/2072: main without --out and without LOCALAPPDATA refuses to write (exit
     const out = []; const err = [];
     await assert.rejects(() => main(['--cutoff', '2026-12-11T18:00:00Z'], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) }), /LOCALAPPDATA is not set/);
     await main(['--no-write'], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) });
+    const fsm = await import('node:fs'); const osm = await import('node:os'); const pm = (await import('node:path')).default;
+    const dir = fsm.mkdtempSync(pm.join(osm.tmpdir(), 'qw-out-'));
+    try { await main(['--out', dir], { ghText, nowMs: Date.parse(iso('12', 6)), log: (m) => out.push(m), errLog: (m) => err.push(m) }); assert.equal(fsm.readdirSync(dir).length, 1, '--out given: the default folder is never computed, so no LOCALAPPDATA is needed'); } finally { fsm.rmSync(dir, { recursive: true, force: true }); }
   } finally { if (saved !== undefined) process.env.LOCALAPPDATA = saved; }
 });
