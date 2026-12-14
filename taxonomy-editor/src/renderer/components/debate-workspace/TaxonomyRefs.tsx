@@ -22,6 +22,8 @@ import { registerExplainTarget } from './explainRequestBus';
 import { getGlobalRecorder } from '@lib/flight-recorder/index';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
 import { useDebateStore } from '../../hooks/useDebateStore';
+import { useTopic } from '../../topic/TopicProvider';
+import { taxonomyLoadedFor } from './collapsedSummary';
 import { WhyNodePopover } from './WhyNodePopover';
 import { GlossaryText } from './glossary/glossarySlice';
 import './TaxonomyRefs.css';
@@ -640,7 +642,9 @@ export function orderedNodeRefs(refs: TaxonomyRef[]): TaxonomyRef[] {
 function useCompactLabel(taxRef: TaxonomyRef): { text: string; missing: boolean } {
   const resolved = getNodeLabel(taxRef.node_id);
   const isMissing = !taxRef.label && resolved === taxRef.node_id;
-  const taxonomyLoaded = useTaxonomyStore(s => s.accelerationist !== null && s.safetyist !== null && s.skeptic !== null && s.situations !== null);
+  // The topic's own camps decide when the taxonomy has loaded (t/2187), not a hard-coded list of the three AI camps.
+  const { campKeys } = useTopic();
+  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s as unknown as Record<string, unknown>, campKeys));
   if (!isMissing) return { text: taxRef.label || resolved, missing: false };
   return { text: taxonomyLoaded ? 'No longer in the taxonomy' : 'Why this node', missing: taxonomyLoaded };
 }

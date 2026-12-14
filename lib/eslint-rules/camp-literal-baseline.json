@@ -175,7 +175,6 @@
   "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisPanel.tsx": 3,
   "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisSections.tsx": 3,
   "taxonomy-editor/src/renderer/components/debate-workspace/SynthesisSourcesDrawer.tsx": 9,
-  "taxonomy-editor/src/renderer/components/debate-workspace/TaxonomyRefs.tsx": 3,
   "taxonomy-editor/src/renderer/components/debate-workspace/TopicCritique/constants.ts": 1,
   "taxonomy-editor/src/renderer/components/debate-workspace/utils.ts": 8,
   "taxonomy-editor/src/renderer/components/debate-workspace/VocabularyPanel.tsx": 3,
