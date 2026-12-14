@@ -95,7 +95,7 @@ describe('DebateHeader: announcing a title that arrives (t/2156)', () => {
     expect(statusText()).toBe('Debate titled: AI safety cannot wait');
     const region = document.querySelector('.debate-hdr-title-status');
     expect(region?.getAttribute('aria-live')).toBe('polite');
-    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.getAttribute('aria-atomic')).toBe('true');
   });
   it('says nothing when the title that arrives has provenance fallback', () => {
     const r = show({});

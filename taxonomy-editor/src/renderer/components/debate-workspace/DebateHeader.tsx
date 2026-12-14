@@ -199,7 +199,7 @@ export function DebateHeader({
           <div className={`debate-hdr-title-row${generated ? ' debate-hdr-title-row--generated' : ''}`}>
             <HeaderTitle generated={generated} displayTitle={displayTitle} topicFinal={activeDebate.topic.final} onShowSetup={onShowSetup} />
             {runningChip && <span className="debate-hdr-state-chip">{runningChip}</span>}
-            <span className="debate-hdr-title-status" role="status" aria-live="polite">{titleAnnouncement}</span>
+            <span className="debate-hdr-title-status" aria-live="polite" aria-atomic="true">{titleAnnouncement}</span>
             <TheoryLink
               docPath="docs/debate-system-overview.md"
               label="Help: debate system overview"
