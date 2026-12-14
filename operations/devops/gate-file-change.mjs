@@ -161,6 +161,7 @@ export const VERDICT_SCRIPTS = [
   'scripts/run-agents-md-budget-tests.sh', // ci.yml: selects and runs the budget checker's own tests
   'scripts/check-commit-hygiene.sh', // ci.yml commit-hygiene check
   'scripts/validate-schemas.mjs', // ci.yml schema job: validates the taxonomy against its schemas
+  'lib/topic/documentCheck.ts', // t/2132: the topic checks scripts/validate-schemas.mjs imports; it decides that script's violation counts (TL p/9#1802), and has no imports of its own
   'scripts/ci-audit-build-paths.mjs', // ci.yml build-path dependency coverage check
   'scripts/Verify-Config.ps1', // ci.yml verify-config job; its $PesterGates/$VitestGates lists select the gate tests
   'scripts/CalibrationEpochCheck.ps1', // run by Verify-Config.ps1 (warn-only lane)
@@ -287,7 +288,7 @@ export const CODE_UNDER_TEST = [
   'lib/debate/schemas.ts', // product Zod schemas; the subject of the schema-drift check
   'lib/debate/cli.ts', // product debate CLI, run for the golden evals
   'lib/schema/pov-tags-cli.ts', // Lead decision (t/543#7): unprotected; product CLI run in --scan-data mode as the pov-tags check; the product code path, not a separate gate
-  'lib/topic/browser.ts', // t/1968, Shared Lib p/312#24: product code, the topic checks scripts/validate-schemas.mjs (a gate file) imports via lib/topic/documentCheck.ts; unprotected, the gates judge a change to it. BORDERLINE: documentCheck.ts decides that script's violation counts, so the Lead may protect it instead
+  'lib/topic/browser.ts', // t/1968, Shared Lib p/312#24: product code, the topic checks scripts/validate-schemas.mjs (a gate file) imports via lib/topic/documentCheck.ts; unprotected, the gates judge a change to it. documentCheck.ts itself is protected (VERDICT_SCRIPTS, t/2132)
   'evals/run.mjs', // structural evals of product output (continue-on-error)
   'taxonomy-editor/src/server/briefExportJobs.ts', // product server code; powershell filter
   'taxonomy-editor/src/renderer/hooks/useDebateStore/shared/modelConfig.ts', // product code; debate filter
