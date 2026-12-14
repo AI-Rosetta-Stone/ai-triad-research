@@ -1,0 +1,36 @@
+{
+  "_schema_version": "1.0.0",
+  "_doc": "Fixture taxonomy of the Witness camp (tidal-power); invented, no real content.",
+  "pov": "witness",
+  "color_hex": "#78716c",
+  "last_modified": "2026-01-01",
+  "nodes": [
+    {
+      "id": "wit-desires-001",
+      "category": "Desires",
+      "label": "Witness desires 1",
+      "description": "A desires statement of the Witness camp, fixture tidal-power.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "wit-beliefs-002",
+      "category": "Beliefs",
+      "label": "Witness beliefs 2",
+      "description": "A beliefs statement of the Witness camp, fixture tidal-power.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    },
+    {
+      "id": "wit-intentions-003",
+      "category": "Intentions",
+      "label": "Witness intentions 3",
+      "description": "A intentions statement of the Witness camp, fixture tidal-power.",
+      "parent_id": null,
+      "children": [],
+      "situation_refs": []
+    }
+  ]
+}
