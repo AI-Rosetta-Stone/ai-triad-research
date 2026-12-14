@@ -5,7 +5,9 @@
 // bug: no test had rendered a collapsed card and changed the view mode.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
+import { BUILTIN_AI_MANIFEST, createTopicContext, type TopicContext, type TopicManifest } from '@lib/topic/browser';
+import { renderWithTopic } from '../../topic/testing';
 import userEvent from '@testing-library/user-event';
 
 // ── Mocks ────────────────────────────────────────────────────
@@ -62,11 +64,17 @@ vi.mock('../../hooks/useCommentStore', () => ({
   },
 }));
 
+// The taxonomy store's loaded state and the node-label lookup are controllable, for the topic-driven 'taxonomy loaded' test (TL p/11#527).
+const taxonomy = vi.hoisted(() => ({ state: {} as Record<string, unknown>, resolveLabels: false }));
 vi.mock('../../hooks/useTaxonomyStore', () => ({
   useTaxonomyStore: Object.assign(
-    (selector: (s: Record<string, unknown>) => unknown) => selector({}),
+    (selector: (s: Record<string, unknown>) => unknown) => selector(taxonomy.state),
     { getState: () => ({ policyRegistry: null }) },
   ),
+}));
+vi.mock('./utils', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./utils')>()),
+  getNodeLabel: (id: string) => (taxonomy.resolveLabels ? `Resolved ${id}` : id),
 }));
 vi.mock('@bridge', () => ({
   api: { focusNodeInMainWindow: vi.fn(), clipboardWriteText: vi.fn(), openExternal: vi.fn() },
@@ -108,6 +116,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   resetTurnCollapse();
   debateState.defaultDisplayTier = 'brief';
+  taxonomy.state = {}; taxonomy.resolveLabels = false;
   if (!window.matchMedia) {
     window.matchMedia = vi.fn().mockReturnValue({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }) as unknown as typeof window.matchMedia;
   }
@@ -124,8 +133,8 @@ function setDebate(over: (i: number) => Partial<TranscriptEntry> = () => ({}), n
   debateState.activeDebate = { id: 'd1', transcript, speaker_models: {}, argument_network: network } as never;
   return transcript;
 }
-const show = (transcript: TranscriptEntry[], viewTier: 'brief' | 'detailed' | null = 'brief') =>
-  render(<ViewTierContext.Provider value={viewTier}>{transcript.map(e => <StatementCard key={e.id} entry={e} />)}</ViewTierContext.Provider>);
+const show = (transcript: TranscriptEntry[], viewTier: 'brief' | 'detailed' | null = 'brief', topic?: TopicContext) =>
+  renderWithTopic(<ViewTierContext.Provider value={viewTier}>{transcript.map(e => <StatementCard key={e.id} entry={e} />)}</ViewTierContext.Provider>, topic);
 const card = (container: HTMLElement, id: string) => container.querySelector(`[data-entry-id="${id}"]`) as HTMLElement;
 const lineOf = (container: HTMLElement, id: string) => card(container, id).querySelector('.debate-collapsed-mode')?.textContent ?? null;
 
@@ -221,5 +230,37 @@ describe('t/2157: the same switch in the Transcript view (every card open)', () 
       expect(card(container, 'e1').textContent?.includes('Turn 1 claim. More detail follows here.')).toBe(hasText);
       unmount();
     }
+  });
+});
+
+/** A topic that is not the AI one: two camps, 'pro' and 'con' (TL p/11#527: no code may assume accelerationist, safetyist and skeptic). */
+function nonAiTopic(): TopicContext {
+  const manifest = JSON.parse(JSON.stringify(BUILTIN_AI_MANIFEST)) as TopicManifest;
+  manifest.topic = { ...manifest.topic, id: 'pro-con-topic' };
+  const [first, second] = manifest.camps;
+  manifest.camps = [{ ...first, key: 'pro', prefix: 'pro', label: 'Pro' }, { ...second, key: 'con', prefix: 'con', label: 'Con' }] as never;
+  return createTopicContext(manifest, { packRoot: '<test>' });
+}
+
+describe('t/2157: the Why line resolves its labels when THE TOPIC\'s taxonomy has loaded (TL p/11#527)', () => {
+  it('a topic with other camps: the three AI camps loading changes nothing; its own camps plus situations do', () => {
+    const topic = nonAiTopic();
+    expect(topic.campKeys).toEqual(['pro', 'con']);
+    const transcript = setDebate(i => (i === 1 ? { taxonomy_refs: [{ node_id: 'pro-beliefs-001', relevance: 'r' }] } : {}));
+    debateState.defaultDisplayTier = 'why';
+    // A new element each time: React skips a re-render for the same element object.
+    const ui = () => <ViewTierContext.Provider value="brief">{transcript.map(e => <StatementCard key={e.id} entry={e} />)}</ViewTierContext.Provider>;
+    const r = show(transcript, 'brief', topic);
+    expect(lineOf(r.container, 'e1')).toBe('Why: 1 node,pro-beliefs-001'); // nothing loaded: the id alone
+    taxonomy.resolveLabels = true;
+    taxonomy.state = { accelerationist: {}, safetyist: {}, skeptic: {}, situations: {} };
+    r.rerender(ui());
+    expect(lineOf(r.container, 'e1')).toBe('Why: 1 node,pro-beliefs-001'); // the AI camps are not this topic's camps: still unloaded
+    taxonomy.state = { pro: {}, con: null, situations: {} };
+    r.rerender(ui());
+    expect(lineOf(r.container, 'e1')).toBe('Why: 1 node,pro-beliefs-001'); // one camp of the topic still unloaded
+    taxonomy.state = { pro: {}, con: {}, situations: {} };
+    r.rerender(ui());
+    expect(lineOf(r.container, 'e1')).toBe('Why: 1 node,pro-beliefs-001 Resolved pro-beliefs-001'); // its own camps loaded: labels resolve
   });
 });

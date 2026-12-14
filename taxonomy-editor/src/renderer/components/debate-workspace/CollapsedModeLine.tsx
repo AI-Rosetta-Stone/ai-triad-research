@@ -8,16 +8,19 @@ import { useMemo } from 'react';
 import type { TranscriptEntry } from '@lib/debate/types';
 import { useDebateStore } from '../../hooks/useDebateStore';
 import { useTaxonomyStore } from '../../hooks/useTaxonomyStore';
+import { useTopic } from '../../topic/TopicProvider';
 import { orderedNodeRefs } from './TaxonomyRefs';
 import { buildStatementHow, readDebateHow } from './statementHow';
-import { howLine, overrideNoteOf, whyLine } from './collapsedSummary';
+import { howLine, overrideNoteOf, taxonomyLoadedFor, whyLine } from './collapsedSummary';
 import { getNodeLabel, modeOfTier } from './utils';
 import './CollapsedModeLine.css';
 
 type DebateForHow = Parameters<typeof readDebateHow>[0] & { transcript?: TranscriptEntry[] } | null | undefined;
 
 function WhyLine({ entry }: { entry: TranscriptEntry }) {
-  const taxonomyLoaded = useTaxonomyStore(s => s.accelerationist !== null && s.safetyist !== null && s.skeptic !== null && s.situations !== null);
+  // The topic's own camps decide when the taxonomy has loaded (TL review p/11#527), so a topic with other camps is not stuck unloaded or wrongly loaded.
+  const { campKeys } = useTopic();
+  const taxonomyLoaded = useTaxonomyStore(s => taxonomyLoadedFor(s as unknown as Record<string, unknown>, campKeys));
   const parts = useMemo(() => whyLine(orderedNodeRefs(entry.taxonomy_refs ?? []), ref => ref.label || getNodeLabel(ref.node_id)), [entry.taxonomy_refs, taxonomyLoaded]);
   return (
     <span className="debate-collapsed-mode" data-mode="why">

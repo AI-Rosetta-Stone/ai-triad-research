@@ -55,6 +55,11 @@ export function howLine(model: StatementHowModel | null, loading: boolean): HowL
   return { kind: 'how', lead: counts.length > 0 ? `How: ${counts.join(', ')}.` : 'How:', focus };
 }
 
+/** Whether the taxonomy the Why line's labels come from has loaded: one file per camp of the TOPIC (not a fixed list of camps), plus the situations. TL review p/11#527. */
+export function taxonomyLoadedFor(state: Readonly<Record<string, unknown>>, campKeys: readonly string[]): boolean {
+  return campKeys.every(key => state[key] != null) && state.situations != null;
+}
+
 const MODE_NAME: Record<DisplayMode, string> = { text: 'Statement', why: 'Why', analysis: 'How' };
 
 /** Design (p/14#606): the note on the dot a collapsed card carries when its own tier puts it in a different View mode than the page: `Shows Why; the page is set to How`.

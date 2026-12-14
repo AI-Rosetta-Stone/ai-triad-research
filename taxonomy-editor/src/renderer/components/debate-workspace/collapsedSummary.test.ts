@@ -4,7 +4,7 @@
 // t/2157 (Design t/2157#4): the one-line Why and How summaries on a collapsed turn card.
 import { describe, it, expect } from 'vitest';
 import type { TaxonomyRef } from '@lib/debate/types';
-import { whyLine, howLine, overrideNoteOf } from './collapsedSummary';
+import { whyLine, howLine, overrideNoteOf, taxonomyLoadedFor } from './collapsedSummary';
 import type { StatementHowModel } from './statementHow';
 
 const ref = (node_id: string, label?: string): TaxonomyRef => ({ node_id, label, relevance: 'r' });
@@ -67,5 +67,21 @@ describe('overrideNoteOf (Design p/14#606)', () => {
     expect(overrideNoteOf('terms', 'why')).toBeNull();       // another Why view
     expect(overrideNoteOf('claims', 'reasoning')).toBeNull(); // another How view
     expect(overrideNoteOf('detailed', 'brief')).toBeNull();   // another Statement length
+  });
+});
+
+describe('taxonomyLoadedFor (TL p/11#527)', () => {
+  it('loaded when every camp key of the topic and the situations are present', () => {
+    expect(taxonomyLoadedFor({ pro: {}, con: {}, situations: {} }, ['pro', 'con'])).toBe(true);
+    expect(taxonomyLoadedFor({ accelerationist: {}, safetyist: {}, skeptic: {}, situations: {} }, ['accelerationist', 'safetyist', 'skeptic'])).toBe(true);
+  });
+  it('not loaded when any camp, or the situations, is null or missing', () => {
+    expect(taxonomyLoadedFor({ pro: {}, con: null, situations: {} }, ['pro', 'con'])).toBe(false);
+    expect(taxonomyLoadedFor({ pro: {}, situations: {} }, ['pro', 'con'])).toBe(false);
+    expect(taxonomyLoadedFor({ pro: {}, con: {}, situations: null }, ['pro', 'con'])).toBe(false);
+    expect(taxonomyLoadedFor({ pro: {}, con: {} }, ['pro', 'con'])).toBe(false);
+  });
+  it('the three AI camps loaded do not make a topic with other camps loaded', () => {
+    expect(taxonomyLoadedFor({ accelerationist: {}, safetyist: {}, skeptic: {}, situations: {} }, ['pro', 'con'])).toBe(false);
   });
 });
