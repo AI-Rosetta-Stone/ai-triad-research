@@ -1,10 +1,10 @@
 # Several topics on one site: which topic am I in, moving between topics, the unknown topic, the root page
 
-Status: UX spec, draft 1 (t/2181, phase 6 of t/1951, D-158). Author: Design. For the Platform Architect (decision item for the root page) and the web client. Nothing here is built until the PI decides the root page (section 6).
+Status: UX spec, draft 1 (t/2181, phase 6 of t/1951, D-158). Author: Design. For the Platform Architect (decision item for the root page) and the web client. The PI decided the root page on 2026-12-14 (D-160, section 6): option 1.
 
 Mockups (static HTML in `docs/ux/mocks/multi-topic/`, PNGs on t/2181, all illustrative): 01 a topic page at 1280 (01d dark), 02 the same at 390, 03 the switcher at 1280, 04 the switcher at 390, 05 and 06 the unknown-topic page with the topic list, 05b and 06b without it, 07 root option 1, 08 and 09 root option 2, 10 and 11 root option 3, 12 and 13 a topic that needs sign-in to read.
 
-Draft 2 (2026-12-14) folds in the Platform Architect's answers (p/484#34) and two corrections from ADR-0004 section 5; the root page is D-160 and is the PI's.
+Draft 2 (2026-12-14) folds in the Platform Architect's answers (p/484#34) and two corrections from ADR-0004 section 5; the root page is D-160. Draft 3 (2026-12-14) applies the PI's decision: option 1, the root stays the AI topic.
 
 ## 1. What this takes as given
 
@@ -62,9 +62,11 @@ An address `/t/<something>/…` that names no topic on the site's list:
 
 The cue is a button with the name `Topic: {name}. Switch topic`. The switcher is a menu (popover) or a dialog (sheet) with a heading, `aria-labelledby`, Esc to close and focus return. Rows are at least 44 px at 639 px and narrower, 32 px above. Text and the check meet 4.5:1 and the tile's outline 3:1 in all four themes; nothing relies on colour alone (the name is written; the current topic has a check and a filled row). A move to another topic updates the page title and moves focus to the new page's main heading; a polite message `Opened {Topic name}` is announced once. At 200 % zoom the chip truncates, never wraps onto the title, and the tile's name wraps at two lines.
 
-## 6. The root page: three options (criterion 3; the PI decides)
+## 6. The root page: three options (criterion 3; decided: option 1)
 
-The question: what does a visitor see at the site's own address, `/`? Until the PI decides, the root shows the AI topic, as today. **I recommend none of these;** the facts that matter for the decision are in each option and below them.
+**Decided (PI, D-160, t/2181#4, 2026-12-14): option 1.** The front page stays the AI topic, exactly as today, while energy policy is a pilot. Move to option 3 when the pilot should be shown to AI visitors, and to option 2 when there are about four topics. **What this fixes for the build:** the root and `/` are the AI Home with no AI screen changed; the AI topic's canonical address is the unprefixed one; AI pages show no chip, tile or switcher; non-AI topic pages always do; the unknown-topic and unavailable pages show no topic list, only `Go to the home page` (mocks 05b, 06b); `/t/` with no id goes to `/`. Options 2 and 3 below stay as the record and the path for later moves; mock 07 is the one that applies.
+
+The question: what does a visitor see at the site's own address, `/`? Until the PI decided, the root showed the AI topic, as today. The facts that mattered for the decision are in each option.
 
 ### Option 1: the root stays the AI topic (mock 07)
 
