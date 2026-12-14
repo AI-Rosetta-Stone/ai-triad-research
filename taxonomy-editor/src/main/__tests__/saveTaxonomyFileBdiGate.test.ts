@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
   // A 'ENOENT' code on readThrows models a genuinely missing file (first write).
   readReturn: undefined as unknown,
   readThrows: null as (Error & { code?: string }) | null,
+  policyIndexArgs: undefined as unknown[] | undefined,
 }));
 
 vi.mock('electron', () => ({
@@ -36,7 +37,7 @@ vi.mock('../fileIO.js', () => {
     readAllConflictFiles: stub, readConflictClusters: stub, writeConflictFile: stub,
     createConflictFile: stub, deleteConflictFile: stub, readEdgesFile: stub, writeEdgesFile: stub,
     getTaxonomyDirs: stub, getActiveTaxonomyDirName: stub, setActiveTaxonomyDir: stub,
-    buildNodeSourceIndex: stub, buildPolicySourceIndexFor: stub, readPolicyRegistry: stub,
+    buildNodeSourceIndex: stub, buildPolicySourceIndexFor: (...a: unknown[]): string => { h.policyIndexArgs = a; return 'policy-index'; }, readPolicyRegistry: stub,
     readAggregatedCruxes: stub, readLineageCategories: stub, readLineageEnrichments: stub,
     loadSyntheticCorpus: stub, loadSyntheticEmbeddings: stub, updateSyntheticEmbeddings: stub,
     getDataRootPath: (): string => '/tmp', loadDataConfig: (): { taxonomy_dir: string } => ({ taxonomy_dir: 'x' }),
@@ -72,6 +73,7 @@ beforeEach(() => {
   h.writeArg = undefined;
   h.readReturn = undefined;
   h.readThrows = null;
+  h.policyIndexArgs = undefined;
   registerTaxonomyHandlers(BUILTIN_AI_CONTEXT);
 });
 
@@ -160,5 +162,21 @@ describe('save-taxonomy-file: situations BDI gate (t/3891)', () => {
     // at all — the gate must not fire (and must not even attempt to read 'situations').
     saveTaxonomyFile('accelerationist', { nodes: [{ id: 'acc-001' }] });
     expect(h.writeArg).toEqual({ nodes: [{ id: 'acc-001' }] });
+  });
+});
+
+describe('t/1971 slice 2 gate survivors (CI mutation gate at 5f5478e8e)', () => {
+  it('a camp file save writes a node whose interpretations are flat: the situations BDI gate is for situations only', () => {
+    const flat = { id: 'acc-001', interpretations: { accelerationist: 'flat prose' } };
+    saveTaxonomyFile('accelerationist', { nodes: [flat] });
+    expect(h.writeArg).toEqual({ nodes: [flat] });
+  });
+
+  it('build-policy-source-index builds the index for the registered context and returns it', () => {
+    const fn = h.handlers.get('build-policy-source-index');
+    if (!fn) throw new Error('build-policy-source-index not registered');
+    expect(fn({ sender: {} })).toBe('policy-index');
+    expect(h.policyIndexArgs).toEqual([BUILTIN_AI_CONTEXT]);
+    expect(h.policyIndexArgs?.[0]).toBe(BUILTIN_AI_CONTEXT);
   });
 });
