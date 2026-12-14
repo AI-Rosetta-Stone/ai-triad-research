@@ -1,0 +1,15 @@
+{
+  "id": "g2196-pipeline-topic",
+  "file": "workflow-app/src/main/pipeline.ts",
+  "function": "range",
+  "qname": "range",
+  "startLine": 35,
+  "endLine": 51,
+  "cc": 6,
+  "targetCc": 6,
+  "characterizationTest": null,
+  "ticket": "t/2196",
+  "issue": 1,
+  "fileBaseline": [],
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run --root .. workflow-app/src/main/pipeline.test.ts"
+}

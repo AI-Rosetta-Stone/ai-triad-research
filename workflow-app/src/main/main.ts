@@ -2,6 +2,7 @@ import { app, BrowserWindow, Menu } from 'electron';
 import path from 'path';
 import { registerIpcHandlers } from './ipcHandlers';
 import { restoreEmbeddingsIfAbandoned } from './pipeline';
+import { BUILTIN_AI_CONTEXT } from '../../../lib/topic/index.js';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -25,7 +26,7 @@ function createWindow(): void {
   if (isDev) {
     mainWindow.loadURL('http://localhost:5176');
   } else {
-    const filePath = path.join(__dirname, '..', 'renderer', 'index.html');
+    const filePath = path.join(__dirname, '..', '..', '..', '..', 'renderer', 'index.html');
     mainWindow.loadFile(filePath);
   }
 
@@ -76,12 +77,13 @@ process.on('unhandledRejection', (reason) => {
 });
 
 app.whenReady().then(() => {
-  registerIpcHandlers(() => mainWindow);
+  // The topic context is created once, here at the app's edge, and passed down (ADR-0004). Built-in AI topic: no live read yet (t/2196, as summary-viewer t/1972).
+  registerIpcHandlers(BUILTIN_AI_CONTEXT, () => mainWindow);
   createWindow();
 });
 
 app.on('before-quit', () => {
-  restoreEmbeddingsIfAbandoned();
+  restoreEmbeddingsIfAbandoned(BUILTIN_AI_CONTEXT);
 });
 
 app.on('window-all-closed', () => {

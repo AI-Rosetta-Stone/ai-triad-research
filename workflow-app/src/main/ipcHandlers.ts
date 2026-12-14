@@ -1,6 +1,8 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron';
+import type { TopicContext } from '../../../lib/topic/index.js';
 import {
-  PIPELINE_STEPS,
+  campOptions,
+  getPipelineSteps,
   runStep,
   cancelStep,
   getGitStatus,
@@ -11,14 +13,19 @@ import {
   restoreEmbeddingsIfAbandoned,
 } from './pipeline';
 
-export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void {
+export function registerIpcHandlers(topic: TopicContext, getWindow: () => BrowserWindow | null): void {
   ipcMain.handle('get-step-definitions', () => {
-    return PIPELINE_STEPS;
+    return getPipelineSteps(topic);
+  });
+
+  ipcMain.handle('get-topic-camps', () => {
+    return campOptions(topic);
   });
 
   ipcMain.handle('run-step', async (_event, stepId: string, config: Record<string, unknown>) => {
     const win = getWindow();
     const result = await runStep(
+      topic,
       stepId,
       config,
       (text) => { win?.webContents.send('step-output', text); },
@@ -32,7 +39,7 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
   });
 
   ipcMain.handle('restore-embeddings-if-abandoned', () => {
-    return restoreEmbeddingsIfAbandoned();
+    return restoreEmbeddingsIfAbandoned(topic);
   });
 
   ipcMain.handle('get-git-status', () => {

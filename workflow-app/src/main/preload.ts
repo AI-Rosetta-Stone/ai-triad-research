@@ -28,6 +28,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectFiles: (): Promise<string[]> =>
     ipcRenderer.invoke('select-files'),
 
+  getTopicCamps: (): Promise<{ key: string; label: string }[]> =>
+    ipcRenderer.invoke('get-topic-camps'),
+
   getDataRoot: (): Promise<string> =>
     ipcRenderer.invoke('get-data-root'),
 

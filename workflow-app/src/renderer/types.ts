@@ -49,6 +49,7 @@ declare global {
       listProposalFiles: () => Promise<string[]>;
       readProposalFile: (filePath: string) => Promise<ProposalFile | null>;
       selectFiles: () => Promise<string[]>;
+      getTopicCamps: () => Promise<{ key: string; label: string }[]>;
       getDataRoot: () => Promise<string>;
       onStepOutput: (callback: (text: string) => void) => () => void;
       onStepError: (callback: (text: string) => void) => () => void;

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePipelineStore } from '../store';
 
 export function ImportConfig() {
@@ -9,6 +9,14 @@ export function ImportConfig() {
   const [files, setFiles] = useState<string[]>((config.files as string[]) || []);
   const [url, setUrl] = useState<string>((config.url as string) || '');
   const [pov, setPov] = useState<string>((config.pov as string) || '');
+  // The camp options come from the topic's manifest (key and label, manifest order) through the preload (t/2196).
+  const [camps, setCamps] = useState<{ key: string; label: string }[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    window.electronAPI.getTopicCamps().then(c => { if (live) setCamps(c); });
+    return () => { live = false; };
+  }, []);
 
   function update(patch: Record<string, unknown>) {
     const merged = { importMode: mode, files, url, pov, ...patch };
@@ -76,9 +84,7 @@ export function ImportConfig() {
             onChange={e => { setPov(e.target.value); update({ pov: e.target.value }); }}
           >
             <option value="">Auto-detect</option>
-            <option value="accelerationist">Accelerationist</option>
-            <option value="safetyist">Safetyist</option>
-            <option value="skeptic">Skeptic</option>
+            {camps.map(c => <option key={c.key} value={c.key}>{c.label}</option>)}
           </select>
         </div>
       )}
