@@ -421,3 +421,40 @@ describe('read-only principal guard', () => {
     expect(isMutatingApiRoute('GET', '/api/public/debate/some-share-id', true)).toBe(false);
   });
 });
+
+describe('t/2150: the share snapshot never carries the private topic fields', () => {
+  const PRIVATE = /title_model|PRIVATE_MODEL|PRIVATE_BG|title_provenance/;
+
+  function privateTopicSession(): Record<string, unknown> {
+    return makeSession({
+      topic: {
+        original: 'Q', final: 'Q', background: 'PRIVATE_BG',
+        title: 'A title', title_provenance: 'ai-drafted', title_model: 'PRIVATE_MODEL',
+      },
+    });
+  }
+
+  it('createShare keeps only topic.final, as a string, in the share and the stored blob', async () => {
+    h.session = privateTopicSession();
+    const { createShare } = await import('../debateShareStore.js');
+    const share = await createShare('debate-1', 'alice');
+    expect(share.snapshot.topic).toBe('Q');
+    expect(JSON.stringify(share)).not.toMatch(PRIVATE);
+    const stored = [...(globalThis as any).__debateShareFileVersions.values()] as { content: string }[];
+    expect(stored.length).toBeGreaterThan(0);
+    for (const entry of stored) expect(entry.content).not.toMatch(PRIVATE);
+  });
+
+  it('toPublicView and the public read route carry no private topic field', async () => {
+    h.session = privateTopicSession();
+    const { createShare, toPublicView } = await import('../debateShareStore.js');
+    const share = await createShare('debate-1', 'alice');
+    const view = toPublicView(share);
+    expect(view.snapshot.topic).toBe('Q');
+    expect(JSON.stringify(view)).not.toMatch(PRIVATE);
+    const r = await read(share.id);
+    expect(r.statusCode).toBe(200);
+    expect(r.body).not.toMatch(PRIVATE);
+    expect(JSON.parse(r.body).snapshot.topic).toBe('Q');
+  });
+});
