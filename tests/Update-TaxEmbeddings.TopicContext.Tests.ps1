@@ -194,12 +194,40 @@ Describe 'Update-TaxEmbeddings on a topic context (t/2075 step 3)' -Tag 'unit' {
         $r = InModuleScope RosettaStone -Parameters @{ Pack = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) } {
             param($Pack)
             $ok = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir 'conf/x'
-            $errs = foreach ($v in '/etc/c', 'C:/c', '../c', 'a\b', 'a/../b') { try { $null = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir $v; '' } catch { $_.Exception.Message } }
-            @{ Dir = $ok.ConflictsDir; Errs = @($errs); None = (New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p').ConflictsDir }
+            $errs = foreach ($v in '/etc/c', 'C:/c', '../c', 'a\b', 'a/../b', "conf`n", 'a/b/c/d/e/f/g') { try { $null = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir $v; '' } catch { $_.Exception.Message } }
+            $six = (New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p' -ConflictsDir 'a/b/c/d/e/f').ConflictsDir
+            @{ Six = $six; Dir = $ok.ConflictsDir; Errs = @($errs); None = (New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p').ConflictsDir }
         }
         $r.Dir | Should -Be ([System.IO.Path]::Combine('C:/p', 'conf/x'))
         $r.None | Should -Be ''
         foreach ($e in $r.Errs) { $e | Should -BeLike "*ConflictsDir '*' is not a relative directory inside the pack*" }
-        $r.Errs.Count | Should -Be 5
+        $r.Errs.Count | Should -Be 7
+        $r.Six | Should -Be ([System.IO.Path]::Combine('C:/p', 'a/b/c/d/e/f'))
+    }
+
+    It 'a taxonomyDir with a trailing line feed, or seven segments, is refused; six segments are accepted' {
+        $r = InModuleScope RosettaStone -Parameters @{ Pack = (Get-Content -Raw (Join-Path $PSScriptRoot '..' 'lib' 'topic' '__fixtures__' 'ai-pack-topic.json') | ConvertFrom-Json -AsHashtable -NoEnumerate -Depth 50) } {
+            param($Pack)
+            $try = { param($v) $Pack['topic']['taxonomyDir'] = $v; try { $null = New-RSTopicContext -Manifest $Pack -DataRoot 'd' -PackRoot 'C:/p'; '' } catch { $_.Exception.Message } }
+            @{ Lf = (& $try "taxonomy`n"); Seven = (& $try 'a/b/c/d/e/f/g'); Six = (& $try 'a/b/c/d/e/f') }
+        }
+        $r.Lf | Should -BeLike "*topic.taxonomyDir 'taxonomy*' is not a relative directory*"
+        $r.Seven | Should -BeLike "*topic.taxonomyDir 'a/b/c/d/e/f/g' is not a relative directory*"
+        $r.Six | Should -Be ''
+    }
+
+    It 'the mismatch refusal with no taxonomy directory in the context says (none) and names Update-TaxEmbeddings as its location' {
+        $s = script:New-Setup 'taxonomy/Origin'
+        $r = InModuleScope AITriad -Parameters @{ S = $s } {
+            param($S)
+            $script:TopicManifestReadCache = @{}; $script:TopicManifestReadWarned = [System.Collections.Generic.HashSet[string]]::new()
+            Mock Get-DataRoot { $S.Data }
+            Mock Get-ConflictsDir { Join-Path $S.Data 'conflicts' }
+            Mock Get-TaxonomyDir { Join-Path $S.Data 'configured' }
+            Mock Get-AITriadTopicContext { [pscustomobject]@{ TaxonomyDir = ''; DataRoot = $S.Data } }
+            try { Update-TaxEmbeddings 6>$null 3>$null; $null } catch { $_ }
+        }
+        $r.Exception.Message | Should -BeLike '*(none)*'
+        $r.Exception.Message | Should -BeLike '*Location: Update-TaxEmbeddings*'
     }
 }
