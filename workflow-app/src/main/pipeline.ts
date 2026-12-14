@@ -3,6 +3,8 @@ import path from 'path';
 import fs from 'fs';
 import os from 'os';
 import { type Baseline, executeCommit, planCommit, snapshotDirty } from './commitScope';
+import { BUILTIN_AI_CONTEXT, type TopicContext } from '../../../lib/topic/index.js';
+import { resolveRepoRootForApp } from '../../../lib/electron-shared/resolveRepoRootForApp.js';
 
 export interface StepDefinition {
   id: string;
@@ -26,17 +28,35 @@ export interface StepDefinition {
 // they are outside the data repo this commit covers. Not listed on purpose: data-root
 // ai-call-log.jsonl (only when AI_CALL_LOG_ENABLED is set) — per-machine telemetry, so a run
 // with it enabled is refused by D, naming the file, rather than committing it.
-const POV_FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'].map(p => `taxonomy/Origin/${p}.json`);
-const SUMMARIZE_WRITES = [
-  'summaries',
-  'qbaf-conflicts', // one analysis per summarized doc (Invoke-QbafConflictAnalysis)
-  'calibration/core/extraction-metrics.jsonl',
-  'taxonomy/Origin/policy_actions.json', // Update-PolicyRegistry -Fix
-  ...POV_FILES, // when unassigned policy actions get new policy_ids
-];
+/**
+ * The taxonomy files a run can rewrite, relative to the data root: each camp's file in manifest order, then the
+ * situations file, under the topic's taxonomy directory (t/2196, platform separation phase 2).
+ */
+export function povFiles(topic: TopicContext): string[] {
+  return [...topic.camps.map(c => c.taxonomyFile), topic.manifest.situations.file].map(f => `${topic.taxonomyDir}/${f}`);
+}
+
+/** The camps the renderer offers as a POV tag: key and label, in the manifest's order. */
+export function campOptions(topic: TopicContext): { key: string; label: string }[] {
+  return topic.camps.map(c => ({ key: c.key, label: c.label }));
+}
+
+function summarizeWrites(topic: TopicContext): string[] {
+  return [
+    'summaries',
+    'qbaf-conflicts', // one analysis per summarized doc (Invoke-QbafConflictAnalysis)
+    'calibration/core/extraction-metrics.jsonl',
+    `${topic.taxonomyDir}/policy_actions.json`, // Update-PolicyRegistry -Fix
+    ...povFiles(topic), // when unassigned policy actions get new policy_ids
+  ];
+}
 const QUEUE_FILE = '.summarise-queue.json';
 
-export const PIPELINE_STEPS: StepDefinition[] = [
+/** The pipeline's steps for a topic: the taxonomy files each step writes come from the topic context. */
+export function getPipelineSteps(topic: TopicContext): StepDefinition[] {
+  const POV_FILES = povFiles(topic);
+  const SUMMARIZE_WRITES = summarizeWrites(topic);
+  return [
   {
     id: 'import',
     name: 'Import Documents',
@@ -134,7 +154,7 @@ export const PIPELINE_STEPS: StepDefinition[] = [
     phase: 'Enrich',
     canSkip: true,
     requiresConfig: false,
-    writes: POV_FILES.filter(f => !f.endsWith('situations.json')),
+    writes: POV_FILES.filter(f => !f.endsWith(`/${topic.manifest.situations.file}`)),
   },
   {
     id: 'embeddings',
@@ -143,7 +163,7 @@ export const PIPELINE_STEPS: StepDefinition[] = [
     phase: 'Enrich',
     canSkip: true,
     requiresConfig: false,
-    writes: ['taxonomy/Origin/embeddings.json'],
+    writes: [`${topic.taxonomyDir}/embeddings.json`],
   },
   {
     id: 'edges',
@@ -152,7 +172,7 @@ export const PIPELINE_STEPS: StepDefinition[] = [
     phase: 'Enrich',
     canSkip: true,
     requiresConfig: false,
-    writes: ['taxonomy/Origin/edges.json', 'taxonomy/Origin/edge_discovery_log.json'],
+    writes: [`${topic.taxonomyDir}/edges.json`, `${topic.taxonomyDir}/edge_discovery_log.json`],
   },
   {
     id: 'git-commit',
@@ -172,11 +192,16 @@ export const PIPELINE_STEPS: StepDefinition[] = [
     requiresConfig: false,
     writes: [],
   },
-];
+  ];
+}
+
+/** @deprecated [topic-wrapper] the built-in AI topic's steps; pass a TopicContext to getPipelineSteps. */
+export const PIPELINE_STEPS: StepDefinition[] = getPipelineSteps(BUILTIN_AI_CONTEXT);
 
 export function getProjectRoot(): string {
-  // __dirname is workflow-app/dist/main → go up three levels to repo root
-  return path.resolve(__dirname, '..', '..', '..');
+  // Compiled, __dirname is workflow-app/dist/main/workflow-app/src/main (rootDir is the repo root since t/2196, so lib/topic compiles in); under vitest it is workflow-app/src/main.
+  // Walk up to the repo's marker; the packaged fallback is the repo root six levels up.
+  return resolveRepoRootForApp(__dirname, path.resolve(__dirname, '..', '..', '..', '..', '..', '..'));
 }
 
 export function getDataRoot(): string {
@@ -336,13 +361,13 @@ let gitCommitDone = false;
 let runBaseline: Baseline | null = null;
 const stepsSinceBaseline: string[] = [];
 
-function stepWrites(stepId: string): string[] {
-  return PIPELINE_STEPS.find(s => s.id === stepId)?.writes ?? [];
+function stepWrites(topic: TopicContext, stepId: string): string[] {
+  return getPipelineSteps(topic).find(s => s.id === stepId)?.writes ?? [];
 }
 
 /** Take the baseline before the run's first data-producing step; record every such step. */
-export function recordDataStep(stepId: string, dataRoot: string): void {
-  if (stepWrites(stepId).length === 0) return;
+export function recordDataStep(topic: TopicContext, stepId: string, dataRoot: string): void {
+  if (stepWrites(topic, stepId).length === 0) return;
   if (!runBaseline) runBaseline = { takenAt: new Date().toISOString(), entries: snapshotDirty(dataRoot) };
   if (!stepsSinceBaseline.includes(stepId)) stepsSinceBaseline.push(stepId);
 }
@@ -353,13 +378,14 @@ export function recordDataStep(stepId: string, dataRoot: string): void {
  * refusal fails the step with the reason in the error log. Never stages with -A/a directory.
  */
 export function runGitCommit(
+  topic: TopicContext,
   dataRoot: string,
   config: Record<string, unknown>,
   onData: (text: string) => void,
   onError: (text: string) => void,
 ): { exitCode: number } {
   try {
-    const surfaces = Array.from(new Set(stepsSinceBaseline.flatMap(stepWrites)));
+    const surfaces = Array.from(new Set(stepsSinceBaseline.flatMap(id => stepWrites(topic, id))));
     const message = buildCommitMessage({
       steps: [...stepsSinceBaseline],
       surfaces,
@@ -428,6 +454,7 @@ export function planPush(outgoing: OutgoingCommit[], ownShas: ReadonlySet<string
  * Electron auto-commit of user content. Fails closed: no upstream means refuse.
  */
 export function runGitPush(
+  topic: TopicContext,
   dataRoot: string,
   onData: (text: string) => void,
   onError: (text: string) => void,
@@ -461,7 +488,7 @@ export function runGitPush(
       sha,
       paths: gitOut(dataRoot, ['show', '--name-only', '--format=', sha]).split('\n').map(x => x.trim()).filter(Boolean),
     }));
-    const surfaces = Array.from(new Set(PIPELINE_STEPS.flatMap(s => s.writes)));
+    const surfaces = Array.from(new Set(getPipelineSteps(topic).flatMap(s => s.writes)));
     const plan = planPush(outgoing, pipelineCommits, surfaces);
     if (!plan.ok) {
       onError(`${plan.reason}\n`);
@@ -493,12 +520,12 @@ export function resetPipelineState(): void {
  * Does nothing if git-commit was attempted (user should retry commit, not lose data).
  * Never throws.
  */
-export function restoreEmbeddingsIfAbandoned(): boolean {
+export function restoreEmbeddingsIfAbandoned(topic: TopicContext): boolean {
   if (!embeddingsWritten || gitCommitAttempted) return false;
   try {
     const { execSync } = require('child_process') as typeof import('child_process');
     const dataRoot = getDataRoot();
-    execSync('git restore taxonomy/Origin/embeddings.json', { cwd: dataRoot, windowsHide: true });
+    execSync(`git restore ${topic.taxonomyDir}/embeddings.json`, { cwd: dataRoot, windowsHide: true });
     console.warn('[pipeline] restoreEmbeddingsIfAbandoned: restored embeddings.json to HEAD (embeddings ran, git-commit never attempted)');
     embeddingsWritten = false;
     return true;
@@ -509,6 +536,7 @@ export function restoreEmbeddingsIfAbandoned(): boolean {
 }
 
 export function runStep(
+  topic: TopicContext,
   stepId: string,
   config: Record<string, unknown>,
   onData: (text: string) => void,
@@ -523,18 +551,18 @@ export function runStep(
   }
   if (stepId === 'git-commit') {
     gitCommitAttempted = true;
-    const result = runGitCommit(getDataRoot(), config, onData, onError);
+    const result = runGitCommit(topic, getDataRoot(), config, onData, onError);
     if (result.exitCode === 0) gitCommitDone = true;
     return Promise.resolve(result);
   }
   if (stepId === 'git-push') {
-    return Promise.resolve(runGitPush(getDataRoot(), onData, onError));
+    return Promise.resolve(runGitPush(topic, getDataRoot(), onData, onError));
   }
 
   return new Promise((resolve, reject) => {
     try {
       // Before spawning: a step that fails partway may still have written, so it counts.
-      recordDataStep(stepId, getDataRoot());
+      recordDataStep(topic, stepId, getDataRoot());
       const psCommand = buildPsCommand(stepId, config);
       const shell = getPowerShellCommand();
 

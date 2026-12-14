@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "packageManager": "pnpm@11.20.0",
   "description": "Visual pipeline runner for AI Triad document ingestion and taxonomy workflow",
-  "main": "dist/main/main.js",
+  "main": "dist/main/workflow-app/src/main/main.js",
   "scripts": {
     "dev": "npm run build:main && concurrently \"npm run dev:vite\" \"npm run dev:electron\"",
     "dev:vite": "vite",

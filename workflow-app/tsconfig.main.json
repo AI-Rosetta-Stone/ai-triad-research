@@ -8,9 +8,10 @@
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
     "outDir": "dist/main",
-    "rootDir": "src/main"
+    "rootDir": "../"
   },
   "include": ["src/main/**/*"],
-  "exclude": ["src/main/**/*.test.ts"]
+  "exclude": ["src/main/**/*.test.ts", "node_modules", "dist"]
 }

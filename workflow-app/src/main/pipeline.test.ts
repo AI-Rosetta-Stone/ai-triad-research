@@ -10,7 +10,8 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { buildCommitMessage, PIPELINE_STEPS, planPush, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
+import { BUILTIN_AI_CONTEXT, createTopicContext } from '../../../lib/topic/index.js';
+import { buildCommitMessage, campOptions, getPipelineSteps, PIPELINE_STEPS, planPush, povFiles, recordDataStep, resetPipelineState, runGitCommit, runGitPush } from './pipeline';
 
 const BASE = { surfaces: ['summaries'], runId: 'r1', commitSummary: 'did it', baselineAt: '2026-10-04T00:00:00.000Z' };
 
@@ -26,6 +27,43 @@ describe('buildCommitMessage — zero-step refusal (t/3894 fix A)', () => {
     expect(msg).toContain('Surfaces: summaries');
     expect(msg).toContain('Baseline-At: 2026-10-04T00:00:00.000Z');
     expect(msg).not.toContain('pipeline(adhoc)');
+  });
+});
+
+// t/2196 characterisation: for the AI pack the files and the surfaces are exactly what the hard-coded list gave.
+describe('the pipeline reads its taxonomy files from the topic context (t/2196)', () => {
+  const AI_FILES = ['accelerationist', 'safetyist', 'skeptic', 'situations'].map(f => `taxonomy/Origin/${f}.json`);
+
+  it('AI pack: the same four files in the same order', () => {
+    expect(povFiles(BUILTIN_AI_CONTEXT)).toEqual(AI_FILES);
+  });
+
+  it('AI pack: every step writes what it wrote before', () => {
+    const w = (id: string) => getPipelineSteps(BUILTIN_AI_CONTEXT).find(s => s.id === id)!.writes;
+    expect(w('import')).toEqual(['.summarise-queue.json', 'summaries', 'qbaf-conflicts', 'calibration/core/extraction-metrics.jsonl', 'taxonomy/Origin/policy_actions.json', ...AI_FILES]);
+    expect(w('steelman')).toEqual(AI_FILES.slice(0, 3));
+    expect(w('embeddings')).toEqual(['taxonomy/Origin/embeddings.json']);
+    expect(w('edges')).toEqual(['taxonomy/Origin/edges.json', 'taxonomy/Origin/edge_discovery_log.json']);
+    expect(PIPELINE_STEPS).toEqual(getPipelineSteps(BUILTIN_AI_CONTEXT));
+  });
+
+  it('AI pack: the POV tag options are the three camps, key and label, in the old order', () => {
+    expect(campOptions(BUILTIN_AI_CONTEXT)).toEqual([
+      { key: 'accelerationist', label: 'Accelerationist' },
+      { key: 'safetyist', label: 'Safetyist' },
+      { key: 'skeptic', label: 'Skeptic' },
+    ]);
+  });
+
+  it('another topic: its camps, its situations file and its taxonomy dir, and no AI camp name', () => {
+    const m = structuredClone(BUILTIN_AI_CONTEXT.manifest);
+    m.topic.taxonomyDir = 'taxonomy/Other';
+    m.camps = m.camps.slice(0, 2).map((c, i) => ({ ...c, key: `k${i}`, prefix: `p${i}`, taxonomyFile: `camp${i}.json` }));
+    m.situations.file = 'sits.json';
+    const other = createTopicContext(m, { packRoot: 'C:/x' });
+    expect(povFiles(other)).toEqual(['taxonomy/Other/camp0.json', 'taxonomy/Other/camp1.json', 'taxonomy/Other/sits.json']);
+    expect(getPipelineSteps(other).find(s => s.id === 'steelman')!.writes).toEqual(['taxonomy/Other/camp0.json', 'taxonomy/Other/camp1.json']);
+    expect(JSON.stringify(getPipelineSteps(other))).not.toContain('Origin');
   });
 });
 
@@ -46,7 +84,7 @@ describe('runGitCommit — C+D in a real repo (t/3894)', () => {
     fs.mkdirSync(path.dirname(path.join(repo, rel)), { recursive: true });
     fs.writeFileSync(path.join(repo, rel), text);
   };
-  const commit = () => runGitCommit(repo, { runId: 'run-1', commitSummary: 'test' }, t => { out += t; }, t => { err += t; });
+  const commit = () => runGitCommit(BUILTIN_AI_CONTEXT, repo, { runId: 'run-1', commitSummary: 'test' }, t => { out += t; }, t => { err += t; });
   const headSubject = () => sh('log', '-1', '--format=%s').trim();
 
   beforeEach(() => {
@@ -77,7 +115,7 @@ describe('runGitCommit — C+D in a real repo (t/3894)', () => {
   });
 
   it('a read-only step does not open a run', () => {
-    recordDataStep('health', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'health', repo);
     write('summaries/stray.json', 'someone else');
     expect(commit().exitCode).toBe(1);
     expect(headSubject()).toBe('init');
@@ -87,7 +125,7 @@ describe('runGitCommit — C+D in a real repo (t/3894)', () => {
     write('summaries/peer-wip.json', 'peer');
     write('notes/peer-staged.txt', 'peer');
     sh('add', 'notes/peer-staged.txt');
-    recordDataStep('summarize', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'summarize', repo);
     write('summaries/new.json', 'mine');
     expect(commit().exitCode).toBe(0);
     expect(sh('show', '--name-only', '--format=', 'HEAD').trim()).toBe('summaries/new.json');
@@ -100,7 +138,7 @@ describe('runGitCommit — C+D in a real repo (t/3894)', () => {
   });
 
   it('closes the run on success: a second commit with no new step is refused', () => {
-    recordDataStep('summarize', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'summarize', repo);
     write('summaries/new.json', 'mine');
     expect(commit().exitCode).toBe(0);
     write('summaries/later.json', 'someone else');
@@ -108,7 +146,7 @@ describe('runGitCommit — C+D in a real repo (t/3894)', () => {
   });
 
   it("refuses a change outside the ran steps' surfaces (fix D)", () => {
-    recordDataStep('summarize', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'summarize', repo);
     write('summaries/new.json', 'mine');
     write('taxonomy/Origin/edges.json', '{"concurrent":true}');
     expect(commit().exitCode).toBe(1);
@@ -121,7 +159,7 @@ describe('runGitCommit — C+D in a real repo (t/3894)', () => {
     fs.chmodSync(path.join(repo, '.githooks/pre-commit'), 0o755);
     sh('add', '.githooks/pre-commit');
     sh('commit', '-q', '--no-verify', '-m', 'hook');
-    recordDataStep('summarize', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'summarize', repo);
     write('summaries/new.json', 'mine');
     expect(commit().exitCode).toBe(1);
     expect(err).toMatch(/refused by test hook/);
@@ -193,10 +231,10 @@ describe('runGitPush — real repo with an upstream (t/683)', () => {
   });
 
   it('pushes a commit the pipeline made', () => {
-    recordDataStep('summarize', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'summarize', repo);
     write('summaries/new.json', '2');
-    expect(runGitCommit(repo, { runId: 'r', commitSummary: 's' }, () => {}, () => {}).exitCode).toBe(0);
-    const r = runGitPush(repo, t => { out += t; }, t => { err += t; });
+    expect(runGitCommit(BUILTIN_AI_CONTEXT, repo, { runId: 'r', commitSummary: 's' }, () => {}, () => {}).exitCode).toBe(0);
+    const r = runGitPush(BUILTIN_AI_CONTEXT, repo, t => { out += t; }, t => { err += t; });
     expect(r.exitCode).toBe(0);
     expect(remoteHas('summaries/new.json')).toBe(true);
   });
@@ -205,19 +243,19 @@ describe('runGitPush — real repo with an upstream (t/683)', () => {
     write('chats/x.json', '{"user":"private"}');
     sh(repo, 'add', 'chats/x.json');
     sh(repo, 'commit', '-q', '-m', 'electron auto-commit');
-    const r = runGitPush(repo, t => { out += t; }, t => { err += t; });
+    const r = runGitPush(BUILTIN_AI_CONTEXT, repo, t => { out += t; }, t => { err += t; });
     expect(r.exitCode).toBe(1);
     expect(err).toMatch(/chats\/x\.json/);
     expect(remoteHas('chats/x.json')).toBe(false);
   });
 
   it("does not publish a commit made after the check (Security, t/683): pushes the checked SHA only", () => {
-    recordDataStep('summarize', repo);
+    recordDataStep(BUILTIN_AI_CONTEXT, 'summarize', repo);
     write('summaries/checked.json', '2');
-    expect(runGitCommit(repo, { runId: 'r', commitSummary: 's' }, () => {}, () => {}).exitCode).toBe(0);
+    expect(runGitCommit(BUILTIN_AI_CONTEXT, repo, { runId: 'r', commitSummary: 's' }, () => {}, () => {}).exitCode).toBe(0);
     const checked = sh(repo, 'rev-parse', 'HEAD').trim();
     // An electron-auto commit lands between the check and the push.
-    const r = runGitPush(repo, t => { out += t; }, t => { err += t; }, () => {
+    const r = runGitPush(BUILTIN_AI_CONTEXT, repo, t => { out += t; }, t => { err += t; }, () => {
       write('chats/late.json', '{"user":"private"}');
       sh(repo, 'add', 'chats/late.json');
       sh(repo, 'commit', '-q', '-m', 'electron auto-commit after check');
@@ -231,7 +269,7 @@ describe('runGitPush — real repo with an upstream (t/683)', () => {
 
   it('refuses when the branch has no upstream', () => {
     sh(repo, 'branch', '--unset-upstream');
-    const r = runGitPush(repo, t => { out += t; }, t => { err += t; });
+    const r = runGitPush(BUILTIN_AI_CONTEXT, repo, t => { out += t; }, t => { err += t; });
     expect(r.exitCode).toBe(1);
     expect(err).toMatch(/no upstream/);
   });
