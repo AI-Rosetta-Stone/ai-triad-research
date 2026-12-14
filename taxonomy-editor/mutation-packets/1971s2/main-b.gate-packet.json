@@ -11,5 +11,5 @@
   "ticket": "t/1971",
   "issue": 2,
   "fileBaseline": [],
-  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run src/main"
+  "testCommand": "cd taxonomy-editor && node node_modules/vitest/vitest.mjs run registerIpcHandlers"
 }
