@@ -81,6 +81,10 @@ $RosettaSrc = Join-Path (Join-Path $RepoRoot 'scripts') 'RosettaStone'
 if (-not (Test-Path -LiteralPath (Join-Path $RosettaSrc 'RosettaStone.psd1'))) { throw "RosettaStone module not found at $RosettaSrc" }
 Copy-Item $RosettaSrc (Join-Path $ModuleDir 'RosettaStone') -Recurse
 Write-Host '  + RosettaStone/'
+# RosettaStone validates a topic manifest on its own, so the schema also ships in its folder (Get-RSTopicSchemaPath looks there first, t/2130).
+New-Item -ItemType Directory -Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') -Force | Out-Null
+Copy-Item (Join-Path (Join-Path (Join-Path $RepoRoot 'taxonomy') 'schemas') 'topic.schema.json') (Join-Path (Join-Path (Join-Path $ModuleDir 'RosettaStone') 'schemas') 'topic.schema.json')
+Write-Host '  + RosettaStone/schemas/topic.schema.json'
 
 # The topic manifest reader resolves these two files from the module root in a package (RepoRoot = the module root there).
 foreach ($Rel in @('lib/topic/builtin-ai-manifest.json', 'taxonomy/schemas/topic.schema.json')) {
