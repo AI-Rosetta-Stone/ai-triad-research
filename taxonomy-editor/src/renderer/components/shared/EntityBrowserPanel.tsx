@@ -195,8 +195,8 @@ export function EntityBrowserPanel() {
       <div className="ebp-list-col">
         <div className="ebp-header">
           <h3 className="ebp-title">Entities</h3>
-          <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-entities.md" label="Theory of success: Entities" tooltip="Open the Entities theory-of-success doc in GitHub" />
         </div>
+        <div className="theory-link-row"><DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-entities.md" text="About entities" /></div>
 
         <div className="ebp-controls">
           <input

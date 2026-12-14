@@ -31,7 +31,7 @@ Describe 'RosettaStone: the topic context (t/2075 step 1b)' -Tag 'unit' {
         $c.PackRoot | Should -Be 'C:/pack/zoo'
         $c.PromptRoot | Should -Be 'C:/pack/zoo/prompts'
         $c.IsValid | Should -BeTrue
-        foreach ($name in 'TopicId', 'DataRoot', 'SourcesRoot', 'PackRoot', 'PromptRoot', 'IsValid', 'ValidityProblem', 'Manifest') {
+        foreach ($name in 'TopicId', 'DataRoot', 'SourcesRoot', 'ConflictsDir', 'PackRoot', 'PromptRoot', 'IsValid', 'ValidityProblem', 'Manifest') {
             { $c.$name = 'changed' } | Should -Throw -Because "$name is read-only"
         }
         $m1 = $c.Manifest
@@ -210,7 +210,7 @@ Use-RSTopic -TopicContext $c
         $r.Id | Should -Be 'ai-policy'
         $r.AITriad | Should -BeFalse
         $r.AIEnrich | Should -BeFalse
-        @($r.Exports) | Should -Be @('New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Use-RSTopic')
+        @($r.Exports) | Should -Be @('New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Update-RSTaxEmbeddings', 'Use-RSTopic')
     }
 }
 

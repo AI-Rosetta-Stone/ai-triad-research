@@ -132,10 +132,19 @@ describe('the edited schemas plus the manifest checks keep what the old schemas 
   });
   it.each(NAMES)('%s drops only the camp enums: every other enum, the BDI categories included, is unchanged', (name) => {
     const isCamp = (e: string) => e.includes('"accelerationist"');
-    const before = enums(load(OLD, name)).filter((e) => !isCamp(e));
-    const after = enums(load(SCHEMAS, name));
-    expect(after.some(isCamp), 'a camp enum is still in the schema').toBe(false);
+    // #7010 (t/2133) added two enums the old schemas did not have or had narrower: node_scope (widened to the seven values the data carries; the only
+    // enum containing "claim") and plain_description_provenance (new). Each is pinned on its own below, and left out of the comparison here.
+    const isScope = (e: string) => e.includes('"claim"');
+    const isProvenance = (e: string) => e.includes('"agent-corrected"');
+    const before = enums(load(OLD, name)).filter((e) => !isCamp(e) && !isScope(e));
+    const afterAll = enums(load(SCHEMAS, name));
+    const after = afterAll.filter((e) => !isScope(e) && !isProvenance(e));
+    expect(afterAll.some(isCamp), 'a camp enum is still in the schema').toBe(false);
     expect(after).toEqual(before);
+    for (const prov of afterAll.filter(isProvenance)) expect(prov).toBe(JSON.stringify(['agent-corrected', 'human-edited', 'ai-generated', null]));
+    for (const scope of afterAll.filter(isScope)) {
+      expect(scope).toBe(JSON.stringify(['claim', 'scheme', 'bridging', 'narrow_technical', 'domain_specific', 'cross_domain', 'systemic']));
+    }
     if (name === 'pov-taxonomy.schema.json') expect(after).toContain(JSON.stringify(['Desires', 'Beliefs', 'Intentions']));
   });
 
@@ -170,5 +179,35 @@ describe('the edited schemas plus the manifest checks keep what the old schemas 
     expect(campPaths(load(SCHEMAS, 'pov-taxonomy.schema.json'), { pov: 'pro', nodes: [{ id: 'pro-beliefs-001' }] })).toEqual([]);
     expect(campPaths(load(SCHEMAS, 'situations-taxonomy.schema.json'), { nodes: [{ interpretations: { pro: 'x', con: 'y' } }] })).toEqual([]);
     expect(campPaths(load(SCHEMAS, 'conflict.schema.json'), { qbaf: { graph: { nodes: [{ source_pov: 'con' }] } } })).toEqual([]);
+  });
+});
+
+// t/2133 (#7010): the schemas follow the committed data. Each case validates a minimal document with the current schema and checks one ruling.
+describe('schema catch-up (t/2133): rulings from Comp-Linguist p/174#18', () => {
+  const validator = (name: string) => new Ajv2020({ allErrors: true, strict: false, validateFormats: false }).compile(JSON.parse(fs.readFileSync(path.join(SCHEMAS, name), 'utf8')));
+  const povDoc = (node: Record<string, unknown>) => ({ _schema_version: '1', _doc: 'd', color_hex: '#112233', last_modified: '2026-01-01', pov: 'accelerationist', nodes: [{ id: 'acc-beliefs-001', category: 'Beliefs', label: 'x', description: 'y', parent_id: null, children: [], situation_refs: [], ...node }] });
+  const sitDoc = (description: string, interpretations: unknown, extra: Record<string, unknown> = {}) => ({
+    _schema_version: '1', _doc: 'd', last_modified: '2026-01-01', nodes: [{ id: 'sit-001', label: 'x', description, interpretations, linked_nodes: [], ...extra }],
+  });
+  const EMPTY = { accelerationist: '', safetyist: '', skeptic: '' };
+
+  it('confidence and a confidence_history value may be null (unscored); a string is still refused', () => {
+    const v = validator('pov-taxonomy.schema.json');
+    const hist = (value: unknown) => [{ date: '2026-01-01', value, delta: 0, reason: 'r' }];
+    expect(v(povDoc({ confidence: null, confidence_history: hist(null) })), JSON.stringify(v.errors)).toBe(true);
+    expect(v(povDoc({ confidence: 0.4, confidence_history: hist(0.4) }))).toBe(true);
+    expect(v(povDoc({ confidence: 'high' }))).toBe(false);
+  });
+  it('conflict_ids is optional on a situation, and still checked when present', () => {
+    const v = validator('situations-taxonomy.schema.json');
+    expect(v(sitDoc('live', { accelerationist: 'a', safetyist: 'b', skeptic: 'c' })), JSON.stringify(v.errors)).toBe(true);
+    expect(v(sitDoc('live', { accelerationist: 'a' }, { conflict_ids: 'not-a-list' }))).toBe(false);
+  });
+  it('a situation described as [DEPRECATED] may keep empty interpretations; a live one may not', () => {
+    const v = validator('situations-taxonomy.schema.json');
+    expect(v(sitDoc('"[DEPRECATED] retired', EMPTY)), JSON.stringify(v.errors)).toBe(true);
+    expect(v(sitDoc('[DEPRECATED] retired', EMPTY))).toBe(true);
+    expect(v(sitDoc('A live situation', EMPTY))).toBe(false);
+    expect(v(sitDoc('Not [DEPRECATED] at the start', EMPTY))).toBe(false);
   });
 });

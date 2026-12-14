@@ -8,6 +8,7 @@ import { computeQbafStrengths } from '@lib/debate/qbaf';
 import type { QbafNode, QbafEdge } from '@lib/debate/qbaf';
 import { DEBATE_TESTED_DEFAULTS } from '@lib/debate/debateTested';
 import { INodeRow } from '../shared/INodeRow';
+import { TheoryLink } from '../../../shared/TheoryLink';
 import { speakerLabel } from '../helpers';
 import type { OverviewTab } from '../types';
 import { POV_META, type PovMetaKey } from '@lib/electron-shared/povMeta';
@@ -197,6 +198,9 @@ export function ArgStrengthTab({
               {' '}<span className="ast-count-note">(mostly unmeasured)</span></>
             )}
           </span>
+          {/* t/2153 pattern C: once above the list, not in every node row */}
+          <TheoryLink docPath="research/comp-linguist/docs/debate-claim-scoring.md" text="How claim strength is scored" compact />
+          <TheoryLink docPath="docs/bdi-sub-score-calibration.md" text="How BDI sub-scores are calibrated" compact />
           <div className="ast-filter-btns">
             {(['all', 'ge1', 'ge2'] as TestedFilter[]).map(f => (
               <button

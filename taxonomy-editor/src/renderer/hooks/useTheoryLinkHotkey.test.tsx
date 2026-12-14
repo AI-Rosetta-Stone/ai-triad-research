@@ -34,8 +34,7 @@ function stubRect(el: Element, left: number, top: number) {
 }
 
 describe('useTheoryLinkHotkey', () => {
-  // t/2867: TheoryLink now gates on viewMode; the hotkey targets links, so advanced view must render them.
-  beforeEach(() => { openExternal.mockClear(); usePreferencesStore.setState({ viewMode: 'advanced' }); });
+  beforeEach(() => { openExternal.mockClear(); usePreferencesStore.setState({ viewMode: 'simple' }); }); // t/2153: links render in Simple view too, so the hotkey works there
   afterEach(() => { document.body.innerHTML = ''; });
 
   it('F1 activates the TheoryLink in the focused element\'s enclosing section', () => {
@@ -44,10 +43,10 @@ describe('useTheoryLinkHotkey', () => {
         <HookMount />
         <section data-testid="sec-a">
           <input data-testid="input-a" />
-          <TheoryLink url="https://x/a" label="A" />
+          <TheoryLink url="https://x/a" text="A" />
         </section>
         <section>
-          <TheoryLink url="https://x/b" label="B" />
+          <TheoryLink url="https://x/b" text="B" />
         </section>
       </>,
     );
@@ -67,8 +66,8 @@ describe('useTheoryLinkHotkey', () => {
     render(
       <>
         <HookMount />
-        <TheoryLink url="https://x/near" label="near" />
-        <TheoryLink url="https://x/far" label="far" />
+        <TheoryLink url="https://x/near" text="near" />
+        <TheoryLink url="https://x/far" text="far" />
         <input data-testid="anchor" />
       </>,
     );
@@ -87,7 +86,7 @@ describe('useTheoryLinkHotkey', () => {
       <>
         <HookMount />
         <HookMount />
-        <TheoryLink url="https://x/solo" label="solo" />
+        <TheoryLink url="https://x/solo" text="solo" />
       </>,
     );
     (document.querySelector('.theory-link') as HTMLElement).focus();
@@ -96,7 +95,7 @@ describe('useTheoryLinkHotkey', () => {
   });
 
   it('removes the listener on unmount', () => {
-    const { unmount } = render(<><HookMount /><TheoryLink url="https://x/a" label="A" /></>);
+    const { unmount } = render(<><HookMount /><TheoryLink url="https://x/a" text="A" /></>);
     unmount();
     pressF1();
     expect(openExternal).not.toHaveBeenCalled();

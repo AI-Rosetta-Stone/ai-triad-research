@@ -278,7 +278,7 @@ export function EdgeDetailPanel({ width }: EdgeDetailPanelProps) {
 
         {/* Weight & Confidence */}
         <div className="edge-detail-section">
-          <div className="edge-detail-section-label">Weight &amp; Confidence <TheoryLink docPath="docs/pov-edges.md" anchor="weight-and-confidence" size={12} label="Open POV Edges doc in GitHub" /></div>
+          <div className="edge-detail-section-label">Weight &amp; Confidence <TheoryLink docPath="docs/pov-edges.md" anchor="weight-and-confidence" text="How weight and confidence work" compact /></div>
           {wPct != null && (
             <div className="edge-detail-confidence" style={{ marginBottom: 4 }}>
               <span

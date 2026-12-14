@@ -128,7 +128,6 @@ export function VocabularyPanel() {
     <div className="vocabulary-panel vocab-shared">
       <div className="vocab-header">
         <h3>Vocabulary</h3>
-        <DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-vocabulary.md" label="Theory of success: Vocabulary" tooltip="Open the Vocabulary theory-of-success doc in GitHub" />
         <span className="vocab-stats">
           {standardized.length} terms / {colloquial.length} colloquial
           {lintResults.length > 0 && (
@@ -138,6 +137,7 @@ export function VocabularyPanel() {
           )}
         </span>
       </div>
+      <div className="theory-link-row"><DocLink docPath="research/comp-linguist/docs/theory-of-success/theory-of-success-vocabulary.md" text="About vocabulary" /></div>
 
       <div className="vocab-tabs">
         <button className={activeTab === 'dictionary' ? 'active' : ''} onClick={() => setActiveTab('dictionary')}>

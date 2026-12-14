@@ -386,16 +386,14 @@
   color: var(--color-sit);
 }
 
-/* TheoryLink help icons (t/2347). Footer (g): sits directly beside the Caveats
-   control (t/2418 — no longer right-parked; gated on has-caveats in RefsHeader).
-   Summary (f): small gap after the BRIEF/PLAN label. */
+/* TheoryLink (t/2347, text form t/2153). Footer: sits directly beside the Caveats control (t/2418; gated on has-caveats in RefsHeader).
+   BRIEF / PLAN: the doc link is the first line of the section body, never inside the summary. */
 .taxrefs-refs-help {
   margin-left: 6px;
   vertical-align: middle;
 }
-.taxrefs-section-help {
-  margin-left: 6px;
-  vertical-align: middle;
+.taxrefs-section-doc {
+  margin-bottom: 6px;
 }
 
 /* t/331: Claim-map layout for How → Plan (claim↔attack grid, lens cards, assumptions) */

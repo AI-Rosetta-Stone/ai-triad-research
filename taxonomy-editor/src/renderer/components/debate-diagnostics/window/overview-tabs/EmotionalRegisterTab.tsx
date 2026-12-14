@@ -120,7 +120,7 @@ export function EmotionalRegisterTab({ debate, setSelectedEntry, setLocalOverrid
       <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)', marginBottom: 12 }}>
         Emotional register across {turnData.length} statements. Affect computed from lexical signals (Wachsmuth Emotional Appeal).
       </div>
-      <TheoryLink docPath="docs/emotional-registers.md" size={12} />
+      <TheoryLink docPath="docs/emotional-registers.md" text="Emotional registers" compact />
 
       {/* Concluding-outrage warnings */}
       {warnings.length > 0 && (

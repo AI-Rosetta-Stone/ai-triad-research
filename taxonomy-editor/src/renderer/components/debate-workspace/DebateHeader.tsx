@@ -146,6 +146,8 @@ function HeaderSubtitle({ generated, topicFinal, sourceDisplay, sourceRef, slim 
     <>
       {generated?.description && <p className="debate-hdr-desc">{generated.description}</p>}
       {source && <SourceLink host={source.host} url={source.url} />}
+      {/* t/2153: the doc link is on the subtitle line after the source, not on the slim bar */}
+      {!slim && <div className="debate-hdr-doclink"><TheoryLink docPath="docs/debate-system-overview.md" text="Debate system overview" compact /></div>}
       {!generated && !slim && sourceDisplay && <span className="debate-hdr-source" title={sourceRef ?? undefined}>{sourceDisplay}</span>}
     </>
   );
@@ -200,11 +202,6 @@ export function DebateHeader({
             <HeaderTitle generated={generated} displayTitle={displayTitle} topicFinal={activeDebate.topic.final} onShowSetup={onShowSetup} />
             {runningChip && <span className="debate-hdr-state-chip">{runningChip}</span>}
             <span className="debate-hdr-title-status" aria-live="polite" aria-atomic="true">{titleAnnouncement}</span>
-            <TheoryLink
-              docPath="docs/debate-system-overview.md"
-              label="Help: debate system overview"
-              className="debate-hdr-theory-link"
-            />
           </div>
           <HeaderSubtitle generated={generated} topicFinal={activeDebate.topic.final} sourceDisplay={sourceDisplay} sourceRef={activeDebate.source_ref} slim={slim} />
           {!slim && <FromQuestionLink activeDebate={activeDebate} />}

@@ -1,0 +1,110 @@
+# Several topics on one site: which topic am I in, moving between topics, the unknown topic, the root page
+
+Status: UX spec, draft 1 (t/2181, phase 6 of t/1951, D-158). Author: Design. For the Platform Architect (decision item for the root page) and the web client. Nothing here is built until the PI decides the root page (section 6).
+
+Mockups (static HTML in `docs/ux/mocks/multi-topic/`, PNGs on t/2181, all illustrative): 01 a topic page at 1280 (01d dark), 02 the same at 390, 03 the switcher at 1280, 04 the switcher at 390, 05 and 06 the unknown-topic page with the topic list, 05b and 06b without it, 07 root option 1, 08 and 09 root option 2, 10 and 11 root option 3, 12 and 13 a topic that needs sign-in to read.
+
+Draft 2 (2026-12-14) folds in the Platform Architect's answers (p/484#34) and two corrections from ADR-0004 section 5; the root page is D-160 and is the PI's.
+
+## 1. What this takes as given
+
+Given (D-158, ADR-0004, t/2181, and the Platform Architect's answers, p/484#34):
+
+- A topic other than AI is at `/t/<topic-id>/…`; every existing AI address stays as it is. The AI topic's own id is `ai-policy`, so every listed topic, the default one included, is reachable under its own prefix.
+- A topic's name (up to 80 characters), its issue (up to 300) and its camps' colours and glyphs come from its manifest. **The manifest has no description and no glyph for the topic itself.** This spec uses the name, the issue as the one description line, and the camp glyphs where a card shows them. If the issue reads badly as a description, the Platform Architect proposes an optional summary field; this spec does not assume one. **Known weakness (Platform Architect, p/484#36):** the AI topic's issue, `The rapid development and deployment of advanced AI`, is acceptable but reads as a subject, not as what a visitor will find. The mocks show it as it would appear. When phase 3 (t/1945) moves each topic's intro copy into its pack, the switcher and the cards take their one line from that copy instead, and the field is raised with Shared Lib then. **No description is hard-coded per topic.**
+- One sign-in and one stored API key for the whole site (the key belongs to the person). The **daily AI quota is per site**: the banner shows the same figure in every topic and a switch never changes it. Roles are per topic.
+- A person's saved debates and notes belong to the topic they were made in.
+- Every topic on the site's list is shown; there is no unlisted state. A topic not on the list gets the unknown-topic page. **A listed topic may require sign-in to read** (its entry has an "anonymous reading" setting): its cards and rows carry a `Sign in to read` tag and its address shows the page in section 4.
+
+This spec supersedes one line of `new-topic-flow.md` section 2: "the hosted app and a signed-out reader keep today's Home and show no chip." On a site that lists two or more topics, the pages of a topic other than AI carry the chip below. The desktop chip is unchanged.
+
+## 2. Which topic am I in (criterion 1, mocks 01, 02)
+
+Every page of a topic other than AI carries one **topic cue**, at every width. It is the same control everywhere; only its place changes.
+
+- **1280 and any width of 640 px and up: the topic chip** at the right end of the location bar, before the ⧉ button: `▣ {topic name} ▾` (the `▣` is a generic mark, the same on every topic). It is the desktop chip of `new-topic-flow.md` section 2 (a `button`, `aria-haspopup="menu"`, `aria-expanded`, accessible name `Topic: {name}. Switch topic`, name truncated at 24 characters, the full name in `title`).
+- **639 px and narrower: a tile at the top of the nav rail,** above the first rail item, separated from it by a thin rule. A 34 px rounded square holding the topic's **initials** (the first letters of its first two words, upper case, derived from the name because the manifest gives the topic no glyph) and the topic name under it at the rail's label size (two lines at most, ellipsis, full name in `title`). It is the same button with the same accessible name. At 390 the bar has 278 px for back, title and share, so a chip does not fit there; the rail is always visible, so the cue never scrolls away.
+- **The browser tab and history** carry the topic too: `{page} · {Topic name} · Rosetta Stone`. A topic page is never titled like an AI page.
+- **Colour and glyphs inside a topic** (the camp chips, the debaters strip, the palette) come from the manifest as in `new-topic-flow.md` section 10. They are not the topic cue: the name is always written.
+- **Breadcrumbs, the page content and every in-app link are unchanged.** A link inside a topic stays inside it (`/t/energy-policy/…`).
+- **AI pages:** no cue in the options that leave them unchanged (section 6). A site that lists only one topic shows no chip or tile at all, so today's site is untouched until a second topic is on the list.
+
+## 2b. One canonical address per topic (TL, p/471#156; t/2160#4)
+
+The AI topic has two valid addresses: the unprefixed one and `/t/ai-policy/`. **Every link the site generates uses exactly one of them.** For AI it is the unprefixed address while option 1 or 3 of D-160 holds, and the `/t/ai-policy/` prefix for every topic under option 2. Every other topic uses its prefix. So the switcher's AI row, the topic cards, the `Go to the home page` link and shared links go to `/` under options 1 and 3 and to `/t/ai-policy/` under option 2. The page title, the share button and the copy-link action use the same rule. A visitor who arrives by the other valid address sees the same page; the site does not rewrite what they typed.
+
+## 3. Moving between topics (criterion 2, mocks 03, 04)
+
+- **Opening it:** the chip or tile opens the switcher: a popover under the chip at 640 px and up (380 px wide), a bottom sheet at 639 px and narrower (with a scrim, a grab handle, and the rows at least 44 px tall). Title: `Topics on this site`.
+- **Rows:** a check on the current topic, the name (bold), the topic's issue as its one-line description (two lines at most, then an ellipsis; see the note below), a tag `Admin` on a row where the signed-in person holds an admin role, and a muted tag `Sign in to read` on a topic that needs sign-in when the person is signed out. One row per topic on the site's list, in the list's order.
+- **Footer line:** `One sign-in and one API key for every topic. Your debates and notes stay with the topic they were made in.`
+- **Choosing a row** goes to that topic's Home, not to the same page in another topic (the pages differ). Browser Back returns to where the person was. Choosing the current topic closes the switcher.
+- **Work in the way:** if a debate or another job is running in this tab, the switcher says so and offers `Wait` and `Stop it and switch` (the restart check of `new-topic-flow.md` section 7); a job is never stopped without an answer. Unsaved edits fall to the page's existing leave-page guard.
+- **Keyboard:** Enter or Space opens it, arrows move between rows (`menuitemradio`, the open topic checked), Enter chooses, Esc closes and focus returns to the chip or tile. The sheet keeps focus inside it while open.
+- **One sign-in:** moving between topics never asks to sign in again, and the daily AI quota banner shows the same figure in every topic (the quota is per site). **One key:** the stored API key is set once in Settings and is the same in every topic; there is no per-topic key screen. **Roles per topic:** admin-only items (Admin Review, community removal and the like) appear only inside a topic where the person holds the role; a person who administers one topic sees nothing admin-like in another. The `Admin` tag in the switcher is the only place a role is shown outside the pages that use it.
+- **Which pages show the switcher** is the option decision in section 6: the non-AI topic pages always do; AI pages do only in option 2.
+
+## 4. The unknown topic, and a topic that needs sign-in (criterion 4, mocks 05, 05b, 06, 06b, 12, 13)
+
+An address `/t/<something>/…` that names no topic on the site's list:
+
+- **The address is checked first.** It must match the topic-id pattern (lower case, as the manifest defines it) before any lookup. **There is no case redirect**: `/t/Energy-Policy/` is an unknown topic, not a redirect.
+- **Status and page:** HTTP 404, `noindex`, title `Topic not found · Rosetta Stone`. The normal rail shows (no topic tile, since no topic is known) and the location bar shows `Not found`.
+- **Content:** heading `That topic isn't on this site`. If the typed id passes the pattern: `There is no topic called "{id}" here. The address may be mistyped, or the topic has not been added yet.` **If it does not pass, the page shows nothing the visitor typed:** `There is no such topic here. The address may be mistyped, or the topic has not been added yet.` (Heading, title and status are the same.)
+- **Whether the page lists the site's topics follows the root decision (D-160).** Under option 2 or 3 the root page already shows the topics, so this page shows the list too (`Topics on this site`: one card per listed topic with its name as a link, its issue line and the `Sign in to read` tag where it applies; mocks 05, 06). Under option 1 the PI may not want the pilot advertised, so the page shows no list, only `Go to the home page` (mocks 05b, 06b).
+- **No retry, no redirect to a guess:** the page never offers `did you mean`.
+- **`/t/` with no id:** goes to the root page, whatever option is chosen.
+- **A topic that exists but is unavailable** (its data cannot be read): title `{Topic name} isn't available right now`, HTTP 503, the sentence `The other topics are not affected.`, and, by the same rule as above, the topic list or `Go to the home page`. It does not show the half-working topic and does not affect the other topics' pages.
+- **A topic that needs sign-in, visited signed out** (mocks 12, 13): title `{Topic name} needs you to sign in`, HTTP 401, the sentence `This topic can only be read by signed-in people. Sign in with GitHub or Google to read it. Your sign-in works for every topic on this site.`, then the two sign-in buttons (44 px tall), and after signing in the person lands where they were going. The page shows the topic's name but none of its content.
+- **An unknown page inside a known topic** keeps the topic cue and the site's existing not-found page.
+
+## 5. Accessibility, in one place
+
+The cue is a button with the name `Topic: {name}. Switch topic`. The switcher is a menu (popover) or a dialog (sheet) with a heading, `aria-labelledby`, Esc to close and focus return. Rows are at least 44 px at 639 px and narrower, 32 px above. Text and the check meet 4.5:1 and the tile's outline 3:1 in all four themes; nothing relies on colour alone (the name is written; the current topic has a check and a filled row). A move to another topic updates the page title and moves focus to the new page's main heading; a polite message `Opened {Topic name}` is announced once. At 200 % zoom the chip truncates, never wraps onto the title, and the tile's name wraps at two lines.
+
+## 6. The root page: three options (criterion 3; the PI decides)
+
+The question: what does a visitor see at the site's own address, `/`? Until the PI decides, the root shows the AI topic, as today. **I recommend none of these;** the facts that matter for the decision are in each option and below them.
+
+### Option 1: the root stays the AI topic (mock 07)
+
+- **What a visitor sees:** exactly today's Home. Other topics are reached by their own address or a link; once inside one, the chip's switcher lists every topic, including AI.
+- **AI screens that change:** none.
+- **For:** nothing changes for current readers; every link and bookmark to `/` keeps working; the least to build.
+- **Against:** a new visitor to `/` cannot discover another topic. From an AI page there is no way to another topic except a link given to the person; the switcher exists only after arriving elsewhere.
+
+### Option 2: the root is a list of topics (mocks 08, 09)
+
+- **What a visitor sees at `/`:** the site's name (`Rosetta Stone`), one line (`Choose a topic to explore.`), and one card per listed topic (name as a link, the issue line, camp glyphs, and `Sign in to read` where it applies). Choosing one goes to that topic's Home.
+- **AI screens that change:** more than one. `/` stops being the AI Home, which is an existing AI address, so every link and bookmark to it now lands on the list. The AI Home needs a new address, **`/t/ai-policy/`** (the AI topic's id; every listed topic is reachable under its own prefix, the default one included), with the old AI addresses other than `/` unchanged. The front page stops being the AI Home, which only the PI can accept. The AI pages gain the chip or tile, because without it a reader of an AI page has no way to another topic except going back to `/`.
+- **For:** every topic is a peer and discoverable in one place; scales to many topics; the AI topic is no longer special at the site level.
+- **Against:** one more click for every AI reader; breaks `/` for the AI topic; changes every AI page (the chip); with two topics a chooser is heavy for what it does.
+
+### Option 3: the root stays the AI topic and Home gains an `Other topics on this site` section (mocks 10, 11)
+
+- **What a visitor sees:** today's Home, plus a section at its foot headed `Other topics on this site` with one card per other listed topic. The section is absent when no other topic is listed. Once inside another topic, the chip's switcher lists every topic including AI, so there is a way back.
+- **AI screens that change:** the Home gains the one section. No other AI page changes (no chip on AI pages).
+- **For:** discoverable from the front page the site already has; `/` keeps working; the rest of the AI topic is untouched.
+- **Against:** the AI topic stays the site's main character and the others read as extras; the section grows with every topic (above about four it needs a `See all topics` link, which is a list page, so the list of option 2 is built after all); a reader on an AI page other than Home still has no switcher.
+
+### What the options do not decide, and one I rejected
+
+Not decided here: the name shown on the AI topic's Home (`AI Triad` or `Rosetta Stone`), and whether the Home rail item (labelled `Rosetta Stone` today) should be relabelled once a site has several topics. Rejected: a root that redirects to the person's last topic. The same address would show different pages to the same person, a shared link to `/` would land people on different topics, and a first visit would still need one of the three options.
+
+## 7. What needs `Approved (Design):` at build time
+
+User-facing; captures from the real app at 1280 and 390 with the rail, light and dark: a non-AI topic page with the chip (1280) and the tile (390); the switcher open at both widths, with the Admin tag on a row and the running-job state; the unknown-topic page (with and without the topic list, and with a typed id that fails the pattern), the unavailable-topic page and the sign-in-required page; the page title of a topic page; keyboard focus on the chip, the tile and a row; whichever root option the PI picks, plus, for option 2, an AI page with the chip. Documents and tests are not stamped.
+
+## 8. Not decided here
+
+The root page (section 6). Whether the topic list grows a search or a grouping when there are many topics. A topic-specific accent colour for the chrome (the manifest has camp colours only, as far as I know).
+
+## 9. Answered by the Platform Architect (p/484#34)
+
+1. The daily AI quota is **per site** (TL ruling, t/2155#7; ADR-0004 section 4, condition 3): the same figure in every topic, unchanged by a switch.
+2. Saved debates and notes **belong to the topic**; the stored API key belongs to the person. The switcher footer is right.
+3. Every listed topic is shown; there is **no unlisted state**; a topic may **require sign-in to read**, which this draft now covers (section 4, mocks 12 and 13).
+4. The manifest has **no topic description and no glyph**: the name, the issue and the camp glyphs are used (section 1). The tile uses initials.
+5. Under option 2 the AI Home takes **`/t/ai-policy/`**.
+
+Corrections applied from ADR-0004 section 5 (TL, t/2155#7; Security, t/2155#4): no case redirect; the unknown-topic page shows the typed id only when it passes the pattern; whether that page lists the topics follows D-160.

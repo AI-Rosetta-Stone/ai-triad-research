@@ -6,7 +6,7 @@ function New-RSTopicContext {
     .SYNOPSIS
         Builds the immutable topic context that every RosettaStone command works on.
     .DESCRIPTION
-        The context is { TopicId, Manifest, DataRoot, SourcesRoot, PackRoot, PromptRoot, TaxonomyDir, IsValid, ValidityProblem } with the type name
+        The context is { TopicId, Manifest, DataRoot, SourcesRoot, ConflictsDir, PackRoot, PromptRoot, TaxonomyDir, IsValid, ValidityProblem } with the type name
         'RosettaStone.TopicContext'. Every property is read-only (a ScriptProperty with a getter and no setter) and Manifest returns a
         fresh deep copy on each read, so a caller that edits what it got cannot change the context. The properties are VIEWS: a command reads validity and the manifest
         from the facts this function records (private Get-RSTopicContextFact), so an object that was not built here, or whose properties were
@@ -20,6 +20,8 @@ function New-RSTopicContext {
         The topic's data root.
     .PARAMETER SourcesRoot
         The topic's sources root (default: none).
+    .PARAMETER ConflictsDir
+        The topic's conflicts directory, RELATIVE to PackRoot (same pattern as topic.taxonomyDir; default: none). The context's ConflictsDir is PackRoot + this; a command that runs the embedding loader passes it as --conflicts-dir.
     .PARAMETER PackRoot
         The directory topic.json lives in (the same meaning as packRoot in lib/topic; default: none). TaxonomyDir is this plus the manifest's topic.taxonomyDir.
     .PARAMETER PromptRoot
@@ -35,6 +37,7 @@ function New-RSTopicContext {
         [Parameter(Mandatory)][System.Collections.IDictionary]$Manifest,
         [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$DataRoot,
         [string]$SourcesRoot,
+        [string]$ConflictsDir,
         [string]$PackRoot,
         [string]$PromptRoot,
         [string]$ValidityProblem
@@ -58,15 +61,10 @@ function New-RSTopicContext {
     $problem = [string]$ValidityProblem
     # TaxonomyDir = PackRoot + the manifest's topic.taxonomyDir (PA t/2075#7); empty when the context has no PackRoot or the manifest names none.
     $taxRel = if ($topic -is [System.Collections.IDictionary] -and $topic.Contains('taxonomyDir')) { [string]$topic['taxonomyDir'] } else { '' }
-    # Containment (PA t/2075#12): the directory must match the schema's pattern (lib/topic PACK_DIR): relative, '/' separators, no '..', no drive letter, no backslash. It never resolves outside the pack root.
-    if (-not [string]::IsNullOrEmpty($taxRel) -and $taxRel -cnotmatch '^([A-Za-z0-9_-]{1,60}/){0,5}[A-Za-z0-9_-]{1,60}\z') {
-        throw (New-RSActionableError -Goal 'Build a topic context' `
-            -Problem "topic.taxonomyDir '$taxRel' is not a relative directory inside the pack (it must match the topic schema's pattern: up to six segments of letters, digits, '_' or '-', separated by '/', with no '..', no drive letter and no backslash)." `
-            -Location 'New-RSTopicContext (topic.taxonomyDir)' `
-            -NextSteps @('Name the taxonomy directory relative to the pack root, for example taxonomy/Origin', 'Validate the manifest against taxonomy/schemas/topic.schema.json'))
-    }
-    $taxonomyDir = if ([string]::IsNullOrEmpty($taxRel) -or [string]::IsNullOrEmpty($PackRoot)) { '' } else { [System.IO.Path]::Combine($PackRoot, $taxRel) }
-    $values = [ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; TaxonomyDir = $taxonomyDir; IsValid = $isValid; ValidityProblem = $problem }
+    # Containment (PA t/2075#12, #17): one check for every pack-relative directory the context holds; it never resolves outside the pack root.
+    $taxonomyDir = Resolve-RSPackRelativeDir -Value $taxRel -PackRoot $PackRoot -Label 'topic.taxonomyDir' -Location 'New-RSTopicContext (topic.taxonomyDir)'
+    $conflictsAbs = Resolve-RSPackRelativeDir -Value $ConflictsDir -PackRoot $PackRoot -Label 'ConflictsDir' -Location 'New-RSTopicContext (ConflictsDir)'
+    $values = [ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; ConflictsDir = $conflictsAbs; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; TaxonomyDir = $taxonomyDir; IsValid = $isValid; ValidityProblem = $problem }
 
     $ctx = [pscustomobject]@{}
     $ctx.PSObject.TypeNames.Insert(0, 'RosettaStone.TopicContext')
@@ -75,6 +73,6 @@ function New-RSTopicContext {
         Add-Member -InputObject $ctx -MemberType ScriptProperty -Name $name -Value ({ $v }.GetNewClosure())
     }
     Add-Member -InputObject $ctx -MemberType ScriptProperty -Name Manifest -Value ({ & $copier $held }.GetNewClosure())
-    Register-RSTopicContextFact -TopicContext $ctx -Fact ([ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; TaxonomyDir = $taxonomyDir; IsValid = $isValid; ValidityProblem = $problem; Manifest = $held })
+    Register-RSTopicContextFact -TopicContext $ctx -Fact ([ordered]@{ TopicId = $topicId; DataRoot = $DataRoot; SourcesRoot = [string]$SourcesRoot; ConflictsDir = $conflictsAbs; PackRoot = [string]$PackRoot; PromptRoot = [string]$PromptRoot; TaxonomyDir = $taxonomyDir; IsValid = $isValid; ValidityProblem = $problem; Manifest = $held })
     $ctx
 }
