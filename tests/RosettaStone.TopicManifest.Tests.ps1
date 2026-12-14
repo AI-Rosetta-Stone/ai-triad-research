@@ -281,6 +281,24 @@ Describe 'New-RSTopicContext is built only from a valid manifest (t/2130 slice b
         $e.Exception.Message | Should -BeLike "*topic.taxonomyDir '-bad'*"
         $e.Exception.Message | Should -BeLike '*Location: New-RSTopicContext (topic.taxonomyDir)*'
     }
+    It 'the refusal shows at most ten problems and counts all of them' {
+        $e = InModuleScope RosettaStone -Parameters @{ M = (script:Get-M) } {
+            param($M)
+            Mock Test-RSTopicManifest { [pscustomobject]@{ Ok = $false; Manifest = $null; Issues = @(1..12 | ForEach-Object { [pscustomobject]@{ Code = 'schema_invalid'; Path = "p$_"; Message = "m$_" } }) } }
+            try { $null = New-RSTopicContext -Manifest $M -DataRoot 'd'; $null } catch { $_ }
+        }
+        $e.Exception.Message.Contains('(12 problem(s)') | Should -BeTrue
+        $e.Exception.Message.Contains('p10: m10') | Should -BeTrue
+        $e.Exception.Message.Contains('p11') | Should -BeFalse
+    }
+    It 'a four-problem refusal shows all four' {
+        $e = InModuleScope RosettaStone -Parameters @{ M = (script:Get-M) } {
+            param($M)
+            Mock Test-RSTopicManifest { [pscustomobject]@{ Ok = $false; Manifest = $null; Issues = @(1..4 | ForEach-Object { [pscustomobject]@{ Code = 'schema_invalid'; Path = "p$_"; Message = "m$_" } }) } }
+            try { $null = New-RSTopicContext -Manifest $M -DataRoot 'd'; $null } catch { $_ }
+        }
+        $e.Exception.Message.Contains('p4: m4') | Should -BeTrue
+    }
     It 'a schema-invalid manifest is refused too' {
         $m = script:Get-M; $m.Remove('license')
         { New-RSTopicContext -Manifest $m -DataRoot 'd' } | Should -Throw '*not a valid topic manifest*schema_invalid*'

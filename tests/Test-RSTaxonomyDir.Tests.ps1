@@ -199,6 +199,24 @@ Describe 'Test-RSTaxonomyDir pins from the Quality review (p/43#662)' -Tag 'unit
         $e.Exception.Message | Should -BeLike '*Validate the manifest against taxonomy/schemas/topic.schema.json*'
     }
 
+    It 'Resolve-RSPackRelativeDir applies the segment rules to EVERY segment, not only the last (Quality p/43#701)' -ForEach @(
+        @{ V = '-x/y'; Why = 'a leading dash on the first segment' }
+        @{ V = 'a/-x/y'; Why = 'a leading dash on a middle segment' }
+        @{ V = ('a' * 61) + '/y'; Why = 'a 61-character first segment' }
+        @{ V = 'y/' + ('a' * 61); Why = 'a 61-character last segment' }
+        @{ V = 'y/' + ('a' * 61) + '/z'; Why = 'a 61-character middle segment' }
+        @{ V = 'con/y'; Why = 'a device name as the first segment' }
+    ) {
+        $e = InModuleScope RosettaStone -Parameters @{ V = $V } { param($V) try { $null = Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'L' -Location 'T'; $null } catch { $_ } }
+        $e | Should -Not -BeNullOrEmpty -Because $Why
+    }
+    It 'Resolve-RSPackRelativeDir accepts a 60-character segment anywhere and six segments in all' {
+        foreach ($v in (('a' * 60) + '/y'), ('y/' + ('a' * 60)), ('y/' + ('a' * 60) + '/z'), 'a/b/c/d/e/f') {
+            $r = InModuleScope RosettaStone -Parameters @{ V = $v } { param($V) Resolve-RSPackRelativeDir -Value $V -PackRoot 'C:/p' -Label 'L' -Location 'T' }
+            $r | Should -Be ([System.IO.Path]::Combine('C:/p', $v))
+        }
+    }
+
     It 'Resolve-RSPackRelativeDir accepts names the schema accepts, including a device-name prefix and a leading underscore' -ForEach @(
         @{ V = 'conflicts' }, @{ V = 'a_b/c-d/e' }, @{ V = '_x' }, @{ V = 'console/x' }, @{ V = 'com10' }, @{ V = 'a/b/c/d/e/f' }, @{ V = 'x-' }
     ) {
