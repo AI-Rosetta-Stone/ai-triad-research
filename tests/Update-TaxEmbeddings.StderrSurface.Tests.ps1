@@ -53,10 +53,11 @@ sys.exit(1)
 "@
             Set-Content -Path (Join-Path $ScriptsDir 'embed_taxonomy.py') -Value $Fake -Encoding utf8
 
-            $captured = InModuleScope AITriad -Parameters @{ Root = $TempRoot } {
-                param($Root)
-                $orig = $script:RepoRoot
-                $script:RepoRoot = $Root
+            $captured = InModuleScope AITriad -Parameters @{ Scripts = $ScriptsDir; Data = (Join-Path $TempRoot 'data'); RS = (Get-Module RosettaStone) } {
+                param($Scripts, $Data, $RS)
+                Mock Get-DataRoot { $Data }
+                $orig = & $RS { $script:ModuleParent }
+                & $RS { param($v) $script:ModuleParent = $v } $Scripts
                 try {
                     # The failure path emits via New-ActionableError under
                     # $ErrorActionPreference='Stop', so it surfaces as a
@@ -69,7 +70,7 @@ sys.exit(1)
                     }
                 }
                 finally {
-                    $script:RepoRoot = $orig
+                    & $RS { param($v) $script:ModuleParent = $v } $orig
                 }
             }
 

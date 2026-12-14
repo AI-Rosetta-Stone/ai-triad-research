@@ -16,6 +16,7 @@
         'New-RSTopicContext'
         'Resolve-RSTopicContext'
         'Test-RSTaxonomyDir'
+        'Update-RSTaxEmbeddings'
         'Use-RSTopic'
     )
     CmdletsToExport   = @()

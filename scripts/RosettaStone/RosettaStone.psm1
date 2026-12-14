@@ -29,4 +29,4 @@ foreach ($_dir in 'Private', 'Public') {
     }
 }
 
-Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Use-RSTopic'
+Export-ModuleMember -Function 'New-RSTopicContext', 'Resolve-RSTopicContext', 'Test-RSTaxonomyDir', 'Update-RSTaxEmbeddings', 'Use-RSTopic'
